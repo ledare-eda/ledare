@@ -13,7 +13,7 @@ use crate::expand::fixtures::{closed, expanded_on_edited_facts, layout, window_n
 
 /// The diagram `text` expanded as [`expanded_on_rows`] expands it, on its
 /// rows as placed and then edited by `edit`, with those rows.
-pub(super) fn expanded_on_edited_rows(
+fn expanded_on_edited_rows(
     text: &str,
     edit: impl FnOnce(&mut Rows),
 ) -> Result<(Expanded, Rows), Vec<String>> {

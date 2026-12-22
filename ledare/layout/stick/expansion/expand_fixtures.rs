@@ -241,8 +241,9 @@ pub(super) fn stages(options: &str) -> String {
     )
 }
 
-/// [`expanded_on_edited_rows`], the block's facts edited by `facts` before
-/// the expansion reads them, after the rows are placed.
+/// The diagram `text` expanded as [`expanded_on_rows`] expands it, on its
+/// rows as placed and then edited by `edit`, and on the block's facts edited
+/// by `edit_facts` after that, with those rows.
 pub(super) fn expanded_on_edited_facts(
     text: &str,
     edit: impl FnOnce(&mut Rows),

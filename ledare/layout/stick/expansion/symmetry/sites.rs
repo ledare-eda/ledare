@@ -432,16 +432,9 @@ impl<'a> SymmetrySiteTable<'a> {
             .collect()
     }
 
-    pub(super) fn export_span(
-        &self,
-        band: Id,
-        net: &str,
-        contact: Option<&Contact>,
-    ) -> Option<Span> {
-        if let Some(c) = contact
-            && let Some(&range) = self
-                .export_span_by_contact
-                .get(&(band, net, c.name.as_str()))
+    pub(super) fn export_span(&self, band: Id, net: &str, contact: Option<&str>) -> Option<Span> {
+        if let Some(contact) = contact
+            && let Some(&range) = self.export_span_by_contact.get(&(band, net, contact))
         {
             return Some(range);
         }

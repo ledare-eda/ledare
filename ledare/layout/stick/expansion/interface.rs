@@ -87,6 +87,74 @@ impl PortExportTracker {
     }
 }
 
+/// A conductor that a port exports whole: the port, the conductor in the
+/// diagram's words, and where the access is written.
+struct WholeAccess<'w> {
+    port_name: &'w str,
+    who: &'w str,
+    range: Span,
+}
+
+impl WholeAccess<'_> {
+    /// Its access leaf, of `kind`.
+    fn leaf(&self, kind: authored_access_leaf::Kind) -> AuthoredAccessLeaf {
+        AuthoredAccessLeaf {
+            label: self.who.to_string(),
+            start: self.range.start,
+            end: self.range.end,
+            kind: Some(kind),
+            ..Default::default()
+        }
+    }
+
+    /// Its access leaf of `segments`, each its whole run where
+    /// `expand_whole_run`, straight along `axis`.
+    fn segments(
+        &self,
+        segments: Vec<String>,
+        expand_whole_run: bool,
+        axis: Axis,
+    ) -> AuthoredAccessLeaf {
+        self.leaf(authored_access_leaf::Kind::Segments(Box::new(
+            AuthoredSegments {
+                segments,
+                expand_whole_run,
+                straight_orientation: EnumValue::from(axis),
+                ..Default::default()
+            },
+        )))
+    }
+
+    /// The refusal of exporting it again, after `first`.
+    fn repeated(&self, first: &str) -> String {
+        format!(
+            "port {:?} exports {} more than once (overlaps earlier {first})",
+            self.port_name, self.who
+        )
+    }
+}
+
+/// The straight runs of what a conductor made, by its pieces' names.
+struct StraightRuns {
+    /// The first piece of each run, by which it is exported.
+    first: Vec<String>,
+    /// Every piece of every run.
+    covered: Vec<String>,
+}
+
+impl StraightRuns {
+    /// Those of `runs`, each its pieces' indices, which `name` names.
+    fn of<'p>(runs: &[Vec<usize>], name: impl Fn(usize) -> &'p String) -> Self {
+        Self {
+            first: runs
+                .iter()
+                .filter_map(|r| r.first().map(|&k| name(k).clone()))
+                .collect(),
+            covered: runs.iter().flatten().map(|&k| name(k).clone()).collect(),
+        }
+    }
+}
+
 impl<'a> Expander<'a> {
     /// Map each segment name in `self.graph` to the ordered list of segments in
     /// its straight run, combining precomputed conductor runs and graph chaining,
@@ -1219,6 +1287,8 @@ impl<'a> Expander<'a> {
         }
     }
 
+    /// The access that a label alone names (`AccessExpr::Run`): the whole of a
+    /// wire, a column, a rail or a strap.
     fn expand_access_whole_run(
         &mut self,
         port_name: &str,
@@ -1229,360 +1299,257 @@ impl<'a> Expander<'a> {
         out: &mut Vec<AuthoredAccessLeaf>,
     ) {
         let who = self.variant.name(id);
-        match &self.variant.thing(id).def {
+        let whole = WholeAccess {
+            port_name,
+            who: &who,
+            range,
+        };
+        let unrouted =
+            format!("{who} produced no routed segments to export for port {port_name:?}");
+        let leaf = match &self.variant.thing(id).def {
             Def::Wire(_) => {
-                let Some(made) = self.wires_made.get(&id).cloned() else {
-                    self.fail(
-                        range,
-                        format!(
-                            "{who} produced no routed segments to export for port {port_name:?}"
-                        ),
-                    );
+                let Some(made) = self.wires_made.get(&id) else {
+                    self.fail(range, unrouted);
                     return;
                 };
-                let run_reps: Vec<String> = made
-                    .runs
-                    .iter()
-                    .filter_map(|r| r.first().map(|&k| made.pieces[k].0.clone()))
-                    .collect();
-                if run_reps.is_empty() {
-                    self.fail(
-                        range,
-                        format!("{who} has no segments to export for port {port_name:?}"),
-                    );
-                    return;
-                }
-                let covered: Vec<String> = made
-                    .runs
-                    .iter()
-                    .flat_map(|r| r.iter().map(|&k| made.pieces[k].0.clone()))
-                    .collect();
-                if let Err(msg) = tracker.claim_segments(port_name, &who, &covered) {
-                    self.fail(range, msg);
-                    return;
-                }
-                if !tracker.suppress_exports {
-                    for rep in &run_reps {
-                        self.export(port_name, rep, true);
-                    }
-                }
-                out.push(AuthoredAccessLeaf {
-                    label: who,
-                    start: range.start,
-                    end: range.end,
-                    kind: Some(authored_access_leaf::Kind::Segments(Box::new(
-                        AuthoredSegments {
-                            segments: run_reps,
-                            expand_whole_run: true,
-                            straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                            ..Default::default()
-                        },
-                    ))),
-                    ..Default::default()
-                });
+                let runs = StraightRuns::of(&made.runs, |k| &made.pieces[k].0);
+                self.export_straight_runs(&whole, runs, Axis::AXIS_HORIZONTAL, tracker)
             }
             Def::Column(_) => {
                 let Some(col) = self.columns_made.get(&id) else {
-                    self.fail(
-                        range,
-                        format!(
-                            "{who} produced no routed segments to export for port {port_name:?}"
-                        ),
-                    );
+                    self.fail(range, unrouted);
                     return;
                 };
-                let run_reps: Vec<String> = col
-                    .runs
-                    .iter()
-                    .filter_map(|r| r.first().map(|&k| col.pieces[k].0.clone()))
-                    .collect();
-                if run_reps.is_empty() {
-                    self.fail(
-                        range,
-                        format!("{who} has no segments to export for port {port_name:?}"),
-                    );
-                    return;
-                }
-                let covered: Vec<String> = col
-                    .runs
-                    .iter()
-                    .flat_map(|r| r.iter().map(|&k| col.pieces[k].0.clone()))
-                    .collect();
-                if let Err(msg) = tracker.claim_segments(port_name, &who, &covered) {
-                    self.fail(range, msg);
-                    return;
-                }
-                if !tracker.suppress_exports {
-                    for rep in &run_reps {
-                        self.export(port_name, rep, true);
-                    }
-                }
-                out.push(AuthoredAccessLeaf {
-                    label: who,
-                    start: range.start,
-                    end: range.end,
-                    kind: Some(authored_access_leaf::Kind::Segments(Box::new(
-                        AuthoredSegments {
-                            segments: run_reps,
-                            expand_whole_run: true,
-                            straight_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
-                            ..Default::default()
-                        },
-                    ))),
-                    ..Default::default()
-                });
+                let runs = StraightRuns::of(&col.runs, |k| &col.pieces[k].0);
+                self.export_straight_runs(&whole, runs, Axis::AXIS_VERTICAL, tracker)
             }
-            Def::Rail(_) => {
-                let Some(rail_made) = self.rails_made.get(&id) else {
-                    self.fail(
-                        range,
-                        format!("{who} has no placed rail to export for port {port_name:?}"),
-                    );
-                    return;
-                };
-                let row_name = rail_made.row_name.clone();
-                let source_contact = rail_made.source_contact.clone();
-                let pins = rail_made.pins.clone();
-                let beyond_pieces = rail_made.beyond_pieces.clone();
-                let ends = rail_made.ends.clone();
-
-                let mut extra_segments: Vec<String> = Vec::new();
-                for edge in [Edge::Left, Edge::Right] {
-                    if let Some(pieces) = beyond_pieces.get(&edge) {
-                        for (p, _) in pieces {
-                            extra_segments.push(p.clone());
-                        }
-                    }
-                }
-                if !tracker.suppress_exports {
-                    if let Some(first) = tracker.rails.get(&row_name) {
-                        self.fail(
-                            range,
-                            format!(
-                                "port {port_name:?} exports {who} more than once (overlaps \
-                                 earlier {first})"
-                            ),
-                        );
-                        return;
-                    }
-                    if let Err(msg) = tracker.claim_segments(port_name, &who, &extra_segments) {
-                        self.fail(range, msg);
-                        return;
-                    }
-                    tracker.rails.insert(row_name.clone(), who.clone());
-
-                    // Export the rail body together with all continuing extensions as
-                    // one physical pin rectangle matching `AuthoredRail`.
-                    let mut left: Vec<String> = beyond_pieces
-                        .get(&Edge::Left)
-                        .map(|m| m.iter().map(|(p, _)| p.clone()).collect())
-                        .unwrap_or_default();
-                    let right: Vec<String> = beyond_pieces
-                        .get(&Edge::Right)
-                        .map(|m| m.iter().map(|(p, _)| p.clone()).collect())
-                        .unwrap_or_default();
-                    left.reverse();
-                    if !left.is_empty() || !right.is_empty() {
-                        let rail_pin = ends
-                            .get(&Edge::Left)
-                            .or_else(|| ends.get(&Edge::Right))
-                            .or_else(|| pins.first())
-                            .cloned();
-                        let mut members: Vec<String> = left;
-                        if let Some(pin) = rail_pin {
-                            members.push(pin);
-                        }
-                        members.extend(right);
-                        let first = members.remove(0);
-                        self.export_parts(port_name, &first, members);
-                    } else if let Some(pin) = pins.first() {
-                        self.export(port_name, pin, false);
-                    } else {
-                        let pin = format!("{}.pin", self.label(id));
-                        let what = format!("the pin of {who}, exported by `interface`");
-                        if self.rail_pin(&pin, &source_contact, range, what) {
-                            self.export(port_name, &pin, false);
-                        }
-                    }
-                }
-                out.push(AuthoredAccessLeaf {
-                    label: who,
-                    start: range.start,
-                    end: range.end,
-                    kind: Some(authored_access_leaf::Kind::Rail(Box::new(AuthoredRail {
-                        row: row_name,
-                        extra_segments,
-                        ..Default::default()
-                    }))),
-                    ..Default::default()
-                });
-            }
-            Def::Strap(_) => {
-                let Some(expanded) = self.labelled_straps.get(&id) else {
-                    self.fail(
-                        range,
-                        format!("{who} produced no geometry to export for port {port_name:?}"),
-                    );
-                    return;
-                };
-                match expanded {
-                    StrapExpanded::Beside { made, .. } => {
-                        let run_reps: Vec<String> = made
-                            .runs
-                            .iter()
-                            .filter_map(|r| r.first().map(|&k| made.pieces[k].0.clone()))
-                            .collect();
-                        if run_reps.is_empty() {
-                            self.fail(
-                                range,
-                                format!("{who} has no segments to export for port {port_name:?}"),
-                            );
-                            return;
-                        }
-                        let covered: Vec<String> = made
-                            .runs
-                            .iter()
-                            .flat_map(|r| r.iter().map(|&k| made.pieces[k].0.clone()))
-                            .collect();
-                        if let Err(msg) = tracker.claim_segments(port_name, &who, &covered) {
-                            self.fail(range, msg);
-                            return;
-                        }
-                        if !tracker.suppress_exports {
-                            for rep in &run_reps {
-                                self.export(port_name, rep, true);
-                            }
-                        }
-                        out.push(AuthoredAccessLeaf {
-                            label: who,
-                            start: range.start,
-                            end: range.end,
-                            kind: Some(authored_access_leaf::Kind::Segments(Box::new(
-                                AuthoredSegments {
-                                    segments: run_reps,
-                                    expand_whole_run: true,
-                                    straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                                    ..Default::default()
-                                },
-                            ))),
-                            ..Default::default()
-                        });
-                    }
-                    StrapExpanded::Rows { links, .. } => {
-                        let links = links.clone();
-                        if links.is_empty() {
-                            self.fail(
-                                range,
-                                format!("{who} has no segments to export for port {port_name:?}"),
-                            );
-                            return;
-                        }
-                        let chains = rows_strap_chains(&links, run_members);
-                        let single_straight = chains.len() == 1;
-                        let pieces: Vec<String> = if single_straight {
-                            chains[0].1.iter().map(|s| (*s).to_string()).collect()
-                        } else {
-                            links.iter().map(|(p, ..)| p.clone()).collect()
-                        };
-                        if let Err(msg) = tracker.claim_segments(port_name, &who, &pieces) {
-                            self.fail(range, msg);
-                            return;
-                        }
-                        if !tracker.suppress_exports {
-                            if single_straight {
-                                self.export_straight_pieces(port_name, &pieces);
-                            } else {
-                                for p in &pieces {
-                                    self.export(port_name, p, false);
-                                }
-                            }
-                        }
-                        let orientation = if single_straight {
-                            Axis::AXIS_VERTICAL
-                        } else {
-                            Axis::AXIS_UNSPECIFIED
-                        };
-                        out.push(AuthoredAccessLeaf {
-                            label: who,
-                            start: range.start,
-                            end: range.end,
-                            kind: Some(authored_access_leaf::Kind::Segments(Box::new(
-                                AuthoredSegments {
-                                    segments: pieces,
-                                    expand_whole_run: false,
-                                    straight_orientation: EnumValue::from(orientation),
-                                    ..Default::default()
-                                },
-                            ))),
-                            ..Default::default()
-                        });
-                    }
-                    StrapExpanded::Diode { pieces, .. } => {
-                        let pieces = pieces.clone();
-                        if pieces.is_empty() {
-                            self.fail(
-                                range,
-                                format!("{who} has no segments to export for port {port_name:?}"),
-                            );
-                            return;
-                        }
-                        if let Err(msg) = tracker.claim_segments(port_name, &who, &pieces) {
-                            self.fail(range, msg);
-                            return;
-                        }
-                        if !tracker.suppress_exports {
-                            for p in &pieces {
-                                self.export(port_name, p, false);
-                            }
-                        }
-                        let orientation = self.single_segment_axis(&pieces);
-                        out.push(AuthoredAccessLeaf {
-                            label: who,
-                            start: range.start,
-                            end: range.end,
-                            kind: Some(authored_access_leaf::Kind::Segments(Box::new(
-                                AuthoredSegments {
-                                    segments: pieces,
-                                    expand_whole_run: false,
-                                    straight_orientation: EnumValue::from(orientation),
-                                    ..Default::default()
-                                },
-                            ))),
-                            ..Default::default()
-                        });
-                    }
-                    StrapExpanded::LonePin { node, .. } => {
-                        let node = node.clone();
-                        if !tracker.suppress_exports {
-                            if let Some(first) = tracker.pin_nodes.get(&node) {
-                                self.fail(
-                                    range,
-                                    format!(
-                                        "port {port_name:?} exports {who} more than once \
-                                         (overlaps earlier {first})"
-                                    ),
-                                );
-                                return;
-                            }
-                            tracker.pin_nodes.insert(node.clone(), who.clone());
-                            self.export(port_name, &node, false);
-                        }
-                        out.push(AuthoredAccessLeaf {
-                            label: who,
-                            start: range.start,
-                            end: range.end,
-                            kind: Some(authored_access_leaf::Kind::PinNode(node)),
-                            ..Default::default()
-                        });
-                    }
-                }
-            }
+            Def::Rail(_) => self.export_whole_rail(&whole, id, tracker),
+            Def::Strap(_) => self.export_whole_strap(&whole, id, run_members, tracker),
             _ => {
                 self.fail(
                     range,
                     format!("{who} is not a conductor that can be exported for port {port_name:?}"),
                 );
+                None
             }
+        };
+        out.extend(leaf);
+    }
+
+    /// Exports each straight run of `runs`, the pieces of a wire, a column or
+    /// a strap beside, whole, by its first piece, its metal along `axis`.
+    fn export_straight_runs(
+        &mut self,
+        whole: &WholeAccess<'_>,
+        runs: StraightRuns,
+        axis: Axis,
+        tracker: &mut PortExportTracker,
+    ) -> Option<AuthoredAccessLeaf> {
+        if !self.claim_whole(whole, &runs.first, &runs.covered, tracker) {
+            return None;
+        }
+        if !tracker.suppress_exports {
+            for rep in &runs.first {
+                self.export(whole.port_name, rep, true);
+            }
+        }
+        Some(whole.segments(runs.first, true, axis))
+    }
+
+    /// Whether `whole` has segments to export, `exported`, and claims
+    /// `covered`, all that they cover, in `tracker`; refused otherwise.
+    fn claim_whole(
+        &mut self,
+        whole: &WholeAccess<'_>,
+        exported: &[String],
+        covered: &[String],
+        tracker: &mut PortExportTracker,
+    ) -> bool {
+        let WholeAccess {
+            port_name,
+            who,
+            range,
+        } = *whole;
+        if exported.is_empty() {
+            self.fail(
+                range,
+                format!("{who} has no segments to export for port {port_name:?}"),
+            );
+            return false;
+        }
+        if let Err(msg) = tracker.claim_segments(port_name, who, covered) {
+            self.fail(range, msg);
+            return false;
+        }
+        true
+    }
+
+    /// Exports rail `id` whole, its metal taken on beyond its ends too.
+    fn export_whole_rail(
+        &mut self,
+        whole: &WholeAccess<'_>,
+        id: Id,
+        tracker: &mut PortExportTracker,
+    ) -> Option<AuthoredAccessLeaf> {
+        let WholeAccess {
+            port_name,
+            who,
+            range,
+        } = *whole;
+        let Some(rail_made) = self.rails_made.get(&id) else {
+            self.fail(
+                range,
+                format!("{who} has no placed rail to export for port {port_name:?}"),
+            );
+            return None;
+        };
+        let row_name = rail_made.row_name.clone();
+        let beyond = |edge: Edge| -> Vec<String> {
+            let pieces = rail_made.beyond_pieces.get(&edge).into_iter().flatten();
+            pieces.map(|(p, _)| p.clone()).collect()
+        };
+        let (left, right) = (beyond(Edge::Left), beyond(Edge::Right));
+        let extra_segments = [left.as_slice(), &right].concat();
+        if !tracker.suppress_exports {
+            if let Some(first) = tracker.rails.get(&row_name) {
+                self.fail(range, whole.repeated(first));
+                return None;
+            }
+            if let Err(msg) = tracker.claim_segments(port_name, who, &extra_segments) {
+                self.fail(range, msg);
+                return None;
+            }
+            tracker.rails.insert(row_name.clone(), who.to_string());
+            self.export_rail_metal(whole, id, left, right);
+        }
+        Some(
+            whole.leaf(authored_access_leaf::Kind::Rail(Box::new(AuthoredRail {
+                row: row_name,
+                extra_segments,
+                ..Default::default()
+            }))),
+        )
+    }
+
+    /// Exports the body of rail `id` together with all continuing extensions,
+    /// `left` and `right` of it, each from the rail outward, as
+    /// one physical pin rectangle matching `AuthoredRail`.
+    fn export_rail_metal(
+        &mut self,
+        whole: &WholeAccess<'_>,
+        id: Id,
+        mut left: Vec<String>,
+        right: Vec<String>,
+    ) {
+        let port_name = whole.port_name;
+        let rail_made = &self.rails_made[&id];
+        let first_pin = rail_made.pins.first().cloned();
+        if !left.is_empty() || !right.is_empty() {
+            let ends = &rail_made.ends;
+            let rail_pin = ends
+                .get(&Edge::Left)
+                .or_else(|| ends.get(&Edge::Right))
+                .cloned()
+                .or(first_pin);
+            left.reverse();
+            let mut members: Vec<String> = left;
+            members.extend(rail_pin);
+            members.extend(right);
+            let first = members.remove(0);
+            self.export_parts(port_name, &first, members);
+        } else if let Some(pin) = first_pin {
+            self.export(port_name, &pin, false);
+        } else {
+            let source_contact = rail_made.source_contact.clone();
+            let pin = format!("{}.pin", self.label(id));
+            let what = format!("the pin of {}, exported by `interface`", whole.who);
+            if self.rail_pin(&pin, &source_contact, whole.range, what) {
+                self.export(port_name, &pin, false);
+            }
+        }
+    }
+
+    /// Exports strap `id` whole, whatever it expanded to.
+    fn export_whole_strap(
+        &mut self,
+        whole: &WholeAccess<'_>,
+        id: Id,
+        run_members: &BTreeMap<String, Vec<String>>,
+        tracker: &mut PortExportTracker,
+    ) -> Option<AuthoredAccessLeaf> {
+        let WholeAccess {
+            port_name,
+            who,
+            range,
+        } = *whole;
+        let Some(expanded) = self.labelled_straps.get(&id) else {
+            self.fail(
+                range,
+                format!("{who} produced no geometry to export for port {port_name:?}"),
+            );
+            return None;
+        };
+        match expanded {
+            StrapExpanded::Beside { made, .. } => {
+                let runs = StraightRuns::of(&made.runs, |k| &made.pieces[k].0);
+                self.export_straight_runs(whole, runs, Axis::AXIS_HORIZONTAL, tracker)
+            }
+            StrapExpanded::Rows { links, .. } => {
+                // One straight run of links is one piece of metal, bottom to
+                // top; else each link is a pin of its own.
+                let chains = rows_strap_chains(links, run_members);
+                let (pieces, axis): (Vec<String>, Axis) = match chains.as_slice() {
+                    [(_, only)] => (
+                        only.iter().map(|s| (*s).to_string()).collect(),
+                        Axis::AXIS_VERTICAL,
+                    ),
+                    _ => (
+                        links.iter().map(|(p, ..)| p.clone()).collect(),
+                        Axis::AXIS_UNSPECIFIED,
+                    ),
+                };
+                if !self.claim_whole(whole, &pieces, &pieces, tracker) {
+                    return None;
+                }
+                if !tracker.suppress_exports {
+                    if axis == Axis::AXIS_VERTICAL {
+                        self.export_straight_pieces(port_name, &pieces);
+                    } else {
+                        self.export_each(port_name, &pieces);
+                    }
+                }
+                Some(whole.segments(pieces, false, axis))
+            }
+            StrapExpanded::Diode { pieces, .. } => {
+                let pieces = pieces.clone();
+                if !self.claim_whole(whole, &pieces, &pieces, tracker) {
+                    return None;
+                }
+                if !tracker.suppress_exports {
+                    self.export_each(port_name, &pieces);
+                }
+                let axis = self.single_segment_axis(&pieces);
+                Some(whole.segments(pieces, false, axis))
+            }
+            StrapExpanded::LonePin { node, .. } => {
+                let node = node.clone();
+                if !tracker.suppress_exports {
+                    if let Some(first) = tracker.pin_nodes.get(&node) {
+                        self.fail(range, whole.repeated(first));
+                        return None;
+                    }
+                    tracker.pin_nodes.insert(node.clone(), who.to_string());
+                    self.export(port_name, &node, false);
+                }
+                Some(whole.leaf(authored_access_leaf::Kind::PinNode(node)))
+            }
+        }
+    }
+
+    /// Exports each of `pieces` as a pin of its own.
+    fn export_each(&mut self, port_name: &str, pieces: &[String]) {
+        for p in pieces {
+            self.export(port_name, p, false);
         }
     }
 
@@ -3308,6 +3275,8 @@ impl<'a> Expander<'a> {
         ))
     }
 
+    /// The line that `midline(...)` names on `src`: its source in the
+    /// interface, its axis, and its term for the lowering.
     fn expand_midline_source(
         &mut self,
         rows: &Rows,
@@ -3316,247 +3285,7 @@ impl<'a> Expander<'a> {
     ) -> Option<(AuthoredLineSource, Axis, Option<LineTerm>)> {
         match src {
             MidlineSource::Conductor(id, range) => {
-                let who = self.variant.name(*id);
-                match &self.variant.thing(*id).def {
-                    Def::Wire(_) => {
-                        let Some(made) = self.wires_made.get(id) else {
-                            self.fail(*range, format!("`midline({who})`: wire has no routed run"));
-                            return None;
-                        };
-                        let segs: Vec<String> =
-                            made.pieces.iter().map(|(p, ..)| p.clone()).collect();
-                        if segs.is_empty() {
-                            self.fail(
-                                *range,
-                                format!("`midline({who})`: wire produced no segments"),
-                            );
-                            return None;
-                        }
-                        let term = LineTerm {
-                            kind: Some(line_term::Kind::Segment(canonical_run_segment(
-                                run_members,
-                                &segs[0],
-                            ))),
-                            ..Default::default()
-                        };
-                        Some((
-                            AuthoredLineSource {
-                                label: who,
-                                kind: Some(authored_line_source::Kind::Segments(Box::new(
-                                    AuthoredSegments {
-                                        segments: segs,
-                                        expand_whole_run: true,
-                                        straight_orientation: EnumValue::from(
-                                            Axis::AXIS_HORIZONTAL,
-                                        ),
-                                        ..Default::default()
-                                    },
-                                ))),
-                                ..Default::default()
-                            },
-                            Axis::AXIS_HORIZONTAL,
-                            Some(term),
-                        ))
-                    }
-                    Def::Column(_) => {
-                        let Some(col) = self.columns_made.get(id) else {
-                            self.fail(
-                                *range,
-                                format!("`midline({who})`: column has no routed run"),
-                            );
-                            return None;
-                        };
-                        let segs: Vec<String> = col.pieces.iter().map(|(p, _)| p.clone()).collect();
-                        if segs.is_empty() {
-                            self.fail(
-                                *range,
-                                format!("`midline({who})`: column produced no segments"),
-                            );
-                            return None;
-                        }
-                        let term = LineTerm {
-                            kind: Some(line_term::Kind::Segment(canonical_run_segment(
-                                run_members,
-                                &segs[0],
-                            ))),
-                            ..Default::default()
-                        };
-                        Some((
-                            AuthoredLineSource {
-                                label: who,
-                                kind: Some(authored_line_source::Kind::Segments(Box::new(
-                                    AuthoredSegments {
-                                        segments: segs,
-                                        expand_whole_run: true,
-                                        straight_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
-                                        ..Default::default()
-                                    },
-                                ))),
-                                ..Default::default()
-                            },
-                            Axis::AXIS_VERTICAL,
-                            Some(term),
-                        ))
-                    }
-                    Def::Rail(_) => {
-                        let Some(rail) = self.rails_made.get(id) else {
-                            self.fail(*range, format!("`midline({who})`: rail is not placed"));
-                            return None;
-                        };
-                        let row_name = rail.row_name.clone();
-                        let term = LineTerm {
-                            kind: Some(line_term::Kind::RailRow(row_name.clone())),
-                            ..Default::default()
-                        };
-                        Some((
-                            AuthoredLineSource {
-                                label: who,
-                                kind: Some(authored_line_source::Kind::RailRow(row_name)),
-                                ..Default::default()
-                            },
-                            Axis::AXIS_HORIZONTAL,
-                            Some(term),
-                        ))
-                    }
-                    Def::Strap(_) => {
-                        let Some(expanded) = self.labelled_straps.get(id) else {
-                            self.fail(*range, format!("`midline({who})`: strap has no geometry"));
-                            return None;
-                        };
-                        match expanded {
-                            StrapExpanded::Beside { made, .. } => {
-                                let segs: Vec<String> =
-                                    made.pieces.iter().map(|(p, ..)| p.clone()).collect();
-                                if segs.is_empty() {
-                                    self.fail(
-                                        *range,
-                                        format!("`midline({who})`: strap has no segments"),
-                                    );
-                                    return None;
-                                }
-                                let term = LineTerm {
-                                    kind: Some(line_term::Kind::Segment(canonical_run_segment(
-                                        run_members,
-                                        &segs[0],
-                                    ))),
-                                    ..Default::default()
-                                };
-                                Some((
-                                    AuthoredLineSource {
-                                        label: who,
-                                        kind: Some(authored_line_source::Kind::Segments(Box::new(
-                                            AuthoredSegments {
-                                                segments: segs,
-                                                expand_whole_run: true,
-                                                straight_orientation: EnumValue::from(
-                                                    Axis::AXIS_HORIZONTAL,
-                                                ),
-                                                ..Default::default()
-                                            },
-                                        ))),
-                                        ..Default::default()
-                                    },
-                                    Axis::AXIS_HORIZONTAL,
-                                    Some(term),
-                                ))
-                            }
-                            StrapExpanded::Rows { links, .. } if !links.is_empty() => {
-                                let chains = rows_strap_chains(links, run_members);
-                                if chains.len() == 1 && !chains[0].1.is_empty() {
-                                    let segs: Vec<String> =
-                                        chains[0].1.iter().map(|s| (*s).to_string()).collect();
-                                    let term = LineTerm {
-                                        kind: Some(line_term::Kind::Segment(
-                                            canonical_run_segment(run_members, &segs[0]),
-                                        )),
-                                        ..Default::default()
-                                    };
-                                    Some((
-                                        AuthoredLineSource {
-                                            label: who,
-                                            kind: Some(authored_line_source::Kind::Segments(
-                                                Box::new(AuthoredSegments {
-                                                    segments: segs,
-                                                    expand_whole_run: false,
-                                                    straight_orientation: EnumValue::from(
-                                                        Axis::AXIS_VERTICAL,
-                                                    ),
-                                                    ..Default::default()
-                                                }),
-                                            )),
-                                            ..Default::default()
-                                        },
-                                        Axis::AXIS_VERTICAL,
-                                        Some(term),
-                                    ))
-                                } else {
-                                    self.fail(
-                                        *range,
-                                        format!(
-                                            "`midline({who})` requires a single straight \
-                                             conductor, not a multi-column strap"
-                                        ),
-                                    );
-                                    None
-                                }
-                            }
-                            StrapExpanded::Diode { pieces } if pieces.len() == 1 => {
-                                let axis = self.single_segment_axis(pieces);
-                                if axis == Axis::AXIS_UNSPECIFIED {
-                                    self.fail(
-                                        *range,
-                                        format!(
-                                            "`midline({who})` requires a straight conductor with \
-                                             a known orientation"
-                                        ),
-                                    );
-                                    return None;
-                                }
-                                let seg = pieces[0].clone();
-                                let term = LineTerm {
-                                    kind: Some(line_term::Kind::Segment(canonical_run_segment(
-                                        run_members,
-                                        &seg,
-                                    ))),
-                                    ..Default::default()
-                                };
-                                Some((
-                                    AuthoredLineSource {
-                                        label: who,
-                                        kind: Some(authored_line_source::Kind::Segments(Box::new(
-                                            AuthoredSegments {
-                                                segments: vec![seg],
-                                                expand_whole_run: false,
-                                                straight_orientation: EnumValue::from(axis),
-                                                ..Default::default()
-                                            },
-                                        ))),
-                                        ..Default::default()
-                                    },
-                                    axis,
-                                    Some(term),
-                                ))
-                            }
-                            _ => {
-                                self.fail(
-                                    *range,
-                                    format!(
-                                        "`midline({who})` requires a single straight conductor, \
-                                         not a bent, branched, or multi-link strap"
-                                    ),
-                                );
-                                None
-                            }
-                        }
-                    }
-                    _ => {
-                        self.fail(
-                            *range,
-                            format!("`midline({who})` requires a straight conductor"),
-                        );
-                        None
-                    }
-                }
+                self.midline_of_conductor(*id, *range, run_members)
             }
             MidlineSource::Site { pin, range } => {
                 let Some(row) = self.placed.row_of_instance(&pin.device) else {
@@ -3634,6 +3363,131 @@ impl<'a> Expander<'a> {
         }
     }
 
+    /// The midline of a wire, a column, a rail or a strap, `id`.
+    fn midline_of_conductor(
+        &mut self,
+        id: Id,
+        range: Span,
+        run_members: &BTreeMap<String, Vec<String>>,
+    ) -> Option<(AuthoredLineSource, Axis, Option<LineTerm>)> {
+        let who = self.variant.name(id);
+        // The pieces of its run, the axis that it runs along, and what is
+        // said where it has none.
+        let (segs, axis, none) = match &self.variant.thing(id).def {
+            Def::Wire(_) => {
+                let Some(made) = self.wires_made.get(&id) else {
+                    self.fail(range, format!("`midline({who})`: wire has no routed run"));
+                    return None;
+                };
+                let segs: Vec<String> = made.pieces.iter().map(|(p, ..)| p.clone()).collect();
+                (segs, Axis::AXIS_HORIZONTAL, "wire produced no segments")
+            }
+            Def::Column(_) => {
+                let Some(col) = self.columns_made.get(&id) else {
+                    self.fail(range, format!("`midline({who})`: column has no routed run"));
+                    return None;
+                };
+                let segs: Vec<String> = col.pieces.iter().map(|(p, _)| p.clone()).collect();
+                (segs, Axis::AXIS_VERTICAL, "column produced no segments")
+            }
+            Def::Rail(_) => {
+                let Some(rail) = self.rails_made.get(&id) else {
+                    self.fail(range, format!("`midline({who})`: rail is not placed"));
+                    return None;
+                };
+                let row_name = rail.row_name.clone();
+                let term = LineTerm {
+                    kind: Some(line_term::Kind::RailRow(row_name.clone())),
+                    ..Default::default()
+                };
+                return Some((
+                    AuthoredLineSource {
+                        label: who,
+                        kind: Some(authored_line_source::Kind::RailRow(row_name)),
+                        ..Default::default()
+                    },
+                    Axis::AXIS_HORIZONTAL,
+                    Some(term),
+                ));
+            }
+            Def::Strap(_) => return self.midline_of_strap(id, range, run_members),
+            _ => {
+                self.fail(
+                    range,
+                    format!("`midline({who})` requires a straight conductor"),
+                );
+                return None;
+            }
+        };
+        if segs.is_empty() {
+            self.fail(range, format!("`midline({who})`: {none}"));
+            return None;
+        }
+        Some(segments_midline(who, segs, true, axis, run_members))
+    }
+
+    /// The midline of strap `id`, a single straight conductor.
+    fn midline_of_strap(
+        &mut self,
+        id: Id,
+        range: Span,
+        run_members: &BTreeMap<String, Vec<String>>,
+    ) -> Option<(AuthoredLineSource, Axis, Option<LineTerm>)> {
+        let who = self.variant.name(id);
+        let Some(expanded) = self.labelled_straps.get(&id) else {
+            self.fail(range, format!("`midline({who})`: strap has no geometry"));
+            return None;
+        };
+        // Its pieces, whether the whole run is named by them, and its axis; or
+        // what is said of a strap that has no midline.
+        let found: Result<(Vec<String>, bool, Axis), String> = match expanded {
+            StrapExpanded::Beside { made, .. } if made.pieces.is_empty() => {
+                Err(format!("`midline({who})`: strap has no segments"))
+            }
+            StrapExpanded::Beside { made, .. } => {
+                let segs = made.pieces.iter().map(|(p, ..)| p.clone()).collect();
+                Ok((segs, true, Axis::AXIS_HORIZONTAL))
+            }
+            StrapExpanded::Rows { links, .. } if !links.is_empty() => {
+                match rows_strap_chains(links, run_members).as_slice() {
+                    [(_, only)] if !only.is_empty() => {
+                        let segs = only.iter().map(|s| (*s).to_string()).collect();
+                        Ok((segs, false, Axis::AXIS_VERTICAL))
+                    }
+                    _ => Err(format!(
+                        "`midline({who})` requires a single straight conductor, not a multi-column \
+                         strap"
+                    )),
+                }
+            }
+            StrapExpanded::Diode { pieces } if pieces.len() == 1 => {
+                match self.single_segment_axis(pieces) {
+                    Axis::AXIS_UNSPECIFIED => Err(format!(
+                        "`midline({who})` requires a straight conductor with a known orientation"
+                    )),
+                    axis => Ok((pieces.clone(), false, axis)),
+                }
+            }
+            _ => Err(format!(
+                "`midline({who})` requires a single straight conductor, not a bent, branched, or \
+                 multi-link strap"
+            )),
+        };
+        match found {
+            Ok((segs, expand_whole_run, axis)) => Some(segments_midline(
+                who,
+                segs,
+                expand_whole_run,
+                axis,
+                run_members,
+            )),
+            Err(said) => {
+                self.fail(range, said);
+                None
+            }
+        }
+    }
+
     fn midline_from_contact(
         &mut self,
         rows: &Rows,
@@ -3704,6 +3558,37 @@ impl<'a> Expander<'a> {
             _ => Axis::AXIS_UNSPECIFIED,
         }
     }
+}
+
+/// The midline of `who`, a conductor whose straight run `segments` name, its
+/// whole run where `expand_whole_run`, along `axis`.
+fn segments_midline(
+    who: String,
+    segments: Vec<String>,
+    expand_whole_run: bool,
+    axis: Axis,
+    run_members: &BTreeMap<String, Vec<String>>,
+) -> (AuthoredLineSource, Axis, Option<LineTerm>) {
+    let term = LineTerm {
+        kind: Some(line_term::Kind::Segment(canonical_run_segment(
+            run_members,
+            &segments[0],
+        ))),
+        ..Default::default()
+    };
+    let source = AuthoredLineSource {
+        label: who,
+        kind: Some(authored_line_source::Kind::Segments(Box::new(
+            AuthoredSegments {
+                segments,
+                expand_whole_run,
+                straight_orientation: EnumValue::from(axis),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    };
+    (source, axis, Some(term))
 }
 
 fn canonical_run_segment(run_members: &BTreeMap<String, Vec<String>>, seg: &str) -> String {
