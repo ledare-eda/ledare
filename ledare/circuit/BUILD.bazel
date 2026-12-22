@@ -152,9 +152,10 @@ rust_library(
     crate_root = "net_names.rs",
     edition = RUST_EDITION,
     # Its readers alone: the symmetry check, the toolbox's extraction, the
-    # block under test, the wiring reduction experiment and a break's
+    # block under test, the wiring reducer and its survey, and a break's
     # cut after layout.
     visibility = [
+        "//framework_tests/private/reduction/survey:__pkg__",
         "//ledare/circuit/reduction:__pkg__",
         "//ledare/signoff/symmetry:__pkg__",
         "//ledare/sim/compile:__pkg__",
