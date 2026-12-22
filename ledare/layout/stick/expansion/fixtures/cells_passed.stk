@@ -2,6 +2,21 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp", sites = {"l": site("X7.p"), "o": site("X9.p")}),
+            port("inn", sites = {"l": site("X7.q"), "o": site("X9.q")}),
+            port("outp", sites = {"l": site("X7.l"), "o": site("X9.l")}),
+            port("outn", sites = {"l": site("X7.r"), "o": site("X9.r")}),
+            port("bias", site("XT.c")),
+        ],
+        requires_from_parent = [
+            connect("inp", all_sites = True),
+            connect("inn", all_sites = True),
+            connect("outp", all_sites = True),
+            connect("outn", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -17,10 +32,5 @@ layout(
                 mirror_x(nets = {"inp": "inn", "outp": "outn"}),
             ],
         ),
-    ],
-    statements = [
-        pass_through(lone),
-        pass_through(other),
-        pass_through(axis),
     ],
 )

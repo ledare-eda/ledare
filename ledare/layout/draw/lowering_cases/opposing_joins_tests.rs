@@ -35,7 +35,7 @@ use expansion_rust_proto::ledare::stick::Expanded;
 use lowering_rust_proto::ledare::lowering::Choices;
 
 /// The column of "g" to the top edge, its pin.
-const COLUMN: &str = "                c := column(\"g\", to = \"top\", pin = True),\n";
+const COLUMN: &str = "                c := column(\"g\", to = \"top\"),\n";
 
 /// The track `t` of the wire `wire`.
 fn track(wire: &str) -> String {
@@ -369,8 +369,8 @@ fn a_mirror_y_of_four_rows_with_paired_columns_on_both_sides_draws() {
         ("G4", "g", 500),
     ];
     let wire = "wire(\"g\", @C, gate(FIRST, \"g\"), gate(SECOND, \"g\"), @D)";
-    let columns = "                c1 := column(\"g\", to = \"top\", pin = \"top\"),\n                \
-                   c2 := column(\"g\", to = \"bottom\", pin = \"bottom\"),\n                \
+    let columns = "                c1 := column(\"g\", to = \"top\"),\n                \
+                   c2 := column(\"g\", to = \"bottom\"),\n                \
                    d1 := column(\"g\", to = \"top\"),\n                \
                    d2 := column(\"g\", to = \"bottom\"),\n";
     for pdk in PDKS {
@@ -467,8 +467,7 @@ fn a_cramped_neighbour_leaves_the_two_x_via_to_the_unobstructed_strap() {
     //   where the qualification finds no construction): the lower strap's,
     //   which the upper strap's escape reaches.
     // Each cell passes the repository's DRC.
-    let tracks = "                h := track(wire(\"h\", gate(lower, \"h\"), to = [\"right\"], \
-                  pin = \"right\")),\n                \
+    let tracks = "                h := track(wire(\"h\", gate(lower, \"h\"), to = [\"right\"])),\n                \
                   t := track(wire(\"g\", c, gate(upper, \"g\", cuts = \"two_x\"), \
                   gate(lower, \"g\", cuts = \"two_x\"))),\n";
     let text = diagram("MSA MG1", "MSB MG0 MH0", COLUMN, tracks, "", "");
@@ -966,7 +965,7 @@ fn a_mirror_y_about_a_track_of_mirror_x_paired_opposing_wires_draws() {
 /// escapes up into the gap between the rows, to the cell's right edge, on
 /// metal 3, which orders nothing of "g"'s wire on metal 2.
 const H_TRACK: &str = "                h := track(wire(\"h\", gate(lower, \"h\"), to = [\"right\"], \
-                       pin = \"right\", layer = \"m3\")),\n";
+                       layer = \"m3\")),\n";
 
 /// The upper row's spacer and gate over the lower row's spacer, gate and
 /// MH0 of "h" beside it, the spacers' lengths `a` and `b` in nm.
@@ -1129,7 +1128,7 @@ fn a_mirror_x_opens_an_aligned_pair_whose_image_alone_is_crowded() {
                   gate(left(lower), \"g\")), wire(\"g\", gate(right(upper), \"g\"), \
                   gate(right(lower), \"g\"))),\n                \
                   h := track(wire(\"h\", gate(left(lower), \"h\"), to = [\"left\"], \
-                  pin = \"left\", layer = \"m3\")),\n";
+                  layer = \"m3\")),\n";
     for pdk in PDKS {
         let label = format!("{pdk} mirror_x of an aligned pair crowded on one side");
         let text = diagram(
@@ -1223,8 +1222,8 @@ fn bracketed_gate_straps_at_tight_offset_lower_and_pass_drc() {
     let alone_wire = "wire(\"g\", [gate(upper, \"g\"), gate(lower, \"g\"), c])";
     let alone_text = diagram("MSA MG1", "MSB MG0", COLUMN, &track(alone_wire), "", "");
 
-    let two_cols = "                c := column(\"g\", to = \"top\", pin = True),\n\
-                    \x20               c2 := column(\"g\", to = \"top\", pin = True),\n";
+    let two_cols = "                c := column(\"g\", to = \"top\"),\n\
+                    \x20               c2 := column(\"g\", to = \"top\"),\n";
     let two_col_wire = "wire(\"g\", [gate(upper, \"g\"), gate(lower, \"g\"), c, c2])";
     // Right-hand spacers keep both rows' right ends beyond the bracket so
     // two m3 columns fit within `right_end(upper, lower, ground)` on both PDKs.
@@ -1239,11 +1238,11 @@ fn bracketed_gate_straps_at_tight_offset_lower_and_pass_drc() {
     let mut two_col_devices = two_rows(900, false);
     two_col_devices.extend([("MSC", "bias", 1000), ("MSD", "bias", 1000)]);
 
-    let interior_cols = "                c_left := column(\"g\", to = \"top\", pin = True),\n\
+    let interior_cols = "                c_left := column(\"g\", to = \"top\"),\n\
                          \x20               left_end(upper, lower, ground),\n\
-                         \x20               c := column(\"g\", to = \"top\", pin = True),\n\
+                         \x20               c := column(\"g\", to = \"top\"),\n\
                          \x20               right_end(upper, lower, ground),\n\
-                         \x20               c_right := column(\"g\", to = \"top\", pin = True),\n";
+                         \x20               c_right := column(\"g\", to = \"top\"),\n";
     let interior_wire = "wire(\"g\", c_left, [gate(upper, \"g\"), gate(lower, \"g\"), c], c_right)";
     let interior_text = format!(
         r#"layout(
@@ -1318,8 +1317,8 @@ fn mirrored_bracketed_gate_straps_pass_drc() {
         ("MSC", "MSD"),
         ("MSE", "MSF"),
     ];
-    let columns = "                c_left := column(\"g\", to = \"top\", pin = True),\n\
-                   \x20               c_right := column(\"g\", to = \"top\", pin = True),\n";
+    let columns = "                c_left := column(\"g\", to = \"top\"),\n\
+                   \x20               c_right := column(\"g\", to = \"top\"),\n";
     let wire = "wire(\"g\", [gate(left(upper), \"g\"), gate(left(lower), \"g\"), c_left], \
                 [gate(right(upper), \"g\"), gate(right(lower), \"g\"), c_right])";
     let text = diagram(

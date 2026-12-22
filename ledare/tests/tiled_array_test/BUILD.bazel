@@ -57,7 +57,6 @@ ledare_verification(
 # sizes and timeouts.
 fixture_block(
     name = "tiled",
-    checked_interface = True,
     exceptions = "tiled_exceptions.txtpb",
     layout = "tiled.stk.star",
     parameters = {
@@ -94,7 +93,6 @@ ledare_verification(
 # Its tests use `fixture_block`'s own sizes and timeouts.
 fixture_block(
     name = "split_dac",
-    checked_interface = True,
     exceptions = "split_dac_exceptions.txtpb",
     layout = "split_dac.stk.star",
     parameters = {
@@ -212,7 +210,6 @@ py_test(
 # 2, through DRC and LVS on gf180mcuD (nested.stk.star).
 fixture_block(
     name = "nested",
-    checked_interface = True,
     exceptions = "nested_exceptions.txtpb",
     layout = "nested.stk.star",
     parameters = {
@@ -234,7 +231,6 @@ fixture_block(
 # quarter; and CN a quarter turned in a subcell that a wrapper turns a quarter.
 fixture_block(
     name = "turned",
-    checked_interface = True,
     exceptions = "turned_exceptions.txtpb",
     layout = "turned.stk.star",
     parameters = {

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""An export of a terminal's straight run."""
+"""Imperative `export(...)` is retired and refused."""
 
 def layout():
     place_rows([
@@ -11,5 +11,4 @@ def layout():
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
-
-    export("vss", terminal("ground_pin", source = "ground.rail"), run = True)
+    export("vss", terminal("ground_pin", source = "ground.rail"))

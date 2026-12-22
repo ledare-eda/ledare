@@ -307,18 +307,16 @@ layout(
   subcell of the call tree there, those that the block's layout calls and those
   that they call, is resolved in its own scope, its `when`s by its own formulas,
   and checked against the block's whole circuit, with its part's ports as the
-  ports: what its `pass_through` passes, and which pins the pin checks read, but
-  at no edge of the block's, which its pins needn't reach. The subcells that it
-  calls are resolved before it, so that the row of cells that calls one, in the
-  block's layout or in a subcell's, takes the subcell's pins as its contacts, by
-  net: those that its wires, columns and rails pin, and the ports that its
-  `pass_through` passes. They are its contacts for every check and for the
-  symmetry statements, where a lone subcell, as a lone cell, may give a
-  `mirror_x` its centre; where they stand is the placement's to check. A subcell
-  whose call a variant's `when` drops isn't drawn there, and nothing of it is
-  evaluated or checked there, its `require`s among it, nor a merge of its tracks
-  judged there ([Editing tracks](#editing-tracks)), though the file reads and
-  types whole.
+  ports: what its `interface(ports = [...])` exports or forwards, and which pins
+  the pin checks read. The subcells that it calls are resolved before it, so
+  that the row of cells that calls one, in the block's layout or in a subcell's,
+  takes the subcell's declared interface sites as its contacts, by net. They are
+  its contacts for every check and for the symmetry statements, where a lone
+  subcell, as a lone cell, may give a `mirror_x` its centre; where they stand is
+  the placement's to check. A subcell whose call a variant's `when` drops isn't
+  drawn there, and nothing of it is evaluated or checked there, its `require`s
+  among it, nor a merge of its tracks judged there
+  ([Editing tracks](#editing-tracks)), though the file reads and types whole.
 - **The call tree is checked whole,** in each variant:
   - the block's layout and its subcells draw each device, and place each
     instance, of the block's circuit exactly once between them: a second is
@@ -334,8 +332,9 @@ layout(
     draws in one diagram and rows of units in another is refused;
   - a subcell isn't named after a device or an instance of the block's circuit,
     as the row that calls it places it as an instance of its name;
-  - a subcell pins each net that crosses its cut, or passes it through
-    (`pass_through`), and pins no other, as no parent would join that pin;
+  - a subcell declares in its `interface(ports = [...])` each net that crosses
+    its cut (own conductors or forwarded child sites), and declares no other, as
+    no parent would join that pin;
   - no pair of the schematic's, symmetric or mirrored, is split between two
     diagrams, as nothing holds a point of one solve against one of another, a
     subcell and one that it calls among them; but a pair whose members rows of
@@ -422,13 +421,13 @@ layout(
   cut as images, as a leaf's hold its pins, and a net on the axis has its pin
   there or two pins that are images, both joined; the block's statement holds
   its own wires between the subcells' pins, and lists a pin that has no image,
-  as a pin of a net on the axis that `pass_through` makes the block's. The
-  flatten drops a subcell's pins, so the symmetry test compares the block's
-  wires to them as any, and leaves out only the block's own pins of nets on the
-  axis. The block's fill is mirrored about its own frames' axes, each frame's
-  strip about its own where it is one among several; a subcell that is its own
-  image top to bottom gets no fill of its own mirrored so. Ledare's fixture is
-  `ledare/tests/subcell_test`'s `cut_paired`.
+  as a forwarded site of a net on the axis. The flatten drops a subcell's pins,
+  so the symmetry test compares the block's wires to them as any, and leaves out
+  only the block's own pins of nets on the axis. The block's fill is mirrored
+  about its own frames' axes, each frame's strip about its own where it is one
+  among several; a subcell that is its own image top to bottom gets no fill of
+  its own mirrored so. Ledare's fixture is `ledare/tests/subcell_test`'s
+  `cut_paired`.
 - **Its derived source** is the subcell printed apart as a whole diagram,
   without notes: the top-level formulas that it reads, transitively and in the
   file's order, then its own formulas, then its layout. The block's own layout
@@ -880,16 +879,16 @@ entries. A wire or rail of either frame may list it.
 
 Heights in two frames have nothing to do with each other, except where a strap
 joins two rails, or a wire of one frame lists something of the other, or `align`
-or `align_axes` is written, or a `most_gap` bounds a join of one frame and a
+or `align_lines` is written, or a `most_gap` bounds a join of one frame and a
 join of the other up and down (see [Stating a choice](#stating-a-choice)):
 `align = "top"` holds the tops of the frames' top rows level, and
 `align = "bottom"` the bottoms of their bottom rows. Without `align` or
-`align_axes`, inter-frame straps that join one rail of each frame hold those
-rails' middles level. `align_axes(item, ...)` in `statements` holds two or more
-frames' horizontal (`mirror_y`) axes and rails level at one height — across
-rails of different nets, subcells of different heights, or self-image passive
-rows — with no inter-frame strap required (see
-[Other statements](#other-statements)). Where `align_axes` covers only a subset
+`align_lines`, inter-frame straps that join one rail of each frame hold those
+rails' middles level. `align_lines(line, ...)` in `statements` holds two or more
+frame lines (horizontal `mirror_y` axes, authored landmarks, or rails) level at
+one height — across rails of different nets, subcells of different heights, or
+self-image passive rows — with no inter-frame strap required (see
+[Other statements](#other-statements)). Where `align_lines` covers only a subset
 of frames, the remaining frames align by `align = "top"` or `align = "bottom"`,
 or by inter-frame rail straps that connect them into one spanning tree without
 overconstraining any two frames on different rows. Two aligned axes must share
@@ -904,7 +903,7 @@ joins, `via`s, and writes `above(a, b)` for the one above, as the Miller OTA's
 other's, with `above(vdd_link_well2, vdd_link_top)`. A column whose joins in two
 frames no `above` orders is refused, with what to write.
 
-The exception is rails that `align_axes` or inter-frame rail straps (without
+The exception is rails that `align_lines` or inter-frame rail straps (without
 `layout(align = ...)`) hold level at one height: two joins of one column on such
 aligned rails stand at one height and merge into one shared station — with no
 vertical segment between them and no `above` needed — when the rails approach
@@ -1167,15 +1166,16 @@ it around sky130A's N+ diode, whose `m1` rail is its `body`: the diode's
 terminal in the substrate or the n-well, a of an N+ diode and c of a P+ one, as
 its class's junction puts it. `body` is a rail on that terminal's net, which
 each variant holds it to, as a row of resistors' body is held to their body, and
-takes joins, `cuts`, `to` and `pin` and none of a tap row's own options; a
-ring's top or bottom it is not. It is a band of its own, which the frame's
-`left_end` and `right_end` name, and `contacts(row, net)` names the diode's
-other terminal, its diffusion's, never the body, even where both are on one net.
-A P+ diode draws its own n-well around its diffusion and its tap, which its
-clearance keeps the space of wells from the rows beside it. A diode doesn't
-turn: the row takes no `turned`. `diodes("D1", body := rail("vss", pin = True))`
-is Ledare's case `ledare/layout/stick/cases/diodes_alone.stk`, an N+ diode from
-vss to g whose cathode a column over it takes to the cell's top.
+takes joins, `cuts` and `to` and none of a tap row's own options; a ring's top
+or bottom it is not. It is a band of its own, which the frame's `left_end` and
+`right_end` name, and `contacts(row, net)` names the diode's other terminal, its
+diffusion's, never the body, even where both are on one net. A P+ diode draws
+its own n-well around its diffusion and its tap, which its clearance keeps the
+space of wells from the rows beside it. A diode doesn't turn: the row takes no
+`turned`. `diodes("D1", body := rail("vss"))` (with `port("vss", body)` in
+`interface(ports = [...])`) is Ledare's case
+`ledare/layout/stick/cases/diodes_alone.stk`, an N+ diode from vss to g whose
+cathode a column over it takes to the cell's top.
 
 A row of capacitor units holds one unit of a capacitor of the schematic at each
 place of its pattern, or none at a `-`, as a procedural layout's
@@ -1430,72 +1430,78 @@ joins that a cell can't take are refused sooner: a cell that no child gives, by
 the rows' placement, and a join's net with no pin in the row and a landing from
 below, by the expansion (see [Each variant checks](#each-variant-checks)).
 
-A pin that spans its cell from edge to edge, a rail as the rows read it, the vss
-and vdd rails along a cell's bottom and top, is continued by a wire or a strap
-on its own layer: each piece of the route left of the rail runs on from the
-rail's left end, and each right of it from its right end, as wide as the rail is
-across and on its middle line, as a tap row's rail is taken on beyond its ends
-(see [Rails](#rails)), as far as the route's end, the next rail pin that it
-takes, a piece between two rail pins taking the left one on to the right one, or
-a pin on its own layer that it doesn't continue, a terminal's or an upright rail
-pin's, beyond which it runs on at its own width up to the next rail pin. So
+A checked child rail that declares `continuable(...)` in its physical interface
+(such as the vdd and vss rails along a cell's top and bottom) is continued by a
+wire or a strap on its own layer when its join writes `continues = True`: each
+piece of the route left of the rail runs on from the rail's left end, and each
+right of it from its right end, as wide as the rail is across and on its middle
+line, as a tap row's rail is taken on beyond its ends (see [Rails](#rails)), as
+far as the route's end, the next continued rail pin that it takes, a piece
+between two rail pins taking the left one on to the right one, or a pin on its
+own layer that it doesn't continue, a terminal's or an upright rail pin's,
+beyond which it runs on at its own width up to the next rail pin. Without
+`continues = True`, a wire or strap makes an ordinary pin connection instead of
+continuing a checked rail. So
 
 ```python
 t_vdd := track(
-    wire(
+    supply_run := wire(
         "vdd",
-        contacts(comparator, "vdd"),
+        contacts(comparator, "vdd", continues = True),
         layer = "m1",
         to = ["left", "right"],
-        pin = True,
     ),
 ),
 ```
 
 takes the comparator's vdd rail on at its own width to the cell's left and right
-edges, and `pin = True` makes each of the two sides a pin. So the DAC
-comparator's supplies are two pins each, and between them the comparator's rail,
-which no pin of its cell covers: a parent's rows read neither pin as a rail,
-which spans its cell, and land on each by a via. One pin of the two runs and the
-rail between waits for the block's first parent, the SAR ADC's top level (its
-README); a script's `export(..., parts = [...])` refuses a cell's pin alike
-([procedural_layouts.md](procedural_layouts.md#rows-of-cells)). A wire that
-takes a rail pin alone, with nothing beyond it, continues it nowhere and is
-refused. A rail pin parts its route into two runs, one each side of it, and so
-does a continuation's end at a pin that it doesn't continue, where the route
-goes on at its own width, narrower than the rail: a column in brackets with sets
-whose first and last contacts two such runs hold can't land among them, and is
+edges. In `blocks/dac_comparator/dac_comparator.stk`, the block combines both
+outer runs and the comparator's rail into one full-width continuable site with
+`port("vdd", union(run_at_end(supply_run, "left"), site("XC.vdd"), run_at_end(supply_run, "right")))`
+and `continuable("vdd")` in `guarantees` (alternatively, a parent that only
+exposes the outer extensions can export them as two separate sites with
+`port("vdd", sites = {"left": run_at_end(supply_run, "left"), "right": run_at_end(supply_run, "right")})`,
+leaving the child's rail between them unexported). A wire that takes a continued
+rail pin alone, with nothing beyond it, continues it nowhere and is refused. A
+rail pin parts its route into two runs, one each side of it, and so does a
+continuation's end at a pin that it doesn't continue, where the route goes on at
+its own width, narrower than the rail: a column in brackets with sets whose
+first and last contacts two such runs hold can't land among them, and is
 refused.
 
-A rail pin that a quarter turn stands upright is crossed by a wire, which joins
-it where it passes, and continued by a column on its own layer that stands on it
-(above), as a route continues one that lies across: each piece of the column
-above the rail runs up from the rail's top end, and each below it down from its
-bottom end, as wide as the rail is across and on its middle line, as far as the
-column's end, the next such rail pin that it stands on, or a pin on its own
-layer that it stands on and doesn't continue. So, with the stage turned a
-quarter,
+A continuable rail pin that a quarter turn stands upright is crossed by a wire,
+which joins it where it passes, and continued by a column on its own layer when
+the strap that lands it writes `continues = True`, as a route continues one that
+lies across: each piece of the column above the rail runs up from the rail's top
+end, and each below it down from its bottom end, as wide as the rail is across
+and on its middle line, as far as the column's end, the next such rail pin that
+it stands on, or a pin on its own layer that it stands on and doesn't continue.
+So, with the stage turned a quarter,
 
 ```python
 columns = [
     left_end(stage),
-    s_col := column("s", layer = "m1", to = ["top", "bottom"], pin = True),
+    s_col := column("s", layer = "m1", to = ["top", "bottom"]),
     right_end(stage),
 ],
 rows = [
     stage := cells("X1", turned = {"X1": 90}),
 ],
 straps = [
-    strap("s", [contacts(stage, "s"), s_col], layer = "m1"),
+    strap("s", [contacts(stage, "s", continues = True), s_col], layer = "m1"),
 ],
 ```
 
 takes the stage's s rail on at its own width to the cell's top and bottom edges,
-and `pin = True` makes each of the two sides a pin. The column continues the
-rail only where it stands on it at one join alone and no wire's piece meets it
-there: where a wire crosses the rail at the column's join, the column stands on
-the pin at its own width, as on any pin. A column that stands on such a rail
-alone, with nothing above or below it, is refused, and so is one with a
+and declaring `port("s", union(site("X1.s"), s_col))` (or exporting its `"top"`
+and `"bottom"` runs separately with `run_at_end(...)`) in
+`interface(ports = [...])` exports the continued rail. The column continues the
+rail only where it stands on it at one station alone and no perpendicular wire
+or strap crosses the same station: requesting `continues = True` where the
+column meets the same contact at more than one station or where a perpendicular
+run meets the same station is refused (without `continues = True`, the column
+makes an ordinary pin connection at its own width). A column that stands on such
+a rail alone, with nothing above or below it, is refused, and so is one with a
 `min_width` of its own that continues one, as the rail sets its width. Each run
 of such a column stands at its own rail's middle, so an order takes each run,
 and a `most_gap` of the column, or of its join on the rail, is refused.
@@ -1536,14 +1542,13 @@ against a row of cells may stand over the cells, as a track does, kept its space
 from the cells' own shapes on its layer; on a pin of the row, on the pin's own
 layer, the pin holds it, as above.
 
-Three statements of the layout's `statements` speak of rows of cells alone, and
+Two statements of the layout's `statements` speak of rows of cells alone, and
 `exclude_fill` takes rows of cells, of resistors, of a capacitor and of
 capacitor units (see [Other statements](#other-statements)):
 
 ```
 line_up(a: ContactSet, b: ContactSet) -> Statement
 meet(a: ContactSet, b: ContactSet) -> Statement
-pass_through(*rows: Ref<Cells>) -> Statement
 exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: Text) -> Statement
 ```
 
@@ -1593,16 +1598,6 @@ exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: T
   rows of one frame, of a layout of one frame or of several: frames side by side
   stand as far apart as the rules between their shapes ask, their cells' among
   them, so a meet whose rows stand in two frames is refused.
-- **`pass_through(row, ...)`** gives each port of this block that nothing in the
-  diagram pins, by no wire's, column's or rail's `pin`, the pins of its net of
-  the rows' cells, where they stand, as its own. A port that the diagram pins
-  keeps its own pin, and none of its cells' pins is passed. Each row is passed
-  through once, and a `pass_through` passes a port at least. It passes a port's
-  pins all, never some that the diagram chooses; authored `interface(...)`
-  layouts select specific child sites with `forward(...)` /
-  `contact_set(..., only_sites = ...)` and a script passes those that it names,
-  each by `export(net, pin)`
-  ([procedural_layouts.md](procedural_layouts.md#rows-of-cells)).
 - **`exclude_fill(row, ..., why = ...)`** excludes foundry fill from the named
   rows of cells and passive rows, for the reason that `why` gives. A statement
   naming rows of cells alone merges each cluster of its cells' stated areas that
@@ -1644,7 +1639,6 @@ exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: T
 | -- | -- |
 | `line_up(contact_set(upper, "bot11"), contact_set(lower, "bot11"))` | The lower row stands across so that the middle of its pins of `bot11` is at the middle of the upper row's, which a wire of `bot11` joins. |
 | `meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))` | The left array's top plate pins stand under the comparator's `topp` pins, touching them. |
-| `pass_through(comparator, arrays)` | Every port that the diagram doesn't pin takes its pins in those rows' cells. |
 | `exclude_fill(arrays, why = "...")` | The arrays' areas, merged over the gap between them, kept from the fill. |
 | `exclude_fill(c1, c2, why = "...")` | Two capacitor rows' bounding box kept from the fill, merging their fill exclusions over the gap between them. |
 
@@ -1655,16 +1649,17 @@ diagram's rows' step and its drawing
 
 A `line_up` has placed its row by the time the graph is lowered, and the drawing
 step's placing again of the rows, where the lowering widens a gap, lines the row
-up again. The drawing step draws what the other three statements say once the
-graph is lowered, where the rows stand then: a copy of each passed pin's metal,
-on its port's net, pinned as the port; a check of each meet on the drawn cell,
-each pin of one set touching a pin of the other on its layer, on the meet's net,
-refused at the meet's place where one doesn't; and each `exclude_fill`, which
-merges each cluster of its cells' stated areas where a statement names rows of
-cells alone (and where the PDK asks it), or draws one bounding box over its
-named passive rows' drawn bounds and any named cells' stated areas, refusing a
-cell that states none and any statement area overlapping or touching another
-statement's exclusion or an unnamed placed block's stated exclusion.
+up again. The drawing step draws what `meet`, `exclude_fill`, and forwarded
+ports in `interface(...)` say once the graph is lowered, where the rows stand
+then: a copy of each forwarded child site's metal, on its port's net, pinned as
+the port; a check of each meet on the drawn cell, each pin of one set touching a
+pin of the other on its layer, on the meet's net, refused at the meet's place
+where one doesn't; and each `exclude_fill`, which merges each cluster of its
+cells' stated areas where a statement names rows of cells alone (and where the
+PDK asks it), or draws one bounding box over its named passive rows' drawn
+bounds and any named cells' stated areas, refusing a cell that states none and
+any statement area overlapping or touching another statement's exclusion or an
+unnamed placed block's stated exclusion.
 
 A tool such as a sweep draws a diagram parent by running the Rust steps as
 subprocesses through `DiagramLayout`, drawing its children first and giving
@@ -1681,7 +1676,6 @@ rail(
     ring: Ref<Rail>? = None,
     cuts: F<Cuts>? = None,
     to: F<HEdges>? = None,
-    pin: F<Bool | HEdge>? | [Ref<Column>, Ref<Column>] = None,
 ) -> Rail
 ```
 
@@ -1691,17 +1685,17 @@ PMOS. On a ground port of the block that no transistor of the frame's rows has
 as its bulk, it is a substrate tie, the substrate's taps outside wells, which
 ties the substrate to `net`, where no NMOS transistor of the block has another
 bulk: so a block of PMOS alone states its substrate's tie, as the power switch's
-`vss_tie := rail("vss", pin = True)` does, its rail `vss`'s pin, and a block of
-passive rows or rows of cells alone does beside them, the tap spanning them, as
-Ledare's fixture `mim.stk` ties its substrate below its capacitor with
-`tie := rail("s", pin = True)`. The rows' placement refuses a rail of any other
-net that is no transistor's bulk, and a frame of rails alone. A diagram draws
-nothing after the lowering, so a tap beside the rows is a rail. `contact_rows`
-and `width` are the tap's options of today (`contact_rows`, `rail_width`). A
-tap's own width (today's `tap(width=)`, a guard ring's) has no keyword yet. A
-rail's net, a ring's among them, is one of the schematic's: the front end
-refuses any other at the net, `<module> has no net '<net>'`, as it refuses every
-net that a diagram names.
+`vss_tie := rail("vss")` (exported via `port("vss", vss_tie)` in
+`interface(...)`) does, and a block of passive rows or rows of cells alone does
+beside them, the tap spanning them, as Ledare's fixture `mim.stk` ties its
+substrate below its capacitor with `tie := rail("s")` (and `port("s", tie)`).
+The rows' placement refuses a rail of any other net that is no transistor's
+bulk, and a frame of rails alone. A diagram draws nothing after the lowering, so
+a tap beside the rows is a rail. `contact_rows` and `width` are the tap's
+options of today (`contact_rows`, `rail_width`). A tap's own width (today's
+`tap(width=)`, a guard ring's) has no keyword yet. A rail's net, a ring's among
+them, is one of the schematic's: the front end refuses any other at the net,
+`<module> has no net '<net>'`, as it refuses every net that a diagram names.
 
 `ring` names another rail of the same net, above this one: the two are the top
 and the bottom of one ring of taps, which also run up both sides, at the two
@@ -1757,7 +1751,6 @@ wire(
     layer: F<Layer>? = "m2",
     cuts: F<Cuts>? = None,
     to: F<HEdges>? = None,
-    pin: F<Bool | HEdge>? | [Ref<Column>, Ref<Column>] = None,
 ) -> Wire
 
 via(column: Ref<Column>, *, cuts: F<Cuts>? = None) -> Via
@@ -1767,7 +1760,10 @@ contacts(
     *,
     only: List[Pin]? = None,
     without: List[Pin]? = None,
+    only_sites: List[Site]? = None,
+    without_sites: List[Site]? = None,
     cuts: F<Cuts>? = None,
+    continues: F<Bool>? = None,
 ) -> Join
 gate(of: Of, net: Net, *, cuts: F<Cuts>? = None, head_cuts: F<HeadCuts>? = None) -> Join
 inner(join: contacts(...) | gate(...) | Part, n: F<Int> = 1) -> Part
@@ -1779,6 +1775,8 @@ contact_set(
     *,
     only: List[Pin]? = None,
     without: List[Pin]? = None,
+    only_sites: List[Site]? = None,
+    without_sites: List[Site]? = None,
 ) -> ContactSet
 ```
 
@@ -1789,7 +1787,7 @@ join to its rightmost. The joins:
 | -- | -- |
 | a column of the wire's net | The column is joined to the wire where they cross. |
 | `contacts(row, net)` | Every source/drain contact of `net` in `row`. Each is strapped on metal 1 straight up or down to the wire. |
-| `contacts(cells, net)` | Every pin of `net` of the cells of a row of cells, landed on by a via up from each, a rail pin on the wire's own layer continued (see [Rows of cells](#rows-of-cells)). |
+| `contacts(cells, net)` | Every pin of `net` of the cells of a row of cells, landed on by a via up from each; pass `continues = True` to continue a checked child rail on the wire's own layer (see [Rows of cells](#rows-of-cells)). |
 | `contacts(units, net)` | Of a row of capacitor units whose channel on its `legs` side the wire's track stands in, every foot of `net`, each left by a stub on the plates' metal to a via onto the wire's layer beyond the row's bound, which an order holds there (see [Passive rows](#passive-rows)). |
 | `via(column, cuts = )` | The same join with a column of the wire's net, written so where it says something of its own via or where a statement names it (`tail_via := via(tail_left)`, which `left_of`, `above`, `most_gap` and `no_end_pads`' `at` name). Without either it is written as the column's bare name, and reads as it. |
 | `gate(row, net)` | One via on each gate strap of `net` in `row`. A gate strap is the poly that joins a row's gates on `net` to one gate contact: neighbouring gates on one net share one strap. |
@@ -1947,8 +1945,8 @@ on the wire's layer between a via at each, and it keeps no run of its own on its
 track. Any other wire keeps one straight run through its other stops, and the
 pair's vias land on it between the stops on either side of the two, or a free
 end of the run beyond them, which the lowering draws as far as the vias and the
-run's least area need. So its `pin = True` exports that run, and a `width` of
-its net sizes it.
+run's least area need. So exporting that wire in `interface(ports = [...])`
+exports that run, and a `width` of its net sizes it.
 
 The one via of a shared or reached join carries both rows' current, which the
 electromigration check holds, as it holds any via's.
@@ -2109,7 +2107,6 @@ column(
     min_width: F<Int>? = None,      # None: the layer's least
     unordered: [Ref<Band>] = [],
     to: F<VEdges>? = None,
-    pin: F<Bool | VEdge>? | [Ref<Track | Rail>, Ref<Track | Rail>] = None,
 ) -> Column
 
 left_end(*bands: Ref<Band>, why: Text? = None, when: Cond? = None) -> LeftEnd
@@ -2123,15 +2120,16 @@ that only wires of one track join has no height: it is the via between their
 layers where a run changes layer.
 
 A column that nothing lists is drawn only from one edge to the other, both in
-`to`, and only as its net's pin: a net that the cell passes through, which a
-parent joins at its edges. `pin = True` is the usual spelling; `pin = "top"` or
-`pin = "bottom"` makes the same one piece the pin. Its metal reaches no
-terminal, and the pin is what puts it on its net, so its net is a port of the
-cell: of the block, or of a subcell a net that crosses its cut. Without a pin it
-would be floating metal, and the front end refuses it at its place: list it in a
-wire, rail or strap that joins it, make it the pin where its net is a port, or
-drop it. `over` doesn't join a column, as it only places it, and an `over` that
-a `when` leaves unplaced is refused beside it.
+`to`, and only as its net's exported port in `interface(ports = [...])`: a net
+that the cell passes through, which a parent joins at its edges.
+`port(net, col)` is the usual spelling; `edge_part(col, "top")` or
+`edge_part(col, "bottom")` names the same piece. Its metal reaches no terminal,
+and the pin is what puts it on its net, so its net is a port of the cell: of the
+block, or of a subcell a net that crosses its cut. Without a pin it would be
+floating metal, and the front end refuses it at its place: list it in a wire,
+rail or strap that joins it, make it the pin where its net is a port, or drop
+it. `over` doesn't join a column, as it only places it, and an `over` that a
+`when` leaves unplaced is refused beside it.
 
 A column passes over every wire and rail between its top and its bottom that
 does not join it. Where such a wire or rail is on the column's own net, the
@@ -2192,8 +2190,8 @@ via2 from below is 330 nm there, where m3's least width is 300 nm; on gf180mcuD
 both pads are 280 nm across, m3's least, and fit exactly. So the inverter writes
 `min_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]`. Its length the column
 doesn't write: the lowering holds each exported pin piece that is a pad wide a
-pad long, the piece from a `pin = "bottom"` column's edge to its nearest join
-too, moving the join or the cell's edge as far as it lacks
+pad long, including an `edge_part(col, "bottom")` piece from the column's edge
+to its nearest join, moving the join or the cell's edge as far as it lacks
 ([the lowering](lowering.md#the-graphs-things)).
 
 The `min_width` statement sets the minimum width of a net's metal on a layer,
@@ -2436,7 +2434,6 @@ strap(
     layer: F<Layer>? = "m1",
     cuts: F<Cuts>? = None,
     min_width: F<Int>? = None,      # None: its net's on its layer
-    pin: F<Bool>? | [Ref<Column>, Ref<Column>] = None,
 ) -> Strap
 
 via(rail: Ref<Rail>, *, cuts: F<Cuts>? = None)   # in a strap's joins
@@ -2537,27 +2534,30 @@ A piece that continues a cell's rail pin is as wide as the rail, and a
 own metal, the lowering holds it within the terminal's window, as any wire's.
 
 A strap's `pin` makes it, or a piece of it, a pin of its net, as a wire's does
-(see [Edges and pins](#edges-and-pins)): `pin = True` all of it, each straight
-run of a strap side by side and each piece of a strap one above the other or of
-a diode, and `pin = [a, b]` its piece between two columns that it joins, two
-that differ. Its ends are the symmetry statements' pin ends, as a wire's are. A
-strap runs on to no edge, so it takes no edge as its pin, and on a port that a
-parent joins at an edge another pin must reach it.
+(see [Edges and pins](#edges-and-pins)): a whole strap (labelled, then named in
+`interface(ports = [...])` via `port(net, s)`), each straight run of a strap
+side by side and each piece of a strap one above the other or of a diode, or
+`between_joins(s, a, b)` for its piece between two distinct columns that it
+joins. Its ends are the symmetry statements' pin ends, as a wire's are. A strap
+runs on to no edge, so it takes no edge in `edge_part(...)` or
+`run_at_end(...)`.
 
 A strap whose one join is one terminal alone,
-`strap("y", contacts(rz, "y"), pin = True)`, draws nothing but its pin, which is
-the terminal's own metal: no via, segment or pad. It is allowed only where that
-metal holds the pad of a via from the metal above, by the PDK's cut and
-enclosures, as every resistor's terminals and a MIM capacitor's top terminal do;
-it is refused where the metal holds none, as a transistor's contact or gate
-strap window, or sky130A's MIM bottom terminal, a strip of m4 narrower than a
-via4's pad: a strap on a layer above it to a column, or a pin column, is the
-pin. Its `layer` is the terminal's, which is left out or written as that metal;
-another is refused. On a cell's pin it is refused too, as it would draw nothing
-of the block's own: `pass_through` makes a child's pin the block's. Without
-`pin`, a strap on one terminal alone draws nothing beyond it and is refused, as
-a wire that takes one terminal alone is. This is how a subcell's pin is often
-written, a device's terminal that its block joins (see [Subcells](#subcells)).
+`s := strap("y", contacts(rz, "y"))` exported by `port("y", s)` in
+`interface(...)`, draws nothing but its pin, which is the terminal's own metal:
+no via, segment or pad. It is allowed only where that metal holds the pad of a
+via from the metal above, by the PDK's cut and enclosures, as every resistor's
+terminals and a MIM capacitor's top terminal do; it is refused where the metal
+holds none, as a transistor's contact or gate strap window, or sky130A's MIM
+bottom terminal, a strip of m4 narrower than a via4's pad: a strap on a layer
+above it to a column, or a pin column, is the pin. Its `layer` is the
+terminal's, which is left out or written as that metal; another is refused. On a
+cell's pin it is refused too, as it would draw nothing of the block's own: use
+`forward(...)` in `interface(...)` to forward a child's site. Without an
+interface export, a strap on one terminal alone draws nothing beyond it and is
+refused, as a wire that takes one terminal alone is. This is how a subcell's pin
+is often written, a device's terminal that its block joins (see
+[Subcells](#subcells)).
 
 `via(rail, cuts = )` among a strap's joins is that landing, written so where it
 says something of its own via, the room for its cuts, as `via(column, cuts = )`
@@ -2573,24 +2573,39 @@ and `left_of` and `above` name no landing, which its end holds already.
 `to` runs a thing on to the cell's edge: `"top"`, `"bottom"` or both on a
 column; `"left"`, `"right"` or both on a rail or a wire.
 
-`pin` makes the thing, or a piece of it, a pin of its net:
+Exported ports are declared in `layout(interface = interface(ports = [...]))`
+rather than by inline keywords on conductors. Each entry in `ports` is one of:
 
-| Written | The pin is |
+- `port(name, access)` or `port(name, sites = {...})` — declares a port with one
+  unnamed site or a dict of named sites.
+- `forward("inst.port")` or `forward_group("inst", "group")` — forwards an
+  entire child port (preserving its sites and requirements) or every port of a
+  child's schematic port group directly as entries in `ports` (not nested inside
+  `port(...)`).
+
+Access expressions written inside `port(name, ...)` or
+`port(name, sites = {...})`:
+
+| Access expression | The exported site is |
 | -- | -- |
-| `pin = True` | The whole column, wire, rail or strap; of a strap on one terminal alone that holds a via's pad, the terminal's own metal. |
-| `pin = "top"` (or `"bottom"`, `"left"`, `"right"`) | The piece from that edge to the nearest thing joined to it. Needs the same edge in `to`. |
-| `pin = [a, b]` | The piece between two things joined to it: two tracks or rails for a column (a rail counts as joined when a strap joins it to the column); two columns for a wire, a rail or a strap. Where a wire's or a strap's columns land among the sets in its brackets, which leaves where they stand to the lowering, the pin is the run from the first of the sets' vias that they land between to the last, one rectangle: it may reach beyond `a` and `b`, and a parent lands on it wherever its pad fits and the clearance allows. |
+| `col`, `wire_lbl`, `rail_lbl`, or `strap_lbl` | The whole column, wire, rail or strap; of a strap on one terminal alone that holds a via's pad, the terminal's own metal. |
+| `edge_part(thing, "top")` (or `"bottom"`, `"left"`, `"right"`) | The single piece from that edge to the nearest thing joined to it. Needs the same edge in `to`. |
+| `run_at_end(thing, "top")` (or `"bottom"`, `"left"`, `"right"`) | The entire straight run touching that edge (for example, one side of a split or continued rail). Needs the same edge in `to`. |
+| `between_joins(thing, a, b)` | The piece between two things joined to it: two tracks or rails for a column (a rail counts as joined when a strap joins it to the column); two columns for a wire, a rail or a strap. Where a wire's or a strap's columns land among the sets in its brackets, which leaves where they stand to the lowering, the pin is the run from the first of the sets' vias that they land between to the last, one rectangle: it may reach beyond `a` and `b`, and a parent lands on it wherever its pad fits and the clearance allows. |
+| `site("inst.port")`, `site("inst.port", "key")`, or `contact_set(...)` | A single site copied from a placed child cell or private subcell (`contact_set(...)` in port access must match exactly one site). |
+| `union(a, b, ...)` | One public site combining multiple exported conductor pieces or child sites on the same layer. |
 
 A wire or a column that ends at its pin alone, joined at one end and running to
 no edge, can't be written: a wire's `end()` needs an image (see
 [Free ends](#free-ends)), and a column that one line joins has no height. A
-script ends its `segment` at a `junction` and exports it
+script ends its `segment` at a `junction` and returns it in `interface(...)`
 ([procedural_layouts.md](procedural_layouts.md#the-routing)).
 
-A rail's `pin = True` with both edges in its `to` is one pin from the cell's
-left edge to its right, at the rail's height and as wide as it is across: its
-metal taken on beyond each end and the rail between. A parent's rows read such a
-pin as a rail, which the parent's wire on its layer continues at its width (see
+Exporting a rail with both edges in its `to` (e.g. `port("vdd", vdd)`) makes one
+pin from the cell's left edge to its right, at the rail's height and as wide as
+it is across: its metal taken on beyond each end and the rail between. A
+parent's rows read such a pin as a continuable rail when the child interface
+publishes `continuable("vdd")` in `guarantees` (see
 [Rows of cells](#rows-of-cells)), as the StrongARM's supplies are. With one edge
 in its `to`, its pin is its metal from its end to that edge; with none, the rail
 itself.
@@ -2660,10 +2675,10 @@ compare.
 
 - every join of a wire, a rail or a strap (the via or the landing there);
 - every `end()`;
-- the top end and the bottom end of every column, and the two ends of every pin
-  piece inside the cell: of a column's `pin = True`, its two ends; of
-  `pin = "top"` or `"bottom"`, that edge and the join nearest it; of
-  `pin = [a, b]`, its joins on `a` and `b`;
+- the top end and the bottom end of every column, and the two ends of every
+  exported pin piece inside the cell: of a whole column, its two ends; of
+  `edge_part(col, "top")` or `"bottom"`, that edge and the join nearest it; of
+  `between_joins(col, a, b)`, its joins on `a` and `b`;
 - every contact and every gate strap of every row.
 
 Things of one net at one place are one point, not several: a column's end and
@@ -2841,9 +2856,8 @@ distances:
   rows lands on their pins as a wire does, and is paired so too, on its own
   layer: two such straps on m4 and on m5 aren't images. A pin that has no image
   as placed, of a set that a statement compares, is listed with the statement,
-  not refused, and so is a pin that `pass_through` passes, in a row that a
-  statement compares, that no other pin is the image of, a lone pin on the axis
-  too (see
+  not refused, and so is a forwarded child site in a row that a statement
+  compares, that no other pin is the image of, a lone pin on the axis too (see
   [The symmetry statements and their listed points](#the-symmetry-statements-and-their-listed-points)).
 - A strap that joins a row's contacts to its own gate straps (a diode
   connection) gives no direction of metal to compare.
@@ -2973,14 +2987,18 @@ same_metal(devices: F<List[Device]>, *, coverage: F<Coverage>) -> Statement
 min_width(nets: F<List[Net]>, value: F<Int?>, *, layers: F<List[Layer]>? = None) -> Statement
 shield(net: F<Net>, *, by: F<Net>) -> Statement
 allow_unrelated_conductors(devices: F<List[Device]>, *, why: Text) -> Statement
-abut(*edges: F<Edge>) -> Statement
 require(test: F<Bool>, *, why: Text) -> Statement
 line_up(a: ContactSet, b: ContactSet) -> Statement
 meet(a: ContactSet, b: ContactSet) -> Statement
-pass_through(*rows: Ref<Cells>) -> Statement
 exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: Text) -> Statement
-align_axes(*items: Ref<Frame | Rail>) -> Statement
+align_lines(*lines: LineExpr) -> Statement
 ```
+
+> **Note:** Legacy standalone `abut(...)`, `pass_through(...)`,
+> `align_axes(...)`, and inline `pin = ...` / `pins = ...` keyword arguments are
+> retired. Author exported ports, forwarded child sites, landmarks, and
+> abutment/continuation guarantees in `layout(interface = interface(...))`, and
+> align frame lines with `align_lines(...)`.
 
 | Statement | Means |
 | -- | -- |
@@ -2992,20 +3010,18 @@ align_axes(*items: Ref<Frame | Rail>) -> Statement
 | `clear(row)`, `clear(first, last)` | No wire or column passes over the row except those of nets that its own transistors (dummies too) are on. With two names: over everything from `first` to `last` in `rows`, rails and channels too, except those of nets that the transistors and rails from `first` to `last` are on. |
 | `same_metal(devices, coverage = "none")` | The layout's technique of that name, for the members of one matched group that asks for the same metal (`EqualMetalCoverage`), the schematic's own, or a placed block's named by its members' paths (`["X1/M1", "X1/M2"]`): no metal over their gates (`"none"`), or the same share of each one's gates under each metal, within 1 % (`"equal"`). A subcell may name, at `"none"`, its part of a group that other diagrams draw too (see [Subcells](#subcells)). |
 | `min_width(nets, value, layers = [...])` | Wires, columns and straps of those nets are at least that wide, more than 0 nm, on the metals from m2 up that `layers` names, or without `layers` on all of them; G13 may still widen lines below the PDK's relaxed width unless `least_widths` opts them out. |
-| `shield(net, by = net)` | The layout's technique of that name: along each column of `net` on m3 or above, at every height, the nearest metal of the column's layer on each side that isn't `net`'s (a column, a wire or a via) is of the `by` net, a supply or ground, and lands on a rail of `by` or is its pin, or a cell's pin of it that `pass_through` passes, with no other net's column on a neighbouring metal over the column or between them. |
+| `shield(net, by = net)` | The layout's technique of that name: along each column of `net` on m3 or above, at every height, the nearest metal of the column's layer on each side that isn't `net`'s (a column, a wire or a via) is of the `by` net, a supply or ground, and lands on a rail of `by` or is an exported port site of `by`, with no other net's column on a neighbouring metal over the column or between them. |
 | `allow_unrelated_conductors(devices, why = "...")` | The layout's technique of that name: the lowering doesn't keep this drawing's other nets' routing off the gates of the matched group that asks for no unrelated conductors, named by all its members, the schematic's own, or a placed block's by their paths (`["X1/M1", "X1/M2"]`); one statement for each group. |
-| `abut(edge, ...)` | The layout's `abut`: the cell abuts its neighbours on those edges. |
 | `require(formula, why = "...")` | The diagram is for parameters that make the formula true. For others the front end refuses, with `why` and the values of the parameters that the formula reads, and reports every `require` that fails. |
 | `line_up(contact_set(a, net), contact_set(b, net))` | Two sets of pins of one net (whole, or narrowed with `only`/`without` on rows of schematic instances), of two rows of cells of one frame, in either order: `b`'s row, or its half with its image, moves across so that the middle of its pins stands at the middle of `a`'s, rounded towards zero to the grid; it joins nothing (see [Rows of cells](#rows-of-cells)). |
 | `meet(contact_set(upper, net), contact_set(lower, net))` | A `line_up` whose pins touch: two sets of pins of one net (whole, or narrowed with `only`/`without` on rows of schematic instances), of rows of cells that abut, `upper` right above `lower` with `exact_gap(upper, lower, 0)` written, stand at one place across and are joined by touching (see [Rows of cells](#rows-of-cells)). |
-| `pass_through(row, ...)` | Each port that nothing in the diagram pins takes the pins of its net of those rows of cells' cells, where they stand. |
 | `exclude_fill(row, ..., why = "...")` | The layout's `exclude_fill` of those rows of cells' cells and passive rows: their areas, kept from the fill. |
-| `align_axes(item, ...)` | Holds the horizontal (`mirror_y`) axes of the named frames and the middles of the named rails (tap rails or resistor/diode body rails) at one height across frames side by side. A `Rail` argument places an unmirrored frame: in a frame with a whole-frame `mirror_y`, an off-axis rail is refused (telling the author to name the frame instead), while the frame's own axis rail is accepted as an alias. Each frame must appear at most once and have a whole-frame `mirror_y` (without `within`) with a single-row placement-time axis source: a self-image tap rail, a single-subcell `cells` row named by `mirror_y(..., axis = row)` (not quarter-turned, with a recorded horizontal axis), or a self-image capacitor row (`a == b`). A frame whose axis comes only from a pair of passive rows or from wiring/pin correspondence is refused (add a rail on the axis or wrap the frame in a subcell). Multiple `align_axes` sharing a frame merge into one group; disjoint groups and `layout(align = ...)` when every frame is already covered are refused. |
+| `align_lines(line, ...)` | Holds two or more frame lines (horizontal `mirror_y` axes, authored landmarks, or rails) level across frames side by side. |
 
 `nets`, `devices` and `layers` in these statements are always lists, of one name
-too, but `abut`'s edges, the rows of `pass_through` and `exclude_fill`, and the
-items of `align_axes`, which are written one by one. (In a symmetry statement
-`nets` and `columns` are dicts, and `nets` may be `schematic()`.)
+too, while `exclude_fill`'s rows and `align_lines`'s lines are written one by
+one. (In a symmetry statement `nets` and `columns` are dicts, and `nets` may be
+`schematic()`.)
 
 ### Stating a choice
 
@@ -3233,7 +3249,7 @@ or one join twice, is refused, and so is a track, a wire, a rail by its name, a
 join on contacts or gate straps or a strap's landing on a rail, each with what
 to write: a labelled via on it. So are two joins of one column on one line, two
 wires of one track, a rail and a strap on its line, two straps on one line, or
-two rails of different frames held level by `align_axes` or inter-frame rail
+two rails of different frames held level by `align_lines` or inter-frame rail
 straps, which stand at one point, where the column meets the line; and a join
 where its column continues a cell's rail pin that stands upright (see
 [Rows of cells](#rows-of-cells)), which the graph holds at each end of the rail
@@ -3484,12 +3500,6 @@ rows or the drawn cell, as below.
   refused at the set where it has none (`Expanded.meets`). The drawing step:
   each pin of one set touching a pin of the other on its layer, on the meet's
   net, in the drawn cell, refused at the meet's place.
-- **`pass_through(row, ...)`.** Reading: a row at least, each a row of cells.
-  `resolve`: each row passed through once, and the ports that it passes, a port
-  at least. The expansion: the pins of those ports' nets of the rows' cells, as
-  placed (`Expanded.passed`), refused where a port passed has none. The drawing
-  step: a copy of each pin's metal in the cell, pinned as the port. `finish`: a
-  pin on its own net's metal, as for any pin.
 - **`exclude_fill(row, ..., why = ...)`.** Reading: its `why`, and a row at
   least, each a row of cells, of resistors or of a capacitor. `resolve`: each
   row named at most once, and no statement's named passive rows spanning another
@@ -3501,19 +3511,13 @@ rows or the drawn cell, as below.
   touching another statement's exclusion or an unnamed placed block's stated
   exclusion. The fill: their areas kept from the fill, merged where the PDK asks
   it.
-- **`align_axes(item, ...)`.** Reading: two or more items, each a `Frame` or a
-  `Rail` (including a resistor or diode row's `body` rail). `resolve`: a layout
-  of several frames, at most one item per frame, merging statements that share a
-  frame into one group (refusing conflicting items on a shared frame, disjoint
-  groups, and `layout(align = ...)` when every frame is already covered). The
-  expansion: each named frame resolves to its whole-frame `mirror_y`'s
-  single-row placement-time axis anchor (a self-image tap rail, a single-subcell
-  `cells` row named by `mirror_y(..., axis = row)`, or a self-image capacitor
-  row `a == b`), and each named rail places an unmirrored frame (in a frame with
-  a whole-frame `mirror_y`, an off-axis rail is refused and tells the author to
-  name the frame; the frame's own axis rail is accepted as an alias), emitting
-  `Declarations.align` when every frame is covered or a spanning tree
-  `Declarations.align_links` rooted at frame `0` combining with
+- **`align_lines(line, ...)`.** Reading: two or more line expressions
+  (horizontal `mirror_y` axes, authored landmarks, or rails including a resistor
+  or diode row's `body` rail). `resolve`: a layout of several frames, at most
+  one item per frame per alignment group, refusing conflicting lines on a shared
+  frame and overconstraining `layout(align = ...)` when every frame is already
+  covered. The expansion resolves each named line to its placement-time anchor
+  and emits `Declarations.align` / `Declarations.align_links` combining with
   `layout(align = "top" | "bottom")` or inter-frame rail straps. The placement
   (`place_frames`) aligns each link on the PDK's grid (refusing unset subcell
   axes, quarter-turned subcells, and half-grid parity mismatches), and the
@@ -3540,12 +3544,12 @@ hint if the statement is refused for pairing no point). A listed point isn't
 refused, as a point without an image is the construction's, not an intent's
 shortfall; nor is a listed free end. A row of cells' pin that a statement gives
 no image as the rows place it, which the front end can't see, is listed so by
-the expansion, by the pin and the statement, at the join or `pass_through` that
-takes it (`Expanded.unpaired`). A whole row that a `line_up` or a `meet` moves
-off the axis under a `mirror_x` is held so too: its pins are paired where they
-stand once moved, and those that then have no image are listed, while the move
-itself adds no refusal, as the front end, knowing no child's pins, can't tell it
-from 0.
+the expansion, by the pin and the statement, at the join or forwarded child site
+that takes it (`Expanded.unpaired`). A whole row that a `line_up` or a `meet`
+moves off the axis under a `mirror_x` is held so too: its pins are paired where
+they stand once moved, and those that then have no image are listed, while the
+move itself adds no refusal, as the front end, knowing no child's pins, can't
+tell it from 0.
 
 A statement that compares points but pairs none, which would hold nothing, is
 refused at its place, with why:
@@ -3563,7 +3567,7 @@ refused at its place, with why:
   make no nodes at all, as a row's own contacts don't, it says so instead. A
   statement whose correspondence comes out empty isn't refused where something
   else of it shows: a cell's pin without an image that it lists
-  (`Expanded.unpaired`), from its sets or from a `pass_through`, a point that is
+  (`Expanded.unpaired`), from its sets or forwarded child sites, a point that is
   its own image, or a `mirror_y` without `within`, which asks for its frame's
   fill mirrored top to bottom, in any frame. One with `within` beside one that
   marks the fill marks nothing, and is refused. In a layout of several frames,
@@ -3665,11 +3669,11 @@ those checks in some variants.
 - what the signatures exclude: a row, passive row, rail, track or column without
   its label; a label on what makes no thing (a strap, a statement, a rail's
   `contacts`, `left_end`, ...); `end()` inside brackets; brackets inside
-  brackets, or among a rail's joins; `pin = [...]` of other than two names; a
-  positional parameter written as a keyword; a `turned` dict whose key isn't a
-  string literal, or that names a unit twice, and a literal `turned` list, or a
-  row of cells' literal `mirrored` list, that names a unit twice (a computed
-  one, each variant refuses);
+  brackets, or among a rail's joins; `between_joins(...)` of other than two join
+  endpoints; a positional parameter written as a keyword; a `turned` dict whose
+  key isn't a string literal, or that names a unit twice, and a literal `turned`
+  list, or a row of cells' literal `mirrored` list, that names a unit twice (a
+  computed one, each variant refuses);
 - a `no_end_pads`' `at` that isn't a list of labels, or is empty, or written
   with `nets`;
 - a column's `unordered` that isn't a list of bands' labels, or is empty, or
@@ -3686,12 +3690,10 @@ those checks in some variants.
   in `inner(...)`/`outer(...)`; an `above` that names contacts; a `left_of`
   between two sets of contacts, or with `layers` and a set;
 - a `meet` or a `line_up` of a part (`inner`/`outer`) or other than two
-  `contact_set(of, net, ...)` sets; a `pass_through` that names no row, or names
-  other than rows of cells; an `exclude_fill` that names no row, or names other
-  than rows of cells, of resistors or of a capacitor; an `align_axes` that names
-  fewer than two items, or names other than frames and rails; a symmetry
-  statement's `nets` that is neither a literal dict nor `schematic()`, which
-  takes no argument.
+  `contact_set(of, net, ...)` sets; an `exclude_fill` that names no row, or
+  names other than rows of cells, of resistors or of a capacitor; an
+  `align_lines` that names fewer than two lines; a symmetry statement's `nets`
+  that is neither a literal dict nor `schematic()`, which takes no argument.
 
 ### Each variant checks
 
@@ -3760,13 +3762,12 @@ schematic; a row of cells that calls a subcell places no instance, and its
   images take their cuts alike; of two sets that a statement pairs joined in
   parts, each part's `cuts` and its image part's alike (see
   [Symmetry](#symmetry)).
-- **Pins:** an edge in `pin` is in `to`; `pin = [a, b]` names two things joined
-  to the thing, of a strap two columns among its joins; a strap's `pin = [a, b]`
-  names two columns that differ. A port that a strap pins is the diagram's pin,
-  which no `pass_through` passes, and a subcell's export. Every port of the
-  block's schematic has a pin of the diagram's own (`pin = ...` or `interface`)
-  or is passed through from a row of cells (`pass_through`), so an unpinned port
-  fails before lowering rather than in `Layout.finish`.
+- **Pins and interface:** every port of the block's schematic is declared in
+  `layout(interface = interface(ports = [...]))` (so an undeclared port fails
+  before lowering rather than in `Layout.finish`); an edge in `edge_part` or
+  `run_at_end` is in `to`; `between_joins(thing, a, b)` names two distinct
+  things joined to `thing`, of a strap two columns among its joins; and
+  forwarded child sites must exist on their placed child interfaces.
 - **Widths:** a `min_width`'s `nets` name a net at least; its value is more than
   0 nm, and its `layers` are metals from m2 up, at least one where it is written
   (`layers = []` would read as every metal, so it is refused); one `min_width`
@@ -3803,11 +3804,9 @@ schematic; a row of cells that calls a subcell places no instance, and its
   diagram writes; a `meet`'s sets are so too, its rows in one frame, `a`'s row
   right above `b`'s in its `rows`, with nothing between but their own tracks,
   the two rows' gap pinned at 0 by an `exact_gap(upper, lower, 0)`, and each set
-  is in one `meet`; a row is passed through once, and each `pass_through` passes
-  a port, one that the diagram pins nowhere and that a cell of its rows joins; a
-  row is named by one `exclude_fill`, once, across rows of cells and passive
-  rows alike, and a statement's named passive rows do not span another
-  statement's passive row in one frame.
+  is in one `meet`; a row is named by one `exclude_fill`, once, across rows of
+  cells and passive rows alike, and a statement's named passive rows do not span
+  another statement's passive row in one frame.
 - **The schematic's nets:** a symmetry statement's `nets = schematic()` gives a
   pair of which either net is its frame's, the other's net standing in its frame
   or not.
@@ -3825,33 +3824,33 @@ schematic; a row of cells that calls a subcell places no instance, and its
   strap of columns alone, which stands at no height; a column that nothing joins
   and that doesn't run from one edge to the other; a column from edge to edge
   that nothing joins and that has no `pin`, floating metal, which no terminal
-  and no export puts on its net; a column whose `pin = True` has no height, as
-  its joins all stand on one line (or at one aligned rail height) and it runs to
-  no edge, or whose `pin = [a, b]` names two rails held at one aligned height; a
-  column joining two rails held level by `align_axes` or inter-frame rail straps
-  on the same side of the column, within one rail's ends alongside another
-  aligned rail, continuing past the column into the opposing aligned rail, or
-  via two same-side straps on the same layer; an `above` between two joins of
-  one column on aligned rails; a column in brackets with contacts or gate straps
-  that something else joins at that height, or that isn't above its run's layer,
-  as it lands on the run by a via up from it, but on it where its sets are a row
-  of cells' pins alone, as it stands on one; an `over` that no wire or strap
-  places, by listing the column in brackets with the contacts that it names, or
-  that names a whole set that the run joins some parts of outside those
-  brackets, or pins not taken by the filtered joins in those brackets; a column
-  on m1 that lands on a rail within its ends; a diode on another layer than m1;
-  a strap on another layer than m1 over a transistor's contacts or gate straps,
-  on which no via stands; a strap on m1 that lands on a rail; a strap that lists
-  a rail between other joins, or alone, so that no end of the rail stands on the
-  one side where its other joins do; a second strap that lands on one end of one
-  rail, whose via would stand where the first's does; a pin between a thing and
-  itself; and a rail's pin between two columns that it doesn't list itself, or
-  that don't both stand beyond one of its ends, as only there is a piece of its
-  metal between them. What needs the placed rows is the expansion's to refuse: a
-  column written between two bands' ends that the rows place the other way, of
-  the bands that it isn't unordered against, columns held at equal x by
-  `mirror_y` (directly or across statements) whose emitted left-to-right orders
-  or placed band ends leave no valid x, a track-only
+  and no interface export puts on its net; an exported column that has no
+  height, as its joins all stand on one line (or at one aligned rail height) and
+  it runs to no edge, or a `between_joins` naming two rails held at one aligned
+  height; a column joining two rails held level by `align_lines` or inter-frame
+  rail straps on the same side of the column, within one rail's ends alongside
+  another aligned rail, continuing past the column into the opposing aligned
+  rail, or via two same-side straps on the same layer; an `above` between two
+  joins of one column on aligned rails; a column in brackets with contacts or
+  gate straps that something else joins at that height, or that isn't above its
+  run's layer, as it lands on the run by a via up from it, but on it where its
+  sets are a row of cells' pins alone, as it stands on one; an `over` that no
+  wire or strap places, by listing the column in brackets with the contacts that
+  it names, or that names a whole set that the run joins some parts of outside
+  those brackets, or pins not taken by the filtered joins in those brackets; a
+  column on m1 that lands on a rail within its ends; a diode on another layer
+  than m1; a strap on another layer than m1 over a transistor's contacts or gate
+  straps, on which no via stands; a strap on m1 that lands on a rail; a strap
+  that lists a rail between other joins, or alone, so that no end of the rail
+  stands on the one side where its other joins do; a second strap that lands on
+  one end of one rail, whose via would stand where the first's does; a pin
+  between a thing and itself; and a rail's pin between two columns that it
+  doesn't list itself, or that don't both stand beyond one of its ends, as only
+  there is a piece of its metal between them. What needs the placed rows is the
+  expansion's to refuse: a column written between two bands' ends that the rows
+  place the other way, of the bands that it isn't unordered against, columns
+  held at equal x by `mirror_y` (directly or across statements) whose emitted
+  left-to-right orders or placed band ends leave no valid x, a track-only
   `mirror_y(..., about = track)` whose `about` track holds no matched point and
   draws no wire or several separate horizontal runs that Stick does not hold at
   one height, a `mirror_y` or `half_turn` whose derived equal gaps make its
@@ -3913,13 +3912,13 @@ schematic; a row of cells that calls a subcell places no instance, and its
   the layer whose end on the column's side is a column), is `by`'s, and joins a
   rail of `by`, through what the diagram joins (the contacts and gate straps
   that a wire, rail or strap takes included), or is `by`'s pin, or joins the
-  contacts of `by` of a row of cells that a `pass_through` passes as `by`'s pin,
-  its instances' or its subcell's; no column of another net than `net` and `by`
-  on a neighbouring metal is written between the column and that metal. Where a
-  column's landings all lie in one neighbouring frame, its coverage is checked
-  at that frame's heights while still holding any in-between metal whose height
-  can't be ruled out. Metal of `net`'s own is passed over, and metal whose side
-  the written order doesn't bind is `finish`'s.
+  contacts of `by` of a row of cells forwarded as `by`'s port in
+  `interface(...)`, its instances' or its subcell's; no column of another net
+  than `net` and `by` on a neighbouring metal is written between the column and
+  that metal. Where a column's landings all lie in one neighbouring frame, its
+  coverage is checked at that frame's heights while still holding any in-between
+  metal whose height can't be ruled out. Metal of `net`'s own is passed over,
+  and metal whose side the written order doesn't bind is `finish`'s.
 - **Clears:** a `clear`'s bands are of one frame; a row of transistors is among
   them, and no row of resistors, capacitors or cells; no column, wire, strap or
   join of a net that isn't theirs (their devices' terminals and bulks, and their
@@ -4159,7 +4158,7 @@ reference means the same after, and are refused where it can't:
 | `mirror_y`'s `about` | names the upper | refused: the axis would lie on one of two tracks |
 | `above(a, b)` | refused where `a` and `b` are of the two tracks, a track's wires or vias included, as one track's wires stand side by side; else names the upper | written again beside itself for the new track, so that the order holds of both |
 | `left_of(a, b)` | refused where one side is one of the two tracks and the other is of the two, a track's wires or vias included, as the merged track would hold both; else names the upper | the same |
-| a column's `pin = [a, b]`, of any frame | refused where it is between the two; else names the upper | names the new track where the column's joins with the track all go to it; refused where they go to both |
+| a column's `between_joins(col, a, b)`, of any frame | refused where it is between the two; else names the upper | names the new track where the column's joins with the track all go to it; refused where they go to both |
 
 Gaps, `clear`, `left_end` and `right_end` name bands, which no edit changes, and
 a wire's or a via's label goes with its wire.

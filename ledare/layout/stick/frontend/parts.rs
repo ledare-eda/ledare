@@ -1247,45 +1247,20 @@ fn summary(
                 why: outside(net, &owned, &partial, facts, &metal).unwrap_or_default(),
             })
             .collect();
-        // Its wires', rails', columns', straps', and explicit `interface(...)` ports' pins.
-        let mut pins: Vec<cuts::Item<Span>> = subcell
-            .variant
-            .things
-            .iter()
-            .filter_map(|thing| match &thing.def {
-                Def::Wire(w) => Some((&w.net, w.pin.is_some(), thing.range)),
-                Def::Rail(r) => Some((&r.net, r.pin.is_some(), thing.range)),
-                Def::Column(c) => Some((&c.net, c.pin.is_some(), thing.range)),
-                _ => None,
-            })
-            .chain(
-                all_straps(&subcell.variant)
-                    .map(|strap| (&strap.net, strap.pin.is_some(), strap.range)),
-            )
-            .filter(|&(_, pinned, _)| pinned)
-            .map(|(net, _, range)| cuts::Item::new(net, range))
-            .collect();
+        // Its explicit `interface(...)` ports' pins.
+        let mut pins: Vec<cuts::Item<Span>> = Vec::new();
         if let Some(iface) = &subcell.variant.interface {
             for port in &iface.ports {
                 pins.push(cuts::Item::new(&port.name, port.range));
             }
         }
-        let mut pass_throughs = Vec::new();
         let mut statements = Vec::new();
         for statement in &subcell.variant.statements {
-            match &statement.kind {
-                StatementKind::PassThrough { ports, .. } => pass_throughs.extend(
-                    ports
-                        .iter()
-                        .map(|port| cuts::Item::new(port, statement.range)),
-                ),
-                StatementKind::AllowUnrelatedConductors { devices } => {
-                    statements.push(cuts::Statement::Waiver {
-                        members: devices.clone(),
-                        at: statement.range,
-                    })
-                }
-                _ => {}
+            if let StatementKind::AllowUnrelatedConductors { devices } = &statement.kind {
+                statements.push(cuts::Statement::Waiver {
+                    members: devices.clone(),
+                    at: statement.range,
+                });
             }
         }
         cuts::Cut {
@@ -1293,7 +1268,6 @@ fn summary(
             drawing: drawing(&subcell.variant, at),
             ports,
             pins,
-            pass_throughs,
             axis: part.axis,
             left_to_right_devices: part.left_to_right_devices.iter().cloned().collect(),
             top_to_bottom_devices: part.top_to_bottom_devices.iter().cloned().collect(),

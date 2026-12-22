@@ -92,14 +92,10 @@ fn a_word_stops_the_run_at_its_call() {
 
 #[test]
 fn block_ports_without_exports_are_refused_in_the_host() {
-    // Multiple unexported ports are reported in schematic port order.
-    let missing_many = program(&format!(
-        "place_rows({ROWS})\n\
-         export(\"inp\", gate(\"pair\", \"inp\")[0])\n\
-         export(\"inn\", gate(\"pair\", \"inn\")[0])\n"
-    ));
+    // Omitting `return interface(...)` entirely reports all missing ports in schematic order.
+    let missing_all = program(&format!("place_rows({ROWS})\n"));
     let full =
-        Inputs::new(NAME, missing_many.clone(), parameters(), package(), pdk()).expect("inputs");
+        Inputs::new(NAME, missing_all.clone(), parameters(), package(), pdk()).expect("inputs");
     let failures = run(&full).expect_err("missing ports are refused");
     assert_eq!(
         failures
@@ -107,42 +103,49 @@ fn block_ports_without_exports_are_refused_in_the_host() {
             .map(|d| d.message.as_str())
             .collect::<Vec<_>>(),
         vec![
-            "the ports \"outp\", \"outn\", \"bias\", \"vdd\", \"vss\" have no pin: export a \
-             segment, terminal or cell's pin of each (`export`)"
+            "the ports \"inp\", \"inn\", \"outp\", \"outn\", \"bias\", \"vdd\", \"vss\" have no \
+             pin: declare each in a returned `interface(ports = [...])`"
         ]
     );
     assert_eq!(
         failures[0].range,
-        Some(missing_many.len()..missing_many.len())
+        Some(missing_all.len()..missing_all.len())
     );
 
-    // One missing port gets singular wording; exporting it passes.
+    // Partial `interface(...)` refuses each missing port; declaring every port passes.
     let missing_one = program(&format!(
         "place_rows({ROWS})\n\
-         export(\"inp\", gate(\"pair\", \"inp\")[0])\n\
-         export(\"inn\", gate(\"pair\", \"inn\")[0])\n\
-         export(\"outp\", contacts(\"loads\", \"outp\")[0])\n\
-         export(\"outn\", contacts(\"loads\", \"outn\")[0])\n\
-         export(\"bias\", gate(\"tail\", \"bias\")[0])\n\
-         export(\"vdd\", terminal(\"top_pin\", source = \"top.rail\"))\n"
+         return interface(ports = [\n\
+             port(\"inp\", gate(\"pair\", \"inp\")[0]),\n\
+             port(\"inn\", gate(\"pair\", \"inn\")[0]),\n\
+             port(\"outp\", contacts(\"loads\", \"outp\")[0]),\n\
+             port(\"outn\", contacts(\"loads\", \"outn\")[0]),\n\
+             port(\"bias\", gate(\"tail\", \"bias\")[0]),\n\
+             port(\"vdd\", terminal(\"top_pin\", source = \"top.rail\")),\n\
+         ])\n"
     ));
     let one_inputs =
-        Inputs::new(NAME, missing_one.clone(), parameters(), package(), pdk()).expect("inputs");
+        Inputs::new(NAME, missing_one, parameters(), package(), pdk()).expect("inputs");
     let one_failures = run(&one_inputs).expect_err("vss is unexported");
-    assert_eq!(
+    assert!(
         one_failures
             .iter()
-            .map(|d| d.message.as_str())
-            .collect::<Vec<_>>(),
-        vec![
-            "the port \"vss\" has no pin: export a segment, terminal or cell's pin of it \
-             (`export`)"
-        ]
+            .any(|d| d.message.contains("port \"vss\"")),
+        "{one_failures:?}"
     );
 
-    let all_exported = format!(
-        "{missing_one}    export(\"vss\", terminal(\"ground_pin\", source = \"ground.rail\"))\n"
-    );
+    let all_exported = program(&format!(
+        "place_rows({ROWS})\n\
+         return interface(ports = [\n\
+             port(\"inp\", gate(\"pair\", \"inp\")[0]),\n\
+             port(\"inn\", gate(\"pair\", \"inn\")[0]),\n\
+             port(\"outp\", contacts(\"loads\", \"outp\")[0]),\n\
+             port(\"outn\", contacts(\"loads\", \"outn\")[0]),\n\
+             port(\"bias\", gate(\"tail\", \"bias\")[0]),\n\
+             port(\"vdd\", terminal(\"top_pin\", source = \"top.rail\")),\n\
+             port(\"vss\", terminal(\"ground_pin\", source = \"ground.rail\")),\n\
+         ])\n"
+    ));
     let ok_inputs =
         Inputs::new(NAME, all_exported, parameters(), package(), pdk()).expect("inputs");
     assert!(run(&ok_inputs).is_ok());

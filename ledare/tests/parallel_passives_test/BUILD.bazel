@@ -56,7 +56,6 @@ ledare_verification(
 # stick diagram through DRC, LVS, matching and post-layout simulation.
 fixture_block(
     name = "cap_leaf",
-    checked_interface = True,
     exceptions = ":parallel_caps_shared_exceptions",
     layout = "cap_leaf.stk",
     parameters = {pdk: {"size": {"um": 5}} for pdk in _PDKS},
@@ -85,7 +84,6 @@ ledare_verification(
 # both PDKs.
 fixture_block(
     name = "parallel_caps",
-    checked_interface = True,
     children = {
         "first": ":cap_leaf",
         "second": ":cap_leaf",

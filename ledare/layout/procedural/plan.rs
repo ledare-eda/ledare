@@ -629,7 +629,6 @@ fn planned(inputs: &Inputs) -> Result<Planned, Vec<Diagnostic>> {
                 drawing: drawing(&cuts[*name]),
                 ports: ported(name),
                 pins: Vec::new(),
-                pass_throughs: Vec::new(),
                 axis: parts[*name].axis,
                 left_to_right_devices: parts[*name].left_to_right_devices.iter().cloned().collect(),
                 top_to_bottom_devices: parts[*name].top_to_bottom_devices.iter().cloned().collect(),

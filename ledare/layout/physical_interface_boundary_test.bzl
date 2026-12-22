@@ -53,17 +53,12 @@ def _physical_interface_actions_test_impl(ctx):
     else:
         asserts.true(env, layout.drawing_bindings != None, "layout exposes drawing_bindings")
 
-    checked = bool(ctx.attr.physical_interface)
-    if checked:
-        asserts.true(env, layout.physical_interface != None, "checked layout publishes physical_interface")
-        asserts.true(env, layout.interface_identity != None, "checked layout publishes interface_identity")
-        if layout.physical_interface != None:
-            asserts.equals(env, ctx.attr.physical_interface, layout.physical_interface.short_path)
-        if layout.interface_identity != None:
-            asserts.equals(env, ctx.attr.interface_identity, layout.interface_identity.short_path)
-    else:
-        asserts.equals(env, None, layout.physical_interface, "legacy layout publishes no physical_interface")
-        asserts.equals(env, None, layout.interface_identity, "legacy layout publishes no interface_identity")
+    asserts.true(env, layout.physical_interface != None, "layout publishes physical_interface")
+    asserts.true(env, layout.interface_identity != None, "layout publishes interface_identity")
+    if layout.physical_interface != None:
+        asserts.equals(env, ctx.attr.physical_interface, layout.physical_interface.short_path)
+    if layout.interface_identity != None:
+        asserts.equals(env, ctx.attr.interface_identity, layout.interface_identity.short_path)
 
     # LedareLayoutViewInfo mirrors candidate/report/published handles.
     asserts.equals(env, layout.interface_candidate, view.interface_candidate)
@@ -80,55 +75,38 @@ def _physical_interface_actions_test_impl(ctx):
         asserts.equals(env, [layout.drawing_bindings], out_groups.drawing_bindings.to_list())
     asserts.equals(env, [layout.interface_candidate], out_groups.interface_candidate.to_list())
     asserts.equals(env, [layout.interface_report], out_groups.interface_report.to_list())
-    if checked:
-        asserts.equals(env, [layout.physical_interface], out_groups.physical_interface.to_list())
-        asserts.equals(env, [layout.interface_identity], out_groups.interface_identity.to_list())
-    else:
-        asserts.equals(env, [], out_groups.physical_interface.to_list())
-        asserts.equals(env, [], out_groups.interface_identity.to_list())
+    asserts.equals(env, [layout.physical_interface], out_groups.physical_interface.to_list())
+    asserts.equals(env, [layout.interface_identity], out_groups.interface_identity.to_list())
 
-    # Separate emit and (for checked layouts only) validate actions.
+    # Separate emit and validate actions.
     emits = [a for a in actions if a.mnemonic == "LedarePhysicalInterfaceEmit"]
     validates = [a for a in actions if a.mnemonic == "LedarePhysicalInterfaceValidate"]
     asserts.equals(env, 1, len(emits), "%s has one LedarePhysicalInterfaceEmit action" % target.label)
-    expected_validates = 1 if checked else 0
-    asserts.equals(env, expected_validates, len(validates), "%s has %d LedarePhysicalInterfaceValidate action(s)" % (target.label, expected_validates))
+    asserts.equals(env, 1, len(validates), "%s has one LedarePhysicalInterfaceValidate action" % target.label)
     if len(emits) == 1:
         emit = emits[0]
         expected_emit_outputs = [ctx.attr.candidate, ctx.attr.report]
-        if checked and layout.drawing_bindings != None:
+        if layout.drawing_bindings != None:
             expected_emit_outputs.append(layout.drawing_bindings.short_path)
         asserts.equals(
             env,
             sorted(expected_emit_outputs),
             sorted([f.short_path for f in emit.outputs.to_list()]),
-            "emit writes candidate, report, and (for checked non-edited layouts) bound drawing_bindings",
+            "emit writes candidate, report, and (for non-edited layouts) bound drawing_bindings",
         )
         emit_inputs = [f.short_path for f in emit.inputs.to_list()]
         if layout.drawing_bindings != None:
-            if checked:
-                expected_raw_db = layout.drawing_bindings.short_path.removesuffix("_drawing_bindings.binpb") + "_raw_drawing_bindings.binpb"
-                asserts.true(
-                    env,
-                    expected_raw_db in emit_inputs,
-                    "checked emit reads raw drawing_bindings %s" % expected_raw_db,
-                )
-                asserts.true(
-                    env,
-                    any([a.startswith("--bound-drawing-bindings=") for a in emit.argv]),
-                    "checked emit passes --bound-drawing-bindings",
-                )
-            else:
-                asserts.true(
-                    env,
-                    layout.drawing_bindings.short_path in emit_inputs,
-                    "emit reads drawing_bindings %s" % layout.drawing_bindings.short_path,
-                )
-                asserts.false(
-                    env,
-                    any([a.startswith("--bound-drawing-bindings=") for a in emit.argv]),
-                    "legacy emit must not pass --bound-drawing-bindings",
-                )
+            expected_raw_db = layout.drawing_bindings.short_path.removesuffix("_drawing_bindings.binpb") + "_raw_drawing_bindings.binpb"
+            asserts.true(
+                env,
+                expected_raw_db in emit_inputs,
+                "checked emit reads raw drawing_bindings %s" % expected_raw_db,
+            )
+            asserts.true(
+                env,
+                any([a.startswith("--bound-drawing-bindings=") for a in emit.argv]),
+                "checked emit passes --bound-drawing-bindings",
+            )
             asserts.true(
                 env,
                 any([a.startswith("--drawing-bindings=") for a in emit.argv]),
@@ -145,19 +123,20 @@ def _physical_interface_actions_test_impl(ctx):
                 any([a.startswith("--bound-drawing-bindings=") for a in emit.argv]),
                 "edited fixture emit must not pass --bound-drawing-bindings",
             )
+        if ctx.attr.edited:
+            asserts.true(env, "--derive-outline" in emit.argv, "edited fixture emit passes --derive-outline")
+        else:
+            asserts.false(env, "--derive-outline" in emit.argv, "non-edited emit does not pass --derive-outline")
         if ctx.attr.bindings:
             asserts.true(env, ctx.attr.bindings in emit_inputs, "emit reads bindings %s" % ctx.attr.bindings)
-        if checked:
-            asserts.true(env, "--checked" in emit.argv, "checked emit passes --checked")
-            asserts.true(
-                env,
-                any([a.startswith("--authored-interface=") for a in emit.argv]),
-                "checked emit passes --authored-interface",
-            )
-        else:
-            asserts.false(env, "--checked" in emit.argv, "legacy emit does not pass --checked")
+        asserts.true(env, "--checked" in emit.argv, "checked emit passes --checked")
+        asserts.true(
+            env,
+            any([a.startswith("--authored-interface=") for a in emit.argv]),
+            "checked emit passes --authored-interface",
+        )
 
-        if checked and len(validates) == 1:
+        if len(validates) == 1:
             validate = validates[0]
             asserts.equals(
                 env,
@@ -177,6 +156,10 @@ def _physical_interface_actions_test_impl(ctx):
                     any([a.startswith("--drawing-bindings=") for a in validate.argv]),
                     "validate must not take --drawing-bindings",
                 )
+            if ctx.attr.edited:
+                asserts.true(env, "--derive-outline" in validate.argv, "edited fixture validate passes --derive-outline")
+            else:
+                asserts.false(env, "--derive-outline" in validate.argv, "non-edited validate does not pass --derive-outline")
             asserts.true(env, ctx.attr.candidate in validate_inputs, "validate reads candidate")
             asserts.true(env, ctx.attr.report in validate_inputs, "validate reads report")
             asserts.true(
@@ -257,10 +240,10 @@ physical_interface_actions_test = analysistest.make(
         "candidate": attr.string(mandatory = True),
         "edited": attr.bool(default = False),
         "expected_children": attr.string_list(),
-        "interface_identity": attr.string(),
+        "interface_identity": attr.string(mandatory = True),
         "label": attr.string(mandatory = True),
         "pdk": attr.string(mandatory = True),
-        "physical_interface": attr.string(),
+        "physical_interface": attr.string(mandatory = True),
         "report": attr.string(mandatory = True),
     },
 )
@@ -336,25 +319,21 @@ def _cells_info_interface_test_impl(ctx):
     info = target[LedareCellsInfo]
     asserts.equals(env, ctx.attr.label, str(info.label))
     asserts.equals(env, ctx.attr.pdk, info.pdk)
-    if ctx.attr.physical_interface:
-        asserts.true(env, info.physical_interface != None, "checked cells info has physical_interface")
-        asserts.true(env, info.interface_identity != None, "checked cells info has interface_identity")
-        if info.physical_interface != None:
-            asserts.equals(env, ctx.attr.physical_interface, info.physical_interface.short_path)
-        if info.interface_identity != None:
-            asserts.equals(env, ctx.attr.interface_identity, info.interface_identity.short_path)
-    else:
-        asserts.equals(env, None, info.physical_interface, "legacy cells info has no physical_interface")
-        asserts.equals(env, None, info.interface_identity, "legacy cells info has no interface_identity")
+    asserts.true(env, info.physical_interface != None, "cells info has physical_interface")
+    asserts.true(env, info.interface_identity != None, "cells info has interface_identity")
+    if info.physical_interface != None:
+        asserts.equals(env, ctx.attr.physical_interface, info.physical_interface.short_path)
+    if info.interface_identity != None:
+        asserts.equals(env, ctx.attr.interface_identity, info.interface_identity.short_path)
     return analysistest.end(env)
 
 cells_info_interface_test = analysistest.make(
     _cells_info_interface_test_impl,
     attrs = {
-        "interface_identity": attr.string(),
+        "interface_identity": attr.string(mandatory = True),
         "label": attr.string(mandatory = True),
         "pdk": attr.string(mandatory = True),
-        "physical_interface": attr.string(),
+        "physical_interface": attr.string(mandatory = True),
     },
 )
 
@@ -472,14 +451,11 @@ def _subcell_bindings_caching_test_impl(ctx):
             )
 
     # `LedareMergeDrawingBindings` merges all levels' `bindings` directories
-    # (in level order `level_1`..`level_N`) into raw merged bindings (which for
-    # unchecked layouts is `layout.drawing_bindings` directly, and for checked
-    # layouts is fed into `LedarePhysicalInterfaceEmit` to bind authored sites).
+    # (in level order `level_1`..`level_N`) into raw merged bindings fed into
+    # `LedarePhysicalInterfaceEmit` to bind authored sites.
     if len(merge_actions) == 1:
         merge = merge_actions[0]
-        expected_merge_out = (
-            layout.drawing_bindings.short_path.removesuffix("_drawing_bindings.binpb") + "_raw_drawing_bindings.binpb" if layout.physical_interface != None else layout.drawing_bindings.short_path
-        )
+        expected_merge_out = layout.drawing_bindings.short_path.removesuffix("_drawing_bindings.binpb") + "_raw_drawing_bindings.binpb"
         asserts.equals(
             env,
             [expected_merge_out],

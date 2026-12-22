@@ -12,15 +12,15 @@ def core():
         row("tail", "M0", sd = "up"),
         rail("ground", "vss"),
     ])
-    for net in ["inp", "inn"]:
-        for pin in gate("pair", net):
-            export(net, pin)
-    for pin in gate("tail", "bias"):
-        export("bias", pin)
-    for net in ["outp", "outn", "tail"]:
-        for pin in contacts("pair", net):
-            export(net, pin)
-    export("vss", terminal("ground_pin", source = "ground.rail"))
+    return interface(ports = [
+        port("inp", gate("pair", "inp")[0]),
+        port("inn", gate("pair", "inn")[0]),
+        port("bias", gate("tail", "bias")[0]),
+        port("outp", contacts("pair", "outp")[0]),
+        port("outn", contacts("pair", "outn")[0]),
+        port("tail", contacts("pair", "tail")[0]),
+        port("vss", terminal("ground_pin", source = "ground.rail")),
+    ])
 
 def layout():
     """The rest, the core's subcell among it."""

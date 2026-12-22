@@ -295,25 +295,66 @@ fn three_stop_column_between_joins_and_whole_preserve_physical_pins_gds_labels_a
     };
 
     for pdk in ["gf180mcuD", "sky130A"] {
-        // 1. `between_joins(y_pin, t_y_pmos, t_y_nmos)` vs legacy `pin = [t_y_pmos, t_y_nmos]`:
-        //    identical 2 overlapping physical pin records and 2 GDS labels, grouped into ONE public site.
-        let legacy_pins = y_pins_of("inv_three_stop_legacy", pdk);
-        let authored_pins = y_pins_of("inv_three_stop_authored", pdk);
+        // 1. `between_joins(y_pin, t_y_pmos, t_y_nmos)` produces 2 overlapping
+        //    physical pin records and 2 centered GDS labels on `m3`, grouped
+        //    into ONE public site whose canonical region equals their union.
+        let mut authored_pins = y_pins_of("inv_three_stop_authored", pdk);
         assert_eq!(
-            legacy_pins.len(),
+            authored_pins.len(),
             2,
             "{pdk}: three-stop column between outer tracks must produce 2 pin shapes"
         );
+        authored_pins.sort_by_key(|(_, x0, y0, x1, y1)| (*y0, *y1, *x0, *x1));
+        let (ref l0, x0_a, y0_a, x1_a, y1_a) = authored_pins[0];
+        let (ref l1, x0_b, y0_b, x1_b, y1_b) = authored_pins[1];
+        assert_eq!(l0, "m3", "{pdk}: lower between_joins pin must lie on m3");
+        assert_eq!(l1, "m3", "{pdk}: upper between_joins pin must lie on m3");
         assert_eq!(
-            authored_pins, legacy_pins,
-            "{pdk}: authored between_joins must preserve identical physical pins to legacy pin=[a, b]"
+            (x0_a, x1_a),
+            (x0_b, x1_b),
+            "{pdk}: both between_joins pin pieces must share the column's x span"
         );
-        let legacy_labels = y_gds_labels_of("inv_three_stop_legacy", pdk);
+        assert!(
+            x0_a < x1_a && y0_a < y0_b && y0_b < y1_a && y1_a < y1_b,
+            "{pdk}: between_joins pieces must overlap at the middle track: {authored_pins:?}"
+        );
         let authored_labels = y_gds_labels_of("inv_three_stop_authored", pdk);
-        assert_eq!(legacy_labels.len(), 2, "{pdk}: expected 2 GDS labels on y");
         assert_eq!(
-            authored_labels, legacy_labels,
-            "{pdk}: authored between_joins must preserve identical GDS labels to legacy"
+            authored_labels.len(),
+            2,
+            "{pdk}: expected 2 GDS labels on y"
+        );
+        let expected_label_centers = |pins: &[(String, i64, i64, i64, i64)]| -> Vec<(i32, i32)> {
+            let mut centers: Vec<(i32, i32)> = pins
+                .iter()
+                .map(|(_, x0, y0, x1, y1)| (((*x0 + *x1) / 2) as i32, ((*y0 + *y1) / 2) as i32))
+                .collect();
+            centers.sort();
+            centers
+        };
+        let actual_authored_centers: Vec<(i32, i32)> = authored_labels
+            .iter()
+            .map(|&(_, _, x, y, _)| (x, y))
+            .collect();
+        assert_eq!(
+            actual_authored_centers,
+            expected_label_centers(&authored_pins),
+            "{pdk}: between_joins GDS labels must sit at exact centers of the 2 physical pins"
+        );
+        let expected_m3_text = match pdk {
+            "gf180mcuD" => (42u16, 10u16),
+            "sky130A" => (70u16, 5u16),
+            other => panic!("unexpected pdk {other}"),
+        };
+        assert_eq!(
+            (authored_labels[0].0, authored_labels[0].1),
+            expected_m3_text,
+            "{pdk}: first between_joins GDS label must use the PDK's m3 text layer/type"
+        );
+        assert_eq!(
+            (authored_labels[1].0, authored_labels[1].1),
+            expected_m3_text,
+            "{pdk}: second between_joins GDS label must use the PDK's m3 text layer/type"
         );
         let (iface, _, _) = load_published("inv_three_stop_authored", pdk);
         let y_port = iface.ports.iter().find(|p| p.name == "y").expect("y port");
@@ -322,6 +363,31 @@ fn three_stop_column_between_joins_and_whole_preserve_physical_pins_gds_labels_a
             y_port.sites.len(),
             1,
             "{pdk}: two pieces must form one public site"
+        );
+        assert_eq!(
+            y_port.sites[0].layer, "m3",
+            "{pdk}: combined site must lie on m3"
+        );
+        let single_rect_of_site = |region: &physical_interface_rust_proto::ledare::CanonicalRegion| -> (i64, i64, i64, i64) {
+            assert_eq!(
+                region.slabs.len(),
+                1,
+                "{pdk}: expected single-slab rectangular site region, got {region:?}"
+            );
+            let slab = &region.slabs[0];
+            assert_eq!(
+                slab.y_intervals.len(),
+                1,
+                "{pdk}: expected single y-interval in site slab, got {slab:?}"
+            );
+            (slab.x0, slab.y_intervals[0].y0, slab.x1, slab.y_intervals[0].y1)
+        };
+        let between_site_rect =
+            single_rect_of_site(y_port.sites[0].region.as_option().expect("site region"));
+        assert_eq!(
+            between_site_rect,
+            (x0_a, y0_a, x1_a, y1_b),
+            "{pdk}: published between_joins site region must equal exact union of the 2 pin shapes"
         );
         assert_eq!(
             y_port.sites[0].straight_orientation.as_known(),
@@ -349,19 +415,37 @@ fn three_stop_column_between_joins_and_whole_preserve_physical_pins_gds_labels_a
             "{pdk}: both pin_shape_ordinals recorded under the single site"
         );
 
-        // 2. Whole-column `port("y", y_pin)` vs legacy `pin = True`:
-        //    identical physical pin records, identical GDS labels, and one public site.
-        let whole_legacy_pins = y_pins_of("inv_three_stop_whole_legacy", pdk);
+        // 2. Whole-column `port("y", y_pin)`: one whole-run physical pin record
+        //    matching the union span of the three stops, one centered GDS label
+        //    on the same m3 text layer/type, and one public site matching that pin.
         let whole_authored_pins = y_pins_of("inv_three_stop_whole_authored", pdk);
         assert_eq!(
-            whole_authored_pins, whole_legacy_pins,
-            "{pdk}: whole column pins parity"
+            whole_authored_pins.len(),
+            1,
+            "{pdk}: whole three-stop column must produce 1 whole-run pin shape"
         );
-        let whole_legacy_labels = y_gds_labels_of("inv_three_stop_whole_legacy", pdk);
+        let (ref wl, wx0, wy0, wx1, wy1) = whole_authored_pins[0];
+        assert_eq!(wl, "m3", "{pdk}: whole-column pin must lie on m3");
+        assert_eq!(
+            (wx0, wy0, wx1, wy1),
+            (x0_a, y0_a, x1_a, y1_b),
+            "{pdk}: whole-column pin must exactly span the outer stops of the three-stop column"
+        );
         let whole_authored_labels = y_gds_labels_of("inv_three_stop_whole_authored", pdk);
         assert_eq!(
-            whole_authored_labels, whole_legacy_labels,
-            "{pdk}: whole column GDS labels parity"
+            whole_authored_labels.len(),
+            1,
+            "{pdk}: whole three-stop column must produce 1 GDS label on y"
+        );
+        assert_eq!(
+            (whole_authored_labels[0].0, whole_authored_labels[0].1),
+            expected_m3_text,
+            "{pdk}: whole-column GDS label must use the PDK's m3 text layer/type"
+        );
+        assert_eq!(
+            vec![(whole_authored_labels[0].2, whole_authored_labels[0].3)],
+            expected_label_centers(&whole_authored_pins),
+            "{pdk}: whole-column GDS label must sit at exact center of the whole-run pin"
         );
         let (whole_iface, _, _) = load_published("inv_three_stop_whole_authored", pdk);
         let whole_y = whole_iface
@@ -371,6 +455,22 @@ fn three_stop_column_between_joins_and_whole_preserve_physical_pins_gds_labels_a
             .expect("y port");
         assert!(whole_y.single_unnamed_site);
         assert_eq!(whole_y.sites.len(), 1);
+        assert_eq!(whole_y.sites[0].layer, "m3");
+        let whole_site_rect = single_rect_of_site(
+            whole_y.sites[0]
+                .region
+                .as_option()
+                .expect("whole site region"),
+        );
+        assert_eq!(
+            whole_site_rect,
+            (wx0, wy0, wx1, wy1),
+            "{pdk}: published whole-column site region must equal exact single pin rectangle"
+        );
+        assert_eq!(
+            whole_site_rect, between_site_rect,
+            "{pdk}: whole-column and between_joins public sites must expose the exact same region"
+        );
     }
 }
 

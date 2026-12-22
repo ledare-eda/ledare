@@ -688,13 +688,6 @@ fn frame(frame: &Frame) -> P {
     )
 }
 
-fn pin<T, K>(pin: &Option<Pin<T, K>>) -> Option<P> {
-    pin.as_ref().map(|pin| match pin {
-        Pin::Formula(formula) => P::Formula(formula.node.clone()),
-        Pin::Between { a, b, .. } => list(vec![name(a), name(b)], false),
-    })
-}
-
 fn column(column: &Column) -> P {
     call(
         "column",
@@ -709,7 +702,6 @@ fn column(column: &Column) -> P {
                 false,
             )
             .formula("to", &column.to)
-            .p("pin", self::pin(&column.pin))
             .entry(&column.entry),
     )
 }
@@ -946,7 +938,6 @@ fn rail(rail: &Rail) -> P {
             .p("ring", rail.ring.as_ref().map(name))
             .formula("cuts", &rail.cuts)
             .formula("to", &rail.to)
-            .p("pin", pin(&rail.pin))
             .entry(&rail.entry),
     )
 }
@@ -993,7 +984,6 @@ fn wire(wire: &Wire) -> P {
             .formula("layer", &wire.layer)
             .formula("cuts", &wire.cuts)
             .formula("to", &wire.to)
-            .p("pin", pin(&wire.pin))
             .entry(&wire.entry),
     )
 }
@@ -1015,7 +1005,6 @@ fn strap(strap: &Strap) -> P {
                 .formula("layer", &strap.layer)
                 .formula("cuts", &strap.cuts)
                 .formula("min_width", &strap.width)
-                .p("pin", pin(&strap.pin))
                 .entry(&strap.entry),
         ),
     )
@@ -1174,7 +1163,6 @@ fn statement(statement: &Statement) -> P {
         StatementKind::AllowUnrelatedConductors { devices } => {
             ("allow_unrelated_conductors", vec![f(devices)], k)
         }
-        StatementKind::Abut { edges } => ("abut", edges.iter().map(f).collect(), k),
         StatementKind::Require { test } => ("require", vec![f(test)], k),
         StatementKind::SingleCuts { nets } => ("single_cuts", vec![f(nets)], k),
         StatementKind::LeftOf { a, b, layers } => (
@@ -1209,9 +1197,7 @@ fn statement(statement: &Statement) -> P {
         }
         StatementKind::Meet { a, b } => ("meet", vec![contact_set(a), contact_set(b)], k),
         StatementKind::LineUp { a, b } => ("line_up", vec![contact_set(a), contact_set(b)], k),
-        StatementKind::PassThrough { rows } => ("pass_through", rows.iter().map(name).collect(), k),
         StatementKind::ExcludeFill { rows } => ("exclude_fill", rows.iter().map(name).collect(), k),
-        StatementKind::AlignAxes { items } => ("align_axes", items.iter().map(name).collect(), k),
         StatementKind::AlignLines { lines } => {
             ("align_lines", lines.iter().map(line_expr).collect(), k)
         }

@@ -850,11 +850,11 @@ fn tail_stating(holds: &str) -> String {
     """M0 over its tap."""
     place_rows([row("tail", "M0", sd = "up"), rail("ground", "vss")])
     {holds}
-    for pin in gate("tail", "bias"):
-        export("bias", pin)
-    for pin in contacts("tail", "tail"):
-        export("tail", pin)
-    export("vss", terminal("ground_pin", source = "ground.rail"))
+    return interface(ports = [
+        port("bias", gate("tail", "bias")[0]),
+        port("tail", contacts("tail", "tail")[0]),
+        port("vss", terminal("ground_pin", source = "ground.rail")),
+    ])
 
 def layout():
     """The block's rows, the tail's subcell among them."""

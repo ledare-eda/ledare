@@ -71,9 +71,18 @@ pub const DAC_EXCLUDE_FILL: &str = r#"layout(
         exact_gap(comparator, arrays, 0),
         meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
         meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
-        pass_through(comparator, arrays),
         exclude_fill(arrays, why = "the arrays keep the fill out"),
     ],
+    interface = interface(
+        ports = [
+            port("topp", site("XC.inp")),
+            port("topn", site("XC.inn")),
+            port("vdd", site("XC.vdd")),
+            port("vss", site("XC.vss")),
+            port("vss_XP", site("XP.vss")),
+            port("vss_XN", site("XN.vss")),
+        ],
+    ),
 )
 "#;
 
@@ -516,7 +525,7 @@ impl SpanKind {
     pub fn run_prefix(self) -> &'static str {
         match self {
             SpanKind::Strap => "strap.mid.chain-b/",
-            SpanKind::Wire => "t.vss/",
+            SpanKind::Wire => "w_vss/",
         }
     }
 

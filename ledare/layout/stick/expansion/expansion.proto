@@ -94,13 +94,10 @@ message Expanded {
   // "A block carries its own fill, ...").
   reserved 9;
   reserved "open_layers";
-  // The pins of rows of cells' cells that the diagram's `pass_through`s
-  // pass as this cell's pins, one entry for each port that one passes, in
-  // the order of the statements, then of their ports, sorted: the caller
-  // draws a copy of each contact's metal, where the rows stand once the
-  // graph is lowered, and pins it as the port, as a Python parent draws a
-  // placed block's pin over it.
-  repeated PassedPin passed = 10;
+  // The pins of rows of cells' cells that legacy `pass_through` statements
+  // passed as this cell's pins, replaced by `authored_interface`.
+  reserved 10;
+  reserved "passed";
   // The diagram's `meet`s, in the order of the text, each with the rows'
   // contacts of its two sets, which the caller checks on the drawn cell:
   // each pin of one touching a pin of the other, on the meet's net.
@@ -109,14 +106,14 @@ message Expanded {
   // caller states as `Layout.exclude_fill`, one call each.
   repeated FillExclusion fill_exclusions = 12;
   // The pins of rows of cells' cells that a symmetry statement compares,
-  // taken by a join or passed through by a `pass_through`, at whose mirror
+  // taken by a join or exported via `interface(...)`, at whose mirror
   // place no pin of the partner net stands on their layer as placed, and
   // under `mirror_x` at their height: the pins' points that the front end
   // can't judge, as it knows no child's pins, listed, never refused, as the
   // front end lists the points that no statement gives an image
   // (stick_format.md, "The symmetry statements and their listed points");
-  // the joins' pins in the order of the statements, then the pins passed
-  // through, each pin once for each statement.
+  // the joins' pins in the order of the statements, then the exported child
+  // sites, each pin once for each statement.
   repeated UnpairedPin unpaired = 13;
   // Of each two rows' joins on one wire that took a via each where their
   // windows stood too far off for one shared via, what a failure to keep
@@ -242,8 +239,8 @@ message UnpairedPin {
   // The statement, by its correspondence's name: its text as the front end
   // prints it, after its frame's name where the layout has several.
   string statement = 2;
-  // What takes the pin, a join or the `pass_through`, by its text range in
-  // bytes of the diagram's file.
+  // What takes the pin, a join or an `interface(...)` export, by its text range
+  // in bytes of the diagram's file.
   uint32 start = 3;
   uint32 end = 4;
   // The pin in the diagram's words: its instance's port, its net and its
@@ -256,17 +253,6 @@ message UnpairedPin {
   // share `(layer, x)` and cannot be uniquely paired at expansion (empty for
   // ordinary pins with no image as placed).
   string reason = 7;
-}
-
-// A port of this cell that a `pass_through` passes, and the rows' contacts
-// that are its pins.
-message PassedPin {
-  // The port, the contacts' net.
-  string port = 1;
-  // The rows' contacts on it, the pins of the cells of the statement's
-  // rows of cells, row by row, left to right, by their names in the placed
-  // rows (`Contact.name`), which the expansion reads and doesn't take apart.
-  repeated string contacts = 2;
 }
 
 // A `meet` of the diagram: two sets of pins that touch.

@@ -64,7 +64,6 @@ ledare_exceptions(
 
 ledare_block(
     name = "current_mirror",
-    checked_interface = True,
     exceptions = ":current_mirror_shared_exceptions",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "current_mirror.stk",

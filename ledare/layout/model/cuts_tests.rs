@@ -47,7 +47,6 @@ fn cut(name: &str, drawing: Drawing<At>) -> Cut<At> {
         drawing,
         ports: Vec::new(),
         pins: Vec::new(),
-        pass_throughs: Vec::new(),
         axis: true,
         left_to_right_devices: BTreeSet::new(),
         top_to_bottom_devices: BTreeSet::new(),
@@ -326,7 +325,7 @@ fn a_subcell_named_after_a_device_of_the_circuit_is_refused_at_its_name() {
 }
 
 #[test]
-fn a_net_that_crosses_a_cut_is_pinned_or_passed_through_and_none_other_pinned() {
+fn a_net_that_crosses_a_cut_is_exported_and_none_other() {
     let mut s = cut("s", drawing("def s", &[("M1", "row")], &[], &[]));
     s.ports = [
         ("out", "it is a port of the block"),
@@ -339,12 +338,11 @@ fn a_net_that_crosses_a_cut_is_pinned_or_passed_through_and_none_other_pinned() 
         why: why.to_string(),
     })
     .collect();
-    s.pins = items(&[("out", "out's pin"), ("x", "x's pin")]);
-    s.pass_throughs = items(&[("vss", "pass_through")]);
+    s.pins = items(&[("out", "out's pin"), ("vss", "vss's pin"), ("x", "x's pin")]);
     assert_eq!(
         s.exports(),
         BTreeSet::from(["out", "vss", "x"]),
-        "its pins' and its pass-throughs' nets"
+        "its exported port nets"
     );
     let tree = tree(drawing("layout", &[], &[], &[]), vec![s]);
     assert_eq!(
@@ -353,8 +351,7 @@ fn a_net_that_crosses_a_cut_is_pinned_or_passed_through_and_none_other_pinned() 
             (
                 "def s",
                 "\"tail\" crosses the cut of the subcell `s`, as \"M3\", which it doesn't own, \
-                 joins it: the subcell pins it, or passes it through (`pass_through`), and it \
-                 does neither"
+                 joins it: the subcell exports it in `interface(ports = [...])`, and it doesn't"
                     .to_string()
             ),
             (
@@ -816,7 +813,7 @@ fn a_scripts_refusals_speak_its_words() {
         ran,
         [
             "\"tail\" crosses the cut of the subcell `s`, as it is a port of the block: the \
-             subcell exports it (`export`), and it doesn't",
+             subcell exports it in `interface(ports = [...])`, and it doesn't",
             "this export is of \"x\", which crosses no cut of the subcell `s`: nothing outside it \
              has \"x\", no device or instance that it doesn't own, no rail of the rest of the \
              block's layout and no port of the block, so no parent would join its pin",

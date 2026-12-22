@@ -2,6 +2,17 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("vdd", w_vdd),
+            port("vss", ground),
+            port("bias", site("X1.a")),
+            port("mid", sites = {"x1": site("X1.y"), "x2": site("X2.a")}),
+        ],
+        requires_from_parent = [
+            connect("mid", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -13,21 +24,15 @@ layout(
                     "X1 X2",
                     above = [
                         t_vdd := track(
-                            wire(
-                                "vdd",
-                                contacts(stages, "vdd"),
-                                to = ["left", "right"],
-                                pin = True,
-                            ),
+                            w_vdd := wire("vdd", contacts(stages, "vdd"), to = ["left", "right"]),
                         ),
                     ],
                 ),
-                ground := rail("vss", to = ["left", "right"], pin = True),
+                ground := rail("vss", to = ["left", "right"]),
             ],
         ),
     ],
     statements = [
-        pass_through(stages),
         exclude_fill(stages, why = "the stages keep the fill out"),
     ],
 )

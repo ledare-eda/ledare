@@ -115,7 +115,6 @@ ledare_values(
 ledare_block(
     name = "fd_ota",
     srcs = [],
-    checked_interface = True,
     exceptions = "fd_ota_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "fd_ota.stk",
@@ -142,7 +141,6 @@ ledare_block(
 ledare_block(
     name = "fd_ota_top_to_bottom",
     srcs = [],
-    checked_interface = True,
     exceptions = "fd_ota_top_to_bottom_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "fd_ota_top_to_bottom.stk",

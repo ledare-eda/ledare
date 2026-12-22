@@ -328,11 +328,12 @@ class MagicIdealSubTest(unittest.TestCase):
         script = """
 def layout():
     place_rows([row("nmos", "M1 M2 M3 M4", sd = "down"), rail("ground", "vss")])
-    export("vss", terminal("vss_pin", source = "ground.rail"))
+    ports = [port("vss", terminal("vss_pin", source = "ground.rail"))]
     for k in range(1, 5):
-        export("d%d" % k, contacts("nmos", "d%d" % k)[0])
-        export("s%d" % k, contacts("nmos", "s%d" % k)[0])
-        export("g%d" % k, gate("nmos", "g%d" % k)[0])
+        ports.append(port("d%d" % k, contacts("nmos", "d%d" % k)[0]))
+        ports.append(port("s%d" % k, contacts("nmos", "s%d" % k)[0]))
+        ports.append(port("g%d" % k, gate("nmos", "g%d" % k)[0]))
+    return interface(ports = ports)
 """
         cell = _draw(block, self.pdk, script, name)
         path = self.root / f"{name}.gds"
@@ -363,12 +364,16 @@ def layout():
         segment("ns.%d" % k, pin, terminal("gr.%d" % k, source = "ground.rail"), layer = "m1", direction = "down")
     for k, pin in enumerate(contacts("pmos", "vdd")):
         segment("ps.%d" % k, pin, terminal("sr.%d" % k, source = "supply.rail"), layer = "m1", direction = "up")
-    export("vss", terminal("vss_pin", source = "ground.rail"))
-    export("vdd", terminal("vdd_pin", source = "supply.rail"))
-    export("an", gate("nmos", "an")[0])
-    export("ap", gate("pmos", "ap")[0])
-    export("yn", contacts("nmos", "yn")[0])
-    export("yp", contacts("pmos", "yp")[0])
+    return interface(
+        ports = [
+            port("vss", terminal("vss_pin", source = "ground.rail")),
+            port("vdd", terminal("vdd_pin", source = "supply.rail")),
+            port("an", gate("nmos", "an")[0]),
+            port("ap", gate("pmos", "ap")[0]),
+            port("yn", contacts("nmos", "yn")[0]),
+            port("yp", contacts("pmos", "yp")[0]),
+        ],
+    )
 """
         cell = _draw(block, self.pdk, script, name)
         path = self.root / f"{name}.gds"
@@ -710,8 +715,12 @@ def layout():
     placed = place_rows([diodes("d", "D")])
     rail_net = placed.pins["d.rail"].net
     other_net = "c" if rail_net == "a" else "a"
-    export(rail_net, terminal("d_rail", source = "d.rail"))
-    export(other_net, contacts("d", other_net)[0])
+    return interface(
+        ports = [
+            port(rail_net, terminal("d_rail", source = "d.rail")),
+            port(other_net, contacts("d", other_net)[0]),
+        ],
+    )
 """,
             "diode",
         )
@@ -748,9 +757,13 @@ def layout():
             """
 def layout():
     place_rows([resistors("r", "R0", tap = "down")])
-    export("a0", contacts("r", "a0")[0])
-    export("b0", contacts("r", "b0")[0])
-    export("vss", terminal("vss_rail", source = "r.rail"))
+    return interface(
+        ports = [
+            port("a0", contacts("r", "a0")[0]),
+            port("b0", contacts("r", "b0")[0]),
+            port("vss", terminal("vss_rail", source = "r.rail")),
+        ],
+    )
 """,
             "res_pw",
         )
@@ -912,9 +925,13 @@ def layout():
     place_rows([row("nmos", "M1", sd = "down", butted = True), rail("ground", "vss")])
     for k, pin in enumerate(contacts("nmos", "vss")):
         segment("s.%d" % k, pin, terminal("gr.%d" % k, source = "ground.rail"), layer = "m1", direction = "down")
-    export("vss", terminal("vss_pin", source = "ground.rail"))
-    export("d", contacts("nmos", "d")[0])
-    export("g", gate("nmos", "g")[0])
+    return interface(
+        ports = [
+            port("vss", terminal("vss_pin", source = "ground.rail")),
+            port("d", contacts("nmos", "d")[0]),
+            port("g", gate("nmos", "g")[0]),
+        ],
+    )
 """,
             "butted",
         )
@@ -1028,10 +1045,14 @@ def layout():
         row("nmos", "M1", sd = "down"),
         rail("bot_gnd", "vss"),
     ])
-    export("vss", terminal("vss_bot", source = "bot_gnd.rail"))
-    export("d", contacts("nmos", "d")[0])
-    export("g", gate("nmos", "g")[0])
-    export("s", contacts("nmos", "s")[0])
+    return interface(
+        ports = [
+            port("vss", terminal("vss_bot", source = "bot_gnd.rail")),
+            port("d", contacts("nmos", "d")[0]),
+            port("g", gate("nmos", "g")[0]),
+            port("s", contacts("nmos", "s")[0]),
+        ],
+    )
 """,
             "equidistant_base",
         )
@@ -1442,10 +1463,14 @@ def layout():
             """
 def layout():
     place_rows([row("nmos", "M1", sd = "down"), rail("bot_gnd", "vss")])
-    export("vss", terminal("vss_bot", source = "bot_gnd.rail"))
-    export("d", contacts("nmos", "d")[0])
-    export("g", gate("nmos", "g")[0])
-    export("s", contacts("nmos", "s")[0])
+    return interface(
+        ports = [
+            port("vss", terminal("vss_bot", source = "bot_gnd.rail")),
+            port("d", contacts("nmos", "d")[0]),
+            port("g", gate("nmos", "g")[0]),
+            port("s", contacts("nmos", "s")[0]),
+        ],
+    )
 """,
             "l_gate_base",
         )

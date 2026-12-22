@@ -2,12 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [port("mid", mid_col), port("tail", w_tail)]),
     frames = [
         frame(
             columns = [
                 left_end(pair, stages, ground),
                 right_end(pair, stages, ground),
-                mid_col := column("mid", to = "top", pin = True),
+                mid_col := column("mid", to = "top"),
             ],
             rows = [
                 pair := row("M1 M2", sd = "down"),
@@ -19,12 +20,11 @@ layout(
                     ],
                     below = [
                         t_tail := track(
-                            wire(
+                            w_tail := wire(
                                 "tail",
                                 contacts(stages, "tail"),
                                 layer = "m4",
                                 to = ["right"],
-                                pin = True,
                             ),
                         ),
                     ],

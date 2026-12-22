@@ -25,11 +25,9 @@
 //!   names its parts.
 //! - `image`, images.rs': `Design.transform`, the image of a list of things
 //!   under a transform, each of their terminals attached to its image.
-//! - `export`, `left_of` and `above`: a port's pin, a cell's pin passed
-//!   through as Stick's `pass_through` passes one, and Stick's orders of
-//!   two things or more, the graph's nodes and segments and the rows'
-//!   objects (holds.rs), of their own shapes alone where `own`, as Stick's
-//!   expansion orders a column's run.
+//! - `left_of` and `above`: Stick's orders of two things or more, the graph's
+//!   nodes and segments and the rows' objects (holds.rs), of their own shapes
+//!   alone where `own`, as Stick's expansion orders a column's run.
 //! - `most_gap`: Stick's bound of two things at most a distance apart,
 //!   along x, or along y where `along = "y"`, the graph's distance.
 //!
@@ -41,8 +39,7 @@ use std::sync::Arc;
 
 use buffa::EnumValue;
 use cell_rust_proto::ledare::Rect;
-use expansion_rust_proto::ledare::stick::PassedPin;
-use graph_rust_proto::ledare::routing::{Distance, Export, SpatialOrder, spatial_order};
+use graph_rust_proto::ledare::routing::{Distance, SpatialOrder, spatial_order};
 use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
 use placed_rust_proto::ledare::rows::object::Role;
 use procedural_host::{
@@ -364,20 +361,34 @@ fn at_cell(placed: &Placed, declared: &[Declared], source: &str) -> bool {
 }
 
 /// Extract the exact canonical region of a checked placed contact (or `None`
-/// for legacy/device contacts).
+/// for device/unchecked contacts), refusing missing, malformed, or empty
+/// regions on checked sites explicitly.
 fn checked_site_region_of(
+    call: &Call,
     contact: &placed_rust_proto::ledare::rows::Contact,
-) -> Option<physical_interface::Region> {
+) -> starlark::Result<Option<physical_interface::Region>> {
     if !contact.checked_site {
-        return None;
+        return Ok(None);
     }
-    if let Some(proto_region) = contact.site_region.as_option()
-        && let Ok(region) = physical_interface::Region::from_proto_normalized(proto_region)
-    {
-        return Some(region);
+    let Some(proto_region) = contact.site_region.as_option() else {
+        return Err(call.fail(format!(
+            "checked site `{}` is missing its canonical site_region",
+            contact.name
+        )));
+    };
+    let region = physical_interface::Region::from_proto_normalized(proto_region).map_err(|e| {
+        call.fail(format!(
+            "checked site `{}` has malformed canonical site_region: {e}",
+            contact.name
+        ))
+    })?;
+    if region.is_empty() {
+        return Err(call.fail(format!(
+            "checked site `{}` has an empty canonical site_region",
+            contact.name
+        )));
     }
-    let rect = contact.shape.as_option()?.rect.as_option()?;
-    physical_interface::Region::from_bounds(rect.x0, rect.y0, rect.x1, rect.y1).ok()
+    Ok(Some(region))
 }
 
 /// Parses optional `only`, `without`, `only_sites`, or `without_sites`
@@ -654,17 +665,16 @@ fn contact_terminals<'v>(
                 placed.name
             )));
         }
-        let entries: Vec<(String, String, bool, Option<physical_interface::Region>)> = found
-            .iter()
-            .map(|c| {
-                (
-                    c.name.clone(),
-                    c.site_key.clone(),
-                    c.optional_site,
-                    checked_site_region_of(c),
-                )
-            })
-            .collect();
+        let mut entries: Vec<(String, String, bool, Option<physical_interface::Region>)> =
+            Vec::with_capacity(found.len());
+        for c in &found {
+            entries.push((
+                c.name.clone(),
+                c.site_key.clone(),
+                c.optional_site,
+                checked_site_region_of(&call, c)?,
+            ));
+        }
         let set = format!("the {what} of `{}` on {net:?}", placed.name);
         let mut made = Vec::new();
         let routing = &mut recorder.routing;
@@ -1050,11 +1060,15 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                         .iter()
                         .flat_map(|r| &r.contacts)
                         .find(|c| c.name == site.contact);
+                    let region = match matched {
+                        Some(c) => checked_site_region_of(&call, c)?,
+                        None => None,
+                    };
                     (
                         site.contact.clone(),
                         site.site_key.clone(),
                         site.optional,
-                        matched.and_then(checked_site_region_of),
+                        region,
                     )
                 } else {
                     let s = str_of(
@@ -1094,7 +1108,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                             s.to_string(),
                             c.site_key.clone(),
                             c.optional_site,
-                            checked_site_region_of(c),
+                            checked_site_region_of(&call, c)?,
                         )
                     } else {
                         (s.to_string(), String::new(), false, None)
@@ -2214,171 +2228,6 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         };
         state_cuts(&call, &vias)?;
         Ok(handle(&thing, eval.heap()))
-    }
-
-    /// Makes the segment or the terminal `thing` a pin of the port `net`;
-    /// with `run`, a segment's whole straight run (`Design.export`); with
-    /// `parts`, segments and terminals that make one pin with the segment
-    /// `thing`, the rectangle that they cover (`Export.parts`), as a tap
-    /// row's rail and the segments that continue it to the cell's edges are
-    /// one pin; not a cell's pin, its child's metal, which no pin of the
-    /// block's covers. A
-    /// terminal at a cell's pin is passed through: the drawing draws a copy
-    /// of the pin's metal, pinned as the port, as Stick's `pass_through`
-    /// passes a row of cells' pins (`Expanded.passed`). A subcell's exports
-    /// are its pins, which its cut's check holds to its part's ports once
-    /// its function has run, the port of a cell's pin that it passes among
-    /// them (plan.rs).
-    fn export<'v>(
-        #[starlark(require = pos)] net: Value<'v>,
-        #[starlark(require = pos)] thing: Value<'v>,
-        #[starlark(kwargs)] kwargs: DictRef<'v>,
-        eval: &mut Evaluator<'v, '_, '_>,
-    ) -> starlark::Result<Value<'v>> {
-        let call = layout_call(eval, "export")?;
-        let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "export", &keywords, &["run", "parts"])?;
-        let net = str_of(&call, "net", net, "a port's net, a str")?;
-        // A net that the schematic hasn't, before whether it is a port, as
-        // Stick's front end holds a pin's net.
-        if let Some(wrong) = Layout::of(call.host).inputs.net_problem(net) {
-            return Err(call.fail(wrong));
-        }
-        let at = thing_among(
-            &call,
-            "thing",
-            thing,
-            &["segment", "terminal"],
-            "a segment or a terminal, the port's pin",
-        )?;
-        let run = match keywords.given("run") {
-            None => false,
-            Some(value) => bool_of(&call, "run", value)?,
-        };
-        if run && matches!(at.kind, Kind::Terminal(_)) {
-            return Err(call.fail(format!(
-                "`run` exports the whole straight run that a segment is in, and `{}` is a \
-                 terminal",
-                at.name
-            )));
-        }
-        // The pin's other members, which with the segment make one pin: each
-        // a segment or a terminal, once, which the lowering holds to a rail
-        // and its continuations or to one straight run as it reads the graph.
-        let mut parts: Vec<Arc<Thing>> = Vec::new();
-        if let Some(value) = keywords.given("parts") {
-            let wanted = "a list of segments and terminals, which with the segment make one pin";
-            if run {
-                return Err(call
-                    .fail("`run` and `parts` are each a pin of several pieces: give one of them"));
-            }
-            if !matches!(at.kind, Kind::Segment(_)) {
-                return Err(call.fail(format!(
-                    "`parts` makes one pin with a segment, and `{}` is a {}",
-                    at.name,
-                    at.word()
-                )));
-            }
-            for (i, part) in things_in(&call, "parts", value, wanted)?
-                .into_iter()
-                .enumerate()
-            {
-                if !matches!(part.kind, Kind::Segment(_) | Kind::Terminal(_)) {
-                    return Err(call.fail(format!(
-                        "`parts` holds the {} `{}`: {wanted}",
-                        part.word(),
-                        part.name
-                    )));
-                }
-                // A cell's pin is its child's metal, which no pin of the
-                // parent's covers: the drawing refuses a pin over it, so a
-                // piece that continues a cell's rail is a pin of its own, as
-                // a diagram's wire pins each such piece.
-                if let Kind::Terminal(t) = &part.kind
-                    && t.cell
-                {
-                    return Err(call.fail(format!(
-                        "`parts` names `{}`, at the cell's pin `{}`, which is its child's metal, \
-                         which no pin of the block's covers: export each piece that continues \
-                         a cell's rail as a pin of its own, `export(net, piece)`",
-                        part.name, t.source
-                    )));
-                }
-                if part.index == at.index || parts.iter().any(|p| p.index == part.index) {
-                    return Err(call.fail(format!(
-                        "`parts` names `{}` twice, as its part {} or as the pin's segment: each \
-                         piece of a pin once",
-                        part.name,
-                        i + 1
-                    )));
-                }
-                parts.push(part);
-            }
-            if parts.is_empty() {
-                return Err(call.fail(format!("`parts` holds none: {wanted}, one or more")));
-            }
-        }
-        let layout = Layout::of(call.host);
-        layout
-            .recorder
-            .borrow_mut()
-            .exports
-            .push((net.to_string(), call.place.clone()));
-        if let Kind::Terminal(terminal) = &at.kind
-            && terminal.cell
-        {
-            // A subcell's pins are its part's ports, which its cut's check
-            // holds its exports to once its function has run (plan.rs), as
-            // they are the nets that cross its cut, its block's ports or not.
-            let module = layout.inputs.module();
-            if !layout.subcell && !module.ports.iter().any(|port| port.name == net) {
-                return Err(call.fail(format!(
-                    "`net` is {net:?}, which is no port of {}: a cell's pin passed through is a \
-                     pin of the block's port",
-                    module.name
-                )));
-            }
-            if terminal.net != net {
-                return Err(call.fail(format!(
-                    "`thing` is the cell's pin `{}`, on {:?}, and `net` is {net:?}: a cell's pin \
-                     passed through is a pin of its own net's port",
-                    terminal.source, terminal.net
-                )));
-            }
-            let mut recorder = layout.recorder.borrow_mut();
-            if let Some(first) = recorder.passed_at.get(&terminal.source) {
-                return Err(call.fail(format!(
-                    "`export` passes the cell's pin `{}` twice, first at line {}",
-                    terminal.source,
-                    call.line(first)
-                )));
-            }
-            recorder
-                .passed_at
-                .insert(terminal.source.clone(), call.place.clone());
-            recorder.exported.insert(at.index);
-            match recorder.passed.iter_mut().find(|p| p.port == net) {
-                Some(passed) => passed.contacts.push(terminal.source.clone()),
-                None => recorder.passed.push(PassedPin {
-                    port: net.to_string(),
-                    contacts: vec![terminal.source.clone()],
-                    ..Default::default()
-                }),
-            }
-            return Ok(Value::new_none());
-        }
-        let mut recorder = layout.recorder.borrow_mut();
-        // A terminal among the parts, a cell's pin among them, enters the
-        // graph with the export, which names it.
-        recorder.routing.write(&parts);
-        recorder.routing.graph.exports.push(Export {
-            net: net.to_string(),
-            segment: at.name.clone(),
-            run,
-            parts: parts.iter().map(|p| p.name.clone()).collect(),
-            ..Default::default()
-        });
-        Ok(Value::new_none())
     }
 
     /// Orders `things`, two or more, left to right, on `layers` where it

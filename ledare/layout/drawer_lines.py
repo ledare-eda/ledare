@@ -82,6 +82,7 @@ _FILES = frozenset(
         "--subcell-interface-out",
         "--drawing",
         "--drawing-bindings",
+        "--authored-interface-out",
         "--drawn-circuit",
         "--circuit",
         "--choices",

@@ -32,7 +32,10 @@ use draw_finishing::Placed;
 use draw_inputs::{Failure, Inputs, Source};
 use draw_lowering::Said;
 use draw_rows::Drawing;
-use expansion_rust_proto::ledare::stick::{Expanded, PassedPin};
+use expansion_rust_proto::ledare::stick::{
+    AuthoredAccessLeaf, AuthoredChildSite, AuthoredInterface, AuthoredPort, AuthoredSite, Expanded,
+    authored_access_leaf,
+};
 use geometry::{Rect, Transform};
 use graph_rust_proto::ledare::routing::{
     Graph, Node, Pin as GraphPin, SameMetal as GraphSameMetal, Segment, Via, node, pin,
@@ -537,14 +540,14 @@ fn draw_pair_subcell(
     }
 }
 
-/// Builds `PassedPin` records for `ports` whose row pins start with `prefix`.
+/// Builds an `AuthoredInterface` forwarding `ports` whose row pins start with `prefix`.
 fn passed_pins_for(
     rows: &placed_rust_proto::ledare::rows::Rows,
     prefix: &str,
     ports: &[&str],
     tag: &str,
-) -> Vec<PassedPin> {
-    let mut passed = Vec::new();
+) -> AuthoredInterface {
+    let mut authored_ports = Vec::new();
     for &port in ports {
         let contacts: Vec<String> = rows
             .pins
@@ -558,13 +561,33 @@ fn passed_pins_for(
             !contacts.is_empty(),
             "{tag}: missing row pins with prefix {prefix:?} for port {port}"
         );
-        passed.push(PassedPin {
-            port: port.into(),
-            contacts,
+        let sites = contacts
+            .into_iter()
+            .enumerate()
+            .map(|(i, contact)| AuthoredSite {
+                key: format!("s{i}"),
+                leaves: vec![AuthoredAccessLeaf {
+                    kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                        AuthoredChildSite {
+                            contact,
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })
+            .collect();
+        authored_ports.push(AuthoredPort {
+            name: port.into(),
+            sites,
             ..Default::default()
         });
     }
-    passed
+    AuthoredInterface {
+        ports: authored_ports,
+        ..Default::default()
+    }
 }
 
 /// Copies `ports`' pins from `sub.{sub_name}.*` through production
@@ -582,7 +605,7 @@ fn pass_subcell_pins(
     let before_shapes = drawing.cell.shapes.len();
     let before_pins = drawing.cell.pins.len();
     let expanded = Expanded {
-        passed: passed_pins_for(rows, &prefix, ports, tag),
+        authored_interface: MessageField::some(passed_pins_for(rows, &prefix, ports, tag)),
         ..Default::default()
     };
     let said = Said {
@@ -1270,7 +1293,7 @@ fn steered(pdk_env: &str, stated: bool, tag: &str) -> (Drawing, Inputs) {
         tag,
     );
     let rows = placement.placed.rows.as_option().expect("rows");
-    let passed = passed_pins_for(rows, "sub.pair.", &["a", "b", "vss"], tag);
+    let authored = passed_pins_for(rows, "sub.pair.", &["a", "b", "vss"], tag);
     let outer_expanded = Expanded {
         graph: MessageField::some(outer_graph),
         statements: if stated {
@@ -1278,7 +1301,7 @@ fn steered(pdk_env: &str, stated: bool, tag: &str) -> (Drawing, Inputs) {
         } else {
             Vec::new()
         },
-        passed,
+        authored_interface: MessageField::some(authored),
         ..Default::default()
     };
     lower_and_apply(&mut drawing, &inputs, &outer_expanded, tag).expect("lower steered block");

@@ -10,20 +10,30 @@
 def divider():
     """R1 and R2, from outp to vss through mid."""
     return layout(
+        interface = interface(
+            ports = [
+                port("outp", edge_part(outp_col, "top")),
+                port("mid", sites = {"c": edge_part(mid_col, "top"), "s": s_mid}),
+                port("vss", body),
+            ],
+            requires_from_parent = [
+                connect("mid", all_sites = True),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
                     left_end(chain, body),
-                    outp_col := column("outp", to = "top", pin = "top"),
-                    mid_col := column("mid", to = "top", pin = "top"),
+                    outp_col := column("outp", to = "top"),
+                    mid_col := column("mid", to = "top"),
                     right_end(chain, body),
                 ],
                 rows = [
-                    chain := resistors("R1 R2", body := rail("vss", pin = True), tap = "down"),
+                    chain := resistors("R1 R2", body := rail("vss"), tap = "down"),
                 ],
                 straps = [
                     strap("outp", contacts(chain, "outp"), outp_col),
-                    strap("mid", contacts(chain, "mid"), mid_col, pin = True),
+                    s_mid := strap("mid", contacts(chain, "mid"), mid_col),
                 ],
             ),
         ],

@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use buffa::{EnumValue, MessageField};
 use expansion_rust_proto::ledare::stick::{
     AuthoredInterface, AxisHeight, CellPinPairs, Expanded, FillExclusion, FrameFill, FrameIndex,
-    Meeting, Origin, PassedPin, RowPair, UnpairedPin,
+    Meeting, Origin, RowPair, UnpairedPin,
 };
 use lowering_rust_proto::ledare::lowering::BoundLine;
 use placed_rust_proto::ledare::rows::Rows;
@@ -276,15 +276,8 @@ pub(crate) struct Recorder {
     /// The rows of cells whose fill exclusions merge, in the order of their
     /// calls.
     pub fills: Vec<FillStated>,
-    /// The cells' pins that `export` passes as the block's pins, one entry
-    /// for each port, in the order of its first export, its contacts in the
-    /// order of their exports (`Expanded.passed`).
-    pub passed: Vec<PassedPin>,
-    /// The place of the export of each contact of `passed`, by its name,
-    /// which a second export of it is refused by.
-    pub passed_at: BTreeMap<String, Place>,
-    /// The terminals that `export` passed through, by their index among
-    /// the routing's things, which the checks after the run take as met.
+    /// The terminals exported via `interface(...)`, by their index among the
+    /// routing's things, which the checks after the run take as met.
     pub exported: BTreeSet<usize>,
     /// The call of `top_to_bottom`, where the script of one frame asks for its
     /// fill to be mirrored across the drawn box's middle row as well as across
@@ -295,9 +288,9 @@ pub(crate) struct Recorder {
     /// which the script of one frame is its own image top to bottom
     /// ([`Recorder::own_axis`]); None where it names none.
     pub top_to_bottom_axis: Option<String>,
-    /// The net of each `export`, of a segment or of a cell's pin, at its
-    /// call, in their order: a subcell's pins, which its cut's check holds
-    /// to its ports (plan.rs).
+    /// The net of each port declared in `interface(...)`, at its call, in
+    /// their order: a subcell's pins, which its cut's check holds to its
+    /// ports (plan.rs).
     pub exports: Vec<(String, Place)>,
     /// Each waiver of a matched group, `allow_unrelated_conductors`, its
     /// members as written, at its call, in their order, which a subcell's
@@ -415,8 +408,6 @@ impl Recorder {
             meets: Vec::new(),
             line_ups: Vec::new(),
             fills: Vec::new(),
-            passed: Vec::new(),
-            passed_at: BTreeMap::new(),
             exported: BTreeSet::new(),
             top_to_bottom: None,
             top_to_bottom_axis: None,
@@ -573,10 +564,9 @@ impl Recorder {
     /// statements in the order of their calls, then one of two cuts for
     /// each axis, at its vias in the order of their calls, then each
     /// `alike`'s, in the order of their calls, whether the layout asks for
-    /// fill mirrored across the middle row, and of rows of cells the
-    /// cells' pins that `export` passes, each meet's sets as placed and each
-    /// `exclude_fill`'s instances, in the order of their calls, as Stick's
-    /// expansion writes a diagram's.
+    /// fill mirrored across the middle row, and of rows of cells each meet's
+    /// sets as placed and each `exclude_fill`'s instances, in the order of
+    /// their calls, as Stick's expansion writes a diagram's.
     pub fn into_outputs(self) -> Outputs {
         let rows_statements = self.going(&Goes::Rows);
         let mut layout_statements = self.going(&Goes::Layout);
@@ -651,7 +641,6 @@ impl Recorder {
                 top_to_bottom: self.top_to_bottom.is_some(),
                 frame_fills,
                 top_to_bottom_axes,
-                passed: self.passed,
                 meets: placed.meetings,
                 fill_exclusions,
                 frames: placed.frames,

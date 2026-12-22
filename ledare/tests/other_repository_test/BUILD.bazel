@@ -273,8 +273,10 @@ block_physical_interfaces_test(
 
 cells_info_interface_test(
     name = "finished_cell_cross_repo_cells_info_test",
+    interface_identity = "../+other_repository_fixture+ledare_other_repository_fixture/cell/finished_cell_gf180mcuD_interface_identity.binpb",
     label = _FINISHED_CELL,
     pdk = "gf180mcuD",
+    physical_interface = "../+other_repository_fixture+ledare_other_repository_fixture/cell/finished_cell_gf180mcuD_physical_interface.binpb",
     target_under_test = _CELL + ":finished_cell_gf180mcuD_gds",
 )
 

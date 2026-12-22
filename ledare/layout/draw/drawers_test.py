@@ -1781,16 +1781,20 @@ def layout():""",
 def outer():
     m = subcell(mid)
     place_rows([cells("mid_row", m)])
+    ports = []
     for net in ("d1", "d2", "g1", "g2", "s"):
         [p] = contacts("mid_row", net)
-        export(net, p)
+        ports.append(port(net, p))
+    return interface(ports = ports)
 
 def layout():
     o = subcell(outer)
     place_rows([cells("outer_row", o)])
+    ports = []
     for net in ("d1", "d2", "g1", "g2", "s"):
         [p] = contacts("outer_row", net)
-        export(net, p)
+        ports.append(port(net, p))
+    return interface(ports = ports)
 """
         )
         with tempfile.TemporaryDirectory() as directory:
@@ -1909,11 +1913,11 @@ def layout():
         frames = [
             frame(
                 columns = [
-                    d_col := column("{d}", min_width = 700, to = ["top", "bottom"], pin = True, why = "fixed pin width"),
+                    d_col := column("{d}", min_width = 700, to = "top", why = "fixed pin width"),
                     left_end(ground, m),
                     right_end(ground, m),
-                    g_col := column("{g}", min_width = 700, to = ["top", "bottom"], pin = True, why = "fixed pin width"),
-                    s_col := column("s", min_width = 700, to = ["top", "bottom"], pin = True, why = "fixed pin width"),
+                    g_col := column("{g}", min_width = 700, to = "top", why = "fixed pin width"),
+                    s_col := column("s", min_width = 700, to = "top", why = "fixed pin width"),
                 ],
                 rows = [
                     ground := rail("s", contacts(m, "s"), s_col),
@@ -1922,11 +1926,18 @@ def layout():
                         above = [t_d := track(wire("{d}", d_col, contacts(m, "{d}")))],
                         sd = "up",
                     ),
-                    t_g := track(wire("{g}", {g_join}, {c_join})),
+                    t_g := track(w_g := wire("{g}", {g_join}, {c_join}, to = "right")),
                 ],
             ),
         ],
         statements = [{stmts}],
+        interface = interface(
+            ports = [
+                port("{d}", edge_part(d_col, "top")),
+                port("{g}", edge_part(w_g, "right")),
+                port("s", edge_part(s_col, "top")),
+            ],
+        ),
     )
 '''
 
@@ -1950,7 +1961,13 @@ def layout():
                 rows = [inner := cells(left_half())],
             ),
         ],
-        statements = [pass_through(inner)],
+        interface = interface(
+            ports = [
+                port("d1", contact_set(inner, "d1")),
+                port("g1", contact_set(inner, "g1")),
+                port("s", contact_set(inner, "s")),
+            ],
+        ),
     )
 
 def outer_right():
@@ -1961,7 +1978,13 @@ def outer_right():
                 rows = [inner := cells(right_half())],
             ),
         ],
-        statements = [pass_through(inner)],
+        interface = interface(
+            ports = [
+                port("d2", contact_set(inner, "d2")),
+                port("g2", contact_set(inner, "g2")),
+                port("s", contact_set(inner, "s")),
+            ],
+        ),
     )
 """
                 top_left, top_right = "outer_left()", "outer_right()"
@@ -1975,7 +1998,7 @@ layout(
         frame(
             columns = [
                 left_end(upper, lower),
-                s_col := column("s", layer = "m4", to = "top", pin = "top"),
+                s_col := column("s", layer = "m4", to = "top"),
                 right_end(upper, lower),
             ],
             rows = [
@@ -1991,7 +2014,15 @@ layout(
             ],
         ),
     ],
-    statements = [pass_through(upper, lower)],
+    interface = interface(
+        ports = [
+            port("d1", contact_set(upper, "d1")),
+            port("g1", contact_set(upper, "g1")),
+            port("d2", contact_set(lower, "d2")),
+            port("g2", contact_set(lower, "g2")),
+            port("s", edge_part(s_col, "top")),
+        ],
+    ),
 )
 """
             )
@@ -2128,13 +2159,13 @@ layout(
     frames = [
         frame(
             columns = [
-                d_col := column("d", to = "top", pin = "top"),
+                d_col := column("d", to = "top"),
                 left_end(ground, m1),
                 right_end(ground, m1),
-                g_col := column("g", to = "bottom", pin = "bottom"),
+                g_col := column("g", to = "bottom"),
             ],
             rows = [
-                ground := rail("s", contacts(m1, "s"), pin = True),
+                ground := rail("s", contacts(m1, "s")),
                 m1 := row(
                     "M1",
                     above = [t_d := track(wire("d", d_col, contacts(m1, "d")))],
@@ -2148,6 +2179,13 @@ layout(
         min_width(["d"], 290, layers = ["m3"]),
         {extra}
     ],
+    interface = interface(
+        ports = [
+            port("d", edge_part(d_col, "top")),
+            port("g", edge_part(g_col, "bottom")),
+            port("s", ground),
+        ],
+    ),
 )
 """
             with tempfile.TemporaryDirectory() as directory:
@@ -3021,6 +3059,16 @@ def _expansion_drawn(
 # its inputs, its ports' pins the cells' own; and the line of the first
 # meet, which a refusal names.
 _DAC = """layout(
+    interface = interface(
+        ports = [
+            port("topp", site("XC.inp")),
+            port("topn", site("XC.inn")),
+            port("vdd", site("XC.vdd")),
+            port("vss", site("XC.vss")),
+            port("vss_XP", site("XP.vss")),
+            port("vss_XN", site("XN.vss")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -3037,11 +3085,38 @@ _DAC = """layout(
         exact_gap(comparator, arrays, 0),
         meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
         meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
-        pass_through(comparator, arrays),
     ],
 )
 """
-_MEET_LINE = 16
+_DAC_SHARED_VSS = """layout(
+    interface = interface(
+        ports = [
+            port("topp", site("XC.inp")),
+            port("topn", site("XC.inn")),
+            port("vdd", site("XC.vdd")),
+            port("vss", site("XC.vss")),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(comparator, arrays),
+                right_end(comparator, arrays),
+            ],
+            rows = [
+                comparator := cells("XC"),
+                arrays := cells("XP | XN", mirrored = ["XP"]),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(comparator, arrays, 0),
+        meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
+        meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
+    ],
+)
+"""
+_MEET_LINE = 26
 
 
 def _with(text: str, statement: str) -> str:
@@ -3114,7 +3189,7 @@ class CellsDrawnTest(unittest.TestCase):
         # sets as the expansion wrote them, read before the drawing.
         block, libraries = _dac("gf180mcuD")
         expand = _with(
-            _DAC,
+            _DAC_SHARED_VSS,
             'meet(contact_set(comparator, "vss"), contact_set(left(arrays), "vss"))',
         )
 
@@ -3142,7 +3217,7 @@ class CellsDrawnTest(unittest.TestCase):
         self.assertEqual(refused.exception.stage, DrawFailure.SAID)
         said = str(refused.exception)
         self.assertIn(
-            f"diagram.stk:{_MEET_LINE + 3}:9: "
+            f"diagram.stk:{_MEET_LINE}:9: "
             'meet(contact_set(comparator, "vss"), contact_set(left(arrays), "vss"))',
             said,
         )
@@ -3202,7 +3277,7 @@ class CellsDrawnTest(unittest.TestCase):
         self.assertEqual(finished.exception.stage, DrawFailure.FINISH)
         with self.assertRaisesRegex(
             diagram_drawer.DrawingRefused,
-            r"dac: meets\.stk:19:9: meet\(.*\): its pins don't meet on 'topp' in "
+            r"dac: meets\.stk:32:9: meet\(.*\): its pins don't meet on 'topp' in "
             r"the drawn cell: arrays\.XN\.top is on 'topn'; comparator\.XC\.inp "
             r"touches no pin of the other set",
         ) as refused:
@@ -3366,7 +3441,7 @@ _WIRE = _PinCase(
     "wire_pin_parent",
     "vss",
     "m2",
-    "t.vss/",
+    "w_vss/",
     None,
 )
 

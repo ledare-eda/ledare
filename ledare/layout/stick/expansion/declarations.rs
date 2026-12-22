@@ -786,7 +786,7 @@ impl Expansion<'_> {
         (own, between)
     }
 
-    /// The frames' alignment: `align_axes(...)` where written (alone as
+    /// The frames' alignment: `align_lines(...)` where written (alone as
     /// `Declarations.align`, or combined with `layout(align = ...)` or
     /// inter-frame rail straps as `Declarations.align_links`), else `align`
     /// where it is written, else the rows whose rails the layout's straps join
@@ -794,17 +794,6 @@ impl Expansion<'_> {
     /// resistors' or diode's body by the row.
     fn align(&mut self, frames: &[Rows]) -> FrameAlignment {
         let variant = self.variant;
-        let axis_statements: Vec<(Span, &[Id])> = variant
-            .statements
-            .iter()
-            .filter_map(|s| match &s.kind {
-                StatementKind::AlignAxes { items } => Some((s.range, items.as_slice())),
-                _ => None,
-            })
-            .collect();
-        if !axis_statements.is_empty() {
-            return self.align_axes(frames, &axis_statements);
-        }
         let line_statements: Vec<(Span, &[LineExpr])> = variant
             .statements
             .iter()
@@ -906,9 +895,9 @@ impl Expansion<'_> {
         self.variant.frame_axis_anchors(frame)
     }
 
-    /// Resolve a `Frame` referenced in `align_axes(...)` to its single-row
-    /// placement-time horizontal axis anchor band (`Id`), or fail at `range`
-    /// naming the exact remedy.
+    /// Resolve a `Frame` referenced by `axis(...)` in `align_lines(...)` to
+    /// its single-row placement-time horizontal axis anchor band (`Id`), or
+    /// fail at `range` naming the exact remedy.
     fn frame_axis_anchor(&mut self, frame: Id, range: Span) -> Option<Id> {
         let variant = self.variant;
         let has_whole_y = variant
@@ -923,7 +912,7 @@ impl Expansion<'_> {
                 format!(
                     "frame {name} has no whole-frame `mirror_y` (without `within`) to establish \
                      its horizontal axis: add `mirror_y(...)` to frame {name}, or name a rail of \
-                     it in `align_axes`"
+                     it in `align_lines`"
                 ),
             );
             return None;
@@ -991,324 +980,11 @@ impl Expansion<'_> {
         format!("#{index}")
     }
 
-    /// Lower one or more `align_axes(...)` statements into either a full
-    /// `Value::Tuple` (when every frame is covered) or an `AlignLink` spanning
-    /// tree rooted at frame `0` (combining with `layout(align = ...)` or
-    /// inter-frame rail straps when only a subset of frames is covered).
-    fn align_axes(&mut self, frames: &[Rows], statements: &[(Span, &[Id])]) -> FrameAlignment {
-        let variant = self.variant;
-        let frame_of_band = |id: Id| frames.iter().position(|rows| rows.bands.contains(&id));
-        let mut groups: Vec<(BTreeMap<usize, Id>, Span)> = Vec::new();
-        let mut failed = false;
-        for &(range, items) in statements {
-            let mut own: BTreeMap<usize, (Id, Id)> = BTreeMap::new();
-            for &item in items {
-                let resolved = match &variant.thing(item).def {
-                    Def::Frame(_) => {
-                        let f = variant.frames.iter().position(|&id| id == item);
-                        let band = self.frame_axis_anchor(item, range);
-                        f.zip(band)
-                    }
-                    Def::Rail(_) => {
-                        let band = band_of(variant, frames, item);
-                        frame_of_band(band).and_then(|f| {
-                            let frame_id = variant.frames[f];
-                            let has_whole_y = variant
-                                .frame(frame_id)
-                                .symmetry
-                                .iter()
-                                .any(|s| s.kind == SymmetryKind::MirrorY && s.within.is_none());
-                            if has_whole_y {
-                                let (single_rows, _) = self.frame_axis_anchors(frame_id);
-                                if single_rows.as_slice() != [item] {
-                                    let fix = match &variant.thing(frame_id).label {
-                                        Some(label) => format!(
-                                            "name frame `{label}` itself to align its horizontal \
-                                             axis"
-                                        ),
-                                        None => format!(
-                                            "label frame {} and name the frame itself to align \
-                                             its horizontal axis",
-                                            self.frame_label(f),
-                                        ),
-                                    };
-                                    self.fail(
-                                        range,
-                                        format!(
-                                            "{} is not on frame {}'s horizontal `mirror_y` axis: \
-                                             a rail in `align_axes` places an unmirrored frame; \
-                                             {fix}",
-                                            variant.name(item),
-                                            self.frame_label(f),
-                                        ),
-                                    );
-                                    return None;
-                                }
-                            }
-                            Some((f, band))
-                        })
-                    }
-                    _ => None,
-                };
-                let Some((f, band)) = resolved else {
-                    failed = true;
-                    continue;
-                };
-                if let Some(&(_, earlier_item)) = own.get(&f) {
-                    failed = true;
-                    if earlier_item == item {
-                        self.fail(
-                            range,
-                            format!("{} is named twice in this `align_axes`", variant.name(item)),
-                        );
-                    } else {
-                        self.fail(
-                            range,
-                            format!(
-                                "frame {} appears twice in this `align_axes`: align at most one \
-                                 axis or rail of each frame",
-                                self.frame_label(f),
-                            ),
-                        );
-                    }
-                } else {
-                    own.insert(f, (band, item));
-                }
-            }
-            if failed {
-                continue;
-            }
-            let (meeting, apart): (Vec<_>, Vec<_>) = groups
-                .into_iter()
-                .partition(|(g, _)| own.keys().any(|f| g.contains_key(f)));
-            let first_range = meeting.first().map_or(range, |(_, r)| *r);
-            let mut merged = BTreeMap::new();
-            for (g, _) in meeting {
-                for (f, band) in g {
-                    merged.insert(f, band);
-                }
-            }
-            for (f, (band, _)) in own {
-                if let Some(&earlier) = merged.get(&f)
-                    && earlier != band
-                {
-                    failed = true;
-                    self.fail(
-                        range,
-                        format!(
-                            "this `align_axes` aligns frame {} at {}, where an earlier \
-                             `align_axes` aligns it at {}: one frame can't stand level at two \
-                             different rows",
-                            self.frame_label(f),
-                            variant.name(band),
-                            variant.name(earlier),
-                        ),
-                    );
-                } else {
-                    merged.insert(f, band);
-                }
-            }
-            groups = apart;
-            groups.push((merged, first_range));
-        }
-        if failed {
-            return FrameAlignment::Value(Value::None);
-        }
-        groups.sort_by_key(|(_, range)| (range.start, range.end));
-        if groups.len() > 1 {
-            self.fail(
-                groups[1].1,
-                "this `align_axes` aligns frames apart from an earlier `align_axes`: frames \
-                 aligned by `align_axes` must form one connected group (or connect through a \
-                 shared frame)",
-            );
-            return FrameAlignment::Value(Value::None);
-        }
-        let Some((axis_group, axis_span)) = groups.into_iter().next() else {
-            return FrameAlignment::Value(Value::None);
-        };
-        if axis_group.len() == frames.len() {
-            if variant.align.is_some() {
-                self.fail(
-                    axis_span,
-                    "this `align_axes` already aligns every frame of the layout, so \
-                     `layout(align = ...)` has no uncovered frame to align: drop `align` from \
-                     `layout(...)`",
-                );
-                return FrameAlignment::Value(Value::None);
-            }
-            return FrameAlignment::Value(Value::Tuple(
-                (0..frames.len())
-                    .map(|f| Value::Str(self.label(axis_group[&f])))
-                    .collect(),
-            ));
-        }
-        let (&s_0, &s_0_band) = axis_group.iter().next().expect("non-empty axis_group");
-        if let Some(edge) = variant.align {
-            let edge_kind = match edge {
-                Edge::Top => message::align_anchor::Kind::TOP,
-                Edge::Bottom => message::align_anchor::Kind::BOTTOM,
-                Edge::Left | Edge::Right => {
-                    self.fail(
-                        axis_span,
-                        format!(
-                            "layout `align` is {:?}, which is neither \"top\" nor \"bottom\"",
-                            edge.as_str()
-                        ),
-                    );
-                    return FrameAlignment::Value(Value::None);
-                }
-            };
-            let mut links = Vec::with_capacity(frames.len() - 1);
-            for k in 1..frames.len() {
-                if let Some(&band) = axis_group.get(&k)
-                    && k != s_0
-                {
-                    links.push(row_align_link(
-                        k,
-                        s_0,
-                        &self.label(band),
-                        &self.label(s_0_band),
-                    ));
-                } else {
-                    links.push(edge_align_link(k, 0, edge_kind));
-                }
-            }
-            return FrameAlignment::Links(links);
-        }
-        // Partial `align_axes` without `layout(align = ...)`: combine with
-        // inter-frame rail straps into one spanning tree rooted at frame 0.
-        let mut edges: Vec<(usize, usize, Id, Id, Span)> = Vec::new();
-        for (&f, &band) in axis_group.iter().skip(1) {
-            edges.push((s_0, f, s_0_band, band, axis_span));
-        }
-        for (group, range) in self.strap_rail_groups(frames) {
-            let mut by_frame: BTreeMap<usize, Id> = BTreeMap::new();
-            let mut one = true;
-            for &id in &group {
-                match frame_of_band(id) {
-                    Some(f) if !by_frame.contains_key(&f) => {
-                        by_frame.insert(f, id);
-                    }
-                    _ => one = false,
-                }
-            }
-            if !one {
-                let names: Vec<String> = group.iter().map(|&id| variant.name(id)).collect();
-                self.fail(
-                    range,
-                    format!(
-                        "the layout's straps join the rails of {} across the frames, which \
-                         isn't one rail of each frame, as frames side by side stand level at one \
-                         rail of each",
-                        names.join(", ")
-                    ),
-                );
-                return FrameAlignment::Value(Value::None);
-            }
-            if let Some((&g_0, &gb_0)) = by_frame.iter().next() {
-                for (&f, &gb) in by_frame.iter().skip(1) {
-                    edges.push((g_0, f, gb_0, gb, range));
-                }
-            }
-        }
-        let n = frames.len();
-        let mut uf: Vec<usize> = (0..n).collect();
-        let find = |uf: &mut [usize], mut x: usize| -> usize {
-            while uf[x] != x {
-                uf[x] = uf[uf[x]];
-                x = uf[x];
-            }
-            x
-        };
-        let mut row_uf: BTreeMap<Id, Id> = BTreeMap::new();
-        let find_row = |row_uf: &mut BTreeMap<Id, Id>, mut x: Id| -> Id {
-            while let Some(&p) = row_uf.get(&x) {
-                if p == x {
-                    break;
-                }
-                x = p;
-            }
-            x
-        };
-        let mut adj: Vec<Vec<(usize, Id, Id)>> = vec![Vec::new(); n];
-        for (u, v, bu, bv, range) in edges {
-            let ru = find(&mut uf, u);
-            let rv = find(&mut uf, v);
-            if ru == rv {
-                if find_row(&mut row_uf, bu) == find_row(&mut row_uf, bv) {
-                    continue;
-                }
-                self.fail(
-                    range,
-                    format!(
-                        "frames {} and {} are aligned both by `align_axes` and by rail straps on \
-                         different rows, which overconstrains their vertical alignment: remove \
-                         one or set `layout(align = ...)`",
-                        self.frame_label(u),
-                        self.frame_label(v),
-                    ),
-                );
-                return FrameAlignment::Value(Value::None);
-            }
-            uf[rv] = ru;
-            let rbu = find_row(&mut row_uf, bu);
-            let rbv = find_row(&mut row_uf, bv);
-            row_uf.insert(rbv, rbu);
-            adj[u].push((v, bu, bv));
-            adj[v].push((u, bv, bu));
-        }
-        let root_axis = find(&mut uf, s_0);
-        let unreached: Vec<String> = (0..n)
-            .filter(|&f| find(&mut uf, f) != root_axis)
-            .map(|f| self.frame_label(f))
-            .collect();
-        if !unreached.is_empty() {
-            let noun = if unreached.len() == 1 {
-                "frame"
-            } else {
-                "frames"
-            };
-            let verb = if unreached.len() == 1 { "is" } else { "are" };
-            self.fail(
-                axis_span,
-                format!(
-                    "{noun} {} {verb} aligned by neither `align_axes` nor an inter-frame rail \
-                     strap: add them to `align_axes(...)`, strap a rail across, or set \
-                     `layout(align = \"top\" | \"bottom\")`",
-                    unreached.join(", "),
-                ),
-            );
-            return FrameAlignment::Value(Value::None);
-        }
-        // Orient the spanning tree from frame 0 in topological BFS order.
-        let mut visited = vec![false; n];
-        let mut queue = VecDeque::from([0usize]);
-        visited[0] = true;
-        let mut links = Vec::with_capacity(n - 1);
-        while let Some(parent) = queue.pop_front() {
-            for &(child, parent_band, child_band) in &adj[parent] {
-                if visited[child] {
-                    continue;
-                }
-                visited[child] = true;
-                links.push(row_align_link(
-                    child,
-                    parent,
-                    &self.label(child_band),
-                    &self.label(parent_band),
-                ));
-                queue.push_back(child);
-            }
-        }
-        FrameAlignment::Links(links)
-    }
-
     /// Resolve a `LineExpr` inside `align_lines(...)` into `(frame_index, AlignAnchor)`
     /// fixed from a single row during placement, resolving local landmarks first.
-    /// Unlike legacy `align_axes`, off-axis rails in mirrored frames are allowed
-    /// because aligning translates the entire frame while preserving symmetry
-    /// about the frame's own axis.
+    /// Off-axis rails in mirrored frames are allowed because aligning
+    /// translates the entire frame while preserving symmetry about the frame's
+    /// own axis.
     fn resolve_align_line(
         &mut self,
         frames: &[Rows],
@@ -1978,23 +1654,6 @@ fn edge_align_link(
         reference: i32::try_from(reference).expect("frames within 32 bits"),
         anchor: anchor(),
         ref_anchor: anchor(),
-        ..Default::default()
-    }
-}
-
-fn row_align_link(frame: usize, reference: usize, row: &str, ref_row: &str) -> message::AlignLink {
-    let anchor = |name: &str| {
-        MessageField::some(message::AlignAnchor {
-            kind: message::align_anchor::Kind::ROW.into(),
-            row: name.to_string(),
-            ..Default::default()
-        })
-    };
-    message::AlignLink {
-        frame: i32::try_from(frame).expect("frames within 32 bits"),
-        reference: i32::try_from(reference).expect("frames within 32 bits"),
-        anchor: anchor(row),
-        ref_anchor: anchor(ref_row),
         ..Default::default()
     }
 }

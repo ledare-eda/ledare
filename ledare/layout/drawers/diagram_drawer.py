@@ -587,6 +587,7 @@ def block_outputs(work: Path, choices: bool = True) -> list[str]:
         f"--drawn={work / 'drawn.binpb'}",
         f"--lowered-rows={work / 'lowered_rows.binpb'}",
         f"--drawing-bindings={work / 'drawing_bindings.binpb'}",
+        f"--authored-interface-out={work / 'authored_interface.binpb'}",
         f"--placed-again={work / 'placed_again.binpb'}",
     ]
 

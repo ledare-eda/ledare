@@ -307,14 +307,14 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         vss_backings = [sb for sb in db.site_backings if sb.port == "vss"]
         self.assertEqual(
             [sb.site_key for sb in vss_backings],
-            ["X1:north", "X1:south", "X2:north", "X2:south"],
+            ["x1_north", "x1_south", "x2_north", "x2_south"],
         )
         by_key = {sb.site_key: sb for sb in vss_backings}
         for key, sb in by_key.items():
             self.assertEqual(sb.layer, "m3")
             self.assertEqual(len(sb.region.slabs), 1)
             bx0, by0, bx1, by1 = _region_bounds(sb.region)
-            expected_height = 1645 if key.endswith(":north") else 960
+            expected_height = 1645 if key.endswith("_north") else 960
             self.assertEqual(by1 - by0, expected_height)
             self.assertEqual(bx1 - bx0, 280)
             self.assertEqual(len(sb.representative_points), 1)
@@ -324,16 +324,16 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
 
         # Verify mirrored pairs have distinct transformed coordinates.
         self.assertNotEqual(
-            by_key["X1:north"].representative_points[0].x_nm,
-            by_key["X2:north"].representative_points[0].x_nm,
+            by_key["x1_north"].representative_points[0].x_nm,
+            by_key["x2_north"].representative_points[0].x_nm,
         )
         self.assertEqual(
-            by_key["X1:north"].representative_points[0].y_nm,
-            by_key["X2:north"].representative_points[0].y_nm,
+            by_key["x1_north"].representative_points[0].y_nm,
+            by_key["x2_north"].representative_points[0].y_nm,
         )
         self.assertEqual(
-            by_key["X1:south"].representative_points[0].y_nm,
-            by_key["X2:south"].representative_points[0].y_nm,
+            by_key["x1_south"].representative_points[0].y_nm,
+            by_key["x2_south"].representative_points[0].y_nm,
         )
         # Flattening the private subcell must preserve the direct schematic
         # child origins `(X1|X2, vss, north|south)` on `forwarded_copies`.

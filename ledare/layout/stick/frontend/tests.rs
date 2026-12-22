@@ -437,7 +437,7 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
                 d := column(\"y\"),
                 right_end(top, bottom),
                 e := column(\"z\"),
-                f := column(\"z\", to = [\"top\", \"bottom\"], pin = True),
+                f := column(\"z\", to = [\"top\", \"bottom\"]),
             ],
             rows = [
                 top := rail(\"vss\"),
@@ -451,6 +451,11 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
     statements = [
         left_of(e, a, layers = [\"m2\"]),
     ],
+    interface = interface(
+        ports = [
+            port(\"z\", f),
+        ],
+    ),
 )
 ";
     let document = read(text, &schema()).unwrap();
@@ -542,8 +547,8 @@ fn the_variant_binds_no_pair_of_a_column_and_a_band_that_it_is_unordered_against
         frame(
             columns = [
                 left_end(top, mid, bottom),
-                a := column(\"x\", unordered = [mid], to = [\"top\", \"bottom\"], pin = True),
-                b := column(\"y\", to = [\"top\", \"bottom\"], pin = True),
+                a := column(\"x\", unordered = [mid], to = [\"top\", \"bottom\"]),
+                b := column(\"y\", to = [\"top\", \"bottom\"]),
                 right_end(top, mid, bottom),
             ],
             rows = [
@@ -553,6 +558,12 @@ fn the_variant_binds_no_pair_of_a_column_and_a_band_that_it_is_unordered_against
             ],
         ),
     ],
+    interface = interface(
+        ports = [
+            port(\"x\", a),
+            port(\"y\", b),
+        ],
+    ),
 )
 ";
     let document = read(text, &schema()).unwrap();
@@ -889,8 +900,8 @@ const REFERENCES: &str = "layout(
         frame(
             columns = [
                 left_end(top, bottom),
-                a := column(\"vss\", pin = [t2, bottom]),
-                b := column(\"vss\", pin = [t1, bottom]),
+                a := column(\"vss\"),
+                b := column(\"vss\"),
                 right_end(top, bottom),
             ],
             rows = [
@@ -909,6 +920,20 @@ const REFERENCES: &str = "layout(
     statements = [
         above(t1, t3),
     ],
+    interface = interface(
+        ports = [
+            port(
+                \"vss\",
+                sites = {
+                    \"a\": between_joins(a, t2, bottom),
+                    \"b\": between_joins(b, t1, bottom),
+                },
+            ),
+        ],
+        requires_from_parent = [
+            connect(\"vss\", all_sites = True),
+        ],
+    ),
 )
 ";
 
@@ -953,7 +978,7 @@ fn an_edit_prints_as_it_parses() {
 fn a_merge_renames_the_lower_track_where_its_references_keep_their_meaning() {
     let text = edited(REFERENCES, "merge t1 t2 --order=upper,upper,lower").unwrap();
     assert!(
-        text.contains("a := column(\"vss\", pin = [t1, bottom]),"),
+        text.contains("\"a\": between_joins(a, t1, bottom),"),
         "{text}"
     );
     assert!(text.contains("mirror_y(about = t1),"), "{text}");
@@ -972,7 +997,7 @@ fn a_split_extends_a_within_and_an_order_and_moves_a_pin_to_the_new_track() {
     assert!(text.contains("t0 := track(wire(\"vss\", b)),"), "{text}");
     assert!(text.contains("t1 := track(wire(\"vss\", a)),"), "{text}");
     assert!(
-        text.contains("b := column(\"vss\", pin = [t0, bottom]),"),
+        text.contains("\"b\": between_joins(b, t0, bottom)"),
         "{text}"
     );
     assert!(text.contains("mirror_y(within = [t0, t2]),"), "{text}");
@@ -1014,8 +1039,10 @@ fn a_split_undoes_a_merge_and_a_move_back_undoes_a_move() {
     // its split can't tell apart, and the order, which a split states of
     // both tracks.
     let text = REFERENCES
-        .replace(", pin = [t2, bottom]", "")
-        .replace(", pin = [t1, bottom]", "")
+        .replace(
+            "    interface = interface(\n        ports = [\n            port(\n                \"vss\",\n                sites = {\n                    \"a\": between_joins(a, t2, bottom),\n                    \"b\": between_joins(b, t1, bottom),\n                },\n            ),\n        ],\n        requires_from_parent = [\n            connect(\"vss\", all_sites = True),\n        ],\n    ),\n",
+            "",
+        )
         .replace("                mirror_y(about = t2),\n", "")
         .replace("    statements = [\n        above(t1, t3),\n    ],\n", "");
     let merged = edited(&text, "merge t1 t2 --order=upper,lower,upper").unwrap();
@@ -1042,7 +1069,6 @@ fn strap_of(joins: Vec<variant::Item<variant::StrapJoin>>) -> variant::Strap {
         layer: "m2".to_string(),
         width: None,
         layer_written: true,
-        pin: None,
         range: Span::default(),
     }
 }
@@ -1833,10 +1859,8 @@ fn net_pairs(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
 
 /// A row of cells' statements as `resolve` evaluates them: `meet`'s two
 /// whole sets, beside the gap that pins its rows together, the rows of
-/// `pass_through` and the ports that it passes, those that nothing pins and
-/// that its cells join, the rows of `exclude_fill`, and
-/// `nets = schematic()`'s pairs, the schematic's images of the frame's nets
-/// alone, each once, the lesser first.
+/// `exclude_fill`, and `nets = schematic()`'s pairs, the schematic's images of
+/// the frame's nets alone, each once, the lesser first.
 #[test]
 fn a_row_of_cells_statements_resolve_to_their_sets_rows_ports_and_pairs() {
     use variant::{Def, Half, Of, StatementKind};
@@ -1852,12 +1876,11 @@ fn a_row_of_cells_statements_resolve_to_their_sets_rows_ports_and_pairs() {
                     \"XC\",
                     above = [
                         t_vdd := track(
-                            wire(
+                            w_vdd := wire(
                                 \"vdd\",
                                 contacts(comparator, \"vdd\"),
                                 layer = \"m1\",
                                 to = [\"left\", \"right\"],
-                                pin = True,
                             ),
                         ),
                     ],
@@ -1872,9 +1895,17 @@ fn a_row_of_cells_statements_resolve_to_their_sets_rows_ports_and_pairs() {
     statements = [
         exact_gap(comparator, arrays, 0),
         meet(contact_set(comparator, \"topp\"), contact_set(left(arrays), \"topp\")),
-        pass_through(comparator, arrays),
         exclude_fill(arrays, why = \"the arrays keep the fill out\"),
     ],
+    interface = interface(
+        ports = [
+            port(\"vdd\", w_vdd),
+            forward(\"XC.clk\"),
+            forward(\"XC.outn\"),
+            forward(\"XC.outp\"),
+            forward(\"XC.vss\"),
+        ],
+    ),
 )
 ";
     let variant = cells_resolved(text).unwrap();
@@ -1891,8 +1922,8 @@ fn a_row_of_cells_statements_resolve_to_their_sets_rows_ports_and_pairs() {
         "not farn and farp, which no thing of the frame is on"
     );
     assert_eq!(frame.symmetry[0].text, "mirror_x(nets = schematic())");
-    let [_, meet, passed, excluded] = &variant.statements[..] else {
-        panic!("four statements: {:?}", variant.statements);
+    let [_, meet, excluded] = &variant.statements[..] else {
+        panic!("three statements: {:?}", variant.statements);
     };
     let StatementKind::Meet { a, b } = &meet.kind else {
         panic!("a meet: {meet:?}");
@@ -1915,14 +1946,6 @@ fn a_row_of_cells_statements_resolve_to_their_sets_rows_ports_and_pairs() {
     assert_eq!(
         meet.text,
         "meet(contact_set(comparator, \"topp\"), contact_set(left(arrays), \"topp\"))"
-    );
-    assert_eq!(
-        passed.kind,
-        StatementKind::PassThrough {
-            rows: vec![comparator, arrays],
-            ports: ["clk", "outn", "outp", "vss"].map(String::from).to_vec(),
-        },
-        "vdd is pinned by a wire, and no cell of the rows joins a"
     );
     assert_eq!(
         excluded.kind,
@@ -2049,72 +2072,6 @@ fn schematic_nets_keep_a_pair_whose_image_stands_in_another_frame() {
     );
 }
 
-/// The ports that a `pass_through` passes leave out each port that the
-/// diagram pins, by a wire, a column or a rail; a `pass_through` whose rows
-/// join no port of the schematic that is left unpinned is refused.
-#[test]
-fn a_pass_through_passes_the_ports_that_no_wire_column_or_rail_pins() {
-    use variant::StatementKind;
-    let text = "layout(
-    frames = [
-        frame(
-            columns = [
-                left_end(comparator, ground),
-                c_clk := column(\"clk\", to = \"top\", pin = \"top\"),
-                right_end(comparator, ground),
-            ],
-            rows = [
-                comparator := cells(
-                    \"XC\",
-                    above = [t_clk := track(wire(\"clk\", c_clk, contacts(comparator, \"clk\")))],
-                ),
-                ground := rail(\"vss\", to = [\"left\", \"right\"], pin = True),
-            ],
-        ),
-    ],
-    statements = [
-        pass_through(comparator),
-    ],
-)
-";
-    let variant = cells_resolved(text).unwrap();
-    let comparator = labelled_id(&variant, "comparator");
-    assert_eq!(
-        variant.statements[0].kind,
-        StatementKind::PassThrough {
-            rows: vec![comparator],
-            ports: ["outn", "outp", "vdd"].map(String::from).to_vec(),
-        },
-        "clk is pinned by its column, vss by its rail"
-    );
-    let inner = "layout(
-    frames = [
-        frame(
-            columns = [
-                left_end(inner),
-                right_end(inner),
-            ],
-            rows = [
-                inner := cells(\"XI\"),
-            ],
-        ),
-    ],
-    statements = [
-        pass_through(inner),
-    ],
-)
-";
-    let refused = cells_resolved(inner).unwrap_err();
-    assert_eq!(
-        refused,
-        [
-            "this `pass_through` passes no port: its rows' cells join no port of the schematic \
-          that the diagram leaves unpinned, and a row passed through joins one at least (a \
-          pinned port keeps its own pin)"
-        ],
-    );
-}
-
 #[test]
 fn a_subcell_names_its_own_formulas_first_and_reads_the_files_that_it_names() {
     let text = "\
@@ -2210,14 +2167,20 @@ def stage():
                     narrow_row := row(\"M1\", sd = \"up\", when = not wide),
                     wide_row := row(
                         \"M2\",
-                        below = [t := track(wire(\"tail\", contacts(wide_row, \"tail\"), to = \"left\", pin = True))],
+                        below = [t := track(w_tail := wire(\"tail\", contacts(wide_row, \"tail\"), to = \"left\"))],
                         sd = \"up\",
                         when = wide,
                     ),
-                    low := rail(\"vss\", pin = True),
+                    low := rail(\"vss\"),
                 ],
             ),
         ],
+        interface = interface(
+            ports = [
+                port(\"tail\", w_tail, when = wide),
+                port(\"vss\", low),
+            ],
+        ),
     )
 
 
@@ -2401,8 +2364,8 @@ def comparator():
             frame(
                 columns = [
                     left_end(cmp),
-                    tp := column(\"topp\", to = \"top\", pin = \"top\"),
-                    tn := column(\"topn\", to = \"top\", pin = \"top\"),
+                    tp := column(\"topp\", to = \"top\"),
+                    tn := column(\"topn\", to = \"top\"),
                     right_end(cmp),
                 ],
                 rows = [
@@ -2418,7 +2381,17 @@ def comparator():
                 ],
             ),
         ],
-        statements = [pass_through(cmp)],
+        interface = interface(
+            ports = [
+                port(\"topp\", edge_part(tp, \"top\")),
+                port(\"topn\", edge_part(tn, \"top\")),
+                forward(\"XC.clk\"),
+                forward(\"XC.outn\"),
+                forward(\"XC.outp\"),
+                forward(\"XC.vdd\"),
+                forward(\"XC.vss\"),
+            ],
+        ),
     )
 
 
@@ -2481,47 +2454,6 @@ layout(
     );
 }
 
-/// A port that a strap pins is the diagram's pin, which `pass_through`
-/// passes none of: of the comparator's ports, it passes every one but clk.
-#[test]
-fn pass_through_passes_no_port_that_a_strap_pins() {
-    let text = "\
-layout(
-    frames = [
-        frame(
-            columns = [
-                left_end(comparator),
-                clk_col := column(\"clk\"),
-                right_end(comparator),
-            ],
-            rows = [
-                comparator := cells(\"XC\"),
-            ],
-            straps = [
-                strap(\"clk\", [contacts(comparator, \"clk\"), clk_col], layer = \"m2\", pin = True),
-            ],
-        ),
-    ],
-    statements = [
-        pass_through(comparator),
-    ],
-)
-";
-    let variant = cells_resolved(text).unwrap();
-    let passed: Vec<&Vec<String>> = variant
-        .statements
-        .iter()
-        .filter_map(|s| match &s.kind {
-            variant::StatementKind::PassThrough { ports, .. } => Some(ports),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        passed,
-        [&["outn", "outp", "vdd", "vss"].map(String::from).to_vec()]
-    );
-}
-
 /// `text` resolved on gf180mcuD against `facts`, or its diagnostics'
 /// messages.
 fn resolved_with(text: &str, facts: &Facts) -> Result<Variant, Vec<String>> {
@@ -2546,7 +2478,7 @@ fn half_of(rows: &str, frames: usize, outside: &str) -> String {
                     right_end(low{k}),
                 ],
                 rows = [
-                    low{k} := rail(\"vss\", pin = True),
+                    low{k} := rail(\"vss\"),
                 ],
             ),
 "
@@ -2565,13 +2497,19 @@ fn half_of(rows: &str, frames: usize, outside: &str) -> String {
                 rows = [
                     row_m := row(
                         {rows},
-                        below = [t := track(wire(\"tail\", contacts(row_m, \"tail\"), to = \"left\", pin = True))],
+                        below = [t := track(w_tail := wire(\"tail\", contacts(row_m, \"tail\"), to = \"left\"))],
                         sd = \"up\",
                     ),
-                    low := rail(\"vss\", pin = True),
+                    low := rail(\"vss\"),
                 ],
             ),
 {others}        ],
+        interface = interface(
+            ports = [
+                port(\"tail\", w_tail),
+                port(\"vss\", low),
+            ],
+        ),
     )
 
 
@@ -2601,7 +2539,17 @@ fn a_parts_ports_are_the_nets_that_cross_its_cut() {
     // which only the part's own metal carries on its side, as M1 joins it;
     // outp and inn, which M2 alone joins, and which are no ports, don't.
     // One frame, with no row whose pattern has a `|`: no axis.
-    let text = |block_taps: &str, outp_pin: &str| {
+    let text = |block_taps: &str, outp_pin: bool| {
+        let outp_track = if outp_pin {
+            "                            u := track(w_outp := wire(\"outp\", contacts(row_m, \"outp\"), to = \"right\")),\n"
+        } else {
+            ""
+        };
+        let outp_port = if outp_pin {
+            "                port(\"outp\", w_outp),\n"
+        } else {
+            ""
+        };
         format!(
             "def half():
     return layout(
@@ -2615,15 +2563,22 @@ fn a_parts_ports_are_the_nets_that_cross_its_cut() {
                     row_m := row(
                         \"M2\",
                         below = [
-                            t := track(wire(\"tail\", contacts(row_m, \"tail\"), to = \"left\", pin = True)),
-{outp_pin}                        ],
+                            t := track(w_tail := wire(\"tail\", contacts(row_m, \"tail\"), to = \"left\")),
+{outp_track}                        ],
                         sd = \"up\",
                     ),
-                    low := rail(\"vss\", pin = True),
-                    own := rail(\"outn\", pin = True),
+                    low := rail(\"vss\"),
+                    own := rail(\"outn\"),
                 ],
             ),
         ],
+        interface = interface(
+            ports = [
+                port(\"tail\", w_tail),
+{outp_port}                port(\"vss\", low),
+                port(\"outn\", own),
+            ],
+        ),
     )
 
 
@@ -2657,7 +2612,7 @@ layout(
         half.part.clone()
     };
     let strings = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
-    let found = part(&text("", ""));
+    let found = part(&text("", false));
     assert_eq!(
         found,
         Part {
@@ -2682,17 +2637,15 @@ layout(
     );
     // A tap rail of outp in the block's own layout carries outp on the other
     // side: outp crosses the cut, and `half` pins it, for the block to join.
-    let outp_pin = "                            u := track(wire(\"outp\", contacts(row_m, \"outp\"), to = \"right\", pin = True)),\n";
     assert_eq!(
-        part(&text(", taps", outp_pin)).ports,
+        part(&text(", taps", true)).ports,
         strings(&["outn", "outp", "tail", "vss"])
     );
     // Without the rail, `half`'s pin of outp is of a net that crosses no cut.
-    let refused = resolved_with(&text("", outp_pin), &pair_facts()).unwrap_err();
+    let refused = resolved_with(&text("", true), &pair_facts()).unwrap_err();
     assert!(
-        refused
-            .iter()
-            .any(|m| m.starts_with("this pin is of \"outp\", which crosses no cut")),
+        refused.iter().any(|m| m
+            .contains("port \"outp\" in `interface` does not cross this private subcell's cut")),
         "{refused:?}"
     );
 }
@@ -2713,10 +2666,11 @@ fn a_part_has_an_axis_where_its_one_frame_has_a_row_with_a_bar() {
             .replace("left_end(s, other)", "left_end(s)")
             .replace("right_end(s, other)", "right_end(s)")
             .replace(
-                "                        below = [t := track(wire(\"tail\", contacts(row_m, \"tail\"), \
-                 to = \"left\", pin = True))],\n",
+                "                        below = [t := track(w_tail := wire(\"tail\", contacts(row_m, \"tail\"), \
+                 to = \"left\"))],\n",
                 "",
-            );
+            )
+            .replace("                port(\"tail\", w_tail),\n", "");
         resolved_with(&text, &facts)
     };
     let variant = one("\"M1 | M2\"", 1).unwrap();
@@ -2737,14 +2691,15 @@ fn a_part_has_an_axis_where_its_one_frame_has_a_row_with_a_bar() {
 }
 
 /// A diagram of a subcell inside a subcell: `half`, M1 | M2 and a tap row
-/// of vss, pinned, its tail's wire `half_tail` (`pin = True` where it pins
-/// it), placed by `whole`, whose own `whole_rows` stand after its row of
-/// cells, in `whole_frames` frames, as `half_of` writes a second, and whose
-/// `whole_statements` stand last; the block's own layout places `whole`
-/// alone.
+/// of vss, pinned, its tail's wire optionally exported by `half_tail_port`,
+/// placed by `whole`, whose own `whole_rows` stand after its row of cells, in
+/// `whole_frames` frames, as `half_of` writes a second, whose `whole_ports`
+/// export its interface ports, and whose `whole_statements` stand last; the
+/// block's own layout places `whole` alone.
 fn nested(
-    half_tail: &str,
+    half_tail_port: bool,
     whole_rows: &str,
+    whole_ports: &str,
     whole_frames: usize,
     whole_statements: &str,
 ) -> String {
@@ -2757,13 +2712,25 @@ fn nested(
                     right_end(low{k}),
                 ],
                 rows = [
-                    low{k} := rail(\"vss\", pin = True),
+                    low{k} := rail(\"vss\"),
                 ],
             ),
 "
             )
         })
         .collect();
+    let (half_wire_label, half_tail) = if half_tail_port {
+        ("w_tail := ", "                port(\"tail\", w_tail),\n")
+    } else {
+        ("", "")
+    };
+    let whole_interface = if whole_ports.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\n        interface = interface(\n            ports = [\n{whole_ports}            ],\n        ),"
+        )
+    };
     format!(
         "def whole():
     return layout(
@@ -2778,7 +2745,7 @@ fn nested(
                     halves := cells(half()),
 {whole_rows}                ],
             ),
-{others}        ],{whole_statements}
+{others}        ],{whole_statements}{whole_interface}
     )
 
 
@@ -2793,13 +2760,18 @@ def half():
                 rows = [
                     row_m := row(
                         \"M1 | M2\",
-                        below = [t := track(wire(\"tail\", contacts(row_m, \"tail\"), to = \"left\"{half_tail}))],
+                        below = [t := track({half_wire_label}wire(\"tail\", contacts(row_m, \"tail\"), to = \"left\"))],
                         sd = \"up\",
                     ),
-                    low := rail(\"vss\", pin = True),
+                    low := rail(\"vss\"),
                 ],
             ),
         ],
+        interface = interface(
+            ports = [
+{half_tail}                port(\"vss\", low),
+            ],
+        ),
     )
 
 
@@ -2830,13 +2802,13 @@ fn a_subcell_inside_a_subcell_is_owned_by_its_placer_and_pinned_at_every_level()
     // `whole`'s wire draws metal of it; `whole`, at level 1, owns them
     // through `half`, and only vss, a port of the block, crosses its own, as
     // nothing outside it joins tail. Its axis is `half`'s, which it places
-    // alone in its one frame, and its pass-through passes nothing, as it
-    // pins vss itself.
+    // alone in its one frame.
     let mut facts = pair_facts();
     facts.pairs = vec![("M1".into(), "M2".into())];
     let text = nested(
-        ", pin = True",
-        &format!("{WHOLE_TAIL}                    low := rail(\"vss\", pin = True),\n"),
+        true,
+        &format!("{WHOLE_TAIL}                    low := rail(\"vss\"),\n"),
+        "                port(\"vss\", low),\n",
         1,
         "",
     );
@@ -2901,32 +2873,39 @@ fn a_subcell_inside_a_subcell_is_owned_by_its_placer_and_pinned_at_every_level()
 fn a_net_that_crosses_a_cut_is_pinned_at_every_level_and_no_other() {
     let mut facts = pair_facts();
     facts.pairs = vec![("M1".into(), "M2".into())];
-    let low = "                    low := rail(\"vss\", pin = True),\n";
+    let low = "                    low := rail(\"vss\"),\n";
+    let low_port = "                port(\"vss\", low),\n";
     // `whole` draws metal of tail, its column from edge to edge, its pin
     // as nothing else joins it, which `half` doesn't pin: refused in
     // `half`, naming the metal of `whole`'s that crosses its cut.
     let unpinned = resolved_with(
-        &nested("", low, 1, "")
-            .replace("left_end(halves)", "left_end(halves, low)")
-            .replace("right_end(halves)", "right_end(halves, low)")
-            .replace(
-                "column(\"tail\")",
-                "column(\"tail\", to = [\"top\", \"bottom\"], pin = True)",
-            ),
+        &nested(
+            false,
+            low,
+            &format!("{low_port}                port(\"tail\", tail_col),\n"),
+            1,
+            "",
+        )
+        .replace("left_end(halves)", "left_end(halves, low)")
+        .replace("right_end(halves)", "right_end(halves, low)")
+        .replace(
+            "column(\"tail\")",
+            "column(\"tail\", to = [\"top\", \"bottom\"])",
+        ),
         &facts,
     )
     .unwrap_err();
     assert!(
-        unpinned.iter().any(|m| m.starts_with(
-            "\"tail\" crosses the cut of the subcell `half`, as the subcell `whole` draws metal \
-             of it: the subcell pins it"
+        unpinned.iter().any(|m| m.contains(
+            "crossing net \"tail\" of this private subcell has no active `port(...)` or \
+             `forward(...)` declaration in `interface`"
         )),
         "{unpinned:?}"
     );
     // `half` pins tail, which nothing outside it joins, `whole` drawing no
     // metal of it: refused in `half`.
     let lone = resolved_with(
-        &nested(", pin = True", low, 1, "")
+        &nested(true, low, low_port, 1, "")
             .replace("left_end(halves)", "left_end(halves, low)")
             .replace("right_end(halves)", "right_end(halves, low)")
             .replace("                    tail_col := column(\"tail\"),\n", ""),
@@ -2935,25 +2914,28 @@ fn a_net_that_crosses_a_cut_is_pinned_at_every_level_and_no_other() {
     .unwrap_err();
     assert!(
         lone.iter().any(|m| m
-            .starts_with("this pin is of \"tail\", which crosses no cut of the subcell `half`")),
+            .contains("port \"tail\" in `interface` does not cross this private subcell's cut")),
         "{lone:?}"
     );
     // `whole` pins tail, which nothing outside it joins: refused in
     // `whole`, a level up.
     let pinned = resolved_with(
-        &nested(", pin = True", &format!("{WHOLE_TAIL}{low}"), 1, "")
-            .replace("left_end(halves)", "left_end(halves, low)")
-            .replace("right_end(halves)", "right_end(halves, low)")
-            .replace(
-                "column(\"tail\")",
-                "column(\"tail\", to = \"top\", pin = \"top\")",
-            ),
+        &nested(
+            true,
+            &format!("{WHOLE_TAIL}{low}"),
+            &format!("{low_port}                port(\"tail\", edge_part(tail_col, \"top\")),\n"),
+            1,
+            "",
+        )
+        .replace("left_end(halves)", "left_end(halves, low)")
+        .replace("right_end(halves)", "right_end(halves, low)")
+        .replace("column(\"tail\")", "column(\"tail\", to = \"top\")"),
         &facts,
     )
     .unwrap_err();
     assert!(
         pinned.iter().any(|m| m
-            .starts_with("this pin is of \"tail\", which crosses no cut of the subcell `whole`")),
+            .contains("port \"tail\" in `interface` does not cross this private subcell's cut")),
         "{pinned:?}"
     );
 }
@@ -2974,8 +2956,9 @@ fn a_placer_of_a_pair_has_its_callees_axis_or_none() {
         equal_second_moments: false,
     }];
     let text = nested(
-        ", pin = True",
+        true,
         WHOLE_TAIL,
+        "                port(\"vss\", low1),\n",
         2,
         "\n        statements = [\n            allow_unrelated_conductors([\"M1\", \"M2\"], why = \"a group of half's\"),\n        ],",
     );
@@ -2996,8 +2979,14 @@ fn a_placer_of_a_pair_has_its_callees_axis_or_none() {
     );
     // Turned a quarter in `whole`'s row of cells: refused there too, by
     // the pair's reason, as `half` draws the pair.
-    let turned = nested(", pin = True", WHOLE_TAIL, 1, "")
-        .replace("cells(half())", "cells(half(), turned = {\"half\": 90})");
+    let turned = nested(
+        true,
+        WHOLE_TAIL,
+        "                port(\"vss\", contact_set(halves, \"vss\")),\n",
+        1,
+        "",
+    )
+    .replace("cells(half())", "cells(half(), turned = {\"half\": 90})");
     let refused = resolved_with(&turned, &facts).unwrap_err();
     assert!(
         refused.iter().any(|m| m.starts_with(
@@ -3008,7 +2997,14 @@ fn a_placer_of_a_pair_has_its_callees_axis_or_none() {
     // `whole` turned a quarter by the block, its callee `half` owning the
     // pair: refused by the pair's reason, as `whole`'s part owns what
     // `half`'s owns.
-    let turned = nested(", pin = True", WHOLE_TAIL, 1, "").replace(
+    let turned = nested(
+        true,
+        WHOLE_TAIL,
+        "                port(\"vss\", contact_set(halves, \"vss\")),\n",
+        1,
+        "",
+    )
+    .replace(
         "cells(whole())",
         "cells(whole(), turned = {\"whole\": 270})",
     );
@@ -3028,8 +3024,9 @@ fn a_mirrored_callee_keeps_its_axis_for_its_placer() {
     let mut facts = pair_facts();
     facts.pairs = vec![("M1".into(), "M2".into())];
     let text = nested(
-        ", pin = True",
-        &format!("{WHOLE_TAIL}                    low := rail(\"vss\", pin = True),\n"),
+        true,
+        &format!("{WHOLE_TAIL}                    low := rail(\"vss\"),\n"),
+        "                port(\"vss\", low),\n",
         1,
         "",
     )
@@ -3052,7 +3049,7 @@ fn a_call_that_a_subcells_own_name_shadows_is_refused_by_both_readers() {
     // `cells(half(), when = half)`, names its formula: the whole file's
     // reader refuses it at the call, and so does the derived source's, which
     // prints the formula at its top, so that the two never disagree.
-    let text = nested(", pin = True", WHOLE_TAIL, 1, "")
+    let text = nested(true, WHOLE_TAIL, "", 1, "")
         .replace(
             "def whole():\n    return layout(",
             "def whole():\n    half = p().count > 0\n\n    return layout(",
@@ -3093,7 +3090,7 @@ fn a_call_that_a_subcells_own_label_shadows_is_refused_by_both_readers() {
     // label's thing, which is no subcell. The whole file's reader refuses
     // it at the call, and so does the derived source's, whose layout binds
     // the label.
-    let text = nested(", pin = True", WHOLE_TAIL, 1, "").replace("halves", "half");
+    let text = nested(true, WHOLE_TAIL, "", 1, "").replace("halves", "half");
     assert!(text.contains("half := cells(half())"), "{text}");
     let whole = messages(&text);
     assert!(
@@ -3146,9 +3143,11 @@ fn a_quarter_turn_of_a_transitive_owner_of_a_pair_is_refused_in_a_subcells_row()
                 ],
             ),
         ],
-        statements = [
-            pass_through(r),
-        ],
+        interface = interface(
+            ports = [
+                port(\"vss\", contact_set(r, \"vss\")),
+            ],
+        ),
     )
 
 
@@ -3167,10 +3166,15 @@ fn a_quarter_turn_of_a_transitive_owner_of_a_pair_is_refused_in_a_subcells_row()
                 ],
                 rows = [
                     row_m := row(\"M1 | M2\", sd = \"up\"),
-                    low := rail(\"vss\", pin = True),
+                    low := rail(\"vss\"),
                 ],
             ),
         ],
+        interface = interface(
+            ports = [
+                port(\"vss\", low),
+            ],
+        ),
     )
 
 
@@ -3225,7 +3229,7 @@ layout(
 fn a_call_beyond_the_blocks_depth_is_refused_at_it_by_name() {
     // `half` stands at level 2: refused at its call in `whole` where the
     // block's depth is 1, naming the depth that it needs; none at 2.
-    let text = nested(", pin = True", WHOLE_TAIL, 1, "");
+    let text = nested(true, WHOLE_TAIL, "", 1, "");
     let document = read(&text, &schema()).unwrap();
     let deep: Vec<String> = beyond(&document, 1)
         .into_iter()
@@ -3270,13 +3274,18 @@ def half():
                     right_end(low),
                 ],
                 rows = [
-                    low := rail(\"vss\", pin = True),
+                    low := rail(\"vss\"),
                 ],
             ),
         ],
         statements = [
             require(d > 0, why = \"d is positive\"),
         ],
+        interface = interface(
+            ports = [
+                port(\"vss\", low),
+            ],
+        ),
     )
 
 
@@ -3594,11 +3603,16 @@ fn capped_subcell(symmetry: &str) -> String {
                         below = [t := track(wire(\"tail\", contacts(row_m, \"tail\")))],
                         sd = \"up\",
                     ),
-                    low := rail(\"vss\", pin = True),
+                    low := rail(\"vss\"),
                     c2 := capacitors(\"C2\", contacts = \"right\"),
                 ],
 {symmetry}            ),
         ],
+        interface = interface(
+            ports = [
+                port(\"vss\", low),
+            ],
+        ),
     )
 
 
@@ -3746,9 +3760,7 @@ fn tile(
     feet: &[&str],
     frames: usize,
 ) -> String {
-    let column = |net: &str| {
-        format!("{net}_col := column(\"{net}\", to = [\"bottom\", \"top\"], pin = True)")
-    };
+    let column = |net: &str| format!("{net}_col := column(\"{net}\", to = [\"bottom\", \"top\"])");
     let (left, right) = match feet {
         [left] => (vec![*left], Vec::new()),
         [left, right] => (vec![*left], vec![*right]),
@@ -3768,23 +3780,32 @@ fn tile(
                     right_end(low),
                 ],
                 rows = [
-                    low := rail(\"vss\", pin = True),
+                    low := rail(\"vss\"),
                 ],
             ),
 "
     } else {
         ""
     };
+    let mut ports = vec![
+        "                port(\"top\", sites = {\"l\": top_left, \"r\": top_right}),\n".to_string(),
+    ];
+    for net in feet {
+        ports.push(format!("                port(\"{net}\", {net}_col),\n"));
+    }
+    if frames == 2 {
+        ports.push("                port(\"vss\", low),\n".to_string());
+    }
     format!(
         "def {name}():
     return layout(
         frames = [
             frame(
                 columns = [
-                    top_left := column(\"top\", to = [\"bottom\", \"top\"], pin = True),
+                    top_left := column(\"top\", to = [\"bottom\", \"top\"]),
 {left_columns}                    left_end({row}),
                     right_end({row}),
-{right_columns}                    top_right := column(\"top\", to = [\"bottom\", \"top\"], pin = True),
+{right_columns}                    top_right := column(\"top\", to = [\"bottom\", \"top\"]),
                 ],
                 rows = [
                     {row} := capacitor_units(\"{pattern}\", legs = \"down\"{keywords}),
@@ -3795,6 +3816,10 @@ fn tile(
                 ],
             ),
 {second}        ],
+        interface = interface(
+            ports = [
+{ports}            ],
+        ),
     )
 
 
@@ -3808,14 +3833,14 @@ fn tile(
             .map(|net| format!("                    {},\n", column(net)))
             .collect::<String>(),
         wires = joins.join(", "),
+        ports = ports.concat(),
     )
 }
 
 /// A block of [`tiled_facts`]' that places each of `subcells`, a subcell's
 /// name and its row of cells' keywords after its call, in a row of cells of
 /// its own, labelled `p0`, `p1`, ..., over `rows`, each a band's label and
-/// its definition, and a tie, and passes the subcells' pins through, after
-/// the defs `defs`.
+/// its definition, and a tie, after the defs `defs`.
 fn tiled_block(defs: &str, subcells: &[(&str, &str)], rows: &[(&str, &str)]) -> String {
     let labels: Vec<String> = (0..subcells.len()).map(|k| format!("p{k}")).collect();
     let cells: String = (subcells.iter().zip(&labels))
@@ -3824,7 +3849,6 @@ fn tiled_block(defs: &str, subcells: &[(&str, &str)], rows: &[(&str, &str)]) -> 
         })
         .chain((rows.iter()).map(|(label, row)| format!("                {label} := {row},\n")))
         .collect();
-    let passed = labels.join(", ");
     let bands: Vec<&str> = (labels.iter().map(String::as_str))
         .chain(rows.iter().map(|(label, _)| *label))
         .chain(["tie"])
@@ -3839,13 +3863,15 @@ fn tiled_block(defs: &str, subcells: &[(&str, &str)], rows: &[(&str, &str)]) -> 
                 right_end({bands}),
             ],
             rows = [
-{cells}                tie := rail(\"vss\", pin = True),
+{cells}                tie := rail(\"vss\"),
             ],
         ),
     ],
-    statements = [
-        pass_through({passed}),
-    ],
+    interface = interface(
+        ports = [
+            port(\"vss\", tie),
+        ],
+    ),
 )
 "
     )
@@ -3903,9 +3929,13 @@ fn a_tiles_part_counts_its_units_of_a_capacitor_that_it_draws_in_part() {
                 ],
             ),
         ],
-        statements = [
-            pass_through(upper, lower),
-        ],
+        interface = interface(
+            ports = [
+                port(\"top\", sites = {\"u\": contact_set(upper, \"top\"), \"l\": contact_set(lower, \"top\")}),
+                port(\"bn\", sites = {\"u\": contact_set(upper, \"bn\"), \"l\": contact_set(lower, \"bn\")}),
+                port(\"bp\", sites = {\"u\": contact_set(upper, \"bp\"), \"l\": contact_set(lower, \"bp\")}),
+            ],
+        ),
     )
 
 
@@ -4046,16 +4076,16 @@ fn a_subcell_pictures_rows_of_units_only_under_whole_frame_mirror_y() {
         frames = [
             frame(
                 columns = [
-                    top_col := column(\"top\", to = [\"bottom\", \"top\"], pin = True),
+                    top_col := column(\"top\", to = [\"bottom\", \"top\"]),
                     left_end(upper, tie, lower),
                     right_end(upper, tie, lower),
-                    bn_col := column(\"bn\", to = [\"bottom\", \"top\"], pin = True),
-                    bp_col := column(\"bp\", to = [\"bottom\", \"top\"], pin = True),
+                    bn_col := column(\"bn\", to = [\"bottom\", \"top\"]),
+                    bp_col := column(\"bp\", to = [\"bottom\", \"top\"]),
                 ],
                 rows = [
                     upper_feet := track(wire(\"bn\", contacts(upper, \"bn\"), bn_col, layer = \"m5\")),
                     upper := capacitor_units(\"C1 C1\", legs = \"up\"),
-                    tie := rail(\"vss\", pin = True),
+                    tie := rail(\"vss\"),
                     lower := capacitor_units(\"C2 C2\", legs = \"down\"),
                     lower_feet := track(wire(\"bp\", contacts(lower, \"bp\"), bp_col, layer = \"m5\")),
                 ],
@@ -4068,6 +4098,14 @@ fn a_subcell_pictures_rows_of_units_only_under_whole_frame_mirror_y() {
                 ],
             ),
         ],
+        interface = interface(
+            ports = [
+                port(\"top\", top_col),
+                port(\"bn\", bn_col),
+                port(\"bp\", bp_col),
+                port(\"vss\", tie),
+            ],
+        ),
     )
 
 
@@ -4083,9 +4121,14 @@ layout(
             ],
         ),
     ],
-    statements = [
-        pass_through(s),
-    ],
+    interface = interface(
+        ports = [
+            port(\"top\", contact_set(s, \"top\")),
+            port(\"bn\", contact_set(s, \"bn\")),
+            port(\"bp\", contact_set(s, \"bp\")),
+            port(\"vss\", contact_set(s, \"vss\")),
+        ],
+    ),
 )
 ";
     let ok = resolved_with(text, &tiled_facts(true)).unwrap();
@@ -4168,18 +4211,13 @@ fn a_net_inside_a_capacitor_drawn_in_part_crosses_each_tiles_cut_and_not_its_pla
         );
     }
     // A tile that doesn't pin it is refused, naming the capacitor's count.
-    let unpinned = defs.replacen(
-        "mid_col := column(\"mid\", to = [\"bottom\", \"top\"], pin = True)",
-        "mid_col := column(\"mid\")",
-        1,
-    );
+    let unpinned = defs.replacen("                port(\"mid\", mid_col),\n", "", 1);
     let text = tiled_block(&unpinned, &[("t0", ""), ("t1", "")], &[]);
     let refused = resolved_with(&text, &split_facts()).unwrap_err();
     assert!(
-        refused.iter().any(|m| m.starts_with(
-            "\"mid\" crosses the cut of the subcell `t0`, as \"CM\", of whose 2 units it draws \
-             1, the rest standing outside it, joins it: the subcell pins it, or passes it \
-             through (`pass_through`), and it does neither"
+        refused.iter().any(|m| m.contains(
+            "crossing net \"mid\" of this private subcell has no active `port(...)` or \
+             `forward(...)` declaration in `interface`"
         )),
         "{refused:?}"
     );
@@ -4200,9 +4238,11 @@ fn a_net_inside_a_capacitor_drawn_in_part_crosses_each_tiles_cut_and_not_its_pla
                 ],
             ),
         ],
-        statements = [
-            pass_through(upper, lower),
-        ],
+        interface = interface(
+            ports = [
+                port(\"top\", sites = {\"u\": contact_set(upper, \"top\"), \"l\": contact_set(lower, \"top\")}),
+            ],
+        ),
     )
 
 
@@ -4590,24 +4630,34 @@ fn top_to_bottom_only_subcell_sets_part_fields_and_composes_across_levels() {
                 rows = [
                     upper := row(
                         \"M1\",
-                        above = [t_outn := track(wire(\"outn\", contacts(upper, \"outn\"), pin = True))],
-                        below = [t_inp := track(wire(\"inp\", gate(upper, \"inp\"), pin = True))],
+                        above = [t_outn := track(w_outn := wire(\"outn\", contacts(upper, \"outn\")))],
+                        below = [t_inp := track(w_inp := wire(\"inp\", gate(upper, \"inp\")))],
                         sd = \"up\",
                     ),
-                    tie := rail(\"vss\", pin = True),
+                    tie := rail(\"vss\"),
                     lower := row(
                         \"M2\",
-                        above = [t_inn := track(wire(\"inn\", gate(lower, \"inn\"), pin = True))],
-                        below = [t_outp := track(wire(\"outp\", contacts(lower, \"outp\"), pin = True))],
+                        above = [t_inn := track(w_inn := wire(\"inn\", gate(lower, \"inn\")))],
+                        below = [t_outp := track(w_outp := wire(\"outp\", contacts(lower, \"outp\")))],
                         sd = \"down\",
                     ),
                 ],
                 straps = [
-                    strap(\"tail\", contacts(upper, \"tail\"), contacts(lower, \"tail\"), pin = True),
+                    s_tail := strap(\"tail\", contacts(upper, \"tail\"), contacts(lower, \"tail\")),
                 ],
                 symmetry = [mirror_y(nets = schematic())],
             ),
         ],
+        interface = interface(
+            ports = [
+                port(\"outn\", w_outn),
+                port(\"inp\", w_inp),
+                port(\"vss\", tie),
+                port(\"inn\", w_inn),
+                port(\"outp\", w_outp),
+                port(\"tail\", s_tail),
+            ],
+        ),
     )
 
 
@@ -4620,15 +4670,22 @@ def stage():
                     s := cells(core()),
                     tail_m := row(
                         \"M0 | M0\",
-                        below = [t_bias := track(wire(\"bias\", gate(tail_m, \"bias\"), pin = True))],
+                        below = [t_bias := track(w_bias := wire(\"bias\", gate(tail_m, \"bias\")))],
                         sd = \"down\",
                     ),
                 ],
             ),
         ],
-        statements = [
-            pass_through(s),
-        ],
+        interface = interface(
+            ports = [
+                port(\"bias\", w_bias),
+                port(\"outn\", contact_set(s, \"outn\")),
+                port(\"inp\", contact_set(s, \"inp\")),
+                port(\"vss\", contact_set(s, \"vss\")),
+                port(\"inn\", contact_set(s, \"inn\")),
+                port(\"outp\", contact_set(s, \"outp\")),
+            ],
+        ),
     )
 
 
@@ -4639,9 +4696,16 @@ layout(
             rows = [o := cells(stage())],
         ),
     ],
-    statements = [
-        pass_through(o),
-    ],
+    interface = interface(
+        ports = [
+            port(\"bias\", contact_set(o, \"bias\")),
+            port(\"outn\", contact_set(o, \"outn\")),
+            port(\"inp\", contact_set(o, \"inp\")),
+            port(\"vss\", contact_set(o, \"vss\")),
+            port(\"inn\", contact_set(o, \"inn\")),
+            port(\"outp\", contact_set(o, \"outp\")),
+        ],
+    ),
 )
 ";
     let variant = resolved_with(diagram, &facts).unwrap();
@@ -4712,21 +4776,31 @@ fn top_to_bottom_refuses_unmirrored_mos_borrowed_flag_and_wrapper_without_own_ax
             frame(
                 columns = [left_end(top, pair, bottom), right_end(top, pair, bottom)],
                 rows = [
-                    top := rail(\"vss\", pin = True),
+                    top := rail(\"vss\"),
                     pair := row(
                         \"M1 / M2\",
-                        above = [t_out := track(wire(\"outn\", contacts(pair, \"outn\"), pin = True), wire(\"outp\", contacts(pair, \"outp\"), pin = True))],
-                        below = [t_in := track(wire(\"inp\", gate(pair, \"inp\"), pin = True), wire(\"inn\", gate(pair, \"inn\"), pin = True))],
+                        above = [t_out := track(w_outn := wire(\"outn\", contacts(pair, \"outn\")), w_outp := wire(\"outp\", contacts(pair, \"outp\")))],
+                        below = [t_in := track(w_inp := wire(\"inp\", gate(pair, \"inp\")), w_inn := wire(\"inn\", gate(pair, \"inn\")))],
                         sd = \"up\",
                     ),
                     bottom := rail(\"vss\"),
                 ],
                 straps = [
-                    strap(\"tail\", contacts(pair, \"tail\"), pin = True),
+                    s_tail := strap(\"tail\", contacts(pair, \"tail\")),
                 ],
                 symmetry = [mirror_y()],
             ),
         ],
+        interface = interface(
+            ports = [
+                port(\"vss\", top),
+                port(\"outn\", w_outn),
+                port(\"outp\", w_outp),
+                port(\"inp\", w_inp),
+                port(\"inn\", w_inn),
+                port(\"tail\", s_tail),
+            ],
+        ),
     )
 
 
@@ -4736,11 +4810,20 @@ layout(
             columns = [left_end(s, tail_m), right_end(s, tail_m)],
             rows = [
                 s := cells(core()),
-                tail_m := row(\"M0\", below = [t_bias := track(wire(\"bias\", gate(tail_m, \"bias\"), pin = True))], sd = \"down\"),
+                tail_m := row(\"M0\", below = [t_bias := track(w_bias := wire(\"bias\", gate(tail_m, \"bias\")))], sd = \"down\"),
             ],
         ),
     ],
-    statements = [pass_through(s)],
+    interface = interface(
+        ports = [
+            port(\"bias\", w_bias),
+            port(\"vss\", contact_set(s, \"vss\")),
+            port(\"outn\", contact_set(s, \"outn\")),
+            port(\"outp\", contact_set(s, \"outp\")),
+            port(\"inp\", contact_set(s, \"inp\")),
+            port(\"inn\", contact_set(s, \"inn\")),
+        ],
+    ),
 )
 ";
     let errs = resolved_with(side_by_side, &facts).unwrap_err();
@@ -4759,10 +4842,15 @@ layout(
         frames = [
             frame(
                 columns = [left_end(ground), right_end(ground)],
-                rows = [ground := rail(\"vss\", pin = True)],
+                rows = [ground := rail(\"vss\")],
                 symmetry = [mirror_y()],
             ),
         ],
+        interface = interface(
+            ports = [
+                port(\"vss\", ground),
+            ],
+        ),
     )
 
 
@@ -4775,17 +4863,26 @@ def core():
                     b := cells(tie()),
                     pair := row(
                         \"M1 / M2\",
-                        above = [t_out := track(wire(\"outn\", contacts(pair, \"outn\"), pin = True), wire(\"outp\", contacts(pair, \"outp\"), pin = True))],
-                        below = [t_in := track(wire(\"inp\", gate(pair, \"inp\"), pin = True), wire(\"inn\", gate(pair, \"inn\"), pin = True))],
+                        above = [t_out := track(w_outn := wire(\"outn\", contacts(pair, \"outn\")), w_outp := wire(\"outp\", contacts(pair, \"outp\")))],
+                        below = [t_in := track(w_inp := wire(\"inp\", gate(pair, \"inp\")), w_inn := wire(\"inn\", gate(pair, \"inn\")))],
                         sd = \"up\",
                     ),
                 ],
                 straps = [
-                    strap(\"tail\", contacts(pair, \"tail\"), pin = True),
+                    s_tail := strap(\"tail\", contacts(pair, \"tail\")),
                 ],
             ),
         ],
-        statements = [pass_through(b)],
+        interface = interface(
+            ports = [
+                port(\"vss\", contact_set(b, \"vss\")),
+                port(\"outn\", w_outn),
+                port(\"outp\", w_outp),
+                port(\"inp\", w_inp),
+                port(\"inn\", w_inn),
+                port(\"tail\", s_tail),
+            ],
+        ),
     )
 
 
@@ -4795,11 +4892,20 @@ layout(
             columns = [left_end(s, tail_m), right_end(s, tail_m)],
             rows = [
                 s := cells(core()),
-                tail_m := row(\"M0\", below = [t_bias := track(wire(\"bias\", gate(tail_m, \"bias\"), pin = True))], sd = \"down\"),
+                tail_m := row(\"M0\", below = [t_bias := track(w_bias := wire(\"bias\", gate(tail_m, \"bias\")))], sd = \"down\"),
             ],
         ),
     ],
-    statements = [pass_through(s)],
+    interface = interface(
+        ports = [
+            port(\"bias\", w_bias),
+            port(\"vss\", contact_set(s, \"vss\")),
+            port(\"outn\", contact_set(s, \"outn\")),
+            port(\"outp\", contact_set(s, \"outp\")),
+            port(\"inp\", contact_set(s, \"inp\")),
+            port(\"inn\", contact_set(s, \"inn\")),
+        ],
+    ),
 )
 ";
     let errs = resolved_with(borrowed, &facts).unwrap_err();
@@ -4824,24 +4930,34 @@ layout(
                 rows = [
                     upper := row(
                         \"M1\",
-                        above = [t_outn := track(wire(\"outn\", contacts(upper, \"outn\"), pin = True))],
-                        below = [t_inp := track(wire(\"inp\", gate(upper, \"inp\"), pin = True))],
+                        above = [t_outn := track(w_outn := wire(\"outn\", contacts(upper, \"outn\")))],
+                        below = [t_inp := track(w_inp := wire(\"inp\", gate(upper, \"inp\")))],
                         sd = \"up\",
                     ),
-                    tie := rail(\"vss\", pin = True),
+                    tie := rail(\"vss\"),
                     lower := row(
                         \"M2\",
-                        above = [t_inn := track(wire(\"inn\", gate(lower, \"inn\"), pin = True))],
-                        below = [t_outp := track(wire(\"outp\", contacts(lower, \"outp\"), pin = True))],
+                        above = [t_inn := track(w_inn := wire(\"inn\", gate(lower, \"inn\")))],
+                        below = [t_outp := track(w_outp := wire(\"outp\", contacts(lower, \"outp\")))],
                         sd = \"down\",
                     ),
                 ],
                 straps = [
-                    strap(\"tail\", contacts(upper, \"tail\"), contacts(lower, \"tail\"), pin = True),
+                    s_tail := strap(\"tail\", contacts(upper, \"tail\"), contacts(lower, \"tail\")),
                 ],
                 symmetry = [mirror_y(nets = schematic())],
             ),
         ],
+        interface = interface(
+            ports = [
+                port(\"outn\", w_outn),
+                port(\"inp\", w_inp),
+                port(\"vss\", tie),
+                port(\"inn\", w_inn),
+                port(\"outp\", w_outp),
+                port(\"tail\", s_tail),
+            ],
+        ),
     )
 
 
@@ -4853,7 +4969,16 @@ def wrapper():
                 rows = [inner := cells(core())],
 {wrapper_sym}            ),
         ],
-        statements = [pass_through(inner)],
+        interface = interface(
+            ports = [
+                port(\"outn\", contact_set(inner, \"outn\")),
+                port(\"inp\", contact_set(inner, \"inp\")),
+                port(\"vss\", contact_set(inner, \"vss\")),
+                port(\"inn\", contact_set(inner, \"inn\")),
+                port(\"outp\", contact_set(inner, \"outp\")),
+                port(\"tail\", contact_set(inner, \"tail\")),
+            ],
+        ),
     )
 
 
@@ -4867,12 +4992,21 @@ layout(
         frame(
             columns = [left_end(tail_m), right_end(tail_m)],
             rows = [
-                tail_m := row(\"M0\", below = [t_bias := track(wire(\"bias\", gate(tail_m, \"bias\"), pin = True))], sd = \"down\"),
+                tail_m := row(\"M0\", below = [t_bias := track(w_bias := wire(\"bias\", gate(tail_m, \"bias\")))], sd = \"down\"),
             ],
         ),
     ],
     align = \"bottom\",
-    statements = [pass_through(stage)],
+    interface = interface(
+        ports = [
+            port(\"bias\", w_bias),
+            port(\"outn\", contact_set(stage, \"outn\")),
+            port(\"inp\", contact_set(stage, \"inp\")),
+            port(\"vss\", contact_set(stage, \"vss\")),
+            port(\"inn\", contact_set(stage, \"inn\")),
+            port(\"outp\", contact_set(stage, \"outp\")),
+        ],
+    ),
 )
 "
         )
@@ -4955,15 +5089,22 @@ fn mirror_x_scoped_to_resistors_leaves_body_joins_alone() {
                 r := resistors(\"R1 | R2\", b := rail(\"vss\", via(xl, cuts = \"one\"), via(xr, cuts = \"two_x\")), tap = \"down\"),
             ],
             straps = [
-                strap(\"outn\", contacts(r, \"outn\"), pin = True),
-                strap(\"outp\", contacts(r, \"outp\"), pin = True),
-                strap(\"com\", contacts(r, \"com\"), pin = True),
+                s_outn := strap(\"outn\", contacts(r, \"outn\")),
+                s_outp := strap(\"outp\", contacts(r, \"outp\")),
+                s_com := strap(\"com\", contacts(r, \"com\")),
             ],
             symmetry = [
                 mirror_x(nets = {\"outn\": \"outp\"}, columns = {xl: xr}, within = [r, r]),
             ],
         ),
     ],
+    interface = interface(
+        ports = [
+            port(\"outn\", s_outn),
+            port(\"outp\", s_outp),
+            port(\"com\", s_com),
+        ],
+    ),
 )
 ";
     let control = diagram.replace("cuts = \"two_x\"", "cuts = \"one\"");
@@ -5044,13 +5185,18 @@ fn mirror_x_scoped_to_resistors_leaves_body_joins_alone() {
                 d := diodes(\"D1\", b := rail(\"vss\", via(xl, cuts = \"one\"), via(xr, cuts = \"two_x\"))),
             ],
             straps = [
-                strap(\"com\", contacts(d, \"com\"), pin = True),
+                s_com := strap(\"com\", contacts(d, \"com\")),
             ],
             symmetry = [
                 mirror_x(nets = {}, columns = {xl: xr}, within = [d, d]),
             ],
         ),
     ],
+    interface = interface(
+        ports = [
+            port(\"com\", s_com),
+        ],
+    ),
 )
 ";
     let diodes_variant = resolved_with(diodes_diagram, &facts).unwrap();
@@ -5769,18 +5915,18 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
                 left_end(rail_u, upper, ground, lower, rail_l),
                 right_end(rail_u, upper, ground, lower, rail_l),
                 vss_col := column(\"vss\"),
-                on_c := column(\"outn\", to = \"top\", pin = \"top\"),
+                on_c := column(\"outn\", to = \"top\"),
                 bridge := column(\"outp\"),
-                op_c := column(\"outp\", to = \"bottom\", pin = \"bottom\"),
+                op_c := column(\"outp\", to = \"bottom\"),
             ],
             rows = [
                 rail_u := rail(\"vss\", vss_col),
                 extra_top := track(),
                 t_outn := track(wire(\"outn\", contacts(upper, \"outn\"), on_c)),
                 upper := row(\"M1\", sd = \"up\"),
-                t_inp := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\", pin = True)),
-                ground := rail(\"vss\", vss_col, pin = True),
-                t_inn := track(wire(\"inn\", gate(lower, \"inn\"), to = \"left\", pin = True)),
+                t_inp := track(w_inp := wire(\"inp\", gate(upper, \"inp\"), to = \"left\")),
+                ground := rail(\"vss\", vss_col),
+                t_inn := track(w_inn := wire(\"inn\", gate(lower, \"inn\"), to = \"left\")),
                 lower := row(\"M2\", sd = \"down\"),
                 t_outp := track(wire(\"outp\", contacts(lower, \"outp\"), bridge, end())),
                 extra_bottom := track(wire(\"outp\", bridge, op_c, to = \"right\")),
@@ -5794,6 +5940,15 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
     statements = [
         spacing([\"outn\"], [\"vss\"], times = 30),
     ],
+    interface = interface(
+        ports = [
+            port(\"outn\", edge_part(on_c, \"top\")),
+            port(\"outp\", edge_part(op_c, \"bottom\")),
+            port(\"inp\", w_inp),
+            port(\"inn\", w_inn),
+            port(\"vss\", ground),
+        ],
+    ),
 )
 "
         )
@@ -5928,7 +6083,7 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
 }
 
 #[test]
-fn align_axes_parses_round_trips_and_checks_structure() {
+fn align_lines_parses_round_trips_and_checks_structure() {
     let mut facts = capped_facts();
     let mos = |d: &str, g: &str| Device {
         kind: DeviceKind::Mosfet,
@@ -5945,23 +6100,23 @@ fn align_axes_parses_round_trips_and_checks_structure() {
         format!(
             "layout(
     frames = [
-        left := frame(
+        frame(
             columns = [left_end(u1, g1, l1), right_end(u1, g1, l1)],
             rows = [
                 u1 := row(\"M1\", sd = \"up\"),
                 g1 := rail(\"vss\"),
                 l1 := row(\"M2\", sd = \"down\"),
             ],
-            symmetry = [mirror_y(nets = schematic())],
+            symmetry = [s1 := mirror_y(nets = schematic())],
         ),
-        right := frame(
+        frame(
             columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
             rows = [
                 u2 := row(\"M3\", sd = \"up\"),
                 g2 := rail(\"vss\"),
                 l2 := row(\"M4\", sd = \"down\"),
             ],
-            symmetry = [mirror_y(nets = schematic())],
+            symmetry = [s2 := mirror_y(nets = schematic())],
         ),
     ],
 {extra_layout}    statements = [
@@ -5972,48 +6127,45 @@ fn align_axes_parses_round_trips_and_checks_structure() {
         )
     };
 
-    // Valid full-coverage align_axes parses, checks, and round-trips through print.
-    let valid = two_frames("", "align_axes(left, right),");
+    // Valid full-coverage align_lines parses, checks, and round-trips through print.
+    let valid = two_frames("", "align_lines(axis(s1), axis(s2)),");
     let variant = resolved_with(&valid, &facts).unwrap();
     assert!(variant.statements.iter().any(|s| matches!(
         s.kind,
-        crate::variant::StatementKind::AlignAxes { ref items } if items.len() == 2
+        crate::variant::StatementKind::AlignLines { ref lines } if lines.len() == 2
     )));
     let parsed = read(&valid, &schema).unwrap();
     let printed = print(&parsed);
-    assert!(printed.contains("align_axes(left, right),"), "{printed}");
-
-    // Fewer than two items refused at parse time.
-    let too_few = two_frames("", "align_axes(left),");
-    let errs = read(&too_few, &schema).unwrap_err();
     assert!(
-        errs.iter()
-            .any(|d| d.message.contains("fewer than two frames or rails")),
+        printed.contains("align_lines(axis(s1), axis(s2)),"),
+        "{printed}"
+    );
+
+    // Fewer than two lines refused at parse time.
+    let too_few = two_frames("", "align_lines(axis(s1)),");
+    assert!(read(&too_few, &schema).is_err());
+
+    // Retired align_axes is rejected cleanly at parse time.
+    let retired = two_frames("", "align_axes(left, right),");
+    let errs = read(&retired, &schema).unwrap_err();
+    assert!(
+        errs.iter().any(|d| d.message.contains("align_axes")),
         "{errs:?}"
     );
 
-    // Non-Frame/Rail item refused at resolve time.
-    let bad_kind = two_frames("", "align_axes(left, u2),");
-    let errs = resolved_with(&bad_kind, &facts).unwrap_err();
-    assert!(errs.iter().any(|m| m.contains("Frame | Rail")), "{errs:?}");
-
-    // Duplicate item or two items from one frame refused.
-    let dup_item = two_frames("", "align_axes(left, right, left),");
-    let errs = resolved_with(&dup_item, &facts).unwrap_err();
-    assert!(
-        errs.iter()
-            .any(|m| m.contains("named twice in this `align_axes`")),
-        "{errs:?}"
-    );
-    let same_frame = two_frames("", "align_axes(left, g1, right),");
+    // Two lines from one frame refused.
+    let same_frame = two_frames("", "align_lines(axis(s1), midline(g1), axis(s2)),");
     let errs = resolved_with(&same_frame, &facts).unwrap_err();
     assert!(
-        errs.iter().any(|m| m.contains("both belong to frame")),
+        errs.iter().any(|m| m.contains("belongs to the same frame")),
         "{errs:?}"
     );
 
-    // Full-coverage align_axes beside layout(align = "bottom") refused.
-    let redundant_align = two_frames("    align = \"bottom\",\n", "align_axes(left, right),");
+    // Full-coverage align_lines beside layout(align = "bottom") refused.
+    let redundant_align = two_frames(
+        "    align = \"bottom\",\n",
+        "align_lines(axis(s1), axis(s2)),",
+    );
     let errs = resolved_with(&redundant_align, &facts).unwrap_err();
     assert!(
         errs.iter()
@@ -6021,30 +6173,29 @@ fn align_axes_parses_round_trips_and_checks_structure() {
         "{errs:?}"
     );
 
-    // Three frames: partial align_axes + layout(align = "bottom") accepted,
-    // shared-frame merge accepted, conflicting items on shared frame refused,
-    // and disjoint align_axes groups refused.
+    // Three frames: partial align_lines + layout(align = "bottom") accepted,
+    // shared-frame merge accepted, and conflicting items on shared frame refused.
     let three_frames = |extra_layout: &str, stmts: &str| {
         format!(
             "layout(
     frames = [
-        left := frame(
+        frame(
             columns = [left_end(u1, g1, l1), right_end(u1, g1, l1)],
             rows = [
                 u1 := row(\"M1\", sd = \"up\"),
                 g1 := rail(\"vss\"),
                 l1 := row(\"M2\", sd = \"down\"),
             ],
-            symmetry = [mirror_y(nets = schematic())],
+            symmetry = [s1 := mirror_y(nets = schematic())],
         ),
-        right := frame(
+        frame(
             columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
             rows = [
                 u2 := row(\"M3\", sd = \"up\"),
                 g2 := rail(\"vss\"),
                 l2 := row(\"M4\", sd = \"down\"),
             ],
-            symmetry = [mirror_y(nets = schematic())],
+            symmetry = [s2 := mirror_y(nets = schematic())],
         ),
         frame(
             columns = [left_end(b, gb), right_end(b, gb)],
@@ -6063,24 +6214,35 @@ fn align_axes_parses_round_trips_and_checks_structure() {
     };
     assert!(
         resolved_with(
-            &three_frames("    align = \"bottom\",\n", "align_axes(left, right),"),
+            &three_frames(
+                "    align = \"bottom\",\n",
+                "align_lines(axis(s1), axis(s2)),"
+            ),
             &facts
         )
         .is_ok()
     );
     assert!(
         resolved_with(
-            &three_frames("", "align_axes(left, right), align_axes(right, gb),"),
+            &three_frames(
+                "",
+                "align_lines(axis(s1), axis(s2)), align_lines(axis(s2), midline(gb)),"
+            ),
             &facts
         )
         .is_ok()
     );
-    let conflict = three_frames("", "align_axes(left, right), align_axes(g2, gb),");
-    let errs = resolved_with(&conflict, &facts).unwrap_err();
+    // Two statements sharing a frame (via axis alias midline(g2)) merge cleanly in frontend
+    // (row-anchor agreement is verified during declarations lowering).
     assert!(
-        errs.iter()
-            .any(|m| m.contains("can't stand level at two different rows")),
-        "{errs:?}"
+        resolved_with(
+            &three_frames(
+                "",
+                "align_lines(axis(s1), axis(s2)), align_lines(midline(g2), midline(gb)),"
+            ),
+            &facts
+        )
+        .is_ok()
     );
 }
 
@@ -6131,19 +6293,28 @@ fn subcell_top_to_bottom_devices_defers_diffusion_to_geometry_excludes_instances
                 right_end(upper, tie, lower),
             ],
             rows = [
-                t_on := track(wire(\"outn\", contacts(upper, \"outn\"), to = \"left\", pin = True)),
+                t_on := track(w_on := wire(\"outn\", contacts(upper, \"outn\"), to = \"left\")),
                 upper := row(\"L1 . M1 . R1\", sd = \"up\"),
-                t_gp := track(wire(\"inp\", gate(upper, \"inp\"), to = \"left\", pin = True)),
-                tie := rail(\"vss\", vss_a, pin = True),
-                t_gn := track(wire(\"inn\", gate(lower, \"inn\"), to = \"left\", pin = True)),
+                t_gp := track(w_gp := wire(\"inp\", gate(upper, \"inp\"), to = \"left\")),
+                tie := rail(\"vss\", vss_a),
+                t_gn := track(w_gn := wire(\"inn\", gate(lower, \"inn\"), to = \"left\")),
                 lower := row(\"L2 M2 R2\", sd = \"down\"),
-                t_op := track(wire(\"outp\", contacts(lower, \"outp\"), to = \"left\", pin = True)),
+                t_op := track(w_op := wire(\"outp\", contacts(lower, \"outp\"), to = \"left\")),
             ],
             symmetry = [
                 mirror_y(nets = schematic()),
             ],
         ),
     ],
+    interface = interface(
+        ports = [
+            port(\"outn\", w_on),
+            port(\"inp\", w_gp),
+            port(\"vss\", tie),
+            port(\"inn\", w_gn),
+            port(\"outp\", w_op),
+        ],
+    ),
 )
 ";
     let v_diff = resolved_with(diff_text, &diff_facts).unwrap();
@@ -6183,19 +6354,28 @@ fn subcell_top_to_bottom_devices_defers_diffusion_to_geometry_excludes_instances
                 right_end(upper, tie, lower),
             ],
             rows = [
-                t_on := track(wire(\"outn\", contacts(upper, \"outn\"), to = \"left\", pin = True)),
+                t_on := track(w_on := wire(\"outn\", contacts(upper, \"outn\"), to = \"left\")),
                 upper := cells(\"X1\"),
-                t_gp := track(wire(\"inp\", contacts(upper, \"inp\"), to = \"left\", pin = True)),
-                tie := rail(\"vss\", vss_a, pin = True),
-                t_gn := track(wire(\"inn\", contacts(lower, \"inn\"), to = \"left\", pin = True)),
+                t_gp := track(w_gp := wire(\"inp\", contacts(upper, \"inp\"), to = \"left\")),
+                tie := rail(\"vss\", vss_a),
+                t_gn := track(w_gn := wire(\"inn\", contacts(lower, \"inn\"), to = \"left\")),
                 lower := cells(\"X2\"),
-                t_op := track(wire(\"outp\", contacts(lower, \"outp\"), to = \"left\", pin = True)),
+                t_op := track(w_op := wire(\"outp\", contacts(lower, \"outp\"), to = \"left\")),
             ],
             symmetry = [
                 mirror_y(nets = schematic()),
             ],
         ),
     ],
+    interface = interface(
+        ports = [
+            port(\"outn\", w_on),
+            port(\"inp\", w_gp),
+            port(\"vss\", tie),
+            port(\"inn\", w_gn),
+            port(\"outp\", w_op),
+        ],
+    ),
 )
 ";
     let v_inst = resolved_with(inst_text, &inst_facts).unwrap();
@@ -6235,7 +6415,7 @@ fn subcell_top_to_bottom_devices_defers_diffusion_to_geometry_excludes_instances
             ],
             rows = [
                 upper := capacitor_units(\"C1 | C2\", legs = \"up\"),
-                tie := rail(\"vss\", vss_a, pin = True),
+                tie := rail(\"vss\", vss_a),
                 lower := capacitor_units(\"C2 | C1\", legs = \"down\"),
             ],
             symmetry = [
@@ -6243,6 +6423,11 @@ fn subcell_top_to_bottom_devices_defers_diffusion_to_geometry_excludes_instances
             ],
         ),
     ],
+    interface = interface(
+        ports = [
+            port(\"vss\", tie),
+        ],
+    ),
 )
 ";
     let v_dual = resolved_with(dual_text, &cap_facts).unwrap();
@@ -6274,10 +6459,15 @@ fn subcell_top_to_bottom_devices_defers_diffusion_to_geometry_excludes_instances
             rows = [
                 tie := row(\"M0 | M0\", sd = \"up\"),
                 pair_row := row(\"M1 / M2\", sd = \"up\"),
-                ground := rail(\"vss\", vss_a, pin = True),
+                ground := rail(\"vss\", vss_a),
             ],
         ),
     ],
+    interface = interface(
+        ports = [
+            port(\"vss\", ground),
+        ],
+    ),
 )
 ";
     let v_borrowed = resolved_with(borrowed_text, &borrowed_facts).unwrap();
@@ -6314,7 +6504,7 @@ fn a_column_whose_landings_are_all_in_other_frames_keeps_its_orders() {
         ),
         frame(
             columns = [
-                pin_m4 := column(\"vss\", layer = \"m4\", to = \"bottom\", pin = \"bottom\"),
+                pin_m4 := column(\"vss\", layer = \"m4\", to = \"bottom\"),
                 drop := column(\"x\"),
                 nbr := column(\"y\"),
                 left_end(r1, r2),
@@ -7341,7 +7531,7 @@ fn shared_cell_pin_reversed_explicit_chain_passes_frontend() {
     frames = [
         frame(
             columns = [
-                feed := column(\"bias\", to = \"top\", pin = \"top\"),
+                feed := column(\"bias\", to = \"top\"),
                 left_end(strips),
                 up := column(\"bias\"),
                 middle := column(\"bias\"),
@@ -7718,9 +7908,9 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
             columns = [
                 left_end(r1, r2),
                 right_end(r1, r2),
-                sh_l := column(\"vss\", layer = \"m3\", to = [\"top\", \"bottom\"], pin = True),
+                sh_l := column(\"vss\", layer = \"m3\", to = [\"top\", \"bottom\"]),
                 mix_a := column(\"a\", layer = \"m3\"{col_extra}),
-                sh_r := column(\"vss\", layer = \"m3\", to = \"top\", pin = True),
+                sh_r := column(\"vss\", layer = \"m3\", to = \"top\"),
                 mix_b := column(\"b\", layer = \"m3\"),
                 local_bot := column(\"c\", layer = \"m3\", to = \"bottom\"),
             ],
@@ -7754,6 +7944,14 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
         above(va_0, va_f),
         above(vb_0, vb_f),
 {extra_stmts}    ],
+    interface = interface(
+        ports = [
+            port(\"vss\", sites = {{\"l\": sh_l, \"r\": sh_r}}),
+        ],
+        requires_from_parent = [
+            connect(\"vss\", all_sites = True),
+        ],
+    ),
 )
 "
         )
@@ -7822,8 +8020,8 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
                 "left_end(r1, r2),\n                right_end(r1),",
             )
             .replace(
-                "sh_r := column(\"vss\", layer = \"m3\", to = \"top\", pin = True),",
-                "right_end(r2),\n                sh_r := column(\"vss\", layer = \"m3\", to = \"top\", pin = True),",
+                "sh_r := column(\"vss\", layer = \"m3\", to = \"top\"),",
+                "right_end(r2),\n                sh_r := column(\"vss\", layer = \"m3\", to = \"top\"),",
             )
     };
     let clear_err = run(&inside_r2("        clear(r2),\n")).unwrap_err();
@@ -7874,9 +8072,9 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
             columns = [
                 left_end(r1),
                 right_end(r1),
-                sh_l := column(\"vss\", layer = \"m3\", to = \"top\", pin = True),
+                sh_l := column(\"vss\", layer = \"m3\", to = \"top\"),
                 mix := column(\"a\", layer = \"m3\"),
-                sh_r := column(\"vss\", layer = \"m3\", to = \"top\", pin = True),
+                sh_r := column(\"vss\", layer = \"m3\", to = \"top\"),
             ],
             rows = [
                 t_top := track(wire(\"vss\", sh_l, sh_r, to = \"left\")),
@@ -7903,6 +8101,14 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
         above(vm_0, vm_f),
         shield(\"a\", by = \"vss\"),
 {extra_stmts}    ],
+    interface = interface(
+        ports = [
+            port(\"vss\", sites = {{\"l\": sh_l, \"r\": sh_r}}),
+        ],
+        requires_from_parent = [
+            connect(\"vss\", all_sites = True),
+        ],
+    ),
 )
 "
         )
@@ -7929,9 +8135,9 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
             columns = [
                 left_end(r1),
                 right_end(r1),
-                sh_l := column(\"vss\", layer = \"m4\", to = \"top\", pin = True),
+                sh_l := column(\"vss\", layer = \"m4\", to = \"top\"),
                 mix := column(\"a\", layer = \"m3\"),
-                sh_r := column(\"vss\", layer = \"m3\", to = \"top\", pin = True),
+                sh_r := column(\"vss\", layer = \"m3\", to = \"top\"),
             ],
             rows = [
                 t_top := track(wire(\"vss\", sh_l, sh_r, to = \"left\")),
@@ -7958,6 +8164,14 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
         above(vm_0, vm_f),
         shield(\"a\", by = \"vss\"),
 {extra_stmts}    ],
+    interface = interface(
+        ports = [
+            port(\"vss\", sites = {{\"l\": sh_l, \"r\": sh_r}}),
+        ],
+        requires_from_parent = [
+            connect(\"vss\", all_sites = True),
+        ],
+    ),
 )
 "
         )
@@ -7987,9 +8201,9 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
             columns = [
                 left_end(r1),
                 right_end(r1),
-                sh_l := column(\"vss\", layer = \"m3\", to = \"top\", pin = True),
+                sh_l := column(\"vss\", layer = \"m3\", to = \"top\"),
                 mix := column(\"a\", layer = \"m3\"),
-                sh_r := column(\"vss\", layer = \"m3\", to = \"top\", pin = True),
+                sh_r := column(\"vss\", layer = \"m3\", to = \"top\"),
             ],
             rows = [
                 t_top := track(wire(\"vss\", sh_l, sh_r, to = \"left\")),
@@ -8017,6 +8231,14 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
         above(vm_0, vm_f),
         shield(\"a\", by = \"vss\"),
 {extra_stmts}    ],
+    interface = interface(
+        ports = [
+            port(\"vss\", sites = {{\"l\": sh_l, \"r\": sh_r}}),
+        ],
+        requires_from_parent = [
+            connect(\"vss\", all_sites = True),
+        ],
+    ),
 )
 "
         )
@@ -8048,9 +8270,9 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
             columns = [
                 left_end(r1),
                 right_end(r1),
-                sh_l := column(\"vss\", layer = \"m4\", pin = True),
+                sh_l := column(\"vss\", layer = \"m4\"),
                 sig := column(\"a\", layer = \"m3\"),
-                sh_r := column(\"vss\", layer = \"m3\", pin = True),
+                sh_r := column(\"vss\", layer = \"m3\"),
             ],
             rows = [
                 t_own := track(wire(\"vss\", sh_l, to = \"left\", layer = \"m4\")),
@@ -8081,6 +8303,14 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
     statements = [
         shield(\"a\", by = \"vss\"),
     ],
+    interface = interface(
+        ports = [
+            port(\"vss\", sites = {\"l\": sh_l, \"r\": sh_r}),
+        ],
+        requires_from_parent = [
+            connect(\"vss\", all_sites = True),
+        ],
+    ),
 )
 ";
     let unbound_via_err = run(unbound_foreign_via_shield).unwrap_err();
@@ -8121,14 +8351,14 @@ fn block_ports_without_pins_are_refused_in_the_front_end() {
     };
     netlist.nets.push("extra".to_string());
 
-    // 1. Multiple missing ports are reported in schematic port order.
+    // 1. Multiple missing ports are reported in schematic port order when `interface(...)` is absent.
     let missing_many = "layout(
     frames = [
         frame(
             columns = [
                 left_end(pair, bottom),
-                inp_col := column(\"inp\", to = \"bottom\", pin = \"bottom\"),
-                inn_col := column(\"inn\", to = \"bottom\", pin = \"bottom\"),
+                inp_col := column(\"inp\", to = \"bottom\"),
+                inn_col := column(\"inn\", to = \"bottom\"),
                 right_end(pair, bottom),
             ],
             rows = [
@@ -8146,23 +8376,22 @@ fn block_ports_without_pins_are_refused_in_the_front_end() {
     assert_eq!(
         resolved_with(missing_many, &facts).unwrap_err(),
         vec![
-            "the ports \"outn\", \"outp\", \"vss\", \"extra\" have no pin: pin a wire, rail, \
-             column or strap on each (`pin = ...`), or pass it through from a row of cells \
-             (`pass_through`)"
+            "the ports \"inp\", \"inn\", \"outn\", \"outp\", \"vss\", \"extra\" have no pin: \
+             declare each in `interface(ports = [...])`"
         ]
     );
 
     // 2. A single missing port (including one with no device terminal on it)
-    //    is refused with singular wording.
+    //    is refused when `interface(...)` omits it.
     let missing_one = "layout(
     frames = [
         frame(
             columns = [
                 left_end(pair, bottom),
-                inp_col := column(\"inp\", to = \"bottom\", pin = \"bottom\"),
-                outn_col := column(\"outn\", to = \"top\", pin = \"top\"),
-                outp_col := column(\"outp\", to = \"top\", pin = \"top\"),
-                inn_col := column(\"inn\", to = \"bottom\", pin = \"bottom\"),
+                inp_col := column(\"inp\", to = \"bottom\"),
+                outn_col := column(\"outn\", to = \"top\"),
+                outp_col := column(\"outp\", to = \"top\"),
+                inn_col := column(\"inn\", to = \"bottom\"),
                 right_end(pair, bottom),
             ],
             rows = [
@@ -8175,26 +8404,39 @@ fn block_ports_without_pins_are_refused_in_the_front_end() {
                     wire(\"inp\", inp_col, gate(left(pair), \"inp\")),
                     wire(\"inn\", gate(right(pair), \"inn\"), inn_col),
                 ),
-                bottom := rail(\"vss\", pin = True),
+                bottom := rail(\"vss\"),
             ],
         ),
     ],
+    interface = interface(
+        ports = [
+            port(\"inp\", edge_part(inp_col, \"bottom\")),
+            port(\"outn\", edge_part(outn_col, \"top\")),
+            port(\"outp\", edge_part(outp_col, \"top\")),
+            port(\"inn\", edge_part(inn_col, \"bottom\")),
+            port(\"vss\", bottom),
+        ],
+    ),
 )
 ";
-    assert_eq!(
-        resolved_with(missing_one, &facts).unwrap_err(),
-        vec![
-            "the port \"extra\" has no pin: pin a wire, rail, column or strap on it (`pin = ...`), \
-             or pass it through from a row of cells (`pass_through`)"
-        ]
+    let err = resolved_with(missing_one, &facts).unwrap_err();
+    assert!(
+        err.iter()
+            .any(|m| m.contains("schematic port \"extra\" has no active")),
+        "{err:?}"
     );
 
     // 3. Pinning the remaining port satisfies the check.
-    let pinned_all = missing_one.replace(
-        "inn_col := column(\"inn\", to = \"bottom\", pin = \"bottom\"),",
-        "inn_col := column(\"inn\", to = \"bottom\", pin = \"bottom\"),\n                \
-         extra_col := column(\"extra\", to = [\"top\", \"bottom\"], pin = True),",
-    );
+    let pinned_all = missing_one
+        .replace(
+            "inn_col := column(\"inn\", to = \"bottom\"),",
+            "inn_col := column(\"inn\", to = \"bottom\"),\n                \
+             extra_col := column(\"extra\", to = [\"top\", \"bottom\"]),",
+        )
+        .replace(
+            "port(\"vss\", bottom),",
+            "port(\"vss\", bottom),\n            port(\"extra\", extra_col),",
+        );
     assert!(resolved_with(&pinned_all, &facts).is_ok());
 
     // 4. `resolve_derived` on `Scope::Block` enforces the same check.
@@ -8208,12 +8450,11 @@ fn block_ports_without_pins_are_refused_in_the_front_end() {
         .into_iter()
         .map(|d| d.message)
         .collect::<Vec<_>>();
-    assert_eq!(
-        derived_err,
-        vec![
-            "the port \"extra\" has no pin: pin a wire, rail, column or strap on it (`pin = ...`), \
-             or pass it through from a row of cells (`pass_through`)"
-        ]
+    assert!(
+        derived_err
+            .iter()
+            .any(|m| m.contains("schematic port \"extra\" has no active")),
+        "{derived_err:?}"
     );
 }
 
@@ -8584,7 +8825,7 @@ fn pin_filters_check_devices_terminals_disjointness_over_meet_and_passives() {
     );
 
     let subcell_filter = "def sub():
-    return layout(frames = [frame(columns = [left_end(pair), right_end(pair)], rows = [t := track(wire(\"outn\", contacts(pair, \"outn\"), to = \"left\", pin = \"left\")), pair := row(\"M1 | M2\", sd = \"up\")])])
+    return layout(frames = [frame(columns = [left_end(pair), right_end(pair)], rows = [t := track(w := wire(\"outn\", contacts(pair, \"outn\"), to = \"left\")), pair := row(\"M1 | M2\", sd = \"up\")])], interface = interface(ports = [port(\"outn\", edge_part(w, \"left\"))]))
 
 layout(frames = [frame(columns = [left_end(s), right_end(s)], rows = [s := cells(sub(), above = [t := track(wire(\"outn\", contacts(s, \"outn\", only = [\"sub.outn\"]), layer = \"m3\"))])])])
 ";
@@ -8849,11 +9090,11 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
     facts.devices.insert("M3".to_string(), mos("outn", "inp"));
     facts.devices.insert("M4".to_string(), mos("outp", "inn"));
 
-    // 1. Opposite-side rails held level by `align_axes` (by mirrored frames or by rails):
+    // 1. Opposite-side rails held level by `align_lines` (by mirrored frames or by rails):
     //    valid without `above`.
     let opposite_axes_bare = "layout(
     frames = [
-        left := frame(
+        frame(
             columns = [
                 left_end(u1, g1, l1),
                 right_end(u1, g1, l1),
@@ -8864,20 +9105,20 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
                 g1 := rail(\"vss\", vss_c),
                 l1 := row(\"M2\", sd = \"up\"),
             ],
-            symmetry = [mirror_y(nets = schematic())],
+            symmetry = [s1 := mirror_y(nets = schematic())],
         ),
-        right := frame(
+        frame(
             columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
             rows = [
                 u2 := row(\"M3\", sd = \"down\"),
                 g2 := rail(\"vss\", vss_c),
                 l2 := row(\"M4\", sd = \"up\"),
             ],
-            symmetry = [mirror_y(nets = schematic())],
+            symmetry = [s2 := mirror_y(nets = schematic())],
         ),
     ],
     statements = [
-        align_axes(left, right),
+        align_lines(axis(s1), axis(s2)),
     ],
 )
 ";
@@ -8899,20 +9140,20 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
 
     // 2. Explicit `above(v1, v2)` on aligned rails is refused directly.
     let bad_above = opposite_axes.replace(
-        "align_axes(left, right),",
-        "align_axes(left, right),\n        above(v1, v2),",
+        "align_lines(axis(s1), axis(s2)),",
+        "align_lines(axis(s1), axis(s2)),\n        above(v1, v2),",
     );
     let errs = resolved_with(&bad_above, &facts).unwrap_err();
     assert!(
         errs.iter()
-            .any(|m| m.contains("stand at one height") && m.contains("`align_axes`")),
+            .any(|m| m.contains("stand at one height") && m.contains("`align_lines`")),
         "{errs:?}"
     );
 
     // 3. Explicit `most_gap(v1, v2, 1000)` on aligned rails is refused as one point.
     let bad_most_gap = opposite_axes.replace(
-        "align_axes(left, right),",
-        "align_axes(left, right),\n        most_gap(v1, v2, 1000),",
+        "align_lines(axis(s1), axis(s2)),",
+        "align_lines(axis(s1), axis(s2)),\n        most_gap(v1, v2, 1000),",
     );
     let errs = resolved_with(&bad_most_gap, &facts).unwrap_err();
     assert!(
@@ -8921,12 +9162,17 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         "{errs:?}"
     );
 
-    // 4. `pin = True` on a column whose only joins are aligned rails (no `to` edges)
-    //    and `pin = [g1, g2]` between aligned rails are both refused as zero height.
-    let pin_whole = opposite_axes_bare.replace(
-        "vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),",
-        "vss_c := column(\"vss\", pin = True),",
-    );
+    // 4. Whole-column port on a column whose only joins are aligned rails (no `to` edges)
+    //    and `between_joins(vss_c, g1, g2)` between aligned rails are both refused as zero height.
+    let pin_whole = opposite_axes_bare
+        .replace(
+            "vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),",
+            "vss_c := column(\"vss\"),",
+        )
+        .replace(
+            "    statements = [",
+            "    interface = interface(ports = [port(\"vss\", vss_c)]),\n    statements = [",
+        );
     let errs = resolved_with(&pin_whole, &facts).unwrap_err();
     assert!(
         errs.iter()
@@ -8934,8 +9180,8 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         "{errs:?}"
     );
     let pin_between = opposite_axes_bare.replace(
-        "vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),",
-        "vss_c := column(\"vss\", to = [\"top\", \"bottom\"], pin = [g1, g2]),",
+        "    statements = [",
+        "    interface = interface(ports = [port(\"vss\", between_joins(vss_c, g1, g2))]),\n    statements = [",
     );
     let errs = resolved_with(&pin_between, &facts).unwrap_err();
     assert!(
@@ -8974,7 +9220,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         ),
     ],
     statements = [
-        align_axes(g1, g2, g3),
+        align_lines(midline(g1), midline(g2), midline(g3)),
     ],
 )
 ";
@@ -9009,7 +9255,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         ),
     ],
     statements = [
-        align_axes(g1, g2),
+        align_lines(midline(g1), midline(g2)),
     ],
 )
 ";
@@ -9044,7 +9290,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         ),
     ],
     statements = [
-        align_axes(g1, g2),
+        align_lines(midline(g1), midline(g2)),
     ],
 )
 ";
@@ -9105,7 +9351,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         ),
     ],
     straps = [strap(\"vss\", vss_c, g2, layer = \"m2\")],
-    statements = [align_axes(g1, g2, g3)],
+    statements = [align_lines(midline(g1), midline(g2), midline(g3))],
 )
 ";
     let errs = resolved_with(direct_through_strap, &facts).unwrap_err();
@@ -9134,7 +9380,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         ),
     ],
     straps = [strap(\"vss\", vss_c, g3, layer = \"m2\")],
-    statements = [align_axes(g1, g2, g3)],
+    statements = [align_lines(midline(g1), midline(g2), midline(g3))],
 )
 ";
     assert!(
@@ -9169,7 +9415,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         strap(\"vss\", vss_c, g2, layer = \"m2\"),
         strap(\"vss\", vss_c, g3, layer = \"{layer2}\"),
     ],
-    statements = [align_axes(g1, g2, g3)],
+    statements = [align_lines(midline(g1), midline(g2), midline(g3))],
 )
 "
         )
@@ -9252,7 +9498,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         ),
     ],
     straps = [strap(\"vss\", g1, vss_c, layer = \"m4\")],
-    statements = [align_axes(g1, g2)],
+    statements = [align_lines(midline(g1), midline(g2))],
 )
 ";
     let variant = resolved_with(merged_m1_m4_order, &facts)
@@ -9302,7 +9548,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         ),
     ],
     straps = [strap(\"vss\", g1, [contacts(u1, \"vss\"), vss_c], layer = \"m2\")],
-    statements = [align_axes(g1, g2)],
+    statements = [align_lines(midline(g1), midline(g2))],
 )
 ";
     let errs = resolved_with(bracketed_aligned, &facts).unwrap_err();
@@ -9348,7 +9594,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
     ],
     straps = [strap(\"vss\", g1, {strap_join}, layer = \"m4\")],
     statements = [
-        align_axes(g1, g2),
+        align_lines(midline(g1), midline(g2)),
         above(side, {via_label}, layers = [\"m2\"]),
         left_of(side_m2, vss_c, layers = [\"m2\"]),
     ],
@@ -9405,7 +9651,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
     ],
     straps = [strap(\"vss\", sh_r_mid, g2, layer = \"m4\")],
     statements = [
-        align_axes(g1, g2),
+        align_lines(midline(g1), midline(g2)),
         shield(\"outn\", by = \"vss\"),
     ],
 )
@@ -9451,7 +9697,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         strap(\"vss\", g1, c, d, layer = \"m2\"),
         strap(\"vss\", c, d, g2, layer = \"m2\"),
     ],
-    statements = [align_axes(g1, g2)],
+    statements = [align_lines(midline(g1), midline(g2))],
 )
 ";
     let errs = resolved_with(overlapping_past_station, &facts).unwrap_err();

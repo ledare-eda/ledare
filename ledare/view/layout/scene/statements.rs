@@ -408,34 +408,6 @@ pub(super) fn build(
             overlays,
         });
     }
-    if !inputs.expanded.passed.is_empty() {
-        let ports: Vec<&str> = inputs
-            .expanded
-            .passed
-            .iter()
-            .map(|p| p.port.as_str())
-            .collect();
-        let ni: Vec<usize> = ports
-            .iter()
-            .filter_map(|p| net_index.get(*p).copied())
-            .collect();
-        statements.push(StatementItem {
-            id: "pass-through".to_owned(),
-            kind: "pass_through".to_owned(),
-            badge: "PASS".to_owned(),
-            title: format!("pass_through({})", ports.join(", ")),
-            source: String::new(),
-            why: String::new(),
-            detail: format!(
-                "Re-exports {} child cell port(s) directly as parent pins.",
-                ports.len()
-            ),
-            nets: ni,
-            devices: Vec::new(),
-            entities: Vec::new(),
-            overlays: Vec::new(),
-        });
-    }
     for (idx, fe) in inputs.expanded.fill_exclusions.iter().enumerate() {
         let dev_ids: Vec<usize> = fe
             .members

@@ -1752,8 +1752,21 @@ def _drawn_parameters(pdk: pdk_lib.Pdk) -> DrawnParameters:
 
 # The rows' fixture's DAC, as stick/expansion/cells_drawn_test.py drew it, until it went:
 # a comparator, latch.txtpb's cell, over two arrays, half.txtpb's, its
-# meets and its pass-through between them.
+# meets and its forwarded pins between them.
 _DAC = """layout(
+    interface = interface(
+        ports = [
+            port("topp", sites = {"xc": site("XC.inp"), "xp": site("XP.top")}),
+            port("topn", sites = {"xc": site("XC.inn"), "xn": site("XN.top")}),
+            port("vdd", site("XC.vdd")),
+            port("vss", sites = {"xc": site("XC.vss"), "xp": site("XP.vss"), "xn": site("XN.vss")}),
+        ],
+        requires_from_parent = [
+            connect("topp", all_sites = True),
+            connect("topn", all_sites = True),
+            connect("vss", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -1770,7 +1783,6 @@ _DAC = """layout(
         exact_gap(comparator, arrays, 0),
         meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
         meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
-        pass_through(comparator, arrays),
     ],
 )
 """
@@ -4276,12 +4288,16 @@ class LoweringTest(_Expected):
                 self.assertEqual([f for f in rust if rust[f] is not None], [])
 
     def test_a_pass_through_of_no_contact_is_refused_alike(self) -> None:
-        # The DAC's pass-through of a contact that no row has: refused after
+        # The DAC's forwarded site of a contact that no row has: refused after
         # the drawing's banner in `NativeRows.contact`'s words, alike.
         argv, _ = self.dac_line()
-        self.expansion(
-            lambda e: e.passed.add(port="topp", contacts=["comparator.XC.missing"])
-        )
+
+        def _add_missing(e: Any) -> None:
+            p = e.authored_interface.ports.add(name="topp")
+            s = p.sites.add(key="missing")
+            s.leaves.add().child_site.contact = "comparator.XC.missing"
+
+        self.expansion(_add_missing)
         found, record = self.assertRecordedAlike(argv)
         self.assertEqual(found.status, 1, found)
         self.assertIn(

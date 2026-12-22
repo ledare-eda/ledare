@@ -11,12 +11,18 @@ g = -p().doubled
 h = p().label == 1
 i = None == None
 layout(
+    interface = interface(
+        ports = [],
+        guarantees = [
+            abut("up"),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(top),
                 vss := column("vss"),
-                a_ := column("a", layer = "m6", to = "left", pin = "up"),
+                a_ := column("a", layer = "m6", to = "left"),
                 right_end(top),
             ],
             rows = [
@@ -31,7 +37,6 @@ layout(
         min_width(["vss"], "wide"),
         spacing(["a"], ["b"], times = p().width),
         same_metal(["M1"], coverage = "all"),
-        abut("up"),
         require(p().count, why = "w"),
     ],
 )

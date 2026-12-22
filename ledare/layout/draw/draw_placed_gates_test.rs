@@ -32,7 +32,10 @@ use circuit_rust_proto::ledare::{
 use draw_inputs::{Inputs, Source};
 use draw_lowering::Said;
 use draw_rows::Drawing;
-use expansion_rust_proto::ledare::stick::{Expanded, PassedPin};
+use expansion_rust_proto::ledare::stick::{
+    AuthoredAccessLeaf, AuthoredChildSite, AuthoredInterface, AuthoredPort, AuthoredSite, Expanded,
+    authored_access_leaf,
+};
 use geometry::{Rect, Transform};
 use graph_rust_proto::ledare::routing::{
     Graph, SameMetal as GraphSameMetal, same_metal as graph_same_metal,
@@ -469,9 +472,9 @@ fn place_parent(
 }
 
 /// Copies `ports`' pins from `rows` through production
-/// `draw_lowering::applied::said` (`pass_through`).
+/// `draw_lowering::applied::said` (`authored_interface` forwarded child sites).
 fn pass_pins(drawing: &mut Drawing, inputs: &Inputs, rows: &Rows, ports: &[&str], tag: &str) {
-    let mut passed = Vec::new();
+    let mut authored_ports = Vec::new();
     for &port in ports {
         let contacts: Vec<String> = rows
             .pins
@@ -485,14 +488,34 @@ fn pass_pins(drawing: &mut Drawing, inputs: &Inputs, rows: &Rows, ports: &[&str]
             !contacts.is_empty(),
             "{tag}: missing row contacts for port {port}"
         );
-        passed.push(PassedPin {
-            port: port.into(),
-            contacts,
+        let sites = contacts
+            .into_iter()
+            .enumerate()
+            .map(|(i, contact)| AuthoredSite {
+                key: format!("s{i}"),
+                leaves: vec![AuthoredAccessLeaf {
+                    kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                        AuthoredChildSite {
+                            contact,
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })
+            .collect();
+        authored_ports.push(AuthoredPort {
+            name: port.into(),
+            sites,
             ..Default::default()
         });
     }
     let expanded = Expanded {
-        passed,
+        authored_interface: MessageField::some(AuthoredInterface {
+            ports: authored_ports,
+            ..Default::default()
+        }),
         ..Default::default()
     };
     let said = Said {

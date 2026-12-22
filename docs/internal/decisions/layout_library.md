@@ -4104,17 +4104,17 @@ bodies and markers; letting post-emission candidate or binding edits bypass
 
 **Schematic instance bindings (`SchematicBindings`) drive field-keyed placement
 and interface resolution, producer-generated `ExpectedInterfaceIdentity` files
-bind every consumed child interface, and `block_layout` enforces a strict
-checked-only publication gate alongside legacy geometry-only compatibility.**
-`script_circuit` (and in-process `diagram.variant_files`) writes deterministic
-`SchematicBindings` (`module`, port `no_connect`/group bindings,
-`port_group_order`, and instance-to-`child_field`/open-pin bindings) alongside
-`circuit` and `images` so comment and whitespace edits in `.schi` and
-`.schi.star` leave `bindings.binpb` byte-identical. Placement and drawing tools
-(`place_rows`, `script_layout`, `draw`, and Python `child_cells.drawn`) retain
-`SchematicBindings` and field-keyed child bindings (`--child-binding`),
-resolving every placed instance through
-`bindings.instances -> child_field -> Children::of_field` (and
+bind every consumed child interface, and every Stick and Procedural
+`block_layout` enforces checked physical interface publication while keeping
+unchecked projections strictly for `ExternalGds`.** `script_circuit` (and
+in-process `diagram.variant_files`) writes deterministic `SchematicBindings`
+(`module`, port `no_connect`/group bindings, `port_group_order`, and
+instance-to-`child_field`/open-pin bindings) alongside `circuit` and `images` so
+comment and whitespace edits in `.schi` and `.schi.star` leave `bindings.binpb`
+byte-identical. Placement and drawing tools (`place_rows`, `script_layout`,
+`draw`, and Python `child_cells.drawn`) retain `SchematicBindings` and
+field-keyed child bindings (`--child-binding`), resolving every placed instance
+through `bindings.instances -> child_field -> Children::of_field` (and
 `Block.child_fields` before deduplication in Python, returning `None` rather
 than substituting another target whenever `Block.child_fields` names an absent
 declared field) rather than falling back to unqualified module matching, and
@@ -4135,75 +4135,81 @@ returning any cached cell. `_BlockCellsInfo`, `LedareCellsInfo`,
 `LedareLayoutInfo`, and `_children_of` key children by canonical
 repository-qualified `Label` (so cross-repository blocks never collide) and
 require `cells`, `physical_interfaces`, and `interface_identities` PDK dicts to
-carry identical keys (empty dicts for layoutless blocks; `None` values for
-legacy blocks; `File` values for checked blocks). `block_layout` separates
-checked publication from legacy geometry-only blocks cleanly:
+carry identical keys with non-`None` published `File` values for every laid-out
+block and variant (empty dicts for layoutless blocks).
 
-- **Checked blocks** (supplying `interface_declarations`) run
-  `LedarePhysicalInterfaceEmit` (`--checked`) and strict
-  `LedarePhysicalInterfaceValidate`. Checked `emit` always decodes and checks
-  `--pdk-descriptor` (`validate_pdk_descriptor`), verifies
-  `Package.top == Library.top` (`bindings:top_cell`) and unique circuit instance
-  names (`circuit:duplicate_instance:<name>`), derives or cross-checks `outline`
-  against `cell_box::bbox(&tree)`, `ports` and `port_groups` against the
-  resolved `Package` and `SchematicBindings`, exact 1-to-1
-  `SchematicBindings.instances` coverage against both `top_module`'s netlist
-  instances and cell `0`'s placed non-subcell instances (recursing only into
-  `subcell == true` geometry cells), embedded child cell names and bottom-up
-  subtree fingerprints (`cell_fingerprint::fingerprints`) against validated
-  child expectations, explicit authored `format_version` and `semantics_version`
-  values (defaulting `0` to current versions and rejecting unsupported non-zero
-  versions), and the current PDK descriptor digest (`pdk_rules_digest`) against
-  both the candidate and every consumed child interface. At the Bazel action
-  graph level, `block_layout` statically depends on the published
-  `physical_interface` and `interface_identity` outputs of every declared
-  checked child in `children = {...}` (just as it depends on every declared
-  child's `circuit` and `cells`), preserving the separation of
-  `LedarePhysicalInterfaceValidate` and incremental build caching without ever
-  consuming unvalidated candidates or reports; every declared checked child must
-  therefore have a valid published `physical_interface`, while at runtime only
-  child bindings whose `field` is consumed by placed occurrences are validated
-  and recorded in `identity.child_interfaces` (valid unused children are
-  excluded from `identity.child_interfaces`). All authored decode, version,
-  declaration, region, boundary, embedded-subtree, or contract errors route into
-  `InterfaceReport` (`passed = false`) while still writing inspectable
-  `interface_candidate` and `interface_report` outputs cleanly.
-  `LedarePhysicalInterfaceValidate` unconditionally requires
-  `report.checked && report.passed`, `!candidate.identity.unchecked`,
-  `!candidate.identity.external_gds`, a `Geometry` top cell, matching
-  `report.candidate_digest`, matching `report.bindings_digest`, matching
-  `SchematicBindings.module == tree.library().top`, exact 1-to-1
-  `SchematicBindings.instances` match against cell `0`'s placed non-subcell
-  instances, validated PDK descriptor identity and matching `pdk_rules_digest`,
-  matching `cell_fingerprint`, valid producer-supplied
-  `ExpectedInterfaceIdentity` expectations on every consumed child, and matching
-  embedded child cell names and subtree fingerprints, publishing BOTH
-  `<name>_<pdk>_physical_interface.binpb` and its sibling producer expectation
-  `<name>_<pdk>_interface_identity.binpb`. Neither `emit`, `validate`, nor
-  in-process child loaders ever self-derive child expectations from a supplied
-  child interface.
-- **Legacy geometry-only blocks** (without `interface_declarations`) keep
-  `physical_interface = None` and `interface_identity = None` across
-  `LedareLayoutInfo`, `LedareLayoutViewInfo`, `LedareCellsInfo`,
-  `_BlockCellsInfo`, and `_children_of`. They still run
-  `LedarePhysicalInterfaceEmit` to write unvalidated inspection outputs
-  (`checked = false`, `passed = false`, `identity.unchecked = true`) in
-  `OutputGroupInfo` and manual inspection filegroups, and never run
-  `LedarePhysicalInterfaceValidate` or publish an unchecked `PhysicalInterface`.
+Every Stick `.stk` and Procedural `.stk.star` layout authors an explicit
+`interface(...)` declaration; legacy inline Stick `pin =`/`pins =`,
+`pass_through(...)`, `align_axes(...)`, standalone `abut(...)`, Procedural
+imperative `export(...)` / standalone `abut(...)`, and the transitional
+`checked_interface` / `physical_interface = None` fallback path are retired
+(`interface_declarations` remains solely as a test override). Every
+`block_layout` passes `--authored-interface-out` to `draw`, runs
+`LedarePhysicalInterfaceEmit` (`--checked`), and gates publication through
+`LedarePhysicalInterfaceValidate` (passing `--derive-outline` to both `emit` and
+`validate` on `layout_edit` test fixtures whose post-draw edit grows the
+bounding box). Checked `emit` always decodes and checks `--pdk-descriptor`
+(`validate_pdk_descriptor`), verifies `Package.top == Library.top`
+(`bindings:top_cell`) and unique circuit instance names
+(`circuit:duplicate_instance:<name>`), derives or cross-checks `outline` against
+`cell_box::bbox(&tree)`, `ports` and `port_groups` against the resolved
+`Package` and `SchematicBindings`, exact 1-to-1 `SchematicBindings.instances`
+coverage against both `top_module`'s netlist instances and cell `0`'s placed
+non-subcell instances (recursing only into `subcell == true` geometry cells),
+embedded child cell names and bottom-up subtree fingerprints
+(`cell_fingerprint::fingerprints`) against validated child expectations,
+explicit authored `format_version` and `semantics_version` values (defaulting
+`0` to current versions and rejecting unsupported non-zero versions), and the
+current PDK descriptor digest (`pdk_rules_digest`) against both the candidate
+and every consumed child interface. At the Bazel action graph level,
+`block_layout` statically depends on the published `physical_interface` and
+`interface_identity` outputs of every declared child in `children = {...}` (just
+as it depends on every declared child's `circuit` and `cells`), preserving the
+separation of `LedarePhysicalInterfaceValidate` and incremental build caching
+without ever consuming unvalidated candidates or reports; every declared child
+must therefore publish a valid `physical_interface`, while at runtime only child
+bindings whose `field` is consumed by placed occurrences are validated and
+recorded in `identity.child_interfaces` (valid unused children are excluded from
+`identity.child_interfaces`). All authored decode, version, declaration, region,
+boundary, embedded-subtree, or contract errors route into `InterfaceReport`
+(`passed = false`) while still writing inspectable `interface_candidate` and
+`interface_report` outputs cleanly. `LedarePhysicalInterfaceValidate`
+unconditionally requires `report.checked && report.passed`,
+`!candidate.identity.unchecked`, `!candidate.identity.external_gds`, a
+`Geometry` top cell, matching `report.candidate_digest`, matching
+`report.bindings_digest`, matching
+`SchematicBindings.module == tree.library().top`, exact 1-to-1
+`SchematicBindings.instances` match against cell `0`'s placed non-subcell
+instances, validated PDK descriptor identity and matching `pdk_rules_digest`,
+matching `cell_fingerprint`, valid producer-supplied `ExpectedInterfaceIdentity`
+expectations on every consumed child, and matching embedded child cell names and
+subtree fingerprints, publishing BOTH `<name>_<pdk>_physical_interface.binpb`
+and its sibling producer expectation `<name>_<pdk>_interface_identity.binpb`.
+Every checked site carries a non-empty canonical `CanonicalRegion` consumed
+directly across placement, lowering, finishing, and authoring without silent
+bounding-box fallback, and Stick symmetry resolution shares one exact-region
+`SymmetrySiteTable` (`ledare/layout/stick/expansion/symmetry.rs`). Unchecked
+projections remain solely for `ExternalGds` (which `validate_for_publication`
+and `validate_child_interface` unconditionally refuse) and synthetic unit-test /
+in-process size-variant redrawing of mutated child subtrees. Neither `emit`,
+`validate`, nor in-process child loaders ever self-derive child expectations
+from a supplied child interface.
 
 Neither layout actions nor `physical_interface_tool` depend on any child's
 matching judgment, bench, simulation, LVS, extraction, or sign-off targets.
-*Rejected:* publishing unchecked `PhysicalInterface` files from
-`LedarePhysicalInterfaceValidate` for unmigrated blocks (creates a loophole
-where failed/unchecked artifacts pass the publication gate); self-deriving
-`ExpectedInterfaceIdentity` inside the validator (defeats tamper detection);
-silently trusting authored `ports`, `port_groups`, or `outline` during checked
-emission; aborting `emit` on malformed authored regions before writing
-`interface_report` (blocks inspection of invalid declarations); discarding
-`SchematicBindings` in placement tools and falling back to module-only child
-lookup; keying `_BlockCellsInfo` by repository-less `block` strings; passing
-`physical_interface` as an input to `layout_view`; putting `physical_interface`
-in `layout_gds`'s `_validation` output group.
+*Rejected:* keeping the `physical_interface = None` fallback or transitional
+`checked_interface` attribute once all blocks migrated (duplicates placement,
+drawing, and test paths and allows unchecked layouts to linger); publishing
+unchecked `PhysicalInterface` files from `LedarePhysicalInterfaceValidate`
+(creates a loophole where failed or `ExternalGds` artifacts pass the publication
+gate); self-deriving `ExpectedInterfaceIdentity` inside the validator (defeats
+tamper detection); silently trusting authored `ports`, `port_groups`, or
+`outline` during checked emission; aborting `emit` on malformed authored regions
+before writing `interface_report` (blocks inspection of invalid declarations);
+discarding `SchematicBindings` in placement tools and falling back to
+module-only child lookup; keying `_BlockCellsInfo` by repository-less `block`
+strings; passing `physical_interface` as an input to `layout_view`; putting
+`physical_interface` in `layout_gds`'s `_validation` output group.
 
 **Drawing provenance is emitted by `draw` as a private `DrawingBindings` sidecar
 before any shape unioning, shares its device-terminal predicate with

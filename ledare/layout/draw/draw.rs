@@ -344,8 +344,7 @@ fn main() -> ExitCode {
                             &arguments,
                             Stage::FINISH,
                             Failure::Refused(
-                                "checked_interface is enabled, but this layout does not declare \
-                                 an explicit `interface(...)`"
+                                "every layout must declare an explicit `interface(...)`"
                                     .to_string(),
                             ),
                         );

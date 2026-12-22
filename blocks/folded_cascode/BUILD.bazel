@@ -98,7 +98,6 @@ ledare_values(
 ledare_block(
     name = "folded_cascode",
     srcs = [],
-    checked_interface = True,
     exceptions = "folded_cascode_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "folded_cascode.stk",

@@ -182,9 +182,13 @@ def layout():
     left_of(wg_b, wd_b, layers = ["m3"], name = "order.wg_b.wd_b")
     left_of(wg_b, wd_t, layers = ["m3"], name = "order.wg_b.wd_t")
     left_of(wg_t, wd_t, layers = ["m3"], name = "order.wg_t.wd_t")
-    export("g", wg_t, run = True)
-    export("d", wd_t, run = True)
-    export("s", ws_t, run = True)
+    return interface(
+        ports = [
+            port("g", run(wg_t)),
+            port("d", run(wd_t)),
+            port("s", run(ws_t)),
+        ],
+    )
 """
     return f"""
 def layout():
@@ -229,9 +233,13 @@ def layout():
     left_of(wg_b, wd_b, layers = ["m3"], name = "order.wg_b.wd_b")
     left_of(wg_b, wd_t, layers = ["m3"], name = "order.wg_b.wd_t")
     left_of(wg_t, wd_t, layers = ["m3"], name = "order.wg_t.wd_t")
-    export("g", wg_t, run = True)
-    export("d", wd_t, run = True)
-    export("s", ws_t, run = True)
+    return interface(
+        ports = [
+            port("g", run(wg_t)),
+            port("d", run(wd_t)),
+            port("s", run(ws_t)),
+        ],
+    )
 """
 
 

@@ -2,6 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("tail", sites = {"l": s_l, "r": s_r}),
+        ],
+        requires_from_parent = [
+            connect("tail", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -16,8 +24,8 @@ layout(
                 bottom := rail("vss"),
             ],
             straps = [
-                strap("tail", contacts(pair, "tail"), tail_r, pin = True),
-                strap("tail", tail_l, contacts(pair, "tail"), pin = True),
+                s_r := strap("tail", contacts(pair, "tail"), tail_r),
+                s_l := strap("tail", tail_l, contacts(pair, "tail")),
             ],
             symmetry = [
                 mirror_x(nets = schematic(), columns = {tail_l: tail_r}),

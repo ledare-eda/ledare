@@ -39,7 +39,6 @@ py_proto_library(
 # which none of its tests reads.
 ledare_block(
     name = "assisted_pair",
-    checked_interface = True,
     exceptions = "assisted_pair_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "assisted_pair.stk",
