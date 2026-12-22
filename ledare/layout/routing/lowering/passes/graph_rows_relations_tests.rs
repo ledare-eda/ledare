@@ -4347,9 +4347,10 @@ fn a_layerless_order_keeps_each_adjacent_gap_and_disjoint_scopes_add_none() {
                 .is_empty()
         );
     }
-    // A meeting of two shapes shares m1's least width along its axis, each
-    // side's edges held; one of no two shapes on its layers, or of other
-    // than two items, is refused.
+    // A meeting shares m1's least width along its axis between the items'
+    // own shapes, each side's edges held, and not the cap of a wire that
+    // ends at one; one without two shapes on its layers, or of other than two
+    // items, is refused.
     let meeting = |layers: &[&str], items: &[&str]| SpatialOrder {
         direction: Towards::LEFT_TO_RIGHT.into(),
         items: items.iter().map(|i| i.to_string()).collect(),
@@ -4363,12 +4364,9 @@ fn a_layerless_order_keeps_each_adjacent_gap_and_disjoint_scopes_add_none() {
             ("a".into(), disjoint.extents.get("a").unwrap().clone()),
             (
                 "c".into(),
-                vec![at(
-                    "c",
-                    "c",
-                    &shape("m1", (0, 0, 600, 400), "a"),
-                    BTreeSet::new(),
-                )],
+                [(0, 0, 600, 400), (200, 100, 400, 300)]
+                    .map(|r| at("c", "c", &shape("m1", r, "a"), BTreeSet::new()))
+                    .to_vec(),
             ),
         ]),
         ..disjoint

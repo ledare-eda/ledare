@@ -2530,8 +2530,12 @@ pub fn order_differences_with(
 }
 
 /// The differences by which the two items of `order`, of one net, share at
-/// least their layer's least width along its axis (`SpatialOrder.meets`):
-/// each two of their shapes on each of its layers.
+/// least their layer's least width along its axis (`SpatialOrder.meets`), on
+/// each of its layers: each item's own shape there, a via's pad, the first of
+/// its extents (`graph_footprints::extents`), and not the caps of the wires
+/// that end at it, narrower than the pad that covers them, which needn't
+/// share the width too. Refused where an order names other than two items, or
+/// an item without a shape on a layer.
 fn meeting_differences(
     spaces: &OrderSpaces,
     order: &SpatialOrder,
@@ -2557,24 +2561,26 @@ fn meeting_differences(
         let on = |f: &&Footprint| {
             layers_of(spaces.objects, f).is_none_or(|layers| layers.contains(layer))
         };
-        for first in shapes(a).iter().filter(on) {
-            for second in shapes(b).iter().filter(on) {
-                for (p, q) in [(first, second), (second, first)] {
-                    let (low, high) = if x { (&p.x0, &q.x1) } else { (&p.y0, &q.y1) };
-                    out.push(Wide {
-                        before: low.variable.clone(),
-                        after: high.variable.clone(),
-                        distance: low.offset - high.offset + least,
-                        reason: reason.clone(),
-                        names: vec![a.clone(), b.clone()],
-                    });
-                }
-            }
+        let (Some(first), Some(second)) = (shapes(a).iter().find(on), shapes(b).iter().find(on))
+        else {
+            return Err(Error::Layout(format!(
+                "{label}: {a} and {b} haven't each a shape on {layer}, on which they would meet"
+            )));
+        };
+        for (p, q) in [(first, second), (second, first)] {
+            let (low, high) = if x { (&p.x0, &q.x1) } else { (&p.y0, &q.y1) };
+            out.push(Wide {
+                before: low.variable.clone(),
+                after: high.variable.clone(),
+                distance: low.offset - high.offset + least,
+                reason: reason.clone(),
+                names: vec![a.clone(), b.clone()],
+            });
         }
     }
     if out.is_empty() {
         return Err(Error::Layout(format!(
-            "{label}: {a} and {b} have no shapes on one of its layers, on which they would meet"
+            "{label}: a meeting names its layers"
         )));
     }
     Ok(out)

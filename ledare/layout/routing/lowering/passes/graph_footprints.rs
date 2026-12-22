@@ -5464,7 +5464,9 @@ fn cell_edges<S: Solver + Clone>(
 }
 
 /// The footprints of each node, segment and object, which the orders keep
-/// apart (`OrderSpaces`): a node's pads, a segment's own and its ends', and
+/// apart (`OrderSpaces`): a node's pads, then its wires' caps, the pads first,
+/// as a meeting reads them (`graph_rows::order_differences`), a segment's own
+/// and its ends', and
 /// an object's box, which moves with its row and frame; and each segment's
 /// own, which an order of its items' own shapes keeps apart
 /// (`SpatialOrder.own`).
