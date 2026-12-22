@@ -189,8 +189,9 @@ leaves it less to search; an order or a side has no statement.
 `cuts = "one"` on a join), not in the parameters, which the actions refuse for a
 block on a diagram: their reasons are its exceptions file's `redundant_cuts`
 entries, which the sign-off table gives, as the diagram's statement gives none.
-A parent of the block lists them too, in its own exceptions file, as its cells
-hold them.
+A parent that places the block directly inherits them and lists only the single
+cuts that it adds
+([What a parent inherits from its children](writing_a_block.md#what-a-parent-inherits-from-its-children)).
 
 **What fails** is reported at the diagram's places, and fails the action, so
 nothing that reads the layout builds. The spec check before layout reads none of
@@ -3144,12 +3145,13 @@ one with it whose spec declares no DC state and no activity, or that has no
 spec, names it there, with why, but needn't where the PDK answers the check's
 hazard unchecked, as the line is then the PDK's. A cell that places others is
 measured with the cells that it places, flat, its children's wires carrying its
-currents, and a shortfall in a child's cell is its own to list too
-([writing_a_block.md](writing_a_block.md#blocks-of-blocks)). Each worst
-cross-section names the drawn shapes that it crosses, and the state or activity
-and the condition at which it is worst, with the figure, and a layer over its
-limit counts its wires, each a straight run of metal however its shapes were
-drawn:
+currents ([Blocks of blocks](writing_a_block.md#blocks-of-blocks)). A shortfall
+in a child's cell is its own to list too, unless it inherits it from the child
+([What a parent inherits from its children](writing_a_block.md#what-a-parent-inherits-from-its-children)).
+Each worst cross-section names the drawn shapes that it crosses, and the state
+or activity and the condition at which it is worst, with the figure, and a layer
+over its limit counts its wires, each a straight run of metal however its shapes
+were drawn:
 
 ```text
   vdd: 0.521 mA at most

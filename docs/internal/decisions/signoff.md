@@ -272,35 +272,35 @@ of the build: which cells blocks' own tests check and whose code each module is
 (the matching action's tested indices, `--self-index` and `--tested-index`, and
 `--other` of its origins' action), and a parent's children (the electromigration
 action's `--child`, by which it names the child whose cell holds a wire over its
-limit, `WireCurrent.child`, which the test marks `inner` where that child lists
-it). What a block takes of Ledare's estimates of a model's data, or of a figure
-that planning reads, is no check's listing (blocks.md, "A block declines one of
-Ledare's estimates ..."), and reaches the spec checks' planning and reports, as
-`unsimulated`'s kinds do (below), or, of a column of the electromigration limits
-above the PDK's hottest, which the pool's planning reads, that planning and the
-actions of the checks that read the pool, which find the use's temperature
-covered by it: the names that it declines and the figures that it gives in their
-place, its extraction's file of them per process and kind (`TakenEstimates`,
-`--taken-estimates`), which holds nothing else, as the samples must deal them
-so, or the pool's conditions and the check's limits follow them; their reasons
-reach the tests, the tables and `name_<pdk>_signoff_data` alone, from files of
-the extraction's own (`EstimateReasons`, `--estimates`), so that an edit of a
-reason changes no byte of what an action reads (proposals/done/estimates.md, "A
-model's data" and "A check's figure"; proposals/done/symbolic_block_macros.md,
-"Exceptions"). What a block takes of Ledare's estimates of a check's figure is a
-listing as any other: the names, the reasons and the block's own figures reach
-the check's test, the table and `name_<pdk>_signoff_data` alone (`--estimates`,
-its extraction's file of what the check reads), as the action measured against
-every estimate and its report keeps each item's value where an estimate holds
-it, so that a decline or an override reruns no check (pdks_and_tools.md, "A
-check's figure that the PDK leaves out is filled from Ledare's estimate ..."). A
-block's own figure for its devices' transients reaches the block's sweep too,
-never a check's action ("A block may hold its devices' transients to a figure of
-its own, ..."; specs.md, "A sweep has two sign-off columns, ..."). For checks
-that support parent-child inheritance (`redundant_cuts`, `well_bias`,
-`matched_cuts`, `tap_contacts`, `contact_coverage`, `routing_over_resistors`,
-`mos_capacitor_area`, and `speed_critical_fanout` from steps 2–3, plus the eight
-pool checks `electromigration`, `voltages`, `hot_carriers`, `resistor_currents`,
+limit, `WireCurrent.child`). What a block takes of Ledare's estimates of a
+model's data, or of a figure that planning reads, is no check's listing
+(blocks.md, "A block declines one of Ledare's estimates ..."), and reaches the
+spec checks' planning and reports, as `unsimulated`'s kinds do (below), or, of a
+column of the electromigration limits above the PDK's hottest, which the pool's
+planning reads, that planning and the actions of the checks that read the pool,
+which find the use's temperature covered by it: the names that it declines and
+the figures that it gives in their place, its extraction's file of them per
+process and kind (`TakenEstimates`, `--taken-estimates`), which holds nothing
+else, as the samples must deal them so, or the pool's conditions and the check's
+limits follow them; their reasons reach the tests, the tables and
+`name_<pdk>_signoff_data` alone, from files of the extraction's own
+(`EstimateReasons`, `--estimates`), so that an edit of a reason changes no byte
+of what an action reads (proposals/done/estimates.md, "A model's data" and "A
+check's figure"; proposals/done/symbolic_block_macros.md, "Exceptions"). What a
+block takes of Ledare's estimates of a check's figure is a listing as any other:
+the names, the reasons and the block's own figures reach the check's test, the
+table and `name_<pdk>_signoff_data` alone (`--estimates`, its extraction's file
+of what the check reads), as the action measured against every estimate and its
+report keeps each item's value where an estimate holds it, so that a decline or
+an override reruns no check (pdks_and_tools.md, "A check's figure that the PDK
+leaves out is filled from Ledare's estimate ..."). A block's own figure for its
+devices' transients reaches the block's sweep too, never a check's action ("A
+block may hold its devices' transients to a figure of its own, ..."; specs.md,
+"A sweep has two sign-off columns, ..."). For checks that support parent-child
+inheritance (`redundant_cuts`, `well_bias`, `matched_cuts`, `tap_contacts`,
+`contact_coverage`, `routing_over_resistors`, `mos_capacitor_area`, and
+`speed_critical_fanout` from steps 2–3, plus the eight pool checks
+`electromigration`, `voltages`, `hot_carriers`, `resistor_currents`,
 `preferred_resistor_currents`, `poly_currents`, `narrow_poly`, and
 `high_voltage_wells` from step 4 of proposals/done/inherited_shortfalls.md),
 each laid-out target's `<name>_<pdk>_child_baselines` delivers its children's
@@ -1844,10 +1844,10 @@ an item's `target` narrows its entry's).
   (`drops`, `matching`, `postlayout`, `symmetry`) and each check's item-form
   validator in `ledare/exceptions/` (which `//ledare/exceptions:exceptions_test`
   holds in parity with the real PDKs' lists and invariants). Each test reads its
-  checks' extracted binary files via `--listed=<check>|<rlocation>`, a parent's
-  pool tests read their children's via
-  `--listed-child=<target>|<check>|<rlocation>`, and DRC and the sign-off table
-  read deck declines via `--listed-guidelines=<rlocation>`, from
+  checks' extracted binary files via `--listed=<check>|<rlocation>`, the
+  children test reads each child's electromigration opt-out via
+  `--listed-child=<target>|electromigration|<rlocation>`, and DRC and the
+  sign-off table read deck declines via `--listed-guidelines=<rlocation>`, from
   `LedareBlockInfo`'s `exceptions`, `guideline_files`,
   `electromigration_opt_out` and `children` structs. The judges' crate `listing`
   (`ledare/listing.rs`) parses them into entries, each its `why` and `at_most`,
@@ -8529,7 +8529,7 @@ activity of a block with one would fail); a diode's whole current at its tap
 alone (the diffusion's contacts and metal carry it).
 
 **A block of blocks is measured flat, its children's wires carrying its
-currents, and every shortfall that it finds is its own, in a child's cell too.**
+currents, and a shortfall in a child's cell is its own unless it inherits it.**
 The check takes the cell with the cells placed in it, at every level, as one
 (`Flat`): every shape where it is in the cell (`Cell.flat`), on its net as the
 cell names it, a child's port by the net that its instance joins it to and its
@@ -8541,38 +8541,32 @@ it, "XX1.M1", where the activity's and the DC states' currents come from
 and activities drive the whole, and its children's wires carry the currents that
 it puts through them, which their own tests, at their own uses, don't: the
 buffer's first stage drives the second's input rather than the inverter's 10 fF.
-A cell drawn elsewhere, whose shapes the check doesn't know, fails it. Every
-wire and cut over its limit counts against the parent, which lists it in its
-exceptions file, wherever it lies, as decision 6 holds a listed shortfall to a
-bound that the block states (proposals/done/electromigration.md): the parent's
-test has no figure of the child's own to compare its own with, so a shortfall
-excused as the child's could grow past what the child's own test finds, unseen.
-The report says whose a wire is, for a reader: the instance one level down whose
-cell holds the judged finding (every shape crossed by every cross-section of an
-over-limit straight run, the judged cross-section of a non-over worst, or every
-cut of the judged cut array — `WireCurrent.instance`, with its net as that cell
-names it, `instance_net`), `judged_figure` when the judged figure name differs
-from the named place's `figure`, and on `LayerCurrent.over` only: the rectangles
-of the judged shapes or cuts (`local_shapes`) and the judged wire
-cross-section's exact span (`local_span`) in the holder's top-cell frame, plus,
-where that instance is a child placed at its parameters, the declared field's
-own target (`child`) and field name (`field`), and `inner` where the child's
-target lists that net and layer too (`--listed-child`, from the parent's
-LedareBlockInfo); it doesn't check that the cell placed is the one that the
-child's own test measures, which the matching test does. No child lists a
-shortfall today, so the reading changes no verdict. *Rejected:* a block of
-blocks reported as unchecked, as steps 2 to 5 did (its wires, which carry its
-children's currents, would go unchecked, and a block of blocks with a DC state
-could never pass: its opt-out is refused, and an exceptions file can't list what
-isn't measured); a shortfall in a child's cell the child's where its own target
-lists it within its `at_most` (a parent could drive a child's listed wire past
-the child's own figure, up to its bound, unseen, the growth that decision 6
-rejects); a shortfall the child's, as the matching test's rule reads it, only
-where the child's own test finds it by as much, its own figure no less than the
-parent's (it waited for the check's report to be a build output, which a
-parent's test could read, as it is since proposals/done/signoff.md's step 2c;
-step 1c records the provenance, atoms and components while verdict inheritance
-waits for step 4; framework_feedback.md); each child measured alone with the
+A cell drawn elsewhere, whose shapes the check doesn't know, fails it. A wire or
+cut over its limit counts against the parent, which lists it in its exceptions
+file, wherever it lies, as decision 6 holds a listed shortfall to a bound that
+the block states (proposals/done/electromigration.md), unless a directly placed
+tested child's own report measures the same one carrying no less ("Pool checks
+and electromigration inherit measured shortfalls of verified direct tested
+children ...", below). Comparing with the child's measurement keeps a shortfall
+from growing past what the child's own test finds, unseen. The report says whose
+a wire is, for a reader: the instance one level down whose cell holds the judged
+finding (every shape crossed by every cross-section of an over-limit straight
+run, the judged cross-section of a non-over worst, or every cut of the judged
+cut array — `WireCurrent.instance`, with its net as that cell names it,
+`instance_net`), `judged_figure` when the judged figure name differs from the
+named place's `figure`, and on `LayerCurrent.over` only: the rectangles of the
+judged shapes or cuts (`local_shapes`) and the judged wire cross-section's exact
+span (`local_span`) in the holder's top-cell frame, plus, where that instance is
+a child placed at its parameters, the declared field's own target (`child`) and
+field name (`field`). It doesn't check that the cell placed is the one that the
+child's own test measures; inheritance does, by the sign-off report's
+`tested_children`. *Rejected:* a block of blocks reported as unchecked, as steps
+2 to 5 did (its wires, which carry its children's currents, would go unchecked,
+and a block of blocks with a DC state could never pass: its opt-out is refused,
+and an exceptions file can't list what isn't measured); a shortfall in a child's
+cell the child's where its own target lists it within its `at_most` (a parent
+could drive a child's listed wire past the child's own figure, up to its bound,
+unseen, the growth that decision 6 rejects); each child measured alone with the
 currents that the parent puts through its ports (the parent's wires over and
 between its children would go unchecked, and a child's cell isn't a cell with
 pins where the parent joins it).
@@ -8918,36 +8912,38 @@ accepts ("A finding keeps every node that may put it where it is worst, ...";
 `schematic_only` sweep runs its check, its program's `measure`, without a
 layout, and reads no listing: specs.md, "A sweep has two sign-off columns,
 ..."); a parent's devices are measured flat, a child's among them, and the
-parent lists what falls short of them, as its states are its own. A target whose
-spec declares no DC state and no activity, or that has no spec, states no
-lifetime, and its opt-out is the electromigration check's, which the check
-follows and the test requires there and refuses elsewhere, as the
-electromigration test does ("The checks that read the electromigration check's
-pool, ..."). The test judges an activity's items as it does a DC state's, an
-item held by its worst at either (`judged`), and where it fails, prints what the
-target would list to accept every item as a `known_violation` entry (and any
-existing items needing higher bounds separately), ready to paste into its
-exceptions file (`to_list`; "A switching block lists each node that its
-activities kick past a rail, ..."). The schematic's voltages, not the layout's:
-at DC the wiring, passive too, moves a node only by its drop, within the
-supplies' bound; in a transient the schematic has its devices' capacitances and
-its capacitors but not the wiring's, which waits for a block whose wiring
-couples a node near a figure (proposals/done/signoff.md, "The schematic's
-voltages, not the layout's"). *Rejected:* simulations of its own (each DC state
-simulated twice, its requests the pool's but for what it saves); the check in
-the electromigration check's action (one program for two checks, an edit of
-either rerunning both, and a report with another check's items); the extracted
-layout's voltages (simulations of their own for every layout and a sweep's every
-variant, as their results would depend on the layout); the signed ranges that
-SKY130 states (a switch whose gate is below its source, or a MOSFET whose drain
-and source swap, is outside "0 to 1.95 V", where its models still hold:
-proposals/done/signoff.md); part 1 alone (it can't bound the forward bias, nor a
-bench that drives an input beyond the supplies); ngspice's own check and CVC
-(proposals/done/signoff.md, "Safe operating voltages"); an activity's first
-periods, from the initial operating point, held too (they start from a state
-that the use never holds, which the electromigration check leaves out for the
-same reason; "A switching block's wires are held over the period that each
-activity's transient ends with, ...").
+parent lists what falls short of them, as its states are its own, unless it
+inherits it ("Pool checks and electromigration inherit measured shortfalls of
+verified direct tested children ...", above). A target whose spec declares no DC
+state and no activity, or that has no spec, states no lifetime, and its opt-out
+is the electromigration check's, which the check follows and the test requires
+there and refuses elsewhere, as the electromigration test does ("The checks that
+read the electromigration check's pool, ..."). The test judges an activity's
+items as it does a DC state's, an item held by its worst at either (`judged`),
+and where it fails, prints what the target would list to accept every item as a
+`known_violation` entry (and any existing items needing higher bounds
+separately), ready to paste into its exceptions file (`to_list`; "A switching
+block lists each node that its activities kick past a rail, ..."). The
+schematic's voltages, not the layout's: at DC the wiring, passive too, moves a
+node only by its drop, within the supplies' bound; in a transient the schematic
+has its devices' capacitances and its capacitors but not the wiring's, which
+waits for a block whose wiring couples a node near a figure
+(proposals/done/signoff.md, "The schematic's voltages, not the layout's").
+*Rejected:* simulations of its own (each DC state simulated twice, its requests
+the pool's but for what it saves); the check in the electromigration check's
+action (one program for two checks, an edit of either rerunning both, and a
+report with another check's items); the extracted layout's voltages (simulations
+of their own for every layout and a sweep's every variant, as their results
+would depend on the layout); the signed ranges that SKY130 states (a switch
+whose gate is below its source, or a MOSFET whose drain and source swap, is
+outside "0 to 1.95 V", where its models still hold: proposals/done/signoff.md);
+part 1 alone (it can't bound the forward bias, nor a bench that drives an input
+beyond the supplies); ngspice's own check and CVC (proposals/done/signoff.md,
+"Safe operating voltages"); an activity's first periods, from the initial
+operating point, held too (they start from a state that the use never holds,
+which the electromigration check leaves out for the same reason; "A switching
+block's wires are held over the period that each activity's transient ends with,
+...").
 
 **A block's statements of its forward-biased junctions are held to the voltage
 check's simulations, on a PDK that marks such a diffusion: a stated junction
@@ -10931,9 +10927,10 @@ block without what it is of ("A guideline of the PDK's that only a limit of the
 block's spec can hold ..."), as no check of Ledare's runs there: its line would
 rate a limit of what the block doesn't have. A placed block's shortfall that its
 own block's test checks and lists is an issue of the parent's cell too: Not OK
-(or Not followed in Guidelines). For checks that inherit shortfalls from
-directly placed tested children (`redundant_cuts`, `well_bias`, and
-`matched_cuts`), the table names what the parent inherits per child with a
+(or Not followed in Guidelines). For every check that inherits shortfalls from
+directly placed tested children (the guide's
+[What a parent inherits from its children](../../writing_a_block.md#what-a-parent-inherits-from-its-children)
+names them), the table names what the parent inherits per child with a
 `Sentence.inherited` (`message Inherited`) sentence
 (`Inherits from [<child>](<rel_link>) (<instances>), as its own sign-off judges it/them: <n> finding(s)`)—without
 copying the child's reasons, rates the line by each inherited item's own basis
