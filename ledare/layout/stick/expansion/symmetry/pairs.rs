@@ -831,3 +831,7 @@ impl<'a> Expander<'a> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "pairs_tests.rs"]
+mod tests;

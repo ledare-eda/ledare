@@ -341,3 +341,7 @@ fn align_of(align: &placed_rust_proto::ledare::rows::Align) -> placed::Align {
         _ => placed::Align::Top,
     }
 }
+
+#[cfg(test)]
+#[path = "centroids_tests.rs"]
+mod tests;

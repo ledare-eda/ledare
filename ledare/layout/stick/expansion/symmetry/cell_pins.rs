@@ -391,3 +391,7 @@ impl<'a> Expander<'a> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "cell_pins_tests.rs"]
+mod tests;

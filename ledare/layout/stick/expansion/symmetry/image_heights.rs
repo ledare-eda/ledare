@@ -589,3 +589,7 @@ impl Expander<'_> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "image_heights_tests.rs"]
+mod tests;

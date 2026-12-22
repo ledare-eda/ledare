@@ -354,3 +354,7 @@ impl<'a> Expander<'a> {
         out
     }
 }
+
+#[cfg(test)]
+#[path = "centre_tests.rs"]
+mod tests;

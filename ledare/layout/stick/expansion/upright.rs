@@ -470,3 +470,7 @@ impl Expander<'_> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "upright_tests.rs"]
+mod tests;

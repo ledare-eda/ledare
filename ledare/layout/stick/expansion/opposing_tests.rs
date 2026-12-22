@@ -3,14 +3,14 @@
 
 //! Tests of two rows' joins that face each other (opposing.rs): which joins
 //! pair, and of two rows' drains on small diagrams of the fixtures' block,
-//! expanded as expand_tests.rs expands them, what their construction offers
+//! expanded as expand_fixtures.rs expands them, what their construction offers
 //! by the block's intents and the statements that name its vias.
 
 use expansion_rust_proto::ledare::stick::Expanded;
 use graph_rust_proto::ledare::routing::Site;
 use placed_rust_proto::ledare::rows::Rows;
 
-use super::super::tests::{closed, expanded_on_edited_facts};
+use super::super::fixtures::{closed, expanded_on_edited_facts};
 use super::nearest;
 
 #[test]

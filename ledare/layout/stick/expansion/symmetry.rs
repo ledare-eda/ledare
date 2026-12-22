@@ -579,3 +579,7 @@ impl<'a> Expander<'a> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "symmetry_tests.rs"]
+mod tests;

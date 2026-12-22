@@ -565,3 +565,7 @@ pub(super) fn gate_joins(variant: &Variant) -> Vec<&Gate> {
     }
     gates
 }
+
+#[cfg(test)]
+#[path = "written_tests.rs"]
+mod tests;

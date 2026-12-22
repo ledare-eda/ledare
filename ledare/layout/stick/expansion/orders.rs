@@ -3433,3 +3433,7 @@ fn column_within(name: &str, item: String, object: String, label: String) -> Wit
         ..Default::default()
     }
 }
+
+#[cfg(test)]
+#[path = "orders_tests.rs"]
+mod tests;
