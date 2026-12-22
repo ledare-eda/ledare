@@ -74,7 +74,7 @@ function witnessLine(w) {
   return `${w.label}: actual ${w.actual} ${w.unit} vs requested ${w.requested} ${w.unit}`;
 }
 
-// `.key` after the name of a port with several sites, or nothing.
+// `.key` after a port's name, for a site that has a key, or nothing.
 function siteSuffix(siteKey) {
   return siteKey ? `.${siteKey}` : "";
 }
