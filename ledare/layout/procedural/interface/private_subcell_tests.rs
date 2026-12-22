@@ -22,7 +22,7 @@ use crate::run;
 use crate::testing::dac_inputs;
 
 /// Valid: parameterless `placed.instance(sub)`, `landmark_of(sub, "sub_mid")`,
-/// `contacts(sub_row, "vdd", only_sites = ["left"])`, `midline(contact_set(sub_row, "vss"))`,
+/// `contacts(sub_row, "vdd", only_sites = ["right"])`, `midline(contact_set(sub_row, "vss"))`,
 /// and whole-forward `forward("XC.vss")` through `sub`!
 const SUB_SCRIPT: &str = "\
 def sub():

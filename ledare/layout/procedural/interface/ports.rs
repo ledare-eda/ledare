@@ -114,8 +114,10 @@ struct FirstEntry {
 }
 
 /// Checks the interface's ports: that each is one of the block's, or of the
-/// cut's, that all of those are declared, once, and the sites' policies and
-/// the parent's requirements of them.
+/// cut's, and declared once; that none of those is left out, which a cut
+/// always checks and a block where its inputs ask for it
+/// ([`Inputs::check_ports_pinned`]); and the sites' policies and the parent's
+/// requirements of them.
 pub(super) fn check_ports(
     inputs: &Inputs,
     recorder: &Recorder,
