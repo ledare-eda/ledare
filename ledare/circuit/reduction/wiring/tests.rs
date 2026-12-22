@@ -1074,3 +1074,78 @@ fn a_voltage_that_underflows_does_not_separate_the_branches() {
     assert_eq!(regular.resistors, extra.resistors);
     assert_eq!(regular.terminals, extra.terminals);
 }
+
+#[test]
+fn match_the_loaded_switch_from_the_extracted_finger_pairs() {
+    // The 64 fingers come in sets of eight. Each set has increasing
+    // drain resistance and decreasing source resistance. Matching
+    // just the two voltage spreads misses this anti-correlation.
+    let mut second = mos("M2", "g2", "tail");
+    let Some(device::Kind::Mosfet(fet)) = &mut second.kind else {
+        panic!()
+    };
+    fet.d = "m".into();
+    let schematic = schematic(vec![mos("M1", "g1", "tail"), second]);
+    let build = |control: bool| {
+        let mut deck = String::from("R0 n hub 0.25\nR1 tail tap 0.25\nR2 tail other 0.5\n");
+        let mut fingers = BTreeMap::new();
+        for j in 0..64 {
+            let a = j + 10;
+            let b = (j ^ 7) + 10;
+            deck.push_str(&format!("Ra{j} hub a{j} {a}\nRb{j} tap b{j} {b}\nRc{j} other c{j} {a}\nXa{j} a{j} g1 b{j} b fet\nXc{j} m g2 c{j} b fet\n"));
+            fingers.insert(format!("Xa{j}"), "M1".into());
+            fingers.insert(format!("Xc{j}"), "M2".into());
+        }
+        if control {
+            // A channel between the roots leaves the individual fits
+            // untouched but prevents calibration across these wires.
+            deck.push_str("Xroot n g1 tail b fet\n");
+            fingers.insert("Xroot".into(), "M1".into());
+        }
+        let source = Source {
+            schematic: &schematic,
+            fingers: &fingers,
+            observed: &BTreeSet::new(),
+        };
+        let report = source.sizing(&extraction(deck.trim())).unwrap();
+        assert_eq!(report.selection, Selection::Matched);
+        // Replace the 64 M1 fingers by an equal test resistance, then
+        // solve the actual emitted cards. The control's Xroot is open.
+        let mut ids = BTreeMap::from([("n", 0), ("tail", 1)]);
+        let mut index = |name| {
+            let next = ids.len();
+            *ids.entry(name).or_insert(next)
+        };
+        // Each arm has 0.25 ohms in common and mean 41.5
+        // ohms per finger. The probe adds half the two arms' sum.
+        let load = 0.25 * 64. + 41.5;
+        let mut edges = Vec::new();
+        for card in &report.cards.cards {
+            match card.element.as_ref().unwrap() {
+                Element::Resistor(r) => edges.push((
+                    index(&r.nets[0]),
+                    index(&r.nets[1]),
+                    circuit_cards::number(&r.value, 0).unwrap(),
+                )),
+                Element::Device(d) if card.name.starts_with("Xa") => {
+                    edges.push((index(&d.nets[0]), index(&d.nets[2]), load))
+                }
+                _ => {}
+            }
+        }
+        // Reversing the low three bits makes a+b exactly 27+16*k
+        // throughout the k-th set, in parallel across all 64 paths.
+        let expected = 0.5
+            + 1. / (0..8)
+                .map(|k| 8. / (load + f64::from(27 + 16 * k)))
+                .sum::<f64>();
+        let r = solve::Factor::new(ids.len(), &edges)
+            .unwrap()
+            .solve(&vec![(1, 1)])
+            .unwrap()[1];
+        (r / expected - 1.).abs()
+    };
+    let before = build(true);
+    let after = build(false);
+    assert!(before > 5e-6 && after < 1e-8, "{before} {after}");
+}

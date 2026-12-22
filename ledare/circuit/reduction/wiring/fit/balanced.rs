@@ -95,6 +95,14 @@ fn impedance(groups: &[Group], drops: &[Vec<f64>]) -> Vec<Vec<f64>> {
         .collect()
 }
 
+// Only retry with fewer body bands when at least two of them would
+// be occupied. The extreme drops always occupy opposite bins whenever
+// the range is non-flat and the group has room for two. A flat body
+// response can still use the original fit.
+fn retry_body(group: &Group, drop: &[f64]) -> bool {
+    bands(group, drop, 2.min(group.len() / 3)).len() >= 2
+}
+
 pub(super) fn fit(n: usize, edges: &[Resistor], groups: &[Group], channels: usize) -> Option<Fit> {
     let factor = Factor::new(n, edges)?;
     let solve = |parts: &[Group]| {
@@ -108,48 +116,58 @@ pub(super) fn fit(n: usize, edges: &[Resistor], groups: &[Group], channels: usiz
     let admittance = inverse(&base)?;
     // Fewer bands can make a passive realization possible. Below five
     // taps the ordinary method already tries a four-band network.
-    for parts in ((BANDS + 1)..=MAX_TAPS).rev() {
-        let mut split = Vec::new();
-        let mut owners = Vec::new();
-        for (i, g) in groups.iter().enumerate() {
-            let size = if i < channels { parts } else { BANDS };
-            for band in bands(g, &drops[i], size.min(g.len() / 3)) {
-                split.push(band);
-                owners.push(i);
+    // Once those choices fail on a channel with body contacts, try
+    // the same channel resolutions with fewer body bands. Require
+    // at least two in the retry to keep the body voltage spread.
+    let fewest = if channels == 1 && groups.len() == 2 && retry_body(&groups[1], &drops[1]) {
+        2
+    } else {
+        BANDS
+    };
+    for body in (fewest..=BANDS).rev() {
+        for parts in ((BANDS + 1)..=MAX_TAPS).rev() {
+            let mut split = Vec::new();
+            let mut owners = Vec::new();
+            for (i, g) in groups.iter().enumerate() {
+                let size = if i < channels { parts } else { body };
+                for band in bands(g, &drops[i], size.min(g.len() / 3)) {
+                    split.push(band);
+                    owners.push(i);
+                }
             }
-        }
-        let m = split.len();
-        if !smaller(m, n) || m * (m + 1) > 2 * edges.len() {
-            continue;
-        }
-        let u = solve(&split)?;
-        let z = impedance(&split, &u);
-        let Some(l) = lift(
-            groups,
-            channels,
-            &drops,
-            &base,
-            &admittance,
-            &split,
-            &owners,
-        ) else {
-            continue;
-        };
-        let product = multiply(&l, &z);
-        let adjusted: Vec<Vec<f64>> = product
-            .iter()
-            .map(|v| {
-                l.iter()
-                    .map(|r| v.iter().zip(r).map(|(a, b)| a * b).sum())
-                    .collect()
-            })
-            .collect();
-        // U stores one node response per column (outer vector). Use
-        // U L' to interpolate capacitor voltages. This keeps U L' A = U A
-        // under original group currents before passive weight clipping.
-        let values = multiply(&l, &u);
-        if let Some(net) = realize(&split, &values, edges.len(), &adjusted) {
-            return Some(net);
+            let m = split.len();
+            if !smaller(m, n) || m * (m + 1) > 2 * edges.len() {
+                continue;
+            }
+            let Some(l) = lift(
+                groups,
+                channels,
+                &drops,
+                &base,
+                &admittance,
+                &split,
+                &owners,
+            ) else {
+                continue;
+            };
+            let u = solve(&split)?;
+            let z = impedance(&split, &u);
+            let product = multiply(&l, &z);
+            let adjusted: Vec<Vec<f64>> = product
+                .iter()
+                .map(|v| {
+                    l.iter()
+                        .map(|r| v.iter().zip(r).map(|(a, b)| a * b).sum())
+                        .collect()
+                })
+                .collect();
+            // U stores one node response per column (outer vector). Use
+            // U L' to interpolate capacitor voltages. This keeps U L' A = U A
+            // under original group currents before passive weight clipping.
+            let values = multiply(&l, &u);
+            if let Some(net) = realize(&split, &values, edges.len(), &adjusted) {
+                return Some(net);
+            }
         }
     }
     None
@@ -165,21 +183,40 @@ mod tests {
     // its mean and cross impedance. Only channels require the spread.
     #[test]
     fn keep_both_mean_drops_their_cross_term_and_their_spread() {
-        for channels in [1, 2] {
-            check(channels);
-        }
+        check(1, [72, 72], [8, 4]);
+        check(2, [72, 72], [8, 8]);
     }
 
-    fn check(channels: usize) {
+    #[test]
+    fn taper_only_the_body_to_stay_within_the_resistor_budget() {
+        // Even the five-band channel plus four body bands needs
+        // room for 45 resistors. With 39 edges there is room for
+        // 5 + 3 (36). With 33 there is only room for 5 + 2 (28).
+        check(1, [24, 12], [5, 3]);
+        check(1, [18, 12], [5, 2]);
+    }
+
+    #[test]
+    fn only_retry_a_body_that_can_split() {
+        let mut group: Group = (1..=6).map(|i| (i, 1)).collect();
+        let mut drop = [0., 1., 1., 1., 1., 1., 1.];
+        assert!(!retry_body(&group, &drop));
+        drop[1] = 2.;
+        assert!(retry_body(&group, &drop));
+        group.pop();
+        assert!(!retry_body(&group, &drop));
+    }
+
+    fn check(channels: usize, counts: [usize; 2], expected: [usize; 2]) {
         let mut edges = vec![(0, 1, 1.5), (1, 2, 0.6), (1, 3, 1.3)];
         let mut n = 4;
         let groups: Vec<Group> = (0..2)
             .map(|i| {
-                (0..72)
+                (0..counts[i])
                     .map(|j| {
                         let k = n;
                         let w = 1 + (j + i) % 2;
-                        edges.push((2 + i, k, (10. + (j * 7 % 72) as f64) / w as f64));
+                        edges.push((2 + i, k, (10. + (j * 7 % counts[i]) as f64) / w as f64));
                         n += 1;
                         (k, w)
                     })
@@ -187,14 +224,18 @@ mod tests {
             })
             .collect();
         let model = fit(n, &edges, &groups, channels).unwrap();
-        assert_eq!(model.terminals.len(), 144);
+        assert_eq!(model.terminals.len(), counts.iter().sum::<usize>());
+        if expected[1] < BANDS {
+            // The second channel must never be treated as a body.
+            assert!(fit(n, &edges, &groups, 2).is_none());
+        }
         assert!(model.resistors.len() <= edges.len());
         let nodes: BTreeSet<_> = model
             .resistors
             .iter()
             .flat_map(|&(i, j, _)| [i, j])
             .collect();
-        assert_eq!(nodes.len(), if channels == 1 { 13 } else { 17 });
+        assert_eq!(nodes.len(), 1 + expected.iter().sum::<usize>());
         let ids: BTreeMap<_, _> = nodes.iter().copied().zip(0..).collect();
         let reduced: Vec<_> = model
             .resistors
@@ -212,6 +253,7 @@ mod tests {
             for &(j, w) in g {
                 *input.entry(ids[&taps[&j]]).or_default() += w;
             }
+            assert_eq!(input.len(), expected[i]);
             let response = fitted.solve(&input.into_iter().collect()).unwrap();
             let v = original.solve(g).unwrap();
             let mut w = vec![0.; n];

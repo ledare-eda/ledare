@@ -2295,3 +2295,476 @@ timeout -k 60 -s INT 21600 bazel test --test_output=all //scratch/widths:pick
 For just one post-layout comparison, use `//scratch/widths:pick_s09` for the
 first passing sky130A size or `//scratch/widths:pick_g08` for the last failing
 gf180mcuD size.
+
+## 2026-12-21 — Following current through both sides of a switch
+
+A wide switch can put most of its current through the fingers nearest the
+supply. If the same fingers are also nearest the load, both wires favour the
+same path. A reduction that tests one wire at a time can miss this.
+
+Consider the low side of `BRIDGES["sky130A"][9]`, at point 29 of the low-side
+drop test. The 94 fingers span a ground rail and the switch node. With
+`reltol=1e-9`, Full lost 0.937111% of the supply. The two fitted meshes lost
+0.936502%, a relative error of −650 ppm. Keeping the original ground rail left
+−655 ppm. Keeping the original switch node instead left −70.6 ppm. Restoring
+both wires while still reducing the gates brought the error below 0.002 ppm.
+
+As a diagnostic, replace each channel by its own Full operating-point voltage
+divided by its current and solve the resulting resistor network. That predicts
+−653 ppm. Giving identical resistance to every finger, 0.9462 Ω for the 94 in
+parallel, predicts −669 ppm. With that same load and just one wire at a time,
+shorting the other wire in both models, the errors were **+18.4** and **+18.2**
+ppm. Even their sign was misleading.
+
+### A second load on the same fit
+
+The [joint fit](../../ledare/circuit/reduction/wiring/joint.rs) uses neither
+operating-point data nor a transistor model. After fitting the wires separately,
+use the original device cards to pair each channel's two contacts. Require a
+mesh on the one-channel rail and another on the common wire with both switches.
+Require every contact in each corresponding group, with no finger at the wire's
+root. Reversing source and drain makes no difference. Adjust only the individual
+rail. This keeps the other switch's fit independent.
+
+1. Drive each group uniformly with one ampere. Sum the mean drops on the two
+   wires to get a resistance $R$. For $N$ fingers, put a resistor $N R / 2$
+   across each finger's contacts. Inject one ampere between the two wire roots
+   and compare the voltage on the two networks. The resistors exist only for
+   this calculation.
+2. If the reduced network underestimates that resistance by more than 5 ppm,
+   increase the cost of uneven current. Let $f_i$ be the fraction of fingers
+   attached to channel tap $i$ on the rail. Add `t (diag(1/f) − 11ᵀ)` to the
+   channel part of its impedance matrix, with `1` the all-ones vector. Leave the
+   body and cross terms alone. This correction annihilates $f$, so the
+   uniform-drive drops and the earlier capacitor interpolation for that drive
+   still apply.
+3. At unit current the extra loss for a fixed distribution $I$ is
+   `t ∑ᵢ (Iᵢ − fᵢ)² / fᵢ`, always nonnegative. At the physical solution the loss
+   is stationary under redistributions, so the sum is also the derivative of
+   resistance with respect to $t$. Use up to four Newton steps with a ceiling of
+   15% of the mean rail resistance. At each step invert the proposed impedance,
+   try to realize it with the original mesh edges and check the impedance again.
+   Halve the step if necessary. Accept only positive, representable resistors
+   and a smaller absolute load error. Refuse a step if an existing conductance
+   is within $10^{-12}$ of zero relative to the smaller terminal diagonal. Check
+   both orientations of a mutual edge.
+
+The scalar correction preserves the uniform drive. It cannot match arbitrary
+transistor currents or certify high-frequency behaviour. The seven sky130A
+stages drawn from `BRIDGES` determined the load. With one eighth, one quarter
+and one half of $R$ in parallel across the fingers, the peak errors across both
+sides were 0.01032%, 0.00576% and 0.00382% respectively. One quarter was
+slightly better on the high side. Across all **13** development layouts the
+chosen half-load gave a peak error of 0.00466% against 0.06498% with the earlier
+fit.
+
+### Trying new contact arrangements
+
+Freeze that rule, then try the 24 new sky130A layouts in `CONTACTS` in
+[power.bzl](../../framework_tests/private/reduction/replay/power.bzl). Vary both
+switches and all three wire widths. Nine failed to draw. All 15 distinct
+extractions changed. The target was less than 0.02% relative error on both drops
+at all 45 operating points per side, the same decisions and the same ordering by
+worst drop. The table gives absolute relative errors in percent. Take each
+layout's worst error over conditions before aggregating.
+
+| Layouts | Fit | Worst high side | Worst low side | Median worse side | Worst of either side |
+| -- | -- | -: | -: | -: | -: |
+| 13 earlier | Separate | 0.00956 | 0.06498 | 0.05246 | 0.06498 |
+| 13 earlier | Joint | 0.00466 | 0.00318 | 0.00314 | 0.00466 |
+| 15 new | Separate | 0.05030 | 0.07445 | 0.05041 | 0.07445 |
+| 15 new | Joint | 0.05030 | 0.00442 | 0.00339 | 0.05030 |
+
+The low side improved on all 15. Eight high sides improved. The remaining seven
+tied, including the one miss on the 432-finger high side of
+`CONTACTS["sky130A"][7]`. Its rail used a tree. All 2,700 drop checks agreed and
+passed. All 210 comparisons of worst drop kept their order. On the 13 earlier
+layouts all 2,340 checks agreed, including eleven failures.
+
+Repeat the switching test at TT, −40 °C and 1.95 V and at SS, 125 °C and 1.62 V.
+Also repeat TT with `reltol=1e-6` and half the maximum step. Across the 15 new
+layouts, all 180 planned and 90 tightened verdicts agreed. The six warnings for
+Joint on the planned grid were all inductor drift. All six differences fell
+below 0.078 ppm on that tighter setting or its SS equivalent and below 0.022 ppm
+at a quarter of the planned maximum step. Improvements depend on the measurement
+and resolution. Peak planned gate energy error changed from 0.721% to 0.717%,
+while the median rose from 0.279% to 0.308%. On tighter TT every layout
+improved, the peak from 0.00711% to 0.00425%. The peak switch-node discrepancy
+on that grid rose from 0.555 to 0.592 mV.
+
+Run TT six times per layout, once in each order of the three methods. Include
+preparation, compilation and solving as in the previous timing comparisons.
+Against Full the separate and joint fits each won 84 of 90 pairs. The median of
+layout medians was 2.86× and 2.80× respectively. The 432-finger case accounted
+for all six losses for each method. Joint took about 2.7 times as long as Full
+there.
+
+### A simpler way to keep the mesh
+
+On that outlier try eliminating the two branch points in the rail tree, then
+applying the same correction on the resulting terminal network. The high-side
+error fell to 0.0130%. The same experiment on 36 fresh layouts in `TREES` gave
+33 builds. Only four changed, all on sky130A. Two improved and two regressed.
+The worst error fell from 0.0413% to 0.0302%, still above the target. Matching a
+single load could overshoot at another load. We dropped that approach.
+
+Instead, before falling back to a tree, try fewer bands of body contacts. The
+[mesh](../../ledare/circuit/reduction/wiring/fit/balanced.rs) first tries eight
+through five channel bands at the ordinary four body bands. If none works, retry
+with three, then two body bands. Require at least two occupied body bands on a
+retry. The earlier single-band experiment lost too much of the body's transient
+response.
+
+Of 97 existing inputs this changed just the five problem layouts above. These
+are now development cases. All five improved. The largest error over both sides
+went from 0.0503% to 0.00355%. The high side alone reached 0.00221%. All 900
+drop checks and 20 comparisons of worst drops agreed. The 60 planned and 30
+tighter switching decisions agreed. Both planned drift warnings fell below 0.012
+ppm on the two finer grids. Peak gate energy error on the tighter TT run fell
+from 0.00425% to 0.000783%. With the retries all 30 TT timing pairs beat Full.
+The median speedup was 2.82× and the 432-finger case went from the slowest to
+2.71× as fast as Full.
+
+Also check the 22 sky130A layouts from `TREES` that changed when testing the
+joint load alone, before retrying fewer body bands. All 3,960 drop limits and
+462 pairwise comparisons agreed with Full. The median of the per-layout worst
+errors over both drops fell from 0.0331% to 0.00283%. Nineteen of 22 improved,
+but the worst case was still 0.0413%. This includes the layouts used to diagnose
+the tree fallback.
+
+The two planned switching conditions and the tighter TT run gave 264 and 132
+decisions respectively, with no disagreements. Planned review warnings went from
+nine to ten. On the tighter run the peak energy error fell from 0.00694% to
+0.00399% and the peak drift discrepancy rose from 0.100 to 0.106 ppm.
+
+All 19 warnings were for period-to-period drift. Repeat each flagged condition
+with half and a quarter of the maximum step and `reltol=1e-6`. The largest
+discrepancies at those step bounds were 0.0276 and 0.0236 ppm with the separate
+fit and 0.106 and 0.0303 ppm with Joint. These maxima cover 37 of the 38
+comparisons. On `TREES[5]`, the separate fit ran out of its 720 s budget at the
+quarter-step setting on the cold TT case. The last reported simulation time was
+about 1.445 µs of 3 µs.
+
+### Comparing with Full on 31 more layouts
+
+We next fixed both the joint load and the body-band retry. The 48 new
+`BODY_BANDS` designs varied both switches and the three wire widths. We chose
+them before drawing and concentrated on wide high-side switches. Sixteen of the
+40 sky130A and one of the eight gf180mcuD layouts failed to draw. None of the 31
+builds used the additional body-band retry. So this panel tests the joint load
+and its fallback to the previous model. It provides no evidence on the accuracy
+of the retry itself.
+
+Compare both reductions with Full at the same 90 DC conditions on each layout.
+Verify the analysis commands, seeds and active device overrides on all 2,790
+triples. For each layout take the largest absolute relative error over the two
+drops and all conditions, in percent.
+
+| Process | Layouts | Separate median | Separate worst | Joint median | Joint worst |
+| -- | -: | -: | -: | -: | -: |
+| sky130A | 24 | 0.04336 | 0.08251 | 0.00325 | 0.00461 |
+| gf180mcuD | 7 | 0.00486 | 0.00557 | 0.00486 | 0.00557 |
+
+All 24 sky130A layouts improved. The seven gf180mcuD models were unchanged.
+Every layout was within the 0.02% goal. Both methods agreed with Full on all
+5,580 limits, including 48 failures. Sorting each process by worst high-side and
+low-side drop also preserved all 594 pairwise comparisons. The improvement is in
+the accuracy of the predicted margin. It would be invisible in a count of
+changed verdicts on this panel.
+
+### Can a resistor test predict which models to decline?
+
+For each switch, let $Z$ be the sum of the two matrices of contact voltages per
+unit finger current with the rail roots grounded. For identical probe resistors
+$r$ across the $N$ fingers, the effective resistance is `(1ᵀ (Z + rI)⁻¹ 1)⁻¹`,
+using the identity matrix and an all-ones vector.
+
+Compute the matrices independently with sparse grounded solves on Full and each
+emitted network. Set `r = ρ N R`, using Full's uniform-current resistance $R$
+above. The fit itself uses just `ρ = 0.5`. For a diagnostic, flag a switch if
+**any** of eleven loads (0.25, 0.375, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6 and 8) gives
+a relative error of at least 200 ppm. Compare with the same threshold on the
+worst measured drop across its 45 bias conditions. The synthetic loads share a
+linear model. Treat the two switches on one layout as related observations.
+
+We chose the range after seeing the first 45 of 50 sky130A development layouts
+and recorded the predictions on the 31 additional layouts before running their
+DC tests. The earlier 50 include the five layouts used to choose the body retry.
+
+| Layouts | Fit | Switches | Over 200 ppm in simulation | Flagged | Missed |
+| -- | -- | -: | -: | -: | -: |
+| 50 development | Separate | 100 | 49 | 76 | 0 |
+| 50 development | Joint with retries | 100 | 0 | 0 | 0 |
+| 24 additional sky130A | Separate | 48 | 22 | 41 | 0 |
+| 24 additional sky130A | Joint with retries | 48 | 0 | 0 | 0 |
+| 7 additional gf180mcuD | Either | 14 | 0 | 12 | 0 |
+
+For the 48 new sky130A switches the rank correlation between this estimate and
+the measured error fell from 0.955 with the separate fits to 0.065 after the
+correction. On gf180mcuD we would have rejected 12 of 14 good switches. The
+worst measured error there was only 55.7 ppm. Keep the resistor test as a
+diagnostic. In particular there are no measured failures of the corrected model
+here from which to estimate its false negative rate. This test gives no bound on
+switching accuracy or runtime.
+
+### Where the second attempt matters
+
+To exercise the body-band retry, take the five development cases that needed it.
+For each, make seven variants. Vary mainly the low-side dimensions in two, the
+high-side dimensions in two, finger counts in two and wire widths in one. These
+35 new sky130A layouts are in `NEIGHBOURS`. They all drew. We chose the
+neighbourhoods to provoke retries. Their frequency here says little about how
+often a new block would need one.
+
+Fifteen models were unchanged. On the other 20 the new fit kept **more**
+elements on fewer nodes. It added 48 to 54 cards per layout and saved an
+additional one to four nodes. The 20 layouts went from 61,261 nodes and 221,343
+cards in Full to 977 nodes and 16,133 cards. All five families contributed at
+least three new examples.
+
+As in the previous comparison, measure both on-state voltage drops over 90
+operating points per layout. Check that Full, Joint and Joint with the retry
+used the same conditions, simulator commands and device overrides. For each side
+take the largest absolute relative error on each layout.
+
+| Side | Joint worst | With retry worst | Layouts improved |
+| -- | -: | -: | -: |
+| High | 0.05199% | 0.00222% | 20 of 20 |
+| Low | 0.00393% | 0.00393% | 7 of 20 |
+
+The high-side improvement cuts the worst error over both sides from 0.0520% to
+0.00393%. The median of the per-layout maxima falls from 0.0356% to 0.00244%. On
+the low side, three worst errors rose, each by less than $10^{-12}$ percentage
+points, and ten stayed exactly the same. No individual low-side measurement
+changed by as much as one part per billion between the two fits. Both fits
+ranked all 190 pairs correctly on each side. All 3,600 limits passed in all
+three versions. This group says more about the predicted margin than about
+detecting failures.
+
+At cold TT high supply and hot SS low supply, both fits agreed with Full on all
+240 switching limits. The retry lowered the largest discrepancy in gate energy
+from 0.890% to 0.886% and the largest discrepancy in drift from 46.8 to 36.1
+ppm. There were 11 review warnings before the retry and 12 after it. At cold TT
+with half the maximum step and `reltol=1e-6`, all 120 decisions agreed. The
+maximum gate energy error fell from 0.00435% to 0.000873%. The peak drift error
+rose from 0.106 to 0.122 ppm and the peak switch-node voltage difference from
+0.472 to 0.505 mV.
+
+We timed one cold TT transient, running all six orders of the three models on
+each layout. Charge each run for compilation and solving, plus the median of
+seven preparations for each reduced model. We checked the settings and device
+overrides against Full in all 1,980 triples, including the 120 timing repeats.
+Both fits beat Full in all 120 timed comparisons. The median of the per-layout
+median ratios was 2.74× for Joint and 2.75× for Joint with the retry. The retry
+won 59 of the 120 direct comparisons, with a median ratio of 0.998×. The smaller
+error in on-state drop is the reason to keep the retry.
+
+Recheck the 23 warnings, all in drift, at both step bounds with `reltol=1e-6`.
+Four of the 46 comparisons reached the initial 720 s limit. They finished when
+allowed 3,000 s. The peak drift errors at half and quarter step were 0.0673 and
+0.0210 ppm for Joint, 0.658 and 1.21 ppm with the retry. Full's own reading
+moved by up to 37.6 ppm from the planned grid. The retry helps DC drop much more
+consistently than it helps transient drift.
+
+### When the smaller model takes longer
+
+For the seven sky130A layouts in `BRIDGES`, expand the switching test to all 20
+operating conditions per layout. Check the compiled commands, seeds and
+overrides again. Of 840 limits, no verdicts differed from Full. At the planned
+resolution the separate fit had 38 review warnings, the joint fit 49. Of the
+latter, 47 were changes in drift larger than 10 ppm of the load current. Two
+were changes in undershoot larger than 10 mV. A warning asks how well the
+simulation resolves the measurement. It can fire far from a failing spec.
+
+We reran both Full and Joint on the 47 affected conditions, with half and a
+quarter of the maximum step and `reltol=1e-6`. Eight of the 94 pairs did not
+complete under their solver time limits. All eight were on one layout,
+`BRIDGES["sky130A"][11]`. Among the 86 completed pairs the peak discrepancy in
+drift was 0.130 ppm at half step and 0.0358 ppm at quarter step. The two
+undershoot discrepancies fell below 0.0021 mV on both grids. We have no such
+conclusion for the timeouts.
+
+On that layout, at switching condition 14 with the tighter tolerance, the
+half-step Full transient took 185 s. Joint took 2,145 s and saved 42,249 points
+to Full's 12,186. With the step bound cut to a quarter, Full took 181 s and
+Joint took 97 s. Cutting it to a third instead again cost Joint about 1,989 s.
+At condition 0, Joint reached a 3,000 s timeout at all three step bounds. We
+kept each timeout as a missing result. A comparison of the finished waveforms
+alone would hide the problem.
+
+### Does keeping more channel taps help?
+
+Try changing just the upper limit on the number of channel bands in the balanced
+mesh, from eight to ten. Leave the other wire models and all load, body and gate
+settings alone. On the 50 development layouts the largest error across the
+eleven synthetic loads above, measured for each of 100 switches, had a median of
+80.4 ppm and a maximum of 172.8 ppm with eight bands. With ten these fell to
+61.3 and 132.7 ppm.
+
+On the 31 layouts in `BODY_BANDS`, require an improvement in the median and
+maximum of the actual per-layout worst drop errors, no decision changes and no
+new stalled switching runs. Only 15 layouts improved. The median error **rose**
+from 0.003345% to 0.003697% and the maximum rose slightly from 0.005571% to
+0.005580%. Both fits agreed on all 5,580 DC checks and all 594 rankings. This
+includes the same 48 failures as before. The test resistors were poor predictors
+of the small remaining errors.
+
+At TT cold high supply and SS hot low supply the 372 switching limits also
+agreed. There were eleven review warnings with eight bands and ten with ten. At
+TT with half the maximum step and `reltol=1e-6` all 31 eight-band runs
+completed. The ten-band run on `BODY_BANDS["sky130A"][14]` failed under its 560
+s solver budget, still below 0.99 µs in a 3 µs simulation. All 186 checks with
+eight bands and the 180 available checks with ten agreed with Full.
+
+Two development cases illustrate why increasing model detail is an unreliable
+fix for this slowdown. Use the tighter TT settings and the same Full and reduced
+inputs for each comparison. These are individual solver CPU times, in seconds,
+from a shared machine.
+
+| sky130A design | Full | Eight | Ten |
+| -- | -: | -: | -: |
+| `TREES[5]` | 77.4 | 614.1 | 30.3 |
+| `TREES[11]` | 85.2 | 32.4 | 428.4 |
+
+On the second design, ten bands roughly doubled the number of saved points from
+12,432 in Full to 25,291. Count an interval as quiet here when both gate
+voltages changed by less than 10 nV and the switch node by less than 0.1 mV.
+Full had 1,100 quiet intervals shorter than 50 ps, eight bands had 1,161 and ten
+had 13,150. CPU time per saved point also rose to 2.47 times Full's. This
+describes the work. It does not identify the cause of the simulator's step
+choices.
+
+Keep eight. The additional bands missed both the accuracy and runtime goals. The
+number of bands is an upper limit, since a fit may use fewer occupied bands or
+need another topology.
+
+Recheck all 21 warnings on these 31 layouts at `reltol=1e-6` with half and a
+quarter of the maximum step. Forty of the 42 comparisons finished. Both missing
+results were with eight bands on `BODY_BANDS["sky130A"][2]`, switching points 1
+and 10 at the quarter step, under a 720 s limit. Among the completed comparisons
+the warned drift readings differed from Full by at most 0.224 ppm at half step
+and 0.043 ppm at quarter step. The warned undershoots differed by less than
+0.002 mV. No checked limits changed on completed runs. The difficulty with tight
+settings extends to both models.
+
+It is tempting to choose ten from the earlier layouts. On those 50 sky130A
+development cases it reduced the worst DC error on 30 layouts. The median of the
+per-layout maxima fell from 0.00290% to 0.00270%, and the largest from 0.00565%
+to 0.00549%. Each model agreed with Full on 9,000 drop limits, including eleven
+failures, the 2,450 comparisons of worst drops, 600 ordinary switching limits
+and 300 tighter ones. The ordinary switching runs had 20 review warnings with
+eight bands and 23 with ten. Neither had any at tighter TT.
+
+Check identical commands, seeds and overrides in all 4,650 triples. Reuse
+recorded solves only for identical inputs. The following numbers are sums of
+solver CPU seconds. The reduced columns give the number of cases using less CPU
+than Full in parentheses. These are diagnostic single timings, sometimes hours
+apart on the shared machine.
+
+| Conditions on 50 layouts | Full | Eight | Ten |
+| -- | -: | -: | -: |
+| 90 DC points | 7,870 | 3,245 (50) | 3,132 (50) |
+| Cold TT | 1,442 | 517 (50) | 493 (50) |
+| Hot SS | 1,360 | 487 (50) | 477 (50) |
+| Cold TT, half step bound, tighter tolerance | 4,744 | 4,303 (45) | 2,109 (49) |
+
+On the last row, the median speedup with eight bands was 2.72× but the ratio of
+totals was only 1.10×. One case accounted for 1,714 s. Ten bands saved
+considerable time on this panel and introduced a different outlier. Neither
+count eliminated the risk.
+
+On the 35 layouts near the five body-band retries, keep the same two ordinary
+conditions and the tighter TT run. Reuse earlier runs only for identical inputs.
+Check the commands and device settings in all 3,255 triples. Each fit agreed
+with Full on 6,300 DC limits, 1,190 pairwise drop rankings and 630 switching
+limits. All limits passed. There were 21 review warnings on the ordinary grid
+with eight bands, 16 with ten and none for either at tighter TT.
+
+Here the worst relative error in high-side drop **rose** from 0.00246% to
+0.00290% with more bands. On the low side it rose from 0.00436% to 0.00553%.
+Eight bands took less solver CPU time in 32 of 35 DC comparisons with ten, and
+in 62 of 70 ordinary transients. At tighter TT the medians again favoured eight
+bands, 2.75× versus 2.65× over Full. Three of the smaller models and one of the
+larger ones took more CPU than Full. The ratios of sums favoured ten, 1.79×
+versus 2.35× respectively. The comparisons use CPU times from jobs run at
+different times. With no consistent advantage in either accuracy or cost, keep
+eight.
+
+### The same difficult cases at Ledare's usual tolerance
+
+Do the slow runs above also make ordinary sizing expensive? Take the seven
+problematic switching conditions on `BRIDGES["sky130A"][11]`, one each on
+`TREES` indices 3, 5, 11 and 15, and one on `BODY_BANDS["sky130A"][14]`. These
+are twelve cases on six sky130A layouts deliberately chosen after seeing slow
+runs with a tighter tolerance.
+
+Keep the compiler's ordinary trapezoidal integration and `reltol=1e-3`. Use the
+planned maximum step, half that, and a quarter. Run Full, eight bands and ten
+bands on each, using each of the six orders twice per step setting. Check the
+analysis commands, seeds and overrides. All 108 solves finished. Each reduced
+model beat Full in all 36 comparisons both in elapsed time and in CPU time.
+These ratios cover solving alone.
+
+| Channel bands | Smallest elapsed speedup | Median elapsed speedup | Median CPU speedup | Saved points |
+| -- | -: | -: | -: | -: |
+| Full | 1× | 1× | 1× | 145,715 |
+| Up to eight | 2.42× | 2.97× | 2.98× | 150,667 |
+| Up to ten | 1.79× | 2.96× | 2.92× | 150,669 |
+
+All 216 limits per model passed. With eight bands, the counts of measurements
+differing by more than 1% of scale were eight, three and two as the step bound
+fell. Peak drift discrepancies were 64.9, 34.0 and 30.1 ppm respectively.
+Reducing the step alone did not remove the warnings. The dramatic slowdowns at
+the tighter tolerance did not recur here, even on runs with more saved points
+than Full. These results argue for checking marginal decisions with Full at
+adequate resolution. They give no assurance about arbitrary tolerances or
+mixed-signal loads.
+
+### Is it the integration method?
+
+On seven of the slow SKY130 cases change only the integration method to Gear.
+Keep `reltol=1e-6` and `trtol=1`. At half the planned maximum step, take
+switching points 0 and 14 on `BRIDGES` index 11 and point 1 on each of `TREES`
+indices 5 and 11 and `BODY_BANDS` index 14. At a quarter of the maximum step,
+use the two timeouts on `BODY_BANDS` index 2. This covers five layouts. Give
+each solve 900 s and compare to Full using the same integration method.
+
+- Full and ten bands completed all seven cases. Eight bands completed three.
+  Both bridge runs and both quarter-step runs timed out with eight bands.
+- In the ten finished comparisons all 60 limits agreed, with no warnings. Gate
+  energy differences were below 0.00054% and drift differences below 0.128 ppm.
+  Even with ten bands one transient took 400 CPU seconds against 104 for Full.
+- Both Full integration methods agreed on all 42 limits. Their peak gate energy
+  difference was 0.00231% of the trapezoidal result or less. Both quarter-step
+  cases also finished with all three networks at the usual trapezoidal
+  tolerance, with all twelve limits per model agreeing.
+
+Changing the integrator did not reliably resolve the slow cases. These are
+stress tests. Keep the requested settings when comparing the cost of two
+networks.
+
+### Repeating the joint switch check
+
+Use this in `scratch/joint/BUILD.bazel` to reproduce the DC comparison on the
+layout that motivated the second attempt at a mesh.
+
+```starlark
+load("//framework_tests/private/reduction/replay:power.bzl", "CONTACTS")
+load("//framework_tests/private/reduction/replay:replay.bzl", "sizing_test")
+
+sizing_test(
+    name = "joint",
+    block = "//blocks/buck_stage",
+    pdk = "sky130A",
+    parameters = CONTACTS["sky130A"][7],
+    tests = ["test_high_side_drop", "test_low_side_drop"],
+)
+```
+
+```sh
+timeout -k 60 -s INT 21600 bazel test --test_output=all //scratch/joint:joint_preflight //scratch/joint:joint
+```
+
+The test compares Full with the current automatic model. The same file that
+declares `CONTACTS` lists `TREES`, `BODY_BANDS` and `NEIGHBOURS`. The original
+indices include the cases that did not draw.

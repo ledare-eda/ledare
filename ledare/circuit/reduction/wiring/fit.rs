@@ -309,6 +309,11 @@ fn realize(groups: &[Group], drops: &[Vec<f64>], original: usize, z: &[Vec<f64>]
     })
 }
 
+pub(super) enum Distribution {
+    Mesh(Fit),
+    Tree(Fit),
+}
+
 // A large shared channel can be loaded from either side. Prefer a
 // multi-terminal fit there. The single-channel alternative also applies
 // to the other end of the transistor when the mesh is unrealizable.
@@ -319,7 +324,7 @@ pub(super) fn distributed<'a, 'b>(
     channels: usize,
     pair: bool,
     geometry: impl FnOnce() -> &'a spokes::Geometry<'b>,
-) -> Option<Fit>
+) -> Option<Distribution>
 where
     'b: 'a,
 {
@@ -331,10 +336,10 @@ where
         return None;
     }
     if pair && let Some(fit) = balanced::fit(nodes.len(), edges, groups, channels) {
-        return Some(fit);
+        return Some(Distribution::Mesh(fit));
     }
     if channels == 1 {
-        spokes::fit(nodes, edges, groups, geometry(), pair)
+        spokes::fit(nodes, edges, groups, geometry(), pair).map(Distribution::Tree)
     } else {
         None
     }
