@@ -1319,10 +1319,10 @@ fn dict_of_reference<T: Clone>(pairs: impl IntoIterator<Item = (String, T)>) -> 
 /// apart by size where they are on the same nets: of those, the channel is
 /// the one of its width and length, and none is where none is its size.
 /// Candidates that still remain, of two polarities, are told apart by
-/// `implants`, the cell's shapes on the implants' layers, as `polarity_reference`
-/// reads the channel's: of those, the channel is one of its polarity.
-/// Parallel devices of one polarity, dummies none of which is its size,
-/// and a channel that no implant covers alone, stay refused.
+/// `implants`, the cell's shapes on the implants' layers, as
+/// `polarity_reference` reads the channel's: of those, the channel is one of
+/// its polarity. Parallel devices of one polarity, dummies none of which is its
+/// size, and a channel that no implant covers alone, stay refused.
 fn finger_reference(
     channel: &Rect,
     polys: &[Shape<'_>],
@@ -1512,9 +1512,9 @@ fn polarity_reference(channel: &Rect, implants: &[Shape<'_>]) -> Option<Polarity
 /// The diffusion of `regions` that the current of the finger whose channel
 /// is `channel` enters at its source, and at its drain, each by its index
 /// among them: the first that touches the channel on the side of each, as
-/// `finger_reference` recognised it, its gate running `direction` and its source on
-/// `source`; where its source and drain are one net (`source` None), the
-/// source's on its first end, left or below. None where a side has none,
+/// `finger_reference` recognised it, its gate running `direction` and its
+/// source on `source`; where its source and drain are one net (`source` None),
+/// the source's on its first end, left or below. None where a side has none,
 /// which `finger_reference` refuses.
 fn diffusions(
     channel: &Rect,

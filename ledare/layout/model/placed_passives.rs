@@ -4,11 +4,11 @@
 //! The cells placed in a layout's top cell, the top's own among them, at
 //! any depth, and what each records of its passives (cell.proto's
 //! `Geometry.passives` and `Geometry.turned`) and of its transistors'
-//! fingers (`Geometry.fingers`) moved to where it stands in the top: [`Walk`], the one walk that every Rust reader of a `Tree`'s
-//! records takes (decisions/layout_library.md, "A cell records each strip
-//! and each top plate that it draws, ..."); passive_units.py's `placed`
-//! reads a Python cell, not a `Tree`, and composes its own placements, as
-//! its docstring says why.
+//! fingers (`Geometry.fingers`) moved to where it stands in the top: [`Walk`],
+//! the one walk that every Rust reader of a `Tree`'s records takes
+//! (decisions/layout_library.md, "A cell records each strip and each top plate
+//! that it draws, ..."); passive_units.py's `placed` reads a Python cell, not a
+//! `Tree`, and composes its own placements, as its docstring says why.
 //!
 //! The walk is one traversal of the tree, `Tree::standing`, which gives
 //! each cell that `Tree::walk` enters, in its order, with where it stands
@@ -41,8 +41,9 @@
 //! readers of the cells, the passives' units, the routing over resistors and
 //! the matched cuts, read the walk with each device by its name in its
 //! cell's module (signoff/cells/matched.rs), the fingers' recognition its
-//! recorded fingers so (signoff/cells/tree_fingers.rs), and the electromigration check
-//! its turned plates (signoff/electromigration/check.rs's `Flat`).
+//! recorded fingers so (signoff/cells/tree_fingers.rs), and the
+//! electromigration check its turned plates
+//! (signoff/electromigration/check.rs's `Flat`).
 
 use std::collections::HashMap;
 use std::rc::Rc;

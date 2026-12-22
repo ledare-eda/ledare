@@ -181,8 +181,8 @@ fn recorded(tree: &Tree) -> Vec<(Rect, String)> {
     let walk = Walk::of(tree);
     let mut found = Vec::new();
     for placement in walk.placements() {
-        let stands = (walk.transform(placement).ok()).expect("a placement within 64 bits");
-        let fingers = (walk.fingers(placement, &stands).ok()).expect("fingers within 64 bits");
+        let stands = (walk.transform(placement)).expect("a placement within 64 bits");
+        let fingers = (walk.fingers(placement, &stands)).expect("fingers within 64 bits");
         for (rect, device) in fingers {
             let name = match (&*placement.path, device) {
                 ("", _) | (_, "") => device.to_owned(),
@@ -283,7 +283,7 @@ fn a_parents_routing_keeps_off_a_placed_groups_parallel_gates() {
     for (pdk, right_of_m1) in [("gf180mcuD", -1680), ("sky130A", -1350)] {
         let tree = tree("over_bank", pdk);
         let crossing: Vec<Rect> = (tree.flat(0))
-            .map(|shape| shape.ok().expect("a shape within 64 bits"))
+            .map(|shape| shape.expect("a shape within 64 bits"))
             .filter(|shape| shape.message(&tree).net == "n")
             .map(|shape| shape.rect)
             .collect();

@@ -19,8 +19,9 @@
 //!   cell's record of its fingers, against its module's MOSFETs and the
 //!   dummies that its cell reports, as fingers.py recognises a placed
 //!   cell's fingers (`fingers::placed_channels`): no name of the layout's
-//!   enters, so that no finger of a block is taken for another's. A member whose channels number other than its fingers
-//!   times its multiplier is refused.
+//!   enters, so that no finger of a block is taken for another's. A member
+//!   whose channels number other than its fingers times its multiplier is
+//!   refused.
 //!
 //! Each channel is where the flattening's transforms put it, and each net
 //! in the layout's names, as the flattening names the block's shapes'

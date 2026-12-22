@@ -18,10 +18,10 @@
 //! here, by the rule that the rows' step applies, in the block's own cell,
 //! among the shapes that its own drawing drew, in its own nets, against its
 //! own module's MOSFETs and the dummies that its cell reports, as its cell
-//! records its fingers (`fingers::channels_at`), moved by the transforms that place it, so that
-//! no finger of the layout's, nor another block's, is taken for one of its
-//! own. The groups are those that the rows record: of a module that asks
-//! for no unrelated conductors or for the same metal, with two MOSFET
+//! records its fingers (`fingers::channels_at`), moved by the transforms that
+//! place it, so that no finger of the layout's, nor another block's, is taken
+//! for one of its own. The groups are those that the rows record: of a module
+//! that asks for no unrelated conductors or for the same metal, with two MOSFET
 //! members or more; groups are module-local, so none spans a block's
 //! boundary.
 //!

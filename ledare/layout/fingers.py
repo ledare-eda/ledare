@@ -12,10 +12,10 @@ Its device is the MOSFET of the cell's module, or the dummy that the cell
 reports (`Cell.dummies`: the rows' dummy fingers at their ends, which the
 schematic doesn't have), that the cell's record of its fingers gives the
 channel (`Cell.fingers`), or, of a cell that records none, the one with
-that gate and those two nets. `fingers` finds every finger of a cell and of the cells placed in it,
-flat, where it is in the cell: rows, transistors drawn with shapes and
-blocks placed in a cell alike. It holds the record of the code that drew
-the cell to the cell as drawn, so that the matching test, which measures
+that gate and those two nets. `fingers` finds every finger of a cell and of the
+cells placed in it, flat, where it is in the cell: rows, transistors drawn with
+shapes and blocks placed in a cell alike. It holds the record of the code that
+drew the cell to the cell as drawn, so that the matching test, which measures
 fingers (ledare/signoff/matching/matching.py), doesn't trust the code it checks.
 
 With each finger come what that test measures: which side its source is
@@ -62,9 +62,9 @@ read them, each of them a `Shape` and a `Cell` and each dummy a circuit_pb2
 `LayoutRules`, the PDK's, whose MOSFET classes a recorded channel is held
 to. Each message is taken as protobuf's serializer writes it: one whose
 bytes don't decode and encode back to themselves is a ValueError. Anything
-else is a TypeError that names its type. Names are valid Unicode text: a lone surrogate is a
-UnicodeEncodeError. The n-wells' edges near a channel are ordered and
-bounded by their squared distances in ints, which order them as
+else is a TypeError that names its type. Names are valid Unicode text: a lone
+surrogate is a UnicodeEncodeError. The n-wells' edges near a channel are ordered
+and bounded by their squared distances in ints, which order them as
 `Edge.distance`, Python's `math.hypot`, did, exactly, at these distances.
 `Finger`'s and `Edge`'s own accessors stay here, as the values' own.
 """

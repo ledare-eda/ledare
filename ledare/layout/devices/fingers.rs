@@ -17,7 +17,7 @@
 //! record or built by hand, is read by its nets, and by the implant over the
 //! channel where two polarities are on them, and refuses parallel devices
 //! of one polarity (decisions/signoff.md, "A cell's transistor fingers are
-//! recognised from its shapes.").
+//! recognised from its shapes, ...").
 //!
 //! [`recognised`] finds every finger of a finished cell and of the cells
 //! placed in it so, and [`placed_channels`] those of one placed cell, for the
@@ -891,8 +891,9 @@ impl<'s, 'm, 'd> CellLookup<'s, 'm, 'd> {
     }
 
     /// The device of `channel`, whose gate runs `direction` on `gate`, its
-    /// first and last ends on `ends`, of a cell that records it as `entry`'s: the MOSFET of that name, which must be it as drawn
-    /// ([`Drawn::differs`]), or, of no name, the dummy of the cell that is.
+    /// first and last ends on `ends`, of a cell that records it as `entry`'s:
+    /// the MOSFET of that name, which must be it as drawn ([`Drawn::differs`]),
+    /// or, of no name, the dummy of the cell that is.
     fn held(
         &mut self,
         channel: &Rect,
@@ -997,16 +998,15 @@ impl<'s, 'm, 'd> CellLookup<'s, 'm, 'd> {
             if candidates
                 .iter()
                 .any(|&c| self.mosfets.mosfet(c).polarity.as_known() != first_pol)
+                && let Some(own) = polarity(&self.over(channel))
             {
-                if let Some(own) = polarity(&self.over(channel)) {
-                    let kept: Vec<&'m str> = candidates
-                        .iter()
-                        .copied()
-                        .filter(|&c| self.mosfets.mosfet(c).polarity.as_known() == Some(own))
-                        .collect();
-                    if !kept.is_empty() {
-                        candidates = kept;
-                    }
+                let kept: Vec<&'m str> = candidates
+                    .iter()
+                    .copied()
+                    .filter(|&c| self.mosfets.mosfet(c).polarity.as_known() == Some(own))
+                    .collect();
+                if !kept.is_empty() {
+                    candidates = kept;
                 }
             }
         }

@@ -10692,9 +10692,9 @@ def _golden_arguments_impl(ctx):
 # ledare/layout/block_golden.py and ledare/layout/golden/block_golden.rs):
 # of a block's own golden, the Drawing,
 # cells and circuit that its layout action wrote on each process, from the
-# layouts' LedareLayoutInfo, and the process's descriptor; of another, the layout and the
-# parameters on each process, from `block`'s LedareBlockInfo, and the
-# changes. And the golden file and the test's label. With the files in its
+# layouts' LedareLayoutInfo, and the process's descriptor; of another, the
+# layout and the parameters on each process, from `block`'s LedareBlockInfo, and
+# the changes. And the golden file and the test's label. With the files in its
 # runfiles.
 _golden_arguments = rule(
     implementation = _golden_arguments_impl,

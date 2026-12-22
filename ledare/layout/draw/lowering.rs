@@ -1088,7 +1088,8 @@ fn row_cells(drawing: &Drawing) -> Vec<&draw_rows::row_cells::RowCell> {
 /// that a row of cells placed, where `at` puts it, its row's name with each
 /// of its shapes (`Snapshot.cell_shapes`); their extent, of `own`, the
 /// boxes `more` and the placed cells' boxes, None where there is none; and
-/// the fingers that its subcells record, where `at` puts each; refused where a cell stands past 64 bits, as the Python raised it.
+/// the fingers that its subcells record, where `at` puts each; refused where a
+/// cell stands past 64 bits, as the Python raised it.
 fn drawn(
     drawing: &Drawing,
     name: &str,

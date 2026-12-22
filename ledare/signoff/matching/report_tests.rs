@@ -1103,7 +1103,8 @@ fn reference_inlets_of(
 
 /// Independent pre-4b finger recognition kept as reference: clones every
 /// module of `package` directly and calls `fingers::recognised`, of cells
-/// that record no finger, never calling `tree_fingers::of_tree*`, `recognised*` or `modules`.
+/// that record no finger, never calling `tree_fingers::of_tree*`, `recognised*`
+/// or `modules`.
 fn reference_of_tree(
     tree: &Tree,
     package: &Package,

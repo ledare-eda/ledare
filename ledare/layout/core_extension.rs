@@ -6825,10 +6825,8 @@ mod _core {
             recorded: &Bound<'_, PyAny>,
         ) -> PyResult<Vec<Walked>> {
             let py = cell.py();
-            let mut recorded: std::collections::HashMap<
-                String,
-                Vec<((i64, i64, i64, i64), String)>,
-            > = recorded.extract()?;
+            type Recorded = Vec<((i64, i64, i64, i64), String)>;
+            let mut recorded: std::collections::HashMap<String, Recorded> = recorded.extract()?;
             let cell_class = class_of(py, "ledare.layout.cell", "Cell")?;
             let device_class = circuit_class(py, "Device")?;
             (cell.call_method0(intern!(py, "walk"))?.try_iter()?)

@@ -913,9 +913,9 @@ pub struct Before<'a> {
 /// over (`kept_off`): each of the members' channels among the shapes drawn
 /// before the routing (`statements::gates`), moving with its row and frame,
 /// the layout's own by the fingers that its rows drew, among them less the
-/// placed blocks' channels (`own_shapes`), a placed block's from the rows' records; and
-/// `constraints` that keep each of `footprints` on a conductor that the
-/// matching test reads (`statements::COVERING`) off them, where the
+/// placed blocks' channels (`own_shapes`), a placed block's from the rows'
+/// records; and `constraints` that keep each of `footprints` on a conductor
+/// that the matching test reads (`statements::COVERING`) off them, where the
 /// differences don't already. The gates of one extent in y, of one row,
 /// are a band, from left to right. A footprint that the differences hold
 /// across a band in y, as a column over its row, stands in one of the
@@ -1857,17 +1857,17 @@ fn under(
 
 /// `gates` with the gates of the groups that ask for no unrelated
 /// conductors: the layout's own among `own_shapes`, of `fingers`, those
-/// that its rows and subcells drew, a placed block's from the rows' records; and what `Found` holds of their members.
-/// A member's share before the routing is the area of its gates under the
-/// conductors of other nets than its own, by the predicate that the
-/// drawing's check and `finish` read (`counts_over_gate`), that are drawn
-/// before the routing and count over its gates (`Gate::counts_before`):
-/// over a placed block's, those that stand there wherever the rows stand,
-/// its own metal among them; over the layout's own, those that stand there
-/// where the pass places the rows, as before the records. A placed
-/// block's group of which any member's share passes MP.10's 1 % gets no
-/// budget at all, for any member, so that the parent's routing never adds
-/// to a group that already falls short; a group of the layout's own keeps
+/// that its rows and subcells drew, a placed block's from the rows' records;
+/// and what `Found` holds of their members. A member's share before the routing
+/// is the area of its gates under the conductors of other nets than its own, by
+/// the predicate that the drawing's check and `finish` read
+/// (`counts_over_gate`), that are drawn before the routing and count over its
+/// gates (`Gate::counts_before`): over a placed block's, those that stand there
+/// wherever the rows stand, its own metal among them; over the layout's own,
+/// those that stand there where the pass places the rows, as before the
+/// records. A placed block's group of which any member's share passes MP.10's
+/// 1 % gets no budget at all, for any member, so that the parent's routing never
+/// adds to a group that already falls short; a group of the layout's own keeps
 /// its budget per member.
 fn intent_gates(
     intent: &IntentGroups,
