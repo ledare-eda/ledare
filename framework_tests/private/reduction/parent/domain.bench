@@ -3,7 +3,7 @@
 
 awake = fixture(
     parameters = [current := parameter("A")],
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (20, 12)),
         "VDD": vsource(condition().vdd, at = (4, 6)),
@@ -11,24 +11,24 @@ awake = fixture(
         "LOAD": isource(current, at = (34, 18)),
     },
     wires = [
-        wire("wake", ["VIN.p", "DUT.wake"]),
-        wire("vvdd", ["DUT.vvdd", "LOAD.p"]),
+        wire(net("wake"), [pin("VIN.p"), pin("DUT.wake")]),
+        wire(net("vvdd"), [pin("DUT.vvdd"), pin("LOAD.p")]),
     ],
     labels = [
-        label("wake", at = (11, 12), side = "top"),
-        label("vvdd", at = (34, 12), side = "right"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "LOAD.n"),
+        label(net("wake"), at = (11, 12), side = "top"),
+        label(net("vvdd"), at = (34, 12), side = "right"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("LOAD.n")),
     ],
 )
 
 cycle = fixture(
     parameters = [amps := parameter("A")],
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (20, 12)),
         "VDD": vsource(condition().vdd, at = (4, 6)),
@@ -48,18 +48,18 @@ cycle = fixture(
         "LOAD": resistor(condition().vdd / amps, at = (34, 18)),
     },
     wires = [
-        wire("wake", ["VIN.p", "DUT.wake"]),
-        wire("vvdd", ["DUT.vvdd", "LOAD.a"]),
+        wire(net("wake"), [pin("VIN.p"), pin("DUT.wake")]),
+        wire(net("vvdd"), [pin("DUT.vvdd"), pin("LOAD.a")]),
     ],
     labels = [
-        label("wake", at = (11, 12), side = "top"),
-        label("vvdd", at = (34, 12), side = "right"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "LOAD.b"),
+        label(net("wake"), at = (11, 12), side = "top"),
+        label(net("vvdd"), at = (34, 12), side = "right"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("LOAD.b")),
     ],
 )
 
@@ -67,13 +67,13 @@ bench(
     measurements = {
         "on": operating_point(
             testbench(awake, current = r().load),
-            voltages = ["vvdd"],
-            probes = ["DUT/sleep"],
+            voltages = [net("vvdd")],
+            probes = [net("DUT/sleep")],
             doc = "The internal gate and the supply delivered at the rated load.",
         ),
         "cycle_energy": energy_per_cycle(
             testbench(cycle, amps = r().load),
-            source = "VDD",
+            source = source("VDD"),
             supply = condition().vdd,
             start = q("0 s"),
             end = q("21e-9 s"),

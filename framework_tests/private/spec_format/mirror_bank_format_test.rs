@@ -189,8 +189,8 @@ fn the_bench_and_the_spec_check() {
 #[test]
 fn swapped_ammeters_and_wrong_terminal_are_refused() {
     let swapped = bench_with(
-        "ammeters = sources_for(\"outputs\", [\"AA\", \"AB\", \"AC\", \"AD\"], terminal = \"n\"),",
-        "ammeters = sources_for(\"outputs\", [\"AB\", \"AA\", \"AC\", \"AD\"], terminal = \"n\"),",
+        "[source(\"AA\"), source(\"AB\"), source(\"AC\"), source(\"AD\")],\n                terminal = \"n\",",
+        "[source(\"AB\"), source(\"AA\"), source(\"AC\"), source(\"AD\")],\n                terminal = \"n\",",
     );
     assert_eq!(swapped.len(), 2, "{swapped:?}");
     assert!(
@@ -200,8 +200,8 @@ fn swapped_ammeters_and_wrong_terminal_are_refused() {
         "{swapped:?}"
     );
     let wrong_terminal = bench_with(
-        "ammeters = sources_for(\"outputs\", [\"AA\", \"AB\", \"AC\", \"AD\"], terminal = \"n\"),",
-        "ammeters = sources_for(\"outputs\", [\"AA\", \"AB\", \"AC\", \"AD\"], terminal = \"p\"),",
+        "[source(\"AA\"), source(\"AB\"), source(\"AC\"), source(\"AD\")],\n                terminal = \"n\",",
+        "[source(\"AA\"), source(\"AB\"), source(\"AC\"), source(\"AD\")],\n                terminal = \"p\",",
     );
     assert_eq!(wrong_terminal.len(), 4, "{wrong_terminal:?}");
     assert!(
@@ -225,7 +225,10 @@ fn a_weight_is_of_a_mosfet_of_the_schematic() {
 
 #[test]
 fn the_stepped_ammeter_is_one_of_the_fixtures_sources() {
-    one_saying(&bench_with("stepped = \"AD\"", "stepped = \"AX\""), "AX");
+    one_saying(
+        &bench_with("stepped = source(\"AD\")", "stepped = source(\"AX\")"),
+        "AX",
+    );
 }
 
 #[test]
@@ -279,8 +282,8 @@ fn the_coupling_adds_its_aggressors() {
 fn a_wire_pin_must_exist_on_its_element() {
     assert_eq!(
         bench_with(
-            "wire(\"ibias\", [\"IBIAS.n\", \"DUT.ibias\"]),",
-            "wire(\"ibias\", [\"IBIAS.x\", \"DUT.ibias\"]),",
+            "wire(net(\"ibias\"), [pin(\"IBIAS.n\"), pin(\"DUT.ibias\")]),",
+            "wire(net(\"ibias\"), [pin(\"IBIAS.x\"), pin(\"DUT.ibias\")]),",
         ),
         [
             "mirror_bank.bench:16:9: pin `n` of `IBIAS` is on no net: connect it with a wire, a label, or a port flag",

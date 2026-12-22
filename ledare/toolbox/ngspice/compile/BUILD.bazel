@@ -583,7 +583,7 @@ rust_test(
 )
 
 # Multi-placed modules of cards under Monte Carlo (child_forms.md, step 2):
-# `driver(dut())`, parallel identical copies, and `driver(dut(), child = "X1")`
+# `driver(dut())`, parallel identical copies, and `driver(dut(), child = part("X1"))`
 # compiled and solved end to end through `ngspice_compile` and `kernel` on both
 # `sky130A` and `gf180mcuD` mismatch models, verifying independent per-copy
 # draws, operating-point join, and `gf180mcuD` stress read-back; and a look's

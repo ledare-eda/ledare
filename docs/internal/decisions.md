@@ -199,8 +199,9 @@ block's bench and spec are data, ...";
 
 **What an authored file names of a circuit says its kind,** `net("tail")`,
 `pin("M1.d")`, `part("M1")`, so that a reviewer needs no word's signature to
-tell what a name is of. Schematics are written so, and the other formats move to
-it in the steps of [the proposal](../proposals/explicit_references.md).
+tell what a name is of. Schematics, benches and specs are written so, and the
+other formats move to it in the steps of
+[the proposal](../proposals/explicit_references.md).
 [Details](decisions/schematics.md#scripts), "What a schematic names of its
 circuit is a reference that says its kind, ...".
 

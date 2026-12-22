@@ -999,7 +999,7 @@ look(
             named = ["misspelled"],
         ),
         "whole": query(
-            simulate = [own := operating_point(bench().biased, currents = ["VA"])],
+            simulate = [own := operating_point(bench().biased, currents = [source("VA")])],
             named = ["misspelled"],
         ),
     },

@@ -6,7 +6,7 @@ period = q("10e-9 s")
 load = q("10e-15 F")
 
 through_a = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "VDD": vsource(condition().vdd, at = (4, 6)),
         "VIN": vsource(
@@ -41,24 +41,24 @@ through_a = fixture(
         "CL": capacitor(load, at = (48, 18), doc = "A load of a few gates' inputs."),
     },
     wires = [
-        wire("in", ["XDRIVER.y", x(30), "DUT.a"]),
-        wire("out", ["DUT.y", "CL.a"]),
+        wire(net("in"), [pin("XDRIVER.y"), x(30), pin("DUT.a")]),
+        wire(net("out"), [pin("DUT.y"), pin("CL.a")]),
     ],
     labels = [
-        label("insource", at = "VIN.p"),
-        label("insource", at = "XDRIVER.a"),
-        label("held", at = "VHELD.p"),
-        label("held", at = "XDRIVER.b"),
-        label("held", at = "DUT.b"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "XDRIVER.vdd"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "VHELD.n"),
-        label("vss", at = "XDRIVER.vss"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "CL.b"),
+        label(net("insource"), at = pin("VIN.p")),
+        label(net("insource"), at = pin("XDRIVER.a")),
+        label(net("held"), at = pin("VHELD.p")),
+        label(net("held"), at = pin("XDRIVER.b")),
+        label(net("held"), at = pin("DUT.b")),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("XDRIVER.vdd")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("VHELD.n")),
+        label(net("vss"), at = pin("XDRIVER.vss")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("CL.b")),
     ],
     doc = """
         The gate's input a cycling, driven by copies of the gate chained through a, its b and theirs
@@ -67,7 +67,7 @@ through_a = fixture(
 )
 
 through_b = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "VDD": vsource(condition().vdd, at = (4, 6)),
         "VIN": vsource(
@@ -102,24 +102,24 @@ through_b = fixture(
         "CL": capacitor(load, at = (48, 18), doc = "A load of a few gates' inputs."),
     },
     wires = [
-        wire("in", ["XDRIVER.y", x(30), "DUT.b"]),
-        wire("out", ["DUT.y", "CL.a"]),
+        wire(net("in"), [pin("XDRIVER.y"), x(30), pin("DUT.b")]),
+        wire(net("out"), [pin("DUT.y"), pin("CL.a")]),
     ],
     labels = [
-        label("insource", at = "VIN.p"),
-        label("insource", at = "XDRIVER.b"),
-        label("held", at = "VHELD.p"),
-        label("held", at = "XDRIVER.a"),
-        label("held", at = "DUT.a"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "XDRIVER.vdd"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "VHELD.n"),
-        label("vss", at = "XDRIVER.vss"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "CL.b"),
+        label(net("insource"), at = pin("VIN.p")),
+        label(net("insource"), at = pin("XDRIVER.b")),
+        label(net("held"), at = pin("VHELD.p")),
+        label(net("held"), at = pin("XDRIVER.a")),
+        label(net("held"), at = pin("DUT.a")),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("XDRIVER.vdd")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("VHELD.n")),
+        label(net("vss"), at = pin("XDRIVER.vss")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("CL.b")),
     ],
     doc = """
         The gate's input b cycling, driven by copies of the gate chained through b, its a and theirs
@@ -131,8 +131,8 @@ bench(
     measurements = {
         "delay_a": propagation_delay(
             through_a,
-            input = "in",
-            output = "out",
+            input = net("in"),
+            output = net("out"),
             level = condition().vdd / 2,
             inverting = True,
             step = q("1e-12 s"),
@@ -145,8 +145,8 @@ bench(
         ),
         "delay_b": propagation_delay(
             through_b,
-            input = "in",
-            output = "out",
+            input = net("in"),
+            output = net("out"),
             level = condition().vdd / 2,
             inverting = True,
             step = q("1e-12 s"),

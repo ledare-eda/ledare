@@ -11,8 +11,8 @@
 //!
 //! A probe's path as an author writes it whose leaf is a pin's form,
 //! `DUT/M1.g` or `DUT/X1.out`, names a device's terminal or an instance's
-//! pin, whose voltage is read where it is named (`reads_pin`,
-//! `reading_probe`; proposals/done/names_and_terminals.md, "Only what an author
+//! pin where the schematic does (`sim_compile_reading::names_pin`), whose
+//! voltage is read where it is named (`reading_probe`; proposals/done/names_and_terminals.md, "Only what an author
 //! writes is read so"): its fixture's view marks it a reading, which a
 //! type's program carries among its simulation's readings, and the reading's
 //! walk refuses what it doesn't read before any type runs.
@@ -21,6 +21,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use circuit_references::{PinForm, Reference};
 use circuit_rust_proto::ledare::{Module, Package, device, module, port};
+use reference_kinds::Kind;
 use sim_compile_probed::probed_with;
 pub use sim_compile_probed::{Probed, probed};
 use sim_compile_reading::{DiodeSide, Records, reading_with};
@@ -153,19 +154,26 @@ pub fn insert_view_probe(view: &mut protocol::FixtureView, probe: protocol::Prob
     }
 }
 
-/// Whether `path`, a probe's as an author writes it, names a device's
-/// terminal or an instance's pin, whose voltage is read where it is named:
-/// its leaf, after the instances that hold it, is a pin's form, `DUT/M1.g`
-/// or `DUT/X1.out`, where a net's is an identifier, `DUT/X1/mid`. A dotted
-/// path of no instance, `DUT.mid`, names a net of the testbench, which the
-/// probe walk refuses as any path that names no net inside an instance.
-pub fn reads_pin(path: &str) -> bool {
-    let reference = Reference::split(path);
-    !reference.path.is_empty() && PinForm::split(reference.leaf).is_some()
+/// The probe of the net `path`, `DUT/X1/mid`, that an author writes as
+/// `net("DUT/X1/mid")`, refused where the schematic names a device's terminal
+/// or an instance's pin so, whose voltage is read where it is named: a net of
+/// a pin's name has the pin's reading, which only `pin(...)` asks for
+/// (proposals/explicit_references.md, "Measuring the same object in different
+/// ways").
+pub fn net_refusal(fixture: &compile::Fixture, path: &str) -> Option<String> {
+    let package = fixture.testbench.as_option()?;
+    sim_compile_reading::names_pin(package, |module| records(fixture, module), path).then(|| {
+        format!(
+            "`{}` names a device's terminal or an instance's pin, whose voltage is read where it \
+             is: write `{}`",
+            Kind::Net.written(path),
+            Kind::Pin.written(path)
+        )
+    })
 }
 
 /// The probe of `path`, a device's terminal or an instance's pin inside an
-/// instance of `fixture`'s testbench ([`reads_pin`]), whose voltage the
+/// instance of `fixture`'s testbench, whose voltage the
 /// simulations of a type that probes it read (`Simulation.readings`): its
 /// instances and its leaf whole, `["DUT", "X1"]` and `M1.g`, marked a
 /// reading; or why the reading's walk refuses it, through each module of
@@ -259,7 +267,7 @@ where
     for probe in unique {
         // A device's terminal or an instance's pin, of a diode's side that
         // `side` gives.
-        if reads_pin(probe) {
+        if sim_compile_reading::names_pin(package, |module| records(fixture, module), probe) {
             view.probes.push(reading_probe(fixture, probe, side)?);
             continue;
         }
@@ -268,7 +276,20 @@ where
                 .entry(module.name.clone())
                 .or_insert_with(|| module_nodes(module))
                 .clone())
-        })?;
+        });
+        let found = match found {
+            Ok(found) => found,
+            // Of a pin's form inside an instance that names neither, what the
+            // reading's walk says, which knows the part.
+            Err(_)
+                if !Reference::split(probe).path.is_empty()
+                    && PinForm::split(Reference::split(probe).leaf).is_some() =>
+            {
+                view.probes.push(reading_probe(fixture, probe, side)?);
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
         view.probes.push(protocol::Probe {
             path: probe.to_string(),
             inside: found.inside,

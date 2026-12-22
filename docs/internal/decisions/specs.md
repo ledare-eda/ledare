@@ -699,22 +699,22 @@ benches and specs", below). A string without a unit (`q("0.95")`, which is the
 number `0.95`), without a number, or side by side with another, `q` of anything
 else, and a bare string are refused, and an unknown unit at its place in the
 string, or at the string where an escape hides that. A bench's call mixes
-expressions with names of nets, which are plain strings,
-`amplifier_offset(follower, inp = "inp", span = q("0.2 V"))`, so `q` keeps the
-two apart where a reader sees them. *Rejected:* a parser of expressions in the
-crate (each format would have two parsers, its own and the crate's, for one
-text, and the crate's errors couldn't name the file's locations); arithmetic
-carried by Python quantity objects (the user's decision of 2026-11-16;
-proposals/done/units.md, "Expectations"); units checked as evaluation goes (an
-error would show only on the path that a run reaches, one at a time, after a
-simulation, without the other operand's unit and location); a value of another
-unit than the checked one refused (a check that reads a field's dimension, as
-`V`, would refuse every file that states the field in `mV`); the conversion from
-Ruff's tree in `quantity` (every user of quantities would link a Python parser);
-a quantity as a bare string, `"0.95 V"` (shorter, but in a bench's call it reads
-as a net's name does); a quantity as `quantity(0.95, "V")` (longer, for one
-literal); units as names, `0.95 * V` (a unit would collide with the names in
-scope, as `F`, `s` or `m`).
+expressions with references, each a word around a string,
+`amplifier_offset(follower, inp = net("inp"), span = q("0.2 V"))`, so `q` says
+which string is a quantity, as `net` says which is a net. *Rejected:* a parser
+of expressions in the crate (each format would have two parsers, its own and the
+crate's, for one text, and the crate's errors couldn't name the file's
+locations); arithmetic carried by Python quantity objects (the user's decision
+of 2026-11-16; proposals/done/units.md, "Expectations"); units checked as
+evaluation goes (an error would show only on the path that a run reaches, one at
+a time, after a simulation, without the other operand's unit and location); a
+value of another unit than the checked one refused (a check that reads a field's
+dimension, as `V`, would refuse every file that states the field in `mV`); the
+conversion from Ruff's tree in `quantity` (every user of quantities would link a
+Python parser); a quantity as a bare string, `"0.95 V"` (shorter, but in a
+bench's call it reads as a net's name does); a quantity as `quantity(0.95, "V")`
+(longer, for one literal); units as names, `0.95 * V` (a unit would collide with
+the names in scope, as `F`, `s` or `m`).
 
 **Arithmetic on quantities follows its operands' kinds, by one set of rules: a
 linear value adds a value of its dimension, converted into its unit, and
@@ -2610,31 +2610,32 @@ checker holds to the block under test's element and the type's program to the
 testbench, and the net inside the simulation saves, as an extracted block keeps
 its schematic's names. `Fixture.probe` looks up the pre-resolved net in
 `FixtureView.probes`, which the runner builds with
-`spec_decode::lookup::fixture_view`: of a path whose last part is an identifier,
-by the probe walk of ledare/sim/compile/probed.rs, the path's parts joined by a
-slash, the last the net, so that `DUT/X1/mid` is X1's net `mid`, and in an
-extracted block's SPICE text, on the fixture's PDK, the net that the schematic's
-path names (proposals/done/looks.md, step 1, where the path was dotted,
-`DUT.tail`), which a type saves (`Simulation.probes`); and of a path whose last
-part is a pin's form, `DUT/R1.b` or `DUT/X1.out`, a device's terminal or an
-instance's pin, whose voltage its simulations read where it is named, the view
-marking it a reading (`FixtureView.Probe.reading`), which the runner walks by
-the reading's walk before any type runs (`reading_probe`, lookup.rs, of the
-PDK's diodes' sides in planning, and of the framework's Python `fixture_view`,
-decode.py, by `fixture_view_of`, of the PDK that it is given, as `testing` and
-`measured` give it theirs, so that a unit test's view refuses a diode's other
-side as the planning does) and the type's program carries among its simulation's
-readings (`Simulation.readings`; netlists_and_simulation.md, "A voltage at a
-device's terminal or an instance's pin is a reading of weighted nodes, ..."), so
-that `DUT/R1.b` is R1's terminal `b`, whatever net a schematic names `R1.b`
-(proposals/done/names_and_terminals.md, step 5, "Only what an author writes is
-read so"). A type gives its figure by its path inside its instance, `tail` of
-`DUT/tail`, `R1.b` of `DUT/R1.b` and `X1/mid` of `DUT/X1/mid`
-(`ProbedNet.name`), beside the nets' figures of its kind, as OperatingPoint's
-voltages and InputRecovery's `least` and `greatest`, so that a figure keeps the
-name that a bench gave it, the same before layout and after it, two of one name
-refused; the checker keys it alike, of the path alone, after its first slash. A
-terminal, the fourth role, came with a loop broken inside a block
+`spec_decode::lookup::fixture_view`: of a net's path, by the probe walk of
+ledare/sim/compile/probed.rs, the path's parts joined by a slash, the last the
+net, so that `DUT/X1/mid` is X1's net `mid`, and in an extracted block's SPICE
+text, on the fixture's PDK, the net that the schematic's path names
+(proposals/done/looks.md, step 1, where the path was dotted, `DUT.tail`), which
+a type saves (`Simulation.probes`); and of a pin's path, `DUT/R1.b` or
+`DUT/X1.out`, which the planner tells by the bench's `pin(...)` and the
+framework's Python, which is given paths alone, by the fixture's circuit
+(`sim_compile_reading::names_pin`), whose voltage its simulations read where it
+is named, the view marking it a reading (`FixtureView.Probe.reading`), which the
+runner walks by the reading's walk before any type runs (`reading_probe`,
+lookup.rs, of the PDK's diodes' sides in planning, and of the framework's Python
+`fixture_view`, decode.py, by `fixture_view_of`, of the PDK that it is given, as
+`testing` and `measured` give it theirs, so that a unit test's view refuses a
+diode's other side as the planning does) and the type's program carries among
+its simulation's readings (`Simulation.readings`; netlists_and_simulation.md, "A
+voltage at a device's terminal or an instance's pin is a reading of weighted
+nodes, ..."), so that `DUT/R1.b` is R1's terminal `b`, whatever net a schematic
+names `R1.b` (proposals/done/names_and_terminals.md, step 5, "Only what an
+author writes is read so"). A type gives its figure by its path inside its
+instance, `tail` of `DUT/tail`, `R1.b` of `DUT/R1.b` and `X1/mid` of
+`DUT/X1/mid` (`ProbedNet.name`), beside the nets' figures of its kind, as
+OperatingPoint's voltages and InputRecovery's `least` and `greatest`, so that a
+figure keeps the name that a bench gave it, the same before layout and after it,
+two of one name refused; the checker keys it alike, of the path alone, after its
+first slash. A terminal, the fourth role, came with a loop broken inside a block
 (proposals/done/loops_inside_blocks.md, step 1): written as a device's terminal
 is in a path, the instances that hold the device joined by a slash and the
 terminal as a pin is written, `DUT/M11.g` and `DUT/X1/M3.g`, as
@@ -3592,44 +3593,44 @@ ground, its placed elements, each a kind of `element.Kind`, its value and its
 grid placement (`at`, `flip`, `turn`), its `wires` and `labels`, and its own
 parameters, each a name and a dimension; an instance is a type by name, a
 fixture with a value of each of its parameters, the type's parameters as
-arguments, each an expression, a name, a list of names or a flag, and a
-condition that it measures at instead of its test's (`ConditionOverride`); a
-test is its axes of conditions, its measures, each an instance of the bench
-alone or a population around it (`monte_carlo`, `gradients`), and its
-expectations, each a value, a limit of one of five forms and a label; and each
-entry, a fixture, an element, an instance, a DC state, an activity, a test and
-an expectation, its `doc`, empty where it has none (below). A model is a proto
-so that a GUI edits it as forms (the proposal's user's decision of 2026-11-18);
-an element's order is its netlist's, so a map, which keeps none, would lose it,
-and a reader of the model sees the file's order. A place (`Place`: line, column,
-bytes) is unset where no file was read, as a GUI's model, whose diagnostics then
-have none. What the OTA and its low-offset spec need is modelled, with room for
-what the inventory adds: a fixture's parameters, a condition override, an
-activity's transient and its steered inputs, the passive corners; what the
-voltage divider's port added, an expectation's guideline that its limit holds
-(`holds`, below); what the current mirror's added, an axis of the block's own
-(`Sweep`, below); what the power switch's added, a source's waveform in a
-transient (`Pulse`, below); and what the folded cascode's added, an activity's
-most step, `max_step`, optional, as `Tran`'s `max_step_s` is, which its slewing
-activity's transient states, as the Python spec's did, and which the hooks give
-the checks' `Tran` where it is set. A look's file is a third root of the same
-model, `Look` (proposals/done/looks.md, step 3): its formulas, as a spec's, and
-its queries, each of one source (`Query.source`), a test's or an activity's name
-or the measures that a pool of the look's own plans, `Simulate`, each of them an
-instance of the bench, that instance with some of its parameters replaced,
-`altered(...)` (`Altered`), or an instance written whole, alone or as a
-population of Monte Carlo samples (`Simulated`); and a query's `where` or
-`conditions` (`Conditions`), its test's `measure`, its columns (`Column`, each
-an expression), its `window`, `keep_bias_point`, `seeds` and `named` ("A query
-of a look states one source, ...", below). A pool of the look's own plans an
-altered instance and one written whole as instances of a bench held in memory
-beside the bench's own, which the model holds as a bench's
-(proposals/done/looks.md, step 9; "A look's query that simulates saves each net
-inside the block ...", below). *Rejected:* maps by name (no order); the
-compiler's types, as Stick's model is (the proposal's "Rejected"); a field for
-everything of the inventory now (fixtures that a program generates, stimuli from
-files, `worst`, `each` and functional checks, a sweep's own dimensions), which
-each port adds when it needs it.
+arguments, each an expression, a reference, a list of references, a string or a
+flag, and a condition that it measures at instead of its test's
+(`ConditionOverride`); a test is its axes of conditions, its measures, each an
+instance of the bench alone or a population around it (`monte_carlo`,
+`gradients`), and its expectations, each a value, a limit of one of five forms
+and a label; and each entry, a fixture, an element, an instance, a DC state, an
+activity, a test and an expectation, its `doc`, empty where it has none (below).
+A model is a proto so that a GUI edits it as forms (the proposal's user's
+decision of 2026-11-18); an element's order is its netlist's, so a map, which
+keeps none, would lose it, and a reader of the model sees the file's order. A
+place (`Place`: line, column, bytes) is unset where no file was read, as a GUI's
+model, whose diagnostics then have none. What the OTA and its low-offset spec
+need is modelled, with room for what the inventory adds: a fixture's parameters,
+a condition override, an activity's transient and its steered inputs, the
+passive corners; what the voltage divider's port added, an expectation's
+guideline that its limit holds (`holds`, below); what the current mirror's
+added, an axis of the block's own (`Sweep`, below); what the power switch's
+added, a source's waveform in a transient (`Pulse`, below); and what the folded
+cascode's added, an activity's most step, `max_step`, optional, as `Tran`'s
+`max_step_s` is, which its slewing activity's transient states, as the Python
+spec's did, and which the hooks give the checks' `Tran` where it is set. A
+look's file is a third root of the same model, `Look` (proposals/done/looks.md,
+step 3): its formulas, as a spec's, and its queries, each of one source
+(`Query.source`), a test's or an activity's name or the measures that a pool of
+the look's own plans, `Simulate`, each of them an instance of the bench, that
+instance with some of its parameters replaced, `altered(...)` (`Altered`), or an
+instance written whole, alone or as a population of Monte Carlo samples
+(`Simulated`); and a query's `where` or `conditions` (`Conditions`), its test's
+`measure`, its columns (`Column`, each an expression), its `window`,
+`keep_bias_point`, `seeds` and `named` ("A query of a look states one source,
+...", below). A pool of the look's own plans an altered instance and one written
+whole as instances of a bench held in memory beside the bench's own, which the
+model holds as a bench's (proposals/done/looks.md, step 9; "A look's query that
+simulates saves each net inside the block ...", below). *Rejected:* maps by name
+(no order); the compiler's types, as Stick's model is (the proposal's
+"Rejected"); a field for everything of the inventory now (fixtures that a
+program generates, stimuli from files, `worst`, `each` and functional checks, a
+sweep's own dimensions), which each port adds when it needs it.
 
 **An expression is held as its text, as its file writes it, with the place of
 its first character, and parsed again when it is checked: Ruff's parser reads it
@@ -4046,19 +4047,21 @@ measurement of one name (`bench().<name>` would name two things).
 decision of 2026-11-19 (stick_format.md, "Words, keywords and names"): a word
 stands only before `(`, always with its brackets, never as a value by itself; a
 keyword stands before `=` inside a call; any other bare name is one that the
-file binds; and a quoted string is a net, an element or a fixed value.** So the
-block's parameters, its use's requirements and the condition are words whose
-fields an expression reads, `p().bias_current`, `r().load`, `condition().vdd`,
-as a stick diagram reads `p()`, and so are a spec's `bench().<name>`,
-`layout().area`, `process().threshold_gradient` and the PDK's descriptor's
-`pdk().grid_nm`; the constant is `pi()`; an instance's own condition is
-`pvt(...)`, and a fixture given its parameters `testbench(...)`. A name that an
-expression reads bare is written bare where it is bound: a file binds its
-formulas at its top, `reference = condition().vdd / 2`, and a bench its
-fixtures, `follower = fixture(...)`; a fixture's parameters and a test's
-measures are labelled where they stand, in a list, as Stick labels a thing
-(stick_format.md, "Labels and formulas' names"), by the user's decision of
-2026-11-23: `parameters = [common_mode := parameter("V")]` and
+file binds; and a quoted string is a fixed value or a name that its entry
+declares, what it names of the circuit being a reference ("A bench and a spec
+say what kind of thing each name is of, ...", below).** So the block's
+parameters, its use's requirements and the condition are words whose fields an
+expression reads, `p().bias_current`, `r().load`, `condition().vdd`, as a stick
+diagram reads `p()`, and so are a spec's `bench().<name>`, `layout().area`,
+`process().threshold_gradient` and the PDK's descriptor's `pdk().grid_nm`; the
+constant is `pi()`; an instance's own condition is `pvt(...)`, and a fixture
+given its parameters `testbench(...)`. A name that an expression reads bare is
+written bare where it is bound: a file binds its formulas at its top,
+`reference = condition().vdd / 2`, and a bench its fixtures,
+`follower = fixture(...)`; a fixture's parameters and a test's measures are
+labelled where they stand, in a list, as Stick labels a thing (stick_format.md,
+"Labels and formulas' names"), by the user's decision of 2026-11-23:
+`parameters = [common_mode := parameter("V")]` and
 `measures = [loop := bench().loop]`. A label is read in its fixture or its test
 alone, so two tests may each name a measure `curve`, as seven blocks' specs do,
 the current mirror's `mirror` a `swept_input` in one test and a `highest_input`
@@ -4253,47 +4256,47 @@ and a test's, a measure's and an expectation's are the report's. An instance's
 type's parameters stand in the model's order, as the formatter knows no type's
 fields, and what says nothing is left out, an empty dict or list,
 `typical = False`, a `testbench(...)` of no parameter, as Stick leaves out a
-`None`, and an activity's one steered port is a string, as a DC state's is.
-Whatever reads prints as what reads: each guard of the reader holds the
-canonical text too. The guards before parsing bound the parser on the text as
-written: its length, the brackets that it nests and the tokens charged to an
-expression and the brackets around it, which its tokens show, a bracket inside a
-string none. Canonicalization nests no deeper, as it removes the parentheses
-that a tree doesn't need and adds no bracket, but it can charge more: a pair of
-parentheses that it leaves out closed its operators' charge as written,
-`(+++++q("1 V"))` repeated. So the reader charges each expression's canonical
-text too, alone and among the brackets that the printer writes around it, an
-expectation's value among five, an activity's stop among three, and a formula's
-after its binding's `=` and in the parentheses that break it, and the canonical
-file whole, refusing at the expression what is past `MOST_OPERATORS`; and its
-guards of length bound the canonical text, the model's: an expression's 1000
-bytes on one line, which `1e15`, printed `1000000000000000.0`, grows towards,
-and a file's 256 KiB, whose prose blocks indent each of their lines, besides its
-256 KiB as written. The checker holds a model to the same. The reader refuses
-what the printer's layout can't write, at its place, so that every expression
-that reads prints as its tree and none as written. And `format` reads its
-canonical text back before giving it, and refuses it, as a fault of the
-printer's, where it doesn't read or reads to another model, so that `//:format`
-never writes a file that means another or nothing. The block's test holds its
-files canonical, where Stick leaves that to `//:format.check`, because a GUI's
-edit of a model must read back as the text that it printed, and a test of the
-block's reads its files already. *Rejected:* the charge and the length of an
-expression or a file as written alone (its parentheses and spacing would decide,
-and a text that reads could print as one past them, `(+++++q("1 V"))` or `1e15`
-repeated, which the printer's output must never be); guards that a text and its
-canonical text meet exactly (no guard before parsing is the model's, which
-parsing builds, and none of them may admit what Ruff's parser would recurse on
-deeply); an expression printed as written (two texts of one tree would both be
-canonical, and a GUI's would keep its spacing); printed from the evaluator's
-tree (it drops a literal's form: `pi()` is its digits, `q("1e9 H")` a value and
-a unit, and a statistic its call's text); dicts sorted, as Stick's tables (the
-model's order means something); a test's `expect` always broken (a test of one
-expectation, as the OTA's area test, reads on one line, as its measures do, and
-each place in a spec below it would move); the check in the runner's and
-`spec_data`'s rules (a file's layout would fail every action that reads it,
-whose outputs don't depend on it); Ruff's formatter (PEP 8's `typical=True`,
-which isn't the format's, and the specs alone, by linguist's list, which
-tools/format/ruff_format.py leaves to `spec_fmt`).
+`None`, and an activity's one steered port is written alone, as a DC state's is,
+and not as a list of one. Whatever reads prints as what reads: each guard of the
+reader holds the canonical text too. The guards before parsing bound the parser
+on the text as written: its length, the brackets that it nests and the tokens
+charged to an expression and the brackets around it, which its tokens show, a
+bracket inside a string none. Canonicalization nests no deeper, as it removes
+the parentheses that a tree doesn't need and adds no bracket, but it can charge
+more: a pair of parentheses that it leaves out closed its operators' charge as
+written, `(+++++q("1 V"))` repeated. So the reader charges each expression's
+canonical text too, alone and among the brackets that the printer writes around
+it, an expectation's value among five, an activity's stop among three, and a
+formula's after its binding's `=` and in the parentheses that break it, and the
+canonical file whole, refusing at the expression what is past `MOST_OPERATORS`;
+and its guards of length bound the canonical text, the model's: an expression's
+1000 bytes on one line, which `1e15`, printed `1000000000000000.0`, grows
+towards, and a file's 256 KiB, whose prose blocks indent each of their lines,
+besides its 256 KiB as written. The checker holds a model to the same. The
+reader refuses what the printer's layout can't write, at its place, so that
+every expression that reads prints as its tree and none as written. And `format`
+reads its canonical text back before giving it, and refuses it, as a fault of
+the printer's, where it doesn't read or reads to another model, so that
+`//:format` never writes a file that means another or nothing. The block's test
+holds its files canonical, where Stick leaves that to `//:format.check`, because
+a GUI's edit of a model must read back as the text that it printed, and a test
+of the block's reads its files already. *Rejected:* the charge and the length of
+an expression or a file as written alone (its parentheses and spacing would
+decide, and a text that reads could print as one past them, `(+++++q("1 V"))` or
+`1e15` repeated, which the printer's output must never be); guards that a text
+and its canonical text meet exactly (no guard before parsing is the model's,
+which parsing builds, and none of them may admit what Ruff's parser would
+recurse on deeply); an expression printed as written (two texts of one tree
+would both be canonical, and a GUI's would keep its spacing); printed from the
+evaluator's tree (it drops a literal's form: `pi()` is its digits, `q("1e9 H")`
+a value and a unit, and a statistic its call's text); dicts sorted, as Stick's
+tables (the model's order means something); a test's `expect` always broken (a
+test of one expectation, as the OTA's area test, reads on one line, as its
+measures do, and each place in a spec below it would move); the check in the
+runner's and `spec_data`'s rules (a file's layout would fail every action that
+reads it, whose outputs don't depend on it); Ruff's formatter (PEP 8's
+`typical=True`, which isn't the format's, and the specs alone, by linguist's
+list, which tools/format/ruff_format.py leaves to `spec_fmt`).
 
 **A long prose string is printed as a `"""` block, wrapped at its words to the
 lines' width, but only where that is lossless, and otherwise stays one `"..."`
@@ -4349,6 +4352,24 @@ as it is read, and the formatter would change a model); refusing a model's
 string with stray whitespace (a GUI's edit would fail for a trailing space, and
 a file's `"..."` string, which says each character exactly, would not format).
 
+**A bench and a spec say what kind of thing each name is of, and a probe keeps
+its kind to the simulation.** A fixture's nets and pins, a driver's child, a
+steered port and each role of a measurement take references, `net("out")`,
+`pin("DUT/M1.g")`, `source("VDD")` (schematics.md, "What a schematic names of
+its circuit is a reference that says its kind, ..."). The reader holds each to
+its name's form, and the checker, which knows the type, to its role's kinds
+(`Role::kinds`), so that a string or another kind is refused with what to write
+before what it names is looked up. The model's `Reference` carries the kind. The
+planner reads a `pin` at its terminal and saves a `net`, by the kind and never
+by the spelling, and refuses a `net` whose path the schematic gives a terminal
+or a pin, since the reading there is the pin's. A type's program is given paths
+alone, as before, so the view that its Python builds tells the two apart by the
+fixture's circuit (`sim_compile_reading::names_pin`). `terminal = "p"` of
+`sources_for` and a driver's `input = "a"` stay strings: each picks an end of
+what stands beside it. *Rejected:* the kind told from a dot in the path (`M1.d`
+is a net's name too, and a misspelt pin was planned as a net to save); a role's
+own word at each binding, `voltage_source("VDD")` (a second name for each kind).
+
 **A role is a field of a type's parameters whose message the checker recognizes
 by its full name, `ledare.Net`, a named net of the fixture (declared by a `wire`
 or `label`), `ledare.Source`, a voltage source of the fixture, and
@@ -4358,8 +4379,8 @@ a terminal's or a pin's voltage read where it is named
 (proposals/done/names_and_terminals.md, Decided 13), in `ROLES` (roles.rs), the
 one place that says what each binds to; the measurement API defines the
 messages, in `ledare/spec/measurements`, and a type's parameters import them.**
-An instance binds a singular role by a string and a repeated one by a list of
-strings, and every singular role is required. A type's description, which
+An instance binds a singular role by a reference and a repeated one by a list of
+them, and every singular role is required. A type's description, which
 `ledare_measurement` makes, names its roles too, each with its field, its
 reference and whether it is repeated, and the schema refuses a description whose
 roles aren't its parameters' role fields. The format's tests and the OTA's read
@@ -4388,16 +4409,16 @@ own map of messages to none, which the run then refused).
 
 **A type's repeated quantity or number parameter is a list of expressions,
 `samples = [r().max_settling_time]`, each typed in the field's dimension, as a
-repeated role is a list of names, `currents = ["VDD"]`, and a type's singular
-quantity one expression; a repeated quantity or number is also a list of the
-block's figures read whole, `plates = r().plates`, `codes = r().codes`.** The
-current DAC's CodeTransition reads its error at the times that its parameters
-list, one in its spec and three in its characterization
-(blocks/current_dac/characterize.py), and the mirror bank's step reads its
-settling in two bands. A list of strings is a role's, a list of other
-expressions a repeated quantity's, and a list of both is refused, as a list's
-elements are of one kind; an empty list reads as a role's of none, which a
-repeated quantity takes as none. The model holds it as an argument's
+repeated role is a list of references, `currents = [source("VDD")]`, and a
+type's singular quantity one expression; a repeated quantity or number is also a
+list of the block's figures read whole, `plates = r().plates`,
+`codes = r().codes`.** The current DAC's CodeTransition reads its error at the
+times that its parameters list, one in its spec and three in its
+characterization (blocks/current_dac/characterize.py), and the mirror bank's
+step reads its settling in two bands. A list of references is a role's, a list
+of other expressions a repeated quantity's, and a list of both is refused, as a
+list's elements are of one kind; an empty list reads as a role's of none, which
+a repeated quantity takes as none. The model holds it as an argument's
 `Expressions` (format.proto), which the printer writes as a list; the structure
 refuses one of no expressions, which would print as `[]` and read back as
 `References` of no names, the empty list's one form, so that a model reads back
@@ -4417,7 +4438,7 @@ quantity of `1`, which the type rounds (the type, not the checker, would refuse
 a fraction, at run, without the file's place); a type's description refused for
 a parameter that a bench can't set (Python callers set every kind, and a bench
 leaves the field at its default); lists of bools and strings, which no type has
-asked for, and a list of strings is a repeated role's.
+asked for.
 
 A list of the block's read whole is a path of `p()` or `r()` alone, written as
 the argument's one expression, which ends at a list of quantities, exact lengths
@@ -5980,17 +6001,17 @@ directions and roles, which the runner's schema carries of the block's circuit
 (`Schema::with_port_kinds`), as a gate of those names whose `a` is its output
 would chain backwards; and the runner's builder refuses the same. A driver's
 gate may be a child of the block under test, by its instance's name,
-`driver(dut(), child = "X1", at = (x, y))` ("A driver names its gate's child as
-`child`, ..."), as the buffer's chains its first stage, built at the buffer's
-port: the checker refuses a child that the block doesn't place, and holds one to
-a logic gate's interface, where the schema carries the block's children with
-their ports (`Schema::with_children`), as the runner's does of the block's
-circuit, but of an extracted block, whose SPICE text names no children and whose
-activities are its schematic's; the runner chains the child's module, refusing a
-child that the block doesn't place; and a spec of data's hooks place the child
-at each copy by its module, the first by its name of children of one module,
-which are one circuit, as a sweep's variant of the buffer whose stages are alike
-makes them. A fixture connects the driver's pins (its gate's ports, an
+`driver(dut(), child = part("X1"), at = (x, y))` ("A driver names its gate's
+child as `child`, ..."), as the buffer's chains its first stage, built at the
+buffer's port: the checker refuses a child that the block doesn't place, and
+holds one to a logic gate's interface, where the schema carries the block's
+children with their ports (`Schema::with_children`), as the runner's does of the
+block's circuit, but of an extracted block, whose SPICE text names no children
+and whose activities are its schematic's; the runner chains the child's module,
+refusing a child that the block doesn't place; and a spec of data's hooks place
+the child at each copy by its module, the first by its name of children of one
+module, which are one circuit, as a sweep's variant of the buffer whose stages
+are alike makes them. A fixture connects the driver's pins (its gate's ports, an
 inverter's `a`, `y`, `vdd`, `vss`) to nets with `wires` and `labels`, so the
 bench's source drives the chain's input on the net `insource`, which the Python
 benches named `in_source` until the inverter's port. *Rejected:* a bench's own
@@ -6021,49 +6042,50 @@ their order, then `y`, `vdd` and `vss` (`spec_format::driver_pins`): the chained
 input the first copy's, `y` the last one's, and each other input every copy's,
 on the chain's port of its name. So the fixture states where an input is held
 once, for the block and for the copies that drive it, a wire or a label as any
-pin's, `wire("held", ["VHELD.p", "XDRIVER.b"])` and
-`label("held", at = "DUT.b")`, on a source or a rail; a copies' input left open
-is a pin on no net, which the fixture's check refuses, as the block's would be;
-and `XDRIVER.b` is the copies' `b`, where pins of the driver's own, `a` and `y`
-whatever the gate, would have fed the source's edge at `a` into the copies' `b`.
-The checker and the runner hold a driver alike (`spec_format::chained_input`): a
-gate's ports are an output `y`, a supply `vdd`, a ground `vss` and inputs, every
-other port, each by its direction and role where the schema carries them; the
-named input is one of them; and a gate of several that names none is refused
-with what to write, `input = "a"`. A gate of one input may name it, to the same
-chain. An inverter's chain has the ports, the nets and the instances that it
-had, byte for byte, so its module's name and its testbench are unchanged
-(runner_test, `an_inverters_chain_is_the_module_that_it_was`;
-`//ledare/spec:data_spec_test`). A fixture's picture draws the driver as a
-triangle of its gate's inputs ("A fixture's picture uses `.schi`'s grid, ...").
-In the fixture's connectivity and the hooks' stripping of its geometry, where
-the caller has no circuit of the gate, the spec's hooks, or the checker of a
-child whose ports its schema lacks, or the gate's ports aren't a gate's, which
-the driver's own check refuses, the driver's pins are those that the fixture's
-wires and labels name of it (`element_pins`), so that one fault is one message;
-a picture, which draws the gate's pins, holds the gate as the checker and the
-runner do, by its ports' directions and roles where its circuit states them
-(`chained_input`), and refuses what they refuse rather than draw it. The runner
-builds each driver's chain before it resolves the fixture's nets, so that a gate
-of several inputs that names none is refused with what to write there too,
-rather than as the pins that the fixture leaves open; and it names the nets
-between the copies apart from the gate's ports as SPICE reads them, whatever
-their case. `//ledare/tests/gate_driver_test` simulates a NAND2 driven through
-each input, which times its delays only where the chain passes the source's
-edge; measured on the downstream NAND2 and NOR2 on gf180mcuD, at their worst
-corners (a probe, outside git): the NAND2's output forward-biases its PMOS's
-drain junction by 0.197 V from the bench's 20 ps edges, 0.096 V from the 100 ps
-ramp and 0.069 V from four copies, against a figure of 0.1 V; the NOR2's series
-node by 0.57 V, 0.24 V and 0.15 V; and the copies kick the block's own input
-past the supply, by 0.10 V and 0.19 V, which an ideal source, a ramp's too,
-holds at the rails. A gate whose output no one input drives combinationally, a
-flip-flop's clock, has no chain of its copies; its activity keeps the bench's
-edges until a decision says what drives it. *Rejected:* the held inputs as the
-driver's keywords, `high = ["b"]` and `low = ["b"]`, on the chain's own rails,
-its pins `a`, `y`, `vdd` and `vss` whatever the gate, as this change first had
-it (where an input is held would be written twice, a keyword for the copies and
-a wire for the block, which nothing holds alike; the chained input would be the
-one left unnamed; and the pin `a` would feed whichever input that is);
+pin's, `wire(net("held"), [pin("VHELD.p"), pin("XDRIVER.b")])` and
+`label(net("held"), at = pin("DUT.b"))`, on a source or a rail; a copies' input
+left open is a pin on no net, which the fixture's check refuses, as the block's
+would be; and `XDRIVER.b` is the copies' `b`, where pins of the driver's own,
+`a` and `y` whatever the gate, would have fed the source's edge at `a` into the
+copies' `b`. The checker and the runner hold a driver alike
+(`spec_format::chained_input`): a gate's ports are an output `y`, a supply
+`vdd`, a ground `vss` and inputs, every other port, each by its direction and
+role where the schema carries them; the named input is one of them; and a gate
+of several that names none is refused with what to write, `input = "a"`. A gate
+of one input may name it, to the same chain. An inverter's chain has the ports,
+the nets and the instances that it had, byte for byte, so its module's name and
+its testbench are unchanged (runner_test,
+`an_inverters_chain_is_the_module_that_it_was`; `//ledare/spec:data_spec_test`).
+A fixture's picture draws the driver as a triangle of its gate's inputs ("A
+fixture's picture uses `.schi`'s grid, ..."). In the fixture's connectivity and
+the hooks' stripping of its geometry, where the caller has no circuit of the
+gate, the spec's hooks, or the checker of a child whose ports its schema lacks,
+or the gate's ports aren't a gate's, which the driver's own check refuses, the
+driver's pins are those that the fixture's wires and labels name of it
+(`element_pins`), so that one fault is one message; a picture, which draws the
+gate's pins, holds the gate as the checker and the runner do, by its ports'
+directions and roles where its circuit states them (`chained_input`), and
+refuses what they refuse rather than draw it. The runner builds each driver's
+chain before it resolves the fixture's nets, so that a gate of several inputs
+that names none is refused with what to write there too, rather than as the pins
+that the fixture leaves open; and it names the nets between the copies apart
+from the gate's ports as SPICE reads them, whatever their case.
+`//ledare/tests/gate_driver_test` simulates a NAND2 driven through each input,
+which times its delays only where the chain passes the source's edge; measured
+on the downstream NAND2 and NOR2 on gf180mcuD, at their worst corners (a probe,
+outside git): the NAND2's output forward-biases its PMOS's drain junction by
+0.197 V from the bench's 20 ps edges, 0.096 V from the 100 ps ramp and 0.069 V
+from four copies, against a figure of 0.1 V; the NOR2's series node by 0.57 V,
+0.24 V and 0.15 V; and the copies kick the block's own input past the supply, by
+0.10 V and 0.19 V, which an ideal source, a ramp's too, holds at the rails. A
+gate whose output no one input drives combinationally, a flip-flop's clock, has
+no chain of its copies; its activity keeps the bench's edges until a decision
+says what drives it. *Rejected:* the held inputs as the driver's keywords,
+`high = ["b"]` and `low = ["b"]`, on the chain's own rails, its pins `a`, `y`,
+`vdd` and `vss` whatever the gate, as this change first had it (where an input
+is held would be written twice, a keyword for the copies and a wire for the
+block, which nothing holds alike; the chained input would be the one left
+unnamed; and the pin `a` would feed whichever input that is);
 `held = {"b": "vdd"}` (the same, and a dict of strings that name pins as
 values); the levels inferred from the gate (no port states which level enables
 it); the gate's output and rails found by their ports' kinds, of any name (a
@@ -6076,19 +6098,20 @@ block's activity drives its input from gates, ..."); a ramp on the ideal source
 (rejected there, a figure of the bench's that still holds its node at the
 rails).
 
-**A driver names its gate's child as `child`, `driver(dut(), child = "X1")`, and
-`dut()` names the block under test alone and takes no argument, which the reader
-refuses with what to write, `dut("X1")` the driver's former spelling (decided by
-the user, 2026-12-06).** `dut()` placed the block under test, but in a driver's
-gate `dut("X1")` named a child of it, a form that no element could take: the
-reader carried a refusal of `"DUT": dut("X1")`, and the checker another of the
-model edited as a proto, because the one word read two ways. As a keyword the
-child stands beside `input`, `driver(dut(), child = "X1", input = "a")`, an AND2
-of a NAND2 and an inverter chaining its first stage's copies; the model holds it
-on the driver, `Driver.child`, a reference with its place, so that a child that
-the block doesn't place is refused there, and an empty one too, by the reader,
-the checker and a picture there, and by the runner, whose errors name the file,
-the fixture and the element, alike (`spec_format::driver_child`), which would
+**A driver names its gate's child as `child`,
+`driver(dut(), child = part("X1"))`, and `dut()` names the block under test
+alone and takes no argument, which the reader refuses with what to write,
+`dut("X1")` the driver's former spelling (decided by the user, 2026-12-06).**
+`dut()` placed the block under test, but in a driver's gate `dut("X1")` named a
+child of it, a form that no element could take: the reader carried a refusal of
+`"DUT": dut("X1")`, and the checker another of the model edited as a proto,
+because the one word read two ways. As a keyword the child stands beside
+`input`, `driver(dut(), child = part("X1"), input = "a")`, an AND2 of a NAND2
+and an inverter chaining its first stage's copies; the model holds it on the
+driver, `Driver.child`, a reference with its place, so that a child that the
+block doesn't place is refused there, and an empty one too, by the reader, the
+checker and a picture there, and by the runner, whose errors name the file, the
+fixture and the element, alike (`spec_format::driver_child`), which would
 otherwise read as the block itself and chain its copies in the child's place;
 `dut(1)` is refused as an argument, with no child's name to suggest; and `Dut`
 holds nothing, its field 1 reserved, so that no model states a child where no
@@ -6096,11 +6119,12 @@ driver reads one. `driver(dut())`, every driver of the block itself, the
 inverter's and the downstream library's, reads as it did; the buffer's bench and
 the runner's fixture of a child, `//ledare/tests/data_spec_test`, are the two
 that chained a child, and their chains and testbenches are unchanged, as the
-model reaches them the same. *Rejected:* `driver(child = "X1")`, `driver()` the
-block itself (a driver of nothing written reads as one of no gate, and every
-bench with a driver would change); keeping `dut("X1")` (the word's two readings
-and their two refusals); the child on `Dut`, written as a keyword there,
-`dut(child = "X1")` (still a form of `dut` that only a driver may take).
+model reaches them the same. *Rejected:* `driver(child = part("X1"))`,
+`driver()` the block itself (a driver of nothing written reads as one of no
+gate, and every bench with a driver would change); keeping `dut("X1")` (the
+word's two readings and their two refusals); the child on `Dut`, written as a
+keyword there, `dut(child = part("X1"))` (still a form of `dut` that only a
+driver may take).
 
 **A source states its AC drive's phase as `ac_phase`, an angle, beside its
 magnitude, `ac`, which the runner gives circuit.proto's `ac_phase_degrees` in
@@ -6279,32 +6303,32 @@ inventory needs, beside what the OTA does: lists of expressions and repeated
 parameter fields, for the comparators' sequences of inputs; activities whose
 stimuli a type gives, as a source role that the type drives; and selection by
 the condition, for the current DAC's tables of cases, which its index, an axis
-of the block's own, chooses (above). A list of strings is a list of references,
-a repeated role's, and stays one, so a list of values is a list of expressions,
-`[q("1 mV"), q("-1 mV")]`, never a list of strings that a type reads as numbers;
-an `Expression` is its text, which may come to write a list or a table as the
-evaluator gains them, so no field is shaped on the premise that each is one
-scalar. When a word is renamed so a later design's vocabulary reads cleanly (as
-`every` became `worst` in proposals/done/spec_reductions.md, step 1), the old
-word is simply gone, with no refusal of its own, by the lead's decision of
-2026-12-08, as a word that the reading test renames later would be (Deferred,
-"The reading test's designer half"), while the model's and report's proto field
-names (`Expectation.every`, `Measurement.every`) stay. So too a probe's path
-written with dots, `DUT.tail`, which became `DUT/tail` (proposals/done/looks.md,
-step 1): it holds no slash, so it gets the error that a probe without a path
-gets, which shows the form to write. Reductions across a collection are a closed
-table (`sum`, `greatest`, `least`, `peak_to_peak`;
-proposals/done/spec_reductions.md, step 3; `greatest_to_least_ratio`,
-proposals/done/decibels_and_ratios.md, step 6; "A spec reduces a figure along
-four kinds of axis, ...") rather than ad-hoc per-block words, each standing as
-an expectation's or derived value's whole value (step 4) and refused inside
-arithmetic, another reduction, a statistic, a limit or a formula; over a test's
-conditions, `greatest`, `least`, `peak_to_peak` and `greatest_to_least_ratio`
-take `over` and `per` (step 5), and a spec's formula may be a list of axes'
-names, which those two alone read ("A reduction over a test's conditions is
-`greatest(...)`, ..."). *Rejected:* a renamed word's old one refused in words
-that name the new one (an arm of the reader for each word renamed, kept for
-good, where the format's error of an unknown word refuses it already).
+of the block's own, chooses (above). A repeated role is a list of references,
+and a list of values is a list of expressions, `[q("1 mV"), q("-1 mV")]`, never
+a list of strings that a type reads as numbers; an `Expression` is its text,
+which may come to write a list or a table as the evaluator gains them, so no
+field is shaped on the premise that each is one scalar. When a word is renamed
+so a later design's vocabulary reads cleanly (as `every` became `worst` in
+proposals/done/spec_reductions.md, step 1), the old word is simply gone, with no
+refusal of its own, by the lead's decision of 2026-12-08, as a word that the
+reading test renames later would be (Deferred, "The reading test's designer
+half"), while the model's and report's proto field names (`Expectation.every`,
+`Measurement.every`) stay. So too a probe's path written with dots, `DUT.tail`,
+which became `DUT/tail` (proposals/done/looks.md, step 1): it holds no slash, so
+it gets the error that a probe without a path gets, which shows the form to
+write. Reductions across a collection are a closed table (`sum`, `greatest`,
+`least`, `peak_to_peak`; proposals/done/spec_reductions.md, step 3;
+`greatest_to_least_ratio`, proposals/done/decibels_and_ratios.md, step 6; "A
+spec reduces a figure along four kinds of axis, ...") rather than ad-hoc
+per-block words, each standing as an expectation's or derived value's whole
+value (step 4) and refused inside arithmetic, another reduction, a statistic, a
+limit or a formula; over a test's conditions, `greatest`, `least`,
+`peak_to_peak` and `greatest_to_least_ratio` take `over` and `per` (step 5), and
+a spec's formula may be a list of axes' names, which those two alone read ("A
+reduction over a test's conditions is `greatest(...)`, ..."). *Rejected:* a
+renamed word's old one refused in words that name the new one (an arm of the
+reader for each word renamed, kept for good, where the format's error of an
+unknown word refuses it already).
 
 **A look is a third kind of file of the format's, `<name>.look`, which says
 which simulations of a block it reads and which columns of their waveforms: its
@@ -11637,30 +11661,30 @@ gates, and the gate that it drives kicks it back; and its edge is one that the
 bench picks. A use drives a logic input from a gate, but none states which. So
 the inverter's and the buffer's activities place a chain of `COPIES` copies of
 the inverter that their input drives (`driver(dut())` and
-`driver(dut(), child = "X1")`, "A logic block's driver is an element of its
-fixture, ...": the inverter itself, the buffer's first stage), the first taking
-the bench's 20 ps edges and the last driving the input, so that the block sees
-the edge of a gate that gates drive (proposals/done/signoff.md, step 7). A copy
-is a fanout of one, the sharpest edge that a gate like the input's gives; the
-chain is the block's own code, or its child's, so that it adds no dependency.
-Four copies, the fewest after which one more moves what the block sees by less
-than the transient's tolerance, and an even number, so that the input rises when
-the source does: the inverter's README measures one to six ("Electromigration"),
-every length with as many items over their figures. The tests keep their ideal
-edges, as their limits are stated from them ("the delay from a 20 ps input
-edge"), and the comparators' clocks keep theirs, 2 % of a period: no use states
-what drives them, their use's SAR logic is no block, and the buffer, the one
-block here that cycles at their clock's rate, would make each comparator's
-parameters hold a buffer's, as a child that only its activities' testbenches
-place, and every one of its actions depend on the buffer's code. *Rejected:* a
-rise time for the ideal source (a figure that the bench picks by hand, and an
-ideal ramp holds its node at the rails still); fewer copies (the result moves
-with their number, two the furthest); the use's own driver, which only
-inverter_x3's use names, the buffer's first stage, and which its spec, the
-inverter's, can't place (a variant names no children of its own); the tests'
-benches driven alike (their limits and the qualification tables would move with
-a stimulus that their requirements don't state); the comparators' clocks driven
-by the buffer, as a child (above).
+`driver(dut(), child = part("X1"))`, "A logic block's driver is an element of
+its fixture, ...": the inverter itself, the buffer's first stage), the first
+taking the bench's 20 ps edges and the last driving the input, so that the block
+sees the edge of a gate that gates drive (proposals/done/signoff.md, step 7). A
+copy is a fanout of one, the sharpest edge that a gate like the input's gives;
+the chain is the block's own code, or its child's, so that it adds no
+dependency. Four copies, the fewest after which one more moves what the block
+sees by less than the transient's tolerance, and an even number, so that the
+input rises when the source does: the inverter's README measures one to six
+("Electromigration"), every length with as many items over their figures. The
+tests keep their ideal edges, as their limits are stated from them ("the delay
+from a 20 ps input edge"), and the comparators' clocks keep theirs, 2 % of a
+period: no use states what drives them, their use's SAR logic is no block, and
+the buffer, the one block here that cycles at their clock's rate, would make
+each comparator's parameters hold a buffer's, as a child that only its
+activities' testbenches place, and every one of its actions depend on the
+buffer's code. *Rejected:* a rise time for the ideal source (a figure that the
+bench picks by hand, and an ideal ramp holds its node at the rails still); fewer
+copies (the result moves with their number, two the furthest); the use's own
+driver, which only inverter_x3's use names, the buffer's first stage, and which
+its spec, the inverter's, can't place (a variant names no children of its own);
+the tests' benches driven alike (their limits and the qualification tables would
+move with a stimulus that their requirements don't state); the comparators'
+clocks driven by the buffer, as a child (above).
 
 **A block with a differential pair at its inputs declares its steered states,
 the hooks that hold each input above the other, or says why its use holds

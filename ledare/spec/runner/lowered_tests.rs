@@ -227,17 +227,17 @@ fn bench() -> Bench {
     read_bench(
         r#"
 buffer = fixture(
-    ground = "vss",
+    ground = net("vss"),
     parameters = [swing := parameter("V")],
     elements = {"DUT": dut(at = (16, 10))},
-    labels = [label("vss", at = "DUT.vss")],
+    labels = [label(net("vss"), at = pin("DUT.vss"))],
 )
 
 bench(
     measurements = {
         "levels": transfer(
             testbench(buffer, swing = q("1 V")),
-            output = "out",
+            output = net("out"),
             span = q("0.5 V"),
             at = pvt(corner = "tt"),
         ),
@@ -272,7 +272,7 @@ look(
                     at = pvt(corner = "ss"),
                 ),
                 spread := monte_carlo(altered(bench().levels, span = q("0.3 V")), samples = 4),
-                inputs := operating_point(bench().buffer, voltages = ["out"]),
+                inputs := operating_point(bench().buffer, voltages = [net("out")]),
                 bench().levels,
             ],
         ),

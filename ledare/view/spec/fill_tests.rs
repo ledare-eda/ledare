@@ -181,8 +181,7 @@ fn unread_loads(given: &str) -> crate::proto::Valued {
 /// The argument `argument` of the tests' bench's instance `unread`, given
 /// as `given`.
 fn unread_argument(argument: &str, given: &str) -> crate::proto::Valued {
-    let unread =
-        "\"unread\": probe(follower, output = \"out\", source = \"VIN\", start = q(\"10 Hz\"))";
+    let unread = "\"unread\": probe(follower, output = net(\"out\"), source = source(\"VIN\"), start = q(\"10 Hz\"))";
     assert!(BENCH.contains(unread));
     let bench = BENCH.replace(
         unread,
@@ -392,7 +391,7 @@ fn a_fixtures_elements_give_their_values_where_the_files_fix_them() {
 /// which the block follows, and the vccs drives `summed` from its output.
 const SAMPLED: &str = r#"
 sampled = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (60, 12)),
         "VDD": vsource(condition().vdd, at = (4, 30)),
@@ -407,24 +406,24 @@ sampled = fixture(
         "GSUM": vccs(q("1 mS"), at = (42, 12)),
     },
     labels = [
-        label("in", at = "SW.a"),
-        label("held", at = "SW.b"),
-        label("clock", at = "SW.cp"),
-        label("vss", at = "SW.cn"),
-        label("buffered", at = "EBUF.p"),
-        label("vss", at = "EBUF.n"),
-        label("held", at = "EBUF.cp"),
-        label("vss", at = "EBUF.cn"),
-        label("summed", at = "GSUM.p"),
-        label("vss", at = "GSUM.n"),
-        label("out", at = "GSUM.cp"),
-        label("vss", at = "GSUM.cn"),
-        label("buffered", at = "DUT.inp"),
-        label("out", at = "DUT.out"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "DUT.vss"),
-        label("vdd", at = "VDD.p"),
-        label("vss", at = "VDD.n"),
+        label(net("in"), at = pin("SW.a")),
+        label(net("held"), at = pin("SW.b")),
+        label(net("clock"), at = pin("SW.cp")),
+        label(net("vss"), at = pin("SW.cn")),
+        label(net("buffered"), at = pin("EBUF.p")),
+        label(net("vss"), at = pin("EBUF.n")),
+        label(net("held"), at = pin("EBUF.cp")),
+        label(net("vss"), at = pin("EBUF.cn")),
+        label(net("summed"), at = pin("GSUM.p")),
+        label(net("vss"), at = pin("GSUM.n")),
+        label(net("out"), at = pin("GSUM.cp")),
+        label(net("vss"), at = pin("GSUM.cn")),
+        label(net("buffered"), at = pin("DUT.inp")),
+        label(net("out"), at = pin("DUT.out")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vss"), at = pin("VDD.n")),
     ],
 )
 "#;
@@ -1325,7 +1324,7 @@ fn a_probe_of_a_terminal_or_a_pin_is_on_the_net_that_the_views_name() {
 
 const GROUPED_BENCH: &str = r#"
 driver = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (18, 10)),
         "VDD": vsource(condition().vdd, at = (6, 4)),
@@ -1333,17 +1332,17 @@ driver = fixture(
         "VIN1": vsource(q("0 V"), at = (6, 22)),
     },
     labels = [
-        label("drive0", at = "VIN0.p"),
-        label("drive0", at = "DUT.inp0"),
-        label("drive1", at = "VIN1.p"),
-        label("drive1", at = "DUT.inp1"),
-        label("out", at = "DUT.out"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN0.n"),
-        label("vss", at = "VIN1.n"),
-        label("vss", at = "DUT.vss"),
+        label(net("drive0"), at = pin("VIN0.p")),
+        label(net("drive0"), at = pin("DUT.inp0")),
+        label(net("drive1"), at = pin("VIN1.p")),
+        label(net("drive1"), at = pin("DUT.inp1")),
+        label(net("out"), at = pin("DUT.out")),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN0.n")),
+        label(net("vss"), at = pin("VIN1.n")),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
 )
 
@@ -1351,9 +1350,9 @@ bench(
     measurements = {
         "drive": probe(
             driver,
-            output = "out",
-            source = "VIN0",
-            bit_sources = sources_for("inputs", ["VIN0", "VIN1"], terminal = "p"),
+            output = net("out"),
+            source = source("VIN0"),
+            bit_sources = sources_for(dut_port_group("inputs"), [source("VIN0"), source("VIN1")], terminal = "p"),
             start = q("1 kHz"),
         ),
     },
@@ -1403,7 +1402,10 @@ fn sources_for_populates_ordered_port_group_binding_with_and_without_scenes() {
     }
 
     // Invalid binding (swapped sources) fails before bench_view builds.
-    let swapped = GROUPED_BENCH.replace(r#"["VIN0", "VIN1"]"#, r#"["VIN1", "VIN0"]"#);
+    let swapped = GROUPED_BENCH.replace(
+        r#"[source("VIN0"), source("VIN1")]"#,
+        r#"[source("VIN1"), source("VIN0")]"#,
+    );
     let errs = made_grouped_port_binding(Box::leak(swapped.into_boxed_str()), true)
         .expect_err("swapped sources must fail before view construction");
     let joined = errs.join("\n");

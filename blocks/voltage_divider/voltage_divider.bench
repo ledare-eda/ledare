@@ -2,20 +2,20 @@
 # SPDX-License-Identifier: Apache-2.0
 
 across_supply = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (18, 10)),
         "VIN": vsource(condition().vdd, at = (4, 14)),
     },
     wires = [
-        wire("vin", ["VIN.p", "DUT.vin"]),
-        wire("out", ["DUT.out", (24, 10)]),
+        wire(net("vin"), [pin("VIN.p"), pin("DUT.vin")]),
+        wire(net("out"), [pin("DUT.out"), (24, 10)]),
     ],
     labels = [
-        label("vin", at = (10, 10), side = "top"),
-        label("out", at = (24, 10), side = "right"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
+        label(net("vin"), at = (10, 10), side = "top"),
+        label(net("out"), at = (24, 10), side = "right"),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
     doc = "The divider across the supply, its output unloaded.",
 )
@@ -24,8 +24,8 @@ bench(
     measurements = {
         "divider": operating_point(
             across_supply,
-            voltages = ["out"],
-            currents = ["VIN"],
+            voltages = [net("out")],
+            currents = [source("VIN")],
             doc = """
                 The divider across the supply: its output's voltage, whose ratio to the supply the
                 spec holds, and the current that it draws from the supply, by which the supply

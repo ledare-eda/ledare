@@ -373,15 +373,15 @@ without changing the testbench or `SessionRequest` formats (verified on
 [ngspice decisions](../../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator),
 "Mismatch is dealt by device: ..."). *Why:* an extracted block driven by copies
 of itself (`driver(dut())`) or placed more than once in a parent schematic
-(`driver(dut(), child = "X1")` or spliced extracted children) needs independent
-per-instance mismatch draws written directly on each copy's device cards, and
-retaining the replaced module's original `stress_scale` key beside the copies'
-would trip the orphan-scale guard. *Rejected:* continuing to refuse multi-placed
-modules of cards under Monte Carlo (blocks post-layout benches using
-`driver(dut())` and spliced parents with repeated extracted children); passing
-every dealt parameter through `.subckt` ports instead of cloning the subcircuit
-(changes `.subckt` interfaces and single-placed decks, and grows port lists with
-every finger); copying `stress_scales` onto clones while relaxing the
+(`driver(dut(), child = part("X1"))` or spliced extracted children) needs
+independent per-instance mismatch draws written directly on each copy's device
+cards, and retaining the replaced module's original `stress_scale` key beside
+the copies' would trip the orphan-scale guard. *Rejected:* continuing to refuse
+multi-placed modules of cards under Monte Carlo (blocks post-layout benches
+using `driver(dut())` and spliced parents with repeated extracted children);
+passing every dealt parameter through `.subckt` ports instead of cloning the
+subcircuit (changes `.subckt` interfaces and single-placed decks, and grows port
+lists with every finger); copying `stress_scales` onto clones while relaxing the
 orphan-scale check (would hide misspelled or stale scale keys).
 
 ## The simulator
@@ -516,18 +516,19 @@ joined by a slash, `DUT/X1/mid`: the last part is the net, and the parts before
 it are instances (proposals/done/looks.md, step 1). A net's name may hold a dot
 and never a slash (ledare/circuit/names.rs), so a net named after a terminal is
 `DUT/X1/M1.d` in the compile contract, and an instance's name is an identifier.
-A probe's path as an author writes it, a bench's `ledare.Probe` or a look's `v`,
-ends in a net's identifier, a device's terminal or an instance's pin, which the
-planner tells apart by the last part's form: one of a pin's form, `DUT/X1/M1.d`,
-is the terminal or the pin, read where it is named ("A voltage at a device's
-terminal or an instance's pin is a reading of weighted nodes, ...", below), so
-the walk of a net by its name, dotted or not, is the compile contract's, of the
-probes that a type's simulation states, a look's saves and the nets that
-Ledare's own planners probe (proposals/done/names_and_terminals.md, step 5,
-"Only what an author writes is read so"). The path was written with dots before,
-`DUT.X1.mid`, and the walk then tried a net of the whole rest of the path before
-an instance of its first part, at each level, as a path split at dots made a net
-named after a terminal (`DUT.M1.d`) instance M1's net `d`. The walk, `probed`
+An author probes a net or a pin, a device's terminal or an instance's. A bench's
+`ledare.Probe` says which by its kind, `net("DUT/X1/mid")` or
+`pin("DUT/X1/M1.d")`, and a look's `v` by its path's last part, a net's
+identifier or a pin's form. A pin is read where it is named ("A voltage at a
+device's terminal or an instance's pin is a reading of weighted nodes, ...",
+below), so the walk of a net by its name, dotted or not, is the compile
+contract's, of the probes that a type's simulation states, a look's saves and
+the nets that Ledare's own planners probe
+(proposals/done/names_and_terminals.md, step 5, "Only what an author writes is
+read so"). The path was written with dots before, `DUT.X1.mid`, and the walk
+then tried a net of the whole rest of the path before an instance of its first
+part, at each level, as a path split at dots made a net named after a terminal
+(`DUT.M1.d`) instance M1's net `d`. The walk, `probed`
 (ledare/sim/compile/probed.rs, which `spec_decode::lookup` re-exports, and the
 pool gate's `sim_names::probed`, ledare/sim/names/probe.rs, of the same words),
 follows the instances that the path names to the module that holds its net; in a
@@ -548,35 +549,34 @@ checker refuses it as any path that names no net inside the block under test, in
 words that show the form to write. It is the one walk: the deck compiler saves a
 probe's node by it, the runner decodes results and builds each fixture's view
 (`FixtureView`) by it, and `spec_runner plan` resolves each call's bound
-`ledare.Probe` roles of an identifier through it, and of a pin's form by the
-reading's walk, and refuses invalid probes in their words before any measurement
-type runs. A look's save of a net inside the block is walked alike, the deck
-saving it and the index binding it apart from the probes
-(proposals/done/looks.md, step 9; specs.md, "A look's query that simulates saves
-each net inside the block ..."): in a look after layout its path may name a node
-that only the extracted netlist has, a piece of a wire such as `DUT/opb.t3`,
-which the walk of the extracted block's cards finds and the walk on the
-schematic, the look's check's, refuses, so the check leaves it to the tables; a
-bench's probe can't, as its paths are read on both netlists. Of a fixture that a
-look meters (step 15), probes and saves are walked on the fixture as it is
-written, and a node that a meter carries up to the testbench, a port of each
-module on its way, is the testbench's net that it joins, bound under the probe's
-own name ("A look's meter of a device's terminal is a 0 V source ...", below).
-decode_test holds it to the answers of the Python walk that it replaced,
-recorded before step 8 of proposals/done/measurement_api.md deleted it, on
-schematic, nested, dotted, extracted and wrapped probes and each refusal, of the
-paths that a slash joins, and `//framework_tests/private:pool_views_test` on
-real blocks' fixtures, their pools' first-round views and dac_comparator's
-generated extractions, direct and wrapped. Sign-off's planners write the paths
-that a DC state's operating point probes with a slash too
-(ledare/signoff/measure/transform.rs, `current_probes`), while the names that
-the metered transform gives a block's inner nets in an activity's testbench keep
-their dots, as they are nets' names there, not paths. *Rejected:* forbidding
-dots in net names (the drawing parser names unlabelled nets after a terminal,
-`M1.d`); the dotted path, whose walk had a module's dotted net shadow an
-instance's net of the same spelling, which the path couldn't name; a refusal of
-the dotted form in words of its own (the format's rule for a renamed word, "The
-format grows by additions, ...").
+`ledare.Probe` roles of a net through it, and of a pin by the reading's walk,
+and refuses invalid probes in their words before any measurement type runs. A
+look's save of a net inside the block is walked alike, the deck saving it and
+the index binding it apart from the probes (proposals/done/looks.md, step 9;
+specs.md, "A look's query that simulates saves each net inside the block ..."):
+in a look after layout its path may name a node that only the extracted netlist
+has, a piece of a wire such as `DUT/opb.t3`, which the walk of the extracted
+block's cards finds and the walk on the schematic, the look's check's, refuses,
+so the check leaves it to the tables; a bench's probe can't, as its paths are
+read on both netlists. Of a fixture that a look meters (step 15), probes and
+saves are walked on the fixture as it is written, and a node that a meter
+carries up to the testbench, a port of each module on its way, is the
+testbench's net that it joins, bound under the probe's own name ("A look's meter
+of a device's terminal is a 0 V source ...", below). decode_test holds it to the
+answers of the Python walk that it replaced, recorded before step 8 of
+proposals/done/measurement_api.md deleted it, on schematic, nested, dotted,
+extracted and wrapped probes and each refusal, of the paths that a slash joins,
+and `//framework_tests/private:pool_views_test` on real blocks' fixtures, their
+pools' first-round views and dac_comparator's generated extractions, direct and
+wrapped. Sign-off's planners write the paths that a DC state's operating point
+probes with a slash too (ledare/signoff/measure/transform.rs, `current_probes`),
+while the names that the metered transform gives a block's inner nets in an
+activity's testbench keep their dots, as they are nets' names there, not paths.
+*Rejected:* forbidding dots in net names (the drawing parser names unlabelled
+nets after a terminal, `M1.d`); the dotted path, whose walk had a module's
+dotted net shadow an instance's net of the same spelling, which the path
+couldn't name; a refusal of the dotted form in words of its own (the format's
+rule for a renamed word, "The format grows by additions, ...").
 
 **A break moves a device's terminal onto a node of its own, with the probe in
 the testbench, and the framework computes the loop gain there, T, by Tian's
@@ -938,11 +938,11 @@ its probes and a look's saves, which hold nets by the names that the circuit
 has, dotted or not, so that the probes that Ledare's own planners make of nets'
 names read what they read.
 
-- **Who reads one.** What an author writes, told by its last part's form, a
-  pin's: a bench's `ledare.Probe`, which the runner walks by the reading's walk
-  before any type runs and marks a reading in the fixture's view, and the type's
-  program carries among its simulation's readings (specs.md, "A type's roles are
-  the fields of its parameters message ..."); and a look's `v`, which a query
+- **Who reads one.** An author who writes a pin: a bench's `ledare.Probe` of
+  `pin(...)`, which the runner walks by the reading's walk before any type runs
+  and marks a reading in the fixture's view, and the type's program carries
+  among its simulation's readings (specs.md, "A type's roles are the fields of
+  its parameters message ..."); and a look's `v` of a pin's form, which a query
   that simulates reads beside its type's (specs.md, "A look's query reads the
   voltage at a device's terminal or an instance's pin ..."). Every kind is read
   so at once, from one change, so that no kind is read as a terminal while

@@ -3,7 +3,7 @@
 
 mirror = fixture(
     parameters = [input_current := parameter("A")],
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (24, 14)),
         "VDD": vsource(condition().vdd, at = (4, 8)),
@@ -19,17 +19,17 @@ mirror = fixture(
         ),
     },
     wires = [
-        wire("vdd", ["VDD.p", y(4), "IIN.p"]),
-        wire("iin", ["IIN.n", "DUT.iin"]),
-        wire("iout", ["DUT.iout", "VOUT.p"]),
+        wire(net("vdd"), [pin("VDD.p"), y(4), pin("IIN.p")]),
+        wire(net("iin"), [pin("IIN.n"), pin("DUT.iin")]),
+        wire(net("iout"), [pin("DUT.iout"), pin("VOUT.p")]),
     ],
     labels = [
-        label("vdd", at = (9, 4), side = "top"),
-        label("iin", at = (18, 14), side = "top"),
-        label("iout", at = (30, 14), side = "top"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "VOUT.n"),
+        label(net("vdd"), at = (9, 4), side = "top"),
+        label(net("iin"), at = (18, 14), side = "top"),
+        label(net("iout"), at = (30, 14), side = "top"),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("VOUT.n")),
     ],
     doc = "The mirror with input_current into its input and its output held at half the supply.",
 )
@@ -38,7 +38,7 @@ bench(
     measurements = {
         "swept_input": operating_point(
             testbench(mirror, input_current = condition()["iin"]),
-            currents = ["VOUT"],
+            currents = [source("VOUT")],
             doc = """
                 The output's current, which VOUT drives into the mirror, at the input current that
                 its test sweeps, iin, over which the spec takes the ratio.
@@ -46,12 +46,12 @@ bench(
         ),
         "highest_input": operating_point(
             testbench(mirror, input_current = q("20e-6 A")),
-            currents = ["VOUT"],
+            currents = [source("VOUT")],
             doc = "The output's current at the highest input of the ratio's sweep, 20 uA.",
         ),
         "typical_input": operating_point(
             testbench(mirror, input_current = q("10e-6 A")),
-            currents = ["VOUT"],
+            currents = [source("VOUT")],
             doc = """
                 The output's current at the typical input, 10 uA, at which the spread is measured.
             """,

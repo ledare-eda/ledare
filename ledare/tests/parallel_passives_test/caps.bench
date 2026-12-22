@@ -2,23 +2,23 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 filtered = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (6, 12)),
         "RS": resistor(q("10 kohm"), at = (18, 10), turn = 90),
         "VIN": vsource(q("0 V"), ac = q("1 V"), at = (28, 14)),
     },
     wires = [
-        wire("top", ["DUT.top", "RS.a"]),
-        wire("in", ["RS.b", "VIN.p"]),
+        wire(net("top"), [pin("DUT.top"), pin("RS.a")]),
+        wire(net("in"), [pin("RS.b"), pin("VIN.p")]),
     ],
     labels = [
-        label("top", at = (12, 10), side = "top"),
-        label("in", at = (24, 10), side = "top"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.b0"),
-        label("vss", at = "DUT.b1"),
-        label("vss", at = "DUT.vss"),
+        label(net("top"), at = (12, 10), side = "top"),
+        label(net("in"), at = (24, 10), side = "top"),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.b0")),
+        label(net("vss"), at = pin("DUT.b1")),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
     doc = """
         The capacitors' top plate driven through an ideal 10 kohm resistor from a 1 V AC source,
@@ -30,8 +30,8 @@ bench(
     measurements = {
         "response": low_pass_response(
             filtered,
-            output = "top",
-            source = "VIN",
+            output = net("top"),
+            source = source("VIN"),
             start = q("1 MHz"),
             stop = q("10 GHz"),
             per_decade = 20,

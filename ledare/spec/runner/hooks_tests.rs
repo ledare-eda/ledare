@@ -27,7 +27,7 @@ const SPEC: &str = r#"
 spec(
     dc_states = {
         "follower": dc_state(bench().follower, typical = True),
-        "opened": dc_state(testbench(bench().open, level = condition().vdd / 4), steered = "inp"),
+        "opened": dc_state(testbench(bench().open, level = condition().vdd / 4), steered = port("inp")),
     },
     activities = {
         "run": activity(

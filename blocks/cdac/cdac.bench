@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 weighed = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (58, 14)),
         "VTOP": vsource(
@@ -19,30 +19,30 @@ weighed = fixture(
         "VBD": vsource(q("0 V"), at = (44, 24)),
     },
     wires = [
-        wire("b0", ["VB0.p", "DUT.b0"]),
-        wire("b1", ["VB1.p", "DUT.b1"]),
-        wire("b2", ["VB2.p", "DUT.b2"]),
-        wire("b3", ["VB3.p", "DUT.b3"]),
-        wire("b4", ["VB4.p", "DUT.b4"]),
-        wire("bd", ["VBD.p", "DUT.bd"]),
-        wire("top", ["DUT.top", "VTOP.p"]),
+        wire(net("b0"), [pin("VB0.p"), pin("DUT.b0")]),
+        wire(net("b1"), [pin("VB1.p"), pin("DUT.b1")]),
+        wire(net("b2"), [pin("VB2.p"), pin("DUT.b2")]),
+        wire(net("b3"), [pin("VB3.p"), pin("DUT.b3")]),
+        wire(net("b4"), [pin("VB4.p"), pin("DUT.b4")]),
+        wire(net("bd"), [pin("VBD.p"), pin("DUT.bd")]),
+        wire(net("top"), [pin("DUT.top"), pin("VTOP.p")]),
     ],
     labels = [
-        label("b0", at = (4, 20), side = "right"),
-        label("b1", at = (12, 20), side = "right"),
-        label("b2", at = (20, 20), side = "right"),
-        label("b3", at = (28, 20), side = "right"),
-        label("b4", at = (36, 20), side = "right"),
-        label("bd", at = (44, 20), side = "right"),
-        label("top", at = (66, 14), side = "top"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "VTOP.n"),
-        label("vss", at = "VB0.n"),
-        label("vss", at = "VB1.n"),
-        label("vss", at = "VB2.n"),
-        label("vss", at = "VB3.n"),
-        label("vss", at = "VB4.n"),
-        label("vss", at = "VBD.n"),
+        label(net("b0"), at = (4, 20), side = "right"),
+        label(net("b1"), at = (12, 20), side = "right"),
+        label(net("b2"), at = (20, 20), side = "right"),
+        label(net("b3"), at = (28, 20), side = "right"),
+        label(net("b4"), at = (36, 20), side = "right"),
+        label(net("bd"), at = (44, 20), side = "right"),
+        label(net("top"), at = (66, 14), side = "top"),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("VTOP.n")),
+        label(net("vss"), at = pin("VB0.n")),
+        label(net("vss"), at = pin("VB1.n")),
+        label(net("vss"), at = pin("VB2.n")),
+        label(net("vss"), at = pin("VB3.n")),
+        label(net("vss"), at = pin("VB4.n")),
+        label(net("vss"), at = pin("VBD.n")),
     ],
     doc = """
         The array, its top plate driven by a source of 0 V and 1 V of AC, each bottom plate held at
@@ -55,10 +55,17 @@ bench(
     measurements = {
         "weights": capacitor_weights(
             weighed,
-            top = "VTOP",
+            top = source("VTOP"),
             plates = sources_for(
-                "bottom_plates",
-                ["VB0", "VB1", "VB2", "VB3", "VB4", "VBD"],
+                dut_port_group("bottom_plates"),
+                [
+                    source("VB0"),
+                    source("VB1"),
+                    source("VB2"),
+                    source("VB3"),
+                    source("VB4"),
+                    source("VBD"),
+                ],
                 terminal = "p",
             ),
             frequency = q("1e6 Hz"),

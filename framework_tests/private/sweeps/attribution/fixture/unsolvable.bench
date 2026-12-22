@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 held = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "VDD": vsource(condition().vdd, at = (4, 6)),
         "VA": vsource(q("0 V"), at = (4, 16), doc = "The input held at ground."),
@@ -11,20 +11,20 @@ held = fixture(
         "VZ": vsource(q("0 V"), at = (36, 16), doc = "The output held at ground too, against VY."),
     },
     wires = [
-        wire("a", ["VA.p", "DUT.a"]),
-        wire("y", ["DUT.y", "VY.p"]),
+        wire(net("a"), [pin("VA.p"), pin("DUT.a")]),
+        wire(net("y"), [pin("DUT.y"), pin("VY.p")]),
     ],
     labels = [
-        label("a", at = (10, 12), side = "top"),
-        label("y", at = (26, 12), side = "top"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VA.n"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "VY.n"),
-        label("y", at = "VZ.p"),
-        label("vss", at = "VZ.n"),
+        label(net("a"), at = (10, 12), side = "top"),
+        label(net("y"), at = (26, 12), side = "top"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VA.n")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("VY.n")),
+        label(net("y"), at = pin("VZ.p")),
+        label(net("vss"), at = pin("VZ.n")),
     ],
     doc = """
         The minimal bench whose output two sources hold at the supply and at ground, a loop of
@@ -34,6 +34,6 @@ held = fixture(
 
 bench(
     measurements = {
-        "idle": operating_point(held, currents = ["VA"], doc = "Idle input current."),
+        "idle": operating_point(held, currents = [source("VA")], doc = "Idle input current."),
     },
 )

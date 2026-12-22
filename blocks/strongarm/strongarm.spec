@@ -88,7 +88,7 @@ spec(
             step = period / 400,
             max_step = period / 400,
             period = period,
-            steered = "inp",
+            steered = port("inp"),
             doc = """
                 Clocked without pause at its use's clock, deciding a large input, positive, every
                 cycle, as a SAR's first decisions of a conversion near a full scale do: the inputs
@@ -108,7 +108,7 @@ spec(
             step = period / 400,
             max_step = period / 400,
             period = period,
-            steered = "inn",
+            steered = port("inn"),
             doc = "As large_positive_at_0_8_of_supply, the large input negative.",
         ),
     },

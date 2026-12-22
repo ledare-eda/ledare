@@ -63,6 +63,7 @@ rust_library(
         "ratios.rs",
         "read.rs",
         "reductions_tests.rs",
+        "references.rs",
         "roles.rs",
         "schema.rs",
         "structure.rs",
@@ -78,8 +79,10 @@ rust_library(
         "//ledare:literals_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:names_rust",
+        "//ledare/circuit:reference_kinds_rust",
         "//ledare/circuit:references_rust",
         "//ledare/file_format",
+        "//ledare/file_format/formulas",
         "//ledare/file_format/prose",
         "//ledare/quantity:from_python",
         "//ledare/quantity:quantity_rust",
@@ -210,10 +213,9 @@ _SLOW = [
 # The format's crate's tests, in two targets, as rules_rust's rust_test runs
 # every test in each shard:
 #
-# - format_test, every test but the slow two. Small: its 117 tests 6.5 s at
-#   a load of 15 and its 126 7.4 s at a load of 8 on 2026-11-20, so that
-#   the 60 s of its size hold under the shared machine's loads, under which
-#   all 119 ran 44 to 52 s.
+# - format_test, every test but the slow two. Medium: its 240 tests take 38 to
+#   46 s at a load of 16 to 26 on 2026-12-22, and passed the 60 s of a small
+#   test on the merge train's machine under load.
 # - format_slow_test, the slow two alone. Medium: 16.7 s at a load of 15, the
 #   models made at random 9.7 s and the chain 7.0, which under those loads
 #   could pass the 60 s of a small test.
@@ -253,7 +255,7 @@ _SLOW = [
     for name, size, chosen in [
         (
             "format_test",
-            "small",
+            "medium",
             # Exact, so that a later test whose name holds a slow one's
             # is skipped by neither target.
             ["--exact"] + [arg for test in _SLOW for arg in ("--skip", test)],

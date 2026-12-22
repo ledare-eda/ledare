@@ -172,7 +172,10 @@ fn the_bench_and_the_spec_check() {
 
 #[test]
 fn swapped_bottom_plates_and_stale_six_bit_variant_are_refused() {
-    let swapped = bench_with("\"VB0\", \"VB1\"", "\"VB1\", \"VB0\"");
+    let swapped = bench_with(
+        "source(\"VB0\"),\n                    source(\"VB1\"),",
+        "source(\"VB1\"),\n                    source(\"VB0\"),",
+    );
     assert_eq!(swapped.len(), 2, "{swapped:?}");
     assert!(
         swapped[0].contains(
@@ -207,7 +210,7 @@ fn swapped_bottom_plates_and_stale_six_bit_variant_are_refused() {
 
 #[test]
 fn a_bottom_plate_is_one_of_the_fixtures_sources() {
-    let refused = bench_with("\"VB4\", \"VBD\"]", "\"VB4\", \"VBX\"]");
+    let refused = bench_with("source(\"VBD\"),", "source(\"VBX\"),");
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(refused[0].contains("VBX"), "{refused:?}");
 }

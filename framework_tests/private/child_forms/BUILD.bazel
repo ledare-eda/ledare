@@ -6,7 +6,7 @@
 #
 # 1. `buffer_stages_extracted`: layoutless variant of `//blocks/buffer` with
 #    both stages extracted and its own verification adding a Monte Carlo test
-#    on the `cycling` fixture (`driver(dut(), child = "X1")`) plus an
+#    on the `cycling` fixture (`driver(dut(), child = part("X1"))`) plus an
 #    operating-point check.
 # 2. `buffer_parent_extracted`: layoutless variant of a layoutless parent of
 #    `//blocks/buffer` with `buffer` extracted, whose bench probes internal net

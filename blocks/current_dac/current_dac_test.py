@@ -381,7 +381,7 @@ class DcStatesTest(unittest.TestCase):
     def test_sources_for_refuses_resistor_buffered_control_sources(self) -> None:
         """`current_dac.bench` keeps explicit `controls = [...]` because its
         control sources sit behind 100 ohm driver resistors (`RDRIVEA`..`RDRIVECN`):
-        replacing that list with `sources_for("controls", ...)` is refused."""
+        replacing that list with `sources_for(dut_port_group("controls"), ...)` is refused."""
         pdk = pdk_testing.load("sky130A")
         params = _params("sky130A")
         built = current_dac(params, pdk)
@@ -392,11 +392,15 @@ class DcStatesTest(unittest.TestCase):
         original = data_spec.found_of(_SPEC)
         mutated = type(original)()
         mutated.CopyFrom(original)
-        explicit = 'controls = ["VA", "VAN", "VB", "VBN", "VC", "VCN"],'
+        members = "".join(
+            f'                source("{name}"),\n'
+            for name in ("VA", "VAN", "VB", "VBN", "VC", "VCN")
+        )
+        explicit = f"controls = [\n{members}            ],"
         self.assertIn(explicit, mutated.bench)
         mutated.bench = mutated.bench.replace(
             explicit,
-            'controls = sources_for("controls", ["VA", "VAN", "VB", "VBN", "VC", "VCN"], terminal = "p"),',
+            'controls = sources_for(dut_port_group("controls"), [source("VA"), source("VAN"), source("VB"), source("VBN"), source("VC"), source("VCN")], terminal = "p"),',
             1,
         )
         spec_class = data_spec.made(mutated)

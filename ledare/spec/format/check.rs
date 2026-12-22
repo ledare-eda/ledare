@@ -75,6 +75,7 @@ use crate::model::{
 };
 use crate::names::RENAMED;
 use crate::ratios::{GREATEST_TO_LEAST_RATIO, RatioOf};
+use crate::references;
 use crate::roles::{Binds, ElementKind, Role, chained_input, driver_child};
 use crate::schema::{
     Across, FieldType, Integer, Schema, Typed, field_names, field_type, is_required,
@@ -2838,23 +2839,26 @@ impl Checker<'_> {
         let Some((field, key)) = keyed else {
             return Ok(());
         };
-        let repeated = self
+        // The repeated role of that name, if the type has one.
+        let role = self
             .schema
             .pool
             .message_by_name(&measurement.parameters)
             .and_then(|parameters| parameters.field_by_name(field))
-            .is_some_and(|found| {
-                matches!(
-                    field_type(&self.schema.pool, found),
-                    FieldType::Role { repeated: true, .. }
-                )
+            .and_then(|found| match field_type(&self.schema.pool, found) {
+                FieldType::Role {
+                    role,
+                    repeated: true,
+                } => Some(role),
+                _ => None,
             });
-        match instance.bindings.get(field) {
-            Some(bound) if repeated && !bound.contains(key) && bound.is_empty() => Err(format!(
-                "{name}.{field} has no {q_key}: its instance reads no {field}; bind them in the bench, {field} = [{q_key}]",
+        match (role, instance.bindings.get(field)) {
+            (Some(role), Some(bound)) if bound.is_empty() => Err(format!(
+                "{name}.{field} has no {q_key}: its instance reads no {field}; bind them in the bench, {field} = [{}]",
+                role.kinds()[0].written(key),
                 q_key = crate::print::quote(key)
             )),
-            Some(bound) if repeated && !bound.contains(key) => Err(format!(
+            (Some(_), Some(bound)) if !bound.contains(key) => Err(format!(
                 "{name}.{field} has no {q_key}: its instance reads {field} of {}",
                 listed(bound),
                 q_key = crate::print::quote(key)
@@ -3978,22 +3982,24 @@ impl Checker<'_> {
                 (FieldType::Role { role, repeated }, Some(argument::Value::SourcesFor(_))) => {
                     let message = if repeated {
                         format!(
-                            "{name} binds {}, not sources: sources_for(...) binds a repeated source role, write {name} = [\"...\"]",
-                            role.what()
+                            "{name} binds {}, not sources: sources_for(...) binds a repeated source role, write {name} = [{}]",
+                            role.what(),
+                            role.example()
                         )
                     } else {
                         format!(
-                            "{name} is a singular role, which binds {}: sources_for(...) binds a repeated source role, write {name} = \"...\"",
-                            role.what()
+                            "{name} is a singular role, which binds {}: sources_for(...) binds a repeated source role, write {name} = {}",
+                            role.what(),
+                            role.example()
                         )
                     };
                     self.error(file, value_at, message);
                 }
                 (FieldType::Role { role, repeated }, _) => {
                     let form = if repeated {
-                        format!("a list of names, as {name} = [\"...\"]")
+                        format!("{name} = [{}]", role.example())
                     } else {
-                        format!("a name, as {name} = \"...\"")
+                        format!("{name} = {}", role.example())
                     };
                     self.error(
                         file,
@@ -4050,7 +4056,8 @@ impl Checker<'_> {
                 (FieldType::Bool, _) => {
                     self.error(file, value_at, format!("{name} is True or False"));
                 }
-                (FieldType::String, Some(argument::Value::Reference(_))) => {}
+                (FieldType::String, Some(argument::Value::Reference(given)))
+                    if references::kind(given).is_none() => {}
                 (FieldType::String, _) => {
                     self.error(
                         file,
@@ -4504,11 +4511,15 @@ impl Checker<'_> {
         fixture: Option<&FixtureFacts>,
         fixture_name: &str,
     ) -> bool {
+        let name = &reference.name;
+        let place = at(&reference.place);
+        if let Err(why) = references::bound_by(role, field, reference) {
+            self.error(file, place, why);
+            return false;
+        }
         let Some(fixture) = fixture else {
             return true;
         };
-        let name = &reference.name;
-        let place = at(&reference.place);
         match role.binds {
             Binds::Net => {
                 let Some(nets) = &fixture.nets else {
@@ -4589,7 +4600,7 @@ impl Checker<'_> {
                 });
                 if found.is_none() {
                     self.error(
-                        File::Bench,
+                        file,
                         place,
                         format!(
                             "{name} isn't a terminal inside {fixture_name}'s block under test, where {field} binds {}: its block under test is {}",

@@ -280,7 +280,7 @@ fn a_spec_on_another_blocks_ports_is_refused() {
 
 #[test]
 fn a_steered_input_that_isnt_a_port_is_refused() {
-    let wrong = text("pair_wrong.spec").replace("steered = \"tail\"", "steered = \"rail\"");
+    let wrong = text("pair_wrong.spec").replace("port(\"tail\")", "port(\"rail\")");
     assert_ne!(wrong, text("pair_wrong.spec"));
     assert_eq!(
         diagnostics(&text(PAIR.file), &wrong, &PAIR, &PAIR_PORTS),

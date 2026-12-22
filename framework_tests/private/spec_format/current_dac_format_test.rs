@@ -170,8 +170,8 @@ fn the_bench_and_the_spec_check() {
 #[test]
 fn sources_for_refuses_resistor_buffered_controls() {
     let refused = bench_with(
-        "controls = [\"VA\", \"VAN\", \"VB\", \"VBN\", \"VC\", \"VCN\"],",
-        "controls = sources_for(\"controls\", [\"VA\", \"VAN\", \"VB\", \"VBN\", \"VC\", \"VCN\"], terminal = \"p\"),",
+        "controls = [\n                source(\"VA\"),\n                source(\"VAN\"),\n                source(\"VB\"),\n                source(\"VBN\"),\n                source(\"VC\"),\n                source(\"VCN\"),\n            ],",
+        "controls = sources_for(dut_port_group(\"controls\"), [source(\"VA\"), source(\"VAN\"), source(\"VB\"), source(\"VBN\"), source(\"VC\"), source(\"VCN\")], terminal = \"p\"),",
     );
     assert_eq!(refused.len(), 6, "{refused:?}");
     assert!(

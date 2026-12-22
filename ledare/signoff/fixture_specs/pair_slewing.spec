@@ -11,7 +11,7 @@ spec(
             stop = q("20e-9 s"),
             step = q("10e-12 s"),
             period = q("10e-9 s"),
-            steered = ["inn", "inp"],
+            steered = [port("inn"), port("inp")],
             doc = "Both inputs held above the other in turn; never simulated.",
         ),
     },

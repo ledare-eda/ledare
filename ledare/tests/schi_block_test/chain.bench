@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 biased = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (18, 10)),
         "VDD": vsource(condition().vdd, at = (4, 6)),
@@ -13,16 +13,16 @@ biased = fixture(
         ),
     },
     wires = [
-        wire("vin", ["VIN.p", "DUT.vin"]),
+        wire(net("vin"), [pin("VIN.p"), pin("DUT.vin")]),
     ],
     labels = [
-        label("vin", at = (10, 10), side = "top"),
-        label("vout", at = "DUT.vout", side = "right"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
+        label(net("vin"), at = (10, 10), side = "top"),
+        label(net("vout"), at = pin("DUT.vout"), side = "right"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
     doc = "The two stages on the supply, the first one's input at half of it.",
 )
@@ -31,7 +31,7 @@ bench(
     measurements = {
         "supply": operating_point(
             biased,
-            currents = ["VDD"],
+            currents = [source("VDD")],
             doc = "The current that the supply gives the two stages.",
         ),
     },

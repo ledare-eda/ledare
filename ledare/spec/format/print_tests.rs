@@ -16,6 +16,7 @@ use std::sync::Arc;
 use buffa::{EnumValue, Inline, Message, MessageField};
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::{DynamicMessage, Value};
+use reference_kinds::{Kind, Reach};
 use ruff_python_ast::comparable::ComparableExpr;
 use ruff_text_size::{TextRange, TextSize};
 
@@ -142,29 +143,29 @@ fn the_format_s_fixtures_print_as_texts_that_read_back() {
     assert!(spec.contains("r().max_offset / process().threshold_gradient,"));
 }
 
-const UNTIDY_BENCH: &str = r#"follower=fixture(ground='vss',labels=[label('vdd',at="VDD.p"),label("vdd",at='DUT.vdd'),label("vss",at="VDD.n"),label("vss",at="VIN.n"),label("vss",at="DUT.vss")],wires=[wire('inp',["VIN.p","DUT.inp"]),wire("inp",["DUT.out"])],elements={"DUT":dut(at=(16,10),flip=False,turn=0),"VDD":vsource((condition().vdd),at=(6,4)),'VIN':vsource(condition() . vdd/2,ac=q('1 V'),at=(6,14),),},parameters=[common_mode:=parameter( 'V' )],doc='A follower.')
-bench(measurements={"offset":amplifier_offset(follower,inp="inp",held='out',at=pvt(supply=1,temperature=27.0,corner="tt")),
-"gain":loop_gain(testbench(follower,common_mode=(condition().vdd)/2),currents=['VDD'],start=q("1 Hz")*1E0,per_decade=0x14,),})
+const UNTIDY_BENCH: &str = r#"follower=fixture(ground=net('vss'),labels=[label(net('vdd'),at=pin("VDD.p")),label(net("vdd"),at=pin('DUT.vdd')),label(net("vss"),at=pin("VDD.n")),label(net("vss"),at=pin("VIN.n")),label(net("vss"),at=pin("DUT.vss"))],wires=[wire(net('inp'),[pin("VIN.p"),pin("DUT.inp")]),wire(net("inp"),[pin("DUT.out")])],elements={"DUT":dut(at=(16,10),flip=False,turn=0),"VDD":vsource((condition().vdd),at=(6,4)),'VIN':vsource(condition() . vdd/2,ac=q('1 V'),at=(6,14),),},parameters=[common_mode:=parameter( 'V' )],doc='A follower.')
+bench(measurements={"offset":amplifier_offset(follower,inp=net("inp"),held=net('out'),at=pvt(supply=1,temperature=27.0,corner="tt")),
+"gain":loop_gain(testbench(follower,common_mode=(condition().vdd)/2),currents=[source('VDD')],start=q("1 Hz")*1E0,per_decade=0x14,),})
 "#;
 
 const TIDY_BENCH: &str = r#"follower = fixture(
     parameters = [common_mode := parameter("V")],
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (16, 10)),
         "VDD": vsource(condition().vdd, at = (6, 4)),
         "VIN": vsource(condition().vdd / 2, ac = q("1 V"), at = (6, 14)),
     },
     wires = [
-        wire("inp", ["VIN.p", "DUT.inp"]),
-        wire("inp", ["DUT.out"]),
+        wire(net("inp"), [pin("VIN.p"), pin("DUT.inp")]),
+        wire(net("inp"), [pin("DUT.out")]),
     ],
     labels = [
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
     doc = "A follower.",
 )
@@ -173,13 +174,13 @@ bench(
     measurements = {
         "offset": amplifier_offset(
             follower,
-            inp = "inp",
-            held = "out",
+            inp = net("inp"),
+            held = net("out"),
             at = pvt(corner = "tt", temperature = 27, supply = 1.0),
         ),
         "gain": loop_gain(
             testbench(follower, common_mode = condition().vdd / 2),
-            currents = ["VDD"],
+            currents = [source("VDD")],
             start = q("1 Hz") * 1.0,
             per_decade = 20,
         ),
@@ -188,11 +189,11 @@ bench(
 "#;
 
 const UNTIDY_SPEC: &str = r#"spec(tests={"t":test(expect=[at_most(((3*sigma(offsets . offset))),r().max_offset,label='o',),],measures=[offsets:=monte_carlo(bench().offset,samples=50)],
-    conditions=(corners()*temperatures(-40,27.5))*supplies(1,0.9),),},no_activity="x",dc_states={"follower":dc_state(bench().follower,typical=True,steered="inp")},activities={},)"#;
+    conditions=(corners()*temperatures(-40,27.5))*supplies(1,0.9),),},no_activity="x",dc_states={"follower":dc_state(bench().follower,typical=True,steered=port("inp"))},activities={},)"#;
 
 const TIDY_SPEC: &str = r#"spec(
     dc_states = {
-        "follower": dc_state(bench().follower, typical = True, steered = "inp"),
+        "follower": dc_state(bench().follower, typical = True, steered = port("inp")),
     },
     no_activity = "x",
     tests = {
@@ -248,13 +249,13 @@ fn print_writes_the_canonical_text() {
     assert!(refused[0].message.starts_with("a comment:"));
 }
 
-const UNTIDY_PULSE: &str = r#"gate = fixture(ground = "vss", elements = {"DUT": dut(at = (16, 10)), "VG": vsource(q("0 V"), transient = pulse(q("0 V"), condition().vdd, period = 2 * q("21e-9 s"), width = (q("11e-9 s") - q("1e-9 s")) - q("100e-12 s"), fall = q("100e-12 s"), rise = q("100e-12 s"), delay = q("1e-9 s")), ac = q("1 V"), at = (6, 4)), "VH": vsource(q("0 V"), transient = pulse(q("0 V"), q("1 V"), delay = q("0 s"), rise = q("0 s"), fall = q("0 s"), width = q("0 s"), period = q("0 s")), at = (6, 14))}, wires = [wire("g", ["VG.p", "DUT.g"])], labels = [label("vss", at = "VG.n"), label("vss", at = "DUT.vss")])
+const UNTIDY_PULSE: &str = r#"gate = fixture(ground = net("vss"), elements = {"DUT": dut(at = (16, 10)), "VG": vsource(q("0 V"), transient = pulse(q("0 V"), condition().vdd, period = 2 * q("21e-9 s"), width = (q("11e-9 s") - q("1e-9 s")) - q("100e-12 s"), fall = q("100e-12 s"), rise = q("100e-12 s"), delay = q("1e-9 s")), ac = q("1 V"), at = (6, 4)), "VH": vsource(q("0 V"), transient = pulse(q("0 V"), q("1 V"), delay = q("0 s"), rise = q("0 s"), fall = q("0 s"), width = q("0 s"), period = q("0 s")), at = (6, 14))}, wires = [wire(net("g"), [pin("VG.p"), pin("DUT.g")])], labels = [label(net("vss"), at = pin("VG.n")), label(net("vss"), at = pin("DUT.vss"))])
 
 bench(measurements = {})
 "#;
 
 const TIDY_PULSE: &str = r#"gate = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (16, 10)),
         "VG": vsource(
@@ -286,11 +287,11 @@ const TIDY_PULSE: &str = r#"gate = fixture(
         ),
     },
     wires = [
-        wire("g", ["VG.p", "DUT.g"]),
+        wire(net("g"), [pin("VG.p"), pin("DUT.g")]),
     ],
     labels = [
-        label("vss", at = "VG.n"),
-        label("vss", at = "DUT.vss"),
+        label(net("vss"), at = pin("VG.n")),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
 )
 
@@ -312,13 +313,13 @@ fn a_sources_pulse_prints_after_its_ac_with_its_times_in_order() {
     assert_eq!(round_trips_bench(&bench), TIDY_PULSE);
 }
 
-const UNTIDY_PIECEWISE_LINEAR: &str = r#"gate = fixture(ground = "vss", elements = {"DUT": dut(at = (16, 10)), "VG": vsource(q("0 V"), transient = piecewise_linear([ (q("0 s"),q("0 V")) ,(q("1e-9 s"), q("0 V")),  (q("1e-9 s") + q("100e-12 s"), condition().vdd)]), at = (6, 4)), "VH": vsource(q("1 V"), transient = piecewise_linear([(q("0 s"), q("1 V"))]), at = (6, 14))}, wires = [wire("g", ["VG.p", "DUT.g"])], labels = [label("vss", at = "VG.n"), label("vss", at = "DUT.vss")])
+const UNTIDY_PIECEWISE_LINEAR: &str = r#"gate = fixture(ground = net("vss"), elements = {"DUT": dut(at = (16, 10)), "VG": vsource(q("0 V"), transient = piecewise_linear([ (q("0 s"),q("0 V")) ,(q("1e-9 s"), q("0 V")),  (q("1e-9 s") + q("100e-12 s"), condition().vdd)]), at = (6, 4)), "VH": vsource(q("1 V"), transient = piecewise_linear([(q("0 s"), q("1 V"))]), at = (6, 14))}, wires = [wire(net("g"), [pin("VG.p"), pin("DUT.g")])], labels = [label(net("vss"), at = pin("VG.n")), label(net("vss"), at = pin("DUT.vss"))])
 
 bench(measurements = {})
 "#;
 
 const TIDY_PIECEWISE_LINEAR: &str = r#"gate = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (16, 10)),
         "VG": vsource(
@@ -335,11 +336,11 @@ const TIDY_PIECEWISE_LINEAR: &str = r#"gate = fixture(
         "VH": vsource(q("1 V"), transient = piecewise_linear([(q("0 s"), q("1 V"))]), at = (6, 14)),
     },
     wires = [
-        wire("g", ["VG.p", "DUT.g"]),
+        wire(net("g"), [pin("VG.p"), pin("DUT.g")]),
     ],
     labels = [
-        label("vss", at = "VG.n"),
-        label("vss", at = "DUT.vss"),
+        label(net("vss"), at = pin("VG.n")),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
 )
 
@@ -874,6 +875,12 @@ struct Maker {
     kinds: Vec<usize>,
 }
 
+/// A number that `drawn` alone gives, by which a maker chooses among names
+/// without a draw of its own, so that its seed makes what it made.
+fn chosen(drawn: &str) -> usize {
+    drawn.bytes().map(usize::from).sum()
+}
+
 impl Maker {
     fn chance(&mut self, percent: u64) -> bool {
         self.random.chance(percent)
@@ -1057,6 +1064,47 @@ impl Maker {
             name,
             place: self.place(),
             ..Default::default()
+        }
+    }
+
+    /// A reference of `kind`, by a name of its form that `drawn` chooses, as
+    /// the reader takes no other.
+    fn referred(&mut self, kind: Kind, drawn: &str) -> Reference {
+        let names: &[&str] = match kind {
+            Kind::Net => &["inp", "out", "vdd", "d[3]", "M1.d", "DUT/X1/mid"],
+            Kind::Pin => &["DUT.inp", "DUT/M1.g", "DUT/X1/X2.out"],
+            Kind::Part => &["X1", "M_2"],
+            Kind::Port | Kind::PortGroup | Kind::DutPortGroup => &["inp", "outputs"],
+            Kind::Source => &["VDD", "VIN"],
+            Kind::ExtractedNet => &["DUT/bias.t1", "DUT/a_12_30#"],
+        };
+        Reference {
+            kind: crate::references::held(kind),
+            ..self.reference(names[chosen(drawn) % names.len()].to_string())
+        }
+    }
+
+    /// A reference of the kind that `drawn` chooses, or `drawn` as a string.
+    fn named(&mut self, drawn: String) -> Reference {
+        match Kind::ALL.get(chosen(&drawn) % (Kind::ALL.len() + 3)) {
+            Some(kind) => self.referred(*kind, &drawn),
+            None => self.reference(drawn),
+        }
+    }
+
+    /// A net of the file's own scope, by its name.
+    fn net(&mut self) -> String {
+        let drawn = if self.chance(80) {
+            (*self
+                .random
+                .pick(&["inp", "out", "vdd", "vss", "n1", "DUT.y"]))
+            .to_string()
+        } else {
+            self.string()
+        };
+        match Kind::Net.check(&drawn, Reach::Local) {
+            Ok(()) => drawn,
+            Err(_) => "d[3]".to_string(),
         }
     }
 
@@ -1642,14 +1690,7 @@ impl Maker {
             .collect();
         let wires = (0..self.below(4))
             .map(|_| {
-                let net = if self.chance(80) {
-                    (*self
-                        .random
-                        .pick(&["inp", "out", "vdd", "vss", "n1", "DUT.y"]))
-                    .to_string()
-                } else {
-                    self.string()
-                };
+                let net = self.net();
                 let steps = (0..self.below(5))
                     .map(|_| {
                         let kind = match self.below(4) {
@@ -1676,11 +1717,7 @@ impl Maker {
             .collect();
         let labels = (0..self.below(4))
             .map(|_| {
-                let net = if self.chance(80) {
-                    (*self.random.pick(&["inp", "out", "vdd", "vss", "mid"])).to_string()
-                } else {
-                    self.string()
-                };
+                let net = self.net();
                 let at = if self.chance(50) {
                     label::At::Pin(Box::new(self.pin_ref(&elements)))
                 } else {
@@ -1715,7 +1752,15 @@ impl Maker {
             parameters,
             ground: {
                 let net = self.string();
-                self.reference(net).into()
+                let net = match Kind::Net.check(&net, Reach::Local) {
+                    Ok(()) => net,
+                    Err(_) => "vss".to_string(),
+                };
+                Reference {
+                    kind: crate::references::held(Kind::Net),
+                    ..self.reference(net)
+                }
+                .into()
             },
             elements,
             wires,
@@ -1803,7 +1848,7 @@ impl Maker {
                 gate: MessageField::some(Dut::default()),
                 child: if self.chance(50) {
                     let child = self.element_name(names);
-                    MessageField::some(self.reference(child))
+                    MessageField::some(self.referred(Kind::Part, &child))
                 } else {
                     MessageField::none()
                 },
@@ -1870,14 +1915,14 @@ impl Maker {
                         ..Default::default()
                     })),
                     1 => {
-                        let net = self.string();
-                        argument::Value::Reference(Box::new(self.reference(net)))
+                        let name = self.string();
+                        argument::Value::Reference(Box::new(self.named(name)))
                     }
                     2 => argument::Value::References(Box::new(References {
                         names: (0..self.below(3))
                             .map(|_| {
-                                let net = self.string();
-                                self.reference(net)
+                                let name = self.string();
+                                self.named(name)
                             })
                             .collect(),
                         place: self.place(),
@@ -1887,11 +1932,11 @@ impl Maker {
                         let group = self.string();
                         let terminal = if self.chance(50) { "p" } else { "n" }.to_string();
                         argument::Value::SourcesFor(Box::new(SourcesFor {
-                            group: MessageField::some(self.reference(group)),
+                            group: MessageField::some(self.referred(Kind::DutPortGroup, &group)),
                             sources: (0..self.below(3))
                                 .map(|_| {
                                     let source = self.string();
-                                    self.reference(source)
+                                    self.referred(Kind::Source, &source)
                                 })
                                 .collect(),
                             terminal: MessageField::some(self.reference(terminal)),
@@ -2342,7 +2387,7 @@ impl Maker {
                 typical: self.chance(50),
                 steered: if self.chance(50) {
                     let port = self.string();
-                    self.reference(port).into()
+                    self.referred(Kind::Port, &port).into()
                 } else {
                     MessageField::none()
                 },
@@ -2366,7 +2411,7 @@ impl Maker {
                 steered: (0..self.below(3))
                     .map(|_| {
                         let port = self.string();
-                        self.reference(port)
+                        self.referred(Kind::Port, &port)
                     })
                     .collect(),
                 doc: self.doc(),

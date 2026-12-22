@@ -19,7 +19,7 @@ spec(
         ),
         "steered_outn": dc_state(
             testbench(bench().inputs, held = large),
-            steered = "inp",
+            steered = port("inp"),
             doc = """
                 inp above inn by the large input, half the supply, as a SAR holds them while its
                 residue is large, a decision period at least and the same sign through a run near
@@ -29,7 +29,7 @@ spec(
         ),
         "steered_outp": dc_state(
             testbench(bench().inputs, held = -large),
-            steered = "inn",
+            steered = port("inn"),
             doc = "inn above inp by the large input: the whole tail through outp's load, M4.",
         ),
     },

@@ -246,10 +246,10 @@ what the spec reads of its response, `response`:
 ```python
 "output_step": output_step(
     testbench(held, level = middle),
-    ammeters = ["AA", "AB", "AC", "AD"],
-    stepped = "AD",
-    held = "VOUT",
-    input = "ibias",
+    ammeters = [source("AA"), source("AB"), source("AC"), source("AD")],
+    stepped = source("AD"),
+    held = source("VOUT"),
+    input = net("ibias"),
     before = middle - step,
     after = middle + step,
     rise = q("1e-9 s"),

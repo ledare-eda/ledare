@@ -26,7 +26,7 @@ fn bench() -> String {
     replaced(
         &bench,
         "        \"settling\": settling(",
-        "        \"centred\": operating_point(testbench(biased, level = middle), voltages = [\"out\"]),\n        \"settling\": settling(",
+        "        \"centred\": operating_point(testbench(biased, level = middle), voltages = [net(\"out\")]),\n        \"settling\": settling(",
     )
 }
 
@@ -72,7 +72,7 @@ look(
                 bench().levels,
                 monte_carlo(bench().offset, samples = 30),
                 low := altered(bench().swing, testbench(level = q("0.4 V")), span = q("0.2 V")),
-                inputs := operating_point(bench().buffer, voltages = ["inp"]),
+                inputs := operating_point(bench().buffer, voltages = [net("inp")]),
             ],
             conditions = slow * supplies(0.9),
             columns = [v("inp")],
@@ -271,7 +271,7 @@ slow=corners('ss')*temperatures(125)
 start=q('100 ns')
 look(queries={"slow_levels":query(test='response',where=slow,measure='levels',columns=[v( 'out' ),i("VDD"),v("DUT/X1/mid")],keep_bias_point=True,doc='The levels at ss and 125 degC, which the check simulated.'),
 "swinging":query(activity="swinging",where=corners("ff"),columns=[v("out"),i("DUT/M1.d")],window=(start,(2*start))),
-"own":query(simulate=[bench().levels,monte_carlo(bench().offset,samples=30),low:=altered(bench().swing,testbench(level=q("0.4 V")),span=q("0.2 V")),inputs:=operating_point(bench().buffer,voltages=["inp"])],conditions=slow*supplies(0.9),columns=[v("inp")],seeds=[3,17],named=["code 3071"],keep_bias_point=False)})
+"own":query(simulate=[bench().levels,monte_carlo(bench().offset,samples=30),low:=altered(bench().swing,testbench(level=q("0.4 V")),span=q("0.2 V")),inputs:=operating_point(bench().buffer,voltages=[net("inp")])],conditions=slow*supplies(0.9),columns=[v("inp")],seeds=[3,17],named=["code 3071"],keep_bias_point=False)})
 "#;
     assert_eq!(format(untidy, File::Look), Ok(LOOK.to_string()));
     // A query of no columns, as of `columns = []`, prints none.
@@ -593,6 +593,34 @@ fn seeds_named_and_a_window_are_of_their_forms() {
 }
 
 #[test]
+fn a_role_that_a_query_binds_takes_its_kind_as_a_benchs_does() {
+    for (measure, refusal) in [
+        (
+            "low := altered(bench().swing, output = source(\"VIN\"))",
+            "look:3:71: output takes a net, and `source(\"VIN\")` is a source",
+        ),
+        (
+            "inputs := operating_point(bench().buffer, voltages = [source(\"VIN\")])",
+            "look:3:86: voltages takes a net, and `source(\"VIN\")` is a source",
+        ),
+        (
+            "inputs := operating_point(bench().buffer, voltages = [\"inp\"])",
+            "look:3:86: voltages takes a net, not a string: write `net(\"inp\")`",
+        ),
+        (
+            "loop := broken_loop(bench().buffer, broken_at = pin(\"VIN.p\"))",
+            "look:3:80: VIN.p isn't a terminal inside buffer's block under test, where broken_at binds a MOSFET's drain, gate or source inside the block under test, by its path, as pin(\"DUT/M11.g\"): its block under test is DUT",
+        ),
+    ] {
+        assert_eq!(
+            one(&format!("query(simulate = [{measure}])"), PLANS),
+            [refusal],
+            "{measure}"
+        );
+    }
+}
+
+#[test]
 fn a_measure_that_a_query_simulates_is_of_its_forms() {
     for (measure, refusal) in [
         (
@@ -600,7 +628,7 @@ fn a_measure_that_a_query_simulates_is_of_its_forms() {
             "look:3:32: altered(...) is labelled with the name that its calls are known by, as top := altered(...)",
         ),
         (
-            "operating_point(bench().buffer, voltages = [\"inp\"])",
+            "operating_point(bench().buffer, voltages = [net(\"inp\")])",
             "look:3:32: an instance written whole is labelled with the name that its calls are known by, as top := an instance written whole",
         ),
         (
@@ -628,7 +656,7 @@ fn a_measure_that_a_query_simulates_is_of_its_forms() {
     }
     // An instance written whole as the bench writes one, its doc too, which
     // an instance copied from the bench keeps, and which prints back.
-    let own = "query(simulate = [own := operating_point(bench().buffer, voltages = [\"inp\"], doc = \"Its input.\")])";
+    let own = "query(simulate = [own := operating_point(bench().buffer, voltages = [net(\"inp\")], doc = \"Its input.\")])";
     assert_eq!(read_refusals(&of_one(own)), Vec::<String>::new());
     let read = read_look(&of_one(own)).expect("the look reads");
     let Some(query::Source::Simulate(planned)) = &read.queries[0].source else {
@@ -644,21 +672,21 @@ fn a_measure_that_a_query_simulates_is_of_its_forms() {
     // fixture's name in the bench alone, is refused.
     assert_eq!(
         one(
-            "query(simulate = [own := operating_point(testbench(bench().biased, level = q(\"0.5 V\")), voltages = [\"out\"])])",
+            "query(simulate = [own := operating_point(testbench(bench().biased, level = q(\"0.5 V\")), voltages = [net(\"out\")])])",
             PLANS
         ),
         Vec::<String>::new()
     );
     assert_eq!(
         one(
-            "query(simulate = [own := operating_point(buffer, voltages = [\"inp\"])])",
+            "query(simulate = [own := operating_point(buffer, voltages = [net(\"inp\")])])",
             PLANS
         ),
         ["look:3:55: a look reads a fixture of its bench as bench().buffer"]
     );
     assert_eq!(
         one(
-            "query(simulate = [own := operating_point(testbench(biased, level = q(\"0.5 V\")), voltages = [\"out\"])])",
+            "query(simulate = [own := operating_point(testbench(biased, level = q(\"0.5 V\")), voltages = [net(\"out\")])])",
             PLANS
         ),
         ["look:3:65: a look reads a fixture of its bench as bench().biased"]
@@ -1529,11 +1557,11 @@ fn a_query_that_simulates_types_what_its_measures_reach_of_the_bench() {
     );
     refused_listing(
         &one(
-            "query(simulate = [own := operating_point(bench().buffer, voltages = [\"nowhere\"])])",
+            "query(simulate = [own := operating_point(bench().buffer, voltages = [net(\"nowhere\")])])",
             PLANS,
         ),
         &[(
-            "look:3:83: buffer has no net nowhere, where voltages binds a net of the fixture, by its name: its nets are ",
+            "look:3:83: buffer has no net nowhere, where voltages binds a net of the fixture: its nets are ",
             &["inp", "out"],
         )],
     );
@@ -1811,12 +1839,12 @@ fn sources_for_is_checked_on_inline_and_altered_look_instances() {
             simulate = [
                 own := operating_point(
                     bench().buffer,
-                    voltages = ["out"],
-                    currents = sources_for("driven", ["VDD", "VIN"], terminal = "p"),
+                    voltages = [net("out")],
+                    currents = sources_for(dut_port_group("driven"), [source("VDD"), source("VIN")], terminal = "p"),
                 ),
                 alt := altered(
                     bench().levels,
-                    currents = sources_for("driven", ["VDD", "VIN"], terminal = "p"),
+                    currents = sources_for(dut_port_group("driven"), [source("VDD"), source("VIN")], terminal = "p"),
                 ),
             ],
         ),
@@ -1832,12 +1860,12 @@ fn sources_for_is_checked_on_inline_and_altered_look_instances() {
             simulate = [
                 own := operating_point(
                     bench().buffer,
-                    voltages = ["out"],
-                    currents = sources_for("driven", ["VIN", "VDD"], terminal = "p"),
+                    voltages = [net("out")],
+                    currents = sources_for(dut_port_group("driven"), [source("VIN"), source("VDD")], terminal = "p"),
                 ),
                 alt := altered(
                     bench().levels,
-                    currents = sources_for("driven", ["VIN", "VDD"], terminal = "p"),
+                    currents = sources_for(dut_port_group("driven"), [source("VIN"), source("VDD")], terminal = "p"),
                 ),
             ],
         ),

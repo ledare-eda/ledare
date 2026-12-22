@@ -317,7 +317,7 @@ fn a_spec_that_its_class_refuses_is_refused_as_it_is() {
     );
     assert_eq!(
         made(spec.replacen(
-            "steered = \"a\",\n            doc = \"A steered DC state.\"",
+            "steered = port(\"a\"),\n            doc = \"A steered DC state.\"",
             "typical = True",
             1
         )),

@@ -331,7 +331,7 @@ fn a_testbench_refuses_a_driver_that_names_no_input_before_its_open_pins() {
         ..Default::default()
     };
     let text = r#"driven = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "VDD": vsource(q("1 V"), at = (4, 4)),
         "VIN": vsource(q("0 V"), at = (4, 14)),
@@ -339,25 +339,25 @@ fn a_testbench_refuses_a_driver_that_names_no_input_before_its_open_pins() {
         "DUT": dut(at = (28, 10)),
     },
     wires = [
-        wire("src", ["VIN.p", "XDRIVER.a"]),
-        wire("a", ["XDRIVER.y", x(22), "DUT.a"]),
+        wire(net("src"), [pin("VIN.p"), pin("XDRIVER.a")]),
+        wire(net("a"), [pin("XDRIVER.y"), x(22), pin("DUT.a")]),
     ],
     labels = [
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "XDRIVER.vdd"),
-        label("vdd", at = "DUT.vdd"),
-        label("vdd", at = "DUT.b"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "XDRIVER.vss"),
-        label("vss", at = "DUT.vss"),
-        label("y", at = "DUT.y"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("XDRIVER.vdd")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vdd"), at = pin("DUT.b")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("XDRIVER.vss")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("y"), at = pin("DUT.y")),
     ],
 )
 
 bench(
     measurements = {
-        "levels": operating_point(driven, voltages = ["y"]),
+        "levels": operating_point(driven, voltages = [net("y")]),
     },
 )
 "#;
@@ -388,7 +388,7 @@ bench(
 #[test]
 fn a_testbench_chains_a_childs_copies_through_the_childs_own_ports() {
     // A block of ports a, y, vdd and vss whose child X1 is a gate of two
-    // inputs, a and b: `driver(dut(), child = "X1", input = "b")` chains the child's
+    // inputs, a and b: `driver(dut(), child = part("X1"), input = "b")` chains the child's
     // module by the child's ports, the driver's pins a, b, y, vdd and vss,
     // its a held where the fixture holds it, not the block's four.
     let port = |name: &str| Port {
@@ -435,33 +435,33 @@ fn a_testbench_chains_a_childs_copies_through_the_childs_own_ports() {
         ..Default::default()
     };
     let text = r#"driven = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "VDD": vsource(q("1 V"), at = (4, 4)),
         "VIN": vsource(q("0 V"), at = (4, 14)),
-        "XDRIVER": driver(dut(), child = "X1", input = "b", at = (16, 10)),
+        "XDRIVER": driver(dut(), child = part("X1"), input = "b", at = (16, 10)),
         "DUT": dut(at = (28, 10)),
     },
     wires = [
-        wire("src", ["VIN.p", "XDRIVER.b"]),
-        wire("a", ["XDRIVER.y", x(22), "DUT.a"]),
+        wire(net("src"), [pin("VIN.p"), pin("XDRIVER.b")]),
+        wire(net("a"), [pin("XDRIVER.y"), x(22), pin("DUT.a")]),
     ],
     labels = [
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "XDRIVER.vdd"),
-        label("vdd", at = "XDRIVER.a"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "XDRIVER.vss"),
-        label("vss", at = "DUT.vss"),
-        label("y", at = "DUT.y"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("XDRIVER.vdd")),
+        label(net("vdd"), at = pin("XDRIVER.a")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("XDRIVER.vss")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("y"), at = pin("DUT.y")),
     ],
 )
 
 bench(
     measurements = {
-        "levels": operating_point(driven, voltages = ["y"]),
+        "levels": operating_point(driven, voltages = [net("y")]),
     },
 )
 "#;
@@ -534,7 +534,7 @@ bench(
         built(&edited, &scope, &dut, "test.bench").map(|_| ()),
         Err(format!(
             "test.bench: driven's XDRIVER's {}",
-            "child, a child of the block under test, is empty: name one by its instance's name, as child = \"X1\", or leave it out for the block itself"
+            "child, a child of the block under test, is empty: name one, as child = part(\"X1\"), or leave it out for the block itself"
         ))
     );
 }
@@ -589,7 +589,7 @@ fn an_inverters_chain_is_the_module_that_it_was() {
 
 #[test]
 fn a_drivers_gate_is_the_block_or_a_child_that_it_places() {
-    // A child by its instance's name, `child = "X1"`, whose module the chain
+    // A child, `child = part("X1")`, whose module the chain
     // copies, as the block's own is the block's.
     let port = |name: &str, direction: port::Direction, role: port::Role| Port {
         name: name.to_string(),
@@ -735,7 +735,7 @@ pub(crate) fn messages(pool: &Arc<DescriptorPool>) -> Messages {
 
 pub(crate) const BENCH: &str = r#"
 follower = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (16, 10)),
         "VDD": vsource(condition().vdd, at = (6, 4)),
@@ -743,37 +743,37 @@ follower = fixture(
         "CL": capacitor(r().load, at = (28, 14)),
     },
     wires = [
-        wire("inp", ["VIN.p", "DUT.inp"]),
-        wire("out", ["DUT.out", "CL.a"]),
+        wire(net("inp"), [pin("VIN.p"), pin("DUT.inp")]),
+        wire(net("out"), [pin("DUT.out"), pin("CL.a")]),
     ],
     labels = [
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
-        label("vss", at = "CL.b"),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = pin("CL.b")),
     ],
 )
 
 open = fixture(
     parameters = [level := parameter("V")],
-    ground = "vss",
+    ground = net("vss"),
     elements = {
         "DUT": dut(at = (16, 10)),
         "VDD": vsource(condition().vdd, at = (6, 4)),
         "VIN": isource(level / q("2 ohm"), at = (6, 14)),
     },
     wires = [
-        wire("inp", ["VIN.p", "DUT.inp"]),
+        wire(net("inp"), [pin("VIN.p"), pin("DUT.inp")]),
     ],
     labels = [
-        label("out", at = "DUT.out"),
-        label("vdd", at = "VDD.p"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "VDD.n"),
-        label("vss", at = "VIN.n"),
-        label("vss", at = "DUT.vss"),
+        label(net("out"), at = pin("DUT.out")),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("VDD.n")),
+        label(net("vss"), at = pin("VIN.n")),
+        label(net("vss"), at = pin("DUT.vss")),
     ],
 )
 
@@ -781,8 +781,8 @@ bench(
     measurements = {
         "gain": probe(
             follower,
-            output = "out",
-            sources = ["VDD", "VIN"],
+            output = net("out"),
+            sources = [source("VDD"), source("VIN")],
             start = q("1 kHz"),
             per_decade = 2 * p().ratio,
             inverted = True,
@@ -793,11 +793,11 @@ bench(
         ),
         "nominal_gain": probe(
             follower,
-            output = "out",
+            output = net("out"),
             at = pvt(corner = "ss", temperature = 27, supply = 1.0),
         ),
-        "open_gain": probe(testbench(open, level = condition().vdd / 4), output = "out"),
-        "grounded": probe(follower, output = "vss"),
+        "open_gain": probe(testbench(open, level = condition().vdd / 4), output = net("out")),
+        "grounded": probe(follower, output = net("vss")),
     },
 )
 "#;
@@ -2663,7 +2663,7 @@ fn a_looks_instance_reads_its_formulas_and_its_calls_save_its_nets() {
         r#"
 bench(
     measurements = {
-        "low": probe(testbench(open, level = quarter), output = "out", start = start_of),
+        "low": probe(testbench(open, level = quarter), output = net("out"), start = start_of),
     },
 )
 "#,
@@ -3284,12 +3284,12 @@ const SWEPT: &str = r#"
 
 /// The tests' bench with an instance that reads the axis `level`.
 fn swept_bench() -> String {
-    let given = r#""grounded": probe(follower, output = "vss"),"#;
+    let given = r#""grounded": probe(follower, output = net("vss")),"#;
     assert!(BENCH.contains(given));
     BENCH.replace(
         given,
         &format!(
-            "{given}\n        \"swept_gain\": probe(testbench(open, level = condition()[\"level\"]), output = \"out\"),"
+            "{given}\n        \"swept_gain\": probe(testbench(open, level = condition()[\"level\"]), output = net(\"out\")),"
         ),
     )
 }
@@ -3484,11 +3484,11 @@ fn points_resolves_columns_together_and_binds_int32_parameters() {
         ]
     );
 
-    let given = r#""grounded": probe(follower, output = "vss"),"#;
+    let given = r#""grounded": probe(follower, output = net("vss")),"#;
     let bench_text = BENCH.replace(
         given,
         &format!(
-            "{given}\n        \"points_gain\": probe(testbench(open, level = condition()[\"level\"]), output = \"out\", per_decade = condition()[\"steps\"]),"
+            "{given}\n        \"points_gain\": probe(testbench(open, level = condition()[\"level\"]), output = net(\"out\"), per_decade = condition()[\"steps\"]),"
         ),
     );
     let types = [probe(false)];
@@ -3577,8 +3577,8 @@ fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
 
     let bench_with_probes = BENCH.split("measurements = {").next().unwrap().to_string()
         + r#"measurements = {
-        "first": probe(follower, output = "out", probes = ["DUT/tail"]),
-        "second": probe(follower, output = "out", probes = ["DUT/R1.b", "DUT/tail"]),
+        "first": probe(follower, output = net("out"), probes = [net("DUT/tail")]),
+        "second": probe(follower, output = net("out"), probes = [pin("DUT/R1.b"), net("DUT/tail")]),
     },
 )
 "#;
@@ -3647,17 +3647,25 @@ fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
 
     // Invalid probes (missing net, port of DUT) are refused by `plan` before any type runs.
     for (bad_probe, expected) in [
-        ("DUT/missing", "has no instance 'missing' or net 'missing'"),
-        ("DUT/out", "'out' is a port of amp_0123456789ab"),
         (
-            "DUT/R1.q",
+            r#"net("DUT/missing")"#,
+            "has no instance 'missing' or net 'missing'",
+        ),
+        (r#"net("DUT/out")"#, "'out' is a port of amp_0123456789ab"),
+        (
+            r#"pin("DUT/R1.q")"#,
             "reading 'DUT/R1.q': 'q' isn't a terminal of 'R1', whose terminals are a, b",
+        ),
+        // The block has a net named `R1.b`, and R1 a terminal b.
+        (
+            r#"net("DUT/R1.b")"#,
+            r#"`net("DUT/R1.b")` names a device's terminal or an instance's pin, whose voltage is read where it is: write `pin("DUT/R1.b")`"#,
         ),
     ] {
         let bad_bench = BENCH.split("measurements = {").next().unwrap().to_string()
             + &format!(
                 r#"measurements = {{
-        "bad": probe(follower, output = "out", probes = ["{bad_probe}"]),
+        "bad": probe(follower, output = net("out"), probes = [{bad_probe}]),
     }},
 )
 "#
@@ -3726,11 +3734,22 @@ fn block_with_mosfet() -> BlockUnderTest {
 /// What planning `terminal`, a `ledare.Terminal`, of `block` gives: its
 /// errors, none where it plans.
 fn planned_terminal(block: &BlockUnderTest, terminal: &str) -> Vec<String> {
+    planned_naming(block, &format!("terminals = [pin(\"{terminal}\")]"))
+}
+
+/// `planned_terminal`, of `probe`, a reference as the bench writes it.
+fn planned_probe(block: &BlockUnderTest, probe: &str) -> Vec<String> {
+    planned_naming(block, &format!("probes = [{probe}]"))
+}
+
+/// What planning a measurement of `block` with `argument` gives: its errors,
+/// none where it plans.
+fn planned_naming(block: &BlockUnderTest, argument: &str) -> Vec<String> {
     let types = [probe(false)];
     let given = BENCH.split("measurements = {").next().unwrap().to_string()
         + &format!(
             r#"measurements = {{
-        "broken": probe(follower, output = "out", terminals = ["{terminal}"]),
+        "broken": probe(follower, output = net("out"), {argument}),
     }},
 )
 "#
@@ -3850,12 +3869,29 @@ fn plan_resolves_a_terminal_of_an_extracted_block_through_its_schematic() {
             .iter()
             .any(|why| why.contains("DUT is a module of cards without its schematic")),
     );
+    // A probe of a pin is refused so too, and one of the cards' own net,
+    // whose name has a dot, is that net.
+    assert!(
+        planned_probe(&extracted, "pin(\"DUT/M1.g\")")
+            .iter()
+            .any(|why| why.contains("a module of cards without its schematic")),
+    );
+    assert_eq!(
+        planned_probe(&extracted, "net(\"DUT/inp.t1\")"),
+        Vec::<String>::new()
+    );
     extracted.dut.as_option_mut().expect("a DUT").annotated[0].schematic =
         schematic.testbench.clone();
     assert!(
         planned_terminal(&extracted, "DUT/M9.g")
             .iter()
             .any(|why| why.contains("amp_0123456789ab has no device 'M9'"))
+    );
+    // Its schematic gives M1 a terminal d, so a net isn't what names it.
+    assert!(
+        planned_probe(&extracted, "net(\"DUT/M1.d\")")
+            .iter()
+            .any(|why| why.contains("write `pin(\"DUT/M1.d\")`")),
     );
     // Without the places of its fingers, the break finds no cut, and the
     // call's error says why, before any type runs.
@@ -3917,16 +3953,16 @@ fn sampled(switch: &str) -> String {
     } else {
         (
             format!("        \"SW\": {switch},\n"),
-            r#"        label("in", at = "SW.a"),
-        label("held", at = "SW.b"),
-        label("clock", at = "SW.cp"),
-        label("vss", at = "SW.cn"),
+            r#"        label(net("in"), at = pin("SW.a")),
+        label(net("held"), at = pin("SW.b")),
+        label(net("clock"), at = pin("SW.cp")),
+        label(net("vss"), at = pin("SW.cn")),
 "#,
         )
     };
     format!(
         r#"sampled = fixture(
-    ground = "vss",
+    ground = net("vss"),
     elements = {{
         "DUT": dut(at = (60, 12)),
         "VDD": vsource(condition().vdd, at = (4, 30)),
@@ -3934,20 +3970,20 @@ fn sampled(switch: &str) -> String {
         "GSUM": vccs(q("1 mA") / q("1 V"), at = (42, 12)),
     }},
     labels = [
-{labels}        label("buffered", at = "EBUF.p"),
-        label("vss", at = "EBUF.n"),
-        label("held", at = "EBUF.cp"),
-        label("vss", at = "EBUF.cn"),
-        label("summed", at = "GSUM.p"),
-        label("vss", at = "GSUM.n"),
-        label("out", at = "GSUM.cp"),
-        label("vss", at = "GSUM.cn"),
-        label("buffered", at = "DUT.inp"),
-        label("out", at = "DUT.out"),
-        label("vdd", at = "DUT.vdd"),
-        label("vss", at = "DUT.vss"),
-        label("vdd", at = "VDD.p"),
-        label("vss", at = "VDD.n"),
+{labels}        label(net("buffered"), at = pin("EBUF.p")),
+        label(net("vss"), at = pin("EBUF.n")),
+        label(net("held"), at = pin("EBUF.cp")),
+        label(net("vss"), at = pin("EBUF.cn")),
+        label(net("summed"), at = pin("GSUM.p")),
+        label(net("vss"), at = pin("GSUM.n")),
+        label(net("out"), at = pin("GSUM.cp")),
+        label(net("vss"), at = pin("GSUM.cn")),
+        label(net("buffered"), at = pin("DUT.inp")),
+        label(net("out"), at = pin("DUT.out")),
+        label(net("vdd"), at = pin("DUT.vdd")),
+        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vdd"), at = pin("VDD.p")),
+        label(net("vss"), at = pin("VDD.n")),
     ],
 )
 
@@ -5575,12 +5611,12 @@ fn load_supplies_port_groups_and_plan_lowers_sources_for_identically() {
 "#,
     );
     let grouped_bench = BENCH.replace(
-        r#"sources = ["VDD", "VIN"],"#,
-        r#"sources = sources_for("driven", ["VDD", "VIN"], terminal = "p"),"#,
+        r#"sources = [source("VDD"), source("VIN")],"#,
+        r#"sources = sources_for(dut_port_group("driven"), [source("VDD"), source("VIN")], terminal = "p"),"#,
     );
     let swapped_bench = BENCH.replace(
-        r#"sources = ["VDD", "VIN"],"#,
-        r#"sources = sources_for("driven", ["VIN", "VDD"], terminal = "p"),"#,
+        r#"sources = [source("VDD"), source("VIN")],"#,
+        r#"sources = sources_for(dut_port_group("driven"), [source("VIN"), source("VDD")], terminal = "p"),"#,
     );
 
     let load_with = |bench_src: &str| {

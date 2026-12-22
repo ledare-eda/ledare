@@ -4,7 +4,7 @@
 spec(
     dc_states = {
         "balanced": dc_state(bench().held, typical = True),
-        "high_inp": dc_state(bench().held, steered = "inp"),
+        "high_inp": dc_state(bench().held, steered = port("inp")),
     },
     no_activity = "a fixture",
     tests = {},
