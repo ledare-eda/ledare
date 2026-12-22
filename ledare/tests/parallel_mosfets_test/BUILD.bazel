@@ -20,7 +20,7 @@ package(
 # drain (docs/proposals/done/parallel_mosfets.md): each passes DRC, LVS,
 # extraction, sign-off and its spec after layout, and parallel_mosfets_test
 # holds whose each finger is at coordinates written in it, and what the
-# symmetry test compares of `mirror`.
+# symmetry test compares of `mirror` and `halves`.
 
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -229,6 +229,7 @@ rust_test(
         ":" + file % pdk
         for file in (
             "halves_%s_drawing_bindings",
+            "halves_%s_symmetry_report",
             "mirror_%s_symmetry_report",
         )
         for pdk in _PDKS

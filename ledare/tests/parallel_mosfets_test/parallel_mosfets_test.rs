@@ -320,6 +320,21 @@ fn a_mirror_with_members_in_parallel_is_compared() {
     }
 }
 
+/// The symmetry test compares the wiring to `halves`' MA with the wiring to
+/// MB, by whose finger each card is, on each of the three nets that they
+/// share: names of both would be their own mirror images, and compare nothing.
+#[test]
+fn the_wiring_of_parallel_halves_is_compared() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let report = SymmetryReport::decode_from_slice(&bytes(&format!(
+            "halves_{pdk}_symmetry_report.binpb"
+        )))
+        .expect("the report decodes");
+        assert_eq!(report.compared, 3, "{pdk}");
+        assert!(report.mismatches.is_empty(), "{pdk}: {report:?}");
+    }
+}
+
 /// The drawing's provenance names each half's gates and diffusion by the
 /// half whose row draws them, MA's in the upper row and MB's in the lower.
 #[test]

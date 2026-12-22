@@ -533,7 +533,13 @@ fn a_parallel_mosfet_outside_the_group_leaves_the_coupling_unchecked() {
         why.starts_with("X1/M1 is on g and y too, outside the group:"),
         "{why}"
     );
-    assert_eq!(placed.rule(DROPS).0, "");
+    // X1/M1's own 1 mA at vss.a1, 10 ohms from the pin, beside M2's there: 20,
+    // 20 and 30 mV in M2's mean.
+    let (why, _, short) = placed.rule(DROPS);
+    assert_eq!(why, "");
+    let (member, value, _, _) = &short[1];
+    assert_eq!(member, "M2");
+    near(*value, 70e-3 / 3.0);
 
     let mut load = bank();
     load.devices.push(mosfet("M4", ["z", "h", "vss"], 1));
@@ -819,12 +825,20 @@ fn halves(ohms: f64) -> Layout {
 
 /// The pairs' resistances name a terminal by its card's owner, so that a
 /// large imbalance between two halves in parallel fails with no matched
-/// group, where a name of both was its own mirror image.
+/// group, where a name of both was its own mirror image. A dummy in parallel
+/// with them is no terminal of either's, wherever it stands.
 #[test]
 fn an_imbalance_between_parallel_halves_fails() {
     let alike = halves(10.0).report().unwrap();
     assert_eq!(alike.compared, 1, "{alike:?}");
     assert!(alike.mismatches.is_empty());
+    let mut dummied = halves(10.0);
+    dummied.dummies = vec![mosfet("MDUMMY0", ["y", "g", "s"], 1)];
+    dummied.finger("", "X4", ["y", "g", "s.d1"]);
+    dummied.wire(&["R3 s.t1 s.d1 500"]);
+    let dummied = dummied.report().unwrap();
+    assert_eq!(dummied.compared, 1, "{dummied:?}");
+    assert!(dummied.mismatches.is_empty());
     let found = halves(100.0).report().unwrap();
     let [mismatch] = &found.mismatches[..] else {
         panic!("{found:?}")
