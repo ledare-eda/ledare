@@ -16,4 +16,4 @@ preset = {
     "moderate": moderate_match,
     "precise": precise_match,
 }[p().matching]
-intents([symmetric(part("M1"), part("M2")), preset(["M1", "M2"])])
+intents([symmetric(part("M1"), part("M2")), preset([part("M1"), part("M2")])])

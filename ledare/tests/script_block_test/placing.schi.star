@@ -11,5 +11,5 @@ nodes = ["vin"] + ["n%d" % k for k in range(1, p().copies)] + ["out"]
 ports([inp("vin"), out("out"), ground("vss")])
 
 for k in range(p().copies):
-    nets = {"inout": "vss", "input": nodes[k], "output": nodes[k + 1]}
+    nets = {"inout": net("vss"), "input": net(nodes[k]), "output": net(nodes[k + 1])}
     instance("X%d" % k, scripted, **{port.name: nets[port.direction] for port in scripted.ports})
