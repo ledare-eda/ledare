@@ -245,17 +245,24 @@ INVENTORY: dict[str, InventoryEntry] = {
         ),
     ),
     # --- Routing lowering ---
-    "ledare/layout/routing/lowering/passes/graph_footprints.rs": InventoryEntry(
+    "ledare/layout/routing/lowering/passes/graph_footprints/drawable.rs": InventoryEntry(
         view="base view (routing metals/cuts only)",
         reads=frozenset(
             {
                 ("dynamic_enclosure", "*", "*"),
                 ("dynamic_layer_dim",),
                 ("dynamic_pair_space", "*"),
-                ("dynamic_space",),
                 ("dynamic_width",),
             }
         ),
+    ),
+    "ledare/layout/routing/lowering/passes/graph_footprints/end_rooms.rs": InventoryEntry(
+        view="base view (routing metals/cuts only)",
+        reads=frozenset({("dynamic_width",)}),
+    ),
+    "ledare/layout/routing/lowering/passes/graph_footprints/orders.rs": InventoryEntry(
+        view="base view (routing metals/cuts only)",
+        reads=frozenset({("dynamic_space",)}),
     ),
     "ledare/layout/routing/lowering/passes/graph_rows.rs": InventoryEntry(
         view="base view (routing metals/cuts only)",

@@ -304,7 +304,7 @@ fn two_pads_on_a_run_are_filled_where_its_wire_leaves_their_gap_open() {
     // Two vias' m2 pads twice m2's width across a run, a grid step under
     // m2's space apart along it, the second a grid step aside across it
     // either way, along x and along y, each joined to the run, as the
-    // lowering joins the pads at a run's points (graph_footprints.rs's
+    // lowering joins the pads at a run's points (graph_footprints/wires.rs's
     // `joins`), and the run's wire from one's centre to the other's: as
     // tall as the pads, it covers their gap, which takes no fill; m2's
     // width, it leaves the gap open either side of it, which one fill
