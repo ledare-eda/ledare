@@ -11,11 +11,10 @@ decisions are recorded in
 [decisions/routing.md](../../internal/decisions/routing.md), the principle below
 as "Where a routing topology is a design choice, the layout states it; ...". No
 result of step 0, a throwaway prototype, was recorded. Three things are left out
-or for later ([Left for later](#left-for-later)): a jog of one pin's drop, local
-m1 jogs as a family of their own, and the full grid of qualification for
-families other than two rows' facing joins. The sections below keep the
-proposal's text as written before and during the work, its citations of the code
-as they stood then.
+([Left out](#left-out)): a jog of one pin's drop, local m1 jogs as a family of
+their own, and the full grid of qualification for families other than two rows'
+facing joins. The sections below keep the proposal's text as written before and
+during the work, its citations of the code as they stood then.
 
 Built across these pull requests, in step order:
 
@@ -1250,23 +1249,25 @@ image, each cell clean by DRC on both PDKs. No block's layout golden moved (the
 Stick's fixtures, as none writes another net's wire on a contact's metal between
 a row and a track two metals above it.
 
-## Left for later
+## Left out
 
-- **A jog of one pin's drop.** Where two child pins on one metal stand too near
-  for a straight drop each, one drop could step aside on its own metal first.
-  The downstream SAR ADC's logic (`sar_logic` and its `control`) writes such
-  jogs on m5 by hand in its scripts, which measure the pins to choose which drop
-  jogs and which way, by widths and spaces that the scripts state themselves
-  (`control` jogs every pin too short to hold a drop, near another's or not);
-  with `sar_logic`'s jogs left out, the lowering refuses its straight drops as
-  the script states them (2026-12-22, on gf180mcuD, at the ADC's pin of Ledare,
-  `5ecc22b17`): the pins of `t0b` and `up` in a bit slice let two stand at most
-  1.04 um apart, and the relaxed space and the end pads' room ask 1.17 um.
-  Whether they draw with `no_end_pads` there wasn't tried. A script can write a
-  jog (`junction` and `segment`), so a family waits for a second design that
-  calls for one. It would be a family of one pin, a straight drop or a jog left
-  or right, and its harder part is when to offer it, so that a large parent
-  doesn't open a site at every pin.
+- **A jog of one pin's drop** isn't planned. Where two child pins on one metal
+  stand too near for a straight drop each, one drop could step aside on its own
+  metal first. The downstream SAR ADC's logic (`sar_logic` and its `control`)
+  writes such jogs on m5 by hand in its scripts, which measure the pins to
+  choose which drop jogs and which way, by widths and spaces that the scripts
+  state themselves (`control` jogs every pin too short to hold a drop, near
+  another's or not); with `sar_logic`'s jogs left out, the lowering refuses its
+  straight drops as the script states them (2026-12-22, on gf180mcuD, at the
+  ADC's pin of Ledare, `5ecc22b17`): the pins of `t0b` and `up` in a bit slice
+  let two stand at most 1.04 um apart, and the relaxed space and the end pads'
+  room ask 1.17 um. Whether they draw with `no_end_pads` there wasn't tried. A
+  family of one pin, a straight drop or a jog left or right, would choose these
+  alone, but the user judged against it (2026-12-22): where two drops don't fit,
+  moving the child's pins or changing the order of the tracks may be the right
+  answer, which a jog that the lowering takes unasked would hide. The refusal
+  names the pins and what they lack, and a script can then write the jog
+  (`junction` and `segment`).
 - **Local m1 jogs**, which step 5 lists, get no family of their own. A wire of
   two facing joins alone has them (`opposing_joins_direct`'s `jog_left` and
   `jog_right`), other facing pairs have the reaches, and no design met so far
