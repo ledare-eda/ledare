@@ -239,7 +239,9 @@ impl<S: Solver + Clone> Whole<'_, '_, S> {
     /// alternative does away with, as one that wires a via's metal does with
     /// the pad that the via had there alone, and those that each adds. The
     /// rooms are all of theirs, as the drawing holds the bounds that the solve
-    /// read of the base's too.
+    /// read of the base's too; two alternatives that each end a wire at one via
+    /// may each have a room there that the drawing has not, so an order may give
+    /// way for a room alone, to one that holds with the room and without it.
     fn order_spaces(&self, items: &BTreeSet<String>) -> OrderSpaces<'_> {
         let base = &self.found.order_spaces;
         let none = Vec::new();
