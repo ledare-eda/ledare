@@ -12362,6 +12362,40 @@ client gives); the end exact, off the grid too (no point of the solve, which
 stands on the grid, meets an end that a pad's offset leaves off it);
 stick_format.md's rule loosened.
 
+**How a rail taken on to a landing and a run above from that landing share the
+distance is the lowering's choice, which a strap that lists the rail holds, or a
+script's `within` at the rail's end; the refusal of a strap of columns alone
+names that strap, and nothing flags a short run.** The objective counts wire
+length without regard to its layer ("The lowering's objective is lexicographic:
+..."), so where nothing else places the landing, every split of the distance is
+as long, and the tie-break, each coordinate in turn, picks one. An earlier
+Miller OTA (commit 18d176680) drew an `m2` run between a step and a landing
+beyond a rail's bracket at zero length, the rail's `m1` in its place. The drawn
+layout is correct: DRC and LVS pass, and the electromigration check measures the
+metal drawn. A landing on the rail's end has no such freedom ("A strap's landing
+at its rail's end is held there by the IR's own relation, ..."), so the guides
+say to write it (stick_format.md, "Rails"; procedural_layouts.md, "Holds"). A
+strap of columns alone is how an author first writes such a run, and the refusal
+advised a wire on a track, which leaves the split open. It now gives, for each
+rail that lists some of the strap's columns, the strap that lands on the rail's
+end (`Checker::at_rail`), and the track for another height, or alone where no
+rail lists one (stick/frontend/check_fixtures' `drawable_straps_at_rails`). The
+strap that it gives lists every column that the rail is taken on to beyond that
+end. In copies of the Miller OTA's diagram on gf180mcuD, a strap of the rail and
+the step alone failed: unproven where the rail went on to `vss_right`, whose
+landing a `mirror_x` pairs, so that the strap opened no site ("A strap that
+lands on a rail's end, where the rail's metal 1 is taken on beyond that end to a
+column that the strap doesn't list, ..."), and refused where the landing's
+column joined nothing else. With each column listed it drew, clean by DRC and
+LVS. Columns that stand over the rail, and any of a strap on `m1`, the rail's
+own metal, it says to list on the rail. *Rejected:* flagging zero-length runs by
+their source names in the draw report (it misses a run that is short but not of
+no length, as one of 5 nm, and covers no script); placing such a landing as near
+the rail's end as its orders allow (a new term of the objective, for a
+preference that a statement already gives); the refusal advising a track alone
+(it led back to the short run); a strap of the rail and the other columns alone,
+without the rail's own (it fails as above).
+
 **A strap that lands on a rail's end, where the rail's metal 1 is taken on
 beyond that end to a column that the strap doesn't list, standing under the
 strap's run, is a site of the construction catalogue's `rail_end_strap_join`:

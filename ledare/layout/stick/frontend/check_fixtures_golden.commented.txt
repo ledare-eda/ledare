@@ -870,6 +870,36 @@ drawable_straps.stk:27:17: a strap on m1 lands on a rail's metal, m1, by a via u
                 strap(net("vss"), ground, vss_col),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== drawable_straps_at_landed_rails.stk
+passes on: 
+drawable_straps_at_landed_rails.stk:22:17: a strap of columns alone stands at no height that the diagram gives: join them at the height of a rail that lists some of them, by listing `left` in the strap that lands on `ground`'s left end already; or at another height by a wire on a track (in gf180mcuD, sky130A)
+                strap(net("vss"), left, beside, layer = "m2"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+drawable_straps_at_landed_rails.stk:23:17: a strap of columns alone stands at no height that the diagram gives: join them at the height of a rail that lists some of them, by `strap(net("vss"), ground, right, far_right, layer = "m2", min_width = 2000)` on `ground`'s right end; or at another height by a wire on a track (in gf180mcuD, sky130A)
+                strap(net("vss"), right, far_right, layer = "m2", min_width = 2000),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== drawable_straps_at_rails.stk
+passes on: 
+drawable_straps_at_rails.stk:26:17: a strap of columns alone stands at no height that the diagram gives: join them at the height of a rail that lists some of them, by `strap(net("vss"), far_left, left, ground, layer = "m2")` on `ground`'s left end; or at another height by a wire on a track (in gf180mcuD, sky130A)
+                strap(net("vss"), far_left, left, layer = "m2"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+drawable_straps_at_rails.stk:27:17: a strap of columns alone stands at no height that the diagram gives: join them at the height of a rail that lists some of them, by `strap(net("vss"), tie, right, far_right, layer = "m2")` on `tie`'s right end; or by `strap(net("vss"), ground, right, rail_only, far_right, layer = "m2")` on `ground`'s right end; or at another height by a wire on a track (in gf180mcuD, sky130A)
+                strap(net("vss"), right, far_right, layer = "m2"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+drawable_straps_at_rails.stk:28:17: a strap of columns alone stands at no height that the diagram gives: join them at the height of a rail that lists some of them, by `strap(net("vss"), far_left, left, ground, layer = "m2")` on `ground`'s left end and by `strap(net("vss"), ground, right, rail_only, far_right, layer = "m2")` on `ground`'s right end; or at another height by a wire on a track (in gf180mcuD, sky130A)
+                strap(net("vss"), far_left, left, far_right, layer = "m2"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+drawable_straps_at_rails.stk:29:17: a strap of columns alone stands at no height that the diagram gives: join them at the height of a rail that lists some of them, by `strap(net("vss"), far_left, left, ground, layer = "m3")` on `ground`'s left end and by listing `over` on `ground`; or at another height by a wire on a track (in gf180mcuD, sky130A)
+                strap(net("vss"), far_left, left, over, layer = "m3"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+drawable_straps_at_rails.stk:30:17: a strap of columns alone stands at no height that the diagram gives: join them at the height of a rail that lists some of them, by listing `far_left` on `ground`; or at another height by a wire on a track (in gf180mcuD, sky130A)
+                strap(net("vss"), far_left, left),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+drawable_straps_at_rails.stk:31:17: a strap of columns alone stands at no height that the diagram gives: join them with a wire on a track (in gf180mcuD, sky130A)
+                strap(net("vdd"), vdd_a, vdd_b, layer = "m2"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == empty_frames.stk
 passes on: gf180mcuD, sky130A
 
