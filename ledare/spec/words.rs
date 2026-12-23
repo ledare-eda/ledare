@@ -1018,6 +1018,7 @@ fn reduction(level: buffa::EnumValue<pex::Level>) -> Option<&'static str> {
     match level.as_known() {
         Some(pex::Level::REDUCED) => Some("reduced"),
         Some(pex::Level::AGGRESSIVELY_REDUCED) => Some("aggressively reduced"),
+        Some(pex::Level::CAPACITANCE_ONLY) => Some("reduced to capacitance alone"),
         Some(pex::Level::FULL | pex::Level::LEVEL_UNSPECIFIED) | None => None,
     }
 }
@@ -1039,7 +1040,12 @@ pub fn reduced_wiring(report: &SpecReport) -> Option<String> {
 /// extraction stayed.
 pub fn describe_pex(report: &SpecReport) -> Option<String> {
     let pex = report.pex.as_option()?;
-    let stated = reduction(pex.stated)?.replace(' ', "_");
+    let stated = match pex.stated.as_known()? {
+        pex::Level::REDUCED => "reduced",
+        pex::Level::AGGRESSIVELY_REDUCED => "aggressively_reduced",
+        pex::Level::CAPACITANCE_ONLY => "capacitance_only",
+        pex::Level::FULL | pex::Level::LEVEL_UNSPECIFIED => return None,
+    };
     Some(match reduced_wiring(report) {
         Some(wiring) => {
             format!("An approximation of the layout: its {wiring}, by `pex = \"{stated}\"`")

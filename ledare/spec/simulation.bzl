@@ -1612,7 +1612,7 @@ def _runner_first(ctx, info, of_data, pdk, cells, name, stages):
     ] if extraction and info.pex != "full" else [
         "--below=%s=%s" % (_target_words(label), level)
         for label, level in info.pex_overrides.items()
-        if level in ("reduced", "aggressively_reduced")
+        if level not in ("full", "none")
     ]
     if spliced and (ctx.attr.extraction or ctx.attr.layout):
         fail("%s: %s states pex_overrides, so it has no check after layout" % (ctx.label, info.block))

@@ -35,7 +35,7 @@ use signoff_table_rust_proto::ledare::signoff::table::{
 };
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use spec_report_rust_proto::ledare::spec_report::Netlist;
-use spec_report_rust_proto::ledare::{ChosenMismatch, PostlayoutSubset, SpecReport};
+use spec_report_rust_proto::ledare::{ChosenMismatch, PostlayoutSubset, SpecReport, pex};
 
 use crate::accepts::KNOWN_VIOLATION;
 use crate::inputs::Listed;
@@ -149,6 +149,11 @@ pub fn note_words(found: &Note, kind: Holds) -> Option<String> {
             )
         }
         NoteKind::NO_SPEC => NO_SPEC.to_string(),
+        NoteKind::WITHOUT_RESISTANCE => format!(
+            "{} {} simulated without its wiring's resistance, by `pex = \"capacitance_only\"`",
+            codes(&found.items),
+            if found.items.len() > 1 { "were" } else { "was" }
+        ),
         NoteKind::POSTLAYOUT_SUBSET => {
             let verb = if found.items.len() > 1 { "run" } else { "runs" };
             let reason = if found.why.is_empty() {
@@ -870,7 +875,8 @@ fn resistor_size_line(
 /// whose ports of supply or ground are `ports`, held by each limit of
 /// `checked` that states `holds=SUPPLY_WIRING`, after layout, which
 /// simulates the wiring's extracted resistance, where it is complete there,
-/// or the line says why not.
+/// or the line says why not: of a `pex` that leaves the resistance out, that
+/// it is Unchecked.
 fn supply_wiring_line(
     guideline: &SpecHeldGuideline,
     ports: &[String],
@@ -909,16 +915,24 @@ fn supply_wiring_line(
         return Ok(made(line(title, &by, missing, Rating::UNCHECKED)));
     }
     if !held.is_empty() {
+        let without_resistance = after.iter().any(|(_, report)| {
+            (report.pex.as_option()).is_some_and(|pex| pex.used == pex::Level::CAPACITANCE_ONLY)
+        });
+        let (note, rating) = if without_resistance {
+            (NoteKind::WITHOUT_RESISTANCE, Rating::UNCHECKED)
+        } else {
+            (NoteKind::HELD_BY, Rating::OK)
+        };
         let mut parts = vec![typed(
             Note {
-                kind: NoteKind::HELD_BY.into(),
+                kind: note.into(),
                 items: named(&held),
                 ..Note::default()
             },
             kind,
         )];
         parts.extend(subset_notes(&subsets, kind));
-        return Ok(made(line(title, &by, parts, Rating::OK)));
+        return Ok(made(line(title, &by, parts, rating)));
     }
     // A block without ports of supply or ground has no line.
     let said = typed(

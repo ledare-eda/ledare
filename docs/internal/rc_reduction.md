@@ -21,7 +21,8 @@ keeps:
 - every device card, in order, with its parameters: each transistor finger and
   each capacitor unit stays its own device;
 - the schematic net that each device terminal connects to;
-- every schematic net and placed pin tap that the extraction has, by name;
+- every schematic net that the extraction has, by name, and in the fits every
+  placed pin tap;
 - in the general wire fits, the total capacitance between each pair of wires.
 
 Every resistor and capacitor of the result is positive, so it is passive. An
@@ -37,7 +38,7 @@ is lost.
 
 It doesn't bound the error of any simulated quantity.
 
-## The two levels
+## The levels
 
 **Default** protects the contacts that matching depends on. It tries, in order:
 
@@ -69,6 +70,22 @@ four times its nodes plus its cards, and has at most four fifths of the
 extraction's nodes and nine tenths of its cards. It has no least number of nodes
 to save, so it can also change a small block. It can move contacts that matching
 depends on.
+
+**Capacitance only** (`Source::capacitance`) isn't a fit: it joins each wire
+into one node of its schematic net's name. The total capacitance between each
+pair of wires stays, and that within a wire goes. Every block changes, however
+small, unless its wires are nodes already. The placed pins that a spec reads by
+the extraction's nodes (`Annotated.pins`) then read the joined node, where the
+other two levels keep those nodes. A wire that a loop break cuts stays whole,
+since a break is between two parts of a wire. What it loses is a wire's drops,
+its delay and its damping. A layout usually looks better without them, but not
+always. Two of this repository's blocks fail their specs with it, both on
+sky130A. The resistor preamplifier's supply current rises to 0.518 mA, over a
+limit of 0.507 mA. The StrongARM's energy rises to 0.602 pJ, over a limit of
+0.504 pJ, from 0.496 pJ on the full extraction. The StrongARM's bench integrates
+by the trapezoidal rule, which rings on undamped edges, as
+[its README](../../blocks/strongarm/README.md) has it before layout. With Gear
+the two energies are 0.4961 pJ and 0.4959 pJ.
 
 Default keeps the full extraction unless a model drops at least 100 nodes, a
 fifth of the nodes and a tenth of the cards. A small block therefore usually
@@ -160,9 +177,9 @@ output edges by more than 10 ps. All 638 checks agreed.
 
 ## What limits the speedup
 
-A 220 ns slice of the converter, with a fourth version for reference that shorts
-the wires as far as names, ports and pin taps allow and keeps the extracted
-devices:
+A 220 ns slice of the converter, with a fourth version that shorts the wires as
+far as names, ports and pin taps allow and keeps the extracted devices.
+`capacitance_only` came after it and joins the pin taps too:
 
 | Eight children extracted | Equations | Linear algebra | CPU, s | Speedup |
 | -- | -: | -: | -: | -: |
@@ -174,8 +191,7 @@ devices:
 The linear algebra's share is of the analysis time. The rest is mostly the
 evaluation of the devices, which the reducer keeps. On 14 smaller layouts the
 median share was 50 % of the analysis and 36 % of the simulator's whole run. The
-shorted version loses the voltage drops that an extraction is for. It is a
-reference and not a bound.
+shorted version loses the voltage drops that an extraction is for.
 
 The rate test of the converter's charge pump alone, on gf180mcuD, with the
 current reducer. Default keeps its full extraction, of 643 nodes:

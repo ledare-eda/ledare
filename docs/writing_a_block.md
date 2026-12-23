@@ -881,6 +881,7 @@ wiring its simulations have:
 | `"full"` | The whole extraction. The default with a layout. |
 | `"reduced"` | Smaller passive circuits in place of parts of the wiring, which keep the contacts that matching depends on. |
 | `"aggressively_reduced"` | Coarser ones, which can move those contacts too. |
+| `"capacitance_only"` | All the capacitance between wires, and no resistance: each wire is one node. |
 | `"none"` | No extracted wiring: the only level without a layout. `pex_overrides` can then name blocks below it ([Variants](#variants)). |
 
 To explore sizes faster, state it on the sweep, and confirm the candidates in a
@@ -896,7 +897,7 @@ ledare_sweep(
 )
 ```
 
-Both reductions are approximations. Use `"reduced"` for sizing,
+All three are approximations. Use `"reduced"` for sizing,
 `"aggressively_reduced"` to compare more candidates in the same time, and the
 full extraction for a decision that is close or that rests on the difference
 between two matched outputs. On a 12-bit SAR converter, simulation took 19 %
@@ -905,6 +906,19 @@ changed 3 of 97 output codes by one count each. A large buck stage took up to 65
 % less at `"reduced"`, and small blocks save little: a block that isn't worth
 reducing keeps its full extraction. Nothing bounds the error of a figure, and a
 figure near its limit can fall on its other side.
+
+`"capacitance_only"` is the fastest: a charge pump took 47 % less CPU time
+without its wires' resistance, and 28 % less at `"aggressively_reduced"`. No
+voltage drops along a wire and no signal is delayed by its resistance, so a
+layout usually looks better than it is: one charge pump that lost too much
+voltage, 39.6 mV, passed at 26.3 mV. Resistance also damps, so a figure can look
+worse too: an amplifier's phase margin fell from 69° to 65°, and a clocked
+comparator failed its energy limit, as its edges rang under the trapezoidal
+rule. Use the level where the wiring's resistance isn't in question, as when
+trying out a schematic's sizes or testing a flow. Don't use it to judge a
+layout, to size a switch or a supply's wires, or for a tapeout: a guideline on a
+supply's wiring that a limit of the spec holds is Unchecked with it. A wire that
+a loop break cuts keeps its resistance.
 
 What a level leaves as it is:
 

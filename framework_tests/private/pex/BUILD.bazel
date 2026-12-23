@@ -39,6 +39,15 @@ _PDKS = [
     for pdk in _PDKS
 ]
 
+# And with the capacitance of its wiring alone.
+ledare_sweep(
+    name = "switch_capacitance",
+    block = "//blocks/power_switch",
+    pdk = "sky130A",
+    pex = "capacitance_only",
+    variants = {"base": json.encode({})},
+)
+
 # What a parent that simulates the variant as extracted takes of it.
 [
     filegroup(
@@ -79,6 +88,27 @@ _PDKS = [
     )
     for pdk in _PDKS
 ]
+
+# Small: it reads the two reports. The sweep's layout is the block's.
+py_test(
+    name = "capacitance_test",
+    size = "small",
+    srcs = ["capacitance_test.py"],
+    args = [
+        "$(rlocationpath //blocks/power_switch:power_switch_sky130A_postlayout_report)",
+        "$(rlocationpath :switch_capacitance_base_sky130A_postlayout_report)",
+    ],
+    data = [
+        ":switch_capacitance_base_sky130A_postlayout_report",
+        "//blocks/power_switch:power_switch_sky130A_postlayout_report",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/spec:spec_report_py_pb2",
+        "//third_party/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
 
 # A look of the switch's check after layout, whose pool the test above builds.
 ledare_look(

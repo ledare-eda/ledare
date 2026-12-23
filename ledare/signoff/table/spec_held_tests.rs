@@ -1023,6 +1023,22 @@ fn a_guideline_held_on_reduced_wiring_says_so() {
         resistors.resting
     );
     assert_eq!(gate_of(resistors), Vec::<String>::new());
+    // Without the wiring's resistance, a drop holds nothing of the wiring.
+    let without = reduced_to(Level::CAPACITANCE_ONLY, Held::default());
+    let drop = of(&without, "Top metal");
+    assert_eq!(rated(drop), Some(Rating::UNCHECKED));
+    assert_eq!(
+        drop.result,
+        "`drop: drop_budget` was simulated without its wiring's resistance, by \
+         `pex = \"capacitance_only\"`"
+    );
+    assert_eq!(gate_of(drop), Vec::<String>::new());
+    let mut passed = drop.clone();
+    passed.rating = Rating::OK.into();
+    assert!(!gate_of(&passed).is_empty());
+    let spread = of(&without, "Resistor size");
+    assert_eq!(rated(spread), rated(resistors));
+    assert_eq!(gate_of(spread), Vec::<String>::new());
     // Twice, the gate refuses it.
     let mut twice = supply.clone();
     twice.rests_on.push(supply.rests_on[0].clone());

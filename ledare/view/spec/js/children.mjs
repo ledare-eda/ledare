@@ -13,12 +13,11 @@ const ownOf = (object, key) =>
     ? object[key]
     : undefined;
 
+// The levels of `pex` that reduce the extracted wiring.
+const REDUCTIONS = ["reduced", "aggressively_reduced", "capacitance_only"];
+
 function fromLayout(form) {
-  return (
-    form === "extracted" ||
-    form === "reduced" ||
-    form === "aggressively_reduced"
-  );
+  return form === "extracted" || REDUCTIONS.includes(form);
 }
 
 // Compact tally of direct children by form, growing with distinct forms
@@ -58,10 +57,9 @@ export function lvsDetail(entry) {
   const details = [];
   if (entry.cell) details.push("cell " + entry.cell);
   if (entry.gds) details.push("GDS " + shortHash(entry.gds));
-  const status =
-    entry.fm === "reduced" || entry.fm === "aggressively_reduced"
-      ? "Source layout passes LVS"
-      : "LVS passes";
+  const status = REDUCTIONS.includes(entry.fm)
+    ? "Source layout passes LVS"
+    : "LVS passes";
   return details.length ? status + " (" + details.join(", ") + ")" : status;
 }
 

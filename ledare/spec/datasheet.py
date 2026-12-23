@@ -98,6 +98,7 @@ def _verified(report: spec_report_pb2.SpecReport) -> bool:
 _REDUCTIONS = {
     spec_report_pb2.Pex.REDUCED: "reduced",
     spec_report_pb2.Pex.AGGRESSIVELY_REDUCED: "aggressively reduced",
+    spec_report_pb2.Pex.CAPACITANCE_ONLY: "reduced to capacitance alone",
 }
 
 
@@ -113,7 +114,7 @@ def _wiring(forms: Iterable[spec_report_pb2.ChildForm]) -> str:
             used.add(form.pex.used)
     reduction = _REDUCTIONS.get(max(used, default=spec_report_pb2.Pex.FULL))
     if reduction:
-        return f", **{reduction} wiring of blocks below it**"
+        return f", **wiring of blocks below it {reduction}**"
     return ", extracted wiring of blocks below it" if used else ""
 
 

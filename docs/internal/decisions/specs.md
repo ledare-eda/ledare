@@ -10987,9 +10987,9 @@ told apart from it at the runner).
 **`pex` states how much of the extracted wiring a target's simulations after
 layout have: one setting for all of them, the full extraction by default, and
 recorded in the report.** It is an attribute of `ledare_block`, `ledare_variant`
-and `ledare_sweep`: `"full"`, `"reduced"`, `"aggressively_reduced"`, or `"none"`
-without a layout. The mechanism and what it was measured to change are in
-[rc_reduction.md](../rc_reduction.md).
+and `ledare_sweep`: `"full"`, `"reduced"`, `"aggressively_reduced"`,
+`"capacitance_only"`, or `"none"` without a layout. The mechanism and what it
+was measured to change are in [rc_reduction.md](../rc_reduction.md).
 
 - **Where it acts.** A post-layout pool whose block states a reduction builds
   the block under test of the full extraction, plans the first round on it to
@@ -11018,6 +11018,17 @@ without a layout. The mechanism and what it was measured to change are in
   sign off a block's behaviour is good enough for its voltages. A second
   attribute can be added then, by default the first's value, if their costs
   differ so much that it is needed.
+- **`"capacitance_only"` joins each wire into one node, and is offered though it
+  can't judge a layout.** It hides every drop and delay of a wire's resistance,
+  and the damping too, so the guide says what not to use it for. It is for a
+  target whose layout isn't what a check is for, as an example block's or a
+  flow's test: it is the fastest level with a layout, and its error has one
+  stated cause, where a fit's depends on the fit. Commercial extractors offer
+  the same choice, of the capacitance alone. A limit on a supply's drop doesn't
+  hold the PDK's guideline on its wiring at this level, which the sign-off table
+  then leaves Unchecked, since no wire has a drop. It always applies: a block is
+  never too small for it, as its meaning isn't a saving. The two fits stay, as
+  the fastest levels with the wires' resistance.
 - **The default is the full extraction,** though commercial extractors commonly
   reduce mildly by default. The reducer is new, and saves a fifth of the time on
   a large converter. A variant doesn't inherit its block's level, so that a
@@ -11028,9 +11039,10 @@ figure); the levels on a sweep alone (a parent's checks need them as targets,
 and an agent makes a variant for any other choice of a check); a rule of its own
 for a check at another level (a target more to learn, for what a variant with
 `pex` is); a resistance below which wires are shorted (a chain of small
-resistors adds up); reducing at extraction (every reader of the layout would
-have the approximation); `"extracted"` as the first level's name (the reduced
-ones are extracted too).
+resistors adds up, so what is lost depends on how the extractor cut a wire,
+where `"capacitance_only"` loses all of it and says so); reducing at extraction
+(every reader of the layout would have the approximation); `"extracted"` as the
+first level's name (the reduced ones are extracted too).
 
 **A test may narrow its post-layout conditions or Monte Carlo sample count with
 `after_layout(conditions = ..., samples = ..., pdks = [...], why = "...")`,

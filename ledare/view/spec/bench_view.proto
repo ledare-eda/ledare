@@ -139,7 +139,7 @@ message Results {
 
 // One child's form in a spliced check before layout (`SpecReport.child_forms`):
 // its parameter field, its target, its simulated form ("extracted", "reduced",
-// "aggressively_reduced" or "schematic"), its module, the source layout's
+// "aggressively_reduced", "capacitance_only" or "schematic"), its module, the source layout's
 // LVS cell and GDS SHA-256 for full or reduced extractions, what
 // its netlist rests on, of a schematic child carrying forms its own children's
 // records, and whether the parent's schematic left the field unplaced on this

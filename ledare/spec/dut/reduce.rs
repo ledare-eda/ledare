@@ -57,7 +57,7 @@ enum Of {
 
 fn named(level: &str) -> Result<Level, String> {
     Level::named(level)
-        .ok_or_else(|| format!("a level is reduced or aggressively_reduced, not {level:?}"))
+        .ok_or_else(|| format!("a level is one of pex's that reduce the wiring, not {level:?}"))
 }
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
@@ -141,6 +141,7 @@ fn recorded(level: Level) -> EnumValue<pex::Level> {
     match level {
         Level::Default => pex::Level::REDUCED,
         Level::Aggressive => pex::Level::AGGRESSIVELY_REDUCED,
+        Level::Capacitance => pex::Level::CAPACITANCE_ONLY,
     }
     .into()
 }
@@ -151,6 +152,7 @@ fn resting(level: Level, before: Size, after: Size) -> String {
     let how = match level {
         Level::Default => "reduced",
         Level::Aggressive => "aggressively reduced",
+        Level::Capacitance => "reduced to capacitance alone",
     };
     format!(
         "with its extracted wiring {how}, from {} nodes to {}",
@@ -186,8 +188,8 @@ fn reduce_module(
         .filter(|broken| broken.module == name)
         .map(|broken| broken.net.as_str());
     let held = whole_wires(cards, broken);
-    let annotated = fixture.annotated.iter().find(|a| a.module == name);
-    let found = reduction_model::reduce(module, annotated, pdk, level, &held)?;
+    let mut annotated = fixture.annotated.iter_mut().find(|a| a.module == name);
+    let found = reduction_model::reduce(module, annotated.as_deref(), pdk, level, &held)?;
     let count = |size: usize| u32::try_from(size).map_err(|_| format!("{name} has {size} cards"));
     let pex = Pex {
         stated: recorded(level),
@@ -201,6 +203,9 @@ fn reduce_module(
         simulated_cards: count(found.after.cards)?,
         ..Default::default()
     };
+    if let (Some(annotated), Some(pins)) = (&mut annotated, found.pins) {
+        annotated.pins = pins;
+    }
     let rests = found.replacement.map(|(used, cards)| {
         module.body = Some(module::Body::Cards(Box::new(cards)));
         resting(used, found.before, found.after)

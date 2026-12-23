@@ -285,6 +285,35 @@ fn protect_common_matched_wiring_in_a_placed_block() {
 }
 
 #[test]
+fn join_each_wire_and_keep_its_capacitance_to_the_others() {
+    let none = BTreeSet::new();
+    let schematic = schematic(vec![]);
+    let fingers = BTreeMap::new();
+    let source = |observed| Source {
+        schematic: &schematic,
+        fingers: &fingers,
+        observed,
+    };
+    // Large and small resistors alike go. A capacitor within one wire goes
+    // with them, and those between two wires add up.
+    let module = extraction(
+        "R1 n a 1000000\nR2 a b 1\nR3 m c 1\nX1 a b c m cell\nC1 a c 1f\nC2 b m 1f\nC3 n b 5f",
+    );
+    let joined = source(&none).capacitance(&module).unwrap();
+    assert_eq!(joined.cards, cards("X1 n n m m cell\nC1 n m 2e-15"));
+    for (node, wire) in [("a", "n"), ("b", "n"), ("n", "n"), ("c", "m"), ("m", "m")] {
+        assert_eq!(joined.representatives[node], wire);
+    }
+    // A wire that is held whole keeps every resistor and capacitor.
+    let held = BTreeSet::from(["n", "a", "b"].map(String::from));
+    let joined = source(&held).capacitance(&module).unwrap();
+    assert_eq!(
+        joined.cards,
+        cards("R1 n a 1000000\nR2 a b 1\nX1 a b m m cell\nC1 a m 1f\nC2 b m 1f\nC3 n b 5f")
+    );
+}
+
+#[test]
 fn require_unambiguous_names_and_resolved_observations() {
     let source = Source {
         schematic: &schematic(vec![]),

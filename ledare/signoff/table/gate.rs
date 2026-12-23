@@ -1486,6 +1486,8 @@ fn unsimulated_problems(line: &Line) -> Vec<String> {
 ///   `DECLINED` note of the words of its decline, the one that the clause
 ///   of what it declines names, where that clause names one;
 /// - what its checks leave out the block's, as the spec's line says it;
+/// - Unchecked of a supply's wiring that was simulated without its
+///   resistance (`WITHOUT_RESISTANCE`), whose limits hold nothing;
 /// - its items, each a holding limit's at a stage that holds it, once, and
 ///   of no other field;
 /// - each of its notes of a kind (`Note.kind`), its words those that
@@ -1714,6 +1716,7 @@ fn spec_held_problems(line: &Line) -> Vec<String> {
             Some(NoteKind::MIXED) => (One, Empty, Many, &[NOT_FOLLOWED]),
             Some(NoteKind::ERRS) => (One, Empty, One, &[NOT_FOLLOWED]),
             Some(NoteKind::NO_SPEC) => (Empty, Empty, Empty, &[UNCHECKED]),
+            Some(NoteKind::WITHOUT_RESISTANCE) if !resistors => (Many, Empty, Empty, &[UNCHECKED]),
             Some(NoteKind::POSTLAYOUT_SUBSET) => (Many, One, Empty, &[OK, NOT_FOLLOWED, UNCHECKED]),
             _ => (Empty, Empty, Empty, &[]),
         };
@@ -1777,11 +1780,15 @@ fn spec_held_problems(line: &Line) -> Vec<String> {
             .sentences
             .iter()
             .any(|s| matches!(s.of, Some(Says::Acceptance(_))));
-    let unchecking = of_kinds(&[NoteKind::UNEVALUATED, NoteKind::NO_LIMIT, NoteKind::NO_SPEC])
-        || line
-            .sentences
-            .iter()
-            .any(|s| matches!(s.of, Some(Says::Estimate(_)) | Some(Says::LeftOut(_))));
+    let unchecking = of_kinds(&[
+        NoteKind::UNEVALUATED,
+        NoteKind::NO_LIMIT,
+        NoteKind::NO_SPEC,
+        NoteKind::WITHOUT_RESISTANCE,
+    ]) || line
+        .sentences
+        .iter()
+        .any(|s| matches!(s.of, Some(Says::Estimate(_)) | Some(Says::LeftOut(_))));
     let rated = match rating {
         Some(Rating::NOT_FOLLOWED) => failing,
         Some(Rating::UNCHECKED) => !failing && unchecking,
@@ -1879,7 +1886,10 @@ fn spec_held_problems(line: &Line) -> Vec<String> {
                 names.push(&item.item);
             }
         }
-        for note in kind_of(NoteKind::HELD_BY) {
+        // The limits that would hold it but for the wiring's resistance count
+        // as those that hold it.
+        let holding = || kind_of(NoteKind::HELD_BY).chain(kind_of(NoteKind::WITHOUT_RESISTANCE));
+        for note in holding() {
             if note.items.is_empty() || !note.items.iter().all(|n| names.contains(&n.as_str())) {
                 found.push(format!(
                     "its holding by {:?} isn't of its items' limits",
@@ -1891,10 +1901,10 @@ fn spec_held_problems(line: &Line) -> Vec<String> {
         // ..."); a line Unchecked by what a stage doesn't evaluate alone
         // names only those, as table.py's says them alone; one that says
         // neither, of no limit that holds it, has no item.
-        let held_by = kind_of(NoteKind::HELD_BY).next().is_some();
+        let held_by = holding().next().is_some();
         let unevaluated_any = kind_of(NoteKind::UNEVALUATED).next().is_some();
         for name in &names {
-            let named = kind_of(NoteKind::HELD_BY).any(|n| n.items.iter().any(|i| i == name))
+            let named = holding().any(|n| n.items.iter().any(|i| i == name))
                 || stages.iter().any(|stage| unevaluated(name, stage))
                 || (!held_by && unevaluated_any);
             if !named {

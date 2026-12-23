@@ -76,7 +76,8 @@ ul.clist.nested {
   background: color-mix(in srgb, var(--bv-acc) 14%, transparent);
 }
 .cform[data-form="reduced"],
-.cform[data-form="aggressively_reduced"] {
+.cform[data-form="aggressively_reduced"],
+.cform[data-form="capacitance_only"] {
   border: 1px dashed color-mix(in srgb, var(--bv-acc) 75%, transparent);
   background: color-mix(in srgb, var(--bv-acc) 8%, transparent);
 }

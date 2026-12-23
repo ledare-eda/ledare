@@ -11434,16 +11434,18 @@ evaluate the limit, with no error, leaves the line Unchecked. Each kind:
   resistivity": in a block with a port of supply or ground, a limit after layout
   that says it holds `SUPPLY_WIRING`, on the drop that the use's current makes
   from port to port, which the extraction's resistance of every net adds to, as
-  the power switch's `drop_budget`. The core refuses it on a value in another
-  unit than V, a sanity check of the unit alone: that the value is a drop of a
-  supply or ground at the use's current, its wiring included, is the writer's
-  assertion. That a limit holds after layout is the table's to read, as one test
-  states it before and after. The electromigration check holds the same wires'
-  currents on its own line, and a bus's and global wiring are the chip's. A spec
-  states such a drop only from port to port today, as of a supply that a block
-  passes on; no bench measures a drop within a net's wiring, from a port to the
-  devices, and a form of spec for it is no part of this step, so most blocks'
-  lines are Unchecked, saying so.
+  the power switch's `drop_budget`. A target at `pex = "capacitance_only"`
+  simulates no such resistance, so the line is Unchecked there (specs.md, "`pex`
+  states how much of the extracted wiring ..."). The core refuses it on a value
+  in another unit than V, a sanity check of the unit alone: that the value is a
+  drop of a supply or ground at the use's current, its wiring included, is the
+  writer's assertion. That a limit holds after layout is the table's to read, as
+  one test states it before and after. The electromigration check holds the same
+  wires' currents on its own line, and a bus's and global wiring are the chip's.
+  A spec states such a drop only from port to port today, as of a supply that a
+  block passes on; no bench measures a drop within a net's wiring, from a port
+  to the devices, and a form of spec for it is no part of this step, so most
+  blocks' lines are Unchecked, saying so.
 
 *Rejected:* - Not OK where the spec states no limit (the user, above); - the
 role carried by a label, `resistor_spread` and `drop_budget`, as commit

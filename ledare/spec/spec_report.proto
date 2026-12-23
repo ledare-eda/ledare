@@ -142,6 +142,9 @@ message Pex {
     REDUCED = 2;
     // Coarser ones, which can move those contacts too.
     AGGRESSIVELY_REDUCED = 3;
+    // Each wire as one node: no wire resistance, and all the capacitance
+    // between wires.
+    CAPACITANCE_ONLY = 4;
   }
   // The level that the target states.
   Level stated = 1;

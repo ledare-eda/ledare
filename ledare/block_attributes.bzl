@@ -183,7 +183,7 @@ def layout_golden_problem(name, has_layout, layout_golden, golden_spdx, here, va
 # How much of its extracted wiring a target's simulations have: `pex`, and
 # `pex_overrides` of the blocks below it (decisions/specs.md, "`pex` states how
 # much ...").
-PEX_LEVELS = ("full", "reduced", "aggressively_reduced", "none")
+PEX_LEVELS = ("full", "reduced", "aggressively_reduced", "capacitance_only", "none")
 
 def pex_problem(name, has_layout, pex):
     """What is wrong with a target's `pex` when its BUILD file loads.
@@ -204,7 +204,7 @@ def pex_problem(name, has_layout, pex):
     if not has_layout and pex != "none":
         return "pex: %s states %r, but it has no layout to extract: without one, `pex` is \"none\", the default. A variant's or a sweep's `pex_overrides` states the blocks below it whose extractions it simulates" % (name, pex)
     if has_layout and pex == "none":
-        return "pex: %s has a layout, whose check after layout simulates its extraction: state %r, %r or %r, or give it no layout, a block by leaving `layout` out and a variant by `layout = False`" % ((name,) + PEX_LEVELS[:3])
+        return "pex: %s has a layout, whose check after layout simulates its extraction: state %s or %r, or give it no layout, a block by leaving `layout` out and a variant by `layout = False`" % (name, ", ".join(["%r" % level for level in PEX_LEVELS[:3]]), PEX_LEVELS[3])
     return None
 
 def pex_of(has_layout, pex):
