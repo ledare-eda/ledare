@@ -224,9 +224,9 @@ message GridPoint {
 
 // A connection of an element in a geometry fixture, written `term("VDD.p")`
 // of a device and `port("DUT.inp")` of the block under test or a driver.
-message PinRef {
+message ConnectionRef {
   string part = 1;
-  string pin = 2;
+  string name = 2;
   Place place = 3;
   // `TERMINAL` or `PART_PORT`, as written.
   ReferenceKind kind = 4;
@@ -246,7 +246,7 @@ message Wire {
 message WireStep {
   Place place = 1;
   oneof kind {
-    PinRef pin = 2;
+    ConnectionRef connection = 2;
     GridPoint point = 3;
     int32 track_x = 4;
     int32 track_y = 5;
@@ -268,7 +268,7 @@ message Label {
   string net = 1;
   Place place = 2;
   oneof at {
-    PinRef pin = 3;
+    ConnectionRef connection = 3;
     GridPoint point = 4;
   }
   LabelSide side = 5;
@@ -284,11 +284,11 @@ message Element {
   oneof kind {
     // The block under test, with its ports.
     Dut dut = 3;
-    // Pins p and n.
+    // Terminals p and n.
     Source voltage_source = 4;
-    // Pins p and n; its current flows from p through it to n.
+    // Terminals p and n; its current flows from p through it to n.
     Source current_source = 5;
-    // Pins a and b.
+    // Terminals a and b.
     Passive resistor = 6;
     Passive capacitor = 7;
     Passive inductor = 8;
@@ -298,12 +298,12 @@ message Element {
     // of a child of it, `driver(dut(), child = part("X1"))`, and through one input
     // of a gate of several, `driver(dut(), input = "a")`.
     Driver driver = 10;
-    // Pins a, b, cp and cn: a resistance from a to b that its control,
+    // Terminals a, b, cp and cn: a resistance from a to b that its control,
     // v(cp, cn), sets, by circuit.proto's Switch's law.
     Switch switch = 14;
-    // Pins p, n, cp and cn: v(p, n) = gain * v(cp, cn), its gain in V/V.
+    // Terminals p, n, cp and cn: v(p, n) = gain * v(cp, cn), its gain in V/V.
     Controlled vcvs = 15;
-    // Pins p, n, cp and cn: a current from p through it to n of
+    // Terminals p, n, cp and cn: a current from p through it to n of
     // transconductance * v(cp, cn), its transconductance in S.
     Controlled vccs = 16;
   }

@@ -206,8 +206,8 @@ fn syntax(path: &str) -> Result<(), String> {
             "{} ends in a net's name, {name}, which is no device's or instance's: {PATH_FORM}",
             quoted(path)
         )),
-        Ok((_, Leaf::Pin(pin))) => Err(format!(
-            "{} has a connection's form, {pin}, which names a terminal or a port, not a device or an instance: \
+        Ok((_, Leaf::Connection(connection))) => Err(format!(
+            "{} has a connection's form, {connection}, which names a terminal or a port, not a device or an instance: \
              {PATH_FORM}",
             quoted(path)
         )),

@@ -2899,7 +2899,7 @@ pub fn net_problem(module: &Module, name: &str, net: &str) -> Option<String> {
     if netlist.nets.iter().any(|n| n == net) {
         return None;
     }
-    if let Some(on) = pin_net(netlist, net) {
+    if let Some(on) = connection_net(netlist, net) {
         return Some(format!(
             "{} is on the net {}; write {}",
             quoted(net),
@@ -2917,19 +2917,20 @@ pub fn net_problem(module: &Module, name: &str, net: &str) -> Option<String> {
     Some(format!("{name} has no net {}", quoted(net)))
 }
 
-/// The net of `netlist`'s pin that `written` names by a connection's form, a
-/// part and its pin (`circuit_references`): a device's terminal, `M3.s`,
+/// The net of the connection of `netlist` that `written` names by its form, a
+/// part and its connection (`circuit_references`): a device's terminal, `M3.s`,
 /// or an instance's port, `X1.out`; None where it is of no connection's form or
-/// names no pin of the module.
-fn pin_net<'a>(netlist: &'a Netlist, written: &str) -> Option<&'a str> {
-    let Ok(circuit_references::Leaf::Pin(named)) = circuit_references::Leaf::parse(written) else {
+/// names no connection of the module.
+fn connection_net<'a>(netlist: &'a Netlist, written: &str) -> Option<&'a str> {
+    let Ok(circuit_references::Leaf::Connection(named)) = circuit_references::Leaf::parse(written)
+    else {
         return None;
     };
     if let Some(device) = netlist.devices.iter().find(|d| d.name == named.part) {
         return circuit::devices::terminals(device)
             .ok()?
             .into_iter()
-            .find(|(terminal, _)| *terminal == named.pin)
+            .find(|(terminal, _)| *terminal == named.name)
             .map(|(_, net)| net);
     }
     netlist
@@ -2938,7 +2939,7 @@ fn pin_net<'a>(netlist: &'a Netlist, written: &str) -> Option<&'a str> {
         .find(|i| i.name == named.part)?
         .connections
         .iter()
-        .find(|c| c.port == named.pin)
+        .find(|c| c.port == named.name)
         .map(|c| c.net.as_str())
 }
 

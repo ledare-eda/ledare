@@ -9,7 +9,7 @@
 //! the cards against it where it writes them, so that a body that it refuses
 //! fails the compile, not the runner's planning.
 //!
-//! A pin that an author probes, a device's terminal or an instance's port,
+//! A connection that an author probes, a device's terminal or an instance's port,
 //! `DUT/M1.g` or `DUT/X1.out`, is read where it is named (`reading_probe`;
 //! proposals/done/names_and_terminals.md, "Only what an author writes is read
 //! so"). A view that is built of paths alone tells one from a net where the
@@ -19,7 +19,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use circuit_references::{PinForm, Reference};
+use circuit_references::{ConnectionForm, Reference};
 use circuit_rust_proto::ledare::{Module, Package, device, module, port};
 use reference_kinds::Kind;
 use sim_compile_probed::probed_with;
@@ -177,7 +177,7 @@ pub fn net_refusal(fixture: &compile::Fixture, path: &str) -> Option<String> {
 pub fn mistaken(fixture: &compile::Fixture, kind: Kind, path: &str) -> Option<String> {
     let package = fixture.testbench.as_option()?;
     let had = connection_at(package, |module| records(fixture, module), path)?;
-    let PinForm { part, .. } = PinForm::split(Reference::split(path).leaf)?;
+    let ConnectionForm { part, .. } = ConnectionForm::split(Reference::split(path).leaf)?;
     kind.mistaken(path, part, had == Kind::PartPort)
 }
 
@@ -292,7 +292,7 @@ where
             // reading's walk says, which knows the part.
             Err(_)
                 if !Reference::split(probe).path.is_empty()
-                    && PinForm::split(Reference::split(probe).leaf).is_some() =>
+                    && ConnectionForm::split(Reference::split(probe).leaf).is_some() =>
             {
                 view.probes.push(reading_probe(fixture, probe, side)?);
                 continue;

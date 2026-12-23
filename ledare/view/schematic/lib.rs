@@ -738,7 +738,7 @@ fn check_instance_pins(
 }
 
 /// Resolves a child's ordered port groups against `part`'s wired pins in the
-/// parent, keeping duplicate parent nets distinct and leaving open pins empty.
+/// parent, keeping duplicate parent nets distinct and leaving open ports empty.
 fn instance_port_groups(
     part: &model::Part,
     child_groups: &[(String, Vec<String>)],
@@ -2294,7 +2294,7 @@ mod tests {
             &Options::default(),
         )
         .unwrap();
-        // Parent part inspector lists the drawn child's port group with distinct tied pins and open pin.
+        // Parent part inspector lists the drawn child's port group with distinct tied pins and open port.
         assert!(html.contains("bottom_plates (3)"), "{html}");
         assert!(
             html.contains(

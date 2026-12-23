@@ -46,7 +46,7 @@ fn via_pad_is_never_retried_as_same_layer_wire_unlike_genuine_wire_at_same_rect(
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -68,7 +68,7 @@ fn via_pad_is_never_retried_as_same_layer_wire_unlike_genuine_wire_at_same_rect(
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -112,7 +112,7 @@ fn direct_mating_seam_joins_different_instances_but_never_same_instance() {
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[
             PlacedChildInput {
                 instance: "X1",
@@ -156,7 +156,7 @@ fn direct_mating_seam_joins_different_instances_but_never_same_instance() {
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &module_same,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -256,7 +256,7 @@ fn finishing_strips_end_pads_notch_fills_and_forwarded_copies_never_attach_or_br
             pdk: &pdk,
             drawing_bindings: &db,
             top_module: &module,
-            open_pins: &BTreeSet::new(),
+            open_ports: &BTreeSet::new(),
             placed_children: &[PlacedChildInput {
                 instance: "X1",
                 transform: id_tf,
@@ -297,7 +297,7 @@ fn finishing_strips_end_pads_notch_fills_and_forwarded_copies_never_attach_or_br
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -355,7 +355,7 @@ fn corner_only_contact_does_not_bridge_parent_wires_while_positive_edge_overlap_
         pdk: &pdk,
         drawing_bindings: &db_corner,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -388,7 +388,7 @@ fn corner_only_contact_does_not_bridge_parent_wires_while_positive_edge_overlap_
         pdk: &pdk,
         drawing_bindings: &db_horiz,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -413,7 +413,7 @@ fn corner_only_contact_does_not_bridge_parent_wires_while_positive_edge_overlap_
         pdk: &pdk,
         drawing_bindings: &db_vert,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -470,7 +470,7 @@ fn horizontal_facing_end_mating_seam_and_corner_only_exclusion() {
         pdk: &pdk,
         drawing_bindings: &empty_db,
         top_module: &parent_mod,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[
             PlacedChildInput {
                 instance: "X1",
@@ -515,7 +515,7 @@ fn horizontal_facing_end_mating_seam_and_corner_only_exclusion() {
         pdk: &pdk,
         drawing_bindings: &empty_db,
         top_module: &parent_mod,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[
             PlacedChildInput {
                 instance: "X1",
@@ -542,7 +542,7 @@ fn horizontal_facing_end_mating_seam_and_corner_only_exclusion() {
         pdk: &pdk,
         drawing_bindings: &empty_db,
         top_module: &parent_mod,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[
             PlacedChildInput {
                 instance: "X1",
@@ -620,7 +620,7 @@ fn flush_continuation_wire_attachment_connects_child_pins_at_half_width_threshol
         pdk: &pdk,
         drawing_bindings: &db_ok,
         top_module: &parent_mod,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[
             PlacedChildInput {
                 instance: "X1",
@@ -671,7 +671,7 @@ fn flush_continuation_wire_attachment_connects_child_pins_at_half_width_threshol
         pdk: &pdk,
         drawing_bindings: &db_bad,
         top_module: &parent_mod,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[
             PlacedChildInput {
                 instance: "X1",
@@ -740,7 +740,7 @@ fn component_path_traverses_actual_contacting_strap_not_distant_column() {
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &parent_mod,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,

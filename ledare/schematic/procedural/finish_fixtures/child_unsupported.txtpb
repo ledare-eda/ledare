@@ -16,7 +16,7 @@ parts {
   name: "XU"
   instance {
     child: "unsupported"
-    pins { pin: "a" net: "a" }
-    pins { pin: "vss" net: "vss" }
+    connections { name: "a" net: "a" }
+    connections { name: "vss" net: "vss" }
   }
 }

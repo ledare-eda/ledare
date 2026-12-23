@@ -14,7 +14,7 @@ use crate::variant::Present;
 
 /// Each part's connections, each with its net, in the order of its kind's
 /// connections or its child's ports, in the order of the parts that exist.
-pub(crate) type Pins = Vec<Vec<(String, String)>>;
+pub(crate) type Connections = Vec<Vec<(String, String)>>;
 
 /// `when` as written, `dummies and not wide`.
 pub(crate) fn written_when(when: &When) -> String {
@@ -102,7 +102,7 @@ fn word(intent: &IntentKind) -> &'static str {
 pub(crate) fn check_intents(
     schematic: &Schematic,
     present: &Present,
-    pins: &Pins,
+    connections: &Connections,
     absent: &BTreeMap<&str, &When>,
 ) -> Vec<Diagnostic> {
     let mut failures = Vec::new();
@@ -110,9 +110,9 @@ pub(crate) fn check_intents(
         .flat_ports()
         .map(|port| port.name.value.as_str())
         .collect();
-    let connected: BTreeSet<&str> = pins
+    let connected: BTreeSet<&str> = connections
         .iter()
-        .flat_map(|part_pins| part_pins.iter().map(|(_, net)| net.as_str()))
+        .flat_map(|part_connections| part_connections.iter().map(|(_, net)| net.as_str()))
         .chain(ports)
         .collect();
     let parts: BTreeSet<&str> = present
@@ -120,15 +120,15 @@ pub(crate) fn check_intents(
         .iter()
         .map(|part| part.name.value.as_str())
         .collect();
-    // Each part's connection with its net, the parts in `pins`' order.
-    let module_pins: Vec<(&str, &str, &str)> = present
+    // Each part's connection with its net, the parts in `connections`' order.
+    let module_connections: Vec<(&str, &str, &str)> = present
         .parts
         .iter()
-        .zip(pins)
-        .flat_map(|(part, part_pins)| {
-            part_pins
-                .iter()
-                .map(move |(pin, net)| (part.name.value.as_str(), pin.as_str(), net.as_str()))
+        .zip(connections)
+        .flat_map(|(part, part_connections)| {
+            part_connections.iter().map(move |(connection, net)| {
+                (part.name.value.as_str(), connection.as_str(), net.as_str())
+            })
         })
         .collect();
     for intent in &present.intents {
@@ -157,7 +157,10 @@ pub(crate) fn check_intents(
             }
             // A net is asked for by its one name: another connection on it is
             // refused with the name to write.
-            let message = match schematic_words::pin_on_net(name, module_pins.iter().copied()) {
+            let message = match schematic_words::connection_on_net(
+                name,
+                module_connections.iter().copied(),
+            ) {
                 Some(net) => format!(
                     "`{word}` names `{name}`, which {}",
                     schematic_words::on_the_net(net)

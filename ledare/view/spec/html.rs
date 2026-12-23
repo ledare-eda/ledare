@@ -259,7 +259,7 @@ fn data_json(view: &BenchView, id: &str, saved_curves: bool) -> String {
             let _ = write!(out, "\"g\":{},", json_string(&fixture.ground));
         }
         // Its description, and each element's values, as the picture tags
-        // them: `[name, kind, shown, written, varies, [pin, net]...]`.
+        // them: `[name, kind, shown, written, varies, [connection, net]...]`.
         if !fixture.doc.is_empty() {
             let _ = write!(out, "\"doc\":{},", json_string(&fixture.doc));
         }
@@ -269,8 +269,8 @@ fn data_json(view: &BenchView, id: &str, saved_curves: bool) -> String {
                 out.push(',');
             }
             let (shown, written, varies) = element_values(element);
-            let pins: Vec<String> = element
-                .pins
+            let connections: Vec<String> = element
+                .connections
                 .iter()
                 .map(|p| format!("[{},{}]", json_string(&p.port), json_string(&p.net)))
                 .collect();
@@ -282,7 +282,7 @@ fn data_json(view: &BenchView, id: &str, saved_curves: bool) -> String {
                 json_string(&shown),
                 json_string(&written),
                 u8::from(varies),
-                pins.join(",")
+                connections.join(",")
             );
         }
         out.push_str("],");
@@ -410,14 +410,14 @@ fn data_json(view: &BenchView, id: &str, saved_curves: bool) -> String {
         }
     }
     if !view.block_picture.is_empty() {
-        // The block's view and its parts: each its kind, size and pins' nets.
+        // The block's view and its parts: each its kind, size and connections' nets.
         let _ = write!(out, ",\"bv\":{},\"bp\":{{", json_string(&block_id(id)));
         for (i, part) in view.block_parts.iter().enumerate() {
             if i > 0 {
                 out.push(',');
             }
-            let pins: Vec<String> = part
-                .pins
+            let connections: Vec<String> = part
+                .connections
                 .iter()
                 .map(|p| format!("{}:{}", json_string(&p.port), json_string(&p.net)))
                 .collect();
@@ -427,7 +427,7 @@ fn data_json(view: &BenchView, id: &str, saved_curves: bool) -> String {
                 json_string(&part.name),
                 json_string(&part.kind),
                 json_string(&part.size),
-                pins.join(",")
+                connections.join(",")
             );
         }
         out.push('}');
@@ -681,9 +681,9 @@ fn measurement_card(m: &proto::Measurement) -> Markup {
                                                     li {
                                                         code { (mem.port) }
                                                         " \u{2192} "
-                                                        code { (mem.dut_pin) }
+                                                        code { (mem.dut_port) }
                                                         " \u{2192} "
-                                                        code { (mem.source_pin) }
+                                                        code { (mem.source_terminal) }
                                                         @if !mem.net.is_empty() {
                                                             span.note { " on " code { (mem.net) } }
                                                         }

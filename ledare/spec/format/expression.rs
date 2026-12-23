@@ -28,7 +28,7 @@
 //! A look's columns and formulas are converted in a mode of their own
 //! (`look_tree`; proposals/done/looks.md, step 3), which alone admits `v` and
 //! `i`: each takes a reference and names a vector of a plot, a net's or a
-//! pin's voltage, `v(net("outp"))`, or a source's or a terminal's current,
+//! connection's voltage, `v(net("outp"))`, or a source's or a terminal's current,
 //! `i(source("VDD"))`. They are no functions of the evaluator's
 //! (`FUNCTIONS`), as a statistic is none: each becomes a name of the tree that
 //! no file can write, `v()`, `net()` and the name as a key (`vector_of`), so

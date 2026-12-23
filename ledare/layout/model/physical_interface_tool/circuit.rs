@@ -220,7 +220,7 @@ fn record_device_nets<'a>(dev: &'a Device, net_pin_count: &mut HashMap<&'a str, 
 }
 
 /// Cross-checks `SchematicBindings` metadata (module name, ports, group order,
-/// `no_connect`, and `open_pins`) against the resolved circuit top module.
+/// `no_connect`, and `open_ports`) against the resolved circuit top module.
 pub(super) fn check_bindings_match_circuit(
     top_module: &Module,
     expected_groups: &[PortGroup],
@@ -315,31 +315,31 @@ pub(super) fn check_bindings_match_circuit(
 
         for ib in &bindings.instances {
             let mut seen_open: BTreeSet<&str> = BTreeSet::new();
-            for open in &ib.open_pins {
-                if !seen_open.insert(open.pin.as_str()) {
+            for open in &ib.open_ports {
+                if !seen_open.insert(open.port.as_str()) {
                     ok = false;
                     entries.push(violated_entry(
-                        format!("bindings:open_pins:{}:{}", ib.name, open.pin),
+                        format!("bindings:open_ports:{}:{}", ib.name, open.port),
                         InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
                         "bindings",
                         format!(
-                            "SchematicBindings lists duplicate open pin `{}` on instance `{}`",
-                            open.pin, ib.name
+                            "SchematicBindings lists duplicate open port `{}` on instance `{}`",
+                            open.port, ib.name
                         ),
                     ));
                     continue;
                 }
-                match inst_conns.get(&(ib.name.as_str(), open.pin.as_str())) {
+                match inst_conns.get(&(ib.name.as_str(), open.port.as_str())) {
                     None => {
                         ok = false;
                         entries.push(violated_entry(
-                            format!("bindings:open_pins:{}:{}", ib.name, open.pin),
+                            format!("bindings:open_ports:{}:{}", ib.name, open.port),
                             InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
                             "bindings",
                             format!(
-                                "SchematicBindings declares open pin `{}` (net `{}`) on instance \
-                                 `{}`, which has no such pin connection in circuit top module `{}`",
-                                open.pin, open.net, ib.name, top_module.name
+                                "SchematicBindings declares open port `{}` (net `{}`) on instance \
+                                 `{}`, which has no such port in circuit top module `{}`",
+                                open.port, open.net, ib.name, top_module.name
                             ),
                         ));
                     }
@@ -347,37 +347,37 @@ pub(super) fn check_bindings_match_circuit(
                         if actual_net != open.net {
                             ok = false;
                             entries.push(violated_entry(
-                                format!("bindings:open_pins:{}:{}", ib.name, open.pin),
+                                format!("bindings:open_ports:{}:{}", ib.name, open.port),
                                 InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
                                 "bindings",
                                 format!(
-                                    "SchematicBindings declares open pin `{}` on instance `{}` on \
+                                    "SchematicBindings declares open port `{}` on instance `{}` on \
                                      net `{}`, but circuit connects it to `{actual_net}`",
-                                    open.pin, ib.name, open.net
+                                    open.port, ib.name, open.net
                                 ),
                             ));
                         } else if port_names.contains(open.net.as_str()) {
                             ok = false;
                             entries.push(violated_entry(
-                                format!("bindings:open_pins:{}:{}", ib.name, open.pin),
+                                format!("bindings:open_ports:{}:{}", ib.name, open.port),
                                 InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
                                 "bindings",
                                 format!(
-                                    "SchematicBindings declares open pin `{}` on instance `{}` on \
+                                    "SchematicBindings declares open port `{}` on instance `{}` on \
                                      net `{}`, which is a port of circuit top module `{}`",
-                                    open.pin, ib.name, open.net, top_module.name
+                                    open.port, ib.name, open.net, top_module.name
                                 ),
                             ));
                         } else if net_pin_count.get(open.net.as_str()).copied().unwrap_or(0) != 1 {
                             ok = false;
                             entries.push(violated_entry(
-                                format!("bindings:open_pins:{}:{}", ib.name, open.pin),
+                                format!("bindings:open_ports:{}:{}", ib.name, open.port),
                                 InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
                                 "bindings",
                                 format!(
-                                    "SchematicBindings declares open pin `{}` on instance `{}` on \
+                                    "SchematicBindings declares open port `{}` on instance `{}` on \
                                      shared net `{}` (expected a dedicated net)",
-                                    open.pin, ib.name, open.net
+                                    open.port, ib.name, open.net
                                 ),
                             ));
                         }

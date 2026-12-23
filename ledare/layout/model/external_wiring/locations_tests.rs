@@ -94,7 +94,7 @@ fn failure_diagnostics_populate_declaring_and_using_source_locations() {
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &parent_mod,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "XL",
             transform: id_tf,
@@ -117,15 +117,15 @@ fn failure_diagnostics_populate_declaring_and_using_source_locations() {
     assert_eq!((use_loc.file.as_str(), use_loc.line), ("top.stk.star", 13));
 
     // 2. no_connect violation populates both declaring_location and using_location.
-    let mut open_pins = BTreeSet::new();
-    open_pins.insert(("XL".to_string(), "vdd".to_string()));
+    let mut open_ports = BTreeSet::new();
+    open_ports.insert(("XL".to_string(), "vdd".to_string()));
     let res_open = check_external_wiring(&ExternalWiringInput {
         candidate: &parent_iface,
         tree: &tree,
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &parent_mod,
-        open_pins: &open_pins,
+        open_ports: &open_ports,
         placed_children: &[PlacedChildInput {
             instance: "XL",
             transform: id_tf,
@@ -291,7 +291,7 @@ fn repeated_connect_declarations_preserve_distinct_locations_and_partial_witness
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &parent_mod,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[
             PlacedChildInput {
                 instance: "XL",
@@ -487,7 +487,7 @@ fn nested_private_via_and_terminal_diagnostics_normalize_scope_prefix_and_key() 
             pdk: &pdk,
             drawing_bindings: &db,
             top_module: &mod_one,
-            open_pins: &BTreeSet::new(),
+            open_ports: &BTreeSet::new(),
             placed_children: &[PlacedChildInput {
                 instance: "X1",
                 transform: id_tf,
@@ -645,7 +645,7 @@ fn terminal_piece_diagnostics_resolve_row_named_and_device_named_owners_across_s
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &mod_split,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "XL",
             transform: id_tf,
@@ -833,7 +833,7 @@ fn row_name_colliding_with_schematic_device_resolves_to_owning_row_not_device() 
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &mod_split,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "XL",
             transform: id_tf,
@@ -1039,7 +1039,7 @@ fn explicit_row_named_rows_resolves_to_owning_row_and_stays_distinct_from_fallba
             pdk: &pdk,
             drawing_bindings: &db,
             top_module: &mod_split,
-            open_pins: &BTreeSet::new(),
+            open_ports: &BTreeSet::new(),
             placed_children: &[PlacedChildInput {
                 instance: "XL",
                 transform: id_tf,

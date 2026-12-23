@@ -730,7 +730,7 @@ bench(
     }
 
     #[test]
-    fn geometry_fixture_refuses_missing_ground_pinless_wire_and_case_collision() {
+    fn geometry_fixture_refuses_missing_ground_floating_wire_and_case_collision() {
         let run_hooked = |bench: &str| {
             hooked(&DataSpec {
                 bench: bench.to_string(),
@@ -751,12 +751,12 @@ bench(
             "{errs:?}"
         );
 
-        // Pinless floating wire fails at its source line.
-        let pinless = GEOM_BENCH.replace(
+        // Floating wire fails at its source line.
+        let floating = GEOM_BENCH.replace(
             "wire(net(\"a\"), [term(\"VA.p\"), y(10), port(\"DUT.a\")], doc = \"Input wire.\"),",
             "wire(net(\"a\"), [term(\"VA.p\"), y(10), port(\"DUT.a\")], doc = \"Input wire.\"),\n        wire(net(\"spare\"), [(2, 2), (6, 2)]),",
         );
-        let errs = run_hooked(&pinless).unwrap_err();
+        let errs = run_hooked(&floating).unwrap_err();
         assert!(
             errs.iter()
                 .any(|e| e.contains("test.bench:") && e.contains("joining no element")),

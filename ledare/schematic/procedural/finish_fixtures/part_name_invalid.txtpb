@@ -18,9 +18,9 @@ parts {
   device {
     kind: RESISTOR
     device_class: "poly_high"
-    pins { pin: "a" net: "a" }
-    pins { pin: "b" net: "b" }
-    pins { pin: "body" net: "vss" }
+    connections { name: "a" net: "a" }
+    connections { name: "b" net: "b" }
+    connections { name: "body" net: "vss" }
     length_nm: 4000
   }
 }

@@ -42,7 +42,7 @@ pub fn schematic_of(block: &BlockUnderTest) -> Option<&Package> {
 
 /// `inside`, the paths inside the block that a look's columns read, each held
 /// to what its kind says that it names on `schematic`, the block's: a net; a
-/// pin, a terminal at which `pdk`'s devices are read, never a body or a
+/// connection, a terminal at which `pdk`'s devices are read, never a body or a
 /// diode's other side; for a current, a device's terminal; and for an
 /// extracted net, nothing, of a look whose queries read an extracted circuit,
 /// which `extracted` says of its target.
@@ -98,7 +98,7 @@ fn placed_for(schematic: &Package, vector: &Vector) -> Package {
     placed(schematic, element)
 }
 
-/// Why the path of `vector` is at no pin of `placed` that is read.
+/// Why the path of `vector` is at no connection of `placed` that is read.
 fn unread(placed: &Package, pdk: &Pdk, vector: &Vector) -> Option<String> {
     sim_compile_reading::reading_with(
         placed,
@@ -111,7 +111,7 @@ fn unread(placed: &Package, pdk: &Pdk, vector: &Vector) -> Option<String> {
 
 /// Why `vector`, the voltage of a net, isn't of a net of `schematic`, with the
 /// extracted net to write where its query may read one, which `extracted`
-/// says. A path that a pin has is told to be written as the pin, or why no
+/// says. A path that a connection has is told to be written as the connection, or why no
 /// voltage is read there, as of a body.
 fn net(schematic: &Package, pdk: &Pdk, vector: &Vector, extracted: bool) -> Option<String> {
     let placed = placed_for(schematic, vector);
@@ -288,12 +288,12 @@ fn netlist(module: &Module) -> Result<&Netlist, String> {
 /// That `path`, of a device's terminal inside `schematic`'s block,
 /// `DUT/X1/M1.d`, names one: after the block's element, each instance before
 /// its last part, its last a device of the module that they reach and, after
-/// the last dot, a terminal of it, as a pin is written.
+/// the last dot, a terminal of it, as a connection is written.
 fn terminal(schematic: &Package, path: &str) -> Result<(), String> {
     let parts: Vec<&str> = path.split('/').skip(1).collect();
     let (last, instances) = parts.split_last().ok_or("the path is empty")?;
     let module = reached(schematic, instances)?;
-    let (device, pin) = last
+    let (device, connection) = last
         .rsplit_once('.')
         .ok_or_else(|| format!("{last} names no terminal, as M1.d"))?;
     let found = netlist(module)?;
@@ -306,10 +306,10 @@ fn terminal(schematic: &Package, path: &str) -> Result<(), String> {
         ));
     };
     let terminals = circuit::devices::terminals(placed).map_err(|error| error.0)?;
-    if !terminals.iter().any(|(name, _)| *name == pin) {
+    if !terminals.iter().any(|(name, _)| *name == connection) {
         let names: Vec<&str> = terminals.iter().map(|(name, _)| *name).collect();
         return Err(format!(
-            "{device} has no terminal {pin}: its terminals are {}",
+            "{device} has no terminal {connection}: its terminals are {}",
             listed(&names)
         ));
     }

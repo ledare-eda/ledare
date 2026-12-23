@@ -18,11 +18,12 @@ use schematic_geometry::symbol_proto;
 use crate::diagnostic::{At, Diagnostic, File};
 use crate::elements;
 use crate::model::{
-    Element, Fixture, GridPoint, Label, LabelSide, PinRef, Place, element, label, source, wire_step,
+    ConnectionRef, Element, Fixture, GridPoint, Label, LabelSide, Place, element, label, source,
+    wire_step,
 };
 use crate::print::{canonical_expression, print_bench};
 use crate::read::read_bench;
-use crate::roles::{ElementKind, chained_input, driver_child, driver_pins, gate_named};
+use crate::roles::{ElementKind, chained_input, driver_child, driver_ports, gate_named};
 use crate::transient;
 
 /// Axis along which [`shift_bench`] moves coordinates.
@@ -126,9 +127,9 @@ fn wire_inputs(fixture: &Fixture) -> Vec<sg::WireInput> {
                 .steps
                 .iter()
                 .filter_map(|step| match &step.kind {
-                    Some(wire_step::Kind::Pin(pin)) => {
-                        Some(sg::WireStep::Pin(sg::PinRef::new(&pin.part, &pin.pin)))
-                    }
+                    Some(wire_step::Kind::Connection(connection)) => Some(sg::WireStep::Pin(
+                        sg::PinRef::new(&connection.part, &connection.name),
+                    )),
                     Some(wire_step::Kind::Point(pt)) => {
                         Some(sg::WireStep::Point(sg::GridPoint::new(pt.x, pt.y)))
                     }
@@ -148,7 +149,9 @@ fn label_inputs(fixture: &Fixture) -> Vec<sg::LabelInput> {
         .iter()
         .filter_map(|label| {
             let at = match &label.at {
-                Some(label::At::Pin(pin)) => sg::LabelAt::Pin(sg::PinRef::new(&pin.part, &pin.pin)),
+                Some(label::At::Connection(connection)) => {
+                    sg::LabelAt::Pin(sg::PinRef::new(&connection.part, &connection.name))
+                }
                 Some(label::At::Point(pt)) => sg::LabelAt::Point(sg::GridPoint::new(pt.x, pt.y)),
                 None => return None,
             };
@@ -202,25 +205,25 @@ pub(crate) fn map_geometry_errors(
 }
 
 /// Validates fixture-level net rules on a geometry `fixture` given its resolved
-/// pin-bearing `pin_nets`:
+/// `connection_nets`, the net of each connection:
 /// - every net mentioned in `wires` or `labels` connects to at least one
-///   element pin (no pinless floating wires or labels);
-/// - no net (pin-connected or wire/label-only) collides with SPICE's reserved
+///   element's connection (no floating wires or labels);
+/// - no net (a connection's or wire/label-only) collides with SPICE's reserved
 ///   ground (`"gnd"` or `"0"`, case-insensitive) unless it is `fixture.ground`;
 /// - no two distinct nets differ only in ASCII case (SPICE is case-insensitive);
 /// - when `check_ground_present` is true, `fixture.ground` is one of the
-///   fixture's pin-connected nets.
+///   nets of the fixture's connections.
 pub(crate) fn validate_fixture_nets(
     fixture: &Fixture,
-    pin_nets: &[(String, Vec<(String, String)>)],
+    connection_nets: &[(String, Vec<(String, String)>)],
     check_ground_present: bool,
 ) -> Vec<Diagnostic> {
     let mut errors = Vec::new();
-    let mut pin_bearing: BTreeSet<&str> = BTreeSet::new();
-    for (_, pins) in pin_nets {
-        for (_, net) in pins {
+    let mut connected: BTreeSet<&str> = BTreeSet::new();
+    for (_, connections) in connection_nets {
+        for (_, net) in connections {
             if !net.is_empty() {
-                pin_bearing.insert(net.as_str());
+                connected.insert(net.as_str());
             }
         }
     }
@@ -240,9 +243,9 @@ pub(crate) fn validate_fixture_nets(
         }
     }
 
-    // 1. Refuse pinless nets (floating wires or labels connected to zero pins).
+    // 1. Refuse floating nets (wires or labels that reach no connection).
     for &net in &mentioned_order {
-        if !pin_bearing.contains(net) {
+        if !connected.contains(net) {
             let place = first_place.get(net).copied().unwrap_or(&fixture.place);
             errors.push(Diagnostic::new(
                 File::Bench,
@@ -256,14 +259,14 @@ pub(crate) fn validate_fixture_nets(
     }
 
     let mut all_nets: Vec<&str> = mentioned_order;
-    for &net in &pin_bearing {
+    for &net in &connected {
         if !first_place.contains_key(net) {
             all_nets.push(net);
         }
     }
 
     // 2. Refuse SPICE reserved ground ("gnd" / "0") on any net (including
-    //    pinless wire/label-only nets) other than `fixture.ground`.
+    //    wire/label-only nets) other than `fixture.ground`.
     let ground = fixture.ground.name.as_str();
     for &net in &all_nets {
         if net != ground {
@@ -303,8 +306,8 @@ pub(crate) fn validate_fixture_nets(
         }
     }
 
-    // 4. Verify ground net exists among pin-bearing nets when requested.
-    if check_ground_present && !pin_bearing.contains(ground) {
+    // 4. Verify ground net exists among the connections' nets when requested.
+    if check_ground_present && !connected.contains(ground) {
         errors.push(Diagnostic::new(
             File::Bench,
             At::of(&fixture.ground.place),
@@ -321,7 +324,7 @@ pub(crate) fn validate_fixture_nets(
 /// Resolves a geometry `fixture`'s connectivity against `dut_ports` and its
 /// drivers' gates' ports (`gates`, as [`connectivity_input`] takes them)
 /// through `schematic_geometry::resolve_connectivity` and validates all
-/// fixture-level net rules (no pinless nets, no reserved SPICE ground
+/// fixture-level net rules (no floating nets, no reserved SPICE ground
 /// collision, no case-only net collisions, and optionally that
 /// `fixture.ground` is present).
 pub fn resolve_geometry_fixture(
@@ -340,14 +343,14 @@ pub fn resolve_geometry_fixture(
     Ok(conn)
 }
 
-/// The pins of `elem`, an element of `fixture`: the block under test's
+/// The connections of `elem`, an element of `fixture`: the block under test's
 /// `dut_ports`; a driver's, its gate's ports in a driver's order
-/// (`driver_pins`), which `gates` gives by the gate's child's name, `""` the
+/// (`driver_ports`), which `gates` gives by the gate's child's name, `""` the
 /// block under test itself, or, where it knows none or they aren't a logic
 /// gate's, which the checker and the runner refuse of the driver itself,
 /// those that the fixture's wires and labels name of it; and an ideal
 /// element's own.
-fn element_pins(
+fn element_connections(
     fixture: &Fixture,
     elem: &Element,
     dut_ports: &[String],
@@ -360,10 +363,10 @@ fn element_pins(
                 .ok()
                 .and_then(gates)
                 .filter(|ports| gate_named(ports))
-                .unwrap_or_else(|| infer_pins(fixture, &[&elem.name]));
-            driver_pins(&ports)
+                .unwrap_or_else(|| infer_connections(fixture, &[&elem.name]));
+            driver_ports(&ports)
         }
-        // The pins that its kind names.
+        // The connections that its kind names.
         Some(
             element::Kind::VoltageSource(_)
             | element::Kind::CurrentSource(_)
@@ -374,7 +377,12 @@ fn element_pins(
             | element::Kind::Vcvs(_)
             | element::Kind::Vccs(_),
         ) => element_kind(elem)
-            .map(|kind| kind.pins().iter().map(|p| (*p).to_string()).collect())
+            .map(|kind| {
+                kind.connections()
+                    .iter()
+                    .map(|p| (*p).to_string())
+                    .collect()
+            })
             .unwrap_or_default(),
         None => Vec::new(),
     }
@@ -383,7 +391,7 @@ fn element_pins(
 /// Builds a [`sg::ConnectivityInput`] for a geometry `fixture` given the block
 /// under test's `dut_ports` and `gates`, the ports of a driver's gate by its
 /// child's name, `""` the block under test itself, or none where the caller
-/// has no circuit of it, whose pins are then those that the fixture names.
+/// has no circuit of it, whose connections are then those that the fixture names.
 pub fn connectivity_input(
     fixture: &Fixture,
     dut_ports: &[String],
@@ -394,7 +402,7 @@ pub fn connectivity_input(
         .iter()
         .map(|elem| sg::ConnectivityPart {
             name: elem.name.clone(),
-            pins: element_pins(fixture, elem, dut_ports, gates),
+            pins: element_connections(fixture, elem, dut_ports, gates),
             source: place_to_span(&elem.place),
         })
         .collect();
@@ -409,7 +417,7 @@ pub fn connectivity_input(
     }
 }
 
-/// Infers the block under test's pin names from `fixture`'s wires and labels
+/// Infers the block under test's connection names from `fixture`'s wires and labels
 /// when no circuit schema is available (used by `hooks_spec`).
 pub fn infer_dut_ports(fixture: &Fixture) -> Vec<String> {
     let dut_names: Vec<&str> = fixture
@@ -418,57 +426,57 @@ pub fn infer_dut_ports(fixture: &Fixture) -> Vec<String> {
         .filter(|e| matches!(element_kind(e), Some(ElementKind::Dut)))
         .map(|e| e.name.as_str())
         .collect();
-    infer_pins(fixture, &dut_names)
+    infer_connections(fixture, &dut_names)
 }
 
-/// The pins that `fixture`'s wires and labels name of the elements `names`,
+/// The connections that `fixture`'s wires and labels name of the elements `names`,
 /// sorted.
-fn infer_pins(fixture: &Fixture, names: &[&str]) -> Vec<String> {
-    let mut pins = BTreeSet::new();
+fn infer_connections(fixture: &Fixture, names: &[&str]) -> Vec<String> {
+    let mut connections = BTreeSet::new();
     for wire in &fixture.wires {
         for step in &wire.steps {
-            if let Some(wire_step::Kind::Pin(pin)) = &step.kind
-                && names.contains(&pin.part.as_str())
+            if let Some(wire_step::Kind::Connection(connection)) = &step.kind
+                && names.contains(&connection.part.as_str())
             {
-                pins.insert(pin.pin.clone());
+                connections.insert(connection.name.clone());
             }
         }
     }
     for label in &fixture.labels {
-        if let Some(label::At::Pin(pin)) = &label.at
-            && names.contains(&pin.part.as_str())
+        if let Some(label::At::Connection(connection)) = &label.at
+            && names.contains(&connection.part.as_str())
         {
-            pins.insert(pin.pin.clone());
+            connections.insert(connection.name.clone());
         }
     }
-    pins.into_iter().collect()
+    connections.into_iter().collect()
 }
 
 /// Rewrites `fixture` in place for `hooks_spec` so that layout coordinates,
 /// orientations, wires and label ordering do not affect the derived hooks file:
 /// every element is placed at `(0, 0)` with no flip/turn, `wires` is cleared,
-/// and `labels` carries one pin label per `(element, pin)` in fixed
+/// and `labels` carries one label per `(element, connection)` in fixed
 /// deterministic order.
 pub fn strip_fixture_geometry(fixture: &mut Fixture) -> Result<(), Vec<Diagnostic>> {
     let dut_ports = infer_dut_ports(fixture);
     let conn = resolve_geometry_fixture(fixture, &dut_ports, &|_| None, true)?;
-    // Each element's pins, a driver's those that the fixture names of it.
-    let pins: Vec<Vec<String>> = fixture
+    // Each element's connections, a driver's those that the fixture names of it.
+    let connections: Vec<Vec<String>> = fixture
         .elements
         .iter()
-        .map(|elem| element_pins(fixture, elem, &dut_ports, &|_| None))
+        .map(|elem| element_connections(fixture, elem, &dut_ports, &|_| None))
         .collect();
 
     let mut by_part: BTreeMap<&str, BTreeMap<&str, &str>> = BTreeMap::new();
-    for (part_name, pins) in &conn.pin_nets {
+    for (part_name, connections) in &conn.pin_nets {
         let entry = by_part.entry(part_name.as_str()).or_default();
-        for (pin, net) in pins {
-            entry.insert(pin.as_str(), net.as_str());
+        for (connection, net) in connections {
+            entry.insert(connection.as_str(), net.as_str());
         }
     }
 
     let mut labels = Vec::new();
-    for (elem, pin_names) in fixture.elements.iter_mut().zip(pins) {
+    for (elem, connection_names) in fixture.elements.iter_mut().zip(connections) {
         elem.at = MessageField::some(GridPoint {
             x: 0,
             y: 0,
@@ -480,15 +488,15 @@ pub fn strip_fixture_geometry(fixture: &mut Fixture) -> Result<(), Vec<Diagnosti
         elem.doc.clear();
 
         let block = crate::check::kind(elem).is_some_and(ElementKind::is_block);
-        if let Some(pin_map) = by_part.get(elem.name.as_str()) {
-            for pin in pin_names {
-                if let Some(&net) = pin_map.get(pin.as_str()) {
+        if let Some(connection_map) = by_part.get(elem.name.as_str()) {
+            for name in connection_names {
+                if let Some(&net) = connection_map.get(name.as_str()) {
                     labels.push(Label {
                         net: net.to_string(),
                         place: MessageField::none(),
-                        at: Some(label::At::Pin(Box::new(PinRef {
+                        at: Some(label::At::Connection(Box::new(ConnectionRef {
                             part: elem.name.clone(),
-                            pin,
+                            name,
                             place: MessageField::none(),
                             kind: crate::references::held(reference_kinds::Kind::connection(block)),
                             ..Default::default()
@@ -772,12 +780,12 @@ fn build_part_inputs(
                     errors.push(Diagnostic::new(File::Bench, At::of(&elem.place), why));
                     continue;
                 }
-                // Its pins, the gate's ports, and its triangle, of the
+                // Its connections, the gate's ports, and its triangle, of the
                 // gate's inputs: an inverter's is the symbol `bench:driver`.
-                let pins = driver_pins(&ports);
-                let inputs: Vec<String> = pins
+                let connections = driver_ports(&ports);
+                let inputs: Vec<String> = connections
                     .iter()
-                    .filter(|pin| !["y", "vdd", "vss"].contains(&pin.as_str()))
+                    .filter(|connection| !["y", "vdd", "vss"].contains(&connection.as_str()))
                     .cloned()
                     .collect();
                 let symbol = match driver_symbol(&inputs) {
@@ -804,7 +812,7 @@ fn build_part_inputs(
                     kind: sg::PartKind::Instance,
                     symbol_id: Some(symbol_id),
                     symbol: Some(symbol),
-                    expected_ports: Some(pins),
+                    expected_ports: Some(connections),
                     at,
                     flip: elem.flip,
                     turn: elem.turn,
@@ -1008,21 +1016,24 @@ pub fn fixture_places(
     .map_err(|errs| map_geometry_errors(errs, fixture))?;
     let wire_places = sg::resolve_wire_places(&resolved_parts, &[], &wire_ins);
 
-    // Best-effort pin-to-net lookup even if wires have picture errors.
-    let mut pin_net_map: BTreeMap<(String, String), String> = BTreeMap::new();
+    // Best-effort lookup of the connections' nets even if wires have picture errors.
+    let mut connection_net_map: BTreeMap<(String, String), String> = BTreeMap::new();
     for label in &fixture.labels {
-        if let Some(label::At::Pin(pin)) = &label.at {
-            pin_net_map.insert((pin.part.clone(), pin.pin.clone()), label.net.clone());
+        if let Some(label::At::Connection(connection)) = &label.at {
+            connection_net_map.insert(
+                (connection.part.clone(), connection.name.clone()),
+                label.net.clone(),
+            );
         }
     }
     for wire in &fixture.wires {
         let last = wire.steps.len().saturating_sub(1);
         for (i, step) in wire.steps.iter().enumerate() {
             if (i == 0 || i == last)
-                && let Some(wire_step::Kind::Pin(pin)) = &step.kind
+                && let Some(wire_step::Kind::Connection(connection)) = &step.kind
             {
-                pin_net_map
-                    .entry((pin.part.clone(), pin.pin.clone()))
+                connection_net_map
+                    .entry((connection.part.clone(), connection.name.clone()))
                     .or_insert_with(|| wire.net.clone());
             }
         }
@@ -1063,7 +1074,7 @@ pub fn fixture_places(
             part_place.text_room_world,
         );
         for pin in &part_place.pins {
-            let net = pin_net_map
+            let net = connection_net_map
                 .get(&(part_place.name.clone(), pin.name.clone()))
                 .map_or("<unconnected>", String::as_str);
             let _ = writeln!(
@@ -1211,7 +1222,7 @@ fn shift_fixture(
                     shift_coord(v, &place, from, by, "y", errors);
                 }
                 Some(
-                    wire_step::Kind::Pin(_)
+                    wire_step::Kind::Connection(_)
                     | wire_step::Kind::TrackX(_)
                     | wire_step::Kind::TrackY(_),
                 )

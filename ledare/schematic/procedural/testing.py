@@ -139,10 +139,10 @@ def _evaluate(
         _blocks={instance: children[field] for instance, field in instances},
         _child_fields={ib.name: ib.child_field for ib in bindings.instances},
         _no_connect_ports=frozenset(pb.name for pb in bindings.ports if pb.no_connect),
-        _open_pins={
-            ib.name: tuple((op.pin, op.net) for op in ib.open_pins)
+        _open_ports={
+            ib.name: tuple((op.port, op.net) for op in ib.open_ports)
             for ib in bindings.instances
-            if ib.open_pins
+            if ib.open_ports
         },
         _intent_sources=_sources(expanded),
     )

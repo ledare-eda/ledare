@@ -34,7 +34,8 @@ use std::ops::Range;
 
 use circuit_rust_proto::ledare::Package;
 use declarations_rust_proto::ledare::procedural::{
-    Declarations, InstanceBinding, OpenPin, Pin, Place, PortBinding, SchematicBindings, Span, part,
+    Connection, Declarations, InstanceBinding, OpenPort, Place, PortBinding, SchematicBindings,
+    Span, part,
 };
 use pdk_classes::Pdk;
 
@@ -116,7 +117,7 @@ pub fn finish(
                     parts::Refused::Caller(words) => Failed::Caller(words),
                 })?;
                 netlist
-                    .place_device(name, kind, &connections(name, &device.pins))
+                    .place_device(name, kind, &connections(name, &device.connections))
                     .map_err(placed)?;
             }
             Some(part::Part::Instance(instance)) => {
@@ -129,7 +130,7 @@ pub fn finish(
                     )));
                 };
                 netlist
-                    .place_instance(name, child, &connections(name, &instance.pins))
+                    .place_instance(name, child, &connections(name, &instance.connections))
                     .map_err(placed)?;
             }
             None => {
@@ -191,16 +192,16 @@ pub fn schematic_bindings(declarations: &Declarations, module: &str) -> Schemati
         let Some(part::Part::Instance(instance)) = &stated.part else {
             continue;
         };
-        let mut open_pins = Vec::new();
-        for (pin_name, connected) in connections(&stated.name, &instance.pins) {
+        let mut open_ports = Vec::new();
+        for (connection_name, connected) in connections(&stated.name, &instance.connections) {
             if let Connected::Open(given) = connected {
                 let net = if given.is_empty() {
-                    circuit_references::pin(&stated.name, &pin_name)
+                    circuit_references::connection(&stated.name, &connection_name)
                 } else {
                     given
                 };
-                open_pins.push(OpenPin {
-                    pin: pin_name,
+                open_ports.push(OpenPort {
+                    port: connection_name,
                     net,
                     ..Default::default()
                 });
@@ -209,7 +210,7 @@ pub fn schematic_bindings(declarations: &Declarations, module: &str) -> Schemati
         instances.push(InstanceBinding {
             name: stated.name.clone(),
             child_field: instance.child.clone(),
-            open_pins,
+            open_ports,
             ..Default::default()
         });
     }
@@ -234,20 +235,20 @@ fn given(children: &BTreeMap<String, Package>) -> String {
 
 /// Each connection of the part `name` on its net, or left open: by its part and
 /// connection, `no_connect()`, where its net is the one that the host names so,
-/// `XL.b`, and else by the name that `no_connect` gave it, as the Python
-/// finish's `_pins` gave them. A connection given twice is on its last net, as
-/// a dict's key is.
-fn connections(name: &str, pins: &[Pin]) -> BTreeMap<String, Connected> {
-    pins.iter()
-        .map(|pin| {
-            let connected = if !pin.open {
-                Connected::Net(pin.net.clone())
-            } else if pin.net == circuit_references::pin(name, &pin.pin) {
+/// `XL.b`, and else by the name that `no_connect` gave it. A connection given
+/// twice is on its last net, as a dict's key is.
+fn connections(name: &str, connections: &[Connection]) -> BTreeMap<String, Connected> {
+    connections
+        .iter()
+        .map(|connection| {
+            let connected = if !connection.open {
+                Connected::Net(connection.net.clone())
+            } else if connection.net == circuit_references::connection(name, &connection.name) {
                 Connected::Open(String::new())
             } else {
-                Connected::Open(pin.net.clone())
+                Connected::Open(connection.net.clone())
             };
-            (pin.pin.clone(), connected)
+            (connection.name.clone(), connected)
         })
         .collect()
 }

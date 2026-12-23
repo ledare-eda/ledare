@@ -237,15 +237,15 @@ bench(measurements = {})
     }
 }
 
-fn pin_net<'a>(
-    pin_nets: &'a [(String, Vec<(String, String)>)],
+fn connection_net<'a>(
+    connection_nets: &'a [(String, Vec<(String, String)>)],
     part: &str,
-    pin: &str,
+    connection: &str,
 ) -> Option<&'a str> {
-    pin_nets
+    connection_nets
         .iter()
         .find(|(p, _)| p == part)
-        .and_then(|(_, pins)| pins.iter().find(|(k, _)| k == pin))
+        .and_then(|(_, connections)| connections.iter().find(|(k, _)| k == connection))
         .map(|(_, net)| net.as_str())
 }
 
@@ -259,8 +259,11 @@ fn geometry_fixture_builds_scene_places_and_shifts() {
     assert_eq!(resolved.scene.parts.len(), 4);
     assert_eq!(resolved.scene.wires.len(), 2);
     assert_eq!(resolved.scene.labels.len(), 7);
-    assert_eq!(pin_net(&resolved.pin_nets, "DUT", "inp"), Some("inp"));
-    assert_eq!(pin_net(&resolved.pin_nets, "CL", "a"), Some("out"));
+    assert_eq!(
+        connection_net(&resolved.pin_nets, "DUT", "inp"),
+        Some("inp")
+    );
+    assert_eq!(connection_net(&resolved.pin_nets, "CL", "a"), Some("out"));
 
     let report = fixture_places(&bench.fixtures[0], &pkg, None).expect("places");
     assert!(report.contains("fixture buffer (ground vss)"), "{report}");
@@ -366,20 +369,20 @@ fn checker_validates_geometry_connectivity_and_spice_ground() {
         "{errs:?}"
     );
 
-    // Pinless floating wire is refused by check_bench, resolve_geometry_fixture,
+    // Floating wire is refused by check_bench, resolve_geometry_fixture,
     // strip_fixture_geometry, and fixture_scene.
-    let pinless_wire = GEOM_BENCH.replace(
+    let floating_wire = GEOM_BENCH.replace(
         "wire(net(\"out\"), [port(\"DUT.out\"), term(\"CL.a\")]),",
         "wire(net(\"out\"), [port(\"DUT.out\"), term(\"CL.a\")]),\n        wire(net(\"spare\"), [(0, 22), (4, 22)]),",
     );
-    let mut bench = read_bench(&pinless_wire).expect("reads");
-    let errs = render_errors(&pinless_wire, check_bench(&bench, &schema));
+    let mut bench = read_bench(&floating_wire).expect("reads");
+    let errs = render_errors(&floating_wire, check_bench(&bench, &schema));
     assert!(
         errs.iter().any(|e| e.contains("joining no element")),
         "{errs:?}"
     );
     let errs = render_errors(
-        &pinless_wire,
+        &floating_wire,
         resolve_geometry_fixture(&bench.fixtures[0], &ports, &|_| None, true).unwrap_err(),
     );
     assert!(
@@ -387,7 +390,7 @@ fn checker_validates_geometry_connectivity_and_spice_ground() {
         "{errs:?}"
     );
     let errs = render_errors(
-        &pinless_wire,
+        &floating_wire,
         strip_fixture_geometry(&mut bench.fixtures[0]).unwrap_err(),
     );
     assert!(
@@ -395,15 +398,15 @@ fn checker_validates_geometry_connectivity_and_spice_ground() {
         "{errs:?}"
     );
 
-    // Closed loop of pinless wires (no loose ends) is also refused by fixture_scene.
-    let pinless_loop = GEOM_BENCH.replace(
+    // Closed loop of floating wires (no loose ends) is also refused by fixture_scene.
+    let floating_loop = GEOM_BENCH.replace(
         "wire(net(\"out\"), [port(\"DUT.out\"), term(\"CL.a\")]),",
         "wire(net(\"out\"), [port(\"DUT.out\"), term(\"CL.a\")]),\n        wire(net(\"spare\"), [(0, 24), (2, 24)]),\n        wire(net(\"spare\"), [(2, 24), (2, 26)]),\n        wire(net(\"spare\"), [(2, 26), (0, 26)]),\n        wire(net(\"spare\"), [(0, 26), (0, 24)]),",
     );
-    let bench = read_bench(&pinless_loop).expect("reads");
+    let bench = read_bench(&floating_loop).expect("reads");
     let pkg = buffer_package();
     let errs = render_errors(
-        &pinless_loop,
+        &floating_loop,
         fixture_scene(&bench.fixtures[0], "loop.bench", &pkg, None).unwrap_err(),
     );
     assert!(
@@ -411,7 +414,7 @@ fn checker_validates_geometry_connectivity_and_spice_ground() {
         "{errs:?}"
     );
 
-    // Wire-only `"gnd"` (no pins attached) cannot bypass the reserved SPICE ground check.
+    // Wire-only `"gnd"` (no connections attached) cannot bypass the reserved SPICE ground check.
     let wire_only_gnd = GEOM_BENCH.replace(
         "wire(net(\"out\"), [port(\"DUT.out\"), term(\"CL.a\")]),",
         "wire(net(\"out\"), [port(\"DUT.out\"), term(\"CL.a\")]),\n        wire(net(\"gnd\"), [(0, 22), (4, 22)]),",
@@ -577,7 +580,7 @@ fn a_drivers_mark_stands_off_the_row_of_each_inputs_name() {
 #[test]
 fn a_picture_draws_a_driver_of_its_gates_inputs_and_refuses_what_the_checker_refuses() {
     // A NAND's driver chained through a, the copies' b held: its triangle
-    // has the gate's pins. A gate whose b is an output is no gate of two
+    // has the gate's connections. A gate whose b is an output is no gate of two
     // inputs, which the picture refuses as the checker and the runner do,
     // rather than draw b as an input.
     let text = r#"driven = fixture(
@@ -618,9 +621,18 @@ bench(
         None,
     )
     .expect("the scene resolves");
-    assert_eq!(pin_net(&resolved.pin_nets, "XDRIVER", "a"), Some("src"));
-    assert_eq!(pin_net(&resolved.pin_nets, "XDRIVER", "b"), Some("vdd"));
-    assert_eq!(pin_net(&resolved.pin_nets, "XDRIVER", "y"), Some("a"));
+    assert_eq!(
+        connection_net(&resolved.pin_nets, "XDRIVER", "a"),
+        Some("src")
+    );
+    assert_eq!(
+        connection_net(&resolved.pin_nets, "XDRIVER", "b"),
+        Some("vdd")
+    );
+    assert_eq!(
+        connection_net(&resolved.pin_nets, "XDRIVER", "y"),
+        Some("a")
+    );
     let refused = render_errors(
         text,
         fixture_scene(
@@ -743,7 +755,7 @@ bench(
     }
 }
 
-/// A fixture of the switch and the controlled sources, each pin labelled:
+/// A fixture of the switch and the controlled sources, each connection labelled:
 /// the switch samples `in` onto `held`, the vcvs buffers `held` onto
 /// `buffered`, the block under test follows it, and the vccs drives
 /// `summed` from its output.
@@ -820,7 +832,7 @@ fn a_switch_and_the_controlled_sources_draw_with_their_symbols() {
             ("GSUM", "vccs", "device:vccs", "q(\"1 mS\")"),
         ]
     );
-    for (part, pin, net) in [
+    for (part, connection, net) in [
         ("SW", "a", "in"),
         ("SW", "b", "held"),
         ("SW", "cp", "clock"),
@@ -831,9 +843,9 @@ fn a_switch_and_the_controlled_sources_draw_with_their_symbols() {
         ("GSUM", "cp", "out"),
     ] {
         assert_eq!(
-            pin_net(&resolved.pin_nets, part, pin),
+            connection_net(&resolved.pin_nets, part, connection),
             Some(net),
-            "{part}.{pin}"
+            "{part}.{connection}"
         );
     }
     // Its pins where its symbol puts them: the switch's contact and a

@@ -117,8 +117,8 @@ fn erase_point(point: &mut Point) {
     point.range = Span::default();
 }
 
-fn erase_pin_ref(pin_ref: &mut PinRef) {
-    pin_ref.range = Span::default();
+fn erase_connection_ref(connection_ref: &mut ConnectionRef) {
+    connection_ref.range = Span::default();
 }
 
 fn erase_symbol(symbol: &mut BlockSymbol) {
@@ -164,7 +164,7 @@ fn erase_port(port: &mut Port) {
     if let Some(at) = &mut port.at {
         match at {
             PortAt::Point(pt) => erase_point(pt),
-            PortAt::Pin(pin) => erase_pin_ref(pin),
+            PortAt::Connection(connection) => erase_connection_ref(connection),
         }
     }
     optional(&mut port.doc);
@@ -226,7 +226,7 @@ fn schematic(schematic: &mut Schematic) {
         spanned(&mut wire.net);
         for step in &mut wire.steps {
             match step {
-                WireStep::Pin(pin) => erase_pin_ref(pin),
+                WireStep::Connection(connection) => erase_connection_ref(connection),
                 WireStep::Port(name) => spanned(name),
                 WireStep::Point(pt) => erase_point(pt),
                 WireStep::X(val, range) | WireStep::Y(val, range) => {
@@ -243,7 +243,7 @@ fn schematic(schematic: &mut Schematic) {
     for label in &mut schematic.labels {
         spanned(&mut label.net);
         match &mut label.at {
-            LabelAt::Pin(pin) => erase_pin_ref(pin),
+            LabelAt::Connection(connection) => erase_connection_ref(connection),
             LabelAt::Point(pt) => erase_point(pt),
         }
         optional(&mut label.side);
@@ -292,7 +292,7 @@ fn schematic(schematic: &mut Schematic) {
             IntentKind::AgingCritical { device } => spanned(device),
             IntentKind::Net { net, .. } => spanned(net),
             IntentKind::ForwardBiased { junction, why } => {
-                erase_pin_ref(junction);
+                erase_connection_ref(junction);
                 spanned(why);
             }
             IntentKind::DummySwitch {
@@ -408,13 +408,13 @@ pub struct Point {
 /// A reference to a connection of a part, `term("M1.d")` of a device or
 /// `port("X1.y")` of a block.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PinRef {
+pub struct ConnectionRef {
     /// Which of the two the text writes.
     pub kind: Kind,
     /// Part name.
     pub part: String,
-    /// Pin name on that part.
-    pub pin: String,
+    /// Connection name on that part.
+    pub name: String,
     /// Source span of the reference.
     pub range: Span,
 }
@@ -425,7 +425,7 @@ pub enum PortAt {
     /// Free grid point `(x, y)`.
     Point(Point),
     /// Attached directly to a part's connection, `term("M1.d")`.
-    Pin(PinRef),
+    Connection(ConnectionRef),
 }
 
 /// A port: its word, which gives its direction and its role, and its name.
@@ -548,7 +548,7 @@ pub struct Instance {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WireStep {
     /// Start or end at a part's connection, `term("M1.g")`.
-    Pin(PinRef),
+    Connection(ConnectionRef),
     /// Start or end at a port's flag, `port("a")`.
     Port(Spanned<String>),
     /// Start or end at an explicit grid point, `(x, y)`.
@@ -581,7 +581,7 @@ pub struct Wire {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LabelAt {
     /// Attached to a part's connection.
-    Pin(PinRef),
+    Connection(ConnectionRef),
     /// Placed at a point on a wire.
     Point(Point),
 }
@@ -825,7 +825,7 @@ pub enum IntentKind {
     /// `forward_biased(junction, why = ...)`.
     ForwardBiased {
         /// The MOSFET's drain or source, which validation holds it to.
-        junction: PinRef,
+        junction: ConnectionRef,
         /// Why, prose.
         why: Spanned<String>,
     },

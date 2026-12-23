@@ -468,7 +468,7 @@ struct Compiled<'f> {
     /// The terminals that a look meters in each of its simulations
     /// (`CompileCall.meters`).
     meters: &'f [String],
-    /// The terminals and pins whose voltages a look reads in each of its
+    /// The connections whose voltages a look reads in each of its
     /// simulations (`CompileCall.readings`).
     readings: &'f [String],
     estimates: &'f [simulations_rust_proto::ledare::sim::TakenEstimate],

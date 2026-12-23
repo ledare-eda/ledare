@@ -263,7 +263,7 @@ fn remade(package: &Package, pdks: &[Pdk]) -> Vec<Made> {
 }
 
 /// Each device of `declarations`, made by its class on each of `pdks` as
-/// the finish makes it, with its pins on their nets.
+/// the finish makes it, with its connections on their nets.
 fn made(declarations: &Declarations, pdks: &[Pdk]) -> Vec<Made> {
     let mut answers = Vec::new();
     for pdk in pdks {
@@ -272,9 +272,9 @@ fn made(declarations: &Declarations, pdks: &[Pdk]) -> Vec<Made> {
                 continue;
             };
             let nets = device
-                .pins
+                .connections
                 .iter()
-                .map(|pin| (pin.pin.clone(), pin.net.clone()))
+                .map(|c| (c.name.clone(), c.net.clone()))
                 .collect();
             answers.push(answer(pdk, "", &part.name, parts::make(pdk, device), &nets));
         }

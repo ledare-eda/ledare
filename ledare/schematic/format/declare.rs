@@ -30,7 +30,7 @@ use schematic_words::{Name, Net};
 
 use crate::document::*;
 use crate::geometry;
-use crate::module::{Pins, line_and_column};
+use crate::module::{Connections, line_and_column};
 use crate::read::read;
 use crate::schema::Schema;
 use crate::variant::{self, Chosen, Present, Variant};
@@ -200,8 +200,8 @@ pub fn declare(inputs: &Inputs) -> Result<proto::Declarations, Vec<Diagnostic>> 
         .present
         .as_ref()
         .map(|present| geometry::resolve_geometry_connectivity(inputs, schematic, present));
-    let (present, variant, pins) = match (evaluated.present, evaluated.variant, drawn) {
-        (Some(present), Ok(variant), Some(Ok(pins))) => (present, variant, pins),
+    let (present, variant, connections) = match (evaluated.present, evaluated.variant, drawn) {
+        (Some(present), Ok(variant), Some(Ok(connections))) => (present, variant, connections),
         (_, variant, drawn) => {
             let mut failures: Vec<Diagnostic> = variant
                 .err()
@@ -221,7 +221,7 @@ pub fn declare(inputs: &Inputs) -> Result<proto::Declarations, Vec<Diagnostic>> 
         text: &inputs.text,
         failures: Vec::new(),
     }
-    .declarations(inputs, schematic, &present, &variant, &pins)
+    .declarations(inputs, schematic, &present, &variant, &connections)
 }
 
 /// Like [`declare`], and also resolves the block's full schematic picture
@@ -241,28 +241,29 @@ pub fn declare_with_scene(inputs: &Inputs) -> Result<DeclaredScene, Vec<Diagnost
         .present
         .as_ref()
         .map(|present| geometry::resolve_geometry_scene(inputs, schematic, present, sizes_opt));
-    let (present, variant, (pins, scene)) = match (evaluated.present, evaluated.variant, drawn) {
-        (Some(present), Ok(variant), Some(Ok(pair))) => (present, variant, pair),
-        (_, variant, drawn) => {
-            let mut failures: Vec<Diagnostic> = variant
-                .err()
-                .into_iter()
-                .chain(drawn.and_then(Result::err))
-                .flatten()
-                .collect();
-            assert!(
-                !failures.is_empty(),
-                "a variant whose switches leave an entry unknown has a switch that failed"
-            );
-            failures.sort_by_key(|diagnostic| (diagnostic.range.start, diagnostic.range.end));
-            return Err(failures);
-        }
-    };
+    let (present, variant, (connections, scene)) =
+        match (evaluated.present, evaluated.variant, drawn) {
+            (Some(present), Ok(variant), Some(Ok(pair))) => (present, variant, pair),
+            (_, variant, drawn) => {
+                let mut failures: Vec<Diagnostic> = variant
+                    .err()
+                    .into_iter()
+                    .chain(drawn.and_then(Result::err))
+                    .flatten()
+                    .collect();
+                assert!(
+                    !failures.is_empty(),
+                    "a variant whose switches leave an entry unknown has a switch that failed"
+                );
+                failures.sort_by_key(|diagnostic| (diagnostic.range.start, diagnostic.range.end));
+                return Err(failures);
+            }
+        };
     let declarations = Writer {
         text: &inputs.text,
         failures: Vec::new(),
     }
-    .declarations(inputs, schematic, &present, &variant, &pins)?;
+    .declarations(inputs, schematic, &present, &variant, &connections)?;
     Ok(DeclaredScene {
         declarations,
         scene,
@@ -302,14 +303,14 @@ impl Writer<'_> {
 
     /// The declarations of `schematic`, whose entries that exist in the variant
     /// are `present`, which `variant` gives what each takes of it, and whose
-    /// parts' connections are on the nets of `pins`.
+    /// parts' connections are on the nets of `connections`.
     fn declarations(
         mut self,
         inputs: &Inputs,
         schematic: &Schematic,
         present: &Present,
         variant: &Variant,
-        pins: &Pins,
+        connections: &Connections,
     ) -> Result<proto::Declarations, Vec<Diagnostic>> {
         let mut ports = Vec::new();
         let mut port_groups = Vec::new();
@@ -337,7 +338,13 @@ impl Writer<'_> {
         });
         let parts = order
             .into_iter()
-            .filter_map(|index| self.part(present.parts[index], variant.sizes[index], &pins[index]))
+            .filter_map(|index| {
+                self.part(
+                    present.parts[index],
+                    variant.sizes[index],
+                    &connections[index],
+                )
+            })
             .collect();
         let intents = present
             .intents
@@ -381,12 +388,16 @@ impl Writer<'_> {
         }
     }
 
-    /// Each connection of `pins` on its net.
-    fn pins(&mut self, part: &Part, pins: &[(String, String)]) -> Option<Vec<proto::Pin>> {
+    /// Each connection of `connections` on its net.
+    fn connections(
+        &mut self,
+        part: &Part,
+        connections: &[(String, String)],
+    ) -> Option<Vec<proto::Connection>> {
         let mut made = Vec::new();
-        for (pin, net) in pins {
+        for (connection, net) in connections {
             match Net::new(net) {
-                Ok(net) => made.push(schematic_words::pin(pin, net)),
+                Ok(net) => made.push(schematic_words::connection(connection, net)),
                 Err(refused) => {
                     self.fail(part.range, refused.to_string());
                     return None;
@@ -400,13 +411,16 @@ impl Writer<'_> {
         &mut self,
         part: &Part,
         sizes: Option<schematic_words::Sizes>,
-        pins: &[(String, String)],
+        connections: &[(String, String)],
     ) -> Option<proto::Part> {
-        let pins = self.pins(part, pins)?;
+        let connections = self.connections(part, connections)?;
         let made = match &part.kind {
             PartKind::Device(device) => {
                 let sizes = sizes.expect("a device's sizes are the variant's");
-                match device.word.device(device.class.value.clone(), pins, sizes) {
+                match device
+                    .word
+                    .device(device.class.value.clone(), connections, sizes)
+                {
                     Ok(made) => proto::part::Part::Device(Box::new(made)),
                     Err(refused) => {
                         self.fail(part.range, refused.to_string());
@@ -415,7 +429,7 @@ impl Writer<'_> {
                 }
             }
             PartKind::Instance(instance) => proto::part::Part::Instance(Box::new(
-                schematic_words::instance(&instance.child.value, pins),
+                schematic_words::instance(&instance.child.value, connections),
             )),
         };
         Some(proto::Part {
@@ -478,7 +492,7 @@ impl Writer<'_> {
             IntentKind::Net { word, net } => word.intent(value(net)),
             IntentKind::ForwardBiased { junction, why } => schematic_words::forward_biased(
                 junction.part.clone(),
-                junction.pin.clone(),
+                junction.name.clone(),
                 value(why),
             ),
             IntentKind::DummySwitch {

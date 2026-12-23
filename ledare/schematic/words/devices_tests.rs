@@ -3,11 +3,11 @@
 
 use super::*;
 
-fn pins(word: &DeviceWord) -> Vec<proto::Pin> {
-    word.pins
+fn connections(word: &DeviceWord) -> Vec<proto::Connection> {
+    word.terminals
         .iter()
-        .map(|pin| proto::Pin {
-            pin: pin.to_string(),
+        .map(|connection| proto::Connection {
+            name: connection.to_string(),
             net: "n".to_string(),
             ..Default::default()
         })
@@ -38,7 +38,7 @@ fn a_mosfet_alone_takes_its_size_as_one() {
 #[test]
 fn a_size_left_out_is_its_default() {
     let made = |word: &DeviceWord, sizes: Sizes| {
-        word.device("class".to_string(), pins(word), sizes)
+        word.device("class".to_string(), connections(word), sizes)
             .expect("a device")
     };
     let given = Sizes {
@@ -81,13 +81,13 @@ fn a_size_left_out_is_its_default() {
         },
     );
     assert_eq!((diode.fingers, diode.multiplier), (None, None));
-    assert_eq!(diode.pins.len(), 2);
+    assert_eq!(diode.connections.len(), 2);
 }
 
 #[test]
 fn a_device_refuses_a_size_left_out_and_a_count_past_32_bits() {
     let refused = |word: &DeviceWord, sizes: Sizes| {
-        word.device("class".to_string(), pins(word), sizes)
+        word.device("class".to_string(), connections(word), sizes)
             .expect_err("refused")
             .to_string()
     };

@@ -77,7 +77,7 @@ fn partial_ground_export_counterexample_bridged_pass_and_bank_all_pins() {
         pdk: &pdk,
         drawing_bindings: &db_empty,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -112,7 +112,7 @@ fn partial_ground_export_counterexample_bridged_pass_and_bank_all_pins() {
         pdk: &pdk,
         drawing_bindings: &db_empty,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -137,7 +137,7 @@ fn partial_ground_export_counterexample_bridged_pass_and_bank_all_pins() {
         pdk: &pdk,
         drawing_bindings: &db_bridged,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -205,7 +205,7 @@ fn partial_ground_export_counterexample_bridged_pass_and_bank_all_pins() {
         pdk: &pdk,
         drawing_bindings: &db_empty,
         top_module: &mk_module(&["bus"], &[("X1", &[("bus", "bus")])]),
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -251,7 +251,7 @@ fn can_leave_open_through_two_forwards_stranding_receiver_and_no_connect_enforce
         pdk: &pdk,
         drawing_bindings: &db_leaf,
         top_module: &mk_module(&["out"], &[]),
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[],
     });
     assert!(res_leaf.passed);
@@ -290,7 +290,7 @@ fn can_leave_open_through_two_forwards_stranding_receiver_and_no_connect_enforce
         pdk: &pdk,
         drawing_bindings: &db_empty,
         top_module: &mk_module(&["out"], &[("X1", &[("out", "out")])]),
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -336,7 +336,7 @@ fn can_leave_open_through_two_forwards_stranding_receiver_and_no_connect_enforce
         pdk: &pdk,
         drawing_bindings: &db_empty,
         top_module: &mk_module(&["out"], &[("W1", &[("out", "out")])]),
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "W1",
             transform: id_tf,
@@ -356,7 +356,7 @@ fn can_leave_open_through_two_forwards_stranding_receiver_and_no_connect_enforce
         pdk: &pdk,
         drawing_bindings: &db_empty,
         top_module: &mk_module(&[], &[("W2", &[("out", "W2.out")])]),
-        open_pins: &open_w2,
+        open_ports: &open_w2,
         placed_children: &[PlacedChildInput {
             instance: "W2",
             transform: id_tf,
@@ -384,7 +384,7 @@ fn can_leave_open_through_two_forwards_stranding_receiver_and_no_connect_enforce
         pdk: &pdk,
         drawing_bindings: &db_rx,
         top_module: &mk_module(&["out"], &[("X1", &[("out", "out")])]),
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -414,7 +414,7 @@ fn can_leave_open_through_two_forwards_stranding_receiver_and_no_connect_enforce
         pdk: &pdk,
         drawing_bindings: &db_empty,
         top_module: &mk_module(&[], &[("W1", &[("out", "W1.out")])]),
-        open_pins: &open_w1,
+        open_ports: &open_w1,
         placed_children: &[PlacedChildInput {
             instance: "W1",
             transform: id_tf,
@@ -442,7 +442,7 @@ fn can_leave_open_through_two_forwards_stranding_receiver_and_no_connect_enforce
         pdk: &pdk,
         drawing_bindings: &db_strap,
         top_module: &mk_module(&["out"], &[("W1", &[("out", "out")])]),
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "W1",
             transform: id_tf,
@@ -521,7 +521,7 @@ fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
         pdk: &pdk,
         drawing_bindings: &db_empty,
         top_module: &mk_module(&["y"], &[("X1", &[("y", "y")])]),
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -568,7 +568,7 @@ fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
         pdk: &pdk,
         drawing_bindings: &db_empty,
         top_module: &mk_module(&["y"], &[("W1", &[("y", "y")])]),
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "W1",
             transform: id_tf,
@@ -599,7 +599,7 @@ fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
         pdk: &pdk,
         drawing_bindings: &db_empty,
         top_module: &mk_module(&["y"], &[("W2", &[("y", "y")])]),
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "W2",
             transform: id_tf,
@@ -633,7 +633,7 @@ fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
         pdk: &pdk,
         drawing_bindings: &db_empty,
         top_module: &mk_module(&["y"], &[("W2", &[("y", "y")])]),
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "W2",
             transform: id_tf,
@@ -664,7 +664,7 @@ fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
         pdk: &pdk,
         drawing_bindings: &db_neither,
         top_module: &mk_module(&["y"], &[("W2", &[("y", "y")])]),
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "W2",
             transform: id_tf,
@@ -688,7 +688,7 @@ fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
         pdk: &pdk,
         drawing_bindings: &db_unbr,
         top_module: &mk_module(&["y"], &[("X1", &[("y", "y")])]),
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -710,7 +710,7 @@ fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
         pdk: &pdk,
         drawing_bindings: &db_br,
         top_module: &mk_module(&["y"], &[("X1", &[("y", "y")])]),
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -750,7 +750,7 @@ fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
         pdk: &pdk,
         drawing_bindings: &db_empty,
         top_module: &mk_module(&["y"], &[("X1", &[("y", "y")])]),
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -780,7 +780,7 @@ fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
         pdk: &pdk,
         drawing_bindings: &db_empty,
         top_module: &mk_module(&["y"], &[("W1", &[("y", "y")])]),
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "W1",
             transform: id_tf,
@@ -860,7 +860,7 @@ fn passing_exported_net_preserves_distinct_per_choice_witnesses_and_declarations
         pdk: &pdk,
         drawing_bindings: &db_single,
         top_module: &mod_two,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[
             PlacedChildInput {
                 instance: "XL",
@@ -959,7 +959,7 @@ fn passing_exported_net_preserves_distinct_per_choice_witnesses_and_declarations
         pdk: &pdk,
         drawing_bindings: &db_split,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "XL",
             transform: id_tf,
@@ -1081,7 +1081,7 @@ fn invalid_optional_export_preserves_valid_coverage_witnesses_and_blocks_invalid
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -1135,7 +1135,7 @@ fn invalid_optional_export_preserves_valid_coverage_witnesses_and_blocks_invalid
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -1214,7 +1214,7 @@ fn invalid_optional_export_preserves_valid_coverage_witnesses_and_blocks_invalid
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,

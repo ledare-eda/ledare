@@ -1047,7 +1047,7 @@ fn build_port(
 
 /// All report entries referencing port `p` (excluding internal-net checks,
 /// which belong solely in `internal_checks`, and child-local occurrence
-/// entries like `open_pin` or `via_landing` whose `port` names the child's own
+/// entries like `open_port` or `via_landing` whose `port` names the child's own
 /// port rather than an enclosing parent port).
 fn port_report_entries<'a>(
     ctx: &InterfaceContext<'a>,
@@ -1058,7 +1058,7 @@ fn port_report_entries<'a>(
         .iter()
         .filter(|e| {
             let is_child_local = e.occurrence_path != occ
-                && (e.key.starts_with("external_wiring:open_pin:")
+                && (e.key.starts_with("external_wiring:open_port:")
                     || e.key.starts_with("external_wiring:via_landing:"));
             e.port == p.name
                 && !e.key.starts_with("external_wiring:internal:")

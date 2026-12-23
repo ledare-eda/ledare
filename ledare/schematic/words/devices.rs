@@ -89,8 +89,8 @@ pub struct DeviceWord {
     pub word: &'static str,
     /// The device's kind, which the word states.
     pub kind: device::Kind,
-    /// Its connections, in the order that the declarations hold them.
-    pub pins: &'static [&'static str],
+    /// Its terminals, in the order that the declarations hold them.
+    pub terminals: &'static [&'static str],
     /// Its sizes by keyword, in their order.
     pub sizes: &'static [SizeKeyword],
     /// The keywords that state its sizes as one, in place of `sizes`: a
@@ -109,7 +109,7 @@ pub const SIZE: Keyword = Keyword::required("size");
 /// keyword, `multiplier` says it; a dummy switch's size takes none.
 pub const COPIES: Keyword = Keyword::optional("copies", DefaultValue::Int(1));
 
-const MOSFET_PINS: &[&str] = &["d", "g", "s", "b"];
+const MOSFET_TERMINALS: &[&str] = &["d", "g", "s", "b"];
 
 const MOSFET_SIZES: &[SizeKeyword] = &[
     size(Size::Width, SizeDefault::Required),
@@ -122,7 +122,7 @@ const MOSFET_SIZES: &[SizeKeyword] = &[
 pub const NMOS: DeviceWord = DeviceWord {
     word: "nmos",
     kind: device::Kind::NMOS,
-    pins: MOSFET_PINS,
+    terminals: MOSFET_TERMINALS,
     sizes: MOSFET_SIZES,
     by_size: &[SIZE, COPIES],
 };
@@ -131,7 +131,7 @@ pub const NMOS: DeviceWord = DeviceWord {
 pub const PMOS: DeviceWord = DeviceWord {
     word: "pmos",
     kind: device::Kind::PMOS,
-    pins: MOSFET_PINS,
+    terminals: MOSFET_TERMINALS,
     sizes: MOSFET_SIZES,
     by_size: &[SIZE, COPIES],
 };
@@ -140,7 +140,7 @@ pub const PMOS: DeviceWord = DeviceWord {
 pub const RESISTOR: DeviceWord = DeviceWord {
     word: "resistor",
     kind: device::Kind::RESISTOR,
-    pins: &["a", "b", "body"],
+    terminals: &["a", "b", "body"],
     sizes: &[
         size(Size::Length, SizeDefault::Required),
         size(Size::Width, SizeDefault::ClassOwn),
@@ -153,7 +153,7 @@ pub const RESISTOR: DeviceWord = DeviceWord {
 pub const CAPACITOR: DeviceWord = DeviceWord {
     word: "capacitor",
     kind: device::Kind::CAPACITOR,
-    pins: &["a", "b"],
+    terminals: &["a", "b"],
     sizes: &[
         size(Size::Width, SizeDefault::Required),
         size(Size::Length, SizeDefault::Required),
@@ -166,7 +166,7 @@ pub const CAPACITOR: DeviceWord = DeviceWord {
 pub const DIODE: DeviceWord = DeviceWord {
     word: "diode",
     kind: device::Kind::DIODE,
-    pins: &["a", "c"],
+    terminals: &["a", "c"],
     sizes: &[
         size(Size::Width, SizeDefault::Required),
         size(Size::Length, SizeDefault::Required),
@@ -275,7 +275,7 @@ impl DeviceWord {
         DEVICE_WORDS.iter().find(|device| device.word == word)
     }
 
-    /// The device that it states, of the class `class`, with `pins`, each of
+    /// The device that it states, of the class `class`, with `connections`, each of
     /// its connections in its order, and `sizes` as the call gives them: each
     /// of its sizes that the call leaves out is its default, a resistor's width
     /// unset for its class's own, and a size that it doesn't take stays unset.
@@ -283,7 +283,7 @@ impl DeviceWord {
     pub fn device(
         &self,
         class: String,
-        pins: Vec<proto::Pin>,
+        connections: Vec<proto::Connection>,
         sizes: Sizes,
     ) -> Result<proto::Device, SizeRefused> {
         let mut made = Sizes::default();
@@ -309,7 +309,7 @@ impl DeviceWord {
         Ok(proto::Device {
             kind: self.kind.into(),
             device_class: class,
-            pins,
+            connections,
             width_nm: made.width_nm,
             length_nm: made.length_nm.unwrap_or_default(),
             fingers: count(Size::Fingers)?,

@@ -17,7 +17,7 @@ package(
 # device's kind its word (proposals/done/schematic_format.md, "The words,
 # shared"). On the declarations' and the circuit's protos, the names of a
 # matched group's properties (`match_properties`) and the references' syntax
-# (`circuit_references`), which reads a net named by a pin, alone.
+# (`circuit_references`), which reads a net named by a connection, alone.
 rust_library(
     name = "schematic_words",
     srcs = [

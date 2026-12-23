@@ -33,6 +33,16 @@ child_port_left_out.schi.star:7:1: the port `vss` of the child `left` is left ou
 instance("XL", child("left"), a = net("a"), b = net("b"))
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+== connection_left_out.schi.star
+connection_left_out.schi.star:7:1: `nmos` takes `b = `, which is left out
+nmos("M1", "core", d = net("b"), g = net("a"), s = net("vss"), w = 1000, l = 180)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== connection_not_a_net.schi.star
+connection_not_a_net.schi.star:9:1: `b` is None: a connection is on a net, `net("...")`, or `no_connect()` where it is left open
+nmos("M1", "core", d = nets.get("d"), g = nets.get("g"), s = net("vss"), b = nets.get("b"), w = 1000, l = 180)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
 == defaults.schi.star
 module defaults of defaults.schi.star
 ports at 6:1
@@ -492,16 +502,16 @@ net_of_wrong_form.schi.star:7:64: `net("b-1")` names no net: a name is a letter 
 resistor("R1", "poly_high", a = net("a"), b = net("b"), body = net("b-1"), l = 2000)
                                                                ^^^^^^^^^^
 
-== net_on_one_pin.schi.star
-net_on_one_pin.schi.star:10:5: the net `tpo` joins one connection, `a` of `C3`, and a net that is no port joins two connections at least; the nearest of the module's nets is `top`. A connection left open is `no_connect()`.
+== net_on_one_connection.schi.star
+net_on_one_connection.schi.star:10:5: the net `tpo` joins one connection, `a` of `C3`, and a net that is no port joins two connections at least; the nearest of the module's nets is `top`. A connection left open is `no_connect()`.
     capacitor("C%d" % k, "mim", a = net("top" if k != 3 else "tpo"), b = net("b%d" % k), w = 5000, l = 5000)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-net_on_one_pin.schi.star:15:1: called here
+net_on_one_connection.schi.star:15:1: called here
 bit(3)
 ^^^^^^
 
-== net_on_one_pin_far.schi.star
-net_on_one_pin_far.schi.star:8:1: the net `substrate` joins one connection, `body` of `R1`, and a net that is no port joins two connections at least. A connection left open is `no_connect()`.
+== net_on_one_connection_far.schi.star
+net_on_one_connection_far.schi.star:8:1: the net `substrate` joins one connection, `body` of `R1`, and a net that is no port joins two connections at least. A connection left open is `no_connect()`.
 resistor("R1", "poly_high", a = net("a"), b = net("b"), body = net("substrate"), l = 2000)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -531,16 +541,6 @@ part_stated_twice.schi.star:13:1: called here
 unit("C3")
 ^^^^^^^^^^
 
-== pin_left_out.schi.star
-pin_left_out.schi.star:7:1: `nmos` takes `b = `, which is left out
-nmos("M1", "core", d = net("b"), g = net("a"), s = net("vss"), w = 1000, l = 180)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-== pin_not_a_net.schi.star
-pin_not_a_net.schi.star:9:1: `b` is None: a connection is on a net, `net("...")`, or `no_connect()` where it is left open
-nmos("M1", "core", d = nets.get("d"), g = nets.get("g"), s = net("vss"), b = nets.get("b"), w = 1000, l = 180)
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
 == port_in_a_script_without_ports.schi.star
 port_in_a_script_without_ports.schi.star:8:1: the port `spare` is in no `ports([...])`: a port's word states nothing until `ports` takes its value
 inp("spare")
@@ -554,13 +554,13 @@ port_in_no_ports.schi.star:7:9: the port `spare` is in no `ports([...])`: a port
 spare = inp("spare")
         ^^^^^^^^^^^^
 
-== port_no_connect_with_pin.schi.star
-port_no_connect_with_pin.schi.star:6:28: the port `vss` is `no_connect = True`, but `b` of `M1` and `b` of `M2` are on it
+== port_no_connect_with_connection.schi.star
+port_no_connect_with_connection.schi.star:6:28: the port `vss` is `no_connect = True`, but `b` of `M1` and `b` of `M2` are on it
 ports([inp("a"), out("b"), ground("vss", no_connect = True)])
                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-== port_on_no_pin.schi.star
-port_on_no_pin.schi.star:6:28: the port `vss` joins no connection: a port that nothing in the module connects is `no_connect = True`
+== port_on_no_connection.schi.star
+port_on_no_connection.schi.star:6:28: the port `vss` joins no connection: a port that nothing in the module connects is `no_connect = True`
 ports([inp("a"), out("b"), ground("vss")])
                            ^^^^^^^^^^^^^
 

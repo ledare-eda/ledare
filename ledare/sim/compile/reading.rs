@@ -43,7 +43,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use circuit_references::{PinForm, Reference, join};
+use circuit_references::{ConnectionForm, Reference, join};
 use circuit_rust_proto::ledare::cards::card;
 use circuit_rust_proto::ledare::{Device, Module, Netlist, Package, device, module, port};
 use compile_rust_proto::ledare::sim as compile;
@@ -205,12 +205,12 @@ const FORM: &str = "a voltage is read at a device's terminal or an instance's po
      the instances that hold the part, joined by a slash, and the part's name and the terminal's \
              or the port's, joined by a dot, as DUT/M1.g or DUT/X1.out";
 
-/// A body's refusal, of `named`'s terminal `pin`, `what` it is.
-fn body(named: &str, pin: &str, what: &str) -> String {
+/// A body's refusal, of `named`'s `terminal`, `what` it is.
+fn body(named: &str, terminal: &str, what: &str) -> String {
     format!(
         "{named}: {} is {what}, which devices share, and no device's own terminal, so no \
          voltage is read at it; its net is read by its name",
-        quoted(pin)
+        quoted(terminal)
     )
 }
 
@@ -232,7 +232,7 @@ fn netlist_of<'a>(module: &'a Module, named: &str, what: &str) -> Result<&'a Net
     }
 }
 
-/// The terminal `pin` of `device`, of the reading `named`: its net in its
+/// `terminal` of `device`, of the reading `named`: its net in its
 /// module and its position among its terminals in an extracted card's order;
 /// or why it isn't read, a body's, a diode's other side's, a terminal that the
 /// device hasn't. `side` gives a diode's cell's side that is read
@@ -240,7 +240,7 @@ fn netlist_of<'a>(module: &'a Module, named: &str, what: &str) -> Result<&'a Net
 fn terminal_of<S>(
     named: &str,
     device: &Device,
-    pin: &str,
+    terminal: &str,
     side: &S,
 ) -> Result<(String, usize, Kind), String>
 where
@@ -249,13 +249,13 @@ where
     let found = |terminals: &[(&str, &str)], kind: Kind| {
         terminals
             .iter()
-            .position(|(name, _)| *name == pin)
+            .position(|(name, _)| *name == terminal)
             .map(|at| (terminals[at].1.to_string(), at, kind))
             .ok_or_else(|| {
                 let names: Vec<&str> = terminals.iter().map(|(name, _)| *name).collect();
                 format!(
                     "{named}: {} isn't a terminal of {}, whose terminals are {}",
-                    quoted(pin),
+                    quoted(terminal),
                     quoted(&device.name),
                     names.join(", ")
                 )
@@ -263,8 +263,12 @@ where
     };
     match &device.kind {
         Some(device::Kind::Mosfet(mosfet)) => {
-            if pin == "b" {
-                return Err(body(named, pin, "a MOSFET's body, the substrate or a well"));
+            if terminal == "b" {
+                return Err(body(
+                    named,
+                    terminal,
+                    "a MOSFET's body, the substrate or a well",
+                ));
             }
             found(
                 &[("d", &mosfet.d), ("g", &mosfet.g), ("s", &mosfet.s)],
@@ -272,10 +276,10 @@ where
             )
         }
         Some(device::Kind::PdkResistor(resistor)) => {
-            if pin == "body" {
+            if terminal == "body" {
                 return Err(body(
                     named,
-                    pin,
+                    terminal,
                     "a resistor's body, the substrate or a well",
                 ));
             }
@@ -289,17 +293,17 @@ where
             Kind::Capacitor(capacitor.multiplier),
         ),
         Some(device::Kind::PdkDiode(diode)) => {
-            let terminal = found(&[("a", &diode.a), ("c", &diode.c)], Kind::Diode)?;
+            let made = found(&[("a", &diode.a), ("c", &diode.c)], Kind::Diode)?;
             match side(&diode.cell)? {
-                Some(read) if read.name() != pin => Err(body(
+                Some(read) if read.name() != terminal => Err(body(
                     named,
-                    pin,
+                    terminal,
                     match read {
                         DiodeSide::Cathode => "an N+ diode's anode, the substrate",
                         DiodeSide::Anode => "a P+ diode's cathode, the n-well",
                     },
                 )),
-                Some(_) | None => Ok(terminal),
+                Some(_) | None => Ok(made),
             }
         }
         Some(device::Kind::IdealResistor(ideal)) => {
@@ -467,7 +471,10 @@ where
     R: Fn(&str) -> Option<Records<'a>>,
 {
     let reference = Reference::split(path);
-    let PinForm { part, pin } = PinForm::split(reference.leaf)?;
+    let ConnectionForm {
+        part,
+        name: connection,
+    } = ConnectionForm::split(reference.leaf)?;
     if reference.path.is_empty() {
         return None;
     }
@@ -479,7 +486,7 @@ where
     };
     if let Some(device) = netlist.devices.iter().find(|d| d.name == part) {
         return circuit::devices::terminals(device)
-            .is_ok_and(|terminals| terminals.iter().any(|(name, _)| *name == pin))
+            .is_ok_and(|terminals| terminals.iter().any(|(name, _)| *name == connection))
             .then_some(Named::Terminal);
     }
     netlist
@@ -487,7 +494,7 @@ where
         .iter()
         .find(|instance| instance.name == part)
         .and_then(|instance| within.get(instance.module.as_str()))
-        .filter(|module| module.ports.iter().any(|port| port.name == pin))
+        .filter(|module| module.ports.iter().any(|port| port.name == connection))
         .map(|_| Named::PartPort)
 }
 
@@ -661,7 +668,11 @@ where
             "{named} isn't inside an instance of the testbench: {FORM}"
         ));
     }
-    let Some(PinForm { part, pin }) = PinForm::split(last) else {
+    let Some(ConnectionForm {
+        part,
+        name: connection,
+    }) = ConnectionForm::split(last)
+    else {
         return Err(format!(
             "{named}: {} names no device's terminal or instance's port; {FORM}",
             quoted(last)
@@ -677,7 +688,7 @@ where
     // A device's terminal, or an instance's port: the net on it in the module
     // reached, and what finds its units after layout.
     let (net, found) = if let Some(device) = netlist.devices.iter().find(|d| d.name == part) {
-        let (net, position, kind) = terminal_of(&named, device, pin, &side)?;
+        let (net, position, kind) = terminal_of(&named, device, connection, &side)?;
         (net, Found::Terminal { position, kind })
     } else if let Some(instance) = netlist.instances.iter().find(|i| i.name == part) {
         let of = within.get(instance.module.as_str()).ok_or_else(|| {
@@ -686,12 +697,12 @@ where
                 quoted(&instance.module)
             )
         })?;
-        if !of.ports.iter().any(|port| port.name == pin) {
+        if !of.ports.iter().any(|port| port.name == connection) {
             let ports: Vec<&str> = of.ports.iter().map(|port| port.name.as_str()).collect();
             return Err(format!(
                 "{named}: {} has no port {}, as {} declares none of the name: its ports are {}",
                 quoted(part),
-                quoted(pin),
+                quoted(connection),
                 of.name,
                 ports.join(", ")
             ));
@@ -699,13 +710,13 @@ where
         let joined = instance
             .connections
             .iter()
-            .find(|connection| connection.port == pin)
+            .find(|c| c.port == connection)
             .ok_or_else(|| {
                 format!(
                     "{named}: {} of {} joins no net to its port {}",
                     quoted(part),
                     module.name,
-                    quoted(pin)
+                    quoted(connection)
                 )
             })?;
         (joined.net.clone(), Found::Pin)
@@ -725,7 +736,7 @@ where
                 inside: written.instances.clone(),
                 unit: Unit::Device {
                     name: part.to_string(),
-                    terminal: pin.to_string(),
+                    terminal: connection.to_string(),
                 },
                 position,
             }),
@@ -799,7 +810,7 @@ where
             kind: Kind::Diode,
             position,
         } => passive(&named, cards, &own, &local, position, 1, Kind::Diode)?,
-        Found::Pin => points(&named, &own, &local, pin)?,
+        Found::Pin => points(&named, &own, &local, connection)?,
     };
     let mut terms = Vec::with_capacity(nodes.len());
     for (node, weight, pin) in nodes {

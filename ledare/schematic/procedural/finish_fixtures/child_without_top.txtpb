@@ -14,6 +14,6 @@ parts {
   name: "XH"
   instance {
     child: "headless"
-    pins { pin: "a" net: "a" }
+    connections { name: "a" net: "a" }
   }
 }

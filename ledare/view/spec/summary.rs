@@ -283,7 +283,7 @@ pub fn render(view: &BenchView) -> String {
                     let _ = write!(
                         out,
                         "      {} -> {} -> {}",
-                        mem.port, mem.dut_pin, mem.source_pin
+                        mem.port, mem.dut_port, mem.source_terminal
                     );
                     if !mem.net.is_empty() {
                         let _ = write!(out, " on {}", mem.net);

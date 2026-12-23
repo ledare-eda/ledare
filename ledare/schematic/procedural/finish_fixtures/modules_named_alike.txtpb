@@ -17,9 +17,9 @@ parts {
   place { call { line: 5 column: 1 end_line: 5 end_column: 61 } }
   instance {
     child: "left"
-    pins { pin: "a" net: "a" }
-    pins { pin: "b" net: "b" }
-    pins { pin: "vss" net: "vss" }
+    connections { name: "a" net: "a" }
+    connections { name: "b" net: "b" }
+    connections { name: "vss" net: "vss" }
   }
 }
 parts {
@@ -27,8 +27,8 @@ parts {
   place { call { line: 6 column: 1 end_line: 6 end_column: 61 } }
   instance {
     child: "twin"
-    pins { pin: "a" net: "a" }
-    pins { pin: "b" net: "b" }
-    pins { pin: "vss" net: "vss" }
+    connections { name: "a" net: "a" }
+    connections { name: "b" net: "b" }
+    connections { name: "vss" net: "vss" }
   }
 }

@@ -306,7 +306,7 @@ fn split_transistor_fingers_capacitor_units_bare_tap_and_guard_ring() {
             pdk: &pdk,
             drawing_bindings: &db,
             top_module: &module,
-            open_pins: &BTreeSet::new(),
+            open_ports: &BTreeSet::new(),
             placed_children: &[PlacedChildInput {
                 instance: "X1",
                 transform: id_tf,
@@ -330,7 +330,7 @@ fn split_transistor_fingers_capacitor_units_bare_tap_and_guard_ring() {
             pdk: &pdk,
             drawing_bindings: &db_ok,
             top_module: &module,
-            open_pins: &BTreeSet::new(),
+            open_ports: &BTreeSet::new(),
             placed_children: &[PlacedChildInput {
                 instance: "X1",
                 transform: id_tf,
@@ -358,7 +358,7 @@ fn split_transistor_fingers_capacitor_units_bare_tap_and_guard_ring() {
         pdk: &pdk,
         drawing_bindings: &db_tap,
         top_module: &mk_module(&[], &[("X1", &[("s", "n")])]),
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,

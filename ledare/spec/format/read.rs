@@ -21,7 +21,7 @@
 use std::collections::BTreeSet;
 
 use buffa::{EnumValue, MessageField};
-use circuit_references::PinForm;
+use circuit_references::ConnectionForm;
 use formulas::reference::{Shape, malformed, shape};
 use reference_kinds::{Given, Kind, Reach, Reference as Named, Wanted};
 use ruff_python_ast::token::TokenKind;
@@ -37,10 +37,10 @@ use crate::expression;
 use crate::formulas::AXES;
 use crate::model::{
     Activity, AfterLayout, Argument, Axis, AxisNames, Bench, Binding, Case, ConditionOverride,
-    Conditions, Controlled, DcState, Derived, Driver, Dut, Element, Expectation, Expression,
-    Expressions, Fixture, FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint,
-    Instance, Keyed, Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive,
-    PiecewiseLinear, PiecewiseLinearPoint, PinRef, Place, PointRow, Points, Pulse, Range, Reason,
+    Conditions, ConnectionRef, Controlled, DcState, Derived, Driver, Dut, Element, Expectation,
+    Expression, Expressions, Fixture, FixtureParameter, FixtureUse, Flag, Formula, Gradients,
+    GridPoint, Instance, Keyed, Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive,
+    PiecewiseLinear, PiecewiseLinearPoint, Place, PointRow, Points, Pulse, Range, Reason,
     Reference, References, RunOnly, Source, SourcesFor, Spec, Sweep, Switch, Table, Test,
     Tolerance, Wire, WireStep, argument, axis, element, expectation, formula, label, measure,
     source, tolerance, wire_step,
@@ -1213,14 +1213,14 @@ impl<'t> Reader<'t> {
 
     /// A connection of an element, `port("DUT.inp")` or `term("VDD.p")`,
     /// inside a fixture's wire or label.
-    fn pin_ref(&mut self, expr: &Py, what: &str) -> Option<PinRef> {
+    fn connection_ref(&mut self, expr: &Py, what: &str) -> Option<ConnectionRef> {
         let kinds = [Kind::Terminal, Kind::PartPort];
         let read = self.referred(expr, what, &kinds, Reach::Local)?;
-        let PinForm { part, pin } =
-            PinForm::split(&read.name).expect("a connection's form is held");
-        Some(PinRef {
+        let ConnectionForm { part, name } =
+            ConnectionForm::split(&read.name).expect("a connection's form is held");
+        Some(ConnectionRef {
             part: part.to_string(),
-            pin: pin.to_string(),
+            name: name.to_string(),
             place: self.place(expr.range()).into(),
             kind: read.kind,
             ..Default::default()
@@ -1316,7 +1316,7 @@ impl<'t> Reader<'t> {
         let place = self.place(expr.range()).into();
         let kind = match expr {
             Py::StringLiteral(_) => {
-                wire_step::Kind::Pin(Box::new(self.pin_ref(expr, "a wire step")?))
+                wire_step::Kind::Connection(Box::new(self.connection_ref(expr, "a wire step")?))
             }
             Py::Tuple(_) => wire_step::Kind::Point(Box::new(self.grid_point(expr, "a wire step")?)),
             Py::List(_) => {
@@ -1338,9 +1338,9 @@ impl<'t> Reader<'t> {
                         let v = self.nonneg_i32(bound.positional[0], "y(...)'s coordinate")?;
                         wire_step::Kind::TrackY(v)
                     }
-                    Some("term" | "port" | "pin") => {
-                        wire_step::Kind::Pin(Box::new(self.pin_ref(expr, "a wire step")?))
-                    }
+                    Some("term" | "port" | "pin") => wire_step::Kind::Connection(Box::new(
+                        self.connection_ref(expr, "a wire step")?,
+                    )),
                     _ => {
                         return self.fail(
                             call.range(),
@@ -1400,8 +1400,8 @@ impl<'t> Reader<'t> {
         let at_expr = bound.keyword("at")?;
         let at = match at_expr {
             Py::StringLiteral(_) | Py::Call(_) => self
-                .pin_ref(at_expr, "label's at")
-                .map(|p| label::At::Pin(Box::new(p))),
+                .connection_ref(at_expr, "label's at")
+                .map(|p| label::At::Connection(Box::new(p))),
             Py::Tuple(_) => self
                 .grid_point(at_expr, "label's at")
                 .map(|pt| label::At::Point(Box::new(pt))),

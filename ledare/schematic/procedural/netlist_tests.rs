@@ -17,9 +17,10 @@ fn resistor() -> device::Kind {
 }
 
 /// Each connection on its net.
-fn on(pins: &[(&str, &str)]) -> BTreeMap<String, Connected> {
-    pins.iter()
-        .map(|(pin, net)| (pin.to_string(), Connected::Net(net.to_string())))
+fn on(connections: &[(&str, &str)]) -> BTreeMap<String, Connected> {
+    connections
+        .iter()
+        .map(|(connection, net)| (connection.to_string(), Connected::Net(net.to_string())))
         .collect()
 }
 
@@ -108,13 +109,17 @@ fn the_module_is_named_by_its_hash_and_the_package_is_canonical() {
 fn a_childs_modules_and_the_instance() {
     let mut netlist = divider();
     let leaf = child(module::Kind::MANUFACTURABLE);
-    let mut pins = on(&[("a", "b"), ("vss", "vss")]);
-    pins.insert("b".to_string(), Connected::Open(String::new()));
-    netlist.place_instance("XL", &leaf, &pins).expect("placed");
+    let mut connections = on(&[("a", "b"), ("vss", "vss")]);
+    connections.insert("b".to_string(), Connected::Open(String::new()));
+    netlist
+        .place_instance("XL", &leaf, &connections)
+        .expect("placed");
     // The same child again, whose module is the same.
-    let mut pins = on(&[("a", "a"), ("vss", "vss")]);
-    pins.insert("b".to_string(), Connected::Open("spare".to_string()));
-    netlist.place_instance("XM", &leaf, &pins).expect("placed");
+    let mut connections = on(&[("a", "a"), ("vss", "vss")]);
+    connections.insert("b".to_string(), Connected::Open("spare".to_string()));
+    netlist
+        .place_instance("XM", &leaf, &connections)
+        .expect("placed");
     let package = netlist.build("parent", &ports()).expect("built");
     assert_eq!(package.modules.len(), 2);
     let parent = package
@@ -139,32 +144,32 @@ fn a_childs_modules_and_the_instance() {
 #[test]
 fn the_names_checks() {
     let mut netlist = divider();
-    let pins = on(&[("a", "a"), ("b", "b"), ("body", "vss")]);
+    let connections = on(&[("a", "a"), ("b", "b"), ("body", "vss")]);
     assert_eq!(
-        script(netlist.place_device("1R", resistor(), &pins)),
+        script(netlist.place_device("1R", resistor(), &connections)),
         "invalid part name '1R'"
     );
     assert_eq!(
-        script(netlist.place_device("R1", resistor(), &pins)),
+        script(netlist.place_device("R1", resistor(), &connections)),
         "part R1 is placed more than once"
     );
     // `_NAME`'s `$` matches before a final newline, as the Python's does.
     netlist
-        .place_device("R2\n", resistor(), &pins)
+        .place_device("R2\n", resistor(), &connections)
         .expect("placed");
 }
 
 #[test]
-fn the_pins_checks_in_their_order() {
+fn the_connections_checks_in_their_order() {
     let mut netlist = Netlist::default();
-    let pins = on(&[("a", "a"), ("x", "x"), ("c", "c")]);
+    let connections = on(&[("a", "a"), ("x", "x"), ("c", "c")]);
     assert_eq!(
-        script(netlist.place_device("R1", resistor(), &pins)),
+        script(netlist.place_device("R1", resistor(), &connections)),
         "part R1 has no connection c, x (its connections are a, b, body)"
     );
-    let pins = on(&[("a", ""), ("body", "vss")]);
+    let connections = on(&[("a", ""), ("body", "vss")]);
     assert_eq!(
-        script(netlist.place_device("R1", resistor(), &pins)),
+        script(netlist.place_device("R1", resistor(), &connections)),
         "connection a, b of part R1 is not connected"
     );
     let leaf = child(module::Kind::TESTBENCH);
@@ -173,10 +178,10 @@ fn the_pins_checks_in_their_order() {
         "part XL is ideal (a testbench element) but this is a manufacturable block"
     );
     // A connection left open is connected.
-    let mut pins = on(&[("a", "a"), ("body", "vss")]);
-    pins.insert("b".to_string(), Connected::Open(String::new()));
+    let mut connections = on(&[("a", "a"), ("body", "vss")]);
+    connections.insert("b".to_string(), Connected::Open(String::new()));
     netlist
-        .place_device("R1", resistor(), &pins)
+        .place_device("R1", resistor(), &connections)
         .expect("placed");
 }
 
@@ -199,13 +204,15 @@ fn a_child_without_its_top_is_its_callers() {
 #[test]
 fn two_different_modules_of_one_name() {
     let mut netlist = Netlist::default();
-    let pins = on(&[("a", "a"), ("b", "b"), ("vss", "vss")]);
+    let connections = on(&[("a", "a"), ("b", "b"), ("vss", "vss")]);
     let leaf = child(module::Kind::MANUFACTURABLE);
-    netlist.place_instance("XL", &leaf, &pins).expect("placed");
+    netlist
+        .place_instance("XL", &leaf, &connections)
+        .expect("placed");
     let mut other = leaf.clone();
     other.modules[0].ports[0].complement = "b".to_string();
     assert_eq!(
-        script(netlist.place_instance("XM", &other, &pins)),
+        script(netlist.place_instance("XM", &other, &connections)),
         "two different modules are named leaf_0123456789ab"
     );
 }
@@ -214,9 +221,9 @@ fn two_different_modules_of_one_name() {
 fn the_nets_rule_each_failure_on_a_line() {
     let mut netlist = Netlist::default();
     let open = |name: &str| {
-        let mut pins = on(&[("a", "a"), ("body", "vss")]);
-        pins.insert("b".to_string(), Connected::Open(name.to_string()));
-        pins
+        let mut connections = on(&[("a", "a"), ("body", "vss")]);
+        connections.insert("b".to_string(), Connected::Open(name.to_string()));
+        connections
     };
     // Open on a port; two connections on one open net; a no_connect port with a
     // connection; and a net on one connection.
@@ -250,7 +257,7 @@ fn the_nets_rule_each_failure_on_a_line() {
 }
 
 #[test]
-fn ports_on_no_pin() {
+fn ports_on_no_connection() {
     let mut stated = ports();
     stated.push(declared("x", port::Role::SIGNAL, false));
     stated.push(declared("y", port::Role::SIGNAL, false));

@@ -53,7 +53,7 @@ message BenchView {
   string block_picture = 15;
   // The parts of the block's own schematic, where it has a picture: each
   // its kind, `nmos` or `instance` of a child block, its size as drawn,
-  // and its pins' nets.
+  // and its connections' nets.
   repeated BlockPart block_parts = 16;
   // The probe group of the block's views (`--probe-group`), which the
   // fixtures' and the block's views of the page share, and whose
@@ -91,8 +91,8 @@ message BlockPart {
   string name = 1;
   string kind = 2;
   string size = 3;
-  // Each pin by its name, `port`, and its net.
-  repeated PortNet pins = 4;
+  // Each connection by its name, `port`, and its net.
+  repeated PortNet connections = 4;
 }
 
 // A spec check's results: each expectation's measurements by its test's
@@ -936,9 +936,9 @@ message Element {
   // "child" and "input", a switch's "on", "off", "threshold" and "width".
   repeated Valued values = 3;
   string doc = 4;
-  // Its pins and the nets of the fixture that they are on, by which the
+  // Its connections and the nets of the fixture that they are on, by which the
   // page reads a source's voltage from an operating point.
-  repeated PortNet pins = 5;
+  repeated PortNet connections = 5;
 }
 
 message Measurement {
@@ -990,9 +990,9 @@ message PortGroupBinding {
 
 message PortGroupMember {
   string port = 1;
-  string dut_pin = 2;
+  string dut_port = 2;
   string source = 3;
-  string source_pin = 4;
+  string source_terminal = 4;
   string net = 5;
   // Currently always left empty by `fill` (invalid `sources_for` bindings fail
   // before `bench_view` builds); rendered if a caller or future pass supplies a

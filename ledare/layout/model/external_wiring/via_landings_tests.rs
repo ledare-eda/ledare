@@ -54,7 +54,7 @@ fn via_landing_single_pin_vs_straddle_notch_m2_m3_bridge_and_missing_cut() {
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -92,7 +92,7 @@ fn via_landing_single_pin_vs_straddle_notch_m2_m3_bridge_and_missing_cut() {
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -148,7 +148,7 @@ fn via_landing_single_pin_vs_straddle_notch_m2_m3_bridge_and_missing_cut() {
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -208,7 +208,7 @@ fn via_landing_single_pin_vs_straddle_notch_m2_m3_bridge_and_missing_cut() {
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -233,7 +233,7 @@ fn via_landing_single_pin_vs_straddle_notch_m2_m3_bridge_and_missing_cut() {
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -290,7 +290,7 @@ fn composite_wire_pin_and_private_pin_via_landings_require_genuine_join_support(
         pdk: &pdk,
         drawing_bindings: &db_ok,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -317,7 +317,7 @@ fn composite_wire_pin_and_private_pin_via_landings_require_genuine_join_support(
         pdk: &pdk,
         drawing_bindings: &db_oh,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -343,7 +343,7 @@ fn composite_wire_pin_and_private_pin_via_landings_require_genuine_join_support(
         pdk: &pdk,
         drawing_bindings: &db_n,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -389,7 +389,7 @@ fn composite_wire_pin_and_private_pin_via_landings_require_genuine_join_support(
         pdk: &pdk,
         drawing_bindings: &db_abut,
         top_module: &mod_two,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[
             PlacedChildInput {
                 instance: "X1",
@@ -421,7 +421,7 @@ fn composite_wire_pin_and_private_pin_via_landings_require_genuine_join_support(
         pdk: &pdk,
         drawing_bindings: &db_abut,
         top_module: &mod_two,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[
             PlacedChildInput {
                 instance: "X1",
@@ -464,7 +464,7 @@ fn composite_wire_pin_and_private_pin_via_landings_require_genuine_join_support(
         pdk: &pdk,
         drawing_bindings: &db_abut,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -532,7 +532,7 @@ fn a_landed_vias_pad_is_no_support_for_another_via_on_a_private_pin() {
             pdk: &pdk,
             drawing_bindings: &db,
             top_module: &module,
-            open_pins: &BTreeSet::new(),
+            open_ports: &BTreeSet::new(),
             placed_children: &[PlacedChildInput {
                 instance: "X1",
                 transform: Transform {
@@ -645,7 +645,7 @@ fn cross_layer_bridged_private_pin_via_landing_passes_and_prevents_bootstrapping
         pdk: &pdk,
         drawing_bindings: &db_ok,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -679,7 +679,7 @@ fn cross_layer_bridged_private_pin_via_landing_passes_and_prevents_bootstrapping
         pdk: &pdk,
         drawing_bindings: &db_ub,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -728,7 +728,7 @@ fn cross_layer_bridged_private_pin_via_landing_passes_and_prevents_bootstrapping
         pdk: &pdk,
         drawing_bindings: &db_mut,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -770,7 +770,7 @@ fn cross_layer_bridged_private_pin_via_landing_passes_and_prevents_bootstrapping
         pdk: &pdk,
         drawing_bindings: &db_self,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -820,7 +820,7 @@ fn cross_layer_bridged_private_pin_via_landing_passes_and_prevents_bootstrapping
         pdk: &pdk,
         drawing_bindings: &db_oh,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -845,7 +845,7 @@ fn cross_layer_bridged_private_pin_via_landing_passes_and_prevents_bootstrapping
         pdk: &pdk,
         drawing_bindings: &db_po,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -899,7 +899,7 @@ fn cross_layer_bridged_private_pin_via_landing_passes_and_prevents_bootstrapping
             pdk: &pdk,
             drawing_bindings: &db_gap,
             top_module: &mod_one,
-            open_pins: &BTreeSet::new(),
+            open_ports: &BTreeSet::new(),
             placed_children: &[PlacedChildInput {
                 instance: "X1",
                 transform: id_tf,
@@ -979,7 +979,7 @@ fn composite_via_landing_emits_physically_accurate_cut_witnesses_and_edges() {
         pdk: &pdk,
         drawing_bindings: &db_oh,
         top_module: &mod_two,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[
             PlacedChildInput {
                 instance: "X1",
@@ -1072,7 +1072,7 @@ fn composite_via_landing_emits_physically_accurate_cut_witnesses_and_edges() {
         pdk: &pdk,
         drawing_bindings: &db_w,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -1145,7 +1145,7 @@ fn composite_via_landing_emits_physically_accurate_cut_witnesses_and_edges() {
         pdk: &pdk,
         drawing_bindings: &db_st,
         top_module: &mod_two,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[
             PlacedChildInput {
                 instance: "X1",
@@ -1267,7 +1267,7 @@ fn rejected_via_stack_is_excluded_from_coverage_open_status_internal_nets_and_wi
         pdk: &pdk,
         drawing_bindings: &db_exp,
         top_module: &mod_one,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -1353,7 +1353,7 @@ fn rejected_via_stack_is_excluded_from_coverage_open_status_internal_nets_and_wi
         pdk: &pdk,
         drawing_bindings: &db_int,
         top_module: &mod_internal,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,

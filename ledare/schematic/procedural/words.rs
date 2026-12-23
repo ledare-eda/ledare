@@ -11,7 +11,7 @@
 //! every host's words share, are `procedural_host`'s, as are the words that
 //! every host gives, `p` and `value_in`.
 //!
-//! What a word is, its port's direction and role, its device's kind, pins
+//! What a word is, its port's direction and role, its device's kind, connections
 //! and sizes, what it takes by keyword and its defaults, and the messages
 //! that it declares, is the vocabulary's, the crate `schematic_words`
 //! (proposals/done/schematic_format.md, "The words, shared"); reading a call's
@@ -26,7 +26,7 @@
 
 use std::collections::BTreeMap;
 
-use circuit_references::PinForm;
+use circuit_references::ConnectionForm;
 use declarations_rust_proto::ledare::procedural as proto;
 use procedural_host::{
     Call, Keywords, MessageValue, Reading, ReferenceValue, bool_of, described, known_keywords,
@@ -164,22 +164,34 @@ fn required_named(
     named(call, &format!("`{keyword}`"), value, kind)
 }
 
-/// The connection `pin` of the part `part`, on `value`: a net, or
+/// The connection `connection` of the part `part`, on `value`: a net, or
 /// `no_connect()`'s value, which puts it on a net of its own, by the name that
-/// it gives or `<part>.<pin>`.
-fn pin(call: &Call, part: &Name, pin: &str, value: Value) -> starlark::Result<proto::Pin> {
+/// it gives or `<part>.<connection>`.
+fn connection(
+    call: &Call,
+    part: &Name,
+    connection: &str,
+    value: Value,
+) -> starlark::Result<proto::Connection> {
     if let Some(open) = NoConnectValue::from_value(value) {
-        return Ok(schematic_words::open_pin(part, pin, open.name.clone()));
+        return Ok(schematic_words::open_connection(
+            part,
+            connection,
+            open.name.clone(),
+        ));
     }
     if ReferenceValue::from_value(value).is_none() && value.unpack_str().is_none() {
         return Err(call.fail(format!(
-            "`{pin}` is {}: a connection is on a net, `net(\"...\")`, or `no_connect()` where it is \
+            "`{connection}` is {}: a connection is on a net, `net(\"...\")`, or `no_connect()` where it is \
              left open",
             described(value)
         )));
     }
-    let net = named(call, &format!("`{pin}`"), value, Kind::Net)?;
-    Ok(schematic_words::pin(pin, net_name(call, &net)?))
+    let net = named(call, &format!("`{connection}`"), value, Kind::Net)?;
+    Ok(schematic_words::connection(
+        connection,
+        net_name(call, &net)?,
+    ))
 }
 
 /// The port that `word` gives, named `name`, with the keywords `kwargs`.
@@ -266,7 +278,7 @@ fn device_word<'v>(
     let sizes: Vec<&str> = word.sizes.iter().map(|size| size.size.keyword()).collect();
     let by_size = names(word.by_size);
     let known: Vec<&str> = word
-        .pins
+        .terminals
         .iter()
         .copied()
         .chain(sizes.iter().copied())
@@ -281,19 +293,19 @@ fn device_word<'v>(
         return Err(call.fail(format!(
             "`{}` takes no `{unknown}`: its terminals are {}, and its size {}{or}",
             word.word,
-            listed(word.pins),
+            listed(word.terminals),
             listed(&sizes),
         )));
     }
-    let mut pins = Vec::new();
-    for pin_name in word.pins {
-        let Some(value) = keywords.get(pin_name) else {
+    let mut connections = Vec::new();
+    for terminal in word.terminals {
+        let Some(value) = keywords.get(terminal) else {
             return Err(call.fail(format!(
-                "`{}` takes `{pin_name} = `, which is left out",
+                "`{}` takes `{terminal} = `, which is left out",
                 word.word
             )));
         };
-        pins.push(pin(&call, &name, pin_name, value)?);
+        connections.push(connection(&call, &name, terminal, value)?);
     }
     let mut given = Sizes::default();
     let copies = keywords.get(COPIES.name);
@@ -357,7 +369,7 @@ fn device_word<'v>(
         }
     }
     let device = word
-        .device(class, pins, given)
+        .device(class, connections, given)
         .map_err(|refused| call.fail(refused.to_string()))?;
     Schematic::of(call.host)
         .recorder
@@ -849,7 +861,7 @@ fn words(builder: &mut GlobalsBuilder) {
                 listed(&ports)
             )));
         }
-        let mut pins = Vec::new();
+        let mut connections = Vec::new();
         for port in &ports {
             let Some(value) = keywords.get(port) else {
                 return Err(call.fail(format!(
@@ -858,9 +870,9 @@ fn words(builder: &mut GlobalsBuilder) {
                     child.field
                 )));
             };
-            pins.push(pin(&call, &name, port, value)?);
+            connections.push(connection(&call, &name, port, value)?);
         }
-        let instance = schematic_words::instance(&child.field, pins);
+        let instance = schematic_words::instance(&child.field, connections);
         Schematic::of(call.host)
             .recorder
             .borrow_mut()
@@ -1530,9 +1542,12 @@ fn intent_words(builder: &mut GlobalsBuilder) {
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, word, &keywords, &names(FORWARD_BIASED.keywords))?;
         let junction = named(&call, "`junction`", junction, Kind::Terminal)?;
-        let PinForm { part, pin } = PinForm::split(&junction).expect("a terminal's form is held");
+        let ConnectionForm {
+            part,
+            name: terminal,
+        } = ConnectionForm::split(&junction).expect("a terminal's form is held");
         let why = required_str(&call, word, &keywords, "why", "a reason, a str")?;
-        let intent = schematic_words::forward_biased(part.to_string(), pin.to_string(), why);
+        let intent = schematic_words::forward_biased(part.to_string(), terminal.to_string(), why);
         intent_value(call, word, intent, eval)
     }
 

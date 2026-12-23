@@ -23,9 +23,9 @@ parts {
   device {
     kind: RESISTOR
     device_class: "poly_high"
-    pins { pin: "a" net: "a" }
-    pins { pin: "b" net: "b" open: true }
-    pins { pin: "body" net: "vss" }
+    connections { name: "a" net: "a" }
+    connections { name: "b" net: "b" open: true }
+    connections { name: "body" net: "vss" }
     length_nm: 4000
   }
 }
@@ -34,9 +34,9 @@ parts {
   device {
     kind: RESISTOR
     device_class: "poly_high"
-    pins { pin: "a" net: "a" }
-    pins { pin: "b" net: "spare" open: true }
-    pins { pin: "body" net: "vss" }
+    connections { name: "a" net: "a" }
+    connections { name: "b" net: "spare" open: true }
+    connections { name: "body" net: "vss" }
     length_nm: 4000
   }
 }
@@ -45,9 +45,9 @@ parts {
   device {
     kind: RESISTOR
     device_class: "poly_high"
-    pins { pin: "a" net: "spare" }
-    pins { pin: "b" net: "lone" }
-    pins { pin: "body" net: "nc" }
+    connections { name: "a" net: "spare" }
+    connections { name: "b" net: "lone" }
+    connections { name: "body" net: "nc" }
     length_nm: 4000
   }
 }

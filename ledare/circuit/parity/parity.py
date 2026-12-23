@@ -420,17 +420,17 @@ def _declared_intents(
 
 def _declared(pdk: Pdk, part: declarations_pb2.Part) -> circuit_pb2.Device:
     """The device of `part`, made on `pdk` as the finish makes it, with its
-    pins on their nets."""
+    connections on their nets."""
     made = _device(pdk, part.device)
     assert isinstance(made, DevicePart)
-    return made.device(part.name, {pin.pin: pin.net for pin in part.device.pins})
+    return made.device(part.name, {c.name: c.net for c in part.device.connections})
 
 
 def _made_of(
     declarations: declarations_pb2.Declarations, pdks: Sequence[Pdk]
 ) -> list[parity_pb2.Made]:
     """Each device of `declarations`, made by its class on each of `pdks`
-    as the finish makes it, with its pins on their nets."""
+    as the finish makes it, with its connections on their nets."""
     answers = []
     for pdk in pdks:
         for part in declarations.parts:

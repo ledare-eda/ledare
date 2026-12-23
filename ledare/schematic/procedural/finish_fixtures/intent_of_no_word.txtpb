@@ -16,8 +16,8 @@ parts {
   device {
     kind: CAPACITOR
     device_class: "mim"
-    pins { pin: "a" net: "a" }
-    pins { pin: "b" net: "b" }
+    connections { name: "a" net: "a" }
+    connections { name: "b" net: "b" }
     width_nm: 6000
     length_nm: 6000
     multiplier: 1
@@ -28,8 +28,8 @@ parts {
   device {
     kind: CAPACITOR
     device_class: "mim"
-    pins { pin: "a" net: "a" }
-    pins { pin: "b" net: "b" }
+    connections { name: "a" net: "a" }
+    connections { name: "b" net: "b" }
     width_nm: 6000
     length_nm: 6000
     multiplier: 1

@@ -16,7 +16,7 @@ parts {
   device {
     kind: 9
     device_class: "core"
-    pins { pin: "a" net: "a" }
-    pins { pin: "b" net: "b" }
+    connections { name: "a" net: "a" }
+    connections { name: "b" net: "b" }
   }
 }

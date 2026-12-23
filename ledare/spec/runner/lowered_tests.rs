@@ -560,7 +560,7 @@ look(
     assert!(found.saves.is_empty(), "{:?}", found.saves);
 }
 
-/// A query that simulates reads the voltage at each pin whose voltage a
+/// A query that simulates reads the voltage at each connection whose voltage a
 /// column reads, itself or through a column formula, a device's
 /// terminal, `v(term("DUT/M1.g"))`, or an instance's port, `v(port("DUT/X1.out"))`
 /// (proposals/done/names_and_terminals.md, "In a look"): sorted, each once,
@@ -569,7 +569,7 @@ look(
 /// though that has a connection's form; none of the bias point's, which the look's
 /// check refuses, and none of a test's query, which plans nothing.
 #[test]
-fn a_column_reads_the_voltages_at_the_pins_that_it_names() {
+fn a_column_reads_the_voltages_at_the_connections_that_it_names() {
     let look = read(
         r#"
 gate = v(term("DUT/M1.g"))

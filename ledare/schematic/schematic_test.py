@@ -111,7 +111,7 @@ class SchematicTest(unittest.TestCase):
                 )
                 self.assertEqual(sorted(module.netlist.nets), ["a", "vdd", "vss", "y"])
 
-    def test_a_diode_s_pins(self) -> None:
+    def test_a_diode_s_terminals(self) -> None:
         """A diode's terminals are a, its anode, and c, its cathode; on each
         PDK, the class's cell at its width and length."""
         for name in ("sky130A", "gf180mcuD"):
@@ -279,7 +279,7 @@ class ErrorTest(unittest.TestCase):
         with self.assertRaisesRegex(SchematicError, "port c of x is not connected"):
             netlist.build("x", [inp("a"), inp("c")])
 
-    def test_unknown_pin(self) -> None:
+    def test_unknown_connection(self) -> None:
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         with self.assertRaisesRegex(SchematicError, "has no connection q"):
             netlist.add("R1", parts.resistor(1), a="x", b="y", q="z")
@@ -309,7 +309,7 @@ class NetsTest(unittest.TestCase):
     """A manufacturable module's net that is no port joins two connections at
     least, and a port on one, unless the module states it otherwise."""
 
-    def test_a_net_on_one_pin_is_refused(self) -> None:
+    def test_a_net_on_one_connection_is_refused(self) -> None:
         # M1's source should be on out, which then has M2's drain alone.
         with self.assertRaisesRegex(
             SchematicError,
@@ -319,7 +319,7 @@ class NetsTest(unittest.TestCase):
         ):
             _follower(source="ou").build("follower", _FOLLOWER_PORTS)
 
-    def test_every_net_on_one_pin_is_named(self) -> None:
+    def test_every_net_on_one_connection_is_named(self) -> None:
         with self.assertRaises(SchematicError) as raised:
             _follower(source="ou", bulk="vs").build("follower", _FOLLOWER_PORTS)
         lines = str(raised.exception).splitlines()
@@ -331,7 +331,7 @@ class NetsTest(unittest.TestCase):
             lines[1], r"^connection b of M1 .* net, vs, .*nearest net is vss"
         )
 
-    def test_a_net_on_no_pin_is_refused(self) -> None:
+    def test_a_net_on_no_connection_is_refused(self) -> None:
         netlist = _follower()
         netlist.net("outt")
         with self.assertRaisesRegex(
@@ -341,7 +341,7 @@ class NetsTest(unittest.TestCase):
         ):
             netlist.build("follower", _FOLLOWER_PORTS)
 
-    def test_a_port_on_no_pin_is_refused_unless_stated(self) -> None:
+    def test_a_port_on_no_connection_is_refused_unless_stated(self) -> None:
         netlist = _follower()
         netlist.net("sub")
         with self.assertRaisesRegex(
@@ -356,7 +356,7 @@ class NetsTest(unittest.TestCase):
         self.assertIn("sub", block.module.netlist.nets)
         self.assertEqual(block.module.ports[-1], ground("sub").proto())
 
-    def test_a_port_stated_open_has_no_pin(self) -> None:
+    def test_a_port_stated_open_has_no_connection(self) -> None:
         with self.assertRaisesRegex(
             SchematicError,
             r"^port vss of follower is stated no_connect, but connections b of M1, s "
@@ -948,7 +948,7 @@ class MirroredTest(unittest.TestCase):
         self.assertNotIn("a", images)
 
     def test_a_ports_mirror_image_is_a_port(self) -> None:
-        # M7 and M8 put inn on a second pin, as a net that is no port must be.
+        # M7 and M8 put inn on a second terminal, as a net that is no port must be.
         nmos = self.pdk.device_class("core").nmos(w=units.um(1), l=units.um(0.5))
         netlist = _ota(self.pdk)
         netlist.add("M7", nmos, d="vdd", g="inp", s="vss", b="vss")
@@ -1148,7 +1148,7 @@ class IntentsTest(unittest.TestCase):
     def test_coupling_classifications_remain_local_in_hierarchy(self) -> None:
         child = self.build(Sensitive("i1"), Aggressor("o1"))
         netlist = Netlist()
-        netlist.add("X1", child, **{pin: pin for pin in child.connections})
+        netlist.add("X1", child, **{port: port for port in child.connections})
         parent = netlist.build("parent", _PAIR_PORTS)
         self.assertEqual(parent.sensitive, set())
         self.assertEqual(parent.aggressors, set())
@@ -1253,7 +1253,7 @@ class IntentsTest(unittest.TestCase):
         refused: the placed block states its own."""
         child = self.build()
         netlist = Netlist()
-        netlist.add("X1", child, **{pin: pin for pin in child.connections})
+        netlist.add("X1", child, **{port: port for port in child.connections})
         netlist.add_intents(ForwardBiased("X1", "d", "a pad's"))
         with self.assertRaisesRegex(CircuitError, "'X1', which isn't a MOSFET"):
             netlist.build("parent", _PAIR_PORTS)
@@ -1677,7 +1677,7 @@ class IntentsTest(unittest.TestCase):
     def test_intents_survive_hierarchy(self) -> None:
         child = self.build(*precise_match(("M1", "M2"), electrical=()))
         parent = Netlist()
-        parent.place("X1", child, {pin: pin for pin in child.connections})
+        parent.place("X1", child, {port: port for port in child.connections})
         block = parent.build("parent", _PAIR_PORTS)
         self.assertEqual(block.instance("X1").intents, child.intents)
         module = next(m for m in block.package.modules if m.name == child.name)

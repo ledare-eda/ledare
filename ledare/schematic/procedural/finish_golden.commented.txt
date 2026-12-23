@@ -24,6 +24,16 @@ caller: the package of child_unsupported can't be validated: unsupported: polari
 == child_without_top.txtpb on gf180mcuD and sky130A
 caller: the child that XH places has no module 'lost_0123456789ab', its top; it is no circuit of the build's
 
+== connection_left_out.txtpb on gf180mcuD and sky130A
+connection_left_out.schi.star:5:1: connection a, body of part R1 is not connected
+
+^
+
+== connection_unknown.txtpb on gf180mcuD and sky130A
+connection_unknown.schi.star:5:1: part R1 has no connection c, d (its connections are a, b, body)
+
+^
+
 == device_of_no_kind.txtpb on gf180mcuD and sky130A
 caller: a device of no kind that the finish knows (9); the declarations aren't the host's
 
@@ -225,23 +235,13 @@ part_name_invalid.schi.star:5:1: invalid part name 'R-1'
 == part_of_no_kind.txtpb on gf180mcuD and sky130A
 caller: X1 is no device or instance; the declarations aren't the host's
 
-== pin_not_connected.txtpb on gf180mcuD and sky130A
-pin_not_connected.schi.star:5:1: connection a, body of part R1 is not connected
-
-^
-
-== pin_unknown.txtpb on gf180mcuD and sky130A
-pin_unknown.schi.star:5:1: part R1 has no connection c, d (its connections are a, b, body)
-
-^
-
 == placed_twice.txtpb on gf180mcuD and sky130A
 placed_twice.schi.star:6:1: part R1 is placed more than once
 ports([inout("a"), inout("b"), ground("vss")])
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-== port_on_no_pin.txtpb on gf180mcuD and sky130A
-port_on_no_pin.schi.star: port x, y of port_on_no_pin is not connected to anything
+== port_on_no_connection.txtpb on gf180mcuD and sky130A
+port_on_no_connection.schi.star: port x, y of port_on_no_connection is not connected to anything
 
 == ratio_not_positive.schi.star on gf180mcuD and sky130A
 ratio_not_positive.schi.star:17:10: MD's ratio is -1/2, not positive

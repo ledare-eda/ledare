@@ -2096,7 +2096,7 @@ fn entry_violates_child_pin(
         {
             return c.unfed_branches.iter().any(|b| b == &pin_branch);
         }
-        if entry.key == format!("external_wiring:open_pin:{inst}:{child_port}") {
+        if entry.key == format!("external_wiring:open_port:{inst}:{child_port}") {
             return !pin.optional_pin;
         }
         return single_unnamed_pin || (!pin.optional_pin && !has_attachments);
@@ -2120,7 +2120,7 @@ fn entry_violates_child_pin(
 /// (`external_wiring:net:<net>`, `:internal:<net>`) and of one internal
 /// choice on it (`:coverage:<net>:<i>`, `:internal_choice:<net>:<i>`), whose
 /// occurrence is the choice's child. Its other entries at a child
-/// (`:open_pin:`, `:via_landing:`) name the child's own port.
+/// (`:open_port:`, `:via_landing:`) name the child's own port.
 fn entry_port_is_parent_net(entry: &InterfaceCheckEntry) -> bool {
     [
         "external_wiring:net:",
@@ -2171,7 +2171,7 @@ fn collect_child_port_report_entries<'a>(
     child_port: &str,
     parent_net: &str,
 ) -> Vec<&'a InterfaceCheckEntry> {
-    let open_key = format!("external_wiring:open_pin:{inst}:{child_port}");
+    let open_key = format!("external_wiring:open_port:{inst}:{child_port}");
     entries
         .iter()
         .filter(|e| {

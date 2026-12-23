@@ -4,24 +4,23 @@
 # proto-file: ledare/schematic/procedural/declarations.proto
 # proto-message: ledare.procedural.Declarations
 #
-# Declarations of ports that no pin is on and that aren't stated
-# no_connect, which the host refuses.
+# The declarations that connection_left_out.schi.star would state, which the
+# host refuses: a connection on no net, and one left out, which `Netlist.place`
+# names in the part's order.
 
-module: "port_on_no_pin"
-script: "port_on_no_pin.schi.star"
+module: "connection_left_out"
+script: "connection_left_out.schi.star"
 ports { port { name: "a" direction: INOUT role: SIGNAL } }
 ports { port { name: "b" direction: INOUT role: SIGNAL } }
 ports { port { name: "vss" direction: INOUT role: GROUND } }
-ports { port { name: "x" direction: INOUT role: SIGNAL } }
-ports { port { name: "y" direction: INOUT role: SIGNAL } }
 parts {
   name: "R1"
+  place { call { line: 5 column: 1 end_line: 5 end_column: 55 } }
   device {
     kind: RESISTOR
     device_class: "poly_high"
-    pins { pin: "a" net: "a" }
-    pins { pin: "b" net: "b" }
-    pins { pin: "body" net: "vss" }
+    connections { name: "a" net: "" }
+    connections { name: "b" net: "b" }
     length_nm: 4000
   }
 }

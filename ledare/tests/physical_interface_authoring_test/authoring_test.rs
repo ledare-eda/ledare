@@ -1624,7 +1624,7 @@ fn external_wiring_end_to_end_passing_and_failing_dual_pdk_stick_and_script() {
             let (_, _, open_ok_rep) = load_published(&format!("open_ok_{style}"), pdk);
             assert!(
                 open_ok_rep.entries.iter().any(|e| {
-                    e.key == "external_wiring:open_pin:X1:y"
+                    e.key == "external_wiring:open_port:X1:y"
                         && e.status.as_known()
                             == Some(
                                 InterfaceCheckStatus::INTERFACE_CHECK_STATUS_DELIBERATELY_UNUSED,
@@ -1657,7 +1657,7 @@ fn external_wiring_end_to_end_passing_and_failing_dual_pdk_stick_and_script() {
         );
         assert!(
             sub_rep.entries.iter().any(|e| {
-                e.key == "external_wiring:open_pin:X1:y"
+                e.key == "external_wiring:open_port:X1:y"
                     && e.status.as_known()
                         == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_DELIBERATELY_UNUSED)
             }),
@@ -2877,14 +2877,14 @@ fn private_forward_incidental_clip_and_explicit_row_named_rows_regressions_on_bo
             kind: EnumValue::Known(ContributionKind::CONTRIBUTION_WIRE),
             ..Default::default()
         });
-        let open_pins = BTreeSet::new();
+        let open_ports = BTreeSet::new();
         let clip_res = check_external_wiring(&ExternalWiringInput {
             candidate: &clip_iface,
             tree: &tree,
             pdk: &pdk_proto,
             drawing_bindings: &db_with_clip,
             top_module,
-            open_pins: &open_pins,
+            open_ports: &open_ports,
             placed_children: &placed_children,
         });
         assert!(
@@ -2938,7 +2938,7 @@ fn private_forward_incidental_clip_and_explicit_row_named_rows_regressions_on_bo
             pdk: &pdk_proto,
             drawing_bindings: &db_unbridged_union,
             top_module,
-            open_pins: &open_pins,
+            open_ports: &open_ports,
             placed_children: &placed_children,
         });
         assert!(
@@ -3217,14 +3217,14 @@ fn private_union_incidental_clip_regressions_on_both_pdks() {
             }
         }
 
-        let open_pins = BTreeSet::new();
+        let open_ports = BTreeSet::new();
         let res_pass = check_external_wiring(&ExternalWiringInput {
             candidate: &iface_clip_union,
             tree: &tree,
             pdk: &pdk_proto,
             drawing_bindings: &db_clip_union,
             top_module,
-            open_pins: &open_pins,
+            open_ports: &open_ports,
             placed_children: &placed_children,
         });
         assert!(
@@ -3271,7 +3271,7 @@ fn private_union_incidental_clip_regressions_on_both_pdks() {
             pdk: &pdk_proto,
             drawing_bindings: &db_clip_gap,
             top_module,
-            open_pins: &open_pins,
+            open_ports: &open_ports,
             placed_children: &placed_children,
         });
         assert!(!res_gap.passed);
@@ -3305,7 +3305,7 @@ fn private_union_incidental_clip_regressions_on_both_pdks() {
             pdk: &pdk_proto,
             drawing_bindings: &db_unbridged,
             top_module,
-            open_pins: &open_pins,
+            open_ports: &open_ports,
             placed_children: &placed_children,
         });
         assert!(

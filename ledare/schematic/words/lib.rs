@@ -8,12 +8,12 @@
 //! finish reads its group properties' words. It is on the declarations' and
 //! the circuit's protos, Python's formats (`python_format`) for a
 //! refusal's float and the references' syntax (`circuit_references`) for a
-//! net named by a pin alone, with neither Starlark nor a parser of Python's syntax: reading a word's arguments, and where an error stands,
+//! net named by a connection alone, with neither Starlark nor a parser of Python's syntax: reading a word's arguments, and where an error stands,
 //! are each front end's.
 //!
 //! - **The tables:** [`PORT_WORDS`], each port's word with its direction,
 //!   its role and whether it takes a complement; [`DEVICE_WORDS`], each
-//!   device's word with its kind, its pins and its sizes, a MOSFET's
+//!   device's word with its kind, its terminals and its sizes, a MOSFET's
 //!   `size` with `copies` beside it among them ([`SIZE`], [`COPIES`]);
 //!   [`SIZE_WORDS`], the words that give a MOSFET's size at its `size`,
 //!   `dummy_switch_size`; [`INTENT_WORDS`],
@@ -23,7 +23,7 @@
 //!   property, the geometric first ([`GEOMETRIC`]). Each keyword says what a
 //!   call that leaves it out gives ([`Keyword`], [`SizeKeyword`]).
 //! - **The constructors,** from plain values to the declarations' messages: a
-//!   port ([`PortWord::port`]), a connection ([`pin`], [`open_pin`]), a device
+//!   port ([`PortWord::port`]), a connection ([`connection`], [`open_connection`]), a device
 //!   ([`DeviceWord::device`]), an instance ([`instance`]) and each intent
 //!   ([`PresetWord::intent`], [`PairWord::intent`], [`NetWord::intent`],
 //!   [`GroupWord::intent`], [`parasitic_symmetry`], [`aging_critical`],
@@ -37,7 +37,7 @@
 //!   module's connections are on their nets, a net's one name: a dotted name a
 //!   connection's, the first of its net's ([`dotted_net_problem`]), and a net
 //!   asked for by another connection on it refused with the name to write
-//!   ([`pin_on_net`], [`on_the_net`]).
+//!   ([`connection_on_net`], [`on_the_net`]).
 //! - **The matches** over the declarations' intents ([`word_of`]) and over
 //!   the devices' kinds ([`DeviceWord::of`]), with an arm for each and no
 //!   `_`, which give each its word: a case or a kind that
@@ -80,8 +80,8 @@ pub use intents::{
 };
 pub use keywords::{DefaultValue, Keyword};
 pub use names::{NAME_FORM, NET_FORM, Name, Net, NotOfItsForm, extracted_device_name};
-pub use nets::{dotted_net_problem, on_the_net, pin_on_net};
-pub use parts::{instance, open_pin, pin};
+pub use nets::{connection_on_net, dotted_net_problem, on_the_net};
+pub use parts::{connection, instance, open_connection};
 pub use ports::{BIAS, CLOCK, GROUND, INOUT, INP, OUT, PORT_GROUP, PORT_WORDS, PortWord, SUPPLY};
 
 /// Every word of the tables: the ports', the devices', the sizes', the

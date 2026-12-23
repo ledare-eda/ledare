@@ -408,7 +408,7 @@ fn port_group_and_instance_port_group_read_declared_groups_without_placement() {
     );
 
     // Direct schematic instance handle works before place_rows, keeps local .name/.complement,
-    // exposes selector-ready .port, resolves .net == None for open pins, and keeps tied pins as two records.
+    // exposes selector-ready .port, resolves .net == None for open ports, and keeps tied pins as two records.
     let inst = concat!(
         "xp = part(\"XP\")\n",
         "xn = part(\"XN\")\n",

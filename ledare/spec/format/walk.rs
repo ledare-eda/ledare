@@ -206,7 +206,9 @@ impl Walk<'_> {
                 for step in &mut wire.steps {
                     unplace(&mut step.place);
                     match &mut step.kind {
-                        Some(wire_step::Kind::Pin(pin)) => unplace(&mut pin.place),
+                        Some(wire_step::Kind::Connection(connection)) => {
+                            unplace(&mut connection.place)
+                        }
                         Some(wire_step::Kind::Point(point)) => unplace(&mut point.place),
                         Some(wire_step::Kind::TrackX(_) | wire_step::Kind::TrackY(_)) | None => {}
                     }
@@ -216,7 +218,7 @@ impl Walk<'_> {
                 unplace(&mut label.place);
                 unplace(&mut label.side_place);
                 match &mut label.at {
-                    Some(label::At::Pin(pin)) => unplace(&mut pin.place),
+                    Some(label::At::Connection(connection)) => unplace(&mut connection.place),
                     Some(label::At::Point(point)) => unplace(&mut point.place),
                     None => {}
                 }

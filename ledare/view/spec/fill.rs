@@ -284,7 +284,7 @@ pub(crate) fn test_unsimulated(view: &proto::BenchView, test_name: &str) -> Opti
 /// joined by a dot, `XBUF.mid`, or a port's, `a`; empty of a net's path
 /// and of one that the walk refuses, which the checker refuses.
 pub(crate) fn reading_net(circuit: Option<&Package>, path: &str) -> String {
-    let Ok((instances, circuit_references::Leaf::Pin(_))) =
+    let Ok((instances, circuit_references::Leaf::Connection(_))) =
         circuit_references::Reference::parse(path)
     else {
         return String::new();
@@ -614,7 +614,7 @@ pub unsafe fn view(inputs: Inputs) -> Result<proto::BenchView, Vec<String>> {
                 name: part.name.clone(),
                 kind: part.kind.clone(),
                 size: part.size_text.clone(),
-                pins: part
+                connections: part
                     .pins
                     .iter()
                     .map(|pin| proto::PortNet {
@@ -1689,7 +1689,7 @@ impl Filler<'_> {
             .map(|p| p.name.as_str())
             .collect();
 
-        // Build `(part, pin) -> net` from the fixture's prebuilt scene when
+        // Build `(part, connection) -> net` from the fixture's prebuilt scene when
         // available, falling back to resolving the fixture scene directly when
         // a caller omits scenes (e.g. unit tests).
         let fallback_scene = if scenes.contains_key(fixture_name) {
@@ -1703,12 +1703,13 @@ impl Filler<'_> {
         } else {
             None
         };
-        let mut pin_nets: BTreeMap<(String, String), String> = BTreeMap::new();
+        let mut connection_nets: BTreeMap<(String, String), String> = BTreeMap::new();
         if let Some(scene) = scenes.get(fixture_name).or(fallback_scene.as_ref()) {
             for part in &scene.parts {
                 for pin in &part.pins {
                     if !pin.net.is_empty() {
-                        pin_nets.insert((part.name.clone(), pin.name.clone()), pin.net.clone());
+                        connection_nets
+                            .insert((part.name.clone(), pin.name.clone()), pin.net.clone());
                     }
                 }
             }
@@ -1719,16 +1720,16 @@ impl Filler<'_> {
             .iter()
             .zip(&sf.sources)
             .map(|(&port, source)| {
-                let net = pin_nets
+                let net = connection_nets
                     .get(&(dut_name.to_owned(), port.to_owned()))
-                    .or_else(|| pin_nets.get(&(source.name.clone(), terminal.to_owned())))
+                    .or_else(|| connection_nets.get(&(source.name.clone(), terminal.to_owned())))
                     .cloned()
                     .unwrap_or_default();
                 proto::PortGroupMember {
                     port: port.to_owned(),
-                    dut_pin: format!("{dut_name}.{port}"),
+                    dut_port: format!("{dut_name}.{port}"),
                     source: source.name.clone(),
-                    source_pin: format!("{}.{terminal}", source.name),
+                    source_terminal: format!("{}.{terminal}", source.name),
                     net,
                     error: String::new(),
                     ..Default::default()
@@ -1943,8 +1944,8 @@ impl Filler<'_> {
                     }
                     None => "",
                 };
-                // Its pins' nets, of its part of the fixture's scene.
-                let pins = scene
+                // Its connections' nets, of its part of the fixture's scene.
+                let connections = scene
                     .and_then(|scene| scene.parts.iter().find(|p| p.name == found.name))
                     .map(|part| {
                         part.pins
@@ -1962,7 +1963,7 @@ impl Filler<'_> {
                     kind: kind.to_string(),
                     values,
                     doc: found.doc.clone(),
-                    pins,
+                    connections,
                     ..Default::default()
                 }
             })

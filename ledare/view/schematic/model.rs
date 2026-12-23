@@ -832,13 +832,13 @@ fn intent(
         }
         IntentKind::Net { net, .. } => (Vec::new(), vec![net.value.clone()], net.value.clone()),
         IntentKind::ForwardBiased { junction, .. } => {
-            // The pin's net, which the junction is on.
+            // The net that the junction is on.
             let net = parts
                 .get(junction.part.as_str())
                 .and_then(|part| {
                     part.pins
                         .iter()
-                        .find(|(pin, _)| *pin == junction.pin)
+                        .find(|(pin, _)| *pin == junction.name)
                         .map(|(_, net)| net.clone())
                 })
                 .into_iter()
@@ -846,7 +846,7 @@ fn intent(
             (
                 vec![junction.part.clone()],
                 net,
-                format!("{}.{}", junction.part, junction.pin),
+                format!("{}.{}", junction.part, junction.name),
             )
         }
         IntentKind::DummySwitch {

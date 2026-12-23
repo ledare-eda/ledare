@@ -218,15 +218,15 @@ fn part_found(package: &Package, module: &Module, reference: &Reference) -> Resu
 /// Finds the part and its terminal or port that `reference` names in `module`,
 /// and refuses the word of the one where the part has the other.
 fn connection_found(module: &Module, reference: &Reference) -> Result<(), String> {
-    let Ok(Leaf::Pin(pin)) = Leaf::parse(&reference.name) else {
+    let Ok(Leaf::Connection(found)) = Leaf::parse(&reference.name) else {
         return Err(format!("`{reference}` names no connection of a part"));
     };
     let Some(netlist) = netlist(module) else {
         return Ok(());
     };
-    let device = netlist.devices.iter().find(|d| d.name == pin.part);
-    let instance = netlist.instances.iter().find(|i| i.name == pin.part);
-    let (pins, had): (Vec<&str>, &str) = if let Some(device) = device {
+    let device = netlist.devices.iter().find(|d| d.name == found.part);
+    let instance = netlist.instances.iter().find(|i| i.name == found.part);
+    let (connections, had): (Vec<&str>, &str) = if let Some(device) = device {
         let terminals = circuit::devices::terminals(device).unwrap_or_default();
         let names = terminals.into_iter().map(|(terminal, _)| terminal);
         (names.collect(), "terminal")
@@ -234,26 +234,26 @@ fn connection_found(module: &Module, reference: &Reference) -> Result<(), String
         let names = instance.connections.iter().map(|c| c.port.as_str());
         (names.collect(), "port")
     } else {
-        let hint = match nearest(pin.part, parts(module)) {
+        let hint = match nearest(found.part, parts(module)) {
             Some(near) => format!(": the nearest is `{near}`"),
             None => String::new(),
         };
         return Err(format!(
             "`{reference}`: {} has no part {:?}{hint}",
-            module.name, pin.part
+            module.name, found.part
         ));
     };
-    if let Some(why) = (reference.kind).mistaken(&reference.name, pin.part, instance.is_some()) {
+    if let Some(why) = (reference.kind).mistaken(&reference.name, found.part, instance.is_some()) {
         return Err(why);
     }
-    if pins.contains(&pin.pin) {
+    if connections.contains(&found.name) {
         return Ok(());
     }
     Err(format!(
         "`{reference}`: {} has no {had} {:?}, of {}",
-        pin.part,
-        pin.pin,
-        pins.join(", ")
+        found.part,
+        found.name,
+        connections.join(", ")
     ))
 }
 

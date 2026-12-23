@@ -1189,9 +1189,9 @@ fn grid_point(point: &GridPoint) -> P {
 
 fn wire_step(step: &WireStep) -> P {
     match &step.kind {
-        Some(wire_step::Kind::Pin(pin)) => reference_of(
-            written_kind(pin),
-            &circuit_references::pin(&pin.part, &pin.pin),
+        Some(wire_step::Kind::Connection(connection)) => reference_of(
+            written_kind(connection),
+            &circuit_references::connection(&connection.part, &connection.name),
         ),
         Some(wire_step::Kind::Point(point)) => grid_point(point),
         Some(wire_step::Kind::TrackX(v)) => P::Text(format!("x({v})")),
@@ -1213,9 +1213,9 @@ fn wire(wire: &Wire) -> P {
 
 fn label(label: &Label) -> P {
     let at = match &label.at {
-        Some(label::At::Pin(pin)) => reference_of(
-            written_kind(pin),
-            &circuit_references::pin(&pin.part, &pin.pin),
+        Some(label::At::Connection(connection)) => reference_of(
+            written_kind(connection),
+            &circuit_references::connection(&connection.part, &connection.name),
         ),
         Some(label::At::Point(point)) => grid_point(point),
         None => P::Text("None".to_string()),

@@ -670,7 +670,7 @@ fn check_published_declarations(
     Ok(())
 }
 
-/// Checks the bindings' ports and open pins against the circuit, and that each
+/// Checks the bindings' ports and open ports against the circuit, and that each
 /// child's port left open via `no_connect()` may be.
 fn check_bindings(block: &Block<'_>, bindings: &SchematicBindings) -> Result<(), String> {
     let mut binding_entries = Vec::new();
@@ -682,20 +682,20 @@ fn check_bindings(block: &Block<'_>, bindings: &SchematicBindings) -> Result<(),
     }
     let children = block.children;
     for ib in &bindings.instances {
-        if ib.open_pins.is_empty() || !block.placed.instances.contains_key(ib.name.as_str()) {
+        if ib.open_ports.is_empty() || !block.placed.instances.contains_key(ib.name.as_str()) {
             continue;
         }
         if let Some(&child_field) = children.field_by_instance.get(ib.name.as_str())
             && let Some(vc) = children.validated.get(child_field)
         {
-            for open in &ib.open_pins {
-                if let Some(cport) = vc.interface.ports.iter().find(|p| p.name == open.pin)
+            for open in &ib.open_ports {
+                if let Some(cport) = vc.interface.ports.iter().find(|p| p.name == open.port)
                     && !cport.can_leave_open
                 {
                     return Err(format!(
                         "{}.{} is left open via no_connect(), but its checked interface sets \
                          can_leave_open=false",
-                        ib.name, open.pin
+                        ib.name, open.port
                     ));
                 }
             }

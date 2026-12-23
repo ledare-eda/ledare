@@ -492,7 +492,7 @@ fn terminal(names: &FlatMirror, (device, _): Named<'_>, members: Members<'_>) ->
     }
     let pins: Vec<String> = members
         .iter()
-        .map(|(member, label)| circuit_references::pin(&names.device_name(member), label))
+        .map(|(member, label)| circuit_references::connection(&names.device_name(member), label))
         .collect();
     signoff_checks::symmetry_items::format_resistance_terminal(&pins)
 }
@@ -516,7 +516,7 @@ fn key_terminal(names: &FlatMirror, (device, label): Named<'_>) -> String {
         .flat_map(|one| {
             let name = names.device_name(one);
             pins.iter()
-                .map(move |pin| circuit_references::pin(&name, pin))
+                .map(move |pin| circuit_references::connection(&name, pin))
                 .collect::<Vec<_>>()
         })
         .collect();

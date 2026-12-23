@@ -60,7 +60,7 @@ fn export_union_rejects_unbridged_adjacent_pins_and_cross_layer_gap() {
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -93,7 +93,7 @@ fn export_union_rejects_unbridged_adjacent_pins_and_cross_layer_gap() {
         pdk: &pdk,
         drawing_bindings: &db_br,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -138,7 +138,7 @@ fn export_union_rejects_unbridged_adjacent_pins_and_cross_layer_gap() {
         pdk: &pdk,
         drawing_bindings: &db_gap,
         top_module: &module,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -217,8 +217,8 @@ fn private_pass_through_forwarded_copies_preserve_child_pin_support_without_brid
             &[("a", "a"), ("y", "X1.y"), ("vdd", "vdd"), ("vss", "vss")],
         )],
     );
-    let mut open_pins = BTreeSet::new();
-    open_pins.insert(("X1".to_string(), "y".to_string()));
+    let mut open_ports = BTreeSet::new();
+    open_ports.insert(("X1".to_string(), "y".to_string()));
 
     let mut pb = ParentBuilder::default();
     pb.add_forwarded_copy_origin(("X1", "a", ""), ("a", ""), "m2", (0, 0, 200, 300));
@@ -231,7 +231,7 @@ fn private_pass_through_forwarded_copies_preserve_child_pin_support_without_brid
         pdk: &pdk,
         drawing_bindings: &db,
         top_module: &module,
-        open_pins: &open_pins,
+        open_ports: &open_ports,
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -291,7 +291,7 @@ fn private_pass_through_forwarded_copies_preserve_child_pin_support_without_brid
         pdk: &pdk,
         drawing_bindings: &db_unbr,
         top_module: &mod_dual,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -328,7 +328,7 @@ fn private_pass_through_forwarded_copies_preserve_child_pin_support_without_brid
         pdk: &pdk,
         drawing_bindings: &db_ext_ok,
         top_module: &mod_dual,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -352,7 +352,7 @@ fn private_pass_through_forwarded_copies_preserve_child_pin_support_without_brid
         pdk: &pdk,
         drawing_bindings: &db_ext_bad,
         top_module: &mod_dual,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[PlacedChildInput {
             instance: "X1",
             transform: id_tf,
@@ -434,7 +434,7 @@ fn mixed_explicit_and_forwarded_copy_union_resolves_together() {
         pdk: &pdk,
         drawing_bindings: &db_ok,
         top_module: &parent_mod,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[
             PlacedChildInput {
                 instance: "X1",
@@ -466,7 +466,7 @@ fn mixed_explicit_and_forwarded_copy_union_resolves_together() {
         pdk: &pdk,
         drawing_bindings: &db_bad,
         top_module: &parent_mod,
-        open_pins: &BTreeSet::new(),
+        open_ports: &BTreeSet::new(),
         placed_children: &[
             PlacedChildInput {
                 instance: "X1",

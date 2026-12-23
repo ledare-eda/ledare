@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use circuit_references::pin;
+use circuit_references::connection;
 use declarations_rust_proto::ledare::procedural::declared_intent::Intent;
 use procedural_host::{Diagnostic, Place, nearest};
 use schematic_geometry::symbol_proto::Symbol;
@@ -21,21 +21,24 @@ use crate::symbol;
 /// A connection on a net: its part, and the connection itself.
 struct OnNet<'a> {
     part: &'a Part,
-    pin: &'a str,
+    connection: &'a str,
     open: bool,
 }
 
 impl OnNet<'_> {
     /// `b` of `C3`.
     fn named(&self) -> String {
-        format!("`{}` of `{}`", self.pin, self.part.name)
+        format!("`{}` of `{}`", self.connection, self.part.name)
     }
 }
 
-/// The connections `pins`, and the verb that agrees with them: "`b` of `R1`
+/// The connections `connections`, and the verb that agrees with them: "`b` of `R1`
 /// is", "`b` of `R1` and `a` of `R2` are".
-fn pins_are(pins: &[&OnNet]) -> String {
-    let named: Vec<String> = pins.iter().map(|pin| pin.named()).collect();
+fn connections_are(connections: &[&OnNet]) -> String {
+    let named: Vec<String> = connections
+        .iter()
+        .map(|connection| connection.named())
+        .collect();
     match named.split_last() {
         Some((last, [])) => format!("{last} is"),
         Some((last, rest)) => format!("{} and {last} are", rest.join(", ")),
@@ -134,15 +137,15 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
     let mut order: BTreeMap<&str, usize> = BTreeMap::new();
     let mut nets: Vec<(&str, Vec<OnNet>)> = Vec::new();
     for part in &recorder.parts {
-        for pin in part.body.pins() {
-            let index = *order.entry(pin.net.as_str()).or_insert_with(|| {
-                nets.push((pin.net.as_str(), Vec::new()));
+        for connection in part.body.connections() {
+            let index = *order.entry(connection.net.as_str()).or_insert_with(|| {
+                nets.push((connection.net.as_str(), Vec::new()));
                 nets.len() - 1
             });
             nets[index].1.push(OnNet {
                 part,
-                pin: &pin.pin,
-                open: pin.open,
+                connection: &connection.name,
+                open: connection.open,
             });
         }
     }
@@ -150,17 +153,17 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
     // have meant.
     let connected: BTreeSet<&str> = nets
         .iter()
-        .filter(|(_, pins)| pins.iter().all(|pin| !pin.open))
+        .filter(|(_, connections)| connections.iter().all(|connection| !connection.open))
         .map(|(net, _)| *net)
         .chain(port_names.iter().copied())
         .collect();
-    for (net, pins) in &nets {
-        if let Some(open) = pins.iter().find(|pin| pin.open) {
-            let others: Vec<&OnNet> = pins
+    for (net, connections) in &nets {
+        if let Some(open) = connections.iter().find(|connection| connection.open) {
+            let others: Vec<&OnNet> = connections
                 .iter()
-                .filter(|pin| !std::ptr::eq(*pin, open))
+                .filter(|connection| !std::ptr::eq(*connection, open))
                 .collect();
-            let stated = if *net == pin(&open.part.name, open.pin) {
+            let stated = if *net == connection(&open.part.name, open.connection) {
                 "no_connect()".to_string()
             } else {
                 format!("no_connect({net:?})")
@@ -168,7 +171,7 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
             let also = if port_names.contains(net) {
                 "which is a port too".to_string()
             } else if !others.is_empty() {
-                format!("which {} on too", pins_are(&others))
+                format!("which {} on too", connections_are(&others))
             } else {
                 continue;
             };
@@ -180,17 +183,17 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
                     open.named()
                 ),
             );
-        } else if !port_names.contains(net) && pins.len() == 1 {
+        } else if !port_names.contains(net) && connections.len() == 1 {
             let near = match nearest(net, connected.iter().copied()) {
                 Some(near) => format!("; the nearest of the module's nets is `{near}`"),
                 None => String::new(),
             };
             fail(
-                &pins[0].part.place,
+                &connections[0].part.place,
                 format!(
                     "the net `{net}` joins one connection, {}, and a net that is no port joins two connections \
                      at least{near}. A connection left open is `no_connect()`.",
-                    pins[0].named()
+                    connections[0].named()
                 ),
             );
         }
@@ -206,7 +209,7 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
                 &port.place,
                 format!(
                     "the port `{name}` is `no_connect = True`, but {} on it",
-                    pins_are(&on)
+                    connections_are(&on)
                 ),
             );
         } else if !port.no_connect && on.is_empty() {
@@ -220,7 +223,7 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
         }
     }
     // Names that differ only in case, which SPICE reads as one name: each
-    // net where the text first states it, a port's word or a part's pin,
+    // net where the text first states it, a port's word or a part's connection,
     // and each part, at the place of the later spelling in the order of the
     // text, by which the failures are reported too (a part placed in a
     // function stands at its call there, however late the function runs).
@@ -231,11 +234,11 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
             (&port.place, name, format!("the port `{name}`"))
         })
         .collect();
-    for (net, pins) in &nets {
+    for (net, connections) in &nets {
         if !port_names.contains(net) {
-            let first = pins
+            let first = connections
                 .iter()
-                .min_by_key(|pin| pin.part.place.call.start)
+                .min_by_key(|connection| connection.part.place.call.start)
                 .expect("a net is on a connection");
             nets_stated.push((
                 &first.part.place,
@@ -258,12 +261,14 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
     // (decisions/schematics.md, "A net's name is an identifier or the
     // connection that names it, ..."), where the text first states the net. A
     // port's name has no dot.
-    for (net, pins) in &nets {
-        let on = pins.iter().map(|on| (on.part.name.as_str(), on.pin));
+    for (net, connections) in &nets {
+        let on = connections
+            .iter()
+            .map(|on| (on.part.name.as_str(), on.connection));
         if let Some(problem) = schematic_words::dotted_net_problem(net, on) {
-            let first = pins
+            let first = connections
                 .iter()
-                .min_by_key(|pin| pin.part.place.call.start)
+                .min_by_key(|connection| connection.part.place.call.start)
                 .expect("a net is on a connection");
             fail(&first.part.place, problem);
         }
@@ -307,11 +312,12 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
         .copied()
         .chain(port_names.iter().copied())
         .collect();
-    let module_pins: Vec<(&str, &str, &str)> = nets
+    let module_connections: Vec<(&str, &str, &str)> = nets
         .iter()
-        .flat_map(|(net, pins)| {
-            pins.iter()
-                .map(move |on| (on.part.name.as_str(), on.pin, *net))
+        .flat_map(|(net, connections)| {
+            connections
+                .iter()
+                .map(move |on| (on.part.name.as_str(), on.connection, *net))
         })
         .collect();
     for intent in &recorder.intents {
@@ -331,7 +337,10 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
             }
             // A net is asked for by its one name: another connection on it is
             // refused with the name to write.
-            let message = match schematic_words::pin_on_net(name, module_pins.iter().copied()) {
+            let message = match schematic_words::connection_on_net(
+                name,
+                module_connections.iter().copied(),
+            ) {
                 Some(net) => format!(
                     "`{word}` names `{name}`, which {}",
                     schematic_words::on_the_net(net)

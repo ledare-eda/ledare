@@ -194,8 +194,8 @@ function resolveDiagnosticTargets(diag, data) {
           addTarget(lookup(o, "pin", pinPub));
         }
       }
-    } else if (key.startsWith("external_wiring:open_pin:")) {
-      const rest = key.slice("external_wiring:open_pin:".length);
+    } else if (key.startsWith("external_wiring:open_port:")) {
+      const rest = key.slice("external_wiring:open_port:".length);
       const sep = rest.indexOf(":");
       if (sep > 0) {
         const inst = rest.slice(0, sep);

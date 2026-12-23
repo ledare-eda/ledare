@@ -62,8 +62,8 @@ fn at(line: u32, callers: &[u32]) -> Place {
 }
 
 fn resistor(name: &str, class: &str, a: &str, b: &str, place: Place) -> Part {
-    let pin = |pin: &str, net: &str| Pin {
-        pin: pin.to_string(),
+    let connection = |connection: &str, net: &str| Connection {
+        name: connection.to_string(),
         net: net.to_string(),
         ..Default::default()
     };
@@ -73,7 +73,11 @@ fn resistor(name: &str, class: &str, a: &str, b: &str, place: Place) -> Part {
         part: Some(part::Part::Device(Box::new(Device {
             kind: device::Kind::RESISTOR.into(),
             device_class: class.to_string(),
-            pins: vec![pin("a", a), pin("b", b), pin("body", "vss")],
+            connections: vec![
+                connection("a", a),
+                connection("b", b),
+                connection("body", "vss"),
+            ],
             length_nm: 1000,
             ..Default::default()
         }))),
@@ -376,7 +380,7 @@ fn a_span_beyond_the_text_is_at_its_nearest_place() {
 }
 
 #[test]
-fn schematic_bindings_capture_ports_groups_instances_open_pins_without_spans() {
+fn schematic_bindings_capture_ports_groups_instances_open_ports_without_spans() {
     use buffa::Message;
     use circuit_rust_proto::ledare::{Module, Netlist as CircuitNetlist};
 
@@ -429,19 +433,19 @@ fn schematic_bindings_capture_ports_groups_instances_open_pins_without_spans() {
         ..Default::default()
     };
 
-    let make_inst = |name: &str, child_field: &str, pins: Vec<Pin>, line: u32| Part {
+    let make_inst = |name: &str, child_field: &str, connections: Vec<Connection>, line: u32| Part {
         name: name.to_string(),
         place: buffa::MessageField::some(place(line, 1, line, 20)),
         part: Some(part::Part::Instance(Box::new(Instance {
             child: child_field.to_string(),
-            pins,
+            connections,
             ..Default::default()
         }))),
         ..Default::default()
     };
 
-    let pin = |p: &str, net: &str, open: bool| Pin {
-        pin: p.to_string(),
+    let connection = |p: &str, net: &str, open: bool| Connection {
+        name: p.to_string(),
         net: net.to_string(),
         open,
         ..Default::default()
@@ -462,9 +466,9 @@ fn schematic_bindings_capture_ports_groups_instances_open_pins_without_spans() {
                 "XB",
                 "second",
                 vec![
-                    pin("a", "inp", false),
-                    pin("y", "out1", false),
-                    pin("aux", "custom_open", true),
+                    connection("a", "inp", false),
+                    connection("y", "out1", false),
+                    connection("aux", "custom_open", true),
                 ],
                 8,
             ),
@@ -472,9 +476,9 @@ fn schematic_bindings_capture_ports_groups_instances_open_pins_without_spans() {
                 "XA",
                 "first",
                 vec![
-                    pin("a", "inp", false),
-                    pin("y", "out0", false),
-                    pin("aux", "XA.aux", true),
+                    connection("a", "inp", false),
+                    connection("y", "out0", false),
+                    connection("aux", "XA.aux", true),
                 ],
                 9,
             ),
@@ -524,13 +528,13 @@ fn schematic_bindings_capture_ports_groups_instances_open_pins_without_spans() {
     assert_eq!(b.instances.len(), 2);
     assert_eq!(b.instances[0].name, "XA");
     assert_eq!(b.instances[0].child_field, "first");
-    assert_eq!(b.instances[0].open_pins.len(), 1);
-    assert_eq!(b.instances[0].open_pins[0].pin, "aux");
-    assert_eq!(b.instances[0].open_pins[0].net, "XA.aux");
+    assert_eq!(b.instances[0].open_ports.len(), 1);
+    assert_eq!(b.instances[0].open_ports[0].port, "aux");
+    assert_eq!(b.instances[0].open_ports[0].net, "XA.aux");
 
     assert_eq!(b.instances[1].name, "XB");
     assert_eq!(b.instances[1].child_field, "second");
-    assert_eq!(b.instances[1].open_pins.len(), 1);
-    assert_eq!(b.instances[1].open_pins[0].pin, "aux");
-    assert_eq!(b.instances[1].open_pins[0].net, "custom_open");
+    assert_eq!(b.instances[1].open_ports.len(), 1);
+    assert_eq!(b.instances[1].open_ports[0].port, "aux");
+    assert_eq!(b.instances[1].open_ports[0].net, "custom_open");
 }

@@ -495,8 +495,8 @@ pub struct Own {
     /// simulations; each is walked of each call's fixture before any type
     /// runs, and one that no look meters is refused there.
     pub meters: BTreeMap<String, Vec<String>>,
-    /// Of each test whose calls read the voltage at a pin inside the block
-    /// under test, by its name, the pins' paths: each is walked of each
+    /// Of each test whose calls read the voltage at a connection inside the block
+    /// under test, by its name, the connections' paths: each is walked of each
     /// call's fixture before any type runs, which each call's compile inputs
     /// hold (`CompileCall.readings`) and `gather` gives each of its
     /// simulations.
@@ -754,7 +754,7 @@ impl Planner<'_> {
 
     /// The plan's call `id` on `instance`, of `measurement`, at `condition`,
     /// saving the nets, metering the terminals and reading the voltages at
-    /// the pins of `looked`, a look's, beside its type's probes: the
+    /// the connections of `looked`, a look's, beside its type's probes: the
     /// parts of the instance that a look writes or alters evaluated by the
     /// spec's formulas, the look's, and the rest by the bench's.
     fn call(
@@ -878,7 +878,7 @@ impl Planner<'_> {
                 ..Default::default()
             });
         }
-        // A look's voltages at pins, each walked before any type runs.
+        // A look's voltages at connections, each walked before any type runs.
         for path in readings {
             self.lookups.resolve_reading(
                 &measurement.name,
@@ -931,7 +931,7 @@ impl Planner<'_> {
 }
 
 /// A path that a `ledare.Probe` role binds, and whether the file says that it
-/// names a net or a pin.
+/// names a net or a connection.
 pub struct Probed {
     pub kind: Kind,
     pub path: String,

@@ -40,10 +40,10 @@ pub(crate) enum Body {
 
 impl Body {
     /// Its connections, in its kind's order or its child's.
-    pub fn pins(&self) -> &[proto::Pin] {
+    pub fn connections(&self) -> &[proto::Connection] {
         match self {
-            Body::Device(device) => &device.pins,
-            Body::Instance(instance) => &instance.pins,
+            Body::Device(device) => &device.connections,
+            Body::Instance(instance) => &instance.connections,
         }
     }
 }

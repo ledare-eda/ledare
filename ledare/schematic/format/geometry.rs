@@ -21,7 +21,7 @@ use schematic_words::Sizes;
 
 use crate::declare::Inputs;
 use crate::document::*;
-use crate::module::{self, Pins, line_and_column};
+use crate::module::{self, Connections, line_and_column};
 use crate::print::sizing_formula;
 use crate::read::{read, read_shape};
 use crate::variant::{self, Present};
@@ -348,7 +348,9 @@ fn port_inputs(text: &str, ports: &[PortEntry]) -> Vec<sg::PortInput> {
             role: port_role(port.word.role),
             at: port.at.as_ref().map(|at| match at {
                 PortAt::Point(pt) => sg::PortAt::Point(sg::GridPoint::new(pt.x, pt.y)),
-                PortAt::Pin(pin) => sg::PortAt::Pin(sg::PinRef::new(&pin.part, &pin.pin)),
+                PortAt::Connection(connection) => {
+                    sg::PortAt::Pin(sg::PinRef::new(&connection.part, &connection.name))
+                }
             }),
             no_connect: port.no_connect,
             source: Some(source_span(text, port.range)),
@@ -365,7 +367,9 @@ fn wire_inputs(text: &str, wires: &[&Wire]) -> Vec<sg::WireInput> {
                 .steps
                 .iter()
                 .map(|step| match step {
-                    WireStep::Pin(pin) => sg::WireStep::Pin(sg::PinRef::new(&pin.part, &pin.pin)),
+                    WireStep::Connection(connection) => {
+                        sg::WireStep::Pin(sg::PinRef::new(&connection.part, &connection.name))
+                    }
                     WireStep::Port(name) => sg::WireStep::Port(name.value.clone()),
                     WireStep::Point(pt) => sg::WireStep::Point(sg::GridPoint::new(pt.x, pt.y)),
                     WireStep::X(val, _) => sg::WireStep::Track(sg::Track::X(val.value)),
@@ -383,7 +387,9 @@ fn label_inputs(text: &str, labels: &[&Label]) -> Vec<sg::LabelInput> {
         .map(|label| sg::LabelInput {
             net: label.net.value.clone(),
             at: match &label.at {
-                LabelAt::Pin(pin) => sg::LabelAt::Pin(sg::PinRef::new(&pin.part, &pin.pin)),
+                LabelAt::Connection(connection) => {
+                    sg::LabelAt::Pin(sg::PinRef::new(&connection.part, &connection.name))
+                }
                 LabelAt::Point(pt) => sg::LabelAt::Point(sg::GridPoint::new(pt.x, pt.y)),
             },
             side: label
@@ -455,26 +461,26 @@ fn map_geometry_errors(
     diagnostics
 }
 
-/// Reorders resolved pin nets into canonical declaration order
-/// (`device.word.pins` for devices, `children[field]` port order for
+/// Reorders the connections' resolved nets into canonical declaration order
+/// (`device.word.terminals` for devices, `children[field]` port order for
 /// instances). This guarantees PMOS (`d, g, s, b` vs symbol `s, g, d, b`) and
 /// custom `drawn` child symbols produce byte-identical `Declarations`.
-fn reorder_pins(
+fn reorder_connections(
     present: &Present,
     children: &BTreeMap<String, Arc<Vec<CircuitPort>>>,
-    pin_nets: &[(String, Vec<(String, String)>)],
-) -> Pins {
+    connection_nets: &[(String, Vec<(String, String)>)],
+) -> Connections {
     present
         .parts
         .iter()
-        .zip(pin_nets)
+        .zip(connection_nets)
         .map(|(part, (_name, raw))| {
             let by_pin: BTreeMap<&str, &str> = raw
                 .iter()
-                .map(|(pin, net)| (pin.as_str(), net.as_str()))
+                .map(|(connection, net)| (connection.as_str(), net.as_str()))
                 .collect();
             let order: Vec<&str> = match &part.kind {
-                PartKind::Device(device) => device.word.pins.to_vec(),
+                PartKind::Device(device) => device.word.terminals.to_vec(),
                 PartKind::Instance(instance) => children[&instance.child.value]
                     .iter()
                     .map(|port| port.name.as_str())
@@ -482,12 +488,12 @@ fn reorder_pins(
             };
             order
                 .into_iter()
-                .map(|pin| {
+                .map(|connection| {
                     let net = by_pin
-                        .get(pin)
+                        .get(connection)
                         .copied()
                         .expect("resolved geometry connections cover every electrical connection of the part");
-                    (pin.to_string(), net.to_string())
+                    (connection.to_string(), net.to_string())
                 })
                 .collect()
         })
@@ -500,7 +506,7 @@ pub(crate) fn resolve_geometry_connectivity(
     inputs: &Inputs,
     schematic: &Schematic,
     present: &Present,
-) -> Result<Pins, Vec<Diagnostic>> {
+) -> Result<Connections, Vec<Diagnostic>> {
     let missing = check_missing_children(present, inputs.children());
     if !missing.is_empty() {
         return Err(missing);
@@ -510,10 +516,13 @@ pub(crate) fn resolve_geometry_connectivity(
         .parts
         .iter()
         .map(|part| {
-            let pins = match &part.kind {
-                PartKind::Device(device) => {
-                    device.word.pins.iter().map(|p| (*p).to_string()).collect()
-                }
+            let connections = match &part.kind {
+                PartKind::Device(device) => device
+                    .word
+                    .terminals
+                    .iter()
+                    .map(|p| (*p).to_string())
+                    .collect(),
                 PartKind::Instance(instance) => inputs.children()[&instance.child.value]
                     .iter()
                     .map(|p| p.name.clone())
@@ -521,7 +530,7 @@ pub(crate) fn resolve_geometry_connectivity(
             };
             sg::ConnectivityPart {
                 name: part.name.value.clone(),
-                pins,
+                pins: connections,
                 source: Some(source_span(inputs.text(), part.range)),
             }
         })
@@ -537,13 +546,13 @@ pub(crate) fn resolve_geometry_connectivity(
     };
     let conn = sg::resolve_connectivity(&input)
         .map_err(|errs| map_geometry_errors(errs, schematic, present, &[]))?;
-    let pins = reorder_pins(present, inputs.children(), &conn.pin_nets);
-    let mut intent_failures = module::check_intents(schematic, present, &pins, &absent_refs);
+    let connections = reorder_connections(present, inputs.children(), &conn.pin_nets);
+    let mut intent_failures = module::check_intents(schematic, present, &connections, &absent_refs);
     if !intent_failures.is_empty() {
         intent_failures.sort_by_key(|d| (d.range.start, d.range.end));
         return Err(intent_failures);
     }
-    Ok(pins)
+    Ok(connections)
 }
 
 fn instance_symbol(
@@ -702,7 +711,7 @@ fn build_part_inputs(
     }
 }
 
-/// Resolves a geometry schematic into canonical pin connectivity and its full
+/// Resolves a geometry schematic into canonical connectivity and its full
 /// [`scene_proto::Scene`] (including picture checks and style notes), plus
 /// module intent checks.
 pub(crate) fn resolve_geometry_scene(
@@ -710,7 +719,7 @@ pub(crate) fn resolve_geometry_scene(
     schematic: &Schematic,
     present: &Present,
     sizes: Option<&[Option<Sizes>]>,
-) -> Result<(Pins, scene_proto::Scene), Vec<Diagnostic>> {
+) -> Result<(Connections, scene_proto::Scene), Vec<Diagnostic>> {
     let missing = check_missing_children(present, inputs.children());
     if !missing.is_empty() {
         return Err(missing);
@@ -763,13 +772,13 @@ pub(crate) fn resolve_geometry_scene(
     };
     let resolved = sg::resolve(&scene_input)
         .map_err(|errs| map_geometry_errors(errs, schematic, present, &pair_spans))?;
-    let pins = reorder_pins(present, inputs.children(), &resolved.pin_nets);
-    let mut intent_failures = module::check_intents(schematic, present, &pins, &absent_refs);
+    let connections = reorder_connections(present, inputs.children(), &resolved.pin_nets);
+    let mut intent_failures = module::check_intents(schematic, present, &connections, &absent_refs);
     if !intent_failures.is_empty() {
         intent_failures.sort_by_key(|d| (d.range.start, d.range.end));
         return Err(intent_failures);
     }
-    Ok((pins, resolved.scene))
+    Ok((connections, resolved.scene))
 }
 
 /// Formats a non-fatal [`StyleNote`] for stderr reporting:
@@ -851,7 +860,10 @@ pub fn shift(text: &str, axis: Axis, from: i32, by: i32) -> Result<String, Vec<D
                 WireStep::Y(val, _) if axis == Axis::Y => {
                     val.value = shift_val(val.value, val.range, &mut errors);
                 }
-                WireStep::Pin(_) | WireStep::Port(_) | WireStep::X(_, _) | WireStep::Y(_, _) => {}
+                WireStep::Connection(_)
+                | WireStep::Port(_)
+                | WireStep::X(_, _)
+                | WireStep::Y(_, _) => {}
             }
         }
     }
@@ -902,27 +914,33 @@ pub fn places(inputs: &Inputs) -> Result<String, Vec<Diagnostic>> {
             .map_err(|errs| map_geometry_errors(errs, schematic, &present, &[]))?;
     let wire_places = sg::resolve_wire_places(&resolved_parts, &port_ins, &wire_ins);
 
-    // Best-effort pin-to-net lookup: prefer full connectivity when clean, else
-    // collect nets from port pin-attachments, pin labels, and wire pin ends.
-    let mut pin_net_map: BTreeMap<(String, String), String> = BTreeMap::new();
+    // Best-effort lookup of the connections' nets: prefer full connectivity when clean, else
+    // collect nets from ports', labels' and wires' connections.
+    let mut connection_net_map: BTreeMap<(String, String), String> = BTreeMap::new();
     for port in schematic.flat_ports() {
-        if let Some(PortAt::Pin(pin)) = &port.at {
-            pin_net_map.insert((pin.part.clone(), pin.pin.clone()), port.name.value.clone());
+        if let Some(PortAt::Connection(connection)) = &port.at {
+            connection_net_map.insert(
+                (connection.part.clone(), connection.name.clone()),
+                port.name.value.clone(),
+            );
         }
     }
     for label in &present.labels {
-        if let LabelAt::Pin(pin) = &label.at {
-            pin_net_map.insert((pin.part.clone(), pin.pin.clone()), label.net.value.clone());
+        if let LabelAt::Connection(connection) = &label.at {
+            connection_net_map.insert(
+                (connection.part.clone(), connection.name.clone()),
+                label.net.value.clone(),
+            );
         }
     }
     for wire in &present.wires {
         let last = wire.steps.len().saturating_sub(1);
         for (i, step) in wire.steps.iter().enumerate() {
             if (i == 0 || i == last)
-                && let WireStep::Pin(pin) = step
+                && let WireStep::Connection(connection) = step
             {
-                pin_net_map
-                    .entry((pin.part.clone(), pin.pin.clone()))
+                connection_net_map
+                    .entry((connection.part.clone(), connection.name.clone()))
                     .or_insert_with(|| wire.net.value.clone());
             }
         }
@@ -959,7 +977,9 @@ pub fn places(inputs: &Inputs) -> Result<String, Vec<Diagnostic>> {
     for port in schematic.flat_ports() {
         let at_str = match &port.at {
             Some(PortAt::Point(pt)) => format!("at ({}, {})", pt.x, pt.y),
-            Some(PortAt::Pin(pin)) => format!("at {}.{}", pin.part, pin.pin),
+            Some(PortAt::Connection(connection)) => {
+                format!("at {}.{}", connection.part, connection.name)
+            }
             None => "(unplaced)".to_string(),
         };
         let nc = if port.no_connect { " [no_connect]" } else { "" };
@@ -1000,7 +1020,7 @@ pub fn places(inputs: &Inputs) -> Result<String, Vec<Diagnostic>> {
             part_place.text_room_world,
         );
         for pin in &part_place.pins {
-            let net = pin_net_map
+            let net = connection_net_map
                 .get(&(part_place.name.clone(), pin.name.clone()))
                 .map_or("<unconnected>", String::as_str);
             let _ = writeln!(

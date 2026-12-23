@@ -909,7 +909,7 @@ fn placed_polygons(
 /// its instance's, and of each pin of a block whose net in the placing
 /// cell's module the placing cell has no label of, the pin's label follows
 /// its block's, as a net's label on its metal's drawing layer, named with
-/// the placing cell's instances: an open pin's net, `XA.outn` of a block
+/// the placing cell's instances: an open port's net, `XA.outn` of a block
 /// placed as XA, or a net that the blocks' pins alone join. A pin's label
 /// on a layer that names no drawing layer, or of a block that the
 /// schematic hasn't, gets none. A stack of its own.
