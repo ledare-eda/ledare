@@ -93,12 +93,23 @@ def _verified(report: spec_report_pb2.SpecReport) -> bool:
     return report.lvs.netlists_match and report.lvs.properties_match
 
 
+# What a column's heading calls each level of `pex` that reduces the wiring.
+_REDUCTIONS = {
+    spec_report_pb2.Pex.REDUCED: "reduced",
+    spec_report_pb2.Pex.AGGRESSIVELY_REDUCED: "aggressively reduced",
+}
+
+
 def _column(report: spec_report_pb2.SpecReport) -> str:
     if report.netlist == spec_report_pb2.SpecReport.EXTRACTED:
         if not _verified(report):
             return f"{report.pdk} post-layout, **UNVERIFIED**"
-        if report.HasField("pex") and report.pex.used != spec_report_pb2.Pex.FULL:
-            return f"{report.pdk} post-layout, **reduced wiring**"
+        reduction = _REDUCTIONS.get(report.pex.used)
+        if reduction:
+            return (
+                f"{report.pdk} post-layout, **wiring {reduction} from "
+                f"{report.pex.extracted_nodes} nodes to {report.pex.simulated_nodes}**"
+            )
         return f"{report.pdk} post-layout"
     return report.pdk
 

@@ -26,11 +26,12 @@ import pyarrow as pa
 import pyarrow.ipc as ipc
 
 # The metadata keys of the tables' schemas and of their fields: the block's
-# label and the PDK, of `calls.arrow`, `figures.arrow`, `plots.arrow` and
+# label, the PDK and, where the netlist rests on something, what, of `calls.arrow`, `figures.arrow`, `plots.arrow` and
 # `devices.arrow`; and a field's unit, of a plot's column and of a quantity's
 # column of `calls.arrow`.
 BLOCK = b"ledare.look.block"
 PDK = b"ledare.look.pdk"
+RESTING = b"ledare.look.resting"
 UNIT = b"ledare.waveforms.unit"
 
 

@@ -414,13 +414,18 @@ impl Files<'_> {
     }
 }
 
-/// The keys of the metadata of each of a look's tables: its block's label
-/// and its PDK.
-fn keys(given: &Given) -> Vec<(String, String)> {
-    vec![
+/// The keys of the metadata of each of a look's tables: its block's label,
+/// its PDK and, where it rests on something, what the netlist does
+/// (`crate::resting`).
+fn keys(given: &Given, loaded: &Loaded) -> Vec<(String, String)> {
+    let mut keys = vec![
         ("ledare.look.block".to_string(), given.block.to_string()),
         ("ledare.look.pdk".to_string(), given.pdk.to_string()),
-    ]
+    ];
+    if let Some(resting) = crate::resting(loaded) {
+        keys.push(("ledare.look.resting".to_string(), resting));
+    }
+    keys
 }
 
 /// The tables of `look`'s queries, `chosen` with their calls
@@ -459,7 +464,7 @@ pub fn tables(
     let mut files = Files {
         directory: &plots,
         next: 0,
-        keys: keys(given),
+        keys: keys(given, loaded),
     };
     let mut calls = Vec::new();
     let mut figures = Vec::new();
@@ -522,7 +527,7 @@ pub fn tables(
     if !faults.is_empty() {
         return Err(faults);
     }
-    let metadata = keys(given);
+    let metadata = keys(given, loaded);
     let written = [
         (
             "calls.arrow",

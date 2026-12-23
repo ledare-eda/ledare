@@ -917,10 +917,11 @@ What a level leaves as it is:
   electromigration's, have the schematic, with no wiring at any level.
 
 A target that states a level is signed off with it. Its report records the level
-and how much smaller the netlist was, which the spec test prints, and which the
-sign-off table says after the spec's rating, a sweep's table below it and a
-datasheet in its column's heading. A variant doesn't take its block's level: it
-states its own, or has the full extraction.
+and how much smaller the netlist was, and what is made of the report says so:
+the spec test, the sign-off table after the rating of the spec and of each
+guideline that a limit of the spec holds, a sweep's table below it, a
+datasheet's column heading, and a look's tables. A variant doesn't take its
+block's level: it states its own, or has the full extraction.
 
 ### Gradients across the die
 

@@ -268,7 +268,7 @@ def _pex_impl(ctx):
     )
     for pex in ["full", "reduced", "aggressively_reduced"]:
         asserts.true(env, "it has no layout to extract" in pex_problem("x", False, pex))
-    asserts.true(env, "or `layout = False` to draw none" in pex_problem("x", True, "none"))
+    asserts.true(env, "a block by leaving `layout` out and a variant by `layout = False`" in pex_problem("x", True, "none"))
     return unittest.end(env)
 
 _pex_test = unittest.make(_pex_impl)

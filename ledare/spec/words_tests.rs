@@ -1088,8 +1088,8 @@ fn a_reduction_of_the_extracted_wiring_is_described_and_printed() {
     let reduced = said(Level::AGGRESSIVELY_REDUCED, Level::REDUCED);
     assert_eq!(
         reduced,
-        "An approximation of the layout: its extracted wiring reduced, by \
-         `pex = \"aggressively_reduced\"`, from 729 nodes to 35"
+        "An approximation of the layout: its extracted wiring reduced, from 729 \
+         nodes to 35, by `pex = \"aggressively_reduced\"`"
     );
     let mut lines = Vec::new();
     print_summary(&rep, &Listed::new(), &HashMap::new(), &mut |line| {

@@ -28,7 +28,7 @@ use buffa::Message;
 use python_format::{format_fixed, format_general, is_space, splitlines};
 use reading::words;
 use shortfalls_rust_proto::ledare::Shortfalls;
-use spec_report_rust_proto::ledare::{SpecReport, pex};
+use spec_report_rust_proto::ledare::SpecReport;
 use sweep_rust_proto::ledare::{SweepReport, VariantReport};
 
 /// The test of a spec report's error that says that the report failed to
@@ -902,25 +902,29 @@ pub fn table(
     }
     // How much of its extracted wiring each variant simulated, where the
     // sweep's `pex` states a reduction.
+    let mut reduced = false;
     let wiring: Vec<String> = report
         .variants
         .iter()
         .filter_map(|variant| {
-            let pex = variant.extracted.pex.as_option()?;
-            Some(if pex.used == pex::Level::FULL {
-                format!("{} its full extraction", variant.name)
-            } else {
-                format!(
-                    "{} from {} nodes to {}",
-                    variant.name, pex.extracted_nodes, pex.simulated_nodes
-                )
+            variant.extracted.pex.as_option()?;
+            let wiring = words::reduced_wiring(&variant.extracted);
+            reduced |= wiring.is_some();
+            Some(match wiring {
+                Some(wiring) => format!("{} has its {wiring}", variant.name),
+                None => format!("{} has its full extraction", variant.name),
             })
         })
         .collect();
     let wiring = (!wiring.is_empty()).then(|| {
+        if !reduced {
+            return "The post-layout values are of each variant's full extraction: the sweep's \
+                    `pex` found no smaller wiring worth using."
+                .to_owned();
+        }
         format!(
-            "The post-layout values are approximations, with the extracted wiring reduced by the \
-             sweep's `pex`: {}. Confirm a variant in a sweep that states none, whose simulations \
+            "The sweep's `pex` makes post-layout values approximations where it reduces the \
+             extracted wiring: {}. Confirm a variant in a sweep that states none, whose simulations \
              have the full extraction.",
             wiring.join(", ")
         )

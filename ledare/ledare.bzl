@@ -879,7 +879,7 @@ def _block_under_test_files_impl(ctx):
 
 # A block's or variant's `BlockUnderTest` files on each of its processes,
 # `name_block_under_test_files`, gathered from its spec checks' pools
-# (`RunnerPoolInfo.block_under_test`) along with its effective children's
+# (`RunnerPoolInfo.unspliced_block_under_test`) along with its effective children's
 # `LedareBlockUnderTestFilesInfo` providers (inherited from `base` for a variant,
 # overlaid with its own `children`), for parents that simulate a child in a
 # stated form. Every block and variant has one (testonly, manual, with the
@@ -6113,7 +6113,7 @@ and once, for all PDKs:
   none without a layout, which the `name` of a block that names it as
   a child depends on. Manual.
 * `name_block_under_test_files`: the `BlockUnderTest` files of its spec checks'
-  pools (`RunnerPoolInfo.block_under_test`) on each of its PDKs (pre-layout
+  pools (`RunnerPoolInfo.unspliced_block_under_test`) on each of its PDKs (pre-layout
   and, with a layout, post-layout; empty without a spec) and its effective
   children's `LedareBlockUnderTestFilesInfo`, for parents that simulate a child
   in a stated form. Test-only, manual, with the block's visibility.
@@ -8643,8 +8643,8 @@ The table has no column of a layout's checks.""",
 simulations of each variant's spec check after layout have, as
 `ledare_variant`'s `pex` states it, its children's variants' too: `"full"`,
 the default, `"reduced"` or `"aggressively_reduced"`, to explore sizes
-faster. Confirm the candidates in a sweep that states none. The cells of its
-table say nothing of it; the reports that it reads do.""",
+faster. Confirm the candidates in a sweep that states none. The table says
+below it how far each variant's wiring was reduced.""",
             configurable = False,
         ),
         "simulation_stages": attr.int(

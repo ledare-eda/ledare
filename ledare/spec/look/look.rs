@@ -510,6 +510,9 @@ pub fn plan(
         "schematic"
     };
     let mut listed = String::new();
+    if let Some(resting) = resting(&loaded) {
+        listed.push_str(&format!("the {netlist} netlist: {resting}\n"));
+    }
     if let Some(simulations) = round {
         listed.push_str(&round::listing(
             selected.iter().filter(|asked| !asked.own),
@@ -649,6 +652,15 @@ pub unsafe fn write_tables(
         out,
     )
     .map_err(|faults| rendered_faults(faults, look, bench, spec))
+}
+
+/// What the netlist of `loaded`'s block under test rests on, as its reports
+/// say it after a result's rating (`SpecReport.resting`), an extracted wiring
+/// that its target's `pex` reduced among it; None of one that rests on
+/// nothing.
+fn resting(loaded: &Loaded) -> Option<String> {
+    let resting = &loaded.block.report.resting;
+    (!resting.is_empty()).then(|| resting.join(" and "))
 }
 
 /// The message of the file `path`, decoded.

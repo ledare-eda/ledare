@@ -180,8 +180,8 @@ def layout_golden_problem(name, has_layout, layout_golden, golden_spdx, here, va
             return "golden_spdx: %s sets golden_spdx without layout_golden; set `layout_golden = \"%s_layout_golden.txtpb\"` to pin a layout golden, or omit golden_spdx" % (name, name)
     return None
 
-# The forms that `ledare_variant`'s `child_forms` names; "reduced" is reserved
-# and refused until implemented (proposals/done/child_forms.md).
+# How much of its extracted wiring a target's simulations after layout have, its
+# `pex` (decisions/specs.md, "`pex` states how much ...").
 PEX_LEVELS = ("full", "reduced", "aggressively_reduced", "none")
 
 def pex_problem(name, has_layout, pex):
@@ -203,7 +203,7 @@ def pex_problem(name, has_layout, pex):
     if not has_layout and pex != "none":
         return "pex: %s states %r, but it has no layout to extract: without one, its simulations have no extracted wiring, `pex = \"none\"`, the default" % (name, pex)
     if has_layout and pex == "none":
-        return "pex: %s has a layout, whose check after layout simulates its extraction: state %r, %r or %r, or `layout = False` to draw none" % ((name,) + PEX_LEVELS[:3])
+        return "pex: %s has a layout, whose check after layout simulates its extraction: state %r, %r or %r, or give it no layout, a block by leaving `layout` out and a variant by `layout = False`" % ((name,) + PEX_LEVELS[:3])
     return None
 
 def pex_of(has_layout, pex):

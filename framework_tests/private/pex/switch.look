@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "drop": query(
+            test = "drop",
+            where = corners("ss") * temperatures(125),
+            columns = [v(net("vvdd"))],
+            doc = "The domain's supply after the switch, on the netlist that the check simulated.",
+        ),
+    },
+)

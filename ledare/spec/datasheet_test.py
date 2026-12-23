@@ -240,9 +240,17 @@ class DatasheetTest(unittest.TestCase):
         pex.used = spec_report_pb2.Pex.FULL
         full = datasheet.render([schematic, extracted])
         self.assertIn("| sky130A | sky130A post-layout |", full)
-        pex.used = spec_report_pb2.Pex.REDUCED
-        reduced = datasheet.render([schematic, extracted])
-        self.assertIn("| sky130A post-layout, **reduced wiring** |", reduced)
+        pex.extracted_nodes = 729
+        pex.simulated_nodes = 35
+        for used, words in (
+            (spec_report_pb2.Pex.REDUCED, "reduced"),
+            (spec_report_pb2.Pex.AGGRESSIVELY_REDUCED, "aggressively reduced"),
+        ):
+            pex.used = used
+            self.assertIn(
+                f"| sky130A post-layout, **wiring {words} from 729 nodes to 35** |",
+                datasheet.render([schematic, extracted]),
+            )
 
     def test_a_test_left_to_the_check_after_layout_is_unchecked_before_it(
         self,

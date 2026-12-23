@@ -1553,16 +1553,28 @@ fn spec_held_problems(line: &Line) -> Vec<String> {
     }
     // What follows its rating: on the resistors' line, any mismatch clauses
     // ("with " or "without "), followed on either spec-held guideline by at
-    // most one post-layout subset clause ("after layout, ...").
+    // most one clause of the netlist after layout and then one of a
+    // post-layout subset (each "after layout, ...").
     const AFTER_LEAD: &str = "after layout, ";
+    let mut saw_netlist = false;
     let mut saw_subset = false;
     for clause in &line.rests_on {
         let fits = match clause.kind.as_known() {
             Some(resting::Kind::MISMATCH) => {
                 resistors
+                    && !saw_netlist
                     && !saw_subset
                     && clause.holds.is_empty()
                     && (clause.words.starts_with("with ") || clause.words.starts_with("without "))
+            }
+            Some(resting::Kind::NETLIST) => {
+                let ok = !saw_netlist
+                    && !saw_subset
+                    && clause.holds.is_empty()
+                    && clause.words.starts_with(AFTER_LEAD)
+                    && clause.words.len() > AFTER_LEAD.len();
+                saw_netlist = true;
+                ok
             }
             Some(resting::Kind::POSTLAYOUT_SUBSET) => {
                 let ok = !saw_subset
@@ -1576,8 +1588,8 @@ fn spec_held_problems(line: &Line) -> Vec<String> {
         };
         if !fits {
             found.push(format!(
-                "a clause after its rating, {:?}, isn't a resistor's mismatch or a post-layout \
-                 subset, in their order",
+                "a clause after its rating, {:?}, isn't a resistor's mismatch, the netlist \
+                 after layout or a post-layout subset, in their order",
                 clause.words
             ));
         }

@@ -324,12 +324,12 @@ none; a variant's is its own.""",
 LedareBlockUnderTestFilesInfo = provider(
     doc = """A block's or variant's `BlockUnderTest` files by process, and its
 effective children's, gathered by `name_block_under_test_files` from its spec
-checks' pools (`RunnerPoolInfo.block_under_test`) for parents that simulate a
-child in a stated form (decisions/specs.md, "A block's `BlockUnderTest` files
+checks' pools (`RunnerPoolInfo.unspliced_block_under_test`) for parents that
+simulate a child in a stated form (decisions/specs.md, "A block's `BlockUnderTest` files
 reach its parents through `name_block_under_test_files`, ...").
 
 Returned by a `testonly`, `manual` target with the block's visibility, as
-`name_cells` has. Depending on it reads only `RunnerPoolInfo.block_under_test`
+`name_cells` has. Depending on it reads only `RunnerPoolInfo.unspliced_block_under_test`
 — the file written by each pool's first action (`LedareBlockUnderTest`) — so
 building it or reading a child's file from a parent's pool executes none of the
 child's simulations, compiles or runner plans.""",

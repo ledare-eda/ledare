@@ -27,11 +27,11 @@ use circuit_rust_proto::ledare::__buffa::oneof::{device::Kind as DeviceKind, mod
 use circuit_rust_proto::ledare::Package;
 use circuit_rust_proto::ledare::port::Role;
 use holds_rust_proto::ledare::Holds;
-use reading::words::{describe_condition, item};
+use reading::words::{describe_condition, item, reduced_wiring};
 use signoff_rust_proto::ledare::SpecHeldGuideline;
 use signoff_table_rust_proto::ledare::signoff::table::{
     Acceptance, AcceptedItem, Basis, CheckedBy, EstimateNote, Family, Item, Line, Note, Rating,
-    Resting, Sentence, Source, estimate_note, note::Kind as NoteKind,
+    Resting, Sentence, Source, estimate_note, note::Kind as NoteKind, resting,
 };
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use spec_report_rust_proto::ledare::spec_report::Netlist;
@@ -677,6 +677,29 @@ fn held_subsets<'a>(held: &BTreeSet<Key>, checked: &'a Checked) -> Vec<&'a Postl
         .collect()
 }
 
+/// What a guideline that `held` holds rests on of its checks after layout:
+/// their extracted wiring, where the block's `pex` reduced it, whose
+/// resistance a supply's drop is of; and their subsets of conditions.
+fn postlayout_resting(
+    held: &BTreeSet<Key>,
+    checked: &Checked,
+    subsets: &[&PostlayoutSubset],
+) -> Vec<Resting> {
+    let wiring = checked
+        .iter()
+        .filter(|(when, _)| *when == AFTER && !held.is_empty())
+        .find_map(|(_, report)| reduced_wiring(report))
+        .map(|wiring| Resting {
+            words: format!("{AFTER}, with its {wiring}"),
+            kind: resting::Kind::NETLIST.into(),
+            ..Resting::default()
+        });
+    wiring
+        .into_iter()
+        .chain(postlayout_subset_resting(subsets))
+        .collect()
+}
+
 /// "Resistor size for accuracy" (`_resistor_size_line`): of a block whose
 /// resistors are of `classes`, each with its cell, held by each limit of
 /// `checked` that states `holds=RESISTOR_SIZE` and whose test's samples
@@ -750,9 +773,7 @@ fn resistor_size_line(
         .collect();
     let subsets = held_subsets(&held, checked);
     let mut rests_on = resting_clauses(&resting_of);
-    if let Some(clause) = postlayout_subset_resting(&subsets) {
-        rests_on.push(clause);
-    }
+    rests_on.extend(postlayout_resting(&held, checked, &subsets));
     let resting = rests_on
         .iter()
         .map(|r| r.words.as_str())
@@ -866,7 +887,7 @@ fn supply_wiring_line(
     let (errors, mut missing) = incomplete(&held, checked, &[AFTER], kind)?;
     let (falls, items) = short(&held, &after, listed, kind)?;
     let subsets = held_subsets(&held, checked);
-    let rests_on: Vec<Resting> = postlayout_subset_resting(&subsets).into_iter().collect();
+    let rests_on = postlayout_resting(&held, checked, &subsets);
     let resting = rests_on
         .iter()
         .map(|r| r.words.as_str())

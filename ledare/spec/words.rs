@@ -1021,18 +1021,28 @@ fn reduction(level: buffa::EnumValue<pex::Level>) -> Option<&'static str> {
     }
 }
 
+/// The extracted wiring that `report`'s simulations had in place of the
+/// whole extraction, or None where they had all of it: "extracted wiring
+/// reduced, from 176 nodes to 35".
+pub fn reduced_wiring(report: &SpecReport) -> Option<String> {
+    let pex = report.pex.as_option()?;
+    let used = reduction(pex.used)?;
+    Some(format!(
+        "extracted wiring {used}, from {} nodes to {}",
+        pex.extracted_nodes, pex.simulated_nodes
+    ))
+}
+
 /// What `report`'s simulations had of the block's extracted wiring, where
 /// the target's `pex` states a reduction: how far it went, or that the full
 /// extraction stayed.
 pub fn describe_pex(report: &SpecReport) -> Option<String> {
     let pex = report.pex.as_option()?;
     let stated = reduction(pex.stated)?.replace(' ', "_");
-    Some(match reduction(pex.used) {
-        Some(used) => format!(
-            "An approximation of the layout: its extracted wiring {used}, by `pex = \"{stated}\"`, \
-             from {} nodes to {}",
-            pex.extracted_nodes, pex.simulated_nodes
-        ),
+    Some(match reduced_wiring(report) {
+        Some(wiring) => {
+            format!("An approximation of the layout: its {wiring}, by `pex = \"{stated}\"`")
+        }
         None => {
             format!("The full extraction: `pex = \"{stated}\"` found no smaller wiring worth using")
         }
