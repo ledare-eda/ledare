@@ -5,7 +5,7 @@ wide = p().count * 500
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("vss"), s_vss),
         ],
     ),

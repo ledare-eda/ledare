@@ -3,7 +3,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outn"), sites = {"up": outn_up, "down": outn_down}),
             expose(port("outp"), sites = {"down": outp_down, "up": outp_up}),
         ],

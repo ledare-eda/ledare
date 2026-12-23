@@ -26,7 +26,7 @@ def layout():
         continues = True,
     )
     return interface(
-        ports = [
+        exports = [
             expose(port("vss"), sites = {"left": left, "right": right}),
         ],
         requires_from_parent = [

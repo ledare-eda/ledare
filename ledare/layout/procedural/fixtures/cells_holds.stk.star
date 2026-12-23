@@ -29,7 +29,7 @@ def layout():
     within(column, bound(comparator), points = True)
     left_of(support(pins[0]), column, own = True)
     return interface(
-        ports = [
+        exports = [
             expose(port("vdd"), sites = {"cell": pins[0], "column": run(column)}),
         ],
         requires_from_parent = [

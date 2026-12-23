@@ -33,4 +33,4 @@ def layout():
         about = (outn, outp),
         free = ["x", "y"],
     )
-    return interface(ports = [expose(port("outn"), stub), expose(port("outp"), turned.counterpart(stub))])
+    return interface(exports = [expose(port("outn"), stub), expose(port("outp"), turned.counterpart(stub))])

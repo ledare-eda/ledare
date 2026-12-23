@@ -3,7 +3,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("vss"), sites = {"left": v_pin, "right": w_pin, "rail": taps}),
             expose(port("tail"), t_pin),
             expose(port("ibias"), s_ibias),

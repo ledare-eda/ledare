@@ -42,7 +42,7 @@ def layout():
     segment("s_strap", s, rail_pin, layer = "m1", direction = "up")
     above(bound(ground), drain.landing, bound(m1), name = "drain_lane")
     return interface(
-        ports = [
+        exports = [
             expose(port("d"), d_column),
             expose(port("g"), g_column),
             expose(port("s"), rail_pin),

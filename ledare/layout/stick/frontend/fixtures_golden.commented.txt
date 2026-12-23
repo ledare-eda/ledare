@@ -168,7 +168,7 @@ reads, and prints:
 gf180 = pdk() == "gf180mcuD"
 
 layout(
-    interface = interface(ports = [expose(port("outn"), edge_part(c, "top"))]),
+    interface = interface(exports = [expose(port("outn"), edge_part(c, "top"))]),
     frames = [
         frame(
             columns = [
@@ -211,7 +211,7 @@ pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("vss"), sites = {"left": vss_left, "right": vss_right}),
             expose(port("inp"), edge_part(inp, "bottom")),
             expose(port("inn"), edge_part(inn, "bottom")),
@@ -569,60 +569,72 @@ head_cuts_refused.stk:21:67: `gate`'s `head_cuts` is of type `HeadCuts?`, and th
                                                                   ^
 
 == interface_references_refused.stk
-interface_references_refused.stk:8:17: `port(...)` can't stand here: `interface`'s `ports` takes `expose(...)`, `forward(...)` or `forward_group(...)`
+interface_references_refused.stk:8:17: `port(...)` can't stand here: `interface`'s `exports` takes `expose(...)`, `forward(...)` or `forward_group(...)`
                 port("inp", vss),
                 ^^^^^^^^^^^^^^^^
-interface_references_refused.stk:9:24: `expose`'s `port` takes a port, not a string: write `port("inn")`
+interface_references_refused.stk:9:24: `expose`'s `port` takes a net, not a string: write `net("inn")`
                 expose("inn", vss),
                        ^^^^^
-interface_references_refused.stk:10:24: `expose`'s `port` takes a port, and `net("vss")` is a net
-                expose(net("vss"), vss),
-                       ^^^^^^^^^^
-interface_references_refused.stk:11:25: `forward`'s `pin` takes a pin, not a string: write `pin("XP.top")`
+interface_references_refused.stk:11:24: `expose`'s `port` is `port("vss")`: a subcell has no ports: name the net that leaves it, `net("vss")`
+                expose(port("vss"), vss),
+                       ^^^^^^^^^^^
+interface_references_refused.stk:12:25: `forward`'s `pin` takes a pin, not a string: write `pin("XP.top")`
                 forward("XP.top"),
                         ^^^^^^^^
-interface_references_refused.stk:12:25: `forward`'s `pin` takes a pin, and `part("XP")` is a part
+interface_references_refused.stk:13:25: `forward`'s `pin` takes a pin, and `part("XP")` is a part
                 forward(part("XP")),
                         ^^^^^^^^^^
-interface_references_refused.stk:13:25: `pin("XP")` names no pin: a pin is its part, a dot and its name, `M1.d`
+interface_references_refused.stk:14:25: `pin("XP")` names no pin: a pin is its part, a dot and its name, `M1.d`
                 forward(pin("XP")),
                         ^^^^^^^^^
-interface_references_refused.stk:14:31: `forward_group`'s `instance` takes a part, not a string: write `part("XP")`
+interface_references_refused.stk:15:31: `forward_group`'s `instance` takes a part, not a string: write `part("XP")`
                 forward_group("XP", "bottoms"),
                               ^^^^
-interface_references_refused.stk:15:31: `forward_group`'s `instance` takes a part, and `port_group("bottoms")` is a port group
+interface_references_refused.stk:16:31: `forward_group`'s `instance` takes a part, and `port_group("bottoms")` is a port group
                 forward_group(port_group("bottoms"), "bottoms"),
                               ^^^^^^^^^^^^^^^^^^^^^
-interface_references_refused.stk:32:34: `landmark_of`'s `target` takes a part, not a string: write `part("XC")`
+interface_references_refused.stk:33:34: `landmark_of`'s `target` takes a part, not a string: write `part("XC")`
                 "a": landmark_of("XC", "signal"),
                                  ^^^^
-interface_references_refused.stk:33:34: `landmark_of`'s `target` takes a part, and `net("vss")` is a net
+interface_references_refused.stk:34:34: `landmark_of`'s `target` takes a part, and `net("vss")` is a net
                 "b": landmark_of(net("vss"), "signal"),
                                  ^^^^^^^^^^
-interface_references_refused.stk:34:34: `landmark_of`'s `target` is a direct child, such as `part("XC")`, or the label of a row of one cell
+interface_references_refused.stk:35:34: `landmark_of`'s `target` is a direct child, such as `part("XC")`, or the label of a row of one cell
                 "c": landmark_of(["XC"], "signal"),
                                  ^^^^^^
-interface_references_refused.stk:46:5: the subcell `promises` is called from nowhere: a row of cells places it, `cell(promises())`
+interface_references_refused.stk:47:5: the subcell `promises` is called from nowhere: a row of cells places it, `cell(promises())`
 def promises():
     ^^^^^^^^
-interface_references_refused.stk:51:25: `reaches`'s `port` takes a port or a port group, not a string: write `port("inp")` or `port_group("inp")`
+interface_references_refused.stk:52:25: `reaches`'s `port` takes a net, not a string: write `net("inp")`
                 reaches("inp", to = "bottom"),
                         ^^^^^
-interface_references_refused.stk:52:25: `reaches`'s `port` takes a port or a port group, and `net("inp")` is a net
-                reaches(net("inp"), to = "bottom"),
-                        ^^^^^^^^^^
-interface_references_refused.stk:53:71: `reaches` of a port group takes no `site`: each of its members has one site
-                reaches(port_group("positive"), to = "bottom", site = "left"),
-                                                                      ^^^^^^
-interface_references_refused.stk:54:17: unknown word `reaches_group`
+interface_references_refused.stk:54:25: `reaches`'s `port` is `port("inp")`: a subcell has no ports: name the net that leaves it, `net("inp")`
+                reaches(port("inp"), to = "bottom"),
+                        ^^^^^^^^^^^
+interface_references_refused.stk:55:70: `reaches` of a port group takes no `key`: each of its members has one site
+                reaches(port_group("positive"), to = "bottom", key = "left"),
+                                                                     ^^^^^^
+interface_references_refused.stk:56:17: unknown word `reaches_group`
                 reaches_group("positive", to = "bottom"),
                 ^^^^^^^^^^^^^
-interface_references_refused.stk:55:29: `continuable`'s `port` takes a port, not a string: write `port("vss")`
+interface_references_refused.stk:57:29: `continuable`'s `port` takes a net, not a string: write `net("vss")`
                 continuable("vss"),
                             ^^^^^
-interface_references_refused.stk:57:45: `connect`'s `port` takes a port, not a string: write `port("vss")`
+interface_references_refused.stk:58:29: `continuable`'s `port` is `port("vss")`: a subcell has no ports: name the net that leaves it, `net("vss")`
+                continuable(port("vss")),
+                            ^^^^^^^^^^^
+interface_references_refused.stk:60:45: `connect`'s `port` takes a port, not a string: write `port("vss")`
             requires_from_parent = [connect("vss", all_sites = True)],
                                             ^^^^^
+interface_references_refused.stk:73:27: `expose`'s `port` is `net("vss")`: the block's own layout names a port that its schematic declares, `port("vss")`
+        exports = [expose(net("vss"), vss)],
+                          ^^^^^^^^^^
+interface_references_refused.stk:74:31: `reaches`'s `port` is `net("vss")`: the block's own layout names a port that its schematic declares, `port("vss")`
+        guarantees = [reaches(net("vss"), to = "bottom"), continuable(net("vss"))],
+                              ^^^^^^^^^^
+interface_references_refused.stk:74:71: `continuable`'s `port` is `net("vss")`: the block's own layout names a port that its schematic declares, `port("vss")`
+        guarantees = [reaches(net("vss"), to = "bottom"), continuable(net("vss"))],
+                                                                      ^^^^^^^^^^
 
 == joins.stk
 joins.stk:15:49: brackets inside brackets among a wire's joins: there is one level
@@ -1269,7 +1281,7 @@ reads, and prints:
 wide = p().count * 500
 
 layout(
-    interface = interface(ports = [expose(port("vss"), s_vss)]),
+    interface = interface(exports = [expose(port("vss"), s_vss)]),
     frames = [
         frame(
             columns = [
@@ -1454,7 +1466,7 @@ def load():
     layer = "m4"
 
     return layout(
-        interface = interface(ports = [expose(port("out"), edge_part(out, "top"))]),
+        interface = interface(exports = [expose(net("out"), edge_part(out, "top"))]),
         frames = [
             frame(
                 columns = [

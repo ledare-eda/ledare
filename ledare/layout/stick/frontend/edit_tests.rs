@@ -40,7 +40,7 @@ const REFERENCES: &str = "layout(
         above(t1, t3),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(
                 port(\"vss\"),
                 sites = {
@@ -157,7 +157,7 @@ fn a_split_undoes_a_merge_and_a_move_back_undoes_a_move() {
     // both tracks.
     let text = REFERENCES
         .replace(
-            "    interface = interface(\n        ports = [\n            expose(\n                port(\"vss\"),\n                sites = {\n                    \"a\": between_joins(a, t2, bottom),\n                    \"b\": between_joins(b, t1, bottom),\n                },\n            ),\n        ],\n        requires_from_parent = [\n            connect(port(\"vss\"), all_sites = True),\n        ],\n    ),\n",
+            "    interface = interface(\n        exports = [\n            expose(\n                port(\"vss\"),\n                sites = {\n                    \"a\": between_joins(a, t2, bottom),\n                    \"b\": between_joins(b, t1, bottom),\n                },\n            ),\n        ],\n        requires_from_parent = [\n            connect(port(\"vss\"), all_sites = True),\n        ],\n    ),\n",
             "",
         )
         .replace("                mirror_y(about = t2),\n", "")

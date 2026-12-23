@@ -23,7 +23,7 @@ def layout():
     above(bound(mirror), iout.taps[0], name = "order.mirror.iout.sd.collect.via0.row.mirror")
     above(iout.taps[0], rail_bound(ground), name = "order.native.ground.rail.mirror.iout.sd.collect.via0")
     return interface(
-        ports = [
+        exports = [
             expose(port("iout"), iout.buses[0]),
             expose(port("vss"), vss_straps[0]),
             expose(port("iin"), diode),

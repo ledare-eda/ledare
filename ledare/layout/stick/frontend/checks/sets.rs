@@ -158,11 +158,11 @@ impl<'a> Checker<'a> {
         if let Some(filter) = pins {
             let keyword = filter.kind.word();
             let is_cells = matches!(self.v.thing(of.band).def, Def::Cells(_));
-            if filter.kind.is_site_list() && !is_cells {
+            if filter.key.is_some() && !is_cells {
                 self.fail(
                     filter.range,
                     format!(
-                        "`{keyword}` selects named sites of a row of cells, not a device row: \
+                        "`{keyword}` selects a named site of a row of cells, not a device row: \
                          {} has no block layout sites",
                         self.name(of.band)
                     ),
@@ -193,7 +193,7 @@ impl<'a> Checker<'a> {
                     );
                     return false;
                 }
-                Def::Cells(c) if c.subcell.is_some() && !filter.kind.is_site_list() => {
+                Def::Cells(c) if c.subcell.is_some() && filter.key.is_none() => {
                     let sub = c.subcell.as_deref().unwrap_or_default();
                     let site_hint = self
                         .subcell_site_keys_hint(sub, net)
@@ -203,8 +203,8 @@ impl<'a> Checker<'a> {
                         filter.range,
                         format!(
                             "`{keyword}` filters schematic instance pins, not a subcell's row: {} \
-                             places private subcell `{sub}`; use `only_sites` or `without_sites` \
-                             on {} instead{site_hint}",
+                             places private subcell `{sub}`; choose one of its sites by `key` on {} \
+                             instead{site_hint}",
                             self.name(of.band),
                             self.name(of.band),
                         ),
@@ -257,7 +257,7 @@ impl<'a> Checker<'a> {
             .map(String::as_str)
             .collect();
         let in_whole: BTreeSet<&str> = pattern.half(None).into_iter().map(String::as_str).collect();
-        if filter.kind.is_site_list() {
+        if filter.key.is_some() {
             return true;
         }
         let mut ok = true;
@@ -275,7 +275,7 @@ impl<'a> Checker<'a> {
                         .unwrap_or_default();
                     format!(
                         " (instance {:?} is inside private subcell `{sub}` placed in {}; \
-                         address that private cut via `only_sites`/`without_sites` on {}{keys_hint})",
+                         choose one of that subcell's sites by `key` on {}{keys_hint})",
                         entry.device,
                         self.name(row_id),
                         self.name(row_id)

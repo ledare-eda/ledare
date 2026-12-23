@@ -3,7 +3,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("a"), a_pin),
             expose(port("y"), edge_part(y_pin, "top")),
             expose(port("vdd"), vdd_pin),

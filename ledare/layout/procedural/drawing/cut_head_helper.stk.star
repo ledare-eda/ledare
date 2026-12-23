@@ -7,7 +7,7 @@ because no pairing mirrors `g1` with another subcell's pin, naming `outer`'s
 head by its path (`outer/m.g1.gate.0`) draws with one contact."""
 
 def emit(signal, contact):
-    return expose(port(signal), contact)
+    return expose(net(signal), contact)
 
 def leaf():
     """M2 and its three ports.
@@ -22,7 +22,7 @@ def leaf():
     segment("source", s, rp, layer = "m1", direction = "up")
     [g] = gate(n, net("g2"))
     [d] = contacts(n, net("d2"))
-    return interface(ports = [expose(port("s"), rp), expose(port("g2"), g), expose(port("d2"), d)])
+    return interface(exports = [expose(net("s"), rp), expose(net("g2"), g), expose(net("d2"), d)])
 
 def outer():
     """M1 alongside leaf.
@@ -48,12 +48,12 @@ def outer():
     s_top = via("s_top", bottom = "m1", top = "m3", at = rp)
     segment("s_join", s_up, s_top, layer = "m3", direction = "up")
     return interface(
-        ports = [
+        exports = [
             d2_port,
             g1_port,
-            expose(port("d1"), d),
-            expose(port("g2"), cg),
-            expose(port("s"), rp),
+            expose(net("d1"), d),
+            expose(net("g2"), cg),
+            expose(net("s"), rp),
         ],
     )
 
@@ -66,5 +66,5 @@ def layout():
     outer_row = cell("outer_row", subcell(outer))
     place_rows([outer_row])
     return interface(
-        ports = [expose(port(signal), contacts(outer_row, net(signal))[0]) for signal in ("d1", "g1", "d2", "g2", "s")],
+        exports = [expose(port(signal), contacts(outer_row, net(signal))[0]) for signal in ("d1", "g1", "d2", "g2", "s")],
     )

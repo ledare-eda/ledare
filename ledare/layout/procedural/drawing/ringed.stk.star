@@ -45,7 +45,7 @@ def layout():
     vdd_pin = terminal("vdd_rail", source = "top.rail")
     segment("vdd_strap", source, vdd_pin, layer = "m1", direction = "up")
     return interface(
-        ports = [
+        exports = [
             expose(port("d"), d_column),
             expose(port("g"), g_column),
             expose(port("vdd"), vdd_pin),

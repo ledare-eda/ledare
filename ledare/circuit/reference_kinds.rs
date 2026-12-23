@@ -30,7 +30,7 @@ pub enum Kind {
     Pin,
     /// A device or a use of a child block.
     Part,
-    /// A port of the boundary that takes it, a private cut's included.
+    /// A port of the block that the file describes.
     Port,
     /// An ordered group of the block's own ports.
     PortGroup,

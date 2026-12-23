@@ -87,11 +87,11 @@ def tile(k):
     left_of(top[0], foot[0], bound(row), name = row.name + ".left")
     left_of(bound(row), side.counterpart(foot[0]), side.counterpart(top[0]), name = row.name + ".right")
     return interface(
-        ports = [
-            expose(port(ln), run(foot[-1])),
-            expose(port(rn), run(side.counterpart(foot[-1]))),
+        exports = [
+            expose(net(ln), run(foot[-1])),
+            expose(net(rn), run(side.counterpart(foot[-1]))),
             expose(
-                port("top"),
+                net("top"),
                 sites = {
                     "left": run(top[-1]),
                     "right": run(side.counterpart(top[-1])),

@@ -64,4 +64,4 @@ def layout():
         name = "left_end(upper), bias_col, right_end(upper)~bias_col~t_bias-top",
         label = "left_end(upper), bias_col, right_end(upper)",
     )
-    return interface(ports = [expose(port("bias"), column)])
+    return interface(exports = [expose(port("bias"), column)])

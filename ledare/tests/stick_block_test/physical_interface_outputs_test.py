@@ -459,7 +459,7 @@ class PhysicalInterfaceOutputsTest(unittest.TestCase):
             "@@//ledare/tests/stick_block_test:checked_leaf",
         )
         self.assertEqual(parent_db.instances[0].child_interface_digest, leaf_digest)
-        # `parent_drawn.stk` exports its own m4 tracks in `interface(ports = [...])`
+        # `parent_drawn.stk` exports its own m4 tracks in `interface(exports = [...])`
         # rather than forwarding child pins, so all exported ports come from site backings.
         self.assertFalse(parent_db.forwarded_copies)
         self.assertEqual({sb.port for sb in parent_db.site_backings}, {"d", "g", "s"})

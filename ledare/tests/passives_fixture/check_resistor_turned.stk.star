@@ -8,7 +8,7 @@ def layout():
     r = resistors("r", "R0", tap = "down", turned = {part("R0"): 90})
     place_rows([r])
     return interface(
-        ports = [
+        exports = [
             expose(port("a0"), contacts(r, net("a0"))[0]),
             expose(port("b0"), contacts(r, net("b0"))[0]),
             expose(port("vss"), terminal("r_rail", source = "r.rail")),

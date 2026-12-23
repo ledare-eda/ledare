@@ -334,7 +334,7 @@ def layout():
         ports.append(expose(port("d%d" % k), contacts(nmos, net("d%d" % k))[0]))
         ports.append(expose(port("s%d" % k), contacts(nmos, net("s%d" % k))[0]))
         ports.append(expose(port("g%d" % k), gate(nmos, net("g%d" % k))[0]))
-    return interface(ports = ports)
+    return interface(exports = ports)
 """
         cell = _draw(block, self.pdk, script, name)
         path = self.root / f"{name}.gds"
@@ -368,7 +368,7 @@ def layout():
     for k, contact in enumerate(contacts(pmos, net("vdd"))):
         segment("ps.%d" % k, contact, terminal("sr.%d" % k, source = "supply.rail"), layer = "m1", direction = "up")
     return interface(
-        ports = [
+        exports = [
             expose(port("vss"), terminal("vss_pin", source = "ground.rail")),
             expose(port("vdd"), terminal("vdd_pin", source = "supply.rail")),
             expose(port("an"), gate(nmos, net("an"))[0]),
@@ -720,7 +720,7 @@ def layout():
     rail_net = placed.pins["d.rail"].net
     other_net = net("c") if rail_net == net("a") else net("a")
     return interface(
-        ports = [
+        exports = [
             expose(port(rail_net), terminal("d_rail", source = "d.rail")),
             expose(port(other_net), contacts(d, other_net)[0]),
         ],
@@ -763,7 +763,7 @@ def layout():
     r = resistors("r", "R0", tap = "down")
     place_rows([r])
     return interface(
-        ports = [
+        exports = [
             expose(port("a0"), contacts(r, net("a0"))[0]),
             expose(port("b0"), contacts(r, net("b0"))[0]),
             expose(port("vss"), terminal("vss_rail", source = "r.rail")),
@@ -932,7 +932,7 @@ def layout():
     for k, contact in enumerate(contacts(nmos, net("vss"))):
         segment("s.%d" % k, contact, terminal("gr.%d" % k, source = "ground.rail"), layer = "m1", direction = "down")
     return interface(
-        ports = [
+        exports = [
             expose(port("vss"), terminal("vss_pin", source = "ground.rail")),
             expose(port("d"), contacts(nmos, net("d"))[0]),
             expose(port("g"), gate(nmos, net("g"))[0]),
@@ -1053,7 +1053,7 @@ def layout():
         rail("bot_gnd", net("vss")),
     ])
     return interface(
-        ports = [
+        exports = [
             expose(port("vss"), terminal("vss_bot", source = "bot_gnd.rail")),
             expose(port("d"), contacts(nmos, net("d"))[0]),
             expose(port("g"), gate(nmos, net("g"))[0]),
@@ -1472,7 +1472,7 @@ def layout():
     nmos = row("nmos", "M1", sd = "down")
     place_rows([nmos, rail("bot_gnd", net("vss"))])
     return interface(
-        ports = [
+        exports = [
             expose(port("vss"), terminal("vss_bot", source = "bot_gnd.rail")),
             expose(port("d"), contacts(nmos, net("d"))[0]),
             expose(port("g"), gate(nmos, net("g"))[0]),

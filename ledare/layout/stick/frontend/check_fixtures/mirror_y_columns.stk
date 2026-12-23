@@ -3,7 +3,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(
                 port("bias"),
                 sites = {"bias_u": edge_part(bias_u, "top"), "bias_l": edge_part(bias_l, "bottom")},

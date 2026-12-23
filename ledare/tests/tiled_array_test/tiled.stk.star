@@ -170,8 +170,8 @@ def tile(g):
     for row in rows:
         left_of(name = "columns." + row.name, *([bound(row)] + columns))
     return interface(
-        ports = [expose(port("top"), run(top_column))] + [
-            expose(port(signal), run(col))
+        exports = [expose(net("top"), run(top_column))] + [
+            expose(net(signal), run(col))
             for signal, col in zip(_NETS + [tail], columns)
         ],
     )
@@ -214,4 +214,4 @@ def layout():
 
     # The substrate's tie, its rail the block's pin.
     ports.append(expose(port("vss"), terminal("tie.pin", source = "tie.rail")))
-    return interface(ports = ports)
+    return interface(exports = ports)

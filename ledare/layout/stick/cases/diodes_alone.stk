@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [expose(port("g"), g_pin), expose(port("vss"), body)]),
+    interface = interface(exports = [expose(port("g"), g_pin), expose(port("vss"), body)]),
     frames = [
         frame(
             columns = [

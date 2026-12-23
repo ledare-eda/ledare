@@ -1020,7 +1020,7 @@ fn a_subcells_row_in_exclude_fill_keeps_mains_members() {
             ),
         ],
         interface = interface(
-            ports = [
+            exports = [
                 forward(pin(\"X1.a\")),
                 forward(pin(\"X1.y\")),
                 forward(pin(\"X1.vdd\")),
@@ -1620,7 +1620,7 @@ fn transistor_row_images_emitted_only_for_subcells_claiming_top_to_bottom_credit
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"outn\"), w_on),
             expose(port(\"inp\"), w_gp),
             expose(port(\"vss\"), tie),

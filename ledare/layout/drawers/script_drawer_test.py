@@ -501,7 +501,7 @@ class DrawTest(unittest.TestCase):
                 '    r2 = cell("r2", part("X2"))\n'
                 "    place_rows([r1, r2])\n"
                 "    return interface(\n"
-                "        ports = [\n"
+                "        exports = [\n"
                 '            expose(port("g"), terminal("g_pin", source = "r1.X1.g")),\n'
                 '            expose(port("s"), terminal("s_pin", source = "r1.X1.s")),\n'
                 '            expose(port("d"), terminal("d_pin", source = "r2.X2.d")),\n'

@@ -591,7 +591,7 @@ class StatementsTest(unittest.TestCase):
 # again higher.
 _TWO_ROWS = """layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("d"), w_d),
             expose(port("g"), w_g),
             expose(port("d2"), w_d2),

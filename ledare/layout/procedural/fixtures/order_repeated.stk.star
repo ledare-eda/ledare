@@ -14,4 +14,4 @@ def layout():
     ])
     t = terminal("t", source = "ground.rail")
     left_of(t, t)
-    return interface(ports = [expose(port("vss"), t)])
+    return interface(exports = [expose(port("vss"), t)])

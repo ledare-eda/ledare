@@ -33,7 +33,7 @@ def layout():
     above(s_vdd, s_a, s_y, s_vss, name = "m4_stack")
 
     return interface(
-        ports = [
+        exports = [
             expose(port("a"), x1.port("a").site()),
             expose(port("y"), sites = {"left": x1.port("y").site(), "right": x2.port("y").site()}),
             expose(port("vdd"), x1.port("vdd").site()),

@@ -38,15 +38,15 @@ def layout():
     bulk = contacts(sub_row, net(\"vdd\"))
     if len(bulk) != 1:
         fail(\"expected 1 default site, got \" + str(len(bulk)))
-    only_r = contacts(sub_row, net(\"vdd\"), only_sites = [\"right\"])
+    only_r = contacts(sub_row, net(\"vdd\"), key = \"right\")
     if len(only_r) != 1:
         fail(\"expected 1 explicit optional site, got \" + str(len(only_r)))
     v_l = land(\"v_l\", bulk[0], top = \"m4\")
     v_r = land(\"v_r\", only_r[0], top = \"m4\")
     segment(\"s_lr\", v_l, v_r, layer = \"m4\", direction = \"right\")
     return interface(
-        ports = [
-            expose(port(\"vdd\"), s.port(\"vdd\").site(\"left\")),
+        exports = [
+            expose(port(\"vdd\"), s.site(net(\"vdd\"), key = \"left\")),
             forward(pin(\"XC.vss\")),
         ],
         landmarks = {
@@ -182,7 +182,7 @@ def layout():
     r = cell(\"r\", m)
     placed = place_rows([r])
     inst = placed.cell(m)
-    return interface(ports = [expose(port(\"vdd\"), inst.port(\"vdd\").site(\"left\")), forward(pin(\"XC.vss\"))])
+    return interface(exports = [expose(port(\"vdd\"), inst.site(net(\"vdd\"), key = \"left\")), forward(pin(\"XC.vss\"))])
 ";
     let cut_name = crate::calls::Called::new(procedural_host::Calling {
         function: "slice".into(),
@@ -241,7 +241,7 @@ fn landmark_of_cannot_reach_through_a_private_subcell() {
 fn explicit_private_port_breaks_a_whole_forward_chain() {
     // Refused, naming the port's site keys.
     let broken_wf = SUB_SCRIPT.replace(
-        "expose(port(\"vdd\"), s.port(\"vdd\").site(\"left\")),",
+        "expose(port(\"vdd\"), s.site(net(\"vdd\"), key = \"left\")),",
         "forward(pin(\"XC.vdd\")),",
     );
     let err = err_text(
@@ -258,9 +258,9 @@ fn explicit_private_port_breaks_a_whole_forward_chain() {
 
 #[test]
 fn contacts_only_is_rejected_on_a_private_subcells_row() {
-    // Refused, naming the site keys that `only_sites` takes.
+    // Refused, naming the site keys that `key` takes.
     let bad_contacts_only = SUB_SCRIPT.replace(
-        "only_r = contacts(sub_row, net(\"vdd\"), only_sites = [\"right\"])",
+        "only_r = contacts(sub_row, net(\"vdd\"), key = \"right\")",
         "only_r = contacts(sub_row, net(\"vdd\"), only = [pin(\"XC.vdd\")])",
     );
     let err = err_text(
@@ -268,11 +268,79 @@ fn contacts_only_is_rejected_on_a_private_subcells_row() {
         &sub_inputs(&bad_contacts_only, vec![latch_subcell("sub")]),
     );
     assert!(
-        err.contains("places private subcell")
-            && err.contains("only_sites")
-            && err.contains("\"left\""),
+        err.contains("places private subcell") && err.contains("key") && err.contains("\"left\""),
         "{err}"
     );
+}
+
+#[test]
+fn a_subcell_names_nets_and_a_block_ports() {
+    let refused = |old: &str, new: &str| {
+        let src = SUB_SCRIPT.replace(old, new);
+        assert_ne!(src, SUB_SCRIPT, "{old}");
+        err_text(&src, &sub_inputs(&src, vec![latch_subcell("sub")]))
+    };
+    // The block's own interface takes its schematic's ports.
+    let err = refused("expose(port(\"vdd\"), ", "expose(net(\"vdd\"), ");
+    assert!(
+        err.contains(
+            "`expose`'s `port` is `net(\"vdd\")`: the block's own layout names a port that its \
+             schematic declares, `port(\"vdd\")`"
+        ),
+        "{err}"
+    );
+    // A placed subcell has no ports to look up, and an instance's sites are
+    // its ports'.
+    let err = refused(
+        "s.site(net(\"vdd\"), key = \"left\")",
+        "s.port(\"vdd\").site(\"left\")",
+    );
+    assert!(
+        err.contains(
+            "`sub` is a subcell, which has no ports: name the net that its site is on, \
+             `placed.cell(...).site(net(\"vdd\"))`"
+        ),
+        "{err}"
+    );
+    let err = refused(
+        "s.site(net(\"vdd\"), key = \"left\")",
+        "placed.cell(part(\"XP\")).site(net(\"vss\"))",
+    );
+    assert!(
+        err.contains("`XP` is an instance, whose sites are its ports'"),
+        "{err}"
+    );
+    // A net that no site of the subcell is on is refused with those that
+    // have one.
+    let err = refused(
+        "s.site(net(\"vdd\"), key = \"left\")",
+        "s.site(net(\"topp\"))",
+    );
+    assert!(
+        err.contains("the placed subcell `sub` has no site on `net(\"topp\")`")
+            && err.contains("net(\"vdd\")"),
+        "{err}"
+    );
+    // A subcell's interface takes the nets that leave it.
+    for entry in [
+        "exports = [expose(port(\"tail\"), d)]",
+        "exports = [], guarantees = [reaches(port(\"tail\"), to = \"top\")]",
+        "exports = [], guarantees = [continuable(port(\"tail\"))]",
+    ] {
+        let src = format!(
+            "def sub():\n    place_rows([rail(\"r\", net(\"vdd\")), row(\"m\", \"M3\", sd = \"up\")])\n    d = None\n    \
+             return interface({entry})\n\ndef layout():\n    place_rows([cell(\"s\", \
+             subcell(sub))])\n"
+        );
+        let err = err_text(&src, &single_mos_inputs(&src));
+        assert!(
+            err.contains(
+                "is `port(\"tail\")`: a subcell has no ports: name the net that leaves it, \
+                 `net(\"tail\")`"
+            ),
+            "{entry}: {err}"
+        );
+    }
 }
 
 /// The inputs that draw `src`'s private subcell `sub`, which holds the
@@ -317,7 +385,7 @@ def sub():
     b2 = boundary(\"b2\", layer = \"m3\", side = \"bottom\")
     s1 = segment(\"s1\", b1, b2, layer = \"m3\", direction = \"down\")
     return interface(
-        ports = [expose(port(\"vdd\"), vdd_r), expose(port(\"outn\"), s1)],
+        exports = [expose(net(\"vdd\"), vdd_r), expose(net(\"outn\"), s1)],
         requires_from_parent = [connect(port(\"vdd\"), all_sites = True)],
     )
 
@@ -341,9 +409,9 @@ def sub():
     b2 = boundary(\"b2\", layer = \"m3\", side = \"bottom\")
     s1 = segment(\"s1\", b1, b2, layer = \"m3\", direction = \"down\")
     return interface(
-        ports = [
-            expose(port(\"vdd\"), sites = {\"a\": vdd_r, \"b\": s1}, optional_sites = [\"a\", \"b\"]),
-            expose(port(\"outn\"), s1),
+        exports = [
+            expose(net(\"vdd\"), sites = {\"a\": vdd_r, \"b\": s1}, optional_sites = [\"a\", \"b\"]),
+            expose(net(\"outn\"), s1),
         ],
     )
 
@@ -495,7 +563,7 @@ def layout():
     if xp.port(\"vss\").net != net(\"vss\"):
         fail(\"expected XP.vss on vss\")
     s = placed.cell(subcell(sub))
-    if s.port(\"vdd\").net != net(\"vdd\"):
+    if s.site(net(\"vdd\")).net != net(\"vdd\"):
         fail(\"expected sub.vdd on vdd\")
 ";
     run(&make_inputs(ok_src))
@@ -526,7 +594,7 @@ def layout():
 }
 
 #[test]
-fn procedural_align_private_contact_set_honors_optional_sites_and_without_sites() {
+fn procedural_align_private_contact_set_honors_optional_sites_and_key() {
     let base_for_sub = dac_inputs("def layout():\n    pass\n");
     let latch_lib = base_for_sub.cells()[0].clone();
     let sub_geom = latch_lib
@@ -724,11 +792,10 @@ def layout():
         panic!("unfiltered private contact_set align with optional siblings must succeed: {e:?}")
     });
 
-    // 2. `without_sites = ["aux"]` leaves single site `main` and succeeds.
-    let without_src = make_src("contact_set(r_sub, net(\"vss\"), without_sites = [\"aux\"])");
-    run(&make_inputs(&without_src)).unwrap_or_else(|e| {
-        panic!("without_sites leaving one private site must align cleanly: {e:?}")
-    });
+    // 2. `key = "main"` chooses the single site `main` and succeeds.
+    let key_src = make_src("contact_set(r_sub, net(\"vss\"), key = \"main\")");
+    run(&make_inputs(&key_src))
+        .unwrap_or_else(|e| panic!("key choosing one private site must align cleanly: {e:?}"));
 
     // 3. Unfiltered `contact_set(r_sub, "vss")` with 2 required sites fails cleanly.
     let multi_src = make_src("contact_set(r_sub, net(\"vss\"))");
@@ -892,38 +959,18 @@ def layout():
         ])
     };
 
-    // 1. Disjoint `only_sites = ["pos"]` and `only_sites = ["neg"]` succeed.
+    // 1. Disjoint `key = "pos"` and `key = "neg"` succeed.
     let disjoint_only = make_src(
-        "    meet(contact_set(r_a, net(\"vss\"), only_sites = [\"pos\"]), contact_set(r_b, net(\"vss\"), only_sites = [\"pos\"]))\n\
-         \x20\x20\x20\x20meet(contact_set(r_a, net(\"vss\"), only_sites = [\"neg\"]), contact_set(r_b, net(\"vss\"), only_sites = [\"neg\"]))\n",
+        "    meet(contact_set(r_a, net(\"vss\"), key = \"pos\"), contact_set(r_b, net(\"vss\"), key = \"pos\"))\n\
+         \x20\x20\x20\x20meet(contact_set(r_a, net(\"vss\"), key = \"neg\"), contact_set(r_b, net(\"vss\"), key = \"neg\"))\n",
     );
     run(&make_inputs(&disjoint_only, false))
         .unwrap_or_else(|e| panic!("disjoint private-site meets must succeed: {e:?}"));
 
-    // 2. Disjoint `only_sites = ["pos"]` and `without_sites = ["pos"]` succeed.
-    let disjoint_without = make_src(
-        "    meet(contact_set(r_a, net(\"vss\"), only_sites = [\"pos\"]), contact_set(r_b, net(\"vss\"), only_sites = [\"pos\"]))\n\
-         \x20\x20\x20\x20meet(contact_set(r_a, net(\"vss\"), without_sites = [\"pos\"]), contact_set(r_b, net(\"vss\"), without_sites = [\"pos\"]))\n",
-    );
-    run(&make_inputs(&disjoint_without, false)).unwrap_or_else(|e| {
-        panic!("disjoint only_sites/without_sites private meets must succeed: {e:?}")
-    });
-
-    // 3. Overlapping `only_sites = ["pos", "mid"]` and `only_sites = ["mid", "neg"]` fail on `mid`.
-    let overlap_only = make_src(
-        "    meet(contact_set(r_a, net(\"vss\"), only_sites = [\"pos\", \"mid\"]), contact_set(r_b, net(\"vss\"), only_sites = [\"pos\", \"mid\"]))\n\
-         \x20\x20\x20\x20meet(contact_set(r_a, net(\"vss\"), only_sites = [\"mid\", \"neg\"]), contact_set(r_b, net(\"vss\"), only_sites = [\"mid\", \"neg\"]))\n",
-    );
-    let err = err_text(&overlap_only, &make_inputs(&overlap_only, true));
-    assert!(
-        err.contains("already participates in") && err.contains("mid"),
-        "{err}"
-    );
-
-    // 4. Overlapping unfiltered default and `only_sites = ["pos"]` fail on `pos`.
+    // 2. Overlapping unfiltered default and `key = "pos"` fail on `pos`.
     let overlap_default = make_src(
         "    meet(contact_set(r_a, net(\"vss\")), contact_set(r_b, net(\"vss\")))\n\
-         \x20\x20\x20\x20meet(contact_set(r_a, net(\"vss\"), only_sites = [\"pos\"]), contact_set(r_b, net(\"vss\"), only_sites = [\"pos\"]))\n",
+         \x20\x20\x20\x20meet(contact_set(r_a, net(\"vss\"), key = \"pos\"), contact_set(r_b, net(\"vss\"), key = \"pos\"))\n",
     );
     let err = err_text(&overlap_default, &make_inputs(&overlap_default, false));
     assert!(
@@ -936,8 +983,8 @@ def layout():
 fn procedural_private_subcell_accepts_keyword_identifier_site_key() {
     // A Stick-authored site key such as `"in"` (a Python keyword, valid identifier)
     // forwarded through a private subcell must be accessible via
-    // `placed.cell(subcell(inner)).port("vdd").site("in")`, `only_sites = ["in"]`,
-    // `without_sites = ["in"]`, and `forward(pin("XC.vdd"))`.
+    // `placed.cell(subcell(inner)).site(net("vdd"), key = "in")`, `key = "in"`,
+    // `key = "aux"`, and `forward(pin("XC.vdd"))`.
     let base_for_sub = dac_inputs("def layout():\n    pass\n");
     let latch_lib = base_for_sub.cells()[0].clone();
     let sub_geom = latch_lib
@@ -1082,20 +1129,20 @@ def layout():
     sub_row = cell(\"sub_row\", subcell(inner))
     arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])
     placed = place_rows([sub_row, arrays])
-    s_in = placed.cell(subcell(inner)).port(\"vdd\").site(\"in\")
+    s_in = placed.cell(subcell(inner)).site(net(\"vdd\"), key = \"in\")
     if s_in.site_key != \"in\":
         fail(\"expected keyword site key `in`\")
-    [c_in] = contacts(sub_row, net(\"vdd\"), only_sites = [\"in\"])
-    [c_aux] = contacts(sub_row, net(\"vdd\"), without_sites = [\"in\"])
+    [c_in] = contacts(sub_row, net(\"vdd\"), key = \"in\")
+    [c_aux] = contacts(sub_row, net(\"vdd\"), key = \"aux\")
     if c_in == c_aux:
         fail(\"expected distinct `in` and `aux` contacts\")
     v_in = land(\"v_in\", c_in, top = \"m4\")
     v_aux = land(\"v_aux\", c_aux, top = \"m4\")
     segment(\"s_vdd\", v_in, v_aux, layer = \"m4\", direction = \"right\")
     return interface(
-        ports = [
-            expose(port(\"vdd\"), sites = {\"in\": s_in, \"aux\": contact_set(sub_row, net(\"vdd\"), without_sites = [\"in\"])}, optional_sites = [\"aux\"]),
-            expose(port(\"vss\"), placed.cell(subcell(inner)).port(\"vss\").site()),
+        exports = [
+            expose(port(\"vdd\"), sites = {\"in\": s_in, \"aux\": contact_set(sub_row, net(\"vdd\"), key = \"aux\")}, optional_sites = [\"aux\"]),
+            expose(port(\"vss\"), placed.cell(subcell(inner)).site(net(\"vss\"))),
         ],
         requires_from_parent = [
             connect(port(\"vdd\"), all_of = [\"in\"]),

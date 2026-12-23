@@ -3,7 +3,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(
                 port("vss"),
                 sites = {"left_col": left_col, "right_col": right_col, "a": a, "b": b},

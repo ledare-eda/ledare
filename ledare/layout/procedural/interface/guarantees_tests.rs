@@ -41,7 +41,7 @@ fn procedural_continuable_and_terminal_continues_semantics_and_diagnostics() {
          b4 = boundary(\"b4\", layer = \"m2\", side = \"right\")\n\
          s2 = segment(\"s2\", b3, b4, layer = \"m2\", direction = \"right\")\n\
          return interface(\n\
-             ports = [expose(port(\"vdd\"), union(s1, s2)), expose(port(\"vss\"), rvss)],\n\
+             exports = [expose(port(\"vdd\"), union(s1, s2)), expose(port(\"vss\"), rvss)],\n\
              guarantees = [continuable(port(\"vdd\"), along = union(s1, s2))],\n\
          )\n"
     ));
@@ -63,7 +63,7 @@ fn procedural_continuable_and_terminal_continues_semantics_and_diagnostics() {
          east = boundary(\"east\", layer = \"m1\", side = \"right\")\n\
          vss_ext = segment(\"vss_ext\", t_vss, east, layer = \"m1\", direction = \"right\")\n\
          return interface(\n\
-             ports = [\n\
+             exports = [\n\
                  expose(port(\"vdd\"), union(s_left, ext)),\n\
                  expose(port(\"vss\"), rvss),\n\
              ],\n\
@@ -194,7 +194,7 @@ fn procedural_reaches_abut_segment_alias_and_line_at_parity() {
         "{dac_rows}\
          abut(\"top\")\n\
          return interface(\n\
-             ports = [expose(port(\"vdd\"), xc.port(\"vdd\").site(\"left\")), expose(port(\"vss\"), rvss)],\n\
+             exports = [expose(port(\"vdd\"), xc.port(\"vdd\").site(\"left\")), expose(port(\"vss\"), rvss)],\n\
          )\n"
     ));
     let err = err_text(
@@ -233,7 +233,7 @@ fn procedural_reaches_abut_segment_alias_and_line_at_parity() {
          seg_b = segment(\"seg_b\", b1, j1, layer = \"m2\", direction = \"right\")\n\
          seg_a = segment(\"seg_a\", j1, b2, layer = \"m2\", direction = \"right\")\n\
          return interface(\n\
-             ports = [\n\
+             exports = [\n\
                  expose(port(\"vdd\"), union(seg_b, seg_a)),\n\
                  expose(port(\"vss\"), rvss),\n\
              ],\n\
@@ -393,11 +393,11 @@ def sub():
     placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(comp, arrays, 0)])
     xc = placed.cell(part(\"XC\"))
 {before}    return interface(
-        ports = [
-            expose(port(\"vdd\"), xc.port(\"vdd\").site(\"left\")),
-            expose(port(\"vss\"), rvss),
-            expose(port(\"topp\"), xc.port(\"inp\").site()),
-            expose(port(\"topn\"), xc.port(\"inn\").site()),
+        exports = [
+            expose(net(\"vdd\"), xc.port(\"vdd\").site(\"left\")),
+            expose(net(\"vss\"), rvss),
+            expose(net(\"topp\"), xc.port(\"inp\").site()),
+            expose(net(\"topn\"), xc.port(\"inn\").site()),
         ],
 {more}    )
 

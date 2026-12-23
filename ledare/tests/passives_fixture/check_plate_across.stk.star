@@ -40,7 +40,7 @@ def layout():
     segment("tie", body, middle, layer = "m5", direction = "up")
     statement(line_at(midline(incoming), y = p().pin_y))
     return interface(
-        ports = [
+        exports = [
             expose(port("b1"), contacts(caps, net("b1"))[0]),
             expose(port("b2"), contacts(caps, net("b2"))[0]),
             expose(port("ra"), contacts(wide, net("ra"))[0]),

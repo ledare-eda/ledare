@@ -3,7 +3,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("bias_node"), w_bias),
             expose(port("vss"), w_vss),
             expose(port("d"), w_d),

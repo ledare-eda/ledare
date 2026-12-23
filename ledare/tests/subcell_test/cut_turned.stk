@@ -19,10 +19,10 @@ def ringed():
     """
     return layout(
         interface = interface(
-            ports = [
-                expose(port("d"), edge_part(d_col, "bottom")),
-                expose(port("s"), s_col),
-                expose(port("g"), edge_part(g_col, "top")),
+            exports = [
+                expose(net("d"), edge_part(d_col, "bottom")),
+                expose(net("s"), s_col),
+                expose(net("g"), edge_part(g_col, "top")),
             ],
         ),
         frames = [
@@ -65,11 +65,11 @@ def first():
     """M2, of one finger, its source on n, above a tap rail of s: d1, g, n and s cross the cut."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("d1"), edge_part(d_col, "bottom")),
-                expose(port("s"), s_col),
-                expose(port("g"), edge_part(g_col, "top")),
-                expose(port("n"), edge_part(n_col, "bottom")),
+            exports = [
+                expose(net("d1"), edge_part(d_col, "bottom")),
+                expose(net("s"), s_col),
+                expose(net("g"), edge_part(g_col, "top")),
+                expose(net("n"), edge_part(n_col, "bottom")),
             ],
         ),
         frames = [
@@ -113,11 +113,11 @@ def second():
     """M3, M2's like, of the matched group whose other half `first` holds."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("d2"), edge_part(d_col, "bottom")),
-                expose(port("s"), s_col),
-                expose(port("g"), edge_part(g_col, "top")),
-                expose(port("n"), edge_part(n_col, "bottom")),
+            exports = [
+                expose(net("d2"), edge_part(d_col, "bottom")),
+                expose(net("s"), s_col),
+                expose(net("g"), edge_part(g_col, "top")),
+                expose(net("n"), edge_part(n_col, "bottom")),
             ],
         ),
         frames = [
@@ -159,7 +159,7 @@ def second():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("g"), sites = {"left": g_left, "right": g_right}),
             expose(port("d1"), edge_part(d1_col, "top")),
             expose(port("n"), n_col),

@@ -153,7 +153,7 @@ layout(
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"outn\"), outn_col),
             expose(port(\"outp\"), outp_col),
             expose(port(\"mid\"), mid_col),
@@ -336,10 +336,10 @@ def tail_source():
             ),
         ],
         interface = interface(
-            ports = [
-                expose(port(\"tail\"), edge_part(tail_col, \"top\")),
-                expose(port(\"bias\"), edge_part(bias_col, \"bottom\")),
-                expose(port(\"vss\"), bottom),
+            exports = [
+                expose(net(\"tail\"), edge_part(tail_col, \"top\")),
+                expose(net(\"bias\"), edge_part(bias_col, \"bottom\")),
+                expose(net(\"vss\"), bottom),
             ],
         ),
     )
@@ -370,7 +370,7 @@ layout(
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"vdd\"), top),
             expose(port(\"outn\"), w_outn),
             expose(port(\"outp\"), w_outp),
@@ -485,8 +485,8 @@ fn subcell(runfiles: &runfiles::Runfiles, tmp: &std::path::Path) {
     let bias_line = std::fs::read_to_string(path("source.stk"))
         .unwrap()
         .lines()
-        .position(|line| line.contains("expose(port(\"bias\")"))
-        .expect("bias port in derived source")
+        .position(|line| line.contains("expose(net(\"bias\")"))
+        .expect("bias in derived source")
         + 1;
     assert_eq!(refused.status.code(), Some(1), "{out}");
     assert!(

@@ -5,7 +5,7 @@ gf180 = pdk() == "gf180mcuD"
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("cb"), edge_part(cb_col, "bottom"), when = not gf180),
             expose(port("outp"), s_outp),
             expose(port("cb"), s_cb, when = gf180),

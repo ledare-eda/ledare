@@ -17,7 +17,7 @@ def inner():
     xb1 = placed.cell(part("XB1"))
 
     # Local wire tapping forwarded XB1.vdd site "right" without breaking the forward chain.
-    [vdd_tap_c] = contacts(r_xb1, net("vdd"), only_sites = ["right"])
+    [vdd_tap_c] = contacts(r_xb1, net("vdd"), key = "right")
     a_vdd_tap = access("a_vdd_tap", vdd_tap_c, layer = "m4", side = "up")
     vdd_tap = segment(
         "s_vdd_tap",
@@ -40,12 +40,12 @@ def inner():
     above(vdd_tap, bound(r_xb1), s_yl, name = "inner_m4")
 
     return interface(
-        ports = [
+        exports = [
             forward_group(part("XB1"), "io", without = ["y"]),
-            expose(port("y_l"), run(s_yl)),
+            expose(net("y_l"), run(s_yl)),
             forward(pin("XB1.vdd")),
             expose(
-                port("vss"),
+                net("vss"),
                 sites = {
                     "left": xb1.port("vss").site("left"),
                     "right": xb1.port("vss").site("right"),
@@ -79,15 +79,15 @@ def mid():
     above(bound(r_in), s_vss_tap, name = "mid_m4")
 
     return interface(
-        ports = [
+        exports = [
             forward_group(part("XB1"), "io", without = ["y"]),
-            expose(port("y_l"), in_inst.port("y_l").site()),
+            expose(net("y_l"), in_inst.site(net("y_l"))),
             forward(pin("XB1.vdd")),
             expose(
-                port("vss"),
+                net("vss"),
                 sites = {
-                    "extra": in_inst.port("vss").site("right"),
-                    "main": contact_set(r_in, net("vss"), only_sites = ["left"]),
+                    "extra": in_inst.site(net("vss"), key = "right"),
+                    "main": contact_set(r_in, net("vss"), key = "left"),
                 },
                 optional_sites = ["extra"],
             ),
@@ -114,9 +114,9 @@ def layout():
     xb2 = placed.cell(part("XB2"))
 
     # Connect vdd between r_mid ("left") and both required vdd sites of r_xb2 on m4 above rows.
-    [vdd_l_c] = contacts(r_mid, net("vdd"), only_sites = ["left"])
-    [vdd_rl_c] = contacts(r_xb2, net("vdd"), only_sites = ["left"])
-    [vdd_rr_c] = contacts(r_xb2, net("vdd"), without_sites = ["left"])
+    [vdd_l_c] = contacts(r_mid, net("vdd"), key = "left")
+    [vdd_rl_c] = contacts(r_xb2, net("vdd"), key = "left")
+    [vdd_rr_c] = contacts(r_xb2, net("vdd"), key = "right")
     a_vdd_l = access("a_vdd_l", vdd_l_c, layer = "m4", side = "up")
     a_vdd_rl = access("a_vdd_rl", vdd_rl_c, layer = "m4", side = "up")
     a_vdd_rr = access("a_vdd_rr", vdd_rr_c, layer = "m4", side = "up")
@@ -124,7 +124,7 @@ def layout():
     segment("s_vdd_r", a_vdd_rl.landing, a_vdd_rr.landing, layer = "m4", direction = "right")
 
     # Connect vss between r_mid ("extra") and r_xb2 ("right") on m4 below rows.
-    [vss_l_c] = contacts(r_mid, net("vss"), only_sites = ["extra"])
+    [vss_l_c] = contacts(r_mid, net("vss"), key = "extra")
     [vss_r_c] = contacts(r_xb2, net("vss"), only = [site(pin("XB2.vss"), key = "right")])
     a_vss_l = access("a_vss_l", vss_l_c, layer = "m4", side = "down")
     a_vss_r = access("a_vss_r", vss_r_c, layer = "m4", side = "down")
@@ -133,15 +133,15 @@ def layout():
     above(vdd_link, bound(r_mid), vss_link, name = "outer_m4")
 
     return interface(
-        ports = [
+        exports = [
             forward_group(part("XB1"), "io", without = ["y"]),
-            expose(port("y_l"), mid_inst.port("y_l").site()),
+            expose(port("y_l"), mid_inst.site(net("y_l"))),
             forward_group(part("XB2"), "io"),
             forward(pin("XB1.vdd")),
             expose(
                 port("vss"),
                 sites = {
-                    "b1": contact_set(r_mid, net("vss"), only_sites = ["main"]),
+                    "b1": contact_set(r_mid, net("vss"), key = "main"),
                     "b2": xb2.port("vss").site("left"),
                 },
             ),

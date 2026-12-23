@@ -13,10 +13,10 @@ def pair():
     """MA beside MB above a tap rail of vss: g, y and vss cross the cut."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("vss"), vss_col),
-                expose(port("g"), edge_part(g_col, "top")),
-                expose(port("y"), edge_part(y_col, "bottom")),
+            exports = [
+                expose(net("vss"), vss_col),
+                expose(net("g"), edge_part(g_col, "top")),
+                expose(net("y"), edge_part(y_col, "bottom")),
             ],
         ),
         frames = [
@@ -41,7 +41,7 @@ def pair():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("g"), w_g),
             expose(port("y"), w_y),
             expose(port("vss"), w_vss),

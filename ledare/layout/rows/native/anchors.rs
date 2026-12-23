@@ -496,8 +496,8 @@ impl AnchorFrame<'_> {
                     })
                     .collect();
                 return refused(format!(
-                    "{context}: `{set_repr}` in frame {} matched {} sites ({}); narrow to a \
-                     single site with `only_sites` or `without_sites`",
+                    "{context}: `{set_repr}` in frame {} matched {} sites ({}); choose a \
+                     single site with `key`",
                     quoted(&frame.name),
                     many.len(),
                     descs.join(", ")

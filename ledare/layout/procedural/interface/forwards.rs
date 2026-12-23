@@ -21,6 +21,7 @@ use super::bound_u32;
 use super::placed::intervening_subcell_for_instance;
 use crate::host::Inputs;
 use crate::recorder::Recorder;
+use crate::references::crossing_kind;
 
 /// One child's pin that the interface forwards whole, as its own port `net`.
 pub(super) struct Forward {
@@ -209,7 +210,7 @@ pub(super) fn resolve_whole_forward(
                      row of cells or private subcell"
                 ));
             };
-            pin_through_subcell(&placed.rows, &sub_row, &sub_name, forward)?
+            pin_through_subcell(inputs, &placed.rows, &sub_row, &sub_name, forward)?
         }
         _ => {
             return Err(format!(
@@ -276,6 +277,7 @@ fn direct_pin<'a>(
 /// forwards the instance's pin whole: a multi-level whole-forward chain across
 /// an intervening private subcell.
 fn pin_through_subcell<'a>(
+    inputs: &Inputs,
     rows: &'a Rows,
     sub_row: &str,
     sub_name: &str,
@@ -323,10 +325,10 @@ fn pin_through_subcell<'a>(
             wf.instance, wf.child_port
         )),
         None => Err(format!(
-            "{refused} declares an explicit `expose(port({dest_net:?}), ...)` (site keys: {}), which \
+            "{refused} declares an explicit `expose(net({dest_net:?}), ...)` (site keys: {}), which \
              breaks the whole-forward chain; {}",
             port_site_keys(row, port),
-            explicit_port_suggestion(sub_row, forward)
+            explicit_port_suggestion(inputs, sub_row, forward)
         )),
     }
 }
@@ -350,23 +352,24 @@ fn port_site_keys(row: &Row, port: &PlacedPort) -> String {
 
 /// What to write instead of `forward` where the private subcell in row
 /// `sub_row` gives its net a port of its own.
-fn explicit_port_suggestion(sub_row: &str, forward: &Forward) -> String {
+fn explicit_port_suggestion(inputs: &Inputs, sub_row: &str, forward: &Forward) -> String {
     let Forward {
         net: dest_net,
         instance,
         child_port,
         ..
     } = forward;
+    let dest = crossing_kind(inputs).written(dest_net);
     if let Some(group) = &forward.from_group {
         format!(
             "exclude rewritten member `{instance}.{child_port}` with `forward_group(part({instance:?}), \
-             {group:?}, without = [{child_port:?}])` and declare `expose(port({dest_net:?}), \
+             {group:?}, without = [{child_port:?}])` and declare `expose({dest}, \
              contact_set({sub_row}, net({dest_net:?}), ...))`"
         )
     } else {
         format!(
-            "use `expose(port({dest_net:?}), contact_set({sub_row}, net({dest_net:?}), ...))` \
-             (or `placed.cell(...).port({dest_net:?}).site(...)`) instead"
+            "use `expose({dest}, contact_set({sub_row}, net({dest_net:?}), ...))` (or \
+             `placed.cell(...).site(net({dest_net:?}))`) instead"
         )
     }
 }

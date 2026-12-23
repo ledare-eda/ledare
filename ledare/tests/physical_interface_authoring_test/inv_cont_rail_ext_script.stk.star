@@ -77,7 +77,7 @@ def layout():
     left_of(a_col_up, y_top, layers = ["m3"], name = "a_left_y")
 
     return interface(
-        ports = [
+        exports = [
             expose(port("a"), run(a_col_up)),
             expose(port("y"), run(y_top)),
             expose(port("vdd"), vdd_to_l),

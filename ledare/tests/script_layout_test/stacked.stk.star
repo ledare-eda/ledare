@@ -60,4 +60,4 @@ def layout():
             keys = ["p%d" % i for i in range(len(pins))]
             ports.append(expose(port(signal), sites = {keys[i]: pins[i] for i in range(len(pins))}))
             reqs.append(connect(port(signal), any_of = keys))
-    return interface(ports = ports, requires_from_parent = reqs)
+    return interface(exports = ports, requires_from_parent = reqs)

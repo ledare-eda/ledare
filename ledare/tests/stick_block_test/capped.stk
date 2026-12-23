@@ -3,7 +3,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             forward(pin("XC.a")),
             forward(pin("XC.b")),
             forward(pin("XC.s")),

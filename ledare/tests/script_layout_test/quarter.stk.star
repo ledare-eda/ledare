@@ -90,10 +90,10 @@ def one():
     left_of(foot, ground, layers = ["m3"], name = "foot_ground")
     left_of(drain_column, ground, layers = ["m3"], name = "drain_ground")
     return interface(
-        ports = [
-            expose(port("g"), gate_column),
-            expose(port("d"), drain_column),
-            expose(port("vss"), ground),
+        exports = [
+            expose(net("g"), gate_column),
+            expose(net("d"), drain_column),
+            expose(net("vss"), ground),
         ],
     )
 
@@ -102,5 +102,5 @@ def layout():
     core = cell("core", subcell(one), turned = 90)
     place_rows([core])
     return interface(
-        ports = [expose(port(signal), contacts(core, net(signal))[0]) for signal in ("g", "d", "vss")],
+        exports = [expose(port(signal), contacts(core, net(signal))[0]) for signal in ("g", "d", "vss")],
     )

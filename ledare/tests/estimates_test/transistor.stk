@@ -8,7 +8,7 @@
 """
 
 layout(
-    interface = interface(ports = [expose(port("g"), w_g), expose(port("b"), ground)]),
+    interface = interface(exports = [expose(port("g"), w_g), expose(port("b"), ground)]),
     frames = [
         frame(
             columns = [

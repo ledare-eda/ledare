@@ -26,7 +26,7 @@ def layout():
     above(y_wire, bound(ground), name = "order.row.ground.wire.nmos+1.C22-C29")
     above(bound(nmos), y_wire, name = "order.wire.nmos+1.C22-C29.row.nmos")
     return interface(
-        ports = [
+        exports = [
             expose(port("y"), y_wire),
             expose(port("s"), s_strap),
         ],

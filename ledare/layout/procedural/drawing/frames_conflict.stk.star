@@ -55,7 +55,7 @@ def layout():
     p_g = _gate(p_row, "p_g", "up", "top")
     left_of(bound(p_row), bound(n), name = "reverse")
     return interface(
-        ports = [
+        exports = [
             expose(port("vss"), ground_pin),
             expose(port("vdd"), supply_pin),
             n_g,

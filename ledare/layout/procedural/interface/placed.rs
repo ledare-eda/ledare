@@ -14,7 +14,7 @@ use cell_rust_proto::ledare::Rect;
 use physical_interface_rust_proto::ledare::Axis as ProtoAxis;
 use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows};
-use procedural_host::{Call, no_keywords, str_of};
+use procedural_host::{Call, Keywords, known_keywords, no_keywords, str_of};
 use reference_kinds::Kind as Reference;
 use starlark::environment::MethodsBuilder;
 use starlark::eval::Evaluator;
@@ -32,7 +32,7 @@ use starlark::values::{
 use crate::cells::{Cell, cell_of};
 use crate::host::Inputs;
 use crate::recorder::Recorder;
-use crate::references::net_value;
+use crate::references::{name_of, net_value};
 use crate::rows::rect_value;
 
 /// `site(pin("X1.vdd"), key = "top")`, a reference used in `only` / `without` pin filters.
@@ -63,7 +63,7 @@ impl fmt::Display for SiteRefValue {
 impl<'v> StarlarkValue<'v> for SiteRefValue {}
 
 /// Placed site handle returned by `placed.cell(part("X")).port("p").site([key])`
-/// or `.sites`.
+/// or `.sites`, and of a subcell by `placed.cell(...).site(net("n"))`.
 #[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
 pub(crate) struct PlacedSiteValue {
@@ -184,10 +184,32 @@ fn placed_port_methods(builder: &mut MethodsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = Call::new(eval);
         no_keywords(&call, "site", kwargs)?;
+        let key = match args.items.as_slice() {
+            [] => None,
+            [key] => Some(*key),
+            _ => {
+                return Err(call.fail("`site` takes at most one positional argument, the site key"));
+            }
+        };
+        let chosen = this.chosen(&call, key, &|key| match key {
+            None => format!("`{}.{}.site()`", this.instance, this.port),
+            Some(key) => format!("`{}.{}.site({key:?})`", this.instance, this.port),
+        })?;
+        Ok(eval.heap().alloc(chosen))
+    }
+}
+
+impl PlacedPortValue {
+    /// The site of `key`, or the sole, unnamed one where there is none.
+    /// `written` is the script's call for a key, as a message names it.
+    fn chosen(
+        &self,
+        call: &Call,
+        key: Option<Value<'_>>,
+        written: &dyn Fn(Option<&str>) -> String,
+    ) -> starlark::Result<PlacedSiteValue> {
         let avail = || -> String {
-            let names: Vec<String> = this
-                .sites
-                .iter()
+            let names: Vec<String> = (self.sites.iter())
                 .map(|s| {
                     if s.site_key.is_empty() {
                         "<unnamed>".to_string()
@@ -198,64 +220,57 @@ fn placed_port_methods(builder: &mut MethodsBuilder) {
                 .collect();
             names.join(", ")
         };
-        match args.items.as_slice() {
-            [] => match this.sites.as_slice() {
-                [only] if only.site_key.is_empty() => Ok(eval.heap().alloc(only.clone())),
+        let Some(key) = key else {
+            return match self.sites.as_slice() {
+                [only] if only.site_key.is_empty() => Ok(only.clone()),
                 [only] => Err(call.fail(format!(
-                    "`{}.{}.site()` expects an unnamed site, but `{}.{}` has named site {:?}: \
-                     write `{}.{}.site({:?})`",
-                    this.instance,
-                    this.port,
-                    this.instance,
-                    this.port,
+                    "{} expects an unnamed site, but `{}.{}` has named site {:?}: write {}",
+                    written(None),
+                    self.instance,
+                    self.port,
                     only.site_key,
-                    this.instance,
-                    this.port,
-                    only.site_key,
+                    written(Some(&only.site_key)),
                 ))),
                 [] => Err(call.fail(format!(
                     "`{}.{}` has no placed sites",
-                    this.instance, this.port
+                    self.instance, self.port
                 ))),
                 _ => Err(call.fail(format!(
-                    "`{}.{}.site()` is ambiguous across {} sites ({}); pass a site key explicitly",
-                    this.instance,
-                    this.port,
-                    this.sites.len(),
+                    "{} is ambiguous across {} sites ({}); pass a site key explicitly",
+                    written(None),
+                    self.sites.len(),
                     avail()
                 ))),
-            },
-            [key_val] => {
-                let key = str_of(&call, "key", *key_val, "a site name, a str")?;
-                if key.is_empty() || !file_format::is_identifier(key) {
-                    return Err(call.fail(format!(
-                        "`{}.{}.site({key:?})`: site key {key:?} must be a non-empty identifier; \
-                         omit the argument (`.site()`) to select a single unnamed site",
-                        this.instance, this.port
-                    )));
-                }
-                match this.sites.iter().find(|s| s.site_key == key) {
-                    Some(found) => Ok(eval.heap().alloc(found.clone())),
-                    None => Err(call.fail(format!(
-                        "`{}.{}.site({key:?})` names unknown site {key:?} (available sites: {})",
-                        this.instance,
-                        this.port,
-                        avail()
-                    ))),
-                }
-            }
-            _ => Err(call.fail("`site` takes at most one positional argument, the site key")),
+            };
+        };
+        let key = str_of(call, "key", key, "a site name, a str")?;
+        if key.is_empty() || !file_format::is_identifier(key) {
+            return Err(call.fail(format!(
+                "{}: site key {key:?} must be a non-empty identifier; omit it to select a single \
+                 unnamed site",
+                written(Some(key))
+            )));
         }
+        (self.sites.iter().find(|s| s.site_key == key).cloned()).ok_or_else(|| {
+            call.fail(format!(
+                "{} names unknown site {key:?} (available sites: {})",
+                written(Some(key)),
+                avail()
+            ))
+        })
     }
 }
 
 starlark::methods_static!(pub(crate) PLACED_PORT_METHODS = placed_port_methods);
 
-/// Placed direct schematic instance handle returned by `placed.cell(part("X"))`.
+/// Placed cell handle returned by `placed.cell(part("X"))`, or by
+/// `placed.cell(...)` of a subcell's call. An instance's sites are its ports',
+/// and a subcell's, which has no ports, its nets'.
 #[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
 pub(crate) struct PlacedInstanceValue {
     pub instance: String,
+    pub subcell: bool,
     pub ports: Vec<PlacedPortValue>,
 }
 
@@ -290,6 +305,14 @@ fn placed_instance_methods(builder: &mut MethodsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = Call::new(eval);
         no_keywords(&call, "port", kwargs)?;
+        if this.subcell {
+            return Err(call.fail(format!(
+                "`{}` is a subcell, which has no ports: name the net that its site is on, \
+                 `placed.cell(...).site({})`",
+                this.instance,
+                Reference::Net.written(name.unpack_str().unwrap_or("tail"))
+            )));
+        }
         let port_name = str_of(&call, "name", name, "a port name, a str")?;
         if let Some(found) = this.ports.iter().find(|p| p.port == port_name) {
             return Ok(eval.heap().alloc(found.clone()));
@@ -304,6 +327,48 @@ fn placed_instance_methods(builder: &mut MethodsBuilder) {
                 avail.join(", ")
             }
         )))
+    }
+
+    /// The sole site of a placed subcell on the net `net`, or its site there
+    /// of the key `key`.
+    fn site<'v>(
+        #[starlark(this)] this: &PlacedInstanceValue,
+        #[starlark(require = pos)] net: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "site", &keywords, &["key"])?;
+        if !this.subcell {
+            return Err(call.fail(format!(
+                "`{0}` is an instance, whose sites are its ports': \
+                 `placed.cell(part({0:?})).port(\"vdd\").site()`",
+                this.instance
+            )));
+        }
+        let net = name_of(&call, "`site`'s `net`", net, Reference::Net)?;
+        let Some(found) = this.ports.iter().find(|p| p.port == net) else {
+            let avail: Vec<String> = (this.ports.iter())
+                .map(|p| Reference::Net.written(&p.port))
+                .collect();
+            return Err(call.fail(format!(
+                "the placed subcell `{}` has no site on `{}` (it has sites on: {})",
+                this.instance,
+                Reference::Net.written(&net),
+                if avail.is_empty() {
+                    "none".to_string()
+                } else {
+                    avail.join(", ")
+                }
+            )));
+        };
+        let named = format!("site({}", Reference::Net.written(&net));
+        let chosen = found.chosen(&call, keywords.given("key"), &|key| match key {
+            None => format!("`{named})`"),
+            Some(key) => format!("`{named}, key = {key:?})`"),
+        })?;
+        Ok(eval.heap().alloc(chosen))
     }
 }
 
@@ -385,6 +450,7 @@ pub(super) fn site_value_from_contact(row: &Row, c: &Contact) -> PlacedSiteValue
 
 fn build_placed_instance_value(
     instance_name: &str,
+    subcell: bool,
     row: &Row,
     pi: Option<&placed_rust_proto::ledare::rows::PlacedInstance>,
 ) -> PlacedInstanceValue {
@@ -407,6 +473,7 @@ fn build_placed_instance_value(
             }
             PlacedInstanceValue {
                 instance: instance_name.to_string(),
+                subcell,
                 ports,
             }
         }
@@ -445,6 +512,7 @@ fn build_placed_instance_value(
                 .collect();
             PlacedInstanceValue {
                 instance: instance_name.to_string(),
+                subcell,
                 ports,
             }
         }
@@ -482,7 +550,7 @@ fn placed_subcell_summary(rows: &Rows, row_name: &str, sub_name: &str) -> String
                 }
             })
             .collect();
-        parts.push(format!("ports/sites: {}", port_descs.join(", ")));
+        parts.push(format!("nets/sites: {}", port_descs.join(", ")));
     }
     if !pi.landmarks.is_empty() {
         let lms: Vec<String> = pi
@@ -647,7 +715,7 @@ fn placed_rows_methods(builder: &mut MethodsBuilder) {
                 }
                 [(row, pi)] => Ok(eval
                     .heap()
-                    .alloc(build_placed_instance_value(inst_name, row, *pi))),
+                    .alloc(build_placed_instance_value(inst_name, false, row, *pi))),
                 _ => Err(call.fail(format!(
                     "`placed.cell({written})`: instance {inst_name:?} appears in more \
                      than one placed row"
@@ -682,7 +750,7 @@ fn placed_rows_methods(builder: &mut MethodsBuilder) {
             ))),
             [(row, pi)] => Ok(eval
                 .heap()
-                .alloc(build_placed_instance_value(&sub_name, row, *pi))),
+                .alloc(build_placed_instance_value(&sub_name, true, row, *pi))),
             _ => Err(call.fail(format!(
                 "`placed.cell({sub_name})`: private subcell `{sub_name}` appears in more than \
                  one placed row"

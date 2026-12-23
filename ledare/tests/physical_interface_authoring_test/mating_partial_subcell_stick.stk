@@ -13,18 +13,18 @@ def leaf_part():
     """Checked private subcell exporting only the top `edge_part` of a full-height M3 column."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("a"), edge_part(a_pin, "top")),
-                expose(port("y"), y_pin),
-                expose(port("vdd"), vdd),
-                expose(port("vss"), vss),
+            exports = [
+                expose(net("a"), edge_part(a_pin, "top")),
+                expose(net("y"), y_pin),
+                expose(net("vdd"), vdd),
+                expose(net("vss"), vss),
             ],
             guarantees = [
                 abut("top"),
-                reaches(port("a"), to = "top"),
-                reaches(port("y"), to = "top"),
-                continuable(port("vdd")),
-                continuable(port("vss")),
+                reaches(net("a"), to = "top"),
+                reaches(net("y"), to = "top"),
+                continuable(net("vdd")),
+                continuable(net("vss")),
             ],
         ),
         frames = [
@@ -57,7 +57,7 @@ def leaf_part():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("a"), contact_set(body, net("a"))),
             expose(port("y"), contact_set(body, net("y"))),
             expose(port("vdd"), contact_set(body, net("vdd"))),

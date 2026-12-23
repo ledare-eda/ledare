@@ -67,11 +67,11 @@ def receiver():
     left_of(y_top, vss_col_up, layers = ["m3"], name = "y_left_vss")
 
     return interface(
-        ports = [
-            expose(port("yl"), run(a_col_up)),
-            expose(port("yr"), run(y_top)),
-            expose(port("vdd"), run(vdd_col_up)),
-            expose(port("vss"), run(vss_col_up)),
+        exports = [
+            expose(net("yl"), run(a_col_up)),
+            expose(net("yr"), run(y_top)),
+            expose(net("vdd"), run(vdd_col_up)),
+            expose(net("vss"), run(vss_col_up)),
         ],
         landmarks = {
             "rails_mid": midline(vdd_rail, vss_rail),
@@ -109,7 +109,7 @@ def layout():
     a_vdd_r = access("a_vdd_r", vdd_r_c, layer = "m4", side = "up")
     s_vdd = segment("s_vdd", a_vdd_l.landing, a_vdd_r.landing, layer = "m4", direction = "right")
 
-    [yl_l_c] = contacts(left_stage, net("yl"), only_sites = ["left"])
+    [yl_l_c] = contacts(left_stage, net("yl"), key = "left")
     [yl_r_c] = contacts(right_stage, net("yl"))
     a_yl_l = access("a_yl_l", yl_l_c, layer = "m4", side = "up")
     a_yl_r = access("a_yl_r", yl_r_c, layer = "m4", side = "up")
@@ -124,9 +124,9 @@ def layout():
     above(s_vdd, s_yl, bound(left_stage), s_vss, name = "m4_stack")
 
     return interface(
-        ports = [
+        exports = [
             expose(port("al"), xl.port("a").site()),
-            expose(port("yr"), xr.port("yr").site()),
+            expose(port("yr"), xr.site(net("yr"))),
             expose(port("vdd"), xl.port("vdd").site()),
             expose(port("vss"), xl.port("vss").site()),
         ],

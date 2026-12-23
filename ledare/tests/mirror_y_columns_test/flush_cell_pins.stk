@@ -15,12 +15,12 @@ def pair():
     """M1 over ground over M2, exposing `outp` at top and `outn` at bottom on m3."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("outp"), edge_part(sub_op, "top")),
-                expose(port("outn"), edge_part(sub_on, "bottom")),
-                expose(port("inp"), w_inp),
-                expose(port("vss"), ground),
-                expose(port("inn"), w_inn),
+            exports = [
+                expose(net("outp"), edge_part(sub_op, "top")),
+                expose(net("outn"), edge_part(sub_on, "bottom")),
+                expose(net("inp"), w_inp),
+                expose(net("vss"), ground),
+                expose(net("inn"), w_inn),
             ],
         ),
         frames = [
@@ -53,7 +53,7 @@ def pair():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outp"), edge_part(op_c, "top")),
             expose(port("outn"), edge_part(on_c, "bottom")),
             expose(port("inp"), contact_set(stage, net("inp"))),

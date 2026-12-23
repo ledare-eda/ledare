@@ -75,7 +75,7 @@ def layout():
     left_of(lift, supply.spine, tail.spine, layers = ["m2"], name = "spines")
     above(landing, reach.landing, layers = ["m3", "via2"])
     return interface(
-        ports = [
+        exports = [
             expose(port("vdd"), run(supply.buses[0])),
             expose(port("inp"), inp),
             expose(port("inn"), inn),

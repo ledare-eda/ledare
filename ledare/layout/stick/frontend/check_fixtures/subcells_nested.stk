@@ -13,14 +13,14 @@ def amp():
     """The pair over M0, exposing its crossing nets in its interface."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("inp"), contact_set(pairs, net("inp"))),
-                expose(port("inn"), contact_set(pairs, net("inn"))),
-                expose(port("outp"), contact_set(pairs, net("outp"))),
-                expose(port("outn"), contact_set(pairs, net("outn"))),
-                expose(port("bias"), edge_part(bias_col, "bottom")),
+            exports = [
+                expose(net("inp"), contact_set(pairs, net("inp"))),
+                expose(net("inn"), contact_set(pairs, net("inn"))),
+                expose(net("outp"), contact_set(pairs, net("outp"))),
+                expose(net("outn"), contact_set(pairs, net("outn"))),
+                expose(net("bias"), edge_part(bias_col, "bottom")),
                 expose(
-                    port("vss"),
+                    net("vss"),
                     sites = {"pair": contact_set(pairs, net("vss")), "tail": bottom},
                 ),
             ],
@@ -48,13 +48,13 @@ def pair():
     """M1 | M2, which exposes what crosses its cut, tail among it."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("inp"), edge_part(inp_col, "bottom")),
-                expose(port("outn"), edge_part(outn_col, "top")),
-                expose(port("tail"), edge_part(tail_col, "bottom")),
-                expose(port("outp"), edge_part(outp_col, "top")),
-                expose(port("inn"), edge_part(inn_col, "bottom")),
-                expose(port("vss"), bottom),
+            exports = [
+                expose(net("inp"), edge_part(inp_col, "bottom")),
+                expose(net("outn"), edge_part(outn_col, "top")),
+                expose(net("tail"), edge_part(tail_col, "bottom")),
+                expose(net("outp"), edge_part(outp_col, "top")),
+                expose(net("inn"), edge_part(inn_col, "bottom")),
+                expose(net("vss"), bottom),
             ],
         ),
         frames = [

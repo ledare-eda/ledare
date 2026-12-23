@@ -40,7 +40,7 @@ def layout():
             "ground": midline(ground),
             "supply": midline(supply),
         },
-        ports = [
+        exports = [
             expose(port("vdd"), supply),
             expose(port("vss"), ground),
             forward(pin("X.inp")),

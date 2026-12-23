@@ -3,7 +3,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("vdd"), sites = {"top": top, "mid": between_joins(w_vdd, a, b)}),
         ],
         requires_from_parent = [

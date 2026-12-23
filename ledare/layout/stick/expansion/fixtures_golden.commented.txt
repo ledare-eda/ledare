@@ -4545,44 +4545,44 @@ withins:
   left_end(pair), outn_col, right_end(pair)/outn_col/t_out-top: outn_col/t_out-top within row.pair, by its points, labelled left_end(pair), outn_col, right_end(pair)
   left_end(ground), outp_col, right_end(ground)/outp_col/bottom-t_out: outp_col/bottom-t_out within row.ground, by its points, labelled left_end(ground), outp_col, right_end(ground)
 provenance:
-  outn_col.top: edges_both.stk:10:17: the end of `outn_col` at the cell's top edge
-  outp_col.bottom: edges_both.stk:11:17: the end of `outp_col` at the cell's bottom edge
-  pair.outn.sd.2: edges_both.stk:17:40: one of `pair`'s contacts of "outn"
-  t_out.outn/pair.outn.sd.2.via: edges_both.stk:17:40: the via of the wire of "outn" on `t_out` over one of `pair`'s contacts of "outn"
-  outn_col@t_out: edges_both.stk:17:56: the landing of `outn_col` on the wire of "outn" on `t_out` among the sets in its brackets
-  pair.outp.sd.3: edges_both.stk:18:40: one of `pair`'s contacts of "outp"
-  t_out.outp/pair.outp.sd.3.via: edges_both.stk:18:40: the via of the wire of "outp" on `t_out` over one of `pair`'s contacts of "outp"
-  outp_col@t_out: edges_both.stk:18:56: the landing of `outp_col` on the wire of "outp" on `t_out` among the sets in its brackets
-  outn_col/t_out-top: edges_both.stk:10:17: a piece of `outn_col`
-  outp_col/bottom-t_out: edges_both.stk:11:17: a piece of `outp_col`
-  t_out.outn/pair.outn.sd.2.escape: edges_both.stk:17:40: the escape from one of `pair`'s contacts of "outn" to the wire of "outn" on `t_out`
-  t_out.outp/pair.outp.sd.3.escape: edges_both.stk:18:40: the escape from one of `pair`'s contacts of "outp" to the wire of "outp" on `t_out`
-  t_out.outn/pair.outn.sd.2: edges_both.stk:17:40: the access from the wire of "outn" on `t_out` to one of `pair`'s contacts of "outn"
-  t_out.outp/pair.outp.sd.3: edges_both.stk:18:40: the access from the wire of "outp" on `t_out` to one of `pair`'s contacts of "outp"
-  left_of(outn_col, outp_col)/outn_col/t_out-top/outp_col/bottom-t_out: edges_both.stk:11:17: the order of `outn_col` left of `outp_col`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(outn_col, outp_col)/outn_col@t_out/outp_col@t_out: edges_both.stk:11:17: the order of `outn_col` left of `outp_col`, as `columns` writes them and their metal on m2 overlaps in height
-  above(pair, t_out)/row.pair/t_out.outn/pair.outn.sd.2.via: edges_both.stk:16:17: the order of `t_out` below `pair`, the nearest band above it in `rows`
-  above(t_out, ground)/t_out.outn/pair.outn.sd.2.via/native.ground.rail: edges_both.stk:16:17: the order of `t_out` above `ground`, the nearest band below it in `rows`
-  above(pair, t_out)/row.pair/t_out.outp/pair.outp.sd.3.via: edges_both.stk:16:17: the order of `t_out` below `pair`, the nearest band above it in `rows`
-  above(t_out, ground)/t_out.outp/pair.outp.sd.3.via/native.ground.rail: edges_both.stk:16:17: the order of `t_out` above `ground`, the nearest band below it in `rows`
-  left_end(pair), outn_col, right_end(pair)/outn_col/t_out-top: edges_both.stk:10:17: the hold of `outn_col` within the width of `pair`, as `columns` writes it between the band's ends
-  left_end(ground), outp_col, right_end(ground)/outp_col/bottom-t_out: edges_both.stk:11:17: the hold of `outp_col` within the width of `ground`, as `columns` writes it between the band's ends
-  native.pair.inn.gate.0: edges_both.stk:15:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
-  native.pair.inp.gate.1: edges_both.stk:15:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
-  native.pair.outn.sd.2: edges_both.stk:15:17: the support of one of `pair`'s contacts of "outn", as the rows place it
-  native.pair.outp.sd.3: edges_both.stk:15:17: the support of one of `pair`'s contacts of "outp", as the rows place it
-  native.pair.tail.sd.4: edges_both.stk:15:17: the support of one of `pair`'s contacts of "tail", as the rows place it
-  native.pair.tail.sd.5: edges_both.stk:15:17: the support of one of `pair`'s contacts of "tail", as the rows place it
-  native.pair.tail.sd.6: edges_both.stk:15:17: the support of one of `pair`'s contacts of "tail", as the rows place it
-  row.pair: edges_both.stk:15:17: the bound of `pair`, as the rows place it
-  metal.pair.inn: edges_both.stk:15:17: the metal on "inn" of `pair`, as the rows place it
-  metal.pair.inp: edges_both.stk:15:17: the metal on "inp" of `pair`, as the rows place it
-  metal.pair.outn: edges_both.stk:15:17: the metal on "outn" of `pair`, as the rows place it
-  metal.pair.outp: edges_both.stk:15:17: the metal on "outp" of `pair`, as the rows place it
-  metal.pair.tail: edges_both.stk:15:17: the metal on "tail" of `pair`, as the rows place it
-  native.ground.rail: edges_both.stk:20:17: the rail of `ground`, as the rows place it
-  row.ground: edges_both.stk:20:17: the bound of `ground`, as the rows place it
-  metal.ground.vss: edges_both.stk:20:17: the metal on "vss" of `ground`, as the rows place it
+  outn_col.top: edges_both.stk:15:17: the end of `outn_col` at the cell's top edge
+  outp_col.bottom: edges_both.stk:16:17: the end of `outp_col` at the cell's bottom edge
+  pair.outn.sd.2: edges_both.stk:22:40: one of `pair`'s contacts of "outn"
+  t_out.outn/pair.outn.sd.2.via: edges_both.stk:22:40: the via of the wire of "outn" on `t_out` over one of `pair`'s contacts of "outn"
+  outn_col@t_out: edges_both.stk:22:56: the landing of `outn_col` on the wire of "outn" on `t_out` among the sets in its brackets
+  pair.outp.sd.3: edges_both.stk:23:40: one of `pair`'s contacts of "outp"
+  t_out.outp/pair.outp.sd.3.via: edges_both.stk:23:40: the via of the wire of "outp" on `t_out` over one of `pair`'s contacts of "outp"
+  outp_col@t_out: edges_both.stk:23:56: the landing of `outp_col` on the wire of "outp" on `t_out` among the sets in its brackets
+  outn_col/t_out-top: edges_both.stk:15:17: a piece of `outn_col`
+  outp_col/bottom-t_out: edges_both.stk:16:17: a piece of `outp_col`
+  t_out.outn/pair.outn.sd.2.escape: edges_both.stk:22:40: the escape from one of `pair`'s contacts of "outn" to the wire of "outn" on `t_out`
+  t_out.outp/pair.outp.sd.3.escape: edges_both.stk:23:40: the escape from one of `pair`'s contacts of "outp" to the wire of "outp" on `t_out`
+  t_out.outn/pair.outn.sd.2: edges_both.stk:22:40: the access from the wire of "outn" on `t_out` to one of `pair`'s contacts of "outn"
+  t_out.outp/pair.outp.sd.3: edges_both.stk:23:40: the access from the wire of "outp" on `t_out` to one of `pair`'s contacts of "outp"
+  left_of(outn_col, outp_col)/outn_col/t_out-top/outp_col/bottom-t_out: edges_both.stk:16:17: the order of `outn_col` left of `outp_col`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outn_col, outp_col)/outn_col@t_out/outp_col@t_out: edges_both.stk:16:17: the order of `outn_col` left of `outp_col`, as `columns` writes them and their metal on m2 overlaps in height
+  above(pair, t_out)/row.pair/t_out.outn/pair.outn.sd.2.via: edges_both.stk:21:17: the order of `t_out` below `pair`, the nearest band above it in `rows`
+  above(t_out, ground)/t_out.outn/pair.outn.sd.2.via/native.ground.rail: edges_both.stk:21:17: the order of `t_out` above `ground`, the nearest band below it in `rows`
+  above(pair, t_out)/row.pair/t_out.outp/pair.outp.sd.3.via: edges_both.stk:21:17: the order of `t_out` below `pair`, the nearest band above it in `rows`
+  above(t_out, ground)/t_out.outp/pair.outp.sd.3.via/native.ground.rail: edges_both.stk:21:17: the order of `t_out` above `ground`, the nearest band below it in `rows`
+  left_end(pair), outn_col, right_end(pair)/outn_col/t_out-top: edges_both.stk:15:17: the hold of `outn_col` within the width of `pair`, as `columns` writes it between the band's ends
+  left_end(ground), outp_col, right_end(ground)/outp_col/bottom-t_out: edges_both.stk:16:17: the hold of `outp_col` within the width of `ground`, as `columns` writes it between the band's ends
+  native.pair.inn.gate.0: edges_both.stk:20:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
+  native.pair.inp.gate.1: edges_both.stk:20:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
+  native.pair.outn.sd.2: edges_both.stk:20:17: the support of one of `pair`'s contacts of "outn", as the rows place it
+  native.pair.outp.sd.3: edges_both.stk:20:17: the support of one of `pair`'s contacts of "outp", as the rows place it
+  native.pair.tail.sd.4: edges_both.stk:20:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.5: edges_both.stk:20:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.6: edges_both.stk:20:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  row.pair: edges_both.stk:20:17: the bound of `pair`, as the rows place it
+  metal.pair.inn: edges_both.stk:20:17: the metal on "inn" of `pair`, as the rows place it
+  metal.pair.inp: edges_both.stk:20:17: the metal on "inp" of `pair`, as the rows place it
+  metal.pair.outn: edges_both.stk:20:17: the metal on "outn" of `pair`, as the rows place it
+  metal.pair.outp: edges_both.stk:20:17: the metal on "outp" of `pair`, as the rows place it
+  metal.pair.tail: edges_both.stk:20:17: the metal on "tail" of `pair`, as the rows place it
+  native.ground.rail: edges_both.stk:25:17: the rail of `ground`, as the rows place it
+  row.ground: edges_both.stk:25:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: edges_both.stk:25:17: the metal on "vss" of `ground`, as the rows place it
 
 == edges_both_mirror_x.stk
 nodes:
@@ -4620,45 +4620,45 @@ withins:
   left_end(ground), outn_col, right_end(ground)/outn_col/bottom-t_out: outn_col/bottom-t_out within row.ground, by its points, labelled left_end(ground), outn_col, right_end(ground)
   left_end(ground), outp_col, right_end(ground)/outp_col/bottom-t_out: outp_col/bottom-t_out within row.ground, by its points, labelled left_end(ground), outp_col, right_end(ground)
 provenance:
-  outn_col.bottom: edges_both_mirror_x.stk:10:17: the end of `outn_col` at the cell's bottom edge
-  outp_col.bottom: edges_both_mirror_x.stk:11:17: the end of `outp_col` at the cell's bottom edge
-  pair.outn.sd.2: edges_both_mirror_x.stk:17:40: one of `pair`'s contacts of "outn"
-  t_out.outn/pair.outn.sd.2.via: edges_both_mirror_x.stk:17:40: the via of the wire of "outn" on `t_out` over one of `pair`'s contacts of "outn"
-  outn_col@t_out: edges_both_mirror_x.stk:17:56: the landing of `outn_col` on the wire of "outn" on `t_out` among the sets in its brackets
-  pair.outp.sd.3: edges_both_mirror_x.stk:18:40: one of `pair`'s contacts of "outp"
-  t_out.outp/pair.outp.sd.3.via: edges_both_mirror_x.stk:18:40: the via of the wire of "outp" on `t_out` over one of `pair`'s contacts of "outp"
-  outp_col@t_out: edges_both_mirror_x.stk:18:56: the landing of `outp_col` on the wire of "outp" on `t_out` among the sets in its brackets
-  outn_col/bottom-t_out: edges_both_mirror_x.stk:10:17: a piece of `outn_col`
-  outp_col/bottom-t_out: edges_both_mirror_x.stk:11:17: a piece of `outp_col`
-  t_out.outn/pair.outn.sd.2.escape: edges_both_mirror_x.stk:17:40: the escape from one of `pair`'s contacts of "outn" to the wire of "outn" on `t_out`
-  t_out.outp/pair.outp.sd.3.escape: edges_both_mirror_x.stk:18:40: the escape from one of `pair`'s contacts of "outp" to the wire of "outp" on `t_out`
-  t_out.outn/pair.outn.sd.2: edges_both_mirror_x.stk:17:40: the access from the wire of "outn" on `t_out` to one of `pair`'s contacts of "outn"
-  t_out.outp/pair.outp.sd.3: edges_both_mirror_x.stk:18:40: the access from the wire of "outp" on `t_out` to one of `pair`'s contacts of "outp"
-  left_of(outn_col, outp_col)/outn_col/bottom-t_out/outp_col/bottom-t_out: edges_both_mirror_x.stk:11:17: the order of `outn_col` left of `outp_col`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(outn_col, outp_col)/outn_col@t_out/outp_col@t_out: edges_both_mirror_x.stk:11:17: the order of `outn_col` left of `outp_col`, as `columns` writes them and their metal on m2 overlaps in height
-  above(pair, t_out)/row.pair/t_out.outn/pair.outn.sd.2.via: edges_both_mirror_x.stk:16:17: the order of `t_out` below `pair`, the nearest band above it in `rows`
-  above(t_out, ground)/t_out.outn/pair.outn.sd.2.via/native.ground.rail: edges_both_mirror_x.stk:16:17: the order of `t_out` above `ground`, the nearest band below it in `rows`
-  above(pair, t_out)/row.pair/t_out.outp/pair.outp.sd.3.via: edges_both_mirror_x.stk:16:17: the order of `t_out` below `pair`, the nearest band above it in `rows`
-  above(t_out, ground)/t_out.outp/pair.outp.sd.3.via/native.ground.rail: edges_both_mirror_x.stk:16:17: the order of `t_out` above `ground`, the nearest band below it in `rows`
-  mirror_x(nets = {net("outn"): net("outp")}, columns = {outn_col: outp_col}): edges_both_mirror_x.stk:23:17: the correspondence of a mirror_x
-  left_end(ground), outn_col, right_end(ground)/outn_col/bottom-t_out: edges_both_mirror_x.stk:10:17: the hold of `outn_col` within the width of `ground`, as `columns` writes it between the band's ends
-  left_end(ground), outp_col, right_end(ground)/outp_col/bottom-t_out: edges_both_mirror_x.stk:11:17: the hold of `outp_col` within the width of `ground`, as `columns` writes it between the band's ends
-  native.pair.inn.gate.0: edges_both_mirror_x.stk:15:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
-  native.pair.inp.gate.1: edges_both_mirror_x.stk:15:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
-  native.pair.outn.sd.2: edges_both_mirror_x.stk:15:17: the support of one of `pair`'s contacts of "outn", as the rows place it
-  native.pair.outp.sd.3: edges_both_mirror_x.stk:15:17: the support of one of `pair`'s contacts of "outp", as the rows place it
-  native.pair.tail.sd.4: edges_both_mirror_x.stk:15:17: the support of one of `pair`'s contacts of "tail", as the rows place it
-  native.pair.tail.sd.5: edges_both_mirror_x.stk:15:17: the support of one of `pair`'s contacts of "tail", as the rows place it
-  native.pair.tail.sd.6: edges_both_mirror_x.stk:15:17: the support of one of `pair`'s contacts of "tail", as the rows place it
-  row.pair: edges_both_mirror_x.stk:15:17: the bound of `pair`, as the rows place it
-  metal.pair.inn: edges_both_mirror_x.stk:15:17: the metal on "inn" of `pair`, as the rows place it
-  metal.pair.inp: edges_both_mirror_x.stk:15:17: the metal on "inp" of `pair`, as the rows place it
-  metal.pair.outn: edges_both_mirror_x.stk:15:17: the metal on "outn" of `pair`, as the rows place it
-  metal.pair.outp: edges_both_mirror_x.stk:15:17: the metal on "outp" of `pair`, as the rows place it
-  metal.pair.tail: edges_both_mirror_x.stk:15:17: the metal on "tail" of `pair`, as the rows place it
-  native.ground.rail: edges_both_mirror_x.stk:20:17: the rail of `ground`, as the rows place it
-  row.ground: edges_both_mirror_x.stk:20:17: the bound of `ground`, as the rows place it
-  metal.ground.vss: edges_both_mirror_x.stk:20:17: the metal on "vss" of `ground`, as the rows place it
+  outn_col.bottom: edges_both_mirror_x.stk:15:17: the end of `outn_col` at the cell's bottom edge
+  outp_col.bottom: edges_both_mirror_x.stk:16:17: the end of `outp_col` at the cell's bottom edge
+  pair.outn.sd.2: edges_both_mirror_x.stk:22:40: one of `pair`'s contacts of "outn"
+  t_out.outn/pair.outn.sd.2.via: edges_both_mirror_x.stk:22:40: the via of the wire of "outn" on `t_out` over one of `pair`'s contacts of "outn"
+  outn_col@t_out: edges_both_mirror_x.stk:22:56: the landing of `outn_col` on the wire of "outn" on `t_out` among the sets in its brackets
+  pair.outp.sd.3: edges_both_mirror_x.stk:23:40: one of `pair`'s contacts of "outp"
+  t_out.outp/pair.outp.sd.3.via: edges_both_mirror_x.stk:23:40: the via of the wire of "outp" on `t_out` over one of `pair`'s contacts of "outp"
+  outp_col@t_out: edges_both_mirror_x.stk:23:56: the landing of `outp_col` on the wire of "outp" on `t_out` among the sets in its brackets
+  outn_col/bottom-t_out: edges_both_mirror_x.stk:15:17: a piece of `outn_col`
+  outp_col/bottom-t_out: edges_both_mirror_x.stk:16:17: a piece of `outp_col`
+  t_out.outn/pair.outn.sd.2.escape: edges_both_mirror_x.stk:22:40: the escape from one of `pair`'s contacts of "outn" to the wire of "outn" on `t_out`
+  t_out.outp/pair.outp.sd.3.escape: edges_both_mirror_x.stk:23:40: the escape from one of `pair`'s contacts of "outp" to the wire of "outp" on `t_out`
+  t_out.outn/pair.outn.sd.2: edges_both_mirror_x.stk:22:40: the access from the wire of "outn" on `t_out` to one of `pair`'s contacts of "outn"
+  t_out.outp/pair.outp.sd.3: edges_both_mirror_x.stk:23:40: the access from the wire of "outp" on `t_out` to one of `pair`'s contacts of "outp"
+  left_of(outn_col, outp_col)/outn_col/bottom-t_out/outp_col/bottom-t_out: edges_both_mirror_x.stk:16:17: the order of `outn_col` left of `outp_col`, as `columns` writes them and their metal on m3 overlaps in height
+  left_of(outn_col, outp_col)/outn_col@t_out/outp_col@t_out: edges_both_mirror_x.stk:16:17: the order of `outn_col` left of `outp_col`, as `columns` writes them and their metal on m2 overlaps in height
+  above(pair, t_out)/row.pair/t_out.outn/pair.outn.sd.2.via: edges_both_mirror_x.stk:21:17: the order of `t_out` below `pair`, the nearest band above it in `rows`
+  above(t_out, ground)/t_out.outn/pair.outn.sd.2.via/native.ground.rail: edges_both_mirror_x.stk:21:17: the order of `t_out` above `ground`, the nearest band below it in `rows`
+  above(pair, t_out)/row.pair/t_out.outp/pair.outp.sd.3.via: edges_both_mirror_x.stk:21:17: the order of `t_out` below `pair`, the nearest band above it in `rows`
+  above(t_out, ground)/t_out.outp/pair.outp.sd.3.via/native.ground.rail: edges_both_mirror_x.stk:21:17: the order of `t_out` above `ground`, the nearest band below it in `rows`
+  mirror_x(nets = {net("outn"): net("outp")}, columns = {outn_col: outp_col}): edges_both_mirror_x.stk:28:17: the correspondence of a mirror_x
+  left_end(ground), outn_col, right_end(ground)/outn_col/bottom-t_out: edges_both_mirror_x.stk:15:17: the hold of `outn_col` within the width of `ground`, as `columns` writes it between the band's ends
+  left_end(ground), outp_col, right_end(ground)/outp_col/bottom-t_out: edges_both_mirror_x.stk:16:17: the hold of `outp_col` within the width of `ground`, as `columns` writes it between the band's ends
+  native.pair.inn.gate.0: edges_both_mirror_x.stk:20:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
+  native.pair.inp.gate.1: edges_both_mirror_x.stk:20:17: the support of one of `pair`'s gate straps of "inp", as the rows place it
+  native.pair.outn.sd.2: edges_both_mirror_x.stk:20:17: the support of one of `pair`'s contacts of "outn", as the rows place it
+  native.pair.outp.sd.3: edges_both_mirror_x.stk:20:17: the support of one of `pair`'s contacts of "outp", as the rows place it
+  native.pair.tail.sd.4: edges_both_mirror_x.stk:20:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.5: edges_both_mirror_x.stk:20:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  native.pair.tail.sd.6: edges_both_mirror_x.stk:20:17: the support of one of `pair`'s contacts of "tail", as the rows place it
+  row.pair: edges_both_mirror_x.stk:20:17: the bound of `pair`, as the rows place it
+  metal.pair.inn: edges_both_mirror_x.stk:20:17: the metal on "inn" of `pair`, as the rows place it
+  metal.pair.inp: edges_both_mirror_x.stk:20:17: the metal on "inp" of `pair`, as the rows place it
+  metal.pair.outn: edges_both_mirror_x.stk:20:17: the metal on "outn" of `pair`, as the rows place it
+  metal.pair.outp: edges_both_mirror_x.stk:20:17: the metal on "outp" of `pair`, as the rows place it
+  metal.pair.tail: edges_both_mirror_x.stk:20:17: the metal on "tail" of `pair`, as the rows place it
+  native.ground.rail: edges_both_mirror_x.stk:25:17: the rail of `ground`, as the rows place it
+  row.ground: edges_both_mirror_x.stk:25:17: the bound of `ground`, as the rows place it
+  metal.ground.vss: edges_both_mirror_x.stk:25:17: the metal on "vss" of `ground`, as the rows place it
 
 == edges_half_turn.stk
 nodes:
@@ -15402,7 +15402,7 @@ provenance:
   well/loads.vdd.sd.4: substrate_tie.stk:14:42: the pin of `well` where one of `loads`'s contacts of "vdd" is strapped to it
   loads.vdd.sd.5: substrate_tie.stk:14:42: one of `loads`'s contacts of "vdd"
   well/loads.vdd.sd.5: substrate_tie.stk:14:42: the pin of `well` where one of `loads`'s contacts of "vdd" is strapped to it
-  tie.pin: substrate_tie.stk:5:56: the pin of `tie`, exported by `interface`
+  tie.pin: substrate_tie.stk:5:58: the pin of `tie`, exported by `interface`
   well/loads.vdd.sd.3.strap: substrate_tie.stk:14:42: the strap on m1 from one of `loads`'s contacts of "vdd" to `well`
   well/loads.vdd.sd.4.strap: substrate_tie.stk:14:42: the strap on m1 from one of `loads`'s contacts of "vdd" to `well`
   well/loads.vdd.sd.5.strap: substrate_tie.stk:14:42: the strap on m1 from one of `loads`'s contacts of "vdd" to `well`
@@ -16494,9 +16494,9 @@ provenance:
   metal.ground.vss: width.stk:17:17: the metal on "vss" of `ground`, as the rows place it
 
 == wire_no_piece.stk
-refused: wire_no_piece.stk:5:57: `w_bias` has no segments to export for port "bias"
-    interface = interface(ports = [expose(port("bias"), w_bias)]),
-                                                        ^^^^^^
+refused: wire_no_piece.stk:5:59: `w_bias` has no segments to export for port "bias"
+    interface = interface(exports = [expose(port("bias"), w_bias)]),
+                                                          ^^^^^^
 
 == wire_pin_landed.stk
 nodes:

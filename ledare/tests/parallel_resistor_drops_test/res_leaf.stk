@@ -12,7 +12,7 @@ pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("a"), a_col),
             expose(port("b"), b_col),
             expose(port("vss"), vss_col),

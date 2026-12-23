@@ -1559,7 +1559,7 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
                 if subcell.is_some() {
                     return Err(format!(
                         "its cell has a pin of {}, which doesn't cross its cut: a subcell's \
-                             pins are of the nets that cross it, its part's ports",
+                             pins are of the nets that cross it",
                         quoted(&p.net)
                     ));
                 }
@@ -2994,7 +2994,7 @@ fn collect_pin_candidates<'a>(
 }
 
 /// The pins of `row` selected by `pins` (its half, net, and optional
-/// `only`/`without`/`only_sites`/`without_sites` filter), left to right by
+/// `only`/`without`/`key` filter), left to right by
 /// their middles across, those of one middle by their layers, so that two sets'
 /// pins at one place pair layer by layer, whatever order their cells hold them
 /// in. Default sets exclude optional sites on checked child blocks.
@@ -3170,7 +3170,7 @@ fn meet_pins_of(
                 return Err(refused(format!(
                     "selected site {} in {} has no mating offer on its facing {:?} side \
                      {offered_desc}: declare `reaches(...)` / `continuable(...)` on that side or \
-                     narrow the selection with `only_sites`",
+                     choose another site with `key`",
                     site_occurrence_label(row, at),
                     what_moves(pins),
                     edge_word(facing)
@@ -3463,19 +3463,14 @@ pub fn met(
     // all `meet` statements (including whole-row vs half-row overlap and
     // same-seam / site-filtered meets).
     let uses_sites = |filter: &Option<crate::declarations::PinFilter>| {
-        matches!(
-            filter,
-            Some(
-                crate::declarations::PinFilter::OnlySites(_)
-                    | crate::declarations::PinFilter::WithoutSites(_)
+        matches!(filter, Some(crate::declarations::PinFilter::Key(_)))
+            || matches!(
+                filter,
+                Some(
+                    crate::declarations::PinFilter::Only(list)
+                        | crate::declarations::PinFilter::Without(list)
+                ) if list.iter().any(|p| p.site.is_some())
             )
-        ) || matches!(
-            filter,
-            Some(
-                crate::declarations::PinFilter::Only(list)
-                    | crate::declarations::PinFilter::Without(list)
-            ) if list.iter().any(|p| p.site.is_some())
-        )
     };
     let mut seen_meet_sites: BTreeMap<(usize, PinAt), (usize, usize, String, bool)> =
         BTreeMap::new();

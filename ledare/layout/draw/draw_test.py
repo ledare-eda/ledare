@@ -1755,7 +1755,7 @@ def _drawn_parameters(pdk: pdk_lib.Pdk) -> DrawnParameters:
 # meets and its forwarded pins between them.
 _DAC = """layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("topp"), sites = {"xc": site(pin("XC.inp")), "xp": site(pin("XP.top"))}),
             expose(port("topn"), sites = {"xc": site(pin("XC.inn")), "xn": site(pin("XN.top"))}),
             expose(port("vdd"), site(pin("XC.vdd"))),

@@ -78,7 +78,7 @@ def layout():
             segment("%s_strap%d" % (signal, i), contact, at_pin, layer = "m1", direction = way)
 
     return interface(
-        ports = [
+        exports = [
             expose(port("a"), a_col),
             expose(port("b"), b_col),
             expose(port("ya"), ya_col),

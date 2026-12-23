@@ -137,7 +137,7 @@ def _route_single(upper, tie):
         name = "right.tie",
     )
     return interface(
-        ports = [
+        exports = [
             expose(port("bn"), run(bn_segs[-1])),
             expose(port("bp"), run(side.counterpart(bn_segs[-1]))),
             expose(port("top"), sites = {"left": run(top_segs[-1]), "right": run(side.counterpart(top_segs[-1]))}),
@@ -395,7 +395,7 @@ def _route_centroid(upper, tie, lower):
     left_of(bn_right_top, bp_right_top0, name = "right.top.cols")
     left_of(bn_right_bot, bp_right_bot1, name = "right.bot.cols")
     return interface(
-        ports = [
+        exports = [
             expose(port("bn"), run(bn_left_mid)),
             expose(port("bp"), run(bp_right_mid)),
             expose(port("top"), sites = {"left": run(top_segs[-1]), "right": run(side.counterpart(top_segs[-1]))}),

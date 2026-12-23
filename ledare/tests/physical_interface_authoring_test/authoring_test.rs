@@ -741,7 +741,7 @@ fn nested_private_subcells_whole_forwards_landmarks_and_exact_sites_on_both_pdks
                 yl.sites[0].origins
             );
 
-            // 4. Explicit multi-site `vss` (`b1` selected via `contact_set(r_mid, net("vss"), only_sites=["main"])`,
+            // 4. Explicit multi-site `vss` (`b1` selected via `contact_set(r_mid, net("vss"), key = "main")`,
             //    `b2` from `XB2.vss` `"left"`) preserves direct-child `SiteOrigin`s across 2 private cuts
             //    and carries `connect(port("vss"), all_sites = True)`.
             let vss = iface.ports.iter().find(|p| p.name == "vss").expect("vss");
@@ -2430,8 +2430,8 @@ fn external_wiring_private_union_terminal_locations_and_passing_choice_witnesses
                 "terminal_loc_stick_checked",
                 "terminal_loc_stick.stk",
                 10u32,
-                43u32,
-                49u32,
+                38u32,
+                44u32,
             ),
             (
                 "terminal_loc_collision_script_checked",
@@ -2444,8 +2444,8 @@ fn external_wiring_private_union_terminal_locations_and_passing_choice_witnesses
                 "terminal_loc_collision_stick_checked",
                 "terminal_loc_collision_stick.stk",
                 10u32,
-                43u32,
-                49u32,
+                38u32,
+                44u32,
             ),
         ] {
             let term_rep: InterfaceReport = read_proto(&format!(
@@ -2972,9 +2972,9 @@ fn private_forward_incidental_clip_and_explicit_row_named_rows_regressions_on_bo
                 "terminal_loc_rows_stick_checked",
                 "terminal_loc_rows_stick.stk",
                 10u32,
-                43u32,
-                49u32,
-                61u32,
+                38u32,
+                44u32,
+                56u32,
             ),
         ] {
             let rep: InterfaceReport = read_proto(&format!(

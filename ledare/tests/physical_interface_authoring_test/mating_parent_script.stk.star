@@ -42,7 +42,7 @@ def layout():
     left_of(bound(lower), vss_top, name = "lower_left_vss")
 
     return interface(
-        ports = [
+        exports = [
             forward(pin("X1.a")),
             forward(pin("X2.y")),
             expose(port("vdd"), run(vdd_top)),

@@ -106,10 +106,10 @@ def _unit(device, gate_net, drain_net):
     if PART:
         same_metal([part(device)], coverage = PART)
     return interface(
-        ports = [
-            expose(port(gate_net), gate_column),
-            expose(port(drain_net), drain_column),
-            expose(port("vss"), ground),
+        exports = [
+            expose(net(gate_net), gate_column),
+            expose(net(drain_net), drain_column),
+            expose(net("vss"), ground),
         ],
     )
 
@@ -126,7 +126,7 @@ def outer():
     inner = cell("inner", subcell(upper))
     place_rows([inner])
     return interface(
-        ports = [expose(port(signal), contacts(inner, net(signal))[0]) for signal in ["ga", "a", "vss"]],
+        exports = [expose(net(signal), contacts(inner, net(signal))[0]) for signal in ["ga", "a", "vss"]],
     )
 
 def layout():
@@ -152,6 +152,6 @@ def layout():
     if WHOLE:
         same_metal([part("M1"), part("M2")], coverage = "none")
     return interface(
-        ports = [expose(port(signal), contacts(top, net(signal))[0]) for signal in ("ga", "a", "vss")] +
-                [expose(port(signal), contacts(bottom, net(signal))[0]) for signal in ("gb", "b")],
+        exports = [expose(port(signal), contacts(top, net(signal))[0]) for signal in ("ga", "a", "vss")] +
+                  [expose(port(signal), contacts(bottom, net(signal))[0]) for signal in ("gb", "b")],
     )

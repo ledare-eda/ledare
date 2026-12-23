@@ -300,7 +300,7 @@ layout(
     ],
     statements = [exact_gap(upper, lower, p().channel)],
     interface = interface(
-        ports = [
+        exports = [
             expose(port("top"), top_col),
             expose(port("bd"), bd_col),
             expose(port("b0"), b0_col),
@@ -340,7 +340,7 @@ layout(
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port("top"), top_col),
             expose(port("bp"), bp_col),
             expose(port("vss"), vss_col),

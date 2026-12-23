@@ -12,10 +12,10 @@ def network():
     """C1 and R1: outp joined between them, outp, mid and vss their pins."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("outp"), s_outp),
-                expose(port("mid"), s_mid),
-                expose(port("vss"), s_vss),
+            exports = [
+                expose(net("outp"), s_outp),
+                expose(net("mid"), s_mid),
+                expose(net("vss"), s_vss),
             ],
         ),
         frames = [
@@ -42,10 +42,10 @@ def wrap():
     """`network` alone, exposing its crossing nets through its interface."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("outp"), contact_set(nets, net("outp"))),
-                expose(port("mid"), contact_set(nets, net("mid"))),
-                expose(port("vss"), contact_set(nets, net("vss"))),
+            exports = [
+                expose(net("outp"), contact_set(nets, net("outp"))),
+                expose(net("mid"), contact_set(nets, net("mid"))),
+                expose(net("vss"), contact_set(nets, net("vss"))),
             ],
         ),
         frames = [
@@ -64,7 +64,7 @@ def wrap():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outp"), contact_set(wrapped, net("outp"))),
             expose(port("vss"), contact_set(wrapped, net("vss"))),
         ],

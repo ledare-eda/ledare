@@ -54,7 +54,7 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
     let authored_three_stop = format!(
         r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outn"), between_joins(c_out, t_top, t_bot)),
             {extra_port_decls}
         ],
@@ -131,7 +131,7 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
     let two_cols_valid = format!(
         r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outn"), between_joins(c_out, vp, vb)),
             {extra_port_decls}
         ],
@@ -200,7 +200,7 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
     let horiz_valid = format!(
         r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outn"), between_joins(w_top, j_top, vp)),
             {extra_port_decls}
         ],
@@ -268,7 +268,7 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
     //    and `midline(bridge, c_out)` cleanly as vertical `BoundLine`s, and rejects `y = 0`.
     let vert_strap = r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("bias"), bridge),
             expose(port("inn"), p_inn),
             expose(port("inp"), p_inp),
@@ -370,7 +370,7 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
 fn run_at_end_multi_piece_rail_matches_whole_run_export() {
     let diagram = r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("vss"), run_at_end(g1, "left")),
             expose(port("bias"), p_bias),
             expose(port("inn"), p_inn),
@@ -447,7 +447,7 @@ fn between_joins_resolves_both_joins_sharing_a_via() {
         format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("bias"), between_joins(w_bias, c_bias, {endpoint})),
             expose(port("inn"), p_inn),
             expose(port("inp"), p_inp),
@@ -526,7 +526,7 @@ fn stick_interface_rejects_duplicate_and_overlapping_union_operands() {
         format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("bias"), p_bias),
             expose(port("inn"), p_inn),
             expose(port("inp"), p_inp),
@@ -597,7 +597,7 @@ fn between_joins_repeated_bracketed_endpoint_is_refused_and_distinct_bracketed_p
         format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("bias"), p_bias),
             expose(port("inn"), p_inn),
             expose(port("inp"), p_inp),
@@ -695,7 +695,7 @@ fn shield_grounding_respects_inner_outer_part_selection_after_placement() {
         format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("bias"), p_bias),
             expose(port("inn"), p_inn),
             expose(port("inp"), p_inp),
@@ -726,7 +726,7 @@ fn shield_grounding_respects_inner_outer_part_selection_after_placement() {
                     wire(
                         net("vss"),
                         sh_l,
-                        contacts(left(supply), only_sites = ["left"]),
+                        contacts(left(supply), key = "left"),
                         sh_r,
                         layer = "m4",
                     ),
@@ -818,7 +818,7 @@ fn shield_grounding_respects_inner_outer_part_selection_after_placement() {
         };
 
     // `inner(contact_set(left(supply), net("vss")))` selects `XS.s.right`, while shields wire
-    // exclusively to `only_sites = ["left"]` (`XS.s.left`) -> must fail with ungrounded shields.
+    // exclusively to `key = "left"` (`XS.s.left`) -> must fail with ungrounded shields.
     let errs = run_case(r#"inner(contact_set(left(supply), net("vss")))"#)
         .expect_err("inner() selecting right site must not ground shields wired only to left site");
     assert!(
@@ -846,7 +846,7 @@ fn shield_grounding_keeps_independent_vertical_strap_arms_separate() {
         let doc = format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("bias"), p_bias),
             expose(port("inn"), p_inn),
             expose(port("inp"), p_inp),
@@ -979,15 +979,15 @@ fn stick_expansion_whole_forwards_through_private_subcell_and_rejects_broken_cha
     // Parent layout places private subcell `wrap_sub()` (which owns schematic instance `X1`)
     // alongside direct instance `X2`, forwarding `X1.a` across `wrap_sub` and wiring `vdd`
     // locally without breaking the whole-forward chain, plus using `landmark_of(w_row, "sig")`
-    // in `align_lines` and `contact_set(w_row, net("vss"), only_sites = ["main"])` in `port(...)`.
+    // in `align_lines` and `contact_set(w_row, net("vss"), key = "main")` in `port(...)`.
     let diagram = r#"def wrap_sub():
     return layout(
         interface = interface(
-            ports = [
+            exports = [
                 forward(pin("X1.a")),
                 forward(pin("X1.vdd")),
-                expose(port("mid"), site(pin("X1.y"))),
-                expose(port("vss"), sites = {"main": site(pin("X1.vss")), "aux": vss_aux}, optional_sites = ["aux"]),
+                expose(net("mid"), site(pin("X1.y"))),
+                expose(net("vss"), sites = {"main": site(pin("X1.vss")), "aux": vss_aux}, optional_sites = ["aux"]),
             ],
             landmarks = {"sig": landmark_of(part("X1"), "sig")},
         ),
@@ -1012,11 +1012,11 @@ fn stick_expansion_whole_forwards_through_private_subcell_and_rejects_broken_cha
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             forward(pin("X1.a")),
             forward(pin("X1.vdd")),
             expose(port("mid"), contact_set(w_row, net("mid"))),
-            expose(port("vss"), contact_set(w_row, net("vss"), only_sites = ["main"])),
+            expose(port("vss"), contact_set(w_row, net("vss"), key = "main")),
             expose(port("inn"), p_inn),
             expose(port("inp"), p_inp),
             expose(port("outn"), p_outn),
@@ -1400,7 +1400,7 @@ fn between_joins_on_a_diode_strap_takes_the_path_from_a_contact_to_a_gate_strap(
         format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outn"), {access}),
             expose(port("bias"), p_bias),
             expose(port("inn"), p_inn),

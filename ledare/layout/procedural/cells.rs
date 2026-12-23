@@ -24,7 +24,7 @@ use circuit_rust_proto::ledare::module::Body;
 use procedural_host::{
     Call, Calling, Defined, Function, Given as Argument, Host, Keywords, PLAIN, Plain,
     ReferenceValue, bind, bool_of, described, function_of, known_keywords, nearest, no_keywords,
-    reference_of, str_of, strs,
+    reference_of, str_of,
 };
 use reference_kinds::{Kind as Reference, Reach, Wanted};
 use rows::declarations::{self as declared, Half, Instances, PinFilter, PinRef, Pins};
@@ -501,42 +501,15 @@ pub(crate) fn parse_pin_or_site_entry(
     })
 }
 
-/// Parses `only_sites = [...]` or `without_sites = [...]` into a canonically
-/// sorted [`PinFilter`].
-pub(crate) fn parse_site_keys_filter(
-    call: &Call,
-    keyword: &'static str,
-    value: Value<'_>,
-) -> starlark::Result<PinFilter> {
-    let items = strs(
-        call,
-        keyword,
-        value,
-        "a non-empty list of site names, each a str",
-    )?;
-    if items.is_empty() {
-        return Err(call.fail(format!("`{keyword}` is empty: name one or more site names")));
+/// Parses `key = "..."`, the key of a site, into a [`PinFilter`].
+pub(crate) fn parse_key_filter(call: &Call, value: Value<'_>) -> starlark::Result<PinFilter> {
+    let key = str_of(call, "key", value, "the key of a site, a str")?;
+    if !file_format::is_identifier(key) {
+        return Err(call.fail(format!(
+            "`key` is {key:?}: a site's key is a non-empty identifier"
+        )));
     }
-    let mut seen: BTreeSet<&str> = BTreeSet::new();
-    for s in &items {
-        if s.is_empty() || !file_format::is_identifier(s) {
-            return Err(call.fail(format!(
-                "`{keyword}` holds {s:?}, which is not a valid site name identifier"
-            )));
-        }
-        if !seen.insert(s.as_str()) {
-            return Err(call.fail(format!(
-                "`{keyword}` names site {s:?} twice: name each site once"
-            )));
-        }
-    }
-    let mut sorted = items;
-    sorted.sort();
-    Ok(if keyword == "only_sites" {
-        PinFilter::OnlySites(sorted)
-    } else {
-        PinFilter::WithoutSites(sorted)
-    })
+    Ok(PinFilter::Key(key.to_string()))
 }
 
 /// Parses and validates `only = [...]` or `without = [...]` on `contact_set`
@@ -577,7 +550,7 @@ fn parse_pin_filter(
         };
         return Err(call.fail(format!(
             "`{row}` places subcells: `{keyword}` selects schematic instances' pins, on a row \
-             of instances alone; use `only_sites` or `without_sites` on \
+             of instances alone; choose one of a subcell's sites by `key` on \
              `{row}` instead{site_hint}"
         )));
     }
@@ -626,7 +599,7 @@ fn parse_pin_filter(
                             .unwrap_or_default();
                     format!(
                         " (instance {:?} is inside private subcell `{sub_name}` placed in row \
-                         `{sub_row}`; address that private cut via `only_sites`/`without_sites` on \
+                         `{sub_row}`; choose one of that subcell's sites by `key` on \
                          `{sub_row}`{keys_hint})",
                         pin_ref.device
                     )
@@ -768,7 +741,7 @@ fn sets_overlap(call: &Call, a: &Pins, b: &Pins) -> SetOverlap {
     }
     let uses_sites = |f: &PinFilter| match f {
         PinFilter::Only(list) | PinFilter::Without(list) => list.iter().any(|p| p.site.is_some()),
-        PinFilter::OnlySites(_) | PinFilter::WithoutSites(_) => true,
+        PinFilter::Key(_) => true,
     };
     if a.filter.as_ref().is_some_and(uses_sites) || b.filter.as_ref().is_some_and(uses_sites) {
         return SetOverlap::None;
@@ -1016,35 +989,12 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = crate::words::layout_call(eval, "contact_set")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(
-            &call,
-            "contact_set",
-            &keywords,
-            &["only", "without", "only_sites", "without_sites"],
-        )?;
+        known_keywords(&call, "contact_set", &keywords, &["only", "without", "key"])?;
         let only = keywords.given("only");
         let without = keywords.given("without");
-        let only_sites = keywords.given("only_sites");
-        let without_sites = keywords.given("without_sites");
-        let given_count = usize::from(only.is_some())
-            + usize::from(without.is_some())
-            + usize::from(only_sites.is_some())
-            + usize::from(without_sites.is_some());
-        if given_count > 1 {
-            if only.is_some()
-                && without.is_some()
-                && only_sites.is_none()
-                && without_sites.is_none()
-            {
-                return Err(call.fail(
-                    "`contact_set` takes `only` or `without`, not both: name either the pins to \
-                     keep or the pins to leave out",
-                ));
-            }
-            return Err(call.fail(
-                "`contact_set` takes at most one of `only`, `without`, `only_sites`, or \
-                 `without_sites`",
-            ));
+        let key = keywords.given("key");
+        if [only, without, key].iter().flatten().count() > 1 {
+            return Err(call.fail("`contact_set` takes at most one of `only`, `without` and `key`"));
         }
         let (name, half) = match HalfValue::from_value(row) {
             Some(given) => (given.row.clone(), given.half),
@@ -1092,31 +1042,24 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
             let why = match among.as_slice() {
                 [] => "none of its instances joins it".to_string(),
                 [subcell] if names.len() == 1 => format!(
-                    "the subcell `{subcell}`'s pins are its part's ports, the nets that cross its \
-                     cut, and {net:?} is none of them"
+                    "the subcell `{subcell}`'s pins are of the nets that cross its cut, and {net:?} is none of them"
                 ),
                 _ => format!(
                     "none of its cells joins it, an instance's pins being of the nets that the \
-                     schematic joins it to and a subcell's its part's ports, the nets that cross \
-                     its cut, and {net:?} is none of them"
+                     schematic joins it to and a subcell's of the nets that cross its cut, and {net:?} is none of them"
                 ),
             };
             return Err(call.fail(format!("{whose} has no pin of {net:?}: {why}")));
         }
-        let filter = match (only, without, only_sites, without_sites) {
-            (Some(value), None, None, None) => Some(parse_pin_filter(
+        let filter = match (only, without, key) {
+            (Some(value), None, None) => Some(parse_pin_filter(
                 &call, &name, &cells, half, &net, &subcells, "only", value,
             )?),
-            (None, Some(value), None, None) => Some(parse_pin_filter(
+            (None, Some(value), None) => Some(parse_pin_filter(
                 &call, &name, &cells, half, &net, &subcells, "without", value,
             )?),
-            (None, None, Some(value), None) => {
-                Some(parse_site_keys_filter(&call, "only_sites", value)?)
-            }
-            (None, None, None, Some(value)) => {
-                Some(parse_site_keys_filter(&call, "without_sites", value)?)
-            }
-            (None, None, None, None) => None,
+            (None, None, Some(value)) => Some(parse_key_filter(&call, value)?),
+            (None, None, None) => None,
             _ => unreachable!("checked above"),
         };
         Ok(eval.heap().alloc(PinSetValue {

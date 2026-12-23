@@ -5,7 +5,7 @@ second_ring = p().second_ring
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("pg"), edge_part(pg, "top")),
             expose(port("ng"), edge_part(ng, "bottom")),
             expose(port("lx"), edge_part(lx, "bottom")),

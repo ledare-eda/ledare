@@ -883,10 +883,10 @@ fn tail_stating(holds: &str) -> String {
     """M0 over its tap."""
     tail = row("tail", "M0", sd = "up"); ground = rail("ground", net("vss")); place_rows([tail, ground])
     {holds}
-    return interface(ports = [
-        expose(port("bias"), gate(tail, net("bias"))[0]),
-        expose(port("tail"), contacts(tail, net("tail"))[0]),
-        expose(port("vss"), terminal("ground_pin", source = "ground.rail")),
+    return interface(exports = [
+        expose(net("bias"), gate(tail, net("bias"))[0]),
+        expose(net("tail"), contacts(tail, net("tail"))[0]),
+        expose(net("vss"), terminal("ground_pin", source = "ground.rail")),
     ])
 
 def layout():

@@ -5,7 +5,7 @@ doubled = p().doubled
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("vss"), sites = {"a": a, "b": b}),
         ],
         requires_from_parent = [

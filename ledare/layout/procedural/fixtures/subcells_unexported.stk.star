@@ -9,9 +9,9 @@ def tail():
     """M0 over its tap, its gate and its rail its pins."""
     tail_row = row("tail", "M0", sd = "up")
     place_rows([tail_row, rail("ground", net("vss"))])
-    return interface(ports = [
-        expose(port("bias"), gate(tail_row, net("bias"))[0]),
-        expose(port("vss"), terminal("ground_pin", source = "ground.rail")),
+    return interface(exports = [
+        expose(net("bias"), gate(tail_row, net("bias"))[0]),
+        expose(net("vss"), terminal("ground_pin", source = "ground.rail")),
     ])
 
 def layout():

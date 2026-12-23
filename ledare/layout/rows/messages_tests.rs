@@ -1628,8 +1628,7 @@ mod subcells {
         assert_eq!(
             refused(&[short]),
             "cut.stk:3: instances('chain', name='cells'): its cell has a pin of 'out', which \
-             doesn't cross its cut: a subcell's pins are of the nets that cross it, its part's \
-             ports"
+             doesn't cross its cut: a subcell's pins are of the nets that cross it"
         );
     }
 

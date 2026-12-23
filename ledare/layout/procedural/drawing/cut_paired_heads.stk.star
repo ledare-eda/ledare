@@ -30,7 +30,7 @@ def half(n, d, g, s):
     [src] = contacts(m, net(s))
     rail_pin = terminal("ground_t", source = "ground.rail")
     segment("source", src, rail_pin, layer = "m1", direction = "up")
-    return interface(ports = [expose(port(g), wire), expose(port(d), d_wire), expose(port(s), rail_pin)])
+    return interface(exports = [expose(net(g), wire), expose(net(d), d_wire), expose(net(s), rail_pin)])
 
 def layout():
     """Two separate subcells whose gate pins are paired.
@@ -61,4 +61,4 @@ def layout():
     segment("sources_2", j1, j2, layer = "m4", direction = "right")
     segment("sources_3", j2, v2, layer = "m4", direction = "down")
     ports.append(expose(port("s"), s_seg))
-    return interface(ports = ports)
+    return interface(exports = ports)

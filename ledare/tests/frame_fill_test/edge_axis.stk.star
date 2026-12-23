@@ -150,4 +150,4 @@ def layout():
     # The right edge's end of the rail, its own image about the tie's height.
     correspondence("edge_axis", [(edge, edge)], kind = "mirror_y", about = (tie, tie), free = ["y"])
     ports.append(expose(port("vss"), vss_rail))
-    return interface(ports = ports)
+    return interface(exports = ports)

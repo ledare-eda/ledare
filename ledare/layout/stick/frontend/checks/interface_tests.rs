@@ -61,7 +61,7 @@ fn block_ports_without_pins_are_refused_in_the_front_end() {
         resolved_with(missing_many, &facts).unwrap_err(),
         vec![
             "the ports \"inp\", \"inn\", \"outn\", \"outp\", \"vss\", \"extra\" have no pin: \
-             declare each in `interface(ports = [...])`"
+             declare each in `interface(exports = [...])`"
         ]
     );
 
@@ -93,7 +93,7 @@ fn block_ports_without_pins_are_refused_in_the_front_end() {
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"inp\"), edge_part(inp_col, \"bottom\")),
             expose(port(\"outn\"), edge_part(outn_col, \"top\")),
             expose(port(\"outp\"), edge_part(outp_col, \"top\")),
@@ -165,7 +165,7 @@ fn multi_site_diagram(sites_block: &str, optional: &str, requires_block: &str) -
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(
                 port("vdd"),
                 sites = {{
@@ -336,16 +336,16 @@ fn forward_forward_group_and_private_subcell_interface_static_checks_and_formatt
 
     // 1. Canonical formatter round-trips `forward(...)` and `forward_group(..., without = [...])`,
     //    and two nested private cuts (`outer -> mid_sub -> inner_sub`) with whole forwards,
-    //    explicit `optional_sites`, `only_sites`/`without_sites`, and `landmark_of(row, ...)` resolve cleanly.
+    //    explicit `optional_sites`, `key`, and `landmark_of(row, ...)` resolve cleanly.
     let nested_ok = r#"def inner_sub():
     return layout(
         interface = interface(
-            ports = [
+            exports = [
                 forward_group(part("XD"), "bits", without = ["b2"]),
-                expose(port("out_b2"), b2_col),
-                expose(port("internal_mid"), mid_col),
+                expose(net("out_b2"), b2_col),
+                expose(net("internal_mid"), mid_col),
                 forward(pin("XD.vdd")),
-                expose(port("vss"), sites = {"main": vss_col, "aux": vss_aux}, optional_sites = ["aux"]),
+                expose(net("vss"), sites = {"main": vss_col, "aux": vss_aux}, optional_sites = ["aux"]),
             ],
             landmarks = {"mid_line": midline(mid_col)},
         ),
@@ -376,12 +376,12 @@ fn forward_forward_group_and_private_subcell_interface_static_checks_and_formatt
 def mid_sub():
     return layout(
         interface = interface(
-            ports = [
+            exports = [
                 forward_group(part("XD"), "bits", without = ["b2"]),
-                expose(port("out_b2"), contact_set(r_in, net("out_b2"))),
-                expose(port("internal_mid"), contact_set(r_in, net("internal_mid"))),
+                expose(net("out_b2"), contact_set(r_in, net("out_b2"))),
+                expose(net("internal_mid"), contact_set(r_in, net("internal_mid"))),
                 forward(pin("XD.vdd")),
-                expose(port("vss"), contact_set(r_in, net("vss"), only_sites = ["main"])),
+                expose(net("vss"), contact_set(r_in, net("vss"), key = "main")),
             ],
             landmarks = {"mid_ref": landmark_of(r_in, "mid_line")},
         ),
@@ -396,7 +396,7 @@ def mid_sub():
                         inner_sub(),
                         above = [
                             t_vdd_tap := track(wire(net("vdd"), contacts(r_in), layer = "m4", to = "left")),
-                            t_vss_tap := track(wire(net("vss"), contacts(r_in, only_sites = ["main"]), layer = "m4", to = "left")),
+                            t_vss_tap := track(wire(net("vss"), contacts(r_in, key = "main"), layer = "m4", to = "left")),
                         ],
                     ),
                 ],
@@ -406,7 +406,7 @@ def mid_sub():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             forward_group(part("XD"), "bits", without = ["b2"]),
             expose(port("out_b2"), contact_set(r_mid, net("out_b2"))),
             forward(pin("XD.vdd")),
@@ -502,10 +502,10 @@ layout(
     assert!(err.contains("every site as optional"), "{err}");
 
     // 4. Broken forward chain: `forward_group(part("XD"), "bits")` without excluding rewritten `b2`
-    //    fails naming intervening private subcell `inner_sub`, its explicit `expose(port("out_b2"), ...)`,
+    //    fails naming intervening private subcell `inner_sub`, its explicit `expose(net("out_b2"), ...)`,
     //    and suggesting `without = ["b2"]`.
     let broken_group = nested_ok.replace(
-        "forward_group(part(\"XD\"), \"bits\", without = [\"b2\"]),\n                expose(port(\"out_b2\"), contact_set(r_in, net(\"out_b2\"))),",
+        "forward_group(part(\"XD\"), \"bits\", without = [\"b2\"]),\n                expose(net(\"out_b2\"), contact_set(r_in, net(\"out_b2\"))),",
         "forward_group(part(\"XD\"), \"bits\"),",
     );
     let err = resolve_text(&broken_group, &facts)
@@ -521,7 +521,7 @@ layout(
     // 5. Broken forward chain on single `forward(pin("XD.vss"))` fails naming intervening `inner_sub`,
     //    site keys `"main"`, `"aux"`, and suggesting `contact_set`.
     let broken_single = nested_ok.replace(
-        "expose(port(\"vss\"), contact_set(r_in, net(\"vss\"), only_sites = [\"main\"])),",
+        "expose(net(\"vss\"), contact_set(r_in, net(\"vss\"), key = \"main\")),",
         "forward(pin(\"XD.vss\")),",
     );
     let err = resolve_text(&broken_single, &facts)
@@ -538,8 +538,8 @@ layout(
     // 6. Reaching through private subcell with `site(pin("XD.vdd"))` or `landmark_of(part("XD"), ...)` is rejected
     //    naming intervening private subcell and row.
     let reach_site = nested_ok.replace(
-        "forward(pin(\"XD.vdd\")),\n                expose(port(\"vss\"), contact_set(r_in, net(\"vss\"), only_sites = [\"main\"])),",
-        "expose(port(\"vdd\"), site(pin(\"XD.vdd\"))),\n                expose(port(\"vss\"), contact_set(r_in, net(\"vss\"), only_sites = [\"main\"])),",
+        "forward(pin(\"XD.vdd\")),\n                expose(net(\"vss\"), contact_set(r_in, net(\"vss\"), key = \"main\")),",
+        "expose(net(\"vdd\"), site(pin(\"XD.vdd\"))),\n                expose(net(\"vss\"), contact_set(r_in, net(\"vss\"), key = \"main\")),",
     );
     let err = resolve_text(&reach_site, &facts)
         .expect_err("site() reaching through private subcell must fail")
@@ -616,24 +616,21 @@ layout(
     );
 
     // 10. Halves on private subcell row are rejected, and `only` on private row is rejected with hint.
-    let bad_half = nested_ok.replace(
-        "contacts(r_in, only_sites = [\"main\"])",
-        "contacts(left(r_in))",
-    );
+    let bad_half = nested_ok.replace("contacts(r_in, key = \"main\")", "contacts(left(r_in))");
     let err = resolve_text(&bad_half, &facts)
         .expect_err("half of private subcell row must fail")
         .join("\n");
     assert!(err.contains("no halves"), "{err}");
 
     let bad_only = nested_ok.replace(
-        "contacts(r_in, only_sites = [\"main\"])",
+        "contacts(r_in, key = \"main\")",
         "contacts(r_in, only = [pin(\"XD.vss\")])",
     );
     let err = resolve_text(&bad_only, &facts)
         .expect_err("only on private subcell row must fail")
         .join("\n");
     assert!(
-        err.contains("not a subcell's row") && err.contains("only_sites"),
+        err.contains("not a subcell's row") && err.contains("by `key`"),
         "{err}"
     );
 }
@@ -660,7 +657,7 @@ fn continuable_and_contacts_continues_parse_roundtrip_and_static_checks() {
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("a"), col_a),
             expose(port("y"), sites = {"main": col_y, "opt": col_y_opt}, optional_sites = ["opt"]),
             expose(port("vdd"), w_vdd),
@@ -671,7 +668,7 @@ layout(
         ],
         guarantees = [
             continuable(port("a"), to = "top"),
-            continuable(port("y"), site = "opt", along = col_y_opt, to = "bottom"),
+            continuable(port("y"), key = "opt", along = col_y_opt, to = "bottom"),
             continuable(port("vdd"), along = w_vdd),
             continuable(port("vdd"), to = "left", when = never),
             continuable(port("vss")),
@@ -711,7 +708,7 @@ layout(
     );
     assert!(
         printed.contains(
-            "continuable(port(\"y\"), site = \"opt\", along = col_y_opt, to = \"bottom\")"
+            "continuable(port(\"y\"), key = \"opt\", along = col_y_opt, to = \"bottom\")"
         ),
         "{printed}"
     );
@@ -738,7 +735,7 @@ layout(
 
     // 3. Reject omitted `site` on multi-site port and unknown `site` key.
     let omit_multi = valid.replace(
-        "continuable(port(\"y\"), site = \"opt\", along = col_y_opt, to = \"bottom\"),",
+        "continuable(port(\"y\"), key = \"opt\", along = col_y_opt, to = \"bottom\"),",
         "continuable(port(\"y\"), along = col_y_opt, to = \"bottom\"),",
     );
     let err = resolve_text(&omit_multi, &facts)
@@ -746,7 +743,7 @@ layout(
         .join("\n");
     assert!(err.contains("multi-site") || err.contains("site"), "{err}");
 
-    let bad_site = valid.replace("site = \"opt\"", "site = \"ghost\"");
+    let bad_site = valid.replace("key = \"opt\"", "key = \"ghost\"");
     let err = resolve_text(&bad_site, &facts)
         .expect_err("unknown site key must fail")
         .join("\n");
@@ -834,7 +831,7 @@ unset = None
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("b0"), col_b0),
             expose(port("b1"), col_b1),
             expose(port("y"), sites = {"main": col_y, "aux": col_y_aux}),
@@ -852,7 +849,7 @@ layout(
             abut("top", "bottom", "left", "right"),
             reaches(port_group("bits"), to = "bottom"),
             reaches(port("b0"), to = "bottom", when = never),
-            reaches(port("y"), site = "main", along = col_y, to = ["top", "bottom"]),
+            reaches(port("y"), key = "main", along = col_y, to = ["top", "bottom"]),
             reaches(port("vdd"), to = ["left", "right"]),
             line_at(landmark("b0_x"), x = unset),
             line_at(landmark("b0_x"), x = 0, when = never),
@@ -899,7 +896,7 @@ layout(
     );
     assert!(
         printed.contains(
-            "reaches(port(\"y\"), to = [\"top\", \"bottom\"], site = \"main\", along = col_y)"
+            "reaches(port(\"y\"), to = [\"top\", \"bottom\"], key = \"main\", along = col_y)"
         ),
         "{printed}"
     );
@@ -1032,7 +1029,7 @@ layout(
 fn without_port_pin_check_allows_partial_block_interface_but_still_checks_subcell_cuts() {
     let text = r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("a"), col_a),
         ],
     ),

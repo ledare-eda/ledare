@@ -25,7 +25,7 @@ def layout():
     incoming = segment("incoming", left, rise, layer = "m3", direction = "right")
     statement(line_at(midline(incoming), y = p().pin_y))
     return interface(
-        ports = [
+        exports = [
             expose(port("b"), contacts(child, net("b"))[0]),
             expose(port("vss"), incoming),
         ],

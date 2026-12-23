@@ -11,7 +11,7 @@ a_width = {"gf180mcuD": 2200, "sky130A": 1000}[pdk()]
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("a"), a_col),
             expose(port("n"), n_col),
             forward(pin("X1.y")),

@@ -18,7 +18,7 @@ def layout():
         gaps = [least_gap(c, d, 10000)],
     )
     return interface(
-        ports = [
+        exports = [
             expose(port("b"), contacts(c, net("b"))[0]),
             expose(port("vss"), contacts(c, net("vss"))[0]),
             expose(port("p"), contacts(d, net("p"))[0]),

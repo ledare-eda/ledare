@@ -9,7 +9,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("inp"), sites = {"l": site(pin("X7.p")), "o": site(pin("X9.p"))}),
             expose(port("inn"), sites = {"l": site(pin("X7.q")), "o": site(pin("X9.q"))}),
             expose(port("outp"), sites = {"l": site(pin("X7.l")), "o": site(pin("X9.l"))}),

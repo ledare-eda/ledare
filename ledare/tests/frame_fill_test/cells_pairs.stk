@@ -17,12 +17,12 @@ def pair1():
     """MN1 and MN2 about their own axis, which pin every net that crosses the cut."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("inp1"), edge_part(inp_pin, "top")),
-                expose(port("inn1"), edge_part(inn_pin, "top")),
-                expose(port("outn1"), edge_part(outn_pin, "bottom")),
-                expose(port("outp1"), edge_part(outp_pin, "bottom")),
-                expose(port("vss"), sites = {"left": vl, "right": vr}),
+            exports = [
+                expose(net("inp1"), edge_part(inp_pin, "top")),
+                expose(net("inn1"), edge_part(inn_pin, "top")),
+                expose(net("outn1"), edge_part(outn_pin, "bottom")),
+                expose(net("outp1"), edge_part(outp_pin, "bottom")),
+                expose(net("vss"), sites = {"left": vl, "right": vr}),
             ],
         ),
         frames = [
@@ -76,12 +76,12 @@ def pair2():
     """MN3 and MN4 about their own axis, which pin every net that crosses the cut."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("inp2"), edge_part(inp_pin, "top")),
-                expose(port("inn2"), edge_part(inn_pin, "top")),
-                expose(port("outn2"), edge_part(outn_pin, "bottom")),
-                expose(port("outp2"), edge_part(outp_pin, "bottom")),
-                expose(port("vss"), sites = {"left": vl, "right": vr}),
+            exports = [
+                expose(net("inp2"), edge_part(inp_pin, "top")),
+                expose(net("inn2"), edge_part(inn_pin, "top")),
+                expose(net("outn2"), edge_part(outn_pin, "bottom")),
+                expose(net("outp2"), edge_part(outp_pin, "bottom")),
+                expose(net("vss"), sites = {"left": vl, "right": vr}),
             ],
         ),
         frames = [
@@ -125,7 +125,7 @@ def pair2():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("inp1"), contact_set(halves1, net("inp1"))),
             expose(port("inn1"), contact_set(halves1, net("inn1"))),
             expose(port("outn1"), contact_set(halves1, net("outn1"))),

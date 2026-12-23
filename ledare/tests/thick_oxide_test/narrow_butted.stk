@@ -9,7 +9,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("gn"), w_gn),
             expose(port("dn"), w_dn),
             expose(port("vss"), vss),

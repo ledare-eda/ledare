@@ -69,7 +69,7 @@ def layout():
     left_of(y_top, vss_col_up, layers = ["m3"], name = "y_left_vss")
 
     return interface(
-        ports = [
+        exports = [
             expose(port("a"), run(a_col_up)),
             expose(port("y"), run(y_top)),
             expose(port("vdd"), vdd_rail),

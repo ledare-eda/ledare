@@ -32,8 +32,8 @@ fn capped_subcell(symmetry: &str) -> String {
 {symmetry}            ),
         ],
         interface = interface(
-            ports = [
-                expose(port(\"vss\"), low),
+            exports = [
+                expose(net(\"vss\"), low),
             ],
         ),
     )
@@ -171,13 +171,13 @@ fn top_to_bottom_only_subcell_sets_part_fields_and_composes_across_levels() {
             ),
         ],
         interface = interface(
-            ports = [
-                expose(port(\"outn\"), w_outn),
-                expose(port(\"inp\"), w_inp),
-                expose(port(\"vss\"), tie),
-                expose(port(\"inn\"), w_inn),
-                expose(port(\"outp\"), w_outp),
-                expose(port(\"tail\"), s_tail),
+            exports = [
+                expose(net(\"outn\"), w_outn),
+                expose(net(\"inp\"), w_inp),
+                expose(net(\"vss\"), tie),
+                expose(net(\"inn\"), w_inn),
+                expose(net(\"outp\"), w_outp),
+                expose(net(\"tail\"), s_tail),
             ],
         ),
     )
@@ -199,13 +199,13 @@ def stage():
             ),
         ],
         interface = interface(
-            ports = [
-                expose(port(\"bias\"), w_bias),
-                expose(port(\"outn\"), contact_set(s, net(\"outn\"))),
-                expose(port(\"inp\"), contact_set(s, net(\"inp\"))),
-                expose(port(\"vss\"), contact_set(s, net(\"vss\"))),
-                expose(port(\"inn\"), contact_set(s, net(\"inn\"))),
-                expose(port(\"outp\"), contact_set(s, net(\"outp\"))),
+            exports = [
+                expose(net(\"bias\"), w_bias),
+                expose(net(\"outn\"), contact_set(s, net(\"outn\"))),
+                expose(net(\"inp\"), contact_set(s, net(\"inp\"))),
+                expose(net(\"vss\"), contact_set(s, net(\"vss\"))),
+                expose(net(\"inn\"), contact_set(s, net(\"inn\"))),
+                expose(net(\"outp\"), contact_set(s, net(\"outp\"))),
             ],
         ),
     )
@@ -219,7 +219,7 @@ layout(
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"bias\"), contact_set(o, net(\"bias\"))),
             expose(port(\"outn\"), contact_set(o, net(\"outn\"))),
             expose(port(\"inp\"), contact_set(o, net(\"inp\"))),
@@ -311,13 +311,13 @@ fn top_to_bottom_refuses_unmirrored_mos_borrowed_flag_and_wrapper_without_own_ax
             ),
         ],
         interface = interface(
-            ports = [
-                expose(port(\"vss\"), top),
-                expose(port(\"outn\"), w_outn),
-                expose(port(\"outp\"), w_outp),
-                expose(port(\"inp\"), w_inp),
-                expose(port(\"inn\"), w_inn),
-                expose(port(\"tail\"), s_tail),
+            exports = [
+                expose(net(\"vss\"), top),
+                expose(net(\"outn\"), w_outn),
+                expose(net(\"outp\"), w_outp),
+                expose(net(\"inp\"), w_inp),
+                expose(net(\"inn\"), w_inn),
+                expose(net(\"tail\"), s_tail),
             ],
         ),
     )
@@ -334,7 +334,7 @@ layout(
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"bias\"), w_bias),
             expose(port(\"vss\"), contact_set(s, net(\"vss\"))),
             expose(port(\"outn\"), contact_set(s, net(\"outn\"))),
@@ -366,8 +366,8 @@ layout(
             ),
         ],
         interface = interface(
-            ports = [
-                expose(port(\"vss\"), ground),
+            exports = [
+                expose(net(\"vss\"), ground),
             ],
         ),
     )
@@ -393,13 +393,13 @@ def core():
             ),
         ],
         interface = interface(
-            ports = [
-                expose(port(\"vss\"), contact_set(b, net(\"vss\"))),
-                expose(port(\"outn\"), w_outn),
-                expose(port(\"outp\"), w_outp),
-                expose(port(\"inp\"), w_inp),
-                expose(port(\"inn\"), w_inn),
-                expose(port(\"tail\"), s_tail),
+            exports = [
+                expose(net(\"vss\"), contact_set(b, net(\"vss\"))),
+                expose(net(\"outn\"), w_outn),
+                expose(net(\"outp\"), w_outp),
+                expose(net(\"inp\"), w_inp),
+                expose(net(\"inn\"), w_inn),
+                expose(net(\"tail\"), s_tail),
             ],
         ),
     )
@@ -416,7 +416,7 @@ layout(
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"bias\"), w_bias),
             expose(port(\"vss\"), contact_set(s, net(\"vss\"))),
             expose(port(\"outn\"), contact_set(s, net(\"outn\"))),
@@ -468,13 +468,13 @@ layout(
             ),
         ],
         interface = interface(
-            ports = [
-                expose(port(\"outn\"), w_outn),
-                expose(port(\"inp\"), w_inp),
-                expose(port(\"vss\"), tie),
-                expose(port(\"inn\"), w_inn),
-                expose(port(\"outp\"), w_outp),
-                expose(port(\"tail\"), s_tail),
+            exports = [
+                expose(net(\"outn\"), w_outn),
+                expose(net(\"inp\"), w_inp),
+                expose(net(\"vss\"), tie),
+                expose(net(\"inn\"), w_inn),
+                expose(net(\"outp\"), w_outp),
+                expose(net(\"tail\"), s_tail),
             ],
         ),
     )
@@ -489,13 +489,13 @@ def wrapper():
 {wrapper_sym}            ),
         ],
         interface = interface(
-            ports = [
-                expose(port(\"outn\"), contact_set(inner, net(\"outn\"))),
-                expose(port(\"inp\"), contact_set(inner, net(\"inp\"))),
-                expose(port(\"vss\"), contact_set(inner, net(\"vss\"))),
-                expose(port(\"inn\"), contact_set(inner, net(\"inn\"))),
-                expose(port(\"outp\"), contact_set(inner, net(\"outp\"))),
-                expose(port(\"tail\"), contact_set(inner, net(\"tail\"))),
+            exports = [
+                expose(net(\"outn\"), contact_set(inner, net(\"outn\"))),
+                expose(net(\"inp\"), contact_set(inner, net(\"inp\"))),
+                expose(net(\"vss\"), contact_set(inner, net(\"vss\"))),
+                expose(net(\"inn\"), contact_set(inner, net(\"inn\"))),
+                expose(net(\"outp\"), contact_set(inner, net(\"outp\"))),
+                expose(net(\"tail\"), contact_set(inner, net(\"tail\"))),
             ],
         ),
     )
@@ -517,7 +517,7 @@ layout(
     ],
     align = \"bottom\",
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"bias\"), w_bias),
             expose(port(\"outn\"), contact_set(stage, net(\"outn\"))),
             expose(port(\"inp\"), contact_set(stage, net(\"inp\"))),
@@ -613,7 +613,7 @@ fn subcell_top_to_bottom_devices_defers_diffusion_to_geometry_excludes_instances
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"outn\"), w_on),
             expose(port(\"inp\"), w_gp),
             expose(port(\"vss\"), tie),
@@ -674,7 +674,7 @@ fn subcell_top_to_bottom_devices_defers_diffusion_to_geometry_excludes_instances
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"outn\"), w_on),
             expose(port(\"inp\"), w_gp),
             expose(port(\"vss\"), tie),
@@ -730,7 +730,7 @@ fn subcell_top_to_bottom_devices_defers_diffusion_to_geometry_excludes_instances
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"vss\"), tie),
         ],
     ),
@@ -770,7 +770,7 @@ fn subcell_top_to_bottom_devices_defers_diffusion_to_geometry_excludes_instances
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"vss\"), ground),
         ],
     ),

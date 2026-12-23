@@ -8,10 +8,10 @@
 //! A net, a pin and a part are of the block's own schematic, which a private
 //! subcell's run reads whole, so each is looked up where its word is called,
 //! and one that the schematic hasn't is refused there. A part may be a path
-//! into a placed block, which the words that take one say. A port is of the
-//! boundary that takes it, the block's or a subcell's cut, which the script
-//! may not have stated yet, so `port` only spells it: each interface looks it
-//! up on its own boundary, and one's answer says nothing of another's.
+//! into a placed block, which the words that take one say. A port is the
+//! block's own. `port` only spells it, and the interface that takes it looks
+//! it up. A subcell has none: its interface names the nets that leave it
+//! ([`crossing_of`]).
 //!
 //! A subcell's call carries a reference as its kind and its name
 //! (calls.rs), and its run looks it up again ([`CIRCUIT`]).
@@ -48,6 +48,46 @@ pub(crate) fn name_of(
         reach: Reach::Local,
     };
     Ok(reference_of(call, value, wanted)?.name.clone())
+}
+
+/// The name in `value`, the first argument of `word`, an entry of an
+/// interface: in the block's own layout a port that its schematic declares,
+/// and in a subcell, which has no schematic and so no ports, a net of the
+/// block that leaves it.
+pub(crate) fn crossing_of(call: &Call, word: &str, value: Value) -> starlark::Result<String> {
+    let kind = crossing_kind(Layout::of(call.host).inputs);
+    let what = format!("`{word}`'s `port`");
+    if let Some(ReferenceValue { reference, .. }) = ReferenceValue::from_value(value) {
+        let why = match (kind, reference.kind) {
+            (Kind::Net, Kind::Port) => format!(
+                "a subcell has no ports: name the net that leaves it, `{}`",
+                Kind::Net.written(&reference.name)
+            ),
+            (Kind::Port, Kind::Net) => format!(
+                "the block's own layout names a port that its schematic declares, `{}`",
+                Kind::Port.written(if reference.name.contains('.') {
+                    "inp"
+                } else {
+                    &reference.name
+                })
+            ),
+            _ => String::new(),
+        };
+        if !why.is_empty() {
+            return Err(call.fail(format!("{what} is `{reference}`: {why}")));
+        }
+    }
+    name_of(call, &what, value, kind)
+}
+
+/// The kind of what an entry of the interface of `inputs`' layout names
+/// ([`crossing_of`]).
+pub(crate) fn crossing_kind(inputs: &Inputs) -> Kind {
+    if inputs.part().is_some() {
+        Kind::Net
+    } else {
+        Kind::Port
+    }
 }
 
 /// The names in `value`, `what` of `call`, a list of references of `kind`,
@@ -105,8 +145,8 @@ pub(crate) const CIRCUIT: Circuit = Circuit {
     },
 };
 
-/// Looks `reference` up in the block's schematic, but a port, which is its
-/// boundary's to have.
+/// Looks `reference` up in the block's schematic, but a port, which the
+/// interface that takes it looks up.
 fn found(inputs: &Inputs, reference: &Reference) -> Result<(), String> {
     let module = inputs.module();
     match reference.kind {
@@ -372,8 +412,7 @@ pub(crate) fn reference_words(builder: &mut GlobalsBuilder) {
         looked_up(eval, Kind::Part, Reach::Inside, name, kwargs)
     }
 
-    /// A port of the boundary that takes it, by its name or by the net that
-    /// it exposes.
+    /// A port of the block, by its name or by its net.
     fn port<'v>(
         #[starlark(require = pos)] name: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,

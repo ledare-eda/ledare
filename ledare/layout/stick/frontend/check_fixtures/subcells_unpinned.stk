@@ -11,9 +11,9 @@ def tail_source():
     """M0, whose drain, tail, crosses the cut to the pair."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("tail"), edge_part(tail_col, "top")),
-                expose(port("vss"), bottom),
+            exports = [
+                expose(net("tail"), edge_part(tail_col, "top")),
+                expose(net("vss"), bottom),
             ],
         ),
         frames = [

@@ -31,11 +31,11 @@ def half():
             layer = "m3",
             direction = "down",
         )
-        ports.append(expose(port(signal), column))
+        ports.append(expose(net(signal), column))
     for k, s in enumerate(contacts(m, net("s"))):
         contact = terminal("s_rail%d" % k, source = "ground.rail")
         segment("s_strap%d" % k, s, contact, layer = "m1", direction = "up")
-    ports.append(expose(port("s"), terminal("s_pin", source = "ground.rail")))
+    ports.append(expose(net("s"), terminal("s_pin", source = "ground.rail")))
     [first, _] = contacts(m, net("d"))
     reach = access("d_reach", first, layer = "m3", side = "up")
     column = segment(
@@ -46,8 +46,8 @@ def half():
         direction = "up",
     )
     [_, second] = contacts(m, net("d"))
-    ports.append(expose(port("d"), sites = {"col": column, "pad": second}))
-    return interface(ports = ports)
+    ports.append(expose(net("d"), sites = {"col": column, "pad": second}))
+    return interface(exports = ports)
 
 def layout():
     """The subcell alone in its row; d's pins joined on m4, the others passed through.
@@ -60,4 +60,4 @@ def layout():
     ports = [expose(port(signal), contacts(core, net(signal))[0]) for signal in ("g", "h", "s")]
     lands = [land("d_land%d" % k, contact, top = "m4") for k, contact in enumerate(contacts(core, net("d")))]
     ports.append(expose(port("d"), segment("d_join", lands[0], lands[1], layer = "m4", direction = "right")))
-    return interface(ports = ports)
+    return interface(exports = ports)

@@ -102,12 +102,12 @@ impl<S> Refusal<S> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Words {
     /// A stick diagram's, Stick's front end's: a subcell called as
-    /// `cell(name())`, its pins declared in `interface(ports = [...])`;
+    /// `cell(name())`, its pins declared in `interface(exports = [...])`;
     /// each layout a diagram.
     Diagram,
     /// A procedural layout's, the host's: a subcell placed as
     /// `cell("row", subcell(name, ...))`, its pins
-    /// returned in `interface(ports = [...])`; each layout a function's,
+    /// returned in `interface(exports = [...])`; each layout a function's,
     /// `layout()` the block's own.
     Script,
 }
@@ -345,7 +345,7 @@ pub struct Cut<S> {
     /// has, a device, an instance or a rail of another cut, or that are the
     /// block's ports.
     pub ports: Vec<Port>,
-    /// The pins that its layout exports via `interface(ports = [...])`, each
+    /// The pins that its layout exports via `interface(exports = [...])`, each
     /// of its net at its declaration, in the order of its layout.
     pub pins: Vec<Item<S>>,
     /// Whether it has a real axis, at its x = 0, which its rows align on, as
@@ -1071,7 +1071,7 @@ impl<S: Clone> Tree<S> {
                 at.clone(),
                 format!(
                     "{:?} crosses the cut of the subcell `{}`, as {}: the subcell exports it in \
-                     `interface(ports = [...])`, and it doesn't",
+                     `interface(exports = [...])`, and it doesn't",
                     port.net, cut.name, port.why
                 ),
             ));

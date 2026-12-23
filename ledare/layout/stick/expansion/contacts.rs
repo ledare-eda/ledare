@@ -123,8 +123,8 @@ impl<'a> Placed<'a> {
     }
 
     /// `row`'s contacts of any of `kinds` on `net`, left to right, in
-    /// `half` or all of them, narrowed by `pins` (`only`/`without`/`only_sites`/
-    /// `without_sites`) when given: a row of cells' pins are its terminals and
+    /// `half` or all of them, narrowed by `pins` (`only`/`without`/
+    /// `key`) when given: a row of cells' pins are its terminals and
     /// its rails together. A half holds the contacts whose window lies on its
     /// side of the frame's axis, and both halves hold one whose window meets it.
     pub fn select(
@@ -141,7 +141,7 @@ impl<'a> Placed<'a> {
 
     /// Like [`Self::select`], enforcing full pin and site filter semantics
     /// (default exclusion of `optional_sites`, `site(pin, key = key)` resolution,
-    /// `only_sites`/`without_sites` expansion, stale-key/optional-in-without/
+    /// `key` expansion, stale-key/optional-in-without/
     /// overlap/empty-result diagnostics) and returning `Err(message)` on
     /// filter violations.
     pub fn select_checked(

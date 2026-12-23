@@ -160,7 +160,7 @@ def layout():
     _order("above", "above(upper, t_lm)", upper_bound, lm)
     _order("above", "above(upper, t_lg)", upper_bound, lg)
     return interface(
-        ports = [
+        exports = [
             expose(port("d"), run(d_col)),
             expose(port("g"), g_pin),
             expose(port("s"), sites = {"col": run(s_col), "left": t_s}),

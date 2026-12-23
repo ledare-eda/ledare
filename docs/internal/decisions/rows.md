@@ -2798,9 +2798,9 @@ export the net, the front end refuses it before any row is placed, in today's
 words, a parent's contact set that finds no export or a cut's port that the
 subcell doesn't pin, both true and both earlier than the rows; where the subcell
 exports it and joins it to its contacts, the subcell's own expansion refuses its
-join in the region's words, and says that the net is a port of the subcell as
-metal outside its cut makes it, whose join at the cut finds no contact either.
-Such a port is made by metal outside the cut alone, as a port of the block, a
+join in the region's words, and says that the net leaves the subcell, as metal
+outside its cut joins it, whose join at the cut finds no contact either. Only
+metal outside the cut makes such a net cross it, as a port of the block, a
 device's terminal or an instance's pin outside it would be a third thing on the
 net. It names none of that metal: the part is an input of each of the subcell's
 steps, so a parent's thing named in it would draw the subcell again on a

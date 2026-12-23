@@ -364,7 +364,7 @@ def layout():
         left_of(name = "columns." + row.name, *([bound(row)] + columns))
 
     return interface(
-        ports = [
+        exports = [
             expose(port("top"), run(top_column)),
         ] + [
             expose(port(signal), run(plate_columns[signal]))

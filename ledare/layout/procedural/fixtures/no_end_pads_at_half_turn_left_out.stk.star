@@ -26,4 +26,4 @@ def layout():
     )
     access("tail_middle", tails[1], layer = "m2", side = "down")
     no_end_pads(at = [reach.landing], why = "the tail's track is dense")
-    return interface(ports = [expose(port("inp"), inp), expose(port("inn"), inn)])
+    return interface(exports = [expose(port("inp"), inp), expose(port("inn"), inn)])

@@ -26,7 +26,7 @@ use super::declared::{
 use crate::cells::part_and_pin;
 use crate::host::Layout;
 use crate::recorder::Recorder;
-use crate::references::name_of;
+use crate::references::{crossing_of, name_of};
 use crate::words::layout_call;
 
 fn validate_identifier_key(
@@ -72,22 +72,22 @@ fn listed_decl<'v>(
     Ok(decl)
 }
 
-/// The declarations of `interface(ports = [...])`, by id.
-fn listed_ports(call: &Call, keywords: &Keywords<'_>) -> starlark::Result<Vec<usize>> {
+/// The declarations of `interface(exports = [...])`, by id.
+fn listed_exports(call: &Call, keywords: &Keywords<'_>) -> starlark::Result<Vec<usize>> {
     let ports_val = keywords
-        .get("ports")
-        .ok_or_else(|| call.fail("`interface` requires `ports = [...]`"))?;
+        .get("exports")
+        .ok_or_else(|| call.fail("`interface` requires `exports = [...]`"))?;
     let wanted = "`expose(...)`, `forward(...)`, or `forward_group(...)` declarations";
     let Some(ports_list) = ListRef::from_value(ports_val) else {
         return Err(call.fail(format!(
-            "`ports` is {}: expected a list of {wanted}",
+            "`exports` is {}: expected a list of {wanted}",
             described(ports_val)
         )));
     };
     let words = ["expose", "forward", "forward_group"];
     let mut ports = Vec::with_capacity(ports_list.len());
     for item in ports_list.content() {
-        ports.push(listed_decl(call, "ports", *item, &words, wanted)?.id);
+        ports.push(listed_decl(call, "exports", *item, &words, wanted)?.id);
     }
     Ok(ports)
 }
@@ -186,8 +186,9 @@ fn listed_requirements(call: &Call, keywords: &Keywords<'_>) -> starlark::Result
 
 #[starlark_module]
 pub(super) fn port_words(builder: &mut GlobalsBuilder) {
-    /// Gives one port its access (`expose(port(...), access)` or
-    /// `expose(port(...), *, sites = {...}, optional_sites = [...])`).
+    /// Gives one port of the block, or one net that leaves a subcell, its
+    /// access (`expose(port(...), access)` or `expose(port(...), *, sites =
+    /// {...}, optional_sites = [...])`).
     fn expose<'v>(
         #[starlark(require = pos)] port: Value<'v>,
         #[starlark(args)] args: UnpackTuple<Value<'v>>,
@@ -197,7 +198,7 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
         let call = layout_call(eval, "expose")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "expose", &keywords, &["sites", "optional_sites"])?;
-        let port_name = name_of(&call, "`expose`'s `port`", port, Reference::Port)?;
+        let port_name = crossing_of(&call, "expose", port)?;
         let layout = Layout::of(call.host);
         let sites_kw = keywords.given("sites");
         let opt_kw = keywords.given("optional_sites");
@@ -485,9 +486,9 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
             &call,
             "interface",
             &keywords,
-            &["ports", "landmarks", "guarantees", "requires_from_parent"],
+            &["exports", "landmarks", "guarantees", "requires_from_parent"],
         )?;
-        let ports = listed_ports(&call, &keywords)?;
+        let ports = listed_exports(&call, &keywords)?;
         let landmarks = listed_landmarks(&call, &keywords)?;
         let layout = Layout::of(call.host);
         let guarantees = listed_guarantees(&call, &keywords, &layout.recorder.borrow())?;

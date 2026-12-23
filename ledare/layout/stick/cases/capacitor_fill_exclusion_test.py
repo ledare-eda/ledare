@@ -124,7 +124,7 @@ _WELLS_BETWEEN_CAPS_DIAGRAM = """top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk(
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("vdd"), rail_u),
             expose(port("outn"), w_on),
             expose(port("vss"), ground),
@@ -199,7 +199,7 @@ wells_beside_caps = schematic_script(
 _WELLS_BESIDE_CAPS_DIAGRAM = """top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("vdd"), rail_u),
             expose(port("outn"), w_on),
             expose(port("vss"), ground),
@@ -292,7 +292,7 @@ _ONE_FRAME_PINNED = """top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outn"), w_on),
             expose(port("inp"), w_gp),
             expose(port("vss"), ground),
@@ -384,7 +384,7 @@ def _diagram(with_rail: bool, exclude: bool, rail_gap_nm: int | None = None) -> 
         "\n"
         "layout(\n"
         "    interface = interface(\n"
-        "        ports = [\n" + "".join(ports) + "        ],\n"
+        "        exports = [\n" + "".join(ports) + "        ],\n"
         "    ),\n"
         "    frames = [\n"
         "        frame(\n"
@@ -418,7 +418,7 @@ def _over_diagram(excluded_rows: str) -> str:
         "\n"
         "layout(\n"
         "    interface = interface(\n"
-        "        ports = [\n"
+        "        exports = [\n"
         '            expose(port("out"), out_pin),\n'
         '            expose(port("x"), x_pin),\n'
         '            expose(port("vss"), body),\n'

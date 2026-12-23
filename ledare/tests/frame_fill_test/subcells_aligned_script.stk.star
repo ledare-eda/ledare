@@ -167,22 +167,22 @@ def _quad(m1, m2, m3, m4, g1l, g1r, d1l, d1r, g2l, g2r, d2l, d2r, inner_gap):
         about = (u_g_l[0], l_g_l[0]),
     )
     return interface(
-        ports = [
+        exports = [
             expose(
-                port("vss"),
+                net("vss"),
                 sites = {
                     "left": run(vl_hi),
                     "right": run(right_half.counterpart(vl_hi)),
                 },
             ),
-            expose(port(g1l), ug_segs[0]),
-            expose(port(d1l), ud_segs[0]),
-            expose(port(g1r), right_half.counterpart(ug_segs[0])),
-            expose(port(d1r), right_half.counterpart(ud_segs[0])),
-            expose(port(g2l), lower_half.counterpart(ug_segs[0])),
-            expose(port(d2l), lower_half.counterpart(ud_segs[0])),
-            expose(port(g2r), lower_half.counterpart(right_half.counterpart(ug_segs[0]))),
-            expose(port(d2r), lower_half.counterpart(right_half.counterpart(ud_segs[0]))),
+            expose(net(g1l), ug_segs[0]),
+            expose(net(d1l), ud_segs[0]),
+            expose(net(g1r), right_half.counterpart(ug_segs[0])),
+            expose(net(d1r), right_half.counterpart(ud_segs[0])),
+            expose(net(g2l), lower_half.counterpart(ug_segs[0])),
+            expose(net(d2l), lower_half.counterpart(ud_segs[0])),
+            expose(net(g2r), lower_half.counterpart(right_half.counterpart(ug_segs[0]))),
+            expose(net(d2r), lower_half.counterpart(right_half.counterpart(ud_segs[0]))),
         ],
     )
 
@@ -291,4 +291,4 @@ def layout():
         continues = True,
     )
     ports.append(expose(port("vss"), vss_out))
-    return interface(ports = ports)
+    return interface(exports = ports)

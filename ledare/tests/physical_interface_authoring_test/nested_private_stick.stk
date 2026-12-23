@@ -14,12 +14,12 @@ def leaf_cut():
     """Depth-2 private subcell wrapping XB1 with mixed forwarding and rewritten y_l."""
     return layout(
         interface = interface(
-            ports = [
+            exports = [
                 forward_group(part("XB1"), "io", without = ["y"]),
-                expose(port("y_l"), w_yl),
+                expose(net("y_l"), w_yl),
                 forward(pin("XB1.vdd")),
                 expose(
-                    port("vss"),
+                    net("vss"),
                     sites = {
                         "left": site(pin("XB1.vss"), key = "left"),
                         "right": site(pin("XB1.vss"), key = "right"),
@@ -42,7 +42,7 @@ def leaf_cut():
                             t_vdd_tap := track(
                                 wire(
                                     net("vdd"),
-                                    contacts(r_xb1, only_sites = ["right"]),
+                                    contacts(r_xb1, key = "right"),
                                     layer = "m4",
                                     to = "right",
                                 ),
@@ -67,15 +67,15 @@ def mid_cut():
     """Depth-1 private subcell wrapping leaf_cut() and propagating forwards and landmarks."""
     return layout(
         interface = interface(
-            ports = [
+            exports = [
                 forward_group(part("XB1"), "io", without = ["y"]),
-                expose(port("y_l"), contact_set(r_in, net("y_l"))),
+                expose(net("y_l"), contact_set(r_in, net("y_l"))),
                 forward(pin("XB1.vdd")),
                 expose(
-                    port("vss"),
+                    net("vss"),
                     sites = {
-                        "main": contact_set(r_in, net("vss"), only_sites = ["left"]),
-                        "extra": contact_set(r_in, net("vss"), only_sites = ["right"]),
+                        "main": contact_set(r_in, net("vss"), key = "left"),
+                        "extra": contact_set(r_in, net("vss"), key = "right"),
                     },
                     optional_sites = ["extra"],
                 ),
@@ -105,7 +105,7 @@ def mid_cut():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             forward_group(part("XB1"), "io", without = ["y"]),
             expose(port("y_l"), contact_set(r_mid, net("y_l"))),
             forward_group(part("XB2"), "io"),
@@ -113,7 +113,7 @@ layout(
             expose(
                 port("vss"),
                 sites = {
-                    "b1": contact_set(r_mid, net("vss"), only_sites = ["main"]),
+                    "b1": contact_set(r_mid, net("vss"), key = "main"),
                     "b2": site(pin("XB2.vss"), key = "left"),
                 },
             ),
@@ -141,7 +141,7 @@ layout(
                         t_vdd_l := track(
                             wire(
                                 net("vdd"),
-                                contacts(r_mid, only_sites = ["left"], cuts = vdd_left_cuts),
+                                contacts(r_mid, key = "left", cuts = vdd_left_cuts),
                                 v_vdd_l := via(vdd_col),
                                 layer = "m4",
                                 to = "left",
@@ -152,7 +152,7 @@ layout(
                         t_vss_l := track(
                             wire(
                                 net("vss"),
-                                contacts(r_mid, only_sites = ["extra"]),
+                                contacts(r_mid, key = "extra"),
                                 v_vss_l := via(vss_col),
                                 layer = "m4",
                             ),
@@ -174,8 +174,8 @@ layout(
                             wire(
                                 net("vdd"),
                                 v_vdd_r := via(vdd_col),
-                                contacts(r_xb2, only_sites = ["left"]),
-                                contacts(r_xb2, without_sites = ["left"]),
+                                contacts(r_xb2, key = "left"),
+                                contacts(r_xb2, key = "right"),
                                 layer = "m4",
                                 to = "right",
                             ),

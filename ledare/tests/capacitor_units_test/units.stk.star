@@ -187,7 +187,7 @@ def layout():
     left_of(name = "columns.upper", *([bound(upper)] + columns))
     left_of(bound(lower), columns[0], name = "columns.lower")
     return interface(
-        ports = [expose(port("top"), run(top_column))] +
-                [expose(port(signal), run(col)) for signal, col in net_columns] +
-                [expose(port("vss"), run(vss_column))],
+        exports = [expose(port("top"), run(top_column))] +
+                  [expose(port(signal), run(col)) for signal, col in net_columns] +
+                  [expose(port("vss"), run(vss_column))],
     )

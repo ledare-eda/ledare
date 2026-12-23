@@ -13,10 +13,10 @@ def load():
     """The load, which pins outn, outp and vdd, the nets that cross its cut."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("outn"), edge_part(outn_col, "top")),
-                expose(port("outp"), edge_part(outp_col, "top")),
-                expose(port("vdd"), top),
+            exports = [
+                expose(net("outn"), edge_part(outn_col, "top")),
+                expose(net("outp"), edge_part(outp_col, "top")),
+                expose(net("vdd"), top),
             ],
         ),
         frames = [
@@ -44,10 +44,10 @@ def tail():
     """The tail, which pins tail, bias and vss, the nets that cross its cut."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("tail"), edge_part(tail_col, "top")),
-                expose(port("bias"), edge_part(bias_col, "bottom")),
-                expose(port("vss"), ground),
+            exports = [
+                expose(net("tail"), edge_part(tail_col, "top")),
+                expose(net("bias"), edge_part(bias_col, "bottom")),
+                expose(net("vss"), ground),
             ],
         ),
         frames = [

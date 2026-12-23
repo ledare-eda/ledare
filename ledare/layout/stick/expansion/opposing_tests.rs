@@ -1134,7 +1134,7 @@ fn multi_column_bracket_shares_anchors_and_supports_pin_between() {
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"tail\"), between_joins(w_tail, c, c2)),
         ],
     ),

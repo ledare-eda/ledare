@@ -448,7 +448,7 @@ fn continued_vertical_strap_exports_individual_pieces_for_whole_and_between_join
         let doc = format!(
             "layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"bias\"), p_bias),
             expose(port(\"inn\"), p_inn),
             expose(port(\"inp\"), p_inp),
@@ -634,7 +634,7 @@ fn single_join_multi_contact_continued_strap_expands_while_lone_contact_refuses(
         let doc = format!(
             "layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"bias\"), p_bias),
             expose(port(\"inn\"), p_inn),
             expose(port(\"inp\"), p_inp),
@@ -811,7 +811,7 @@ fn vertical_continued_strap_pairs_branched_sites_by_designated_strip() {
 
     let doc = r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("bias"), p_bias),
             expose(port("inn"), p_inn),
             expose(port("inp"), p_inp),

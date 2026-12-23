@@ -178,7 +178,7 @@ fn nonrectangular_sites_require_exact_region_reflection_under_symmetry() {
     };
     let doc = r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("bias"), p_bias),
             expose(port("inn"), p_inn),
             expose(port("inp"), p_inp),

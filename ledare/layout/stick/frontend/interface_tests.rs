@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Unit tests for Stick `interface(...)`, `expose(...)`, `site(...)`,
-//! `only_sites`/`without_sites`, line expressions and `line_at` that run
+//! `key`, line expressions and `line_at` that run
 //! several pieces: round-trip formatting, live-label preservation through
 //! track edits, and what an authored access is to the symmetry statements
 //! and to `shield`. Those of the interface's own checks are beside them, in
@@ -28,7 +28,7 @@ fn format_round_trips_full_interface_lines_filters_and_labels() {
                     w_out := wire(
                         net("out"),
                         [
-                            contacts(r_cells, only_sites = ["b", "a"]),
+                            contacts(r_cells, key = "a"),
                             c_out,
                         ],
                         layer = "m2",
@@ -69,7 +69,7 @@ fn format_round_trips_full_interface_lines_filters_and_labels() {
         line_at(midline(c_out), x = 0),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port("vdd"), union(vdd_rail, site(pin("X1.vdd"), key = "top"))),
             expose(
                 port("out"),
@@ -100,10 +100,10 @@ fn format_round_trips_full_interface_lines_filters_and_labels() {
     let formatted1 = format(text).expect("formats cleanly");
     let formatted2 = format(&formatted1).expect("idempotent format");
     assert_eq!(formatted1, formatted2);
-    // Verify canonical sorting of `only` (by pin then site name) and `only_sites`.
+    // Verify canonical sorting of `only` (by pin then site name) and `key`.
     assert!(
-        formatted1.contains("only_sites = [\"a\", \"b\"]"),
-        "expected sorted only_sites:\n{formatted1}"
+        formatted1.contains("key = \"a\""),
+        "expected key:\n{formatted1}"
     );
     assert!(
         formatted1.contains("pin(\"X1.out\"),"),
@@ -139,7 +139,7 @@ fn track_edit_keeps_interface_and_line_labels_live() {
         line_at(midline(w_a), y = 100),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port("vdd"), top_rail),
             expose(port("a"), w_a),
             expose(port("b"), w_b),
@@ -186,7 +186,7 @@ fn landmark_line_at_and_legacy_mixing_static_checks() {
         ),
     ],
     interface = interface(
-        ports = [expose(port("vdd"), r)],
+        exports = [expose(port("vdd"), r)],
         guarantees = [line_at(landmark("nope"), y = 0)],
     ),
 )
@@ -203,7 +203,7 @@ fn landmark_line_at_and_legacy_mixing_static_checks() {
         ),
     ],
     interface = interface(
-        ports = [expose(port("vdd"), r)],
+        exports = [expose(port("vdd"), r)],
         landmarks = {
             "a": landmark("b"),
             "b": landmark("a"),
@@ -224,7 +224,7 @@ fn landmark_line_at_and_legacy_mixing_static_checks() {
         ),
     ],
     interface = interface(
-        ports = [expose(port("vdd"), r)],
+        exports = [expose(port("vdd"), r)],
         guarantees = [line_at(midline(r), y = 0)],
     ),
 )
@@ -242,7 +242,7 @@ fn landmark_line_at_and_legacy_mixing_static_checks() {
     ],
     statements = [line_at(midline(r), y = 0)],
     interface = interface(
-        ports = [expose(port("vdd"), r)],
+        exports = [expose(port("vdd"), r)],
     ),
 )
 "#;
@@ -258,7 +258,7 @@ fn landmark_line_at_and_legacy_mixing_static_checks() {
     ],
     statements = [line_at("r", y = 0)],
     interface = interface(
-        ports = [expose(port("vdd"), r)],
+        exports = [expose(port("vdd"), r)],
     ),
 )
 "#;
@@ -275,7 +275,7 @@ fn landmark_line_at_and_legacy_mixing_static_checks() {
     ],
     statements = [line_at(midline(r), x = 0, y = 0)],
     interface = interface(
-        ports = [expose(port("vdd"), r)],
+        exports = [expose(port("vdd"), r)],
     ),
 )
 "#;
@@ -292,7 +292,7 @@ fn landmark_line_at_and_legacy_mixing_static_checks() {
         ),
     ],
     interface = interface(
-        ports = [expose(port("vdd"), r)],
+        exports = [expose(port("vdd"), r)],
     ),
 )
 "#;
@@ -371,11 +371,11 @@ fn static_site_filter_checks_reject_empty_duplicate_and_mutually_exclusive() {
         )
     };
     for bad in [
-        "only_sites = []",
-        "without_sites = []",
-        "only_sites = [\"a\", \"a\"]",
-        "only = [pin(\"X1.out\")], only_sites = [\"a\"]",
-        "only_sites = [\"a\"], without_sites = [\"b\"]",
+        "key = \"\"",
+        "key = \"not one\"",
+        "key = [\"a\"]",
+        "only = [pin(\"X1.out\")], key = \"a\"",
+        "key = \"a\", without = [pin(\"X1.out\")]",
     ] {
         let errs = resolve_text(&wrap(bad), &facts)
             .expect_err(&format!("expected filter error for `{bad}`"));
@@ -422,7 +422,7 @@ fn authored_interface_pins_preserve_symmetry_checks_across_columns_wires_rails_a
         format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outn"), {outn_expr}),
             expose(port("outp"), {outp_expr}),
             expose(port("inn"), in_a),
@@ -504,7 +504,7 @@ fn authored_interface_pins_preserve_symmetry_checks_across_columns_wires_rails_a
         format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outn"), {outn_expr}),
             expose(port("outp"), {outp_expr}),
             expose(port("inn"), in_a),
@@ -569,7 +569,7 @@ fn authored_interface_pins_preserve_symmetry_checks_across_columns_wires_rails_a
         format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outn"), a),
             expose(port("outp"), b),
             expose(port("inn"), in_a),
@@ -667,7 +667,7 @@ fn authored_interface_pins_preserve_symmetry_checks_across_columns_wires_rails_a
         format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outn"), a),
             expose(port("outp"), b),
             expose(port("inn"), in_a),
@@ -772,7 +772,7 @@ fn between_joins_equivalent_contact_selectors_produce_consistent_symmetry() {
     //    match their wire joins and produce zero unpaired symmetry points.
     let mixed_half_src = r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outn"), between_joins(w1n, a, contact_set(pair, net("outn")))),
             expose(port("outp"), between_joins(w1p, contact_set(right(pair), net("outp")), b)),
             expose(port("inn"), in_a),
@@ -822,7 +822,7 @@ fn between_joins_equivalent_contact_selectors_produce_consistent_symmetry() {
     // 2. Equivalent `outer(...)` part wrappers at different source spans must match too.
     let parts_src = r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outn"), between_joins(w1n, a, outer(contact_set(left(pair), net("outn"))))),
             expose(port("outp"), between_joins(w1p, outer(contact_set(right(pair), net("outp"))), b)),
             expose(port("inn"), in_a),
@@ -871,7 +871,7 @@ fn between_joins_equivalent_contact_selectors_produce_consistent_symmetry() {
     // 3. Asymmetric between_joins vs whole-wire export still reports the unmatched pin end.
     let asym_src = r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outn"), between_joins(w1n, a, contact_set(pair, net("outn")))),
             expose(port("outp"), b),
             expose(port("inn"), in_a),
@@ -916,9 +916,9 @@ fn between_joins_equivalent_contact_selectors_produce_consistent_symmetry() {
         "asymmetric between_joins vs column-only export must still report unpaired pin ends"
     );
 
-    // 4. Site-filter equivalence on a cells row: `only_sites = ["left"]` on one wire's
+    // 4. Site-filter equivalence on a cells row: `key = "left"` on one wire's
     //    `between_joins` and `only = [site(pin("XR.outp"), key = "left")]` on its mirror partner both match
-    //    the underlying `only_sites = ["left"]` wire joins and produce zero unpaired points.
+    //    the underlying `key = "left"` wire joins and produce zero unpaired points.
     let mut cell_facts = simple_facts(
         &["outn", "outp", "vdd", "vss"],
         &[
@@ -956,8 +956,8 @@ fn between_joins_equivalent_contact_selectors_produce_consistent_symmetry() {
         format!(
             r#"layout(
     interface = interface(
-        ports = [
-            expose(port("outn"), between_joins(w1n, a, contact_set(c_row, net("outn"), only_sites = ["left"]))),
+        exports = [
+            expose(port("outn"), between_joins(w1n, a, contact_set(c_row, net("outn"), key = "left"))),
             expose(port("outp"), between_joins(w1p, contact_set(c_row, net("outp"), {right_filter}), b)),
             expose(port("vdd"), top),
             expose(port("vss"), bottom),
@@ -974,8 +974,8 @@ fn between_joins_equivalent_contact_selectors_produce_consistent_symmetry() {
             rows = [
                 top := rail(net("vdd")),
                 t1 := track(
-                    w1n := wire(net("outn"), a, contacts(c_row, only_sites = ["left"])),
-                    w1p := wire(net("outp"), contacts(c_row, only_sites = ["left"]), b),
+                    w1n := wire(net("outn"), a, contacts(c_row, key = "left")),
+                    w1p := wire(net("outp"), contacts(c_row, key = "left"), b),
                 ),
                 c_row := cells("XL | XR", mirrored = [part("XL")]),
                 bottom := rail(net("vss")),
@@ -996,10 +996,10 @@ fn between_joins_equivalent_contact_selectors_produce_consistent_symmetry() {
     .expect("equivalent site filter resolves");
     assert!(
         site_eq.unpaired.is_empty(),
-        "equivalent only_sites vs keyed only filter must produce zero unpaired points: {:?}",
+        "equivalent key vs keyed only filter must produce zero unpaired points: {:?}",
         site_eq.unpaired
     );
-    let site_diff = resolve_text(&site_filter_src(r#"only_sites = ["right"]"#), &cell_facts)
+    let site_diff = resolve_text(&site_filter_src(r#"key = "right""#), &cell_facts)
         .expect("mismatched site filter resolves");
     assert!(
         !site_diff.unpaired.is_empty(),
@@ -1037,7 +1037,7 @@ fn between_joins_equivalent_contact_selectors_produce_consistent_symmetry() {
         format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outn"), between_joins(w1n, a, outer(contact_set(left(pair), net("outn"))))),
             expose(port("outp"), between_joins(w1p, {right_ep}, b)),
             expose(port("inn"), in_a),
@@ -1125,7 +1125,7 @@ fn between_joins_rejects_repeated_identical_endpoints_and_child_site_grounds_shi
     );
     let dup_end_src = r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outn"), between_joins(w, a, a)),
             expose(port("outp"), g_col),
             expose(port("vdd"), top),
@@ -1186,7 +1186,7 @@ fn between_joins_rejects_repeated_identical_endpoints_and_child_site_grounds_shi
         format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("sig"), s_col),
             {vss_export}
         ],
@@ -1271,7 +1271,7 @@ fn shield_grounding_respects_contact_set_pin_and_site_selection() {
         format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("sig"), s_col),
             expose(port("vss"), {vss_export}),
         ],
@@ -1329,7 +1329,7 @@ fn shield_grounding_respects_contact_set_pin_and_site_selection() {
         format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("sig"), s_col),
             expose(port("vss"), {vss_export}),
         ],
@@ -1391,7 +1391,7 @@ fn inactive_join_label_does_not_shadow_active_via_and_both_active_is_duplicate()
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outn"), between_joins(w_top, j_top, vp)),
             expose(port("outp"), g_col),
             expose(port("vss"), g1),

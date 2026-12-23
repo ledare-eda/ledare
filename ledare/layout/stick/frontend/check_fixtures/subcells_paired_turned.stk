@@ -12,13 +12,13 @@ def pair():
     """The pair, about its axis, and M0 under them, so that tail is its own."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("outn"), edge_part(outn_col, "top")),
-                expose(port("outp"), edge_part(outp_col, "top")),
-                expose(port("inp"), edge_part(inp_col, "bottom")),
-                expose(port("inn"), edge_part(inn_col, "bottom")),
-                expose(port("bias"), edge_part(bias_col, "bottom")),
-                expose(port("vss"), bottom),
+            exports = [
+                expose(net("outn"), edge_part(outn_col, "top")),
+                expose(net("outp"), edge_part(outp_col, "top")),
+                expose(net("inp"), edge_part(inp_col, "bottom")),
+                expose(net("inn"), edge_part(inn_col, "bottom")),
+                expose(net("bias"), edge_part(bias_col, "bottom")),
+                expose(net("vss"), bottom),
             ],
         ),
         frames = [

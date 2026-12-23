@@ -15,11 +15,11 @@ def held():
     """XK and XV, placed apart, their pins forwarded."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("bias"), sites = {"xk": site(pin("XK.p")), "xv": site(pin("XV.o"))}),
-                expose(port("mid"), site(pin("XV.h"))),
-                expose(port("tail"), site(pin("XV.d"))),
-                expose(port("vss"), site(pin("XV.s"))),
+            exports = [
+                expose(net("bias"), sites = {"xk": site(pin("XK.p")), "xv": site(pin("XV.o"))}),
+                expose(net("mid"), site(pin("XV.h"))),
+                expose(net("tail"), site(pin("XV.d"))),
+                expose(net("vss"), site(pin("XV.s"))),
             ],
         ),
         frames = [

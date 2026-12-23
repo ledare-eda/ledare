@@ -1135,7 +1135,7 @@ well_tap = p().well_tap_between_rows
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("a"), a_pin),
             expose(port("y"), y_pin),
             expose(port("vdd"), vdd_pin),
@@ -1206,7 +1206,7 @@ layout(
   aligned, as the inverter's gates do, and else are joined as the lowering
   chooses (see [Wires and joins](stick_format.md#wires-and-joins)).
 - `columns` are read left to right: `column(net)` is a vertical wire on m3, run
-  on to the cell's edges by `to` and exported in `interface(ports = [...])`;
+  on to the cell's edges by `to` and exported in `interface(exports = [...])`;
   `left_end` and `right_end` are the rows' ends, which a column stands within or
   beyond as written. A rail lands each column that it lists, and its metal 1
   runs on to one beyond its ends, and on to the cell's sides by `to`.
@@ -2971,7 +2971,7 @@ layout(
   are `m3` columns that reach its top edge, or span its height, under the
   buffer's tracks over it, where its fill gives way to them in the buffer's
   layout. `to = ["left", "right"]` makes a port's wire span the cell, and
-  declaring it in `interface(ports = [expose(port("y"), y_run), ...])` exports
+  declaring it in `interface(exports = [expose(port("y"), y_run), ...])` exports
   it as the port.
 - The tracks keep their written order, top to bottom, which the lowering doesn't
   change, and a wire stands where every pin that it lands on reaches. A diagram

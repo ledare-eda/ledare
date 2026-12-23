@@ -46,4 +46,4 @@ def layout():
         strap = segment("ground.strap%d" % i, source, rail_end, layer = "m1", direction = "down")
         if i == 0:
             ports.append(expose(port("vss"), strap))
-    return interface(ports = ports)
+    return interface(exports = ports)

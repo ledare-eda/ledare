@@ -460,7 +460,7 @@ layout(
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             {ports}
         ],
     ),

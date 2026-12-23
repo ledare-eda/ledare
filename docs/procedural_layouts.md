@@ -170,14 +170,14 @@ kind of thing it names, as in a diagram:
 | `net("inp")` | a net of the block's schematic by its one name (`net("M1.d")` too); another pin on it is refused with the name to write |
 | `pin("X3.y")` | a pin of a device or an instance of the schematic |
 | `part("M1")` | a device or an instance of the schematic, or by its path one inside a placed block, `part("X1/M1")`, where a word takes one |
-| `port("inp")` | a port that an interface describes: the block's, or in a subcell a net that crosses its cut. `port(member.net)` names it from a net |
+| `port("inp")` | a port of the block, which its schematic declares. `port(member.net)` names it from its net. A subcell has none: its interface names the nets that leave it, `net("tail")` |
 | `port_group("bits")` | an ordered port group of the block's own schematic |
 
 A net, a pin, a part and a port group are looked up in the block's schematic at
 the call, in a subcell's function too, and one that the schematic hasn't is
-refused there. A port is looked up on the boundary of the interface that takes
-it. A string where a reference belongs is refused with the reference to write,
-and so is a reference of another kind.
+refused there. A port is looked up by the interface that takes it. A string
+where a reference belongs is refused with the reference to write, and so is a
+reference of another kind.
 
 A reference is a value: it goes in a list, a tuple or a dict, is a dict's key,
 and is passed to a function or to `subcell(...)`. Its `name` is its spelling,
@@ -464,30 +464,30 @@ at it, one way from each point: each end of a rail that is continued is a
 terminal of its own, `terminal(name, source = pin, continues = True)`, as each
 end of a diagram's rail is a node of its own, and a second continuation from one
 terminal is refused at its call. Each piece that continues a cell's rail is
-declared in the returned `interface(ports = [...])` as its own site or combined
-with `union(...)` or `expose(port(...), sites = {...})`: the rail is its child's
-metal, which no pin of the block's covers, whereas a tap row's rail is the
-block's own metal and its pieces can be combined into one exported site with
-`union(...)` (or `run(...)`). `gate` refuses a row of cells, which has no gate
-straps. A cell's pin enters the graph with the first thing that meets it, so one
-that nothing meets and nothing exports or forwards in `interface(ports = [...])`
-is refused after the run, and one that only `interface(...)` forwards is no node
-that an order can name: an order names its support, `support(pin)`, the pin's
-terminal as the rows place it, as Stick's expansion orders a column against a
-cell's pin ([Holds](#holds)). Forwarding a child port or checked child site in
-`interface(ports = [...])` (by `forward(pin("X1.vdd"))`, or by giving a placed
-site or a contact's terminal to `expose(port(...), ...)`) copies its metal as
-the block's port where the rows stand once the graph is lowered, so the script
-chooses which child sites it forwards. `paired` lands each net's pins on m4,
-X2's routes the image of X1's, and exports each child's ground pin as a named
-site:
+declared in the returned `interface(exports = [...])` as its own site or
+combined with `union(...)` or `expose(port(...), sites = {...})`: the rail is
+its child's metal, which no pin of the block's covers, whereas a tap row's rail
+is the block's own metal and its pieces can be combined into one exported site
+with `union(...)` (or `run(...)`). `gate` refuses a row of cells, which has no
+gate straps. A cell's pin enters the graph with the first thing that meets it,
+so one that nothing meets and nothing exports or forwards in
+`interface(exports = [...])` is refused after the run, and one that only
+`interface(...)` forwards is no node that an order can name: an order names its
+support, `support(pin)`, the pin's terminal as the rows place it, as Stick's
+expansion orders a column against a cell's pin ([Holds](#holds)). Forwarding a
+child port or checked child site in `interface(exports = [...])` (by
+`forward(pin("X1.vdd"))`, or by giving a placed site or a contact's terminal to
+`expose(port(...), ...)`) copies its metal as the block's port where the rows
+stand once the graph is lowered, so the script chooses which child sites it
+forwards. `paired` lands each net's pins on m4, X2's routes the image of X1's,
+and exports each child's ground pin as a named site:
 
 ```python
 lands = [land("%s_land%d" % (signal, i), contact, top = "m4") for i, contact in enumerate(left)]
 ...
 vss_pins = contacts(pair, net("vss"))
 return interface(
-    ports = [
+    exports = [
         expose(port("in"), across_in),
         expose(port("out"), across_out),
         expose(port("vss"), sites = {"pin_0": vss_pins[0], "pin_1": vss_pins[1]}),
@@ -499,7 +499,7 @@ return interface(
 ```
 
 Every `layout()`, and every subcell that exports, returns its
-`interface(ports = [...], ...)`, whose entries are a diagram's
+`interface(exports = [...], ...)`, whose entries are a diagram's
 ([stick_format.md, What a layout offers and asks](stick_format.md#what-a-layout-offers-and-asks)):
 `expose(port("out"), access)` gives one port its metal, a segment, a terminal, a
 placed site, `run(...)` or `union(...)` of several; `forward(pin("X1.vdd"))`
@@ -508,11 +508,15 @@ hands on a child's pin as the port of its net; and
 port group.
 
 A placed cell is looked up by its part or its subcell's call in the value that
-`place_rows` gives: `placed.cell(part("XC")).port("vdd").site("left")` is the
-site `left` of the child's port `vdd`, `.site()` its only one and `.sites` all
-of them, each with `net`, `layer` and `rect`. A `terminal`'s `source` takes a
-site, and so do `expose`, `midline` and the interface's guarantees. A port's and
-a site's names are the child's, strings.
+`place_rows` gives. An instance's sites are its ports':
+`placed.cell(part("XC")).port("vdd").site("left")` is the site `left` of the
+child's port `vdd`, `.site()` its only one and `.sites` all of them. A port's
+and a site's names are the child's, strings. A subcell has no ports, and its
+sites are of the block's nets:
+`placed.cell(subcell(pair)).site(net("vdd"), key = "left")`, or without `key`
+its only one there. Each site has its `net`, `layer` and `rect`. A `terminal`'s
+`source` takes one, and so do `expose`, `midline` and the interface's
+guarantees.
 
 Before `place_rows`, which takes every one stated before it, three statements of
 Stick's speak of rows: `line_up` and `meet`, with the words that name their sets
@@ -521,7 +525,7 @@ rows:
 
 | Word | By position | By keyword |
 | -- | -- | -- |
-| `contact_set` | a row of cells or a half of one, a net | `only`, `without` |
+| `contact_set` | a row of cells or a half of one, a net | `only`, `without`, `key` |
 | `left`, `right` | a mirrored row |  |
 | `line_up` | two `contact_set`s, `a` of the row that stands and `b` of the row that moves |  |
 | `meet` | two `contact_set`s, `a` of the row above and `b` of the row below |  |
@@ -550,14 +554,17 @@ rows:
   `meet` statements on the same row and net must share no pin (distinct filtered
   sets on the same row and net are allowed, whereas identical sets, a whole row
   and one of its halves, or overlapping filters are refused).
-- **`contact_set(row, net, only = ..., without = ...)`** names the pins on `net`
-  of a row of cells (or `left(row)` / `right(row)`). On a row of schematic
-  instances (no subcells), `only = [pin("X3.y"), ...]` selects only the listed
-  pins and `without = [pin("X3.y"), ...]` excludes them, where
-  `site(pin("X3.y"), key = "left")` lists one named site of a pin; the two
-  keywords are mutually exclusive, lists must be non-empty without duplicates,
-  every named pin must belong to an instance in the row or half on `net`, and
-  `without` must leave at least one pin. Displayed sets
+- **`contact_set(row, net, only = ..., without = ..., key = ...)`** names the
+  pins on `net` of a row of cells (or `left(row)` / `right(row)`). On a row of
+  schematic instances (no subcells), `only = [pin("X3.y"), ...]` selects only
+  the listed pins and `without = [pin("X3.y"), ...]` excludes them, where
+  `site(pin("X3.y"), key = "left")` lists one named site of a pin; lists must be
+  non-empty without duplicates, every named pin must belong to an instance in
+  the row or half on `net`, and `without` must leave at least one pin.
+  `key = "left"` takes the site of that name, an optional one too, on every pin
+  of the set, each of which must have it. It is the one filter of a subcell's
+  row, which has no schematic pins to list. A set takes one of the three
+  keywords at most, and so does `contacts(row, net, ...)`. Displayed sets
   (`str(contact_set(...))`, meet names, and diagnostics) list the filter's pins
   in lexicographical order rather than the order written.
 - **`exclude_fill(row, ..., why = ...)`** excludes foundry fill from the named
@@ -725,18 +732,18 @@ def pair():
     ])
     ...
     return interface(
-        ports = [
-            expose(port("inp"), gate_column),
+        exports = [
+            expose(net("inp"), gate_column),
             ...
         ],
     )
 
 def layout():
-    """The pair's subcell, mirrored, with each subcell port exported."""
+    """The pair's subcell, mirrored, with each net that leaves it exported."""
     core = cell("core", subcell(pair), mirrored = True)
     place_rows([core])
     return interface(
-        ports = [
+        exports = [
             expose(port(signal), contacts(core, net(signal))[0])
             for signal in _NETS
         ],
@@ -827,22 +834,23 @@ def layout():
 
 - **Its cut is read from its declarations.** A subcell owns the devices of its
   rows, the instances of its rows of cells and what the subcells that it places
-  own. Its ports are the nets of its own devices, instances and rails, and of
-  its callees' ports, that something outside its cut has too, a device or an
-  instance that it doesn't own or a rail of a cut outside it, or that are the
-  block's ports; a net that its callee has inside alone crosses no cut of its
-  own. Its exports, a cell's pin that it passes through among them, are exactly
-  its ports: a port that it doesn't export is refused at its `def`, and an
-  export of a net that crosses no cut at the export. Where a diagram's cut is
-  read from the metal on either side of it, a script's is read from its
-  declarations, as the metal of the layout that places a subcell exists only
-  once the subcell's cell does. So a subcell can't carry a column of a net that
-  none of its devices, instances or rails has, as a diagram's subcell passes a
-  strap through: the net crosses no cut of its, and its export is refused. Its
-  placer runs the column itself, over the subcell on a metal of `m1` to `m5`, as
-  the folded cascode's cut specimen runs its m4 straps, or on a net that the
-  subcell has. A declaration that makes such a net a port of the cut waits for a
-  script whose subcell must carry one.
+  own. The nets that cross its cut are those of its own devices, instances and
+  rails, and those that cross its callees' cuts, that something outside its cut
+  has too, a device or an instance that it doesn't own or a rail of a cut
+  outside it, or that are the block's ports; a net that its callee has inside
+  alone crosses no cut of its own. Its exports, a cell's pin that it passes
+  through among them, are exactly those nets, each named as one,
+  `expose(net("tail"), ...)`: one that it doesn't export is refused at its
+  `def`, and an export of a net that crosses no cut at the export. Where a
+  diagram's cut is read from the metal on either side of it, a script's is read
+  from its declarations, as the metal of the layout that places a subcell exists
+  only once the subcell's cell does. So a subcell can't carry a column of a net
+  that none of its devices, instances or rails has, as a diagram's subcell
+  passes a strap through: the net crosses no cut of its, and its export is
+  refused. Its placer runs the column itself, over the subcell on a metal of
+  `m1` to `m5`, as the folded cascode's cut specimen runs its m4 straps, or on a
+  net that the subcell has. A declaration that makes such a net cross the cut
+  waits for a script whose subcell must carry one.
 
 - **A subcell may draw some of a capacitor's units.** A capacitor that rows of
   capacitor units draw may stand in several layouts of the call tree, the
@@ -880,33 +888,33 @@ def layout():
   A subcell's part names such a capacitor among its devices and counts the units
   that it and its callees draw where they are fewer than its multiplier
   (part.proto's `units`). The capacitor is outside its cut too, so both of its
-  nets are ports that it exports: a net that the capacitor and a device of the
-  subcell's alone join is a port of a callee that draws some of its units, and
-  not of the subcell where its subtree draws all of them. The plan refuses, at
-  `def layout():`, a capacitor whose units in all the layouts that draw it in
-  part are other than its multiplier, naming each layout's count; at the later
-  layout's row, one that isn't square whose units stand turned a quarter in one
-  layout and not in another, each layout's rows' turn composed with the turns of
-  the rows of cells that place it, a quarter and three quarters alike; and one
-  that a row of its own draws in one layout and rows of units in another. Each
-  layout's `place_rows` holds its rows to its own count of the capacitor, its
-  part's less its callees'. `finish` counts a layout's units by the top plates
-  among its shapes: a subcell's own `finish` refuses a plate left out of its
-  drawing, and records its count in its cell, which its placer holds to its
-  part, refusing a difference by the subcell's name, before it counts the
-  subcell's plates as its own. The centroid guard counts a row of cells by each
-  subcell's units of a capacitor and fingers of a MOSFET, so a gap between tiles
-  in unequal shares is pinned as one between rows of units is; and a subcell
-  whose subtree holds some of a group's units and not all, of a group of
-  capacitors or of MOSFETs, states every gap between its rows (`exact_gap`) and
-  places one frame, refused at its `place_rows` otherwise, as its placer sees it
-  as one count. A group of resistors is left unguarded, as it is in one layout.
-  A subcell waives a matched group only where its own rows draw every unit of
-  every member, so a group drawn in tiles is the block's own layout's to waive,
-  and a tile's own conductors over its units are named as what no waiver covers.
-  A pair of the schematic's may stand in tiles too, each tile picturing it about
-  its axis at its x = 0, which its row of cells stands on its placer's, the
-  tiles in a column on the block's axis. Each layout that draws units of one
+  nets cross it and are exported: a net that the capacitor and a device of the
+  subcell's alone join crosses the cut of a callee that draws some of its units,
+  and not that of the subcell where its subtree draws all of them. The plan
+  refuses, at `def layout():`, a capacitor whose units in all the layouts that
+  draw it in part are other than its multiplier, naming each layout's count; at
+  the later layout's row, one that isn't square whose units stand turned a
+  quarter in one layout and not in another, each layout's rows' turn composed
+  with the turns of the rows of cells that place it, a quarter and three
+  quarters alike; and one that a row of its own draws in one layout and rows of
+  units in another. Each layout's `place_rows` holds its rows to its own count
+  of the capacitor, its part's less its callees'. `finish` counts a layout's
+  units by the top plates among its shapes: a subcell's own `finish` refuses a
+  plate left out of its drawing, and records its count in its cell, which its
+  placer holds to its part, refusing a difference by the subcell's name, before
+  it counts the subcell's plates as its own. The centroid guard counts a row of
+  cells by each subcell's units of a capacitor and fingers of a MOSFET, so a gap
+  between tiles in unequal shares is pinned as one between rows of units is; and
+  a subcell whose subtree holds some of a group's units and not all, of a group
+  of capacitors or of MOSFETs, states every gap between its rows (`exact_gap`)
+  and places one frame, refused at its `place_rows` otherwise, as its placer
+  sees it as one count. A group of resistors is left unguarded, as it is in one
+  layout. A subcell waives a matched group only where its own rows draw every
+  unit of every member, so a group drawn in tiles is the block's own layout's to
+  waive, and a tile's own conductors over its units are named as what no waiver
+  covers. A pair of the schematic's may stand in tiles too, each tile picturing
+  it about its axis at its x = 0, which its row of cells stands on its placer's,
+  the tiles in a column on the block's axis. Each layout that draws units of one
   member draws as many of the other, refused at its row otherwise. A subcell
   pictures the pair where its own rows that draw units of a member are mirrored
   rows of units (`|`), and each subcell that it places that draws units of
@@ -986,8 +994,8 @@ def layout():
   a placed block's group by its members' paths names a block that its layout's
   rows of cells place, or the subcells that they place, at any level; and a
   placing deeper than the block's `subcell_depth` is refused at it, naming the
-  depth that the block needs. `contact_set` of a subcell's row takes a net of
-  its part's ports.
+  depth that the block needs. `contact_set` of a subcell's row takes a net that
+  crosses the subcell's cut.
 
 - **Several cells in a row.** A row of cells' list places subcells side by side,
   and beside the schematic's instances, as an array places its cells,
@@ -1203,7 +1211,7 @@ its ties by:
 | Word | By position | By keyword | Gives |
 | -- | -- | -- | -- |
 | `terminal` | its name | `source`, `native_area = False` | a node at a placed pin |
-| `contacts` | a row, a net |  | the row's contacts of the net, left to right |
+| `contacts` | a row, a net | `only`, `without`, `key` | the row's contacts of the net, left to right |
 | `gate` | a row, a net |  | the row's gate straps of the net, left to right |
 | `bound` | a row |  | the row's bound, `row.<name>`, for orders and withins |
 | `junction` | its name | `layer`, `reaching = False` | a junction |
@@ -1216,7 +1224,7 @@ its ties by:
 | `collect` | its name, a list of terminals | `layer`, `side`, `spine = None`, `spine_layer = None`, `cuts = None` | `taps`, `spine`, `accesses` and `buses` |
 | `image` | its name, a list of things | `kind`, `attach`, `about`, `free = []` | an image, whose `counterpart(thing)` is a thing's |
 | `correspondence` | its name, a list of pairs of nodes | `kind`, `about = None`, `free = []`, `unpaired = []` | None |
-| `interface` | — | `ports = []`, `landmarks = []`, `guarantees = []`, `requires_from_parent = []` | the block's or subcell's returned physical interface (`expose(...)`, `forward(...)`, `forward_group(...)`, `run(...)`, `union(...)`, `abut(...)`, `reaches(...)`, `continuable(...)`, `line_at(...)`, `connect(...)`) |
+| `interface` | — | `exports = []`, `landmarks = []`, `guarantees = []`, `requires_from_parent = []` | the block's or subcell's returned physical interface (`expose(...)`, `forward(...)`, `forward_group(...)`, `run(...)`, `union(...)`, `abut(...)`, `reaches(...)`, `continuable(...)`, `line_at(...)`, `connect(...)`) |
 | `left_of`, `above` | two things or more | `layers = []`, `name = None`, `own = False`, `label = None` | None |
 | `max_centre_distance` | two things, nm or None | `along = "x"` | None |
 | `within` | a thing, a rows' object | `end = None`, `layers = []`, `points = False`, `name = None`, `label = None` | None |
@@ -1437,7 +1445,7 @@ def layout():
         about = (inp, inn),
     )
     return interface(
-        ports = [
+        exports = [
             expose(port("outn"), drain_column),
             expose(port("outp"), side.counterpart(drain_column)),
             ...

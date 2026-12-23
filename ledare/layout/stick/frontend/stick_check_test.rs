@@ -137,7 +137,7 @@ layout(
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"inp\"), edge_part(inp_col, \"bottom\")),
             expose(port(\"outn\"), edge_part(outn_col, \"top\")),
             expose(port(\"bias\"), bias_col),

@@ -25,7 +25,7 @@ def layout():
     above(s_in, s_out, layers = ["m4"], name = "in_above_out")
 
     return interface(
-        ports = [
+        exports = [
             expose(port("in"), s_in),
             expose(port("out"), s_out),
             expose(port("vss"), x1.port("vss").site()),

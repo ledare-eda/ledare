@@ -167,8 +167,8 @@ def tile(k):
     if CASE == "waive_tile" and k == 0:
         allow_unrelated_conductors([part("CA"), part("CB")], why = "a tile's own wiring")
     return interface(
-        ports = [expose(port("top"), run(top_column))] + [
-            expose(port(signal), run(col))
+        exports = [expose(net("top"), run(top_column))] + [
+            expose(net(signal), run(col))
             for signal, col in zip(nets, columns)
         ],
     )
@@ -243,10 +243,10 @@ def half(name):
     left_of(gate_column, ground, layers = ["m3"], name = "gate_ground")
     left_of(drain_column, ground, layers = ["m3"], name = "drain_ground")
     return interface(
-        ports = [
-            expose(port("g"), gate_column),
-            expose(port(drain), drain_column),
-            expose(port("vss"), ground),
+        exports = [
+            expose(net("g"), gate_column),
+            expose(net(drain), drain_column),
+            expose(net("vss"), ground),
         ],
     )
 
@@ -319,4 +319,4 @@ def layout():
         allow_unrelated_conductors([part("CA"), part("CB")], why = "the tiles' columns")
     if CASE == "split":
         allow_unrelated_conductors([part("C6"), part("C7_0"), part("C7_2")], why = "the tiles' columns")
-    return interface(ports = ports) if ports else None
+    return interface(exports = ports) if ports else None

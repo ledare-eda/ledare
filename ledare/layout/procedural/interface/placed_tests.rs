@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Unit tests of `placed.cell(...).port(...).site(...)` / `.sites`, the pin
-//! filters that name a site, `only_sites` / `without_sites`, and routing to
+//! filters that name a site, `key`, and routing to
 //! nonrectangular sites.
 
 use expansion_rust_proto::ledare::stick::{authored_access_leaf, authored_line};
@@ -16,7 +16,7 @@ use crate::testing::{dac_inputs, program};
 #[test]
 fn placed_instance_selectors_union_run_filters_and_nonrectangular_routing() {
     // 1. Valid: `placed.cell(part("XC")).port("vdd").site("left")`, `.sites` order
-    //    (including optional), `union(...)`, `run(seg)`, `only_sites`/`without_sites`.
+    //    (including optional), `union(...)`, `run(seg)`, `key`.
     let script = program(
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
@@ -30,14 +30,14 @@ fn placed_instance_selectors_union_run_filters_and_nonrectangular_routing() {
          probe_site = vdd_port.site(\"probe\")\n\
          if not probe_site.optional:\n\
          \x20\x20\x20\x20fail(\"expected probe to be optional\")\n\
-         # Route to `right` via `only_sites` and `terminal(source = site)`:\n\
-         [r_term] = contacts(comp, net(\"vdd\"), only_sites = [\"right\"])\n\
+         # Route to `right` via `key` and `terminal(source = site)`:\n\
+         [r_term] = contacts(comp, net(\"vdd\"), key = \"right\")\n\
          r_via = land(\"v_r\", r_term, top = \"m3\")\n\
          t_left = terminal(\"vdd_l\", source = left_site)\n\
          l_via = land(\"v_l\", t_left, top = \"m3\")\n\
          seg = segment(\"s_vdd\", l_via, r_via, layer = \"m3\", direction = \"right\")\n\
          return interface(\n\
-         \x20\x20\x20\x20ports = [\n\
+         \x20\x20\x20\x20exports = [\n\
          \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vdd\"), sites = {\"main\": union(run(seg), right_site), \"probe\": probe_site}, optional_sites = [\"probe\"]),\n\
          \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vss\"), xc.port(\"vss\").site()),\n\
          \x20\x20\x20\x20],\n\
@@ -80,16 +80,16 @@ fn placed_instance_selectors_union_run_filters_and_nonrectangular_routing() {
     ));
 
     // 2. Nonrectangular child site (`left` is L-shaped):
-    //    - Copying into `interface(ports = [...])` SUCCEEDS,
+    //    - Copying into `interface(exports = [...])` SUCCEEDS,
     //    - Routing to it via `terminal(..., source = left_site)` SUCCEEDS,
-    //    - Routing to it via `contacts(..., only_sites = ["left"])` SUCCEEDS.
+    //    - Routing to it via `contacts(..., key = "left")` SUCCEEDS.
     let copy_nonrect = program(
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          xc = placed.cell(part(\"XC\"))\n\
          return interface(\n\
-         \x20\x20\x20\x20ports = [\n\
+         \x20\x20\x20\x20exports = [\n\
          \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vdd\"), xc.port(\"vdd\").site(\"left\")),\n\
          \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vss\"), xc.port(\"vss\").site()),\n\
          \x20\x20\x20\x20],\n\
@@ -113,7 +113,7 @@ fn placed_instance_selectors_union_run_filters_and_nonrectangular_routing() {
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
-         cs = contacts(comp, net(\"vdd\"), only_sites = [\"left\"])\n\
+         cs = contacts(comp, net(\"vdd\"), key = \"left\")\n\
          via(\"v_vdd_c\", bottom = \"m3\", top = \"m4\", at = cs[0])\n",
     );
     run(&checked_dac_inputs(&route_nonrect_contacts, true))
@@ -170,7 +170,7 @@ fn only_and_without_reject_unkeyed_site_ref_and_accept_bare_pin_and_keyed_site()
          v0 = land(\"v0\", defaults[0], top = \"m4\")\n\
          v1 = land(\"v1\", defaults[1], top = \"m4\")\n\
          s = segment(\"s\", v0, v1, layer = \"m4\", direction = \"right\")\n\
-         return interface(ports = [expose(port(\"vdd\"), s)])\n",
+         return interface(exports = [expose(port(\"vdd\"), s)])\n",
     );
     run(&checked_dac_inputs(&valid_src, false))
         .unwrap_or_else(|e| panic!("valid bare pin filter must succeed: {e:?}"));
@@ -182,7 +182,7 @@ fn only_and_without_reject_unkeyed_site_ref_and_accept_bare_pin_and_keyed_site()
          left_only = contacts(comp, net(\"vdd\"), only = [site(pin(\"XC.vdd\"), key = \"left\")])\n\
          if len(left_only) != 1:\n\
          \x20\x20\x20\x20fail(\"expected 1 keyed site, got \" + str(len(left_only)))\n\
-         return interface(ports = [expose(port(\"vdd\"), left_only[0])])\n",
+         return interface(exports = [expose(port(\"vdd\"), left_only[0])])\n",
     );
     run(&checked_dac_inputs(&valid_keyed_src, false))
         .unwrap_or_else(|e| panic!("valid keyed site filter must succeed: {e:?}"));
@@ -247,7 +247,7 @@ fn keyword_identifier_keys_accepted_across_procedural_interface_and_filters() {
     // Keyword identifiers such as `"in"` are valid identifier keys in Stick and
     // must likewise be accepted across Procedural `sites`, `landmarks`,
     // `landmark(...)`, `.site(...)`, `landmark_of(...)`, `site(...)`, and
-    // `only_sites`/`without_sites`.
+    // `key`.
     let src = program(
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
@@ -255,15 +255,15 @@ fn keyword_identifier_keys_accepted_across_procedural_interface_and_filters() {
          xc = placed.cell(part(\"XC\"))\n\
          in_site = xc.port(\"vdd\").site(\"in\")\n\
          if in_site.site_key != \"in\": fail(\"expected site key `in`\")\n\
-         [c1] = contacts(comp, net(\"vdd\"), only_sites = [\"in\"])\n\
+         [c1] = contacts(comp, net(\"vdd\"), key = \"in\")\n\
          [c2] = contacts(comp, net(\"vdd\"), only = [site(pin(\"XC.vdd\"), key = \"in\")])\n\
          if c1 != c2: fail(\"expected identical `in` terminal\")\n\
          v_in = via(\"v_in\", bottom = \"m2\", top = \"m3\", at = c1)\n\
          seg_in = segment(\"seg_in\", v_in, boundary(\"b_in\", layer = \"m3\", side = \"top\"), layer = \"m3\", direction = \"up\")\n\
-         contact_set(comp, net(\"vdd\"), only_sites = [\"in\"])\n\
+         contact_set(comp, net(\"vdd\"), key = \"in\")\n\
          contact_set(comp, net(\"vdd\"), only = [site(pin(\"XC.vdd\"), key = \"in\")])\n\
          return interface(\n\
-             ports = [\n\
+             exports = [\n\
                  expose(port(\"vdd\"), sites = {\"in\": run(seg_in)}),\n\
                  expose(port(\"vss\"), xc.port(\"vss\").site()),\n\
              ],\n\

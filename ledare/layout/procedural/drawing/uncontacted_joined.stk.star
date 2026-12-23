@@ -31,7 +31,7 @@ def layout():
     rail_pin = terminal("s_rail", source = "ground.rail")
     segment("s_strap", s, rail_pin, layer = "m1", direction = "up")
     return interface(
-        ports = [
+        exports = [
             expose(port("g"), g_column),
             expose(port("s"), rail_pin),
         ],

@@ -13,6 +13,7 @@ use expansion_rust_proto::ledare::stick::{
     authored_connect,
 };
 use procedural_host::{Diagnostic, Place};
+use reference_kinds::Kind;
 
 use super::access::{PortExportTracker, resolve_access_leaf};
 use super::declared::{RecordedInterface, ScriptAccessLeaf, ScriptConnectKind, TrackedDeclKind};
@@ -20,6 +21,7 @@ use super::forwards::{Forward, forward_of, group_forwards, resolve_whole_forward
 use super::{Scope, bound_u32, line_number};
 use crate::host::Inputs;
 use crate::recorder::Recorder;
+use crate::references::crossing_kind;
 
 /// One port of the returned interface, as a declaration gives it.
 pub(super) enum PortEntry {
@@ -29,6 +31,8 @@ pub(super) enum PortEntry {
 
 /// A port of `expose(...)`, with its sites' access expressions.
 pub(super) struct ExplicitPort {
+    /// What the script names it as ([`crossing_kind`]).
+    kind: Kind,
     name: String,
     named_sites: bool,
     sites: Vec<(String, Vec<ScriptAccessLeaf>, Place)>,
@@ -53,7 +57,7 @@ impl PortEntry {
 
     fn source_desc(&self) -> String {
         match self {
-            PortEntry::Explicit(port) => format!("expose(port({:?}), ...)", port.name),
+            PortEntry::Explicit(port) => format!("expose({}, ...)", port.kind.written(&port.name)),
             PortEntry::Forward(forward) => forward.source_desc(),
         }
     }
@@ -78,6 +82,7 @@ pub(super) fn port_entries(
                 sites,
                 optional_sites,
             } => entries.push(PortEntry::Explicit(ExplicitPort {
+                kind: crossing_kind(inputs),
                 name: name.clone(),
                 named_sites: *named_sites,
                 sites: sites.clone(),

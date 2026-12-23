@@ -8,7 +8,7 @@ def core():
     """XD, and a waiver of XC's group, which it doesn't place."""
     return layout(
         interface = interface(
-            ports = [
+            exports = [
                 forward(pin("XD.p")),
                 forward(pin("XD.n")),
                 forward(pin("XD.vss")),
@@ -33,7 +33,7 @@ def core():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             forward(pin("XC.p")),
             forward(pin("XC.n")),
             forward(pin("XD.p")),

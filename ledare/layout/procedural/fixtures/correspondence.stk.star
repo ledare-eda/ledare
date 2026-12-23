@@ -54,4 +54,4 @@ def layout():
         kind = "mirror_x",
         about = (outn, outp),
     )
-    return interface(ports = [outn_port, outp_port])
+    return interface(exports = [outn_port, outp_port])

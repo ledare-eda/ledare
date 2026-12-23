@@ -241,7 +241,7 @@ fn rail_exports(to_opt: &str, port_expr: &str) -> Vec<(String, bool, Vec<String>
         )
         .replace(
             "    ],\n)",
-            &format!("    ],\n    interface = interface(ports = [expose(port(\"vss\"), {port_expr})]),\n)"),
+            &format!("    ],\n    interface = interface(exports = [expose(port(\"vss\"), {port_expr})]),\n)"),
         ),
     )
     .unwrap();
@@ -948,12 +948,12 @@ fn distinct_site_filtered_straps_on_same_row_get_unique_names() {
         crate::expand_freeing(&variant, &rows, &facts, &crate::Free::Nothing).map_err(messages)
     };
 
-    // 1. Two `only_sites` straps on the same row and net get distinct names.
+    // 1. Two `key` straps on the same row and net get distinct names.
     let exp_sites = run_case(
-        r#"strap(net("vss"), contacts(pair, only_sites = ["left"]), layer = "m4"),
-           strap(net("vss"), contacts(pair, only_sites = ["bus"]), layer = "m5"),"#,
+        r#"strap(net("vss"), contacts(pair, key = "left"), layer = "m4"),
+           strap(net("vss"), contacts(pair, key = "bus"), layer = "m5"),"#,
     )
-    .unwrap_or_else(|e| panic!("distinct only_sites straps must not collide: {e:?}"));
+    .unwrap_or_else(|e| panic!("distinct key straps must not collide: {e:?}"));
     let seg_names: Vec<&str> = exp_sites
         .graph
         .as_option()
@@ -963,12 +963,12 @@ fn distinct_site_filtered_straps_on_same_row_get_unique_names() {
         .map(|s| s.name.as_str())
         .collect();
     assert!(
-        seg_names.iter().any(|n| n.contains(".only_sites.left/")),
-        "expected only_sites.left strap segment, got: {seg_names:?}"
+        seg_names.iter().any(|n| n.contains(".key.left/")),
+        "expected key.left strap segment, got: {seg_names:?}"
     );
     assert!(
-        seg_names.iter().any(|n| n.contains(".only_sites.bus/")),
-        "expected only_sites.bus strap segment, got: {seg_names:?}"
+        seg_names.iter().any(|n| n.contains(".key.bus/")),
+        "expected key.bus strap segment, got: {seg_names:?}"
     );
 
     // 2. Two keyed `only` straps naming the same ports with different sites get distinct names.

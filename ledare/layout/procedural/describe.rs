@@ -66,14 +66,7 @@ fn pins_text(pins: Option<&PinSet>) -> String {
                 .collect();
             format!(", {keyword} = [{}]", items.join(", "))
         }
-        Some(Filter::OnlySites(list)) => {
-            let items: Vec<String> = list.sites.iter().map(|s| format!("{s:?}")).collect();
-            format!(", only_sites = [{}]", items.join(", "))
-        }
-        Some(Filter::WithoutSites(list)) => {
-            let items: Vec<String> = list.sites.iter().map(|s| format!("{s:?}")).collect();
-            format!(", without_sites = [{}]", items.join(", "))
-        }
+        Some(Filter::Key(key)) => format!(", key = {key:?}"),
     };
     format!(
         "contact_set({row}, {}{filter})",

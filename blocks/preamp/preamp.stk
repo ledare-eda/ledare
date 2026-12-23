@@ -3,7 +3,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("inp"), inp),
             expose(port("inn"), inn),
             expose(port("outp"), outp),
@@ -18,10 +18,10 @@ layout(
             reaches(port("outp"), to = ["top", "bottom"]),
             reaches(port("outn"), to = ["top", "bottom"]),
             reaches(port("ibias"), to = ["top", "bottom"]),
-            reaches(port("vdd"), to = ["top", "bottom"], site = "left"),
-            reaches(port("vdd"), to = ["top", "bottom"], site = "right"),
-            reaches(port("vss"), to = ["top", "bottom"], site = "left"),
-            reaches(port("vss"), to = ["top", "bottom"], site = "right"),
+            reaches(port("vdd"), to = ["top", "bottom"], key = "left"),
+            reaches(port("vdd"), to = ["top", "bottom"], key = "right"),
+            reaches(port("vss"), to = ["top", "bottom"], key = "left"),
+            reaches(port("vss"), to = ["top", "bottom"], key = "right"),
         ],
         requires_from_parent = [
             connect(port("vdd"), all_of = ["left", "right"]),

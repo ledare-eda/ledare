@@ -11,14 +11,14 @@ def core():
     """The pair over M0, which pins what crosses its cut."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("inp"), edge_part(inp_col, "bottom")),
-                expose(port("outn"), edge_part(outn_col, "top")),
-                expose(port("tail"), edge_part(tail_col, "bottom")),
-                expose(port("bias"), edge_part(bias_col, "bottom")),
-                expose(port("outp"), edge_part(outp_col, "top")),
-                expose(port("inn"), edge_part(inn_col, "bottom")),
-                expose(port("vss"), bottom),
+            exports = [
+                expose(net("inp"), edge_part(inp_col, "bottom")),
+                expose(net("outn"), edge_part(outn_col, "top")),
+                expose(net("tail"), edge_part(tail_col, "bottom")),
+                expose(net("bias"), edge_part(bias_col, "bottom")),
+                expose(net("outp"), edge_part(outp_col, "top")),
+                expose(net("inn"), edge_part(inn_col, "bottom")),
+                expose(net("vss"), bottom),
             ],
         ),
         frames = [

@@ -8,7 +8,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("al"), site(pin("XL.a"))),
             expose(port("ar"), site(pin("XR.a"))),
             expose(port("yl"), site(pin("XL.y"))),
@@ -39,7 +39,7 @@ layout(
                         t_vdd_l := track(
                             wire(
                                 net("vdd"),
-                                contacts(left_buf, only_sites = ["left"]),
+                                contacts(left_buf, key = "left"),
                                 v_vdd_l := via(vdd_col),
                                 layer = "m4",
                                 to = "left",
@@ -73,7 +73,7 @@ layout(
                             wire(
                                 net("vdd"),
                                 v_vdd_r := via(vdd_col),
-                                contacts(right_buf, without_sites = ["left"]),
+                                contacts(right_buf, key = "right"),
                                 layer = "m4",
                                 to = "right",
                             ),

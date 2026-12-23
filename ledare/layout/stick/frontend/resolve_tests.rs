@@ -58,7 +58,7 @@ fn a_row_of_cells_statements_resolve_to_their_sets_rows_ports_and_pairs() {
         exclude_fill(arrays, why = \"the arrays keep the fill out\"),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"vdd\"), w_vdd),
             forward(pin(\"XC.clk\")),
             forward(pin(\"XC.outn\")),
@@ -303,7 +303,7 @@ fn a_join_takes_the_net_of_the_route_that_it_is_written_in() {
 
 layout(
     interface = interface(
-        ports = [expose(port("a"), a_c), expose(port("vdd"), vdd_c), expose(port("vss"), vss_c), expose(port("y"), y_c)],
+        exports = [expose(port("a"), a_c), expose(port("vdd"), vdd_c), expose(port("vss"), vss_c), expose(port("y"), y_c)],
     ),
     frames = [
         frame(
@@ -398,7 +398,7 @@ fn between_joins_selects_the_runs_joins_by_row_and_takes_no_choices() {
         format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("a"), {access}),
             expose(port("vdd"), vdd_c),
             expose(port("vss"), vss_c),

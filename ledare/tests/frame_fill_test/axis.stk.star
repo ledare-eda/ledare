@@ -145,4 +145,4 @@ def layout():
         continues = True,
     )
     ports.append(expose(port("vss"), vss_rail))
-    return interface(ports = ports)
+    return interface(exports = ports)

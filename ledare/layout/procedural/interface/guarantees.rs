@@ -11,6 +11,7 @@ use expansion_rust_proto::ledare::stick::{
     AuthoredAccessLeaf, AuthoredContinuable, AuthoredInterface, AuthoredReaches,
 };
 use procedural_host::{Diagnostic, Place};
+use reference_kinds::Kind;
 
 use super::access::{PortExportTracker, resolve_access_leaf};
 use super::declared::{ScriptAccessLeaf, ScriptLine, TrackedDeclKind};
@@ -18,6 +19,7 @@ use super::lines::{LineAt, author_line_at};
 use super::{Scope, Written, bound_u32, line_number};
 use crate::host::Inputs;
 use crate::recorder::Recorder;
+use crate::references::crossing_kind;
 
 /// Writes the guarantees whose declarations are `decl_ids`, in their order.
 pub(super) fn author_guarantees(
@@ -58,6 +60,7 @@ pub(super) fn author_guarantees(
                 let offer = SiteOffer {
                     offered: Offered::Continuable,
                     port,
+                    kind: crossing_kind(scope.inputs),
                     site: site.as_deref(),
                     along: along.as_ref(),
                     group: None,
@@ -82,6 +85,7 @@ pub(super) fn author_guarantees(
                 let offer = SiteOffer {
                     offered: Offered::Reaches,
                     port,
+                    kind: crossing_kind(scope.inputs),
                     site: site.as_deref(),
                     along: along.as_ref(),
                     group: None,
@@ -109,6 +113,7 @@ pub(super) fn author_guarantees(
                     let offer = SiteOffer {
                         offered: Offered::Reaches,
                         port: &member,
+                        kind: Kind::Port,
                         site: None,
                         along: None,
                         group: Some(group),
@@ -261,6 +266,8 @@ enum Offered {
 struct SiteOffer<'a> {
     offered: Offered,
     port: &'a str,
+    /// What the script names `port` as ([`crossing_kind`]).
+    kind: Kind,
     /// The site that the script named.
     site: Option<&'a str>,
     along: Option<&'a ScriptAccessLeaf>,
@@ -279,8 +286,8 @@ impl SiteOffer<'_> {
         };
         match self.group {
             Some(group) => format!("reaches(port_group({group:?})) (member {port:?})"),
-            None if site.is_empty() => format!("{word}(port({port:?}))"),
-            None => format!("{word}(port({port:?}), site = {site:?})"),
+            None if site.is_empty() => format!("{word}({})", self.kind.written(port)),
+            None => format!("{word}({}, key = {site:?})", self.kind.written(port)),
         }
     }
 
@@ -312,8 +319,8 @@ impl SiteOffer<'_> {
         if let Some(req) = self.site {
             if !ap.named_sites {
                 return Err(format!(
-                    "{called_on_port} specifies `site = {req:?}`, but port {port:?} has a single \
-                     unnamed site: omit `site`"
+                    "{called_on_port} specifies `key = {req:?}`, but port {port:?} has a single \
+                     unnamed site: omit `key`"
                 ));
             }
             if !ap.sites.iter().any(|s| s.key == *req) {
@@ -332,12 +339,12 @@ impl SiteOffer<'_> {
             (sites, Some(group)) => Err(format!(
                 "`reaches(port_group({group:?}))` member {port:?} has {} sites ({}): a group \
                  requires exactly one site on each member port; declare individual \
-                 `reaches(port({port:?}), site = ..., to = ...)` guarantees instead",
+                 `reaches(port({port:?}), key = ..., to = ...)` guarantees instead",
                 sites.len(),
                 keys()
             )),
             (_, None) => Err(format!(
-                "{called} on multi-site port {port:?} requires `site = ...` (available sites: {})",
+                "{called} on multi-site port {port:?} requires `key = ...` (available sites: {})",
                 keys()
             )),
         }
@@ -444,8 +451,8 @@ fn author_reaches(
 fn group_members(inputs: &Inputs, group: &str) -> Result<Vec<String>, String> {
     if inputs.part().is_some() {
         return Err(format!(
-            "`reaches(port_group({group:?}))` cannot be used in a private subcell: private subcells \
-             have no local schematic port groups; declare `reaches(...)` individually instead"
+            "`reaches(port_group({group:?}))` cannot be used in a private subcell: a subcell has \
+             no ports, so no port groups; declare `reaches(net(...), ...)` for each net instead"
         ));
     }
     match circuit::port_groups::lookup(&inputs.module().ports, group) {

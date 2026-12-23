@@ -223,7 +223,7 @@ fn select_filters_by_structured_device_and_terminal() {
             site: None,
             range: Span::default(),
         }],
-        sites: Vec::new(),
+        key: None,
         range: Span::default(),
     };
 

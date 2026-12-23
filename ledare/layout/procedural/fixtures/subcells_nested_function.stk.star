@@ -12,7 +12,7 @@ def tail():
     bias_pins = gate(tail_row, net("bias"))
     tail_pins = contacts(tail_row, net("tail"))
     return interface(
-        ports = [
+        exports = [
             expose(port("bias"), sites = {"p%d" % k: contact for k, contact in enumerate(bias_pins)}) if len(bias_pins) > 1 else expose(port("bias"), bias_pins[0]),
             expose(port("tail"), sites = {"p%d" % k: contact for k, contact in enumerate(tail_pins)}) if len(tail_pins) > 1 else expose(port("tail"), tail_pins[0]),
             expose(port("vss"), terminal("ground_pin", source = "ground.rail")),

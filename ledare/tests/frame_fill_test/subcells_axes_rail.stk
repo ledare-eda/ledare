@@ -14,16 +14,16 @@ def stage_one():
     """Tall quad: M1 | M2 over tie over M3 | M4 with 10 um outer gaps."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("inp1"), w_inp1),
-                expose(port("inn1"), w_inn1),
-                expose(port("outn1"), w_outn1),
-                expose(port("outp1"), w_outp1),
-                expose(port("inp2"), w_inp2),
-                expose(port("inn2"), w_inn2),
-                expose(port("outn2"), w_outn2),
-                expose(port("outp2"), w_outp2),
-                expose(port("vss"), sites = {"left": vl, "right": vr}),
+            exports = [
+                expose(net("inp1"), w_inp1),
+                expose(net("inn1"), w_inn1),
+                expose(net("outn1"), w_outn1),
+                expose(net("outp1"), w_outp1),
+                expose(net("inp2"), w_inp2),
+                expose(net("inn2"), w_inn2),
+                expose(net("outn2"), w_outn2),
+                expose(net("outp2"), w_outp2),
+                expose(net("vss"), sites = {"left": vl, "right": vr}),
             ],
         ),
         frames = [
@@ -97,16 +97,16 @@ def stage_two():
     """Shorter quad: M5 | M6 over tie over M7 | M8 with 2 um outer gaps."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("inp3"), w_inp3),
-                expose(port("inn3"), w_inn3),
-                expose(port("outn3"), w_outn3),
-                expose(port("outp3"), w_outp3),
-                expose(port("inp4"), w_inp4),
-                expose(port("inn4"), w_inn4),
-                expose(port("outn4"), w_outn4),
-                expose(port("outp4"), w_outp4),
-                expose(port("vss"), sites = {"left": vl, "right": vr}),
+            exports = [
+                expose(net("inp3"), w_inp3),
+                expose(net("inn3"), w_inn3),
+                expose(net("outn3"), w_outn3),
+                expose(net("outp3"), w_outp3),
+                expose(net("inp4"), w_inp4),
+                expose(net("inn4"), w_inn4),
+                expose(net("outn4"), w_outn4),
+                expose(net("outp4"), w_outp4),
+                expose(net("vss"), sites = {"left": vl, "right": vr}),
             ],
         ),
         frames = [
@@ -178,7 +178,7 @@ def stage_two():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("inp1"), contact_set(stage_a, net("inp1"))),
             expose(port("inn1"), contact_set(stage_a, net("inn1"))),
             expose(port("outn1"), contact_set(stage_a, net("outn1"))),

@@ -41,7 +41,7 @@ def layout():
     ground_pin = terminal("ground_pin", source = "ground.rail")
     supply_pin = terminal("supply_pin", source = "supply.rail")
     return interface(
-        ports = [
+        exports = [
             expose(port("vss"), ground_pin),
             expose(port("vdd"), supply_pin),
             _gate(n_row, "n_g", "down", "bottom"),

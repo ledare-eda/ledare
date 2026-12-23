@@ -7,12 +7,12 @@ pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 def core():
     return layout(
         interface = interface(
-            ports = [
-                expose(port("a"), sites = {"access_a": a_pin}),
-                expose(port("b"), b_pin),
-                expose(port("y"), between_joins(y_pin, t_y_pmos, t_y_nmos)),
-                expose(port("vdd"), vdd_pin),
-                expose(port("vss"), vss_pin),
+            exports = [
+                expose(net("a"), sites = {"access_a": a_pin}),
+                expose(net("b"), b_pin),
+                expose(net("y"), between_joins(y_pin, t_y_pmos, t_y_nmos)),
+                expose(net("vdd"), vdd_pin),
+                expose(net("vss"), vss_pin),
             ],
         ),
         frames = [
@@ -61,8 +61,8 @@ def core():
 
 layout(
     interface = interface(
-        ports = [
-            expose(port("a"), contact_set(r, net("a"), only_sites = ["access_a"])),
+        exports = [
+            expose(port("a"), contact_set(r, net("a"), key = "access_a")),
             expose(port("b"), contact_set(r, net("b"))),
             expose(port("y"), contact_set(r, net("y"))),
             expose(port("vdd"), contact_set(r, net("vdd"))),

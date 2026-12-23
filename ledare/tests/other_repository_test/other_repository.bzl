@@ -127,7 +127,7 @@ nmos("M1", "core", d = net("d"), g = net("g"), s = net("s"), b = net("s"), w = 1
 
 _DIAGRAM = """layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("d"), edge_part(d_col, "top")),
             expose(port("g"), edge_part(g_col, "bottom")),
             expose(port("s"), s_col),

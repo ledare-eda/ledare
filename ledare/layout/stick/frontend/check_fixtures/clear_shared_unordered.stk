@@ -3,7 +3,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("vss"), sites = {"l": l, "r": r}),
         ],
         requires_from_parent = [

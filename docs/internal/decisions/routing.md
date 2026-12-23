@@ -9399,8 +9399,8 @@ each pin of a meet's set touches one of the other's on its layer, on the meet's
 net, refused at the meet's place where it doesn't, and states each exclusion,
 which `finish` holds. Legacy `pass_through` and `Expanded.passed` (now reserved)
 have been retired: forwarding child pins and sites is declared explicitly in
-`layout(interface = interface(ports = [...]))` via `forward(...)` and
-`contact_set(..., only_sites = ...)` (and schematic `Port.edge` was retired in
+`layout(interface = interface(exports = [...]))` via `forward(...)` and
+`contact_set(..., key = ...)` (and schematic `Port.edge` was retired in
 layout_library.md, "**Where a parent joins a port belongs to the layout's
 physical interface, not the schematic.**"). A row is excluded from the fill at
 most once. *Rejected:* `inner`/`outer` positional parts of a set in a meet or
@@ -10778,6 +10778,24 @@ taken only by the statements of matched groups, which already named devices so.
   declares the port, and the diagram says where a parent joins it. The entry's
   word was `port`, which would have meant both "declare access" and "this names
   a port", told apart by counting arguments.
+- **A subcell has no ports, and its interface names nets,**
+  `expose(net("tail"), access)`, `reaches(net("tail"), ...)`. It is a piece cut
+  out of its block's layout, with no schematic to declare a port: what its
+  parent joins is the nets that cross its cut. Either word is refused where the
+  other belongs, so a `port` is always one that a schematic declares.
+  *Rejected:* `port("tail")` for a net that crosses the cut (it reads as though
+  the block had a port `tail`, `port("M1.d")` names a net that way, and one
+  spelling is looked up on two boundaries).
+- **The interface's list is `exports`.** An entry gives a port or a net its
+  metal, forwards a child's port or forwards a group of them. *Rejected:*
+  `ports` (the schematic declares those, and a subcell has none).
+- **`key = "upper"` takes the site of that name on each pin of a set,** the word
+  and the string of `site(pin("X3.vdd"), key = "upper")`, in `contacts` and
+  `contact_set`; `reaches` and `continuable` choose a site by it too.
+  *Rejected:* lists of names to take or to leave out, `only_sites` and
+  `without_sites` (no block needed two names of one set, or all but one, which
+  two sets say); an entry `site(key = "upper")` of `only` (it names no site, and
+  reads as one).
 - **A site's name is a keyword, `site(pin("X3.vdd"), key = "left")`.** Most are
   `left` or `right` and read as directions, which they aren't: a mirrored cell's
   site `left` stands on the right. `edge_part(run, "left")` has the same shape
@@ -10796,9 +10814,9 @@ taken only by the statements of matched groups, which already named devices so.
 giving a value.** `net`, `pin`, `part` and `port_group` look the name up in the
 schematic where they are called, so a misspelt name fails on its own line,
 before the words that would read it. A subcell's run reads the block's schematic
-whole, so the lookup answers alike there. `port` only spells its name: a port is
-of an interface's boundary, the block's or a cut's, which a script may state
-later, and each interface looks it up on its own.
+whole, so the lookup answers alike there. `port` only spells its name, and the
+interface that takes it looks it up: a port is the block's own, and a subcell's
+interface names nets.
 
 - **What the host gives back is a reference too,** the `net` of a terminal, a
   placed pin or a member of a port group, and `matched_nets`' two, so a script
@@ -11101,7 +11119,7 @@ across too (a column then is wider than a parent needs while upright, and every
 turned child's column a parameter of its turn).
 
 **A column's exported pin geometry is stated explicitly in
-`interface(ports = [...])` — whole column (`col`), edge piece
+`interface(exports = [...])` — whole column (`col`), edge piece
 (`edge_part(col, "top" | "bottom")`), or segment between joins
 (`between_joins(col, a, b)`); the former inline `pin = ...` keyword is retired,
 and nothing else decides which metal is the pin.** (Historically this rule was

@@ -187,7 +187,7 @@ class ExtractionDevicesTest(unittest.TestCase):
                         f'    r = resistors("r", "R1", tap = "down"{turn})\n'
                         "    place_rows([r])\n"
                         "    return interface(\n"
-                        "        ports = [\n"
+                        "        exports = [\n"
                         '            expose(port("a"), contacts(r, net("a"))[0]),\n'
                         '            expose(port("b"), contacts(r, net("b"))[0]),\n'
                         '            expose(port("vss"), terminal("r_rail", source = "r.rail")),\n'
@@ -211,7 +211,7 @@ class ExtractionDevicesTest(unittest.TestCase):
                     '    c = capacitors("c", "C1", contacts = "right")\n'
                     "    place_rows([c])\n"
                     "    return interface(\n"
-                    "        ports = [\n"
+                    "        exports = [\n"
                     '            expose(port("a"), contacts(c, net("a"))[0]),\n'
                     '            expose(port("b"), contacts(c, net("b"))[0]),\n'
                     "        ],\n"

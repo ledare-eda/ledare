@@ -1100,8 +1100,8 @@ class UntakenScriptTest(unittest.TestCase):
                 '    feet = []\n    for signal in ("d", "e"):\n',
             ),
             (
-                "        ports.append(expose(port(signal), column))\n    return",
-                "        ports.append(expose(port(signal), column))\n"
+                "        ports.append(expose(net(signal), column))\n    return",
+                "        ports.append(expose(net(signal), column))\n"
                 "    max_centre_distance(feet[0], feet[1], 740)\n    return",
             ),
         )
@@ -1326,7 +1326,7 @@ class ScriptDrawerTest(unittest.TestCase):
             (
                 '    for signal in ("g", "h"):\n',
                 '    [g] = gate(m, net("g"))\n'
-                '    ports.append(expose(port("g"), g))\n'
+                '    ports.append(expose(net("g"), g))\n'
                 '    for signal in ("h",):\n',
             ),
             (
@@ -1579,7 +1579,7 @@ class ScriptDrawerTest(unittest.TestCase):
     inner = subcell(half, n, d, g, s)
     inner_row = cell("inner_row", inner)
     place_rows([inner_row])
-    return interface(ports = [expose(port(signal), contacts(inner_row, net(signal))[0]) for signal in (d, g, s)])
+    return interface(exports = [expose(net(signal), contacts(inner_row, net(signal))[0]) for signal in (d, g, s)])
 
 def layout():""",
             )
@@ -1638,6 +1638,7 @@ def layout():""",
             _Files.scripts["cut_paired_heads"]
             .read_text()
             .replace("def layout():", "def mid():")
+            .replace("expose(port(", "expose(net(")
             + """
 def outer():
     m = subcell(mid)
@@ -1646,8 +1647,8 @@ def outer():
     ports = []
     for signal in ("d1", "d2", "g1", "g2", "s"):
         [p] = contacts(mid_row, net(signal))
-        ports.append(expose(port(signal), p))
-    return interface(ports = ports)
+        ports.append(expose(net(signal), p))
+    return interface(exports = ports)
 
 def layout():
     o = subcell(outer)
@@ -1657,7 +1658,7 @@ def layout():
     for signal in ("d1", "d2", "g1", "g2", "s"):
         [p] = contacts(outer_row, net(signal))
         ports.append(expose(port(signal), p))
-    return interface(ports = ports)
+    return interface(exports = ports)
 """
         )
         with tempfile.TemporaryDirectory() as directory:
@@ -1795,10 +1796,10 @@ def layout():
         ],
         statements = [{stmts}],
         interface = interface(
-            ports = [
-                expose(port("{d}"), edge_part(d_col, "top")),
-                expose(port("{g}"), edge_part(w_g, "right")),
-                expose(port("s"), edge_part(s_col, "top")),
+            exports = [
+                expose(net("{d}"), edge_part(d_col, "top")),
+                expose(net("{g}"), edge_part(w_g, "right")),
+                expose(net("s"), edge_part(s_col, "top")),
             ],
         ),
     )
@@ -1825,10 +1826,10 @@ def layout():
             ),
         ],
         interface = interface(
-            ports = [
-                expose(port("d1"), contact_set(inner, net("d1"))),
-                expose(port("g1"), contact_set(inner, net("g1"))),
-                expose(port("s"), contact_set(inner, net("s"))),
+            exports = [
+                expose(net("d1"), contact_set(inner, net("d1"))),
+                expose(net("g1"), contact_set(inner, net("g1"))),
+                expose(net("s"), contact_set(inner, net("s"))),
             ],
         ),
     )
@@ -1842,10 +1843,10 @@ def outer_right():
             ),
         ],
         interface = interface(
-            ports = [
-                expose(port("d2"), contact_set(inner, net("d2"))),
-                expose(port("g2"), contact_set(inner, net("g2"))),
-                expose(port("s"), contact_set(inner, net("s"))),
+            exports = [
+                expose(net("d2"), contact_set(inner, net("d2"))),
+                expose(net("g2"), contact_set(inner, net("g2"))),
+                expose(net("s"), contact_set(inner, net("s"))),
             ],
         ),
     )
@@ -1878,7 +1879,7 @@ layout(
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port("d1"), contact_set(upper, net("d1"))),
             expose(port("g1"), contact_set(upper, net("g1"))),
             expose(port("d2"), contact_set(lower, net("d2"))),
@@ -2045,7 +2046,7 @@ layout(
         {extra}
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port("d"), edge_part(d_col, "top")),
             expose(port("g"), edge_part(g_col, "bottom")),
             expose(port("s"), ground),
@@ -2925,7 +2926,7 @@ def _expansion_drawn(
 # meet, which a refusal names.
 _DAC = """layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("topp"), site(pin("XC.inp"))),
             expose(port("topn"), site(pin("XC.inn"))),
             expose(port("vdd"), site(pin("XC.vdd"))),
@@ -2955,7 +2956,7 @@ _DAC = """layout(
 """
 _DAC_SHARED_VSS = """layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("topp"), site(pin("XC.inp"))),
             expose(port("topn"), site(pin("XC.inn"))),
             expose(port("vdd"), site(pin("XC.vdd"))),

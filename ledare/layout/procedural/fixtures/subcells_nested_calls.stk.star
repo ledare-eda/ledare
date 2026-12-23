@@ -26,10 +26,10 @@ def unit(i, a, b):
     tb = terminal("b", source = "r.%s.b" % name)
     body = terminal("body", source = "r.rail")
     if b == "vss":
-        ports = [expose(port(a), ta), expose(port("vss"), sites = {"b": tb, "body": body})]
+        ports = [expose(net(a), ta), expose(net("vss"), sites = {"b": tb, "body": body})]
     else:
-        ports = [expose(port(a), ta), expose(port(b), tb), expose(port("vss"), body)]
-    return interface(ports = ports)
+        ports = [expose(net(a), ta), expose(net(b), tb), expose(net("vss"), body)]
+    return interface(exports = ports)
 
 def slice(i):
     """A call of `unit` with R<i>'s index and nets, its pins passed through.
@@ -44,10 +44,10 @@ def slice(i):
     for signal in [a, b] + ([] if "vss" in (a, b) else ["vss"]):
         pins = contacts(units, net(signal))
         if len(pins) == 1:
-            ports.append(expose(port(signal), pins[0]))
+            ports.append(expose(net(signal), pins[0]))
         else:
-            ports.append(expose(port(signal), sites = {"p%d" % k: contact for k, contact in enumerate(pins)}))
-    return interface(ports = ports)
+            ports.append(expose(net(signal), sites = {"p%d" % k: contact for k, contact in enumerate(pins)}))
+    return interface(exports = ports)
 
 def layout():
     """The block's rows, a row of cells for each resistor's slice."""

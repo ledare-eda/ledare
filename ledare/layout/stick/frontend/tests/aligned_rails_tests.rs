@@ -102,7 +102,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         )
         .replace(
             "    statements = [",
-            "    interface = interface(ports = [expose(port(\"vss\"), vss_c)]),\n    statements = [",
+            "    interface = interface(exports = [expose(port(\"vss\"), vss_c)]),\n    statements = [",
         );
     let errs = resolved_with(&pin_whole, &facts).unwrap_err();
     assert!(
@@ -112,7 +112,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
     );
     let pin_between = opposite_axes_bare.replace(
         "    statements = [",
-        "    interface = interface(ports = [expose(port(\"vss\"), between_joins(vss_c, g1, g2))]),\n    statements = [",
+        "    interface = interface(exports = [expose(port(\"vss\"), between_joins(vss_c, g1, g2))]),\n    statements = [",
     );
     let errs = resolved_with(&pin_between, &facts).unwrap_err();
     assert!(

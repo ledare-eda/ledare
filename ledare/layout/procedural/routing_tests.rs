@@ -155,7 +155,7 @@ fn a_contact_is_one_terminal_however_many_calls_name_it() {
 fn a_collectors_parts_are_named_after_it_in_designs_order() {
     let shown = graph(
         "c = collect(\"c\", contacts(pair, net(\"tail\")), layer = \"m2\", side = \"up\", \
-         spine = None)\nreturn interface(ports = [expose(port(\"vss\"), c.buses[0])])",
+         spine = None)\nreturn interface(exports = [expose(port(\"vss\"), c.buses[0])])",
     );
     let nodes: Vec<&str> = shown
         .lines()
@@ -202,7 +202,7 @@ fn a_keyword_written_none_is_left_out() {
          s = segment(\"s\", j, v, layer = \"m2\", direction = \"up\", min_width = None, continues = None)\n\
          a = access(\"a\", bias, layer = \"m2\", side = \"up\", cuts = None)\n\
          left_of(j, v, layers = None, name = None)\n\
-         return interface(ports = [expose(port(\"vss\"), s)])",
+         return interface(exports = [expose(port(\"vss\"), s)])",
     );
     for line in [
         "  pin t source top.rail native_area off",

@@ -335,7 +335,7 @@ fn dac(body: &str) -> String {
 #[test]
 fn an_order_names_a_cell_pin_that_only_interface_takes_by_its_support() {
     let pins = "pins = contacts(comparator, net(\"vdd\"))\nj = junction(\"j\", layer = \"m3\")";
-    let ret = "return interface(ports = [expose(port(\"vdd\"), pins[0])])";
+    let ret = "return interface(exports = [expose(port(\"vdd\"), pins[0])])";
     let refused = dac_outcome(&dac(&format!("{pins}\nleft_of(j, pins[0])\n{ret}")));
     assert!(
         refused.contains(
@@ -361,7 +361,7 @@ fn an_order_names_a_cell_pin_that_only_interface_takes_by_its_support() {
 #[test]
 fn a_distance_of_a_cell_pin_that_only_interface_takes_is_refused_saying_to_route_to_it() {
     let pins = "pins = contacts(comparator, net(\"vdd\"))\nj = junction(\"j\", layer = \"m3\")";
-    let ret = "return interface(ports = [expose(port(\"vdd\"), pins[0])])";
+    let ret = "return interface(exports = [expose(port(\"vdd\"), pins[0])])";
     let refused = dac_outcome(&dac(&format!(
         "{pins}\nmax_centre_distance(pins[0], j, 100)\n{ret}"
     )));

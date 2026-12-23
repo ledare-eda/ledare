@@ -5,7 +5,7 @@ gf180 = pdk() == "gf180mcuD"
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("inp"), inp_right),
             expose(port("inn"), inn_left),
             expose(port("out"), out, when = gf180),
@@ -33,17 +33,17 @@ layout(
             reaches(port("inp"), to = "top"),
             reaches(port("inn"), to = "top"),
             reaches(port("out"), to = ["top", "bottom"], when = gf180),
-            reaches(port("out"), to = ["top", "bottom"], site = "left", when = not gf180),
-            reaches(port("out"), to = ["top", "bottom"], site = "right", when = not gf180),
-            reaches(port("ibias"), to = "top", site = "core", when = gf180),
-            reaches(port("ibias"), to = "top", site = "second", when = gf180),
+            reaches(port("out"), to = ["top", "bottom"], key = "left", when = not gf180),
+            reaches(port("out"), to = ["top", "bottom"], key = "right", when = not gf180),
+            reaches(port("ibias"), to = "top", key = "core", when = gf180),
+            reaches(port("ibias"), to = "top", key = "second", when = gf180),
             reaches(port("ibias"), to = "top", when = not gf180),
-            reaches(port("vdd"), to = ["top", "bottom"], site = "left"),
-            reaches(port("vdd"), to = ["top", "bottom"], site = "right"),
-            reaches(port("vdd"), to = ["top", "bottom"], site = "second", when = gf180),
-            reaches(port("vss"), to = ["top", "bottom"], site = "left"),
-            reaches(port("vss"), to = ["top", "bottom"], site = "right"),
-            reaches(port("vss"), to = ["top", "bottom"], site = "second", when = gf180),
+            reaches(port("vdd"), to = ["top", "bottom"], key = "left"),
+            reaches(port("vdd"), to = ["top", "bottom"], key = "right"),
+            reaches(port("vdd"), to = ["top", "bottom"], key = "second", when = gf180),
+            reaches(port("vss"), to = ["top", "bottom"], key = "left"),
+            reaches(port("vss"), to = ["top", "bottom"], key = "right"),
+            reaches(port("vss"), to = ["top", "bottom"], key = "second", when = gf180),
         ],
         requires_from_parent = [
             connect(port("out"), any_of = ["left", "right"], when = not gf180),

@@ -1382,7 +1382,7 @@ def layout():
     left_of(wg_b, ws_t, layers = ["m3"], name = "order.wg_b.ws_t")
     left_of(wg_t, ws_t, layers = ["m3"], name = "order.wg_t.ws_t")
     return interface(
-        ports = [
+        exports = [
             expose(port("g"), run(wg_t)),
             expose(port("vss"), run(ws_t)),
         ],

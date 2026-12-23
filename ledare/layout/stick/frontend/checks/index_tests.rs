@@ -40,7 +40,7 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
         left_of(e, a, layers = [\"m2\"]),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"z\"), f),
         ],
     ),
@@ -147,7 +147,7 @@ fn the_variant_binds_no_pair_of_a_column_and_a_band_that_it_is_unordered_against
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"x\"), a),
             expose(port(\"y\"), b),
         ],

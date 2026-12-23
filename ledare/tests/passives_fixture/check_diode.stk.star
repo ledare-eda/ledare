@@ -14,7 +14,7 @@ def layout():
     rail_net = placed.pins["d.rail"].net
     other_net = net("c") if rail_net == net("a") else net("a")
     return interface(
-        ports = [
+        exports = [
             expose(port(rail_net), terminal("d_rail", source = "d.rail")),
             expose(port(other_net), contacts(d, other_net)[0]),
         ],

@@ -74,7 +74,7 @@ pub const DAC_EXCLUDE_FILL: &str = r#"layout(
         exclude_fill(arrays, why = "the arrays keep the fill out"),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port("topp"), site(pin("XC.inp"))),
             expose(port("topn"), site(pin("XC.inn"))),
             expose(port("vdd"), site(pin("XC.vdd"))),

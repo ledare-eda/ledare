@@ -479,7 +479,7 @@ def layout():
                 left_of(ends[0], ends[1], name = "clk_riser_lane%d_%s" % (i, trunk.name))
 
     return interface(
-        ports = [
+        exports = [
             expose(port(inputs.a), input_wire),
             expose(port(inputs.b), input_right.counterpart(input_wire)),
             expose(port("clk"), clk),

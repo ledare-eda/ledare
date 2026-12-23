@@ -16,7 +16,7 @@ def layout():
     segment("join_n1", n1[0], n1[1], layer = "m1", direction = "right")
     segment("join_n2", n2[0], n2[1], layer = "m1", direction = "right")
     return interface(
-        ports = [
+        exports = [
             expose(port("a"), contacts(r, net("a"))[0]),
             expose(port("b"), contacts(r, net("b"))[0]),
             expose(port("vss"), terminal("r_rail", source = "r.rail")),

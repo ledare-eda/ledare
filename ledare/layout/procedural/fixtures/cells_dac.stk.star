@@ -47,7 +47,7 @@ def layout():
     [vdd] = contacts(comparator, net("vdd"))
     topp = terminal("topp_pin", source = "arrays.XP.top")
     return interface(
-        ports = [
+        exports = [
             expose(port("vss"), sites = {"left": fall, "right": side.counterpart(fall)}),
             expose(port("vdd"), vdd),
             expose(port("topp"), topp),

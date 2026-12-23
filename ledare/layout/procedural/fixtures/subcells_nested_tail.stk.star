@@ -14,10 +14,10 @@ def lower():
     for signal in ["bias", "tail", "vss"]:
         pins = contacts(tails, net(signal))
         if len(pins) == 1:
-            ports.append(expose(port(signal), pins[0]))
+            ports.append(expose(net(signal), pins[0]))
         else:
-            ports.append(expose(port(signal), sites = {"p%d" % k: contact for k, contact in enumerate(pins)}))
-    return interface(ports = ports)
+            ports.append(expose(net(signal), sites = {"p%d" % k: contact for k, contact in enumerate(pins)}))
+    return interface(exports = ports)
 
 def tail():
     """M0 over its tap, its gate, its drain and its rail its pins."""
@@ -26,10 +26,10 @@ def tail():
     bias_pins = gate(tail_row, net("bias"))
     tail_pins = contacts(tail_row, net("tail"))
     return interface(
-        ports = [
-            expose(port("bias"), sites = {"p%d" % k: contact for k, contact in enumerate(bias_pins)}) if len(bias_pins) > 1 else expose(port("bias"), bias_pins[0]),
-            expose(port("tail"), sites = {"p%d" % k: contact for k, contact in enumerate(tail_pins)}) if len(tail_pins) > 1 else expose(port("tail"), tail_pins[0]),
-            expose(port("vss"), terminal("ground_pin", source = "ground.rail")),
+        exports = [
+            expose(net("bias"), sites = {"p%d" % k: contact for k, contact in enumerate(bias_pins)}) if len(bias_pins) > 1 else expose(net("bias"), bias_pins[0]),
+            expose(net("tail"), sites = {"p%d" % k: contact for k, contact in enumerate(tail_pins)}) if len(tail_pins) > 1 else expose(net("tail"), tail_pins[0]),
+            expose(net("vss"), terminal("ground_pin", source = "ground.rail")),
         ],
     )
 

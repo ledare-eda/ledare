@@ -15,7 +15,7 @@ top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outn"), w_on),
             expose(port("inp"), w_gp),
             expose(port("vss"), ground),

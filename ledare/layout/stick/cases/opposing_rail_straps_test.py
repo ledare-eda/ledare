@@ -90,7 +90,7 @@ gate_and_contacts_pair = schematic_script(
 
 _ALIGNED_DIAGRAM = """layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("inp"), w_inp),
             expose(port("outp"), w_outp),
             expose(port("vss"), ax),
@@ -128,7 +128,7 @@ _ALIGNED_DIAGRAM = """layout(
 
 _OFFSET_DIAGRAM = """layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("inp"), w_inp),
             expose(port("outp"), w_outp),
             expose(port("vss"), ax),
@@ -163,7 +163,7 @@ _OFFSET_DIAGRAM = """layout(
 
 _GATE_AND_CONTACTS_DIAGRAM = """layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outp"), w_outp),
             expose(port("inp"), w_inp),
             expose(port("vss"), ax),

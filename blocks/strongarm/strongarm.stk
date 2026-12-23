@@ -9,7 +9,7 @@ input_left = -offset if offset != None else None
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("inp"), edge_part(inp, "bottom")),
             expose(port("inn"), edge_part(inn, "bottom")),
             expose(port("outn"), edge_part(outn, "top")),
@@ -31,8 +31,8 @@ layout(
             reaches(port("inp"), to = "bottom"),
             reaches(port("inn"), to = "bottom"),
             reaches(port("clk"), to = "top"),
-            reaches(port("clkb"), to = "top", site = "left"),
-            reaches(port("clkb"), to = "top", site = "right"),
+            reaches(port("clkb"), to = "top", key = "left"),
+            reaches(port("clkb"), to = "top", key = "right"),
             reaches(port("outp"), to = "top"),
             reaches(port("outn"), to = "top"),
             line_at(landmark("inp"), x = input_left),

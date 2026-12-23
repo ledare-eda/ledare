@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::document::Span;
-pub use crate::document::{LineCoord, PartEnd, PinEntry, PinFilter, PinFilterKind};
+pub use crate::document::{Crossing, LineCoord, PartEnd, PinEntry, PinFilter, PinFilterKind};
 
 #[cfg(test)]
 #[path = "variant_tests.rs"]
@@ -468,9 +468,8 @@ impl Variant {
                             )
                         })
                         .collect();
-                    let xs: BTreeSet<&str> = x.sites.iter().map(|s| s.value.as_str()).collect();
-                    let ys: BTreeSet<&str> = y.sites.iter().map(|s| s.value.as_str()).collect();
-                    xp == yp && xs == ys
+                    let key = |f: &PinFilter| f.key.as_ref().map(|s| s.value.clone());
+                    xp == yp && key(x) == key(y)
                 }
                 _ => false,
             }
@@ -727,7 +726,7 @@ impl Variant {
             struct ContactSetFilterKey {
                 kind: u8,
                 pins: Vec<(String, String, Option<String>)>,
-                sites: Vec<String>,
+                key: Option<String>,
             }
             #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
             enum AlignSourceKey {
@@ -796,8 +795,7 @@ impl Variant {
                             kind: match f.kind {
                                 PinFilterKind::Only => 0,
                                 PinFilterKind::Without => 1,
-                                PinFilterKind::OnlySites => 2,
-                                PinFilterKind::WithoutSites => 3,
+                                PinFilterKind::Key => 2,
                             },
                             pins: f
                                 .sorted_triples()
@@ -806,11 +804,7 @@ impl Variant {
                                     (d.to_string(), t.to_string(), s.map(str::to_string))
                                 })
                                 .collect(),
-                            sites: f
-                                .sorted_sites()
-                                .into_iter()
-                                .map(|s| s.value.clone())
-                                .collect(),
+                            key: f.key.as_ref().map(|s| s.value.clone()),
                         });
                         let parts_key: Vec<(u8, i64)> = set
                             .parts
@@ -2618,7 +2612,9 @@ pub struct Interface {
 /// One active port declaration inside [`Interface`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PortDecl {
-    /// Schematic port name.
+    /// What the text names it as, or would, of a forward.
+    pub of: Crossing,
+    /// The block's port, or the net that leaves a subcell.
     pub name: String,
     /// Single unnamed site or named sites table.
     pub body: PortBody,
@@ -2632,7 +2628,7 @@ impl PortDecl {
     pub fn source_desc(&self) -> String {
         match &self.body {
             PortBody::Single(_) | PortBody::Sites { .. } => {
-                format!("`expose(port({:?}), ...)`", self.name)
+                format!("`expose({}, ...)`", self.of.written(&self.name))
             }
             PortBody::Forward {
                 instance,
@@ -2939,9 +2935,11 @@ pub enum GuaranteeKind {
     },
     /// Published landmark position guarantee (`line_at(landmark(...), ...)`).
     LineAt(LineAtSpec),
-    /// Continuation offer (`continuable(port, *, site = None, along = None, to = None)`).
+    /// Continuation offer (`continuable(port, *, key = None, along = None, to = None)`).
     Continuable {
-        /// Target local port name.
+        /// What the text names it as.
+        of: Crossing,
+        /// The block's port, or the net that leaves a subcell.
         port: String,
         /// Optional local site key (`None` when omitted).
         site: Option<String>,
@@ -2950,10 +2948,12 @@ pub enum GuaranteeKind {
         /// Optional promised local outline edge (`None` promises both opposite edges).
         to: Option<Edge>,
     },
-    /// Mating offer (`reaches(port, *, to, site = None, along = None)` or expanded
+    /// Mating offer (`reaches(port, *, to, key = None, along = None)` or expanded
     /// member of `reaches(port_group(...), *, to)`).
     Reaches {
-        /// Target local port name.
+        /// What the text names it as.
+        of: Crossing,
+        /// The block's port, or the net that leaves a subcell.
         port: String,
         /// Required local outline edges (non-empty, deduplicated).
         to: Vec<Edge>,

@@ -5,7 +5,7 @@ wider = p().second.wn + p().second.wp > p().first.wn + p().first.wp
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("a"), a_run),
             expose(port("y"), y_run),
             expose(port("vdd"), vdd_run),

@@ -14,7 +14,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             forward(pin("XP.top")),
             forward(pin("XN.top")),
             forward_group(part("XP"), "bottom_plates"),
@@ -46,8 +46,8 @@ layout(
             reaches(port_group("positive"), to = "bottom"),
             reaches(port_group("negative"), to = "bottom"),
             reaches(port("clk"), to = "top"),
-            reaches(port("clkb"), to = "top", site = "left"),
-            reaches(port("clkb"), to = "top", site = "right"),
+            reaches(port("clkb"), to = "top", key = "left"),
+            reaches(port("clkb"), to = "top", key = "right"),
             reaches(port("outp"), to = "top"),
             reaches(port("outn"), to = "top"),
             continuable(port("vdd")),

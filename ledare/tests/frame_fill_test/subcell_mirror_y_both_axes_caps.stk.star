@@ -201,18 +201,18 @@ def _route_imaged_quad(upper, tie, lower):
     left_of(bn_right_mid, bp_right_top, name = "right.top.cols")
     left_of(bn_right_bot, bp_right_mid, name = "right.bot.cols")
     return interface(
-        ports = [
-            expose(port("bn"), run(bn_left_mid)),
-            expose(port("bp"), run(bp_right_mid)),
+        exports = [
+            expose(net("bn"), run(bn_left_mid)),
+            expose(net("bp"), run(bp_right_mid)),
             expose(
-                port("top"),
+                net("top"),
                 sites = {
                     "left": run(top_segs[-1]),
                     "right": run(side.counterpart(top_segs[-1])),
                 },
             ),
             expose(
-                port("vss"),
+                net("vss"),
                 sites = {
                     "left": run(vss_segs[-1]),
                     "right": run(side.counterpart(vss_segs[-1])),
@@ -260,7 +260,7 @@ def layout():
     top_pins = contacts(stage, net("top"))
     vss_pins = contacts(stage, net("vss"))
     return interface(
-        ports = [
+        exports = [
             expose(port("top"), sites = {"left": top_pins[0], "right": top_pins[1]}),
             expose(port("bn"), contacts(stage, net("bn"))[0]),
             expose(port("bp"), contacts(stage, net("bp"))[0]),

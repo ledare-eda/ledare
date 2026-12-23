@@ -31,4 +31,4 @@ def layout():
         layers = ["m2"],
         why = "the tail's track is dense",
     )
-    return interface(ports = [expose(port("inp"), inp), expose(port("inn"), inn)])
+    return interface(exports = [expose(port("inp"), inp), expose(port("inn"), inn)])

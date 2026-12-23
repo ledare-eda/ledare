@@ -117,7 +117,7 @@ def layout():
     left_of(bound(m4), w_s_mb, name = "order.row.m4.wire.S.m3+1-bottom")
 
     return interface(
-        ports = [
+        exports = [
             expose(port("d1"), w_d1),
             expose(port("g1"), w_g1),
             expose(port("g2"), w_g2),

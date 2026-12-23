@@ -4,10 +4,11 @@
 def exposes():
     return layout(
         interface = interface(
-            ports = [
+            exports = [
                 port("inp", vss),
                 expose("inn", vss),
                 expose(net("vss"), vss),
+                expose(port("vss"), vss),
                 forward("XP.top"),
                 forward(part("XP")),
                 forward(pin("XP")),
@@ -27,7 +28,7 @@ def exposes():
 def names():
     return layout(
         interface = interface(
-            ports = [],
+            exports = [],
             landmarks = {
                 "a": landmark_of("XC", "signal"),
                 "b": landmark_of(net("vss"), "signal"),
@@ -46,13 +47,15 @@ def names():
 def promises():
     return layout(
         interface = interface(
-            ports = [],
+            exports = [],
             guarantees = [
                 reaches("inp", to = "bottom"),
                 reaches(net("inp"), to = "bottom"),
-                reaches(port_group("positive"), to = "bottom", site = "left"),
+                reaches(port("inp"), to = "bottom"),
+                reaches(port_group("positive"), to = "bottom", key = "left"),
                 reaches_group("positive", to = "bottom"),
                 continuable("vss"),
+                continuable(port("vss")),
             ],
             requires_from_parent = [connect("vss", all_sites = True)],
         ),
@@ -66,6 +69,10 @@ def promises():
 
 
 layout(
+    interface = interface(
+        exports = [expose(net("vss"), vss)],
+        guarantees = [reaches(net("vss"), to = "bottom"), continuable(net("vss"))],
+    ),
     frames = [
         frame(
             columns = [left_end(k), vss := column(net("vss")), right_end(k)],

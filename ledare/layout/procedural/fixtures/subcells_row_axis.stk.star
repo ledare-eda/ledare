@@ -20,10 +20,10 @@ def unit(i, a, b):
     tb = terminal("b", source = "r.%s.b" % name)
     body = terminal("body", source = "r.rail")
     if b == "vss":
-        ports = [expose(port(a), ta), expose(port("vss"), sites = {"b": tb, "body": body})]
+        ports = [expose(net(a), ta), expose(net("vss"), sites = {"b": tb, "body": body})]
     else:
-        ports = [expose(port(a), ta), expose(port(b), tb), expose(port("vss"), body)]
-    return interface(ports = ports)
+        ports = [expose(net(a), ta), expose(net(b), tb), expose(net("vss"), body)]
+    return interface(exports = ports)
 
 def core():
     """The pair, M1 | M2, about its axis, its pins its nets."""
@@ -33,10 +33,10 @@ def core():
     for signal in ["inp", "inn", "outp", "outn", "tail"]:
         pins = contacts(pair, net(signal)) if signal in ("outp", "outn", "tail") else gate(pair, net(signal))
         if len(pins) == 1:
-            ports.append(expose(port(signal), pins[0]))
+            ports.append(expose(net(signal), pins[0]))
         else:
-            ports.append(expose(port(signal), sites = {"p%d" % k: contact for k, contact in enumerate(pins)}))
-    return interface(ports = ports)
+            ports.append(expose(net(signal), sites = {"p%d" % k: contact for k, contact in enumerate(pins)}))
+    return interface(exports = ports)
 
 def layout():
     """The block's rows, the pair's subcell beside a unit."""

@@ -11,10 +11,10 @@ def caps():
     """Draw C1 and C2 mirrored top to bottom so the subcell records `twice_axis_y`."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("com"), com_col),
-                expose(port("outn"), outn_strap),
-                expose(port("outp"), outp_strap),
+            exports = [
+                expose(net("com"), com_col),
+                expose(net("outn"), outn_strap),
+                expose(net("outp"), outp_strap),
             ],
         ),
         frames = [
@@ -44,7 +44,7 @@ def caps():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("com"), contact_set(stage, net("com"))),
             expose(port("outn"), contact_set(stage, net("outn"))),
             expose(port("outp"), contact_set(stage, net("outp"))),

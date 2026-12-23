@@ -385,11 +385,7 @@ fn split_contacts_handles_mirrored_rooms_labels_existing_filters_and_edge_cases(
         "of = cells, net = \"fb\""
     );
     assert_eq!(
-        strip_filter_args("cells, \"vdd\", only_sites = [\"left\", \"right\"]"),
-        "cells, \"vdd\""
-    );
-    assert_eq!(
-        strip_filter_args("cells, \"vdd\", without_sites = [\"mid\"]"),
+        strip_filter_args("cells, \"vdd\", key = \"left\""),
         "cells, \"vdd\""
     );
 }
@@ -474,11 +470,11 @@ fn split_contacts_suggests_least_specific_exact_site_filters() {
         "contacts(cells, only = [pin(\"X2.vdd\"), site(pin(\"X2.vdd\"), key = \"probe\")], cuts = \"one\")"
     );
 
-    // 3. Original `without_sites = ["b"]` filtered out X1.vdd's "b" site (1 of 2
+    // 3. The original `key = "a"` leaves X1.vdd's "b" site (1 of 2
     //    default sites present), so the room containing only "a" must keep
     //    `site(pin("X1.vdd"), key = "a")` rather than widening to bare `"X1.vdd"` (which
-    //    would reintroduce excluded `"b"`).
-    let text3 = "contacts(cells, without_sites = [\"b\"])\n";
+    //    would take `"b"` too).
+    let text3 = "contacts(cells, key = \"a\")\n";
     let expanded3 = Expanded {
         provenance: vec![
             origin_site(text3, text3.trim(), "x1_a", "X1.vdd", "a", false, 2),

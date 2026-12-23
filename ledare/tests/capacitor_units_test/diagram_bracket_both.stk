@@ -11,7 +11,7 @@ above_plate = "m4"
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("top"), top_col),
             expose(port("b1"), b1_col),
             expose(port("bd"), bd_col),
