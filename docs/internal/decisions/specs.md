@@ -2426,23 +2426,15 @@ energy that `show` draws adds up the same charges, so that it ends at the
 figure. After an ideal edge, a transient that the trapezoidal rule integrates
 may ring: a current alternates about its value from step to step. That cancels
 within each step's charge, where the samples more than 0 alone would add half of
-the ringing's swing, as the types' readings did at first. The StrongARM's `clkb`
-turns its dummy switches on as `clk` turns its reset switches off, and before
-layout nothing damps the edges: `clkb`'s source's current alternates by about
-±95 µA through the evaluation. The worst energy per decision over the spec's 20
-conditions, at its 400 steps a period:
-
-| StrongARM, before layout | sky130A | gf180mcuD |
-| -- | -- | -- |
-| By the samples, trapezoidal | 490.9 fJ, at ss, -40 °C | 1296.1 fJ |
-| By the time step, trapezoidal | 381.3 fJ, at sf, 125 °C | 1289.7 fJ |
-| By the time step, Gear | 380.4 fJ | 1288.3 fJ |
-| By the time step, either method at 4000 steps a period | 381.3 fJ | 1290.2 fJ |
-
-So the samples' reading stood 2.6 % within sky130A's 503.75 fJ limit, at a
-condition that isn't the worst. The two readings are one in the limit of short
-steps, and of a smooth current they differ only in the steps in which it changes
-sign: the current DAC's energies, integrated by Gear, moved by 0.42 % at most.
+the ringing's amplitude, as the types' readings did at first. Before layout,
+nothing damps the StrongARM's clock edges, and `clkb`'s source's current
+alternates by about ±95 µA through the evaluation: its worst energy per decision
+on sky130A read 490.9 fJ by the samples, 2.6 % within its 503.75 fJ limit and at
+a condition that isn't the worst, and reads 381.3 fJ by the time step, as Gear
+and a tenth of the step give it (the StrongARM's README, "Dummy switches",
+compares them). The two readings are one in the limit of short steps, and of a
+smooth current they differ only in the steps in which it changes sign: the
+current DAC's energies, integrated by Gear, moved by 0.42 % at most.
 EnergyPerCycle and the supply of ComparatorCycles count their source's net
 charge, in which the ringing cancels as it is. The function is `analysis`'s,
 beside `integral`, as a block's own type calls it too. *Rejected:* a spec that

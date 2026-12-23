@@ -62,7 +62,7 @@ def driven_charges(
     more than 0. A transient's trapezoidal rule may ring after an ideal
     edge: the current's samples then alternate about its value from step to
     step, which cancels within each step's charge, where the samples more
-    than 0 alone would add half of the ringing's swing.
+    than 0 alone would add half of the ringing's amplitude.
     """
     return np.maximum(step_integrals(t, current, start, stop), 0.0)
 

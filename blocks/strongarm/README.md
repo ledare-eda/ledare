@@ -548,13 +548,14 @@ clocks' sources drive in over each time step, in which the ringing cancels
 ([decisions/specs.md](../../docs/internal/decisions/specs.md#measurement-types),
 "The charge that a source drives into a circuit is counted by the time step,
 ..."). Until 23 December 2026 it counted the samples of their currents that were
-more than 0, and half of the ringing's swing with them:
+more than 0, and half of the ringing's amplitude with them:
 
 | Energy per decision, worst | gf180mcuD | sky130A |
 | -- | -- | -- |
 | Before layout, by the samples | 1.296 pJ | 0.491 pJ |
 | Before layout, by the time step | 1.290 pJ | 0.381 pJ |
 | Before layout, by the time step, gear | 1.288 pJ | 0.380 pJ |
+| Before layout, by the time step, either method at 4000 steps a period | 1.290 pJ | 0.381 pJ |
 | After layout, by the samples | 1.787 pJ | 0.497 pJ |
 | After layout, by the time step | 1.778 pJ | 0.496 pJ |
 | After layout, by the time step, gear | 1.777 pJ | 0.496 pJ |
