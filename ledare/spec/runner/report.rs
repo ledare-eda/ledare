@@ -4,7 +4,8 @@
 //! A spec check's report (`ledare.SpecReport`), of one shard: what only
 //! Python makes of the block, which `dut` wrote
 //! (`BlockUnderTest.report`); the cap on the
-//! supplies that its tests state (`record_supply_cap`); the mismatches of
+//! supplies that its tests and its measurements' own conditions state
+//! (`record_supply_cap`); the mismatches of
 //! Ledare's choosing that its samples rest on (`record_chosen`); what its
 //! sessions simulated and read back of Ledare's estimates of a finger's
 //! stress, as each stage's index and its sessions' records give it
@@ -25,11 +26,11 @@ use preparation_rust_proto::ledare::spec::Preparation;
 use result_rust_proto::ledare::sim::Record;
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use spec_format::axes::{self, TestAxes};
-use spec_format::model::{Expectation, Spec, Test};
+use spec_format::model::{Bench, Expectation, Spec, Test};
 use spec_format::{Formulas, TypedLimits};
 use spec_report_rust_proto::ledare::{
-    CappedTest, ChosenMismatch, LeftToLayout, PostlayoutSubset, RunOnly, SampleSubset, SpecReport,
-    TestError,
+    CappedMeasurement, CappedTest, ChosenMismatch, LeftToLayout, PostlayoutSubset, RunOnly,
+    SampleSubset, SpecReport, TestError,
 };
 
 use crate::BlockUnderTest;
@@ -48,6 +49,7 @@ const READ_BACK_PROBLEMS: usize = 10;
 
 /// What a check's report is made of.
 pub struct Check<'a> {
+    pub bench: &'a Bench,
     pub spec: &'a Spec,
     /// The spec's file, as an error names it.
     pub spec_file: &'a str,
@@ -335,6 +337,7 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
     record_supply_cap(
         &mut report,
         pdk,
+        check.bench,
         &tests,
         &formulas,
         check.spec_file,
@@ -438,14 +441,16 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
     Ok(report)
 }
 
-/// Records in `report` the cap on the supplies that a test states on `pdk`,
-/// and which of `tests`, those that the check runs, in their names' order,
-/// state a supply above it, their conditions read through `formulas`, of
-/// the spec `file`; nothing where the PDK's descriptor gives no figure for
+/// Records in `report` the cap on the supplies that a test or bench
+/// measurement instance states on `pdk`, and which of `tests` (those that the
+/// check runs, in their names' order) and which of the bench instances they
+/// measure state a supply above it, test conditions read through `formulas`,
+/// of the spec `file`; nothing where the PDK's descriptor gives no figure for
 /// it.
 fn record_supply_cap(
     report: &mut SpecReport,
     pdk: &Pdk,
+    bench: &Bench,
     tests: &[&Test],
     formulas: &Formulas,
     file: &str,
@@ -461,7 +466,9 @@ fn record_supply_cap(
     recorded.scale = cap.scale();
     recorded.kind = cap.kind;
     recorded.source = cap.source.clone();
+    let mut capped_instances: BTreeMap<&str, (f64, BTreeSet<String>)> = BTreeMap::new();
     for test in tests {
+        let test_name = format!("test_{}", test.name);
         let expanded = if extracted
             && let Some(after) = test.after_layout.as_option()
             && pdk_matches(&after.pdks, &pdk.name)
@@ -474,11 +481,38 @@ fn record_supply_cap(
         let stated = above_cap(&expanded, &cap);
         if !stated.is_empty() {
             recorded.capped.push(CappedTest {
-                test: format!("test_{}", test.name),
+                test: test_name.clone(),
                 stated,
                 ..Default::default()
             });
         }
+        for measure in &test.measures {
+            let Some(instance) = bench
+                .measurements
+                .iter()
+                .find(|found| found.name == measure.instance.name)
+            else {
+                continue;
+            };
+            let Some(supply) = instance.at.as_option().and_then(|over| over.supply) else {
+                continue;
+            };
+            if cap.lowers(supply) {
+                capped_instances
+                    .entry(instance.name.as_str())
+                    .or_insert_with(|| (supply, BTreeSet::new()))
+                    .1
+                    .insert(test_name.clone());
+            }
+        }
+    }
+    for (instance, (stated, measured_by)) in capped_instances {
+        recorded.capped_measurements.push(CappedMeasurement {
+            instance: instance.to_string(),
+            tests: measured_by.into_iter().collect(),
+            stated,
+            ..Default::default()
+        });
     }
     Ok(())
 }

@@ -22,7 +22,7 @@ use circuit_rust_proto::ledare::{Connection, Instance, Module, Netlist, Package,
 use pdk_rust_proto::ledare::Pdk;
 use quantity::evaluator::Value;
 use schematic_geometry::scene_proto::Scene;
-use spec_fixtures::conditions::{Condition, resolve};
+use spec_fixtures::conditions::{Condition, SupplyCap, resolve, supply_cap};
 use spec_fixtures::load::{Block, Loaded, Text, loaded};
 use spec_fixtures::scope::{Scope, evaluated, evaluated_list, number_of};
 use spec_fixtures::{BlockUnderTest, compile};
@@ -834,6 +834,7 @@ impl Filler<'_> {
         let one = |why: String| vec![why];
         let nominal = Condition::default();
         let nominal_supply = nominal.vdd(self.pdk).map_err(one)?;
+        let cap = supply_cap(self.pdk).map_err(one)?;
         let mut tests = Vec::new();
         for test in &loaded.spec.tests {
             tests.push(self.test(test).map_err(one)?);
@@ -842,7 +843,7 @@ impl Filler<'_> {
             .bench
             .measurements
             .iter()
-            .map(|instance| self.measurement(instance, scenes))
+            .map(|instance| self.measurement(instance, scenes, cap.as_ref()))
             .collect();
         for measurement in &mut measurements {
             measurement.readers = readers(&tests, &measurement.name);
@@ -1746,6 +1747,7 @@ impl Filler<'_> {
         &self,
         instance: &format::Instance,
         scenes: &BTreeMap<String, Scene>,
+        cap: Option<&SupplyCap>,
     ) -> proto::Measurement {
         let loaded = self.loaded;
         let type_name = &instance.r#type.name;
@@ -1846,6 +1848,14 @@ impl Filler<'_> {
             };
             arguments.push(valued);
         }
+        let (at, at_words, at_cap_note) = match instance.at.as_option() {
+            Some(over) => (
+                at_text(over),
+                at_words(over, cap),
+                at_cap_note(over, cap).unwrap_or_default(),
+            ),
+            None => (String::new(), String::new(), String::new()),
+        };
         proto::Measurement {
             name: instance.name.clone(),
             r#type: type_name.clone(),
@@ -1853,8 +1863,9 @@ impl Filler<'_> {
             fixture: MessageField::some(self.fixture_use(&instance.fixture, Of::Bench)),
             roles,
             arguments,
-            at: instance.at.as_option().map(at_text).unwrap_or_default(),
-            at_words: instance.at.as_option().map(at_words).unwrap_or_default(),
+            at,
+            at_words,
+            at_cap_note,
             ..Default::default()
         }
     }
@@ -2629,8 +2640,9 @@ fn at_text(at: &ConditionOverride) -> String {
 }
 
 /// A measurement's own condition in the reader's words, as a condition's
-/// name is written: "tt, 27 °C, 1x supply", of what it fixes.
-pub fn at_words(at: &ConditionOverride) -> String {
+/// name is written: "tt, 27 °C, 1x supply", of what it fixes, with any
+/// explicit supply above `cap` lowered to the cap.
+pub fn at_words(at: &ConditionOverride, cap: Option<&SupplyCap>) -> String {
     let mut parts = Vec::new();
     if let Some(corner) = at.corner.as_option() {
         parts.push(corner.name.clone());
@@ -2642,9 +2654,30 @@ pub fn at_words(at: &ConditionOverride) -> String {
         )));
     }
     if let Some(supply) = at.supply {
-        parts.push(format!("{}x supply", number(supply)));
+        // A lowered scale is the cap's ratio, written to significant digits.
+        let applied = match cap.filter(|cap| cap.lowers(supply)) {
+            Some(cap) => significant(cap.applied(supply)),
+            None => number(supply),
+        };
+        parts.push(format!("{applied}x supply"));
     }
     parts.join(", ")
+}
+
+/// When `cap` lowers `at`'s explicit supply, a short note stating the
+/// requested and applied supply ("supply capped from 1.2 to 1.083 of
+/// nominal, 1.95 V").
+pub fn at_cap_note(at: &ConditionOverride, cap: Option<&SupplyCap>) -> Option<String> {
+    let supply = at.supply?;
+    let cap = cap?;
+    cap.lowers(supply).then(|| {
+        format!(
+            "supply capped from {} to {} of nominal, {} V",
+            number(supply),
+            significant(cap.scale()),
+            significant(cap.highest),
+        )
+    })
 }
 
 /// A compact account of `conditions`: their count, and each field's values

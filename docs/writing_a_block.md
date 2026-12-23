@@ -595,11 +595,13 @@ The notes below say what each part of a spec states
   a test doesn't name takes its nominal value: the typical corners, 27 °C and
   the nominal supply; so a test whose figure a resistor or a capacitor moves
   names the passive corners that it measures at. A supply above the highest that
-  the PDK's voltage figures allow the core devices is simulated at that:
-  `supplies(1.1)`'s 1.1 of nominal at 1.95 V, 1.083 of it, on sky130A, where its
-  models are valid, and at 3.63 V, 1.1, on gf180mcuD; the spec's report and its
-  table say so. A use's supplies (`lifetime`, above) aren't capped: the voltage
-  test holds them to the figures.
+  the PDK's voltage figures allow the core devices is simulated at that, whether
+  stated by a test's `supplies(...)` or by a bench measurement instance's
+  explicit `at = pvt(supply = ...)`: `supplies(1.1)`'s 1.1 of nominal at 1.95 V,
+  1.083 of it, on sky130A, where its models are valid, and at 3.63 V, 1.1, on
+  gf180mcuD; the spec's report and its tables say so whenever either is lowered.
+  A use's supplies (`lifetime`, above) aren't capped: the voltage test holds
+  them to the figures.
 
 - An expectation is `at_least(value, limit, label = ...)`, `at_most`, `between`,
   or `within`, or `is_true(...)` for a functional check. Its value is a

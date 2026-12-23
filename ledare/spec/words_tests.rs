@@ -13,7 +13,8 @@ use measurement_rust_proto::ledare::{
 };
 use quantity_rust_proto::ledare::Quantity;
 use spec_report_rust_proto::ledare::{
-    CappedTest, ChildForm, ChosenStress, LeftToLayout, SupplyCap, TestError, child_form,
+    CappedMeasurement, CappedTest, ChildForm, ChosenStress, LeftToLayout, SupplyCap, TestError,
+    child_form,
 };
 
 use super::*;
@@ -359,6 +360,70 @@ fn the_caps_of_a_pdks_reports_are_one() {
              capped there, the highest that gf180mcuD's voltage figures allow them, where its \
              models of them are valid (the models' bins): delay states 1.1 of nominal."
                 .to_owned(),
+        ])
+    );
+}
+
+fn capped_measurement(instance: &str, tests: &[&str], stated: f64) -> CappedMeasurement {
+    CappedMeasurement {
+        instance: instance.to_owned(),
+        tests: tests.iter().map(|t| (*t).to_owned()).collect(),
+        stated,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_cap_describes_and_merges_capped_measurement_instances() {
+    let mut only_measurement = capped_report(vec![]);
+    only_measurement
+        .supply_cap
+        .as_option_mut()
+        .expect("a cap")
+        .capped_measurements = vec![capped_measurement("gain_high", &["test_response"], 1.2)];
+    assert_eq!(
+        describe_supply_cap(&only_measurement),
+        Ok(Some(
+            "On sky130A, a supply above 1.95 V, 1.083 of the core devices' nominal 1.8 V, is \
+             capped there, the highest that sky130A's voltage figures allow them, where its \
+             models of them are valid (the models' bins): measurement gain_high (in response) \
+             states 1.2 of nominal."
+                .to_owned()
+        ))
+    );
+    let mut before = capped_report(vec![capped("test_delay", &[1.1])]);
+    before
+        .supply_cap
+        .as_option_mut()
+        .expect("a cap")
+        .capped_measurements = vec![capped_measurement("gain_high", &["test_response"], 1.2)];
+    let mut after = capped_report(vec![capped("test_delay", &[1.1])]);
+    after.netlist = Netlist::EXTRACTED.into();
+    after
+        .supply_cap
+        .as_option_mut()
+        .expect("a cap")
+        .capped_measurements = vec![
+        capped_measurement("gain_high", &["test_response", "test_slopes"], 1.2),
+        capped_measurement("grad_high", &["test_slopes"], 1.25),
+    ];
+    let merged = merged_supply_cap([&before, &after]).expect("a cap");
+    assert_eq!(merged.capped_measurements.len(), 2);
+    assert_eq!(merged.capped_measurements[0].instance, "gain_high");
+    assert_eq!(
+        merged.capped_measurements[0].tests,
+        ["test_response", "test_slopes"]
+    );
+    assert_eq!(merged.capped_measurements[1].instance, "grad_high");
+    assert_eq!(
+        describe_supply_caps(&[before, after]),
+        Ok(vec![
+            "On sky130A, a supply above 1.95 V, 1.083 of the core devices' nominal 1.8 V, is \
+             capped there, the highest that sky130A's voltage figures allow them, where its \
+             models of them are valid (the models' bins): delay states 1.1 of nominal; \
+             measurement gain_high (in response and slopes) states 1.2 of nominal; measurement \
+             grad_high (in slopes) states 1.25 of nominal."
+                .to_owned()
         ])
     );
 }

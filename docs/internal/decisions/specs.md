@@ -1759,29 +1759,53 @@ A stated supply is compared with the figure in volts, the figure's unit. Two
 stated supplies that the cap brings to one, both above it or one at it, are one
 condition. Each spec check's report states the cap, with the figures' kind and
 source, using each limiting figure's own source where it differs from the
-hazard's default, and each test whose stated supplies it lowers
-(`SpecReport.supply_cap`), and where it lowers any, the spec test's summary, the
-qualification table and a sweep's table say so in a sentence. A use's supplies
-(`ledare.Lifetime`, "A use states where its chip runs for its lifetime, ...")
-are never capped: the electromigration and voltage checks simulate them as
-stated, as the voltage check holds them to the figures, where a use states at
-most the figure or lists its shortfall. They are a dimension of their own,
-`use_supplies(…)`, which `resolve` never caps, where a test's are `supplies(…)`.
-*Rejected:* leaving sky130A's voltages unchecked (SkyWater gives no limit for a
-device's life, but a result outside its models' ranges means nothing); capping
-`pvt` alone (the specs that state their own supplies would simulate their core
-devices at 1.98 V); refusing a stated scale beyond the figure (each spec would
-state another PDK's tolerance, or its own cap); a cap of the framework's, a
-constant in conditions.py or 1.083 in `pvt` (a figure that the PDK publishes,
-decided quietly, and wrong on the next PDK); the figure read by pdk.py's
-`DeviceClass` (DRC's, LVS's and the extraction's programs read the descriptor
-and no spec, so every layout's checks would rerun for code that they don't run);
-the use's supplies capped too (the voltage check would never see a supply beyond
-the figure, which a use could then neither fail on nor list); a use's supplies
-kept uncapped by a keyword of `resolve` at the call that resolves them (a caller
-that left it out would cap them without a word); the cap in each measurement's
-condition (repeated in every one, where the report's cap and its tests say which
-conditions it moved: those at its supply).
+hazard's default, each test whose stated supplies it lowers
+(`SpecReport.supply_cap.capped`), and each measured bench instance whose own
+`at = pvt(supply = ...)` it lowers (`SpecReport.supply_cap.capped_measurements`,
+below), and where it lowers any, the spec test's summary, the qualification
+table, the sign-off table, a sweep's table and the verification view say so in a
+sentence. A use's supplies (`ledare.Lifetime`, "A use states where its chip runs
+for its lifetime, ...") are never capped: the electromigration and voltage
+checks simulate them as stated, as the voltage check holds them to the figures,
+where a use states at most the figure or lists its shortfall. They are a
+dimension of their own, `use_supplies(…)`, which `resolve` never caps, where a
+test's are `supplies(…)`. *Rejected:* leaving sky130A's voltages unchecked
+(SkyWater gives no limit for a device's life, but a result outside its models'
+ranges means nothing); capping `pvt` alone (the specs that state their own
+supplies would simulate their core devices at 1.98 V); refusing a stated scale
+beyond the figure (each spec would state another PDK's tolerance, or its own
+cap); a cap of the framework's, a constant in conditions.py or 1.083 in `pvt` (a
+figure that the PDK publishes, decided quietly, and wrong on the next PDK); the
+figure read by pdk.py's `DeviceClass` (DRC's, LVS's and the extraction's
+programs read the descriptor and no spec, so every layout's checks would rerun
+for code that they don't run); the use's supplies capped too (the voltage check
+would never see a supply beyond the figure, which a use could then neither fail
+on nor list); a use's supplies kept uncapped by a keyword of `resolve` at the
+call that resolves them (a caller that left it out would cap them without a
+word); the cap in each measurement's condition (repeated in every one, where the
+report's cap and its tests say which conditions it moved: those at its supply).
+
+**A measurement instance's explicit supply (`at = pvt(supply = ...)`) is capped
+at the PDK's voltage limit as a test's supplies are, and each instance that the
+cap lowers in a check's tests is reported beside the capped tests
+(`SpecReport.supply_cap.capped_measurements`).** An instance's own condition, in
+a bench or a look's `altered(..., at = pvt(...))`, would otherwise simulate core
+devices beyond the figures that a test's `supplies(...)` are held to. The
+planner and the looks resolve an instance's condition through
+`conditions::overridden`, which lowers its supply by the cap's own rule
+(`SupplyCap::applied`), so the plan, the decks and the looks' tables agree; the
+bench view words the condition by the same rule. A supply at or below the cap,
+or on a PDK without voltage figures, is left as stated and unreported. A
+`CappedMeasurement` names the instance, the tests of the check that measure it,
+and its stated scale; the applied scale is the `SupplyCap`'s. *Rejected:* an
+explicit supply left uncapped (a bench could simulate outside the models' range
+with nothing in its report); refusing a supply above the cap (each bench would
+state each PDK's figure, the reason a test's supplies are capped rather than
+refused); a field of its own on `SpecReport`, or the applied scale on each
+`CappedMeasurement` (the cap would be reported in two places, or `scale`
+repeated); every instance above the cap whether a test of the check measures it
+or not (it would name instances that `--test`, `unsimulated` or `defers_layout`
+left out, as `CappedTest` doesn't).
 
 **A spec check's report names the mismatches of Ledare's choosing that its Monte
 Carlo tests rest on, and those that the block declines or gives its own figure
@@ -7750,17 +7774,18 @@ expression is typed again in the units of its names' values, the files'
 (`spec_format::Values`), and evaluated by the quantity crate, so that a value
 was the double that the Python bench computed; an unset number of a block's
 message reads its declared default, which buffa's reflection doesn't give. An
-instance's own condition sets its corner, its temperature and its supply as
-stated, which no cap lowers, as a Python bench's `replace` set them. A search
-whose `max_stages` is more than the block's schedule allocates is refused at
-planning, as a sign-off planner refuses it. *Rejected:* the types' programs run
-inside the runner's action (one action whose key holds every type, so that an
-edit of one reruns every type's calls); an action an instance or a condition (a
-Python start each, where one serves every call of a type); each call with its
-fixture (a population of 100 samples would repeat one testbench 100 times); the
-runner's own resolution of conditions, other than conditions.py's (a test would
-plan at other conditions than its Python form, whose reports the runner's were
-held to).
+instance's own condition sets its corner, its temperature and its supply, with
+an explicit supply above the PDK's voltage cap lowered to that cap ("A
+measurement instance's explicit supply (`at = pvt(supply = ...)`) is capped at
+the PDK's voltage limit ..."). A search whose `max_stages` is more than the
+block's schedule allocates is refused at planning, as a sign-off planner refuses
+it. *Rejected:* the types' programs run inside the runner's action (one action
+whose key holds every type, so that an edit of one reruns every type's calls);
+an action an instance or a condition (a Python start each, where one serves
+every call of a type); each call with its fixture (a population of 100 samples
+would repeat one testbench 100 times); the runner's own resolution of
+conditions, other than conditions.py's (a test would plan at other conditions
+than its Python form, whose reports the runner's were held to).
 
 **A spec of data that measures nothing, whose bench instantiates no type, plans
 no simulation and is checked and reported as any other: its planning checks the

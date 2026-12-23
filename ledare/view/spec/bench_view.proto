@@ -950,10 +950,13 @@ message Measurement {
   repeated Role roles = 5;
   // Its other parameters, in the file's order.
   repeated Valued arguments = 6;
-  // Its own condition, `pvt(corner = "tt", ...)`, or empty; and in the
-  // reader's words, "tt, 27 °C, 1x supply", as a condition's name is.
+  // Its own condition, `pvt(corner = "tt", ...)`, or empty; in the reader's
+  // words, "tt, 27 °C, 1x supply", as a condition's name is (with any
+  // explicit supply above the PDK's cap lowered to the cap); and a short note
+  // when the PDK's voltage cap lowers its explicit supply.
   string at = 7;
   string at_words = 9;
+  string at_cap_note = 10;
   // The tests and expectations that read it.
   repeated Reader readers = 8;
 }

@@ -530,9 +530,11 @@ fn a_figure_takes_an_engineering_prefix_and_four_digits() {
 
 #[test]
 fn a_measurements_own_condition_is_in_the_readers_words() {
+    use pdk_rust_proto::ledare::voltage_figures::Kind;
+    use spec_fixtures::conditions::SupplyCap;
     use spec_format::model::{ConditionOverride, Reference};
-    let words = |corner: Option<&str>, temperature: Option<f64>, supply: Option<f64>| {
-        crate::fill::at_words(&ConditionOverride {
+    let make =
+        |corner: Option<&str>, temperature: Option<f64>, supply: Option<f64>| ConditionOverride {
             corner: corner.map_or(buffa::MessageField::none(), |name| {
                 buffa::MessageField::some(Reference {
                     name: name.into(),
@@ -542,7 +544,9 @@ fn a_measurements_own_condition_is_in_the_readers_words() {
             temperature,
             supply,
             ..Default::default()
-        })
+        };
+    let words = |corner: Option<&str>, temperature: Option<f64>, supply: Option<f64>| {
+        crate::fill::at_words(&make(corner, temperature, supply), None)
     };
     assert_eq!(
         words(Some("tt"), Some(27.0), Some(1.0)),
@@ -550,6 +554,79 @@ fn a_measurements_own_condition_is_in_the_readers_words() {
     );
     assert_eq!(words(None, Some(-40.0), None), "−40 °C");
     assert_eq!(words(Some("ss"), None, Some(1.1)), "ss, 1.1x supply");
+    let cap = SupplyCap {
+        nominal: 1.8,
+        highest: 1.95,
+        kind: buffa::EnumValue::from(Kind::MODEL_VALIDITY),
+        source: "the models".to_string(),
+    };
+    let above = make(Some("ss"), Some(125.0), Some(1.2));
+    assert_eq!(
+        crate::fill::at_words(&above, Some(&cap)),
+        "ss, 125 °C, 1.083x supply"
+    );
+    assert_eq!(
+        crate::fill::at_cap_note(&above, Some(&cap)),
+        Some("supply capped from 1.2 to 1.083 of nominal, 1.95 V".to_string())
+    );
+    let below = make(Some("tt"), Some(27.0), Some(1.0));
+    assert_eq!(
+        crate::fill::at_words(&below, Some(&cap)),
+        "tt, 27 °C, 1x supply"
+    );
+    assert_eq!(crate::fill::at_cap_note(&below, Some(&cap)), None);
+    let at_cap = make(None, None, Some(cap.scale()));
+    assert_eq!(crate::fill::at_cap_note(&at_cap, Some(&cap)), None);
+    // A view made on a capped PDK, of a bench whose instance states a supply
+    // above the cap, words its condition at the cap and notes both; the HTML
+    // and the plain-text summary render the note.
+    let bench: &'static str = BENCH
+        .replace(
+            "at = pvt(corner = \"ss\", temperature = 27, supply = 1.0)",
+            "at = pvt(corner = \"ss\", temperature = 27, supply = 1.2)",
+        )
+        .leak();
+    assert_ne!(bench, BENCH);
+    let view = made_of_bench_on(
+        bench,
+        SPEC,
+        capped_pdk(),
+        None,
+        None,
+        Vec::new(),
+        false,
+        false,
+    )
+    .unwrap_or_else(|errors| panic!("the view: {}", errors.join("\n")));
+    let pinned = view
+        .measurements
+        .iter()
+        .find(|m| m.name == "open_gain")
+        .expect("open_gain");
+    assert_eq!(pinned.at_words, "ss, 27 °C, 1.083x supply");
+    assert_eq!(
+        pinned.at_cap_note,
+        "supply capped from 1.2 to 1.083 of nominal, 1.95 V"
+    );
+    let uncapped = made();
+    let stated = uncapped
+        .measurements
+        .iter()
+        .find(|m| m.name == "open_gain")
+        .expect("open_gain");
+    assert_eq!(stated.at_cap_note, "");
+    let page = html::render(&view, &html::Options::default(), false, "");
+    assert!(
+        page.contains(
+            "its own condition, whatever its test's; supply capped from 1.2 to 1.083 of nominal, 1.95 V"
+        ),
+        "{page}"
+    );
+    let text = crate::summary::render(&view);
+    assert!(
+        text.contains("(supply capped from 1.2 to 1.083 of nominal, 1.95 V)"),
+        "{text}"
+    );
 }
 
 #[test]

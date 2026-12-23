@@ -31,7 +31,8 @@ use spec_report_rust_proto::ledare::spec_report::Netlist;
 use crate::BlockUnderTest;
 use crate::compile;
 use crate::conditions::{
-    Condition, Mask, gradients, has_duplicate_authored, monte_carlo, overridden, resolve,
+    Condition, Mask, SupplyCap, gradients, has_duplicate_authored, monte_carlo, overridden,
+    resolve, supply_cap,
 };
 use crate::groups;
 use crate::hooks::fixture_of;
@@ -522,6 +523,7 @@ fn planned(check: &Check, own: &Own) -> Result<Planned, Vec<String>> {
         .pdk
         .as_option()
         .ok_or_else(|| vec!["the block under test names no PDK".to_string()])?;
+    let cap = supply_cap(pdk).map_err(|why| vec![why])?;
     let extracted = is_extracted(check.block);
     let mut planned_tests: Vec<(&Test, EffectiveTest)> = Vec::with_capacity(tests.len());
     let mut grouped = Vec::new();
@@ -569,7 +571,7 @@ fn planned(check: &Check, own: &Own) -> Result<Planned, Vec<String>> {
             let condition = &effective.full_conditions[index];
             for found in &test.measures {
                 let samples = effective_samples(test, found, extracted, &pdk.name);
-                planner.measure(test, index, condition, found, samples);
+                planner.measure(test, index, condition, found, samples, cap.as_ref());
             }
         }
     }
@@ -608,6 +610,7 @@ impl Planner<'_> {
         condition: &Condition,
         found: &spec_format::model::Measure,
         mc_samples: Option<u32>,
+        cap: Option<&SupplyCap>,
     ) {
         let check = self.check;
         let named = &found.instance.name;
@@ -660,7 +663,7 @@ impl Planner<'_> {
         }
         for (sample, at) in planned {
             let own = match instance.at.as_option() {
-                Some(over) => overridden(at, over),
+                Some(over) => overridden(at, over, cap),
                 None => at.clone(),
             };
             let id = format!("{}/{index}/{}/{sample}", test.name, found.name);

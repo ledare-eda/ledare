@@ -1120,10 +1120,11 @@ fn populations_are_conditions_py_s() {
 }
 
 #[test]
-fn an_instances_own_condition_sets_what_it_states_as_stated() {
+fn an_instances_own_condition_sets_what_it_states_and_caps_its_supply() {
     let bench = bench();
     let at = bench.measurements[1].at.as_option().expect("an override");
-    let found = overridden(&condition("ff", 1.2), at);
+    let cap = supply_cap(&pdk()).expect("a PDK").expect("a cap");
+    let found = overridden(&condition("ff", 1.2), at, Some(&cap));
     assert_eq!(found, condition("ss", 1.0));
     let sample = Condition {
         sample: 4,
@@ -1131,11 +1132,124 @@ fn an_instances_own_condition_sets_what_it_states_as_stated() {
         temperature_c: 125.0,
         ..condition("ff", 0.9)
     };
-    let found = overridden(&sample, at);
+    let found = overridden(&sample, at, Some(&cap));
     assert_eq!(
         (found.sample, found.temperature_c, found.supply_scale),
         (4, 27.0, 1.0)
     );
+    // An explicit supply above the PDK's cap is lowered to the cap; one at
+    // or below it, or on a PDK without a cap, stays as stated.
+    let above = spec_format::model::ConditionOverride {
+        supply: Some(1.2),
+        ..at.clone()
+    };
+    assert_eq!(
+        overridden(&sample, &above, Some(&cap)).supply_scale,
+        cap.scale()
+    );
+    assert_eq!(overridden(&sample, &above, None).supply_scale, 1.2);
+    let exact = spec_format::model::ConditionOverride {
+        supply: Some(cap.scale()),
+        ..at.clone()
+    };
+    assert_eq!(
+        overridden(&sample, &exact, Some(&cap)).supply_scale,
+        cap.scale()
+    );
+    let no_supply = spec_format::model::ConditionOverride {
+        supply: None,
+        ..at.clone()
+    };
+    assert_eq!(
+        overridden(&sample, &no_supply, Some(&cap)).supply_scale,
+        0.9
+    );
+}
+
+#[test]
+fn plan_caps_explicit_measurement_supply_to_pdk_limit() {
+    // On a PDK whose voltage cap is 1.95 V (1.95 / 1.8 of nominal), an
+    // explicit `at = pvt(supply = 1.2)` is lowered to the cap in both the
+    // call's condition and the built fixture's `condition().vdd`, while one
+    // at or below the cap stays as stated.
+    let cap = supply_cap(&pdk()).expect("a PDK").expect("a cap");
+    let high_bench = BENCH.replace(
+        "\"grounded\": probe(follower, output = net(\"vss\")),",
+        r#""grounded": probe(follower, output = net("vss")),
+        "high_gain": probe(
+            follower,
+            output = net("out"),
+            at = pvt(corner = "ff", temperature = 125, supply = 1.2),
+        ),
+        "at_cap_gain": probe(
+            follower,
+            output = net("out"),
+            at = pvt(corner = "tt", temperature = 27, supply = 1.0833333333333333),
+        ),"#,
+    );
+    let spec = spec_text(
+        r#"
+        "explicit": test(
+            conditions = corners("tt"),
+            measures = [
+                high := bench().high_gain,
+                at_cap := bench().at_cap_gain,
+                low := bench().nominal_gain,
+            ],
+            expect = [at_least(high.gain, q("1 V/V"), label = "gain")],
+        ),
+"#,
+    );
+    let found = planned_of(&high_bench, &spec, &[probe(false)], 1, &[]).expect("plan succeeds");
+    let inputs = &found["probe"].compile_inputs;
+    let call_for = |measure: &str| {
+        inputs
+            .calls
+            .iter()
+            .find(|c| c.id == format!("explicit/0/{measure}/0"))
+            .unwrap_or_else(|| panic!("missing call for {measure}"))
+    };
+    let vdd_of = |fixture_name: &str| -> f64 {
+        let fixture = &inputs.fixtures[fixture_name];
+        let pkg = fixture.testbench.as_option().expect("a package");
+        let top = pkg
+            .modules
+            .iter()
+            .find(|m| m.name == pkg.top)
+            .expect("top module");
+        let Some(device::Kind::VoltageSource(vdd)) = &netlist(top).devices[1].kind else {
+            panic!("VDD is no voltage source");
+        };
+        vdd.value.as_option().expect("VDD value").dc
+    };
+    let high = call_for("high");
+    assert_eq!(
+        high.condition
+            .as_option()
+            .and_then(|c| c.supply_scale.as_option())
+            .and_then(|q| q.value),
+        Some(cap.scale())
+    );
+    assert_eq!(vdd_of(&high.fixture), cap.highest);
+    let at_cap = call_for("at_cap");
+    assert_eq!(
+        at_cap
+            .condition
+            .as_option()
+            .and_then(|c| c.supply_scale.as_option())
+            .and_then(|q| q.value),
+        Some(1.0833333333333333)
+    );
+    assert_eq!(vdd_of(&at_cap.fixture), cap.highest);
+    let low = call_for("low");
+    assert_eq!(
+        low.condition
+            .as_option()
+            .and_then(|c| c.supply_scale.as_option())
+            .and_then(|q| q.value),
+        Some(1.0)
+    );
+    assert_eq!(vdd_of(&low.fixture), 1.8);
 }
 
 #[test]

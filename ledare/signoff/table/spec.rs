@@ -266,26 +266,47 @@ pub fn spec_line(
             },
         ));
     }
-    // The tests that the cap lowers in either check, each once: a test that
-    // the check before layout leaves out is capped only after layout.
+    // The tests and bench measurement instances that the cap lowers in either
+    // check, each once: a test that the check before layout leaves out is
+    // capped only after layout.
     if let Some(cap) = merged_supply_cap(&runs)
-        && !cap.capped.is_empty()
+        && (!cap.capped.is_empty() || !cap.capped_measurements.is_empty())
     {
-        let tests: Vec<String> = cap
+        let mut names: Vec<String> = cap
             .capped
             .iter()
             .map(|test| code(test.test.strip_prefix("test_").unwrap_or(&test.test)))
             .collect();
+        for measurement in &cap.capped_measurements {
+            let lead = if names.is_empty() {
+                "Measurement"
+            } else {
+                "measurement"
+            };
+            // Recorded only of a test that measures it, so `tests` is never
+            // empty.
+            let tests: Vec<String> = measurement
+                .tests
+                .iter()
+                .map(|test| code(test.strip_prefix("test_").unwrap_or(test)))
+                .collect();
+            names.push(format!(
+                "{lead} {} (in {})",
+                code(&measurement.instance),
+                and(&tests)
+            ));
+        }
         let stated = crate::words::python_max(
             cap.capped
                 .iter()
-                .flat_map(|test| test.stated.iter().copied()),
+                .flat_map(|test| test.stated.iter().copied())
+                .chain(cap.capped_measurements.iter().map(|m| m.stated)),
         )?;
         parts.push(note(format!(
             "{} {} up to {} of the nominal supply, simulated at {} of it, {} V, the highest \
              that the PDK's voltage figures allow",
-            and(&tests),
-            if tests.len() > 1 { "state" } else { "states" },
+            and(&names),
+            if names.len() > 1 { "state" } else { "states" },
             format_g(stated),
             format_general(cap.scale, 4),
             format_general(cap.highest, 4),

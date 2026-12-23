@@ -749,6 +749,7 @@ fn report_command(flags: &Flags) -> Result<(), Vec<String>> {
     let stages = stages(flags).map_err(one)?;
     let made = report(
         &spec_runner::report::Check {
+            bench: &loaded.bench,
             spec: &loaded.spec,
             spec_file: &loaded.spec_file,
             messages: &loaded.messages,

@@ -1037,3 +1037,95 @@ look(
     // stages may have it.
     assert!(refused(true).is_empty());
 }
+
+#[test]
+fn explicit_measurement_supply_in_look_calls_is_capped_to_pdk_limit() {
+    use pdk_rust_proto::ledare::{
+        MosfetVoltages, TerminalVoltages, VoltageFigure, VoltageFigures, Voltages, voltage_figure,
+        voltages,
+    };
+    use quantity_rust_proto::ledare::Quantity;
+    use spec_format::model::ConditionOverride;
+
+    let mut capped_pdk = pdk();
+    capped_pdk.signoff.get_or_insert_default().voltages = buffa::MessageField::some(Voltages {
+        source: "the models".to_string(),
+        answer: Some(voltages::Answer::Limits(Box::new(VoltageFigures {
+            mosfets: vec![MosfetVoltages {
+                device_class: "core".to_string(),
+                nmos: buffa::MessageField::some(TerminalVoltages {
+                    gate_source: buffa::MessageField::some(VoltageFigure {
+                        figure: Some(voltage_figure::Figure::AtMost(Box::new(Quantity {
+                            value: Some(1.95),
+                            unit: Some("V".to_string()),
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    let bench = Bench {
+        measurements: vec![Instance {
+            name: "current".to_string(),
+            r#type: Reference {
+                name: "operating_point".to_string(),
+                ..Default::default()
+            }
+            .into(),
+            at: buffa::MessageField::some(ConditionOverride {
+                supply: Some(1.2),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let spec = read_spec(SPEC).expect("spec reads");
+    let formulas = Formulas::of(&spec.formulas, "spec").expect("formulas");
+    let look = read_look(
+        r#"
+look(
+    queries = {
+        "from_test": query(test = "keyed", measure = "nominal"),
+        "altered_above": query(
+            simulate = [hi := altered(bench().current, at = pvt(supply = 1.3))],
+        ),
+        "altered_below": query(
+            simulate = [lo := altered(bench().current, at = pvt(supply = 1.0))],
+        ),
+    },
+)
+"#,
+    )
+    .expect("look reads");
+    let (lowered, refused) = Lowered::of(&look, &bench, "look");
+    assert!(refused.is_empty(), "{refused:?}");
+    let read = Read {
+        spec: &spec,
+        bench: &bench,
+        formulas: &formulas,
+        spec_file: "spec",
+        own: lowered.own(),
+    };
+    let (chosen, faults) = chosen_calls(&look, read, &capped_pdk, false, &Pool::default());
+    assert!(faults.is_empty(), "{faults:?}");
+    let cap_scale = 1.95 / 1.8;
+    let supply_of = |query_name: &str| {
+        chosen
+            .iter()
+            .find(|c| c.query.name == query_name)
+            .expect("query present")
+            .calls[0]
+            .simulated
+            .supply_scale
+    };
+    assert_eq!(supply_of("from_test"), cap_scale);
+    assert_eq!(supply_of("altered_above"), cap_scale);
+    assert_eq!(supply_of("altered_below"), 1.0);
+}

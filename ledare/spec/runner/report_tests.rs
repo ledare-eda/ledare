@@ -41,7 +41,7 @@ use crate::figures::{DeclaredResult, ExpectedResults, Extracted};
 use crate::protocol;
 use crate::report::{Check, Shard, report};
 use crate::stages::Stages;
-use crate::tests::{bench, block, message, messages, pdk, pool, probe, q, quantity, spec};
+use crate::tests::{BENCH, bench, block, message, messages, pdk, pool, probe, q, quantity, spec};
 use crate::{BlockUnderTest, Coupling};
 
 const RESULT: &str = "ledare.runner_test.ProbeResult";
@@ -285,12 +285,36 @@ fn deferring_report(
     shard: Shard,
     defers_layout: bool,
 ) -> Result<SpecReport, String> {
+    deferring_report_with_bench(
+        &bench(),
+        spec,
+        responses,
+        block,
+        plan,
+        stages,
+        shard,
+        defers_layout,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn deferring_report_with_bench(
+    bench: &spec_format::model::Bench,
+    spec: &spec_format::model::Spec,
+    responses: &protocol::Responses,
+    block: &BlockUnderTest,
+    plan: &Preparation,
+    stages: Stages,
+    shard: Shard,
+    defers_layout: bool,
+) -> Result<SpecReport, String> {
     let pool = pool();
     let messages = messages(&pool);
-    let expected = ExpectedResults::new(spec, &bench(), &[probe(false)]);
+    let expected = ExpectedResults::new(spec, bench, &[probe(false)]);
     let extracted = Extracted::new(pool, &expected, responses).expect("extractions");
     report(
         &Check {
+            bench,
             spec,
             spec_file: "test.spec",
             messages: &messages,
@@ -2791,6 +2815,181 @@ fn the_supply_cap_names_its_kind_its_sources_and_the_tests_that_state_more() {
         .map(|c| (c.test.as_str(), c.stated.as_slice()))
         .collect();
     assert_eq!(capped, [("test_response", [1.1, 1.2].as_slice())]);
+    assert!(cap.capped_measurements.is_empty());
+}
+
+#[test]
+fn the_supply_cap_reports_capped_measurement_instances_and_ignores_uncapped_ones() {
+    let pool = pool();
+    let custom_bench = spec_format::read_bench(&BENCH.replace(
+        "\"grounded\": probe(follower, output = net(\"vss\")),",
+        r#""grounded": probe(follower, output = net("vss")),
+        "high_gain": probe(
+            follower,
+            output = net("out"),
+            at = pvt(corner = "tt", temperature = 27, supply = 1.2),
+        ),
+        "at_cap_gain": probe(
+            follower,
+            output = net("out"),
+            at = pvt(corner = "tt", temperature = 27, supply = 1.0833333333333333),
+        ),
+        "corner_only": probe(
+            follower,
+            output = net("out"),
+            at = pvt(corner = "ss"),
+        ),
+        "unused_high": probe(
+            follower,
+            output = net("out"),
+            at = pvt(supply = 1.3),
+        ),
+        "deferred_high": probe(
+            follower,
+            output = net("out"),
+            at = pvt(supply = 1.25),
+        ),"#,
+    ))
+    .expect("custom bench reads");
+    let custom_spec = spec(
+        r#"
+        "nominal_only": test(
+            conditions = corners("tt"),
+            measures = [
+                a := bench().high_gain,
+                b := bench().high_gain,
+                exact := bench().at_cap_gain,
+                low := bench().nominal_gain,
+                corner := bench().corner_only,
+            ],
+            expect = [at_least(a.gain, q("1 V/V"), label = "gain")],
+        ),
+        "also_high": test(
+            conditions = corners("tt") * supplies(1.0, 1.1),
+            measures = [hi := bench().high_gain],
+            expect = [at_least(hi.gain, q("1 V/V"), label = "gain")],
+        ),
+        "slopes": test(
+            measures = [grad := gradients(bench().deferred_high)],
+            expect = [at_most(threshold_sensitivity(grad.gain), q("1 m"), label = "slope")],
+        ),
+"#,
+    );
+    let block = BlockUnderTest {
+        pdk: MessageField::some(sourced([(1.98, "a"), (1.95, "b"), (1.95, "")])),
+        ..reported()
+    };
+    let responses = extracted(&pool, &BTreeMap::new());
+    // Before layout (defers_layout = true): `slopes` is deferred, so
+    // `deferred_high` and `unused_high` are not reported; `at_cap_gain`,
+    // `nominal_gain`, and `corner_only` are not above the cap; `high_gain`
+    // is reported once with both running tests that measure it.
+    let before = deferring_report_with_bench(
+        &custom_bench,
+        &custom_spec,
+        &responses,
+        &block,
+        &Preparation::default(),
+        no_stages(),
+        Shard::WHOLE,
+        true,
+    )
+    .expect("pre-layout report");
+    let cap = before.supply_cap.as_option().expect("a cap");
+    assert_eq!(cap.highest, 1.95);
+    assert_eq!(cap.scale, 1.95 / 1.8);
+    let capped_tests: Vec<(&str, &[f64])> = cap
+        .capped
+        .iter()
+        .map(|c| (c.test.as_str(), c.stated.as_slice()))
+        .collect();
+    assert_eq!(capped_tests, [("test_also_high", [1.1].as_slice())]);
+    let capped_instances: Vec<(&str, Vec<&str>, f64)> = cap
+        .capped_measurements
+        .iter()
+        .map(|m| {
+            (
+                m.instance.as_str(),
+                m.tests.iter().map(String::as_str).collect(),
+                m.stated,
+            )
+        })
+        .collect();
+    assert_eq!(
+        capped_instances,
+        [(
+            "high_gain",
+            vec!["test_also_high", "test_nominal_only"],
+            1.2
+        )]
+    );
+    // After layout (defers_layout = false): `slopes` runs, so `deferred_high`
+    // is reported beside `high_gain`, in instance name order; `unused_high`
+    // stays unreported.
+    let after = deferring_report_with_bench(
+        &custom_bench,
+        &custom_spec,
+        &responses,
+        &block,
+        &Preparation::default(),
+        no_stages(),
+        Shard::WHOLE,
+        false,
+    )
+    .expect("post-layout report");
+    let after_instances: Vec<(&str, Vec<&str>, f64)> = after
+        .supply_cap
+        .as_option()
+        .expect("a cap")
+        .capped_measurements
+        .iter()
+        .map(|m| {
+            (
+                m.instance.as_str(),
+                m.tests.iter().map(String::as_str).collect(),
+                m.stated,
+            )
+        })
+        .collect();
+    assert_eq!(
+        after_instances,
+        [
+            ("deferred_high", vec!["test_slopes"], 1.25),
+            (
+                "high_gain",
+                vec!["test_also_high", "test_nominal_only"],
+                1.2
+            ),
+        ]
+    );
+    // When only a measurement instance is capped (no test conditions above
+    // cap), `capped` is empty and `capped_measurements` still records it.
+    let instance_only_spec = spec(
+        r#"
+        "nominal_only": test(
+            conditions = corners("tt"),
+            measures = [a := bench().high_gain],
+            expect = [at_least(a.gain, q("1 V/V"), label = "gain")],
+        ),
+"#,
+    );
+    let instance_only = deferring_report_with_bench(
+        &custom_bench,
+        &instance_only_spec,
+        &responses,
+        &block,
+        &Preparation::default(),
+        no_stages(),
+        Shard::WHOLE,
+        false,
+    )
+    .expect("instance-only report");
+    let cap = instance_only.supply_cap.as_option().expect("a cap");
+    assert!(cap.capped.is_empty());
+    assert_eq!(cap.capped_measurements.len(), 1);
+    assert_eq!(cap.capped_measurements[0].instance, "high_gain");
+    assert_eq!(cap.capped_measurements[0].tests, ["test_nominal_only"]);
+    assert_eq!(cap.capped_measurements[0].stated, 1.2);
 }
 
 /// A session of a simulation whose lowering found `estimates` and `added`
@@ -4847,6 +5046,7 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
         let extracted = Extracted::new(pool.clone(), &expected, responses).expect("extractions");
         let found = report(
             &Check {
+                bench: &bench_model,
                 spec: &spec_model,
                 spec_file: "test.spec",
                 messages: &custom_messages,
@@ -5655,6 +5855,7 @@ fn plan_accepts_every_cleanly_recorded_run() {
                 Extracted::new(pool.clone(), &expected_results, &responses).expect("extractions");
             let rep = report(
                 &Check {
+                    bench: &bench,
                     spec: &parsed,
                     spec_file: "test.spec",
                     messages: &msgs,
@@ -6857,6 +7058,7 @@ fn plan_and_report_agree_on_measured_length_and_layout_width_um() {
             Extracted::new(pool.clone(), &expected_results, &responses).expect("extractions");
         let rep = report(
             &Check {
+                bench: &bench,
                 spec: &parsed,
                 spec_file: "test.spec",
                 messages: &msgs,
@@ -7124,6 +7326,7 @@ fn derived_values_evaluate_in_order_lazily_once_per_condition_and_through_reduct
         Extracted::new(pool.clone(), &expected_results, &responses).expect("extractions");
     let rep = report(
         &Check {
+            bench: &bench,
             spec: &parsed,
             spec_file: "test.spec",
             messages: &msgs,
@@ -7325,6 +7528,7 @@ fn plan_and_report_agree_on_limit_units_through_derived_values() {
             Extracted::new(pool.clone(), &expected_results, &responses).expect("extractions");
         let rep = report(
             &Check {
+                bench: &bench,
                 spec: &parsed,
                 spec_file: "test.spec",
                 messages: &msgs,
@@ -8642,6 +8846,7 @@ fn typed_report_of(
     let extracted = Extracted::new(pool.clone(), &expected, responses).expect("extractions");
     report(
         &Check {
+            bench: &bench,
             spec: &parsed,
             spec_file: "test.spec",
             messages: &messages,
