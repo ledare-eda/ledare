@@ -371,25 +371,16 @@ export function drawRails(view, focus) {
 
       if (trackDocked) {
         if (tyDraw < topSafeY || tyDraw > ch - 8 * r) continue;
-        if (inner && leadX > 23 * r) {
+        if ((inner || keepOffscreen) && leadTo > 17 * r) {
+          const to = Math.min(cw, leadTo);
           const points = [
-            [Math.min(cw, leadTo), tyTrue],
-            [26 * r, tyTrue],
+            [to, tyTrue],
+            [Math.min(to, 26 * r), tyTrue],
             [17 * r, tyDraw],
           ];
           strokeFrameLeader(ctx, rel, hasFocus, r, hiCol, points, {
             track: true,
           });
-        } else if (keepOffscreen && wireLeftPx > 17 * r) {
-          // Draw white/yellow/blue leader line from docked tick to wire start
-          // when focused/mate/order-only limit (matching unzoomed tracklead!).
-          ctx.save();
-          strokeRailLeader(ctx, rel, hasFocus, r, 0.52, hiCol);
-          ctx.beginPath();
-          ctx.moveTo(15 * r, tyDraw);
-          ctx.lineTo(Math.min(cw, wireLeftPx - 3 * r), tyTrue);
-          ctx.stroke();
-          ctx.restore();
         }
 
         ctx.fillStyle = "rgba(6, 7, 9, 0.9)";
@@ -435,12 +426,13 @@ export function drawRails(view, focus) {
         continue;
       }
 
-      // Dotted `tracklead` whenever spread shifts a label, in Proportional, or on focus.
+      // A dotted leader for a track of an inner frame and a lit one, and else
+      // whenever spread shifts a label or in Proportional.
       const shifted = Math.abs(tyDraw - tyTrue) > 1.5 * r;
-      if (inner) {
+      if (inner || rel) {
         const points = [
           [leadTo, tyTrue],
-          [cellLeftPx, tyTrue],
+          [Math.min(leadTo, cellLeftPx), tyTrue],
           [naturalTrackX + 3 * r, tyDraw],
         ];
         strokeFrameLeader(ctx, rel, hasFocus, r, hiCol, points, {

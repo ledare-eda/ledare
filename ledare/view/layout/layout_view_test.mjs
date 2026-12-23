@@ -1781,7 +1781,7 @@ test("every frame's tracks are named in the left margin, and no name stands in t
   }
 });
 
-test("an inner frame's track is led to from its frame's edge, and lit from its wire, dotted", async () => {
+test("a track is led to from its frame's edge, and lit from its wire, dotted", async () => {
   // `t_in`'s wire starts at 20, right of its frame's edge at 0, and in the second
   // case at -30, left of it.
   for (const start of [20, -30]) {
@@ -1845,6 +1845,29 @@ test("an inner frame's track is led to from its frame's edge, and lit from its w
       const [dim] = leaders({ kind: "entity", index: 0 });
       assert.notEqual(dim.color, idle[0].color);
     }
+
+    // The same of a lit track of the leftmost frame, and with the frame's edge
+    // off the screen.
+    const lit = (index, start, ly) => {
+      const [x, y] = [start * v.scale + v.x - 3 * r, v.y - ly * v.scale];
+      strokes = [];
+      api.pin({ kind: "entity", index });
+      return strokes
+        .filter(
+          (s) => Math.abs(s.from[0] - x) < 0.5 && Math.abs(s.from[1] - y) < 0.5,
+        )
+        .map((s) => s.dotted);
+    };
+    if (start > 0) {
+      root.querySelector(".fit").click();
+      api.zoom(4, 20 * v.scale + v.x, v.y - 40 * v.scale);
+      api.translate(-(v.x + 5 * r), 0);
+      const wire = 20 * v.scale + v.x;
+      assert.ok(v.x < 0 && wire > 30 * r && wire < v.canvas.width);
+      assert.deepEqual(lit(inner, 20, 40), [false, true]);
+    }
+    root.querySelector(".fit").click();
+    assert.deepEqual(lit(1, -60, 90), [false, true]);
   }
 });
 

@@ -864,13 +864,13 @@ function betterHit(a, b) {
 }
 
 // Hit-tests explicit screen-space targets only: vias / free ends / edge pins
-// inside the diagram, plus margin headers (or docked edge icons). Rows, columns, and tracks are not hoverable
-// across their in-diagram geometry, and neither is what a placed child draws
-// across it: its pins' metal, their mating ends and seams, its landmarks'
-// lines, its abutting edges and its continued routes, nor what Interface mode
-// draws across its scene under its labels. Those targets are marked
-// `clickOnly`: the pointer passes over them without a hover, which would dim
-// the scene at every step of a sweep, and a click on one pins it.
+// inside the diagram, plus margin headers (or docked edge icons). Rows, columns,
+// and tracks are not hoverable across their in-diagram geometry, and neither is
+// what a placed child draws across it: its pins' metal, their mating ends and
+// seams, its landmarks' lines, its abutting edges and its continued routes, nor
+// what Interface mode draws across its scene under its labels. Those targets are
+// marked `clickOnly`: the pointer passes over them without a hover, which would
+// dim the scene at every step of a sweep, and a click on one pins it.
 //
 // `held` is the focus the pointer hovers now, if any: its targets are hit a
 // little beyond their edges, so that the hover holds while the pointer stays
