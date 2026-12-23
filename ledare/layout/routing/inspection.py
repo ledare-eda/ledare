@@ -210,12 +210,7 @@ def inspect(
     images = pair.images
     if isinstance(native, Rows):
         # The schematic is flat, so a cell that its rows place is a subcell's.
-        subcells = [
-            placed.instance
-            for row in native.rows
-            for placed in row.placed_instances
-            if placed.is_subcell
-        ]
+        subcells = [cell.instance for o in native.objects for cell in o.cells]
         if subcells:
             raise LayoutError(
                 f"{pair_name(pair.a, pair.b)}: the layout draws a part of itself in "

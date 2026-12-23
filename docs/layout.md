@@ -456,18 +456,19 @@ placed = place_rows([
   poly-to-diffusion, and butting rules on any PDK, while all supported sky130A
   widths `>= 420 nm` stay straight), each contacted source/drain region keeps a
   short neck at the finger's width beside each gate (at poly's drawn space to
-  diffusion, `110 nm` default or `100 nm` under `allow_min_space(layers="poly")`
-  on gf180mcuD) and flares upward from `y = 0` ("dog-bone") around the contact
-  column to the region's required pad height. Bare uncontacted shared regions
-  (below) have no contact and do not flare; `.` keeps the contact and flares
-  when narrow. When two different narrow widths share diffusion via `~` or `.`,
-  the region flares if both are narrower than the pad height, and uses a normal
-  step into the wider finger's contact column when the wider finger holds a
-  straight column. Schematic construction still enforces each device class's
-  minimum finger width (`220 nm` core on gf180mcuD, `420 nm` on sky130A), and
-  row placement refuses fingers narrower than the PDK's minimum diffusion width.
-  On gf180mcuD, each gate between two taller flared pads forms a U-shaped COMP
-  outline that `u_shaped_diffusion` reports under SH.6 (see [Checks](#checks)).
+  diffusion, `110 nm` default or `100 nm` under
+  `allow_min_space(layers = ["poly"], ...)` on gf180mcuD) and flares upward from
+  `y = 0` ("dog-bone") around the contact column to the region's required pad
+  height. Bare uncontacted shared regions (below) have no contact and do not
+  flare; `.` keeps the contact and flares when narrow. When two different narrow
+  widths share diffusion via `~` or `.`, the region flares if both are narrower
+  than the pad height, and uses a normal step into the wider finger's contact
+  column when the wider finger holds a straight column. Schematic construction
+  still enforces each device class's minimum finger width (`220 nm` core on
+  gf180mcuD, `420 nm` on sky130A), and row placement refuses fingers narrower
+  than the PDK's minimum diffusion width. On gf180mcuD, each gate between two
+  taller flared pads forms a U-shaped COMP outline that `u_shaped_diffusion`
+  reports under SH.6 (see [Checks](#checks)).
 - A region of diffusion shared between two transistors whose net nothing else
   joins, a series node such as a NAND's inner node or the node between a current
   source and its switch, is drawn without a contact, its strap or its pad, as
@@ -977,19 +978,21 @@ placed = place_rows([
   many strips, and the row's halves are mirror images about the axis, which
   placement checks, so that the schematic's symmetric and mirrored pairs are
   drawn as a row of transistors draws them, which `place_rows` checks alike. As
-  a resistor's ends are either way round in the circuit's symmetry, `flipped`
-  turns each of a pair so that its terminals at mirrored places, the tops and
-  the bottoms, are on nets that are each other's mirror images, where they have
-  one, which `place_rows` checks too, saying which to turn over.
+  a resistor's ends are either way round in the circuit's symmetry, a half turn,
+  `turned = [part("R1")]`, turns one of a pair so that its terminals at mirrored
+  places, the tops and the bottoms, are on nets that are each other's mirror
+  images, where they have one, which `place_rows` checks too, saying which to
+  turn over.
 - `turned` lays a resistor across, 90 or 270: its strips run along x, its ends
   are at its left and right, terminal a at its left end turned 90 and at its
   right end turned 270, and the row is as high as the unit is wide. A unit is
-  turned or flipped, not both. A mirrored row's pair is turned both or neither,
-  and `place_rows` checks that a turned pair's left end and its image's right
-  end are on nets that are each other's mirror images, saying which way to turn
-  it. Turned, a unit's strips stand one above the other, its markers merged as
-  they are side by side; a turned unit beside a unit whose markers are of
-  another height stands further off where their layers' space asks it.
+  turned a half or laid across, not both. A mirrored row's pair is turned both
+  or neither, and `place_rows` checks that a turned pair's left end and its
+  image's right end are on nets that are each other's mirror images, saying
+  which way to turn it. Turned, a unit's strips stand one above the other, its
+  markers merged as they are side by side; a turned unit beside a unit whose
+  markers are of another height stands further off where their layers' space
+  asks it.
 - Its contacts are its resistors' terminals, `"{row}.{device}.{a or b}"`, each a
   window of `m1` at the resistor's head, which placement draws at least as large
   as a via's pad either way, as a rail is, so that a via lands on it anywhere
@@ -1648,9 +1651,9 @@ Placement checks devices, body topology and mirrored pairs (the rows' own rules,
 shapes are added. The drawing program registers real and dummy fingers, keeps
 the rows' description for errors, and checks promised dummy placement, port
 exports, device counts and connectivity in `finish`. One cell gets one set of
-rows. Statements of techniques on the native rows — `shield(net, by=...)`,
-`keep_clear(first, through=last)`, `spacing(a, b, times=k)`,
-`min_width(nets, nm)` and `same_metal(*members, coverage=...)` — are checked by
+rows. Statements of techniques on the native rows — `shield(net, by = ...)`,
+`keep_clear(first, through = last)`, `spacing(a, b, times = k)`,
+`min_width(nets, nm)` and `same_metal(devices, coverage = ...)` — are checked by
 `finish` from the drawn cell; a diagram and a script state their own so (see
 [stick_format.md](stick_format.md#other-statements)). The statements' check
 refuses them on rows that aren't placed, after `finish`, for a shield that isn't

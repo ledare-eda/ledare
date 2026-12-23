@@ -161,12 +161,9 @@ class InspectionTest(unittest.TestCase):
             ("b", Shape("m3", Rect(8, 0, 10, 10), "b")),
         )
         rows = placed_pb2.Rows(
-            rows=[
-                placed_pb2.Row(
-                    name="core",
-                    placed_instances=[
-                        placed_pb2.PlacedInstance(instance="half", is_subcell=True)
-                    ],
+            objects=[
+                placed_pb2.Object(
+                    name="row.core", cells=[placed_pb2.RowCell(instance="half")]
                 )
             ]
         )
@@ -180,7 +177,7 @@ class InspectionTest(unittest.TestCase):
                 layers=("m3",),
                 radius_nm=0,
             )
-        del rows.rows[0].placed_instances[:]
+        del rows.objects[0].cells[:]
         report = inspect(
             block(),
             source,
