@@ -277,11 +277,13 @@ pub(super) fn solve(input: &PlaceInput<'_>, tracks: &TracksData) -> YPlacement {
     }
 
     // Expand passive-only frames (e.g. `miller_ota`'s `compensation`) so they
-    // align gracefully beside taller transistor frames.
+    // align gracefully beside taller transistor frames, but for one with a lane,
+    // which has its place between the rows.
     let max_frame_h = frame_heights.values().copied().fold(120.0_f64, f64::max);
     if multi_frame {
         for (fn_key, _, f_rows) in frame_order {
             if f_rows.len() == 2
+                && frame_stacks.get(fn_key).is_some_and(|st| st.len() == 2)
                 && row_kinds.get(&f_rows[0]) == Some(&RowKind::Capacitors)
                 && frame_heights.get(fn_key).copied().unwrap_or(0.0) < max_frame_h * 0.65
             {
