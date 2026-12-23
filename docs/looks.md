@@ -39,7 +39,9 @@ on the table ([Reading the tables](#reading-the-tables)) or a measurement type
 either: to perturb a session's deck, its options, its netlist or its analyses,
 run the deck by hand
 ([simulations.md](simulations.md#running-a-sessions-deck-by-hand)), from the
-digest in `plots.arrow`'s `session` column.
+digest in `plots.arrow`'s `session` column. To learn what the extracted wiring
+does to a figure needs no deck
+([Which wiring changes a figure](#which-wiring-changes-a-figure)).
 
 ## Quick start
 
@@ -1742,7 +1744,12 @@ wiring does it. `wiring_ablation(...)` answers it. It simulates an instance of
 the bench on the extracted netlist once for each part of the wiring, with that
 part taken out, and writes what each one does to every figure. The answer says
 what to redraw. The StrongARM's second decision at ss, 125 °C and a common mode
-of 0.8 of the supply takes 643.8 ps as a schematic and 927.3 ps after layout:
+of 0.8 of the supply takes 643.8 ps as a schematic and 927.3 ps after layout.
+
+Ask at the condition where the figure is worst. To find it, and to set the
+figures before and after layout side by side, read the check's own: a query of
+the test without columns ([Figures without plots](#figures-without-plots)), in
+two targets of one file, one with `postlayout = True`. Then:
 
 <!-- example: wiring.look -->
 
@@ -1772,8 +1779,8 @@ ledare_look(
 ```
 
 ```sh
-# The parts, with their capacitance, before anything simulates.
-bazel build //scratch/looks/strongarm:wiring_plan
+# Prints the parts, with their capacitance, before anything simulates.
+bazel run //scratch/looks/strongarm:wiring_plan
 
 # The tables, one small text file for each figure.
 timeout -k 60 -s INT 3600 bazel build //scratch/looks/strongarm:wiring
@@ -1806,9 +1813,10 @@ taken out of all wiring:
 the classes add up to: C -295.3 of -298.5, R -4.3 of -4.0
 ```
 
-So the 2.51 fF between the two outputs, 6 % of the capacitance, makes 45 % of
-the slowdown, and a redraw should try to move the outputs apart first. The
-largest part, 6.59 fF between the supplies, does nothing.
+Without the 2.51 fF between the two outputs, 6 % of the capacitance, the
+decision is 135.6 ps faster, of the 301.0 ps that all of the wiring adds. So a
+redraw should try to move the outputs apart first. The largest part, 6.59 fF
+between the supplies, does nothing.
 
 ### The cases
 
@@ -1821,24 +1829,28 @@ largest part, 6.59 fF between the supplies, does nothing.
 | `R a` | The resistance of net `a`, which becomes one node. |
 
 A net and its mirror image are one, `outn+outp`, by the schematic's `symmetric`
-and `mirrored` pairs, inside placed blocks too. Taking the wiring off one side
-alone would measure the imbalance that this makes, and not the wiring. A net
-without a `+` has no image that the schematics give, and is taken alone, unless
-you [name it with others](#nets-that-belong-together). A net inside a placed
-block is named by its path, `XC/tail`.
+and `mirrored` pairs, inside placed blocks too, and what a case takes out is
+counted of both. Taking the wiring off one side alone would measure the
+imbalance that this makes, and not the wiring. A net without a `+` has no image
+that the schematics give, and is taken alone, unless you
+[name it with others](#nets-that-belong-together). A net inside a placed block
+is named by its path, `XC/tail`.
 
 ### Reading it
 
 - **First set `no wiring` beside the figure before layout.** Here 626.3 ps
   against 643.8 ps: the devices as drawn, whose shape sets their stress and
-  junctions, are a little faster, and the wiring makes all of the slowdown. It
-  can be the other way: on gf180mcuD the mirror bank's ratio moves by 1767 ppm
-  after layout, of which its devices make 1849 and its wires 82 the other way.
-  No redraw of its wires would help.
+  junctions, are a little faster, and the wiring makes all of the slowdown. The
+  devices can also be the most of it: on gf180mcuD the mirror bank's ratio moves
+  by 1767 ppm after layout, 1849 by its devices and 82 the other way by its
+  wires. No redraw of the wires would undo that.
 - **A change says what the figure would be without that part.** It is no share
-  of the whole. The last line shows whether the parts act on each other: far
-  from the whole, they do, and one part's change then depends on the others.
-  Near the whole, it doesn't prove that they don't.
+  of the whole. The last line shows whether the parts act on each other. Far
+  from the whole, they do, and one part's change then depends on the others; or
+  the changes are within what the measure resolves, as an offset that a scan or
+  a search reads moves in its steps. Know that step before you read small
+  changes. Near the whole, the line doesn't prove that the parts don't act on
+  each other.
 - **An infinite figure is often the finding.** A comparator that never decides
   after layout has a decision time of `inf`, and the table puts first the parts
   without which it decides.
@@ -1891,7 +1903,10 @@ look(
   parent's nets on the two inputs of an amplifier have no `+` between them where
   the amplifier's own pair is only `mirrored`: the schematics don't say that the
   parent's nets are images.
-- **Keep a net that a loop break cuts out of a large group.** The whole group
+- **For all that one net makes, group the others.** With every other net in a
+  group `others`, `C others|outn+outp` and `C outn+outp|outn+outp` are all of
+  the outputs' capacitance, where the table otherwise has a row for each pair.
+- **Don't put a net that a loop break cuts into a large group.** The whole group
   keeps its resistance with it.
 - `<name>_check` holds the groups to the schematic, before anything is drawn.
 
@@ -1900,27 +1915,47 @@ look(
 - **Any instance that a query simulates**, `bench().decisions`, `altered(...)`
   or one written whole, at any conditions, each with its own table. No
   `monte_carlo(...)`, and no `seeds` beside it.
-- **The wiring that the target's simulations have.** A `pex` that reduces it
-  gives the same parts, and nearly the same changes of the capacitance. Where
-  the resistance is what you ask about, look at a variant with `pex = "full"`
+
+- **The wiring that the target's simulations have**, by its `pex`
   ([writing_a_block.md](writing_a_block.md#how-much-of-the-wiring-a-simulation-has)).
+  `"reduced"` and `"aggressively_reduced"` give the same parts of capacitance
+  and nearly the same changes. **At `"capacitance_only"` the table has no `R`,
+  which doesn't mean that the resistance does nothing.** To see all of it, look
+  at a variant with the full extraction. The StrongARM's has an `R vss` that its
+  own target's reduction leaves out:
+
+  ```starlark
+  ledare_variant(
+      name = "strongarm_full",
+      block = "//blocks/strongarm",
+      pex = "full",
+      processes = ["gf180mcuD"],
+      simulation_stages = 4,  # as the block has, where it states them
+  )
+  ```
+
 - **A simulation for each case and condition.** These 41 are 41 transients, of
   which the check had one. So ask at the one condition where the figure is
   worst.
+
 - **At most 200 cases** of a measure at one condition. Name
   [groups](#nets-that-belong-together), or say how many parts you want:
   `wiring_ablation(bench().decisions, largest = 40)` keeps the 40 parts of most
   capacitance, and takes the others out together, as `C rest`. Size says little
   about effect. If `C rest` changes much, a group is missing or the number is
   too small.
+
 - **A net that a loop break cuts keeps its resistance** in every case, and its
   image with it, as the break finds its cut there. The table says so.
+
 - **No column may read a node of the wiring**, `extracted_net(...)`, and no
   column or probe a net that no device is on, as some cases don't have it.
-- **A case that can't be measured is a row that says why.** A type that
-  searches, as `decision_threshold` does, is the exception: a case that fails
-  before its last stage fails the look's build, as it would a check's, and the
-  message names the case.
+
+- **A case that can't be measured is a row that says why.** The exception is a
+  type that searches, as `decision_threshold` does: a case in which the search
+  gives up and can't plan its next stage fails the look's build, as it would a
+  check's, and the message names the case.
+
 - **A list of more than 100 elements**, a waveform's samples, has no tables. Its
   file says how many there are, and `figures.arrow` has them.
 

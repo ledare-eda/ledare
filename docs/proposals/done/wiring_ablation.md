@@ -16,7 +16,8 @@ Built across these pull requests:
   in the planner and `<name>_plan`'s listing.
 - **#689 (step 3):** the columns of `calls.arrow` and the text files.
 - **#691 (step 4):** `together`.
-- **Step 5:** the guide, with the StrongARM's tables as its checked examples.
+- **#692 (step 5):** the guide, with the StrongARM's looks as its checked
+  examples. No test holds the tables that it shows.
 
 Where what was built differs:
 
@@ -29,6 +30,10 @@ Where what was built differs:
   fails a check, where rule 8 promises a row.
 - `all wiring` is the check's own simulation where the look's loop breaks are
   the spec's. Otherwise a reduction by `pex` keeps other wires whole.
+- A column, or a type's probe, of a net or a port that no device is on is
+  refused, as a case can take it off the circuit.
+- A group with a net that a loop break cuts keeps the resistance of all its
+  nets.
 
 A figure that falls short after layout raises one question first: which of the
 wiring does it. The answer says what to redraw. Ledare simulates the extracted
