@@ -16,8 +16,12 @@ PDKS = {
 # buffer do: don't copy these.
 EXAMPLE_PEX = "capacitance_only"
 
-# Of a block whose spec rests on its wires' resistance: on a drop along them, as
-# the power switch's, or on an edge that they damp, as the StrongARM's energy.
+# Of a block that is about its wires' resistance or about how alike two of its
+# outputs are: a reduction that keeps the contacts that matching depends on.
+EXAMPLE_PEX_REDUCED = "reduced"
+
+# Of another block whose spec fails without its wires' resistance, as the
+# StrongARM's, whose edges it damps, or holds a small drop along them.
 EXAMPLE_PEX_WITH_RESISTANCE = "aggressively_reduced"
 
 PDK_RUNFILES_MANIFESTS = {

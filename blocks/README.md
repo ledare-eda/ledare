@@ -74,13 +74,14 @@ its wiring.
 
 | Blocks | Their `pex` |
 | -- | -- |
-| `inverter`, `inverter_x3`, `buffer`, `ota`, `mirror_bank` | `"full"`, all of the wiring |
-| `power_switch`, `buck_stage`, `current_dac`, `strongarm`, `strongarm_four_tracks`, `resistor_preamp` | `"aggressively_reduced"`, as their specs rest on the wiring's resistance |
+| `inverter`, `inverter_x3`, `buffer`, `ota`, `cdac` | `"full"`, all of the wiring |
+| `power_switch`, `buck_stage`, `mirror_bank` | `"reduced"`, as they are about their wires' resistance or their outputs' matching |
+| `current_dac`, `strongarm`, `strongarm_four_tracks`, `resistor_preamp` | `"aggressively_reduced"`, as their specs rest on the wiring's resistance |
 | The others with a spec | `"capacitance_only"` |
 
-The two levels are named in [pdks.bzl](pdks.bzl). The figures after layout in
-the blocks' READMEs are of the whole extraction, unless they say otherwise, so
-these checks' reports can differ from them.
+The three reduced levels are named in [pdks.bzl](pdks.bzl). The figures after
+layout in the blocks' READMEs are of the whole extraction, unless they say
+otherwise, so these checks' reports can differ from them.
 
 ## Area and power
 
