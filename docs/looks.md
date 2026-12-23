@@ -9,8 +9,9 @@ A spec says whether a block meets its requirements. A **look** says what a node
 did: it reads chosen simulations of a block and writes chosen columns of their
 waveforms as Arrow tables, with each call's figures beside them. It is a file in
 the spec's format, `<name>.look`, and a Bazel target, `ledare_look`, that builds
-the tables as declared outputs. Nothing reads a look: no spec, bench or
-measurement type does, so a look can't change a verdict.
+the tables as declared outputs. No spec, bench or measurement type reads a look,
+so a look can't change a spec's verdict. A test of your own can read its tables
+([beyond_the_spec.md](beyond_the_spec.md#a-check-outside-the-spec)).
 
 A look reads from one of three places:
 
@@ -1412,7 +1413,6 @@ py_test(
     srcs = ["slow_test.py"],
     args = ["$(rlocationpath :slow)"],
     data = [":slow"],
-    tags = ["manual"],  # it builds the tables, which build the block's pool
     deps = ["@ledare//ledare/spec/look:tables"],
 )
 ```
@@ -1420,6 +1420,10 @@ py_test(
 ```python
 tables = open_runfile(sys.argv[1])
 ```
+
+This look reads the spec's pool, which the block's spec check simulates too, so
+the test adds no simulation and `bazel test //...` can run it. Tag a test
+`manual` where its look simulates, with `plans = True`.
 
 Each file is an Arrow IPC file, so `pyarrow.ipc.open_file(path).read_all()`
 reads it too, and any tool that reads Arrow opens it.

@@ -495,9 +495,8 @@ method. Both options are part of the declared `Simulation` request.
 For switching and multi-code measurements, the current-steering DAC's
 measurement types,
 [CodeTransfer](../blocks/current_dac/measurements/code_transfer.py) and
-[CodeTransition](../blocks/current_dac/measurements/code_transition.py), and its
-[bench tests](../blocks/current_dac/current_dac_bench_test.py), which simulate
-its bench's instances through them, give reusable examples:
+[CodeTransition](../blocks/current_dac/measurements/code_transition.py), give
+reusable examples:
 
 - State the receiver and driver impedances, edge times and current signs from
   the declared physical interface. The DAC's finite 100 Ω receiver and drivers

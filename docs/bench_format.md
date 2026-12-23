@@ -1355,14 +1355,12 @@ spec(
   recording its limit), naming the source of any file, sweep, layout or
   declared-field unit in parentheses (such as `(r().min_dc_gain is in dB)`);
   under `each(...)`, a plan refusal names the label as written (its template)
-  rather than expanding `{}`. The same plan-time refusal applies where bench
-  tests and characterization scripts plan a spec's tests in process
-  (`data_run.calls`, through `runner_extension.rs`). Whenever a run records
-  cleanly, planning accepts. Every unit check that neither the static checker
-  nor planning makes — including required operands that read a table, keyed
-  dict, crossing bound, statistic or unset file field, and `at_least` and
-  `at_most` runtime unit checks — is deferred to recording after simulating,
-  where it is checked if the expectation evaluates its limit.
+  rather than expanding `{}`. Whenever a run records cleanly, planning accepts.
+  Every unit check that neither the static checker nor planning makes —
+  including required operands that read a table, keyed dict, crossing bound,
+  statistic or unset file field, and `at_least` and `at_most` runtime unit
+  checks — is deferred to recording after simulating, where it is checked if the
+  expectation evaluates its limit.
 - A label is recorded in one unit ([A label's unit](#a-labels-unit)).
 
 ### By difference and by ratio
