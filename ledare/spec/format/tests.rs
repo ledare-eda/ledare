@@ -6616,6 +6616,31 @@ fn spec_testing(tests: &str) -> String {
 }
 
 #[test]
+fn a_run_only_mark_chooses_by_an_axis_that_some_products_sweep() {
+    // As a look's `where` does, of the products that sweep it.
+    let marked = |written: &str| {
+        spec_testing(&format!(
+            r#"        "swing": test(
+            run_only = {written},
+            conditions = corners("tt") * sweep("level", q("0.5 V"), q("900 mV")) + corners("ss"),
+            measures = [swing := bench().swing],
+            expect = [at_most(swing.high, q("2 V"), label = "high")],
+        ),
+"#
+        ))
+    };
+    let errs = diagnostics(BENCH, &marked(r#"sweep("level", q("0.5 V"))"#));
+    assert!(errs.iter().all(|e| !e.contains("run_only")), "{errs:?}");
+    // One that no product sweeps could choose none of them.
+    let errs = diagnostics(BENCH, &marked(r#"sweep("other", q("1 V"))"#));
+    assert!(
+        errs.iter().any(|e| e
+            .contains("test swing's run_only sweeps \"other\", which its conditions don't sweep")),
+        "{errs:?}"
+    );
+}
+
+#[test]
 fn an_axis_of_the_block_s_own_reads_into_its_model_and_prints_as_written() {
     let spec = read_spec(&spec_testing(SWEPT)).expect("the spec reads");
     let swing = &spec.tests[0];
@@ -8432,6 +8457,61 @@ fn derived_values_check_statistics_limits_layout_size_and_structure() {
             .iter()
             .any(|m| m.contains(crate::names::EACH_LIMIT_ALONE)),
         "{structural:?}"
+    );
+}
+
+#[test]
+fn run_only_conditions_read_check_and_refuse() {
+    let marked = |written: &str| {
+        replaced(
+            SPEC,
+            "            measures = [response := bench().response, levels := bench().levels],\n",
+            &format!(
+                "            run_only = {written},\n            measures = [response := bench().response, levels := bench().levels],\n"
+            ),
+        )
+    };
+    // A product, a sum and a formula of conditions check, whichever of the
+    // test's conditions they hold: the checks intersect them.
+    for written in [
+        "corners(\"tt\") * temperatures(27)",
+        "corners(\"ff\") * supplies(1.1) + corners(\"ss\") * supplies(0.9)",
+    ] {
+        assert_eq!(
+            diagnostics(BENCH, &marked(written)),
+            Vec::<String>::new(),
+            "{written}"
+        );
+    }
+    let formula = "reading = corners(\"tt\") * temperatures(-40, 125)\n";
+    assert_eq!(
+        diagnostics(BENCH, &format!("{formula}{}", marked("reading"))),
+        Vec::<String>::new()
+    );
+    // A formula that only the mark reads is read: removing the mark leaves
+    // it read nowhere, which the checker refuses.
+    let unread = format!("{formula}{SPEC}");
+    assert!(
+        diagnostics(BENCH, &unread)
+            .iter()
+            .any(|e| e.contains("the formula reading is read nowhere")),
+    );
+    // An axis that names no word is refused where it stands.
+    let errs = read_spec(&marked("corner(\"tt\")")).expect_err("refused");
+    assert!(
+        errs[0].message.starts_with("an axis of conditions is"),
+        "{errs:?}"
+    );
+    // An axis of the block's own that the test doesn't sweep could keep none
+    // of its conditions.
+    let errs = diagnostics(
+        BENCH,
+        &marked("sweep(\"iin\", q(\"5e-6 A\"), q(\"10e-6 A\"))"),
+    );
+    assert!(
+        errs.iter().any(|e| e
+            .contains("test response's run_only sweeps \"iin\", which its conditions don't sweep")),
+        "{errs:?}"
     );
 }
 

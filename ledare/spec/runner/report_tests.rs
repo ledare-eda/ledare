@@ -468,6 +468,45 @@ fn a_report_records_what_run_only_narrows_its_check_to() {
 }
 
 #[test]
+fn a_report_records_how_many_conditions_a_marks_conditions_keep() {
+    use spec_report_rust_proto::ledare::RunOnlyConditions;
+
+    let pool = pool();
+    // The response's four conditions, tt and ss, each at the nominal supply
+    // and at the cap, which 1.1 and 1.2 of it are; ss's two kept.
+    let marked = TESTS.replace(
+        r#""response": test("#,
+        r#""response": test(run_only = corners("ss"), "#,
+    );
+    let found = simple_report(&marked, &extracted(&pool, &gains()));
+    let narrowed = found.run_only.as_option().expect("narrowed");
+    assert_eq!(
+        narrowed.conditions,
+        [RunOnlyConditions {
+            test: "test_response".to_owned(),
+            conditions: 4,
+            ran: 2,
+            ..Default::default()
+        }]
+    );
+    let corners: Vec<&str> = found
+        .measurements
+        .iter()
+        .filter_map(|m| m.condition.as_option().map(|c| c.corner.as_str()))
+        .collect();
+    assert_eq!(corners, ["ss", "ss", "ss", "ss"]);
+    // A mark of no conditions runs all of them.
+    let all = TESTS.replace(
+        r#""response": test("#,
+        r#""response": test(run_only = True, "#,
+    );
+    let found = simple_report(&all, &extracted(&pool, &gains()));
+    let narrowed = found.run_only.as_option().expect("narrowed");
+    assert_eq!(narrowed.conditions[0].conditions, 4);
+    assert_eq!(narrowed.conditions[0].ran, 4);
+}
+
+#[test]
 fn each_records_a_maps_figures_apart_in_its_keys_order() {
     // As spec.py's `each` records a mapping that a Python spec sorted:
     // each key's figure a measurement of its own, labelled by its key.

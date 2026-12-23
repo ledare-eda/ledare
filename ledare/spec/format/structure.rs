@@ -1081,6 +1081,11 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
             structure.pdk_list(&after.pdks);
             structure.required_reason(&after.place, after.why.as_option(), "after_layout's why");
         }
+        if let Some(marked) = test.run_only.as_option()
+            && (!marked.conditions.is_empty() || !marked.added.is_empty())
+        {
+            structure.sum(&marked.place, &marked.conditions, &marked.added);
+        }
         if test.expectations.is_empty() {
             structure.error(&test.place, "a test expects something: expect is empty");
         }

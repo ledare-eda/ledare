@@ -82,13 +82,12 @@ use spec_fixtures::conditions::{Condition, resolve};
 use spec_fixtures::load::{Block, Loaded, Text, loaded};
 use spec_format::axes::TestAxes;
 use spec_format::columns::value_formulas;
-use spec_format::model::Axis;
 use spec_format::model::{Bench, Look, Spec, measure, query};
 use spec_format::{
-    At, Diagnostic, Expanded, Factor, File, Formulas, MeasurementType, Sources, check_look,
-    read_look,
+    At, Diagnostic, Expanded, File, Formulas, MeasurementType, Sources, check_look, read_look,
 };
 use spec_look_paths::{Fault, Walked, schematic_of, walked};
+use spec_runner::matching::{agrees, branches};
 use spec_runner::plan::{checked, effective_test};
 
 pub mod activities;
@@ -849,10 +848,32 @@ pub fn selected(
                     .full_conditions
                     .iter()
                     .any(|call| agrees(call, choice, &named));
-                let message = if before {
+                // One that the check would run but for the test's
+                // `run_only` mark's conditions.
+                let unmarked = effective
+                    .unmarked_run_indices
+                    .iter()
+                    .any(|&index| agrees(&effective.full_conditions[index], choice, &named));
+                let message = if unmarked {
                     let mut ran: Vec<String> = Vec::new();
                     for (_, call) in &run {
                         let call = shown(call, &named);
+                        if !ran.contains(&call) {
+                            ran.push(call);
+                        }
+                    }
+                    format!(
+                        "query {}'s where chooses {}, at which test {} runs no call while the spec marks it run_only at {}",
+                        asked.name,
+                        shown(choice, &named),
+                        test.name,
+                        listed(&ran)
+                    )
+                } else if before {
+                    // What after_layout keeps, whatever a mark keeps of it.
+                    let mut ran: Vec<String> = Vec::new();
+                    for &index in &effective.unmarked_run_indices {
+                        let call = shown(&effective.full_conditions[index], &named);
                         if !ran.contains(&call) {
                             ran.push(call);
                         }
@@ -890,39 +911,6 @@ pub fn selected(
         faults.extend(messages.into_iter().map(|message| (place, message)));
     }
     Selected { faults, conditions }
-}
-
-/// The branches of `expanded`, a where's conditions: each product of the
-/// sum that it is, in their order, a factor that is a sum of its own, a
-/// formula that adds products, distributed over the product's other
-/// factors, so that each branch is a product of axes alone, which name the
-/// axes that it chooses by. `temperatures(-40) * either`, where `either =
-/// corners("ss") + corners("tt")`, is two branches, `temperatures(-40) *
-/// corners("ss")` and `temperatures(-40) * corners("tt")`, whose conditions
-/// are where's, each branch's in the order that the runner resolves them.
-fn branches(expanded: &Expanded) -> Vec<Vec<Axis>> {
-    let mut found = Vec::new();
-    for product in &expanded.products {
-        let mut partial: Vec<Vec<Axis>> = vec![Vec::new()];
-        for factor in product {
-            let options = match factor {
-                Factor::Axis(axis) => vec![vec![axis.clone()]],
-                Factor::Sum(sum) => branches(sum),
-            };
-            partial = partial
-                .iter()
-                .flat_map(|before| {
-                    options.iter().map(move |option| {
-                        let mut after = before.clone();
-                        after.extend(option.iter().cloned());
-                        after
-                    })
-                })
-                .collect();
-        }
-        found.extend(partial);
-    }
-    found
 }
 
 /// Of `spec`'s tests, by name, why `pool` runs none of each that it leaves
@@ -1012,43 +1000,6 @@ fn left_out(spec: &Spec, pool: &Pool) -> Result<HashMap<String, String>, String>
         left.insert(test.name.clone(), why);
     }
     Ok(left)
-}
-
-/// Whether `call`, a test's condition, agrees with `choice`, a condition of
-/// a `where`'s, on every axis that the where names, `named`: the
-/// condition's own, and each name that an axis of the block's own assigns,
-/// a value of one dimension in either's unit.
-fn agrees(call: &Condition, choice: &Condition, named: &TestAxes) -> bool {
-    let own = named.axes.iter().all(|axis| match axis.as_str() {
-        "corner" => call.corner == choice.corner,
-        "passive_corner" => call.passive_corner == choice.passive_corner,
-        "temperature" => call.temperature_c == choice.temperature_c,
-        "supply" => call.supply_scale == choice.supply_scale,
-        _ => true,
-    });
-    own && named.assigned.keys().all(|name| {
-        let value = |condition: &Condition| {
-            condition
-                .values
-                .iter()
-                .find(|(found, _, _)| found == name)
-                .map(|(_, value, unit)| (*value, unit.clone()))
-        };
-        match (value(call), value(choice)) {
-            (Some((a, a_unit)), Some((b, b_unit))) => same(a, &a_unit, b, &b_unit),
-            _ => false,
-        }
-    })
-}
-
-/// Whether `a` in `a_unit` and `b` in `b_unit` are one value: of one unit,
-/// equal, else equal as `b` converts to `a`'s unit, to a double's rounding.
-fn same(a: f64, a_unit: &str, b: f64, b_unit: &str) -> bool {
-    if a_unit == b_unit {
-        return a == b;
-    }
-    quantity::convert(b, b_unit, a_unit)
-        .is_ok_and(|converted| (converted - a).abs() <= 1e-12 * a.abs().max(converted.abs()))
 }
 
 /// `choice` on the axes that `named` names, as a message says it.

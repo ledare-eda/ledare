@@ -30,7 +30,7 @@ use spec_format::model::{Bench, Expectation, Spec, Test};
 use spec_format::{Formulas, TypedLimits};
 use spec_report_rust_proto::ledare::{
     CappedMeasurement, CappedTest, ChosenMismatch, LeftToLayout, PostlayoutSubset, RunOnly,
-    SampleSubset, SpecReport, TestError,
+    RunOnlyConditions, SampleSubset, SpecReport, TestError,
 };
 
 use crate::BlockUnderTest;
@@ -345,6 +345,20 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
     )?;
     let simulated = simulated(check.plan, stages)?;
     record_postlayout_subsets(&mut report, &planned, extracted);
+    // Of a check that the spec's `run_only` marks narrow, how many of each
+    // marked test's conditions it ran.
+    if let Some(narrowed) = report.run_only.as_option_mut() {
+        narrowed.conditions = planned
+            .iter()
+            .map(|(test, effective)| RunOnlyConditions {
+                test: format!("test_{}", test.name),
+                conditions: u32::try_from(effective.unmarked_run_indices.len())
+                    .expect("conditions fit in u32"),
+                ran: u32::try_from(effective.run_indices.len()).expect("conditions fit in u32"),
+                ..Default::default()
+            })
+            .collect();
+    }
     record_chosen(
         &mut report,
         pdk,
