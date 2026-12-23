@@ -49,6 +49,11 @@ fn groups(run: &Run) -> BTreeMap<(usize, usize), usize> {
     group
 }
 
+/// Whether `a` and `b` are the two halves of one row.
+fn halves(a: &Of, b: &Of) -> bool {
+    a.band == b.band && a.half.is_some() && b.half.is_some() && a.half != b.half
+}
+
 impl<'a> Takes<'_, 'a> {
     /// The group of the run's stops between two columns that `t` is in.
     pub fn group_of(&self, t: &Taken) -> Option<usize> {
@@ -95,14 +100,33 @@ impl<'a> Takes<'_, 'a> {
         slots.all(|slot| slot == first).then_some(first)
     }
 
+    /// Why the run doesn't take `t`, whose contact `earlier` takes already, by
+    /// a join that is no other half's in `t`'s group.
+    fn repeated(&self, earlier: &Taken, t: &Taken) -> String {
+        let words = &self.run.words;
+        let (one, other) = (&earlier.set, &t.set);
+        if halves(&earlier.of, &t.of) {
+            format!(
+                "{words} takes the contact on the axis twice, by {one} and by {other}, written \
+                 apart: it lands on a contact once, so write the two joins next to each other"
+            )
+        } else if one == other {
+            format!(
+                "{words} takes {one} twice: it lands on a contact once, so take them by one join"
+            )
+        } else {
+            format!(
+                "{words} takes a contact twice, by {one} and by {other}: it lands on a contact \
+                 once, so take each by one join"
+            )
+        }
+    }
+
     /// The contact that takes `t`'s place already, and whether `t` is its
     /// second occurrence on the frame's axis, taken by the joins of both
     /// halves of its row in one group.
     fn earlier(&self, t: &Taken) -> Option<(usize, bool)> {
         let same = |u: &Taken| u.contact.name == t.contact.name;
-        let halves = |a: &Of, b: &Of| {
-            a.band == b.band && a.half.is_some() && b.half.is_some() && a.half != b.half
-        };
         let of_both_halves = self
             .taken
             .iter()
@@ -120,7 +144,8 @@ impl<'a> Expander<'a> {
     /// joins of both halves take in one group, is taken once, by the first:
     /// its via is the other join's too, provided both joins agree on
     /// `continues`. Conflicting `continues` requests and other duplicate
-    /// contacts across joins of one wire or strap are refused.
+    /// contacts across joins of one wire or strap are refused, those that a
+    /// join repeats together.
     pub(super) fn take_joins<'r>(&mut self, run: &'r Run) -> Takes<'r, 'a> {
         let mut takes = Takes {
             run,
@@ -128,6 +153,7 @@ impl<'a> Expander<'a> {
             twice: Vec::new(),
             group: groups(run),
         };
+        let mut repeats: Vec<Span> = Vec::new();
         for t in self.take_sets(run) {
             let Some((u, opposite_halves)) = takes.earlier(&t) else {
                 takes.taken.push(t);
@@ -151,7 +177,11 @@ impl<'a> Expander<'a> {
                 DuplicateContact::DeduplicateAxis => takes.twice.push((t, u)),
                 DuplicateContact::ConflictingContinues { span, message }
                 | DuplicateContact::Overlapping { span, message } => self.fail(span, message),
-                DuplicateContact::KeepSeparate => takes.taken.push(t),
+                DuplicateContact::Repeated if repeats.contains(&t.range) => {}
+                DuplicateContact::Repeated => {
+                    repeats.push(t.range);
+                    self.fail(t.range, takes.repeated(earlier, &t));
+                }
             }
         }
         takes

@@ -1099,6 +1099,8 @@ once, and the contact is still each half's, so a column `centred_on` either
 half, or a part of it, may stand on it. A part's join is no point of its own:
 the set is, and its parts' `cuts` are compared part by part (see
 [Symmetry](#symmetry)). A rail and a strap take a set whole and take no part.
+Any other contact that two joins of a wire take, or two of a strap between
+things side by side, is refused at the later join: one join takes it.
 
 #### Passive rows
 

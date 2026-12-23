@@ -11,13 +11,13 @@ body_net.stk:12:58: a row of resistors' body is the row's own tap, which it draw
 
 == body_options.stk
 passes on: 
-body_options.stk:15:73: a row of resistors' body is the row's own tap, which takes no `ring`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
+body_options.stk:15:73: a row of resistors' body is the row's own tap, which takes no `ring`: it takes joins, `cuts` and `to` as any rail does (in gf180mcuD, sky130A)
                     body1 := rail(net("vss"), width = p().width, ring = top),
                                                                         ^^^
-body_options.stk:20:62: a row of resistors' body is the row's own tap, which takes no `contact_rows`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
+body_options.stk:20:62: a row of resistors' body is the row's own tap, which takes no `contact_rows`: it takes joins, `cuts` and `to` as any rail does (in gf180mcuD, sky130A)
                     body2 := rail(net("vss"), contact_rows = 2, width = 2000),
                                                              ^
-body_options.stk:20:73: a row of resistors' body is the row's own tap, which takes no `width`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
+body_options.stk:20:73: a row of resistors' body is the row's own tap, which takes no `width`: it takes joins, `cuts` and `to` as any rail does (in gf180mcuD, sky130A)
                     body2 := rail(net("vss"), contact_rows = 2, width = 2000),
                                                                         ^^^^
 body_options.stk:23:51: `body2` is a row of resistors' body, its own tap, which tops no ring: a ring's rails are rows of taps (in gf180mcuD, sky130A)
@@ -791,13 +791,13 @@ diodes_refused.stk:37:33: a row of a diode's pattern "D2 | D3": its pattern hold
 diodes_refused.stk:38:32: "R1" in a row of a diode's pattern "R1" is a resistor, where the row's devices are one diode (in gf180mcuD, sky130A)
                 kind := diodes("R1", kind_body := rail(net("vss"))),
                                ^^^^
-diodes_refused.stk:41:66: a row of a diode's body is the row's own tap, which takes no `contact_rows`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
+diodes_refused.stk:41:66: a row of a diode's body is the row's own tap, which takes no `contact_rows`: it takes joins, `cuts` and `to` as any rail does (in gf180mcuD, sky130A)
                     opts_body := rail(net("vss"), contact_rows = 2, width = 900, ring = top),
                                                                  ^
-diodes_refused.stk:41:77: a row of a diode's body is the row's own tap, which takes no `width`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
+diodes_refused.stk:41:77: a row of a diode's body is the row's own tap, which takes no `width`: it takes joins, `cuts` and `to` as any rail does (in gf180mcuD, sky130A)
                     opts_body := rail(net("vss"), contact_rows = 2, width = 900, ring = top),
                                                                             ^^^
-diodes_refused.stk:41:89: a row of a diode's body is the row's own tap, which takes no `ring`: it takes joins, `cuts`, `to` and `pin` as any rail does (in gf180mcuD, sky130A)
+diodes_refused.stk:41:89: a row of a diode's body is the row's own tap, which takes no `ring`: it takes joins, `cuts` and `to` as any rail does (in gf180mcuD, sky130A)
                     opts_body := rail(net("vss"), contact_rows = 2, width = 900, ring = top),
                                                                                         ^^^
 diodes_refused.stk:43:51: `opts_body` is a row of a diode's body, its own tap, which tops no ring: a ring's rails are rows of taps (in gf180mcuD, sky130A)

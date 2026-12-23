@@ -729,7 +729,7 @@ impl<'a> Expander<'a> {
                             continue;
                         }
                         super::DuplicateContact::DeduplicateAxis
-                        | super::DuplicateContact::KeepSeparate => {}
+                        | super::DuplicateContact::Repeated => {}
                     }
                 } else {
                     seen.insert(

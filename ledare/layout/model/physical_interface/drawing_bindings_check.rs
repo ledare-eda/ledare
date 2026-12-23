@@ -613,7 +613,9 @@ fn check_site_backings(
         check_backing_metal(backing, geom, contributions, &ctx)?;
         check_backing_points(backing, &ctx)?;
     }
-    for (port, (count, has_empty_key)) in port_backing_counts {
+    // In the backings' order, so that the first such port is named each time.
+    for SiteBacking { port, .. } in &bindings.site_backings {
+        let (count, has_empty_key) = port_backing_counts[port.as_str()];
         if count > 1 && has_empty_key {
             return Err(InterfaceError::Malformed(format!(
                 "site_backings for port {port:?}: cannot combine an empty site_key with multiple \

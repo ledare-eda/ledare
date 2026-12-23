@@ -2930,7 +2930,7 @@ impl<'a> Builder<'a> {
                     range,
                     format!(
                         "{row} body is the row's own tap, which takes no `{word}`: it takes \
-                         joins, `cuts`, `to` and `pin` as any rail does"
+                         joins, `cuts` and `to` as any rail does"
                     ),
                 );
             }

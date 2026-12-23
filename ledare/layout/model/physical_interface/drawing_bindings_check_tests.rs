@@ -459,6 +459,23 @@ fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches(
     let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
     assert!(err.to_string().contains("empty site_key"), "{err}");
 
+    // Of several such ports, the first in the backings' order is named.
+    let backing = |(port, site_key): (&str, &str)| SiteBacking {
+        port: port.to_string(),
+        site_key: site_key.to_string(),
+        ..Default::default()
+    };
+    bad.site_backings = ["d", "b", "e", "a", "c"]
+        .into_iter()
+        .flat_map(|port| [(port, ""), (port, "pin_1")])
+        .map(backing)
+        .collect();
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(
+        err.to_string().contains("site_backings for port \"d\""),
+        "{err}"
+    );
+
     // 18. Non-empty flattened_subcells is rejected (must be merged before validation).
     let mut bad = valid.clone();
     bad.flattened_subcells

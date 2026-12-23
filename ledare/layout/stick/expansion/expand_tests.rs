@@ -357,6 +357,74 @@ fn a_column_under_its_layers_least_width_is_refused() {
     );
 }
 
+/// A run lands on a contact once: a strap or a wire whose joins share one is
+/// refused at the later join, once for all that they share.
+#[test]
+fn a_run_that_takes_a_contact_twice_is_refused() {
+    let strapped = |joins: &str| {
+        layout(
+            "top, load",
+            "                top := rail(net(\"vdd\")),
+                load := row(\"M3 M4\", sd = \"down\"),
+",
+        )
+        .replace(
+            "            ],
+        ),
+",
+            &format!(
+                "            ],
+            straps = [strap(net(\"outn\"), {joins})],
+        ),
+"
+            ),
+        )
+    };
+    let wired = |joins: &str| {
+        layout(
+            "pair, ground",
+            &format!(
+                "                pair := row(\"M1 | M2\", sd = \"down\"),
+                t := track(wire(net(\"tail\"), {joins})),
+                ground := rail(net(\"vss\")),
+"
+            ),
+        )
+        .replace(
+            "                right_end(pair, ground),",
+            "                c := column(net(\"tail\"), to = \"bottom\"),
+                right_end(pair, ground),",
+        )
+    };
+    for (text, message) in [
+        (
+            strapped("contacts(load), gate(load), contacts(load)"),
+            "the strap strap.outn.load takes `load`'s contacts of \"outn\" twice: it lands on a \
+             contact once, so take them by one join",
+        ),
+        (
+            wired("[contacts(pair), contacts(pair), c]"),
+            "the wire of \"tail\" on `t` takes `pair`'s contacts of \"tail\" twice: it lands on \
+             a contact once, so take them by one join",
+        ),
+        (
+            wired("[contacts(pair), contacts(left(pair)), c]"),
+            "the wire of \"tail\" on `t` takes a contact twice, by `pair`'s contacts of \
+             \"tail\" and by `pair`'s contacts of \"tail\" in its left half: it lands on a \
+             contact once, so take each by one join",
+        ),
+        (
+            wired("contacts(left(pair)), c, contacts(right(pair))"),
+            "the wire of \"tail\" on `t` takes the contact on the axis twice, by `pair`'s \
+             contacts of \"tail\" in its left half and by `pair`'s contacts of \"tail\" in its \
+             right half, written apart: it lands on a contact once, so write the two joins next \
+             to each other",
+        ),
+    ] {
+        assert_eq!(expanded(&text).err(), Some(vec![message.to_string()]));
+    }
+}
+
 /// A width that the drawing would round out, 281 nm on gf180mcuD's 5 nm
 /// grid, drawn 290 nm, past the room that the lowering keeps for the
 /// column's end pads: refused, as the lowering refuses a `width`
