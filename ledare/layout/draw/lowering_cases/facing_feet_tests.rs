@@ -3,8 +3,8 @@
 
 //! Tests of two rows of capacitor units' feet facing each other across a
 //! channel, which one wire takes, that the expansion makes a construction of
-//! the catalogue's `facing_feet_on_track` (stick/expansion/run.rs and
-//! feet.rs; proposals/done/lowering_construction_choices.md, "Step 5, family 3"),
+//! the catalogue's `facing_feet_on_track` (stick/expansion/run/pairs.rs
+//! and feet.rs; proposals/done/lowering_construction_choices.md, "Step 5, family 3"),
 //! each diagram placed on real rows of a block of MIM capacitors, expanded,
 //! lowered through production `draw_lowering`, finished, and its cell
 //! checked by the repository's DRC.

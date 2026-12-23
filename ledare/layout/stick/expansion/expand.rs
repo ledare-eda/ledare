@@ -718,7 +718,7 @@ pub(crate) struct Expander<'a> {
     aligned_more: opposing::Aligned,
     /// The shared via of each aligned pair that keeps it, by the via's
     /// name: its construction's name where it could open as a site
-    /// (`run.rs`), else `None`.
+    /// (`run/pairs.rs`), else `None`.
     aligned_plain: BTreeMap<String, Option<String>>,
     /// The runs' joins that open as stepped via stacks, which
     /// [`Expander::stepped_constructions`] makes sites once every statement
@@ -726,7 +726,7 @@ pub(crate) struct Expander<'a> {
     stepped: Vec<stepped::Stepped>,
     /// The plain via of each join that could open as a stepped via stack
     /// but keeps its stacked via, by the via's name: its construction's
-    /// name (`run.rs`).
+    /// name (`run/stacks.rs`).
     stepped_plain: BTreeMap<String, Option<String>>,
     /// The contacts and gate straps that the wires' joins take from rows of
     /// transistors, found once a run needs them ([`opposing::Escaping`]).

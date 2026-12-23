@@ -4,8 +4,8 @@
 //! What Stick's expansion holds of a landing that a script names, checked
 //! where the script names it: two terminals that share one landing face
 //! each other, as the expansion shares the upper one's via
-//! (expansion/run.rs, `shared`), at the call of `access`, and so do two
-//! that a reach joins on one via, at the call of `reach`; and once the
+//! (expansion/run/facing.rs, `shared_vias`), at the call of `access`, and so
+//! do two that a reach joins on one via, at the call of `reach`; and once the
 //! script has run, the track that a landing between two vias stands on, a
 //! straight run of its bottom metal that joins them, by the lowering's own
 //! rules, which it shares with the lowering in the crate `straight_runs`,

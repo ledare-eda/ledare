@@ -30,7 +30,7 @@
 //! ([`Expander::hold_feet`]), which none of these should fail.
 //!
 //! Two that the run pairs instead, facing each other apart within the
-//! envelope or aligned where a trigger opens them (run.rs), are a
+//! envelope or aligned where a trigger opens them (run/pairs.rs), are a
 //! construction of the catalogue's `facing_feet_on_track` (opposing.rs),
 //! whose stubs and vias the lowering chooses: each foot's via is its slot,
 //! which its order holds beyond its row's bound as a via of its own
@@ -88,7 +88,7 @@ fn beyond(legs: Side) -> &'static str {
 
 /// The item `item` of `run` where it is brackets that hold a column; `None`
 /// of a join written alone or of brackets of sets alone.
-fn bracket_with_column(run: &Run, item: usize) -> Option<usize> {
+pub(super) fn bracket_with_column(run: &Run, item: usize) -> Option<usize> {
     let (bracket, parts) = run.items.get(item)?;
     (*bracket && parts.iter().any(|p| matches!(p, Part::Column(_)))).then_some(item)
 }
