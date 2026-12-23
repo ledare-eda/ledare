@@ -766,9 +766,11 @@ Each entry is rewritten by the step that changes it, not by this proposal.
 - **The 5 nm implant-seam asymmetry in a stack mirrored top to bottom.** Where
   two rows' implant edges are grid-aligned and an odd number of grid steps
   apart, `boundary` in `ledare/layout/rows/stacking.rs` snaps each seam 2.5 nm
-  low, leaving mirrored seams 5 nm off each other's reflection; recorded, not
-  fixed, in
-  [framework_feedback.md](../framework_feedback.md#functionality-gaps).
+  low, leaving mirrored seams 5 nm off each other's reflection. Fixed since: the
+  n+ implant takes the half step
+  ([rows.md](../../internal/decisions/rows.md#rows), "Where two neighbouring
+  rows' implants meet half a grid step off the grid, the n+ implant takes the
+  half step.").
 - **Rows of cells, and a new well, folding a bound beyond a neighbour into one
   gap.** `faced` (rows of cells in a stack of three rows or more, where
   `least_apart` keeps every gap as placed) and the stacking's new-well rule

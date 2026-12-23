@@ -3847,10 +3847,10 @@ into a second sign-off report without `fill_mirrored` (duplicates wiring and
 alters DRC's inputs when making comparison failures non-blocking protects every
 consumer); a geometric check refusing a flagged cell whose drawing isn't its own
 `mirror_y` reflection (would refuse the mirror bank — 62/44 unreflected crossing
-shapes and 4/6 unreflected pins — plus `py_test` fixtures, `mim_l_mk` markers
-and 5 nm implant seams); deriving the flag from drawn geometry (neither exact
-`mirror_y` nor global half turn holds of the mirror bank's crossing shapes,
-where 0/62 `gf180mcuD` and 18/44 `sky130A` match global half turn); renaming
+shapes and 4/6 unreflected pins — plus `py_test` fixtures and `mim_l_mk`
+markers); deriving the flag from drawn geometry (neither exact `mirror_y` nor
+global half turn holds of the mirror bank's crossing shapes, where 0/62
+`gf180mcuD` and 18/44 `sky130A` match global half turn); renaming
 `Cell.top_to_bottom` or `top_to_bottom()` (churns every proto, test and user
 once the docs, `.stkexp` text and sign-off line state what the flag does).
 
