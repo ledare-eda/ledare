@@ -7932,48 +7932,56 @@ um: before the room read the far station, a wall of another net 0.54 um from
 such a line held its room and took G13's pad. Metal of the net's that no wire of
 the via leads to, a loop of its routing back to a station or a shape drawn
 before the routing, isn't read; nor are two vias of one line nearer than their
-cuts' space. The room is that box grown on every side by what G13's width pass,
-which runs before it reads the pads, widens each edge of a least-wide line, half
-the relaxed width's increase rounded up to the grid (`Tech::end_room_growth`: 15
-nm on m2 to m4, 25 nm on m5), so that a line of another net that it widens
-toward the pad leaves the pad its space: without it, the current DAC's diagram
-kept 25 of its 27 pads at via2 blocked, each by a neighbouring column widened 15
-nm into the pad's space. It is known before the solve, from the IR and each
-option's pads, once every via's pads are known. The decide pass reads it, and
-its decision carries each via's at the option that the solve took, which the
-draw pass holds rather than reading it again (`DecidedBounds.rooms`), as its
-choices, one option each, would read the routing that a wire leads to at that
-option alone: so read, the folded cascode's room on m2 at the via of
-`inp_pin@t_inn_inp_quad2` reached 230 nm below its point where every option's
-reached 325 nm or more, and an order kept a wire 95 nm nearer than the decide
-pass's model held it (proposals/done/lowering_objective.md, step 2). A room is a
-footprint of the via's own, of its net and joins, which the solve keeps apart
-from other nets' shapes and rooms as it keeps any pad, at the drawn space, a
-spacing's distance, or the least where `allow_min_space` covers the two: in the
-orders' differences, the completion's candidates, a choice via's at the bound of
-its options' rooms, so that an order keeps whichever the solve takes, the
-keep-off of matched gates and of the same metal, as routing metal, the cell's
-edges where a boundary reaches them, the room less its growth, so that the pad
-stays inside the box, and the proof, so that a room that no relation can keep
-fails, saying so; and from a MIM capacitor's bottom plate as its decks grow it,
-of its own net too, at the capacitor's space ("The proof holds a MIM capacitor's
-bottom plate as its decks grow it ..."). Where no boundary reaches a side, the
-cell's box that G13 reads holds the room less its growth (the drawing's reserved
-pads, draw/applied.rs's `reserved_pads`): the lowering reserved it as it
-reserves its pads, and G13's pad then grows the box no further than the room,
-where without it G13 left the pads of a lone run's ends out for the cell's
-boundary. An order against a placed object keeps a room off the object's box,
-whose nets it doesn't know, as it keeps a pad. But from a shape drawn before the
-routing that no placed object holds, which no order names ("Every layout
-completes its orders in the lowering's solve, ..."), a room is kept only as far
-as the solve happens to stand the two apart: a lack there would refuse a layout
-over a pad that G13 merely leaves out, which no statement but `no_end_pads`
-could answer. Not from a part of a MIM capacitor's bottom plate as its decks
-grow it, held or not: the proof holds the room the capacitor's space from it, of
-its own net too, and refuses a room that no order keeps there ("The proof holds
-a MIM capacitor's bottom plate as its decks grow it ..."), as G13's pad in it
-would break MIMTM.1, not merely be left out. A shield and the net that it
-shields keep none from each other (`Asked::room_kept`): `shield` holds the
+cuts' space. A run with an end that nothing holds, a junction that ends one
+segment and that no distance holds, as Stick's expansion gives a run beyond
+whose contacts a column may stand (stick/expansion/run/open.rs), stops as near
+its outermost via as the least area allows. So the run may end at any via along
+it: a via beside that end is read with the wire to it and without, and one along
+the run with the pads, too, of the vias that land on the run (`open_end`,
+`leads_to_open_end`). Read as other runs are, such a run asked for less room
+than G13's pads take, and the folded cascode with open columns looked up to 1 um
+better than it is. The room is that box grown on every side by what G13's width
+pass, which runs before it reads the pads, widens each edge of a least-wide
+line, half the relaxed width's increase rounded up to the grid
+(`Tech::end_room_growth`: 15 nm on m2 to m4, 25 nm on m5), so that a line of
+another net that it widens toward the pad leaves the pad its space: without it,
+the current DAC's diagram kept 25 of its 27 pads at via2 blocked, each by a
+neighbouring column widened 15 nm into the pad's space. It is known before the
+solve, from the IR and each option's pads, once every via's pads are known. The
+decide pass reads it, and its decision carries each via's at the option that the
+solve took, which the draw pass holds rather than reading it again
+(`DecidedBounds.rooms`), as its choices, one option each, would read the routing
+that a wire leads to at that option alone: so read, the folded cascode's room on
+m2 at the via of `inp_pin@t_inn_inp_quad2` reached 230 nm below its point where
+every option's reached 325 nm or more, and an order kept a wire 95 nm nearer
+than the decide pass's model held it (proposals/done/lowering_objective.md, step
+2). A room is a footprint of the via's own, of its net and joins, which the
+solve keeps apart from other nets' shapes and rooms as it keeps any pad, at the
+drawn space, a spacing's distance, or the least where `allow_min_space` covers
+the two: in the orders' differences, the completion's candidates, a choice via's
+at the bound of its options' rooms, so that an order keeps whichever the solve
+takes, the keep-off of matched gates and of the same metal, as routing metal,
+the cell's edges where a boundary reaches them, the room less its growth, so
+that the pad stays inside the box, and the proof, so that a room that no
+relation can keep fails, saying so; and from a MIM capacitor's bottom plate as
+its decks grow it, of its own net too, at the capacitor's space ("The proof
+holds a MIM capacitor's bottom plate as its decks grow it ..."). Where no
+boundary reaches a side, the cell's box that G13 reads holds the room less its
+growth (the drawing's reserved pads, draw/applied.rs's `reserved_pads`): the
+lowering reserved it as it reserves its pads, and G13's pad then grows the box
+no further than the room, where without it G13 left the pads of a lone run's
+ends out for the cell's boundary. An order against a placed object keeps a room
+off the object's box, whose nets it doesn't know, as it keeps a pad. But from a
+shape drawn before the routing that no placed object holds, which no order names
+("Every layout completes its orders in the lowering's solve, ..."), a room is
+kept only as far as the solve happens to stand the two apart: a lack there would
+refuse a layout over a pad that G13 merely leaves out, which no statement but
+`no_end_pads` could answer. Not from a part of a MIM capacitor's bottom plate as
+its decks grow it, held or not: the proof holds the room the capacitor's space
+from it, of its own net too, and refuses a room that no order keeps there ("The
+proof holds a MIM capacitor's bottom plate as its decks grow it ..."), as G13's
+pad in it would break MIMTM.1, not merely be left out. A shield and the net that
+it shields keep none from each other (`Asked::room_kept`): `shield` holds the
 shield's columns as near the net's as the rules let, which a room would push
 apart. No fill, cut or drawing reads a room; the drawing reports it
 (`Drawn.end_rooms`). A choice via's rooms are its options', with edges of the

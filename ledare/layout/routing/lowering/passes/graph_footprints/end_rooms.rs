@@ -115,11 +115,17 @@ fn leaving(
     for layer in room_metals(read, n)? {
         let least = tech.width(&layer)?;
         let mut wires = Vec::new();
+        // The places among them of those that lead to a free end alone, which may
+        // stand next to the via, so that the line ends at it.
+        let mut ending = Vec::new();
         for s in read.incident.get(point.as_str()).into_iter().flatten() {
             if s.layer != layer {
                 continue;
             }
-            let (far, open) = reached(read, pad_sets, &layer, point, s)?;
+            let (far, open) = reached(read, pad_sets, &n.name, &layer, point, s)?;
+            if leads_to_open_end(read, point, s) {
+                ending.push(wires.len());
+            }
             wires.push(Leaving {
                 along: if horizontal(s) { Way::X } else { Way::Y },
                 forward: away(read, s, point),
@@ -129,7 +135,19 @@ fn leaving(
             });
         }
         if landing_layer(n) != Some(layer.as_str()) {
-            found.insert(layer, vec![wires]);
+            let mut configs = vec![wires.clone()];
+            for &end in &ending {
+                let without = wires.iter().enumerate().filter(|(k, _)| *k != end);
+                configs.push(without.map(|(_, w)| w.clone()).collect());
+            }
+            if ending.len() > 1 {
+                let without = wires
+                    .iter()
+                    .enumerate()
+                    .filter(|(k, _)| !ending.contains(k));
+                configs.push(without.map(|(_, w)| w.clone()).collect());
+            }
+            found.insert(layer, configs);
             continue;
         }
         let track = of(&read.tracks, &n.name);
@@ -141,7 +159,7 @@ fn leaving(
                 let mut add_horiz =
                     |at_pt: &str, seg: &Segment, forward: bool| -> Result<(), Error> {
                         let mut cfg = wires.clone();
-                        let (far, open) = reached(read, pad_sets, &layer, at_pt, seg)?;
+                        let (far, open) = reached(read, pad_sets, &n.name, &layer, at_pt, seg)?;
                         cfg.push(Leaving {
                             along: Way::X,
                             forward,
@@ -182,7 +200,7 @@ fn leaving(
                         // short opposite stub at the same vertex cannot mask a
                         // long branch's G13 end-pad reservation.
                         let mut cfg = wires.clone();
-                        let (far, open) = reached(read, pad_sets, &layer, v_pt, w)?;
+                        let (far, open) = reached(read, pad_sets, &n.name, &layer, v_pt, w)?;
                         cfg.push(Leaving {
                             along: Way::Y,
                             forward: away(read, w, v_pt),
@@ -204,7 +222,7 @@ fn leaving(
                     if s.layer != layer {
                         continue;
                     }
-                    let (far, open) = reached(read, pad_sets, &layer, end_pt, s)?;
+                    let (far, open) = reached(read, pad_sets, &n.name, &layer, end_pt, s)?;
                     cfg.push(Leaving {
                         along: if horizontal(s) { Way::X } else { Way::Y },
                         forward: away(read, s, end_pt),
@@ -247,11 +265,14 @@ fn away(read: &Read, s: &Segment, point: &str) -> bool {
 /// which holds the line, as far either side as it is wide; and whether
 /// metal of its own may reach any distance below and above the line
 /// (`open`): a wire that turns off it, that way, or a rail's or a track's
-/// native metal on the layer at its points, either way.
+/// native metal on the layer at its points, either way. Of a run with an open
+/// end ([`open_end`]), the pads too of the vias that land on it but `via`, whose
+/// room it is, each of which may stand anywhere along it.
 #[allow(clippy::type_complexity)]
 fn reached(
     read: &Read,
     pad_sets: &Pads,
+    via: &str,
     layer: &str,
     point: &str,
     s: &Segment,
@@ -268,6 +289,23 @@ fn reached(
     let span = |r: &Rect| -> (i64, i64) { if along_x { (r.y0, r.y1) } else { (r.x0, r.x1) } };
     let mut spans: Vec<(i64, i64)> = Vec::new();
     let mut open = (false, false);
+    for (name, track) in read.tracks.iter() {
+        let on_it = |run: &Vec<Segment>| {
+            let (first, last) = (&run[0], &run[run.len() - 1]);
+            run.iter().any(|t| t.name == s.name)
+                && [&first.start, &last.end]
+                    .into_iter()
+                    .any(|end| open_end(read, end))
+        };
+        if name != via && track.run.as_ref().is_some_and(on_it) {
+            for p in pads_at(pad_sets, name).filter(|p| p.layer == layer) {
+                let found = span(&p.rect);
+                if !spans.contains(&found) {
+                    spans.push(found);
+                }
+            }
+        }
+    }
     let mut came = s;
     let mut from = point.to_string();
     let mut visited: BTreeSet<String> = BTreeSet::from([from.clone()]);
@@ -288,34 +326,7 @@ fn reached(
             }
             match &n.kind {
                 Some(Kind::Via(v)) => {
-                    let mut shapes: Vec<&Shape> = Vec::new();
-                    shapes.extend(pad_sets.own.get(name).into_iter().flatten());
-                    shapes.extend(
-                        pad_sets
-                            .option_pads
-                            .get(name)
-                            .into_iter()
-                            .flatten()
-                            .flatten(),
-                    );
-                    shapes.extend(
-                        pad_sets
-                            .option_orientations
-                            .get(name)
-                            .into_iter()
-                            .flatten()
-                            .flatten()
-                            .flatten(),
-                    );
-                    shapes.extend(
-                        pad_sets
-                            .fixed_orient_pads
-                            .get(name)
-                            .into_iter()
-                            .flatten()
-                            .flatten(),
-                    );
-                    for p in shapes.into_iter().filter(|p| p.layer == layer) {
+                    for p in pads_at(pad_sets, name).filter(|p| p.layer == layer) {
                         let found = span(&p.rect);
                         if !spans.contains(&found) {
                             spans.push(found);
@@ -372,6 +383,79 @@ fn reached(
         from = at;
     }
     Ok((spans, open))
+}
+
+/// The pads of via `name` about its point, in every way and option of its cuts.
+fn pads_at<'p>(pad_sets: &'p Pads, name: &str) -> impl Iterator<Item = &'p Shape> {
+    let own = pad_sets.own.get(name).into_iter().flatten();
+    let options = pad_sets
+        .option_pads
+        .get(name)
+        .into_iter()
+        .flatten()
+        .flatten();
+    let orientations = (pad_sets.option_orientations.get(name).into_iter())
+        .flatten()
+        .flatten()
+        .flatten();
+    let fixed = (pad_sets.fixed_orient_pads.get(name).into_iter())
+        .flatten()
+        .flatten();
+    own.chain(options).chain(orientations).chain(fixed)
+}
+
+/// Whether `node` is an end of a run that nothing but what lands up to it holds:
+/// a junction that ends one segment, that a via lands between and another node
+/// (`Via.on`), and that no distance holds, as the free end that Stick's expansion
+/// gives a run beyond whose stops a column may stand
+/// (stick/expansion/run/open.rs). The solve stands it as near the run's outermost
+/// via as the least area allows.
+fn open_end(read: &Read, node: &str) -> bool {
+    let junction = matches!(
+        read.nodes.get(node).and_then(|n| n.kind.as_ref()),
+        Some(Kind::Junction(j)) if !j.reaching
+    );
+    let distances = &read.graph.distances;
+    junction
+        && read.incident.get(node).is_some_and(|s| s.len() == 1)
+        && !distances
+            .iter()
+            .any(|d| d.first == node || d.second == node)
+        && (read.landings.iter())
+            .filter_map(|(_, v)| v.on.as_option())
+            .any(|on| on.first == node || on.second == node)
+}
+
+/// Whether segment `s`, which leaves `point`, leads straight on to an open end
+/// ([`open_end`]) past junctions alone.
+fn leads_to_open_end(read: &Read, point: &str, s: &Segment) -> bool {
+    let forward = away(read, s, point);
+    let mut from = point.to_string();
+    let mut came = s;
+    loop {
+        let start = of(&read.alias, &came.start);
+        let at = if *start == from {
+            of(&read.alias, &came.end)
+        } else {
+            start
+        };
+        if open_end(read, at) {
+            return true;
+        }
+        let through = matches!(
+            read.nodes.get(at.as_str()).and_then(|n| n.kind.as_ref()),
+            Some(Kind::Junction(_))
+        );
+        let next = (read.incident.get(at.as_str()).into_iter().flatten())
+            .find(|w| w.name != came.name && w.layer == s.layer && horizontal(w) == horizontal(s));
+        match next.filter(|w| through && away(read, w, at) == forward) {
+            Some(w) => {
+                from.clone_from(at);
+                came = w;
+            }
+            None => return false,
+        }
+    }
 }
 
 /// A span `width` wide about the line, its extra nanometer high, as a wire
