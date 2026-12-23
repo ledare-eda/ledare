@@ -386,11 +386,11 @@ that the error names.
 ## Running a session's deck by hand
 
 A failed, aborted or surprising simulation often needs its deck perturbed to
-find a cause: a coupling capacitor removed, an `.ic` and `uic` added, another
-`reltol`, `method=gear` or SPARSE tried, a floating node tied through 1 GΩ, a
-transient extended, or an aborted analysis run again from time 0. Each PDK of
-the ngspice simulator has a program for that, `<simulator>_session_deck`, which
-`ngspice_simulator` declares beside the simulator
+find a cause: an element of the netlist changed, an `.ic` and `uic` added,
+another `reltol`, `method=gear` or SPARSE tried, a floating node tied through 1
+GΩ, a transient extended, or an aborted analysis run again from time 0. Each PDK
+of the ngspice simulator has a program for that, `<simulator>_session_deck`,
+which `ngspice_simulator` declares beside the simulator
 ([pdks.md](pdks.md#simulator)): `@ledare//pdks/gf180mcuD:ngspice_session_deck`
 and `@ledare//pdks/sky130A:ngspice_session_deck`. It finds a session's request
 on disk, writes the request's deck into a directory with the PDK's models, and
@@ -401,7 +401,9 @@ Its results are for finding a cause, not evidence for a spec or sign-off.
 Nothing reads them, no build caches them, and the solver's checks don't apply to
 what it runs. A cause found by hand becomes a change of the block, its bench or
 its spec, which the block's check then simulates. A look reads what a pool
-simulated and never runs a session ([looks.md](looks.md)).
+simulated and never runs a session ([looks.md](looks.md)). To learn which of the
+extracted wiring changes a figure, no deck needs editing: a look takes the
+wiring out part by part ([looks.md](looks.md#which-wiring-changes-a-figure)).
 
 ### Building it once
 

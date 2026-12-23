@@ -25,6 +25,7 @@ guides that apply to your task:
 | Decide where a calculation, an experiment or a check of your own goes | [beyond_the_spec.md](beyond_the_spec.md) |
 | Understand simulation pools, populations, operating points, and caching | [simulations.md](simulations.md) |
 | Read a block's simulated waveforms and figures as tables with a look (`.look`) | [looks.md](looks.md) |
+| Find which of the wiring makes a figure worse after layout | [Which wiring changes a figure](looks.md#which-wiring-changes-a-figure) |
 | Run a session's deck by hand, edited, to find why a simulation fails, aborts or surprises | [Running a session's deck by hand](simulations.md#running-a-sessions-deck-by-hand) |
 | Write or edit a stick diagram (`.stk`) | [stick_format.md](stick_format.md) |
 | Write or edit a procedural layout (`.stk.star`) | [procedural_layouts.md](procedural_layouts.md) |
@@ -109,6 +110,11 @@ guides that apply to your task:
 - **Fix connectivity before physical sign-off.** For layout changes, fix opens
   and shorts reported by `finish` before debugging DRC and LVS. LVS must pass
   before post-layout simulation can run.
+- **Ask the wiring before you redraw it.** When a figure is worse after layout,
+  let a look take the wiring out part by part with `wiring_ablation(...)`, and
+  read which part does it, rather than reason it out. The devices as drawn can
+  be the cause, and the largest capacitance often isn't
+  ([looks.md](looks.md#which-wiring-changes-a-figure)).
 - **Inspect visual artifacts when needed.** Build the interactive views and
   renders provided by `ledare_block` (`:<block>_<pdk>_render`,
   `:<block>_<pdk>_view`, `:<block>_<pdk>_schematic_view`,
