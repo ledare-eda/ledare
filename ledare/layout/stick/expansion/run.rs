@@ -58,8 +58,7 @@
 //!
 //! This file holds what a run is given ([`Run`]) and what it makes ([`Made`]).
 //! [`Expander::run`] first settles how the run joins each contact that it takes
-//! ([`Plan`]), and then makes the nodes and the pieces of that. The steps of
-//! the first are each by its question:
+//! ([`Plan`]), each step by its question:
 //!
 //! - [`takes`]: which contacts do its joins take, and how does the text group
 //!   and bracket them?
@@ -67,38 +66,48 @@
 //! - [`facing`]: which face each other across a wire, and share one via?
 //! - [`pairs`]: which of those pair in a construction?
 //! - [`stacks`]: which open as stepped via stacks?
+//!
+//! Then it makes what the plan says, the pieces between its stops and its
+//! accesses last:
+//!
+//! - [`nodes`]: what stands on the run at each contact?
+//! - [`stops`]: in which order do its stops stand?
+//! - [`bracketed`]: where does a column in brackets with sets land?
+//! - [`ends`]: which ends and anchors stand where no join's stop does?
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::EnumValue;
 use cell_rust_proto::ledare::Rect;
-use graph_rust_proto::ledare::routing::within::End;
-use graph_rust_proto::ledare::routing::{
-    Distance, Landing, NativeAccess, Segment, Via, Width, Within, native_access, node, segment,
-};
-use placed_rust_proto::ledare::rows::contact::Kind;
+use graph_rust_proto::ledare::routing::{NativeAccess, Segment, Width, native_access, segment};
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Def, Edge, Half, Id, Line, Of, Part as SetPart, PinFilter, Place, Point, Set, Side,
-    StatementKind,
+    Def, Edge, Half, Id, Of, Part as SetPart, PinFilter, Side, StatementKind,
 };
 
-use super::brackets::{self, Stand, Written};
-use super::stations::node_junction;
 use super::{Expander, Taken, origin};
 use crate::contacts::{layer_of, window};
 
+#[path = "run/bracketed.rs"]
+mod bracketed;
+#[path = "run/ends.rs"]
+mod ends;
 #[path = "run/facing.rs"]
 mod facing;
+#[path = "run/nodes.rs"]
+mod nodes;
 #[path = "run/pairs.rs"]
 mod pairs;
 #[path = "run/spines.rs"]
 mod spines;
 #[path = "run/stacks.rs"]
 mod stacks;
+#[path = "run/stops.rs"]
+mod stops;
 #[path = "run/takes.rs"]
 mod takes;
 
+use nodes::{ContactNode, Sharers};
 use pairs::Pairs;
 use spines::{Rises, Spines};
 use stacks::Stack;
@@ -179,10 +188,45 @@ struct Stop {
     /// metal, which no continuation passes, as the lowering takes a pin at
     /// a continued piece's start for the rail's.
     pin: bool,
-    /// Of a mark where a pair's vias stand, no stop of the run's own, the
-    /// pair's place and whether it is the mark of its left edge, which
-    /// finds the run's nodes that its vias land between.
-    mark: Option<(usize, bool)>,
+    /// Of a mark where a construction's vias stand, no stop of the run's own,
+    /// the construction and whether it is the mark of their left edge, which
+    /// finds the run's nodes that they land between.
+    mark: Option<(Construction, bool)>,
+}
+
+impl Stop {
+    /// The stop at `node`, which the text places, its part of a piece's name
+    /// `key`.
+    fn fixed(node: String, key: String, range: Span) -> Self {
+        Self {
+            node,
+            key,
+            x: None,
+            range,
+            rail: None,
+            lands: None,
+            pin: false,
+            mark: None,
+        }
+    }
+
+    /// The stop at `node`, which the run has at `t`'s contact.
+    fn at(node: String, t: &Taken) -> Self {
+        Self {
+            x: Some(middle(t)),
+            ..Self::fixed(node, t.contact.name.clone(), t.range)
+        }
+    }
+
+    /// The mark of the left edge of the vias of `construction`, or of the right
+    /// one, which stands at `x`.
+    fn mark(construction: Construction, left: bool, x: i64, range: Span) -> Self {
+        Self {
+            x: Some(x),
+            mark: Some((construction, left)),
+            ..Self::fixed(String::new(), String::new(), range)
+        }
+    }
 }
 
 /// A stepped via stack's via slots on a run: `low_via`, which joins
@@ -270,6 +314,19 @@ impl Made {
                 .any(|n| self.pins.get(n.as_str()) == Some(&band))
         })
     }
+
+    /// Whether one of its straight runs holds both `a` and `b`, nodes of its.
+    fn one_run_holds(&self, a: &str, b: &str) -> bool {
+        let run_of = |node: &str| {
+            self.runs.iter().position(|r| {
+                r.iter().any(|&k| {
+                    let (_, left, right) = &self.pieces[k];
+                    left == node || right == node
+                })
+            })
+        };
+        run_of(a).is_some_and(|r| run_of(b) == Some(r))
+    }
 }
 
 /// A column that stands on a cell's pin on its own metal: its station, the
@@ -313,6 +370,14 @@ fn holds_set(parts: &[Part]) -> bool {
     parts.iter().any(|p| matches!(p, Part::Set { .. }))
 }
 
+/// A construction that joins some of a run's joins, by its place among
+/// [`Plan::pairs`] or [`Plan::stacks`].
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Construction {
+    Pair(usize),
+    Stack(usize),
+}
+
 /// How a run joins each contact that it takes, settled before it makes a
 /// node of any: the contacts by their indices in `takes`.
 struct Plan<'r, 'a> {
@@ -332,10 +397,33 @@ impl Plan<'_, '_> {
         self.stacks.iter().position(|stack| stack.join == k)
     }
 
+    /// The contacts that `construction` joins.
+    fn joins_of(&self, construction: Construction) -> Vec<usize> {
+        match construction {
+            Construction::Pair(p) => {
+                let pair = &self.pairs.all[p];
+                vec![pair.lower, pair.upper]
+            }
+            Construction::Stack(s) => vec![self.stacks[s].join],
+        }
+    }
+
     /// Whether a construction, a pair's or a stack's, joins contact `k`.
     fn constructed(&self, k: usize) -> bool {
         self.pairs.of(k).is_some() || self.stack_of(k).is_some()
     }
+}
+
+/// The nodes on the metal of the run of `plan`, but its landings and the pins
+/// at the ends of its continued rails: those of `stops`, and the via slots of
+/// its constructions on it, of `nodes`, which carry metal on their via stacks
+/// for authored orders (`orders.rs`) and capacitor-foot orders (`feet.rs`).
+fn metal_nodes(plan: &Plan, nodes: &[ContactNode], stops: &[Stop]) -> BTreeSet<String> {
+    let own = stops.iter().filter(|s| s.rail.is_none()).map(|s| &s.node);
+    let slots = (nodes.iter().enumerate())
+        .filter(|(k, _)| plan.constructed(*k))
+        .filter_map(|(_, node)| node.via.as_ref());
+    own.chain(slots).cloned().collect()
 }
 
 impl<'a> Expander<'a> {
@@ -373,1137 +461,24 @@ impl<'a> Expander<'a> {
         let name = &run.name;
         let words = &run.words;
         let wire_layer = run.layer.clone();
-        let top = self.metal(&wire_layer);
         let plan = self.plan(run);
-        let Takes { taken, twice, .. } = &plan.takes;
-        let Plan {
-            spines,
-            shared,
-            pairs,
-            stacks,
-            ..
-        } = &plan;
-        let group_of = |t: &Taken| plan.takes.group_of(t);
-        // Each contact's stop, and the via that it shares or its
-        // construction's.
-        let mut stop_of: Vec<Option<Stop>> = vec![None; taken.len()];
-        let mut refused: BTreeSet<u32> = BTreeSet::new();
-        let mut vias: Vec<Option<String>> = vec![None; taken.len()];
-        // Additional `(contact_key, join_span)` contributors that share a stop's
-        // node (aligned opposite-row vias, shared capacitor-foot vias, duplicate
-        // axis-contact joins, and strap rail-landing join spans).
-        let mut shared_contributors: BTreeMap<String, (Vec<String>, Vec<Span>)> = BTreeMap::new();
-        // Each contact that shares the via of one facing it comes after it.
-        let order: Vec<usize> = (0..taken.len())
-            .filter(|k| !shared.contains_key(k))
-            .chain(shared.keys().copied())
-            .collect();
-        for k in order {
-            let t = &taken[k];
-            let contact = &t.contact.name;
-            let base = format!("{name}/{contact}");
-            let layer = layer_of(t.contact).to_string();
-            let x = Some(middle(t));
-            // The column that rises from it, and the layer it rises to.
-            // `resolve` refuses a column over a set that is below its run's
-            // layer, and on it but over a row of cells' pins.
-            let rise = match plan.rises.first.get(&k) {
-                Some(&via) => {
-                    let (column, _, column_layer) = self.column_of(via);
-                    let station = self.station_name(column, run.line)?;
-                    self.made.insert(station.clone());
-                    Some((station, column_layer, self.variant.name(column), column))
-                }
-                None => None,
-            };
-            // A column on the pin's own layer stands on it: its station is
-            // the pin, which the contact's own would be.
-            let flush = rise.as_ref().is_some_and(|(_, column_layer, ..)| {
-                self.metal(column_layer) == self.metal(&layer)
-            });
-            // Continuation handling: explicit `continues = True` validates
-            // against checked `continuable` offers (or legacy rail pins);
-            // checked sites never auto-continue without `continues = True`,
-            // while unmigrated legacy horizontal rail pins preserve existing
-            // automatic continuation until retirement.
-            let same_layer = top.is_some() && top == self.metal(&layer);
-            let checked_offer = super::checked_continuable_strip(t.contact);
-            let legacy_rail =
-                !t.contact.checked_site && t.contact.kind.as_known() == Some(Kind::RAIL);
-            let continued = if t.continues {
-                let offer_upright = if t.contact.checked_site {
-                    match checked_offer {
-                        Some((_, upright)) => upright,
-                        None => {
-                            refused.insert(t.range.start);
-                            stop_of[k] = None;
-                            self.fail(
-                                t.range,
-                                format!(
-                                    "{} requests `continues = True` on {}, which does not offer a \
-                                     `continuable` strip",
-                                    t.set, contact
-                                ),
-                            );
-                            continue;
-                        }
-                    }
-                } else if legacy_rail {
-                    t.contact.upright
-                } else {
-                    refused.insert(t.range.start);
-                    stop_of[k] = None;
-                    self.fail(
-                        t.range,
-                        format!(
-                            "{} requests `continues = True` on {}, which is not a continuable \
-                             rail pin",
-                            t.set, contact
-                        ),
-                    );
-                    continue;
-                };
-                if t.side.is_some() || !same_layer {
-                    refused.insert(t.range.start);
-                    stop_of[k] = None;
-                    self.fail(
-                        t.range,
-                        format!(
-                            "{} requests `continues = True` on {} (layer {layer}), which does not \
-                             match {words}'s layer {wire_layer}",
-                            t.set, contact
-                        ),
-                    );
-                    continue;
-                }
-                if offer_upright {
-                    if !flush {
-                        refused.insert(t.range.start);
-                        stop_of[k] = None;
-                        self.fail(
-                            t.range,
-                            if rise.is_some() {
-                                format!(
-                                    "{} requests `continues = True` on {}, which offers a \
-                                     vertical continuation on {layer}, but the rising column is \
-                                     not on {layer}",
-                                    t.set, contact
-                                )
-                            } else {
-                                format!(
-                                    "{} requests `continues = True` on {}, which offers a \
-                                     vertical continuation on {layer}, not a horizontal one on \
-                                     {words}: use a flush column on {layer} in brackets with it \
-                                     or a vertical strap between rows",
-                                    t.set, contact
-                                )
-                            },
-                        );
-                        continue;
-                    }
-                    false
-                } else {
-                    if rise.is_some() {
-                        refused.insert(t.range.start);
-                        stop_of[k] = None;
-                        self.fail(
-                            t.range,
-                            format!(
-                                "{} requests `continues = True` on {}, which offers a horizontal \
-                                 continuation on {layer}, so a column cannot rise directly from \
-                                 the pin: continue it horizontally on {words} and join the column \
-                                 at another stop",
-                                t.set, contact
-                            ),
-                        );
-                        continue;
-                    }
-                    true
-                }
-            } else {
-                t.side.is_none()
-                    && legacy_rail
-                    && !t.contact.upright
-                    && rise.is_none()
-                    && same_layer
-            };
-            if !continued && !flush {
-                self.pin(t);
-            }
-            // Every other column over the contact stands on its pin too, its
-            // station a pin of its own on the contact, joined to the others by
-            // the pin's metal, where it and the first are on the pin's layer:
-            // a via at the pin rises to one column alone.
-            for &via in plan.rises.also.get(&k).into_iter().flatten() {
-                let (column, _, column_layer) = self.column_of(via);
-                let Some(station) = self.station_name(column, run.line) else {
-                    continue;
-                };
-                self.made.insert(station.clone());
-                if flush && self.metal(&column_layer) == self.metal(&layer) {
-                    self.flush_station(column, &station, t);
-                    continue;
-                }
-                let first = rise.as_ref().map_or(String::new(), |r| r.2.clone());
-                self.fail(
-                    self.variant.thing(via).range,
-                    format!(
-                        "{} stands over {contact}, one of {}, as {first} does, but a via at a \
-                         contact rises to one column alone, and only on the pin's own layer, \
-                         {layer}, does each of two stand on the pin: join it to {first}, or \
-                         put both on {layer}",
-                        self.variant.name(column),
-                        t.set
-                    ),
-                );
-            }
-            if t.side.is_some() {
-                if top.is_none_or(|top| Some(top) <= self.metal(&layer)) {
-                    vias[k] = None;
-                    stop_of[k] = None;
-                    if !refused.insert(t.range.start) {
-                        continue;
-                    }
-                    self.fail(
-                        t.range,
-                        format!(
-                            "{} escape on {layer} to a via up to the wire's layer, which \
-                             {wire_layer} isn't above",
-                            t.set
-                        ),
-                    );
-                    continue;
-                }
-                if let Some(&u) = shared.get(&k) {
-                    vias[k] = vias[u].clone();
-                    stop_of[k] = None;
-                    // The via that it shares is its join's too, which the
-                    // join's `cuts` names.
-                    if let Some(via) = &vias[u] {
-                        self.join_vias.entry(t.range).or_default().push(via.clone());
-                        let entry = shared_contributors.entry(via.clone()).or_default();
-                        entry.0.push(t.contact.name.clone());
-                        entry.1.push(t.range);
-                    }
-                    continue;
-                }
-                // A stepped via stack's join lands on its upper via, its
-                // construction's, which the join's `cuts` names with its
-                // lower one.
-                if let Some(s) = plan.stack_of(k) {
-                    let (low, high) = (stacks[s].low_via(), stacks[s].high_via());
-                    stop_of[k] = None;
-                    self.vias.insert(low.clone());
-                    self.vias.insert(high.clone());
-                    self.join_vias
-                        .entry(t.range)
-                        .or_default()
-                        .extend([low, high.clone()]);
-                    vias[k] = Some(high);
-                    continue;
-                }
-                // A paired join's via is its construction's, whatever the
-                // lowering chooses: its slot, which the join's `cuts` names.
-                if pairs.of(k).is_some() {
-                    stop_of[k] = None;
-                    vias[k] = pairs.slot_of(k);
-                    if let Some(slot) = &vias[k] {
-                        self.vias.insert(slot.clone());
-                        self.join_vias
-                            .entry(t.range)
-                            .or_default()
-                            .push(slot.clone());
-                    }
-                    continue;
-                }
-                let (via, via_top) = match &rise {
-                    Some((station, column_layer, ..)) => (station.clone(), column_layer.clone()),
-                    None => (format!("{base}.via"), wire_layer.clone()),
-                };
-                if !self.claim(&via, t.range) {
-                    vias[k] = None;
-                    stop_of[k] = None;
-                    continue;
-                }
-                let what = match (&rise, shared.iter().find(|&(_, &u)| u == k)) {
-                    (Some((_, _, column, _)), _) => format!(
-                        "the via of {words} over the middle one of {}{}, which {column} rises \
-                         from",
-                        if plan.rises.parted.contains(&k) {
-                            "the part of "
-                        } else {
-                            ""
-                        },
-                        (plan.rises.first)
-                            .get(&k)
-                            .and_then(|&via| spines.axis_set(via))
-                            .unwrap_or(&t.set)
-                    ),
-                    (None, Some((&lower, _))) => format!(
-                        "the via of {words} over one of {} and the one of {} that faces it",
-                        t.set, taken[lower].set
-                    ),
-                    (None, None) => format!("the via of {words} over one of {}", t.set),
-                };
-                let kind = self.via(&via, &layer, &via_top, None);
-                let pin = self.origin_pin(t);
-                self.node_on_pin(kind, &via, t.range, what, pin);
-                stop_of[k] = Some(Stop {
-                    node: via.clone(),
-                    key: contact.clone(),
-                    x,
-                    range: t.range,
-                    rail: None,
-                    lands: None,
-                    pin: false,
-                    mark: None,
-                });
-                vias[k] = Some(via);
-            } else {
-                vias[k] = None;
-                if refused.contains(&t.range.start) {
-                    stop_of[k] = None;
-                    continue;
-                }
-                let (Some(top), Some(bottom)) = (top, self.metal(&layer)) else {
-                    refused.insert(t.range.start);
-                    stop_of[k] = None;
-                    self.fail(t.range, format!("{} are on {layer}, no metal", t.set));
-                    continue;
-                };
-                // `resolve` refuses a strap above m1 over a transistor's contacts.
-                // A column over an odd number of them rises from a via on the
-                // middle one, which the placed fingers decide.
-                if t.transistor && rise.is_some() {
-                    refused.insert(t.range.start);
-                    stop_of[k] = None;
-                    self.fail(
-                        t.range,
-                        format!(
-                            "a column stands over {}, which {words} takes on {layer}, and they \
-                             are odd in number as placed, so it would rise from a via on the \
-                             middle one, and no via stands on a transistor's contact, as its pad \
-                             is wider than its window: a wire on a track takes them, with the \
-                             column in brackets with them",
-                            t.set
-                        ),
-                    );
-                    continue;
-                }
-                // Up from the pin's metal, never down to it (the module's
-                // documentation): the front end reads a landing so.
-                if top < bottom {
-                    refused.insert(t.range.start);
-                    stop_of[k] = None;
-                    self.fail(
-                        t.range,
-                        format!(
-                            "{} are on {layer}, above the layer of {words}, {wire_layer}, \
-                             which a via from their metal up to it can't reach",
-                            t.set
-                        ),
-                    );
-                    continue;
-                }
-                // A row of capacitor units' foot: a stub on its metal to a
-                // via beyond the row's bound, which an order holds there,
-                // never a via at the foot ([`Expander::foot`]).
-                if let Some(legs) = t.foot {
-                    // A paired foot's via is its construction's, whatever
-                    // the lowering chooses: its slot, which an order holds
-                    // beyond the row's bound and the join's `cuts` names.
-                    if pairs.of(k).is_some() {
-                        stop_of[k] = None;
-                        vias[k] = pairs.slot_of(k);
-                        if let Some(slot) = &vias[k] {
-                            self.foot_sited(run, t, slot, legs, group_of(t));
-                            self.vias.insert(slot.clone());
-                            self.join_vias
-                                .entry(t.range)
-                                .or_default()
-                                .push(slot.clone());
-                        }
-                        continue;
-                    }
-                    let via = match self.foot(run, t, &base, legs, group_of(t)) {
-                        None => {
-                            refused.insert(t.range.start);
-                            stop_of[k] = None;
-                            continue;
-                        }
-                        // An aligned foot of another row's via, which is no
-                        // stop of its own, as a shared contact's isn't.
-                        Some(super::feet::FootVia::Shared(via)) => {
-                            let entry = shared_contributors.entry(via.clone()).or_default();
-                            entry.0.push(t.contact.name.clone());
-                            entry.1.push(t.range);
-                            vias[k] = Some(via);
-                            stop_of[k] = None;
-                            continue;
-                        }
-                        Some(super::feet::FootVia::New(via)) => via,
-                    };
-                    stop_of[k] = Some(Stop {
-                        node: via,
-                        key: contact.clone(),
-                        x,
-                        range: t.range,
-                        rail: None,
-                        lands: None,
-                        pin: false,
-                        mark: None,
-                    });
-                    continue;
-                }
-                if top == bottom && rise.is_none() {
-                    stop_of[k] = Some(Stop {
-                        node: contact.clone(),
-                        key: contact.clone(),
-                        x,
-                        range: t.range,
-                        rail: continued.then_some(k),
-                        lands: Some(t.band),
-                        pin: true,
-                        mark: None,
-                    });
-                    continue;
-                }
-                // A column on the pin's own layer, the run's, stands on the
-                // pin, its station the pin itself, which the run stops on.
-                if let (true, Some((station, _, _, column))) = (flush, &rise) {
-                    if !self.flush_station(*column, station, t) {
-                        stop_of[k] = None;
-                        continue;
-                    }
-                    stop_of[k] = Some(Stop {
-                        node: station.clone(),
-                        key: contact.clone(),
-                        x,
-                        range: t.range,
-                        rail: None,
-                        lands: Some(t.band),
-                        pin: true,
-                        mark: None,
-                    });
-                    continue;
-                }
-                let (via, via_top, what) = match &rise {
-                    Some((station, column_layer, column, _)) => (
-                        station.clone(),
-                        column_layer.clone(),
-                        format!(
-                            "the via of {words} on the middle one of {}, which {column} rises \
-                             from",
-                            t.set
-                        ),
-                    ),
-                    None => (
-                        format!("{base}.via"),
-                        wire_layer.clone(),
-                        format!("the via of {words} on one of {}", t.set),
-                    ),
-                };
-                if !self.claim(&via, t.range) {
-                    stop_of[k] = None;
-                    continue;
-                }
-                let kind = self.via(&via, &layer, &via_top, Some(contact));
-                let pin = self.origin_pin(t);
-                self.node_on_pin(kind, &via, t.range, what, pin);
-                stop_of[k] = Some(Stop {
-                    node: via,
-                    key: contact.clone(),
-                    x,
-                    range: t.range,
-                    rail: None,
-                    lands: (top == bottom).then_some(t.band),
-                    pin: false,
-                    mark: None,
-                });
-            }
-        }
-        // A contact's node on the run: its stop, or its via, a paired join's
-        // its construction's slot.
-        let node_of = |k: usize| -> Option<String> {
-            stop_of[k]
-                .as_ref()
-                .map(|s| s.node.clone())
-                .or_else(|| vias[k].clone())
-        };
-        for (t, u) in twice {
-            if let Some(node) = node_of(*u) {
-                let entry = shared_contributors.entry(node).or_default();
-                entry.0.push(t.contact.name.clone());
-                entry.1.push(t.range);
-            }
-        }
-        // What a join makes of each contact of its set, a point of the
-        // symmetry statements: its via, or none where its node is its pin on
-        // its own metal, which the rows place. A wire's join is a point of
-        // its track; a strap's, which takes no track, is its row's own, and
-        // where it names a whole row with halves, each half's.
-        // Which of a pair's joins a contact's is, which a symmetry
-        // statement's images make an orbit of (`super::opposing`).
-        let site_end = |k: usize| -> Option<super::opposing::SiteEnd> {
-            if let Some(s) = plan.stack_of(k) {
-                return Some(super::opposing::SiteEnd {
-                    site: stacks[s].site.clone(),
-                    upper: taken[k].side == Some(Side::Down),
-                });
-            }
-            let (p, upper) = pairs.of(k)?;
-            Some(super::opposing::SiteEnd {
-                site: pairs.all[p].site.clone()?,
-                upper,
-            })
-        };
-        for (t, k) in plan.takes.occurrences() {
-            let node = node_of(k).filter(|n| self.vias.contains(n));
-            if let Some(via) = &node
-                && t.range != taken[k].range
-            {
-                // The via of a contact that another join takes too is its
-                // join's, which the join's `cuts` names.
-                self.join_vias.entry(t.range).or_default().push(via.clone());
-            }
-            for (line, of) in self.points_of(run.track, t) {
-                let point = Point {
-                    line: Line::Line(line),
-                    place: Place::Set(Set {
-                        of,
-                        net: t.net.clone(),
-                        gate: t.gate,
-                    }),
-                };
-                let mut landed = super::symmetry::landed(node.clone(), t.contact);
-                landed.site = site_end(k);
-                self.made_point(point, landed, t.key, t.filtered);
-            }
-        }
-        // A column in brackets against the stops of its group written before
-        // and after its brackets, each with a node (brackets.rs). Each
-        // written occurrence counts, with the stop that it takes: what the
-        // run takes, then each second occurrence of a contact on the frame's
-        // axis (`twice`), whose stop is the first's.
-        let occurrences: Vec<(&Taken, usize)> = plan.takes.occurrences().collect();
-        let joins: Vec<&Taken> = occurrences.iter().map(|&(t, _)| t).collect();
-        let keeper: BTreeMap<String, usize> = (0..taken.len())
-            .filter_map(|k| stop_of[k].as_ref().map(|s| (s.node.clone(), k)))
-            .collect();
-        let place = |k: usize| -> i64 {
-            let kept = node_of(k)
-                .and_then(|n| keeper.get(&n).copied())
-                .unwrap_or(k);
-            middle(&taken[kept])
-        };
-        let written = |n: usize| {
-            let (_, k) = occurrences[n];
-            Written {
-                index: n,
-                stop: k,
-                x: place(k),
-            }
-        };
-        let outside = |i: usize| -> (Vec<Written>, Vec<Written>) {
-            let group = (occurrences.iter())
-                .find(|(t, _)| t.item == i)
-                .and_then(|&(t, _)| group_of(t));
-            let side = |before: bool| -> Vec<Written> {
-                (0..occurrences.len())
-                    .filter(|&n| {
-                        let (t, k) = occurrences[n];
-                        t.item != i
-                            && (t.item < i) == before
-                            && group_of(t) == group
-                            && node_of(k).is_some()
-                    })
-                    .map(written)
-                    .collect()
-            };
-            (side(true), side(false))
-        };
-        // The stops in the order written: the contacts between two columns
-        // as placed, the rest where the text puts them; and the columns'
-        // stops' nodes, each with its column in the diagram's words.
-        enum Slot {
-            Group(Vec<Stop>),
-            Fixed(Stop),
-        }
-        let mut slots: Vec<Slot> = Vec::new();
-        let mut named: BTreeMap<String, String> = BTreeMap::new();
-        let count = run.items.len();
-        let mut landings: Vec<(Id, usize, usize)> = Vec::new();
-        for (i, (bracket, parts)) in run.items.iter().enumerate() {
-            let among = *bracket && holds_set(parts);
-            for (j, part) in parts.iter().enumerate() {
-                match part {
-                    Part::Set { .. } => {
-                        let mut stops: Vec<Stop> = (0..taken.len())
-                            .filter(|&k| taken[k].item == i && taken[k].part == j)
-                            .filter_map(|k| stop_of[k].clone())
-                            .collect();
-                        // Of each stepped via stack of this join, the marks
-                        // of its upper via's place, after the pairs'.
-                        for (s, stack) in stacks.iter().enumerate() {
-                            let t = &taken[stack.join];
-                            if t.item != i || t.part != j {
-                                continue;
-                            }
-                            for left in [true, false] {
-                                stops.push(Stop {
-                                    node: String::new(),
-                                    key: String::new(),
-                                    x: Some(middle(t)),
-                                    range: t.range,
-                                    rail: None,
-                                    lands: None,
-                                    pin: false,
-                                    mark: Some((pairs.all.len() + s, left)),
-                                });
-                            }
-                        }
-                        // Of each pair on a track whose upper join this is,
-                        // the marks of its vias' left and right edges.
-                        for (p, pair) in pairs.all.iter().enumerate() {
-                            let t = &taken[pair.upper];
-                            if pair.family == constructions::DIRECT
-                                || pair.site.is_none()
-                                || t.item != i
-                                || t.part != j
-                            {
-                                continue;
-                            }
-                            let (a, b) = (middle(t), middle(&taken[pair.lower]));
-                            for (left, x) in [(true, a.min(b)), (false, a.max(b))] {
-                                stops.push(Stop {
-                                    node: String::new(),
-                                    key: String::new(),
-                                    x: Some(x),
-                                    range: t.range,
-                                    rail: None,
-                                    lands: None,
-                                    pin: false,
-                                    mark: Some((p, left)),
-                                });
-                            }
-                        }
-                        match slots.last_mut() {
-                            Some(Slot::Group(group)) => group.extend(stops),
-                            _ => slots.push(Slot::Group(stops)),
-                        }
-                    }
-                    Part::Column(via) if among => {
-                        let gap = spines.gap(*via);
-                        // The occurrences in the brackets, but those that a
-                        // join refused, which have no node.
-                        let members: Vec<usize> = (0..occurrences.len())
-                            .filter(|&n| {
-                                let (t, k) = occurrences[n];
-                                t.item == i && node_of(k).is_some()
-                            })
-                            .collect();
-                        let (before, after) = outside(i);
-                        // A column over a set stands on what its `centred_on` names,
-                        // or between its middle two, each of which stands
-                        // where the text puts the column.
-                        let over = spines.stands_on(*via);
-                        let misplaced = over.iter().find_map(|&k| {
-                            // Its occurrence in the brackets.
-                            let n = (members.iter().copied())
-                                .find(|&n| occurrences[n].1 == k)
-                                .unwrap_or(k);
-                            brackets::stand(&[written(n)], &before, &after)
-                                .filter(|s| !matches!(s, Stand::Among(..)))
-                        });
-                        if let Some(stand) = misplaced {
-                            self.refuse_bracket(run, &joins, *via, &members, &stand);
-                            continue;
-                        }
-                        if spines.holds(*via) && gap.is_none() {
-                            continue;
-                        }
-                        let (first, last) = match gap {
-                            Some(pair) => pair,
-                            None => {
-                                let own: Vec<Written> =
-                                    members.iter().map(|&n| written(n)).collect();
-                                match brackets::stand(&own, &before, &after) {
-                                    Some(Stand::Among(first, last)) => (first, last),
-                                    Some(stand) => {
-                                        self.refuse_bracket(run, &joins, *via, &members, &stand);
-                                        continue;
-                                    }
-                                    None => continue,
-                                }
-                            }
-                        };
-                        let on_pins = [first, last]
-                            .iter()
-                            .any(|&k| node_of(k).is_none_or(|n| !self.vias.contains(&n)));
-                        if on_pins && gap.is_some() {
-                            // Between two terminals on the run's own metal:
-                            // a via of the run between them.
-                            let (column, column_label, _) = self.column_of(*via);
-                            let station = self.landing(run, *via, column, None)?;
-                            let x = (middle(&taken[first]) + middle(&taken[last])) / 2;
-                            if let Some(Slot::Group(group)) = slots.last_mut() {
-                                group.push(Stop {
-                                    node: station,
-                                    key: column_label,
-                                    x: Some(x),
-                                    range: self.variant.thing(*via).range,
-                                    rail: None,
-                                    lands: None,
-                                    pin: false,
-                                    mark: None,
-                                });
-                            }
-                            continue;
-                        }
-                        if on_pins {
-                            self.fail(
-                                self.variant.thing(*via).range,
-                                format!(
-                                    "this column lands on {words} among the sets in its \
-                                     brackets, between the vias of their first and last \
-                                     contacts, but {} stand on the run's own metal, with no via",
-                                    taken[first].set
-                                ),
-                            );
-                            continue;
-                        }
-                        landings.push((*via, first, last));
-                    }
-                    Part::Column(via) => {
-                        let (column, column_label, _) = self.column_of(*via);
-                        let node = self.station_node(column, run.line)?;
-                        named.insert(node.clone(), self.variant.name(column));
-                        slots.push(Slot::Fixed(Stop {
-                            node,
-                            key: column_label,
-                            x: None,
-                            range: self.variant.thing(*via).range,
-                            rail: None,
-                            lands: None,
-                            pin: false,
-                            mark: None,
-                        }));
-                    }
-                    Part::End(range) => {
-                        let side = if i == 0 && count > 1 { "left" } else { "right" };
-                        let end = format!("{name}.{side}");
-                        if !self.claim(&end, *range) {
-                            continue;
-                        }
-                        let mut kind = node_junction(&end, &wire_layer);
-                        if let node::Kind::Junction(j) = &mut kind {
-                            j.reaching = true;
-                        }
-                        self.node(kind, &end, *range, format!("the free end of {words}"));
-                        if let (Some(track), Some(wire)) = (run.track, run.wire) {
-                            let half = if i == 0 { Half::Left } else { Half::Right };
-                            let point = Point {
-                                line: Line::Line(track),
-                                place: Place::End(wire, half),
-                            };
-                            self.made_point(
-                                point,
-                                super::symmetry::nowhere(end.clone()),
-                                *range,
-                                false,
-                            );
-                        }
-                        slots.push(Slot::Fixed(Stop {
-                            node: end,
-                            key: side.to_string(),
-                            x: None,
-                            range: *range,
-                            rail: None,
-                            lands: None,
-                            pin: false,
-                            mark: None,
-                        }));
-                    }
-                    Part::Rail(rail, end, join) => {
-                        // A strap lands on a rail's end on the side where its
-                        // other joins stand, there a point of the symmetry
-                        // statements; `resolve` refuses a landing that has
-                        // no such side.
-                        let Some(half) = *end else {
-                            let message = format!(
-                                "{} lands on {} with no end on the one side where its other \
-                                 joins stand",
-                                run.words,
-                                self.variant.name(*rail)
-                            );
-                            self.fail(run.range, message);
-                            continue;
-                        };
-                        let stop = self.rail_landing(run, *rail, half)?;
-                        // The landing's via is its join's, which the join's
-                        // `cuts` names.
-                        self.join_vias
-                            .entry(*join)
-                            .or_default()
-                            .push(stop.node.clone());
-                        shared_contributors
-                            .entry(stop.node.clone())
-                            .or_default()
-                            .1
-                            .push(*join);
-                        let point = Point {
-                            line: Line::Line(*rail),
-                            place: Place::RailEnd(*rail, half),
-                        };
-                        self.made_point(
-                            point,
-                            super::symmetry::nowhere(stop.node.clone()),
-                            run.range,
-                            false,
-                        );
-                        slots.push(Slot::Fixed(stop));
-                    }
-                }
-            }
-        }
-        // The contacts between two columns stand as placed, and each group
-        // of them right of the one before.
-        let mut stops: Vec<Stop> = Vec::new();
-        let mut before: Option<(i64, String)> = None;
-        // The columns written since the last group, in the diagram's words.
-        let mut between: Vec<String> = Vec::new();
-        for slot in slots {
-            match slot {
-                Slot::Fixed(stop) => {
-                    between.extend(named.get(&stop.node).cloned());
-                    stops.push(stop);
-                }
-                Slot::Group(mut group) => {
-                    group.sort_by_key(|s| s.x);
-                    if let (Some((x, set)), Some(first)) = (&before, group.first())
-                        && first.x.is_some_and(|f| f <= *x)
-                    {
-                        let parting = match between.as_slice() {
-                            [] => "a column".to_string(),
-                            names => names.join(" and "),
-                        };
-                        let message = format!(
-                            "the rows place {} at or left of {set}, which {words} writes \
-                             before it with {parting} between",
-                            taken
-                                .iter()
-                                .find(|t| t.range == first.range)
-                                .map_or("these", |t| t.set.as_str())
-                        );
-                        self.fail(first.range, message);
-                        return None;
-                    }
-                    between.clear();
-                    if let Some(last) = group.last() {
-                        let set = taken
-                            .iter()
-                            .find(|t| t.range == last.range)
-                            .map_or(String::new(), |t| t.set.clone());
-                        before = last.x.map(|x| (x, set));
-                    }
-                    stops.extend(group);
-                }
-            }
-        }
-        for edge in [Edge::Left, Edge::Right] {
-            if !run.to.contains(&edge) {
-                continue;
-            }
-            let end = format!("{name}.{edge}");
-            let what = format!("the end of {words} at the cell's {edge} edge");
-            if !self.boundary(&end, &wire_layer, edge, run.range, what) {
-                continue;
-            }
-            let stop = Stop {
-                node: end,
-                key: edge.as_str().to_string(),
-                x: None,
-                range: run.range,
-                rail: None,
-                lands: None,
-                pin: false,
-                mark: None,
-            };
-            match edge {
-                Edge::Left => stops.insert(0, stop),
-                _ => stops.push(stop),
-            }
-        }
-        // Each pair's vias land on the run between its nearest stops beyond
-        // the two, its marks' neighbours, or an end of the run where it has
-        // none on a side, made once for every pair that needs it: a junction
-        // on the wire's metal, held at the place across of the outermost of
-        // those pairs' joins by a distance of 0 to its pin, so that the run
-        // spans what the wire lists, whichever construction the lowering
-        // takes, and from which the lowering may draw the run on as far as
-        // its least area needs (`Segment.start_overhang`, `end_overhang`).
-        let real = |i: usize, step: isize| -> Option<usize> {
-            let mut at = i as isize + step;
-            while at >= 0 && (at as usize) < stops.len() {
-                if stops[at as usize].mark.is_none() {
-                    return Some(at as usize);
-                }
-                at += step;
-            }
-            None
-        };
-        let marked: Vec<(usize, bool, usize)> = (0..stops.len())
-            .filter_map(|i| stops[i].mark.map(|(p, left)| (p, left, i)))
-            .collect();
-        let mut beside: BTreeMap<usize, (Option<String>, Option<String>)> = BTreeMap::new();
-        let mut free: [bool; 2] = [false; 2];
-        // Of each end, the outermost join of the pairs whose vias land at
-        // it, by its index among what the run takes.
-        let mut outermost: [Option<usize>; 2] = [None; 2];
-        for &(p, left, i) in &marked {
-            let neighbour = if left { real(i, -1) } else { real(i, 1) };
-            let node = neighbour.map(|j| stops[j].node.clone());
-            if node.is_none() {
-                let side = usize::from(!left);
-                let joins = match pairs.all.get(p) {
-                    Some(pair) => vec![pair.lower, pair.upper],
-                    None => vec![stacks[p - pairs.all.len()].join],
-                };
-                for k in joins {
-                    let x = middle(&taken[k]);
-                    let beyond = outermost[side].is_none_or(|o| {
-                        let at = middle(&taken[o]);
-                        if left { x < at } else { x > at }
-                    });
-                    if beyond {
-                        outermost[side] = Some(k);
-                    }
-                }
-            }
-            free[usize::from(!left)] |= node.is_none();
-            let entry = beside.entry(p).or_default();
-            if left {
-                entry.0 = node;
-            } else {
-                entry.1 = node;
-            }
-        }
-        // The free ends made, the left one and the right one, past which the
-        // run may stand.
-        let mut overhang: [Option<String>; 2] = [None, None];
-        let mut free_end: [Option<(usize, String)>; 2] = [None, None];
-        for (k, side) in [(0, "left"), (1, "right")] {
-            if !free[k] {
-                continue;
-            }
-            let end = format!("{name}.{side}");
-            if !self.claim(&end, run.range) {
-                continue;
-            }
-            let kind = node_junction(&end, &wire_layer);
-            self.node(
-                kind,
-                &end,
-                run.range,
-                format!(
-                    "the {side} end of {words}, which its pairs' vias land within, held at the \
-                     outermost of their joins"
-                ),
-            );
-            if let Some(o) = outermost[k] {
-                let pin = taken[o].contact.name.clone();
-                let distance = format!("{end}/{pin}");
-                if self.claim(&distance, taken[o].range) {
-                    self.graph.distances.push(Distance {
-                        name: distance.clone(),
-                        first: end.clone(),
-                        second: pin,
-                        most: 0,
-                        ..Default::default()
-                    });
-                    let what = format!(
-                        "the distance that holds the {side} end of {words} at one of {}, the \
-                         outermost of the joins whose vias land at it",
-                        taken[o].set
-                    );
-                    self.distances.push(origin(&distance, taken[o].range, what));
-                }
-            }
-            let stop = Stop {
-                node: end.clone(),
-                key: side.to_string(),
-                x: None,
-                range: run.range,
-                rail: None,
-                lands: None,
-                pin: false,
-                mark: None,
-            };
-            if let Some(o) = outermost[k] {
-                overhang[k] = Some(end.clone());
-                free_end[k] = Some((o, end.clone()));
-            }
-            if k == 0 {
-                stops.insert(0, stop);
-            } else {
-                stops.push(stop);
-            }
-            for entry in beside.values_mut() {
-                let at = if k == 0 { &mut entry.0 } else { &mut entry.1 };
-                at.get_or_insert_with(|| end.clone());
-            }
-        }
-        // A column in brackets with a paired join lands between base nodes of
-        // the straight run (never a site's via slot, which `sites.rs` forbids
-        // in base `Via.on`). Reuse a free end or an existing stop in the same
-        // group at the same x, or insert an interior anchor junction at the
-        // join's mark held at the join's pin by a distance of 0.
-        let mut anchors: BTreeMap<usize, String> = BTreeMap::new();
-        for &(_, first, last) in &landings {
-            for k in [first, last] {
-                let Some((p, upper)) = pairs.of(k).filter(|_| !anchors.contains_key(&k)) else {
-                    continue;
-                };
-                let pair = &pairs.all[p];
-                let other = if upper { pair.lower } else { pair.upper };
-                let x = middle(&taken[k]);
-                let is_left = x < middle(&taken[other]);
-                let Some(mark_idx) = stops.iter().position(|s| s.mark == Some((p, is_left))) else {
-                    continue;
-                };
-                if let Some((o, ref end)) = free_end[0]
-                    && middle(&taken[o]) == x
-                    && stops[1..mark_idx].iter().all(|s| s.mark.is_some())
-                {
-                    anchors.insert(k, end.clone());
-                    continue;
-                }
-                if let Some((o, ref end)) = free_end[1]
-                    && middle(&taken[o]) == x
-                    && stops[mark_idx + 1..stops.len() - 1]
-                        .iter()
-                        .all(|s| s.mark.is_some())
-                {
-                    anchors.insert(k, end.clone());
-                    continue;
-                }
-                let group_lo = (0..mark_idx)
-                    .rev()
-                    .take_while(|&j| stops[j].x.is_some())
-                    .last()
-                    .unwrap_or(mark_idx);
-                let group_hi = (mark_idx + 1..stops.len())
-                    .take_while(|&j| stops[j].x.is_some())
-                    .last()
-                    .unwrap_or(mark_idx);
-                if let Some(existing) = stops[group_lo..=group_hi]
-                    .iter()
-                    .find(|s| s.mark.is_none() && s.x == Some(x))
-                {
-                    anchors.insert(k, existing.node.clone());
-                    continue;
-                }
-                let contact = &taken[k].contact.name;
-                let anchor = format!("{name}/{contact}.anchor");
-                if !self.claim(&anchor, taken[k].range) {
-                    continue;
-                }
-                let kind = node_junction(&anchor, &wire_layer);
-                self.node(
-                    kind,
-                    &anchor,
-                    taken[k].range,
-                    format!(
-                        "the place of one of {} on {words}, which a column in brackets with it \
-                         lands within",
-                        taken[k].set
-                    ),
-                );
-                let distance = format!("{anchor}/{contact}");
-                if self.claim(&distance, taken[k].range) {
-                    self.graph.distances.push(Distance {
-                        name: distance.clone(),
-                        first: anchor.clone(),
-                        second: contact.clone(),
-                        most: 0,
-                        ..Default::default()
-                    });
-                    self.distances.push(origin(
-                        &distance,
-                        taken[k].range,
-                        format!(
-                            "the distance that holds the place of one of {} on {words} at its pin",
-                            taken[k].set
-                        ),
-                    ));
-                }
-                stops[mark_idx] = Stop {
-                    node: anchor.clone(),
-                    key: format!("{contact}.anchor"),
-                    x: Some(x),
-                    range: taken[k].range,
-                    rail: None,
-                    lands: None,
-                    pin: false,
-                    mark: None,
-                };
-                anchors.insert(k, anchor);
-            }
-        }
+        let taken = &plan.takes.taken;
+        let mut sharers = Sharers::default();
+        let nodes = self.contact_nodes(&plan, &mut sharers)?;
+        self.make_points(&plan, &nodes);
+        let (mut stops, landings) = self.stops(&plan, &nodes, &mut sharers)?;
+        self.edge_ends(run, &mut stops);
+        let free = self.free_ends(&plan, &mut stops);
+        let anchors = self.anchors(&plan, &landings, &free, &mut stops);
         stops.retain(|s| s.mark.is_none());
-        // A wire that takes one terminal alone, on the terminal's own
-        // metal, would be its pin and nothing else: no via, escape or run,
-        // which the lowering refuses as a terminal that nothing meets; and
-        // one that takes a cell's rail pin alone so continues it nowhere.
-        if let [stop] = &stops[..]
-            && stop.node == stop.key
-            && taken.len() == 1
-        {
-            let message = match stop.rail {
-                None => format!(
-                    "{words} takes one of {} alone, on its own metal, {wire_layer}, so it draws \
-                     nothing beyond the terminal",
-                    taken[0].set
-                ),
-                Some(_) => format!(
-                    "{words} takes one of {}, a cell's rail pin, alone, on its own metal, \
-                     {wire_layer}, so it continues the rail nowhere: a wire that continues a \
-                     rail runs on from it to a column or to an edge in its `to`",
-                    taken[0].set
-                ),
-            };
-            self.fail(taken[0].range, message);
+        if self.refuse_lone_terminal(&plan.takes, &stops) {
             return None;
         }
-        // The landings among the sets in brackets, and the via slots of any
-        // `ON_TRACK` opposing pairs on this run, which carry metal on their
-        // via stacks for authored orders (`orders.rs`) and capacitor-foot
-        // orders (`feet.rs`).
-        let mut on_metal: BTreeSet<String> = stops
-            .iter()
-            .filter(|s| s.rail.is_none())
-            .map(|s| s.node.clone())
-            .collect();
-        for (k, via) in vias.iter().enumerate() {
-            if plan.constructed(k)
-                && let Some(slot) = via
-            {
-                on_metal.insert(slot.clone());
-            }
-        }
-        let mut landed: Vec<(Id, String, String)> = Vec::new();
-        for (via, first, last) in landings {
-            let landing_node = |k: usize| anchors.get(&k).cloned().or_else(|| node_of(k));
-            let (Some(a), Some(b)) = (landing_node(first), landing_node(last)) else {
-                continue;
-            };
-            let column = self.variant.via(via).column;
-            on_metal.extend(self.landing(run, via, column, Some((a.clone(), b.clone()))));
-            landed.push((via, a, b));
-        }
+        let mut on_metal = metal_nodes(&plan, &nodes, &stops);
+        let landed = self.land_among(&plan, &nodes, &landings, &anchors, &mut on_metal);
         // The escapes, then the run: a paired join's is its construction's.
-        for (k, (t, via)) in taken.iter().zip(&vias).enumerate() {
-            let (Some(side), Some(via)) = (t.side, via) else {
+        for (k, (t, node)) in taken.iter().zip(&nodes).enumerate() {
+            let (Some(side), Some(via)) = (t.side, &node.via) else {
                 continue;
             };
             if plan.constructed(k) {
@@ -1700,15 +675,7 @@ impl<'a> Expander<'a> {
                 );
             }
         }
-        // The run may stand past a free end that holds a pair's vias.
-        for segment in self.graph.segments.iter_mut().rev().take(pieces.len()) {
-            if overhang[0].as_ref() == Some(&segment.start) {
-                segment.start_overhang = true;
-            }
-            if overhang[1].as_ref() == Some(&segment.end) {
-                segment.end_overhang = true;
-            }
-        }
+        self.overhang(&free, pieces.len());
         on_metal.extend(ends.values().cloned());
         self.on_metal.push((wire_layer.clone(), on_metal.clone()));
         // The pins on its own metal that its pieces land on: its stops' on
@@ -1730,7 +697,7 @@ impl<'a> Expander<'a> {
             .iter()
             .map(|(via, a, b)| (self.variant.via(*via).column, a.clone(), b.clone()))
             .collect();
-        let stepped_vias = self.stepped_slots(&plan.takes, stacks);
+        let stepped_vias = self.stepped_slots(&plan.takes, &plan.stacks);
         let made = Made {
             name: run.name.clone(),
             stops: Vec::new(),
@@ -1743,64 +710,11 @@ impl<'a> Expander<'a> {
             pins,
             landed: columns_landed,
         };
-        // Each landing among the sets in brackets stands on one straight
-        // run of the run as made, which holds both nodes that it lands
-        // between (`Via.on`): a continued rail pin between them parts the
-        // run, and the lowering would find no run that holds both.
-        let runs = &made.runs;
-        let run_of = |node: &str| {
-            runs.iter().position(|r| {
-                r.iter().any(|&k| {
-                    let (_, left, right) = &made.pieces[k];
-                    left == node || right == node
-                })
-            })
-        };
-        for (via, a, b) in &landed {
-            if a == b || run_of(a).is_some_and(|r| run_of(b) == Some(r)) {
-                continue;
-            }
-            let column = self.variant.via(*via).column;
-            let message = format!(
-                "{} lands on {words} among the sets in its brackets, between {a} and {b}, but no \
-                 straight run of it holds both, as the lowering finds them: a cell's rail pin \
-                 that it continues parts it between them, or its continuation of one ends \
-                 between them, where the run goes on at its own width: bracket the column with \
-                 sets that one run holds",
-                self.variant.name(column)
-            );
-            self.fail(self.variant.thing(*via).range, message);
-        }
+        self.refuse_parted(run, &made, &landed);
         // Collect every stop's contributing keys and spans before continued
         // rails rewrite `stop.node` to an end pin.
-        let stop_ranges: Vec<Vec<Span>> = stops
-            .iter()
-            .map(|s| {
-                let mut ranges = vec![s.range];
-                if let Some((_, extra)) = shared_contributors.get(&s.node) {
-                    for &r in extra {
-                        if !ranges.contains(&r) {
-                            ranges.push(r);
-                        }
-                    }
-                }
-                ranges
-            })
-            .collect();
-        let stop_keys: Vec<Vec<String>> = stops
-            .iter()
-            .map(|s| {
-                let mut keys = vec![s.key.clone()];
-                if let Some((extra, _)) = shared_contributors.get(&s.node) {
-                    for k in extra {
-                        if !k.is_empty() && !keys.contains(k) {
-                            keys.push(k.clone());
-                        }
-                    }
-                }
-                keys
-            })
-            .collect();
+        let stop_ranges = stops.iter().map(|s| sharers.ranges(s)).collect();
+        let stop_keys = stops.iter().map(|s| sharers.keys(s)).collect();
         // A continued rail's stop by its end pin, the left one where it
         // has one.
         for (i, stop) in stops.iter_mut().enumerate() {
@@ -1816,16 +730,16 @@ impl<'a> Expander<'a> {
         // that the wire takes, a gate strap's none. A paired join's is its
         // construction's, its envelope the wire's other vias and its own.
         let mut envelope: Vec<String> = Vec::new();
-        for (k, (t, via)) in taken.iter().zip(&vias).enumerate() {
-            if let (true, Some(via)) = (t.sd, via)
+        for (k, (t, node)) in taken.iter().zip(&nodes).enumerate() {
+            if let (true, Some(via)) = (t.sd, &node.via)
                 && !plan.constructed(k)
                 && !envelope.contains(via)
             {
                 envelope.push(via.clone());
             }
         }
-        for (k, (t, via)) in taken.iter().zip(&vias).enumerate() {
-            let (Some(side), Some(via)) = (t.side, via) else {
+        for (k, (t, node)) in taken.iter().zip(&nodes).enumerate() {
+            let (Some(side), Some(via)) = (t.side, &node.via) else {
                 continue;
             };
             if plan.constructed(k) {
@@ -1855,16 +769,16 @@ impl<'a> Expander<'a> {
         // Each pair, which the constructions make a site of the graph or
         // its family's fallback once every statement is written: on a
         // track, its vias land between two nodes of one straight run.
-        for (p, pair) in pairs.all.iter().enumerate() {
+        for (p, pair) in plan.pairs.all.iter().enumerate() {
             let (lower, upper, family) = (pair.lower, pair.upper, pair.family);
             let Some(site) = pair.site.clone() else {
                 continue;
             };
             let track = if family != constructions::DIRECT {
-                let Some((Some(left), Some(right))) = beside.get(&p).cloned() else {
+                let Some((left, right)) = free.around(Construction::Pair(p)) else {
                     continue;
                 };
-                if run_of(&left).is_none_or(|r| run_of(&right) != Some(r)) {
+                if !made.one_run_holds(&left, &right) {
                     let message = format!(
                         "the vias of one of {} and one of {} land on {words} between {left} and \
                          {right}, but no straight run of it holds both, as the lowering finds \
@@ -1928,13 +842,12 @@ impl<'a> Expander<'a> {
         // Each stepped via stack, which the constructions make a site of
         // the graph once every statement is written: its upper via lands
         // between two nodes of one straight run.
-        for (s, stack) in stacks.iter().enumerate() {
+        for (s, stack) in plan.stacks.iter().enumerate() {
             let t = &taken[stack.join];
-            let Some((Some(left), Some(right))) = beside.get(&(pairs.all.len() + s)).cloned()
-            else {
+            let Some((left, right)) = free.around(Construction::Stack(s)) else {
                 continue;
             };
-            if run_of(&left).is_none_or(|r| run_of(&right) != Some(r)) {
+            if !made.one_run_holds(&left, &right) {
                 let message = format!(
                     "the stack of vias of one of {} lands on {words} between {left} and {right}, \
                      but no straight run of it holds both, as the lowering finds them: a fault \
@@ -2081,173 +994,8 @@ impl<'a> Expander<'a> {
         (pin, key)
     }
 
-    /// Makes `station`, where `column` stands on `t`'s pin on its own metal,
-    /// a pin of the graph's on the contact ([`Expander::station_pin`]), and
-    /// keeps it among the columns' stations on pins ([`Flush`]). Whether it
-    /// made it.
-    fn flush_station(&mut self, column: Id, station: &str, t: &Taken) -> bool {
-        let layer = self.variant.column(column).layer.clone();
-        let what = format!(
-            "the pin of {} on one of {}, which it stands on on its own metal, {layer}",
-            self.variant.name(column),
-            t.set
-        );
-        if !self.station_pin(station, t.contact, t.range, what) {
-            return false;
-        }
-        self.flush_stations
-            .insert(station.to_string(), t.contact.name.clone());
-        let checked_offer = super::checked_continuable_strip(t.contact);
-        let (upright, checked_strip) = if t.contact.checked_site {
-            if t.continues {
-                match checked_offer {
-                    Some((strip, true)) => (true, Some(strip)),
-                    _ => (false, None),
-                }
-            } else {
-                (false, None)
-            }
-        } else {
-            (
-                t.contact.kind.as_known() == Some(Kind::RAIL) && t.contact.upright,
-                None,
-            )
-        };
-        self.flush.push(Flush {
-            column,
-            station: station.to_string(),
-            contact: t.contact.name.clone(),
-            window: super::taken_window(t),
-            set: t.set.clone(),
-            upright,
-            explicit_continues: t.continues,
-            checked_strip,
-            range: t.range,
-        });
-        true
-    }
-
     /// The name of the station where `column` joins `line`.
     fn station_name(&mut self, column: Id, line: Id) -> Option<String> {
         self.stations.get(&(column, line)).map(|s| s.name.clone())
-    }
-
-    /// The landing of column `column`, through its via `via`, on `run`:
-    /// between the nodes `on`, or, with none, a via of the run that the
-    /// run's segments join. Its name.
-    fn landing(
-        &mut self,
-        run: &Run,
-        via: Id,
-        column: Id,
-        on: Option<(String, String)>,
-    ) -> Option<String> {
-        let station = self.station_name(column, run.line)?;
-        let range = self.variant.thing(via).range;
-        let column_layer = self.variant.column(column).layer.clone();
-        // `resolve` refuses a landing that isn't above its run's layer.
-        self.made.insert(station.clone());
-        if !self.claim(&station, range) {
-            return None;
-        }
-        let what = match &on {
-            Some(_) => format!(
-                "the landing of {} on {} among the sets in its brackets",
-                self.variant.name(column),
-                run.words
-            ),
-            None => format!(
-                "the via of {} where {} rises between the middle two of the terminals that it \
-                 stands over",
-                run.words,
-                self.variant.name(column)
-            ),
-        };
-        let kind = node::Kind::Via(Box::new(Via {
-            name: station.clone(),
-            bottom: run.layer.clone(),
-            top: column_layer,
-            on: match on {
-                Some((first, second)) => buffa::MessageField::some(Landing {
-                    first,
-                    second,
-                    ..Default::default()
-                }),
-                None => buffa::MessageField::none(),
-            },
-            ..Default::default()
-        }));
-        self.node(kind, &station, range, what);
-        Some(station)
-    }
-
-    /// The stop where a strap, `run`, lands on `rail`'s metal: a via at a
-    /// pin of the rail, up to the strap's layer, held at the rail's end on
-    /// the side `end` ([`Expander::rail_end`]).
-    fn rail_landing(&mut self, run: &Run, rail: Id, end: Half) -> Option<Stop> {
-        let range = run.range;
-        // `resolve` refuses a strap on m1 that lands on a rail.
-        let source = self.rail_contact(rail, range)?.name.clone();
-        let rail_label = self.label(rail);
-        let via = format!("{}/{rail_label}", run.name);
-        let pin = format!("{via}.pin");
-        let words = format!("where {} lands on {}", run.words, self.variant.name(rail));
-        if !self.rail_pin(&pin, &source, range, format!("the pin {words}")) {
-            return None;
-        }
-        if !self.claim(&via, range) {
-            return None;
-        }
-        let kind = self.via(&via, "m1", &run.layer, Some(&pin));
-        self.node(kind, &via, range, format!("the via {words}"));
-        self.rail_end(&via, rail, end, range)?;
-        Some(Stop {
-            node: via,
-            key: rail_label,
-            x: None,
-            range,
-            rail: None,
-            lands: None,
-            pin: false,
-            mark: None,
-        })
-    }
-
-    /// Holds `via`, where a strap lands on `rail`, at the rail's end on the
-    /// side `end` (stick_format.md, "Straps"), by a within of the rail's
-    /// object as the rows place it, `native.<row>.rail`, never the metal
-    /// drawn there, so that a rail taken on past that end keeps it: its pads
-    /// on m1, the rail's metal, alone, as a wider pad of the strap's layer
-    /// would else be the one held flush (decisions/routing.md, "A
-    /// strap's landing at its rail's end is held there by the IR's own
-    /// relation, ..."). Named and labelled as an order is, by the diagram's
-    /// words for that end, `right_end(ground)`, and its item; `None` where
-    /// the rows place the rail no object.
-    fn rail_end(&mut self, via: &str, rail: Id, end: Half, range: Span) -> Option<()> {
-        let object = self.rail_object(rail, range)?;
-        let (side, value) = match end {
-            Half::Left => ("left", End::LEFT),
-            Half::Right => ("right", End::RIGHT),
-        };
-        let label = format!("{side}_end({})", self.label(rail));
-        let name = format!("{label}/{via}");
-        if !self.claim(&name, range) {
-            return None;
-        }
-        self.graph.withins.push(Within {
-            name: name.clone(),
-            item: via.to_string(),
-            object,
-            end: EnumValue::from(value),
-            layers: vec!["m1".to_string()],
-            label,
-            ..Default::default()
-        });
-        let what = format!(
-            "the landing {via} held at {}'s {side} end, as the rows place it",
-            self.variant.name(rail)
-        );
-        self.withins.push(origin(&name, range, what));
-        Some(())
     }
 }

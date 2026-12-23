@@ -11133,36 +11133,37 @@ head keeps one cut where a statement names it by its pin, ..."), and
 landing on a rail states its own as a join with a column does,
 `via(rail, cuts = )` among the strap's joins, labelled only where `no_end_pads`'
 `at` names it, the bare rail without `cuts`; the expansion names the landing's
-via (run.rs, `rail_landing`) by that join, and the front end compares its `cuts`
-with its image's at the rail's other end, as a column's. A block on Stick has no
-`single_cuts` in its parameters, where a block on a procedural layout states
-them there (blocks.md, "A block's parameters state the nets whose connections
-keep single cuts, ..."), and its layout's actions refuse parameters that state
-any, which its port edits: its exceptions file lists each net and cut layer that
-keeps single cuts, with its count and a reason, in `guideline_decline` entries
-of `redundant_cuts`, which the sign-off reads, so the reason is written once.
-The expansion gives the statement a fixed reason, which says that, and the
-sign-off table of a block drawn from a diagram, or of one that places such a
-block at any depth, gives each stated item's reason from the block's entry for
-it, which it reads in the block's exceptions file as extracted for the check
-(`name_exceptions_extract`), as the sign-off test does, where `--diagram` tells
-it to (ledare/signoff/table/signoff.rs), a flag that reaches the table and the
-sign-off view's manual data action (`name_<pdk>_signoff_data`) alone, so that an
-edit of a reason reruns no check's action (signoff.md, "The sign-off table
-..."). A variant that the diagram's author didn't foresee, which needs another
-via at one cut, needs the diagram edited, or gets what the solve leaves.
-*Rejected:* a reason on each statement (written twice, beside the exceptions
-file's); `cuts(1, nets=)` (its `1` is its only value); for a strap's landing on
-a rail, a word of its own, `landing(rail, cuts = )` (a strap's joins read
-`via(rail)` as the rail already, and `via` is the word for a join's own via),
-the strap's or the rail's `cuts` alone (neither tells the landing from a
-column's via, and a block may state one room at a landing and another at the
-strap's column via, as the voltage divider's gf180mcuD diagram states `two_x` at
-its body landing while its column's via chooses), and a rail's `cuts` reaching
-the straps that land on it (it says what the rail joins, and a landing is the
-strap's join); the table matching the expansion's fixed reason (a string kept in
-step between Rust and Python); the exceptions file's reasons written into the
-layout (an edit of a reason would rerun the layout's actions).
+via (run/stops.rs, `rail_landing`) by that join, and the front end compares its
+`cuts` with its image's at the rail's other end, as a column's. A block on Stick
+has no `single_cuts` in its parameters, where a block on a procedural layout
+states them there (blocks.md, "A block's parameters state the nets whose
+connections keep single cuts, ..."), and its layout's actions refuse parameters
+that state any, which its port edits: its exceptions file lists each net and cut
+layer that keeps single cuts, with its count and a reason, in
+`guideline_decline` entries of `redundant_cuts`, which the sign-off reads, so
+the reason is written once. The expansion gives the statement a fixed reason,
+which says that, and the sign-off table of a block drawn from a diagram, or of
+one that places such a block at any depth, gives each stated item's reason from
+the block's entry for it, which it reads in the block's exceptions file as
+extracted for the check (`name_exceptions_extract`), as the sign-off test does,
+where `--diagram` tells it to (ledare/signoff/table/signoff.rs), a flag that
+reaches the table and the sign-off view's manual data action
+(`name_<pdk>_signoff_data`) alone, so that an edit of a reason reruns no check's
+action (signoff.md, "The sign-off table ..."). A variant that the diagram's
+author didn't foresee, which needs another via at one cut, needs the diagram
+edited, or gets what the solve leaves. *Rejected:* a reason on each statement
+(written twice, beside the exceptions file's); `cuts(1, nets=)` (its `1` is its
+only value); for a strap's landing on a rail, a word of its own,
+`landing(rail, cuts = )` (a strap's joins read `via(rail)` as the rail already,
+and `via` is the word for a join's own via), the strap's or the rail's `cuts`
+alone (neither tells the landing from a column's via, and a block may state one
+room at a landing and another at the strap's column via, as the voltage
+divider's gf180mcuD diagram states `two_x` at its body landing while its
+column's via chooses), and a rail's `cuts` reaching the straps that land on it
+(it says what the rail joins, and a landing is the strap's join); the table
+matching the expansion's fixed reason (a string kept in step between Rust and
+Python); the exceptions file's reasons written into the layout (an edit of a
+reason would rerun the layout's actions).
 
 **A stick diagram's `no_end_pads` names the vias that it releases by the labels
 of joins, `at = [a, b]`, as a procedural layout's
@@ -12004,26 +12005,26 @@ expansion leaves any further separation to the lowering's order completion,
 which keeps the space that the parent asks between the two nets' shapes
 (spacings.rs, `what`). The two pins are on one layer always: a pin stands in a
 column's chain only as its flush station, a cell's pin of the column's own metal
-(run.rs, `flush_station`), and the two-pin case takes pins only of columns on
-the layer that the order is on. A column on a pin of another layer lands on it
-by a via, which stands for it at the row, so such a pair takes the joins' case,
-its order of the via against the other's terminal emitted. *Rejected:* ordering
-such pins' points across x (it asks a space between landings that the cell keeps
-apart in y already, and refuses X7 turned by 270 degrees on sky130A, whose
-straps fit). Such a column takes no within of its own row, which its terminal, a
-cell's, holds within the row's ends, as a within holds no pin. *Rejected:*
-`near(a, b, length)` (it reads well, and stands outside the gap statements'
-family, where `max_centre_distance` says its sense beside `least_gap` and
-`exact_gap`); a word for the axis, `near_axis(column, length)` (a column that a
-statement pairs with itself is on the axis already); `least_gap` and `exact_gap`
-between two columns (the same relation with the other bound, for when a block
-needs one); a distance of every piece of each column (a straight column's pieces
-share its x, so one stands for all, and more rows of the model would say nothing
-more); the refusal by Ledare's drawn space or the vias' pads (the front end
-knows no pad, and the drawn space differs from the PDK's on gf180mcuD, where a
-refusal by it could refuse what draws); no check of the text, the lowering's
-`Unproven` alone (it names the two shapes and not the statement, after the
-solve).
+(run/nodes.rs, `flush_station`), and the two-pin case takes pins only of columns
+on the layer that the order is on. A column on a pin of another layer lands on
+it by a via, which stands for it at the row, so such a pair takes the joins'
+case, its order of the via against the other's terminal emitted. *Rejected:*
+ordering such pins' points across x (it asks a space between landings that the
+cell keeps apart in y already, and refuses X7 turned by 270 degrees on sky130A,
+whose straps fit). Such a column takes no within of its own row, which its
+terminal, a cell's, holds within the row's ends, as a within holds no pin.
+*Rejected:* `near(a, b, length)` (it reads well, and stands outside the gap
+statements' family, where `max_centre_distance` says its sense beside
+`least_gap` and `exact_gap`); a word for the axis, `near_axis(column, length)`
+(a column that a statement pairs with itself is on the axis already);
+`least_gap` and `exact_gap` between two columns (the same relation with the
+other bound, for when a block needs one); a distance of every piece of each
+column (a straight column's pieces share its x, so one stands for all, and more
+rows of the model would say nothing more); the refusal by Ledare's drawn space
+or the vias' pads (the front end knows no pad, and the drawn space differs from
+the PDK's on gf180mcuD, where a refusal by it could refuse what draws); no check
+of the text, the lowering's `Unproven` alone (it names the two shapes and not
+the statement, after the solve).
 
 **`max_centre_distance(a, b, length)` of two labelled joins holds their points
 at most a length apart up and down, by the graph's distance across y of what
@@ -12151,26 +12152,26 @@ from which the wire that continues it starts (graph_rows.rs, `anchors`), and the
 landing's pad and that wire's metal, of one net, are one conductor; the within
 needs no continuation, nor a continuation a within, so the landing and the wire
 never both continue the rail from one point. The expansion states it for every
-such landing (run.rs, `rail_end`), named and labelled, as an order is, by that
-end in the diagram's words and the via, `right_end(ground)/<via>`; without it,
-the landing could stand anywhere along the rail, and `finish`, DRC and LVS would
-be no different, as an order narrows the lowering's choices and never keeps a
-layout legal ("A diagram's orders narrow the lowering's choices and never keep a
-layout legal, ..."). It narrows the solve, but not the orders' completion: a
-scratch probe that held each landing at its rail's end took the current DAC's
-open order choices on gf180mcuD from 538 to 186, before a frame's tracks kept
-their written order strictly, which took them to 167 alone; the within leaves
-them at 167, and at 183 on sky130A, as the passes that find the completion's
-candidates hold a landing's via by its point within the rail, the single-cut
-pass, or by the least that any of its rooms asks, the discovery problem
-(graph_footprints/withins.rs, `withins`), neither at the end. No block's area
-moved with it, and only the Miller OTA's cell. The end is the one on the side
-where the strap's other joins stand, counted among its joins one after another,
-an empty bracket as none (`Strap::landing_end`), which the front end's checks
-and points and the expansion all read, so that none of them can take another
-end; a rail with joins on both sides, or with none, has no such side, and the
-front end refuses it at its place until the format defines one, rather than
-holding it at an end that the format doesn't give, as the symmetry points'
+such landing (run/stops.rs, `rail_end`), named and labelled, as an order is, by
+that end in the diagram's words and the via, `right_end(ground)/<via>`; without
+it, the landing could stand anywhere along the rail, and `finish`, DRC and LVS
+would be no different, as an order narrows the lowering's choices and never
+keeps a layout legal ("A diagram's orders narrow the lowering's choices and
+never keep a layout legal, ..."). It narrows the solve, but not the orders'
+completion: a scratch probe that held each landing at its rail's end took the
+current DAC's open order choices on gf180mcuD from 538 to 186, before a frame's
+tracks kept their written order strictly, which took them to 167 alone; the
+within leaves them at 167, and at 183 on sky130A, as the passes that find the
+completion's candidates hold a landing's via by its point within the rail, the
+single-cut pass, or by the least that any of its rooms asks, the discovery
+problem (graph_footprints/withins.rs, `withins`), neither at the end. No block's
+area moved with it, and only the Miller OTA's cell. The end is the one on the
+side where the strap's other joins stand, counted among its joins one after
+another, an empty bracket as none (`Strap::landing_end`), which the front end's
+checks and points and the expansion all read, so that none of them can take
+another end; a rail with joins on both sides, or with none, has no such side,
+and the front end refuses it at its place until the format defines one, rather
+than holding it at an end that the format doesn't give, as the symmetry points'
 convention of its left end would. One end of a rail takes one strap: two straps
 that landed on it would put their vias, each flush with the end on m1, and so
 their cuts, in one place, which no diagram needs; so the front end refuses the

@@ -415,8 +415,8 @@ impl<'v> Index<'v> {
     /// maybe, as the via from a pin rises to the route: the expansion lands
     /// a wire or a strap on a pin by a via up from it, or on it on the
     /// route's own layer, and refuses a pin above its route's layer (its
-    /// `run.rs`, and its `joins.rs`'s `strap_end`), which this relies on. Were
-    /// the expansion to land a route on a pin above it, by a via down, the
+    /// `run/nodes.rs`, and its `joins.rs`'s `strap_end`), which this relies on.
+    /// Were the expansion to land a route on a pin above it, by a via down, the
     /// layers above the route would be maybe too, the route's layers would
     /// no longer settle a `width`'s checks ([`Checker::routed`]), and that
     /// change would have to add a check of a net's and its partner's widths
