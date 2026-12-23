@@ -179,8 +179,8 @@ def render(
     rows, its cell in that check's column Unchecked, which a note says: left
     to the check after layout where `reports` hold one of its PDK, else
     unchecked, as no layout is drawn, of a sweep's variant without layout.
-    The cap on each PDK's supplies is one note, of the tests that any of its
-    reports caps (`reading.describe_supply_caps`). A row whose test rests on a mismatch of
+    The cap on each PDK's supplies is one note, of the tests and measurements
+    that any of its reports caps (`reading.describe_supply_caps`). A row whose test rests on a mismatch of
     Ledare's choosing, an estimate of Ledare's or its reading of the PDK's
     documented matching, or would but for the block's decline or its own
     figure, is marked, the mark's sentence a note after the table
@@ -390,8 +390,8 @@ def render(
             "Unchecked: the block's spec checks leave out some of its tests, "
             "which have no rows. " + ". ".join(describe_unsimulated(unsimulated)) + "."
         )
-    # The cap on the supplies of each PDK whose tests it lowers, once, of
-    # the tests that it lowers before layout or after it: a test that the
+    # The cap on the supplies of each PDK whose tests or measurements it
+    # lowers, once, of those that it lowers before layout or after it: a test that the
     # check before layout leaves out is capped only after layout.
     for capped in describe_supply_caps(reports):
         lines.append("")

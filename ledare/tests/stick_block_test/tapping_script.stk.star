@@ -16,8 +16,8 @@ children's pins of d and of g land on m4 and join there, each net's pin.
 def _ends(contact):
     """The two ends of the rail pin `contact`, each a terminal of its own."""
     return (
-        terminal(contact + ".left", source = contact, continues = True),
-        terminal(contact + ".right", source = contact, continues = True),
+        route_point(contact + ".left", source = contact, continues = True),
+        route_point(contact + ".right", source = contact, continues = True),
     )
 
 def _joined(stages, signal):

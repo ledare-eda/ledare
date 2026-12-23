@@ -259,19 +259,19 @@ pub fn reference_word<'v>(
     kwargs: DictRef<'v>,
 ) -> starlark::Result<Value<'v>> {
     let call = Call::new(eval);
-    let word = kind.word();
-    no_keywords(&call, word, kwargs)?;
+    no_keywords(&call, kind.word(), kwargs)?;
     let reference = spelled(&call, kind, reach, name)?;
     Ok(eval.heap().alloc(ReferenceValue::new(reference)))
 }
 
-/// The reference of `kind` that `name`, the argument of its word, spells, as
-/// [`reference_word`] makes one.
+/// The reference that `name`, the argument of `kind`'s word, spells, as
+/// [`reference_word`] makes one: of `kind`, or of a port the kind that its
+/// name says.
 pub fn spelled(call: &Call, kind: Kind, reach: Reach, name: Value) -> starlark::Result<Reference> {
     let word = kind.word();
     let Some(spelling) = name.unpack_str() else {
         let hint = match ReferenceValue::from_value(name) {
-            Some(given) if given.reference.kind == kind => ", which needs no word around it",
+            Some(given) if given.reference.kind.word() == word => ", which needs no word around it",
             _ => "",
         };
         return Err(call.fail(format!(
@@ -279,11 +279,31 @@ pub fn spelled(call: &Call, kind: Kind, reach: Reach, name: Value) -> starlark::
             described(name)
         )));
     };
+    let kind = Kind::named(word, spelling).expect("a kind's word");
     kind.check(spelling, reach).map_err(|why| call.fail(why))?;
     Ok(Reference {
         kind,
         name: spelling.to_string(),
     })
+}
+
+/// The refusal of `pin("M1.g")`, `name` in it, by a host whose scripts have
+/// no `pin`, which designers call the connections of a part.
+pub fn pin_refused(call: &Call, name: Value) -> starlark::Error {
+    let written = |kind: Kind| match name.unpack_str() {
+        Some(name) if kind.check(name, Reach::Inside).is_ok() => kind.written(name),
+        _ => kind.written(if kind == Kind::Terminal {
+            "M1.g"
+        } else {
+            "X1.y"
+        }),
+    };
+    call.fail(format!(
+        "`pin` is no kind of reference: a device has terminals and a block has ports, so write \
+         `{}` or `{}`",
+        written(Kind::Terminal),
+        written(Kind::PartPort)
+    ))
 }
 
 /// `value`, an argument that `wanted` describes, as the reference that it

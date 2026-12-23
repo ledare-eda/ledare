@@ -14,11 +14,11 @@
 //!   name beside a row's bound (`bound`, routing.rs): a tap row's rail as
 //!   the rows place it, `native.<row>.rail`, which Stick holds and orders
 //!   metal on m1 against; and a pin's support, `native.<pin>`, which stands
-//!   for its terminal as the rows place it, which Stick orders a column
+//!   for its route point as the rows place it, which Stick orders a column
 //!   against where it passes a row's contacts or stands on a cell's pin,
 //!   so that an order names a cell's pin that only `export` takes, which
 //!   is no node of the graph.
-//! - `top_to_bottom`: `Expanded.top_to_bottom`, asking for the block's fill
+//! - `mirrored_fill`: `Expanded.top_to_bottom`, asking for the block's fill
 //!   to be mirrored across its drawn box's middle row as well as its axis,
 //!   which Stick's expansion sets where a diagram's one frame states
 //!   `mirror_y` without `within`.
@@ -546,12 +546,12 @@ pub(crate) fn hold_words(builder: &mut GlobalsBuilder) {
     }
 
     /// The support of `pin`, a pin of the placed rows by its name, or a
-    /// terminal's, `native.<pin>`, a rows' object that stands for the pin's
-    /// terminal as the rows place it, which orders and withins name: a
+    /// route point's, `native.<pin>`, a rows' object that stands for the pin's
+    /// route point as the rows place it, which orders and withins name: a
     /// contact's, a passive's terminal's or a cell's pin's, as Stick's
     /// expansion orders a column against the contacts that it passes or a
     /// cell's pin that it stands on. So an order names a pin that nothing of
-    /// the graph meets: a contact by its name, which no terminal joins, or
+    /// the graph meets: a contact by its name, which no route point joins, or
     /// a cell's pin that only `export` takes, which is no node of the graph.
     fn support<'v>(
         #[starlark(require = pos)] pin: Value<'v>,
@@ -560,8 +560,8 @@ pub(crate) fn hold_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "support")?;
         no_keywords(&call, "support", kwargs)?;
-        let wanted = "a pin of the placed rows by its name, a str, or a terminal, of \
-                      `terminal(...)`, `contacts(...)` or `gate(...)`";
+        let wanted = "a pin of the placed rows by its name, a str, or a route point, of \
+                      `route_point(...)`, `contacts(...)` or `gate(...)`";
         let source = match (pin.unpack_str(), thing_of(pin)) {
             (Some(source), _) => source.to_string(),
             (None, Some(thing)) => match &thing.kind {
@@ -596,7 +596,7 @@ pub(crate) fn hold_words(builder: &mut GlobalsBuilder) {
                 let names = rows.rows.pins.iter().map(|p| p.name.as_str());
                 let hint = match nearest(&source, names) {
                     Some(near) => format!(": the nearest is `{near}`"),
-                    None => ": `place_rows`' value's `pins` names each".to_string(),
+                    None => ": `place_rows`' value's `contacts` names each".to_string(),
                 };
                 return Err(call.fail(format!(
                     "`pin` is {source:?}, which is no pin of the placed rows{hint}"
@@ -658,13 +658,13 @@ pub(crate) fn hold_words(builder: &mut GlobalsBuilder) {
     /// checks after the run hold it to the rows, and refuse it of the
     /// block's own layout, whose fill is mirrored about its drawn box's
     /// middle row.
-    fn top_to_bottom<'v>(
+    fn mirrored_fill<'v>(
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = layout_call(eval, "top_to_bottom")?;
+        let call = layout_call(eval, "mirrored_fill")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "top_to_bottom", &keywords, &["axis"])?;
+        known_keywords(&call, "mirrored_fill", &keywords, &["axis"])?;
         let axis = match keywords.get("axis") {
             None => None,
             Some(value) => Some(AxisNamed::of(
@@ -676,14 +676,14 @@ pub(crate) fn hold_words(builder: &mut GlobalsBuilder) {
         };
         let layout = Layout::of(call.host);
         let mut recorder = layout.recorder.borrow_mut();
-        if let Some(first) = &recorder.top_to_bottom {
+        if let Some(first) = &recorder.mirrored_fill {
             return Err(call.fail(format!(
-                "`top_to_bottom` is stated twice, first at line {}",
+                "`mirrored_fill` is stated twice, first at line {}",
                 call.line(first)
             )));
         }
-        recorder.top_to_bottom = Some(call.place.clone());
-        recorder.top_to_bottom_axis = axis;
+        recorder.mirrored_fill = Some(call.place.clone());
+        recorder.mirrored_fill_axis = axis;
         Ok(Value::new_none())
     }
 

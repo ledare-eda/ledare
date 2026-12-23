@@ -18,7 +18,9 @@ use measurement_rust_proto::ledare::{
 use pdk_rust_proto::ledare::voltage_figures;
 use quantity_rust_proto::ledare::Quantity;
 use spec_report_rust_proto::ledare::spec_report::Netlist;
-use spec_report_rust_proto::ledare::{CappedTest, ExpectationSummary, SupplyCap, TestError};
+use spec_report_rust_proto::ledare::{
+    CappedMeasurement, CappedTest, ExpectationSummary, SupplyCap, TestError,
+};
 
 use super::*;
 
@@ -139,6 +141,12 @@ fn a_report_is_its_fields_in_the_order_of_their_numbers() {
                 stated: vec![1.1, 1.2],
                 ..Default::default()
             }],
+            capped_measurements: vec![CappedMeasurement {
+                instance: "gain_high".to_owned(),
+                tests: vec!["test_delay".to_owned()],
+                stated: 1.25,
+                ..Default::default()
+            }],
             ..Default::default()
         }),
         resting: vec![String::new()],
@@ -212,6 +220,11 @@ supply_cap {
     test: "test_delay"
     stated: 1.1
     stated: 1.2
+  }
+  capped_measurements {
+    instance: "gain_high"
+    tests: "test_delay"
+    stated: 1.25
   }
 }
 resting: ""

@@ -29,9 +29,9 @@ def half():
         )
         ports.append(expose(net(signal), column))
     for k, s in enumerate(contacts(m, net("s"))):
-        contact = terminal("s_rail%d" % k, source = "ground.rail")
+        contact = route_point("s_rail%d" % k, source = "ground.rail")
         segment("s_strap%d" % k, s, contact, layer = "m1", direction = "up")
-    ports.append(expose(net("s"), terminal("s_pin", source = "ground.rail")))
+    ports.append(expose(net("s"), route_point("s_pin", source = "ground.rail")))
     for signal in ("d", "e"):
         [drain] = contacts(m, net(signal))
         reach = access(signal + "_reach", drain, layer = "m3", side = "up")
@@ -66,7 +66,7 @@ def layout():
     e_land = land("e_land", e, top = "m4")
     e_edge = boundary("e_edge", layer = "m4", side = "top")
     e_run = segment("e_run", e_land, e_edge, layer = "m4", direction = "up", min_width = width)
-    left_of(d_run, e_run)
+    left_to_right(d_run, e_run)
     ports.append(expose(port("d"), d_run))
     ports.append(expose(port("e"), e_run))
     return interface(exports = ports)

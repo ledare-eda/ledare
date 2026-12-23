@@ -4,7 +4,7 @@
 """A meter that carries a probed node up to the testbench keeps the probe's
 name (proposals/done/looks.md, step 15): the resistor preamplifier's `recovery`
 measure probes its tail, `DUT/tail`, on which its tail source's drain, M0's,
-sits, so that a look's meter of `i(pin("DUT/M0.d"))` carries the tail up. Its
+sits, so that a look's meter of `i(term("DUT/M0.d"))` carries the tail up. Its
 type reads the tail by the probe's name, of the node in the testbench: its
 least and greatest voltage of the tail are those of the look's column of
 it, and every figure of the metered call is the unmetered call's within the

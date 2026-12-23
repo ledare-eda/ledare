@@ -26,11 +26,11 @@ def layout():
     segment("b_stub0", feet[0], v0, layer = plate, direction = "down")
     segment("b_stub1", feet[1], v1, layer = plate, direction = "down")
     track = segment("b_track", v0, v1, layer = above_plate, direction = "right")
-    above(bound(units), track, bound(tie), name = "channel")
+    top_to_bottom(bound(units), track, bound(tie), name = "channel")
     return interface(
         exports = [
             expose(port("top"), top_run),
             expose(port("bottom"), track),
-            expose(port("vss"), terminal("tie_rail", source = "tie.rail")),
+            expose(port("vss"), route_point("tie_rail", source = "tie.rail")),
         ],
     )

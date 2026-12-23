@@ -11,5 +11,5 @@ def layout():
         exports = [
             expose(port(signal), contacts(r, net(signal))[0])
             for signal in ("a0", "b0", "a1", "b1", "a2", "b2")
-        ] + [expose(port("vss"), terminal("r_rail", source = "r.rail"))],
+        ] + [expose(port("vss"), route_point("r_rail", source = "r.rail"))],
     )

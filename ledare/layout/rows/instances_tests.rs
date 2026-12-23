@@ -4726,6 +4726,7 @@ fn filtered_pin_sets_narrow_line_up_and_meet_and_refuse_invalid_filters() {
     let pin_ref = |device: &str, terminal: &str| PinRef {
         device: device.to_string(),
         terminal: terminal.to_string(),
+        block: true,
         site: None,
     };
     let filtered = |row: &str, half: Half, net: &str, filter: PinFilter| Pins {
@@ -4743,7 +4744,7 @@ fn filtered_pin_sets_narrow_line_up_and_meet_and_refuse_invalid_filters() {
             "vss",
             PinFilter::Only(vec![pin_ref("X1", "vss")])
         )),
-        "contact_set(cells, net(\"vss\"), only = [pin(\"X1.vss\")])"
+        "contact_set(cells, net(\"vss\"), only = [port(\"X1.vss\")])"
     );
     assert_eq!(
         pins_repr(&filtered(
@@ -4752,12 +4753,12 @@ fn filtered_pin_sets_narrow_line_up_and_meet_and_refuse_invalid_filters() {
             "topp",
             PinFilter::Without(vec![pin_ref("XP", "top")])
         )),
-        "contact_set(left(arrays), net(\"topp\"), without = [pin(\"XP.top\")])"
+        "contact_set(left(arrays), net(\"topp\"), without = [port(\"XP.top\")])"
     );
 
     // On `top`, row `upper` has `X1 X2` (both on `vss`) and row `lower` has
-    // `X3` (one pin on `vss`). Narrowing `upper` with `only = [pin("X1.vss")]`
-    // aligns `X3.vss` with `X1.vss`, whereas `without = [pin("X1.vss")]` aligns
+    // `X3` (one pin on `vss`). Narrowing `upper` with `only = [port("X1.vss")]`
+    // aligns `X3.vss` with `X1.vss`, whereas `without = [port("X1.vss")]` aligns
     // `X3.vss` with `X2.vss`.
     let modules = cell_modules();
     let instances = instances_of(&modules, "top");
@@ -4836,7 +4837,7 @@ fn filtered_pin_sets_narrow_line_up_and_meet_and_refuse_invalid_filters() {
         ),
         (
             PinFilter::Only(vec![pin_ref("X1", "vss"), pin_ref("X1", "vss")]),
-            "names pin(\"X1.vss\") twice",
+            "names port(\"X1.vss\") twice",
         ),
         (
             PinFilter::Only(vec![pin_ref("X3", "vss")]),

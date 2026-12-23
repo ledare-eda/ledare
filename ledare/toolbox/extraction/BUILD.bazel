@@ -38,6 +38,31 @@ py_proto_library(
     deps = [":config_proto"],
 )
 
+# Magic's run that extracts a layout, and what it warned of
+# (magic_extraction.rs), which LVS and the extraction with parasitics share.
+rust_library(
+    name = "magic_extraction",
+    srcs = [
+        "magic_extraction.rs",
+        "magic_extraction_tests.rs",
+    ],
+    crate_root = "magic_extraction.rs",
+    edition = RUST_EDITION,
+    visibility = ["//ledare/toolbox/lvs:__pkg__"],
+    deps = [
+        "//ledare:python_format_rust",
+        "//ledare/layout:eda_rust",
+    ],
+)
+
+rust_test(
+    name = "magic_extraction_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":magic_extraction",
+    edition = RUST_EDITION,
+)
+
 # The toolbox's parasitic extraction in Rust, which replaced extraction.py
 # (docs/proposals/done/layout_in_rust.md, step 11c): the flattening of the
 # layout's GDS that Magic reads, the same bytes as extraction.py's `_flat`
@@ -75,6 +100,7 @@ rust_library(
     edition = RUST_EDITION,
     visibility = ["//visibility:private"],
     deps = [
+        ":magic_extraction",
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:cards_rust",

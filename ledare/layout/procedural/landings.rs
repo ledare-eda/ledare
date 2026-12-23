@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What Stick's expansion holds of a landing that a script names, checked
-//! where the script names it: two terminals that share one landing face
+//! where the script names it: two route points that share one landing face
 //! each other, as the expansion shares the upper one's via
 //! (expansion/run/facing.rs, `shared_vias`), at the call of `access`, and so
 //! do two that a reach joins on one via, at the call of `reach`; and once the
@@ -122,11 +122,11 @@ fn landed(routing: &Routing, landing: &Thing) -> (Vec<Arc<Thing>>, Option<Arc<Th
 
 /// Refuses `terminal`'s access named `name`, leaving it on `side`, onto
 /// `landing`, a via that other accesses of `routing` land on already,
-/// unless they are one and the two terminals face each other, as Stick's
+/// unless they are one and the two route points face each other, as Stick's
 /// expansion shares a via: one a contact, or a gate strap, of a row,
 /// escaping up, and the other one of the same kind and net of another row,
 /// escaping down, above it, their windows overlapping across x; and onto a
-/// via that a reach lands on, whose joint takes the keeping terminal's
+/// via that a reach lands on, whose joint takes the keeping route point's
 /// access and the reach alone.
 pub(crate) fn check_shared(
     call: &Call,
@@ -148,7 +148,7 @@ pub(crate) fn check_shared(
             return Ok(());
         }
         return Err(call.fail(format!(
-            "`landing` is the via `{}`, which {} accesses land on already: two terminals that \
+            "`landing` is the via `{}`, which {} accesses land on already: two route points that \
              face each other share a landing, as Stick's expansion shares one",
             landing.name,
             others.len()
@@ -164,7 +164,7 @@ pub(crate) fn check_shared(
         None => Ok(()),
         Some(why) => Err(call.fail(format!(
             "the access `{name}` lands on the via `{}`, which the access `{}` of `{}` lands on: two \
-             terminals share a landing where they face each other, as Stick's expansion shares \
+             route points share a landing where they face each other, as Stick's expansion shares \
              the upper one's via, a row's contact or gate strap escaping down and the one of the \
              same kind and net of the row below escaping up, their windows overlapping across x; \
              {why}",
@@ -192,7 +192,7 @@ pub(crate) fn check_reach_escapes(
     if let Some(why) = facing(placed, (terminal, side), (kept_terminal, kept_side), false) {
         return Err(call.fail(format!(
             "the reach `{name}` lands on the via `{landing_name}`, which the access `{kept_name}` \
-             of `{}` lands on: a terminal reaches another's via where the two face each other, a \
+             of `{}` lands on: a route point reaches another's via where the two face each other, a \
              row's contact or gate strap escaping down and the one of the same kind and net of the \
              row below escaping up; {why}",
             kept_terminal.name
@@ -228,7 +228,7 @@ pub(crate) fn check_reach_escapes(
 /// The access that lands on `landing`, which `terminal`'s reach named
 /// `name`, leaving it on `side`, lands on too (`check_reach`): refused
 /// unless one access lands on it already and no reach does, and the two
-/// terminals face each other as two rows' joins that one via joins do
+/// route points face each other as two rows' joins that one via joins do
 /// (`facing`), wherever across their windows stand: one a contact, or a
 /// gate strap, of a row, escaping up, and the other one of the same kind
 /// and net of another row, escaping down, above it, as the construction
@@ -253,7 +253,7 @@ pub(crate) fn check_reach(
     let [other] = &others[..] else {
         return Err(call.fail(format!(
             "`landing` is the via `{}`, which {} accesses land on: a reach lands on the via of \
-             the one access of the terminal that it faces",
+             the one access of the route point that it faces",
             landing.name,
             others.len()
         )));
@@ -276,7 +276,7 @@ pub(crate) fn check_reach(
 
 /// The way that the rows of `placed` place the native escape of the
 /// contact that `terminal` stands at (placed.proto's `Contact.up`), up or
-/// down; None where it is no terminal at a contact that has one.
+/// down; None where it is no route point at a contact that has one.
 fn native_way(placed: &Placed, terminal: &Thing) -> Option<Way> {
     let Kind::Terminal(at) = &terminal.kind else {
         return None;

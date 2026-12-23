@@ -38,7 +38,7 @@ def _drops(row, below):
     segment(row.name + ".ba.stub", foot, landing, layer = plate, direction = "down")
     ba = via(row.name + ".ba.drop", bottom = column, top = above_plate, cuts = "two_y")
     track = segment(row.name + ".ba.track", landing, ba, layer = above_plate, direction = "right")
-    above(name = row.name + ".channel", *([bound(row), track] + below))
+    top_to_bottom(name = row.name + ".channel", *([bound(row), track] + below))
     return top, ba
 
 def _column(signal, stops):
@@ -67,8 +67,8 @@ def _leaf(name):
     top, ba = _drops(row, [])
     top_column = _column("top", [top])
     ba_column = _column("ba", [ba])
-    left_of(top_column, bound(row), name = "top." + row.name)
-    left_of(bound(row), ba_column, name = "ba." + row.name)
+    left_to_right(top_column, bound(row), name = "top." + row.name)
+    left_to_right(bound(row), ba_column, name = "ba." + row.name)
     return interface(
         exports = [
             expose(net("top"), run(top_column)),
@@ -138,5 +138,5 @@ def layout():
         segment(signal + ".upper", upper, drop, layer = column, direction = "down")
         segment(signal + ".lower", drop, lower, layer = column, direction = "down")
         ports.append(expose(port(signal), upper))
-    ports.append(expose(port("vss"), terminal("tie.pin", source = "tie.rail")))
+    ports.append(expose(port("vss"), route_point("tie.pin", source = "tie.rail")))
     return interface(exports = ports)

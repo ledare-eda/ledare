@@ -128,7 +128,7 @@ message Geometry {
   // Whether the layout asks for its fill to be mirrored across the drawn box's
   // middle row as well as across its axis (`ledare/toolbox/fill/fill.rs`,
   // `mirrored.rs`), set by a one-frame stick diagram's `mirror_y` without
-  // `within` or a script's `top_to_bottom()`: mirrored across both x = 0 and
+  // `within` or a script's `mirrored_fill()`: mirrored across both x = 0 and
   // the middle row inside the symmetric band `[-half, +half]`, and across the
   // middle row alone beyond it. Suits a drawing that is its own image top to
   // bottom or by a half turn; nothing checks the drawing against it. Of a
@@ -242,7 +242,7 @@ message Geometry {
   // Of a subcell's own drawing's cell whose layout is its own image top to
   // bottom and says about which height (a stick diagram of one frame's
   // `mirror_y` without `within`, whose sources give the height as a frame's
-  // among several do, or a script of one frame's `top_to_bottom(axis = ...)`;
+  // among several do, or a script of one frame's `mirrored_fill(axis = ...)`;
   // proposals/done/frame_fill.md, step 7), that height twice over, in the
   // cell's own frame, where its rows finally stand and its lowering drew
   // (draw/strips.rs's `own_axis`), so that a height halfway between two grid

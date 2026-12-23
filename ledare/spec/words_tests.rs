@@ -13,7 +13,8 @@ use measurement_rust_proto::ledare::{
 };
 use quantity_rust_proto::ledare::Quantity;
 use spec_report_rust_proto::ledare::{
-    CappedTest, ChildForm, ChosenStress, LeftToLayout, SupplyCap, TestError, child_form,
+    CappedMeasurement, CappedTest, ChildForm, ChosenStress, LeftToLayout, SupplyCap, TestError,
+    child_form,
 };
 
 use super::*;
@@ -359,6 +360,70 @@ fn the_caps_of_a_pdks_reports_are_one() {
              capped there, the highest that gf180mcuD's voltage figures allow them, where its \
              models of them are valid (the models' bins): delay states 1.1 of nominal."
                 .to_owned(),
+        ])
+    );
+}
+
+fn capped_measurement(instance: &str, tests: &[&str], stated: f64) -> CappedMeasurement {
+    CappedMeasurement {
+        instance: instance.to_owned(),
+        tests: tests.iter().map(|t| (*t).to_owned()).collect(),
+        stated,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_cap_describes_and_merges_capped_measurement_instances() {
+    let mut only_measurement = capped_report(vec![]);
+    only_measurement
+        .supply_cap
+        .as_option_mut()
+        .expect("a cap")
+        .capped_measurements = vec![capped_measurement("gain_high", &["test_response"], 1.2)];
+    assert_eq!(
+        describe_supply_cap(&only_measurement),
+        Ok(Some(
+            "On sky130A, a supply above 1.95 V, 1.083 of the core devices' nominal 1.8 V, is \
+             capped there, the highest that sky130A's voltage figures allow them, where its \
+             models of them are valid (the models' bins): measurement gain_high (in response) \
+             states 1.2 of nominal."
+                .to_owned()
+        ))
+    );
+    let mut before = capped_report(vec![capped("test_delay", &[1.1])]);
+    before
+        .supply_cap
+        .as_option_mut()
+        .expect("a cap")
+        .capped_measurements = vec![capped_measurement("gain_high", &["test_response"], 1.2)];
+    let mut after = capped_report(vec![capped("test_delay", &[1.1])]);
+    after.netlist = Netlist::EXTRACTED.into();
+    after
+        .supply_cap
+        .as_option_mut()
+        .expect("a cap")
+        .capped_measurements = vec![
+        capped_measurement("gain_high", &["test_response", "test_slopes"], 1.2),
+        capped_measurement("grad_high", &["test_slopes"], 1.25),
+    ];
+    let merged = merged_supply_cap([&before, &after]).expect("a cap");
+    assert_eq!(merged.capped_measurements.len(), 2);
+    assert_eq!(merged.capped_measurements[0].instance, "gain_high");
+    assert_eq!(
+        merged.capped_measurements[0].tests,
+        ["test_response", "test_slopes"]
+    );
+    assert_eq!(merged.capped_measurements[1].instance, "grad_high");
+    assert_eq!(
+        describe_supply_caps(&[before, after]),
+        Ok(vec![
+            "On sky130A, a supply above 1.95 V, 1.083 of the core devices' nominal 1.8 V, is \
+             capped there, the highest that sky130A's voltage figures allow them, where its \
+             models of them are valid (the models' bins): delay states 1.1 of nominal; \
+             measurement gain_high (in response and slopes) states 1.2 of nominal; measurement \
+             grad_high (in slopes) states 1.25 of nominal."
+                .to_owned()
         ])
     );
 }
@@ -1025,6 +1090,121 @@ fn a_check_that_run_only_narrows_says_so_first_and_last() {
              test_rate: it passes; the check fails while the spec marks run_only: remove it to \
              check the whole spec"
         )
+    );
+}
+
+#[test]
+fn a_narrowed_check_says_how_many_conditions_its_marks_conditions_ran() {
+    use spec_report_rust_proto::ledare::{RunOnly, RunOnlyConditions};
+
+    let ran = |test: &str, conditions: u32, ran: u32| RunOnlyConditions {
+        test: test.to_owned(),
+        conditions,
+        ran,
+        ..Default::default()
+    };
+    let mut narrowed = report(Netlist::EXTRACTED);
+    narrowed.errors.clear();
+    narrowed.run_only = MessageField::some(RunOnly {
+        kept: vec!["test_gain".to_owned(), "test_offset".to_owned()],
+        left_out: vec!["test_slew".to_owned()],
+        conditions: vec![ran("test_gain", 1, 1), ran("test_offset", 30, 2)],
+        ..Default::default()
+    });
+    assert_eq!(
+        describe_run_only(&narrowed).as_deref(),
+        Some(
+            "run_only narrows the check to test_gain and test_offset, 2 of its 3 tests; \
+             test_slew isn't run; it runs test_offset at 2 of its 30 conditions"
+        )
+    );
+    assert!(
+        run_only_verdict(&narrowed, false, &[]).is_some_and(|verdict| verdict.starts_with(
+            "Narrowed by run_only: 2 of the check's 3 tests ran, at 3 of their 31 conditions, \
+             and they fail, as above;"
+        ))
+    );
+    // Each expectation of a narrowed test counts what it ran of its
+    // conditions, as of after_layout's subset.
+    let mut lines = Vec::new();
+    let printed = print_summary(&narrowed, &Listed::new(), &HashMap::new(), &mut |line| {
+        lines.push(line)
+    });
+    assert_eq!(printed, Ok(()));
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("  FAIL test_offset/offset:")
+                && line.ends_with("over 2/30 conditions")),
+        "{lines:?}"
+    );
+    // Of one test that ran, its conditions.
+    narrowed.run_only = MessageField::some(RunOnly {
+        kept: vec!["test_offset".to_owned()],
+        left_out: vec!["test_gain".to_owned()],
+        conditions: vec![ran("test_offset", 30, 2)],
+        ..Default::default()
+    });
+    assert!(
+        run_only_verdict(&narrowed, true, &[]).is_some_and(|verdict| verdict.starts_with(
+            "Narrowed by run_only: 1 of the check's 2 tests ran, at 2 of its 30 conditions, and \
+             it passes;"
+        ))
+    );
+    // Marks that keep every condition say nothing of them.
+    narrowed.run_only = MessageField::some(RunOnly {
+        kept: vec!["test_offset".to_owned()],
+        left_out: vec!["test_gain".to_owned()],
+        conditions: vec![ran("test_offset", 2, 2)],
+        ..Default::default()
+    });
+    assert!(!describe_run_only(&narrowed).unwrap().contains("conditions"));
+    assert!(
+        !run_only_verdict(&narrowed, true, &[])
+            .unwrap()
+            .contains("conditions")
+    );
+}
+
+#[test]
+fn after_layouts_subset_is_its_own_where_a_marks_conditions_narrow_it_further() {
+    use spec_report_rust_proto::ledare::{PostlayoutSubset, RunOnly, RunOnlyConditions};
+
+    let mut narrowed = report(Netlist::EXTRACTED);
+    narrowed.postlayout_subsets = vec![PostlayoutSubset {
+        test: "test_offset".to_owned(),
+        full_conditions: 20,
+        subset_conditions: 4,
+        why: "extracted budget".to_owned(),
+        ..Default::default()
+    }];
+    assert_eq!(
+        describe_postlayout_subsets(&narrowed),
+        [
+            "test_offset ran a post-layout subset of 4 of 20 conditions, leaving 16 unchecked \
+          after layout: extracted budget"
+        ]
+    );
+    // Of after_layout's 4, the mark's 1: after_layout narrows it to 4, and
+    // the mark's line says what ran, its expectations over 1 of the 20.
+    narrowed.run_only = MessageField::some(RunOnly {
+        kept: vec!["test_offset".to_owned()],
+        left_out: vec!["test_gain".to_owned()],
+        conditions: vec![RunOnlyConditions {
+            test: "test_offset".to_owned(),
+            conditions: 4,
+            ran: 1,
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    assert_eq!(
+        describe_postlayout_subsets(&narrowed),
+        ["test_offset's after_layout narrows it to 4 of 20 conditions: extracted budget"]
+    );
+    assert!(
+        describe_run_only(&narrowed)
+            .is_some_and(|said| said.ends_with("it runs test_offset at 1 of its 4 conditions"))
     );
 }
 

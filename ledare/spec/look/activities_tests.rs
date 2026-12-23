@@ -229,15 +229,15 @@ fn a_term_inside_the_block_is_what_its_stored_entry_publishes_of_its_path() {
     // the net that it is on, as its current is the terminal's
     // (proposals/done/names_and_terminals.md, "In a look").
     assert_eq!(
-        published(entry, &term("v", Kind::Pin, "DUT/M1.d")),
+        published(entry, &term("v", Kind::Terminal, "DUT/M1.d")),
         Some(Published::Net("DUT.M1.d"))
     );
     assert_eq!(
-        published(entry, &term("v", Kind::Pin, "DUT/M1.g")),
+        published(entry, &term("v", Kind::Terminal, "DUT/M1.g")),
         Some(Published::Net("DUT.inp"))
     );
     assert_eq!(
-        published(entry, &term("v", Kind::Pin, "DUT/M1.s")),
+        published(entry, &term("v", Kind::Terminal, "DUT/M1.s")),
         Some(Published::Net("gnd"))
     );
     // Of a pin, a net's path alone isn't read, nor a reading's of a net's: a
@@ -247,26 +247,32 @@ fn a_term_inside_the_block_is_what_its_stored_entry_publishes_of_its_path() {
         .paths
         .retain(|found| !matches!(found.vector, Some(path::Vector::Reading(_))));
     assert_eq!(
-        published(&nets_alone, &term("v", Kind::Pin, "DUT/M1.d")),
+        published(&nets_alone, &term("v", Kind::Terminal, "DUT/M1.d")),
         None
     );
-    assert_eq!(published(entry, &term("v", Kind::Pin, "DUT/M1.b")), None);
     assert_eq!(
-        unpublished(entry, &term("v", Kind::Pin, "DUT/M1.b")),
-        "activity swing's stored entry bench/0 publishes no v(DUT/M1.b): of a path inside the block, the electromigration pool publishes the voltage at each terminal of each device of the block but a body, as v(pin(\"DUT/M1.g\")), and at each pin of each instance inside it that is on a net, as v(pin(\"DUT/X1.out\")), each the net that it is on"
+        published(entry, &term("v", Kind::Terminal, "DUT/M1.b")),
+        None
     );
     assert_eq!(
-        published(entry, &term("i", Kind::Pin, "DUT/M1.d")),
+        unpublished(entry, &term("v", Kind::Terminal, "DUT/M1.b")),
+        "activity swing's stored entry bench/0 publishes no v(DUT/M1.b): of a path inside the block, the electromigration pool publishes the voltage at each terminal of each device of the block but a body, as v(term(\"DUT/M1.g\")), and at each pin of each instance inside it that is on a net, as v(port(\"DUT/X1.out\")), each the net that it is on"
+    );
+    assert_eq!(
+        published(entry, &term("i", Kind::Terminal, "DUT/M1.d")),
         Some(Published::Source("VMETERED0_d"))
     );
     assert_eq!(
         published(entry, &term("v", Kind::Net, "DUT/vss")),
         Some(Published::Net("gnd"))
     );
-    assert_eq!(published(entry, &term("i", Kind::Pin, "DUT/tail")), None);
     assert_eq!(
-        unpublished(entry, &term("i", Kind::Pin, "DUT/tail")),
-        "activity swing's stored entry bench/0 publishes no i(DUT/tail): of a path inside the block, the electromigration pool publishes the current into each metered device's terminal, the device by its path and the terminal as a pin is written, as i(pin(\"DUT/M1.d\")) (every device for a laid-out block, or PDK resistors alone for a layout-less target's circuit-only pool; query the test's measure with simulate for unmetered devices)"
+        published(entry, &term("i", Kind::Terminal, "DUT/tail")),
+        None
+    );
+    assert_eq!(
+        unpublished(entry, &term("i", Kind::Terminal, "DUT/tail")),
+        "activity swing's stored entry bench/0 publishes no i(DUT/tail): of a path inside the block, the electromigration pool publishes the current into each metered device's terminal, the device by its path and the terminal as a pin is written, as i(term(\"DUT/M1.d\")) (every device for a laid-out block, or PDK resistors alone for a layout-less target's circuit-only pool; query the test's measure with simulate for unmetered devices)"
     );
     assert_eq!(published(entry, &term("v", Kind::Net, "DUT/far")), None);
     assert_eq!(

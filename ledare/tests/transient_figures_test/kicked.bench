@@ -23,12 +23,12 @@ kicked = fixture(
         ),
     },
     wires = [
-        wire(net("g"), [pin("VG.p"), pin("DUT.g")]),
+        wire(net("g"), [term("VG.p"), port("DUT.g")]),
     ],
     labels = [
         label(net("g"), at = (9, 8), side = "top"),
-        label(net("b"), at = pin("VG.n")),
-        label(net("b"), at = pin("DUT.b")),
+        label(net("b"), at = term("VG.n")),
+        label(net("b"), at = port("DUT.b")),
     ],
     doc = """
         The gate driven from 0 to 0.1 V past the condition's supply for a fifth of each period of 2

@@ -74,21 +74,26 @@ pub const SCHEMATIC: &str = "schematic()";
 /// columns and formulas read (`look_tree`).
 pub const VOLTAGE: &str = "v";
 /// A look's word for a current, a voltage source's, `i(source("VDD"))`, or
-/// into a device's terminal, `i(pin("DUT/M1.d"))`.
+/// into a device's terminal, `i(term("DUT/M1.d"))`.
 pub const CURRENT: &str = "i";
 
 /// The kinds of what `word`, `v` or `i`, reads.
 fn read_by(word: &str) -> &'static [Kind] {
     if word == CURRENT {
-        &[Kind::Source, Kind::Pin]
+        &[Kind::Source, Kind::Terminal]
     } else {
-        &[Kind::Net, Kind::Pin, Kind::ExtractedNet]
+        &[
+            Kind::Net,
+            Kind::Terminal,
+            Kind::PartPort,
+            Kind::ExtractedNet,
+        ]
     }
 }
 
-/// A vector that a look reads, `v(net("outp"))` or `i(pin("DUT/M1.d"))`: its
+/// A vector that a look reads, `v(net("outp"))` or `i(term("DUT/M1.d"))`: its
 /// word and the reference in it. Two kinds of one name are two vectors, as
-/// `v(pin("DUT/M1.d"))` is the voltage at a drain and
+/// `v(term("DUT/M1.d"))` is the voltage at a drain and
 /// `v(extracted_net("DUT/M1.d"))` that of a net.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Vector {
@@ -128,10 +133,11 @@ pub fn vector_of(path: &[String]) -> Option<Vector> {
     let word = [VOLTAGE, CURRENT]
         .into_iter()
         .find(|word| root.strip_suffix("()") == Some(*word))?;
+    let name = key_of(key)?;
     Some(Vector {
         word,
-        kind: Kind::named(kind.strip_suffix("()")?)?,
-        name: key_of(key)?.to_string(),
+        kind: Kind::named(kind.strip_suffix("()")?, name)?,
+        name: name.to_string(),
     })
 }
 
@@ -1035,9 +1041,9 @@ impl Converter<'_> {
                 format!(
                     "{what} takes one reference, by position, as {}",
                     if word == CURRENT {
-                        "i(source(\"VDD\")) or i(pin(\"DUT/M1.d\"))"
+                        "i(source(\"VDD\")) or i(term(\"DUT/M1.d\"))"
                     } else {
-                        "v(net(\"outp\")) or v(pin(\"DUT/M1.d\"))"
+                        "v(net(\"outp\")) or v(term(\"DUT/M1.d\"))"
                     }
                 ),
             );
@@ -1046,6 +1052,15 @@ impl Converter<'_> {
         let (kind, argument) = match (shape(argument), argument) {
             (Shape::Reference(kind, name), _) => (kind, name),
             (Shape::Malformed(kind), _) => return self.fail(argument.range(), malformed(kind)),
+            (Shape::Pin(name), _) => {
+                let why = match name {
+                    Py::StringLiteral(literal) => {
+                        wanted.refusal(Given::Pin(literal.value.to_str()))
+                    }
+                    _ => "`pin` is no kind of reference".to_string(),
+                };
+                return self.fail(argument.range(), why);
+            }
             (Shape::Str, Py::StringLiteral(literal)) => {
                 let why = wanted.refusal(Given::Str(literal.value.to_str()));
                 return self.fail(argument.range(), why);

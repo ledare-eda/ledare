@@ -64,11 +64,11 @@ def _unit(device, gate_net, drain_net):
     else:
         foot = access(drain_net + "_reach", drains[0], layer = "m3", side = "down").landing
     drain_column = _column(drain_net + "_column", foot, "bottom")
-    above(bound(unit), foot, bound(ground_row), name = "drain_lane")
+    top_to_bottom(bound(unit), foot, bound(ground_row), name = "drain_lane")
 
     # Each source contact strapped down to a pin of its own on the tap's rail.
     for i, contact in enumerate(contacts(unit, net("vss"))):
-        at_pin = terminal("vss_rail%d" % i, source = "ground.rail")
+        at_pin = route_point("vss_rail%d" % i, source = "ground.rail")
         segment("vss_strap%d" % i, contact, at_pin, layer = "m1", direction = "down")
 
     # The ground's column beyond the row's left end, from a via on an m1
@@ -76,22 +76,22 @@ def _unit(device, gate_net, drain_net):
     landing = via("vss_landing", bottom = "m1", top = "m3")
     segment(
         "vss_rail_on",
-        terminal("vss_rail_start", source = "ground.rail"),
+        route_point("vss_rail_start", source = "ground.rail"),
         landing,
         layer = "m1",
         direction = "left",
         continues = True,
     )
     ground = _column("vss_column", landing, "top")
-    left_of(ground, gate_column, layers = ["m3"], name = "ground_gate")
-    left_of(ground, foot, layers = ["m3"], name = "ground_foot")
-    left_of(ground, drain_column, layers = ["m3"], name = "ground_drain")
+    left_to_right(ground, gate_column, layers = ["m3"], name = "ground_gate")
+    left_to_right(ground, foot, layers = ["m3"], name = "ground_foot")
+    left_to_right(ground, drain_column, layers = ["m3"], name = "ground_drain")
 
     # The two columns of vss across the row on m4, each from a via on the
     # tap's rail, held within the row by their points.
     crossing = []
     for name in ["vss_across", "vss_beside"]:
-        rail_pin = terminal(name + "_rail", source = "ground.rail")
+        rail_pin = route_point(name + "_rail", source = "ground.rail")
         column = segment(
             name,
             via(name + "_foot", bottom = "m1", top = "m4", at = rail_pin),
@@ -101,7 +101,7 @@ def _unit(device, gate_net, drain_net):
         )
         within(column, bound(unit), points = True)
         crossing.append(column)
-    left_of(crossing[0], crossing[1], layers = ["m4"], own = True)
+    left_to_right(crossing[0], crossing[1], layers = ["m4"], own = True)
 
     if PART:
         same_metal([part(device)], coverage = PART)

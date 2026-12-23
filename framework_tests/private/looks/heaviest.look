@@ -6,7 +6,7 @@ look(
         "heaviest_activity": query(
             activity = "positive_at_0_8_of_supply",
             where = corners("ff"),
-            columns = [v(net("outp")), v(net("DUT/tail")), i(pin("DUT/M1.d"))],
+            columns = [v(net("outp")), v(net("DUT/tail")), i(term("DUT/M1.d"))],
             doc = """
                 What sign-off simulated of the activity that draws the most, at ff: the output, the
                 tail inside the block and the current into M1's drain.

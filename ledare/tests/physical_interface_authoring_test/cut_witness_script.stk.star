@@ -14,15 +14,15 @@ def inner():
     x1 = placed.cell(part("X1"))
     x2 = placed.cell(part("X2"))
 
-    v_mid_l = land("v_mid_l", terminal("t_mid_l", source = x1.port("y").site()), top = "m4")
-    v_mid_r = land("v_mid_r", terminal("t_mid_r", source = x2.port("a").site()), top = "m4")
+    v_mid_l = land("v_mid_l", route_point("t_mid_l", source = x1.port("y").site()), top = "m4")
+    v_mid_r = land("v_mid_r", route_point("t_mid_r", source = x2.port("a").site()), top = "m4")
     s_mid = segment("s_mid", v_mid_l, v_mid_r, layer = "m4", direction = "right")
 
-    v_vss_l = land("v_vss_l", terminal("t_vss_l", source = x1.port("vss").site()), top = "m4")
-    v_vss_r = land("v_vss_r", terminal("t_vss_r", source = x2.port("vss").site()), top = "m4")
+    v_vss_l = land("v_vss_l", route_point("t_vss_l", source = x1.port("vss").site()), top = "m4")
+    v_vss_r = land("v_vss_r", route_point("t_vss_r", source = x2.port("vss").site()), top = "m4")
     s_vss = segment("s_vss", v_vss_l, v_vss_r, layer = "m4", direction = "right")
 
-    above(s_mid, s_vss, name = "m4_stack")
+    top_to_bottom(s_mid, s_vss, name = "m4_stack")
 
     return interface(
         exports = [
@@ -42,7 +42,7 @@ def layout():
     stage = cell("stage", subcell(inner))
     placed = place_rows([stage])
     inst = placed.cell(subcell(inner))
-    supply = terminal("vdd_t", source = inst.site(net("vdd")))
+    supply = route_point("vdd_t", source = inst.site(net("vdd")))
     v = land("v", supply, top = "m2")
     feed = segment(
         "feed",

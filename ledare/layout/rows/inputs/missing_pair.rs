@@ -70,8 +70,8 @@ impl MissingPair<'_> {
             }
         } else if part.top_to_bottom {
             format!(
-                "{device} and {paired} are in the subcell {}, whose `top_to_bottom` \
-                 mirrors its fill without picturing {device} and {paired} as images: give \
+                "{device} and {paired} are in the subcell {}, whose layout mirrors its \
+                 fill top to bottom without picturing {device} and {paired} as images: give \
                  `{}` a vertical axis (`|`) or a checked top-to-bottom pairing of \
                  {device} and {paired} (in a stick diagram, a whole-frame `mirror_y` \
                  pairing their rows and contacts; in a script, `images` for passive rows)",
@@ -103,7 +103,7 @@ impl MissingPair<'_> {
                     "{paired} isn't drawn in the layout, and a row of a capacitor has no \
                      axis: draw {paired} first, in a row of this subcell's one frame paired \
                      top to bottom (in a stick diagram, a whole-frame mirror_y without \
-                     within; in a script, `top_to_bottom()` before single-frame \
+                     within; in a script, `mirrored_fill()` before single-frame \
                      `place_rows(..., images = ...)`)"
                 )
             }
@@ -121,7 +121,7 @@ impl MissingPair<'_> {
                     "{device} and {paired} stand in different frames: a row of a \
                      capacitor has no axis, and a subcell pairs two capacitor rows top to \
                      bottom only within one frame (in a stick diagram, a whole-frame \
-                     mirror_y without within; in a script, `top_to_bottom()` before \
+                     mirror_y without within; in a script, `mirrored_fill()` before \
                      single-frame `place_rows(..., images = ...)`), or draw {device} and \
                      {paired} in one frame of the block's own layout"
                 )
@@ -131,7 +131,7 @@ impl MissingPair<'_> {
                     "nothing makes their rows each other's images: a row of a capacitor \
                      has no axis, so pair the two rows top to bottom in this subcell's \
                      one frame (in a stick diagram, a whole-frame mirror_y without \
-                     within; in a script, `top_to_bottom()` before single-frame \
+                     within; in a script, `mirrored_fill()` before single-frame \
                      `place_rows(..., images = ...)`), or draw {device} and {paired} in \
                      one frame of the block's own layout"
                 )
@@ -167,7 +167,7 @@ impl MissingPair<'_> {
                     "{paired} isn't drawn in the layout: draw it first, in this row with an \
                      axis (`|`), its units opposite {device}'s, or in a second row paired \
                      top to bottom in this subcell's one frame (a whole-frame mirror_y in a \
-                     diagram, or `top_to_bottom()` before single-frame `place_rows(..., \
+                     diagram, or `mirrored_fill()` before single-frame `place_rows(..., \
                      images = ...)` in a script)"
                 )
             }
@@ -184,7 +184,7 @@ impl MissingPair<'_> {
                     "{device} and {paired} stand in different frames: put {device} and \
                      {paired} in one row with an axis (`|`), their units opposite each \
                      other, or draw them in two rows of one frame of a top-to-bottom \
-                     subcell (a whole-frame mirror_y in a diagram, or `top_to_bottom()` \
+                     subcell (a whole-frame mirror_y in a diagram, or `mirrored_fill()` \
                      before single-frame `place_rows(..., images = ...)` in a script)"
                 )
             }
@@ -194,7 +194,7 @@ impl MissingPair<'_> {
                      another's image: put {device} and {paired} in one row with an axis \
                      (`|`), their units opposite each other, or pair their two rows top \
                      to bottom in this subcell's one frame (a whole-frame mirror_y in a \
-                     diagram, or `top_to_bottom()` before single-frame `place_rows(..., \
+                     diagram, or `mirrored_fill()` before single-frame `place_rows(..., \
                      images = ...)` in a script)"
                 )
             }
@@ -236,7 +236,7 @@ impl MissingPair<'_> {
                     "{paired} isn't drawn in the layout: draw it first, in this row with \
                      an axis (`|`), or in a second resistor row with the opposite `tap` \
                      side paired top to bottom in this subcell's one frame (a \
-                     whole-frame mirror_y in a diagram, or `top_to_bottom()` before \
+                     whole-frame mirror_y in a diagram, or `mirrored_fill()` before \
                      single-frame `place_rows(..., images = ...)` in a script)"
                 )
             }
@@ -245,7 +245,7 @@ impl MissingPair<'_> {
                     "{device} and {paired} stand in different frames: put {device} and \
                      {paired} in one row with an axis (`|`) in one frame, or in two rows \
                      with opposite `tap` sides in one frame of a top-to-bottom subcell \
-                     (a whole-frame mirror_y in a diagram, or `top_to_bottom()` before \
+                     (a whole-frame mirror_y in a diagram, or `mirrored_fill()` before \
                      single-frame `place_rows(..., images = ...)` in a script)"
                 )
             }
@@ -255,7 +255,7 @@ impl MissingPair<'_> {
                      another's image: put {device} and {paired} in one row with an axis \
                      (`|`), or pair their two rows with opposite `tap` sides top to \
                      bottom in this subcell's one frame (a whole-frame mirror_y in a \
-                     diagram, or `top_to_bottom()` before single-frame `place_rows(..., \
+                     diagram, or `mirrored_fill()` before single-frame `place_rows(..., \
                      images = ...)` in a script)"
                 )
             }

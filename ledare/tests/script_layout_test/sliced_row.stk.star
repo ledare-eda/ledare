@@ -66,7 +66,7 @@ def unit(i):
 
     # Each source contact strapped down to a pin of its own on the tap's rail.
     for k, contact in enumerate(contacts(m, net("vss"))):
-        at_pin = terminal("vss_rail%d" % k, source = "ground.rail")
+        at_pin = route_point("vss_rail%d" % k, source = "ground.rail")
         segment("vss_strap%d" % k, contact, at_pin, layer = "m1", direction = "down")
 
     # The ground's column beyond the row's right end, from a via on an m1
@@ -74,7 +74,7 @@ def unit(i):
     landing = via("vss_landing", bottom = "m1", top = "m3")
     segment(
         "vss_rail_on",
-        terminal("vss_rail_end", source = "ground.rail"),
+        route_point("vss_rail_end", source = "ground.rail"),
         landing,
         layer = "m1",
         direction = "right",
@@ -91,10 +91,10 @@ def unit(i):
 
     # The drain's foot between the row and its tap, and on m3 the gate's and
     # the drain's columns left of the ground's.
-    above(bound(m), foot, bound(ground_row), name = "drain_lane")
-    left_of(gate_column, ground, layers = ["m3"], name = "gate_ground")
-    left_of(foot, ground, layers = ["m3"], name = "foot_ground")
-    left_of(drain_column, ground, layers = ["m3"], name = "drain_ground")
+    top_to_bottom(bound(m), foot, bound(ground_row), name = "drain_lane")
+    left_to_right(gate_column, ground, layers = ["m3"], name = "gate_ground")
+    left_to_right(foot, ground, layers = ["m3"], name = "foot_ground")
+    left_to_right(drain_column, ground, layers = ["m3"], name = "drain_ground")
     return interface(
         exports = [
             expose(net(gate_net), gate_column),

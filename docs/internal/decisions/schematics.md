@@ -785,7 +785,7 @@ name wherever an author asks for it.** A net's name, as a drawing's wire or
 label or a script's net argument states it, is a letter or `_`, then letters,
 digits, `_`, `[` and `]`, or a pin's form, a part, `.` and a pin of it that is
 on the net and is the first of the net's pins in alphabetical order, by bytes
-(`wire(net("M1.d"), [pin("M3.s"), pin("M1.d")])`, the StrongARM's); a script's
+(`wire(net("M1.d"), [term("M3.s"), term("M1.d")])`, the StrongARM's); a script's
 `no_connect()` meets it as it names its net, `XC.outn`. A name of no pin's form
 (`a.b.c`, `bus[0].tap`) is refused at its reference. A dotted name of another
 pin on the net or of no pin on it (`a.b`) is refused
@@ -1544,21 +1544,40 @@ could pass on one version and fail on the next); a clock or cancellation (the
 outcome would depend on the machine).
 
 **What a schematic names of its circuit is a reference that says its kind,
-`net("tail")`, `pin("M1.d")`, `part("M1")` or `port("inp")`, in drawings and
+`net("tail")`, `term("M1.d")`, `part("M1")` or `port("inp")`, in drawings and
 scripts alike.** A reviewer reads a file without each word's signature in their
 head, and one spelling can be of several kinds: `M1.d` is a net and a pin in
-`wire(net("M1.d"), [pin("M3.s"), pin("M1.d")])`. So every such name is wrapped,
-not only where a word could take two kinds, as the reader can't tell which words
-could. A name that a call declares, a class, a direction and a word of the
-format's own stay strings. The kinds, their names' forms and their refusals are
-one crate's, `reference_kinds`, which a string or another kind is refused
-through with what to write. A reference declares nothing and is looked up where
-the word that takes it is checked, so it may stand before the declaration. A
-drawing's pin of a symbol is `symbol_pin`, as `pin` is the reference, and
-`forward_biased` takes one pin. `Declarations` and the circuit hold names as
-before. *Rejected:* references only where a word takes two kinds (the reader
-would need to know which); keywords in their place, `symmetric(a = "M1")` (a
-role isn't a kind); the string taken too (two spellings of everything).
+`wire(net("M1.d"), [term("M3.s"), term("M1.d")])`. So every such name is
+wrapped, not only where a word could take two kinds, as the reader can't tell
+which words could. A name that a call declares, a class, a direction and a word
+of the format's own stay strings. The kinds, their names' forms and their
+refusals are one crate's, `reference_kinds`, which a string or another kind is
+refused through with what to write. A reference declares nothing and is looked
+up where the word that takes it is checked, so it may stand before the
+declaration. A drawing's pin of a symbol is `symbol_pin`, and `forward_biased`
+takes one terminal. `Declarations` and the circuit hold names as before.
+*Rejected:* references only where a word takes two kinds (the reader would need
+to know which); keywords in their place, `symmetric(a = "M1")` (a role isn't a
+kind); the string taken too (two spellings of everything).
+
+**A block's connections are ports, `port("X1.y")`, and a device's are terminals,
+`term("M1.d")`.** The two words are Verilog's, whose modules have ports and
+whose built-in transistors have terminals, and an analog designer's, for whom a
+drain is no port. A port keeps its word seen from inside its block, `port("y")`,
+and from outside, `port("X1.y")`: it is one thing, and the dot says whose. The
+types tell the two apart, `OwnPort` and `PartPort`, in a signature and a
+refusal, and nowhere in what an author writes. A block is whatever presents a
+module: an instance, a bench's `dut()` and its `driver(...)`, which no file
+defines. A device is everything else, a bench's sources and passives among them.
+A front end that knows the part holds the word to it and says which to write,
+and `pin("M1.g")`, which designers will write from habit, is refused with both.
+`term` is short in the reference alone, as a wire holds two or three: the type,
+the guides and the messages say "terminal". *Rejected:* `pin` for both (no more
+than the timing constraints' `get_pins`, a digital flow's word, it leaves a
+block's port two words by the side that it is seen from); `port` for both
+(nearly every connection in a schematic is a device's, and `port("M1.g")` hides
+the block's own ports among them); `terminal("M1.d")` in full (too long at each
+end of each wire).
 
 **A net exists by being named; a net that is no port is on two pins at least,
 and a pin left open is `no_connect()`.** A net's name is what a bench, a spec, a
@@ -1878,7 +1897,7 @@ defaults; narrowing through any switch's name in a formula, as
 **A wire's end names its pin, and the picture is checked against the netlist
 that the statements give.** Connectivity comes from the explicit net names on
 `wire(net, ...)`, `label(net, at = ...)`, and port attachments
-(`at = pin("M1.d")` / `port("name")`), and picture checks then verify that the
+(`at = term("M1.d")` / `port("name")`), and picture checks then verify that the
 drawn geometry matches that connectivity (no cross-net touches, no loose ends,
 every pin connected, and every disconnected piece of a net labelled).
 *Rejected:* deriving connectivity from touching coordinates alone, as GUI
@@ -1886,7 +1905,7 @@ schematic editors do (an off-by-one coordinate silently disconnects or shorts a
 net instead of producing a targeted diagnostic).
 
 **A wire states the lines that it runs along, its tracks, and its bends follow
-from them and from its ends' pins.** A wire starts at an anchor (`pin("M1.d")`,
+from them and from its ends' pins.** A wire starts at an anchor (`term("M1.d")`,
 `port("name")`, or `(x, y)`), uses only alternating `x(n)` / `y(n)` routing
 tracks in the middle, and ends at an anchor or a final track landing on another
 wire or label of the same net; a 2-step wire auto-routes straight or along the
@@ -2222,7 +2241,7 @@ raw files, with no intermediate per-module artifact. Child data is optional per
 instance and as a whole so standalone invocations and leaf blocks stay unchanged
 with no dead controls, while a wrong supply (unknown module, unplaced field,
 cycle, unreferenced module, or a module without the ports that its instance's
-pins are of) fails with an error naming it; a script child (`.schi.star`, no
+ports are of) fails with an error naming it; a script child (`.schi.star`, no
 scene) passes a reason instead of failing the parent's view. Instances join to
 their child modules through `Declarations`' `Instance.child` field (the parent's
 parameter field and BUILD `children` key), not `ScenePart.child_module`, which

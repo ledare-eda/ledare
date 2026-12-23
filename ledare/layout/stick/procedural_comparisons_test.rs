@@ -31,7 +31,7 @@
 //! defaults, as its diagram reads none: image_gaps.stk is the expansion's
 //! own fixture, a `mirror_y` over rows of one device in two rows, whose
 //! script states the gaps that the statement keeps each other's images by
-//! `alike`, and the drawing's mark by `top_to_bottom`. No case is lowered,
+//! `alike`, and the drawing's mark by `mirrored_fill`. No case is lowered,
 //! so the gaps as solved aren't compared: the expansion's lowered_test draws
 //! the diagram's.
 //!

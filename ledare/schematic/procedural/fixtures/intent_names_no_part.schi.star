@@ -10,7 +10,7 @@ intents([
     symmetric(part("MP"), part("XQ")),
     aging_critical(part("M3")),
     mirrored(part("MN"), part("MQ")),
-    forward_biased(pin("M4.d"), why = "b swings above its supply"),
+    forward_biased(term("M4.d"), why = "b swings above its supply"),
     common_centroid([part("MP"), part("MN"), part("M5")]),
     dummy_switch(part("MD"), switch = part("MS"), node = net("b"), ratio = (1, 2)),
 ])

@@ -260,7 +260,7 @@ fn a_transient_of_the_devices_placed_in_the_bench() {
 
 /// `metered_paths`' paths and their vectors, `(path, net)` each of a net,
 /// `(path, source)` each of a terminal's current and `(path, net)` each of a
-/// terminal's or a pin's voltage.
+/// terminal's or a port's voltage.
 fn paths_of(
     nets: &[(&str, &str)],
     currents: &[(&str, &str)],
@@ -400,7 +400,7 @@ fn a_bench_with_a_net_named_as_one_inside() {
 /// The bench's parts are copied as `Netlist.place` places them, its
 /// devices and then its instances, each refused in its order before the
 /// copy's nets are held apart: a part of a name that isn't a part's, of the
-/// bench with a net named as one inside the block too; an instance's pin
+/// bench with a net named as one inside the block too; an instance's port
 /// that its module lacks; and one on no net.
 #[test]
 fn a_bench_part_that_place_refuses_is_refused_first() {

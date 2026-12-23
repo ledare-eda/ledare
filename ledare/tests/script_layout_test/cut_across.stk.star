@@ -93,13 +93,13 @@ def _pair(devices, gates, drains):
 
     # Each source contact strapped down to a pin of its own on the tap's rail.
     for i, contact in enumerate(contacts(pair, net("vss"))):
-        at_pin = terminal("vss_rail%d" % i, source = "ground.rail")
+        at_pin = route_point("vss_rail%d" % i, source = "ground.rail")
         segment("vss_strap%d" % i, contact, at_pin, layer = "m1", direction = "down")
 
     # The ground's column beyond the row's left end, from a via on an m1
     # extension that continues the tap's rail, up to the cell's top edge.
-    start = terminal("vss_rail_start", source = "ground.rail")
-    end = terminal("vss_rail_end", source = "ground.rail")
+    start = route_point("vss_rail_start", source = "ground.rail")
+    end = route_point("vss_rail_end", source = "ground.rail")
     landing = via("vss_landing", bottom = "m1", top = "m3")
     rail_on = segment(
         "vss_rail_on",
@@ -133,14 +133,14 @@ def _pair(devices, gates, drains):
 
     # The drains' feet between the row and its tap, and on m3 the ground's
     # columns outside the gates' and the drains'.
-    above(bound(pair), foot, bound(ground_row), name = "left_lane")
-    above(bound(pair), side.counterpart(foot), bound(ground_row), name = "right_lane")
-    left_of(ground, gate_column, layers = ["m3"], name = "ground_gate")
-    left_of(ground, foot, layers = ["m3"], name = "ground_foot")
-    left_of(ground, drain_column, layers = ["m3"], name = "ground_drain")
-    left_of(side.counterpart(gate_column), side.counterpart(ground), layers = ["m3"], name = "gate_ground")
-    left_of(side.counterpart(foot), side.counterpart(ground), layers = ["m3"], name = "foot_ground")
-    left_of(side.counterpart(drain_column), side.counterpart(ground), layers = ["m3"], name = "drain_ground")
+    top_to_bottom(bound(pair), foot, bound(ground_row), name = "left_lane")
+    top_to_bottom(bound(pair), side.counterpart(foot), bound(ground_row), name = "right_lane")
+    left_to_right(ground, gate_column, layers = ["m3"], name = "ground_gate")
+    left_to_right(ground, foot, layers = ["m3"], name = "ground_foot")
+    left_to_right(ground, drain_column, layers = ["m3"], name = "ground_drain")
+    left_to_right(side.counterpart(gate_column), side.counterpart(ground), layers = ["m3"], name = "gate_ground")
+    left_to_right(side.counterpart(foot), side.counterpart(ground), layers = ["m3"], name = "foot_ground")
+    left_to_right(side.counterpart(drain_column), side.counterpart(ground), layers = ["m3"], name = "drain_ground")
 
     # The drains' tracks keep the PDK's least space on m3, as drawn's do.
     allow_min_space(nets = [net(drain_net)], layers = ["m3"], why = "the fixture's drains keep the least space")

@@ -13,10 +13,10 @@ def first():
     return layout(
         interface = interface(
             exports = [
-                expose(net("in"), site(pin("X1.a"))),
-                expose(net("mid"), site(pin("X1.y"))),
-                expose(net("vdd"), site(pin("X1.vdd"))),
-                expose(net("vss"), site(pin("X1.vss"))),
+                expose(net("in"), site(port("X1.a"))),
+                expose(net("mid"), site(port("X1.y"))),
+                expose(net("vdd"), site(port("X1.vdd"))),
+                expose(net("vss"), site(port("X1.vss"))),
             ],
         ),
         frames = [
@@ -40,28 +40,32 @@ layout(
                 port("in"),
                 sites = {
                     "f": contact_set(f, net("in")),
-                    "x3": site(pin("X3.a")),
-                    "x4": site(pin("X4.a")),
+                    "x3": site(port("X3.a")),
+                    "x4": site(port("X4.a")),
                 },
             ),
             expose(
                 port("out"),
-                sites = {"x2": site(pin("X2.y")), "x3": site(pin("X3.y")), "x4": site(pin("X4.y"))},
+                sites = {
+                    "x2": site(port("X2.y")),
+                    "x3": site(port("X3.y")),
+                    "x4": site(port("X4.y")),
+                },
             ),
             expose(
                 port("vdd"),
                 sites = {
                     "f": contact_set(f, net("vdd")),
-                    "x2": site(pin("X2.vdd")),
-                    "x3": site(pin("X3.vdd")),
+                    "x2": site(port("X2.vdd")),
+                    "x3": site(port("X3.vdd")),
                 },
             ),
             expose(
                 port("vss"),
                 sites = {
                     "f": contact_set(f, net("vss")),
-                    "x2": site(pin("X2.vss")),
-                    "x3": site(pin("X3.vss")),
+                    "x2": site(port("X2.vss")),
+                    "x3": site(port("X3.vss")),
                 },
             ),
         ],

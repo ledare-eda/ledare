@@ -28,7 +28,7 @@ def half(n, d, g, s):
     route = access("drain", drain, layer = "m3", side = "up")
     d_wire = segment("d_wire", route.landing, boundary("d_edge", layer = "m3", side = "right"), layer = "m3", direction = "right")
     [src] = contacts(m, net(s))
-    rail_pin = terminal("ground_t", source = "ground.rail")
+    rail_pin = route_point("ground_t", source = "ground.rail")
     segment("source", src, rail_pin, layer = "m1", direction = "up")
     return interface(exports = [expose(net(g), wire), expose(net(d), d_wire), expose(net(s), rail_pin)])
 

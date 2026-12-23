@@ -30,11 +30,13 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use buffa::{Message, MessageField};
 use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, Simulated};
+use python_format::{format_g, format_general};
 use sha2::{Digest, Sha256};
 use simulations_rust_proto::ledare::sim::StageSimulations;
 use spec_format::MeasurementType;
 
 use crate::compile;
+use crate::conditions::{SUPPLY_CLASS, TYPICAL_PASSIVE_CORNER};
 use crate::lookup::LookupCache;
 use crate::protocol::{self, request::Call, response::Outcome};
 use crate::readback;
@@ -45,6 +47,237 @@ use crate::stages::{self, Stages, decoded, read_back};
 /// stage is planned, as the Python pools' planning gave it (preparation.py,
 /// until step 8 of proposals/done/measurement_api.md).
 pub const EXCEEDED: &str = "a measurement exceeded the allocated simulation stages";
+
+/// Which planning round a measurement call's error came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    /// The first round's `plan` call (stage 1).
+    Plan,
+    /// A search's `advance` call after simulating 1-based `stage`.
+    Advance { stage: u32 },
+}
+
+impl Phase {
+    fn label(self) -> String {
+        match self {
+            Phase::Plan => "plan (stage 1)".to_string(),
+            Phase::Advance { stage } => format!("advance from stage {stage}"),
+        }
+    }
+}
+
+/// A figure and its unit, omitting an empty or dimensionless `"1"` unit, as
+/// `words::joined` joins them.
+fn joined(text: String, unit: &str) -> String {
+    if unit.is_empty() || unit == "1" {
+        text
+    } else {
+        format!("{text} {unit}")
+    }
+}
+
+/// A call's condition from `CompileInputs`, by its values: corner, passive
+/// corner where non-typical, temperature in °C, supply scale (with its class
+/// where non-core), any swept axes in their units, Monte Carlo seed and
+/// mismatch mask, and any gradient across the block. Unset fields are omitted.
+pub fn describe_compile_condition(condition: &compile::Condition) -> String {
+    let mut parts = Vec::new();
+    if !condition.corner.is_empty() {
+        parts.push(condition.corner.clone());
+    }
+    if !condition.passive_corner.is_empty() && condition.passive_corner != TYPICAL_PASSIVE_CORNER {
+        parts.push(format!("passives {}", condition.passive_corner));
+    }
+    if let Some(temperature) = condition.temperature.as_option() {
+        if let Ok(deg_c) = quantity::value_in(temperature, "degC") {
+            parts.push(format!("{} °C", format_g(deg_c)));
+        } else if let Some(value) = temperature.value {
+            let unit = temperature.unit.as_deref().unwrap_or_default();
+            parts.push(joined(format_g(value), unit));
+        }
+    }
+    if let Some(supply) = condition.supply_scale.as_option() {
+        let scale = quantity::value_in(supply, "1").ok().or(supply.value);
+        if let Some(scale) = scale {
+            let formatted = format_general(scale, 4);
+            if !condition.supply_class.is_empty() && condition.supply_class != SUPPLY_CLASS {
+                parts.push(format!("{} supply {formatted}x", condition.supply_class));
+            } else {
+                parts.push(format!("supply {formatted}x"));
+            }
+        }
+    }
+    for swept in &condition.swept {
+        if let Some(value) = swept.quantity.value {
+            let unit = swept.quantity.unit.as_deref().unwrap_or_default();
+            parts.push(format!("{}={}", swept.name, joined(format_g(value), unit)));
+        }
+    }
+    if condition.sample != 0 {
+        // As conditions.py's `describe` and the reports number it.
+        let what = match (condition.mismatch, condition.process) {
+            (true, true) => "mismatch and process ",
+            (true, false) => "mismatch ",
+            (false, true) => "process ",
+            (false, false) => "",
+        };
+        parts.push(format!("{what}sample {}", condition.sample));
+    }
+    if let Some(mask) = condition.mismatch_mask.as_option() {
+        match &mask.kind {
+            Some(compile::mismatch_mask::Kind::Only(list)) => {
+                parts.push(format!("only [{}]", list.paths.join(", ")));
+            }
+            Some(compile::mismatch_mask::Kind::Without(list)) => {
+                parts.push(format!("without [{}]", list.paths.join(", ")));
+            }
+            Some(compile::mismatch_mask::Kind::None(true)) => {
+                parts.push("no mismatch".to_string());
+            }
+            Some(compile::mismatch_mask::Kind::None(false)) | None => {}
+        }
+    }
+    if let Some(gradient) = condition.gradient.as_option() {
+        let polarity = gradient.polarity.to_ascii_uppercase();
+        let dx = format_g(gradient.dx);
+        let dy = format_g(gradient.dy);
+        match &gradient.size {
+            Some(compile::gradient::Size::Threshold(q)) => {
+                if let Some(size) = quantity::value_in(q, "V/m").ok().or(q.value) {
+                    parts.push(format!(
+                        "{polarity} threshold gradient {} V/m along ({dx}, {dy})",
+                        format_g(size)
+                    ));
+                }
+            }
+            Some(compile::gradient::Size::CurrentFactor(q)) => {
+                if let Some(size) = quantity::value_in(q, "1/m").ok().or(q.value) {
+                    parts.push(format!(
+                        "{polarity} current factor gradient {} /m along ({dx}, {dy})",
+                        format_g(size)
+                    ));
+                }
+            }
+            None => {}
+        }
+    }
+    parts.join(", ")
+}
+
+/// Names a call by its test and measure, then its id, when `id` has the
+/// runner's `<test>/<index>/<measure>/<sample>` shape, or `id` verbatim
+/// otherwise. The id's sample counts from 0 where the condition's, which the
+/// condition names, counts from 1, so the header names no sample; the id is
+/// the key of the call in the plan's and the calls' files.
+fn call_header(id: &str) -> String {
+    let mut parts = id.split('/');
+    if let (Some(test), Some(index), Some(measure), Some(sample), None) = (
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+    ) && !test.is_empty()
+        && !measure.is_empty()
+        && index.parse::<u32>().is_ok()
+        && sample.parse::<u32>().is_ok()
+    {
+        return format!("test {test}, measure {measure} [{id}]");
+    }
+    id.to_string()
+}
+
+/// Splits `why` into a single-line headline and optional detail lines.
+///
+/// When `why` holds a Python traceback (including chained `__cause__` /
+/// `__context__` tracebacks and Python 3.11+ `ExceptionGroup` tracebacks),
+/// the headline is the final exception line (the first non-empty line at the
+/// traceback's exception column after the last top-level traceback header)
+/// and the full traceback is returned as the detail lines. Otherwise the
+/// first non-empty line is the headline and any following non-empty tail is
+/// returned as detail lines.
+fn headline_and_detail(why: &str) -> (String, Vec<&str>) {
+    let raw: Vec<&str> = why.lines().map(str::trim_end).collect();
+    let Some(first) = raw.iter().position(|line| !line.trim().is_empty()) else {
+        return ("error".to_string(), Vec::new());
+    };
+    let last = raw
+        .iter()
+        .rposition(|line| !line.trim().is_empty())
+        .unwrap_or(first);
+    let lines = &raw[first..=last];
+
+    let traceback_header = |line: &str| -> Option<&'static str> {
+        if line == "Traceback (most recent call last):" {
+            Some("")
+        } else if line == "  + Exception Group Traceback (most recent call last):" {
+            Some("  | ")
+        } else {
+            None
+        }
+    };
+
+    if let Some((header_at, prefix)) = lines
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(at, line)| traceback_header(line).map(|prefix| (at, prefix)))
+    {
+        let headline = lines[header_at + 1..]
+            .iter()
+            .find_map(|line| {
+                let rest = line.strip_prefix(prefix)?;
+                if !rest.is_empty() && !rest.starts_with(char::is_whitespace) {
+                    Some(rest)
+                } else {
+                    None
+                }
+            })
+            .unwrap_or_else(|| lines.last().map_or("error", |line| line.trim()));
+        return (headline.to_string(), lines.to_vec());
+    }
+
+    let headline = lines[0].trim().to_string();
+    let detail = match lines[1..].iter().position(|line| !line.trim().is_empty()) {
+        Some(offset) => lines[1 + offset..].to_vec(),
+        None => Vec::new(),
+    };
+    (headline, detail)
+}
+
+/// Formats one planning or advancing error for call `id` at `condition` and
+/// `phase` into a single message: test, measure, sample, condition values,
+/// phase and headline on the first line, with any traceback or multi-line
+/// detail indented below.
+pub fn format_call_error(
+    id: &str,
+    condition: Option<&compile::Condition>,
+    phase: Phase,
+    why: &str,
+) -> String {
+    let mut out = call_header(id);
+    if let Some(condition) = condition {
+        let described = describe_compile_condition(condition);
+        if !described.is_empty() {
+            out.push_str(" (");
+            out.push_str(&described);
+            out.push(')');
+        }
+    }
+    out.push_str(", ");
+    out.push_str(&phase.label());
+    let (headline, detail) = headline_and_detail(why);
+    out.push_str(": ");
+    out.push_str(&headline);
+    for line in detail {
+        out.push('\n');
+        if !line.trim().is_empty() {
+            out.push_str("  ");
+            out.push_str(line);
+        }
+    }
+    out
+}
 
 /// The first round's calls and compile inputs of each type, by the type's
 /// name, and each call's type, by its id.
@@ -195,6 +428,17 @@ impl First {
             readings: &call.readings,
             estimates: &inputs.estimates,
         })
+    }
+
+    /// Call `id`'s condition from its first round's compile inputs, if present.
+    fn condition(&self, id: &str) -> Option<&compile::Condition> {
+        let name = self.types.get(id)?;
+        let inputs = self.compile_inputs.get(name)?;
+        inputs
+            .calls
+            .iter()
+            .find(|call| call.id == id)
+            .and_then(|call| call.condition.as_option())
     }
 
     /// Call `id`'s type name, fixture name and fixture message, from its
@@ -483,18 +727,24 @@ pub fn gathered(
             .ok_or_else(|| format!("{id} is of {name}, which the pool's types don't hold"))?;
         Ok((found.search, found.max_stages))
     };
-    // Each invocation, and its stage's simulations, with their names, where
-    // the round plans one.
-    let mut invocations: Vec<(PreparedInvocation, Option<&protocol::Planned>)> = Vec::new();
-    let answered = |id: &str| -> Result<&protocol::Response, String> {
+    // Each invocation, and its stage's simulations, with their phase and
+    // names, where the round plans one.
+    let mut invocations: Vec<(PreparedInvocation, Option<(Phase, &protocol::Planned)>)> =
+        Vec::new();
+    let format_error =
+        |id: &str, phase: Phase, why: &str| format_call_error(id, first.condition(id), phase, why);
+    let answered = |id: &str, phase: Phase| -> Result<&protocol::Response, String> {
         responses
             .get(id)
-            .ok_or_else(|| format!("{id} has no response"))
+            .ok_or_else(|| format_error(id, phase, "no response"))
     };
     match previous {
         None => {
+            let phase = Phase::Plan;
             for id in first.types.keys() {
-                let outcome = match answered(id).and_then(|r| planned(id, r)) {
+                let outcome = match answered(id, phase)
+                    .and_then(|r| planned(r).map_err(|why| format_error(id, phase, &why)))
+                {
                     Ok(found) => found,
                     Err(why) => {
                         errors.push(why);
@@ -513,15 +763,16 @@ pub fn gathered(
                     .as_option()
                     .filter(|s| !s.type_name.is_empty());
                 if search != state.is_some() {
-                    errors.push(format!(
-                        "{id}: {} planned {}",
+                    let why = format!(
+                        "{} planned {}",
                         first.call(id).map(|(name, _)| name).unwrap_or("its type"),
                         if search {
                             "no state, which a search's first stage gives"
                         } else {
                             "a state, which only a search's stage gives"
                         }
-                    ));
+                    );
+                    errors.push(format_error(id, phase, &why));
                     continue;
                 }
                 let invocation = PreparedInvocation {
@@ -531,7 +782,7 @@ pub fn gathered(
                     stages: 1,
                     ..Default::default()
                 };
-                invocations.push((invocation, Some(outcome)));
+                invocations.push((invocation, Some((phase, outcome))));
             }
         }
         Some(previous) => {
@@ -550,7 +801,10 @@ pub fn gathered(
                     continue;
                 }
                 let id = invocation.id.clone();
-                let response = match answered(&id) {
+                let phase = Phase::Advance {
+                    stage: invocation.stages,
+                };
+                let response = match answered(&id, phase) {
                     Ok(found) => found,
                     Err(why) => {
                         errors.push(why);
@@ -575,15 +829,23 @@ pub fn gathered(
                         // and the pool's capacity: a search plans at most
                         // its type's stages.
                         if invocation.stages >= most {
-                            errors.push(format!("{id} exceeded its {most} stage budget"));
+                            errors.push(format_error(
+                                &id,
+                                phase,
+                                &format!("exceeded its {most} stage budget"),
+                            ));
                             continue;
                         }
                         invocation.stages += 1;
                         invocation.state = next.state.clone();
-                        invocations.push((invocation, Some(&**next)));
+                        invocations.push((invocation, Some((phase, &**next))));
                     }
-                    Some(Outcome::Error(why)) => errors.push(format!("{id}: {why}")),
-                    _ => errors.push(format!("{id}'s advance gave no next stage or end")),
+                    Some(Outcome::Error(why)) => errors.push(format_error(&id, phase, why)),
+                    _ => errors.push(format_error(
+                        &id,
+                        phase,
+                        "advance gave no next stage or end",
+                    )),
                 }
             }
         }
@@ -596,13 +858,14 @@ pub fn gathered(
     // Each fixture once, by its bytes, in the order of its first simulation.
     let mut fixtures: HashMap<Vec<u8>, u32> = HashMap::new();
     for (invocation, planned) in &mut invocations {
-        let Some(planned) = *planned else {
+        let Some((phase, planned)) = *planned else {
             continue;
         };
         if planned.plans.is_empty() {
-            errors.push(format!(
-                "{}: a measurement step must request simulations",
-                invocation.id
+            errors.push(format_error(
+                &invocation.id,
+                phase,
+                "a measurement step must request simulations",
             ));
             continue;
         }
@@ -652,7 +915,12 @@ pub fn gathered(
         let named = match stages::names(planned.plans.len(), &planned.names) {
             Ok(found) => found,
             Err(why) => {
-                errors.push(format!("{}: {why}", invocation.id));
+                errors.push(format_call_error(
+                    &invocation.id,
+                    Some(condition),
+                    phase,
+                    &why,
+                ));
                 continue;
             }
         };
@@ -664,7 +932,12 @@ pub fn gathered(
                 match saving(simulation, saves).and_then(|found| metering(&found, meters)) {
                     Ok(found) => reading(&found, readings),
                     Err(why) => {
-                        errors.push(format!("{}: {why}", invocation.id));
+                        errors.push(format_call_error(
+                            &invocation.id,
+                            Some(condition),
+                            phase,
+                            &why,
+                        ));
                         continue;
                     }
                 };
@@ -700,15 +973,12 @@ pub fn gathered(
     }
 }
 
-/// What a first round's call `id` planned, `response`'s.
-fn planned<'r>(
-    id: &str,
-    response: &'r protocol::Response,
-) -> Result<&'r protocol::Planned, String> {
+/// What a first round's call planned, `response`'s.
+fn planned(response: &protocol::Response) -> Result<&protocol::Planned, String> {
     match &response.outcome {
         Some(Outcome::Planned(found)) => Ok(found),
-        Some(Outcome::Error(why)) => Err(format!("{id}: {why}")),
-        _ => Err(format!("{id}'s plan planned nothing")),
+        Some(Outcome::Error(why)) => Err(why.clone()),
+        _ => Err("plan planned nothing".to_string()),
     }
 }
 

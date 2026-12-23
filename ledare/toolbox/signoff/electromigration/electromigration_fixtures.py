@@ -541,7 +541,7 @@ def _capacitors(name: str) -> Fixture:
 
 
 def _placed(cell: Cell, package: circuit_pb2.Package) -> None:
-    """Gives `cell` its instances' pins, on its nets, and finishes it."""
+    """Gives `cell` its instances' ports, on its nets, and finishes it."""
     nets = Nets(cell, package)
     for instance in cell.instances:
         for pin in instance.pins():

@@ -9,10 +9,10 @@ def inner_buf():
     return layout(
         interface = interface(
             exports = [
-                forward(pin("X1.a")),
-                expose(net("y"), site(pin("X2.y"))),
-                expose(net("vdd"), union(site(pin("X1.vdd")), w_vdd, site(pin("X2.vdd")))),
-                expose(net("vss"), union(site(pin("X1.vss")), w_vss, site(pin("X2.vss")))),
+                forward(port("X1.a")),
+                expose(net("y"), site(port("X2.y"))),
+                expose(net("vdd"), union(site(port("X1.vdd")), w_vdd, site(port("X2.vdd")))),
+                expose(net("vss"), union(site(port("X1.vss")), w_vss, site(port("X2.vss")))),
             ],
             guarantees = [
                 abut("left", "right"),
@@ -60,7 +60,7 @@ def inner_buf():
 layout(
     interface = interface(
         exports = [
-            forward(pin("X1.a")),
+            forward(port("X1.a")),
             expose(port("y"), contact_set(r_buf, net("y"))),
             expose(port("vdd"), union(contact_set(r_buf, net("vdd")), top_vdd)),
             expose(port("vss"), union(contact_set(r_buf, net("vss")), top_vss)),

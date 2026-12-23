@@ -22,7 +22,7 @@ fn error(body: &str) -> String {
 }
 
 /// A row of CU's and CV's units, legs down, placed alone, and the
-/// terminals of CU's feet, `cu`, left to right.
+/// route points of CU's feet, `cu`, left to right.
 const UNITS: &str = "units = capacitor_units(\"units\", \"CU CV CU CV\", legs = \"down\"); \
 place_rows([units])\n\
                      cu = contacts(units, net(\"inp\"))";
@@ -245,10 +245,10 @@ fn a_stub_from_a_foot_is_held_by_an_order_off_the_rows_bound() {
     // Held: by the via, or by a segment that the via stands on, next to
     // the bound, a shield beyond them.
     for order in [
-        "above(bound(units), v0)\nabove(bound(units), v1)",
-        "above(bound(units), track)",
-        "above(bound(units), track, layers = [\"m4\", \"m5\"])",
-        "above(bound(units), track, shield, layers = [\"m1\", \"m4\"])",
+        "top_to_bottom(bound(units), v0)\ntop_to_bottom(bound(units), v1)",
+        "top_to_bottom(bound(units), track)",
+        "top_to_bottom(bound(units), track, layers = [\"m4\", \"m5\"])",
+        "top_to_bottom(bound(units), track, shield, layers = [\"m1\", \"m4\"])",
     ] {
         let found = outcome(&stubs(order));
         assert!(!found.contains("nothing holds"), "{order}: {found}");
@@ -264,24 +264,24 @@ fn a_stub_from_a_foot_is_held_by_an_order_off_the_rows_bound() {
              stands on",
         ),
         (
-            "above(track, bound(units))",
-            "the order `above(track, row.units)` puts `track` above the bound, where the row's \
-             legs leave it down",
+            "top_to_bottom(track, bound(units))",
+            "the order `top_to_bottom(track, row.units)` puts `track` above the bound, where \
+             the row's legs leave it down",
         ),
         (
-            "left_of(bound(units), track)",
-            "the order `left_of(row.units, track)` orders them left to right",
+            "left_to_right(bound(units), track)",
+            "the order `left_to_right(row.units, track)` orders them left to right",
         ),
         (
-            "above(bound(units), track, layers = [\"m5\"])",
+            "top_to_bottom(bound(units), track, layers = [\"m5\"])",
             "holds them on m5 alone, not on m4, the bottom plates' metal",
         ),
         (
-            "above(bound(units), track, own = True)",
+            "top_to_bottom(bound(units), track, own = True)",
             "is of its things' own shapes (`own = True`), which leaves their pads out",
         ),
         (
-            "above(bound(units), shield, track, layers = [\"m1\", \"m4\"])",
+            "top_to_bottom(bound(units), shield, track, layers = [\"m1\", \"m4\"])",
             "puts `shield` between the bound and `track`, and an order holds apart only the \
              things next to each other in it, each two on the metal that both stand on, which \
              may leave out m4",
@@ -294,16 +294,16 @@ fn a_stub_from_a_foot_is_held_by_an_order_off_the_rows_bound() {
         );
         assert!(found.contains(words), "{order}: {found}");
         assert!(
-            found.contains("state `above(bound(units), v0)`"),
+            found.contains("state `top_to_bottom(bound(units), v0)`"),
             "{order}: {found}"
         );
     }
-    let found = error(&stubs("above(bound(units), v0, v1)"));
+    let found = error(&stubs("top_to_bottom(bound(units), v0, v1)"));
     assert!(
         found.contains(
             "the stub `stub1` leaves `units.CU.b.1`, the foot of a unit of `units`, to the via \
-             `v1`, which nothing holds off its own plate: the order `above(row.units, v0, v1)` \
-             puts `v0` between the bound and `v1`"
+             `v1`, which nothing holds off its own plate: the order \
+             `top_to_bottom(row.units, v0, v1)` puts `v0` between the bound and `v1`"
         ),
         "{found}"
     );
@@ -325,7 +325,7 @@ fn to_junction(at_j: &str) -> String {
 /// run's checks ran, refusing the second foot, and refused no stub.
 fn held(found: &str) {
     assert!(
-        found.contains("the terminal `units.CU.b.1` meets nothing of the graph"),
+        found.contains("the route point `units.CU.b.1` meets nothing of the graph"),
         "{found}"
     );
     assert!(
@@ -342,7 +342,7 @@ fn a_stub_to_a_point_is_held_by_the_via_that_stands_there() {
                     track = segment(\"track\", v, junction(\"end\", layer = \"m5\"), \
                     layer = \"m5\", direction = \"right\")";
     let found = outcome(&to_junction(&format!(
-        "{standing}\nabove(bound(units), track)"
+        "{standing}\ntop_to_bottom(bound(units), track)"
     )));
     held(&found);
     let found = outcome(&to_junction(standing));
@@ -354,11 +354,14 @@ fn a_stub_to_a_point_is_held_by_the_via_that_stands_there() {
         ),
         "{found}"
     );
-    assert!(found.contains("state `above(bound(units), v)`"), "{found}");
+    assert!(
+        found.contains("state `top_to_bottom(bound(units), v)`"),
+        "{found}"
+    );
     // A stack from m3 to m5, which takes m4 within it, held by its own order.
     let found = outcome(&to_junction(
         "v = via(\"v\", bottom = \"m3\", top = \"m5\", at = j)\n\
-         above(bound(units), v)",
+         top_to_bottom(bound(units), v)",
     ));
     held(&found);
     // A segment that ends at the junction, whose footprint there holds the
@@ -366,7 +369,9 @@ fn a_stub_to_a_point_is_held_by_the_via_that_stands_there() {
     let from_j = "v = via(\"v\", bottom = \"m4\", top = \"m5\", at = j)\n\
                   run = segment(\"run\", j, junction(\"end\", layer = \"m4\"), \
                   layer = \"m4\", direction = \"right\")";
-    let found = outcome(&to_junction(&format!("{from_j}\nabove(bound(units), run)")));
+    let found = outcome(&to_junction(&format!(
+        "{from_j}\ntop_to_bottom(bound(units), run)"
+    )));
     held(&found);
     let found = outcome(&to_junction(from_j));
     assert!(

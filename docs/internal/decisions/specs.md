@@ -138,32 +138,58 @@ share sessions by their stage's members
 testbenches' own sources' DC values ..."), so a narrowed check's sessions of
 those are its own. Marks that `unsimulated` leaves none of are refused, as the
 check would run nothing; a sweep's `tests` select before the marks, so marks of
-none of them narrow nothing. The report records what the marks narrowed the
-check to, `SpecReport.run_only`, the kept tests and those left out, every shard
-whole, which the merge holds alike; the field changed spec_report.proto, which
-every planning and report action imports, so they all reran once, which the user
-accepted (where `unsimulated`'s reports name no test, above, saving that rerun
-cost almost no code, as its reasons reach the readers apart anyway). The check's
-test (ledare/spec/reading.py) says the narrowing under its heading, prints the
-marked tests' verdict, then fails, its last line saying how many of the check's
-tests ran, which marked tests need the drawn layout, which a check before layout
-doesn't read (the words that every reader shares, which promise no check after
-layout, as a target without a layout has none), whether those that ran pass, of
-them those that its `--test` selects, and that the check fails while the spec
-marks `run_only`: the larger risk is an agent that reads PASSED as the suite's
-verdict, which a stray commit is not. A narrowed check judges no entry of the
-exceptions file of a test that the marks leave out, which has no summary of its,
-nor says that a declined or overridden mismatch estimate rests on nothing, as
-the tests that rest on it may be those left out: either would fail the marked
-tests' verdict on what wasn't run. The sign-off table rates the Spec line Not
-OK, saying the same of each narrowed check. The lint refuses each mark where it
-stands (`spec_format::run_only_marks`, `spec_fmt --lint`, which `ledare_lint`'s
-`spec` checker runs, so that every project that lists `spec`, the template's
-among them, has it without an edit); the formatter prints the mark first in its
-test, beside the test's name, and its check accepts it, so that `format.check`
-never fails what `format` wrote. Ledare's own lint has no `ledare_lint`, and its
-merge train runs `bazel test //...`, where a committed mark fails the block's
-checks' tests. *Rejected:*
+none of them narrow nothing. A mark may state conditions in place of `True`, a
+sum of products as a test's own are,
+`run_only = corners("tt") * temperatures(27)`: `plan::effective_test`, which the
+planning, the reports, a look and the verification view share, keeps of the
+conditions that the check runs, after `after_layout`'s where it narrows them,
+each that agrees with a condition of a branch of the mark's on every axis that
+the branch names, as a look's `where` chooses (`spec_runner::matching`, which
+both read; the runner's crate, not the fixtures', which the sign-off programs
+link), each by its index among all of the test's, so that its calls are the
+whole check's. So `corners("tt")` keeps every condition at tt, and one formula
+bound at the top, which the reporter's readings wanted of every kept test, marks
+several tests, each keeping what it has of it; a branch that keeps none of a
+test's is no error, a mark that keeps none of them is, on the check where it
+keeps none, and a reduction over conditions runs each of its groups whole or not
+at all, as `after_layout`'s subset does (`groups::whole_marked`). A look's
+`where` of a condition that a mark leaves out says so, and of one that
+`after_layout` leaves out names what `after_layout` keeps
+(`EffectiveTest.unmarked_run_indices`). The verification view doesn't tell a
+mark's omissions apart: where after layout `after_layout` narrows a test, it
+marks each condition that the check didn't run "not run after layout", those
+that a mark left out among them, and where it doesn't, a condition that a mark
+left out has no result. The report records what the marks narrowed the check to,
+`SpecReport.run_only`, the kept tests and those left out, and of each kept test
+that ran, how many of the conditions that it would run but for its mark's it
+ran, every shard whole, which the merge holds alike; `postlayout_subsets` stays
+`after_layout`'s own, which the spec test says that it narrows a test to where a
+mark narrows it further, with no count of what it left unchecked; the field
+changed spec_report.proto, which every planning and report action imports, so
+they all reran once, which the user accepted (where `unsimulated`'s reports name
+no test, above, saving that rerun cost almost no code, as its reasons reach the
+readers apart anyway). The check's test (ledare/spec/reading.py) says the
+narrowing under its heading, prints the marked tests' verdict, then fails, its
+last line saying how many of the check's tests ran, which marked tests need the
+drawn layout, which a check before layout doesn't read (the words that every
+reader shares, which promise no check after layout, as a target without a layout
+has none), whether those that ran pass, of them those that its `--test` selects,
+and that the check fails while the spec marks `run_only`: the larger risk is an
+agent that reads PASSED as the suite's verdict, which a stray commit is not. A
+narrowed check judges no entry of the exceptions file of a test that the marks
+leave out, which has no summary of its, nor says that a declined or overridden
+mismatch estimate rests on nothing, as the tests that rest on it may be those
+left out: either would fail the marked tests' verdict on what wasn't run. The
+sign-off table rates the Spec line Not OK, saying the same of each narrowed
+check, and each guideline line that a spec's limit holds (spec_held.rs) that it
+would rate OK, Unchecked, saying so. The lint refuses each mark where it stands
+(`spec_format::run_only_marks`, `spec_fmt --lint`, which `ledare_lint`'s `spec`
+checker runs, so that every project that lists `spec`, the template's among
+them, has it without an edit); the formatter prints the mark first in its test,
+beside the test's name, and its check accepts it, so that `format.check` never
+fails what `format` wrote. Ledare's own lint has no `ledare_lint`, and its merge
+train runs `bazel test //...`, where a committed mark fails the block's checks'
+tests. *Rejected:*
 
 - `--test` reaching the pool's planning by a Starlark flag on the block's own
   check (its reports at the full check's paths, which a table rendered from the
@@ -192,7 +218,16 @@ checks' tests. *Rejected:*
   test, where the report says what it ran);
 - a mark of expectations inside a test, its measures following from what they
   read (the reporter cut two tests so, but whole tests answer in minutes too,
-  and a test can be split): left until it costs again.
+  and a test can be split): left until it costs again;
+- a mark's conditions held to be the test's own, as `after_layout`'s are (one
+  formula couldn't mark tests of different conditions; the user chose the
+  intersection);
+- a mark's conditions matched whole, `Condition` by `Condition` (a branch that
+  names the corner alone would choose only the nominal temperature and supply,
+  where a look's `where` of the same text chooses every condition at its
+  corner);
+- a branch that keeps none of a test's conditions refused, as a look's `where`
+  refuses one (a formula shared by tests of other conditions would be refused).
 
 ## Quantities and units
 
@@ -1759,29 +1794,53 @@ A stated supply is compared with the figure in volts, the figure's unit. Two
 stated supplies that the cap brings to one, both above it or one at it, are one
 condition. Each spec check's report states the cap, with the figures' kind and
 source, using each limiting figure's own source where it differs from the
-hazard's default, and each test whose stated supplies it lowers
-(`SpecReport.supply_cap`), and where it lowers any, the spec test's summary, the
-qualification table and a sweep's table say so in a sentence. A use's supplies
-(`ledare.Lifetime`, "A use states where its chip runs for its lifetime, ...")
-are never capped: the electromigration and voltage checks simulate them as
-stated, as the voltage check holds them to the figures, where a use states at
-most the figure or lists its shortfall. They are a dimension of their own,
-`use_supplies(…)`, which `resolve` never caps, where a test's are `supplies(…)`.
-*Rejected:* leaving sky130A's voltages unchecked (SkyWater gives no limit for a
-device's life, but a result outside its models' ranges means nothing); capping
-`pvt` alone (the specs that state their own supplies would simulate their core
-devices at 1.98 V); refusing a stated scale beyond the figure (each spec would
-state another PDK's tolerance, or its own cap); a cap of the framework's, a
-constant in conditions.py or 1.083 in `pvt` (a figure that the PDK publishes,
-decided quietly, and wrong on the next PDK); the figure read by pdk.py's
-`DeviceClass` (DRC's, LVS's and the extraction's programs read the descriptor
-and no spec, so every layout's checks would rerun for code that they don't run);
-the use's supplies capped too (the voltage check would never see a supply beyond
-the figure, which a use could then neither fail on nor list); a use's supplies
-kept uncapped by a keyword of `resolve` at the call that resolves them (a caller
-that left it out would cap them without a word); the cap in each measurement's
-condition (repeated in every one, where the report's cap and its tests say which
-conditions it moved: those at its supply).
+hazard's default, each test whose stated supplies it lowers
+(`SpecReport.supply_cap.capped`), and each measured bench instance whose own
+`at = pvt(supply = ...)` it lowers (`SpecReport.supply_cap.capped_measurements`,
+below), and where it lowers any, the spec test's summary, the qualification
+table, the sign-off table, a sweep's table and the verification view say so in a
+sentence. A use's supplies (`ledare.Lifetime`, "A use states where its chip runs
+for its lifetime, ...") are never capped: the electromigration and voltage
+checks simulate them as stated, as the voltage check holds them to the figures,
+where a use states at most the figure or lists its shortfall. They are a
+dimension of their own, `use_supplies(…)`, which `resolve` never caps, where a
+test's are `supplies(…)`. *Rejected:* leaving sky130A's voltages unchecked
+(SkyWater gives no limit for a device's life, but a result outside its models'
+ranges means nothing); capping `pvt` alone (the specs that state their own
+supplies would simulate their core devices at 1.98 V); refusing a stated scale
+beyond the figure (each spec would state another PDK's tolerance, or its own
+cap); a cap of the framework's, a constant in conditions.py or 1.083 in `pvt` (a
+figure that the PDK publishes, decided quietly, and wrong on the next PDK); the
+figure read by pdk.py's `DeviceClass` (DRC's, LVS's and the extraction's
+programs read the descriptor and no spec, so every layout's checks would rerun
+for code that they don't run); the use's supplies capped too (the voltage check
+would never see a supply beyond the figure, which a use could then neither fail
+on nor list); a use's supplies kept uncapped by a keyword of `resolve` at the
+call that resolves them (a caller that left it out would cap them without a
+word); the cap in each measurement's condition (repeated in every one, where the
+report's cap and its tests say which conditions it moved: those at its supply).
+
+**A measurement instance's explicit supply (`at = pvt(supply = ...)`) is capped
+at the PDK's voltage limit as a test's supplies are, and each instance that the
+cap lowers in a check's tests is reported beside the capped tests
+(`SpecReport.supply_cap.capped_measurements`).** An instance's own condition, in
+a bench or a look's `altered(..., at = pvt(...))`, would otherwise simulate core
+devices beyond the figures that a test's `supplies(...)` are held to. The
+planner and the looks resolve an instance's condition through
+`conditions::overridden`, which lowers its supply by the cap's own rule
+(`SupplyCap::applied`), so the plan, the decks and the looks' tables agree; the
+bench view words the condition by the same rule. A supply at or below the cap,
+or on a PDK without voltage figures, is left as stated and unreported. A
+`CappedMeasurement` names the instance, the tests of the check that measure it,
+and its stated scale; the applied scale is the `SupplyCap`'s. *Rejected:* an
+explicit supply left uncapped (a bench could simulate outside the models' range
+with nothing in its report); refusing a supply above the cap (each bench would
+state each PDK's figure, the reason a test's supplies are capped rather than
+refused); a field of its own on `SpecReport`, or the applied scale on each
+`CappedMeasurement` (the cap would be reported in two places, or `scale`
+repeated); every instance above the cap whether a test of the check measures it
+or not (it would name instances that `--test`, `unsimulated` or `defers_layout`
+left out, as `CappedTest` doesn't).
 
 **A spec check's report names the mismatches of Ledare's choosing that its Monte
 Carlo tests rest on, and those that the block declines or gives its own figure
@@ -2665,7 +2724,7 @@ range itself (it does not know what is judged).
 `ledare.Source`, an independent voltage source there, each by its name,
 `ledare.Probe`, where a voltage is read inside the block under test, by its
 path, a net's, `DUT/tail`, a device's terminal, `DUT/M1.g`, or an instance's
-pin, `DUT/X1.out`, and `ledare.Terminal`, a MOSFET's drain, gate or source
+port, `DUT/X1.out`, and `ledare.Terminal`, a MOSFET's drain, gate or source
 inside the block under test, by its path, `DUT/M11.g`
 (ledare/spec/measurements/roles.proto); these full names stay as they are, and
 so do their meanings but `ledare.Probe`'s, which widened from a net's to a
@@ -2696,18 +2755,18 @@ ledare/sim/compile/probed.rs, the path's parts joined by a slash, the last the
 net, so that `DUT/X1/mid` is X1's net `mid`, and in an extracted block's SPICE
 text, on the fixture's PDK, the net that the schematic's path names
 (proposals/done/looks.md, step 1, where the path was dotted, `DUT.tail`), which
-a type saves (`Simulation.probes`); and of a pin's path, `DUT/R1.b` or
-`DUT/X1.out`, which the planner tells by the bench's `pin(...)` and the
-framework's Python, which is given paths alone, by the fixture's circuit
-(`sim_compile_reading::names_pin`), whose voltage its simulations read where it
-is named, the view marking it a reading (`FixtureView.Probe.reading`), which the
-runner walks by the reading's walk before any type runs (`reading_probe`,
+a type saves (`Simulation.probes`); and of a connection's path, `DUT/R1.b` or
+`DUT/X1.out`, which the planner tells by the bench's `term(...)` or `port(...)`
+and the framework's Python, which is given paths alone, by the fixture's circuit
+(`sim_compile_reading::connection_at`), whose voltage its simulations read where
+it is named, the view marking it a reading (`FixtureView.Probe.reading`), which
+the runner walks by the reading's walk before any type runs (`reading_probe`,
 lookup.rs, of the PDK's diodes' sides in planning, and of the framework's Python
 `fixture_view`, decode.py, by `fixture_view_of`, of the PDK that it is given, as
 `testing` and `measured` give it theirs, so that a unit test's view refuses a
 diode's other side as the planning does) and the type's program carries among
 its simulation's readings (`Simulation.readings`; netlists_and_simulation.md, "A
-voltage at a device's terminal or an instance's pin is a reading of weighted
+voltage at a device's terminal or an instance's port is a reading of weighted
 nodes, ..."), so that `DUT/R1.b` is R1's terminal `b`, whatever net a schematic
 names `R1.b` (proposals/done/names_and_terminals.md, step 5, "Only what an
 author writes is read so"). A type gives its figure by its path inside its
@@ -2720,7 +2779,7 @@ first slash. A terminal, the fourth role, came with a loop broken inside a block
 (proposals/done/loops_inside_blocks.md, step 1): written as a device's terminal
 is in a path, the instances that hold the device joined by a slash and the
 terminal as a pin is written, `DUT/M11.g` and `DUT/X1/M3.g`, as
-proposals/done/looks.md writes a terminal's current, `i(pin("DUT/M1.d"))`; its
+proposals/done/looks.md writes a terminal's current, `i(term("DUT/M1.d"))`; its
 first part the block under test's element, which the checker holds as it holds a
 probe's, and a device's name and a terminal's after it; `spec_runner plan` finds
 it by the terminal walk (ledare/sim/compile/terminal.rs), its own, never the
@@ -2750,7 +2809,7 @@ a field of a terminal's role, `ledare.Probe` staying a net's
 (proposals/done/names_and_terminals.md, Decided 13: `DUT/M1.d` would stay a net
 in a probe and a terminal elsewhere, and a role would widen all the same, as
 `ledare.Terminal`, a MOSFET's terminal alone, would have to take a passive's
-terminal and an instance's pin, or a third role would; every type that takes
+terminal and an instance's port, or a third role would; every type that takes
 probes reads a terminal and a pin with no field more, the downstream
 `latch_amp`'s `transient_readings` among them).
 
@@ -3194,7 +3253,7 @@ nodes that it reads, each with its weight, and `Result.v` gives their weighted
 sum, in their order; no plot of the runner's own holds the mean
 (proposals/done/names_and_terminals.md, step 5, "How it reaches a type").** A
 simulation's readings (`Simulation.readings`; netlists_and_simulation.md, "A
-voltage at a device's terminal or an instance's pin is a reading of weighted
+voltage at a device's terminal or an instance's port is a reading of weighted
 nodes, ...") reach a type as its probes do, and the pool gate holds each node
 that one reads and its weight as it holds a probe's (`held::meant_bindings`),
 each node named by the deck's own connections where a look's meter carries it up
@@ -4436,16 +4495,17 @@ a file's `"..."` string, which says each character exactly, would not format).
 **A bench and a spec say what kind of thing each name is of, and a probe keeps
 its kind to the simulation.** A fixture's nets and pins, a driver's child, a
 steered port and each role of a measurement take references, `net("out")`,
-`pin("DUT/M1.g")`, `source("VDD")` (schematics.md, "What a schematic names of
+`term("DUT/M1.g")`, `source("VDD")` (schematics.md, "What a schematic names of
 its circuit is a reference that says its kind, ..."). The reader holds each to
 its name's form, and the checker, which knows the type, to its role's kinds
 (`Role::kinds`), so that a string or another kind is refused with what to write
 before what it names is looked up. The model's `Reference` carries the kind. The
-planner reads a `pin` at its terminal and saves a `net`, by the kind and never
-by the spelling, and refuses a `net` whose path the schematic gives a terminal
-or a pin, since the reading there is the pin's. A type's program is given paths
+planner reads a `term` or a `port` where it is named and saves a `net`, by the
+kind and never by the spelling, and refuses a `net` whose path the schematic
+gives a terminal or an instance's port, since the reading there is that one's,
+and a `term` of a block or a `port` of a device. A type's program is given paths
 alone, as before, so the view that its Python builds tells the two apart by the
-fixture's circuit (`sim_compile_reading::names_pin`). `terminal = "p"` of
+fixture's circuit (`sim_compile_reading::connection_at`). `terminal = "p"` of
 `sources_for` and a driver's `input = "a"` stay strings: each picks an end of
 what stands beside it. *Rejected:* the kind told from a dot in the path (`M1.d`
 is a net's name too, and a misspelt pin was planned as a net to save); a role's
@@ -4454,9 +4514,9 @@ own word at each binding, `voltage_source("VDD")` (a second name for each kind).
 **A role is a field of a type's parameters whose message the checker recognizes
 by its full name, `ledare.Net`, a named net of the fixture (declared by a `wire`
 or `label`), `ledare.Source`, a voltage source of the fixture, and
-`ledare.Probe`, a net, a device's terminal or an instance's pin inside the
+`ledare.Probe`, a net, a device's terminal or an instance's port inside the
 fixture's block under test, by its path, `DUT/tail`, `DUT/M1.g` or `DUT/X1.out`,
-a terminal's or a pin's voltage read where it is named
+a terminal's or a port's voltage read where it is named
 (proposals/done/names_and_terminals.md, Decided 13), in `ROLES` (roles.rs), the
 one place that says what each binds to; the measurement API defines the
 messages, in `ledare/spec/measurements`, and a type's parameters import them.**
@@ -6123,8 +6183,8 @@ their order, then `y`, `vdd` and `vss` (`spec_format::driver_pins`): the chained
 input the first copy's, `y` the last one's, and each other input every copy's,
 on the chain's port of its name. So the fixture states where an input is held
 once, for the block and for the copies that drive it, a wire or a label as any
-pin's, `wire(net("held"), [pin("VHELD.p"), pin("XDRIVER.b")])` and
-`label(net("held"), at = pin("DUT.b"))`, on a source or a rail; a copies' input
+pin's, `wire(net("held"), [term("VHELD.p"), port("XDRIVER.b")])` and
+`label(net("held"), at = port("DUT.b"))`, on a source or a rail; a copies' input
 left open is a pin on no net, which the fixture's check refuses, as the block's
 would be; and `XDRIVER.b` is the copies' `b`, where pins of the driver's own,
 `a` and `y` whatever the gate, would have fed the source's edge at `a` into the
@@ -6488,7 +6548,7 @@ step 7); `named`, simulations' names, each once, one or more; `columns = []`
 reads as no columns, which the printer writes as none;
 `keep_bias_point = False`, as none. A column is a bare term, `v(net("outp"))`,
 `v(net("DUT/X1/mid"))`, `i(source("VDD"))` and, of an activity's query and of
-one that simulates, `i(pin("DUT/M1.d"))`, named by its vector, as the format
+one that simulates, `i(term("DUT/M1.d"))`, named by its vector, as the format
 writes it, `v(net("outp"))`, or a column computed of terms and labelled with its
 name, `vod := v(net("outp")) - v(net("outn"))` (proposals/done/looks.md, step
 13; "A look's column is an expression over the rows of one plot, ...", below),
@@ -7270,7 +7330,7 @@ one that the netlist lacks fails the pool's compile action ("A look's vector
 says what kind of thing it is read of, ...", below). A device's terminal current
 is metered, not saved ("A look's query that simulates meters each device's
 terminal ...", below), and the voltage at a device's terminal or an instance's
-pin is read, not saved. The lowering makes an altered instance as the look's
+port is read, not saved. The lowering makes an altered instance as the look's
 check types it (`spec_format::altered`), and keeps an instance written whole as
 it is, each named `<query>.<label>`, which no bench instance's name, an
 identifier, can be, nor another's, as a label is an identifier too
@@ -7301,7 +7361,7 @@ alone (a label may be the bench's instance's name,
 `levels := altered(bench().levels, ...)`).
 
 **A look's query that simulates meters each device's terminal whose current its
-columns read of its analyses' plots, `i(pin("DUT/M1.d"))`, the current into the
+columns read of its analyses' plots, `i(term("DUT/M1.d"))`, the current into the
 terminal, the sum of the currents of the 0 V meters that the compile program
 adds of its pins, beside its type's probes and its saves and apart from them
 (proposals/done/looks.md, step 15, "A device's terminal current").** The
@@ -7370,36 +7430,36 @@ net of the block unmetered).
 
 **A look's vector says what kind of thing it is read of, and its schematic is
 asked whether the path names one, by the check, the plan's listing, the tables
-and the planning of the look's own pool alike.** `v` takes a `net`, a `pin` or
-an `extracted_net`, and `i` a `source` or a `pin` (`expression::vector_of`,
-which keeps the kind in the tree's name of the vector).
-`spec_look_paths::walked` (ledare/spec/runner/look_paths.rs) holds each path
-inside the block to the block's source schematic, before layout and after: a
-`net` whose path a terminal or a pin has is refused with the `pin` to write,
-though a net has the name too; a `pin` that the schematic lacks is refused,
-though a node of the extraction has its spelling; and an `extracted_net` is
-refused where the schematic names anything by its path, a port or a body too,
-and in a look whose target reads no extracted circuit. Bazel may run each of the
-four without the others, so each walks. The runner plans a look after layout on
-the schematic too, for the look's check, and is told what the target reads
-(`--look-postlayout`, `--look-spliced`), as its block under test there doesn't
-say. What reads a pool then goes by the kind: a pin's reading, or a net's probe
-or save, extracted or not. A table's columns keep their names, `v(DUT/M1.d)`,
-which say no kind: of two kinds of one path the walk refuses one. *Rejected:* a
-pin told by its spelling (an extracted node, `XX1.mid`, has a pin's), with a
-save where the schematic lacks it (a misspelt pin was simulated and refused only
-once the pool compiled); an extracted net written `net(...)` (whether a change
-of the layout can remove it is what a reader needs to know); the walk in the
-format's check (it has no circuit).
+and the planning of the look's own pool alike.** `v` takes a `net`, a `term`, a
+`port` or an `extracted_net`, and `i` a `source` or a `term`
+(`expression::vector_of`, which keeps the kind in the tree's name of the
+vector). `spec_look_paths::walked` (ledare/spec/runner/look_paths.rs) holds each
+path inside the block to the block's source schematic, before layout and after:
+a `net` whose path a terminal or a port has is refused with the `term` or the
+`port` to write, though a net has the name too; one that the schematic lacks is
+refused, though a node of the extraction has its spelling; and an
+`extracted_net` is refused where the schematic names anything by its path, a
+port or a body too, and in a look whose target reads no extracted circuit. Bazel
+may run each of the four without the others, so each walks. The runner plans a
+look after layout on the schematic too, for the look's check, and is told what
+the target reads (`--look-postlayout`, `--look-spliced`), as its block under
+test there doesn't say. What reads a pool then goes by the kind: a pin's
+reading, or a net's probe or save, extracted or not. A table's columns keep
+their names, `v(DUT/M1.d)`, which say no kind: of two kinds of one path the walk
+refuses one. *Rejected:* a pin told by its spelling (an extracted node,
+`XX1.mid`, has a pin's), with a save where the schematic lacks it (a misspelt
+pin was simulated and refused only once the pool compiled); an extracted net
+written `net(...)` (whether a change of the layout can remove it is what a
+reader needs to know); the walk in the format's check (it has no circuit).
 
-**A look's query reads the voltage at a device's terminal or an instance's pin
-that its columns name, `v(pin("DUT/M1.g"))` or `v(pin("DUT/X1.out"))`, where it
-is named, as a probe of that path reads it: of a query that simulates a reading
-of each of its calls' simulations, apart from its saves, which stay nets; of a
-test's query where the call's type probes it; of an activity's query the net
-that it is on, which the stored entry publishes; and of no query of the bias
-point but an activity's (proposals/done/names_and_terminals.md, step 5, "In a
-look").** Of a query that simulates, the lowering gives its test each pin's
+**A look's query reads the voltage at a device's terminal or an instance's port
+that its columns name, `v(term("DUT/M1.g"))` or `v(port("DUT/X1.out"))`, where
+it is named, as a probe of that path reads it: of a query that simulates a
+reading of each of its calls' simulations, apart from its saves, which stay
+nets; of a test's query where the call's type probes it; of an activity's query
+the net that it is on, which the stored entry publishes; and of no query of the
+bias point but an activity's (proposals/done/names_and_terminals.md, step 5, "In
+a look").** Of a query that simulates, the lowering gives its test each pin's
 path, each once, sorted (`Lowered::readings`, `spec_lowered::read`), none of a
 query of the bias point; the planner walks each of each call's fixture by the
 reading's walk, of the PDK's diodes' sides, before any type runs, and writes it
@@ -7476,9 +7536,10 @@ stages and results, and runs no planner, as Ledare's non-test code names no
 PDK's (pdks_and_tools.md, "Ledare's non-test code names no PDK or PDK package,
 ..."); the electromigration pool extracts nothing, so it is read without
 extractions (pool.rs). `where` is matched as a test's query's is, each condition
-of each branch on the axes that the branch names (activities.rs, by the crate's
-`branches` and `agrees`), against the use's conditions as written, so a branch
-is resolved without the cap that a PDK's sign-off voltage limits put on a test's
+of each branch on the axes that the branch names (activities.rs, by the runner's
+`spec_runner::matching::{branches, agrees}`, which a `run_only` mark's
+conditions share), against the use's conditions as written, so a branch is
+resolved without the cap that a PDK's sign-off voltage limits put on a test's
 supplies, which the use's conditions don't take; a condition that matches no
 call is refused, naming the use's values on the branch's axes, and so is an
 activity that the pool plans at no condition. The use's conditions are the
@@ -7750,17 +7811,18 @@ expression is typed again in the units of its names' values, the files'
 (`spec_format::Values`), and evaluated by the quantity crate, so that a value
 was the double that the Python bench computed; an unset number of a block's
 message reads its declared default, which buffa's reflection doesn't give. An
-instance's own condition sets its corner, its temperature and its supply as
-stated, which no cap lowers, as a Python bench's `replace` set them. A search
-whose `max_stages` is more than the block's schedule allocates is refused at
-planning, as a sign-off planner refuses it. *Rejected:* the types' programs run
-inside the runner's action (one action whose key holds every type, so that an
-edit of one reruns every type's calls); an action an instance or a condition (a
-Python start each, where one serves every call of a type); each call with its
-fixture (a population of 100 samples would repeat one testbench 100 times); the
-runner's own resolution of conditions, other than conditions.py's (a test would
-plan at other conditions than its Python form, whose reports the runner's were
-held to).
+instance's own condition sets its corner, its temperature and its supply, with
+an explicit supply above the PDK's voltage cap lowered to that cap ("A
+measurement instance's explicit supply (`at = pvt(supply = ...)`) is capped at
+the PDK's voltage limit ..."). A search whose `max_stages` is more than the
+block's schedule allocates is refused at planning, as a sign-off planner refuses
+it. *Rejected:* the types' programs run inside the runner's action (one action
+whose key holds every type, so that an edit of one reruns every type's calls);
+an action an instance or a condition (a Python start each, where one serves
+every call of a type); each call with its fixture (a population of 100 samples
+would repeat one testbench 100 times); the runner's own resolution of
+conditions, other than conditions.py's (a test would plan at other conditions
+than its Python form, whose reports the runner's were held to).
 
 **A spec of data that measures nothing, whose bench instantiates no type, plans
 no simulation and is checked and reported as any other: its planning checks the
@@ -8543,7 +8605,7 @@ simulations saved (the view's `curves`, of each pool's last plan and results,
 which the view's actions alone take): each analysis that swept something, its
 plot's vectors, those that the measurement's roles name first, which know
 nothing of the type, so draw no limit and no reading. Of a simulation that reads
-a voltage at a device's terminal or an instance's pin
+a voltage at a device's terminal or an instance's port
 (proposals/done/names_and_terminals.md, step 5), the view adds a series of its
 own beside the plot's, the weighted mean of the reading's nodes' vectors, of
 each part apart, under a key of its own, `mean:` and the label of the reading's
@@ -9020,7 +9082,7 @@ mV"), and its hover text says so and whose it is ("y: the net out of transfer,
 which this port is on: ..."), as the owner's review found the outer net's
 reading taken for the voltage at the transistor, first inside an instance and
 then at the block's own port. Every hover text that states a snapshot's value, a
-net's, a port's, a device's, a source's, an instance's pins' or a share of the
+net's, a port's, a device's, a source's, an instance's ports' or a share of the
 noise, at every level and in both tabs, the device table's margin's too, says
 whose it is: the condition that its call ran at (its measurement's own where it
 sets one, `CallSnapshot.ran`), its check and its call, from the snapshot that
@@ -9606,6 +9668,29 @@ runner's action (their calls cached apart from each other's and the runner's, as
 for planning); compiling or copying a round in the runner (the compile program's
 bytes are in every solver action's key, and the simulator's deck would be the
 framework's).
+
+**An error that a measurement type's plan or advance answers with, and
+`gathered`'s own refusal of one, is one message naming the test, the measure,
+the condition by its values, the stage and the call's id, with the exception's
+last line as its headline and any traceback indented below
+(`rounds::format_call_error`), in the pool's runner (`gathered`) and the
+in-process one (`data_run.py`, through `ledare.spec._runner`).** A type's
+program sees only the call's id, so an error used to name the condition by its
+index alone and no stage, and finding the failing corner took a probe. The
+runner holds each call's `compile::Condition` and knows its stage, so it words
+them: the corner, a passive corner other than the typical one, the temperature,
+the supply as a scale, the swept axes, a Monte Carlo sample numbered as the
+reports and `conditions.py` number it, the mismatch mask and a gradient. The id
+stays in the message as the key of the call in the plan's and the calls' files.
+The planner's own refusals of a call (`plan.rs`), a planned simulation that
+doesn't compile in the pool, and a result that can't be read back still name the
+call by its id alone. *Rejected:* the conditions sent to the types, so that
+`program.py` words them (a type would see what it mustn't depend on, and every
+call's cache key would change); the PDK in `CompileInputs`, so that the supply
+is in volts (the coupling that `pdk_packages.md` step 6 removed, and a new
+`First::identity()`); wording them in Python too (the traceback's parsing and
+the condition's words twice); an error channel of its own beside the existing
+ones (one message serves the command's output and `data_run`'s `ValueError`).
 
 **A spec check's extractions, a search's advances and a spec view's show calls
 name each analysis's plot in the pool's results, and each series its vector

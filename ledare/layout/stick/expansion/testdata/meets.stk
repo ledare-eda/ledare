@@ -4,15 +4,15 @@
 layout(
     interface = interface(
         exports = [
-            expose(port("topp"), sites = {"xc": site(pin("XC.inp")), "xp": site(pin("XP.top"))}),
-            expose(port("topn"), sites = {"xc": site(pin("XC.inn")), "xn": site(pin("XN.top"))}),
-            expose(port("vdd"), site(pin("XC.vdd"))),
+            expose(port("topp"), sites = {"xc": site(port("XC.inp")), "xp": site(port("XP.top"))}),
+            expose(port("topn"), sites = {"xc": site(port("XC.inn")), "xn": site(port("XN.top"))}),
+            expose(port("vdd"), site(port("XC.vdd"))),
             expose(
                 port("vss"),
                 sites = {
-                    "xc": site(pin("XC.vss")),
-                    "xp": site(pin("XP.vss")),
-                    "xn": site(pin("XN.vss")),
+                    "xc": site(port("XC.vss")),
+                    "xp": site(port("XP.vss")),
+                    "xn": site(port("XN.vss")),
                 },
             ),
         ],

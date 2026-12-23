@@ -789,7 +789,7 @@ its cell on the same nets by it, comparing it with the schematic's `w·l` and
 schematic diode's key.
 
 Two more of its fields place what a reading after layout reads
-([A terminal's or a pin's voltage](bench_format.md#a-terminals-or-a-pins-voltage)),
+([A terminal's or a port's voltage](bench_format.md#a-terminals-or-a-ports-voltage)),
 and neither is in the netlist's text:
 
 - **`Extraction.pins`**: each pin of each block that the layout places, at any
@@ -803,8 +803,8 @@ and neither is in the netlist's text:
   carries its shape's index, its place in nm in the top cell's frame, and either
   the netlist's nodes of the pin's net that it reads, each with a weight, the
   weights at least 0 and summing to 1, or why it is unbound. A reading of an
-  instance's pin takes the mean over its points, each of equal weight, so a tool
-  that writes another number of points of a shape than its tiles can read
+  instance's port takes the mean over its points, each of equal weight, so a
+  tool that writes another number of points of a shape than its tiles can read
   another voltage. A reading of a pin that the extraction records no point of,
   or of a point that reads no node, is refused, naming the pin.
 - **`Extraction.passives`**: a point of a PDK resistor's or capacitor's card, by

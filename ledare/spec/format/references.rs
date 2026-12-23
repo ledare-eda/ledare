@@ -9,7 +9,7 @@
 use buffa::EnumValue;
 use reference_kinds::{Given, Kind, Reach, Reference as Named, Wanted};
 
-use crate::model::{Reference, ReferenceKind};
+use crate::model::{PinRef, Reference, ReferenceKind};
 use crate::roles::{Binds, Role};
 
 /// The kind that `reference` says it is of, none of a name that says none.
@@ -17,9 +17,10 @@ pub fn kind(reference: &Reference) -> Option<Kind> {
     match reference.kind.as_known()? {
         ReferenceKind::REFERENCE_KIND_UNSPECIFIED => None,
         ReferenceKind::NET => Some(Kind::Net),
-        ReferenceKind::PIN => Some(Kind::Pin),
+        ReferenceKind::TERMINAL => Some(Kind::Terminal),
         ReferenceKind::PART => Some(Kind::Part),
-        ReferenceKind::PORT => Some(Kind::Port),
+        ReferenceKind::PART_PORT => Some(Kind::PartPort),
+        ReferenceKind::OWN_PORT => Some(Kind::OwnPort),
         ReferenceKind::PORT_GROUP => Some(Kind::PortGroup),
         ReferenceKind::DUT_PORT_GROUP => Some(Kind::DutPortGroup),
         ReferenceKind::SOURCE => Some(Kind::Source),
@@ -31,9 +32,10 @@ pub fn kind(reference: &Reference) -> Option<Kind> {
 pub fn held(kind: Kind) -> EnumValue<ReferenceKind> {
     EnumValue::from(match kind {
         Kind::Net => ReferenceKind::NET,
-        Kind::Pin => ReferenceKind::PIN,
+        Kind::Terminal => ReferenceKind::TERMINAL,
         Kind::Part => ReferenceKind::PART,
-        Kind::Port => ReferenceKind::PORT,
+        Kind::PartPort => ReferenceKind::PART_PORT,
+        Kind::OwnPort => ReferenceKind::OWN_PORT,
         Kind::PortGroup => ReferenceKind::PORT_GROUP,
         Kind::DutPortGroup => ReferenceKind::DUT_PORT_GROUP,
         Kind::Source => ReferenceKind::SOURCE,
@@ -63,6 +65,21 @@ pub(crate) fn bound_by(role: &Role, field: &str, reference: &Reference) -> Resul
         },
     };
     held_to(&wanted, reference)
+}
+
+/// The kind that the text gives `pin`, a connection of a fixture's element,
+/// or None of a model that states none, which its structure's check refuses.
+pub(crate) fn connection_of(pin: &PinRef) -> Option<Kind> {
+    match pin.kind.as_known()? {
+        ReferenceKind::PART_PORT => Some(Kind::PartPort),
+        ReferenceKind::TERMINAL => Some(Kind::Terminal),
+        _ => None,
+    }
+}
+
+/// [`connection_of`] of a model whose structure holds.
+pub(crate) fn written_kind(pin: &PinRef) -> Kind {
+    connection_of(pin).unwrap_or(Kind::Terminal)
 }
 
 /// Holds `reference` to what `wanted` takes, as the reader holds a file's.

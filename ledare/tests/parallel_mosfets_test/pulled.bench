@@ -9,13 +9,13 @@ pulled = fixture(
         "VY": vsource(condition().vdd / 2, at = (24, 20)),
     },
     labels = [
-        label(net("g"), at = pin("DUT.g")),
-        label(net("g"), at = pin("VG.p")),
-        label(net("y"), at = pin("DUT.y")),
-        label(net("y"), at = pin("VY.p")),
-        label(net("vss"), at = pin("DUT.vss")),
-        label(net("vss"), at = pin("VG.n")),
-        label(net("vss"), at = pin("VY.n")),
+        label(net("g"), at = port("DUT.g")),
+        label(net("g"), at = term("VG.p")),
+        label(net("y"), at = port("DUT.y")),
+        label(net("y"), at = term("VY.p")),
+        label(net("vss"), at = port("DUT.vss")),
+        label(net("vss"), at = term("VG.n")),
+        label(net("vss"), at = term("VY.n")),
     ],
     doc = """
         The transistors in parallel, their gate at a third of the supply and their drain at half.

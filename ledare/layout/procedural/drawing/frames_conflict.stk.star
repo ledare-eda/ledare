@@ -49,11 +49,11 @@ def layout():
     p_row = row("p", "M2", sd = "down")
     right = _frame("right", [rail("supply", net("vdd")), p_row])
     place_rows([left, right], gaps = [least_gap(left, right, 400)], align = "bottom")
-    ground_pin = terminal("ground_pin", source = "ground.rail")
-    supply_pin = terminal("supply_pin", source = "supply.rail")
+    ground_pin = route_point("ground_pin", source = "ground.rail")
+    supply_pin = route_point("supply_pin", source = "supply.rail")
     n_g = _gate(n, "n_g", "down", "bottom")
     p_g = _gate(p_row, "p_g", "up", "top")
-    left_of(bound(p_row), bound(n), name = "reverse")
+    left_to_right(bound(p_row), bound(n), name = "reverse")
     return interface(
         exports = [
             expose(port("vss"), ground_pin),

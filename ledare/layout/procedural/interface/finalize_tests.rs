@@ -86,7 +86,7 @@ fn single_use_declaration_tracking_and_statement_rules() {
     // 5. Retired imperative `export(...)` and standalone `abut(...)` are rejected.
     let retired_export = program(&format!(
         "{dac_rows}\
-         export(\"vss\", terminal(\"t\", source = \"vss.rail\"))\n\
+         export(\"vss\", route_point(\"t\", source = \"vss.rail\"))\n\
          return interface(exports = [expose(port(\"vdd\"), xc.port(\"vdd\").site(\"left\")), expose(port(\"vss\"), rvss)])\n"
     ));
     let err = err_text(&retired_export, &checked_dac_inputs(&retired_export, false));

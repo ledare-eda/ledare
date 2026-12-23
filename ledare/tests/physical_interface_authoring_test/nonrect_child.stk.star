@@ -26,20 +26,20 @@ def layout():
 
     # Strap PMOS sources up to vdd rail and NMOS sources down to vss rail.
     for i, c in enumerate(contacts(pmos_row, net("vdd"))):
-        segment("vdd_strap_%d" % i, c, terminal("vdd_t_%d" % i, source = "vdd.rail"), layer = "m1", direction = "up")
+        segment("vdd_strap_%d" % i, c, route_point("vdd_t_%d" % i, source = "vdd.rail"), layer = "m1", direction = "up")
     for i, c in enumerate(contacts(nmos_row, net("vss"))):
-        segment("vss_strap_%d" % i, c, terminal("vss_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "down")
+        segment("vss_strap_%d" % i, c, route_point("vss_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "down")
 
     # Extend rails left and right to the cell edges for abutment.
     vdd_left_via = via("vdd_via", bottom = "m1", top = "m3")
-    segment("vdd_ext_l", terminal("vdd_el", source = "vdd.rail"), vdd_left_via, layer = "m1", direction = "left", continues = True)
+    segment("vdd_ext_l", route_point("vdd_el", source = "vdd.rail"), vdd_left_via, layer = "m1", direction = "left", continues = True)
     segment("vdd_to_l", vdd_left_via, boundary("vdd_bl", layer = "m1", side = "left"), layer = "m1", direction = "left", continues = True)
-    segment("vdd_to_r", terminal("vdd_er", source = "vdd.rail"), boundary("vdd_br", layer = "m1", side = "right"), layer = "m1", direction = "right", continues = True)
+    segment("vdd_to_r", route_point("vdd_er", source = "vdd.rail"), boundary("vdd_br", layer = "m1", side = "right"), layer = "m1", direction = "right", continues = True)
 
     vss_right_via = via("vss_via", bottom = "m1", top = "m3")
-    segment("vss_ext_r", terminal("vss_er", source = "vss.rail"), vss_right_via, layer = "m1", direction = "right", continues = True)
+    segment("vss_ext_r", route_point("vss_er", source = "vss.rail"), vss_right_via, layer = "m1", direction = "right", continues = True)
     segment("vss_to_r", vss_right_via, boundary("vss_br", layer = "m1", side = "right"), layer = "m1", direction = "right", continues = True)
-    segment("vss_to_l", terminal("vss_el", source = "vss.rail"), boundary("vss_bl", layer = "m1", side = "left"), layer = "m1", direction = "left", continues = True)
+    segment("vss_to_l", route_point("vss_el", source = "vss.rail"), boundary("vss_bl", layer = "m1", side = "left"), layer = "m1", direction = "left", continues = True)
 
     # Full-height m3 supply columns at far left (vdd) and far right (vss).
     vdd_col_up = segment("vdd_col_up", vdd_left_via, boundary("vdd_top", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
@@ -80,14 +80,14 @@ def layout():
     y_vert = segment("y_vert", y_corner, yp_via, layer = "m3", direction = "up", min_width = PIN_WIDTH)
     y_arm = segment("y_arm", y_corner, yn_via, layer = "m3", direction = "right", min_width = PIN_WIDTH)
 
-    above(bound(vdd_rail), a_bar, yp_via, bound(pmos_row), a_m2_l, a_m2_r, bound(nmos_row), y_arm, bound(vss_rail), name = "inv_stack")
-    left_of(vdd_col_up, a_leg_l, layers = ["m3"], name = "vdd_left_al")
-    left_of(a_leg_l, bound(pmos_row), name = "al_left_rows")
-    left_of(a_leg_l, y_vert, layers = ["m3"], name = "al_left_y")
-    left_of(y_vert, a_leg_r, layers = ["m3"], name = "y_left_ar")
-    left_of(bound(pmos_row), a_leg_r, name = "rows_left_ar")
-    left_of(a_leg_r, yn_via, layers = ["m3"], name = "ar_left_yn")
-    left_of(yn_via, vss_col_up, layers = ["m3"], name = "yn_left_vss")
+    top_to_bottom(bound(vdd_rail), a_bar, yp_via, bound(pmos_row), a_m2_l, a_m2_r, bound(nmos_row), y_arm, bound(vss_rail), name = "inv_stack")
+    left_to_right(vdd_col_up, a_leg_l, layers = ["m3"], name = "vdd_left_al")
+    left_to_right(a_leg_l, bound(pmos_row), name = "al_left_rows")
+    left_to_right(a_leg_l, y_vert, layers = ["m3"], name = "al_left_y")
+    left_to_right(y_vert, a_leg_r, layers = ["m3"], name = "y_left_ar")
+    left_to_right(bound(pmos_row), a_leg_r, name = "rows_left_ar")
+    left_to_right(a_leg_r, yn_via, layers = ["m3"], name = "ar_left_yn")
+    left_to_right(yn_via, vss_col_up, layers = ["m3"], name = "yn_left_vss")
 
     return interface(
         exports = [

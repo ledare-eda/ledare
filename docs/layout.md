@@ -645,11 +645,11 @@ placed = place_rows([
 `place_rows` checks the rows before it draws them, and refuses rows that break
 the rules above, listing each problem after its row, then the rows as it took
 them. Placement produces the placed rows (`Rows` in `rows/placed.proto`,
-`NativeRows` in Python rows tests, and `placed.pins` in a procedural layout):
-each row's contacts, rails and terminals, which a diagram's joins name and its
-routing joins, its bounds and its envelope, the fingers it drew and the dummies.
-Gaps between rows are as near as the rules allow (`auto`), which the lowering
-widens as far as the routing needs, unless the block states them
+`NativeRows` in Python rows tests, and `placed.contacts` in a procedural
+layout): each row's contacts, rails and terminals, which a diagram's joins name
+and its routing joins, its bounds and its envelope, the fingers it drew and the
+dummies. Gaps between rows are as near as the rules allow (`auto`), which the
+lowering widens as far as the routing needs, unless the block states them
 ([Gaps between rows](#gaps-between-rows)). `place_rows` also places frames of
 such rows side by side, each about an axis of its own
 ([Frames side by side](#frames-side-by-side)).
@@ -972,8 +972,8 @@ placed = place_rows([
     row("pair", "M1 | M2", sd = "up"),
     rail("vss", net("vss")),
 ])
-r1a = placed.pins["loads.R1.a"]    # terminal a of R1
-body = placed.pins["loads.rail"]   # the tap's rail, the resistors' body
+r1a = placed.contacts["loads.R1.a"]    # terminal a of R1
+body = placed.contacts["loads.rail"]   # the tap's rail, the resistors' body
 ```
 
 To lay a mirrored pair of resistors across, declare `turned` before
@@ -1054,7 +1054,7 @@ placed = place_rows([
     capacitors("cc", "CC", contacts = "left"),
     resistors("rz", "RZ", tap = "down"),
 ])
-a = placed.pins["cc.CC.a"]  # over the top plates
+a = placed.contacts["cc.CC.a"]  # over the top plates
 ```
 
 To turn the capacitor 90° counterclockwise (putting the bottom plate's cuts,
@@ -1156,7 +1156,7 @@ exclude_fill(c1, c2, why = "the pair of capacitors, kept from the fill alike")
   ([procedural_layouts.md, The rows](procedural_layouts.md#the-rows)); a
   single-frame subcell may pair passive rows top to bottom when its layout
   states a whole-frame `mirror_y` (without `within`) or calls
-  `top_to_bottom(...)` before `place_rows(...)`, which records its own
+  `mirrored_fill(...)` before `place_rows(...)`, which records its own
   top-to-bottom fill/axis flag (`Part.top_to_bottom`, never inherited from
   callees and conferring no pair credit by itself), verified horizontal
   `mirror_y` paired devices (`Part.top_to_bottom_devices`, never `half_turn` and
@@ -1169,10 +1169,10 @@ exclude_fill(c1, c2, why = "the pair of capacitors, kept from the fill alike")
   (`Geometry.twice_axis_y`, refusing disagreeing sources before writing a
   height), while scoped `mirror_y(within = ...)` or `half_turn` without
   whole-frame `mirror_y` in a stick subcell, `half_turn` `images` in a script
-  subcell, multi-frame subcells, and scripts calling `top_to_bottom(...)` after
+  subcell, multi-frame subcells, and scripts calling `mirrored_fill(...)` after
   `place_rows(...)` remain refused (flat multi-frame block layouts keep their
   midpoint axis height for
-  `frame(..., top_to_bottom = True, images = [(_, _, "half_turn")])`).
+  `frame(..., mirrored_fill = True, images = [(_, _, "half_turn")])`).
 
 A passive row needs no transistors. A frame of passive rows stands beside frames
 of transistors (see [Frames side by side](#frames-side-by-side)). A tap row on a
@@ -1204,7 +1204,7 @@ placed = place_rows([
     capacitor_units("lower", "C0 C1", legs = "down", turned = {part("C0"): 180}),
     rail("tie", net("vss")),
 ])
-foot = placed.pins["lower.C1.b.0"]  # the leg's foot
+foot = placed.contacts["lower.C1.b.0"]  # the leg's foot
 ```
 
 - Its places stand at one pitch, the units' extent across as drawn and the
@@ -2004,8 +2004,8 @@ net and its cathode the well's, a supply.
 ```
 
 among a drawn schematic's `parts`, with `wires` or `labels` connecting its anode
-`pin("D1.a")` and cathode `pin("D1.c")` (for example
-`label(net("vss"), at = pin("D1.a"))` and `label(net("g"), at = pin("D1.c"))`,
+`term("D1.a")` and cathode `term("D1.c")` (for example
+`label(net("vss"), at = term("D1.a"))` and `label(net("g"), at = term("D1.c"))`,
 [schematic_format.md](schematic_format.md)), or, in a script,
 `diode("D1", "ndiode", a = net("vss"), c = net("g"), w = 2000, l = 2000)`.
 
@@ -2094,7 +2094,7 @@ that its drawn box `(x0, y0, x1, y1)` spans on both sides of x = 0
 (`half = min(-x0, x1)`), with the generator's own fill beyond the band when
 `-x0 != x1`. Where the layout also asks for fill mirrored across the middle
 (`Cell.top_to_bottom`: a `mirror_y` without `within` in a one-frame stick
-diagram, or `top_to_bottom()` in a procedural layout), the fill is mirrored
+diagram, or `mirrored_fill()` in a procedural layout), the fill is mirrored
 across the drawn box's middle row `y = (y0 + y1) / 2` as well: inside
 `[-half, +half]` it is mirrored across both x = 0 and the middle row (so
 invariant there under `mirror_x`, `mirror_y`, and a half turn about
@@ -2138,7 +2138,7 @@ mirrored:
   hold no pair;
 - **top to bottom** about its frame's axis height, where the frame's statements
   include a `mirror_y` without `within`, or where a procedural layout's frame
-  states `top_to_bottom = True`; the height is what the layout establishes,
+  states `mirrored_fill = True`; the height is what the layout establishes,
   never a guess: the statement's correspondence's centre, the midpoint of each
   two rows of a capacitor, of capacitor units or of resistors that it makes each
   other's images, the centre of a rail that it makes its own image, and the axis
@@ -2365,6 +2365,19 @@ its comparison (third_party/pdk/), and Ledare's LVS on it, as drawn and with a
 layer dropped or added, each as the fixture says. A change to the layers that a
 device's drawing puts it on, a resistor's markers, say, runs it; a new device
 class adds a fixture.
+
+LVS also fails a layout whose extraction Magic warns of, whatever netgen says of
+the netlist, as what it compared may not be the layout as drawn: a transistor
+that misses a terminal, say, whose diffusion is then on its other terminal
+alone. The LVS test prints each warning with its place in the block's cell, in
+µm, and the extraction (`:<block>_<pdk>_extraction`) fails, naming them too. No
+exceptions file accepts one; the drawing there is what to change:
+
+```text
+LVS of dummy_switch_fa48b7af79e1 on sky130A: Circuits match uniquely.
+The extraction warns, so what LVS compared may not be the layout as drawn:
+  device missing 1 terminal; connecting remainder to node y, at (-0.515, 1.55) to (-0.365, 2.55) um
+```
 
 Each check below `finish`, DRC and LVS, sign-off, matching, symmetry,
 electromigration, the voltages, the resistors' currents, the poly's currents and

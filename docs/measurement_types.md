@@ -103,9 +103,9 @@ block under test, where it breaks the loop.
   the fixture's testbench's own module, `ledare.Source`, an independent voltage
   source there, `ledare.Probe`, where a voltage is read inside the block under
   test by its path, `DUT/tail`, its instances and a net's name joined by a
-  slash, `DUT/X1/mid`, a device's terminal, `DUT/M1.g`, or an instance's pin,
+  slash, `DUT/X1/mid`, a device's terminal, `DUT/M1.g`, or an instance's port,
   `DUT/X1.out`
-  ([bench_format.md](bench_format.md#a-terminals-or-a-pins-voltage)), or
+  ([bench_format.md](bench_format.md#a-terminals-or-a-ports-voltage)), or
   `ledare.Terminal`, a MOSFET's drain, gate or source inside the block under
   test by its path, its instances joined by a slash and the device's name and
   the terminal's by a dot, `DUT/M11.g` (`roles.proto`); a role may be repeated,

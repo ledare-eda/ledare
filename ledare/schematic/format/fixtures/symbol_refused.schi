@@ -3,8 +3,8 @@
 
 schematic(
     ports = [
-        inp("a", at = pin("R1.a")),
-        out("y", at = pin("R1.b")),
+        inp("a", at = term("R1.a")),
+        out("y", at = term("R1.b")),
         ground("vss"),
     ],
     symbol = box(
@@ -19,6 +19,6 @@ schematic(
         "R1": resistor("poly_high", l = 5000, at = (10, 8)),
     },
     labels = [
-        label(net("vss"), at = pin("R1.body")),
+        label(net("vss"), at = term("R1.body")),
     ],
 )

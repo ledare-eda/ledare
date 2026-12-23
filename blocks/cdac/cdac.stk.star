@@ -151,7 +151,7 @@ def _row(r):
 def _nets(placed, row):
     """The nets of `row`'s feet, each once, in the order of their names."""
     nets = []
-    for name, contact in placed.pins.items():
+    for name, contact in placed.contacts.items():
         parts = name.split(".")
         if len(parts) == 4 and parts[0] == row.name and parts[2] == "b" and contact.net not in nets:
             nets.append(contact.net)
@@ -203,7 +203,7 @@ def _channel(row, nets, below):
                 layer = plate,
                 direction = "down",
             )
-            above(bound(row), landing, name = "%s.%s.held%d" % (row.name, signal.name, k))
+            top_to_bottom(bound(row), landing, name = "%s.%s.held%d" % (row.name, signal.name, k))
             points.append(landing)
         drop = via("%s.%s.drop" % (row.name, signal.name), bottom = column, top = above_plate)
         points.append(drop)
@@ -219,8 +219,8 @@ def _channel(row, nets, below):
                 tracks.append(track)
         drops[signal] = drop
     lower, lower_drop = _shield(row.name + ".shield.lower")
-    above(name = row.name + ".channel", own = True, *([bound(row), upper] + tracks + [lower, below]))
-    above(lower, below, name = row.name + ".shield.lower.held")
+    top_to_bottom(name = row.name + ".channel", own = True, *([bound(row), upper] + tracks + [lower, below]))
+    top_to_bottom(lower, below, name = row.name + ".shield.lower.held")
     return drops, [lower_drop, upper_drop]
 
 def _top(row):
@@ -315,7 +315,7 @@ def layout():
     # The channels, each below its row, from the top down, and the shield
     # above the top row.
     top_shield, top_shield_drop = _shield("shield.top")
-    above(top_shield, bound(declared[0]), name = "shield.top.over")
+    top_to_bottom(top_shield, bound(declared[0]), name = "shield.top.over")
     track_drops = {}
     shield_drops = [top_shield_drop]
     for k, row in enumerate(declared):
@@ -345,7 +345,7 @@ def layout():
     # the bottom up.
     top_column = _column("top", [_top(row) for row in reversed(declared)], column)
     for row in declared + [tie]:
-        left_of(top_column, bound(row), name = "top." + row.name)
+        left_to_right(top_column, bound(row), name = "top." + row.name)
 
     # The bottom plates' columns right of the rows, in the order of their
     # nets, each through its drops from the bottom up, then vss's on m2,
@@ -355,13 +355,13 @@ def layout():
         for signal in sorted(track_drops, key = lambda signal: signal.name)
     }
     columns = list(plate_columns.values())
-    rail_end = terminal("tie.end", source = "tie.rail", continues = True)
+    rail_end = route_point("tie.end", source = "tie.rail", continues = True)
     tie_drop = via("vss.tie", bottom = "m1", top = ground)
     segment("vss.rail", rail_end, tie_drop, layer = "m1", direction = "right")
     vss_column = _column("vss", [tie_drop] + shield_drops, ground, p().vss_width)
     columns.append(vss_column)
     for row in declared:
-        left_of(name = "columns." + row.name, *([bound(row)] + columns))
+        left_to_right(name = "columns." + row.name, *([bound(row)] + columns))
 
     return interface(
         exports = [

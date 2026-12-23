@@ -13,7 +13,7 @@
 //! `wire`, `label`, `x` and `y` for geometry drawings, `box`, `triangle`,
 //! `trapezoid`, `drawn` and `symbol_pin` for block symbols, `p`,
 //! `preset_match` and `require`; and the words of the kinds of reference
-//! that a schematic takes, `net`, `pin`, `part` and `port`. The keywords `when` and `doc` are the
+//! that a schematic takes, `net`, `term`, `part` and `port`. The keywords `when` and `doc` are the
 //! format's too, which a script states with an `if` and a comment.
 //!
 //! What a keyword whose value is a literal is where a call leaves it out is
@@ -104,7 +104,7 @@ pub(crate) const OWN: &[&str] = &[
     "wire",
     "label",
     "net",
-    "pin",
+    "term",
     "part",
     "port",
     "x",
@@ -116,8 +116,9 @@ pub(crate) const OWN: &[&str] = &[
     "symbol_pin",
 ];
 
-/// The kinds of reference that a schematic takes.
-const REFERENCES: [Kind; 4] = [Kind::Net, Kind::Pin, Kind::Part, Kind::Port];
+/// The kinds of reference that a schematic takes, a port's word by one of
+/// its kinds, as the name in it says whose port it is.
+const REFERENCES: [Kind; 4] = [Kind::Net, Kind::Terminal, Kind::Part, Kind::OwnPort];
 
 /// A call's word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -251,8 +252,8 @@ impl Word {
             "trapezoid" => Some(Word::SymbolTrapezoid),
             "drawn" => Some(Word::SymbolDrawn),
             "symbol_pin" => Some(Word::SymbolPin),
-            _ => Kind::named(name)
-                .filter(|kind| REFERENCES.contains(kind))
+            _ => (REFERENCES.into_iter())
+                .find(|kind| kind.word() == name)
                 .map(Word::Reference),
         };
         own.or_else(|| PortWord::named(name).map(Word::Port))

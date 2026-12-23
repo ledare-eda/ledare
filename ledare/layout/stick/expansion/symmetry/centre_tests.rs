@@ -188,14 +188,14 @@ fn half_turn_about_honors_keyed_and_site_filters() {
         crate::expand_freeing(&variant, &rows, &facts, &crate::Free::Nothing).map_err(messages)
     };
 
-    // 1. Keyed `without = [site(pin("XS.s"), key = "left")]` excludes `XS.s.left` so `about`
+    // 1. Keyed `without = [site(port("XS.s"), key = "left")]` excludes `XS.s.left` so `about`
     //    picks `XS.s.right` paired with `XU.s.right` (the inner mirrored pair).
     let exp = run_case(
         r#"strap(net("vss"), contacts(pair), layer = "m4"),"#,
         r#"half_turn(
             about = [
-                contact_set(left(pair), net("vss"), without = [site(pin("XS.s"), key = "left")]),
-                contact_set(right(pair), net("vss"), without = [site(pin("XU.s"), key = "left")]),
+                contact_set(left(pair), net("vss"), without = [site(port("XS.s"), key = "left")]),
+                contact_set(right(pair), net("vss"), without = [site(port("XU.s"), key = "left")]),
             ],
         ),"#,
     )
@@ -216,8 +216,8 @@ fn half_turn_about_honors_keyed_and_site_filters() {
         r#"strap(net("vss"), contacts(pair), layer = "m4"),"#,
         r#"half_turn(
             about = [
-                contact_set(left(pair), net("vss"), without = [site(pin("XS.s"), key = "bogus")]),
-                contact_set(right(pair), net("vss"), without = [site(pin("XU.s"), key = "left")]),
+                contact_set(left(pair), net("vss"), without = [site(port("XS.s"), key = "bogus")]),
+                contact_set(right(pair), net("vss"), without = [site(port("XU.s"), key = "left")]),
             ],
         ),"#,
     )

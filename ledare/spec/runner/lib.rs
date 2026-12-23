@@ -52,6 +52,7 @@ pub mod evaluation;
 pub mod figures;
 pub mod groups;
 pub mod limit_units;
+pub mod matching;
 pub mod plan;
 pub mod readback;
 pub mod report;

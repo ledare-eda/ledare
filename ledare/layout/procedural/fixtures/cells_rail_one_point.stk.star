@@ -6,7 +6,7 @@
 def layout():
     """The refused statement."""
     place_rows([cell("comparator", part("XC"))])
-    rail = terminal("vss_rail", source = "comparator.XC.vss")
+    rail = route_point("vss_rail", source = "comparator.XC.vss")
     segment(
         "vss_left",
         rail,

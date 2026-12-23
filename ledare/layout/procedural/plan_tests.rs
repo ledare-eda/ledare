@@ -427,7 +427,7 @@ fn split_apart(tail: &str, block: &str) -> String {
     return interface(exports = [
         expose(net("bias"), gate(tail, net("bias"))[0]),
         expose(net("tail"), contacts(tail, net("tail"))[0]),
-        expose(net("vss"), terminal("ground_pin", source = "ground.rail")),
+        expose(net("vss"), route_point("ground_pin", source = "ground.rail")),
     ])
 
 def layout():
@@ -662,7 +662,7 @@ def layout():
 }
 
 #[test]
-fn a_subcell_pictures_two_passive_rows_only_with_top_to_bottom_before_place_rows() {
+fn a_subcell_pictures_two_passive_rows_only_with_mirrored_fill_before_place_rows() {
     let via_place = "def cap():\n    \"\"\"Two rows paired top to bottom.\"\"\"\n    \
                      upper = capacitor_units(\"upper\", \"C0\", legs = \"up\"); \
                      lower = capacitor_units(\"lower\", \"C0\", legs = \"down\"); \
@@ -677,16 +677,16 @@ fn a_subcell_pictures_two_passive_rows_only_with_top_to_bottom_before_place_rows
     assert!(
         planned.contains(
             "`images` makes `upper` and `lower` each other's images in a subcell without \
-             `top_to_bottom()`"
+             `mirrored_fill()`"
         ),
         "{planned}"
     );
 
-    // Calling `top_to_bottom()` before single-frame `place_rows(..., images = ...)`
+    // Calling `mirrored_fill()` before single-frame `place_rows(..., images = ...)`
     // is accepted, sets `Part.top_to_bottom = true` and `Part.top_to_bottom_devices`,
     // and populates `Expanded.top_to_bottom_axes` from `images` when `axis` is omitted.
     let with_t2b = "def cap():\n    \"\"\"Two rows paired top to bottom.\"\"\"\n    \
-                    top_to_bottom()\n    \
+                    mirrored_fill()\n    \
                     c1 = capacitors(\"c1\", \"C1\", contacts = \"left\"); \
                     c2 = capacitors(\"c2\", \"C2\", contacts = \"left\"); place_rows([c1, \
                     c2], \
@@ -721,12 +721,12 @@ fn a_subcell_pictures_two_passive_rows_only_with_top_to_bottom_before_place_rows
         (&"c1".to_string(), &"c2".to_string())
     );
 
-    // Calling `top_to_bottom(...)` with an explicit `axis` alongside `images`
+    // Calling `mirrored_fill(...)` with an explicit `axis` alongside `images`
     // records BOTH the explicit axis AND the passive row `images` in
     // `Expanded.top_to_bottom_axes`, so the drawing checks every source
     // against the passive pair's midpoint and refuses disagreement.
     let with_axis_and_images = "def cap():\n    \"\"\"Two rows paired top to bottom with explicit axis.\"\"\"\n    \
-                                top_to_bottom(axis = \"off_axis\")\n    \
+                                mirrored_fill(axis = \"off_axis\")\n    \
                                 c1 = capacitors(\"c1\", \"C1\", contacts = \"left\"); \
                                 c2 = capacitors(\"c2\", \"C2\", contacts = \"left\"); \
                                 place_rows([c1, \
@@ -763,14 +763,14 @@ fn a_subcell_pictures_two_passive_rows_only_with_top_to_bottom_before_place_rows
         (&"c1".to_string(), &"c2".to_string())
     );
 
-    // `top_to_bottom(...)` alone carries no credit for unverified transistor
+    // `mirrored_fill(...)` alone carries no credit for unverified transistor
     // pairs, whether called before or after `place_rows(...)` (including
     // `M1 / M2` side by side with a rail named as `axis`), and a wrapper
-    // placing a rail-only `top_to_bottom` callee borrows neither the flag nor
+    // placing a rail-only `mirrored_fill` callee borrows neither the flag nor
     // pair credit.
     let after_place = r#"def core():
     upper = row("upper", "M1", sd = "up"); lower = row("lower", "M2", sd = "down"); place_rows([upper, lower])
-    top_to_bottom()
+    mirrored_fill()
 
 def layout():
     place_rows([
@@ -789,7 +789,7 @@ def layout():
     );
     let unchecked_mos = r#"def core():
     top = rail("top", net("vss"))
-    top_to_bottom(axis = top)
+    mirrored_fill(axis = top)
     place_rows([top, row("pair", "M1 / M2", sd = "up")])
 
 def layout():
@@ -810,7 +810,7 @@ def layout():
     );
     let borrowed_axis = r#"def tie():
     ground = rail("ground", net("vss"))
-    top_to_bottom(axis = ground)
+    mirrored_fill(axis = ground)
     place_rows([ground])
 
 def core():
@@ -838,12 +838,12 @@ def layout():
     );
 
     // A wrapper around a top-to-bottom passive subcell composes verified
-    // `top_to_bottom_devices` without inheriting `top_to_bottom` unless it
-    // calls `top_to_bottom(axis = inner)` itself; relying on a wrapper
-    // without its own `top_to_bottom` as `axis` is refused at the host.
+    // `top_to_bottom_devices` without inheriting `mirrored_fill` unless it
+    // calls `mirrored_fill(axis = inner)` itself; relying on a wrapper
+    // without its own `mirrored_fill` as `axis` is refused at the host.
     let nested_wrapper = |wrapper_t2b: &str| {
         format!(
-            "def cap():\n    top_to_bottom()\n    \
+            "def cap():\n    mirrored_fill()\n    \
              c1 = capacitors(\"c1\", \"C1\", contacts = \"left\"); \
              c2 = capacitors(\"c2\", \"C2\", contacts = \"left\"); place_rows([c1, \
              c2], \
@@ -862,7 +862,7 @@ def layout():
              ])\n\n\
              def layout():\n    \
              sub = cell(\"sub\", subcell(wrapper))\n    \
-             left = frame(\"left\", [sub], top_to_bottom = True, axis = sub)\n    \
+             left = frame(\"left\", [sub], mirrored_fill = True, axis = sub)\n    \
              side = frame(\"side\", [rail(\"top\", net(\"vdd\")), row(\"loads\", \"M3 M4\", sd = \"down\"), \
              row(\"pair\", \"M1 M2\", sd = \"up\"), row(\"tail\", \"M0\", sd = \"up\"), \
              resistors(\"bias\", \"R0 R1 R2\", tap = \"down\"), \
@@ -880,7 +880,7 @@ def layout():
     assert!(!implicit_wrapper.top_to_bottom);
     assert_eq!(implicit_wrapper.top_to_bottom_devices, ["C1", "C2"]);
     let explicit_inputs =
-        capacitor_pair_inputs(&nested_wrapper("top_to_bottom(axis = inner)\n    ")).with_depth(2);
+        capacitor_pair_inputs(&nested_wrapper("mirrored_fill(axis = inner)\n    ")).with_depth(2);
     let explicit_plan = plan(&explicit_inputs).unwrap_or_else(|e| panic!("plan failed: {e:?}"));
     let (_, explicit_wrapper) = explicit_plan
         .subcells
@@ -928,7 +928,7 @@ def layout():
     // Inside a one-frame subcell whose unrelated mirrored row supplies an axis,
     // an unpaired capacitor pair is refused already at `plan` (requiring
     // explicit `left_to_right_devices` or `top_to_bottom_devices`) naming both
-    // `|` and `top_to_bottom(...)` before single-frame `place_rows(..., images = ...)`.
+    // `|` and `mirrored_fill(...)` before single-frame `place_rows(..., images = ...)`.
     let subcell_unpaired = r#"def core():
     place_rows([
         row("pair", "M1 | M2", sd = "up"),
@@ -952,7 +952,7 @@ def layout():
     let message = &errors[0].message;
     assert!(
         message
-            .contains("`top_to_bottom(...)` before single-frame `place_rows(..., images = ...)`"),
+            .contains("`mirrored_fill(...)` before single-frame `place_rows(..., images = ...)`"),
         "{message}"
     );
     assert!(
@@ -1268,7 +1268,7 @@ fn a_subcells_run_refuses_a_net_of_a_capacitor_in_part_that_it_doesnt_export() {
 fn both_axes_subcell_populates_left_to_right_and_top_to_bottom_devices() {
     let text = r#"def caps():
     """C1 | C2 over C2 | C1: mirrored both left to right and top to bottom."""
-    top_to_bottom()
+    mirrored_fill()
     upper = capacitor_units("upper", "C1 | C2", legs = "up"); lower = capacitor_units("lower", "C2 | C1", legs = "down"); place_rows(
         [
             upper,

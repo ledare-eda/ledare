@@ -114,7 +114,7 @@ fn main() {
          \x20           expose(port(\"outp\"), contacts(loads, net(\"outp\"))[0]),\n\
          \x20           expose(port(\"outn\"), contacts(loads, net(\"outn\"))[0]),\n\
          \x20           expose(port(\"bias\"), bias),\n\
-         \x20           expose(port(\"vdd\"), terminal(\"top_pin\", source = \"top.rail\")),\n\
+         \x20           expose(port(\"vdd\"), route_point(\"top_pin\", source = \"top.rail\")),\n\
          \x20       ],\n\
          \x20   )\n";
     assert!(
@@ -156,7 +156,7 @@ fn main() {
     assert!(text.starts_with("declarations:\n  frame \"\"\n"), "{text}");
     assert!(text.contains(" at fixture.stk.star:12\n"), "{text}");
     assert!(
-        text.contains("  ground_pin: fixture.stk.star:23:16: the terminal `ground_pin`"),
+        text.contains("  ground_pin: fixture.stk.star:23:16: the route point `ground_pin`"),
         "{text}"
     );
     for (_, name) in OUTPUTS {

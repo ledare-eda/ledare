@@ -69,7 +69,7 @@ message Expanded {
   // middle row as well as across its axis, copied to `Cell.top_to_bottom` once
   // the graph is lowered (ledare/toolbox/fill/fill.rs, mirrored.rs): set where
   // a stick diagram of one frame has a `mirror_y` without `within`, or where a
-  // procedural script of one frame calls `top_to_bottom()`. Suits a drawing
+  // procedural script of one frame calls `mirrored_fill()`. Suits a drawing
   // that is its own image top to bottom or by a half turn; nothing checks the
   // drawing against it (decisions/layout_library.md, "A block carries its own
   // fill, ..."). Never set of a layout of several frames, which says what it
@@ -188,7 +188,7 @@ message FrameFill {
   // Each of its statements that asks for its strip's fill mirrored top to
   // bottom, in the order of the text, with what establishes its axis height:
   // a diagram's `mirror_y` without `within`, or a script's
-  // `frame(..., top_to_bottom = True)`. None where nothing asks it.
+  // `frame(..., mirrored_fill = True)`. None where nothing asks it.
   repeated AxisHeight top_to_bottom = 3;
 }
 
@@ -199,7 +199,7 @@ message FrameFill {
 message AxisHeight {
   // The statement in the diagram's or the script's words, which a refusal
   // names: a diagram's statement's text after its frame's name, as its
-  // correspondence is named; a script's frame's `top_to_bottom`.
+  // correspondence is named; a script's frame's `mirrored_fill`.
   string statement = 1;
   // Its text range, in bytes of the diagram's or the script's file, whose
   // line a refusal names.
@@ -443,7 +443,7 @@ message AuthoredInterface {
   repeated AuthoredReaches reaches = 10;
 }
 
-// Whole-pin forward provenance (`forward(pin("X.p"))` or `forward_group(...)`).
+// Whole-pin forward provenance (`forward(port("X.p"))` or `forward_group(...)`).
 message AuthoredWholeForward {
   // Direct schematic instance name of the owning block.
   string instance = 1;

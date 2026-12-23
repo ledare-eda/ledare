@@ -5,7 +5,7 @@
 //! `#[starlark_module]` function (proposals/done/stick_hierarchy.md, Phase 3):
 //! the graph's `Correspondence` of the pairs that it names, each two nodes
 //! that are images under a transform, a node and itself among them, which
-//! the lowering holds on the centre, about the centre of two terminals, as
+//! the lowering holds on the centre, about the centre of two route points, as
 //! Stick's expansion writes a diagram's symmetry statement of the nodes
 //! that its joins made, where `image` makes one side from the other; and
 //! of the cells' pins that it lists as having no image,
@@ -35,7 +35,7 @@ use crate::things::{Axis, Kind, Terminal, Thing, Transform, origin};
 use crate::words::layout_call;
 
 /// What a pair's things are, as a refusal says it.
-const NODE: &str = "a node of the graph, a terminal, a junction, a via or a boundary";
+const NODE: &str = "a node of the graph, a route point, a junction, a via or a boundary";
 
 /// A row of cells' pin, `contact` by its name in the placed rows
 /// (`<row>.<instance>.<port>`, its port's pin `.k` among several), of
@@ -78,7 +78,7 @@ fn pairs_of(
                 call,
                 "pairs",
                 v,
-                &["terminal", "junction", "via", "boundary"],
+                &["route point", "junction", "via", "boundary"],
                 &wanted,
             )
         };
@@ -148,7 +148,7 @@ fn free_of(call: &Call, value: Value, transform: Transform) -> starlark::Result<
     Ok(axes)
 }
 
-/// Whether two terminals' windows, `p` on `x` and `q` on `y`, stand at
+/// Whether two route points' windows, `p` on `x` and `q` on `y`, stand at
 /// each other's mirror places under `transform` about the centre whose x,
 /// four times over, is `four`, as Stick's expansion pairs a contact with its
 /// image as placed (expansion/symmetry/images.rs, `images`): on one layer; across
@@ -270,7 +270,7 @@ fn terminal_of_thing(thing: &Thing) -> Option<&Terminal> {
     }
 }
 
-/// The terminal that `thing` stands at (itself, or through `Via.at` chains).
+/// The route point that `thing` stands at (itself, or through `Via.at` chains).
 fn terminal_at(mut thing: &Thing) -> Option<&Terminal> {
     while let Kind::Via(via) = &thing.kind {
         thing = via.at.as_deref()?;
@@ -335,9 +335,9 @@ fn window_words((rect, layer): (&Rect, &str)) -> String {
     format!("{} {} {} {} on {layer}", rect.x0, rect.y0, rect.x1, rect.y1)
 }
 
-/// Refuses `about` where its two terminals aren't each other's images under
-/// `transform`, and each pair of `pairs` of two terminals (or vias standing on
-/// checked site terminals) that aren't images about its centre, as the rows fix
+/// Refuses `about` where its two route points aren't each other's images under
+/// `transform`, and each pair of `pairs` of two route points (or vias standing on
+/// checked site route points) that aren't images about its centre, as the rows fix
 /// where each stands, so that the lowering would find the correspondence
 /// contradictory.
 fn check_images(
@@ -358,7 +358,7 @@ fn check_images(
     if !terminals_match(a, b, transform, four, free) {
         return Err(call.fail(format!(
             "`about` is `{}`, at {}, and `{}`, at {}, which aren't each other's images under \
-             {kind}: the centre is that of two terminals at each other's mirror places, alike \
+             {kind}: the centre is that of two route points at each other's mirror places, alike \
              and on one layer",
             about.0.name,
             window_words((&a.rect, a.layer.as_str())),
@@ -385,9 +385,9 @@ fn check_images(
                     )
                 };
                 return Err(call.fail(format!(
-                    "`pairs` pairs the terminals {image}, which the rows place at no mirror places \
-                     under {kind} about `{}` and `{}`: a terminal stands where the rows place it, so \
-                     its image is the terminal at its mirror place on its layer, as Stick's expansion \
+                    "`pairs` pairs the route points {image}, which the rows place at no mirror places \
+                     under {kind} about `{}` and `{}`: a route point stands where the rows place it, so \
+                     its image is the route point at its mirror place on its layer, as Stick's expansion \
                      pairs a contact with its image as placed",
                     about.0.name, about.1.name
                 )));
@@ -466,16 +466,16 @@ pub(crate) fn check_checked_images(
     Ok(())
 }
 
-/// The terminals of `value`, the argument `unpaired`: each at a row of
+/// The route points of `value`, the argument `unpaired`: each at a row of
 /// cells' pin, once, and of no pair of `pairs`, as Stick's expansion lists
-/// a cell's pin alone, which a picture's terminals aren't.
+/// a cell's pin alone, which a picture's route points aren't.
 fn unpaired_of(
     call: &Call,
     value: Value,
     pairs: &[(Arc<Thing>, Arc<Thing>)],
 ) -> starlark::Result<Vec<Arc<Thing>>> {
-    let wanted = "a list of terminals at rows of cells' pins, each of `contacts(...)` or \
-                  `terminal(...)`, that the correspondence compares and gives no image";
+    let wanted = "a list of route points at rows of cells' pins, each of `contacts(...)` or \
+                  `route_point(...)`, that the correspondence compares and gives no image";
     let Some(list) = ListRef::from_value(value) else {
         return Err(call.fail(format!("`unpaired` is {}: {wanted}", described(value))));
     };
@@ -487,14 +487,14 @@ fn unpaired_of(
         };
         if !terminal.cell {
             return Err(call.fail(format!(
-                "`unpaired` holds the terminal `{}`, at the rows' pin `{}`, which is no cell's \
+                "`unpaired` holds the route point `{}`, at the rows' pin `{}`, which is no cell's \
                  pin: {wanted}, as the rows place a row's own contacts, which pair with nothing",
                 pin.name, terminal.source
             )));
         }
         if found.iter().any(|t| t.index == pin.index) {
             return Err(call.fail(format!(
-                "`unpaired` holds the terminal `{}` twice",
+                "`unpaired` holds the route point `{}` twice",
                 pin.name
             )));
         }
@@ -503,7 +503,7 @@ fn unpaired_of(
             .any(|(a, b)| a.index == pin.index || b.index == pin.index)
         {
             return Err(call.fail(format!(
-                "`unpaired` holds the terminal `{}`, which `pairs` pairs",
+                "`unpaired` holds the route point `{}`, which `pairs` pairs",
                 pin.name
             )));
         }
@@ -513,7 +513,7 @@ fn unpaired_of(
 }
 
 /// The cell's pin of a row of cells that `thing` stands at, by its contact
-/// name in the placed rows: a terminal at a cell's pin, or a via that stands
+/// name in the placed rows: a route point at a cell's pin, or a via that stands
 /// at one, through the vias that stand at each other.
 fn cell_pin_of(thing: &Thing) -> Option<&str> {
     let mut thing = thing;
@@ -550,7 +550,7 @@ pub(crate) fn recorded_cell_pins(pairs: &[(Arc<Thing>, Arc<Thing>)]) -> Vec<(Str
 }
 
 /// The head of the placed rows that `thing` stands at, by its gate
-/// terminal's pin, of `heads`: a terminal at the head, or a via that stands
+/// route point's pin, of `heads`: a route point at the head, or a via that stands
 /// at one, through the vias that stand at each other.
 fn head_of<'h>(thing: &Thing, heads: &BTreeMap<&'h str, &'h str>) -> Option<&'h str> {
     let mut thing = thing;
@@ -675,7 +675,7 @@ pub(crate) fn correspondence_words(builder: &mut GlobalsBuilder) {
     /// The correspondence named `name` of `pairs`, each a tuple of two
     /// nodes that the script made, images under `kind`, "mirror_x",
     /// "mirror_y" or "half_turn", a node and itself for one that the
-    /// lowering holds on the centre, about the centre of two terminals
+    /// lowering holds on the centre, about the centre of two route points
     /// (`about`), free on the axes `free` (graph.proto's
     /// `Correspondence`); and the rows of cells' pins of `unpaired`, which
     /// it compares and gives no image (`Expanded.unpaired`), as Stick's
@@ -715,8 +715,8 @@ pub(crate) fn correspondence_words(builder: &mut GlobalsBuilder) {
                  the cells' pins that it gives no image, or both",
             ));
         }
-        let abouts = "two terminals, a tuple, the centre of whose windows the pairs are images \
-                      about, one terminal twice for its own centre";
+        let abouts = "two route points, a tuple, the centre of whose windows the pairs are images \
+                      about, one route point twice for its own centre";
         let about = match (keywords.given("about"), pairs.is_empty()) {
             (Some(value), false) => {
                 let Some((one, other)) = two(value) else {
@@ -775,8 +775,8 @@ pub(crate) fn correspondence_words(builder: &mut GlobalsBuilder) {
         let routing = &mut recorder.routing;
         routing.names.insert(name.clone(), call.place.clone());
         if let Some((one, other)) = &about {
-            // The centre's terminals and the pairs' nodes, which the
-            // lowering reads as the graph's: a terminal at a cell's pin
+            // The centre's route points and the pairs' nodes, which the
+            // lowering reads as the graph's: a route point at a cell's pin
             // enters the graph with what meets it, a correspondence that
             // names it among those.
             routing.write(&[one.clone(), other.clone()]);

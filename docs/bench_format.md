@@ -106,9 +106,10 @@ keywords and names follow Stick's rule
 - A quoted string is a fixed value, `"tt"`, or a name that its entry declares.
   What an entry names of the circuit is a
   [reference](schematic_scripts.md#references), which says what kind of thing it
-  names: `net("out")`, `source("VIN")`, `pin("DUT/M1.g")`. A dict's key names
-  what no expression reads by a bare name: an element, a measurement, which a
-  spec reads as `bench().offset`, a test, a DC state or an activity.
+  names: `net("out")`, `source("VIN")`, `term("DUT/M1.g")`, `port("DUT.inp")`. A
+  dict's key names what no expression reads by a bare name: an element, a
+  measurement, which a spec reads as `bench().offset`, a test, a DC state or an
+  activity.
 
 Everything that a value computes is an expression of quantities, which the
 quantity crate types: numbers, quantities as `q("0.95 V")`, names, the words'
@@ -291,21 +292,21 @@ follower = fixture(
         "CL": capacitor(r().load, at = (32, 18)),
     },
     wires = [
-        wire(net("inp"), [pin("VIN.p"), pin("DUT.inp")]),
-        wire(net("out"), [pin("DUT.out"), pin("CL.a")]),
-        wire(net("out"), [(26, 12), y(17), x(12), pin("DUT.inn")]),
+        wire(net("inp"), [term("VIN.p"), port("DUT.inp")]),
+        wire(net("out"), [port("DUT.out"), term("CL.a")]),
+        wire(net("out"), [(26, 12), y(17), x(12), port("DUT.inn")]),
     ],
     labels = [
         label(net("out"), at = (32, 12), side = "right"),
-        label(net("ibias"), at = pin("IBIAS.n")),
-        label(net("ibias"), at = pin("DUT.ibias")),
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vdd"), at = pin("IBIAS.p")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vss"), at = pin("VDD.n")),
-        label(net("vss"), at = pin("VIN.n")),
-        label(net("vss"), at = pin("DUT.vss")),
-        label(net("vss"), at = pin("CL.b")),
+        label(net("ibias"), at = term("IBIAS.n")),
+        label(net("ibias"), at = port("DUT.ibias")),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vdd"), at = term("IBIAS.p")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vss"), at = term("VDD.n")),
+        label(net("vss"), at = term("VIN.n")),
+        label(net("vss"), at = port("DUT.vss")),
+        label(net("vss"), at = term("CL.b")),
     ],
     doc = "The OTA as a follower of half the supply.",
 )
@@ -318,15 +319,17 @@ follower = fixture(
   `flip = False` and `turn = 0`. For `driver(dut(), at = (x, y))` or
   `driver(dut(), child = part("X1"), at = (x, y))`, placement keywords stand on
   `driver(...)`, never on the inner `dut()` gate reference.
-- **Wires and labels:** `wire(net("out"), [steps...], doc = ...)` connects
-  element pins (`pin("DUT.inp")`), grid points (`(x, y)`), and orthogonal tracks
-  (`x(n)`, `y(n)`). `label(net("out"), at = ..., side = ..., doc = ...)` places
-  a net label at a pin (`at = pin("DUT.vdd")`) or grid point (`at = (32, 12)`),
-  with optional `side = "top"`, `"bottom"`, `"left"` or `"right"` for non-ground
-  labels. Because fixtures have no ports and no variants, `port(...)` steps and
-  `when` are refused. Single-pin labeled nets are allowed (testbenches may leave
-  an unused output labeled for probing), and labels on the fixture's `ground`
-  net draw as the ground symbol and take no `side`.
+- **Wires and labels:** `wire(net("out"), [steps...], doc = ...)` connects the
+  ports of the block under test and of a driver (`port("DUT.inp")`), the
+  terminals of the other elements (`term("VDD.p")`), grid points (`(x, y)`), and
+  orthogonal tracks (`x(n)`, `y(n)`).
+  `label(net("out"), at = ..., side = ..., doc = ...)` places a net label at one
+  of those (`at = port("DUT.vdd")`) or a grid point (`at = (32, 12)`), with
+  optional `side = "top"`, `"bottom"`, `"left"` or `"right"` for non-ground
+  labels. Because fixtures have no ports of their own and no variants,
+  `port("out")` and `when` are refused. Single-pin labeled nets are allowed
+  (testbenches may leave an unused output labeled for probing), and labels on
+  the fixture's `ground` net draw as the ground symbol and take no `side`.
 - **Symbols and displayed values:** `dut()` draws with the block's declared
   `Symbol` (or Ledare's default port box when the block has no schematic
   symbol); `driver(...)` draws as a triangle of its gate's pins, its inputs down
@@ -454,8 +457,8 @@ follower = fixture(
   chain, `driver(dut(), input = "a")`, each copy's `y` driving the next one's
   `a`; each other input is every copy's, a pin of the driver that the fixture
   holds as it holds the block's, on one net:
-  `wire(net("held"), [pin("VHELD.p"), pin("XDRIVER.b")])` and
-  `label(net("held"), at = pin("DUT.b"))`. A gate's ports are its inputs, an
+  `wire(net("held"), [term("VHELD.p"), port("XDRIVER.b")])` and
+  `label(net("held"), at = port("DUT.b"))`. A gate's ports are its inputs, an
   output `y`, a supply `vdd` and a ground `vss`. The entries' order is the
   netlist's.
 
@@ -739,15 +742,15 @@ parameters by keyword, each a field of its parameters message:
   and one of `ledare.Probe` where a voltage is read inside the block under test,
   by its path, the block's element's name and the instances' inside it joined by
   a slash, then a net, `probes = [net("DUT/tail")]` or `net("DUT/X1/mid")`, a
-  device's terminal, `pin("DUT/M1.g")`, or an instance's pin,
-  `pin("DUT/X1.out")`
-  ([A terminal's or a pin's voltage](#a-terminals-or-a-pins-voltage)), whose
+  device's terminal, `term("DUT/M1.g")`, or an instance's port,
+  `port("DUT/X1.out")`
+  ([A terminal's or a port's voltage](#a-terminals-or-a-ports-voltage)), whose
   figure the type gives by its path inside the instance, `voltages["tail"]`
   (`X1/mid` of `DUT/X1/mid`, `M1.g` of `DUT/M1.g`), and one of `ledare.Terminal`
   a MOSFET's drain, gate or source inside the block under test by its path,
-  `broken_at = pin("DUT/M11.g")`, the block's element's name and the instances'
+  `broken_at = term("DUT/M11.g")`, the block's element's name and the instances'
   inside it joined by a slash, then the device's name and the terminal's, `d`,
-  `g` or `s`, joined by a dot (`pin("DUT/X1/M3.g")`), which the runner finds in
+  `g` or `s`, joined by a dot (`term("DUT/X1/M3.g")`), which the runner finds in
   the block's schematic and refuses before any type runs where the block has no
   such MOSFET, and after layout where no one node of its net separates its
   fingers from the rest of the net
@@ -777,7 +780,11 @@ parameters by keyword, each a field of its parameters message:
 - `at = pvt(corner = "tt", temperature = 27, supply = 1.0)` measures at that
   condition rather than its test's, and `doc = "..."` describes the instance
   (below): so a type's parameters have no field named `at` or `doc`, which the
-  checker refuses.
+  checker refuses. An explicit `supply` above the highest supply that the PDK's
+  voltage figures allow is lowered to that cap, just as a test's `supplies(...)`
+  are, and each lowered instance measured by the check's tests is reported in
+  `SpecReport.supply_cap` with both the requested and applied supply; a supply
+  at or below the cap stays unchanged and unreported.
 
 #### Binding a source role to a port group
 
@@ -822,21 +829,21 @@ amplifier's common-mode loop at its sense pair's gate:
 ```python
 "cmfb_loop": broken_loop_gain(
     follower,
-    broken_at = pin("DUT/M11.g"),
+    broken_at = term("DUT/M11.g"),
     start = q("1 Hz"),
     stop = q("10e9 Hz"),
     per_decade = 20,
 ),
 ```
 
-### A terminal's or a pin's voltage
+### A terminal's or a port's voltage
 
 A probe of a pin reads the voltage where it is named: a device's terminal,
-`pin("DUT/M1.g")`, or an instance's pin, `pin("DUT/X1.out")`, at any depth,
-`pin("DUT/X1/X3.out")`. Before layout it is the net that the terminal or the pin
-is on, through a port to the parent's net, so `DUT/M1.g` reads `inp` where M1's
-gate is on the port `inp`. After layout it is the mean of the voltages where the
-extraction puts it:
+`term("DUT/M1.g")`, or an instance's port, `port("DUT/X1.out")`, at any depth,
+`port("DUT/X1/X3.out")`. Before layout it is the net that the terminal or the
+pin is on, through a port to the parent's net, so `DUT/M1.g` reads `inp` where
+M1's gate is on the port `inp`. After layout it is the mean of the voltages
+where the extraction puts it:
 
 - a MOSFET's `d`, `g` or `s`: the mean of its fingers' pins, a gate always its
   own, and of both channel pins of each finger where its drain and its source
@@ -853,7 +860,7 @@ extraction puts it:
 - a PDK diode's diffusion, an N+ diode's cathode `c` and a P+ diode's anode `a`,
   where the diode is alone of its key; one that shares its key is refused,
   naming the others, as no place gives a diode's cards;
-- an instance's pin: the mean over its points, each of equal weight, of each
+- an instance's port: the mean over its points, each of equal weight, of each
   point's weighted mean of the extracted nodes that stand for it. The parent's
   extraction makes a point of each of the pin's shapes in each tile of the
   shape's conductor that the shape covers, at the point of the tile nearest the
@@ -865,7 +872,7 @@ MOSFET's `b`, a resistor's `body` and a diode's other side, is refused: the
 substrate or a well, which devices share. The runner refuses what it can't read
 before any type runs. Where the schematic has a net named after a pin, `M1.d`,
 the path reads the terminal, so `net("DUT/M1.d")` is refused with
-`pin("DUT/M1.d")` to write: to read such a net as a net, give it a name of its
+`term("DUT/M1.d")` to write: to read such a net as a net, give it a name of its
 own ([writing_a_block.md](writing_a_block.md)). The figure keeps its name before
 layout and after, `M1.g`.
 
@@ -984,14 +991,25 @@ spec(
   marked, both of its checks, before and after layout, plan, simulate and report
   the marked tests alone. Use it to ask a few tests a quick question, after a
   redraw say, without cutting the spec by hand. The formatter prints the mark
-  first in its test, beside the test's name. A marked test keeps all its
-  measures and expectations, and its calls are named as the whole spec's are, so
-  that its transients' and DC sweeps' sessions are the whole check's and come
-  from the cache when the marks are gone
-  ([simulations.md](simulations.md#bazel-ownership-and-caching)). A narrowed
-  check never passes: its test prints the marked tests' verdict, then fails,
-  saying how many of the check's tests ran, and the sign-off table rates its
-  Spec line Not OK. A project's lint (`ledare_lint` with its `spec` checker,
+  first in its test, beside the test's name. In place of `True`, the mark may
+  state conditions, as `conditions` does, a product or a sum of products or a
+  formula's name: `run_only = corners("tt") * temperatures(27)`. The checks then
+  run the test at those of the conditions that they would run it at that the
+  mark chooses, as a look's `where` chooses: each condition that agrees with one
+  of a product's on the axes that the product names, so that `corners("tt")`
+  keeps every condition at tt, whatever its temperature and supply. One formula
+  bound at the top can mark several tests,
+  `reading = corners("ff") * supplies(1.1) + corners("ss") * supplies(0.9)`,
+  each test keeping what it has of it; a mark that keeps none of a test's
+  conditions is refused, as the test would run nothing. A reduction over
+  conditions (`over`, `per`) runs each of its groups whole or not at all, as
+  `after_layout` does. A marked test keeps all its measures and expectations,
+  and its calls are named as the whole spec's are, so that its transients' and
+  DC sweeps' sessions are the whole check's and come from the cache when the
+  marks are gone ([simulations.md](simulations.md#bazel-ownership-and-caching)).
+  A narrowed check never passes: its test prints the marked tests' verdict, then
+  fails, saying how many of the check's tests ran, and the sign-off table rates
+  its Spec line Not OK. A project's lint (`ledare_lint` with its `spec` checker,
   which `bazel build --config=lint //...` builds) refuses a marked test, so that
   no commit keeps the mark; the formatter's check accepts it, as the formatter
   wrote it. A check whose target's `unsimulated` leaves out every marked test is

@@ -14,4 +14,4 @@ def layout():
     ])
 
     track = collect("track", contacts(tail, net("vss")), layer = "m2", side = "down")
-    left_of(track, junction("a", layer = "m2"))
+    left_to_right(track, junction("a", layer = "m2"))

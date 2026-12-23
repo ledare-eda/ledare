@@ -7,8 +7,8 @@ def layout():
     """The comparator, and its upright ground rail continued and pinned."""
     place_rows([cell("comparator", part("XC"), turned = 90)])
     # Each end of the rail a node of its own, from which a continuation starts.
-    up_end = terminal("vss_up_end", source = "comparator.XC.vss")
-    down_end = terminal("vss_down_end", source = "comparator.XC.vss")
+    up_end = route_point("vss_up_end", source = "comparator.XC.vss")
+    down_end = route_point("vss_down_end", source = "comparator.XC.vss")
     up = segment(
         "vss_up",
         up_end,

@@ -6,11 +6,11 @@ pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 layout(
     interface = interface(
         exports = [
-            expose(port("al"), site(pin("XL.a"))),
-            expose(port("yl"), site(pin("XL.y"), key = "right")),
+            expose(port("al"), site(port("XL.a"))),
+            expose(port("yl"), site(port("XL.y"), key = "right")),
             expose(port("yr"), yr_pin),
-            expose(port("vdd"), site(pin("XL.vdd"))),
-            expose(port("vss"), site(pin("XL.vss"))),
+            expose(port("vdd"), site(port("XL.vdd"))),
+            expose(port("vss"), site(port("XL.vss"))),
         ],
     ),
     frames = [

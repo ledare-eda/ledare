@@ -54,7 +54,7 @@ def _supplies(precharge, input, latch_n, latch_p):
     others off it as the sizes put them (`joints`, by x). Gives the straps
     and the pins, by the row's name.
     """
-    joints = {0: terminal("ground_center", source = "vss.rail")}
+    joints = {0: route_point("ground_center", source = "vss.rail")}
     straps = {}
     pins = {}
     for row, signal, tap, side in [
@@ -71,7 +71,7 @@ def _supplies(precharge, input, latch_n, latch_p):
             if signal == net("vss") and x in joints:
                 at_pin = joints[x]
             else:
-                at_pin = terminal("%s.rail%d" % (name, i), source = tap + ".rail")
+                at_pin = route_point("%s.rail%d" % (name, i), source = tap + ".rail")
                 if signal == net("vss"):
                     joints[x] = at_pin
             pins[name].append(at_pin)
@@ -145,17 +145,17 @@ def _supply(rows, straps, rails, about):
         adjacent = "precharge" if name == "vdd_bottom" else "latch_p"
         outer = straps[adjacent][-1]
         required = outer.start.rect.cx + half_wire + r.drawn_space("m1") + pad_width
-        separate = required <= rows.pins[name + ".rail"].rect.x1
+        separate = required <= rows.contacts[name + ".rail"].rect.x1
         if separate:
-            at_pin = terminal(name + ".contact", source = name + ".rail")
-            mates[at_pin] = terminal(name + ".contact.mate", source = name + ".rail")
+            at_pin = route_point(name + ".contact", source = name + ".rail")
+            mates[at_pin] = route_point(name + ".contact.mate", source = name + ".rail")
         else:
             # A narrow rail has no lane beyond its outer diffusion strap:
             # m1 from that joint, lifted outside the native rail.
             at_pin = rails[adjacent][-1]
             mates[at_pin] = rails[adjacent][0]
         landing = via(name + ".landing", bottom = "m1", top = "m2", at = at_pin if separate else None)
-        left_of(outer, landing, name = name + ".rail_landing")
+        left_to_right(outer, landing, name = name + ".rail_landing")
         if not separate:
             parts.append(segment(name + ".rail_extension", at_pin, landing, layer = "m1", direction = "right"))
         end = via(name + ".column", bottom = "m2", top = "m3")
@@ -226,10 +226,10 @@ def _dummy_orders(vss, input, precharge, clocks, stage_tracks, low_feed, input_w
             ("turn", clocks["clkb_turns"][i]),
             ("jog", clocks["clkb_jogs"][i]),
         ):
-            above(bound(vss), piece, bound(input), name = "clkb_%s_track%d" % (name, i))
-            above(piece, stage_tracks[i], name = "clkb_%s_above%d" % (name, i))
-        above(clocks["clk_landings"][i], low_feed, name = "clk_landing%d" % i)
-        above(
+            top_to_bottom(bound(vss), piece, bound(input), name = "clkb_%s_track%d" % (name, i))
+            top_to_bottom(piece, stage_tracks[i], name = "clkb_%s_above%d" % (name, i))
+        top_to_bottom(clocks["clk_landings"][i], low_feed, name = "clk_landing%d" % i)
+        top_to_bottom(
             input_wire,
             clocks["clkb_landings"][i],
             clocks["clk_arms"][i],
@@ -238,7 +238,7 @@ def _dummy_orders(vss, input, precharge, clocks, stage_tracks, low_feed, input_w
         )
         lane = [clocks["clk_risers"][i], clocks["clkb_falls"][i]]
         lane = lane if i == 0 else lane[::-1]
-        left_of(lane[0], lane[1], name = "dummy_lane%d" % i)
+        left_to_right(lane[0], lane[1], name = "dummy_lane%d" % i)
 
 def _one_gate(name, row, signal):
     """The one gate strap of `signal` on `row`, which the construction joins.
@@ -379,7 +379,7 @@ def layout():
         layer = "m4",
         direction = "right",
     )
-    left_of(
+    left_to_right(
         drains["outer_taps"][0],
         drains["turns"][0],
         gate_n_cross,
@@ -396,32 +396,32 @@ def layout():
     for i, contact in enumerate(gate(latch_p, net("clkb"))):
         landing = access("clkb_access%d" % i, contact, layer = "m3", side = "down").landing
         clock_landings.append(landing)
-        above(landing, low_feed, name = "clkb_access_order%d" % i)
+        top_to_bottom(landing, low_feed, name = "clkb_access_order%d" % i)
 
         # Both clkb gates leave the gate side, tail2 the other: their vias'
         # pads apart too, for wider PMOS rows.
         for j, supply_tap in enumerate(tail2.taps):
-            above(supply_tap, landing, name = "clkb_tail2_order%d_%d" % (i, j))
+            top_to_bottom(supply_tap, landing, name = "clkb_tail2_order%d_%d" % (i, j))
         if i == 0:
-            left_of(landing, gate_n.counterpart(high_lift), name = "clkb_access_lane0")
+            left_to_right(landing, gate_n.counterpart(high_lift), name = "clkb_access_lane0")
         else:
-            left_of(high_lift, landing, name = "clkb_access_lane%d" % i)
+            left_to_right(high_lift, landing, name = "clkb_access_lane%d" % i)
         end = junction("clkb_top%d" % i, layer = "m3")
         segment("clkb_rise%d" % i, landing, end, layer = "m3", direction = "up")
         if i == 0:
-            left_of(end, drains["turns"][0], name = "turn_clock_lane0")
+            left_to_right(end, drains["turns"][0], name = "turn_clock_lane0")
         else:
-            left_of(drains["turns"][1], end, name = "turn_clock_lane%d" % i)
+            left_to_right(drains["turns"][1], end, name = "turn_clock_lane%d" % i)
         clock_ends.append(end)
     clkb = segment("clkb", clock_ends[0], clock_ends[1], layer = "m3", direction = "right")
-    above(clkb, bound(latch_p), name = "clkb_above_pmos")
+    top_to_bottom(clkb, bound(latch_p), name = "clkb_above_pmos")
     clocks = _dummy_clocks(latch_p, precharge_row, clk_hub, clock_landings) if dummies else None
 
     supply = _supply(rows, straps, rails, (inp_gate, inn_gate))
 
     # Where the routes stand against each other and the rows, left to right and
     # from the top down.
-    left_of(
+    left_to_right(
         drains["ports"][0],
         fn0,
         bound(input),
@@ -430,8 +430,8 @@ def layout():
         supply,
         name = "trunks",
     )
-    above(bound(vss), integration.spine, tail1.spine, input_wire, name = "input_tail")
-    above(
+    top_to_bottom(bound(vss), integration.spine, tail1.spine, input_wire, name = "input_tail")
+    top_to_bottom(
         bound(vdd_top),
         drains["upper_collector"].spine,
         tail2.spine,
@@ -443,19 +443,19 @@ def layout():
     # taps, whose feeds leave them: state it of the vias too.
     for j, supply_tap in enumerate(tail2.taps):
         for k, upper in enumerate(drains["upper_taps"]):
-            above(upper, supply_tap, name = "tail2_below_output_tap%d_%d" % (j, k))
-    above(high_feed, low_feed, sw_feed, name = "feedback_tracks")
+            top_to_bottom(upper, supply_tap, name = "tail2_below_output_tap%d_%d" % (j, k))
+    top_to_bottom(high_feed, low_feed, sw_feed, name = "feedback_tracks")
     if between_gates:
-        left_of(upper_a, low_end, lower_a, name = "feedback_spine_lane")
+        left_to_right(upper_a, low_end, lower_a, name = "feedback_spine_lane")
     else:
         # Larger pitches or more fingers can close the channel between the
         # gates: both m2 branches then approach from the axis side of theirs.
-        left_of(low_end, lower_a, name = "feedback_spine_low")
-        left_of(high_end, upper_a, name = "feedback_spine_high")
-    above(cross_n, cross_p, name = "crossing_tracks")
-    above(bound(input), input_wire, bound(precharge_row), name = "input_port_channel")
-    above(input_wire, pc_feed, bound(vdd_bottom), name = "precharge_channel")
-    above(sw_feed, drains["lower_feed"], bound(vss), name = "output_lower_channel")
+        left_to_right(low_end, lower_a, name = "feedback_spine_low")
+        left_to_right(high_end, upper_a, name = "feedback_spine_high")
+    top_to_bottom(cross_n, cross_p, name = "crossing_tracks")
+    top_to_bottom(bound(input), input_wire, bound(precharge_row), name = "input_port_channel")
+    top_to_bottom(input_wire, pc_feed, bound(vdd_bottom), name = "precharge_channel")
+    top_to_bottom(sw_feed, drains["lower_feed"], bound(vss), name = "output_lower_channel")
     if dummies:
         _dummy_orders(
             vss,
@@ -466,17 +466,17 @@ def layout():
             low_feed,
             input_wire,
         )
-        above(bound(input), clk_hub, bound(precharge_row), name = "clk_hub_channel")
+        top_to_bottom(bound(input), clk_hub, bound(precharge_row), name = "clk_hub_channel")
 
         # Above the precharge's inner fn and fp taps, so that the hub's second
         # cuts are proven apart from them.
         for i, tap in enumerate((precharge.taps[-1], fp.counterpart(precharge).taps[-1])):
-            above(clk_hub, tap, name = "clk_hub_above%d" % i)
+            top_to_bottom(clk_hub, tap, name = "clk_hub_above%d" % i)
         for i, (outer, inner) in enumerate(((fn0, fn1), (fp.counterpart(fn0), fp.counterpart(fn1)))):
             riser = clocks["clk_risers"][i]
             for trunk in (outer, inner):
                 ends = (trunk, riser) if i == 0 else (riser, trunk)
-                left_of(ends[0], ends[1], name = "clk_riser_lane%d_%s" % (i, trunk.name))
+                left_to_right(ends[0], ends[1], name = "clk_riser_lane%d_%s" % (i, trunk.name))
 
     return interface(
         exports = [

@@ -4,23 +4,23 @@
 layout(
     interface = interface(
         exports = [
-            expose(port("al"), site(pin("XL.a"))),
+            expose(port("al"), site(port("XL.a"))),
             expose(
                 port("yl"),
                 sites = {
-                    "left": site(pin("XL.y"), key = "left"),
-                    "right": site(pin("XL.y"), key = "right"),
+                    "left": site(port("XL.y"), key = "left"),
+                    "right": site(port("XL.y"), key = "right"),
                 },
             ),
             expose(
                 port("yr"),
                 sites = {
-                    "left": site(pin("XR.y"), key = "left"),
-                    "right": site(pin("XR.y"), key = "right"),
+                    "left": site(port("XR.y"), key = "left"),
+                    "right": site(port("XR.y"), key = "right"),
                 },
             ),
-            expose(port("vdd"), site(pin("XL.vdd"))),
-            expose(port("vss"), site(pin("XL.vss"))),
+            expose(port("vdd"), site(port("XL.vdd"))),
+            expose(port("vss"), site(port("XL.vss"))),
         ],
         requires_from_parent = [
             connect(port("yl"), all_of = ["left", "right"]),
@@ -41,7 +41,7 @@ layout(
                         t_yl := track(
                             wire(
                                 net("yl"),
-                                contacts(stages, without = [site(pin("XL.y"), key = "right")]),
+                                contacts(stages, without = [site(port("XL.y"), key = "right")]),
                                 layer = "m4",
                             ),
                         ),

@@ -165,7 +165,7 @@ geometrically equivalent rows like `L1 . M1 . R1` over `L2 M2 R2` pass while
 geometrically differing rows like `L1 . M1 . R1` over `L2 / M2 / R2` are refused
 on placed geometry) or passive rows (capacitors, capacitor units, or resistors)
 under a checked whole-frame `mirror_y` in Stick, or of placement-checked
-`mirror_y` passive rows (never `half_turn`) under `top_to_bottom(...)` called
+`mirror_y` passive rows (never `half_turn`) under `mirrored_fill(...)` called
 before single-frame `place_rows(..., images = ...)` in a script — carrying
 `Part.top_to_bottom` (strictly the subcell's own fill/axis declaration, never
 inherited from callees and conferring no pair credit by itself),
@@ -189,9 +189,9 @@ subcell that *does* state a whole-frame `mirror_y` may also write `within` or
 `half_turn`, and only whole-frame `mirror_y` earns `Part.top_to_bottom_devices`
 credit; scripts' `procedural/frames.rs::images_in` refuses pairing two distinct
 passive rows in a multi-frame subcell, under `"half_turn"` in any subcell, or in
-a single-frame subcell without `top_to_bottom(...)` before `place_rows(...)`
+a single-frame subcell without `mirrored_fill(...)` before `place_rows(...)`
 (while flat multi-frame block layouts keep their existing midpoint axis height
-behavior for `frame(..., top_to_bottom = True, images = [(_, _, "half_turn")])`
+behavior for `frame(..., mirrored_fill = True, images = [(_, _, "half_turn")])`
 in `frames.rs::axis_in` and `recorder.rs::frame_fills`). Inside a subcell,
 `statement_transistor_images` feeds verified transistor `DeclaredFrame.images`
 into `pictured` *after* `let axis = ...` so a local top-to-bottom transistor
@@ -208,7 +208,7 @@ top-to-bottom-only pair triggers the parent's `|` check or left-to-right fill; a
 wrapper borrowing an unpaired vertical axis like `M5 | M5` from a callee beside
 unmirrored `M1 / M2` has empty `left_to_right_devices` and is refused rather
 than credited or mirroring fill; unmirrored devices beside a rail-only
-`top_to_bottom` declaration get zero pair credit; and a wrapper composing
+`mirrored_fill` declaration get zero pair credit; and a wrapper composing
 verified `top_to_bottom_devices` from a callee still credits those verified
 pairs even with `part.top_to_bottom = false`). Partial-unit capacitor pairs
 split across subcells keep `Part.pictured` / `|` rules. A row of cells is
@@ -1416,16 +1416,16 @@ The name is the head's gate terminal's pin, as `place_rows` names a row's pins,
 terminals sorted by side, net and place across; in a script's parameters with a
 subcell's path and `/` before it, as `at` names a subcell's via
 (procedural_layouts.md, "Subcells"). It is the name that a script's `place_rows`
-gives in its pins and its routing's `terminal` takes, that the expansion's graph
-and the errors show, one per head; and `at` stays one list of what keeps one cut
-in each drawing. A name of `at` is a head's or a via's, never both: a script's
-via named as a head's pin, which a terminal named otherwise at the pin leaves
-free, is refused by the host's checks after the run, once the rows are placed
-and every via exists, whatever its `cuts` and wherever it was made, before
-`place_rows` or as an image's copy, at the call that made it (checks.rs), as a
-check at the via's word would miss the first and a check of the vias with `cuts`
-the copies without; and the drawing step refuses a name of `at` that is both a
-head's pin and a via of the graph, whatever wrote it (draw/lowering.rs,
+gives in its pins and its routing's `route_point` takes, that the expansion's
+graph and the errors show, one per head; and `at` stays one list of what keeps
+one cut in each drawing. A name of `at` is a head's or a via's, never both: a
+script's via named as a head's pin, which a terminal named otherwise at the pin
+leaves free, is refused by the host's checks after the run, once the rows are
+placed and every via exists, whatever its `cuts` and wherever it was made,
+before `place_rows` or as an image's copy, at the call that made it (checks.rs),
+as a check at the via's word would miss the first and a check of the vias with
+`cuts` the copies without; and the drawing step refuses a name of `at` that is
+both a head's pin and a via of the graph, whatever wrote it (draw/lowering.rs,
 `named_alike`), as a diagram's vias' names, `/` and `.via` among them, never
 are. The records keep the two apart too: the cell marks a head's cuts
 (`NamedCut.head`), and the redundant cuts cover a via's cut recorded under a
@@ -2676,7 +2676,7 @@ of these hold:
 
 1. its net is no port of the block's module;
 2. the module has exactly two terminals on it, each the source or the drain of a
-   MOSFET: a gate, a bulk, a passive's end, a diode's, an instance's pin or an
+   MOSFET: a gate, a bulk, a passive's end, a diode's, an instance's port or an
    ideal element's terminal on it is a third thing to join, and so is a MOSFET's
    other terminal (`uncontacted::series_nodes`); and no tap row of the
    placement's request is of it, every frame's of a layout of frames side by
@@ -2771,7 +2771,7 @@ without a tap on x.
 The tests, each of which lists its cases where it begins:
 rows/uncontacted_tests.rs holds the rule case by case on each PDK's descriptor,
 every rule among them, and as a third thing on a net a gate, a bulk, a PDK
-resistor's, capacitor's and diode's ends, an instance's pin and a third source;
+resistor's, capacitor's and diode's ends, an instance's port and a third source;
 the ideal elements and sources, which `series_nodes` reads as it reads those,
 have no case of their own; rows/uncontacted_test.py places a part of them
 through the request on both PDKs, rules 1 to 8 each by at least one case; and
@@ -2807,8 +2807,8 @@ the statement that orders against it, "so the strap finds no contact of it: drop
 the strap, or write "." between MNA and MNB in the row's string to keep its
 contact", and a script's `contacts()` at its call, "drop this join, ...", and a
 script's lookup of a pin of the placed rows by its name, `<row>.<net>.sd.<k>`,
-which a terminal's `source` or a support's `pin` names, where the row draws the
-net without a contact and so places no such pin (rows/uncontacted.rs's
+which a route point's `source` or a support's `pin` names, where the row draws
+the net without a contact and so places no such pin (rows/uncontacted.rs's
 `missed_pin`; procedural/routing.rs's `pin_of`, holds.rs's `support`); a join
 that names the net on another row names the region where it is; a mirrored row's
 region names its image's place too (rows/uncontacted.rs's `refusal`). A parent's
@@ -2820,7 +2820,7 @@ exports it and joins it to its contacts, the subcell's own expansion refuses its
 join in the region's words, and says that the net leaves the subcell, as metal
 outside its cut joins it, whose join at the cut finds no contact either. Only
 metal outside the cut makes such a net cross it, as a port of the block, a
-device's terminal or an instance's pin outside it would be a third thing on the
+device's terminal or an instance's port outside it would be a third thing on the
 net. It names none of that metal: the part is an input of each of the subcell's
 steps, so a parent's thing named in it would draw the subcell again on a
 parent's edit, and the subcell's chain fails before any step of the parent's

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Refusal probe: a script subcell calling `top_to_bottom(axis = "off_axis")`
+"""Refusal probe: a script subcell calling `mirrored_fill(axis = "off_axis")`
 centred on `c1`'s contact alongside `place_rows([c1, c2], images = [(c1, c2)])`
 must check the explicit `axis` against the passive pair's midpoint and refuse on
 disagreement before writing `Geometry.twice_axis_y`."""
@@ -15,7 +15,7 @@ def caps():
     Returns:
       The authored physical interface.
     """
-    top_to_bottom(axis = "off_axis")
+    mirrored_fill(axis = "off_axis")
     c1 = capacitors("c1", "C1", contacts = "right")
     c2 = capacitors("c2", "C2", contacts = "right")
     place_rows(
@@ -51,8 +51,8 @@ def caps():
         layer = col,
         direction = "up",
     )
-    left_of(bound(c1), com_mid, name = "c1.com")
-    left_of(bound(c2), com_mid, name = "c2.com")
+    left_to_right(bound(c1), com_mid, name = "c1.com")
+    left_to_right(bound(c2), com_mid, name = "c2.com")
     return interface(
         exports = [
             expose(net("com"), run(com_mid)),
@@ -71,7 +71,7 @@ def layout():
     left = frame(
         "left",
         [stage],
-        top_to_bottom = True,
+        mirrored_fill = True,
         axis = stage,
     )
     cb = capacitors("cb", "CB", contacts = "right")
@@ -85,7 +85,7 @@ def layout():
     place_rows([left, side], gaps = [least_gap(left, side, 6000)], align = "bottom")
     vss_rail = segment(
         "vss.rail",
-        terminal("tie.right", source = "tie.rail"),
+        route_point("tie.right", source = "tie.rail"),
         boundary("vss.right", layer = "m1", side = "right"),
         layer = "m1",
         direction = "right",

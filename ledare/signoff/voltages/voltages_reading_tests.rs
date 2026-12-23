@@ -1886,7 +1886,7 @@ known_violation {
 For voltages on sky130A, which marks a forward-biased diffusion and where no known_violations \
 entry can accept a junction past its figure, the block's schematic would state each junction \
 forward-biased, in its intents, with why, which marks its diffusion and rings its row:
-    forward_biased(pin(\"M1.d\"), why = \"<why>\"),  # M1: forward V_DB, 0.4 V, 1.33 of 0.3 V; typical at tt
+    forward_biased(term(\"M1.d\"), why = \"<why>\"),  # M1: forward V_DB, 0.4 V, 1.33 of 0.3 V; typical at tt
 Or, where the figure is the PDK package's estimate, an estimate_override of \
 estimated_forward_bias in the target's exceptions file, with the block's own figure and why.";
     for known in [
@@ -1911,7 +1911,7 @@ fn a_placed_block_s_statement_is_in_its_module() {
     assert_eq!(
         statements,
         [
-            "    forward_biased(pin(\"M1.s\"), why = \"<why>\"),  # X1/M1: forward V_SB, 0.4 V, 1.33 of \
+            "    forward_biased(term(\"M1.s\"), why = \"<why>\"),  # X1/M1: forward V_SB, 0.4 V, 1.33 of \
              0.3 V; typical at tt in X1's module"
         ]
     );

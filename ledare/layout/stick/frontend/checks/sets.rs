@@ -113,7 +113,7 @@ impl<'a> Checker<'a> {
     /// Checks whose contacts or gate straps: a half only of a row whose
     /// pattern has a `|`, and a net that the devices there have such a
     /// terminal on (`gate`: gates, and the row's bulk where it has dummies).
-    /// A row of cells' contacts are its instances' pins, on the nets of
+    /// A row of cells' contacts are its instances' ports, on the nets of
     /// their connections, whatever the port, or a subcell's row's its
     /// subcell's pins, on their nets, and it has no gate straps.
     pub(super) fn set(
@@ -134,7 +134,7 @@ impl<'a> Checker<'a> {
                 self.fail(
                     range,
                     format!(
-                        "{} is a row of cells, which has no gate straps: its instances' pins \
+                        "{} is a row of cells, which has no gate straps: its instances' ports \
                          are its contacts, `contacts(row)`",
                         self.name(of.band)
                     ),
@@ -304,6 +304,12 @@ impl<'a> Checker<'a> {
                 ok = false;
                 continue;
             };
+            let block = dev.kind == crate::facts::DeviceKind::Instance;
+            if let Some(why) = entry.kind.mistaken(&pin_name, &entry.device, block) {
+                self.fail(entry.range, why);
+                ok = false;
+                continue;
+            }
             if resistor && entry.terminal == "body" && dev.terminals.contains_key("body") {
                 self.fail(
                     entry.range,

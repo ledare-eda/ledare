@@ -13,9 +13,13 @@ fn reference(kind: Kind, name: &str) -> Reference {
 #[test]
 fn a_kinds_word_names_it_back() {
     for kind in Kind::ALL {
-        assert_eq!(Kind::named(kind.word()), Some(kind));
+        assert_eq!(Kind::named(kind.word(), kind.example()), Some(kind));
+        assert!(Kind::is_word(kind.word()));
     }
-    assert_eq!(Kind::named("site"), None);
+    assert_eq!(Kind::named("pin", "M1.d"), None);
+    // A port is the block's own or a part's by the dot in its name.
+    assert_eq!(Kind::named("port", "y"), Some(Kind::OwnPort));
+    assert_eq!(Kind::named("port", "DUT/X1.y"), Some(Kind::PartPort));
 }
 
 #[test]
@@ -39,12 +43,12 @@ fn a_name_is_of_its_kinds_form() {
         (Kind::Net, "d[3]", Local),
         (Kind::Net, "M1.d", Local),
         (Kind::Net, "DUT/X1/mid", Inside),
-        (Kind::Pin, "M1.d", Local),
-        (Kind::Pin, "DUT/X1.out", Inside),
+        (Kind::Terminal, "M1.d", Local),
+        (Kind::PartPort, "X1.y", Local),
+        (Kind::PartPort, "DUT/X1.out", Inside),
         (Kind::Part, "M1", Local),
         (Kind::Part, "X3/X1/M1", Inside),
-        (Kind::Port, "inp", Local),
-        (Kind::Port, "M1.d", Local),
+        (Kind::OwnPort, "inp", Local),
         (Kind::PortGroup, "bottom_plates", Local),
         (Kind::DutPortGroup, "outputs", Local),
         (Kind::Source, "VDD", Local),
@@ -83,13 +87,14 @@ fn a_name_of_another_form_is_refused_with_why() {
             Kind::Net,
             "a.b.c",
             Local,
-            "`net(\"a.b.c\")` names no net: it has a dot only where a pin names it, `M1.d`",
+            "`net(\"a.b.c\")` names no net: it has a dot only where a terminal or a port \
+             names it, `M1.d`",
         ),
         (
-            Kind::Port,
+            Kind::OwnPort,
             "clk b",
             Local,
-            "`port(\"clk b\")` names no port: a name is a letter or `_`, then letters, digits \
+            "`port(\"clk b\")` names no port of the block: a name is a letter or `_`, then letters, digits \
              and `_`",
         ),
         (
@@ -105,16 +110,16 @@ fn a_name_of_another_form_is_refused_with_why() {
             "`net(\"tail\\n\")` names no net: a name is one line",
         ),
         (
-            Kind::Pin,
+            Kind::Terminal,
             "M1",
             Local,
-            "`pin(\"M1\")` names no pin: a pin is its part, a dot and its name, `M1.d`",
+            "`term(\"M1\")` names no terminal: a terminal is its device, a dot and its name, `M1.d`",
         ),
         (
-            Kind::Pin,
+            Kind::Terminal,
             "3a/M1.d",
             Inside,
-            "`pin(\"3a/M1.d\")` names no pin: '3a' is no instance's name",
+            "`term(\"3a/M1.d\")` names no terminal: '3a' is no instance's name",
         ),
         (
             Kind::Part,
@@ -167,18 +172,19 @@ fn a_string_is_refused_with_the_kind_to_write() {
 fn an_argument_of_several_kinds_shows_each() {
     let wanted = Wanted {
         what: "a probe",
-        kinds: &[Kind::Net, Kind::Pin],
+        kinds: &[Kind::Net, Kind::Terminal, Kind::PartPort],
         reach: Reach::Inside,
     };
     assert_eq!(
         wanted.refusal(Given::Str("DUT/M1.d")),
-        "a probe takes a net or a pin, not a string: write `net(\"DUT/M1.d\")` or \
-         `pin(\"DUT/M1.d\")`"
+        "a probe takes a net, a terminal or a port of a part, not a string: write \
+         `net(\"DUT/M1.d\")`, `term(\"DUT/M1.d\")` or `port(\"DUT/M1.d\")`"
     );
-    // No pin has the name `tail`.
+    // No connection of a part has the name `tail`.
     assert_eq!(
         wanted.refusal(Given::Str("tail")),
-        "a probe takes a net or a pin, not a string: write `net(\"tail\")`"
+        "a probe takes a net, a terminal or a port of a part, not a string: write \
+         `net(\"tail\")`"
     );
 }
 
@@ -202,6 +208,53 @@ fn another_kind_is_refused_without_a_guess_at_its_name() {
                 .to_string()
         )
     );
+}
+
+#[test]
+fn a_pin_is_refused_with_the_connections_to_write() {
+    let wanted = Wanted {
+        what: "a wire step",
+        kinds: &[Kind::Terminal, Kind::PartPort, Kind::OwnPort],
+        reach: Reach::Local,
+    };
+    assert_eq!(
+        wanted.refusal(Given::Pin("M1.g")),
+        "a wire step takes a terminal, a port of a part or a port of the block, and a pin is \
+         none: a device has terminals and a block has ports, so write `term(\"M1.g\")` or \
+         `port(\"M1.g\")`"
+    );
+    // Where no connection belongs, none is spoken of.
+    let wanted = Wanted {
+        what: "`cell`'s `child`",
+        kinds: &[Kind::Part],
+        reach: Reach::Local,
+    };
+    assert_eq!(
+        wanted.refusal(Given::Pin("X1.y")),
+        "`cell`'s `child` takes a part, and a pin is none: write `part(\"M1\")`"
+    );
+}
+
+#[test]
+fn a_connection_is_a_terminal_of_a_device_and_a_port_of_a_block() {
+    assert_eq!(Kind::Terminal.mistaken("M1.g", "M1", false), None);
+    assert_eq!(Kind::PartPort.mistaken("X1.y", "X1", true), None);
+    assert_eq!(
+        Kind::Terminal.mistaken("X1.y", "X1", true).as_deref(),
+        Some(
+            "`term(\"X1.y\")`: X1 is a block, whose connections are ports: write \
+             `port(\"X1.y\")`"
+        )
+    );
+    assert_eq!(
+        Kind::PartPort.mistaken("M1.g", "M1", false).as_deref(),
+        Some(
+            "`port(\"M1.g\")`: M1 is a device, whose connections are terminals: write \
+             `term(\"M1.g\")`"
+        )
+    );
+    // Another kind is no connection to mistake.
+    assert_eq!(Kind::Net.mistaken("M1.g", "M1", true), None);
 }
 
 #[test]

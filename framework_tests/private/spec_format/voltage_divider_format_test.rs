@@ -179,12 +179,12 @@ fn the_squares_scale_a_sheet_resistance_per_square() {
 #[test]
 fn a_wire_pin_must_exist_on_its_element() {
     let bench = text("BENCH");
-    let old = "wire(net(\"vin\"), [pin(\"VIN.p\"), pin(\"DUT.vin\")]),";
+    let old = "wire(net(\"vin\"), [term(\"VIN.p\"), port(\"DUT.vin\")]),";
     assert!(bench.contains(old), "{old:?} is in the bench");
     let refused = diagnostics(
         &bench.replacen(
             old,
-            "wire(net(\"vin\"), [pin(\"VIN.x\"), pin(\"DUT.vin\")]),",
+            "wire(net(\"vin\"), [term(\"VIN.x\"), port(\"DUT.vin\")]),",
             1,
         ),
         &text("SPEC"),

@@ -86,7 +86,9 @@
 //! pool's planning writes them, so that the planning tool
 //! (preparation_plan) copies a round whose previous plan is complete
 //! without starting it. Each call that the advance wrote to `--failed`
-//! ends failed in the plan, its history kept.
+//! ends failed in the plan, its history kept. Of stage 0, it writes to
+//! stderr a line of what the stage plans, its distinct simulations by kind
+//! and its Monte Carlo samples (`planned_words`).
 //!
 //!     spec_runner extract --plan=<plan> --first=<name>=<requests>...
 //!         --first-inputs=<name>=<compile_inputs>...
@@ -131,6 +133,7 @@ use std::process::ExitCode;
 use buffa::Message;
 use dut_rust_proto::ledare::dut::{BrokenNet, BrokenNets};
 use preparation_rust_proto::ledare::spec::Preparation;
+use simulations_rust_proto::ledare::sim::StageSimulations;
 use spec_format::model::query;
 use spec_format::{At, Diagnostic, File, MeasurementType, Sources, check_look, read_look};
 use spec_look_paths::{schematic_of, walked};
@@ -698,6 +701,14 @@ fn gather_command(flags: &Flags) -> Result<(), Vec<String>> {
         flags.switch("--simulation-final"),
         stage,
     )?;
+    // What the pool's first stage plans, which Bazel shows where the action
+    // runs or is fetched from a cache, before any session solves: that a
+    // run's size is seen from its start.
+    if stage == 0
+        && let Some(planned) = planned_words(&round.simulations)
+    {
+        eprintln!("{planned}");
+    }
     write(
         flags.one("--simulation-simulations-out").map_err(one)?,
         &encoded("the stage's simulations", &round.simulations).map_err(one)?,
@@ -708,6 +719,99 @@ fn gather_command(flags: &Flags) -> Result<(), Vec<String>> {
         &encoded("the round's plan", &round.plan).map_err(one)?,
     )
     .map_err(one)
+}
+
+/// What a stage of simulations plans, by what costs: "The pool's first stage
+/// plans 314 distinct simulations: 314 transients; 176 of them are Monte
+/// Carlo samples". Each simulation is counted once, however many calls plan
+/// it, as two that are one request are one session; one of several analyses
+/// by its costliest, a transient, then a DC sweep, then a noise analysis,
+/// the rest being of operating points and AC analyses alone. It says
+/// nothing of sessions, which the PDK's simulator makes of them (a Monte
+/// Carlo chunk's samples share one, and so may operating points and AC
+/// analyses whose sources' DC values alone differ). None of a stage that
+/// plans none.
+fn planned_words(simulations: &StageSimulations) -> Option<String> {
+    use spec_runner::compile::analysis::Kind;
+
+    let (mut all, mut transients, mut sweeps, mut noise, mut samples) = (0, 0, 0, 0, 0);
+    let mut seen = BTreeSet::new();
+    for found in &simulations.simulations {
+        // A simulation by what it simulates alone, not by the call that
+        // plans it, nor by its condition's labels, its supply and the
+        // block's own axes, which its fixture holds the values of and no
+        // request carries.
+        let mut simulated = found.clone();
+        simulated.invocation.clear();
+        simulated.position = 0;
+        simulated.name.clear();
+        if let Some(condition) = simulated.condition.as_option_mut() {
+            condition.swept.clear();
+            condition.supply_scale = buffa::MessageField::none();
+            condition.supply_class.clear();
+        }
+        if !seen.insert(simulated.encode_to_vec()) {
+            continue;
+        }
+        all += 1;
+        let kinds: Vec<&Kind> = found
+            .simulation
+            .analyses
+            .iter()
+            .filter_map(|analysis| analysis.kind.as_ref())
+            .collect();
+        if kinds.iter().any(|kind| matches!(kind, Kind::Tran(_))) {
+            transients += 1;
+        } else if kinds.iter().any(|kind| matches!(kind, Kind::Dc(_))) {
+            sweeps += 1;
+        } else if kinds.iter().any(|kind| matches!(kind, Kind::Noise(_))) {
+            noise += 1;
+        }
+        if found.condition.sample > 0 {
+            samples += 1;
+        }
+    }
+    if all == 0 {
+        return None;
+    }
+    let rest = all - transients - sweeps - noise;
+    let counted = |count: usize, one: &str, many: &str| {
+        format!("{count} {}", if count == 1 { one } else { many })
+    };
+    let mut parts: Vec<String> = [
+        (transients, "transient", "transients"),
+        (sweeps, "DC sweep", "DC sweeps"),
+        (noise, "noise analysis", "noise analyses"),
+    ]
+    .into_iter()
+    .filter(|(count, _, _)| *count > 0)
+    .map(|(count, one, many)| counted(count, one, many))
+    .collect();
+    if rest > 0 {
+        parts.push(format!("{rest} of operating points and AC analyses alone"));
+    }
+    let mut said = format!(
+        "The pool's first stage plans {}: {}",
+        counted(all, "distinct simulation", "distinct simulations"),
+        joined(&parts)
+    );
+    if samples > 0 {
+        said.push_str(&if samples == 1 {
+            "; 1 of them is a Monte Carlo sample".to_string()
+        } else {
+            format!("; {samples} of them are Monte Carlo samples")
+        });
+    }
+    Some(said)
+}
+
+/// "a", "a and b", "a, b and c".
+fn joined(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
 }
 
 /// `extract`: each call's extraction.
@@ -749,6 +853,7 @@ fn report_command(flags: &Flags) -> Result<(), Vec<String>> {
     let stages = stages(flags).map_err(one)?;
     let made = report(
         &spec_runner::report::Check {
+            bench: &loaded.bench,
             spec: &loaded.spec,
             spec_file: &loaded.spec_file,
             messages: &loaded.messages,
@@ -911,7 +1016,111 @@ mod tests {
     use spec_report_rust_proto::ledare::SpecReport;
     use spec_runner::{BlockUnderTest, compile, protocol};
 
-    use super::{LOOK_POSTLAYOUT, LOOK_SPLICED, run, write_calls};
+    use super::{LOOK_POSTLAYOUT, LOOK_SPLICED, planned_words, run, write_calls};
+
+    /// A stage's simulations, each of `analyses`, of a Monte Carlo sample
+    /// where `sample` is above 0, each planned by a call of its own.
+    fn stage(simulations: &[(&[compile::analysis::Kind], u32)]) -> super::StageSimulations {
+        super::StageSimulations {
+            simulations: simulations
+                .iter()
+                .enumerate()
+                .map(|(at, (analyses, sample))| {
+                    simulations_rust_proto::ledare::sim::StageSimulation {
+                        invocation: format!("test/{at}/measure/0"),
+                        position: u32::try_from(at).expect("few"),
+                        simulation: MessageField::some(compile::Simulation {
+                            analyses: analyses
+                                .iter()
+                                .map(|kind| compile::Analysis {
+                                    kind: Some(kind.clone()),
+                                    ..Default::default()
+                                })
+                                .collect(),
+                            ..Default::default()
+                        }),
+                        condition: MessageField::some(compile::Condition {
+                            sample: *sample,
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    /// The first stage's line counts its distinct simulations by what
+    /// costs, a simulation of several analyses by its costliest, each
+    /// counted once however many calls plan it, and its Monte Carlo
+    /// samples, claiming no sessions. A stage that plans none says nothing.
+    #[test]
+    fn planned_words_count_a_stages_distinct_simulations_by_what_costs() {
+        use compile::analysis::Kind;
+        let op = || Kind::Op(Box::default());
+        let ac = || Kind::Ac(Box::default());
+        let tran = || Kind::Tran(Box::default());
+        let dc = || Kind::Dc(Box::default());
+        let noise = || Kind::Noise(Box::default());
+        assert_eq!(planned_words(&stage(&[])), None);
+        // Two calls of one transient are one simulation; samples of a
+        // transient are each their own, and counted as samples too.
+        assert_eq!(
+            planned_words(&stage(&[
+                (&[op(), tran()], 0),
+                (&[op(), tran()], 0),
+                (&[tran()], 1),
+                (&[tran()], 2),
+                (&[dc()], 0),
+                (&[op(), ac()], 3),
+                (&[op()], 0),
+            ]))
+            .as_deref(),
+            Some(
+                "The pool's first stage plans 6 distinct simulations: 3 transients, 1 DC sweep \
+                 and 2 of operating points and AC analyses alone; 3 of them are Monte Carlo \
+                 samples"
+            )
+        );
+        // Two calls of one request that differ in their conditions' labels
+        // alone, the block's own axes and the supply, which their fixture
+        // holds, are one simulation.
+        let mut labelled = stage(&[(&[op()], 0), (&[op()], 0)]);
+        let condition = labelled.simulations[1].condition.get_or_insert_default();
+        condition.swept.push(compile::Swept {
+            name: "iin".to_string(),
+            ..Default::default()
+        });
+        condition.supply_class = "core".to_string();
+        assert_eq!(
+            planned_words(&labelled).as_deref(),
+            Some(
+                "The pool's first stage plans 1 distinct simulation: 1 of operating points and \
+                 AC analyses alone"
+            )
+        );
+        // A noise analysis below a DC sweep, beside a transient.
+        assert_eq!(
+            planned_words(&stage(&[
+                (&[tran()], 0),
+                (&[dc(), noise()], 0),
+                (&[noise()], 0),
+            ]))
+            .as_deref(),
+            Some(
+                "The pool's first stage plans 3 distinct simulations: 1 transient, 1 DC sweep \
+                 and 1 noise analysis"
+            )
+        );
+        assert_eq!(
+            planned_words(&stage(&[(&[op()], 1)])).as_deref(),
+            Some(
+                "The pool's first stage plans 1 distinct simulation: 1 of operating points and \
+                 AC analyses alone; 1 of them is a Monte Carlo sample"
+            )
+        );
+    }
 
     /// `write_calls` encodes each requested type's calls, writes an empty file
     /// for a requested type with no calls, and refuses an unrequested type.
@@ -1104,11 +1313,11 @@ follower = fixture(
         "VDD": vsource(condition().vdd, at = (6, 4)),
     },
     labels = [
-        label(net("out"), at = pin("DUT.out")),
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vss"), at = pin("VDD.n")),
-        label(net("vss"), at = pin("DUT.vss")),
+        label(net("out"), at = port("DUT.out")),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vss"), at = term("VDD.n")),
+        label(net("vss"), at = port("DUT.vss")),
     ],
 )
 
@@ -1451,8 +1660,8 @@ look(
         for (column, why) in [
             ("v(extracted_net(\"DUT/mid\"))", "write v(net(\"DUT/mid\"))"),
             (
-                "v(pin(\"DUT/XX1.mid\"))",
-                "v(pin(\"DUT/XX1.mid\")) names nothing of the block's schematic",
+                "v(port(\"DUT/XX1.mid\"))",
+                "v(port(\"DUT/XX1.mid\")) names nothing of the block's schematic",
             ),
         ] {
             let refused =
@@ -1524,5 +1733,209 @@ look(
             "{filtered}"
         );
         let _ = std::fs::remove_dir_all(&written.dir);
+    }
+
+    /// `spec_runner gather` reports both first-stage `plan` errors and
+    /// later-stage `advance` errors as one message naming the test, measure,
+    /// sample, condition values and stage, with the exception as headline and
+    /// the traceback indented below.
+    #[test]
+    fn gather_command_reports_condition_and_stage_for_planning_and_advancing_errors() {
+        let dir = std::env::temp_dir().join(format!(
+            "ledare_spec_runner_gather_errors_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+
+        let runfiles = runfiles::Runfiles::create().expect("runfiles");
+        let desc_path = runfiles
+            .rlocation(std::env::var("RUNNER_TEST_DESCRIPTORS").expect("descriptors env"))
+            .expect("descriptors file");
+        let descriptors_bytes = std::fs::read(desc_path).expect("read descriptors");
+
+        // A search type of at most 2 stages (`search = true`, `max_stages = 2`).
+        let search_desc = {
+            let mut fields = UnknownFields::new();
+            fields.push(UnknownField {
+                number: 2,
+                data: UnknownFieldData::LengthDelimited(
+                    b"ledare.runner_test.ProbeParameters".to_vec(),
+                ),
+            });
+            fields.push(UnknownField {
+                number: 3,
+                data: UnknownFieldData::LengthDelimited(b"ledare.runner_test.ProbeResult".to_vec()),
+            });
+            fields.push(UnknownField {
+                number: 4,
+                data: UnknownFieldData::LengthDelimited(descriptors_bytes),
+            });
+            fields.push(UnknownField {
+                number: 5,
+                data: UnknownFieldData::Varint(1),
+            });
+            fields.push(UnknownField {
+                number: 6,
+                data: UnknownFieldData::Varint(2),
+            });
+            encode_unknown(fields)
+        };
+        let type_path = dir.join("scan.description.binpb");
+        std::fs::write(&type_path, search_desc).expect("type");
+
+        let id = "threshold/1/thresh/0";
+        let first_req = protocol::Requests {
+            requests: vec![protocol::Request {
+                id: id.to_string(),
+                fixture: "bench".to_string(),
+                call: Some(protocol::request::Call::Plan(Box::default())),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let first_inputs = protocol::CompileInputs {
+            fixtures: BTreeMap::from([("bench".to_string(), compile::Fixture::default())]),
+            calls: vec![protocol::CompileCall {
+                id: id.to_string(),
+                fixture: "bench".to_string(),
+                condition: MessageField::some(compile::Condition {
+                    corner: "fs".to_string(),
+                    passive_corner: "tt".to_string(),
+                    temperature: MessageField::some(Quantity {
+                        value: Some(125.0),
+                        unit: Some("degC".to_string()),
+                        ..Default::default()
+                    }),
+                    supply_scale: MessageField::some(Quantity {
+                        value: Some(0.9),
+                        unit: Some("1".to_string()),
+                        ..Default::default()
+                    }),
+                    supply_class: "core".to_string(),
+                    swept: vec![compile::Swept {
+                        name: "common_mode".to_string(),
+                        quantity: MessageField::some(Quantity {
+                            value: Some(0.8),
+                            unit: Some("1".to_string()),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let first_path = dir.join("first.binpb");
+        let inputs_path = dir.join("inputs.binpb");
+        std::fs::write(&first_path, first_req.encode_to_vec()).expect("first");
+        std::fs::write(&inputs_path, first_inputs.encode_to_vec()).expect("inputs");
+
+        let gather_args =
+            |responses: &std::path::Path, previous: Option<&std::path::Path>, stage: u32| {
+                let mut args = vec![
+                    "gather".to_string(),
+                    format!("--first=scan={}", first_path.display()),
+                    format!("--first-inputs=scan={}", inputs_path.display()),
+                    format!("--type=scan={}", type_path.display()),
+                    format!("--responses=scan={}", responses.display()),
+                    format!(
+                        "--simulation-plan-out={}",
+                        dir.join(format!("plan_{stage}.binpb")).display()
+                    ),
+                    format!(
+                        "--simulation-simulations-out={}",
+                        dir.join(format!("sims_{stage}.binpb")).display()
+                    ),
+                    format!("--simulation-stage={stage}"),
+                ];
+                if let Some(prev) = previous {
+                    args.push(format!("--simulation-previous={}", prev.display()));
+                }
+                args
+            };
+
+        // Round 0: plan raises.
+        let plan_err_path = dir.join("plan_err.binpb");
+        let plan_err = protocol::Responses {
+            responses: vec![protocol::Response {
+                id: id.to_string(),
+                outcome: Some(protocol::response::Outcome::Error(
+                    "Traceback (most recent call last):\n  File \"m.py\", line 8, in plan\n    raise ValueError(\"bad plan\")\nValueError: bad plan\n"
+                        .to_string(),
+                )),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        std::fs::write(&plan_err_path, plan_err.encode_to_vec()).expect("plan_err");
+        let errors = run(&gather_args(&plan_err_path, None, 0)).expect_err("plan error");
+        assert_eq!(errors.len(), 1);
+        assert_eq!(
+            errors[0].lines().next(),
+            Some(
+                "test threshold, measure thresh [threshold/1/thresh/0] (fs, 125 °C, supply 0.9x, common_mode=0.8), plan (stage 1): ValueError: bad plan"
+            )
+        );
+        assert!(errors[0].contains("\n  Traceback (most recent call last):"));
+
+        // Succeed round 0, then fail round 1 (advance from stage 1).
+        let plan_ok_path = dir.join("plan_ok.binpb");
+        let plan_ok = protocol::Responses {
+            responses: vec![protocol::Response {
+                id: id.to_string(),
+                outcome: Some(protocol::response::Outcome::Planned(Box::new(
+                    protocol::Planned {
+                        plans: vec![compile::Simulation {
+                            analyses: vec![compile::Analysis {
+                                kind: Some(compile::analysis::Kind::Op(Box::default())),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }],
+                        state: MessageField::some(
+                            preparation_rust_proto::ledare::spec::WorkflowState {
+                                type_name: "test.State".to_string(),
+                                ..Default::default()
+                            },
+                        ),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        std::fs::write(&plan_ok_path, plan_ok.encode_to_vec()).expect("plan_ok");
+        run(&gather_args(&plan_ok_path, None, 0)).expect("round 0 gathers");
+
+        let adv_err_path = dir.join("adv_err.binpb");
+        let adv_err = protocol::Responses {
+            responses: vec![protocol::Response {
+                id: id.to_string(),
+                outcome: Some(protocol::response::Outcome::Error(
+                    "Traceback (most recent call last):\n  File \"m.py\", line 20, in advance\n    raise ValueError(\"threshold scan has no resolved negative-to-positive transition\")\nValueError: threshold scan has no resolved negative-to-positive transition\n"
+                        .to_string(),
+                )),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        std::fs::write(&adv_err_path, adv_err.encode_to_vec()).expect("adv_err");
+        let prev_plan = dir.join("plan_0.binpb");
+        let errors =
+            run(&gather_args(&adv_err_path, Some(&prev_plan), 1)).expect_err("advance error");
+        assert_eq!(errors.len(), 1);
+        assert_eq!(
+            errors[0].lines().next(),
+            Some(
+                "test threshold, measure thresh [threshold/1/thresh/0] (fs, 125 °C, supply 0.9x, common_mode=0.8), advance from stage 1: ValueError: threshold scan has no resolved negative-to-positive transition"
+            )
+        );
+        assert!(errors[0].contains("\n  Traceback (most recent call last):"));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

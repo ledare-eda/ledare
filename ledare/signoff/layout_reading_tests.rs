@@ -598,6 +598,42 @@ fn lvs_s_words() {
     );
 }
 
+/// The extraction's warnings fail a layout that netgen matches, each with
+/// where it is.
+#[test]
+fn lvs_s_words_of_the_extraction_s_warnings() {
+    let report = LvsReport {
+        cell: "pair".into(),
+        pdk: "sky130A".into(),
+        result: "Circuits match uniquely.".into(),
+        properties_match: true,
+        warnings: vec![ExtractionWarning {
+            text: "device missing 1 terminal".into(),
+            x0_nm: -1005,
+            y0_nm: 0,
+            x1_nm: 150,
+            y1_nm: 2000,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert_eq!(
+        lvs_lines(&report),
+        (
+            vec![
+                "LVS of pair on sky130A: Circuits match uniquely.".to_string(),
+                "The extraction warns, so what LVS compared may not be the layout as drawn:"
+                    .to_string(),
+                "  device missing 1 terminal, at (-1.005, 0) to (0.15, 2) um".to_string(),
+                "The extraction's warnings fail LVS, whatever netgen's report says of the netlists"
+                    .to_string(),
+                "See netgen's report, lvs.report in the test's outputs".to_string(),
+            ],
+            false
+        )
+    );
+}
+
 /// A parasitic that differs where it is unlisted fails once, however many
 /// mismatches name it; a mirror that a comparison and a mismatch share
 /// names the mismatch's quantity, as the mismatches' images come last.

@@ -82,7 +82,7 @@ def _draw_direct(
         for net, row in exports
     )
     if rail_row:
-        exported += f'            expose(port("vss"), terminal("{rail_row}_rail", source = "{rail_row}.rail")),\n'
+        exported += f'            expose(port("vss"), route_point("{rail_row}_rail", source = "{rail_row}.rail")),\n'
     script = (
         f"def layout():\n{declared}    place_rows([{listed}])\n"
         f"    return interface(\n        exports = [\n{exported}        ],\n    )\n"
@@ -350,15 +350,15 @@ def layout():
     a_col = _column("a", a_stops)
     b_col = _column("b", b_stops)
     for row in ({top_name}, {bot_name}, r):
-        left_of(a_col, bound(row), name = "a." + row.name)
-        left_of(bound(row), b_col, name = "b." + row.name)
+        left_to_right(a_col, bound(row), name = "a." + row.name)
+        left_to_right(bound(row), b_col, name = "b." + row.name)
     return interface(
         exports = [
             expose(port("a"), run(a_col)),
             expose(port("b"), run(b_col)),
             expose(port("c"), contacts(r, net("c"))[0]),
             expose(port("d"), contacts(r, net("d"))[0]),
-            expose(port("vss"), terminal("r_rail", source = "r.rail")),
+            expose(port("vss"), route_point("r_rail", source = "r.rail")),
         ],
     )
 """
@@ -375,7 +375,7 @@ def _foot(row, below):
     segment(row.name + ".b.stub", fb, land, layer = plate, direction = "down")
     db = via(row.name + ".b.drop", bottom = "m3", top = above_plate)
     trk = segment(row.name + ".b.track", land, db, layer = above_plate, direction = "right")
-    above(bound(row), trk, bound(below), name = row.name + ".channel")
+    top_to_bottom(bound(row), trk, bound(below), name = row.name + ".channel")
     return db
 
 def layout():
@@ -391,15 +391,15 @@ def layout():
     a_col = _column("a", a_stops)
     b_col = _column("b", [b_bot, b_top])
     for row in ({top_name}, {bot_name}, r):
-        left_of(a_col, bound(row), name = "a." + row.name)
-        left_of(bound(row), b_col, name = "b." + row.name)
+        left_to_right(a_col, bound(row), name = "a." + row.name)
+        left_to_right(bound(row), b_col, name = "b." + row.name)
     return interface(
         exports = [
             expose(port("a"), run(a_col)),
             expose(port("b"), run(b_col)),
             expose(port("c"), contacts(r, net("c"))[0]),
             expose(port("d"), contacts(r, net("d"))[0]),
-            expose(port("vss"), terminal("r_rail", source = "r.rail")),
+            expose(port("vss"), route_point("r_rail", source = "r.rail")),
         ],
     )
 """

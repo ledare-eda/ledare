@@ -15,8 +15,8 @@ schematic(
     ],
     parts = {"M1": nmos('''core''', size = p().input, at = (10, 10))},
     intents = [
-        forward_biased(pin("M1.d"), why = ""),
-        forward_biased(pin("""M1.s"""), why = "a why"),
+        forward_biased(term("M1.d"), why = ""),
+        forward_biased(term("""M1.s"""), why = "a why"),
     ],
     requires = [require(True, why = " ")],
 )

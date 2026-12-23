@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A subcell whose capacitor pair is mirrored both left to right (`C1 | C2`
-over `C2 | C1`) and top to bottom (`top_to_bottom()` with
+over `C2 | C1`) and top to bottom (`mirrored_fill()` with
 `images = [(upper, lower)]`), placed by the parent's `left` frame beside an
 unmirrored `side` frame (proposals/done/frame_fill.md, step 9). Keeping vertical
 (`Part.left_to_right_devices`) and horizontal (`Part.top_to_bottom_devices`)
@@ -71,8 +71,8 @@ def _route_imaged_quad(upper, tie, lower):
     top_l_run = segment("lower.top.run", top_l_drop, lower_top[0], layer = above_plate, direction = "right")
     top_segs, _, _ = _column_segments("top.col", [top_l_drop, top_u_drop])
 
-    vss_left = terminal("tie.left", source = "tie.rail")
-    vss_right = terminal("tie.right", source = "tie.rail")
+    vss_left = route_point("tie.left", source = "tie.rail")
+    vss_right = route_point("tie.right", source = "tie.rail")
     vss_drop = via("vss.drop", bottom = "m1", top = column)
     vss_rail = segment("vss.rail", vss_left, vss_drop, layer = "m1", direction = "left", continues = True)
     vss_segs, _, _ = _column_segments("vss.col", [vss_drop])
@@ -170,17 +170,17 @@ def _route_imaged_quad(upper, tie, lower):
         about = (upper_top[0], lower_top[-1]),
     )
 
-    above(u_track, bound(upper), name = "u.l.held")
-    above(side.counterpart(u_track), bound(upper), name = "u.r.held")
-    above(bound(lower), l_track, name = "l.l.held")
-    above(bound(lower), side.counterpart(l_track), name = "l.r.held")
-    above(bp_top_br, bn_top_br, u_track, bound(upper), name = "upper.left.channel")
-    above(bp_top_br, bn_top_br, side.counterpart(u_track), bound(upper), name = "upper.right.channel")
-    above(bound(lower), l_track, bp_bot_br, bn_bot_br, name = "lower.left.channel")
-    above(bound(lower), side.counterpart(l_track), bp_bot_br, bn_bot_br, name = "lower.right.channel")
+    top_to_bottom(u_track, bound(upper), name = "u.l.held")
+    top_to_bottom(side.counterpart(u_track), bound(upper), name = "u.r.held")
+    top_to_bottom(bound(lower), l_track, name = "l.l.held")
+    top_to_bottom(bound(lower), side.counterpart(l_track), name = "l.r.held")
+    top_to_bottom(bp_top_br, bn_top_br, u_track, bound(upper), name = "upper.left.channel")
+    top_to_bottom(bp_top_br, bn_top_br, side.counterpart(u_track), bound(upper), name = "upper.right.channel")
+    top_to_bottom(bound(lower), l_track, bp_bot_br, bn_bot_br, name = "lower.left.channel")
+    top_to_bottom(bound(lower), side.counterpart(l_track), bp_bot_br, bn_bot_br, name = "lower.right.channel")
 
     for row in (upper, tie, lower):
-        left_of(
+        left_to_right(
             vss_segs[0],
             top_segs[0],
             bn_left_mid,
@@ -188,7 +188,7 @@ def _route_imaged_quad(upper, tie, lower):
             bound(row),
             name = "left." + row.name,
         )
-        left_of(
+        left_to_right(
             bound(row),
             bn_right_mid,
             bp_right_mid,
@@ -196,10 +196,10 @@ def _route_imaged_quad(upper, tie, lower):
             side.counterpart(vss_segs[0]),
             name = "right." + row.name,
         )
-    left_of(bn_left_top, bp_left_mid, name = "left.top.cols")
-    left_of(bn_left_mid, bp_left_bot, name = "left.bot.cols")
-    left_of(bn_right_mid, bp_right_top, name = "right.top.cols")
-    left_of(bn_right_bot, bp_right_mid, name = "right.bot.cols")
+    left_to_right(bn_left_top, bp_left_mid, name = "left.top.cols")
+    left_to_right(bn_left_mid, bp_left_bot, name = "left.bot.cols")
+    left_to_right(bn_right_mid, bp_right_top, name = "right.top.cols")
+    left_to_right(bn_right_bot, bp_right_mid, name = "right.bot.cols")
     return interface(
         exports = [
             expose(net("bn"), run(bn_left_mid)),
@@ -227,7 +227,7 @@ def caps():
     Returns:
       The authored physical interface.
     """
-    top_to_bottom()
+    mirrored_fill()
     upper = capacitor_units("upper", "C1 | C2", legs = "up")
     lower = capacitor_units("lower", "C2 | C1", legs = "down")
     exclude_fill(upper, lower, why = "the paired rows share a fill exclusion")
@@ -246,7 +246,7 @@ def layout():
     left = frame(
         "left",
         [stage],
-        top_to_bottom = True,
+        mirrored_fill = True,
         axis = stage,
     )
     cb = capacitors("cb", "CB", contacts = "right")

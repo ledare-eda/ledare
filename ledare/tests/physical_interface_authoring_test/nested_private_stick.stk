@@ -17,12 +17,12 @@ def leaf_cut():
             exports = [
                 forward_group(part("XB1"), "io", without = ["y"]),
                 expose(net("y_l"), w_yl),
-                forward(pin("XB1.vdd")),
+                forward(port("XB1.vdd")),
                 expose(
                     net("vss"),
                     sites = {
-                        "left": site(pin("XB1.vss"), key = "left"),
-                        "right": site(pin("XB1.vss"), key = "right"),
+                        "left": site(port("XB1.vss"), key = "left"),
+                        "right": site(port("XB1.vss"), key = "right"),
                     },
                     optional_sites = ["right"],
                 ),
@@ -70,7 +70,7 @@ def mid_cut():
             exports = [
                 forward_group(part("XB1"), "io", without = ["y"]),
                 expose(net("y_l"), contact_set(r_in, net("y_l"))),
-                forward(pin("XB1.vdd")),
+                forward(port("XB1.vdd")),
                 expose(
                     net("vss"),
                     sites = {
@@ -109,12 +109,12 @@ layout(
             forward_group(part("XB1"), "io", without = ["y"]),
             expose(port("y_l"), contact_set(r_mid, net("y_l"))),
             forward_group(part("XB2"), "io"),
-            forward(pin("XB1.vdd")),
+            forward(port("XB1.vdd")),
             expose(
                 port("vss"),
                 sites = {
                     "b1": contact_set(r_mid, net("vss"), key = "main"),
-                    "b2": site(pin("XB2.vss"), key = "left"),
+                    "b2": site(port("XB2.vss"), key = "left"),
                 },
             ),
         ],
@@ -186,7 +186,7 @@ layout(
                             wire(
                                 net("vss"),
                                 v_vss_r := via(vss_col),
-                                contacts(r_xb2, only = [site(pin("XB2.vss"), key = "right")]),
+                                contacts(r_xb2, only = [site(port("XB2.vss"), key = "right")]),
                                 layer = "m4",
                                 to = "right",
                             ),

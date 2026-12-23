@@ -466,7 +466,7 @@ resistance: isense: resistance-critical (from ResistanceCritical)
 
 ## Forward-biased junctions
 
-`forward_biased(pin("M1.d"), why = "a pad drives the output beyond the supplies")`
+`forward_biased(term("M1.d"), why = "a pad drives the output beyond the supplies")`
 states that the circuit may forward-bias a MOSFET's junction with its body, at
 its drain or its source, `d` or `s`, with why, where the block's sources say so.
 The layout marks the junction's run of diffusion by the PDK's layer for it
@@ -542,13 +542,13 @@ schematic(
     },
     wires = [
         ...
-        wire(net("tail2"), [pin("MD11.s"), y(5), x(60), y(15)], when = dummies),
-        wire(net("tail2"), [pin("MD11.d"), y(11), x(60)], when = dummies),
+        wire(net("tail2"), [term("MD11.s"), y(5), x(60), y(15)], when = dummies),
+        wire(net("tail2"), [term("MD11.d"), y(11), x(60)], when = dummies),
     ],
     labels = [
         ...
-        label(net("clk"), at = pin("MD11.g"), when = dummies),
-        label(net("vdd"), at = pin("MD11.b"), when = dummies),
+        label(net("clk"), at = term("MD11.g"), when = dummies),
+        label(net("vdd"), at = term("MD11.b"), when = dummies),
     ],
     intents = [
         ...

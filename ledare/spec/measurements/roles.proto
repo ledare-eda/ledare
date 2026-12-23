@@ -38,7 +38,7 @@ message Source {
 // joined by a slash, then a net's name, `DUT/tail` and `DUT/X1/mid`, as
 // the probe walk takes it, the last part the net
 // (ledare/sim/compile/probed.rs), or a device's terminal, the device's name
-// and the terminal's joined by a dot, `DUT/M1.g`, or an instance's pin,
+// and the terminal's joined by a dot, `DUT/M1.g`, or an instance's port,
 // `DUT/X1.out`, whose voltage a simulation reads where it is named, as the
 // reading's walk takes it (ledare/sim/compile/reading.rs): of the block
 // under test, which a type saves as a probe and gives by its path inside

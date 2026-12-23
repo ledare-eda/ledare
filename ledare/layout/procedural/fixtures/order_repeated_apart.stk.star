@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""An order that names a thing twice, apart, in a longer `above`."""
+"""An order that names a thing twice, apart, in a longer `top_to_bottom`."""
 
 def layout():
     tail = row("tail", "M0", sd = "up")
@@ -14,4 +14,4 @@ def layout():
     ])
     a = junction("a", layer = "m2")
     b = junction("b", layer = "m2")
-    above(a, b, bound(tail), a)
+    top_to_bottom(a, b, bound(tail), a)

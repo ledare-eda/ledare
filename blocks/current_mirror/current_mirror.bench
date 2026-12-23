@@ -19,17 +19,17 @@ mirror = fixture(
         ),
     },
     wires = [
-        wire(net("vdd"), [pin("VDD.p"), y(4), pin("IIN.p")]),
-        wire(net("iin"), [pin("IIN.n"), pin("DUT.iin")]),
-        wire(net("iout"), [pin("DUT.iout"), pin("VOUT.p")]),
+        wire(net("vdd"), [term("VDD.p"), y(4), term("IIN.p")]),
+        wire(net("iin"), [term("IIN.n"), port("DUT.iin")]),
+        wire(net("iout"), [port("DUT.iout"), term("VOUT.p")]),
     ],
     labels = [
         label(net("vdd"), at = (9, 4), side = "top"),
         label(net("iin"), at = (18, 14), side = "top"),
         label(net("iout"), at = (30, 14), side = "top"),
-        label(net("vss"), at = pin("VDD.n")),
-        label(net("vss"), at = pin("DUT.vss")),
-        label(net("vss"), at = pin("VOUT.n")),
+        label(net("vss"), at = term("VDD.n")),
+        label(net("vss"), at = port("DUT.vss")),
+        label(net("vss"), at = term("VOUT.n")),
     ],
     doc = "The mirror with input_current into its input and its output held at half the supply.",
 )

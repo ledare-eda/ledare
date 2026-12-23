@@ -87,7 +87,7 @@ message AlignAnchor {
     // (`landmark_of(instance, landmark)`), transformed into this frame.
     LANDMARK = 4;
     // A placed child block's directed horizontal site
-    // (`midline(site(pin("X.p"), key = "k"))` or `midline(site(pin("X.p")))`), transformed
+    // (`midline(site(port("X.p"), key = "k"))` or `midline(site(port("X.p")))`), transformed
     // into this frame.
     SITE = 5;
     // Bisector of two parallel horizontal line anchors fixed to one row of
@@ -176,12 +176,14 @@ message LineUp {
 // A single device or instance pin, as a filter on a `PinSet` names it:
 // `device` is the instance's name (such as "X3"), `terminal` is its
 // port's name (such as "y"), and optional `site` selects one named site on
-// that port (`site(pin("X3.y"), key = "upper")`); empty `site` selects all default
+// that port (`site(port("X3.y"), key = "upper")`); empty `site` selects all default
 // non-optional sites of the pin.
 message PinRef {
   string device = 1;
   string terminal = 2;
   string site = 3;
+  // Whether `device` is a block, whose `terminal` is a port.
+  bool block = 4;
 }
 
 // A non-empty list of pins (and optional site keys) for `PinSet.only` or

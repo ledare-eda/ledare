@@ -95,11 +95,13 @@ guides that apply to your task:
   are running.
 - **Ask a few tests with `run_only`, not a cut spec.** To read a few of a spec's
   tests after a redraw, mark them `run_only = True` rather than editing a copy
-  of the spec: the checks then simulate those alone, and their transients'
-  sessions are the whole check's. A narrowed check always fails its test, after
-  its verdict of the marked tests, so never report it as the spec's verdict;
-  remove the marks before committing, which a project's `ledare_lint` enforces
-  where it lists the `spec` checker ([bench_format.md](bench_format.md#a-spec)).
+  of the spec, or `run_only = <conditions>`, as
+  `corners("tt") * temperatures(27)`, to run them at those conditions of theirs
+  alone: the checks then simulate those alone, and their transients' sessions
+  are the whole check's. A narrowed check always fails its test, after its
+  verdict of the marked tests, so never report it as the spec's verdict; remove
+  the marks before committing, which a project's `ledare_lint` enforces where it
+  lists the `spec` checker ([bench_format.md](bench_format.md#a-spec)).
 - **Don't wait for a long suite to try something small.** Use another worktree
   or a second Bazel server, by the guide's commands, as cleaning one up
   carelessly removes the first one's links

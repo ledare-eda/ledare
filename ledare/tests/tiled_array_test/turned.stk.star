@@ -80,11 +80,11 @@ def unit(capacitor, turn, copy = 0):
     segment("u.bottom.stub", foot, landing, layer = plate, direction = "down")
     bottom = via("u.bottom.drop", bottom = column, top = above_plate, cuts = "two_y")
     track = segment("u.bottom.track", landing, bottom, layer = above_plate, direction = "right")
-    above(bound(u), track, name = "u.channel%d" % copy)
+    top_to_bottom(bound(u), track, name = "u.channel%d" % copy)
     top_column = _column(top_net, [top])
     bottom_column = _column(bottom_net, [bottom])
-    left_of(top_column, bound(u), name = "top.u")
-    left_of(bound(u), bottom_column, name = "bottom.u")
+    left_to_right(top_column, bound(u), name = "top.u")
+    left_to_right(bound(u), bottom_column, name = "bottom.u")
     return interface(
         exports = [
             expose(net(top_net), run(top_column)),
@@ -154,5 +154,5 @@ def layout():
     for row, capacitor in ((rows[8], "CU"), (rows[9], "CN")):
         for signal in NETS[capacitor]:
             ports.append(expose(port(signal), contacts(row, net(signal))[0]))
-    ports.append(expose(port("vss"), terminal("tie.pin", source = "tie.rail")))
+    ports.append(expose(port("vss"), route_point("tie.pin", source = "tie.rail")))
     return interface(exports = ports)

@@ -35,7 +35,7 @@ fn gap_text(gap: &StatedGap) -> String {
 
 /// A meet's or a line-up's set of pins, as a script writes it:
 /// `contact_set(left(arrays), net("topp"))` or
-/// `contact_set(cells, net("fb"), only = [pin("X3.y")])`.
+/// `contact_set(cells, net("fb"), only = [port("X3.y")])`.
 fn pins_text(pins: Option<&PinSet>) -> String {
     use placement_rust_proto::ledare::rows::pin_set::Filter;
     let pins = pins.cloned().unwrap_or_default();
@@ -56,7 +56,8 @@ fn pins_text(pins: Option<&PinSet>) -> String {
                 .pins
                 .iter()
                 .map(|p| {
-                    let pin = Circuit::Pin.written(&format!("{}.{}", p.device, p.terminal));
+                    let pin = Circuit::connection(p.block)
+                        .written(&format!("{}.{}", p.device, p.terminal));
                     if p.site.is_empty() {
                         pin
                     } else {

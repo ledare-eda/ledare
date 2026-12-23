@@ -8,9 +8,9 @@ look(
             conditions = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
             columns = [
                 v(net("clk")),
-                i(pin("DUT/M1.d")),
-                i(pin("DUT/M1.g")),
-                i(pin("DUT/M1.s")),
+                i(term("DUT/M1.d")),
+                i(term("DUT/M1.g")),
+                i(term("DUT/M1.s")),
                 v(net("DUT/tail")),
             ],
             doc = """

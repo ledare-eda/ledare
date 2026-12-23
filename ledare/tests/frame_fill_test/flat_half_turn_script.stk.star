@@ -20,7 +20,7 @@ def layout():
     left = frame(
         "left",
         [c1, c2],
-        top_to_bottom = True,
+        mirrored_fill = True,
         images = [(c1, c2, "half_turn")],
     )
     cb = capacitors("cb", "CB", contacts = "right")
@@ -52,13 +52,13 @@ def layout():
         layer = top,
         direction = "left",
     )
-    left_of(bound(c1), com_down)
-    left_of(lower.counterpart(com_down), bound(c2))
-    above(bound(c1), com_mid)
-    above(com_mid, bound(c2))
+    left_to_right(bound(c1), com_down)
+    left_to_right(lower.counterpart(com_down), bound(c2))
+    top_to_bottom(bound(c1), com_mid)
+    top_to_bottom(com_mid, bound(c2))
     vss_rail = segment(
         "vss.rail",
-        terminal("tie.right", source = "tie.rail"),
+        route_point("tie.right", source = "tie.rail"),
         boundary("vss.right", layer = "m1", side = "right"),
         layer = "m1",
         direction = "right",

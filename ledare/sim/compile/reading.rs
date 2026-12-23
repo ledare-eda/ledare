@@ -3,7 +3,7 @@
 
 //! A voltage read where it is named (proposals/done/names_and_terminals.md, "A
 //! voltage is read where it is named"): of a device's terminal, `DUT/M1.g`,
-//! or of an instance's pin, `DUT/X1.out`, inside an instance of a testbench,
+//! or of an instance's port, `DUT/X1.out`, inside an instance of a testbench,
 //! the nodes that it reads and the weight of each, whose weighted sum is its
 //! voltage (`reading_with`).
 //!
@@ -49,6 +49,7 @@ use circuit_rust_proto::ledare::{Device, Module, Netlist, Package, device, modul
 use compile_rust_proto::ledare::sim as compile;
 use ledare_literals::quoted;
 use pdk_rust_proto::ledare::{Pdk, diode_class};
+use reference_kinds::Kind as Named;
 
 #[cfg(test)]
 #[path = "reading_tests.rs"]
@@ -149,7 +150,7 @@ pub struct Occurrence {
 
 /// A node that a reading reads, its weight and the terminal's occurrence that
 /// it is read at; no node of the testbench's ground, which reads 0 V with its
-/// weight, and no occurrence of an instance's pin, whose nodes are its
+/// weight, and no occurrence of an instance's port, whose nodes are its
 /// points'.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Term {
@@ -158,7 +159,7 @@ pub struct Term {
     pub occurrence: Option<Occurrence>,
 }
 
-/// What a terminal's or a pin's voltage is: the weighted sum of its terms'
+/// What a terminal's or a port's voltage is: the weighted sum of its terms'
 /// voltages, in their order, its weights summing to 1; and the mean that it
 /// is, in words, as a view says it, `mean of 2 fingers`, empty of the net's
 /// one node.
@@ -169,7 +170,7 @@ pub struct Reading {
 }
 
 /// What a reading's path is, as a refusal states it.
-const FORM: &str = "a voltage is read at a device's terminal or an instance's pin by its path, \
+const FORM: &str = "a voltage is read at a device's terminal or an instance's port by its path, \
      the instances that hold the part, joined by a slash, and the part's name and the pin's, \
      joined by a dot, as DUT/M1.g or DUT/X1.out";
 
@@ -420,9 +421,9 @@ pub fn diode_side(pdk: &Pdk, cell: &str) -> Result<Option<DiodeSide>, String> {
     }
 }
 
-/// Whether `path`, a path inside an instance of `package`, a testbench as
-/// it is written, names a device's terminal or an instance's pin of the
-/// schematic, through each module of cards that it enters by the schematic
+/// The kind of connection that `path`, a path inside an instance of
+/// `package`, a testbench as it is written, names, a device's terminal or a
+/// part's port of the schematic, or None where it names neither, through each module of cards that it enters by the schematic
 /// that `records` gives of it: its leaf a pin's form, `M1.g` or `X1.out`,
 /// whose part is a device of the module that its instances reach with a
 /// terminal of that name, a body's too, or an instance there whose module
@@ -430,39 +431,39 @@ pub fn diode_side(pdk: &Pdk, cell: &str) -> Result<Option<DiodeSide>, String> {
 /// or refused there (`reading_with`), and as no net, whatever net has the
 /// name (proposals/done/explicit_references.md, "Measuring the same object in
 /// different ways").
-pub fn names_pin<'a, R>(package: &'a Package, records: R, path: &str) -> bool
+pub fn connection_at<'a, R>(package: &'a Package, records: R, path: &str) -> Option<Named>
 where
     R: Fn(&str) -> Option<Records<'a>>,
 {
     let reference = Reference::split(path);
-    let Some(PinForm { part, pin }) = PinForm::split(reference.leaf) else {
-        return false;
-    };
+    let PinForm { part, pin } = PinForm::split(reference.leaf)?;
     if reference.path.is_empty() {
-        return false;
+        return None;
     }
     let Ok(Walk {
         within, netlist, ..
     }) = walk(package, &records, &reference.path, path)
     else {
-        return false;
+        return None;
     };
     if let Some(device) = netlist.devices.iter().find(|d| d.name == part) {
         return circuit::devices::terminals(device)
-            .is_ok_and(|terminals| terminals.iter().any(|(name, _)| *name == pin));
+            .is_ok_and(|terminals| terminals.iter().any(|(name, _)| *name == pin))
+            .then_some(Named::Terminal);
     }
     netlist
         .instances
         .iter()
         .find(|instance| instance.name == part)
         .and_then(|instance| within.get(instance.module.as_str()))
-        .is_some_and(|module| module.ports.iter().any(|port| port.name == pin))
+        .filter(|module| module.ports.iter().any(|port| port.name == pin))
+        .map(|_| Named::PartPort)
 }
 
 /// A block's schematic placed as the one element of a testbench of it
 /// alone, by which a path inside the block, as a look or a probe writes
 /// one, its first part the block's element, `DUT/M1.d`, is told a device's
-/// terminal or an instance's pin of the schematic (`names_pin`) from a net's
+/// terminal or an instance's port of the schematic (`connection_at`) from a net's
 /// path, as a refusal of a look's that offers a path that it found itself
 /// asks. It is placed once, for each term of each call.
 pub struct PinsInside {
@@ -498,13 +499,13 @@ impl PinsInside {
     }
 
     /// Whether `path`, whatever its first part, the block's element, names
-    /// a device's terminal or an instance's pin of the schematic; a path of
+    /// a device's terminal or an instance's port of the schematic; a path of
     /// no instance, `M1.g`, names none.
     pub fn names(&self, path: &str) -> bool {
         let Some((_, rest)) = path.split_once('/') else {
             return false;
         };
-        names_pin(&self.placed, |_| None, &format!("{ELEMENT}/{rest}"))
+        connection_at(&self.placed, |_| None, &format!("{ELEMENT}/{rest}")).is_some()
     }
 }
 
@@ -596,7 +597,7 @@ where
 
 /// The reading of the voltage at what `path` names inside an instance of
 /// `package`, a testbench as it is written: a device's terminal, `DUT/M1.g`,
-/// or an instance's pin, `DUT/X1.out`, through each module of cards that the
+/// or an instance's port, `DUT/X1.out`, through each module of cards that the
 /// path enters, an extracted block, by the source schematic, the places, the
 /// pools and the pins that `records(module)` gives of it ([`Records`]);
 /// `side(cell)` gives the side of a PDK diode's cell
@@ -631,7 +632,7 @@ where
     }
     let Some(PinForm { part, pin }) = PinForm::split(last) else {
         return Err(format!(
-            "{named}: {} names no device's terminal or instance's pin; {FORM}",
+            "{named}: {} names no device's terminal or instance's port; {FORM}",
             quoted(last)
         ));
     };
@@ -642,7 +643,7 @@ where
         netlist,
         extracted,
     } = walk(package, &records, instances, &named)?;
-    // A device's terminal, or an instance's pin: the net on it in the module
+    // A device's terminal, or an instance's port: the net on it in the module
     // reached, and what finds its units after layout.
     let (net, found) = if let Some(device) = netlist.devices.iter().find(|d| d.name == part) {
         let (net, position, kind) = terminal_of(&named, device, pin, &side)?;
@@ -686,7 +687,7 @@ where
     };
     let Some((cards, reached)) = extracted else {
         // Before layout, the net that it is on, of the device's terminal or
-        // of no occurrence, an instance's pin.
+        // of no occurrence, an instance's port.
         let depth = written.instances.len();
         let occurrence = match found {
             Found::Terminal { position, .. } => Some(Occurrence {
@@ -786,7 +787,7 @@ where
 
 /// What a reading's part is: a device's terminal, at `position` among its
 /// terminals in an extracted card's order, of a device of `kind`; or an
-/// instance's pin.
+/// instance's port.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Found {
     Terminal { position: usize, kind: Kind },

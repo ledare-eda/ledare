@@ -7,7 +7,7 @@
 //! configurations that its lines quote; and what `Slot::line` does to a
 //! family's line, as table.py's `lines` does.
 
-use lvs_report_rust_proto::ledare::LvsReport;
+use lvs_report_rust_proto::ledare::{ExtractionWarning, LvsReport};
 use signoff_tool_rust_proto::ledare::SignoffToolConfig;
 use spec_report_rust_proto::ledare::{SpecReport, spec_report::Netlist};
 
@@ -415,6 +415,25 @@ fn lvs() {
     );
     assert!(failed.joined);
     assert_eq!(failed.items.len(), 1);
+    let warned = lvs_line(&LvsReport {
+        properties_match: true,
+        result: "Circuits match uniquely".to_string(),
+        warnings: vec![ExtractionWarning {
+            text: "device missing 1 terminal".to_string(),
+            x1_nm: 150,
+            y1_nm: 2000,
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    assert_eq!(warned.rating.as_known(), Some(Rating::NOT_OK));
+    let warning = "the extraction warns of device missing 1 terminal, at (0, 0) to (0.15, 2) um";
+    assert_eq!(
+        warned.result,
+        format!("Fails: Circuits match uniquely; {warning}")
+    );
+    assert_eq!(warned.items.len(), 1);
+    assert!(warned.items[0].over && warned.items[0].item == warning);
     // A result that ends with a full stop keeps it, which `_join` would
     // strip: its sentence's words aren't joined to it.
     let unmatched = lvs_line(&LvsReport {

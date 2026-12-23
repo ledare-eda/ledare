@@ -68,6 +68,7 @@ rust_library(
         "//ledare/layout:eda_rust",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/signoff/lvs:lvs_report_rust_proto",
+        "//ledare/toolbox/extraction:magic_extraction",
         "//ledare/toolbox/spice:card_format_rust_proto",
         "@crates//:num-bigint",
         "@crates//:num-traits",
@@ -227,6 +228,7 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:testing",
         "//ledare/signoff:programs",
+        "//ledare/signoff/lvs:lvs_report_py_pb2",
         "//pdks/sky130A:sky130A_physical_verification",
     ],
 )

@@ -4,7 +4,7 @@
 # What each fixture of fixtures/ gives, or its errors, as fixtures_test writes it.
 
 == access_layer_not_above.stk.star
-access_layer_not_above.stk.star:17:5: `layer` is m1: an access rises from its terminal's metal, m1, to a metal above it
+access_layer_not_above.stk.star:17:5: `layer` is m1: an access rises from its route point's metal, m1, to a metal above it
     access("reach", bias, layer = "m1", side = "down")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -12,9 +12,9 @@ access_layer_not_above.stk.star:17:5: `layer` is m1: an access rises from its te
 after_the_run.stk.star:9:13: the row `spare` is in no `place_rows([...])`: a row's word states nothing until `place_rows` takes it
     spare = row("spare", "M0", sd = "up")
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-after_the_run.stk.star:17:5: the terminal `unmet` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
-    terminal("unmet", source = "ground.rail")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+after_the_run.stk.star:17:5: the route point `unmet` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+    route_point("unmet", source = "ground.rail")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 after_the_run.stk.star:18:5: fixture: allow_min_space(nets="outn", layers="m3", why='outn\'s track is dense'): outn's mirror image outp needs the same opt-out on the same layers
     allow_min_space(nets = [net("outn")], layers = ["m3"], why = "outn's track is dense")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -300,7 +300,7 @@ accesses:
 exports:
   vdd at vdd_column, its whole straight run
 orders:
-  left_of(native.comparator.XC.vdd, vdd_column, own = True): native.comparator.XC.vdd left of vdd_column, own, labelled 
+  left_to_right(native.comparator.XC.vdd, vdd_column, own = True): native.comparator.XC.vdd left of vdd_column, own, labelled 
 withins:
   within("vdd_column", "row.comparator", points = True): vdd_column within row.comparator, by its points, labelled within("vdd_column", "row.comparator", points = True)
 meets:
@@ -310,7 +310,7 @@ provenance:
   vdd_top: cells_holds.stk.star:26:11: the boundary `vdd_top` on m4, at the cell's top edge
   vdd_bottom: cells_holds.stk.star:27:14: the boundary `vdd_bottom` on m4, at the cell's bottom edge
   vdd_column: cells_holds.stk.star:28:14: the segment `vdd_column` on m4, from `vdd_bottom` up to `vdd_top`
-  left_of(native.comparator.XC.vdd, vdd_column, own = True): cells_holds.stk.star:30:5: the order `left_of(native.comparator.XC.vdd, vdd_column, own = True)` of `native.comparator.XC.vdd` and `vdd_column`, left to right, of their own shapes
+  left_to_right(native.comparator.XC.vdd, vdd_column, own = True): cells_holds.stk.star:30:5: the order `left_to_right(native.comparator.XC.vdd, vdd_column, own = True)` of `native.comparator.XC.vdd` and `vdd_column`, left to right, of their own shapes
   within("vdd_column", "row.comparator", points = True): cells_holds.stk.star:29:5: the hold of `vdd_column` within `row.comparator`, by its points, as `within` states it
   native.comparator.XC.vdd: cells_holds.stk.star:17:18: the support of the rows' pin `comparator.XC.vdd`, as the rows place it
   row.comparator: cells_holds.stk.star:17:18: the bound of the row `comparator`, as the rows place it
@@ -515,15 +515,15 @@ exports:
   vss at vss_right
 provenance:
   vss_left_edge: cells_rail_continued.stk.star:15:9: the boundary `vss_left_edge` on m1, at the cell's left edge
-  vss_left_end: cells_rail_continued.stk.star:10:16: the terminal `vss_left_end`, at the rows' pin `comparator.XC.vss`
+  vss_left_end: cells_rail_continued.stk.star:10:16: the route point `vss_left_end`, at the rows' pin `comparator.XC.vss`
   vss_right_edge: cells_rail_continued.stk.star:23:9: the boundary `vss_right_edge` on m1, at the cell's right edge
-  vss_right_end: cells_rail_continued.stk.star:11:17: the terminal `vss_right_end`, at the rows' pin `comparator.XC.vss`
+  vss_right_end: cells_rail_continued.stk.star:11:17: the route point `vss_right_end`, at the rows' pin `comparator.XC.vss`
   vss_left: cells_rail_continued.stk.star:12:12: the segment `vss_left` on m1, from `vss_left_end` left to `vss_left_edge`
   vss_right: cells_rail_continued.stk.star:20:13: the segment `vss_right` on m1, from `vss_right_end` right to `vss_right_edge`
   row.comparator: cells_rail_continued.stk.star:8:17: the bound of the row `comparator`, as the rows place it
 
 == cells_rail_one_point.stk.star on sky130A
-cells_rail_one_point.stk.star:18:5: the terminal `vss_rail` starts `vss_left` already, of line 10, which continues the rail: a rail is continued one way from each point: give each end of the rail a terminal of its own, `terminal("<name>", source = "comparator.XC.vss")`, and start each continuation at one
+cells_rail_one_point.stk.star:18:5: the route point `vss_rail` starts `vss_left` already, of line 10, which continues the rail: a rail is continued one way from each point: give each end of the rail a route point of its own, `route_point("<name>", source = "comparator.XC.vss")`, and start each continuation at one
     segment(
     ^^^^^^^^
 
@@ -558,9 +558,9 @@ exports:
   vss at vss_down
 provenance:
   vss_top: cells_rail_upright.stk.star:15:9: the boundary `vss_top` on m1, at the cell's top edge
-  vss_up_end: cells_rail_upright.stk.star:10:14: the terminal `vss_up_end`, at the rows' pin `comparator.XC.vss`
+  vss_up_end: cells_rail_upright.stk.star:10:14: the route point `vss_up_end`, at the rows' pin `comparator.XC.vss`
   vss_bottom: cells_rail_upright.stk.star:23:9: the boundary `vss_bottom` on m1, at the cell's bottom edge
-  vss_down_end: cells_rail_upright.stk.star:11:16: the terminal `vss_down_end`, at the rows' pin `comparator.XC.vss`
+  vss_down_end: cells_rail_upright.stk.star:11:16: the route point `vss_down_end`, at the rows' pin `comparator.XC.vss`
   vss_up: cells_rail_upright.stk.star:12:10: the segment `vss_up` on m1, from `vss_up_end` up to `vss_top`
   vss_down: cells_rail_upright.stk.star:20:12: the segment `vss_down` on m1, from `vss_down_end` down to `vss_bottom`
   row.comparator: cells_rail_upright.stk.star:8:17: the bound of the row `comparator`, as the rows place it
@@ -571,9 +571,9 @@ cells_turned_unnamed.stk.star:9:5: instances('XP | XN', name='arrays', turned={'
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == cells_unmet.stk.star on sky130A
-cells_unmet.stk.star:13:5: the terminal `vdd_pin` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
-    terminal("vdd_pin", source = "comparator.XC.vdd")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cells_unmet.stk.star:13:5: the route point `vdd_pin` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+    route_point("vdd_pin", source = "comparator.XC.vdd")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == clear_cant_hold.stk.star
 clear_cant_hold.stk.star:16:5: fixture: keep_clear("ground"): its rows hold no transistors, whose diffusion it keeps clear
@@ -581,17 +581,17 @@ clear_cant_hold.stk.star:16:5: fixture: keep_clear("ground"): its rows hold no t
     ^^^^^^^^^^^^^^^^^^
 
 == collect_layers_dont_rise.stk.star
-collect_layers_dont_rise.stk.star:17:5: a collector's metals rise, its terminals', m1, its track's, m3 and its spine's, m2
+collect_layers_dont_rise.stk.star:17:5: a collector's metals rise, its route points', m1, its track's, m3 and its spine's, m2
     collect("track", vss, layer = "m3", side = "down", spine = vss[0], spine_layer = "m2")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == collect_side_not_a_way.stk.star
-collect_side_not_a_way.stk.star:17:5: `side` holds "left": "up" or "down", the side that the terminals' escapes leave them on, or a list of one for each terminal
+collect_side_not_a_way.stk.star:17:5: `side` holds "left": "up" or "down", the side that the route points' escapes leave them on, or a list of one for each route point
     collect("route", contacts(loads, net("vdd")), layer = "m2", side = ["up", "down", "left"])
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == collect_sides_count.stk.star
-collect_sides_count.stk.star:16:5: `side` holds 2 sides for 3 terminals: one side, or one for each terminal
+collect_sides_count.stk.star:16:5: `side` holds 2 sides for 3 route points: one side, or one for each route point
     collect("track", contacts(pair, net("tail")), layer = "m2", side = ["up", "up"])
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -672,12 +672,12 @@ provenance:
   row.ground: collect_sides_each.stk.star:15:9: the bound of the row `ground`, as the rows place it
 
 == collect_spine_gap_not_neighbours.stk.star
-collect_spine_gap_not_neighbours.stk.star:18:5: `spine` is the gap between `pair.tail.sd.4` and `pair.tail.sd.6`, which aren't neighbours of `terminals` in its order
+collect_spine_gap_not_neighbours.stk.star:18:5: `spine` is the gap between `pair.tail.sd.4` and `pair.tail.sd.6`, which aren't neighbours of `points` in its order
     collect(
     ^^^^^^^^
 
 == collect_spine_outside.stk.star
-collect_spine_outside.stk.star:17:5: `spine` is the terminal `tail.bias.gate.0`, which `terminals` doesn't hold
+collect_spine_outside.stk.star:17:5: `spine` is the route point `tail.bias.gate.0`, which `points` doesn't hold
     collect(
     ^^^^^^^^
 
@@ -687,12 +687,12 @@ collect_spine_without_layer.stk.star:17:5: `spine` and `spine_layer` are given t
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == collect_terminal_twice.stk.star
-collect_terminal_twice.stk.star:17:5: `terminals` holds the terminal `tail.bias.gate.0` twice
+collect_terminal_twice.stk.star:17:5: `points` holds the route point `tail.bias.gate.0` twice
     collect("twice", [bias, bias], layer = "m2", side = "up")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == collect_terminals_empty.stk.star
-collect_terminals_empty.stk.star:15:5: `terminals` holds none: a list of terminals, each of `contacts(...)`, `gate(...)` or `terminal(...)`, in the order of the track
+collect_terminals_empty.stk.star:15:5: `points` holds none: a list of route points, each of `contacts(...)`, `gate(...)` or `route_point(...)`, in the order of the track
     collect("none", [], layer = "m2", side = "up")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -707,7 +707,7 @@ contacts_before_place_rows.stk.star:8:5: `contacts` reads the placed rows: call 
     ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == contacts_conflicting_terminal.stk.star
-contacts_conflicting_terminal.stk.star:17:5: the name `pair.outp.sd.3`, which `contacts` gives the contact's terminal, by its source, is the terminal of line 16: a terminal of it is the contact's where it stands at the contact with its native area True or "auto"
+contacts_conflicting_terminal.stk.star:17:5: the name `pair.outp.sd.3`, which `contacts` gives the contact's route point, by its source, is the route point of line 16: a route point of it is the contact's where it stands at the contact with its native area True or "auto"
     contacts(pair, net("outp"))
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -761,7 +761,7 @@ accesses:
 exports:
   outp at pair.outp.sd.3
 provenance:
-  pair.outp.sd.3: contacts_reuse_terminal.stk.star:17:5: the terminal `pair.outp.sd.3`, at the rows' pin `pair.outp.sd.3`
+  pair.outp.sd.3: contacts_reuse_terminal.stk.star:17:5: the route point `pair.outp.sd.3`, at the rows' pin `pair.outp.sd.3`
   row.top: contacts_reuse_terminal.stk.star:11:9: the bound of the row `top`, as the rows place it
   row.loads: contacts_reuse_terminal.stk.star:12:9: the bound of the row `loads`, as the rows place it
   row.pair: contacts_reuse_terminal.stk.star:9:12: the bound of the row `pair`, as the rows place it
@@ -856,7 +856,7 @@ provenance:
     called at correspondence.stk.star:39:56
   outp_top: correspondence.stk.star:24:11: the boundary `outp_top` on m3, at the cell's top edge
     called at correspondence.stk.star:39:56
-  ground_pin: correspondence.stk.star:44:14: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  ground_pin: correspondence.stk.star:44:14: the route point `ground_pin`, at the rows' pin `ground.rail`
   ground_via: correspondence.stk.star:40:14: the via `ground_via`, m1 to m2, at `ground_pin`
   outn_reach.escape: correspondence.stk.star:22:13: the segment `outn_reach.escape`, the escape of the access `outn_reach`
     called at correspondence.stk.star:38:56
@@ -1129,7 +1129,7 @@ provenance:
   guard.D0.c: diodes_rows.stk.star:12:17: one of the terminals of `guard` on "bias"
   bias_up: diodes_rows.stk.star:13:10: the via `bias_up`, m1 to m3, at `guard.D0.c`
   bias_edge: diodes_rows.stk.star:17:9: the boundary `bias_edge` on m3, at the cell's top edge
-  guard_pin: diodes_rows.stk.star:24:33: the terminal `guard_pin`, at the rows' pin `guard.rail`
+  guard_pin: diodes_rows.stk.star:24:33: the route point `guard_pin`, at the rows' pin `guard.rail`
   bias_rise: diodes_rows.stk.star:14:12: the segment `bias_rise` on m3, from `bias_up` up to `bias_edge`
   row.guard: diodes_rows.stk.star:9:13: the bound of the row `guard`, as the rows place it
 
@@ -1158,7 +1158,7 @@ provenance:
   guard.D0.c: diodes_rows.stk.star:12:17: one of the terminals of `guard` on "bias"
   bias_up: diodes_rows.stk.star:13:10: the via `bias_up`, m1 to m3, at `guard.D0.c`
   bias_edge: diodes_rows.stk.star:17:9: the boundary `bias_edge` on m3, at the cell's top edge
-  guard_pin: diodes_rows.stk.star:24:33: the terminal `guard_pin`, at the rows' pin `guard.rail`
+  guard_pin: diodes_rows.stk.star:24:33: the route point `guard_pin`, at the rows' pin `guard.rail`
   bias_rise: diodes_rows.stk.star:14:12: the segment `bias_rise` on m3, from `bias_up` up to `bias_edge`
   row.guard: diodes_rows.stk.star:9:13: the bound of the row `guard`, as the rows place it
 
@@ -1242,7 +1242,7 @@ accesses:
 exports:
   vss at ground_pin
 orders:
-  left_of(bias_reach.via, vss_top): bias_reach.via left of vss_top, labelled 
+  left_to_right(bias_reach.via, vss_top): bias_reach.via left of vss_top, labelled 
 provenance:
   tail.vss.sd.2: each_pdk_routing.stk.star:18:34: one of the contacts of `tail` on "vss"
   tail.vss.sd.3: each_pdk_routing.stk.star:18:34: one of the contacts of `tail` on "vss"
@@ -1251,7 +1251,7 @@ provenance:
   vss_top: each_pdk_routing.stk.star:19:11: the via `vss_top`, m2 to m3
   tail.bias.gate.0: each_pdk_routing.stk.star:21:14: one of the gate straps of `tail` on "bias"
   bias_reach.via: each_pdk_routing.stk.star:22:13: the via `bias_reach.via`, the landing of the access `bias_reach`
-  ground_pin: each_pdk_routing.stk.star:23:16: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  ground_pin: each_pdk_routing.stk.star:23:16: the route point `ground_pin`, at the rows' pin `ground.rail`
   vss_track.escape0: each_pdk_routing.stk.star:18:13: the segment `vss_track.escape0`, the escape of contact 0 of the collector `vss_track`
   vss_track.escape1: each_pdk_routing.stk.star:18:13: the segment `vss_track.escape1`, the escape of contact 1 of the collector `vss_track`
   vss_track.bus0: each_pdk_routing.stk.star:18:13: the segment `vss_track.bus0`, the collector `vss_track`'s track from `vss_track.via0` to `vss_track.via1`
@@ -1260,7 +1260,7 @@ provenance:
   vss_track.access0: each_pdk_routing.stk.star:18:13: the access `vss_track.access0`, of contact 0 of the collector `vss_track`
   vss_track.access1: each_pdk_routing.stk.star:18:13: the access `vss_track.access1`, of contact 1 of the collector `vss_track`
   bias_reach: each_pdk_routing.stk.star:22:13: the access `bias_reach` of `tail.bias.gate.0`, down to m2
-  left_of(bias_reach.via, vss_top): each_pdk_routing.stk.star:24:5: the order `left_of(bias_reach.via, vss_top)` of `bias_reach.via` and `vss_top`, left to right
+  left_to_right(bias_reach.via, vss_top): each_pdk_routing.stk.star:24:5: the order `left_to_right(bias_reach.via, vss_top)` of `bias_reach.via` and `vss_top`, left to right
   row.top: each_pdk_routing.stk.star:11:9: the bound of the row `top`, as the rows place it
   row.loads: each_pdk_routing.stk.star:12:9: the bound of the row `loads`, as the rows place it
   row.pair: each_pdk_routing.stk.star:13:9: the bound of the row `pair`, as the rows place it
@@ -1327,7 +1327,7 @@ accesses:
 exports:
   vss at ground_pin
 orders:
-  left_of(bias_reach.via, vss_top): bias_reach.via left of vss_top, labelled 
+  left_to_right(bias_reach.via, vss_top): bias_reach.via left of vss_top, labelled 
 provenance:
   tail.vss.sd.2: each_pdk_routing.stk.star:18:34: one of the contacts of `tail` on "vss"
   tail.vss.sd.3: each_pdk_routing.stk.star:18:34: one of the contacts of `tail` on "vss"
@@ -1336,7 +1336,7 @@ provenance:
   vss_top: each_pdk_routing.stk.star:19:11: the via `vss_top`, m2 to m3
   tail.bias.gate.0: each_pdk_routing.stk.star:21:14: one of the gate straps of `tail` on "bias"
   bias_reach.via: each_pdk_routing.stk.star:22:13: the via `bias_reach.via`, the landing of the access `bias_reach`
-  ground_pin: each_pdk_routing.stk.star:23:16: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  ground_pin: each_pdk_routing.stk.star:23:16: the route point `ground_pin`, at the rows' pin `ground.rail`
   vss_track.escape0: each_pdk_routing.stk.star:18:13: the segment `vss_track.escape0`, the escape of contact 0 of the collector `vss_track`
   vss_track.escape1: each_pdk_routing.stk.star:18:13: the segment `vss_track.escape1`, the escape of contact 1 of the collector `vss_track`
   vss_track.bus0: each_pdk_routing.stk.star:18:13: the segment `vss_track.bus0`, the collector `vss_track`'s track from `vss_track.via0` to `vss_track.via1`
@@ -1345,7 +1345,7 @@ provenance:
   vss_track.access0: each_pdk_routing.stk.star:18:13: the access `vss_track.access0`, of contact 0 of the collector `vss_track`
   vss_track.access1: each_pdk_routing.stk.star:18:13: the access `vss_track.access1`, of contact 1 of the collector `vss_track`
   bias_reach: each_pdk_routing.stk.star:22:13: the access `bias_reach` of `tail.bias.gate.0`, down to m2
-  left_of(bias_reach.via, vss_top): each_pdk_routing.stk.star:24:5: the order `left_of(bias_reach.via, vss_top)` of `bias_reach.via` and `vss_top`, left to right
+  left_to_right(bias_reach.via, vss_top): each_pdk_routing.stk.star:24:5: the order `left_to_right(bias_reach.via, vss_top)` of `bias_reach.via` and `vss_top`, left to right
   row.top: each_pdk_routing.stk.star:11:9: the bound of the row `top`, as the rows place it
   row.loads: each_pdk_routing.stk.star:12:9: the bound of the row `loads`, as the rows place it
   row.pair: each_pdk_routing.stk.star:13:9: the bound of the row `pair`, as the rows place it
@@ -1843,7 +1843,7 @@ segments:
   column on m3: foot up to edge
 accesses:
 orders:
-  left_of(native.pair.outp.sd.3, column, own = True): native.pair.outp.sd.3 left of column, own, labelled 
+  left_to_right(native.pair.outp.sd.3, column, own = True): native.pair.outp.sd.3 left of column, own, labelled 
 withins:
   within("strap_ground", "native.ground.rail", end = "right", layers = ["m1"]): strap_ground within native.ground.rail, at its right end on m1, labelled within("strap_ground", "native.ground.rail", end = "right", layers = ["m1"])
   within("column", "row.tail", points = True): column within row.tail, by its points, labelled within("column", "row.tail", points = True)
@@ -1854,13 +1854,13 @@ statements:
   alike loads-pair, pair-tail: the pair's gaps, alike above and below
 top to bottom: asks for fill mirrored across the middle row
 provenance:
-  strap.pin: holds.stk.star:25:15: the terminal `strap.pin`, at the rows' pin `ground.rail`
+  strap.pin: holds.stk.star:25:15: the route point `strap.pin`, at the rows' pin `ground.rail`
   strap_ground: holds.stk.star:26:15: the via `strap_ground`, m1 to m2, at `strap.pin`
   foot: holds.stk.star:28:12: the via `foot`, m2 to m3
   edge: holds.stk.star:30:12: the boundary `edge` on m3, at the cell's top edge
   strap: holds.stk.star:29:5: the segment `strap` on m2, from `strap_ground` right to `foot`
   column: holds.stk.star:31:14: the segment `column` on m3, from `foot` up to `edge`
-  left_of(native.pair.outp.sd.3, column, own = True): holds.stk.star:35:5: the order `left_of(native.pair.outp.sd.3, column, own = True)` of `native.pair.outp.sd.3` and `column`, left to right, of their own shapes
+  left_to_right(native.pair.outp.sd.3, column, own = True): holds.stk.star:35:5: the order `left_to_right(native.pair.outp.sd.3, column, own = True)` of `native.pair.outp.sd.3` and `column`, left to right, of their own shapes
   within("strap_ground", "native.ground.rail", end = "right", layers = ["m1"]): holds.stk.star:27:5: the hold of `strap_ground` within `native.ground.rail` on m1, flush with its right edge, as `within` states it
   within("column", "row.tail", points = True): holds.stk.star:33:9: the hold of `column` within `row.tail`, by its points, as `within` states it
   within("column", "row.pair", points = True): holds.stk.star:33:9: the hold of `column` within `row.pair`, by its points, as `within` states it
@@ -1875,12 +1875,12 @@ provenance:
   row.ground: holds.stk.star:17:14: the bound of the row `ground`, as the rows place it
 
 == image_attach_leaves_out.stk.star
-image_attach_leaves_out.stk.star:20:5: `attach` leaves out the terminal `pair.outn.sd.2` of the image's things: it attaches each of their terminals once
+image_attach_leaves_out.stk.star:20:5: `attach` leaves out the route point `pair.outn.sd.2` of the image's things: it attaches each of their route points once
     image("other", [reach], kind = "mirror_x", attach = {}, about = (inp, inn))
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == image_attach_not_distinct.stk.star
-image_attach_not_distinct.stk.star:21:5: `attach` attaches both `pair.outn.sd.2` and `pair.inp.gate.1` to `pair.outp.sd.3`: each terminal's image is its own
+image_attach_not_distinct.stk.star:21:5: `attach` attaches both `pair.outn.sd.2` and `pair.inp.gate.1` to `pair.outp.sd.3`: each route point's image is its own
     image("other", [s], kind = "mirror_x", attach = {outn: outp, inp: outp}, about = (inp, inn))
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -2393,7 +2393,7 @@ exports:
   outn at outn_out
   outp at outp_side.outn_out
 orders:
-  left_of(outn_column, outp_side.outn_column): outn_column left of outp_side.outn_column, labelled 
+  left_to_right(outn_column, outp_side.outn_column): outn_column left of outp_side.outn_column, labelled 
 correspondences:
   outp_side: mirror_x about pair.inp.gate.1, pair.inn.gate.0
     pair.outn.sd.2 ~ pair.outp.sd.3
@@ -2438,7 +2438,7 @@ provenance:
   inp_lift: image_mirror_x.stk.star:36:12: the access `inp_lift` of `pair.inp.gate.1`, down to m2
   outp_side.outn_track.access0: image_mirror_x.stk.star:44:12: the image of the access `outn_track.access0` under the image `outp_side`
   outp_side.inp_lift: image_mirror_x.stk.star:44:12: the image of the access `inp_lift` under the image `outp_side`
-  left_of(outn_column, outp_side.outn_column): image_mirror_x.stk.star:51:5: the order `left_of(outn_column, outp_side.outn_column)` of `outn_column` and `outp_side.outn_column`, left to right
+  left_to_right(outn_column, outp_side.outn_column): image_mirror_x.stk.star:51:5: the order `left_to_right(outn_column, outp_side.outn_column)` of `outn_column` and `outp_side.outn_column`, left to right
   outp_side: image_mirror_x.stk.star:44:12: the image `outp_side`, mirror_x of 6 things
   row.top: image_mirror_x.stk.star:14:9: the bound of the row `top`, as the rows place it
   row.loads: image_mirror_x.stk.star:15:9: the bound of the row `loads`, as the rows place it
@@ -2594,7 +2594,7 @@ exports:
   inp at pair.inp.gate.1
   inn at pair.inn.gate.0
 orders:
-  left_of(below.side.stub, side.stub): below.side.stub left of side.stub, labelled 
+  left_to_right(below.side.stub, side.stub): below.side.stub left of side.stub, labelled 
 correspondences:
   side: mirror_x about pair.inp.gate.1, pair.inn.gate.0
     a ~ side.a
@@ -2619,7 +2619,7 @@ provenance:
   side.stub: image_of_image.stk.star:27:12: the image of the segment `stub` under the image `side`
   below.stub: image_of_image.stk.star:28:13: the image of the segment `stub` under the image `below`
   below.side.stub: image_of_image.stk.star:28:13: the image of the segment `side.stub` under the image `below`
-  left_of(below.side.stub, side.stub): image_of_image.stk.star:35:5: the order `left_of(below.side.stub, side.stub)` of `below.side.stub` and `side.stub`, left to right
+  left_to_right(below.side.stub, side.stub): image_of_image.stk.star:35:5: the order `left_to_right(below.side.stub, side.stub)` of `below.side.stub` and `side.stub`, left to right
   side: image_of_image.stk.star:27:12: the image `side`, mirror_x of 1 thing
   below: image_of_image.stk.star:28:13: the image `below`, mirror_y of 2 things
   row.top: image_of_image.stk.star:11:9: the bound of the row `top`, as the rows place it
@@ -2947,8 +2947,8 @@ provenance:
     called at matched_nets_terminals.stk.star:43:18
   tail.vss.sd.2: matched_nets_terminals.stk.star:44:32: one of the contacts of `tail` on "vss"
   tail.vss.sd.3: matched_nets_terminals.stk.star:44:32: one of the contacts of `tail` on "vss"
-  ground.rail0: matched_nets_terminals.stk.star:45:20: the terminal `ground.rail0`, at the rows' pin `ground.rail`
-  ground.rail1: matched_nets_terminals.stk.star:45:20: the terminal `ground.rail1`, at the rows' pin `ground.rail`
+  ground.rail0: matched_nets_terminals.stk.star:45:20: the route point `ground.rail0`, at the rows' pin `ground.rail`
+  ground.rail1: matched_nets_terminals.stk.star:45:20: the route point `ground.rail1`, at the rows' pin `ground.rail`
   inputs.first.escape: matched_nets_terminals.stk.star:16:13: the segment `inputs.first.escape`, the escape of the access `inputs.first`
     called at matched_nets_terminals.stk.star:42:18
   inputs.second.inputs.first.escape: matched_nets_terminals.stk.star:17:14: the image of the segment `inputs.first.escape` under the image `inputs.second`
@@ -3076,7 +3076,7 @@ provenance:
   row.ground: max_centre_distance.stk.star:16:9: the bound of the row `ground`, as the rows place it
 
 == max_centre_distance_across.stk.star
-max_centre_distance_across.stk.star:35:5: `a` is the segment `across`, which runs right, its two ends spanning x: a via, a junction, a terminal or a vertical segment, which a distance holds by its x
+max_centre_distance_across.stk.star:35:5: `a` is the segment `across`, which runs right, its two ends spanning x: a via, a junction, a route point or a vertical segment, which a distance holds by its x
     max_centre_distance(across, p_column, 2400)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -3168,12 +3168,12 @@ provenance:
   row.ground: max_centre_distance_along.stk.star:17:9: the bound of the row `ground`, as the rows place it
 
 == max_centre_distance_along_boundary.stk.star
-max_centre_distance_along_boundary.stk.star:32:5: `b` is the boundary `edge`: a via, a junction, a terminal or a horizontal segment, which a distance along y holds by its y
+max_centre_distance_along_boundary.stk.star:32:5: `b` is the boundary `edge`: a via, a junction, a route point or a horizontal segment, which a distance along y holds by its y
     max_centre_distance(n.landing, edge, 2400, along = "y")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == max_centre_distance_along_vertical.stk.star
-max_centre_distance_along_vertical.stk.star:30:5: `a` is the segment `outn_column`, which runs down, its two ends spanning y: a via, a junction, a terminal or a horizontal segment, which a distance along y holds by its y
+max_centre_distance_along_vertical.stk.star:30:5: `a` is the segment `outn_column`, which runs down, its two ends spanning y: a via, a junction, a route point or a horizontal segment, which a distance along y holds by its y
     max_centre_distance(n_column, p.landing, 2400, along = "y")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -3183,7 +3183,7 @@ max_centre_distance_along_word.stk.star:30:5: `along` is "z": the axis along whi
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == max_centre_distance_boundary.stk.star
-max_centre_distance_boundary.stk.star:34:5: `b` is the boundary `edge`: a via, a junction, a terminal or a vertical segment, which a distance holds by its x
+max_centre_distance_boundary.stk.star:34:5: `b` is the boundary `edge`: a via, a junction, a route point or a vertical segment, which a distance holds by its x
     max_centre_distance(n_column, boundary("edge", layer = "m3", side = "left"), 2400)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -3431,7 +3431,7 @@ no_end_pads_at_segment.stk.star:34:5: `at` holds the segment `outn_column`: a li
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == no_end_pads_at_unjoined.stk.star
-no_end_pads_at_unjoined.stk.star:16:5: the via `alone` is joined to no terminal of the rows, so it has no net whose end pads the statement could release
+no_end_pads_at_unjoined.stk.star:16:5: the via `alone` is joined to no route point of the rows, so it has no net whose end pads the statement could release
     no_end_pads(at = [alone], why = "the via stands alone")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -3529,23 +3529,23 @@ not_taken.stk.star:11:11: the gap between `pair` and `tail` is in no `place_rows
 
 == order_of_collector.stk.star
 order_of_collector.stk.star:17:5: `thing 1` is the collector `track`: a node, a segment or a rows' object, a row's bound, a tap row's rail or a pin's support, which an order places
-    left_of(track, junction("a", layer = "m2"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    left_to_right(track, junction("a", layer = "m2"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == order_of_one.stk.star
-order_of_one.stk.star:15:5: `above` orders two things or more, and is given 1
-    above(junction("a", layer = "m2"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+order_of_one.stk.star:15:5: `top_to_bottom` orders two things or more, and is given 1
+    top_to_bottom(junction("a", layer = "m2"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == order_repeated.stk.star
-order_repeated.stk.star:16:5: `left_of` names the terminal `t` twice, as its things 1 and 2: an order places each thing once
-    left_of(t, t)
-    ^^^^^^^^^^^^^
+order_repeated.stk.star:16:5: `left_to_right` names the route point `t` twice, as its things 1 and 2: an order places each thing once
+    left_to_right(t, t)
+    ^^^^^^^^^^^^^^^^^^^
 
 == order_repeated_apart.stk.star
-order_repeated_apart.stk.star:17:5: `above` names the junction `a` twice, as its things 1 and 4: an order places each thing once
-    above(a, b, bound(tail), a)
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+order_repeated_apart.stk.star:17:5: `top_to_bottom` names the junction `a` twice, as its things 1 and 4: an order places each thing once
+    top_to_bottom(a, b, bound(tail), a)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == pairs_refused.stk.star
 pairs_refused.stk.star:8:5: pairs_refused.stk.star:9: row("M1 | M0", sd="up", name="pair"): M1 is mirrored to M0, but the schematic pairs it with M2
@@ -3834,7 +3834,7 @@ resistors_two_sizes.stk.star:8:5: resistors_two_sizes.stk.star:8: resistors('R1 
 
 == retired_export_refused.stk.star
 retired_export_refused.stk.star:14:5: Variable `export` not found, did you mean `expose`?
-    export("vss", terminal("ground_pin", source = "ground.rail"))
+    export("vss", route_point("ground_pin", source = "ground.rail"))
     ^^^^^^
 
 == ring.stk.star
@@ -3960,14 +3960,14 @@ exports:
   inp at pair.inp.gate.1
   inn at pair.inn.gate.0
 orders:
-  left_of(ground_via, vss_column): ground_via left of vss_column, labelled 
-  above(row.tail, corner, bias_reach.via): row.tail above corner above bias_reach.via, labelled 
+  left_to_right(ground_via, vss_column): ground_via left of vss_column, labelled 
+  top_to_bottom(row.tail, corner, bias_reach.via): row.tail above corner above bias_reach.via, labelled 
 correspondences:
   stub_image: mirror_x about pair.inp.gate.1, pair.inn.gate.0
     stub_start ~ stub_image.stub_start
     stub_end ~ stub_image.stub_end
 provenance:
-  ground_pin: routing_defaults.stk.star:23:16: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  ground_pin: routing_defaults.stk.star:23:16: the route point `ground_pin`, at the rows' pin `ground.rail`
   tail.bias.gate.0: routing_defaults.stk.star:24:14: one of the gate straps of `tail` on "bias"
   tail.vss.sd.2: routing_defaults.stk.star:25:34: one of the contacts of `tail` on "vss"
   tail.vss.sd.3: routing_defaults.stk.star:25:34: one of the contacts of `tail` on "vss"
@@ -3996,8 +3996,8 @@ provenance:
   vss_track.access0: routing_defaults.stk.star:25:13: the access `vss_track.access0`, of contact 0 of the collector `vss_track`
   vss_track.access1: routing_defaults.stk.star:25:13: the access `vss_track.access1`, of contact 1 of the collector `vss_track`
   bias_reach: routing_defaults.stk.star:33:13: the access `bias_reach` of `tail.bias.gate.0`, down to m2
-  left_of(ground_via, vss_column): routing_defaults.stk.star:44:5: the order `left_of(ground_via, vss_column)` of `ground_via` and `vss_column`, left to right
-  above(row.tail, corner, bias_reach.via): routing_defaults.stk.star:45:5: the order `above(row.tail, corner, bias_reach.via)` of `row.tail`, `corner` and `bias_reach.via`, from the top down
+  left_to_right(ground_via, vss_column): routing_defaults.stk.star:44:5: the order `left_to_right(ground_via, vss_column)` of `ground_via` and `vss_column`, left to right
+  top_to_bottom(row.tail, corner, bias_reach.via): routing_defaults.stk.star:45:5: the order `top_to_bottom(row.tail, corner, bias_reach.via)` of `row.tail`, `corner` and `bias_reach.via`, from the top down
   stub_image: routing_defaults.stk.star:43:5: the image `stub_image`, mirror_x of 1 thing
   row.top: routing_defaults.stk.star:16:9: the bound of the row `top`, as the rows place it
   row.loads: routing_defaults.stk.star:12:13: the bound of the row `loads`, as the rows place it
@@ -4104,7 +4104,7 @@ exports:
   inn at pair.inn.gate.0
 orders:
   spines: auto_lift left of supply.via1 left of tail.spine on m2, labelled 
-  above(tail_column, bias_reach.via, layers = [m3, via2]): tail_column above bias_reach.via on m3, via2, labelled 
+  top_to_bottom(tail_column, bias_reach.via, layers = [m3, via2]): tail_column above bias_reach.via on m3, via2, labelled 
 correspondences:
   arm_image: half_turn about pair.inp.gate.1, pair.inn.gate.0, free in x
     bias_reach.via ~ arm_image.bias_reach.via
@@ -4113,9 +4113,9 @@ statements:
   two cuts along x at [auto_lift, bias_reach.via, arm_image.bias_reach.via]
   two cuts along y at [tail.via0, tail.spine, tail.via1, tail.via2, tail_column]
 provenance:
-  top_end: routing_keywords.stk.star:24:16: the terminal `top_end`, at the rows' pin `top.rail`
-  auto: routing_keywords.stk.star:25:12: the terminal `auto`, at the rows' pin `top.rail`
-  off: routing_keywords.stk.star:26:11: the terminal `off`, at the rows' pin `ground.rail`
+  top_end: routing_keywords.stk.star:24:16: the route point `top_end`, at the rows' pin `top.rail`
+  auto: routing_keywords.stk.star:25:12: the route point `auto`, at the rows' pin `top.rail`
+  off: routing_keywords.stk.star:26:11: the route point `off`, at the rows' pin `ground.rail`
   lead: routing_keywords.stk.star:27:12: the junction `lead` on m1
   far: routing_keywords.stk.star:28:11: the junction `far` on m1
   auto_lift: routing_keywords.stk.star:39:12: the via `auto_lift`, m1 to m2, at `auto`
@@ -4166,7 +4166,7 @@ provenance:
   tail.access2: routing_keywords.stk.star:51:12: the access `tail.access2`, of contact 2 of the collector `tail`
   bias_reach: routing_keywords.stk.star:62:13: the access `bias_reach` of `tail.bias.gate.0`, down to m3
   spines: routing_keywords.stk.star:75:5: the order `spines` of `auto_lift`, `supply.via1` and `tail.spine`, left to right
-  above(tail_column, bias_reach.via, layers = [m3, via2]): routing_keywords.stk.star:76:5: the order `above(tail_column, bias_reach.via, layers = [m3, via2])` of `tail_column` and `bias_reach.via`, from the top down
+  top_to_bottom(tail_column, bias_reach.via, layers = [m3, via2]): routing_keywords.stk.star:76:5: the order `top_to_bottom(tail_column, bias_reach.via, layers = [m3, via2])` of `tail_column` and `bias_reach.via`, from the top down
   arm_image: routing_keywords.stk.star:67:5: the image `arm_image`, half_turn of 1 thing
   row.top: routing_keywords.stk.star:17:9: the bound of the row `top`, as the rows place it
   row.loads: routing_keywords.stk.star:13:17: the bound of the row `loads`, as the rows place it
@@ -4301,7 +4301,7 @@ sd_not_a_str.stk.star:7:5: `sd` is an int: "up" or "down", where the row's sourc
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == segment_continues_from_other.stk.star
-segment_continues_from_other.stk.star:18:5: `continues` continues a tap row's rail or a cell's rail pin: the segment starts at a terminal of a rail's pin, or at the end of a segment that continues one, which the terminal `tail.bias.gate.0` isn't
+segment_continues_from_other.stk.star:18:5: `continues` continues a tap row's rail or a cell's rail pin: the segment starts at a route point of a rail's pin, or at the end of a segment that continues one, which the route point `tail.bias.gate.0` isn't
     segment(
     ^^^^^^^^
 
@@ -4337,8 +4337,8 @@ side_twice.stk.star:19:5: fixture: side('reach.via', 'row.tail', 'below', layer=
 
 == source_nearest.stk.star
 source_nearest.stk.star:15:5: `source` is "ground.rial", which is no pin of the placed rows: the nearest is `ground.rail`
-    terminal("t", source = "ground.rial")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    route_point("t", source = "ground.rial")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == spacing_before_place_rows.stk.star
 spacing_before_place_rows.stk.star:7:5: fixture: state techniques after place_rows
@@ -4559,7 +4559,7 @@ exports:
 provenance:
   tail_exact_bool.bias.gate.0: subcells_call_default_exact.stk.star:21:17: one of the gate straps of `tail_exact_bool` on "bias"
   tail_exact_bool.tail.sd.1: subcells_call_default_exact.stk.star:22:17: one of the contacts of `tail_exact_bool` on "tail"
-  ground_pin: subcells_call_default_exact.stk.star:27:32: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  ground_pin: subcells_call_default_exact.stk.star:27:32: the route point `ground_pin`, at the rows' pin `ground.rail`
   row.tail_exact_bool: subcells_call_default_exact.stk.star:19:16: the bound of the row `tail_exact_bool`, as the rows place it
   row.ground: subcells_call_default_exact.stk.star:20:27: the bound of the row `ground`, as the rows place it
 
@@ -4596,7 +4596,7 @@ exports:
 provenance:
   tail_0.bias.gate.0: subcells_call_default_list.stk.star:22:17: one of the gate straps of `tail_0` on "bias"
   tail_0.tail.sd.1: subcells_call_default_list.stk.star:23:17: one of the contacts of `tail_0` on "tail"
-  ground_pin: subcells_call_default_list.stk.star:28:32: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  ground_pin: subcells_call_default_list.stk.star:28:32: the route point `ground_pin`, at the rows' pin `ground.rail`
   row.tail_0: subcells_call_default_list.stk.star:20:16: the bound of the row `tail_0`, as the rows place it
   row.ground: subcells_call_default_list.stk.star:21:27: the bound of the row `ground`, as the rows place it
 
@@ -4643,7 +4643,7 @@ exports:
 provenance:
   tail_z_a.bias.gate.0: subcells_call_kwargs.stk.star:20:17: one of the gate straps of `tail_z_a` on "bias"
   tail_z_a.tail.sd.1: subcells_call_kwargs.stk.star:21:17: one of the contacts of `tail_z_a` on "tail"
-  ground_pin: subcells_call_kwargs.stk.star:26:32: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  ground_pin: subcells_call_kwargs.stk.star:26:32: the route point `ground_pin`, at the rows' pin `ground.rail`
   row.tail_z_a: subcells_call_kwargs.stk.star:18:16: the bound of the row `tail_z_a`, as the rows place it
   row.ground: subcells_call_kwargs.stk.star:19:27: the bound of the row `ground`, as the rows place it
 
@@ -4695,7 +4695,7 @@ exports:
 provenance:
   tail.bias.gate.0: subcells_call_references.stk.star:25:49: one of the gate straps of `tail` on "bias"
   tail.tail.sd.1: subcells_call_references.stk.star:25:75: one of the contacts of `tail` on "tail"
-  ground_pin: subcells_call_references.stk.star:28:28: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  ground_pin: subcells_call_references.stk.star:28:28: the route point `ground_pin`, at the rows' pin `ground.rail`
   row.tail: subcells_call_references.stk.star:23:16: the bound of the row `tail`, as the rows place it
   row.ground: subcells_call_references.stk.star:24:27: the bound of the row `ground`, as the rows place it
 
@@ -4787,9 +4787,9 @@ exports:
   bias at b
   vss at body
 provenance:
-  a: subcells_nested_calls.stk.star:25:10: the terminal `a`, at the rows' pin `r.R0.a`
-  b: subcells_nested_calls.stk.star:26:10: the terminal `b`, at the rows' pin `r.R0.b`
-  body: subcells_nested_calls.stk.star:27:12: the terminal `body`, at the rows' pin `r.rail`
+  a: subcells_nested_calls.stk.star:25:10: the route point `a`, at the rows' pin `r.R0.a`
+  b: subcells_nested_calls.stk.star:26:10: the route point `b`, at the rows' pin `r.R0.b`
+  body: subcells_nested_calls.stk.star:27:12: the route point `body`, at the rows' pin `r.rail`
   row.r: subcells_nested_calls.stk.star:24:17: the bound of the row `r`, as the rows place it
 -- the subcell unit(1,bias,vss)
 declarations:
@@ -4815,9 +4815,9 @@ exports:
   vss at b
   vss at body
 provenance:
-  a: subcells_nested_calls.stk.star:25:10: the terminal `a`, at the rows' pin `r.R1.a`
-  b: subcells_nested_calls.stk.star:26:10: the terminal `b`, at the rows' pin `r.R1.b`
-  body: subcells_nested_calls.stk.star:27:12: the terminal `body`, at the rows' pin `r.rail`
+  a: subcells_nested_calls.stk.star:25:10: the route point `a`, at the rows' pin `r.R1.a`
+  b: subcells_nested_calls.stk.star:26:10: the route point `b`, at the rows' pin `r.R1.b`
+  body: subcells_nested_calls.stk.star:27:12: the route point `body`, at the rows' pin `r.rail`
   row.r: subcells_nested_calls.stk.star:24:17: the bound of the row `r`, as the rows place it
 -- the subcell unit(2,bias,vss)
 declarations:
@@ -4843,9 +4843,9 @@ exports:
   vss at b
   vss at body
 provenance:
-  a: subcells_nested_calls.stk.star:25:10: the terminal `a`, at the rows' pin `r.R2.a`
-  b: subcells_nested_calls.stk.star:26:10: the terminal `b`, at the rows' pin `r.R2.b`
-  body: subcells_nested_calls.stk.star:27:12: the terminal `body`, at the rows' pin `r.rail`
+  a: subcells_nested_calls.stk.star:25:10: the route point `a`, at the rows' pin `r.R2.a`
+  b: subcells_nested_calls.stk.star:26:10: the route point `b`, at the rows' pin `r.R2.b`
+  body: subcells_nested_calls.stk.star:27:12: the route point `body`, at the rows' pin `r.rail`
   row.r: subcells_nested_calls.stk.star:24:17: the bound of the row `r`, as the rows place it
 
 == subcells_nested_cycle.stk.star
@@ -4899,7 +4899,7 @@ exports:
 provenance:
   tail.bias.gate.0: subcells_nested_tail.stk.star:26:17: one of the gate straps of `tail` on "bias"
   tail.tail.sd.1: subcells_nested_tail.stk.star:27:17: one of the contacts of `tail` on "tail"
-  ground_pin: subcells_nested_tail.stk.star:32:32: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  ground_pin: subcells_nested_tail.stk.star:32:32: the route point `ground_pin`, at the rows' pin `ground.rail`
   row.tail: subcells_nested_tail.stk.star:24:16: the bound of the row `tail`, as the rows place it
   row.ground: subcells_nested_tail.stk.star:25:27: the bound of the row `ground`, as the rows place it
 
@@ -4909,7 +4909,7 @@ subcells_nested_twice.stk.star:13:17: the subcell `tail` is placed twice, first 
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_no_axis.stk.star
-subcells_no_axis.stk.star:7:5: the subcell `core` draws the pair "M1" and "M2", but has no axis: a subcell that draws a pair has a real vertical axis at its x = 0, in its one frame, through a row whose pattern has a `|`, or passive rows paired top to bottom with `top_to_bottom(...)` before single-frame `place_rows(..., images = ...)`
+subcells_no_axis.stk.star:7:5: the subcell `core` draws the pair "M1" and "M2", but has no axis: a subcell that draws a pair has a real vertical axis at its x = 0, in its one frame, through a row whose pattern has a `|`, or passive rows paired top to bottom with `mirrored_fill(...)` before single-frame `place_rows(..., images = ...)`
 def core():
     ^^^^
 
@@ -4959,9 +4959,9 @@ exports:
   bias at b
   vss at body
 provenance:
-  a: subcells_row.stk.star:20:10: the terminal `a`, at the rows' pin `r.R0.a`
-  b: subcells_row.stk.star:21:10: the terminal `b`, at the rows' pin `r.R0.b`
-  body: subcells_row.stk.star:22:12: the terminal `body`, at the rows' pin `r.rail`
+  a: subcells_row.stk.star:20:10: the route point `a`, at the rows' pin `r.R0.a`
+  b: subcells_row.stk.star:21:10: the route point `b`, at the rows' pin `r.R0.b`
+  body: subcells_row.stk.star:22:12: the route point `body`, at the rows' pin `r.rail`
   row.r: subcells_row.stk.star:19:17: the bound of the row `r`, as the rows place it
 -- the subcell unit(1,bias,vss)
 declarations:
@@ -4987,9 +4987,9 @@ exports:
   vss at b
   vss at body
 provenance:
-  a: subcells_row.stk.star:20:10: the terminal `a`, at the rows' pin `r.R1.a`
-  b: subcells_row.stk.star:21:10: the terminal `b`, at the rows' pin `r.R1.b`
-  body: subcells_row.stk.star:22:12: the terminal `body`, at the rows' pin `r.rail`
+  a: subcells_row.stk.star:20:10: the route point `a`, at the rows' pin `r.R1.a`
+  b: subcells_row.stk.star:21:10: the route point `b`, at the rows' pin `r.R1.b`
+  body: subcells_row.stk.star:22:12: the route point `body`, at the rows' pin `r.rail`
   row.r: subcells_row.stk.star:19:17: the bound of the row `r`, as the rows place it
 -- the subcell unit(2,bias,vss)
 declarations:
@@ -5015,9 +5015,9 @@ exports:
   vss at b
   vss at body
 provenance:
-  a: subcells_row.stk.star:20:10: the terminal `a`, at the rows' pin `r.R2.a`
-  b: subcells_row.stk.star:21:10: the terminal `b`, at the rows' pin `r.R2.b`
-  body: subcells_row.stk.star:22:12: the terminal `body`, at the rows' pin `r.rail`
+  a: subcells_row.stk.star:20:10: the route point `a`, at the rows' pin `r.R2.a`
+  b: subcells_row.stk.star:21:10: the route point `b`, at the rows' pin `r.R2.b`
+  body: subcells_row.stk.star:22:12: the route point `body`, at the rows' pin `r.rail`
   row.r: subcells_row.stk.star:19:17: the bound of the row `r`, as the rows place it
 
 == subcells_row_axis.stk.star
@@ -5114,7 +5114,7 @@ provenance:
   pair.tail.sd.4: subcells_same_metal_own.stk.star:21:16: one of the contacts of `pair` on "tail"
   pair.tail.sd.5: subcells_same_metal_own.stk.star:21:16: one of the contacts of `pair` on "tail"
   pair.tail.sd.6: subcells_same_metal_own.stk.star:21:16: one of the contacts of `pair` on "tail"
-  ground_pin: subcells_same_metal_own.stk.star:23:37: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  ground_pin: subcells_same_metal_own.stk.star:23:37: the route point `ground_pin`, at the rows' pin `ground.rail`
   same_metal("M1", "M2", coverage="none"): subcells_same_metal_own.stk.star:15:5: the statement same_metal("M1", "M2", coverage="none")
   row.pair: subcells_same_metal_own.stk.star:13:12: the bound of the row `pair`, as the rows place it
   row.ground: subcells_same_metal_own.stk.star:14:23: the bound of the row `ground`, as the rows place it
@@ -5136,36 +5136,36 @@ subcells_statements.stk.star:10:5: `allow_unrelated_conductors` in the subcell `
 level_1/core/part.binpb
 level 1: core: devices ["M0", "M1", "M2"], instances [], subcells [], ports ["bias", "inn", "inp", "outn", "outp", "vss"], axis true
 -- the subcell core
-subcells_stray_export.stk.star:18:28: the terminal `pair.inp.gate.1` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+subcells_stray_export.stk.star:18:28: the route point `pair.inp.gate.1` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
         expose(net("inp"), gate(pair, net("inp"))[0]),
                            ^^^^^^^^^^^^^^^^^^^^^^
-subcells_stray_export.stk.star:19:28: the terminal `pair.inn.gate.0` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+subcells_stray_export.stk.star:19:28: the route point `pair.inn.gate.0` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
         expose(net("inn"), gate(pair, net("inn"))[0]),
                            ^^^^^^^^^^^^^^^^^^^^^^
-subcells_stray_export.stk.star:20:29: the terminal `tail.bias.gate.0` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+subcells_stray_export.stk.star:20:29: the route point `tail.bias.gate.0` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
         expose(net("bias"), gate(tail, net("bias"))[0]),
                             ^^^^^^^^^^^^^^^^^^^^^^^
-subcells_stray_export.stk.star:21:29: the terminal `pair.outp.sd.3` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+subcells_stray_export.stk.star:21:29: the route point `pair.outp.sd.3` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
         expose(net("outp"), contacts(pair, net("outp"))[0]),
                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-subcells_stray_export.stk.star:22:29: the terminal `pair.outn.sd.2` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+subcells_stray_export.stk.star:22:29: the route point `pair.outn.sd.2` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
         expose(net("outn"), contacts(pair, net("outn"))[0]),
                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 subcells_stray_export.stk.star:23:9: expose(net("tail"), ...) targets net "tail", which does not cross this private subcell's cut
         expose(net("tail"), contacts(pair, net("tail"))[0]),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-subcells_stray_export.stk.star:23:29: the terminal `pair.tail.sd.4` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+subcells_stray_export.stk.star:23:29: the route point `pair.tail.sd.4` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
         expose(net("tail"), contacts(pair, net("tail"))[0]),
                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-subcells_stray_export.stk.star:23:29: the terminal `pair.tail.sd.5` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+subcells_stray_export.stk.star:23:29: the route point `pair.tail.sd.5` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
         expose(net("tail"), contacts(pair, net("tail"))[0]),
                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-subcells_stray_export.stk.star:23:29: the terminal `pair.tail.sd.6` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+subcells_stray_export.stk.star:23:29: the route point `pair.tail.sd.6` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
         expose(net("tail"), contacts(pair, net("tail"))[0]),
                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-subcells_stray_export.stk.star:24:28: the terminal `ground_pin` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
-        expose(net("vss"), terminal("ground_pin", source = "ground.rail")),
-                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_stray_export.stk.star:24:28: the route point `ground_pin` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        expose(net("vss"), route_point("ground_pin", source = "ground.rail")),
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 subcells_stray_export.stk.star:8:5: "bias" crosses the cut of the subcell `core`, as it is a port of the block: the subcell exports it in `interface(exports = [...])`, and it doesn't
 def core():
     ^^^^
@@ -5218,7 +5218,7 @@ exports:
 provenance:
   tail.bias.gate.0: subcells_tail.stk.star:14:17: one of the gate straps of `tail` on "bias"
   tail.tail.sd.1: subcells_tail.stk.star:15:17: one of the contacts of `tail` on "tail"
-  ground_pin: subcells_tail.stk.star:20:32: the terminal `ground_pin`, at the rows' pin `ground.rail`
+  ground_pin: subcells_tail.stk.star:20:32: the route point `ground_pin`, at the rows' pin `ground.rail`
   row.tail: subcells_tail.stk.star:12:16: the bound of the row `tail`, as the rows place it
   row.ground: subcells_tail.stk.star:13:27: the bound of the row `ground`, as the rows place it
 
@@ -5234,12 +5234,12 @@ level 1: tail: devices ["M0"], instances [], subcells [], ports ["bias", "tail",
 subcells_unexported.stk.star:12:12: crossing net "tail" of this private subcell has no active `expose(...)` or `forward(...)` declaration in the returned `interface`
     return interface(exports = [
            ^^^^^^^^^^^^^^^^^^^^^
-subcells_unexported.stk.star:13:29: the terminal `tail.bias.gate.0` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+subcells_unexported.stk.star:13:29: the route point `tail.bias.gate.0` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
         expose(net("bias"), gate(tail_row, net("bias"))[0]),
                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-subcells_unexported.stk.star:14:28: the terminal `ground_pin` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
-        expose(net("vss"), terminal("ground_pin", source = "ground.rail")),
-                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+subcells_unexported.stk.star:14:28: the route point `ground_pin` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+        expose(net("vss"), route_point("ground_pin", source = "ground.rail")),
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 subcells_unexported.stk.star:8:5: "bias" crosses the cut of the subcell `tail`, as it is a port of the block: the subcell exports it in `interface(exports = [...])`, and it doesn't
 def tail():
     ^^^^
@@ -5261,9 +5261,9 @@ syntax_error.stk.star:8:1: Parse error: unexpected new line, expected expression
 ^
 
 == terminal_unmet.stk.star
-terminal_unmet.stk.star:15:5: the terminal `spare` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
-    terminal("spare", source = "top.rail")
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+terminal_unmet.stk.star:15:5: the route point `spare` meets nothing of the graph: no segment ends at it, no access leaves it, no via stands at it and no export names it, which the lowering refuses
+    route_point("spare", source = "top.rail")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == top_level_arguments.stk.star
 top_level_arguments.stk.star:8:1: `row` is called at the script's top level: a word that declares, states or routes runs in `layout()`, the script's program, which the host calls; the top level holds functions and values, which only `p()`, `value_in`, `pdk()`, `rules()`, `matched_nets` and the words of references, as `net`, read

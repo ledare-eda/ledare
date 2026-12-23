@@ -912,7 +912,7 @@ function spelledOf(label) {
 // spell them (`spelledOf`): a net's voltage, `v(out)`; a voltage source's
 // current, `i(VIN)`; a probe's voltage, of its path as the role spells it,
 // its parts joined by a `/` as a label's are, `v(DUT/mid)` of `DUT/mid`; and
-// of a probe that reads a device's terminal or an instance's pin, the
+// of a probe that reads a device's terminal or an instance's port, the
 // view's own series of its mean, by its key, `mean:v(DUT/M1.g)`, and the
 // nodes that its binding in `analysis` names (`ReadingCurve`, `analysis.r`),
 // whose mean it is, rather than a saved vector of its label, which a dotted

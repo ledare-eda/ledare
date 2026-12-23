@@ -395,6 +395,23 @@ class DatasheetTest(unittest.TestCase):
             "of nominal.",
             text,
         )
+        # A capped bench measurement instance (`at = pvt(supply = ...)`) is
+        # reported in the same sentence, merged once per PDK across before and
+        # after layout.
+        text_format.Merge(
+            'supply_cap { capped_measurements { instance: "gain_high" tests: "test_delay" stated: 1.2 } }',
+            schematic,
+        )
+        text_format.Merge(
+            'supply_cap { capped_measurements { instance: "gain_high" tests: "test_delay" tests: "test_gradient" stated: 1.2 } }',
+            extracted,
+        )
+        text = datasheet.render([schematic, extracted])
+        self.assertEqual(text.count("On sky130A, a supply above"), 1, text)
+        self.assertIn(
+            "measurement gain_high (in delay and gradient) states 1.2 of nominal.",
+            text,
+        )
 
     def test_it_marks_the_rows_that_rest_on_a_chosen_mismatch(self) -> None:
         """Each row of a test whose samples rest on a mismatch of Ledare's

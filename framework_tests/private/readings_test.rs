@@ -5,7 +5,7 @@
 //! layout and after, compiled by `ngspice_compile`, solved by the kernel and
 //! decoded by the runner's decoder (proposals/done/names_and_terminals.md, step
 //! 5; decisions/netlists_and_simulation.md, "A voltage at a device's terminal
-//! or an instance's pin is a reading of weighted nodes, ..."):
+//! or an instance's port is a reading of weighted nodes, ..."):
 //!
 //! - **The StrongARM on sky130A,** its decisions' fixture of its pools' first
 //!   rounds, through the first rising edge of the clock:

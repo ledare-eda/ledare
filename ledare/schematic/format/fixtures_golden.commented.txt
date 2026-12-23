@@ -47,8 +47,8 @@ arguments.schi:18:9: `dummy_switch` takes `node = `, which is left out
         dummy_switch(part("MD"), switch = part("M1"), ratio = 1),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 arguments.schi:19:9: `forward_biased` takes `why = `, which is left out
-        forward_biased(pin("M1.d")),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        forward_biased(term("M1.d")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 arguments.schi:20:9: `symmetric` takes its `b`, which is left out
         symmetric(part("M1")),
         ^^^^^^^^^^^^^^^^^^^^^
@@ -83,6 +83,35 @@ comment.schi:7:20: a comment: `#` lines belong at the top of a `.schi` file; a n
 
 == conditions.schi
 reads, and prints back to itself
+
+== connections_refused.schi
+connections_refused.schi:5:38: `port("M1.d")`: M1 is a device, whose connections are terminals: write `term("M1.d")`
+    ports = [inp("a"), out("y", at = port("M1.d")), supply("vdd"), ground("vss")],
+                                     ^^^^^^^^^^^^
+connections_refused.schi:11:36: a wire step takes a terminal, a port of a part or a port of the block, and a pin is none: a device has terminals and a block has ports, so write `term("M1.g")` or `port("M1.g")`
+        wire(net("a"), [port("a"), pin("M1.g")]),
+                                   ^^^^^^^^^^^
+connections_refused.schi:12:39: `term("X1.a")`: X1 is a block, whose connections are ports: write `port("X1.a")`
+        wire(net("a"), [term("M1.g"), term("X1.a")]),
+                                      ^^^^^^^^^^^^
+connections_refused.schi:13:39: a wire step takes a terminal, a port of a part or a port of the block, and a pin is none: a device has terminals and a block has ports, so write `port("y")`
+        wire(net("y"), [port("X1.y"), pin("y")]),
+                                      ^^^^^^^^
+connections_refused.schi:16:32: `label`'s `at` takes a terminal or a port of a part, and a pin is none: a device has terminals and a block has ports, so write `term("X1.vss")` or `port("X1.vss")`
+        label(net("vss"), at = pin("X1.vss")),
+                               ^^^^^^^^^^^^^
+connections_refused.schi:17:32: `port("M1.s")`: M1 is a device, whose connections are terminals: write `term("M1.s")`
+        label(net("vss"), at = port("M1.s")),
+                               ^^^^^^^^^^^^
+connections_refused.schi:18:32: `label`'s `at` takes a terminal or a port of a part, and `port("vss")` is a port of the block
+        label(net("vss"), at = port("vss")),
+                               ^^^^^^^^^^^
+connections_refused.schi:21:24: `forward_biased`'s `junction` takes a terminal, and `port("M1.d")` is a port of a part
+        forward_biased(port("M1.d"), why = "a why"),
+                       ^^^^^^^^^^^^
+connections_refused.schi:22:24: `forward_biased`'s `junction` takes a terminal, and a pin is none: a device has terminals and a block has ports, so write `term("M1.d")`
+        forward_biased(pin("M1.d"), why = "a why"),
+                       ^^^^^^^^^^^
 
 == every_word.schi
 reads, and prints back to itself
@@ -121,10 +150,10 @@ schematic(
         ),
     },
     labels = [
-        label(net("vdd"), at = pin("C1.a")),
-        label(net("vss"), at = pin("C1.b")),
-        label(net("a"), at = pin("M1.g"), side = "left"),
-        label(net("vss"), at = pin("M1.b")),
+        label(net("vdd"), at = term("C1.a")),
+        label(net("vss"), at = term("C1.b")),
+        label(net("a"), at = term("M1.g"), side = "left"),
+        label(net("vss"), at = term("M1.b")),
     ],
     intents = [
         parasitic_symmetry(),
@@ -255,10 +284,10 @@ formulas_that_do_not_type.schi:25:17: `require`'s test is of type `Bool`, and th
 geometry_refused.schi:6:24: `at` must be non-negative, got -1
         inp("a", at = (-1, 2)),
                        ^^
-geometry_refused.schi:7:23: `pin("badpin")` names no pin: a pin is its part, a dot and its name, `M1.d`
-        out("y", at = pin("badpin")),
-                      ^^^^^^^^^^^^^
-geometry_refused.schi:8:28: `at` is `(x, y)` or a pin, `pin("M1.d")`
+geometry_refused.schi:7:23: `term("badpin")` names no terminal: a terminal is its device, a dot and its name, `M1.d`
+        out("y", at = term("badpin")),
+                      ^^^^^^^^^^^^^^
+geometry_refused.schi:8:28: `at` is `(x, y)`, a terminal, `term("M1.d")`, or a port of a part, `port("X1.y")`
         supply("vdd", at = 5),
                            ^
 geometry_refused.schi:12:15: `nmos` takes `at = `, which is left out
@@ -280,38 +309,38 @@ geometry_refused.schi:14:68: `nmos`'s `turn` is an integer literal
         "M3": nmos("core", size = p().input, at = (1.5, 2), turn = "90"),
                                                                    ^^^^
 geometry_refused.schi:17:24: `wire`'s `steps` is a list of wire steps, `[...]`
-        wire(net("a"), pin("M1.g")),
-                       ^^^^^^^^^^^
+        wire(net("a"), term("M1.g")),
+                       ^^^^^^^^^^^^
 geometry_refused.schi:18:27: `x`'s coordinate must be non-negative, got -1
-        wire(net("a"), [x(-1), y("2"), port(1), pin("badref"), (1, 2, 3)]),
+        wire(net("a"), [x(-1), y("2"), port(1), term("badref"), (1, 2, 3)]),
                           ^^
 geometry_refused.schi:18:34: `y`'s coordinate is an integer literal
-        wire(net("a"), [x(-1), y("2"), port(1), pin("badref"), (1, 2, 3)]),
+        wire(net("a"), [x(-1), y("2"), port(1), term("badref"), (1, 2, 3)]),
                                  ^^^
 geometry_refused.schi:18:45: `port`'s name is a string literal, `"..."`
-        wire(net("a"), [x(-1), y("2"), port(1), pin("badref"), (1, 2, 3)]),
+        wire(net("a"), [x(-1), y("2"), port(1), term("badref"), (1, 2, 3)]),
                                             ^
-geometry_refused.schi:18:49: `pin("badref")` names no pin: a pin is its part, a dot and its name, `M1.d`
-        wire(net("a"), [x(-1), y("2"), port(1), pin("badref"), (1, 2, 3)]),
-                                                ^^^^^^^^^^^^^
-geometry_refused.schi:18:64: a wire step is an integer pair, `(x, y)`
-        wire(net("a"), [x(-1), y("2"), port(1), pin("badref"), (1, 2, 3)]),
-                                                               ^^^^^^^^^
+geometry_refused.schi:18:49: `term("badref")` names no terminal: a terminal is its device, a dot and its name, `M1.d`
+        wire(net("a"), [x(-1), y("2"), port(1), term("badref"), (1, 2, 3)]),
+                                                ^^^^^^^^^^^^^^
+geometry_refused.schi:18:65: a wire step is an integer pair, `(x, y)`
+        wire(net("a"), [x(-1), y("2"), port(1), term("badref"), (1, 2, 3)]),
+                                                                ^^^^^^^^^
 geometry_refused.schi:21:9: `label` takes `at = `, which is left out
         label(net("a")),
         ^^^^^^^^^^^^^^^
-geometry_refused.schi:22:30: `label`'s `at` is `(x, y)` or a pin, `pin("M1.d")`
+geometry_refused.schi:22:30: `label`'s `at` is `(x, y)`, a terminal, `term("M1.d")`, or a port of a part, `port("X1.y")`
         label(net("a"), at = 123, side = "diagonal"),
                              ^^^
 geometry_refused.schi:22:42: `label`'s `side` is "diagonal": expected `"top"`, `"bottom"`, `"left"` or `"right"`
         label(net("a"), at = 123, side = "diagonal"),
                                          ^^^^^^^^^^
-geometry_refused.schi:23:52: label for supply net `vdd` takes no `side`: it is always drawn upright
-        label(net("vdd"), at = pin("M1.d"), side = "right"),
-                                                   ^^^^^^^
-geometry_refused.schi:24:52: label for ground net `vss` takes no `side`: it is always drawn upright
-        label(net("vss"), at = pin("M1.s"), side = "left"),
-                                                   ^^^^^^
+geometry_refused.schi:23:53: label for supply net `vdd` takes no `side`: it is always drawn upright
+        label(net("vdd"), at = term("M1.d"), side = "right"),
+                                                    ^^^^^^^
+geometry_refused.schi:24:53: label for ground net `vss` takes no `side`: it is always drawn upright
+        label(net("vss"), at = term("M1.s"), side = "left"),
+                                                    ^^^^^^
 
 == identifiers.schi
 identifiers.schi:4:1: `ｉｆ` reads as `if`, one of Python's own words, which no name can be: name it otherwise
@@ -489,10 +518,10 @@ names_and_edges.schi:7:13: `a.b` is no port's name: a letter or `_`, then letter
 names_and_edges.schi:8:18: `out` takes no `edge`: its keywords are `no_connect`, `at` and `doc`
         out("o", edge = "top"),
                  ^^^^^^^^^^^^
-names_and_edges.schi:9:35: `port("clk b")` names no port: a name is a letter or `_`, then letters, digits and `_`
+names_and_edges.schi:9:35: `port("clk b")` names no port of the block: a name is a letter or `_`, then letters, digits and `_`
         clock("clk", complement = port("clk b")),
                                   ^^^^^^^^^^^^^
-names_and_edges.schi:10:36: `complement` takes a port, not a number: write `port("inp")`
+names_and_edges.schi:10:36: `complement` takes a port of the block, not a number: write `port("inp")`
         clock("clk2", complement = 2),
                                    ^
 names_and_edges.schi:12:9: the port `a1` is stated twice, first at line 11
@@ -660,12 +689,12 @@ prose.schi:14:29: a `doc` is a string literal, `"..."`
 prose.schi:16:25: a device's class is a string literal, `"..."`: a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, which only a `doc` and a `why` are, and symbol `art` is raw, r"""..."""
     parts = {"M1": nmos('''core''', size = p().input, at = (10, 10))},
                         ^^^^^^^^^^
-prose.schi:18:43: a blank `why`: a `why` says why the circuit may forward-bias the junction, which the circuit carries
-        forward_biased(pin("M1.d"), why = ""),
-                                          ^^
-prose.schi:19:28: `pin`'s name is a string literal, `"..."`: a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, which only a `doc` and a `why` are, and symbol `art` is raw, r"""..."""
-        forward_biased(pin("""M1.s"""), why = "a why"),
-                           ^^^^^^^^^^
+prose.schi:18:44: a blank `why`: a `why` says why the circuit may forward-bias the junction, which the circuit carries
+        forward_biased(term("M1.d"), why = ""),
+                                           ^^
+prose.schi:19:29: `term`'s name is a string literal, `"..."`: a block of prose, """...""", reads as its words, its paragraphs apart by blank lines, which only a `doc` and a `why` are, and symbol `art` is raw, r"""..."""
+        forward_biased(term("""M1.s"""), why = "a why"),
+                            ^^^^^^^^^^
 prose.schi:21:37: a blank `why`: a `why` says why the schematic requires it, which a variant that fails it reads
     requires = [require(True, why = " ")],
                                     ^^^
@@ -694,7 +723,7 @@ schematic(
     },
     intents = [
         forward_biased(
-            pin("M1.s"),
+            term("M1.s"),
             why = """
                 the source, on a block that a hand wrote untidy, whose words read as one paragraph,
                 which the circuit carries as they read
@@ -775,64 +804,64 @@ schematic(
         "M1": nmos("core", size = p().input, at = (10, 10), doc = "It's \"quoted\"."),
     },
     labels = [
-        label(net("a"), at = pin("M1.g")),
-        label(net("vss"), at = pin("M1.b")),
+        label(net("a"), at = term("M1.g")),
+        label(net("vss"), at = term("M1.b")),
     ],
 )
 
 == references.schi
-references.schi:6:23: `at` takes a pin, not a string: write `pin("M1.g")`
+references.schi:6:23: `at` takes a terminal or a port of a part, not a string: write `term("M1.g")` or `port("M1.g")`
         inp("a", at = "M1.g"),
                       ^^^^^^
-references.schi:7:35: `complement` takes a port, and `net("clkb")` is a net
+references.schi:7:35: `complement` takes a port of the block, and `net("clkb")` is a net
         clock("clk", complement = net("clkb")),
                                   ^^^^^^^^^^^
-references.schi:8:36: `complement` takes a port, not a string: write `port("clk")`
+references.schi:8:36: `complement` takes a port of the block, not a string: write `port("clk")`
         clock("clkb", complement = "clk"),
                                    ^^^^^
-references.schi:15:13: a key of `drawn`'s `pins` takes a port, not a string: write `port("a")`
+references.schi:15:13: a key of `drawn`'s `pins` takes a port of the block, not a string: write `port("a")`
             "a": symbol_pin((-2, 0), "left"),
             ^^^
-references.schi:16:13: a key of `drawn`'s `pins` takes a port, and `net("vdd")` is a net
+references.schi:16:13: a key of `drawn`'s `pins` takes a port of the block, and `net("vdd")` is a net
             net("vdd"): symbol_pin((0, -2), "up"),
             ^^^^^^^^^^
-references.schi:17:26: `pin(...)` can't stand here: `drawn`'s `pins` values take `symbol_pin((x, y), "dir")`
+references.schi:17:26: `drawn`'s `pins` values take `symbol_pin((x, y), "dir")`
             port("vss"): pin((0, 2), "down"),
                          ^^^^^^^^^^^^^^^^^^^
 references.schi:23:14: `wire`'s `net` takes a net, not a string: write `net("a")`
-        wire("a", [port("a"), pin("M1.g")]),
+        wire("a", [port("a"), term("M1.g")]),
              ^^^
-references.schi:24:14: `wire`'s `net` takes a net, and `pin("M1.d")` is a pin
-        wire(pin("M1.d"), ["M1.d", y(4), net("a")]),
-             ^^^^^^^^^^^
-references.schi:24:28: a wire step takes a pin, not a string: write `pin("M1.d")`
-        wire(pin("M1.d"), ["M1.d", y(4), net("a")]),
-                           ^^^^^^
-references.schi:24:42: `net(...)` can't stand here: a wire step is `pin("M1.d")`, `port("inp")`, `(x, y)`, `x(n)` or `y(n)`
-        wire(pin("M1.d"), ["M1.d", y(4), net("a")]),
-                                         ^^^^^^^^
-references.schi:25:25: `part(...)` can't stand here: a wire step is `pin("M1.d")`, `port("inp")`, `(x, y)`, `x(n)` or `y(n)`
-        wire(net("a"), [part("M1"), pin("X1/M1.g")]),
+references.schi:24:14: `wire`'s `net` takes a net, and `term("M1.d")` is a terminal
+        wire(term("M1.d"), ["M1.d", y(4), net("a")]),
+             ^^^^^^^^^^^^
+references.schi:24:29: a wire step takes a terminal, a port of a part or a port of the block, not a string: write `term("M1.d")` or `port("M1.d")`
+        wire(term("M1.d"), ["M1.d", y(4), net("a")]),
+                            ^^^^^^
+references.schi:24:43: `net(...)` can't stand here: a wire step is `term("M1.d")`, `port("X1.y")`, `port("inp")`, `(x, y)`, `x(n)` or `y(n)`
+        wire(term("M1.d"), ["M1.d", y(4), net("a")]),
+                                          ^^^^^^^^
+references.schi:25:25: `part(...)` can't stand here: a wire step is `term("M1.d")`, `port("X1.y")`, `port("inp")`, `(x, y)`, `x(n)` or `y(n)`
+        wire(net("a"), [part("M1"), term("X1/M1.g")]),
                         ^^^^^^^^^^
-references.schi:25:37: `pin("X1/M1.g")` names no pin: `/` reaches inside a part, and what stands here is of the scope that the file describes
-        wire(net("a"), [part("M1"), pin("X1/M1.g")]),
-                                    ^^^^^^^^^^^^^^
+references.schi:25:37: `term("X1/M1.g")` names no terminal: `/` reaches inside a part, and what stands here is of the scope that the file describes
+        wire(net("a"), [part("M1"), term("X1/M1.g")]),
+                                    ^^^^^^^^^^^^^^^
 references.schi:26:14: `net` takes one name, by position
-        wire(net("a", "b"), [pin(name = "M1.g"), port()]),
+        wire(net("a", "b"), [term(name = "M1.g"), port()]),
              ^^^^^^^^^^^^^
-references.schi:26:30: `pin` takes one name, by position
-        wire(net("a", "b"), [pin(name = "M1.g"), port()]),
-                             ^^^^^^^^^^^^^^^^^^
-references.schi:26:50: `port` takes one name, by position
-        wire(net("a", "b"), [pin(name = "M1.g"), port()]),
-                                                 ^^^^^^
+references.schi:26:30: `term` takes one name, by position
+        wire(net("a", "b"), [term(name = "M1.g"), port()]),
+                             ^^^^^^^^^^^^^^^^^^^
+references.schi:26:51: `port` takes one name, by position
+        wire(net("a", "b"), [term(name = "M1.g"), port()]),
+                                                  ^^^^^^
 references.schi:29:15: `label`'s `net` takes a net, not a string: write `net("vdd")`
-        label("vdd", at = pin("M1.s")),
+        label("vdd", at = term("M1.s")),
               ^^^^^
-references.schi:30:32: `label`'s `at` takes a pin, not a string: write `pin("M1.b")`
+references.schi:30:32: `label`'s `at` takes a terminal or a port of a part, not a string: write `term("M1.b")` or `port("M1.b")`
         label(net("vss"), at = "M1.b"),
                                ^^^^^^
-references.schi:31:32: `label`'s `at` takes a pin, and `net("M1.b")` is a net
+references.schi:31:32: `label`'s `at` takes a terminal or a port of a part, and `net("M1.b")` is a net
         label(net("vss"), at = net("M1.b")),
                                ^^^^^^^^^^^
 references.schi:34:19: `symmetric`'s `a` takes a part, not a string: write `part("M1")`
@@ -842,26 +871,26 @@ references.schi:34:25: `symmetric`'s `b` takes a part, and `net("M2")` is a net
         symmetric("M1", net("M2")),
                         ^^^^^^^^^
 references.schi:35:24: `precise_match`'s `members` takes a part, not a string: write `part("M1")`
-        precise_match(["M1", pin("M2.d")]),
+        precise_match(["M1", term("M2.d")]),
                        ^^^^
-references.schi:35:30: `precise_match`'s `members` takes a part, and `pin("M2.d")` is a pin
-        precise_match(["M1", pin("M2.d")]),
-                             ^^^^^^^^^^^
+references.schi:35:30: `precise_match`'s `members` takes a part, and `term("M2.d")` is a terminal
+        precise_match(["M1", term("M2.d")]),
+                             ^^^^^^^^^^^^
 references.schi:36:19: `sensitive`'s `net` takes a net, not a string: write `net("a")`
         sensitive("a"),
                   ^^^
-references.schi:37:24: `aging_critical`'s `device` takes a part, and `pin("M1.d")` is a pin
-        aging_critical(pin("M1.d")),
-                       ^^^^^^^^^^^
-references.schi:38:24: `forward_biased`'s `junction` takes a pin, and `part("M1")` is a part
+references.schi:37:24: `aging_critical`'s `device` takes a part, and `term("M1.d")` is a terminal
+        aging_critical(term("M1.d")),
+                       ^^^^^^^^^^^^
+references.schi:38:24: `forward_biased`'s `junction` takes a terminal, and `part("M1")` is a part
         forward_biased(part("M1"), why = "a why"),
                        ^^^^^^^^^^
 references.schi:39:43: `dummy_switch`'s `switch` takes a part, not a string: write `part("M1")`
-        dummy_switch(part("MD"), switch = "M1", node = pin("M1.d"), ratio = 1),
+        dummy_switch(part("MD"), switch = "M1", node = term("M1.d"), ratio = 1),
                                           ^^^^
-references.schi:39:56: `dummy_switch`'s `node` takes a net, and `pin("M1.d")` is a pin
-        dummy_switch(part("MD"), switch = "M1", node = pin("M1.d"), ratio = 1),
-                                                       ^^^^^^^^^^^
+references.schi:39:56: `dummy_switch`'s `node` takes a net, and `term("M1.d")` is a terminal
+        dummy_switch(part("MD"), switch = "M1", node = term("M1.d"), ratio = 1),
+                                                       ^^^^^^^^^^^^
 references.schi:40:36: `parasitic_symmetry`'s `nets` takes a net, not a string: write `net("a")`
         parasitic_symmetry(nets = ["a"], exclude_capacitances = [("a", net("b"))]),
                                    ^^^

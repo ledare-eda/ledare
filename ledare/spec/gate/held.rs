@@ -993,7 +993,7 @@ fn meant_bindings(
         }
     }
     // Its readings of a voltage at a device's terminal or an instance's
-    // pin (proposals/done/names_and_terminals.md, step 5): each walked by the
+    // port (proposals/done/names_and_terminals.md, step 5): each walked by the
     // reading's walk, a terminal by its units and a pin by step 4's record
     // of its points' weights, whichever side of a diode it names, and each
     // node that it reads held as a probe's is, with its weight, a node of the

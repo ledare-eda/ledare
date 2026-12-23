@@ -117,7 +117,7 @@ where
 }
 
 /// A pin's form: a part, [`TERMINAL`], and its pin, `M1.d` of a device's
-/// drain or `XC.outn` of an instance's pin. Named apart from the layout's
+/// drain or `XC.outn` of an instance's port. Named apart from the layout's
 /// `Pin`, a Python value type's copy, which the layout extension's scan of
 /// its crates' sources tells by its name alone
 /// (decisions/layout_library.md, "A value type's data may be in both

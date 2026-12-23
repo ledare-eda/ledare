@@ -38,7 +38,7 @@ def _inverter(rows, gate_net, output, outwards):
     wire = segment(gate_net + "_wire", kept.landing, lift, layer = "m2", direction = outwards)
     top = boundary(gate_net + "_top", layer = "m3", side = "top")
     gate_column = segment(gate_net + "_column", lift, top, layer = "m3", direction = "up")
-    above(bound(pmos), wire, bound(nmos), own = True, name = gate_net + "_track")
+    top_to_bottom(bound(pmos), wire, bound(nmos), own = True, name = gate_net + "_track")
 
     # The output: the PMOS's drains collected above its row, the NMOS's drain
     # reached below its row, and the column between them.
@@ -48,12 +48,12 @@ def _inverter(rows, gate_net, output, outwards):
     low = access(output + "_low", drain, layer = "m2", side = "down")
     fall = via(output + "_fall", bottom = "m2", top = "m3", on = (low.landing, low.landing))
     output_column = segment(output + "_column", rise, fall, layer = "m3", direction = "down")
-    above(bound(vdd_rail), rise, bound(pmos), name = output + "_top_lane")
-    above(bound(nmos), fall, bound(vss_rail), name = output + "_bottom_lane")
+    top_to_bottom(bound(vdd_rail), rise, bound(pmos), name = output + "_top_lane")
+    top_to_bottom(bound(nmos), fall, bound(vss_rail), name = output + "_bottom_lane")
     if outwards == "left":
-        left_of(gate_column, output_column, layers = ["m3"], name = gate_net + "_columns")
+        left_to_right(gate_column, output_column, layers = ["m3"], name = gate_net + "_columns")
     else:
-        left_of(output_column, gate_column, layers = ["m3"], name = gate_net + "_columns")
+        left_to_right(output_column, gate_column, layers = ["m3"], name = gate_net + "_columns")
     return gate_column, output_column
 
 def layout():
@@ -74,7 +74,7 @@ def layout():
     # Each row's sources strapped to its tap's rail.
     for devices, signal, tap, way in ((pmos, "vdd", "top", "up"), (nmos, "vss", "ground", "down")):
         for i, contact in enumerate(contacts(devices, net(signal))):
-            at_pin = terminal("%s_rail%d" % (signal, i), source = tap + ".rail")
+            at_pin = route_point("%s_rail%d" % (signal, i), source = tap + ".rail")
             segment("%s_strap%d" % (signal, i), contact, at_pin, layer = "m1", direction = way)
 
     return interface(

@@ -458,25 +458,25 @@ look(
   layout, or of a variant that simulates its
   [children's extracted netlists](writing_a_block.md#variants), and a change of
   the layout can remove it. A path that the schematic names is refused with the
-  `net` or the `pin` to write. `<name>_check` can't tell whether the extraction
-  has the net and names it as left to the tables; one that it lacks fails the
-  build of the look's pool, which the tables build. A query of the bias point
-  reads one only where its capture binds that name, as a type's probe or a
-  look's save of it does ([The bias point](#the-bias-point)).
+  `net`, `term` or `port` to write. `<name>_check` can't tell whether the
+  extraction has the net and names it as left to the tables; one that it lacks
+  fails the build of the look's pool, which the tables build. A query of the
+  bias point reads one only where its capture binds that name, as a type's probe
+  or a look's save of it does ([The bias point](#the-bias-point)).
 
-- **A device's terminal's or an instance's pin's voltage**,
-  `v(pin("DUT/M1.g"))`, is read where it is named, not saved: each of the
+- **A device's terminal's or an instance's port's voltage**,
+  `v(term("DUT/M1.g"))`, is read where it is named, not saved: each of the
   query's calls' simulations reads it, as a probe of the path would, and
   `<name>_plan` lists it as `reads DUT/M1.g` beside the probes
-  ([A terminal's or a pin's voltage](bench_format.md#a-terminals-or-a-pins-voltage)).
+  ([A terminal's or a port's voltage](bench_format.md#a-terminals-or-a-ports-voltage)).
 
-- **A device's terminal current**, `i(pin("DUT/M1.d"))`, is read from meters
+- **A device's terminal current**, `i(term("DUT/M1.d"))`, is read from meters
   that the look adds
   ([A device's terminal current](#a-devices-terminal-current)).
 
 ### A device's terminal current
 
-A column of the current into a device's terminal, `i(pin("DUT/M1.d"))`, meters
+A column of the current into a device's terminal, `i(term("DUT/M1.d"))`, meters
 the terminal:
 
 <!-- example: metered.look -->
@@ -489,9 +489,9 @@ look(
             conditions = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
             columns = [
                 v(net("clk")),
-                i(pin("DUT/M1.d")),
-                i(pin("DUT/M1.g")),
-                i(pin("DUT/M1.s")),
+                i(term("DUT/M1.d")),
+                i(term("DUT/M1.g")),
+                i(term("DUT/M1.s")),
                 v(net("DUT/tail")),
             ],
             doc = """
@@ -509,7 +509,7 @@ look(
   by a dot, `DUT/X1/M3.g`. A look meters a MOSFET's `d`, `g`, `s` and `b`, a PDK
   resistor's `a`, `b` and `body`, and a PDK capacitor's `a` and `b`; any other
   device's terminal is refused when the pool plans, before layout and after it,
-  as `<name>_check` shows of the schematic. `v(pin("DUT/M1.d"))` is the voltage
+  as `<name>_check` shows of the schematic. `v(term("DUT/M1.d"))` is the voltage
   at the same terminal ([Columns](#columns)).
 
 - **A meter is a source of 0 V in the testbench.** The deck moves each pin that
@@ -660,7 +660,9 @@ look(
   writes its own and sweeps none.
 
 - **`at = pvt(...)` moves the condition that the call simulates at**, which
-  `calls.arrow` and `<name>_plan` give beside the condition as written:
+  `calls.arrow` and `<name>_plan` give beside the condition as written; an
+  explicit `supply` above the PDK's voltage cap is lowered to that cap, just as
+  a test's or query's `supplies(...)` are:
 
   ```text
     call late/0/late_large/0
@@ -694,7 +696,7 @@ look(
         "heaviest": query(
             activity = "positive_at_0_8_of_supply",
             where = corners("ff") * supplies(1.1),
-            columns = [v(net("outp")), v(net("DUT/tail")), i(pin("DUT/M1.d"))],
+            columns = [v(net("outp")), v(net("DUT/tail")), i(term("DUT/M1.d"))],
             doc = """
                 What sign-off simulated of the activity that draws the most, at ff and the highest
                 supply: an output, the tail inside the block and the current into M1's drain.
@@ -758,11 +760,11 @@ ledare_look(
   pool it meters only PDK resistors (so MOSFET, capacitor and diode terminal
   currents are published only for laid-out blocks; use a metered query on a test
   to read them without a layout). `v(net("DUT/X1/mid"))` reads any net that the
-  block's devices connect, and `i(pin("DUT/M1.d"))` reads the current into a
+  block's devices connect, and `i(term("DUT/M1.d"))` reads the current into a
   metered device's terminal, from its net, as `<name>_check` finds the path on
   the schematic: positive into an NMOS's drain while it conducts.
-  `v(pin("DUT/M1.g"))` reads the voltage at a device's terminal, and
-  `v(pin("DUT/X1.out"))` at an instance's pin, the net that it is on: the
+  `v(term("DUT/M1.g"))` reads the voltage at a device's terminal, and
+  `v(port("DUT/X1.out"))` at an instance's port, the net that it is on: the
   StrongARM's `DUT/M1.d` is M1's drain by either word, `v` its net and `i` the
   current into it. A body and a diode's other side are refused by
   `<name>_check`. A port of the block is the fixture's net, `v(net("outp"))`, as
@@ -833,15 +835,15 @@ thing the name in it is of.
   the schematic: the instances from the fixture's, `DUT`, down, then the net,
   each joined by a slash, so `v(net("DUT/X1/mid"))` is net `mid` of the block's
   instance `X1`.
-- **`v(pin("DUT/M1.g"))`** is the voltage at a device's terminal, and
-  `v(pin("DUT/X1.out"))` at an instance's pin, as a probe of the path reads it
-  ([A terminal's or a pin's voltage](bench_format.md#a-terminals-or-a-pins-voltage)):
+- **`v(term("DUT/M1.g"))`** is the voltage at a device's terminal, and
+  `v(port("DUT/X1.out"))` at an instance's port, as a probe of the path reads it
+  ([A terminal's or a port's voltage](bench_format.md#a-terminals-or-a-ports-voltage)):
   a query that simulates reads it, a test's query where the measure's type
   probes it and an activity's query at the net that it is on; no query of the
   bias point but an activity's reads one, as the capture holds the block's nets
   alone. Where the schematic has a net named `M1.d` beside M1's drain,
   `v(net("DUT/M1.d"))` is refused: the path reads the drain. A terminal's
-  current, `i(pin("DUT/M1.d"))`, is a column of a query that simulates
+  current, `i(term("DUT/M1.d"))`, is a column of a query that simulates
   ([A device's terminal current](#a-devices-terminal-current)) and of an
   activity's query ([A query of an activity](#a-query-of-an-activity)), never of
   a test's, whose pool meters nothing.
@@ -1128,7 +1130,7 @@ look(
   the binding alone is enough, and the nested path then reads the placeholder's
   NaN. A term of the schematic that the capture doesn't hold is refused when the
   tables are written, by its name; `<name>_check` can't prove it.
-- **It holds no terminal's or pin's voltage**, `v(pin("DUT/M1.g"))`: its nets
+- **It holds no terminal's or pin's voltage**, `v(term("DUT/M1.g"))`: its nets
   are each at its named node, and no unit's or pin's, so `<name>_check` refuses
   one, saying to read the net that it is on by its name, or the query's
   analyses. An activity's capture reads it at its net
@@ -1288,7 +1290,7 @@ quantity's column states its unit in its field's metadata,
 | `activity` | The activity, of an activity's query; else null. |
 | `index`, `sample` | The condition's place in the test's full list, the query's conditions or the pool's of the activity, and the sample's in its whole population, each from 0; `sample` null of an activity's. |
 | `corner`, `passive_corner`, `temperature`, `supply`, each axis of the block's own, `gradient` | The condition as the spec wrote it: the temperature in degC, the supply as a fraction of the nominal, an axis in the unit that its field states. `gradient` is a gradient's case, else null. |
-| `simulated_corner`, `simulated_passive_corner`, `simulated_temperature`, `simulated_supply`, `simulated_<axis>`, `simulated_gradient` | The condition as it was simulated, which differs where an instance states `at = pvt(...)`, and of an activity's in the passive corner where one simulation stands for several conditions. |
+| `simulated_corner`, `simulated_passive_corner`, `simulated_temperature`, `simulated_supply`, `simulated_<axis>`, `simulated_gradient` | The condition as it was simulated, which differs where an instance states `at = pvt(...)` (with any explicit supply above the PDK's voltage cap lowered to the cap), and of an activity's in the passive corner where one simulation stands for several conditions. |
 | `seed` | The Monte Carlo sample's seed, or null. |
 | `status` | `measured`; `refused` where the type's extraction refused the call; `aborted` where an analysis of one of the call's simulations aborted; or `failed after` where its analyses only followed an abort in the same reading of the circuit, which may be another call's. A call of several simulations is `aborted` where any of them is. An activity's, which no type extracts, is `measured` where its simulation completed. |
 | `error` | The refusal's words, ngspice's of an abort, or null. |
@@ -1983,7 +1985,8 @@ search's later stages have it.
 A look doesn't do these yet:
 
 - **A device's static channel current**, `sign(vd − vs)·|id|`, without its
-  capacitive currents. `i(pin("DUT/M1.d"))` is the whole current into the drain.
+  capacitive currents. `i(term("DUT/M1.d"))` is the whole current into the
+  drain.
 - **A device's terminal current in a test's query**, which no check meters.
   Query the test's measure with `simulate`.
 

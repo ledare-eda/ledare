@@ -520,10 +520,10 @@ pub(super) fn build(
     }
     if inputs.expanded.top_to_bottom {
         statements.push(StatementItem {
-            id: "top-to-bottom".to_owned(),
-            kind: "top_to_bottom".to_owned(),
+            id: "mirrored-fill".to_owned(),
+            kind: "mirrored_fill".to_owned(),
             badge: "SYM".to_owned(),
-            title: "top_to_bottom fill mirroring".to_owned(),
+            title: "Fill mirrored across the middle".to_owned(),
             source: String::new(),
             why: String::new(),
             detail: "Asks for dummy fill mirrored across the drawn box's middle row (across both \

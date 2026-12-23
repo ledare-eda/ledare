@@ -111,7 +111,7 @@ class _Searching:
 
 
 class _Stuck(_Searching):
-    """A search whose advance fails."""
+    """A search whose advance fails at stage 1."""
 
     def advance(
         self,
@@ -120,6 +120,21 @@ class _Stuck(_Searching):
         results: Results,
     ) -> Step | Done:
         raise ValueError("the search found nothing")
+
+
+class _StuckLater(_Searching):
+    """A search whose advance fails on stage 2 after advancing once."""
+
+    def advance(
+        self,
+        parameters: OperatingPointParameters,
+        fixture: Fixture,
+        results: Results,
+    ) -> Step | Done:
+        state = cast(OperatingPointParameters, results.state)
+        if state.voltages:
+            raise ValueError("stage 2 failed to bracket")
+        return super().advance(parameters, fixture, results)
 
 
 def _runfile(path: str) -> Path:
@@ -247,7 +262,17 @@ class DataRunTest(unittest.TestCase):
         parameters.voltages.append(Net(name="none"))
         changed_requests.requests[0].parameters.CopyFrom(pack(parameters))
         refused = data_run.answered_alone(OperatingPoint, changed, self.pdk)
-        self.assertIn("none", refused[request.id].error)
+        plan_error = refused[request.id].error
+        self.assertTrue(
+            plan_error.startswith(
+                "test supply, measure supply [supply/0/supply/0] (tt, 27 °C, supply 1x), "
+                "plan (stage 1): "
+            ),
+            plan_error,
+        )
+        self.assertNotIn("plan (stage 1): Traceback", plan_error)
+        self.assertIn("none", plan_error.splitlines()[0])
+        self.assertIn("\n  Traceback (most recent call last):", plan_error)
         # A search, through its advances, extracted from its last stage's
         # results and its end's state, y's voltage, which its first stage
         # didn't save; and the error of an advance that fails.
@@ -258,7 +283,36 @@ class DataRunTest(unittest.TestCase):
         self.assertEqual(list(searched.voltages), ["y"])
         self.assertEqual(voltages["y"], searched.voltages["y"])
         stuck = data_run.answered_alone(_Stuck, planned, self.pdk)[request.id]
-        self.assertIn("the search found nothing", stuck.error)
+        self.assertEqual(
+            stuck.error.splitlines()[0],
+            "test supply, measure supply [supply/0/supply/0] (tt, 27 °C, supply 1x), "
+            "advance from stage 1: ValueError: the search found nothing",
+        )
+        self.assertIn("\n  Traceback (most recent call last):", stuck.error)
+        # An advance that fails on a later stage reports that stage, and
+        # swept/non-nominal condition values appear in the headline.
+        swept_inputs = protocol_pb2.CompileInputs()
+        swept_inputs.CopyFrom(planned.compile_inputs)
+        swept_condition = swept_inputs.calls[0].condition
+        swept_condition.corner = "fs"
+        swept_condition.temperature.value = 125.0
+        swept_condition.supply_scale.value = 0.9
+        swept_axis = swept_condition.swept.add(name="common_mode")
+        swept_axis.quantity.value = 0.8
+        swept_axis.quantity.unit = "1"
+        swept_planned = data_run.PlannedCalls(
+            requests=planned.requests, compile_inputs=swept_inputs
+        )
+        stuck_later = data_run.answered_alone(_StuckLater, swept_planned, self.pdk)[
+            request.id
+        ]
+        self.assertEqual(
+            stuck_later.error.splitlines()[0],
+            "test supply, measure supply [supply/0/supply/0] "
+            "(fs, 125 °C, supply 0.9x, common_mode=0.8), "
+            "advance from stage 2: ValueError: stage 2 failed to bracket",
+        )
+        self.assertIn("\n  Traceback (most recent call last):", stuck_later.error)
 
     def test_a_test_s_call_is_picked_at_its_condition_and_measured(self) -> None:
         found = _found()
@@ -281,13 +335,32 @@ class DataRunTest(unittest.TestCase):
         ).voltages
         self.assertEqual(list(voltages), ["y"])
         parameters.voltages.append(Net(name="none"))
-        with self.assertRaisesRegex(ValueError, "none"):
+        with self.assertRaises(ValueError) as raised:
             data_run.measured(
                 OperatingPoint,
                 data_run.with_parameters(planned, parameters),
                 self.pdk,
                 OperatingPointResult,
             )
+        message = str(raised.exception)
+        self.assertTrue(
+            message.startswith(
+                "test supply, measure supply [supply/0/supply/0] (tt, 27 °C, supply 1x), "
+                "plan (stage 1): "
+            ),
+            message,
+        )
+        self.assertIn("none", message.splitlines()[0])
+        self.assertIn("\n  Traceback (most recent call last):", message)
+        with self.assertRaises(ValueError) as raised_adv:
+            data_run.measured(_Stuck, planned, self.pdk, OperatingPointResult)
+        adv_message = str(raised_adv.exception)
+        self.assertEqual(
+            adv_message.splitlines()[0],
+            "test supply, measure supply [supply/0/supply/0] (tt, 27 °C, supply 1x), "
+            "advance from stage 1: ValueError: the search found nothing",
+        )
+        self.assertIn("\n  Traceback (most recent call last):", adv_message)
         # A condition at which the test calls none.
         with self.assertRaisesRegex(ValueError, "test_supply calls 0 instances"):
             data_run.call(found, self.block, "test_supply", self.pdk, supply_scale=2.0)

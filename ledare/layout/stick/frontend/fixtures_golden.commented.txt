@@ -578,15 +578,15 @@ interface_references_refused.stk:9:24: `expose`'s `port` takes a net, not a stri
 interface_references_refused.stk:11:24: `expose`'s `port` is `port("vss")`: a subcell has no ports: name the net that leaves it, `net("vss")`
                 expose(port("vss"), vss),
                        ^^^^^^^^^^^
-interface_references_refused.stk:12:25: `forward`'s `pin` takes a pin, not a string: write `pin("XP.top")`
+interface_references_refused.stk:12:25: `forward`'s `port` takes a port of a part, not a string: write `port("XP.top")`
                 forward("XP.top"),
                         ^^^^^^^^
-interface_references_refused.stk:13:25: `forward`'s `pin` takes a pin, and `part("XP")` is a part
+interface_references_refused.stk:13:25: `forward`'s `port` takes a port of a part, and `part("XP")` is a part
                 forward(part("XP")),
                         ^^^^^^^^^^
-interface_references_refused.stk:14:25: `pin("XP")` names no pin: a pin is its part, a dot and its name, `M1.d`
-                forward(pin("XP")),
-                        ^^^^^^^^^
+interface_references_refused.stk:14:25: `forward`'s `port` takes a port of a part, and `port("XP")` is a port of the block
+                forward(port("XP")),
+                        ^^^^^^^^^^
 interface_references_refused.stk:15:31: `forward_group`'s `instance` takes a part, not a string: write `part("XP")`
                 forward_group("XP", "bottoms"),
                               ^^^^
@@ -623,7 +623,7 @@ interface_references_refused.stk:57:29: `continuable`'s `port` takes a net, not 
 interface_references_refused.stk:58:29: `continuable`'s `port` is `port("vss")`: a subcell has no ports: name the net that leaves it, `net("vss")`
                 continuable(port("vss")),
                             ^^^^^^^^^^^
-interface_references_refused.stk:60:45: `connect`'s `port` takes a port, not a string: write `port("vss")`
+interface_references_refused.stk:60:45: `connect`'s `port` takes a port of the block, not a string: write `port("vss")`
             requires_from_parent = [connect("vss", all_sites = True)],
                                             ^^^^^
 interface_references_refused.stk:73:27: `expose`'s `port` is `net("vss")`: the block's own layout names a port that its schematic declares, `port("vss")`
@@ -1134,9 +1134,9 @@ references_refused.stk:26:31: the net of `column` takes a net, not a string: wri
 references_refused.stk:26:66: the net of `contact_set` takes a net, not a string: write `net("vss")`
                 vss := column("vss", centred_on = contact_set(a, "vss")),
                                                                  ^^^^^
-references_refused.stk:27:33: the net of `column` takes a net, and `pin("M1.d")` is a pin
-                wrong := column(pin("M1.d")),
-                                ^^^^^^^^^^^
+references_refused.stk:27:33: the net of `column` takes a net, and `term("M1.d")` is a terminal
+                wrong := column(term("M1.d")),
+                                ^^^^^^^^^^^^
 references_refused.stk:28:31: `net("p\nq")` names no net: a name is one line
                 bus := column(net("p\nq")),
                               ^^^^^^^^^^^
@@ -1167,85 +1167,91 @@ references_refused.stk:37:27: a subcell is placed by its call: write `cell(pair(
 references_refused.stk:38:27: `cell`'s `child` takes a part, and `net("vss")` is a net
                 f := cell(net("vss")),
                           ^^^^^^^^^^
-references_refused.stk:41:32: a member of `cells`' `mirrored` takes a part, not a string: write `part("XP")`
+references_refused.stk:39:27: `cell`'s `child` takes a part, and `term("M1.d")` is a terminal
+                h := cell(term("M1.d")),
+                          ^^^^^^^^^^^^
+references_refused.stk:40:27: `cell`'s `child` takes a part, and a pin is none: write `part("M1")`
+                i := cell(pin("XC.vss")),
+                          ^^^^^^^^^^^^^
+references_refused.stk:43:32: a member of `cells`' `mirrored` takes a part, not a string: write `part("XP")`
                     mirrored = ["XP"],
                                ^^^^^^
-references_refused.stk:42:31: a key of `cells`' `turned` takes a part, not a string: write `part("XP")`
-                    turned = {"XP": 90, pin("XN.a"): 90, part("X1/XN"): 90},
+references_refused.stk:44:31: a key of `cells`' `turned` takes a part, not a string: write `part("XP")`
+                    turned = {"XP": 90, port("XN.a"): 90, part("X1/XN"): 90},
                               ^^^^
-references_refused.stk:42:41: a key of `cells`' `turned` takes a part, and `pin("XN.a")` is a pin
-                    turned = {"XP": 90, pin("XN.a"): 90, part("X1/XN"): 90},
-                                        ^^^^^^^^^^^
-references_refused.stk:42:58: `part("X1/XN")` names no part: `/` reaches inside a part, and what stands here is of the scope that the file describes
-                    turned = {"XP": 90, pin("XN.a"): 90, part("X1/XN"): 90},
-                                                         ^^^^^^^^^^^^^
-references_refused.stk:45:21: nothing names `w_inp`: a wire is labelled only where a statement names it
+references_refused.stk:44:41: a key of `cells`' `turned` takes a part, and `port("XN.a")` is a port of a part
+                    turned = {"XP": 90, port("XN.a"): 90, part("X1/XN"): 90},
+                                        ^^^^^^^^^^^^
+references_refused.stk:44:59: `part("X1/XN")` names no part: `/` reaches inside a part, and what stands here is of the scope that the file describes
+                    turned = {"XP": 90, port("XN.a"): 90, part("X1/XN"): 90},
+                                                          ^^^^^^^^^^^^^
+references_refused.stk:47:21: nothing names `w_inp`: a wire is labelled only where a statement names it
                     w_inp := wire("inp", contacts(g, only = ["XP.a", site("XN.a", key = "left")])),
                     ^^^^^
-references_refused.stk:45:35: the net of `wire` takes a net, not a string: write `net("inp")`
+references_refused.stk:47:35: the net of `wire` takes a net, not a string: write `net("inp")`
                     w_inp := wire("inp", contacts(g, only = ["XP.a", site("XN.a", key = "left")])),
                                   ^^^^^
-references_refused.stk:45:62: an entry of `only` of `contacts` takes a pin, not a string: write `pin("XP.a")`
+references_refused.stk:47:62: an entry of `only` of `contacts` takes a port of a part or a terminal, not a string: write `port("XP.a")` or `term("XP.a")`
                     w_inp := wire("inp", contacts(g, only = ["XP.a", site("XN.a", key = "left")])),
                                                              ^^^^^^
-references_refused.stk:45:75: `site`'s `pin` in `only` of `contacts` takes a pin, not a string: write `pin("XN.a")`
+references_refused.stk:47:75: `site`'s `port` in `only` of `contacts` takes a port of a part, not a string: write `port("XN.a")`
                     w_inp := wire("inp", contacts(g, only = ["XP.a", site("XN.a", key = "left")])),
                                                                           ^^^^^^
-references_refused.stk:46:21: nothing names `w_inn`: a wire is labelled only where a statement names it
+references_refused.stk:48:21: nothing names `w_inn`: a wire is labelled only where a statement names it
                     w_inn := wire(
                     ^^^^^
-references_refused.stk:48:45: `site` takes `key = `, which is left out
-                        contacts(g, only = [site(pin("XP.a"), "left"), site(pin("XN.a")), net("inn")]),
-                                            ^^^^^^^^^^^^^^^^^^^^^^^^^
-references_refused.stk:48:63: `site` takes 1 positional argument: the site's name is its `key = `
-                        contacts(g, only = [site(pin("XP.a"), "left"), site(pin("XN.a")), net("inn")]),
-                                                              ^^^^^^
-references_refused.stk:48:72: `site` takes `key = `, which is left out
-                        contacts(g, only = [site(pin("XP.a"), "left"), site(pin("XN.a")), net("inn")]),
-                                                                       ^^^^^^^^^^^^^^^^^
-references_refused.stk:48:91: an entry of `only` of `contacts` takes a pin, and `net("inn")` is a net
-                        contacts(g, only = [site(pin("XP.a"), "left"), site(pin("XN.a")), net("inn")]),
-                                                                                          ^^^^^^^^^^
-references_refused.stk:52:42: a net in `mirror_x`'s `nets` takes a net, not a string: write `net("inp")`
-            symmetry = [mirror_x(nets = {"inp": "inn", net("a"): pin("X1.b")})],
+references_refused.stk:50:45: `site` takes `key = `, which is left out
+                        contacts(g, only = [site(port("XP.a"), "left"), site(port("XN.a")), net("inn")]),
+                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+references_refused.stk:50:64: `site` takes 1 positional argument: the site's name is its `key = `
+                        contacts(g, only = [site(port("XP.a"), "left"), site(port("XN.a")), net("inn")]),
+                                                               ^^^^^^
+references_refused.stk:50:73: `site` takes `key = `, which is left out
+                        contacts(g, only = [site(port("XP.a"), "left"), site(port("XN.a")), net("inn")]),
+                                                                        ^^^^^^^^^^^^^^^^^^
+references_refused.stk:50:93: an entry of `only` of `contacts` takes a port of a part or a terminal, and `net("inn")` is a net
+                        contacts(g, only = [site(port("XP.a"), "left"), site(port("XN.a")), net("inn")]),
+                                                                                            ^^^^^^^^^^
+references_refused.stk:54:42: a net in `mirror_x`'s `nets` takes a net, not a string: write `net("inp")`
+            symmetry = [mirror_x(nets = {"inp": "inn", net("a"): port("X1.b")})],
                                          ^^^^^
-references_refused.stk:52:49: a net in `mirror_x`'s `nets` takes a net, not a string: write `net("inn")`
-            symmetry = [mirror_x(nets = {"inp": "inn", net("a"): pin("X1.b")})],
+references_refused.stk:54:49: a net in `mirror_x`'s `nets` takes a net, not a string: write `net("inn")`
+            symmetry = [mirror_x(nets = {"inp": "inn", net("a"): port("X1.b")})],
                                                 ^^^^^
-references_refused.stk:52:66: a net in `mirror_x`'s `nets` takes a net, and `pin("X1.b")` is a pin
-            symmetry = [mirror_x(nets = {"inp": "inn", net("a"): pin("X1.b")})],
-                                                                 ^^^^^^^^^^^
-references_refused.stk:56:17: a member of `spacing`'s `a` takes a net, not a string: write `net("inp")`
+references_refused.stk:54:66: a net in `mirror_x`'s `nets` takes a net, and `port("X1.b")` is a port of a part
+            symmetry = [mirror_x(nets = {"inp": "inn", net("a"): port("X1.b")})],
+                                                                 ^^^^^^^^^^^^
+references_refused.stk:58:17: a member of `spacing`'s `a` takes a net, not a string: write `net("inp")`
         spacing(["inp"], net("inn"), times = 2),
                 ^^^^^^^
-references_refused.stk:56:26: `spacing`'s `b` is of type `List[Net]`, and this formula is of type `net`
+references_refused.stk:58:26: `spacing`'s `b` is of type `List[Net]`, and this formula is of type `net`
         spacing(["inp"], net("inn"), times = 2),
                          ^^^^^^^^^^
-references_refused.stk:57:20: a list in a formula holds string literals or references: a list whose members differ by variant is `[...] if c else [...]`
+references_refused.stk:59:20: a list in a formula holds string literals or references: a list whose members differ by variant is `[...] if c else [...]`
         min_width([net("inp") if p().doubled else net("inn")], 400),
                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-references_refused.stk:58:16: `shield`'s `net` takes a net, not a string: write `net("bias")`
+references_refused.stk:60:16: `shield`'s `net` takes a net, not a string: write `net("bias")`
         shield("bias", by = net("vss") if p().doubled else "vdd"),
                ^^^^^^
-references_refused.stk:58:29: `shield`'s `by` takes a net, not a string: write `net("vdd")`
+references_refused.stk:60:29: `shield`'s `by` takes a net, not a string: write `net("vdd")`
         shield("bias", by = net("vss") if p().doubled else "vdd"),
                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-references_refused.stk:59:26: `net`'s name is a string literal, `"..."`
+references_refused.stk:61:26: `net`'s name is a string literal, `"..."`
         single_cuts([net(p().label)]),
                          ^^^^^^^^^
-references_refused.stk:60:36: a list holds references alone or strings alone, and this is a string
+references_refused.stk:62:36: a list holds references alone or strings alone, and this is a string
         same_metal([part("X1/M1"), "M2"], coverage = "equal"),
                                    ^^^^
-references_refused.stk:61:17: `==` compares no references, which a formula only chooses among
+references_refused.stk:63:17: `==` compares no references, which a formula only chooses among
         require(net("a") == net("b"), why = "a comparison"),
                 ^^^^^^^^
-references_refused.stk:62:37: a member of `allow_unrelated_conductors`'s `devices` takes a part, and `pin("M1.d")` is a pin
-        allow_unrelated_conductors([pin("M1.d")], why = "a pin is no part"),
-                                    ^^^^^^^^^^^
-references_refused.stk:63:28: a member of `no_widening`'s `nets` takes a net, and `part("M1")` is a part
+references_refused.stk:64:37: a member of `allow_unrelated_conductors`'s `devices` takes a part, and `term("M1.d")` is a terminal
+        allow_unrelated_conductors([term("M1.d")], why = "a pin is no part"),
+                                    ^^^^^^^^^^^^
+references_refused.stk:65:28: a member of `no_widening`'s `nets` takes a net, and `part("M1")` is a part
         no_widening(nets = mixed, why = "two kinds in one list"),
                            ^^^^^
-references_refused.stk:64:28: a member of `no_end_pads`'s `nets` takes a net, and `part("XP")` is a part
+references_refused.stk:66:28: a member of `no_end_pads`'s `nets` takes a net, and `part("XP")` is a part
         no_end_pads(nets = masks, why = "two kinds in two branches"),
                            ^^^^^
 
@@ -1411,16 +1417,19 @@ subcell_refused.stk:51:5: a statement after `return layout(...)`, which ends a s
 subcell_refused.stk:54:5: `row` is a word of the format: a subcell takes a name of its own
 def row():
     ^^^
-subcell_refused.stk:58:5: `x` is bound as a formula, and subcells share one namespace with the top-level formulas
+subcell_refused.stk:58:5: `term` is a word of the format: a subcell takes a name of its own
+def term():
+    ^^^^
+subcell_refused.stk:61:5: `x` is bound as a formula, and subcells share one namespace with the top-level formulas
 def x():
     ^
-subcell_refused.stk:62:5: the subcell `twice` is called from nowhere: a row of cells places it, `cell(twice())`
+subcell_refused.stk:65:5: the subcell `twice` is called from nowhere: a row of cells places it, `cell(twice())`
 def twice():
     ^^^^^
-subcell_refused.stk:66:5: the subcell `twice` is defined twice: a subcell is defined once
+subcell_refused.stk:69:5: the subcell `twice` is defined twice: a subcell is defined once
 def twice():
     ^^^^^
-subcell_refused.stk:73:5: a `def` comes before `layout(...)`, which ends the file
+subcell_refused.stk:76:5: a `def` comes before `layout(...)`, which ends the file
 def after_layout():
     ^^^^^^^^^^^^
 

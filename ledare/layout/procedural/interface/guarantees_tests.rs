@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Unit tests of an interface's guarantees: `continuable`, with the terminals
+//! Unit tests of an interface's guarantees: `continuable`, with the route points
 //! that continue, `reaches` of a port and of a group, `abut` and `line_at`.
 
 use expansion_rust_proto::ledare::stick::authored_access_leaf;
@@ -49,17 +49,17 @@ fn procedural_continuable_and_terminal_continues_semantics_and_diagnostics() {
     assert!(err.contains("cannot be a `union(...)`"), "{err}");
 
     // Checked DAC inputs with L-shaped continuable `vdd` site `"left"` on `XC` plus
-    // tap rail `rvss` extended via `terminal(..., source = "vss.rail", continues = True)`:
-    // - `terminal(..., source = s_left, continues = True)` succeeds on the L site
-    // - `terminal(..., source = "vss.rail", continues = True)` collects `extra_segments` on `rvss`
-    // - `terminal(..., source = s_left, continues = False)` still refuses the non-rectangular L site
+    // tap rail `rvss` extended via `route_point(..., source = "vss.rail", continues = True)`:
+    // - `route_point(..., source = s_left, continues = True)` succeeds on the L site
+    // - `route_point(..., source = "vss.rail", continues = True)` collects `extra_segments` on `rvss`
+    // - `route_point(..., source = s_left, continues = False)` still refuses the non-rectangular L site
     let cont_l_src = program(&format!(
         "{dac_rows}\
          s_left = xc.port(\"vdd\").site(\"left\")\n\
-         t_top = terminal(\"vdd_top\", source = s_left, continues = True)\n\
+         t_top = route_point(\"vdd_top\", source = s_left, continues = True)\n\
          north = boundary(\"north\", layer = \"m1\", side = \"top\")\n\
          ext = segment(\"ext\", t_top, north, layer = \"m1\", direction = \"up\")\n\
-         t_vss = terminal(\"vss_r\", source = \"vss.rail\", continues = True)\n\
+         t_vss = route_point(\"vss_r\", source = \"vss.rail\", continues = True)\n\
          east = boundary(\"east\", layer = \"m1\", side = \"right\")\n\
          vss_ext = segment(\"vss_ext\", t_vss, east, layer = \"m1\", direction = \"right\")\n\
          return interface(\n\
@@ -74,7 +74,7 @@ fn procedural_continuable_and_terminal_continues_semantics_and_diagnostics() {
          )\n"
     ));
     let out = run(&checked_dac_inputs_with_options(&cont_l_src, true, true)).unwrap_or_else(|e| {
-        panic!("terminal(..., continues = True) on L site & tap rail must succeed: {e:?}")
+        panic!("route_point(..., continues = True) on L site & tap rail must succeed: {e:?}")
     });
     let graph = out.expanded.graph.as_option().expect("graph");
     assert!(
@@ -143,7 +143,7 @@ fn procedural_continuable_and_terminal_continues_semantics_and_diagnostics() {
     let no_offer_src = program(&format!(
         "{dac_rows}\
          s_vss = xc.port(\"vss\").site()\n\
-         terminal(\"xc_vss_r\", source = s_vss, continues = True)\n"
+         route_point(\"xc_vss_r\", source = s_vss, continues = True)\n"
     ));
     let err = err_text(
         &no_offer_src,

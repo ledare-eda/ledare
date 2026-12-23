@@ -140,7 +140,7 @@ rust_test(
     edition = RUST_EDITION,
 )
 
-# The reading of a voltage at a device's terminal or an instance's pin
+# The reading of a voltage at a device's terminal or an instance's port
 # (reading.rs; proposals/done/names_and_terminals.md, step 5): the nodes that it
 # reads and their weights, before layout the net that it is on and after it
 # the mean over its units or its points, which the compile program saves and
@@ -161,6 +161,7 @@ rust_library(
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:net_names_rust",
+        "//ledare/circuit:reference_kinds_rust",
         "//ledare/circuit:references_rust",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",

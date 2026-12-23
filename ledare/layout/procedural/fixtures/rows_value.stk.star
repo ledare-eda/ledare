@@ -12,9 +12,9 @@ def layout():
         row("tail", "M0", sd = "up"),
         rail("ground", net("vss")),
     ])
-    ground = rows.pins["ground.rail"]
+    ground = rows.contacts["ground.rail"]
     fail("\n".join([
-        "%d pins" % len(rows.pins),
+        "%d pins" % len(rows.contacts),
         "%s of %s on %s: %d %d %d %d, centre %d %d" % (
             ground.name,
             ground.net.name,
@@ -26,5 +26,5 @@ def layout():
             ground.rect.cx,
             ground.rect.cy,
         ),
-        " ".join(sorted([name for name in rows.pins if name.startswith("tail.")])),
+        " ".join(sorted([name for name in rows.contacts if name.startswith("tail.")])),
     ]))

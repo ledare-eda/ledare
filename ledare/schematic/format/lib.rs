@@ -23,7 +23,7 @@
 //! - its words are the vocabulary's, the crate `schematic_words`
 //!   (ledare/schematic/words/), which the reader looks each call's word up
 //!   in, beside the format's own (`schematic`, `wire`, `label`, `port`, `x`,
-//!   `y`, `box`, `triangle`, `trapezoid`, `drawn`, `pin`, `instance`, `child`,
+//!   `y`, `box`, `triangle`, `trapezoid`, `drawn`, `symbol_pin`, `instance`, `child`,
 //!   `p`, `preset_match`, and `require`);
 //! - an entry's `when` and its switches are the formulas crate's, as a
 //!   stick diagram's are, and an entry's `when` narrows what the entry

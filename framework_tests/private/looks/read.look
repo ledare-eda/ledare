@@ -10,10 +10,10 @@ look(
             conditions = nominal,
             columns = [
                 v(net("DUT/tail")),
-                v(pin("DUT/M0.d")),
+                v(term("DUT/M0.d")),
                 v(net("ibias")),
-                v(pin("DUT/M0.g")),
-                i(pin("DUT/M0.d")),
+                v(term("DUT/M0.g")),
+                i(term("DUT/M0.d")),
             ],
             doc = """
                 The preamplifier's recovery from a large input, reading the voltage at its tail

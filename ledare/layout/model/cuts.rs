@@ -825,7 +825,7 @@ impl<S: Clone> Tree<S> {
                              and contacts top to bottom"
                         }
                         Words::Script => {
-                            "or passive rows paired top to bottom with `top_to_bottom(...)` \
+                            "or passive rows paired top to bottom with `mirrored_fill(...)` \
                              before single-frame `place_rows(..., images = ...)`"
                         }
                     };

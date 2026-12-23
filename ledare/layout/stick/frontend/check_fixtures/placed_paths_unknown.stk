@@ -6,10 +6,10 @@
 layout(
     interface = interface(
         exports = [
-            forward(pin("XC.p")),
-            forward(pin("XC.n")),
-            forward(pin("XD.p")),
-            forward(pin("XD.n")),
+            forward(port("XC.p")),
+            forward(port("XC.n")),
+            forward(port("XD.p")),
+            forward(port("XD.n")),
             expose(
                 port("vss"),
                 sites = {"c": contact_set(c, net("vss")), "d": contact_set(d, net("vss"))},

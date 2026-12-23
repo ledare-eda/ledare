@@ -6,10 +6,10 @@
 layout(
     interface = interface(
         exports = [
-            forward(pin("X1.vss")),
-            forward(pin("X1.d")),
-            forward(pin("X1.g_cap")),
-            forward(pin("X1.clk_in")),
+            forward(port("X1.vss")),
+            forward(port("X1.d")),
+            forward(port("X1.g_cap")),
+            forward(port("X1.clk_in")),
         ],
     ),
     frames = [

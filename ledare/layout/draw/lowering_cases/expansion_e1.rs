@@ -75,12 +75,12 @@ pub const DAC_EXCLUDE_FILL: &str = r#"layout(
     ],
     interface = interface(
         exports = [
-            expose(port("topp"), site(pin("XC.inp"))),
-            expose(port("topn"), site(pin("XC.inn"))),
-            expose(port("vdd"), site(pin("XC.vdd"))),
-            expose(port("vss"), site(pin("XC.vss"))),
-            expose(port("vss_XP"), site(pin("XP.vss"))),
-            expose(port("vss_XN"), site(pin("XN.vss"))),
+            expose(port("topp"), site(port("XC.inp"))),
+            expose(port("topn"), site(port("XC.inn"))),
+            expose(port("vdd"), site(port("XC.vdd"))),
+            expose(port("vss"), site(port("XC.vss"))),
+            expose(port("vss_XP"), site(port("XP.vss"))),
+            expose(port("vss_XN"), site(port("XN.vss"))),
         ],
     ),
 )

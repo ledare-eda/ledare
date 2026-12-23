@@ -203,7 +203,7 @@ fn a_block_stands_where_prose_does_alone() {
     // name, a net that a measurement binds and a list of them.
     let bench = |ground: &str, dimension: &str, element: &str, net: &str| {
         format!(
-            "f = fixture(\n    parameters = [x := parameter({dimension})],\n    ground = {ground},\n    elements = {{{element}: dut(at = (10, 10))}},\n    labels = [\n        label(net(\"a\"), at = pin(\"DUT.a\")),\n    ],\n)\n\nbench(\n    measurements = {{\n        \"m\": t(f, inp = {net}, nets = [{net}]),\n    }},\n)\n"
+            "f = fixture(\n    parameters = [x := parameter({dimension})],\n    ground = {ground},\n    elements = {{{element}: dut(at = (10, 10))}},\n    labels = [\n        label(net(\"a\"), at = port(\"DUT.a\")),\n    ],\n)\n\nbench(\n    measurements = {{\n        \"m\": t(f, inp = {net}, nets = [{net}]),\n    }},\n)\n"
         )
     };
     let refused = |text: String| -> Vec<String> {
@@ -543,7 +543,7 @@ fn every_prose_string_of_a_bench_is_printed_alike() {
     let long = "The buffer's doc, which is longer than its line, so that the printer writes it as a block.";
     let text = |doc: &str| {
         format!(
-            "f = fixture(\n    ground = net(\"a\"),\n    elements = {{\"DUT\": dut(at = (10, 10), doc = {doc})}},\n    labels = [\n        label(net(\"a\"), at = pin(\"DUT.a\")),\n    ],\n    doc = {doc},\n)\n\nbench(\n    measurements = {{\n        \"m\": t(f, inp = net(\"a\"), doc = {doc}),\n    }},\n)\n"
+            "f = fixture(\n    ground = net(\"a\"),\n    elements = {{\"DUT\": dut(at = (10, 10), doc = {doc})}},\n    labels = [\n        label(net(\"a\"), at = port(\"DUT.a\")),\n    ],\n    doc = {doc},\n)\n\nbench(\n    measurements = {{\n        \"m\": t(f, inp = net(\"a\"), doc = {doc}),\n    }},\n)\n"
         )
     };
     let model = read_bench(&text(&format!("\"{long}\""))).expect("reads");
@@ -560,7 +560,7 @@ fn every_prose_string_of_a_bench_is_printed_alike() {
         ),
     },
     labels = [
-        label(net("a"), at = pin("DUT.a")),
+        label(net("a"), at = port("DUT.a")),
     ],
     doc = """
         The buffer's doc, which is longer than its line, so that the printer writes it as a block.

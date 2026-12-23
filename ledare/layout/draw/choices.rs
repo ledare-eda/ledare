@@ -26,6 +26,7 @@ use choices_rust_proto::ledare::stick::{
 };
 use expansion_rust_proto::ledare::stick::{Expanded, FrameIndex, Origin};
 use lowering_rust_proto::ledare::lowering::{Choices, cut_choice};
+use reference_kinds::Kind as Reference;
 
 #[cfg(test)]
 #[path = "choices_tests.rs"]
@@ -304,7 +305,7 @@ pub(crate) fn join(text: &[u8], origin: Option<&Origin>, cuts: &str) -> Result<S
 }
 
 /// Like [`join`], and when `only_items` gives pre-formatted selector items
-/// (`pin("X1.y")` or `site(pin("X1.y"), key = "top")`) on a `contacts(...)`
+/// (`port("X1.y")`, `site(port("X1.y"), key = "top")` or `term("R1.a")`) on a `contacts(...)`
 /// call whose vias
 /// split across multiple cut choices, narrows the suggestion with
 /// `only = [...]` (stripping any existing `only`/`without`/`key` and omitting
@@ -514,6 +515,13 @@ pub fn reported(
             };
             let mut items: Vec<String> = Vec::new();
             for (pin, (default_count, non_opt, opt)) in by_pin {
+                // A child has a default site or a named one, as every layout
+                // that a build places has a checked interface, and a passive
+                // device has neither.
+                let block = default_count > 0
+                    || !opt.is_empty()
+                    || non_opt.iter().any(|key| !key.is_empty());
+                let pin = Reference::connection(block).written(pin);
                 let can_collapse_bare = !non_opt.is_empty()
                     && if default_count == 0 {
                         // Legacy/device pin or single unnamed site.
@@ -522,21 +530,21 @@ pub fn reported(
                         non_opt.len() == default_count as usize
                     };
                 if can_collapse_bare {
-                    items.push(format!("pin({pin:?})"));
+                    items.push(pin.clone());
                 } else {
                     for key in non_opt {
                         if key.is_empty() {
-                            items.push(format!("pin({pin:?})"));
+                            items.push(pin.clone());
                         } else {
-                            items.push(format!("site(pin({pin:?}), key = {key:?})"));
+                            items.push(format!("site({pin}, key = {key:?})"));
                         }
                     }
                 }
                 for key in opt {
                     if key.is_empty() {
-                        items.push(format!("pin({pin:?})"));
+                        items.push(pin.clone());
                     } else {
-                        items.push(format!("site(pin({pin:?}), key = {key:?})"));
+                        items.push(format!("site({pin}, key = {key:?})"));
                     }
                 }
             }

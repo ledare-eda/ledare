@@ -158,9 +158,10 @@ fn value_of(value: &Plain) -> PlainValue {
 fn kind_of(kind: Kind) -> plain_reference::Kind {
     match kind {
         Kind::Net => plain_reference::Kind::NET,
-        Kind::Pin => plain_reference::Kind::PIN,
+        Kind::Terminal => plain_reference::Kind::TERMINAL,
         Kind::Part => plain_reference::Kind::PART,
-        Kind::Port => plain_reference::Kind::PORT,
+        Kind::PartPort => plain_reference::Kind::PART_PORT,
+        Kind::OwnPort => plain_reference::Kind::OWN_PORT,
         Kind::PortGroup => plain_reference::Kind::PORT_GROUP,
         Kind::DutPortGroup | Kind::Source | Kind::ExtractedNet => {
             plain_reference::Kind::KIND_UNSPECIFIED
@@ -185,9 +186,10 @@ fn plain_of(value: &PlainValue) -> Result<Plain, String> {
         Some(plain_value::Kind::Reference(reference)) => Plain::Reference(Reference {
             kind: match reference.kind.as_known() {
                 Some(plain_reference::Kind::NET) => Kind::Net,
-                Some(plain_reference::Kind::PIN) => Kind::Pin,
+                Some(plain_reference::Kind::TERMINAL) => Kind::Terminal,
                 Some(plain_reference::Kind::PART) => Kind::Part,
-                Some(plain_reference::Kind::PORT) => Kind::Port,
+                Some(plain_reference::Kind::PART_PORT) => Kind::PartPort,
+                Some(plain_reference::Kind::OWN_PORT) => Kind::OwnPort,
                 Some(plain_reference::Kind::PORT_GROUP) => Kind::PortGroup,
                 Some(plain_reference::Kind::KIND_UNSPECIFIED) | None => {
                     return Err(format!(
@@ -214,7 +216,7 @@ fn plain_of(value: &PlainValue) -> Result<Plain, String> {
 /// `nan`, which another value writes; else `~` and its characters, each but
 /// a letter, a digit and `_` as `~` and its UTF-8 bytes in hex, `"M1 M2"`
 /// as `~M1~20M2`; a reference as its word around its name so written,
-/// `net(tail)`, `pin(~M1~2ed)`; and a float with `p` for its point, `0p5`, or in
+/// `net(tail)`, `term(~M1~2ed)`; and a float with `p` for its point, `0p5`, or in
 /// exponent form, `1e20`, where that is shorter, `inf`, `-inf` or `nan`.
 ///
 /// So a name is one call's alone, deterministic, and holds a letter, a

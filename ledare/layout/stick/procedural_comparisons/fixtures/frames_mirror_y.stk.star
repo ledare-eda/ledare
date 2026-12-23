@@ -33,7 +33,7 @@ def _order(upper, lower, label, layers = None):
       label: the statement's text, which the lowering's reasons give.
       layers: the metals that it orders on, or None for every metal.
     """
-    above(
+    top_to_bottom(
         upper,
         lower,
         own = True,
@@ -63,7 +63,7 @@ def _contact(source):
     Returns:
       The terminal.
     """
-    return terminal(source, source = source, native_area = "auto")
+    return route_point(source, source = source, native_area = "auto")
 
 def layout():
     """The two frames, their tracks and columns, and the second's mirror_y."""
@@ -82,7 +82,7 @@ def layout():
             lower_row,
             bottom,
         ],
-        top_to_bottom = True,
+        mirrored_fill = True,
         axis = "top.mirror_y()",
     )
     rows = place_rows([pair, stack], align = "bottom")
@@ -94,7 +94,7 @@ def layout():
     edge = boundary("tail_up.top", layer = "m3", side = "top")
     sources = sorted([
         name
-        for name, at_pin in rows.pins.items()
+        for name, at_pin in rows.contacts.items()
         if name.startswith("pair.") and ".sd." in name and at_pin.net == net("tail")
     ])
     contacts_of = []

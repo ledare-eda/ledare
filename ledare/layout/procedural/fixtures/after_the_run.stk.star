@@ -14,5 +14,5 @@ def layout():
         row("tail", "M0", sd = "up"),
         rail("ground", net("vss")),
     ])
-    terminal("unmet", source = "ground.rail")
+    route_point("unmet", source = "ground.rail")
     allow_min_space(nets = [net("outn")], layers = ["m3"], why = "outn's track is dense")

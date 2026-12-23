@@ -466,8 +466,9 @@ pub(crate) fn part_and_pin(name: &str) -> (String, String) {
     (part.to_string(), pin.to_string())
 }
 
-/// One entry of `only` or `without`: a pin, `pin("X1.vss")`, or one of its
-/// sites, `site(pin("X1.vss"), key = "left")`.
+/// One entry of `only` or `without`: a port of an instance, `port("X1.vss")`,
+/// or one of its sites, `site(port("X1.vss"), key = "left")`, or a terminal of
+/// a passive device, `term("R1.a")`.
 pub(crate) fn parse_pin_or_site_entry(
     call: &Call,
     keyword: &'static str,
@@ -475,28 +476,25 @@ pub(crate) fn parse_pin_or_site_entry(
 ) -> starlark::Result<PinRef> {
     if let Some(sr) = SiteRefValue::from_value(item) {
         let Some(site) = &sr.site else {
-            let pin = Reference::Pin.written(&format!("{}.{}", sr.device, sr.terminal));
+            let pin = Reference::PartPort.written(&format!("{}.{}", sr.device, sr.terminal));
             return Err(call.fail(format!(
-                "`{keyword}` holds `site({pin})` without a `key`: write `{pin}` for the pin's \
+                "`{keyword}` holds `site({pin})` without a `key`: write `{pin}` for the port's \
                  default sites, or `site({pin}, key = ...)` for one of its named sites"
             )));
         };
-        return Ok(PinRef {
-            device: sr.device.clone(),
-            terminal: sr.terminal.clone(),
-            site: Some(site.clone()),
-        });
+        return Ok(PinRef::keyed(&sr.device, &sr.terminal, site));
     }
-    let name = name_of(
-        call,
-        &format!("a member of `{keyword}`"),
-        item,
-        Reference::Pin,
-    )?;
-    let (device, terminal) = part_and_pin(&name);
+    let wanted = Wanted {
+        what: &format!("a member of `{keyword}`"),
+        kinds: &[Reference::PartPort, Reference::Terminal],
+        reach: Reach::Local,
+    };
+    let reference = reference_of(call, item, wanted)?;
+    let (device, terminal) = part_and_pin(&reference.name);
     Ok(PinRef {
         device,
         terminal,
+        block: reference.kind == Reference::PartPort,
         site: None,
     })
 }
@@ -549,21 +547,21 @@ fn parse_pin_filter(
             }
         };
         return Err(call.fail(format!(
-            "`{row}` places subcells: `{keyword}` selects schematic instances' pins, on a row \
+            "`{row}` places subcells: `{keyword}` selects schematic instances' ports, on a row \
              of instances alone; choose one of a subcell's sites by `key` on \
              `{row}` instead{site_hint}"
         )));
     }
     let Some(list) = ListRef::from_value(value) else {
         return Err(call.fail(format!(
-            "`{keyword}` is {}: a non-empty list of pins, `pin(\"X1.vss\")`, and of their named \
-             sites, `site(pin(\"X1.vss\"), key = \"left\")`",
+            "`{keyword}` is {}: a non-empty list of ports, `port(\"X1.vss\")`, and of their named \
+             sites, `site(port(\"X1.vss\"), key = \"left\")`",
             described(value)
         )));
     };
     if list.content().is_empty() {
         return Err(call.fail(format!(
-            "`{keyword}` is empty: name one or more pins, `pin(\"X1.vss\")`"
+            "`{keyword}` is empty: name one or more ports, `port(\"X1.vss\")`"
         )));
     }
     let names = of_half(cells, half);
@@ -1045,7 +1043,7 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
                     "the subcell `{subcell}`'s pins are of the nets that cross its cut, and {net:?} is none of them"
                 ),
                 _ => format!(
-                    "none of its cells joins it, an instance's pins being of the nets that the \
+                    "none of its cells joins it, an instance's ports being of the nets that the \
                      schematic joins it to and a subcell's of the nets that cross its cut, and {net:?} is none of them"
                 ),
             };

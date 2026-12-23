@@ -4,8 +4,8 @@
 //! The paths inside the block under test that a look's columns read, held to
 //! the block's schematic, the crate `spec_look_paths`
 //! (proposals/done/explicit_references.md, "Measuring the same object in different
-//! ways"): `net` names a net of it, `pin` a device's terminal or an instance's
-//! pin, and `extracted_net` what it names nothing by. The look's check, its
+//! ways"): `net` names a net of it, `term` a device's terminal and `port` an instance's
+//! port, and `extracted_net` what it names nothing by. The look's check, its
 //! plan's listing and its tables (ledare/spec/look) and the planning of its
 //! own pool (`spec_runner plan --look`) hold a look by it alike, each apart
 //! from the others.
@@ -16,6 +16,7 @@ use circuit_rust_proto::ledare::{Module, Netlist, Package, module};
 use dut_rust_proto::ledare::dut::BlockUnderTest;
 use pdk_rust_proto::ledare::Pdk;
 use reference_kinds::Kind;
+use sim_compile_reading::connection_at;
 use spec_format::{At, CURRENT, Inside, Vector, listed};
 
 /// A place in a look and what is refused there.
@@ -54,7 +55,7 @@ pub fn walked(inside: &[Inside], schematic: &Package, pdk: &Pdk, extracted: bool
             (CURRENT, _) => terminal(schematic, &vector.name)
                 .err()
                 .map(|why| nothing(&written, &why)),
-            (_, Kind::Pin) => pin(schematic, pdk, vector),
+            (_, kind) if kind.is_connection() => connection(schematic, pdk, vector),
             (_, Kind::ExtractedNet) => {
                 let refused = extracted_net(schematic, pdk, vector, extracted);
                 if refused.is_none() {
@@ -115,13 +116,13 @@ fn unread(placed: &Package, pdk: &Pdk, vector: &Vector) -> Option<String> {
 fn net(schematic: &Package, pdk: &Pdk, vector: &Vector, extracted: bool) -> Option<String> {
     let placed = placed_for(schematic, vector);
     let written = vector.written();
-    if sim_compile_reading::names_pin(&placed, |_| None, &vector.name) {
+    if let Some(kind) = connection_at(&placed, |_| None, &vector.name) {
         if let Some(why) = unread(&placed, pdk, vector) {
             return Some(format!("{written} is refused: {why}"));
         }
         return Some(format!(
-            "{written} names a device's terminal or an instance's pin, whose voltage is read where it is: write {}",
-            rewritten(vector, Kind::Pin)
+            "{written} names a device's terminal or an instance's port, whose voltage is read where it is: write {}",
+            rewritten(vector, kind)
         ));
     }
     let why = sim_names::probed(&placed, &vector.name).err()?;
@@ -135,19 +136,26 @@ fn net(schematic: &Package, pdk: &Pdk, vector: &Vector, extracted: bool) -> Opti
     Some(refusal)
 }
 
-/// Why `vector`, the voltage at a pin, isn't at one of `schematic` that is
-/// read, a net of its spelling none of its concern.
-fn pin(schematic: &Package, pdk: &Pdk, vector: &Vector) -> Option<String> {
+/// Why `vector`, the voltage at a connection, isn't at one of `schematic`
+/// that is read, a net of its spelling none of its concern.
+fn connection(schematic: &Package, pdk: &Pdk, vector: &Vector) -> Option<String> {
     let placed = placed_for(schematic, vector);
-    let why = unread(&placed, pdk, vector)?;
+    let had = connection_at(&placed, |_| None, &vector.name);
     let written = vector.written();
-    Some(
-        if sim_compile_reading::names_pin(&placed, |_| None, &vector.name) {
-            format!("{written} is refused: {why}")
-        } else {
-            nothing(&written, &why)
-        },
-    )
+    if let Some(had) = had
+        && had != vector.kind
+    {
+        return Some(format!(
+            "{written} is refused: a device has terminals and a block has ports: write {}",
+            rewritten(vector, had)
+        ));
+    }
+    let why = unread(&placed, pdk, vector)?;
+    Some(if had.is_some() {
+        format!("{written} is refused: {why}")
+    } else {
+        nothing(&written, &why)
+    })
 }
 
 /// Why `vector`, the voltage of an extracted net, is none that a look reads:
@@ -167,11 +175,11 @@ fn extracted_net(
             rewritten(vector, kind)
         ))
     };
-    if sim_compile_reading::names_pin(&placed, |_| None, &vector.name) {
+    if let Some(kind) = connection_at(&placed, |_| None, &vector.name) {
         if let Some(why) = unread(&placed, pdk, vector) {
             return Some(format!("{written} is refused: {why}"));
         }
-        return of_schematic("a device's terminal or an instance's pin", Kind::Pin);
+        return of_schematic("a device's terminal or an instance's port", kind);
     }
     match sim_names::probed(&placed, &vector.name) {
         Ok(_) => return of_schematic("a net", Kind::Net),
@@ -182,7 +190,7 @@ fn extracted_net(
     }
     (!extracted).then(|| {
         format!(
-            "{written} names a net of an extracted circuit, and the look reads none: set postlayout = True on its target, or read a net or a pin of the schematic"
+            "{written} names a net of an extracted circuit, and the look reads none: set postlayout = True on its target, or read a net, a terminal or a port of the schematic"
         )
     })
 }

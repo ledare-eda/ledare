@@ -4,16 +4,16 @@
 layout(
     interface = interface(
         exports = [
-            expose(port("al"), site(pin("X1.al"))),
+            expose(port("al"), site(port("X1.al"))),
             expose(
                 port("yr"),
                 sites = {
-                    "left": site(pin("X1.yr"), key = "left"),
-                    "right": site(pin("X1.yr"), key = "right"),
+                    "left": site(port("X1.yr"), key = "left"),
+                    "right": site(port("X1.yr"), key = "right"),
                 },
             ),
-            expose(port("vdd"), site(pin("X1.vdd"))),
-            expose(port("vss"), site(pin("X1.vss"))),
+            expose(port("vdd"), site(port("X1.vdd"))),
+            expose(port("vss"), site(port("X1.vss"))),
         ],
         requires_from_parent = [
             connect(port("yr"), all_of = ["left", "right"]),

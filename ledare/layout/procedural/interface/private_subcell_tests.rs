@@ -47,7 +47,7 @@ def layout():
     return interface(
         exports = [
             expose(port(\"vdd\"), s.site(net(\"vdd\"), key = \"left\")),
-            forward(pin(\"XC.vss\")),
+            forward(port(\"XC.vss\")),
         ],
         landmarks = {
             \"l1\": landmark_of(subcell(sub), \"sub_mid\"),
@@ -182,7 +182,7 @@ def layout():
     r = cell(\"r\", m)
     placed = place_rows([r])
     inst = placed.cell(m)
-    return interface(exports = [expose(port(\"vdd\"), inst.site(net(\"vdd\"), key = \"left\")), forward(pin(\"XC.vss\"))])
+    return interface(exports = [expose(port(\"vdd\"), inst.site(net(\"vdd\"), key = \"left\")), forward(port(\"XC.vss\"))])
 ";
     let cut_name = crate::calls::Called::new(procedural_host::Calling {
         function: "slice".into(),
@@ -242,7 +242,7 @@ fn explicit_private_port_breaks_a_whole_forward_chain() {
     // Refused, naming the port's site keys.
     let broken_wf = SUB_SCRIPT.replace(
         "expose(port(\"vdd\"), s.site(net(\"vdd\"), key = \"left\")),",
-        "forward(pin(\"XC.vdd\")),",
+        "forward(port(\"XC.vdd\")),",
     );
     let err = err_text(
         &broken_wf,
@@ -261,7 +261,7 @@ fn contacts_only_is_rejected_on_a_private_subcells_row() {
     // Refused, naming the site keys that `key` takes.
     let bad_contacts_only = SUB_SCRIPT.replace(
         "only_r = contacts(sub_row, net(\"vdd\"), key = \"right\")",
-        "only_r = contacts(sub_row, net(\"vdd\"), only = [pin(\"XC.vdd\")])",
+        "only_r = contacts(sub_row, net(\"vdd\"), only = [port(\"XC.vdd\")])",
     );
     let err = err_text(
         &bad_contacts_only,
@@ -321,6 +321,22 @@ fn a_subcell_names_nets_and_a_block_ports() {
             && err.contains("net(\"vdd\")"),
         "{err}"
     );
+    // The word of a connection is what its part has, and a pin is neither.
+    for (written, why) in [
+        (
+            "term(\"XC.vss\")",
+            "`term(\"XC.vss\")`: XC is a block, whose connections are ports: write \
+             `port(\"XC.vss\")`",
+        ),
+        (
+            "pin(\"XC.vss\")",
+            "`pin` is no kind of reference: a device has terminals and a block has ports, so \
+             write `term(\"XC.vss\")` or `port(\"XC.vss\")`",
+        ),
+    ] {
+        let err = refused("port(\"XC.vss\")", written);
+        assert!(err.contains(why), "{err}");
+    }
     // A subcell's interface takes the nets that leave it.
     for entry in [
         "exports = [expose(port(\"tail\"), d)]",
@@ -984,7 +1000,7 @@ fn procedural_private_subcell_accepts_keyword_identifier_site_key() {
     // A Stick-authored site key such as `"in"` (a Python keyword, valid identifier)
     // forwarded through a private subcell must be accessible via
     // `placed.cell(subcell(inner)).site(net("vdd"), key = "in")`, `key = "in"`,
-    // `key = "aux"`, and `forward(pin("XC.vdd"))`.
+    // `key = "aux"`, and `forward(port("XC.vdd"))`.
     let base_for_sub = dac_inputs("def layout():\n    pass\n");
     let latch_lib = base_for_sub.cells()[0].clone();
     let sub_geom = latch_lib

@@ -344,7 +344,7 @@ fn forward_forward_group_and_private_subcell_interface_static_checks_and_formatt
                 forward_group(part("XD"), "bits", without = ["b2"]),
                 expose(net("out_b2"), b2_col),
                 expose(net("internal_mid"), mid_col),
-                forward(pin("XD.vdd")),
+                forward(port("XD.vdd")),
                 expose(net("vss"), sites = {"main": vss_col, "aux": vss_aux}, optional_sites = ["aux"]),
             ],
             landmarks = {"mid_line": midline(mid_col)},
@@ -380,7 +380,7 @@ def mid_sub():
                 forward_group(part("XD"), "bits", without = ["b2"]),
                 expose(net("out_b2"), contact_set(r_in, net("out_b2"))),
                 expose(net("internal_mid"), contact_set(r_in, net("internal_mid"))),
-                forward(pin("XD.vdd")),
+                forward(port("XD.vdd")),
                 expose(net("vss"), contact_set(r_in, net("vss"), key = "main")),
             ],
             landmarks = {"mid_ref": landmark_of(r_in, "mid_line")},
@@ -409,7 +409,7 @@ layout(
         exports = [
             forward_group(part("XD"), "bits", without = ["b2"]),
             expose(port("out_b2"), contact_set(r_mid, net("out_b2"))),
-            forward(pin("XD.vdd")),
+            forward(port("XD.vdd")),
             expose(port("vss"), contact_set(r_mid, net("vss"))),
         ],
         landmarks = {"top_ref": landmark_of(r_mid, "mid_ref")},
@@ -436,7 +436,7 @@ layout(
     let doc = read(nested_ok, &schema()).expect("nested_ok parses");
     let printed = print(&doc);
     assert!(printed.contains("forward_group(part(\"XD\"), \"bits\", without = [\"b2\"])"));
-    assert!(printed.contains("forward(pin(\"XD.vdd\"))"));
+    assert!(printed.contains("forward(port(\"XD.vdd\"))"));
     let doc2 = read(&printed, &schema()).expect("printed nested_ok parses back");
     assert_eq!(print(&doc2), printed);
 
@@ -518,11 +518,11 @@ layout(
         "{err}"
     );
 
-    // 5. Broken forward chain on single `forward(pin("XD.vss"))` fails naming intervening `inner_sub`,
+    // 5. Broken forward chain on single `forward(port("XD.vss"))` fails naming intervening `inner_sub`,
     //    site keys `"main"`, `"aux"`, and suggesting `contact_set`.
     let broken_single = nested_ok.replace(
         "expose(net(\"vss\"), contact_set(r_in, net(\"vss\"), key = \"main\")),",
-        "forward(pin(\"XD.vss\")),",
+        "forward(port(\"XD.vss\")),",
     );
     let err = resolve_text(&broken_single, &facts)
         .expect_err("broken single forward chain must fail")
@@ -535,11 +535,11 @@ layout(
         "{err}"
     );
 
-    // 6. Reaching through private subcell with `site(pin("XD.vdd"))` or `landmark_of(part("XD"), ...)` is rejected
+    // 6. Reaching through private subcell with `site(port("XD.vdd"))` or `landmark_of(part("XD"), ...)` is rejected
     //    naming intervening private subcell and row.
     let reach_site = nested_ok.replace(
-        "forward(pin(\"XD.vdd\")),\n                expose(net(\"vss\"), contact_set(r_in, net(\"vss\"), key = \"main\")),",
-        "expose(net(\"vdd\"), site(pin(\"XD.vdd\"))),\n                expose(net(\"vss\"), contact_set(r_in, net(\"vss\"), key = \"main\")),",
+        "forward(port(\"XD.vdd\")),\n                expose(net(\"vss\"), contact_set(r_in, net(\"vss\"), key = \"main\")),",
+        "expose(net(\"vdd\"), site(port(\"XD.vdd\"))),\n                expose(net(\"vss\"), contact_set(r_in, net(\"vss\"), key = \"main\")),",
     );
     let err = resolve_text(&reach_site, &facts)
         .expect_err("site() reaching through private subcell must fail")
@@ -592,10 +592,10 @@ layout(
         "{err_b}"
     );
 
-    // 8. Internal destination rejected (`forward(pin("XD.mid"))` at block scope targets `internal_mid`).
+    // 8. Internal destination rejected (`forward(port("XD.mid"))` at block scope targets `internal_mid`).
     let internal_fwd = nested_ok.replace(
-        "forward(pin(\"XD.vdd\")),\n            expose(port(\"vss\"), contact_set(r_mid, net(\"vss\"))),",
-        "forward(pin(\"XD.vdd\")),\n            forward(pin(\"XD.mid\")),\n            expose(port(\"vss\"), contact_set(r_mid, net(\"vss\"))),",
+        "forward(port(\"XD.vdd\")),\n            expose(port(\"vss\"), contact_set(r_mid, net(\"vss\"))),",
+        "forward(port(\"XD.vdd\")),\n            forward(port(\"XD.mid\")),\n            expose(port(\"vss\"), contact_set(r_mid, net(\"vss\"))),",
     );
     let err = resolve_text(&internal_fwd, &facts)
         .expect_err("forwarding internal net must fail")
@@ -624,7 +624,7 @@ layout(
 
     let bad_only = nested_ok.replace(
         "contacts(r_in, key = \"main\")",
-        "contacts(r_in, only = [pin(\"XD.vss\")])",
+        "contacts(r_in, only = [port(\"XD.vss\")])",
     );
     let err = resolve_text(&bad_only, &facts)
         .expect_err("only on private subcell row must fail")

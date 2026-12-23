@@ -174,8 +174,8 @@ fn a_supplys_wiring_is_held_by_a_drop() {
 fn a_wire_pin_must_exist_on_its_element() {
     assert_eq!(
         bench_with(
-            "wire(net(\"sleep\"), [pin(\"VSLEEP.p\"), pin(\"DUT.sleep\")]),",
-            "wire(net(\"sleep\"), [pin(\"VSLEEP.x\"), pin(\"DUT.sleep\")]),",
+            "wire(net(\"sleep\"), [term(\"VSLEEP.p\"), port(\"DUT.sleep\")]),",
+            "wire(net(\"sleep\"), [term(\"VSLEEP.x\"), port(\"DUT.sleep\")]),",
         ),
         [
             "power_switch.bench:15:9: pin `p` of `VSLEEP` is on no net: connect it with a wire, a label, or a port flag",

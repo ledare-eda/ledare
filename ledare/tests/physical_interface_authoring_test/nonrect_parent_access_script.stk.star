@@ -15,25 +15,25 @@ def layout():
     x2 = placed.cell(part("X2"))
 
     # Route mid on m4 using a downward native access() on L-shaped X1.y to inverted-U X2.a.
-    a_mid_l = access("a_mid_l", terminal("t_mid_l", source = x1.port("y").site()), layer = "m4", side = "down")
-    v_mid_r = land("v_mid_r", terminal("t_mid_r", source = x2.port("a").site()), top = "m4")
+    a_mid_l = access("a_mid_l", route_point("t_mid_l", source = x1.port("y").site()), layer = "m4", side = "down")
+    v_mid_r = land("v_mid_r", route_point("t_mid_r", source = x2.port("a").site()), top = "m4")
     mid_seg = segment("s_mid", a_mid_l.landing, v_mid_r, layer = "m4", direction = "right")
 
     # Route vdd across X1.vdd and X2.vdd on m4 reaching left and right edges.
-    v_vdd_l = land("v_vdd_l", terminal("t_vdd_l", source = x1.port("vdd").site()), top = "m4")
-    v_vdd_r = land("v_vdd_r", terminal("t_vdd_r", source = x2.port("vdd").site()), top = "m4")
+    v_vdd_l = land("v_vdd_l", route_point("t_vdd_l", source = x1.port("vdd").site()), top = "m4")
+    v_vdd_r = land("v_vdd_r", route_point("t_vdd_r", source = x2.port("vdd").site()), top = "m4")
     segment("s_vdd_l", boundary("b_vdd_l", layer = "m4", side = "left"), v_vdd_l, layer = "m4", direction = "right")
     vdd_mid = segment("s_vdd_m", v_vdd_l, v_vdd_r, layer = "m4", direction = "right")
     segment("s_vdd_r", v_vdd_r, boundary("b_vdd_r", layer = "m4", side = "right"), layer = "m4", direction = "right")
 
     # Route vss across X1.vss and X2.vss on m4 reaching left and right edges.
-    v_vss_l = land("v_vss_l", terminal("t_vss_l", source = x1.port("vss").site()), top = "m4")
-    v_vss_r = land("v_vss_r", terminal("t_vss_r", source = x2.port("vss").site()), top = "m4")
+    v_vss_l = land("v_vss_l", route_point("t_vss_l", source = x1.port("vss").site()), top = "m4")
+    v_vss_r = land("v_vss_r", route_point("t_vss_r", source = x2.port("vss").site()), top = "m4")
     segment("s_vss_l", boundary("b_vss_l", layer = "m4", side = "left"), v_vss_l, layer = "m4", direction = "right")
     vss_mid = segment("s_vss_m", v_vss_l, v_vss_r, layer = "m4", direction = "right")
     segment("s_vss_r", v_vss_r, boundary("b_vss_r", layer = "m4", side = "right"), layer = "m4", direction = "right")
 
-    above(vdd_mid, mid_seg, vss_mid, name = "m4_stack")
+    top_to_bottom(vdd_mid, mid_seg, vss_mid, name = "m4_stack")
 
     return interface(
         exports = [

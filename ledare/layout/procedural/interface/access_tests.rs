@@ -13,7 +13,7 @@ use crate::testing::program;
 #[test]
 fn rail_export_avoids_colliding_segment_name() {
     // Naming an unrelated M3 segment `vdd.rail.pin` must not hijack `expose(port("vdd"), vdd_rail)`:
-    // the physical export must allocate a fresh M1 rail-pin terminal node on `vdd.rail`.
+    // the physical export must allocate a fresh M1 rail-pin route point node on `vdd.rail`.
     let src = "def layout():\n\
         \x20\x20\x20\x20vdd_rail = rail(\"vdd\", net(\"vdd\"))\n\
         \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
@@ -57,9 +57,9 @@ fn rail_export_includes_continuation_segments_in_export_parts() {
         \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
         \x20\x20\x20\x20place_rows([vdd_rail, pmos_row])\n\
         \x20\x20\x20\x20vdd_via = via(\"vdd_via\", bottom = \"m1\", top = \"m3\")\n\
-        \x20\x20\x20\x20segment(\"vdd_ext_l\", terminal(\"vdd_el\", source = \"vdd.rail\"), vdd_via, layer = \"m1\", direction = \"left\", continues = True)\n\
+        \x20\x20\x20\x20segment(\"vdd_ext_l\", route_point(\"vdd_el\", source = \"vdd.rail\"), vdd_via, layer = \"m1\", direction = \"left\", continues = True)\n\
         \x20\x20\x20\x20segment(\"vdd_to_l\", vdd_via, boundary(\"vdd_bl\", layer = \"m1\", side = \"left\"), layer = \"m1\", direction = \"left\", continues = True)\n\
-        \x20\x20\x20\x20segment(\"vdd_to_r\", terminal(\"vdd_er\", source = \"vdd.rail\"), boundary(\"vdd_br\", layer = \"m1\", side = \"right\"), layer = \"m1\", direction = \"right\", continues = True)\n\
+        \x20\x20\x20\x20segment(\"vdd_to_r\", route_point(\"vdd_er\", source = \"vdd.rail\"), boundary(\"vdd_br\", layer = \"m1\", side = \"right\"), layer = \"m1\", direction = \"right\", continues = True)\n\
         \x20\x20\x20\x20return interface(exports = [expose(port(\"vdd\"), vdd_rail)])\n";
     let out = run(&crate::testing::inputs(src))
         .unwrap_or_else(|e| panic!("rail export with extensions must succeed: {e:?}"));
@@ -101,7 +101,7 @@ fn duplicate_and_overlapping_union_operands_are_rejected() {
              \x20\x20\x20\x20j_top = boundary(\"j_top\", layer = \"m3\", side = \"top\")\n\
              \x20\x20\x20\x20y_mid = segment(\"y_mid\", j_bot, j_mid, layer = \"m3\", direction = \"up\")\n\
              \x20\x20\x20\x20y_top = segment(\"y_top\", j_mid, j_top, layer = \"m3\", direction = \"up\")\n\
-             \x20\x20\x20\x20vdd_ext = segment(\"vdd_ext\", terminal(\"vdd_el\", source = \"vdd.rail\"), boundary(\"vdd_bl\", layer = \"m1\", side = \"left\"), layer = \"m1\", direction = \"left\", continues = True)\n\
+             \x20\x20\x20\x20vdd_ext = segment(\"vdd_ext\", route_point(\"vdd_el\", source = \"vdd.rail\"), boundary(\"vdd_bl\", layer = \"m1\", side = \"left\"), layer = \"m1\", direction = \"left\", continues = True)\n\
              {extra_decl}\
              \x20\x20\x20\x20return interface({iface_body})\n"
         )
@@ -114,7 +114,7 @@ fn duplicate_and_overlapping_union_operands_are_rejected() {
     let graph = out.expanded.graph.as_option().expect("graph");
     assert_eq!(graph.exports.len(), 2);
 
-    // Repeated segment, run+member, member+run, rail+extension, rail+terminal, and overlapping sites fail.
+    // Repeated segment, run+member, member+run, rail+extension, rail+route point, and overlapping sites fail.
     for (label, extra_decl, iface_body) in [
         (
             "repeated segment",
@@ -142,8 +142,8 @@ fn duplicate_and_overlapping_union_operands_are_rejected() {
             "exports = [expose(port(\"vdd\"), union(vdd_ext, vdd_rail))]",
         ),
         (
-            "rail then terminal",
-            "    vdd_t = terminal(\"vdd_t\", source = \"vdd.rail\")\n",
+            "rail then route point",
+            "    vdd_t = route_point(\"vdd_t\", source = \"vdd.rail\")\n",
             "exports = [expose(port(\"vdd\"), union(vdd_rail, vdd_t))]",
         ),
         (
@@ -205,7 +205,7 @@ fn duplicate_and_overlapping_union_operands_are_rejected() {
              \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
              \x20\x20\x20\x20place_rows([vdd_rail, pmos_row])\n\
              \x20\x20\x20\x20j_l = junction(\"j_l\", layer = \"m1\")\n\
-             \x20\x20\x20\x20vdd_ext_l = segment(\"vdd_ext_l\", terminal(\"vdd_el\", source = \"vdd.rail\"), j_l, layer = \"m1\", direction = \"left\", continues = True)\n\
+             \x20\x20\x20\x20vdd_ext_l = segment(\"vdd_ext_l\", route_point(\"vdd_el\", source = \"vdd.rail\"), j_l, layer = \"m1\", direction = \"left\", continues = True)\n\
              \x20\x20\x20\x20vdd_to_l = segment(\"vdd_to_l\", j_l, boundary(\"vdd_bl\", layer = \"m1\", side = \"left\"), layer = \"m1\", direction = \"left\", min_width = {rail_height}{far_flag})\n\
              \x20\x20\x20\x20return interface(exports = [expose(port(\"vdd\"), union(run(vdd_ext_l), run(vdd_to_l)))])\n"
         );
@@ -225,7 +225,7 @@ fn tap_rail_via_aliased_continuation_tail_tracks_extra_segments_and_contributes(
          rvss = rail(\"vss\", net(\"vss\"))\n\
          placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(comp, arrays, 0)])\n\
          xc = placed.cell(part(\"XC\"))\n\
-         t_vss = terminal(\"vss_l\", source = \"vss.rail\", continues = True)\n\
+         t_vss = route_point(\"vss_l\", source = \"vss.rail\", continues = True)\n\
          j = junction(\"vss_j\", layer = \"m1\")\n\
          lift = via(\"vss_lift\", bottom = \"m1\", top = \"m2\", at = j)\n\
          head = segment(\"vss_head\", t_vss, j, layer = \"m1\", direction = \"left\")\n\
@@ -286,8 +286,8 @@ fn procedural_run_separates_uncontinued_segment_from_continued_bridge_at_ordinar
              xc = placed.cell(part(\"XC\"))\n\
              s_left = xc.port(\"vdd\").site(\"left\")\n\
              s_right = xc.port(\"vdd\").site(\"right\")\n\
-             t_cont = terminal(\"t_cont\", source = s_left, continues = True)\n\
-             t_ord = terminal(\"t_ord\", source = s_right)\n\
+             t_cont = route_point(\"t_cont\", source = s_left, continues = True)\n\
+             t_ord = route_point(\"t_ord\", source = s_right)\n\
              bridge = segment(\"vdd_bridge\", t_cont, t_ord, layer = \"m1\", direction = \"up\")\n\
              tail = segment(\"vdd_up\", t_ord, boundary(\"north\", layer = \"m1\", side = \"top\"), layer = \"m1\", direction = \"up\"{extra_width})\n\
              return interface(\n\
@@ -305,7 +305,7 @@ fn procedural_run_separates_uncontinued_segment_from_continued_bridge_at_ordinar
     let ok_src = make_src("");
     let out = run(&checked_dac_inputs_with_options(&ok_src, true, true)).unwrap_or_else(|e| {
         panic!(
-            "uncontinued segment and continued run meeting at ordinary terminal must succeed: {e:?}"
+            "uncontinued segment and continued run meeting at ordinary route point must succeed: {e:?}"
         )
     });
     let graph = out.expanded.graph.as_option().expect("graph");

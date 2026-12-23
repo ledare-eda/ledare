@@ -37,13 +37,13 @@ def inner():
         layer = "m4",
         direction = "right",
     )
-    above(vdd_tap, bound(r_xb1), s_yl, name = "inner_m4")
+    top_to_bottom(vdd_tap, bound(r_xb1), s_yl, name = "inner_m4")
 
     return interface(
         exports = [
             forward_group(part("XB1"), "io", without = ["y"]),
             expose(net("y_l"), run(s_yl)),
-            forward(pin("XB1.vdd")),
+            forward(port("XB1.vdd")),
             expose(
                 net("vss"),
                 sites = {
@@ -76,13 +76,13 @@ def mid():
         layer = "m4",
         direction = "right",
     )
-    above(bound(r_in), s_vss_tap, name = "mid_m4")
+    top_to_bottom(bound(r_in), s_vss_tap, name = "mid_m4")
 
     return interface(
         exports = [
             forward_group(part("XB1"), "io", without = ["y"]),
             expose(net("y_l"), in_inst.site(net("y_l"))),
-            forward(pin("XB1.vdd")),
+            forward(port("XB1.vdd")),
             expose(
                 net("vss"),
                 sites = {
@@ -125,19 +125,19 @@ def layout():
 
     # Connect vss between r_mid ("extra") and r_xb2 ("right") on m4 below rows.
     [vss_l_c] = contacts(r_mid, net("vss"), key = "extra")
-    [vss_r_c] = contacts(r_xb2, net("vss"), only = [site(pin("XB2.vss"), key = "right")])
+    [vss_r_c] = contacts(r_xb2, net("vss"), only = [site(port("XB2.vss"), key = "right")])
     a_vss_l = access("a_vss_l", vss_l_c, layer = "m4", side = "down")
     a_vss_r = access("a_vss_r", vss_r_c, layer = "m4", side = "down")
     vss_link = segment("s_vss_m", a_vss_l.landing, a_vss_r.landing, layer = "m4", direction = "right")
 
-    above(vdd_link, bound(r_mid), vss_link, name = "outer_m4")
+    top_to_bottom(vdd_link, bound(r_mid), vss_link, name = "outer_m4")
 
     return interface(
         exports = [
             forward_group(part("XB1"), "io", without = ["y"]),
             expose(port("y_l"), mid_inst.site(net("y_l"))),
             forward_group(part("XB2"), "io"),
-            forward(pin("XB1.vdd")),
+            forward(port("XB1.vdd")),
             expose(
                 port("vss"),
                 sites = {

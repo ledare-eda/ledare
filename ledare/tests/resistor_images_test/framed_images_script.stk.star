@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Procedural counterpart of `framed_images.stk`: a `top_to_bottom = True`
+"""Procedural counterpart of `framed_images.stk`: a `mirrored_fill = True`
 resistor frame with `images = [(r1, r2)]` and no `axis` keyword
 (establishing its strip axis height from its resistor row images alone), beside
 an unmirrored capacitor frame (`side`)."""
@@ -21,7 +21,7 @@ def layout():
             r2,
         ],
         images = [(r1, r2)],
-        top_to_bottom = True,
+        mirrored_fill = True,
     )
     cb = capacitors("cb", "CB", contacts = "right")
     side = frame(
@@ -32,8 +32,8 @@ def layout():
 
     [r1_com] = contacts(r1, net("com"))
     [r2_com] = contacts(r2, net("com"))
-    r1_body = terminal("r1.body", source = "r1.rail")
-    r2_body = terminal("r2.body", source = "r2.rail")
+    r1_body = route_point("r1.body", source = "r1.rail")
+    r2_body = route_point("r2.body", source = "r2.rail")
 
     v_r1_com = via("r1.com.via", bottom = "m1", top = "m2", at = r1_com)
     v_com_drop = via("r1.com.drop", bottom = "m2", top = "m3")
@@ -80,9 +80,9 @@ def layout():
         direction = "up",
     )
 
-    left_of(com_mid, bound(r1), vss_mid, name = "r1.cols")
-    left_of(com_mid, bound(r2), vss_mid, name = "r2.cols")
-    left_of(vss_mid, bound(cb), name = "cb.side")
+    left_to_right(com_mid, bound(r1), vss_mid, name = "r1.cols")
+    left_to_right(com_mid, bound(r2), vss_mid, name = "r2.cols")
+    left_to_right(vss_mid, bound(cb), name = "cb.side")
 
     return interface(
         exports = [

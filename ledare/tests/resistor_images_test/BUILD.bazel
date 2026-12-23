@@ -33,7 +33,7 @@ _FIXTURES = {
     # from resistor row images alone (no middle rail), beside an unmirrored
     # frame.
     "framed_images": ("framed_images.stk", "framed.schi.star"),
-    # Matching procedural script for `framed_images`: top_to_bottom = True with
+    # Matching procedural script for `framed_images`: mirrored_fill = True with
     # resistor `images` and no `axis` keyword, beside an unmirrored frame.
     "framed_images_script": ("framed_images_script.stk.star", "framed.schi.star"),
     # Multi-frame diagram: mirror_y resistor frame with a middle vss rail

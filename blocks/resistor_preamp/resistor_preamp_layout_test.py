@@ -398,7 +398,7 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         # one from outside the cell, an m3 column standing on the pin, out
         # of the edge that the pin reaches, to an m4 track beyond it, the
         # parent's port. vdd's and vss's two sites each are forwarded through
-        # the wrapper interface (`forward(pin("X.vdd"))`, `forward(pin("X.vss"))`).
+        # the wrapper interface (`forward(port("X.vdd"))`, `forward(port("X.vss"))`).
         pdk = pdk_testing.load(_PDK)
         children = _built_children()
         drawn = diagram_drawer.DiagramLayout(

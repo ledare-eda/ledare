@@ -219,6 +219,17 @@ impl SupplyCap {
     pub fn lowers(&self, scale: f64) -> bool {
         self.nominal * scale > self.highest
     }
+
+    /// The scale that a stated `scale` is simulated at: the cap's where it
+    /// lowers it, else the stated one. Tests' conditions, an instance's own
+    /// condition and the view's words of it all apply it.
+    pub fn applied(&self, scale: f64) -> f64 {
+        if self.lowers(scale) {
+            self.scale()
+        } else {
+            scale
+        }
+    }
 }
 
 /// The cap on the supplies that a test states on `pdk` (conditions.py's
@@ -341,10 +352,7 @@ fn condition_from_assignment(assignment: Vec<Assigned>, cap: Option<&SupplyCap>)
             Assigned::PassiveCorner(corner) => condition.passive_corner = corner,
             Assigned::Temperature(t) => condition.temperature_c = t,
             Assigned::Supply(scale) => {
-                condition.supply_scale = match cap {
-                    Some(cap) if cap.lowers(scale) => cap.scale(),
-                    _ => scale,
-                };
+                condition.supply_scale = cap.map_or(scale, |cap| cap.applied(scale));
             }
             Assigned::Swept(name, value, unit) => {
                 swept.insert(name, (value, unit));
@@ -555,9 +563,14 @@ pub fn gradients(condition: &Condition) -> Vec<Condition> {
 }
 
 /// `condition` with what `at`, an instance's condition of its own, sets:
-/// its corner, its temperature and its supply, as stated, which no cap
-/// lowers, as the Python bench's `replace` sets them.
-pub fn overridden(condition: &Condition, at: &ConditionOverride) -> Condition {
+/// its corner, its temperature and its supply, with an explicit supply
+/// above `cap` lowered to `cap.scale()`, as `resolve` caps a test's own
+/// `supplies(...)`.
+pub fn overridden(
+    condition: &Condition,
+    at: &ConditionOverride,
+    cap: Option<&SupplyCap>,
+) -> Condition {
     let mut found = condition.clone();
     if let Some(corner) = at.corner.as_option() {
         found.corner = corner.name.clone();
@@ -566,7 +579,7 @@ pub fn overridden(condition: &Condition, at: &ConditionOverride) -> Condition {
         found.temperature_c = temperature;
     }
     if let Some(supply) = at.supply {
-        found.supply_scale = supply;
+        found.supply_scale = cap.map_or(supply, |cap| cap.applied(supply));
     }
     found
 }

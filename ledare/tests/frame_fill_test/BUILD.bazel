@@ -107,14 +107,14 @@ _FIXTURES = {
 }
 
 # The scripts of two frames of a pair of capacitors, each stating
-# `top_to_bottom = True` and naming its axis height's source as `axis`, the
+# `mirrored_fill = True` and naming its axis height's source as `axis`, the
 # left its tie, a rail of the frame, the right the `mirror_y`
 # correspondence of its lower half's image (axis.stk.star), or a free
 # `mirror_y` correspondence that pairs the vss rail's end at the right edge
 # with itself, a boundary whose height the lowering holds on the free
 # centre (edge_axis.stk.star); step 9's script counterpart of
 # `subcell_mirror_y_caps` (and its depth-2 nested wrapper with explicit
-# `top_to_bottom(axis = "inner")`), whose subcell calls `top_to_bottom()`
+# `mirrored_fill(axis = "inner")`), whose subcell calls `mirrored_fill()`
 # before `place_rows` with `images` and no middle rail; and step 11's
 # procedural script aligning two subcells of different heights with an
 # unmirrored bias frame's rail via
@@ -170,14 +170,14 @@ ledare_exceptions(
 # - no_source.stk: a frame whose `mirror_y` has no source of its axis height;
 # - sources_disagree.stk: a frame whose `mirror_y`'s correspondence stands off
 #   its tie's centre;
-# - subcell_mirror_y_unchecked_mos.stk.star: `top_to_bottom(axis = "top")` on
+# - subcell_mirror_y_unchecked_mos.stk.star: `mirrored_fill(axis = "top")` on
 #   unmirrored `M1 / M2` receives no pair credit;
 # - subcell_mirror_y_borrowed_axis.stk.star: a caller placing a rail-only
-#   `top_to_bottom` subcell beside unmirrored `M1 / M2` borrows no flag;
+#   `mirrored_fill` subcell beside unmirrored `M1 / M2` borrows no flag;
 # - subcell_mirror_y_nested_caps_no_axis.stk.star: a wrapper around `caps`
-#   without its own `top_to_bottom(axis = "inner")` is refused at the host
+#   without its own `mirrored_fill(axis = "inner")` is refused at the host
 #   when its parent frame relies on `axis = "stage"`;
-# - subcell_mirror_y_off_axis_caps.stk.star: `top_to_bottom(axis = "off_axis")`
+# - subcell_mirror_y_off_axis_caps.stk.star: `mirrored_fill(axis = "off_axis")`
 #   disagreeing with paired passive row `images` is refused before writing
 #   `Geometry.twice_axis_y`.
 # Medium: each case runs up to its refusal on both PDKs.

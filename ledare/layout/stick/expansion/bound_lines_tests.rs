@@ -40,7 +40,7 @@ fn designated_conductor_strip_sets_stick_midline_bound_line() {
             expose(port("outn"), p_outn),
             expose(port("outp"), p_outp),
             expose(port("vdd"), p_vdd),
-            expose(port("vss"), site(pin("X3.vss"))),
+            expose(port("vss"), site(port("X3.vss"))),
         ],
     ),
     frames = [
@@ -62,7 +62,7 @@ fn designated_conductor_strip_sets_stick_midline_bound_line() {
         ),
     ],
     statements = [
-        line_at(midline(site(pin("X3.vss"))), x = 3955),
+        line_at(midline(site(port("X3.vss"))), x = 3955),
     ],
 )
 "#;
@@ -808,13 +808,13 @@ fn stick_expansion_reaches_segment_alias_canonicalization_and_designated_u_site_
         crate::expand_freeing(&variant, &rows, &facts, &crate::Free::Nothing).map_err(messages)
     };
 
-    // 1. `midline(site(pin("X1.a")))` on the nonrectangular U-shaped site resolves to the
+    // 1. `midline(site(port("X1.a")))` on the nonrectangular U-shaped site resolves to the
     //    designated left arm's centre x (NOT the U's bounding box), and moving
     //    `line_at(landmark("u_arm"), ...)` vs `statements` emits identical `BoundLine`s.
     let u_text = r#"layout(
     interface = interface(
         exports = [
-            expose(port("bias"), site(pin("X1.a"))),
+            expose(port("bias"), site(port("X1.a"))),
             expose(port("inn"), col_inn),
             expose(port("inp"), col_inp),
             expose(port("outn"), col_outn),
@@ -824,7 +824,7 @@ fn stick_expansion_reaches_segment_alias_canonicalization_and_designated_u_site_
             expose(port("vss"), w_vss),
         ],
         landmarks = {
-            "u_arm": midline(site(pin("X1.a"))),
+            "u_arm": midline(site(port("X1.a"))),
             "vdd_line": midline(w_vdd),
         },
         guarantees = [

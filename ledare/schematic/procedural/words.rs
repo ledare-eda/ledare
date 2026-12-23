@@ -21,7 +21,7 @@
 //! to the vocabulary's tables, every one and no other but its own (`p`,
 //! `value_in`, `child`, `ports`, `intents`, `symbol`, `box`, `triangle`,
 //! `trapezoid`, `drawn`, `symbol_pin`, `instance` and `no_connect`), and the
-//! words of the kinds of reference that a schematic takes, `net`, `pin`,
+//! words of the kinds of reference that a schematic takes, `net`, `term`,
 //! `part` and `port`.
 
 use std::collections::BTreeMap;
@@ -30,7 +30,7 @@ use circuit_references::PinForm;
 use declarations_rust_proto::ledare::procedural as proto;
 use procedural_host::{
     Call, Keywords, MessageValue, Reading, ReferenceValue, bool_of, described, known_keywords,
-    listed, no_keywords, reference_of, reference_word, references_of, str_of, strs,
+    listed, no_keywords, pin_refused, reference_of, reference_word, references_of, str_of, strs,
 };
 use reference_kinds::{Kind, Reach, Wanted};
 use schematic_geometry as sg;
@@ -130,7 +130,7 @@ fn named(call: &Call, what: &str, value: Value, kind: Kind) -> starlark::Result<
         reach: Reach::Local,
     };
     let name = &reference_of(call, value, wanted)?.name;
-    if kind == Kind::Port {
+    if kind == Kind::OwnPort {
         Name::port(name).map_err(|refused| call.fail(refused.to_string()))?;
     }
     Ok(name.clone())
@@ -196,7 +196,7 @@ fn port_word<'v>(
     let complement = match keywords.given("complement") {
         None => None,
         Some(complement) => {
-            let name = named(&call, "`complement`", complement, Kind::Port)?;
+            let name = named(&call, "`complement`", complement, Kind::OwnPort)?;
             Some(Name::port(&name).map_err(|refused| call.fail(refused.to_string()))?)
         }
     };
@@ -1090,7 +1090,7 @@ fn outline_slots(call: &Call, side: &str, value: Value) -> starlark::Result<Vec<
             slots.push(None);
         } else {
             let what = format!("`{side}`");
-            slots.push(Some(named(call, &what, *item, Kind::Port)?));
+            slots.push(Some(named(call, &what, *item, Kind::OwnPort)?));
         }
     }
     Ok(slots)
@@ -1104,7 +1104,7 @@ fn outline_names(call: &Call, value: Value) -> starlark::Result<BTreeMap<String,
     };
     let mut names = BTreeMap::new();
     for (key, val) in dict.iter() {
-        let port = named(call, "a key of `names`", key, Kind::Port)?;
+        let port = named(call, "a key of `names`", key, Kind::OwnPort)?;
         let Some(display) = val.unpack_str() else {
             return Err(call.fail(format!(
                 "`names` maps `{port}` to {}: {WANTED}",
@@ -1315,7 +1315,7 @@ fn symbol_words(builder: &mut GlobalsBuilder) {
         let mut pins = Vec::with_capacity(dict.len());
         let mut taken_pins = Vec::with_capacity(dict.len());
         for (key, val) in dict.iter() {
-            let name = named(&call, "a key of `pins`", key, Kind::Port)?;
+            let name = named(&call, "a key of `pins`", key, Kind::OwnPort)?;
             let Some(pin_val) = PinValue::from_value(val) else {
                 return Err(call.fail(format!(
                     "`pins` maps `{name}` to {}: {PINS_WANTED}",
@@ -1365,21 +1365,28 @@ fn reference_words(builder: &mut GlobalsBuilder) {
         reference_word(eval, Kind::Net, Reach::Local, name, kwargs)
     }
 
-    /// One pin of a part, `pin("M1.d")`. A second argument is a drawn
-    /// symbol's pin's, whose word is another.
+    /// A terminal of a device, `term("M1.d")`.
+    fn term<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        reference_word(eval, Kind::Terminal, Reach::Local, name, kwargs)
+    }
+
+    /// No word of the host's: refused with those that a pin is called by.
     fn pin<'v>(
         #[starlark(require = pos)] name: Value<'v>,
         #[starlark(require = pos)] direction: Option<Value<'v>>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
+        let _ = kwargs;
+        let call = Call::new(eval);
         if direction.is_some() {
-            return Err(Call::new(eval).fail(
-                "`pin` names a pin of a part, `pin(\"M1.d\")`: a drawn symbol's pin is \
-                 `symbol_pin((x, y), \"left\")`",
-            ));
+            return Err(call.fail("a drawn symbol's pin is `symbol_pin((x, y), \"left\")`"));
         }
-        reference_word(eval, Kind::Pin, Reach::Local, name, kwargs)
+        Err(pin_refused(&call, name))
     }
 
     /// A device or an instance of a child.
@@ -1397,7 +1404,7 @@ fn reference_words(builder: &mut GlobalsBuilder) {
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        reference_word(eval, Kind::Port, Reach::Local, name, kwargs)
+        reference_word(eval, Kind::OwnPort, Reach::Local, name, kwargs)
     }
 }
 
@@ -1521,8 +1528,8 @@ fn intent_words(builder: &mut GlobalsBuilder) {
         let word = FORWARD_BIASED.word;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, word, &keywords, &names(FORWARD_BIASED.keywords))?;
-        let junction = named(&call, "`junction`", junction, Kind::Pin)?;
-        let PinForm { part, pin } = PinForm::split(&junction).expect("a pin's form is held");
+        let junction = named(&call, "`junction`", junction, Kind::Terminal)?;
+        let PinForm { part, pin } = PinForm::split(&junction).expect("a terminal's form is held");
         let why = required_str(&call, word, &keywords, "why", "a reason, a str")?;
         let intent = schematic_words::forward_biased(part.to_string(), pin.to_string(), why);
         intent_value(call, word, intent, eval)

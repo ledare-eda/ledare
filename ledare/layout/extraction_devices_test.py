@@ -190,7 +190,7 @@ class ExtractionDevicesTest(unittest.TestCase):
                         "        exports = [\n"
                         '            expose(port("a"), contacts(r, net("a"))[0]),\n'
                         '            expose(port("b"), contacts(r, net("b"))[0]),\n'
-                        '            expose(port("vss"), terminal("r_rail", source = "r.rail")),\n'
+                        '            expose(port("vss"), route_point("r_rail", source = "r.rail")),\n'
                         "        ],\n"
                         "    )\n"
                     )

@@ -406,24 +406,24 @@ sampled = fixture(
         "GSUM": vccs(q("1 mS"), at = (42, 12)),
     },
     labels = [
-        label(net("in"), at = pin("SW.a")),
-        label(net("held"), at = pin("SW.b")),
-        label(net("clock"), at = pin("SW.cp")),
-        label(net("vss"), at = pin("SW.cn")),
-        label(net("buffered"), at = pin("EBUF.p")),
-        label(net("vss"), at = pin("EBUF.n")),
-        label(net("held"), at = pin("EBUF.cp")),
-        label(net("vss"), at = pin("EBUF.cn")),
-        label(net("summed"), at = pin("GSUM.p")),
-        label(net("vss"), at = pin("GSUM.n")),
-        label(net("out"), at = pin("GSUM.cp")),
-        label(net("vss"), at = pin("GSUM.cn")),
-        label(net("buffered"), at = pin("DUT.inp")),
-        label(net("out"), at = pin("DUT.out")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vss"), at = pin("DUT.vss")),
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vss"), at = pin("VDD.n")),
+        label(net("in"), at = term("SW.a")),
+        label(net("held"), at = term("SW.b")),
+        label(net("clock"), at = term("SW.cp")),
+        label(net("vss"), at = term("SW.cn")),
+        label(net("buffered"), at = term("EBUF.p")),
+        label(net("vss"), at = term("EBUF.n")),
+        label(net("held"), at = term("EBUF.cp")),
+        label(net("vss"), at = term("EBUF.cn")),
+        label(net("summed"), at = term("GSUM.p")),
+        label(net("vss"), at = term("GSUM.n")),
+        label(net("out"), at = term("GSUM.cp")),
+        label(net("vss"), at = term("GSUM.cn")),
+        label(net("buffered"), at = port("DUT.inp")),
+        label(net("out"), at = port("DUT.out")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vss"), at = port("DUT.vss")),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vss"), at = term("VDD.n")),
     ],
 )
 "#;
@@ -530,9 +530,11 @@ fn a_figure_takes_an_engineering_prefix_and_four_digits() {
 
 #[test]
 fn a_measurements_own_condition_is_in_the_readers_words() {
+    use pdk_rust_proto::ledare::voltage_figures::Kind;
+    use spec_fixtures::conditions::SupplyCap;
     use spec_format::model::{ConditionOverride, Reference};
-    let words = |corner: Option<&str>, temperature: Option<f64>, supply: Option<f64>| {
-        crate::fill::at_words(&ConditionOverride {
+    let make =
+        |corner: Option<&str>, temperature: Option<f64>, supply: Option<f64>| ConditionOverride {
             corner: corner.map_or(buffa::MessageField::none(), |name| {
                 buffa::MessageField::some(Reference {
                     name: name.into(),
@@ -542,7 +544,9 @@ fn a_measurements_own_condition_is_in_the_readers_words() {
             temperature,
             supply,
             ..Default::default()
-        })
+        };
+    let words = |corner: Option<&str>, temperature: Option<f64>, supply: Option<f64>| {
+        crate::fill::at_words(&make(corner, temperature, supply), None)
     };
     assert_eq!(
         words(Some("tt"), Some(27.0), Some(1.0)),
@@ -550,6 +554,79 @@ fn a_measurements_own_condition_is_in_the_readers_words() {
     );
     assert_eq!(words(None, Some(-40.0), None), "−40 °C");
     assert_eq!(words(Some("ss"), None, Some(1.1)), "ss, 1.1x supply");
+    let cap = SupplyCap {
+        nominal: 1.8,
+        highest: 1.95,
+        kind: buffa::EnumValue::from(Kind::MODEL_VALIDITY),
+        source: "the models".to_string(),
+    };
+    let above = make(Some("ss"), Some(125.0), Some(1.2));
+    assert_eq!(
+        crate::fill::at_words(&above, Some(&cap)),
+        "ss, 125 °C, 1.083x supply"
+    );
+    assert_eq!(
+        crate::fill::at_cap_note(&above, Some(&cap)),
+        Some("supply capped from 1.2 to 1.083 of nominal, 1.95 V".to_string())
+    );
+    let below = make(Some("tt"), Some(27.0), Some(1.0));
+    assert_eq!(
+        crate::fill::at_words(&below, Some(&cap)),
+        "tt, 27 °C, 1x supply"
+    );
+    assert_eq!(crate::fill::at_cap_note(&below, Some(&cap)), None);
+    let at_cap = make(None, None, Some(cap.scale()));
+    assert_eq!(crate::fill::at_cap_note(&at_cap, Some(&cap)), None);
+    // A view made on a capped PDK, of a bench whose instance states a supply
+    // above the cap, words its condition at the cap and notes both; the HTML
+    // and the plain-text summary render the note.
+    let bench: &'static str = BENCH
+        .replace(
+            "at = pvt(corner = \"ss\", temperature = 27, supply = 1.0)",
+            "at = pvt(corner = \"ss\", temperature = 27, supply = 1.2)",
+        )
+        .leak();
+    assert_ne!(bench, BENCH);
+    let view = made_of_bench_on(
+        bench,
+        SPEC,
+        capped_pdk(),
+        None,
+        None,
+        Vec::new(),
+        false,
+        false,
+    )
+    .unwrap_or_else(|errors| panic!("the view: {}", errors.join("\n")));
+    let pinned = view
+        .measurements
+        .iter()
+        .find(|m| m.name == "open_gain")
+        .expect("open_gain");
+    assert_eq!(pinned.at_words, "ss, 27 °C, 1.083x supply");
+    assert_eq!(
+        pinned.at_cap_note,
+        "supply capped from 1.2 to 1.083 of nominal, 1.95 V"
+    );
+    let uncapped = made();
+    let stated = uncapped
+        .measurements
+        .iter()
+        .find(|m| m.name == "open_gain")
+        .expect("open_gain");
+    assert_eq!(stated.at_cap_note, "");
+    let page = html::render(&view, &html::Options::default(), false, "");
+    assert!(
+        page.contains(
+            "its own condition, whatever its test's; supply capped from 1.2 to 1.083 of nominal, 1.95 V"
+        ),
+        "{page}"
+    );
+    let text = crate::summary::render(&view);
+    assert!(
+        text.contains("(supply capped from 1.2 to 1.083 of nominal, 1.95 V)"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -1235,7 +1312,7 @@ spec(
     assert!(area.measures.is_empty());
 }
 
-/// The net that a probe of a device's terminal or an instance's pin is on
+/// The net that a probe of a device's terminal or an instance's port is on
 /// before layout, as the block's own views name it (`fill::reading_net`;
 /// proposals/done/names_and_terminals.md, step 5): a port's, through every port
 /// that the terminal's net is of; a net inside the block's instances by
@@ -1332,17 +1409,17 @@ driver = fixture(
         "VIN1": vsource(q("0 V"), at = (6, 22)),
     },
     labels = [
-        label(net("drive0"), at = pin("VIN0.p")),
-        label(net("drive0"), at = pin("DUT.inp0")),
-        label(net("drive1"), at = pin("VIN1.p")),
-        label(net("drive1"), at = pin("DUT.inp1")),
-        label(net("out"), at = pin("DUT.out")),
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vss"), at = pin("VDD.n")),
-        label(net("vss"), at = pin("VIN0.n")),
-        label(net("vss"), at = pin("VIN1.n")),
-        label(net("vss"), at = pin("DUT.vss")),
+        label(net("drive0"), at = term("VIN0.p")),
+        label(net("drive0"), at = port("DUT.inp0")),
+        label(net("drive1"), at = term("VIN1.p")),
+        label(net("drive1"), at = port("DUT.inp1")),
+        label(net("out"), at = port("DUT.out")),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vss"), at = term("VDD.n")),
+        label(net("vss"), at = term("VIN0.n")),
+        label(net("vss"), at = term("VIN1.n")),
+        label(net("vss"), at = port("DUT.vss")),
     ],
 )
 

@@ -224,6 +224,24 @@ class ExtractedTest(unittest.TestCase):
                 extracted.of_extraction(self.schematic, self.extraction, lvs)
             self.assertIs(raised.exception.lvs, lvs)
 
+    def test_a_layout_that_the_extraction_warns_of_is_refused_by_its_warning(
+        self,
+    ) -> None:
+        """netgen's result can say the netlists match where the extraction's
+        warnings fail the layout: the refusal names the first warning."""
+        lvs = reports_pb2.LvsReport()
+        lvs.CopyFrom(self.lvs)
+        lvs.netlists_match = False
+        lvs.result = "Circuits match uniquely."
+        lvs.warnings.add(text="device missing 1 terminal")
+        lvs.warnings.add(text="device missing 1 terminal")
+        with self.assertRaisesRegex(
+            UnverifiedError,
+            "doesn't pass LVS \\(Magic's extraction warns: device missing 1 "
+            "terminal \\(and 1 more\\)\\)",
+        ):
+            extracted.of_extraction(self.schematic, self.extraction, lvs)
+
     def test_nets_must_have_the_schematic_names(self) -> None:
         """An extraction whose nets couldn't be named says why (see
         `extraction_check.extract_parasitics`), after LVS: a layout that doesn't

@@ -23,5 +23,5 @@ intents([
     sensitive(net("vout")),
     resistance_critical(net("vin")),
     aging_critical(part("MS")),
-    forward_biased(pin("MD.d"), why = "vout swings below vss as the switch opens"),
+    forward_biased(term("MD.d"), why = "vout swings below vss as the switch opens"),
 ])

@@ -358,7 +358,7 @@ class SimulationPlanTest(unittest.TestCase):
         self,
     ) -> None:
         # A probe whose path the fixture's view reads a voltage at, a
-        # device's terminal or an instance's pin, crosses among the
+        # device's terminal or an instance's port, crosses among the
         # simulation's readings, each once, in its order; every other among
         # its probes (proposals/done/names_and_terminals.md, step 5).
         simulation = Simulation(
