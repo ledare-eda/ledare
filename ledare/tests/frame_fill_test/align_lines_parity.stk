@@ -25,7 +25,7 @@ def odd_quad():
                 expose(net("inn2"), w_inn2),
                 expose(net("outn2"), w_outn2),
                 expose(net("outp2"), w_outp2),
-                expose(net("vss"), sites = {"left": vl, "right": vr}),
+                expose(net("vss"), pins = {"left": vl, "right": vr}),
             ],
         ),
         frames = [

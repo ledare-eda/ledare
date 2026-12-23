@@ -6,11 +6,11 @@ layout(
         exports = [
             expose(
                 port("outp"),
-                sites = {"top": edge_part(outp_col, "top"), "right": edge_part(w_outp, "right")},
+                pins = {"top": edge_part(outp_col, "top"), "right": edge_part(w_outp, "right")},
             ),
         ],
         requires_from_parent = [
-            connect(port("outp"), all_sites = True),
+            connect(port("outp"), all_pins = True),
         ],
     ),
     frames = [

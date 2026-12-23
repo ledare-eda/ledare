@@ -13,7 +13,7 @@ use std::sync::Arc;
 use formulas::read::Host;
 use formulas::reference::{Shape, shape};
 use formulas::{Diagnostic, Schema, Type, Typer};
-use reference_kinds::{Kind as Circuit, Reach, Wanted};
+use reference_kinds::{Kind as Circuit, Reach, Wanted, pin_of_name};
 use ruff_python_ast::token::TokenKind;
 use ruff_python_ast::{Expr as Py, ExprCall, PySourceType, Stmt, StmtFunctionDef, StringFlags};
 use ruff_python_parser::parse_unchecked_source;
@@ -147,7 +147,6 @@ const WORDS: &[&str] = &[
     "edge_part",
     "run_at_end",
     "between_joins",
-    "site",
     "axis",
     "midline",
     "landmark",
@@ -1473,7 +1472,7 @@ impl<'t> Reader<'t> {
                 let hint = match word {
                     // A layout script's are given a net.
                     "contacts" | "gate" => ": its net is that of its wire, rail or strap",
-                    "site" => ": the site's name is its `key = `",
+                    "pin" => ": the pin's name is its `key = `",
                     _ => "",
                 };
                 self.error(
@@ -1768,7 +1767,7 @@ impl<'t> Reader<'t> {
         let Py::List(list) = expr else {
             return self.fail(
                 span(expr.range()),
-                format!("{what} must be a list of site key strings"),
+                format!("{what} must be a list of pin key strings"),
             );
         };
         let range = span(list.range);
@@ -1786,7 +1785,7 @@ impl<'t> Reader<'t> {
             if s.value.is_empty() || !file_format::is_identifier(&s.value) {
                 self.error(
                     s.range,
-                    format!("{what} entry {:?} is not a valid site identifier", s.value),
+                    format!("{what} entry {:?} is not a valid pin identifier", s.value),
                 );
                 failed = true;
                 continue;
@@ -1794,7 +1793,7 @@ impl<'t> Reader<'t> {
             if !seen.insert(s.value.clone()) {
                 self.error(
                     s.range,
-                    format!("{what} names {:?} twice: name each site once", s.value),
+                    format!("{what} names {:?} twice: name each pin once", s.value),
                 );
                 failed = true;
                 continue;
@@ -1830,46 +1829,46 @@ impl<'t> Reader<'t> {
             ..sig(
                 &["port", "access"],
                 None,
-                &[("sites", false), ("optional_sites", false)],
+                &[("pins", false), ("optional_pins", false)],
                 true,
             )
         };
         let args = self.bind(call, "expose", &SIG)?;
         let (of, name) = self.crossing(args.positional[0], "expose")?;
         let access_arg = args.positional.get(1).copied();
-        let sites_arg = args.keyword("sites");
-        let optional_arg = args.keyword("optional_sites");
+        let sites_arg = args.keyword("pins");
+        let optional_arg = args.keyword("optional_pins");
         let body = match (access_arg, sites_arg) {
             (Some(_), Some(_)) => {
                 return self.fail(
                     args.range,
-                    "`expose` takes either a positional `access` or `sites = {...}`, not both",
+                    "`expose` takes either a positional `access` or `pins = {...}`, not both",
                 );
             }
             (None, None) => {
                 return self.fail(
                     args.range,
-                    "`expose` requires either a positional `access` or `sites = {...}`",
+                    "`expose` requires either a positional `access` or `pins = {...}`",
                 );
             }
             (Some(access_expr), None) => {
                 if let Some(opt) = optional_arg {
                     return self.fail(
                         span(opt.range()),
-                        "`optional_sites` can only be given on an `expose` using `sites = {...}`",
+                        "`optional_pins` can only be given on an `expose` using `pins = {...}`",
                     );
                 }
                 PortBody::Single(self.access_expr(access_expr, "`expose`'s `access`")?)
             }
             (None, Some(sites_expr)) => {
                 let (sites, sites_range) =
-                    self.literal_id_dict(sites_expr, "`expose`'s `sites`", true, |r, v| {
-                        r.access_expr(v, "a site in `expose`'s `sites`")
+                    self.literal_id_dict(sites_expr, "`expose`'s `pins`", true, |r, v| {
+                        r.access_expr(v, "a pin in `expose`'s `pins`")
                     })?;
                 let (optional_sites, optional_range) = match optional_arg {
                     Some(opt) => {
                         let (list, range) =
-                            self.id_string_list(opt, "`expose`'s `optional_sites`", false)?;
+                            self.id_string_list(opt, "`expose`'s `optional_pins`", false)?;
                         (list, Some(range))
                     }
                     None => (Vec::new(), None),
@@ -1986,12 +1985,15 @@ impl<'t> Reader<'t> {
     fn site_call(&mut self, call: &ExprCall, what: &str, require_key: bool) -> Option<PinEntry> {
         const KEYED: Sig = sig(&["port"], None, &[("key", true)], false);
         const SIG: Sig = sig(&["port"], None, &[("key", false)], false);
-        let args = self.bind(call, "site", if require_key { &KEYED } else { &SIG })?;
-        let what_port = format!("`site`'s `port` in {what}");
+        if let Some(Py::StringLiteral(name)) = call.arguments.args.first() {
+            return self.fail(span(call.range()), pin_of_name(name.value.to_str()));
+        }
+        let args = self.bind(call, "pin", if require_key { &KEYED } else { &SIG })?;
+        let what_port = format!("`pin`'s `port` in {what}");
         let (_, kind, device, terminal) =
             self.connection(args.positional[0], &what_port, &[Circuit::PartPort])?;
         let site = match args.keyword("key") {
-            Some(key_expr) => Some(self.site_key(key_expr, &format!("`site`'s `key` in {what}"))?),
+            Some(key_expr) => Some(self.site_key(key_expr, &format!("`pin`'s `key` in {what}"))?),
             None => None,
         };
         Some(PinEntry {
@@ -2003,7 +2005,7 @@ impl<'t> Reader<'t> {
         })
     }
 
-    /// The key of a site, `what` of a call: a string that is an identifier.
+    /// The key of a pin, `what` of a call: a string that is an identifier.
     fn site_key(&mut self, expr: &Py, what: &str) -> Option<Spanned<String>> {
         let key = self.string(expr, what)?;
         if key.value.is_empty() || !file_format::is_identifier(&key.value) {
@@ -2026,7 +2028,7 @@ impl<'t> Reader<'t> {
                 span(expr.range()),
                 format!(
                     "{what} must be a conductor label, `edge_part(...)`, `run_at_end(...)`, \
-                     `between_joins(...)`, `site(...)`, `contact_set(...)`, or `union(...)`"
+                     `between_joins(...)`, `pin(...)`, `contact_set(...)`, or `union(...)`"
                 ),
             );
         };
@@ -2066,7 +2068,7 @@ impl<'t> Reader<'t> {
                     range: args.range,
                 })
             }
-            Some("site") => {
+            Some("pin") => {
                 let pin = self.site_call(call, what, false)?;
                 Some(AccessExpr::Site {
                     range: pin.range,
@@ -2094,7 +2096,7 @@ impl<'t> Reader<'t> {
                 span(call.range()),
                 format!(
                     "{what} must be a conductor label, `edge_part(...)`, `run_at_end(...)`, \
-                     `between_joins(...)`, `site(...)`, `contact_set(...)`, or `union(...)`"
+                     `between_joins(...)`, `pin(...)`, `contact_set(...)`, or `union(...)`"
                 ),
             ),
         }
@@ -2271,13 +2273,13 @@ impl<'t> Reader<'t> {
             return self.fail(
                 span(expr.range()),
                 format!(
-                    "{what} must be a conductor label, `site(...)`, or `contact_set(...)` (nested \
+                    "{what} must be a conductor label, `pin(...)`, or `contact_set(...)` (nested \
                      midlines and bare strings are not allowed)"
                 ),
             );
         };
         match word(call) {
-            Some("site") => {
+            Some("pin") => {
                 let pin = self.site_call(call, what, false)?;
                 Some(MidlineSource::Site {
                     range: pin.range,
@@ -2293,7 +2295,7 @@ impl<'t> Reader<'t> {
             ),
             _ => self.fail(
                 span(call.range()),
-                format!("{what} must be a conductor label, `site(...)`, or `contact_set(...)`"),
+                format!("{what} must be a conductor label, `pin(...)`, or `contact_set(...)`"),
             ),
         }
     }
@@ -2490,7 +2492,7 @@ impl<'t> Reader<'t> {
                             return self.fail(
                                 access.range(),
                                 "`continuable`'s `along` must name a single straight run, piece, \
-                                 or placed site, not `union(...)`",
+                                 or placed pin, not `union(...)`",
                             );
                         }
                         Some(Box::new(access))
@@ -2532,7 +2534,7 @@ impl<'t> Reader<'t> {
                                 span(expr.range()),
                                 format!(
                                     "`reaches` of a port group takes no `{keyword}`: each of its \
-                                     members has one site"
+                                     members has one pin"
                                 ),
                             );
                         }
@@ -2557,7 +2559,7 @@ impl<'t> Reader<'t> {
                             return self.fail(
                                 access.range(),
                                 "`reaches`'s `along` must name a single straight run, piece, or \
-                                 placed site, not `union(...)`",
+                                 placed pin, not `union(...)`",
                             );
                         }
                         Some(Box::new(access))
@@ -2593,7 +2595,7 @@ impl<'t> Reader<'t> {
         const SIG: Sig = sig(
             &["port"],
             None,
-            &[("all_of", false), ("any_of", false), ("all_sites", false)],
+            &[("all_of", false), ("any_of", false), ("all_pins", false)],
             true,
         );
         let (label, call, _) =
@@ -2604,7 +2606,7 @@ impl<'t> Reader<'t> {
         let present = [
             args.keyword("all_of").is_some(),
             args.keyword("any_of").is_some(),
-            args.keyword("all_sites").is_some(),
+            args.keyword("all_pins").is_some(),
         ]
         .into_iter()
         .filter(|&b| b)
@@ -2613,7 +2615,7 @@ impl<'t> Reader<'t> {
             return self.fail(
                 args.range,
                 "`connect` requires exactly one of `all_of = [...]`, `any_of = [...]`, or \
-                 `all_sites = True`",
+                 `all_pins = True`",
             );
         }
         let kind = if let Some(e) = args.keyword("all_of") {
@@ -2623,7 +2625,7 @@ impl<'t> Reader<'t> {
             let (sites, range) = self.id_string_list(e, "`connect`'s `any_of`", true)?;
             ConnectKind::AnyOf { sites, range }
         } else {
-            let e = args.keyword("all_sites").expect("checked count == 1");
+            let e = args.keyword("all_pins").expect("checked count == 1");
             match e {
                 Py::BooleanLiteral(b) if b.value => ConnectKind::AllSites {
                     range: span(b.range),
@@ -2631,7 +2633,7 @@ impl<'t> Reader<'t> {
                 _ => {
                     return self.fail(
                         span(e.range()),
-                        "`connect`'s `all_sites` must be the literal `True`",
+                        "`connect`'s `all_pins` must be the literal `True`",
                     );
                 }
             }
@@ -3437,7 +3439,7 @@ impl<'t> Reader<'t> {
 
     /// `only = [...]`, `without = [...]` or `key = "..."` on `contacts(...)`
     /// or `contact_set(...)`, one at most: a non-empty list of no duplicate,
-    /// or the key of a site.
+    /// or the key of a pin.
     fn pin_filter(&mut self, args: &Args<'_>, what: &str) -> Option<Option<PinFilter>> {
         let candidates = [
             (PinFilterKind::Only, args.keyword("only")),
@@ -3480,7 +3482,7 @@ impl<'t> Reader<'t> {
                 span(expr.range()),
                 format!(
                     "`{keyword}` of {what} is a list of ports, `port(\"X1.y\")`, and of their \
-                     sites, `site(port(\"X1.y\"), key = \"left\")`, or of a passive row's \
+                     pins, `pin(port(\"X1.y\"), key = \"left\")`, or of a passive row's \
                      terminals, `term(\"R1.a\")`"
                 ),
             );
@@ -3491,7 +3493,7 @@ impl<'t> Reader<'t> {
                 range,
                 format!(
                     "`{keyword}` of {what} lists nothing: name one or more, `port(\"X1.y\")`, \
-                     `site(port(\"X1.y\"), key = \"left\")` or `term(\"R1.a\")`"
+                     `pin(port(\"X1.y\"), key = \"left\")` or `term(\"R1.a\")`"
                 ),
             );
         }
@@ -3500,7 +3502,7 @@ impl<'t> Reader<'t> {
         let mut failed = false;
         for elt in &list.elts {
             let entry = if let Py::Call(call) = elt
-                && word(call) == Some("site")
+                && word(call) == Some("pin")
             {
                 match self.site_call(call, &format!("`{keyword}` of {what}"), true) {
                     Some(pin) => pin,
@@ -3534,7 +3536,7 @@ impl<'t> Reader<'t> {
                 self.error(
                     entry.range,
                     format!(
-                        "`{keyword}` of {what} names {} twice: name each pin or site once",
+                        "`{keyword}` of {what} names {} twice: name each once",
                         entry.code()
                     ),
                 );

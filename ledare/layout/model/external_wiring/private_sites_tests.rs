@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Private sites backed by one component, spanning several, or over a gap.
+//! Private pins backed by one component, spanning several, or over a gap.
 
 use std::collections::BTreeSet;
 
@@ -59,7 +59,7 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
         ..Default::default()
     };
 
-    // (a) Single-site via landing wholly inside `X1.vdd:left`: no via is
+    // (a) Single-pin via landing wholly inside `X1.vdd:left`: no via is
     //     deferred, yet `outer/inner`'s unbridged private union MUST FAIL with
     //     `export_union` and scoped declaring/using locations.
     let mut pb_single = ParentBuilder::default();
@@ -106,14 +106,14 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
     });
     assert!(
         !res_single.passed,
-        "unbridged private union must fail even when parent via lands wholly inside one child site"
+        "unbridged private union must fail even when parent via lands wholly inside one child pin"
     );
     assert!(
         res_single
             .entries
             .iter()
             .all(|e| !e.key.starts_with("external_wiring:via_landing:")),
-        "single-site via landing itself must not trigger via_landing: {:?}",
+        "single-pin via landing itself must not trigger via_landing: {:?}",
         res_single.entries
     );
     let ps_entry = res_single
@@ -137,7 +137,7 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
         .unwrap_or_else(|| panic!("expected export_union diagnostic, got {:?}", ps_entry));
     assert!(
         ps_diag.message.contains("X1.vdd:left") && ps_diag.message.contains("X1.vdd:right"),
-        "export_union diagnostic must name both child sites: {}",
+        "export_union diagnostic must name both child pins: {}",
         ps_diag.message
     );
     assert_eq!(
@@ -196,7 +196,7 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
             .any(|d| d.rule == "export_union")
     );
 
-    // (c) M2-bridged child sites with an M1 gap (filled by nothing, a finishing
+    // (c) M2-bridged child pins with an M1 gap (filled by nothing, a finishing
     //     strip, a forwarded copy, or a via pad) and NO deferred via -> FAIL with `export_gap`.
     let child_gap = mk_iface(
         vec![mk_port(
@@ -215,7 +215,7 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
     );
     for filler in ["none", "finishing", "forwarded", "via_pad"] {
         let mut pb_gap = ParentBuilder::default();
-        // Two single-site vias v1 on left and v2 on right joined on M2.
+        // Two single-pin vias v1 on left and v2 on right joined on M2.
         pb_gap.add_via_pad("v1", "m1", "vdd", (-550, 50, -350, 250));
         pb_gap.add_via_cut("v1", "via1", "vdd", (-500, 100, -400, 200));
         pb_gap.add_via_pad("v1", "m2", "vdd", (-550, 50, -350, 250));
@@ -237,7 +237,7 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
                 pb_gap.add_forwarded_copy("m1", "vdd", (-100, 0, 100, 300));
             }
             "via_pad" => {
-                // Separate via wholly inside the empty M1 gap (does not overlap child sites).
+                // Separate via wholly inside the empty M1 gap (does not overlap child pins).
                 pb_gap.add_via_pad("v_mid", "m1", "vdd", (-100, 0, 100, 300));
                 pb_gap.add_via_cut("v_mid", "via1", "vdd", (-40, 100, 40, 200));
                 pb_gap.add_via_pad("v_mid", "m2", "vdd", (-100, 50, 100, 250));
@@ -268,7 +268,7 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
         });
         assert!(
             !res_gap.passed,
-            "same-layer M1 gap with filler={filler} must fail private-site validation"
+            "same-layer M1 gap with filler={filler} must fail private-pin validation"
         );
         assert!(
             res_gap
@@ -301,7 +301,7 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
     });
     assert!(
         !res_ren_bad.passed,
-        "renamed unbridged private site must still be matched by overlap and fail"
+        "renamed unbridged private pin must still be matched by overlap and fail"
     );
     assert!(
         res_ren_bad
@@ -343,12 +343,12 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
     });
     assert!(
         res_ren_ok.passed,
-        "bridged renamed private site must pass: {:?}",
+        "bridged renamed private pin must pass: {:?}",
         res_ren_ok.entries
     );
 
-    // (e) Pure parent/subcell wire + native via pad private site (zero placed
-    //     child sites, e.g. device-level private subcell) must pass cleanly.
+    // (e) Pure parent/subcell wire + native via pad private pin (zero placed
+    //     child pins, e.g. device-level private subcell) must pass cleanly.
     let mod_leaf = mk_module(&["vdd", "out"], &[]);
     let parent_leaf = mk_iface(
         vec![
@@ -400,7 +400,7 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
     });
     assert!(
         res_leaf.passed,
-        "pure device-level private subcell wire and native via-pad sites must pass: {:?}",
+        "pure device-level private subcell wire and native via-pad pins must pass: {:?}",
         res_leaf.entries
     );
 }
@@ -481,11 +481,11 @@ fn private_site_support_ignores_incidental_overlapping_parent_wire_and_rejects_u
     assert!(
         res_fwd.passed,
         "incidental 50x100 nm clip by unrelated parent wire must not reject forwarded private \
-         site: {:?}",
+         pin: {:?}",
         res_fwd.entries
     );
 
-    // (b) Pure parent-wire private site wholly backed by the clipping wire
+    // (b) Pure parent-wire private pin wholly backed by the clipping wire
     //     itself (which incidentally clips `X1.vdd:right` by 50x100 nm) -> PASSES.
     let (tree_pw, mut db_pw) = build_clipping_parent();
     db_pw.private_sites.push(PrivateSite {
@@ -511,8 +511,8 @@ fn private_site_support_ignores_incidental_overlapping_parent_wire_and_rejects_u
     });
     assert!(
         res_pw.passed,
-        "pure parent-wire private site wholly backed by one component must pass even when \
-         clipping an unrelated child site: {:?}",
+        "pure parent-wire private pin wholly backed by one component must pass even when \
+         clipping an unrelated child pin: {:?}",
         res_pw.entries
     );
 
@@ -552,7 +552,7 @@ fn private_site_support_ignores_incidental_overlapping_parent_wire_and_rejects_u
                     && d.message.contains("X1.vdd:right")
             })
         }),
-        "expected export_union naming both child sites in {:?}",
+        "expected export_union naming both child pins in {:?}",
         res_union.entries
     );
 
@@ -584,7 +584,7 @@ fn private_site_support_ignores_incidental_overlapping_parent_wire_and_rejects_u
     });
     assert!(
         !res_unatt.passed,
-        "private union of child site and unattached clipping wire extending outside child site \
+        "private union of child pin and unattached clipping wire extending outside child pin \
          must fail"
     );
     assert!(
@@ -597,7 +597,7 @@ fn private_site_support_ignores_incidental_overlapping_parent_wire_and_rejects_u
         res_unatt.entries
     );
 
-    // (e) Private site extending into an uncovered gap beyond `right` while
+    // (e) Private pin extending into an uncovered gap beyond `right` while
     //     incidentally clipped by `w` inside `right` MUST fail with `export_gap`
     //     (not falsely blaming `w` for `export_union`).
     let (tree_gap, mut db_gap) = build_clipping_parent();
@@ -782,7 +782,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
     );
 
     // (d) Deferred via landing onto a cross-layer-bridged composite private
-    //     site `union(left, b)` that incidentally clips unselected `right`:
+    //     pin `union(left, b)` that incidentally clips unselected `right`:
     //     - `b` at `(0, 110, 190, 500)` abuts `left` on 190 nm (< 200 nm, NOT
     //       same-layer joined) and clips `right` by 190x190 nm (< 200 nm, NOT
     //       joined to `right`).
@@ -814,7 +814,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
         pb.add_scoped_via_pad("inner", "inner/v_b", "m2", "vdd", (10, 320, 180, 480));
         pb.add_wire("m2", "vdd", (-550, 50, -350, 480));
         pb.add_wire("m2", "vdd", (-550, 320, 180, 480));
-        // Outer deferred via `v` landing on `inner`'s private site across x=0.
+        // Outer deferred via `v` landing on `inner`'s private pin across x=0.
         let feed = pb.add_wire("m2", "vdd", (-100, 110, 140, 250));
         pb.db.run_contributions[feed as usize].run_id = "feed".to_string();
         pb.add_via_pad("v", "m1", "vdd", (-80, 110, 120, 250));
@@ -853,7 +853,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
     });
     assert!(
         res_def_ok.passed,
-        "deferred via landing onto verified composite private site clipping unselected right must \
+        "deferred via landing onto verified composite private pin clipping unselected right must \
          pass: {:?}",
         res_def_ok.entries
     );
@@ -901,7 +901,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
 
     // (e) If the `PrivateSite` ITSELF is an invalid disconnected union
     //     (`left ∪ b ∪ right`), the deferred via MUST STILL BE REJECTED with
-    //     `via_landing` alongside the private site's `export_union`.
+    //     `via_landing` alongside the private pin's `export_union`.
     let (tree_def_bad_ps, db_def_bad_ps) = build_deferred_clip(true);
     let res_def_bad_ps = check_external_wiring(&ExternalWiringInput {
         candidate: &parent_m2,
@@ -935,7 +935,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
         res_def_bad_ps.entries
     );
 
-    // (f) Pass-1 same-layer wire+site composite via landing on `left ∪ b`
+    // (f) Pass-1 same-layer wire+pin composite via landing on `left ∪ b`
     //     where `b` is same-layer joined to `left` and clips `right`: `v`
     //     passes cleanly without `via_landing`, and never falsely bridges `right`.
     let mut pb_ws = ParentBuilder::default();
@@ -970,7 +970,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
     });
     assert!(
         res_ws_any.passed,
-        "wire+site composite via landing on left ∪ b clipping right must pass: {:?}",
+        "wire+pin composite via landing on left ∪ b clipping right must pass: {:?}",
         res_ws_any.entries
     );
     let res_ws_all = check_external_wiring(&ExternalWiringInput {

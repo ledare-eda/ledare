@@ -128,14 +128,14 @@ layout(
     ],
     interface = interface(
         exports = [
-            expose(port("top"), sites = {{"ul": top_left, "ll": low_left, "lr": low_right, "ur": top_right}}),
-            expose(port("bot"), sites = {{"l": bot_left, "r": bot_right}}),
-            expose(port("vss"), sites = {{"l": vss_left, "r": vss_right}}),
+            expose(port("top"), pins = {{"ul": top_left, "ll": low_left, "lr": low_right, "ur": top_right}}),
+            expose(port("bot"), pins = {{"l": bot_left, "r": bot_right}}),
+            expose(port("vss"), pins = {{"l": vss_left, "r": vss_right}}),
         ],
         requires_from_parent = [
-            connect(port("top"), all_sites = True),
-            connect(port("bot"), all_sites = True),
-            connect(port("vss"), all_sites = True),
+            connect(port("top"), all_pins = True),
+            connect(port("bot"), all_pins = True),
+            connect(port("vss"), all_pins = True),
         ],
     ),
 )

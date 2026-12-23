@@ -61,7 +61,7 @@ fn unpack_midline_source(
         if !matches!(decl.row, Native::Cell(CellRow::Taps(_))) {
             return Err(call.fail(format!(
                 "`{argument}` is row `{}` ({}), not a `rail(...)`: `midline` accepts segments, \
-                 rails, or directed placed sites",
+                 rails, or directed placed pins",
                 row.name,
                 crate::cells::row_kind(&decl.row)
             )));
@@ -79,7 +79,7 @@ fn unpack_midline_source(
             || (!has_valid_designated && !site.is_rectangle)
         {
             return Err(call.fail(format!(
-                "`midline` cannot derive a centreline from undirected or bent site {site}: \
+                "`midline` cannot derive a centreline from undirected or bent pin {site}: \
                  publish a named landmark on `{}` and reference it with \
                  `landmark_of(..., \"<landmark>\")`",
                 site.instance
@@ -101,7 +101,7 @@ fn unpack_midline_source(
     }
     Err(call.fail(format!(
         "`{argument}` is {}: `midline` takes a segment, `run(piece)`, a `rail(...)`, or a \
-         directed placed site",
+         directed placed pin",
         described(value)
     )))
 }
@@ -131,7 +131,7 @@ pub(super) fn line_words(builder: &mut GlobalsBuilder) {
         })))
     }
 
-    /// Centreline of one straight conductor/site or midpoint of two parallel ones.
+    /// Centreline of one straight conductor or pin or midpoint of two parallel ones.
     fn midline<'v>(
         #[starlark(require = pos)] first: Value<'v>,
         #[starlark(args)] more: UnpackTuple<Value<'v>>,

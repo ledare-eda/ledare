@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Two-level nested private subcell procedural fixture exercising multi-level whole
-forwards, explicit private multi-site ports with optional sites, private landmarks,
-`placed.cell(subcell(...))`, local wiring tapping a forwarded pin, and exact-site
+forwards, explicit private multi-pin ports with optional pins, private landmarks,
+`placed.cell(subcell(...))`, local wiring tapping a forwarded pin, and exact-pin
 forwarding without silent edge filtering."""
 
 def inner():
@@ -16,7 +16,7 @@ def inner():
     placed = place_rows([r_xb1])
     xb1 = placed.cell(part("XB1"))
 
-    # Local wire tapping forwarded XB1.vdd site "right" without breaking the forward chain.
+    # Local wire tapping forwarded XB1.vdd pin "right" without breaking the forward chain.
     [vdd_tap_c] = contacts(r_xb1, net("vdd"), key = "right")
     a_vdd_tap = access("a_vdd_tap", vdd_tap_c, layer = "m4", side = "up")
     vdd_tap = segment(
@@ -46,11 +46,11 @@ def inner():
             forward(port("XB1.vdd")),
             expose(
                 net("vss"),
-                sites = {
-                    "left": xb1.port("vss").site("left"),
-                    "right": xb1.port("vss").site("right"),
+                pins = {
+                    "left": xb1.port("vss").pin("left"),
+                    "right": xb1.port("vss").pin("right"),
                 },
-                optional_sites = ["right"],
+                optional_pins = ["right"],
             ),
         ],
         landmarks = {"inner_mid": landmark_of(part("XB1"), "rails_mid")},
@@ -66,7 +66,7 @@ def mid():
     placed = place_rows([r_in])
     in_inst = placed.cell(subcell(inner))
 
-    # Bulk contacts on private row skip optional_site "right", leaving only "left".
+    # Bulk contacts on private row skip the optional pin "right", leaving only "left".
     [vss_default] = contacts(r_in, net("vss"))
     a_vss_tap = access("a_vss_tap", vss_default, layer = "m4", side = "down")
     s_vss_tap = segment(
@@ -81,15 +81,15 @@ def mid():
     return interface(
         exports = [
             forward_group(part("XB1"), "io", without = ["y"]),
-            expose(net("y_l"), in_inst.site(net("y_l"))),
+            expose(net("y_l"), in_inst.pin(net("y_l"))),
             forward(port("XB1.vdd")),
             expose(
                 net("vss"),
-                sites = {
-                    "extra": in_inst.site(net("vss"), key = "right"),
+                pins = {
+                    "extra": in_inst.pin(net("vss"), key = "right"),
                     "main": contact_set(r_in, net("vss"), key = "left"),
                 },
-                optional_sites = ["extra"],
+                optional_pins = ["extra"],
             ),
         ],
         landmarks = {"mid_rails": landmark_of(subcell(inner), "inner_mid")},
@@ -113,7 +113,7 @@ def layout():
     mid_inst = placed.cell(subcell(mid))
     xb2 = placed.cell(part("XB2"))
 
-    # Connect vdd between r_mid ("left") and both required vdd sites of r_xb2 on m4 above rows.
+    # Connect vdd between r_mid ("left") and both required vdd pins of r_xb2 on m4 above rows.
     [vdd_l_c] = contacts(r_mid, net("vdd"), key = "left")
     [vdd_rl_c] = contacts(r_xb2, net("vdd"), key = "left")
     [vdd_rr_c] = contacts(r_xb2, net("vdd"), key = "right")
@@ -125,7 +125,7 @@ def layout():
 
     # Connect vss between r_mid ("extra") and r_xb2 ("right") on m4 below rows.
     [vss_l_c] = contacts(r_mid, net("vss"), key = "extra")
-    [vss_r_c] = contacts(r_xb2, net("vss"), only = [site(port("XB2.vss"), key = "right")])
+    [vss_r_c] = contacts(r_xb2, net("vss"), only = [pin(port("XB2.vss"), key = "right")])
     a_vss_l = access("a_vss_l", vss_l_c, layer = "m4", side = "down")
     a_vss_r = access("a_vss_r", vss_r_c, layer = "m4", side = "down")
     vss_link = segment("s_vss_m", a_vss_l.landing, a_vss_r.landing, layer = "m4", direction = "right")
@@ -135,14 +135,14 @@ def layout():
     return interface(
         exports = [
             forward_group(part("XB1"), "io", without = ["y"]),
-            expose(port("y_l"), mid_inst.site(net("y_l"))),
+            expose(port("y_l"), mid_inst.pin(net("y_l"))),
             forward_group(part("XB2"), "io"),
             forward(port("XB1.vdd")),
             expose(
                 port("vss"),
-                sites = {
+                pins = {
                     "b1": contact_set(r_mid, net("vss"), key = "main"),
-                    "b2": xb2.port("vss").site("left"),
+                    "b2": xb2.port("vss").pin("left"),
                 },
             ),
         ],
@@ -151,6 +151,6 @@ def layout():
             "right_mid": landmark_of(part("XB2"), "rails_mid"),
         },
         requires_from_parent = [
-            connect(port("vss"), all_sites = True),
+            connect(port("vss"), all_pins = True),
         ],
     )

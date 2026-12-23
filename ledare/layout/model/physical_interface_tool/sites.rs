@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Whether each published site names a metal, comes from the child sites that it
+//! Whether each published pin names a metal, comes from the child pins that it
 //! cites, and is drawn.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -14,18 +14,18 @@ use physical_interface_rust_proto::ledare::{PhysicalInterface, requirement, requ
 
 use crate::children::ValidatedChild;
 
-/// One site-level or requirement-origin violation `(entry_key, port, site_key, message)`.
+/// One pin-level or requirement-origin violation `(entry_key, port, site_key, message)`.
 pub(super) type SiteViolation = (String, String, String, String);
 
-/// Result of verifying drawn same-net, same-layer metal coverage for every site.
+/// Result of verifying drawn same-net, same-layer metal coverage for every pin.
 pub(super) struct SiteMetalCoverage {
     pub(super) violations: Vec<SiteViolation>,
     pub(super) support_by_site: HashMap<(String, String), Region>,
 }
 
-/// Verifies that every site layer is a metal layer declared by the active PDK
+/// Verifies that every pin layer is a metal layer declared by the active PDK
 /// descriptor and that every `SiteOrigin` and child `RequirementOrigin`
-/// references a real placed direct-child instance, port, and (for sites) site
+/// references a real placed direct-child instance, port, and (for pins) pin
 /// key on that validated child's `PhysicalInterface`, and (when circuit
 /// instance connections are available) matches the destination parent port net.
 pub(super) fn validate_site_and_origin_references(
@@ -45,7 +45,7 @@ pub(super) fn validate_site_and_origin_references(
                     port.name.clone(),
                     site.key.clone(),
                     format!(
-                        "site `{}` on port `{}` names layer {:?}, which is not a routing metal \
+                        "pin `{}` on port `{}` names layer {:?}, which is not a routing metal \
                          layer declared by the PDK descriptor ({:?})",
                         site.key, port.name, site.layer, valid_metals
                     ),
@@ -62,7 +62,7 @@ pub(super) fn validate_site_and_origin_references(
                         port.name.clone(),
                         site.key.clone(),
                         format!(
-                            "site `{}` on port `{}` references origin instance `{}` which is not \
+                            "pin `{}` on port `{}` references origin instance `{}` which is not \
                              a placed direct-child instance",
                             site.key, port.name, origin.instance
                         ),
@@ -75,7 +75,7 @@ pub(super) fn validate_site_and_origin_references(
                         port.name.clone(),
                         site.key.clone(),
                         format!(
-                            "site `{}` on port `{}` references origin instance `{}` (child field \
+                            "pin `{}` on port `{}` references origin instance `{}` (child field \
                              `{child_field}`), whose validated child interface is unavailable",
                             site.key, port.name, origin.instance
                         ),
@@ -93,7 +93,7 @@ pub(super) fn validate_site_and_origin_references(
                         port.name.clone(),
                         site.key.clone(),
                         format!(
-                            "site `{}` on port `{}` references unknown child port `{}` on \
+                            "pin `{}` on port `{}` references unknown child port `{}` on \
                              instance `{}`",
                             site.key, port.name, origin.port, origin.instance
                         ),
@@ -107,7 +107,7 @@ pub(super) fn validate_site_and_origin_references(
                         port.name.clone(),
                         site.key.clone(),
                         format!(
-                            "site `{}` on port `{}` references unknown child site `{}` on `{}.{}`",
+                            "pin `{}` on port `{}` references unknown child pin `{}` on `{}.{}`",
                             site.key, port.name, origin.site_key, origin.instance, origin.port
                         ),
                     ));
@@ -125,7 +125,7 @@ pub(super) fn validate_site_and_origin_references(
                                 port.name.clone(),
                                 site.key.clone(),
                                 format!(
-                                    "site `{}` on port `{}` references origin `{}.{}`, which the \
+                                    "pin `{}` on port `{}` references origin `{}.{}`, which the \
                                      circuit connects to net `{net}` instead of `{}`",
                                     site.key, port.name, origin.instance, origin.port, port.name
                                 ),
@@ -138,7 +138,7 @@ pub(super) fn validate_site_and_origin_references(
                                 port.name.clone(),
                                 site.key.clone(),
                                 format!(
-                                    "site `{}` on port `{}` references origin `{}.{}`, which is \
+                                    "pin `{}` on port `{}` references origin `{}.{}`, which is \
                                      not connected in the circuit top module",
                                     site.key, port.name, origin.instance, origin.port
                                 ),
@@ -153,7 +153,7 @@ pub(super) fn validate_site_and_origin_references(
                         port.name.clone(),
                         site.key.clone(),
                         format!(
-                            "site `{}` on port `{}` (layer {:?}) cites origin `{}.{}` site `{}` \
+                            "pin `{}` on port `{}` (layer {:?}) cites origin `{}.{}` pin `{}` \
                              on layer {:?}",
                             site.key,
                             port.name,
@@ -179,8 +179,8 @@ pub(super) fn validate_site_and_origin_references(
                         port.name.clone(),
                         site.key.clone(),
                         format!(
-                            "site `{}` on port `{}` region does not contain transformed origin \
-                             `{}.{}` site `{}`",
+                            "pin `{}` on port `{}` region does not contain transformed origin \
+                             `{}.{}` pin `{}`",
                             site.key, port.name, origin.instance, origin.port, origin.site_key
                         ),
                     ));
@@ -269,9 +269,9 @@ pub(super) fn validate_site_and_origin_references(
     violations
 }
 
-/// Verifies that every declared site's region is covered by actual same-net,
+/// Verifies that every declared pin's region is covered by actual same-net,
 /// same-layer drawn metal in `tree` (cell `0` and any private `subcell == true`
-/// subcells, plus validated direct-child sites referenced by `WholeForward` or
+/// subcells, plus validated direct-child pins referenced by `WholeForward` or
 /// `SiteOrigin` transformed into cell `0`'s frame).
 ///
 /// Returns `(violations, support_by_site)` where `support_by_site` holds the
@@ -422,7 +422,7 @@ pub(super) fn validate_site_metal_coverage(
                     port.name.clone(),
                     site.key.clone(),
                     format!(
-                        "site `{}` on port `{}` (layer {:?}) is not covered by drawn same-net \
+                        "pin `{}` on port `{}` (layer {:?}) is not covered by drawn same-net \
                          metal on that layer",
                         site.key, port.name, site.layer
                     ),

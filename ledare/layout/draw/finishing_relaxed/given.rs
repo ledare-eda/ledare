@@ -257,12 +257,12 @@ impl Finishing<'_, '_> {
         abutting
     }
 
-    /// The checked child sites of the cell's rows whose regions are no
+    /// The checked child pins of the cell's rows whose regions are no
     /// rectangle.
     ///
-    /// Only nonrectangular checked child sites constrain G13 finishing
+    /// Only nonrectangular checked child pins constrain G13 finishing
     /// additions (preventing relaxed pads, notch fills, or widening strips
-    /// from spilling into site notches/cavities). Rectangular checked sites
+    /// from spilling into the pin's notches/cavities). Rectangular checked pins
     /// already enforce required via-pad containment before finishing and
     /// retain standard G13 widening and relaxed enclosures.
     fn nonrectangular_sites(&self) -> Result<Vec<relaxed_room::CheckedSite>, Stop> {

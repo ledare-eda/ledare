@@ -10,11 +10,11 @@
 //! 1. Evaluates every local landmark and `line_at` constraint (both local and
 //!    guaranteed) against finalized cell geometry in exact signed quarter-nm
 //!    arithmetic (zero rounding).
-//! 2. Assembles each authored port site's exact `CanonicalRegion` from
+//! 2. Assembles each authored port pin's exact `CanonicalRegion` from
 //!    finished cell-0 metal (routed segments/runs, rails + continuations,
-//!    copied child sites, pin nodes, and flattened unions), enforcing single
+//!    copied child pins, route points, and flattened unions), enforcing single
 //!    layer, declared net, non-empty geometry, edge-connected single component,
-//!    and same-layer interior disjointness across sites of a port.
+//!    and same-layer interior disjointness across pins of a port.
 //! 3. Preserves straight-conductor orientation (`Axis`) for directed straight
 //!    conductors (including square proportions and placement transforms).
 //! 4. Emits a deterministic `PhysicalInterface` protobuf message ready for
@@ -144,7 +144,7 @@ fn build_port_groups(top_module: &Module) -> Vec<PortGroup> {
     groups
 }
 
-/// Verifies all authored landmarks, `line_at` constraints, and site regions
+/// Verifies all authored landmarks, `line_at` constraints, and pin regions
 /// against the finished drawing, returning `Ok(Some(PhysicalInterface))` when
 /// an explicit `interface(...)` was authored, `Ok(None)` when no explicit
 /// interface was authored (e.g. legacy layout or standalone local `line_at`

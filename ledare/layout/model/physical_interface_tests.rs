@@ -217,7 +217,7 @@ fn canonical_public_bytes_excludes_only_target_label_and_normalizes_regions() {
     let iface_a = make_checked_interface(&tree, "@@//pkg_a:inv");
     let mut iface_b = make_checked_interface(&tree, "@@//pkg_b:inv_alias");
 
-    // Split iface_b's site region into two uncoalesced slabs (same coverage).
+    // Split iface_b's pin region into two uncoalesced slabs (same coverage).
     iface_b.ports[0].sites[0].region = MessageField::some(CanonicalRegion {
         slabs: vec![
             RegionSlab {
@@ -1009,7 +1009,7 @@ fn site_representative_point_for_pin_and_authored_parent_forwarded_site_keys() {
     assert_eq!((narrow_pt.x_nm, narrow_pt.y_nm), (3957, 1842));
     assert!(narrow_l.contains_point(narrow_pt.x_nm, narrow_pt.y_nm));
 
-    // 2. Checked parent declaring `vss` sites `left` (origin X1.vss) and
+    // 2. Checked parent declaring `vss` pins `left` (origin X1.vss) and
     // `right` (origin X2.vss) binds those authored `parent_site_key`s onto
     // `forwarded_copies` as well as `site_backings`.
     let r_left = rect(-4195, 200, -3915, 3805);
@@ -1454,7 +1454,7 @@ fn forwarded_l_shaped_site_across_private_cut_merges_cleanly_in_all_eight_orient
         SiteBacking, SitePoint,
     };
 
-    // Exact L-shaped `d` site on `checked_leaf` (`(400, 565)-(550, 1770)` and
+    // Exact L-shaped `d` pin on `checked_leaf` (`(400, 565)-(550, 1770)` and
     // `(550, 565)-(680, 915)` on m3): under 90°/270° and mirror+quarter-turn
     // placements its canonical vertical X-slabs change so a single parent slab
     // overlaps both of the private cut's slabs.
@@ -1846,7 +1846,7 @@ fn nested_checked_private_subcell_preserves_authored_site_keys_on_merge() {
     assert_eq!(merged.forwarded_copies.len(), 1);
     assert_eq!(
         merged.forwarded_copies[0].child_site_key, "mid_access",
-        "nested checked private subcell site key must survive bottom-up flattening"
+        "nested checked private subcell pin key must survive bottom-up flattening"
     );
     assert!(
         merged.site_backings[0]
@@ -2148,7 +2148,7 @@ fn whole_forward_resolved_connects_validation_and_publication_gate() {
         "{child_err}"
     );
 
-    // Invalid resolved_connects: referencing optional site, leaving an active site
+    // Invalid resolved_connects: referencing optional pin, leaving an active pin
     // uncovered, or listing redundant choices are all rejected by `validate_structure`.
     for (label, bad_connects) in [
         (

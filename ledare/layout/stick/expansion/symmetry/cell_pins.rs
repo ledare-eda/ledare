@@ -265,7 +265,7 @@ fn pin_words(contact: &str, net: &str) -> String {
 
 impl<'a> Expander<'a> {
     /// Contacts participating in cell-pin symmetry matching for `set`: all
-    /// default contacts of `set` plus any optional sites explicitly exported by
+    /// default contacts of `set` plus any optional pins explicitly exported by
     /// `self.variant.interface` on `set`'s band, half, and net.
     pub(super) fn contacts_for_cell_pin_match<'b>(
         &'b self,
@@ -317,7 +317,7 @@ impl<'a> Expander<'a> {
         });
     }
 
-    /// Lists each child site exported by `interface(...)` that a symmetry
+    /// Lists each child pin exported by `interface(...)` that a symmetry
     /// statement compares, its row among the statement's lines, and gives no
     /// other pin as image: no pin of the partner net at its mirror place on its
     /// layer, in the row that the statement takes its row to, as the rows place
@@ -325,7 +325,7 @@ impl<'a> Expander<'a> {
     pub(in crate::expand) fn unpaired_exported(&mut self, site_table: &SymmetrySiteTable<'a>) {
         let variant = self.variant;
         let several = variant.frames.len() > 1;
-        // Optional sites participate in symmetry pairing only when actively
+        // Optional pins participate in symmetry pairing only when actively
         // exported or joined by the layout.
         let mut active_optional: BTreeSet<String> = site_table
             .exported

@@ -454,7 +454,7 @@ pub fn least_room<S: Solver + Clone>(
         for choice in &found.choices {
             let options: Vec<_> = choice.options.iter().map(|o| o.edges.clone()).collect();
             let reason = format!(
-                "{}: escape lane on a maximal rectangle of its nonrectangular site",
+                "{}: escape lane on a maximal rectangle of its nonrectangular pin",
                 choice.access
             );
             let names = vec![

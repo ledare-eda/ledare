@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The strips that `continuable(...)` and `reaches(...)` offer to a neighbour,
-//! each along one straight conductor of its site (`resolve_offer_seed`): read
-//! and reconciled by site (`read_offers`), then designated in the sites and
+//! each along one straight conductor of its pin (`resolve_offer_seed`): read
+//! and reconciled by pin (`read_offers`), then designated in the pins and
 //! guaranteed (`designate`).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,7 +29,7 @@ impl EvalContext<'_> {
     /// actually contributed to `assembly`, returning its straight `(axis,
     /// seed_rect)`. Shared across `continuable(...)` and `reaches(...)`
     /// offers so whole rails, rail extensions, straight segments/runs, and
-    /// placed child sites resolve uniformly.
+    /// placed child pins resolve uniformly.
     fn resolve_along_contribution<'b>(
         &self,
         offer_kind: &str,
@@ -50,9 +50,9 @@ impl EvalContext<'_> {
                     "{offer_kind} on {site_desc}: `along = {along_label}` has empty contribution"
                 )
             })?;
-            // Require the selected source's own contribution to this site to be one
+            // Require the selected source's own contribution to this pin to be one
             // continuous full-width straight rectangle with no gap, bend, or step
-            // (never bridged across a gap by another source in the site).
+            // (never bridged across a gap by another source in the pin).
             let all_collinear = matched_rects.iter().all(|r| match axis {
                 Axis::AXIS_HORIZONTAL => r.y0 == seed_bounds.y0 && r.y1 == seed_bounds.y1,
                 Axis::AXIS_VERTICAL => r.x0 == seed_bounds.x0 && r.x1 == seed_bounds.x1,
@@ -92,13 +92,13 @@ impl EvalContext<'_> {
                         if seg_layer != assembly.site.layer {
                             return Err(format!(
                                 "{offer_kind} on {site_desc}: `along = {along_label}` segment \
-                                 `{seg_name}` is on layer {seg_layer:?}, not site layer {:?}",
+                                 `{seg_name}` is on layer {seg_layer:?}, not pin layer {:?}",
                                 assembly.site.layer
                             ));
                         }
                     }
                 }
-                // Intersect `want` with segments that actually contribute to THIS site.
+                // Intersect `want` with segments that actually contribute to THIS pin.
                 let mut matched_rects: Vec<Rect> = Vec::new();
                 let mut matched_axis: Option<Axis> = None;
                 let fallback_axis = segs
@@ -166,7 +166,7 @@ impl EvalContext<'_> {
                         if !shape.layer.is_empty() && shape.layer != assembly.site.layer {
                             return Err(format!(
                                 "{offer_kind} on {site_desc}: `along = {along_label}` (rail \
-                                 `{}`) is on layer {:?}, not site layer {:?}",
+                                 `{}`) is on layer {:?}, not pin layer {:?}",
                                 along_rail.row, shape.layer, assembly.site.layer
                             ));
                         }
@@ -207,7 +207,7 @@ impl EvalContext<'_> {
                 Ok((axis, seed_bounds, along_label))
             }
             Some(authored_access_leaf::Kind::ChildSite(along_cs)) => {
-                // Check whether the child site exists at all to give a precise net/layer error.
+                // Check whether the child pin exists at all to give a precise net/layer error.
                 if let Some((_, contact)) = self.contacts.get(along_cs.contact.as_str())
                     && let Some(shape) = contact.shape.as_option()
                 {
@@ -221,7 +221,7 @@ impl EvalContext<'_> {
                     if shape.layer != assembly.site.layer {
                         return Err(format!(
                             "{offer_kind} on {site_desc}: `along = {along_label}` is on layer \
-                             {:?}, not site layer {:?}",
+                             {:?}, not pin layer {:?}",
                             shape.layer, assembly.site.layer
                         ));
                     }
@@ -299,7 +299,7 @@ impl EvalContext<'_> {
                 Some(prev) if prev != ea => {
                     return Err(format!(
                         "{decl_label} on {site_desc}: requested sides mix horizontal and \
-                         vertical edges; one site's designated strip can only run along a single \
+                         vertical edges; one pin's designated strip can only run along a single \
                          axis"
                     ));
                 }
@@ -334,10 +334,10 @@ impl EvalContext<'_> {
             return Ok((d_axis, d_rect));
         }
 
-        // Otherwise require a single rectangular locally assembled site.
+        // Otherwise require a single rectangular locally assembled pin.
         if !assembly.region.is_rectangle() {
             return Err(format!(
-                "{decl_label} on {site_desc}: locally assembled site on layer {:?} is not a \
+                "{decl_label} on {site_desc}: locally assembled pin on layer {:?} is not a \
                  single rectangle (branched or bent); pass `along = ...` to designate the strip",
                 assembly.site.layer
             ));
@@ -345,7 +345,7 @@ impl EvalContext<'_> {
         let rect = assembly
             .region
             .bounds()
-            .ok_or_else(|| format!("{decl_label} on {site_desc}: site metal region is empty"))?;
+            .ok_or_else(|| format!("{decl_label} on {site_desc}: pin metal region is empty"))?;
 
         // Check direction evidence from contributing leaves.
         let mut directed: Option<Axis> = None;
@@ -398,12 +398,12 @@ impl EvalContext<'_> {
             (true, false) => Ok((Axis::AXIS_HORIZONTAL, rect)),
             (false, true) => Ok((Axis::AXIS_VERTICAL, rect)),
             (true, true) => Err(format!(
-                "{decl_label} on {site_desc}: undirected rectangular site spans both opposite \
+                "{decl_label} on {site_desc}: undirected rectangular pin spans both opposite \
                  horizontal and vertical outline edges; pass `to = ...` or `along = ...` with a \
                  directed source"
             )),
             (false, false) => Err(format!(
-                "{decl_label} on {site_desc}: undirected rectangular site has no direction \
+                "{decl_label} on {site_desc}: undirected rectangular pin has no direction \
                  evidence and does not span either pair of opposite outline edges; pass `to = \
                  ...` or `along = ...` with a directed source"
             )),
@@ -411,12 +411,12 @@ impl EvalContext<'_> {
     }
 }
 
-/// A port's site as the offers' errors name it.
+/// A port's pin as the offers' errors name it.
 fn site_desc(port: &str, site_key: &str) -> String {
     if site_key.is_empty() {
         format!("port {port:?}")
     } else {
-        format!("port {port:?} site {site_key:?}")
+        format!("port {port:?} pin {site_key:?}")
     }
 }
 
@@ -429,8 +429,8 @@ fn axis_name(axis: Axis) -> &'static str {
     }
 }
 
-/// A declaration of an offer as its errors name it: its own words, its site
-/// and the site's layer.
+/// A declaration of an offer as its errors name it: its own words, its pin
+/// and the pin's layer.
 struct Declared<'a> {
     what: &'a str,
     site: &'a str,
@@ -449,7 +449,7 @@ impl Declared<'_> {
     fn strip(&self, region: &Region, axis: Axis, seed: &Rect) -> Result<Rect, String> {
         let strip = region.maximal_strip(axis, seed).ok_or_else(|| {
             format!(
-                "{self}: selected strip ({}, {})-({}, {}) nm is not contained in the site's metal \
+                "{self}: selected strip ({}, {})-({}, {}) nm is not contained in the pin's metal \
                  region",
                 seed.x0, seed.y0, seed.x1, seed.y1
             )
@@ -552,7 +552,7 @@ impl Declared<'_> {
     }
 }
 
-/// What the declarations of a site offer together: its one straight strip,
+/// What the declarations of a pin offer together: its one straight strip,
 /// the declaration that first designated it, each side that it mates on, by
 /// its number, with whether a parent may continue it there, and the `reaches`
 /// that names each side.
@@ -574,7 +574,7 @@ impl SiteOffers {
     }
 }
 
-/// The offers of the interface's sites, by port and site, in that order.
+/// The offers of the interface's pins, by port and pin, in that order.
 pub(super) type OffersBySite = BTreeMap<(String, String), SiteOffers>;
 
 /// The reading of the offers' declarations: what each is held to, and the
@@ -589,11 +589,11 @@ struct Reading<'a> {
 }
 
 /// Resolves and reconciles all active `continuable(...)` and `reaches(...)`
-/// offers per `(port, site)`: designates the single straight strip, computes
+/// offers per `(port, pin)`: designates the single straight strip, computes
 /// its maximal continuous full-width interval, verifies edge coverage (and
 /// router-support rules for `continuable` only), enforces single-designation
-/// agreement across declarations on the same site, and rejects duplicate
-/// explicit `reaches` offers on the same `(port, site, side)`.
+/// agreement across declarations on the same pin, and rejects duplicate
+/// explicit `reaches` offers on the same `(port, pin, side)`.
 pub(super) fn read_offers(
     ctx: &EvalContext<'_>,
     authored: &AuthoredInterface,
@@ -631,7 +631,7 @@ impl Reading<'_> {
             .insert((ac.port.clone(), ac.site_key.clone()))
         {
             return Err(format!(
-                "duplicate active `continuable` guarantee on {site_desc}: one site offers at most \
+                "duplicate active `continuable` guarantee on {site_desc}: one pin offers at most \
                  one continuable conductor"
             ));
         }
@@ -643,7 +643,7 @@ impl Reading<'_> {
         };
         let Some(assembly) = port.sites.iter().find(|a| a.site.key == ac.site_key) else {
             return Err(format!(
-                "`continuable` on port {:?} references unknown site {:?}",
+                "`continuable` on port {:?} references unknown pin {:?}",
                 ac.port, ac.site_key
             ));
         };
@@ -724,7 +724,7 @@ impl Reading<'_> {
         };
         let Some(assembly) = port.sites.iter().find(|a| a.site.key == ar.site_key) else {
             return Err(format!(
-                "{decl_label} references unknown site {:?}",
+                "{decl_label} references unknown pin {:?}",
                 ar.site_key
             ));
         };
@@ -757,7 +757,7 @@ impl Reading<'_> {
             site: &site_desc,
             layer: &assembly.site.layer,
         };
-        // Geometric mating check: full-width coverage by the site up to and
+        // Geometric mating check: full-width coverage by the pin up to and
         // including every offered local outline edge, with positive depth.
         // Router-support depth/grid checks do NOT apply to plain `reaches`.
         let strip = declared.strip(&assembly.region, axis, &seed_rect)?;
@@ -773,7 +773,7 @@ impl Reading<'_> {
 
 impl SiteOffers {
     /// Adds the `reaches` `declared` of `strip` at `edges`, which must be the
-    /// site's one strip, at sides that no other `reaches` names.
+    /// pin's one strip, at sides that no other `reaches` names.
     fn mate(
         &mut self,
         declared: &Declared<'_>,
@@ -785,7 +785,7 @@ impl SiteOffers {
             site: site_desc,
             layer,
         } = declared;
-        // Reject duplicate explicit `reaches` offers on the same `(port, site, side)`.
+        // Reject duplicate explicit `reaches` offers on the same `(port, pin, side)`.
         for &edge in edges {
             let code = EnumValue::from(edge).to_i32();
             if let Some(prev_label) = self.explicit_reaches.get(&code) {
@@ -796,7 +796,7 @@ impl SiteOffers {
                 ));
             }
         }
-        // Enforce single straight strip designation per site across all
+        // Enforce single straight strip designation per pin across all
         // active `continuable` and `reaches` declarations.
         if self.strip != strip {
             let (prev_axis, prev_strip) = self.strip;
@@ -804,7 +804,7 @@ impl SiteOffers {
             return Err(format!(
                 "conflicting strip designations on {site_desc} (layer {layer:?}): {} designates \
                  {} strip ({}, {})-({}, {}) nm, whereas {decl_label} designates {} strip ({}, \
-                 {})-({}, {}) nm: one site can designate at most one straight strip",
+                 {})-({}, {}) nm: one pin can designate at most one straight strip",
                 self.first_label,
                 axis_name(prev_axis),
                 prev_strip.x0,
@@ -827,8 +827,8 @@ impl SiteOffers {
     }
 }
 
-/// Designates each site's strip in the site (`Site.designated`), with the
-/// ends that it mates on: the guarantee of each end, by port, site and side.
+/// Designates each pin's strip in the pin (`Site.designated`), with the
+/// ends that it mates on: the guarantee of each end, by port, pin and side.
 pub(super) fn designate(
     offers: OffersBySite,
     ports: &mut BTreeMap<String, PortSites>,

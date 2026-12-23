@@ -29,7 +29,7 @@ pub(super) enum PortEntry {
     Forward(Forward),
 }
 
-/// A port of `expose(...)`, with its sites' access expressions.
+/// A port of `expose(...)`, with its pins' access expressions.
 pub(super) struct ExplicitPort {
     /// What the script names it as ([`crossing_kind`]).
     kind: Kind,
@@ -121,7 +121,7 @@ struct FirstEntry {
 /// Checks the interface's ports: that each is one of the block's, or of the
 /// cut's, and declared once; that none of those is left out, which a cut
 /// always checks and a block where its inputs ask for it
-/// ([`Inputs::check_ports_pinned`]); and the sites' policies and the parent's
+/// ([`Inputs::check_ports_pinned`]); and the pins' policies and the parent's
 /// requirements of them.
 pub(super) fn check_ports(
     inputs: &Inputs,
@@ -164,7 +164,7 @@ pub(super) fn check_ports(
         }
     }
 
-    // Validate `connect(...)` policies (blocks only) and private `optional_sites`.
+    // Validate `connect(...)` policies (blocks only) and private `optional_pins`.
     let connects_by_port = if is_subcell {
         BTreeMap::new()
     } else {
@@ -298,7 +298,7 @@ fn connects_by_port(
     connects
 }
 
-/// Checks the optional sites of a private subcell's port, where its sites are
+/// Checks the optional pins of a private subcell's port, where its pins are
 /// named.
 fn check_private_optional_sites(port: &ExplicitPort, errors: &mut Vec<Diagnostic>) {
     if !port.named_sites {
@@ -315,7 +315,7 @@ fn check_private_optional_sites(port: &ExplicitPort, errors: &mut Vec<Diagnostic
     }
 }
 
-/// Checks a block's port, its sites and the `connects` that ask something of
+/// Checks a block's port, its pins and the `connects` that ask something of
 /// them.
 fn check_port_policy(
     inputs: &Inputs,
@@ -391,7 +391,7 @@ pub(super) fn author_ports(
     }
 }
 
-/// Resolves the sites of an `expose(...)`. A leaf that doesn't resolve is an
+/// Resolves the pins of an `expose(...)`. A leaf that doesn't resolve is an
 /// error and is left out.
 fn author_explicit_port(
     scope: Scope<'_>,

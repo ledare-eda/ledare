@@ -294,7 +294,7 @@ export function pointOnSegment(px, py, x0, y0, x1, y1, eps = EPS) {
 
 // Exact closed point-in-polygon hit test on orthogonal union loops using
 // boundary membership plus even-odd parity. Points inside a hole or notch
-// (such as the empty centre of a U-shaped site or a hollow frame) return false.
+// (such as the empty centre of a U-shaped pin or a hollow frame) return false.
 export function pointInLoops(loops, px, py) {
   if (!Array.isArray(loops) || loops.length === 0) return false;
   let inside = false;
@@ -335,7 +335,7 @@ export function pointInRects(rects, px, py, eps = EPS) {
   return false;
 }
 
-// Cavity-excluding hit test for a site with normalized loops and/or slab rects.
+// Cavity-excluding hit test for a pin with normalized loops and/or slab rects.
 export function pointInSiteGeometry(loops, hitRects, px, py) {
   if (Array.isArray(loops) && loops.length > 0) {
     return pointInLoops(loops, px, py);
@@ -377,9 +377,9 @@ function mergeIntervals(intervals, eps) {
 }
 
 // Computes exact merged 1D metal intervals `[lo, hi]` touching an outline side
-// (`"left" | "right" | "bottom" | "top"`) from a site's exact canonical slab
+// (`"left" | "right" | "bottom" | "top"`) from a pin's exact canonical slab
 // rectangles (`hitRects`) or orthogonal union polygon loops (`loops`). Never
-// falls back to the site bounding box so nonrectangular cavities and notches
+// falls back to the pin bounding box so nonrectangular cavities and notches
 // are never bridged across empty gaps.
 export function edgeTouchIntervals(outline, loops, hitRects, side, eps = 1e-3) {
   if (!Array.isArray(outline) || outline.length < 4) return [];

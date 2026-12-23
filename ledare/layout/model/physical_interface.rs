@@ -74,7 +74,7 @@ pub enum InterfaceError {
     UnsupportedSemanticsVersion { found: u32, expected: u32 },
     /// The interface or report is missing required fields or breaks invariants.
     Malformed(String),
-    /// A region inside a site is invalid.
+    /// A region inside a pin is invalid.
     Region {
         port: String,
         site_key: String,
@@ -127,7 +127,7 @@ impl fmt::Display for InterfaceError {
                 } else {
                     write!(
                         f,
-                        "invalid region on port `{port}` site `{site_key}`: {error}"
+                        "invalid region on port `{port}` pin `{site_key}`: {error}"
                     )
                 }
             }
@@ -238,7 +238,7 @@ pub fn validate_pdk_descriptor(bytes: &[u8], expected_pdk: &str) -> Result<Strin
     validate_pdk_descriptor_with_metals(bytes, expected_pdk).map(|(digest, _)| digest)
 }
 
-/// Normalizes a [`PhysicalInterface`]: normalizes every site's
+/// Normalizes a [`PhysicalInterface`]: normalizes every pin's
 /// `CanonicalRegion` into unique coalesced vertical slabs and strips unknown
 /// protobuf fields so binary encoding is canonical and deterministic.
 pub fn normalize(iface: &PhysicalInterface) -> Result<PhysicalInterface, InterfaceError> {
@@ -273,7 +273,7 @@ pub fn canonical_bytes(iface: &PhysicalInterface) -> Result<Vec<u8>, InterfaceEr
 ///
 /// Normalizes all equivalent region subdivisions first, clears unknown fields,
 /// and excludes ONLY target identity (`identity.target_label`). Preserves
-/// ordering (port groups, ports, landmarks, sites), origins, policy
+/// ordering (port groups, ports, landmarks, pins), origins, policy
 /// (`can_leave_open`, `optional_site`, `requirements`), guarantees, PDK/circuit
 /// digests, `declarations_digest`, `child_interfaces`, cell fingerprint, and
 /// `unchecked` status.
@@ -1228,7 +1228,7 @@ pub fn site_straight_orientation(site: &Site) -> Axis {
 }
 
 /// Returns the effective straight-conductor orientation for deriving a placed
-/// site's midline: prefers `designated_orientation` whenever a designated
+/// pin's midline: prefers `designated_orientation` whenever a designated
 /// conductor strip is present (matching [`placed_site_strip_rect`]), and falls
 /// back to `straight_orientation`.
 ///
@@ -1251,7 +1251,7 @@ pub fn placed_site_effective_orientation(
 }
 
 /// Returns the transverse bounds `(low, high)` in integer nm of a rectangular
-/// straight site along its known orientation, or `None` if the site is
+/// straight pin along its known orientation, or `None` if the pin is
 /// nonrectangular or has no known straight orientation.
 ///
 /// For a horizontal conductor (`AXIS_HORIZONTAL`), returns `(y0, y1)` (so its
@@ -1266,13 +1266,13 @@ pub fn site_transverse_bounds(region: &Region, orientation: Axis) -> Option<(i64
     }
 }
 
-/// Returns the straight-conductor strip rectangle for a placed site whose
+/// Returns the straight-conductor strip rectangle for a placed pin whose
 /// transformed `orientation`, optional `designated_rect`, and optional
 /// canonical `region` are known.
 ///
 /// Requires a known orientation (`AXIS_HORIZONTAL` or `AXIS_VERTICAL`). When
 /// `designated_rect` is present and non-empty, returns that exact strip even
-/// when `region` is non-rectangular (for example an L- or U-shaped site with a
+/// when `region` is non-rectangular (for example an L- or U-shaped pin with a
 /// designated arm). Otherwise requires `region` to be a single rectangle,
 /// rejecting an undesignated non-rectangular bend.
 pub fn placed_site_strip_rect(
@@ -1301,8 +1301,8 @@ pub fn rect_midline_quarter_nm(rect: Rect, orientation: Axis) -> Option<i128> {
 }
 
 /// Returns the exact signed quarter-nm midline coordinate of a placed checked
-/// site given its proto `site_orientation`, optional `site_designated_rect`,
-/// and optional `site_region`, or `None` if the site is undirected or
+/// pin given its proto `site_orientation`, optional `site_designated_rect`,
+/// and optional `site_region`, or `None` if the pin is undirected or
 /// non-rectangular without a designated conductor strip.
 pub fn placed_site_midline_quarter_nm(
     orientation: Axis,

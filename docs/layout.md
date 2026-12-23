@@ -146,7 +146,7 @@ its own for each of its subcells ([Subcells](#subcells))
    its children's cells;
 3. **expand**: Stick's expansion, `stick_expand`, on the rows: the routing IR's
    graph, its statements, the authored physical interface (`authored_interface`,
-   including forwarded child sites, abutting edges, landmarks, guarantees, and
+   including forwarded child pins, abutting edges, landmarks, guarantees, and
    parent requirements), and of its rows of cells, each `meet`'s two sets of
    pins and each `exclude_fill`'s instances and passive devices
    (`Expanded.meets`, `fill_exclusions`);
@@ -156,12 +156,12 @@ its own for each of its subcells ([Subcells](#subcells))
    positions and statements, lowers the graph once, applies what the lowering
    drew and copies the expansion's fill-mirroring flag onto the cell where the
    expansion says so; then, where the rows stand once lowered, draws and pins a
-   copy of each forwarded child site's metal as its port, checks each meet's
-   pins touching on the drawn cell (refused at the meet's line where they
-   don't), records each fill exclusion, and runs `finish`. `draw` writes the
-   finished cell and its GDS (and the other layout files that the block's
-   checks, golden, tables and parents read) after `finish` succeeds. On refusal,
-   a caller can request diagnostic records.
+   copy of each forwarded child pin's metal as its port, checks each meet's pins
+   touching on the drawn cell (refused at the meet's line where they don't),
+   records each fill exclusion, and runs `finish`. `draw` writes the finished
+   cell and its GDS (and the other layout files that the block's checks, golden,
+   tables and parents read) after `finish` succeeds. On refusal, a caller can
+   request diagnostic records.
 
 `bazel build :<block>_<pdk>_stick` shows what the first three wrote, the
 expansion as text too (`<block>_<pdk>_stick_expanded.txt`), and
@@ -2469,7 +2469,7 @@ group's pads are filled alike, or not at all. The pass pads only cuts marked
 The pass also pads a placed block's or subcell's end on a conductor where the
 cell's own unscoped metal draws or creates that end (reaching its far station,
 bridging foreign metal to create an end the foreign geometry alone lacked, or
-overlapping its cut for relaxed enclosures — excluding forwarded child-site
+overlapping its cut for relaxed enclosures — excluding forwarded child-pin
 copies), or where the cell's own via lands on the block's line, and the block
 had no room; it leaves a child's other conductors at its cut as the child judged
 them. A statement of the cell's explains only an end that the cell's own metal

@@ -11,12 +11,12 @@ pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 layout(
     interface = interface(
         exports = [
-            expose(port("vss"), sites = {"left": vss_left, "right": vss_right}),
+            expose(port("vss"), pins = {"left": vss_left, "right": vss_right}),
             expose(port("inp"), edge_part(inp, "bottom")),
             expose(port("inn"), edge_part(inn, "bottom")),
             expose(
                 port("tail"),
-                sites = {
+                pins = {
                     "mid": between_joins(tail_mid, t_tail, bottom),
                     "wire": between_joins(tail_wire, tail_mid, tail_left),
                 },

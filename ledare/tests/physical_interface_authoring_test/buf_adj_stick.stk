@@ -3,19 +3,16 @@
 
 """
     Places two abutted inverters whose M1 `vdd` rails mate directly along the shared vertical cell
-    edge, exposing two adjacent M1 sites `left` and `right`.
+    edge, exposing two adjacent M1 pins `left` and `right`.
 """
 
 layout(
     interface = interface(
         exports = [
-            expose(port("a"), site(port("X1.a"))),
-            expose(port("y"), site(port("X2.y"))),
-            expose(
-                port("vdd"),
-                sites = {"left": site(port("X1.vdd")), "right": site(port("X2.vdd"))},
-            ),
-            expose(port("vss"), site(port("X1.vss"))),
+            expose(port("a"), pin(port("X1.a"))),
+            expose(port("y"), pin(port("X2.y"))),
+            expose(port("vdd"), pins = {"left": pin(port("X1.vdd")), "right": pin(port("X2.vdd"))}),
+            expose(port("vss"), pin(port("X1.vss"))),
         ],
         requires_from_parent = [
             connect(port("vdd"), all_of = ["left", "right"]),

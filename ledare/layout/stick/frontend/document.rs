@@ -265,14 +265,14 @@ pub struct ForwardGroupDecl {
 }
 
 /// `expose(port, access, *, when = True)` or
-/// `expose(port, *, sites, optional_sites = [], when = True)`.
+/// `expose(port, *, pins, optional_pins = [], when = True)`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PortDecl {
     /// What the text names it as ([`Crossing`]).
     pub of: Crossing,
     /// The block's port, or the net that leaves a subcell.
     pub name: Spanned<String>,
-    /// Single unnamed access expression or named sites dictionary.
+    /// Single unnamed access expression or named pins dictionary.
     pub body: PortBody,
     /// Conditional `when` guard and `why` note.
     pub entry: Entry,
@@ -280,26 +280,26 @@ pub struct PortDecl {
     pub range: Span,
 }
 
-/// The site specification of a [`PortDecl`].
+/// The pin specification of a [`PortDecl`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum PortBody {
-    /// Single unnamed site: `expose(net("a"), access)`.
+    /// Single unnamed pin: `expose(net("a"), access)`.
     Single(AccessExpr),
-    /// Named sites dictionary: `expose(net("vdd"), sites = {...},
-    /// optional_sites = [...])`.
+    /// Named pins dictionary: `expose(net("vdd"), pins = {...},
+    /// optional_pins = [...])`.
     Sites {
         /// Ordered `(site_key, access_expr)` entries from the literal dict.
         sites: Vec<(Spanned<String>, AccessExpr)>,
-        /// Span of the `sites = {...}` dict literal.
+        /// Span of the `pins = {...}` dict literal.
         sites_range: Span,
-        /// Optional site keys declared in `optional_sites = [...]`.
+        /// Optional pin keys declared in `optional_pins = [...]`.
         optional_sites: Vec<Spanned<String>>,
-        /// Span of the `optional_sites = [...]` list if written.
+        /// Span of the `optional_pins = [...]` list if written.
         optional_range: Option<Span>,
     },
 }
 
-/// An access expression selecting local metal or a placed child site.
+/// An access expression selecting local metal or a placed child pin.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AccessExpr {
     /// Bare reference to a labelled wire, column, rail, or strap.
@@ -335,10 +335,10 @@ pub enum AccessExpr {
         /// Call span.
         range: Span,
     },
-    /// `site(port("X1.vdd"))` or `site(port("X1.vdd"), key = "top")`: direct
-    /// child site selection.
+    /// `pin(port("X1.vdd"))` or `pin(port("X1.vdd"), key = "top")`: direct
+    /// child pin selection.
     Site {
-        /// Child instance pin and optional site key.
+        /// Child instance pin and optional pin key.
         pin: PinEntry,
         /// Call span.
         range: Span,
@@ -413,14 +413,14 @@ impl JoinEndpoint {
 }
 
 /// Target of `midline(...)`: a labelled local conductor, a direct child
-/// `site(...)`, or a singleton `contact_set(...)`.
+/// `pin(...)`, or a singleton `contact_set(...)`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum MidlineSource {
     /// Labelled wire, column, rail, or straight strap.
     Conductor(Ref<kinds::Conductor>),
-    /// Direct child site selection (`site(port("X1.y")[, key = "k"])`).
+    /// Direct child pin selection (`pin(port("X1.y")[, key = "k"])`).
     Site {
-        /// Child instance pin and optional site key.
+        /// Child instance pin and optional pin key.
         pin: PinEntry,
         /// Call span.
         range: Span,
@@ -473,7 +473,7 @@ pub enum LineExpr {
     },
     /// `midline(first)` or `midline(first, second)`.
     Midline {
-        /// First conductor or placed site source.
+        /// First conductor or placed pin source.
         first: Box<MidlineSource>,
         /// Optional second parallel source to bisect with `first`.
         second: Option<Box<MidlineSource>>,
@@ -569,9 +569,9 @@ pub enum GuaranteeKind {
         of: Crossing,
         /// The block's port, or the net that leaves a subcell.
         port: Spanned<String>,
-        /// Optional local site key (omitted for a sole site).
+        /// Optional local pin key (omitted for a sole pin).
         site: Option<Spanned<String>>,
-        /// Optional straight conductor, piece, or placed site designating the strip.
+        /// Optional straight conductor, piece, or placed pin designating the strip.
         along: Option<Box<AccessExpr>>,
         /// Optional local outline edge (`"left"`, `"right"`, `"top"`, `"bottom"`).
         to: Option<Formula<Option<types::Edge>>>,
@@ -584,9 +584,9 @@ pub enum GuaranteeKind {
         port: Spanned<String>,
         /// Required local outline edge or list of edges (`"left"`, `"right"`, `"top"`, `"bottom"`).
         to: Formula<types::Edges>,
-        /// Optional local site key (omitted for a sole site).
+        /// Optional local pin key (omitted for a sole pin).
         site: Option<Spanned<String>>,
-        /// Optional straight conductor, piece, or placed site designating the strip.
+        /// Optional straight conductor, piece, or placed pin designating the strip.
         along: Option<Box<AccessExpr>>,
     },
     /// `reaches(port_group("g"), *, to)`.
@@ -598,12 +598,12 @@ pub enum GuaranteeKind {
     },
 }
 
-/// `connect(port, *, all_of | any_of | all_sites = True, when = True)`.
+/// `connect(port, *, all_of | any_of | all_pins = True, when = True)`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConnectDecl {
     /// Target port name.
     pub port: Spanned<String>,
-    /// Connection policy form (`all_of`, `any_of`, or `all_sites = True`).
+    /// Connection policy form (`all_of`, `any_of`, or `all_pins = True`).
     pub kind: ConnectKind,
     /// Conditional `when` guard and `why` note.
     pub entry: Entry,
@@ -614,21 +614,21 @@ pub struct ConnectDecl {
 /// The requirement form of a [`ConnectDecl`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum ConnectKind {
-    /// Every listed site must be connected (`all_of = [...]`).
+    /// Every listed pin must be connected (`all_of = [...]`).
     AllOf {
-        /// Required site keys.
+        /// Required pin keys.
         sites: Vec<Spanned<String>>,
         /// Span of the keyword argument value.
         range: Span,
     },
-    /// At least one listed site must be connected (`any_of = [...]`).
+    /// At least one listed pin must be connected (`any_of = [...]`).
     AnyOf {
-        /// Alternative site keys.
+        /// Alternative pin keys.
         sites: Vec<Spanned<String>>,
         /// Span of the keyword argument value.
         range: Span,
     },
-    /// Every site of the port must be connected (`all_sites = True`).
+    /// Every pin of the port must be connected (`all_pins = True`).
     AllSites {
         /// Span of the keyword argument value.
         range: Span,
@@ -1140,11 +1140,11 @@ impl PartEnd {
 /// How a pin filter chooses among a net's pins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum PinFilterKind {
-    /// `only = [...]`: keep only the listed pins/sites.
+    /// `only = [...]`: keep only the listed pins.
     Only,
-    /// `without = [...]`: drop the listed pins/sites from the default set.
+    /// `without = [...]`: drop the listed pins from the default set.
     Without,
-    /// `key = "..."`: keep the site of that key on every participating pin.
+    /// `key = "..."`: keep the pin of that key on every participating pin.
     Key,
 }
 
@@ -1165,7 +1165,7 @@ impl PinFilterKind {
 }
 
 /// One `port("<instance>.<port>")`, `term("<device>.<terminal>")` or
-/// `site(port("<device>.<terminal>"), key = "<key>")` entry in a pin filter or
+/// `pin(port("<device>.<terminal>"), key = "<key>")` entry in a pin filter or
 /// access expression, with its span in the source text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PinEntry {
@@ -1175,7 +1175,7 @@ pub struct PinEntry {
     pub terminal: String,
     /// Which of the two the text writes: a port's or a terminal's.
     pub kind: reference_kinds::Kind,
-    /// Optional site key (`site(port("X1.vdd"), key = "top")`).
+    /// Optional pin key (`pin(port("X1.vdd"), key = "top")`).
     pub site: Option<Spanned<String>>,
     /// The selector's span.
     pub range: Span,
@@ -1188,12 +1188,12 @@ impl PinEntry {
     }
 
     /// As the text writes it: `port("X1.y")`, `term("R1.a")` or
-    /// `site(port("X1.y"), key = "top")`.
+    /// `pin(port("X1.y"), key = "top")`.
     pub fn code(&self) -> String {
         let pin = self.kind.written(&self.name());
         match &self.site {
             None => pin,
-            Some(key) => format!("site({pin}, key = {:?})", key.value),
+            Some(key) => format!("pin({pin}, key = {:?})", key.value),
         }
     }
 }
@@ -1204,9 +1204,9 @@ impl PinEntry {
 pub struct PinFilter {
     /// Which filter keyword was used.
     pub kind: PinFilterKind,
-    /// The listed pin/site selectors for `Only`/`Without` (empty for `Key`).
+    /// The listed pin selectors for `Only`/`Without` (empty for `Key`).
     pub pins: Vec<PinEntry>,
-    /// The site key of `Key` (`None` for `Only`/`Without`).
+    /// The pin key of `Key` (`None` for `Only`/`Without`).
     pub key: Option<Spanned<String>>,
     /// The keyword argument's value span.
     pub range: Span,
@@ -1214,7 +1214,7 @@ pub struct PinFilter {
 
 impl PinFilter {
     /// Whether a legacy/device contact's `(device, terminal)` passes a whole-pin
-    /// filter (`Only`/`Without` without site keys).
+    /// filter (`Only`/`Without` without pin keys).
     pub fn matches(&self, device: &str, terminal: &str) -> bool {
         let listed = self
             .pins
@@ -1227,13 +1227,13 @@ impl PinFilter {
         }
     }
 
-    /// Whether any selector in this filter depends on checked child site
-    /// membership (either a keyed `site(...)` selector or `key`).
+    /// Whether any selector in this filter depends on checked child pin
+    /// membership (either a keyed `pin(...)` selector or `key`).
     pub fn uses_sites(&self) -> bool {
         self.key.is_some() || self.pins.iter().any(|p| p.site.is_some())
     }
 
-    /// The listed pins sorted lexicographically by `(device, terminal, site)`
+    /// The listed pins sorted lexicographically by `(device, terminal, pin)`
     /// (`None` before `Some(key)`).
     pub fn sorted_pins(&self) -> Vec<&PinEntry> {
         let mut pins: Vec<&PinEntry> = self.pins.iter().collect();
@@ -1252,7 +1252,7 @@ impl PinFilter {
         pins
     }
 
-    /// Sorted `(device, terminal, site)` triples, independent of source spans
+    /// Sorted `(device, terminal, pin)` triples, independent of source spans
     /// or written order.
     pub fn sorted_triples(&self) -> Vec<(&str, &str, Option<&str>)> {
         self.sorted_pins()

@@ -326,8 +326,8 @@ fn pins_of(rows: &Rows) -> Ordered<String, Shape> {
 
 /// `c` as the lowering's `Contact` wrote it: its shape its pin's, as
 /// `NativeContact` read it, and no scope. Checked child contacts keep their
-/// exact placed site region and site identity metadata so lowering can enforce
-/// exact nonrectangular site containment and produce exact diagnostics.
+/// exact placed pin region and pin identity metadata so lowering can enforce
+/// exact nonrectangular pin containment and produce exact diagnostics.
 fn contact(c: &Contact, pins: &Ordered<String, Shape>) -> Contact {
     let mut out = Contact {
         name: c.name.clone(),

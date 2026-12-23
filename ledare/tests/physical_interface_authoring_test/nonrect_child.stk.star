@@ -1,19 +1,19 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Checked leaf inverter procedural layout publishing nonrectangular m3 sites.
+"""Checked leaf inverter procedural layout publishing nonrectangular m3 pins.
 
 Publishes:
-- `a`: an inverted-U access site on `m3` spanning left leg, top crossbar, and
+- `a`: an inverted-U access pin on `m3` spanning left leg, top crossbar, and
   right leg, whose empty cavity holds the `y` output vertical stem.
-- `y`: an L-shaped access site on `m3` spanning vertical stem and bottom
+- `y`: an L-shaped access pin on `m3` spanning vertical stem and bottom
   horizontal arm, whose empty upper-right corner holds `a`'s right leg.
 """
 
 PIN_WIDTH = {"gf180mcuD": 400, "sky130A": 400}[pdk()]
 
 def layout():
-    """Draw the leaf inverter with interlocking nonrectangular m3 sites.
+    """Draw the leaf inverter with interlocking nonrectangular m3 pins.
 
     Returns:
       The authored physical interface with inverted-U `a` and L-shaped `y`.

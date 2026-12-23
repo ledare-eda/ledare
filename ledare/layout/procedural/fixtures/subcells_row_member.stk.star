@@ -21,7 +21,7 @@ def unit(i, a, b):
     tb = route_point("b", source = "r.%s.b" % name)
     body = route_point("body", source = "r.rail")
     if b == "vss":
-        ports = [expose(net(a), ta), expose(net("vss"), sites = {"b": tb, "body": body})]
+        ports = [expose(net(a), ta), expose(net("vss"), pins = {"b": tb, "body": body})]
     else:
         ports = [expose(net(a), ta), expose(net(b), tb), expose(net("vss"), body)]
     return interface(exports = ports)
@@ -36,9 +36,9 @@ def half():
         if len(pins) == 1:
             ports.append(expose(net(signal), pins[0]))
         else:
-            ports.append(expose(net(signal), sites = {"p%d" % k: contact for k, contact in enumerate(pins)}))
+            ports.append(expose(net(signal), pins = {"p%d" % k: contact for k, contact in enumerate(pins)}))
     inp_pins = gate(half_row, net("inp"))
-    ports.append(expose(net("inp"), sites = {"p%d" % k: contact for k, contact in enumerate(inp_pins)}) if len(inp_pins) > 1 else expose(net("inp"), inp_pins[0]))
+    ports.append(expose(net("inp"), pins = {"p%d" % k: contact for k, contact in enumerate(inp_pins)}) if len(inp_pins) > 1 else expose(net("inp"), inp_pins[0]))
     return interface(exports = ports)
 
 def layout():

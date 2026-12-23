@@ -19,14 +19,14 @@ package ledare;
 import "ledare/circuit/circuit.proto";
 import "ledare/layout/cell.proto";
 
-// Orientation axis for landmarks, straight sites, and designated conductors.
+// Orientation axis for landmarks, straight pins, and designated conductors.
 enum Axis {
   AXIS_UNSPECIFIED = 0;
   AXIS_HORIZONTAL = 1;
   AXIS_VERTICAL = 2;
 }
 
-// Form of a `connect` requirement on a port's sites.
+// Form of a `connect` requirement on a port's pins.
 enum ConnectForm {
   CONNECT_FORM_UNSPECIFIED = 0;
   CONNECT_FORM_ANY_OF = 1;
@@ -141,29 +141,29 @@ message InterfacePort {
   string group = 2;
   // Whether a parent is permitted to leave this port unconnected.
   bool can_leave_open = 3;
-  // True iff this port exposes exactly one unnamed site (`sites[0].key == ""`).
+  // True iff this port exposes exactly one unnamed pin (`sites[0].key == ""`).
   bool single_unnamed_site = 4;
-  // Access sites in authored order.
+  // Access pins in authored order.
   repeated Site sites = 5;
 }
 
-// One physical access site belonging to an `InterfacePort`.
+// One physical access pin belonging to an `InterfacePort`.
 message Site {
-  // Site key local to the port; empty iff `InterfacePort.single_unnamed_site`.
+  // Pin key local to the port; empty iff `InterfacePort.single_unnamed_site`.
   string key = 1;
   // Conductor layer name, e.g. "m1", "m2", "m3".
   string layer = 2;
   // Canonical non-empty orthogonal region of accessible metal on `layer`.
   CanonicalRegion region = 3;
-  // Known orientation of a straight site (including a square with a directed
+  // Known orientation of a straight pin (including a square with a directed
   // source) for `midline`, without offering any mating end. Unspecified if the
-  // site is not straight.
+  // pin is not straight.
   Axis straight_orientation = 4;
   // Optional designated conductor strip for mating/continuation.
   DesignatedConductor designated = 5;
-  // Whether this site is optional extra access beyond required feeds.
+  // Whether this pin is optional extra access beyond required feeds.
   bool optional_site = 6;
-  // Direct child site origins contributing to this site (supports multi-source
+  // Direct child pin origins contributing to this pin (supports multi-source
   // unions).
   repeated SiteOrigin origins = 7;
 }
@@ -188,7 +188,7 @@ message YInterval {
   int64 y1 = 2;
 }
 
-// Designated conductor strip within a site, preserving full strip bounds and
+// Designated conductor strip within a pin, preserving full strip bounds and
 // offered mating/continuation ends across placement.
 message DesignatedConductor {
   Axis orientation = 1;
@@ -204,7 +204,7 @@ message MatingEnd {
   bool continuable = 2;
 }
 
-// Direct child origin of a forwarded or unioned site.
+// Direct child origin of a forwarded or unioned pin.
 message SiteOrigin {
   string instance = 1;
   string port = 2;
@@ -305,11 +305,11 @@ message DrawingBindings {
   repeated TerminalPiece terminal_pieces = 6;
   // Wire and via ownership indexed by layer and net.
   repeated LayerOwnership layer_ownership = 7;
-  // Forwarded child site copies re-exported by this cell.
+  // Forwarded child pin copies re-exported by this cell.
   repeated ForwardedCopy forwarded_copies = 8;
   // Post-lowering finishing provenance (relaxed strips, end pads, notch fill).
   repeated FinishingProvenance finishing_provenance = 9;
-  // Site-to-backing-pin and geometric representative associations keeping
+  // Pin-to-backing-pin and geometric representative associations keeping
   // overlapping contributions distinct even at identical coordinates.
   repeated SiteBacking site_backings = 10;
   // Pure geometry metadata for subcells flattened during drawing so subcell
@@ -318,19 +318,19 @@ message DrawingBindings {
   // `DrawingBindings`.
   repeated FlattenedSubcell flattened_subcells = 11;
   // Sorted unique cell-0 pin indices copied from a checked child outside every
-  // declared site (or recursively copied from a flattened subcell's
+  // declared pin (or recursively copied from a flattened subcell's
   // unattributed pin). Retained explicitly by pin index so private subcell
-  // flattening never invents subcell-owned site attribution even when local
+  // flattening never invents subcell-owned pin attribution even when local
   // routing or via pads overlap the copied pin.
   repeated uint32 unattributed_copied_pins = 12;
   // True once `site_backings` has been bound against an explicit authored
   // `PhysicalInterface` (including for checked private subcells), so bottom-up
-  // subcell flattening preserves authored private site keys instead of
+  // subcell flattening preserves authored private pin keys instead of
   // replacing them with synthetic pin-order keys.
   bool authored_sites_bound = 13;
-  // Transformed private subcell site regions preserved across subcell
+  // Transformed private subcell pin regions preserved across subcell
   // flattening so external wiring can recognize legal via landings inside
-  // composite private sites while still verifying genuine same-layer support
+  // composite private pins while still verifying genuine same-layer support
   // and all underlying schematic child obligations.
   repeated PrivateSite private_sites = 14;
 }
@@ -452,7 +452,7 @@ message ForwardedCopy {
   string layer = 7;
   Rect rect = 8;
   uint32 pin_index = 9;
-  // Exact canonical region of the forwarded site slice in parent coordinates
+  // Exact canonical region of the forwarded pin slice in parent coordinates
   // (`rect` holds its tight bounding box).
   CanonicalRegion region = 10;
   // Originating cell-0 pin index inside a placed subcell before flattening,
@@ -495,17 +495,17 @@ message SiteBacking {
   repeated uint32 pin_indices = 3;
   // Backing indices into cell 0's `Geometry.shapes`.
   repeated uint32 shape_indices = 4;
-  // Contributing `RunContribution.contribution_id` values overlapping this site.
+  // Contributing `RunContribution.contribution_id` values overlapping this pin.
   repeated string contribution_ids = 5;
-  // Deterministic geometric interior representative points of this site in
+  // Deterministic geometric interior representative points of this pin in
   // local coordinates (invariant across placement and flattening). These are
   // geometric reference points, not Magic resistance-extraction points
   // (`ledare.Extraction.PinPoint`); join against actual extraction outputs via
   // `pin_indices` and `pin_shape_ordinals`.
   repeated SitePoint representative_points = 6;
-  // Exact canonical region of the backed site in local coordinates.
+  // Exact canonical region of the backed pin in local coordinates.
   CanonicalRegion region = 7;
-  // Conductor layer of the backed site when all backing slices share one
+  // Conductor layer of the backed pin when all backing slices share one
   // layer, or empty otherwise.
   string layer = 8;
   // 0-based per-port pin-shape ordinals corresponding 1-to-1 with
@@ -516,7 +516,7 @@ message SiteBacking {
   repeated uint32 pin_shape_ordinals = 9;
 }
 
-// Geometric interior representative point of a backed site (distinct from
+// Geometric interior representative point of a backed pin (distinct from
 // electrical extraction points in `ledare/circuit/extraction.proto`).
 message SitePoint {
   string layer = 1;
@@ -541,7 +541,7 @@ message InterfaceReport {
   repeated InterfaceCheckEntry entries = 7;
   // SHA-256 hex digest of the emitted candidate `PhysicalInterface`
   // (`interface_digest(&candidate)`), binding this report to the complete
-  // candidate payload (ports, sites, policy, guarantees, requirements,
+  // candidate payload (ports, pins, policy, guarantees, requirements,
   // landmarks, outline, and identity).
   string candidate_digest = 8;
   // SHA-256 hex digest of the canonical `SchematicBindings` when supplied,
@@ -584,7 +584,7 @@ message InterfaceCheckEntry {
   repeated InterfaceDiagnostic diagnostics = 12;
   // Internal obligation satisfied or violated by this entry (for example
   // `XL.vdd requires any_of ["left", "bus"]` or `parent terminal ...`), keeping
-  // distinct multi-site choices on the same occurrence and port unambiguous.
+  // distinct multi-pin choices on the same occurrence and port unambiguous.
   string required_declaration = 13;
 }
 

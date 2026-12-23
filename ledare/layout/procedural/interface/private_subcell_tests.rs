@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Unit tests of interfaces across private subcells: the whole-pin forwards
-//! through them, their handles and landmarks, and the sites of their rows.
+//! through them, their handles and landmarks, and the pins of their rows.
 
 use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::{Library, Rect as ProtoRect, cell};
@@ -22,7 +22,7 @@ use crate::run;
 use crate::testing::dac_inputs;
 
 /// A layout that reads a subcell `sub` in every way: its handle, its
-/// landmark, a set of its pins by a site's key and one's midline, and the
+/// landmark, a set of its pins by a pin's key and one's midline, and the
 /// whole pin `XC.vss` forwarded through it.
 const SUB_SCRIPT: &str = "\
 def sub():
@@ -37,16 +37,16 @@ def layout():
     # Bulk contacts skips optional_site \"right\", leaving 1 contact.
     bulk = contacts(sub_row, net(\"vdd\"))
     if len(bulk) != 1:
-        fail(\"expected 1 default site, got \" + str(len(bulk)))
+        fail(\"expected 1 default pin, got \" + str(len(bulk)))
     only_r = contacts(sub_row, net(\"vdd\"), key = \"right\")
     if len(only_r) != 1:
-        fail(\"expected 1 explicit optional site, got \" + str(len(only_r)))
+        fail(\"expected 1 explicit optional pin, got \" + str(len(only_r)))
     v_l = land(\"v_l\", bulk[0], top = \"m4\")
     v_r = land(\"v_r\", only_r[0], top = \"m4\")
     segment(\"s_lr\", v_l, v_r, layer = \"m4\", direction = \"right\")
     return interface(
         exports = [
-            expose(port(\"vdd\"), s.site(net(\"vdd\"), key = \"left\")),
+            expose(port(\"vdd\"), s.pin(net(\"vdd\"), key = \"left\")),
             forward(port(\"XC.vss\")),
         ],
         landmarks = {
@@ -58,7 +58,7 @@ def layout():
 ";
 
 /// The private subcell `name`, which draws the comparator `XC` alone: its
-/// `vdd` in the sites `left` and the optional `right`, its `vss` forwarded
+/// `vdd` in the pins `left` and the optional `right`, its `vss` forwarded
 /// whole from `XC`, and the landmark `sub_mid`.
 fn latch_subcell(name: &str) -> Subcell {
     let base = dac_inputs("def layout():\n    pass\n");
@@ -182,7 +182,7 @@ def layout():
     r = cell(\"r\", m)
     placed = place_rows([r])
     inst = placed.cell(m)
-    return interface(exports = [expose(port(\"vdd\"), inst.site(net(\"vdd\"), key = \"left\")), forward(port(\"XC.vss\"))])
+    return interface(exports = [expose(port(\"vdd\"), inst.pin(net(\"vdd\"), key = \"left\")), forward(port(\"XC.vss\"))])
 ";
     let cut_name = crate::calls::Called::new(procedural_host::Calling {
         function: "slice".into(),
@@ -239,9 +239,9 @@ fn landmark_of_cannot_reach_through_a_private_subcell() {
 
 #[test]
 fn explicit_private_port_breaks_a_whole_forward_chain() {
-    // Refused, naming the port's site keys.
+    // Refused, naming the port's pin keys.
     let broken_wf = SUB_SCRIPT.replace(
-        "expose(port(\"vdd\"), s.site(net(\"vdd\"), key = \"left\")),",
+        "expose(port(\"vdd\"), s.pin(net(\"vdd\"), key = \"left\")),",
         "forward(port(\"XC.vdd\")),",
     );
     let err = err_text(
@@ -258,7 +258,7 @@ fn explicit_private_port_breaks_a_whole_forward_chain() {
 
 #[test]
 fn contacts_only_is_rejected_on_a_private_subcells_row() {
-    // Refused, naming the site keys that `key` takes.
+    // Refused, naming the pin keys that `key` takes.
     let bad_contacts_only = SUB_SCRIPT.replace(
         "only_r = contacts(sub_row, net(\"vdd\"), key = \"right\")",
         "only_r = contacts(sub_row, net(\"vdd\"), only = [port(\"XC.vdd\")])",
@@ -289,35 +289,35 @@ fn a_subcell_names_nets_and_a_block_ports() {
         ),
         "{err}"
     );
-    // A placed subcell has no ports to look up, and an instance's sites are
+    // A placed subcell has no ports to look up, and an instance's pins are
     // its ports'.
     let err = refused(
-        "s.site(net(\"vdd\"), key = \"left\")",
-        "s.port(\"vdd\").site(\"left\")",
+        "s.pin(net(\"vdd\"), key = \"left\")",
+        "s.port(\"vdd\").pin(\"left\")",
     );
     assert!(
         err.contains(
-            "`sub` is a subcell, which has no ports: name the net that its site is on, \
-             `placed.cell(...).site(net(\"vdd\"))`"
+            "`sub` is a subcell, which has no ports: name the net that its pin is on, \
+             `placed.cell(...).pin(net(\"vdd\"))`"
         ),
         "{err}"
     );
     let err = refused(
-        "s.site(net(\"vdd\"), key = \"left\")",
-        "placed.cell(part(\"XP\")).site(net(\"vss\"))",
+        "s.pin(net(\"vdd\"), key = \"left\")",
+        "placed.cell(part(\"XP\")).pin(net(\"vss\"))",
     );
     assert!(
-        err.contains("`XP` is an instance, whose sites are its ports'"),
+        err.contains("`XP` is an instance, whose pins are its ports'"),
         "{err}"
     );
-    // A net that no site of the subcell is on is refused with those that
+    // A net that no pin of the subcell is on is refused with those that
     // have one.
     let err = refused(
-        "s.site(net(\"vdd\"), key = \"left\")",
-        "s.site(net(\"topp\"))",
+        "s.pin(net(\"vdd\"), key = \"left\")",
+        "s.pin(net(\"topp\"))",
     );
     assert!(
-        err.contains("the placed subcell `sub` has no site on `net(\"topp\")`")
+        err.contains("the placed subcell `sub` has no pin on `net(\"topp\")`")
             && err.contains("net(\"vdd\")"),
         "{err}"
     );
@@ -330,9 +330,10 @@ fn a_subcell_names_nets_and_a_block_ports() {
         ),
         (
             "pin(\"XC.vss\")",
-            "`pin` is no kind of reference: a device has terminals and a block has ports, so \
-             write `term(\"XC.vss\")` or `port(\"XC.vss\")`",
+            "`pin` takes a port, `pin(port(\"XC.vss\"))`, and is its metal: for the connection \
+             itself write `term(\"XC.vss\")` of a device or `port(\"XC.vss\")` of a block",
         ),
+        ("pin(port(\"XC.vss\"))", "not a pin: write `port(\"X1.y\")`"),
     ] {
         let err = refused("port(\"XC.vss\")", written);
         assert!(err.contains(why), "{err}");
@@ -402,7 +403,7 @@ def sub():
     s1 = segment(\"s1\", b1, b2, layer = \"m3\", direction = \"down\")
     return interface(
         exports = [expose(net(\"vdd\"), vdd_r), expose(net(\"outn\"), s1)],
-        requires_from_parent = [connect(port(\"vdd\"), all_sites = True)],
+        requires_from_parent = [connect(port(\"vdd\"), all_pins = True)],
     )
 
 def layout():
@@ -426,7 +427,7 @@ def sub():
     s1 = segment(\"s1\", b1, b2, layer = \"m3\", direction = \"down\")
     return interface(
         exports = [
-            expose(net(\"vdd\"), sites = {\"a\": vdd_r, \"b\": s1}, optional_sites = [\"a\", \"b\"]),
+            expose(net(\"vdd\"), pins = {\"a\": vdd_r, \"b\": s1}, optional_pins = [\"a\", \"b\"]),
             expose(net(\"outn\"), s1),
         ],
     )
@@ -437,7 +438,7 @@ def layout():
 ";
     let priv_opt_inp = single_mos_inputs(priv_all_opt_src);
     let err = err_text(priv_all_opt_src, &priv_opt_inp);
-    assert!(err.contains("every site as optional"), "{err}");
+    assert!(err.contains("every pin as optional"), "{err}");
 }
 
 #[test]
@@ -579,7 +580,7 @@ def layout():
     if xp.port(\"vss\").net != net(\"vss\"):
         fail(\"expected XP.vss on vss\")
     s = placed.cell(subcell(sub))
-    if s.site(net(\"vdd\")).net != net(\"vdd\"):
+    if s.pin(net(\"vdd\")).net != net(\"vdd\"):
         fail(\"expected sub.vdd on vdd\")
 ";
     run(&make_inputs(ok_src))
@@ -808,16 +809,16 @@ def layout():
         panic!("unfiltered private contact_set align with optional siblings must succeed: {e:?}")
     });
 
-    // 2. `key = "main"` chooses the single site `main` and succeeds.
+    // 2. `key = "main"` chooses the single pin `main` and succeeds.
     let key_src = make_src("contact_set(r_sub, net(\"vss\"), key = \"main\")");
     run(&make_inputs(&key_src))
-        .unwrap_or_else(|e| panic!("key choosing one private site must align cleanly: {e:?}"));
+        .unwrap_or_else(|e| panic!("key choosing one private pin must align cleanly: {e:?}"));
 
-    // 3. Unfiltered `contact_set(r_sub, "vss")` with 2 required sites fails cleanly.
+    // 3. Unfiltered `contact_set(r_sub, "vss")` with 2 required pins fails cleanly.
     let multi_src = make_src("contact_set(r_sub, net(\"vss\"))");
     let err = err_text(&multi_src, &make_inputs(&multi_src));
     assert!(
-        err.contains("matched 2 sites") && err.contains("main") && err.contains("aux"),
+        err.contains("matched 2 pins") && err.contains("main") && err.contains("aux"),
         "{err}"
     );
 }
@@ -981,7 +982,7 @@ def layout():
          \x20\x20\x20\x20meet(contact_set(r_a, net(\"vss\"), key = \"neg\"), contact_set(r_b, net(\"vss\"), key = \"neg\"))\n",
     );
     run(&make_inputs(&disjoint_only, false))
-        .unwrap_or_else(|e| panic!("disjoint private-site meets must succeed: {e:?}"));
+        .unwrap_or_else(|e| panic!("disjoint private-pin meets must succeed: {e:?}"));
 
     // 2. Overlapping unfiltered default and `key = "pos"` fail on `pos`.
     let overlap_default = make_src(
@@ -997,9 +998,9 @@ def layout():
 
 #[test]
 fn procedural_private_subcell_accepts_keyword_identifier_site_key() {
-    // A Stick-authored site key such as `"in"` (a Python keyword, valid identifier)
+    // A Stick-authored pin key such as `"in"` (a Python keyword, valid identifier)
     // forwarded through a private subcell must be accessible via
-    // `placed.cell(subcell(inner)).site(net("vdd"), key = "in")`, `key = "in"`,
+    // `placed.cell(subcell(inner)).pin(net("vdd"), key = "in")`, `key = "in"`,
     // `key = "aux"`, and `forward(port("XC.vdd"))`.
     let base_for_sub = dac_inputs("def layout():\n    pass\n");
     let latch_lib = base_for_sub.cells()[0].clone();
@@ -1145,9 +1146,9 @@ def layout():
     sub_row = cell(\"sub_row\", subcell(inner))
     arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])
     placed = place_rows([sub_row, arrays])
-    s_in = placed.cell(subcell(inner)).site(net(\"vdd\"), key = \"in\")
-    if s_in.site_key != \"in\":
-        fail(\"expected keyword site key `in`\")
+    s_in = placed.cell(subcell(inner)).pin(net(\"vdd\"), key = \"in\")
+    if s_in.key != \"in\":
+        fail(\"expected keyword pin key `in`\")
     [c_in] = contacts(sub_row, net(\"vdd\"), key = \"in\")
     [c_aux] = contacts(sub_row, net(\"vdd\"), key = \"aux\")
     if c_in == c_aux:
@@ -1157,8 +1158,8 @@ def layout():
     segment(\"s_vdd\", v_in, v_aux, layer = \"m4\", direction = \"right\")
     return interface(
         exports = [
-            expose(port(\"vdd\"), sites = {\"in\": s_in, \"aux\": contact_set(sub_row, net(\"vdd\"), key = \"aux\")}, optional_sites = [\"aux\"]),
-            expose(port(\"vss\"), placed.cell(subcell(inner)).site(net(\"vss\"))),
+            expose(port(\"vdd\"), pins = {\"in\": s_in, \"aux\": contact_set(sub_row, net(\"vdd\"), key = \"aux\")}, optional_pins = [\"aux\"]),
+            expose(port(\"vss\"), placed.cell(subcell(inner)).pin(net(\"vss\"))),
         ],
         requires_from_parent = [
             connect(port(\"vdd\"), all_of = [\"in\"]),
@@ -1167,7 +1168,7 @@ def layout():
 ";
     let inp = dac_inputs(src).with_subcells(vec![subcell]);
     let out = run(&inp).unwrap_or_else(|e| {
-        panic!("keyword site key `in` through procedural private subcell must succeed: {e:?}")
+        panic!("keyword pin key `in` through procedural private subcell must succeed: {e:?}")
     });
     let iface = out
         .expanded

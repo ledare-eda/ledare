@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The `connect(...)` policy and `optional_sites` that a block's author writes on
-//! a port, checked by site name before placement for both front ends.
+//! The `connect(...)` policy and `optional_pins` that a block's author writes on
+//! a port, checked by pin name before placement for both front ends.
 
 use std::collections::BTreeSet;
 
@@ -28,29 +28,29 @@ pub struct AuthoredConnect<S> {
     pub location: String,
 }
 
-/// Inputs for validating the authored `connect(...)` policy and `optional_sites`
+/// Inputs for validating the authored `connect(...)` policy and `optional_pins`
 /// on one declared block port before placement.
 #[derive(Clone, Debug)]
 pub struct AuthoredPortPolicyInput<'a, S> {
     pub port: &'a str,
     pub port_source: S,
-    /// `None` for a single unnamed site (`expose(port("a"), access)`), or
+    /// `None` for a single unnamed pin (`expose(port("a"), access)`), or
     /// `Some((site_keys_in_authored_order, optional_site_keys))` for
-    /// `expose(port("vdd"), sites = {...}, optional_sites = [...])`.
+    /// `expose(port("vdd"), pins = {...}, optional_pins = [...])`.
     pub named_sites: Option<(&'a [String], &'a [String])>,
     pub connects: &'a [AuthoredConnect<S>],
 }
 
-/// Validates `sites` and `optional_sites` on an explicit private subcell port
+/// Validates `pins` and `optional_pins` on an explicit private subcell port
 /// before placement.
 ///
 /// Enforces:
-/// - Non-empty `sites`.
-/// - Every entry of `optional_sites` is distinct and names a declared site key.
-/// - At least one site remains in the default selection (cannot mark all sites
+/// - Non-empty `pins`.
+/// - Every entry of `optional_pins` is distinct and names a declared pin key.
+/// - At least one pin remains in the default selection (cannot mark all pins
 ///   optional).
 ///
-/// Private subcell ports do not author `connect(...)` policies; `optional_sites`
+/// Private subcell ports do not author `connect(...)` policies; `optional_pins`
 /// controls bulk `contacts(row, net)` selection at this private cut alone.
 pub fn check_private_port_optional_sites<S: Copy>(
     port: &str,
@@ -62,7 +62,7 @@ pub fn check_private_port_optional_sites<S: Copy>(
     if sites.is_empty() {
         errors.push((
             port_source,
-            format!("port `{port}` must declare at least one site in `sites`"),
+            format!("port `{port}` must declare at least one pin in `pins`"),
         ));
         return errors;
     }
@@ -79,7 +79,7 @@ pub fn check_private_port_optional_sites<S: Copy>(
             errors.push((
                 port_source,
                 format!(
-                    "port `{port}` `optional_sites` names unknown site {opt:?} (available sites: \
+                    "port `{port}` `optional_pins` names unknown pin {opt:?} (available pins: \
                      {available_list})"
                 ),
             ));
@@ -87,7 +87,7 @@ pub fn check_private_port_optional_sites<S: Copy>(
         } else if !opt_set.insert(opt.as_str()) {
             errors.push((
                 port_source,
-                format!("port `{port}` `optional_sites` lists {opt:?} more than once"),
+                format!("port `{port}` `optional_pins` lists {opt:?} more than once"),
             ));
             structural_error = true;
         }
@@ -96,7 +96,7 @@ pub fn check_private_port_optional_sites<S: Copy>(
         errors.push((
             port_source,
             format!(
-                "port `{port}` marks every site as optional ({available_list}): at least one site \
+                "port `{port}` marks every pin as optional ({available_list}): at least one pin \
                  must remain in the default selection"
             ),
         ));
@@ -104,21 +104,21 @@ pub fn check_private_port_optional_sites<S: Copy>(
     errors
 }
 
-/// Validates authored `connect(...)` requirements and `optional_sites` for one
-/// block port by site name before placement.
+/// Validates authored `connect(...)` requirements and `optional_pins` for one
+/// block port by pin name before placement.
 ///
 /// Enforces:
-/// - Single unnamed site allows 0 `connect`s or a single `all_sites = True`.
-/// - Non-empty `sites`; `optional_sites` known and not covering all sites.
-/// - `all_sites = True` stands alone and cannot be combined with `optional_sites`.
-/// - `all_of`/`any_of` non-empty, known, and disjoint from `optional_sites`.
-/// - Multi-site port requires at least one active `connect` (omission diagnostic
-///   shows both `all_sites = True` / `all_of` and `any_of` over remaining
-///   non-optional sites without auto-selecting).
-/// - Union of active `connect`s and `optional_sites` covers every active site
+/// - Single unnamed pin allows 0 `connect`s or a single `all_pins = True`.
+/// - Non-empty `pins`; `optional_pins` known and not covering all pins.
+/// - `all_pins = True` stands alone and cannot be combined with `optional_pins`.
+/// - `all_of`/`any_of` non-empty, known, and disjoint from `optional_pins`.
+/// - Multi-pin port requires at least one active `connect` (omission diagnostic
+///   shows both `all_pins = True` / `all_of` and `any_of` over remaining
+///   non-optional pins without auto-selecting).
+/// - Union of active `connect`s and `optional_pins` covers every active pin
 ///   (actionable omission diagnostic lists existing active declarations
-///   alongside uncovered sites).
-/// - Static redundancy check by site name: expands `all_of`/`all_sites` into
+///   alongside uncovered pins).
+/// - Static redundancy check by pin name: expands `all_of`/`all_pins` into
 ///   singletons and keeps each `any_of` as one choice; rejects equal choices or
 ///   any choice subsuming another in full while allowing overlapping
 ///   non-contained choices such as `(a, b)` + `(b, c)`.
@@ -128,7 +128,7 @@ pub fn check_authored_port_policy<S: Copy>(
     let mut errors = Vec::new();
     let port = input.port;
     let Some((sites, optional_sites)) = input.named_sites else {
-        // Single unnamed site.
+        // Single unnamed pin.
         let mut seen_all_sites = false;
         for c in input.connects {
             match &c.kind {
@@ -137,7 +137,7 @@ pub fn check_authored_port_policy<S: Copy>(
                         errors.push((
                             c.source,
                             format!(
-                                "duplicate `connect(port({port:?}), all_sites = True)` on port `{port}`"
+                                "duplicate `connect(port({port:?}), all_pins = True)` on port `{port}`"
                             ),
                         ));
                     }
@@ -147,8 +147,8 @@ pub fn check_authored_port_policy<S: Copy>(
                     errors.push((
                         c.source,
                         format!(
-                            "port `{port}` has a single unnamed site and cannot use `all_of` or \
-                             `any_of`: omit `connect` or write `connect(port({port:?}), all_sites = True)`"
+                            "port `{port}` has a single unnamed pin and cannot use `all_of` or \
+                             `any_of`: omit `connect` or write `connect(port({port:?}), all_pins = True)`"
                         ),
                     ));
                 }
@@ -160,7 +160,7 @@ pub fn check_authored_port_policy<S: Copy>(
     if sites.is_empty() {
         errors.push((
             input.port_source,
-            format!("port `{port}` must declare at least one site in `sites`"),
+            format!("port `{port}` must declare at least one pin in `pins`"),
         ));
         return errors;
     }
@@ -179,7 +179,7 @@ pub fn check_authored_port_policy<S: Copy>(
             errors.push((
                 input.port_source,
                 format!(
-                    "port `{port}` `optional_sites` names unknown site {opt:?} (available sites: \
+                    "port `{port}` `optional_pins` names unknown pin {opt:?} (available pins: \
                      {available_list})"
                 ),
             ));
@@ -192,7 +192,7 @@ pub fn check_authored_port_policy<S: Copy>(
         errors.push((
             input.port_source,
             format!(
-                "port `{port}` marks every site as optional ({available_list}): at least one site \
+                "port `{port}` marks every pin as optional ({available_list}): at least one pin \
                  must remain required"
             ),
         ));
@@ -206,8 +206,8 @@ pub fn check_authored_port_policy<S: Copy>(
                     errors.push((
                         c.source,
                         format!(
-                            "`connect(port({port:?}), all_sites = True)` includes every site and cannot \
-                             be combined with `optional_sites` on port `{port}`"
+                            "`connect(port({port:?}), all_pins = True)` includes every pin and cannot \
+                             be combined with `optional_pins` on port `{port}`"
                         ),
                     ));
                     structural_error = true;
@@ -216,7 +216,7 @@ pub fn check_authored_port_policy<S: Copy>(
                     errors.push((
                         c.source,
                         format!(
-                            "`connect(port({port:?}), all_sites = True)` stands alone and cannot be \
+                            "`connect(port({port:?}), all_pins = True)` stands alone and cannot be \
                              combined with other `connect` declarations on port `{port}`"
                         ),
                     ));
@@ -233,7 +233,7 @@ pub fn check_authored_port_policy<S: Copy>(
                     errors.push((
                         c.source,
                         format!(
-                            "`connect(port({port:?}), {kw} = [...])` must list at least one site name"
+                            "`connect(port({port:?}), {kw} = [...])` must list at least one pin name"
                         ),
                     ));
                     structural_error = true;
@@ -244,8 +244,8 @@ pub fn check_authored_port_policy<S: Copy>(
                         errors.push((
                             c.source,
                             format!(
-                                "`connect` on port `{port}` names unknown site {k:?} (available \
-                                 sites: {available_list})"
+                                "`connect` on port `{port}` names unknown pin {k:?} (available \
+                                 pins: {available_list})"
                             ),
                         ));
                         structural_error = true;
@@ -253,8 +253,8 @@ pub fn check_authored_port_policy<S: Copy>(
                         errors.push((
                             c.source,
                             format!(
-                                "`connect` on port `{port}` names optional site {k:?}: \
-                                 `optional_sites` must be disjoint from connection requirements"
+                                "`connect` on port `{port}` names optional pin {k:?}: \
+                                 `optional_pins` must be disjoint from connection requirements"
                             ),
                         ));
                         structural_error = true;
@@ -268,12 +268,12 @@ pub fn check_authored_port_policy<S: Copy>(
         return errors;
     }
 
-    // Single named site: allowed with 0 connects (defaults to 1 connection).
+    // Single named pin: allowed with 0 connects (defaults to 1 connection).
     if sites.len() == 1 && input.connects.is_empty() {
         return errors;
     }
 
-    // Multi-site port missing its entire policy.
+    // Multi-pin port missing its entire policy.
     if sites.len() > 1 && input.connects.is_empty() {
         let remaining: Vec<&str> = sites
             .iter()
@@ -287,17 +287,17 @@ pub fn check_authored_port_policy<S: Copy>(
             .join(", ");
         let msg = if opt_set.is_empty() {
             format!(
-                "multi-site port `{port}` requires at least one `connect` declaration in \
-                 `requires_from_parent`: write `connect(port({port:?}), all_sites = True)` if every \
-                 site must be fed, or `connect(port({port:?}), any_of = [{rem_quoted}])` if any one \
+                "port `{port}` of several pins requires at least one `connect` declaration in \
+                 `requires_from_parent`: write `connect(port({port:?}), all_pins = True)` if every \
+                 pin must be fed, or `connect(port({port:?}), any_of = [{rem_quoted}])` if any one \
                  feed suffices"
             )
         } else {
             format!(
-                "multi-site port `{port}` requires at least one `connect` declaration in \
-                 `requires_from_parent` for its non-optional sites ({rem_quoted}): write \
-                 `connect(port({port:?}), all_of = [{rem_quoted}])` (or drop `optional_sites` and use \
-                 `all_sites = True`) if every required site must be fed, or \
+                "port `{port}` of several pins requires at least one `connect` declaration in \
+                 `requires_from_parent` for its non-optional pins ({rem_quoted}): write \
+                 `connect(port({port:?}), all_of = [{rem_quoted}])` (or drop `optional_pins` and use \
+                 `all_pins = True`) if every required pin must be fed, or \
                  `connect(port({port:?}), any_of = [{rem_quoted}])` if any one required feed suffices"
             )
         };
@@ -305,7 +305,7 @@ pub fn check_authored_port_policy<S: Copy>(
         return errors;
     }
 
-    // Coverage check: union of active connects + optional_sites must cover all sites.
+    // Coverage check: union of active connects + optional_pins must cover all pins.
     let mut covered: BTreeSet<&str> = opt_set.clone();
     for c in input.connects {
         match &c.kind {
@@ -326,9 +326,9 @@ pub fn check_authored_port_policy<S: Copy>(
         .collect();
     if !uncovered.is_empty() {
         let count_words = if uncovered.len() == 1 {
-            "one site".to_string()
+            "one pin".to_string()
         } else {
-            format!("{} sites", uncovered.len())
+            format!("{} pins", uncovered.len())
         };
         let uncovered_plain = uncovered.join(", ");
         let uncovered_quoted = uncovered
@@ -354,13 +354,13 @@ pub fn check_authored_port_policy<S: Copy>(
                  {existing_lines}\n  For a separate feed, add another connect on {port}. Both \
                  lines must hold.\n  Example: {example}\n  Extend the existing any_of only if one \
                  feed can serve the entire port.\n  For extra access that cannot replace a \
-                 required feed, use optional_sites."
+                 required feed, use optional_pins."
             ),
         ));
     }
 
-    // Static redundancy check by site name before placement:
-    // expand `all_of`/`all_sites` into singletons, keep each `any_of` as one choice.
+    // Static redundancy check by pin name before placement:
+    // expand `all_of`/`all_pins` into singletons, keep each `any_of` as one choice.
     let mut choices: Vec<(BTreeSet<&str>, usize)> = Vec::new();
     for (idx, c) in input.connects.iter().enumerate() {
         match &c.kind {
@@ -419,7 +419,7 @@ pub fn check_authored_port_policy<S: Copy>(
                         weaker.source,
                         format!(
                             "redundant connection requirement on port `{port}`: {} requiring {} \
-                             already satisfies {} requiring {}; use `optional_sites` for extra \
+                             already satisfies {} requiring {}; use `optional_pins` for extra \
                              access instead",
                             fmt_src(stronger),
                             fmt_choice(set_i),
@@ -435,7 +435,7 @@ pub fn check_authored_port_policy<S: Copy>(
                     weaker.source,
                     format!(
                         "redundant connection requirement on port `{port}`: {} requiring {} \
-                         already satisfies {} requiring {}; use `optional_sites` for extra access \
+                         already satisfies {} requiring {}; use `optional_pins` for extra access \
                          instead",
                         fmt_src(stronger),
                         fmt_choice(set_j),

@@ -26,7 +26,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
             _ => (300, 400),
         };
         let slice = Region::from_rects([Rect::new(x0, bounds.y0, x1, bounds.y1)])
-            .expect("site slice")
+            .expect("pin slice")
             .to_proto();
         Site {
             key: key.to_string(),
@@ -64,21 +64,21 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         iface
     };
 
-    // 1. Single-site port with zero requirements passes (defaults to single connection).
+    // 1. Single-pin port with zero requirements passes (defaults to single connection).
     let single_no_req = base_with_sites(vec![make_site("sole", false)], vec![], false);
-    validate_structure(&single_no_req).expect("single-site port without requirements");
+    validate_structure(&single_no_req).expect("single-pin port without requirements");
     let single_unnamed_no_req = base_with_sites(vec![make_site("", false)], vec![], false);
-    validate_structure(&single_unnamed_no_req).expect("single unnamed site without requirements");
+    validate_structure(&single_unnamed_no_req).expect("single unnamed pin without requirements");
 
-    // 2. Single-site port with explicit all_of [sole] passes.
+    // 2. Single-pin port with explicit all_of [sole] passes.
     let single_all_of = base_with_sites(
         vec![make_site("sole", false)],
         vec![make_connect(ConnectForm::CONNECT_FORM_ALL_OF, &["sole"])],
         false,
     );
-    validate_structure(&single_all_of).expect("single-site port with all_of [sole]");
+    validate_structure(&single_all_of).expect("single-pin port with all_of [sole]");
 
-    // 3. Multi-site port with zero requirements fails when checked.
+    // 3. Multi-pin port with zero requirements fails when checked.
     let multi_no_req = base_with_sites(
         vec![make_site("a", false), make_site("b", false)],
         vec![],
@@ -87,15 +87,15 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     let err = validate_structure(&multi_no_req).unwrap_err();
     assert!(matches!(err, InterfaceError::Malformed(_)), "{err}");
 
-    // 4. Unchecked projection with multi-site port and zero requirements still passes.
+    // 4. Unchecked projection with multi-pin port and zero requirements still passes.
     let multi_unchecked = base_with_sites(
         vec![make_site("a", false), make_site("b", false)],
         vec![],
         true,
     );
-    validate_structure(&multi_unchecked).expect("unchecked multi-site port without requirements");
+    validate_structure(&multi_unchecked).expect("unchecked multi-pin port without requirements");
 
-    // 5. Multi-site port leaving an active site uncovered fails.
+    // 5. Multi-pin port leaving an active pin uncovered fails.
     let uncovered = base_with_sites(
         vec![
             make_site("a", false),
@@ -111,7 +111,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         "{err}"
     );
 
-    // 6. Marking all sites optional fails (single-site and multi-site).
+    // 6. Marking all pins optional fails (single-pin and multi-pin).
     let all_opt_single = base_with_sites(vec![make_site("a", true)], vec![], false);
     assert!(matches!(
         validate_structure(&all_opt_single),
@@ -127,7 +127,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         Err(InterfaceError::Malformed(_))
     ));
 
-    // 7. Naming an optional site in a ConnectRequirement fails.
+    // 7. Naming an optional pin in a ConnectRequirement fails.
     let req_opt = base_with_sites(
         vec![make_site("a", false), make_site("opt", true)],
         vec![make_connect(
@@ -137,9 +137,9 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         false,
     );
     let err = validate_structure(&req_opt).unwrap_err();
-    assert!(err.to_string().contains("optional site"), "{err}");
+    assert!(err.to_string().contains("optional pin"), "{err}");
 
-    // 8. Multi-site port with 1 active + 1 optional site covered by all_of [active] passes.
+    // 8. Multi-pin port with 1 active + 1 optional pin covered by all_of [active] passes.
     let one_active_one_opt = base_with_sites(
         vec![make_site("active", false), make_site("extra", true)],
         vec![make_connect(ConnectForm::CONNECT_FORM_ALL_OF, &["active"])],
@@ -147,7 +147,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     );
     validate_structure(&one_active_one_opt).expect("1 active + 1 optional covered by all_of");
 
-    // 9. Duplicate site key inside one ConnectRequirement fails.
+    // 9. Duplicate pin key inside one ConnectRequirement fails.
     let dup_key = base_with_sites(
         vec![make_site("a", false), make_site("b", false)],
         vec![make_connect(
@@ -157,7 +157,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         false,
     );
     let err = validate_structure(&dup_key).unwrap_err();
-    assert!(err.to_string().contains("duplicate site"), "{err}");
+    assert!(err.to_string().contains("duplicate pin"), "{err}");
 
     // 10. Redundant choices fail:
     //     - all_of [a, b] + any_of [a, b]
@@ -219,7 +219,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     );
     validate_structure(&overlap_ok).expect("overlapping non-redundant any_of choices");
 
-    // 12. WholeForward on a multi-site port passes when direct SiteOrigins and
+    // 12. WholeForward on a multi-pin port passes when direct SiteOrigins and
     //     site_keys declaration order match, and rejects missing origins,
     //     reordered site_keys, duplicate keys, and mixing with Connect.
     let mut wf_a = make_site("a", false);
@@ -252,7 +252,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         }],
         false,
     );
-    validate_structure(&wf_ok).expect("whole_forward on multi-site port");
+    validate_structure(&wf_ok).expect("whole_forward on multi-pin port");
 
     let wf_missing_origin = base_with_sites(
         vec![make_site("a", false), wf_b.clone()],
@@ -271,7 +271,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         false,
     );
     let err = validate_structure(&wf_missing_origin)
-        .expect_err("whole_forward site omitting SiteOrigin must be rejected");
+        .expect_err("whole_forward pin omitting SiteOrigin must be rejected");
     assert!(err.to_string().contains("SiteOrigin"), "{err}");
 
     let wf_reordered_keys = base_with_sites(
@@ -339,7 +339,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         Err(InterfaceError::Malformed(_))
     ));
 
-    // 13. WholeForward must be non-empty, cover ALL sites of the port, and appear at most once per port.
+    // 13. WholeForward must be non-empty, cover ALL pins of the port, and appear at most once per port.
     let wf_empty_keys = base_with_sites(
         vec![make_site("a", false), make_site("b", false)],
         vec![Requirement {
@@ -377,7 +377,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     );
     let err = validate_structure(&wf_partial).unwrap_err();
     assert!(
-        err.to_string().contains("does not cover all sites") && err.to_string().contains("b"),
+        err.to_string().contains("does not cover all pins") && err.to_string().contains("b"),
         "{err}"
     );
 
@@ -414,7 +414,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     let err = validate_structure(&wf_duplicate).unwrap_err();
     assert!(err.to_string().contains("duplicate whole_forward"), "{err}");
 
-    // Single-unnamed-site port accepts WholeForward with [""] and direct SiteOrigin, and rejects empty site_keys.
+    // Single-unnamed-pin port accepts WholeForward with [""] and direct SiteOrigin, and rejects empty site_keys.
     let mut wf_unnamed_site = make_site("", false);
     wf_unnamed_site.origins.push(SiteOrigin {
         instance: "X1".to_string(),
@@ -439,7 +439,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         false,
     );
     validate_structure(&wf_single_unnamed_ok)
-        .expect("single unnamed site whole_forward with [\"\"]");
+        .expect("single unnamed pin whole_forward with [\"\"]");
 
     let wf_single_unnamed_empty = base_with_sites(
         vec![make_site("", false)],
@@ -462,20 +462,20 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         Err(InterfaceError::Malformed(_))
     ));
 
-    // 14. Checked ports must export at least one physical site even when can_leave_open is true.
+    // 14. Checked ports must export at least one physical pin even when can_leave_open is true.
     let mut empty_open_checked = base_with_sites(vec![], vec![], false);
     empty_open_checked.ports[0].can_leave_open = true;
     let err = validate_structure(&empty_open_checked).unwrap_err();
     assert!(
         err.to_string()
-            .contains("must export at least one physical site"),
+            .contains("must export at least one physical pin"),
         "{err}"
     );
 
-    // Unchecked projections still allow zero-site ports.
+    // Unchecked projections still allow zero-pin ports.
     let mut empty_open_unchecked = base_with_sites(vec![], vec![], true);
     empty_open_unchecked.ports[0].can_leave_open = true;
-    validate_structure(&empty_open_unchecked).expect("unchecked zero-site port still allowed");
+    validate_structure(&empty_open_unchecked).expect("unchecked zero-pin port still allowed");
 
     // 15. Designated mating end that does not reach cell outline is rejected structurally.
     let mut non_reaching = base_with_sites(
@@ -576,7 +576,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         "{err}"
     );
 
-    // 19. WholeForward rejects contradictory requirement origin and contradictory site origin.
+    // 19. WholeForward rejects contradictory requirement origin and contradictory pin origin.
     let mut wf_bad_req_origin = wf_single_unnamed_ok.clone();
     wf_bad_req_origin.requirements[0].origin = MessageField::some(RequirementOrigin {
         source: Some(requirement_origin::Source::Child(Box::new(
@@ -605,7 +605,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         "{err}"
     );
 
-    // 20. Overlapping same-layer site interiors, disconnected site regions, and
+    // 20. Overlapping same-layer pin interiors, disconnected pin regions, and
     //     non-maximal (truncated) designated strips are rejected structurally.
     let overlapping = base_with_sites(
         vec![
@@ -690,7 +690,7 @@ fn validate_structure_rejects_cross_port_same_layer_overlapping_sites() {
     });
     iface.port_groups[0].ports.push("g".to_string());
     let err = validate_structure(&iface)
-        .expect_err("sites on different ports overlapping on the same layer must be rejected");
+        .expect_err("pins on different ports overlapping on the same layer must be rejected");
     assert!(
         err.to_string().contains("intersecting interiors"),
         "unexpected error: {err}"

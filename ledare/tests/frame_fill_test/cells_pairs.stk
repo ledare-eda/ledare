@@ -22,7 +22,7 @@ def pair1():
                 expose(net("inn1"), edge_part(inn_pin, "top")),
                 expose(net("outn1"), edge_part(outn_pin, "bottom")),
                 expose(net("outp1"), edge_part(outp_pin, "bottom")),
-                expose(net("vss"), sites = {"left": vl, "right": vr}),
+                expose(net("vss"), pins = {"left": vl, "right": vr}),
             ],
         ),
         frames = [
@@ -81,7 +81,7 @@ def pair2():
                 expose(net("inn2"), edge_part(inn_pin, "top")),
                 expose(net("outn2"), edge_part(outn_pin, "bottom")),
                 expose(net("outp2"), edge_part(outp_pin, "bottom")),
-                expose(net("vss"), sites = {"left": vl, "right": vr}),
+                expose(net("vss"), pins = {"left": vl, "right": vr}),
             ],
         ),
         frames = [

@@ -19,21 +19,21 @@ use crate::net_graph::{CompId, GraphNode, GraphNodeKind, PlacedSiteInfo};
 /// `∃ verified component c: (child_sites[c] ∪ parent_metal[c]) ⊇ target`
 ///
 /// Verified native via pads are retained separately and permitted only when
-/// `allow_via_pads` is true (pure parent/subcell private sites overlapping zero
-/// placed checked child sites).
+/// `allow_via_pads` is true (pure parent/subcell private pins overlapping zero
+/// placed checked child pins).
 pub(super) struct ComponentLayerSupport {
     /// Combined planar support per verified component from `ParentWire`,
     /// `ParentTerminal`, and `ChildSite` nodes only (never via pads).
     region_by_comp: BTreeMap<CompId, Region>,
-    /// Placed checked child site indices belonging to each verified component.
+    /// Placed checked child pin indices belonging to each verified component.
     child_sites_by_comp: BTreeMap<CompId, HashSet<usize>>,
     /// Eligible parent wire/terminal rectangles with `(comp_id, label, rect)`.
     parent_shapes: Vec<(CompId, String, Rect)>,
     /// Verified non-deferred parent via pads with `(comp_id, label, rect)`
-    /// (used only when a private site overlaps zero placed child sites, e.g.
+    /// (used only when a private pin overlaps zero placed child pins, e.g.
     /// a native MIM capacitor top-plate via landing pad).
     parent_via_pads: Vec<(CompId, String, Rect)>,
-    /// Placed checked child sites with
+    /// Placed checked child pins with
     /// `(comp_id, site_idx, instance, display_name, region)`.
     child_sites: Vec<(CompId, usize, String, String, Region)>,
 }
@@ -178,7 +178,7 @@ impl ComponentLayerSupport {
     /// Returns a verified component `cid` whose combined same-layer support
     /// `(child_sites[cid] ∪ parent_metal[cid])` (plus verified native via pads
     /// when `allow_via_pads` is true) completely contains `target`, uniformly
-    /// handling pure parent metal, pure child sites, and mixed child+parent
+    /// handling pure parent metal, pure child pins, and mixed child+parent
     /// unions without rejecting incidental overlaps with unrelated components.
     pub(super) fn covering_component(
         &self,
@@ -357,7 +357,7 @@ pub(super) enum UncoveredSupportDiagnosis {
         components: Vec<(CompId, Vec<String>)>,
         /// Child instances belonging to the contributing components.
         child_instances: Vec<String>,
-        /// Whether more than one contributing component carries child sites.
+        /// Whether more than one contributing component carries child pins.
         multiple_child_components: bool,
     },
     /// At most one verified component accounts for all supported area inside

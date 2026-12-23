@@ -3666,7 +3666,7 @@ fn checked_multi_site_port_without_requirements_fails_emit_and_validate() {
         &simple_bindings("leaf", &[("a", false, ""), ("y", false, "")], &[]),
     );
 
-    // Authored checked interface splits port `a` into 2 named sites with NO requirements.
+    // Authored checked interface splits port `a` into 2 named pins with NO requirements.
     let two_site_no_req = PhysicalInterface {
         format_version: FORMAT_VERSION,
         semantics_version: SEMANTICS_VERSION,
@@ -3771,7 +3771,7 @@ fn checked_multi_site_port_without_requirements_fails_emit_and_validate() {
                     .iter()
                     .any(|d| d.message.contains("connect requirement"))
         }),
-        "expected multi-site connect requirement violation, got: {:?}",
+        "expected multi-pin connect requirement violation, got: {:?}",
         emitted_rep.entries
     );
 
@@ -3791,7 +3791,7 @@ fn checked_multi_site_port_without_requirements_fails_emit_and_validate() {
     );
     assert!(!Path::new(&pub_out).exists());
 
-    // Adding a valid ConnectRequirement covering both sites passes both emit and validate!
+    // Adding a valid ConnectRequirement covering both pins passes both emit and validate!
     let mut with_req = two_site_no_req;
     with_req.requirements.push(Requirement {
         port: "a".to_string(),
@@ -3896,7 +3896,7 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
         ]
     };
 
-    // 1. Checked leaf with 2 active sites, no Connect, and a WholeForward naming a nonexistent
+    // 1. Checked leaf with 2 active pins, no Connect, and a WholeForward naming a nonexistent
     //    child fails BOTH emit (passed = false, requirements:whole_forward:a) and validate
     //    (even if a forged report marks passed = true).
     let leaf_bytes = simple_library("leaf", "gf180mcuD", false, vec![]);
@@ -3994,8 +3994,8 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
     assert!(err.contains("X_NO_SUCH_CHILD"), "{err}");
     assert!(!Path::new(&pub_out).exists());
 
-    // 2. Publish a genuine checked child with a 2-site port `a` (one active, one optional)
-    //    and a single-unnamed-site port `y`.
+    // 2. Publish a genuine checked child with a 2-pin port `a` (one active, one optional)
+    //    and a single-unnamed-pin port `y`.
     let child_authored = PhysicalInterface {
         format_version: FORMAT_VERSION,
         semantics_version: SEMANTICS_VERSION,
@@ -4070,7 +4070,7 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
     );
     let child_arg = format!("--child=stage|{leaf_cells}|{c_pub}|{c_id}|@@//blocks/leaf:leaf");
 
-    // 3a. Valid WholeForward on both multi-site `a` and single-unnamed-site `y` passes emit and validate.
+    // 3a. Valid WholeForward on both multi-pin `a` and single-unnamed-pin `y` passes emit and validate.
     let mut parent_wf_ports = make_two_site_ports(true);
     for port in &mut parent_wf_ports {
         for site in &mut port.sites {
@@ -4150,7 +4150,7 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
     .unwrap();
     assert!(Path::new(&p_ok_pub).exists());
 
-    // 3b. Partial WholeForward (covering only 1 of 2 sites), duplicate WholeForward on one port,
+    // 3b. Partial WholeForward (covering only 1 of 2 pins), duplicate WholeForward on one port,
     //     mismatched optional_site flag, and unknown child_port all fail emit and validate.
     let mut partial_wf = parent_valid_wf.clone();
     partial_wf.requirements[0].kind = Some(requirement::Kind::WholeForward(Box::new(
@@ -4310,9 +4310,9 @@ fn checked_port_with_can_leave_open_and_zero_sites_fails_emit_and_validate() {
                     == EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
                 && e.diagnostics
                     .iter()
-                    .any(|d| d.message.contains("must export at least one physical site"))
+                    .any(|d| d.message.contains("must export at least one physical pin"))
         }),
-        "expected zero-site violation, got: {:?}",
+        "expected zero-pin violation, got: {:?}",
         emitted_rep.entries
     );
 
@@ -4422,7 +4422,7 @@ fn impossible_mating_offer_and_invalid_site_references_are_rejected() {
         .is_err()
     );
 
-    // 2. Nonexistent PDK layer on a site is rejected by both emit and validate.
+    // 2. Nonexistent PDK layer on a pin is rejected by both emit and validate.
     let mut bad_layer = authored_policy_msg(false, false, None);
     bad_layer.ports[1].sites[0].layer = "no_such_metal".to_string();
     let layer_path = dir.write("bad_layer.binpb", &bad_layer.encode_to_vec());
@@ -4499,7 +4499,7 @@ fn impossible_mating_offer_and_invalid_site_references_are_rejected() {
     assert!(
         r3.entries.iter().any(|e| e.key == "site:origin:y:"
             && e.diagnostics.iter().any(|d| d.message.contains("X_NOPE"))),
-        "expected unknown site origin violation, got: {:?}",
+        "expected unknown pin origin violation, got: {:?}",
         r3.entries
     );
     assert!(
@@ -4622,7 +4622,7 @@ fn unsupported_metal_and_mating_offer_on_missing_layer_are_rejected() {
         format!("--bindings={bindings}"),
         format!("--output={pub_out}"),
     ])
-    .expect_err("validate must reject unsupported site metal even with forged report");
+    .expect_err("validate must reject unsupported pin metal even with forged report");
     assert!(err.contains("not covered by drawn same-net metal"), "{err}");
     assert!(!Path::new(&pub_out).exists());
 }
@@ -5166,7 +5166,7 @@ fn whole_forward_requires_intact_transformed_geometry_and_site_origin_containmen
         .is_err()
     );
 
-    // 3. WholeForward substituting parent m4 site (wrong layer vs child m1) fails.
+    // 3. WholeForward substituting parent m4 pin (wrong layer vs child m1) fails.
     let mut subst_layer = valid_wf.clone();
     subst_layer.ports[0].sites[0].layer = "m4".to_string();
 
@@ -5187,7 +5187,7 @@ fn whole_forward_requires_intact_transformed_geometry_and_site_origin_containmen
     let mut dropped_des = valid_wf.clone();
     dropped_des.ports[0].sites[0].designated = MessageField::none();
 
-    // 6. Explicit SiteOrigin(X1, a, "") attached to an unrelated parent m4 site fails.
+    // 6. Explicit SiteOrigin(X1, a, "") attached to an unrelated parent m4 pin fails.
     let mut unrelated_origin = leaf_authored.clone();
     unrelated_origin.ports[0].sites[0].layer = "m4".to_string();
     unrelated_origin.ports[0].sites[0].origins.push(
@@ -5584,7 +5584,7 @@ fn overlapping_sites_disconnected_site_truncated_strip_empty_ports_undecodable_s
         &simple_bindings("leaf", &[("a", false, "sig"), ("y", false, "sig")], &[]),
     );
 
-    // 1a. Overlapping same-layer site interiors (`alpha` and `beta` on identical metal) fail.
+    // 1a. Overlapping same-layer pin interiors (`alpha` and `beta` on identical metal) fail.
     let mut overlap = authored_policy_msg(false, false, None);
     let site_a = overlap.ports[0].sites[0].clone();
     overlap.ports[0].single_unnamed_site = false;
@@ -5612,7 +5612,7 @@ fn overlapping_sites_disconnected_site_truncated_strip_empty_ports_undecodable_s
         ..Default::default()
     });
 
-    // 1b. Disconnected two-component site on `a` fails.
+    // 1b. Disconnected two-component pin on `a` fails.
     let mut disconnected = authored_policy_msg(false, false, None);
     disconnected.ports[0].sites[0].region = MessageField::some(
         Region::from_rects([Rect::new(0, 0, 200, 80), Rect::new(0, 120, 200, 200)])
@@ -6443,7 +6443,7 @@ fn authored_explicit_sites_populate_omitted_schematic_groups_and_reject_conflict
         &simple_bindings("leaf", &[("a", false, "sig"), ("y", false, "sig")], &[]),
     );
 
-    // Author explicit ports with explicit sites while omitting both per-port
+    // Author explicit ports with explicit pins while omitting both per-port
     // `group` and top-level `port_groups`: both must be copied from schematic.
     let mut omitted = authored_policy_msg(false, false, None);
     omitted.port_groups.clear();
@@ -6704,7 +6704,7 @@ fn checked_multi_pin_port_refuses_inferred_pin_order_keys_and_whole_forward_enfo
         abs_report.entries
     );
 
-    // 2. Explicit authored site keys `[left, right]` on leaf publish cleanly.
+    // 2. Explicit authored pin keys `[left, right]` on leaf publish cleanly.
     let left_reg = Region::from_rects([Rect::new(0, 0, 100, 200)])
         .unwrap()
         .to_proto();
@@ -6796,8 +6796,8 @@ fn checked_multi_pin_port_refuses_inferred_pin_order_keys_and_whole_forward_enfo
     ])
     .unwrap();
 
-    // 3. Parent forwarding `X1.a` with reversed site order `[right, left]` OR
-    // omitting SiteOrigin on forwarded sites fails checked emission.
+    // 3. Parent forwarding `X1.a` with reversed pin order `[right, left]` OR
+    // omitting SiteOrigin on forwarded pins fails checked emission.
     let parent_cells = dir.write(
         "parent.binpb",
         &parent_library_with_children(
@@ -6822,7 +6822,7 @@ fn checked_multi_pin_port_refuses_inferred_pin_order_keys_and_whole_forward_enfo
     );
     let child_arg = format!("--child=stage|{leaf_cells}|{l_pub}|{l_id}|@@//blocks/leaf:leaf");
 
-    // 3a. Reversed site order `[right, left]` (even with valid SiteOrigins) is rejected.
+    // 3a. Reversed pin order `[right, left]` (even with valid SiteOrigins) is rejected.
     let mut reversed_wf = leaf_explicit.clone();
     reversed_wf.ports[0].sites = vec![
         Site {
@@ -7388,7 +7388,7 @@ fn merge_bindings_decouples_deepest_source_span_edits_from_intermediate_and_publ
         merged1.source_handles[0].location.as_option().unwrap().line,
         12
     );
-    // Exact named L-shaped site survived across 2 private subcell boundaries.
+    // Exact named L-shaped pin survived across 2 private subcell boundaries.
     assert_eq!(merged1.site_backings.len(), 1);
     assert_eq!(merged1.site_backings[0].site_key, "L_site");
     let sb_reg =
@@ -7642,9 +7642,9 @@ fn emit_and_validate_enforce_derived_can_leave_open_and_no_connect_gate() {
     let dir = TempDir::new("ext_wiring_cli_gate");
     let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
 
-    // Build a checked leaf with port `vdd` having two unbridged sites (`left`, `right`,
+    // Build a checked leaf with port `vdd` having two unbridged pins (`left`, `right`,
     // `all_of`), plus two separate terminal pieces so derived `can_leave_open == false`,
-    // and port `out` with one local site so derived `can_leave_open == true`.
+    // and port `out` with one local pin so derived `can_leave_open == true`.
     let leaf_geom = Geometry {
         shapes: vec![
             Shape {
@@ -8889,7 +8889,7 @@ fn cli_whole_forward_preserves_any_of_into_grandparent_and_rejects_tampered_reso
         build_decode::decode(&std::fs::read(&gp_bad_rep).unwrap()).unwrap();
     assert!(
         gp_bad_rep_msg.checked && !gp_bad_rep_msg.passed,
-        "grandparent feeding neither site of whole-forwarded any_of must fail"
+        "grandparent feeding neither pin of whole-forwarded any_of must fail"
     );
     assert!(
         run(&[
@@ -8905,7 +8905,7 @@ fn cli_whole_forward_preserves_any_of_into_grandparent_and_rejects_tampered_reso
             format!("--output={}", dir.path_of("gp_bad_pub.binpb")),
         ])
         .is_err(),
-        "validate must reject grandparent feeding neither site"
+        "validate must reject grandparent feeding neither pin"
     );
 }
 

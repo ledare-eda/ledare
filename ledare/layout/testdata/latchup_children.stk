@@ -9,22 +9,22 @@ layout(
             expose(port("y"), contact_set(children, net("y"))),
             expose(
                 port("vdd"),
-                sites = {
+                pins = {
                     "x1": contact_set(children, net("vdd"), only = [port("X1.vdd")]),
                     "x2": contact_set(children, net("vdd"), only = [port("X2.vdd")]),
                 },
             ),
             expose(
                 port("vss"),
-                sites = {
+                pins = {
                     "x1": contact_set(children, net("vss"), only = [port("X1.vss")]),
                     "x2": contact_set(children, net("vss"), only = [port("X2.vss")]),
                 },
             ),
         ],
         requires_from_parent = [
-            connect(port("vdd"), all_sites = True),
-            connect(port("vss"), all_sites = True),
+            connect(port("vdd"), all_pins = True),
+            connect(port("vss"), all_pins = True),
         ],
     ),
     frames = [

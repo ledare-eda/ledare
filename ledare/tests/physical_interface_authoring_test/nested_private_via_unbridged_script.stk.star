@@ -14,10 +14,10 @@ def inner():
     x1 = placed.cell(part("X1"))
     return interface(
         exports = [
-            expose(net("a"), x1.port("a").site()),
-            expose(net("y"), x1.port("y").site()),
-            expose(net("vdd"), union(x1.port("vdd").site("left"), x1.port("vdd").site("right"))),
-            expose(net("vss"), x1.port("vss").site()),
+            expose(net("a"), x1.port("a").pin()),
+            expose(net("y"), x1.port("y").pin()),
+            expose(net("vdd"), union(x1.port("vdd").pin("left"), x1.port("vdd").pin("right"))),
+            expose(net("vss"), x1.port("vss").pin()),
         ],
     )
 
@@ -30,7 +30,7 @@ def outer():
     stage = cell("stage", subcell(inner))
     placed = place_rows([stage])
     inst = placed.cell(subcell(inner))
-    supply = route_point("vdd_t", source = inst.site(net("vdd")))
+    supply = route_point("vdd_t", source = inst.pin(net("vdd")))
     v = land("v", supply, top = "m2")
     feed = segment(
         "feed",
@@ -42,10 +42,10 @@ def outer():
     statement(line_at(midline(feed), x = 0))
     return interface(
         exports = [
-            expose(net("a"), inst.site(net("a"))),
-            expose(net("y"), inst.site(net("y"))),
+            expose(net("a"), inst.pin(net("a"))),
+            expose(net("y"), inst.pin(net("y"))),
             expose(net("vdd"), run(feed)),
-            expose(net("vss"), inst.site(net("vss"))),
+            expose(net("vss"), inst.pin(net("vss"))),
         ],
     )
 
@@ -60,9 +60,9 @@ def layout():
     inst = placed.cell(subcell(outer))
     return interface(
         exports = [
-            expose(port("a"), inst.site(net("a"))),
-            expose(port("y"), inst.site(net("y"))),
-            expose(port("vdd"), inst.site(net("vdd"))),
-            expose(port("vss"), inst.site(net("vss"))),
+            expose(port("a"), inst.pin(net("a"))),
+            expose(port("y"), inst.pin(net("y"))),
+            expose(port("vdd"), inst.pin(net("vdd"))),
+            expose(port("vss"), inst.pin(net("vss"))),
         ],
     )

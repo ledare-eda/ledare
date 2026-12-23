@@ -876,7 +876,7 @@ fn align_anchor_for(
                             thing.name
                         ))),
                         ScriptMidlineSource::ChildSite { site } => Err(call.fail(format!(
-                            "`align` cannot use placed site {site} before `place_rows`: publish \
+                            "`align` cannot use placed pin {site} before `place_rows`: publish \
                              a landmark on `{}` and pass `landmark_of(..., \"<landmark>\")`",
                             site.instance
                         ))),

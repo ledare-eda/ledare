@@ -91,7 +91,7 @@ fn brute_force_exported_holds(
 
 #[test]
 fn exhaustive_877_partition_parity_internal_exported_optional_and_redundancy() {
-    // Elements 0..4 are internal sites a, b, c, d; elements 4..7 are exports e, f, g.
+    // Elements 0..4 are internal pins a, b, c, d; elements 4..7 are exports e, f, g.
     let partitions = all_set_partitions(7);
     assert_eq!(partitions.len(), 877, "Bell(7) must be exactly 877");
 
@@ -288,7 +288,7 @@ fn split_transistor_fingers_capacitor_units_bare_tap_and_guard_ring() {
     );
     let module = mk_module(&["s"], &[("X1", &[("s", "s")])]);
 
-    // (a) Two split source islands of `M1.s` attached to opposite sites `left` and
+    // (a) Two split source islands of `M1.s` attached to opposite pins `left` and
     //     `right`, exporting only `left` -> FAILS (second island unreached externally)!
     for (label, ep1, ep2) in [
         ("split_mosfet_fingers", "M1.s", "M1.s"),

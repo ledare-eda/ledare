@@ -12,7 +12,7 @@ def inner():
     stage = cell("stage", part("X1"))
     placed = place_rows([stage])
     x1 = placed.cell(part("X1"))
-    t_left = route_point("t_left", source = x1.port("vdd").site("left"))
+    t_left = route_point("t_left", source = x1.port("vdd").pin("left"))
     b = segment(
         "b",
         t_left,
@@ -24,15 +24,15 @@ def inner():
     statement(line_at(midline(b), x = -1200))
     return interface(
         exports = [
-            expose(net("a"), x1.port("a").site()),
-            expose(net("y"), x1.port("y").site()),
-            expose(net("vdd"), union(x1.port("vdd").site("left"), run(b))),
-            expose(net("vss"), x1.port("vss").site()),
+            expose(net("a"), x1.port("a").pin()),
+            expose(net("y"), x1.port("y").pin()),
+            expose(net("vdd"), union(x1.port("vdd").pin("left"), run(b))),
+            expose(net("vss"), x1.port("vss").pin()),
         ],
     )
 
 def layout():
-    """Forward `inner`'s composite M1 `vdd` union site cleanly.
+    """Forward `inner`'s composite M1 `vdd` union pin cleanly.
 
     Returns:
       The authored physical interface forwarding `inner`'s ports.
@@ -42,9 +42,9 @@ def layout():
     inst = placed.cell(subcell(inner))
     return interface(
         exports = [
-            expose(port("a"), inst.site(net("a"))),
-            expose(port("y"), inst.site(net("y"))),
-            expose(port("vdd"), inst.site(net("vdd"))),
-            expose(port("vss"), inst.site(net("vss"))),
+            expose(port("a"), inst.pin(net("a"))),
+            expose(port("y"), inst.pin(net("y"))),
+            expose(port("vdd"), inst.pin(net("vdd"))),
+            expose(port("vss"), inst.pin(net("vss"))),
         ],
     )

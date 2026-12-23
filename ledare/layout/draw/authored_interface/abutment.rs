@@ -97,7 +97,7 @@ pub fn checked_abutment_policy_inner(
 }
 
 /// Collects the complete set of exported conductor sources (rails, forwarded
-/// child/private-subcell sites, and exported terminal sources), exported
+/// child/private-subcell pins, and exported terminal sources), exported
 /// routing segments, and exported straight-run owners across both
 /// `authored.ports` and `graph.exports`.
 fn collect_exported_conductors(
@@ -356,11 +356,11 @@ fn checked_abutment_policy_with_shapes(
                             contrib_in_span = true;
                         }
                     }
-                    // For forwarded child/subcell sites (e.g. a wrapper forwarding a
+                    // For forwarded child/subcell pins (e.g. a wrapper forwarding a
                     // child's partial `edge_part(col, "top")`), record the placed
                     // instance so finishing can recover the full backing conductor run
                     // within the offered strip's transverse span without widening the
-                    // public access site geometry.
+                    // public access pin geometry.
                     if contrib_in_span
                         && let LeafIdentity::ChildSite { instance, .. } = &c.identity
                         && !instance.is_empty()
@@ -487,7 +487,7 @@ fn checked_abutment_policy_with_shapes(
     // Preserve the local exception for genuinely unexported local meeting wires
     // (e.g. unexported tap rails continuing to the edge), strictly excluding
     // every segment, straight run, and continuation origin exported in either
-    // `authored.ports` (including forwarded child/private-subcell sites, rails,
+    // `authored.ports` (including forwarded child/private-subcell pins, rails,
     // and pin nodes) or `graph.exports`.
     let (exported_sources, exported_segments, exported_runs) =
         collect_exported_conductors(authored, &ctx);

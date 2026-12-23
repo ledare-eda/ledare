@@ -319,7 +319,7 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
             .map(Vec::as_slice)
             .unwrap_or(&[]);
         let mut emitted_row_metal: Vec<[f64; 4]> = Vec::new();
-        // The row's children drawn from their interfaces, whose sites are
+        // The row's children drawn from their interfaces, whose pins are
         // their contacts' metal.
         let mut interface_children: Vec<&ResolvedChildPlacement<'_>> = Vec::new();
         match lrow.kind {
@@ -1287,7 +1287,7 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
                     if let Some(rc_iface) = ctx.resolved_children_by_inst.get(inst_name.as_str()) {
                         interface_children.push(rc_iface);
                         // Child interface boundary replaces the opaque `cell`
-                        // box: emit each transformed site's exact metal slabs
+                        // box: emit each transformed pin's exact metal slabs
                         // morphed from its solved Logical box to its placed
                         // Proportional coordinates.
                         let l_child = logical.children.get(&inst_name);
@@ -1418,10 +1418,10 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
         // to its enclosing real `m1` bar and emit any remaining row `m1` straps
         // (e.g. horizontal gate jumpers) into `prop_only_rects`.
         // A contact of a child drawn from its interface is one of that child's
-        // sites, which the child's boundary drew at the site's solved Logical
+        // pins, which the child's boundary drew at the pin's solved Logical
         // box: it gets neither a pad nor a label here, whose Logical place is
-        // the row's mapping of the contact and not the site's. It still takes
-        // the row `m1` bar that encloses it, which is the same site's metal.
+        // the row's mapping of the contact and not the pin's. It still takes
+        // the row `m1` bar that encloses it, which is the same pin's metal.
         let is_passive_row = matches!(
             lrow.kind,
             RowKind::Resistors | RowKind::Capacitors | RowKind::CapacitorUnits | RowKind::Diodes

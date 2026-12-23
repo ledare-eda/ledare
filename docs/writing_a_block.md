@@ -1427,7 +1427,7 @@ For blocks drawn from a stick diagram (`.stk`) or procedural layout
 (`.stk.star`), `:<block>_<pdk>_view` writes an interactive layout view,
 `<block>_<pdk>_view.html`, that transitions between **Logical**,
 **Proportional**, **Mask**, and **Interface** modes on one Canvas 2D viewport
-with KLayout layers, devices, nets, **Ports** (declared sites, port groups,
+with KLayout layers, devices, nets, **Ports** (declared pins, port groups,
 forwarding, and `connect` / `MUST BRIDGE` requirements), **Iface** (published
 landmarks, abutting edges, mating offers, continuable ends, and placed child
 boundaries), statements, and lowering choices (and a plain-text summary in its

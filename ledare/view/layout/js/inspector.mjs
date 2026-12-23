@@ -69,7 +69,7 @@ function inspectWholeInterface(iface, title) {
   }
   if (descParts.length === 0) {
     descParts.push(
-      "Hover any label or click any site, landmark, abutting edge, or sidebar port, feed policy row, or check to inspect its contract and verification status.",
+      "Hover any label or click any pin, landmark, abutting edge, or sidebar port, feed policy row, or check to inspect its contract and verification status.",
     );
   }
   return {

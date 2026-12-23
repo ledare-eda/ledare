@@ -2205,7 +2205,7 @@ fn lines_between_least_and_relaxed_width_widen_monotonically() {
 #[test]
 fn nonrectangular_checked_site_keeps_widening_strips_inside_exact_region() {
     let tech = gf();
-    // L-shaped checked m3 site: vertical arm [0, 400] × [0, 2000],
+    // L-shaped checked m3 pin: vertical arm [0, 400] × [0, 2000],
     // horizontal arm [0, 2000] × [0, 400].
     let l_region = physical_interface::Region::from_rects([r(0, 0, 400, 2000), r(0, 0, 2000, 400)])
         .expect("valid L-shape");
@@ -2233,8 +2233,8 @@ fn nonrectangular_checked_site_keeps_widening_strips_inside_exact_region() {
     }
 
     // 2. A 280 nm vertical pad in a narrow 280 nm arm (`[0, 280] × [0, 2000]`) has
-    //    zero room inside the exact checked site on either side: `widen_lines`
-    //    declines it with the checked-site blocker and `full_width_room` returns false.
+    //    zero room inside the exact checked pin on either side: `widen_lines`
+    //    declines it with the checked-pin blocker and `full_width_room` returns false.
     let tight_l = physical_interface::Region::from_rects([r(0, 0, 280, 2000), r(0, 0, 2000, 280)])
         .expect("valid tight L-shape");
     let mut tight_scene = Scene::of(
@@ -2256,11 +2256,11 @@ fn nonrectangular_checked_site_keeps_widening_strips_inside_exact_region() {
     );
     assert_eq!(
         tight_found.outcomes,
-        vec![(0, "no room: checked child access site boundary".to_string())]
+        vec![(0, "no room: the edge of a checked child's pin".to_string())]
     );
     let pad_shape = drawn("m3", 0, 800, 280, 1700, "a").shape;
     assert!(
         !has_room(&pad_shape, &[], &tight_scene.room),
-        "full_width_room must also respect exact checked site boundary"
+        "full_width_room must also respect exact checked pin boundary"
     );
 }

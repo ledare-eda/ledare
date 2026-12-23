@@ -891,13 +891,13 @@ fn met_independently_requires_checked_offered_ends_to_share_min_width_even_with_
         "expected detailed offered-end width refusal, got: {msg}"
     );
 
-    // 3. Lower checked site missing its facing `TOP` offer -> FAILS!
+    // 3. Lower checked pin missing its facing `TOP` offer -> FAILS!
     let err_side = run_checked_met(
         (100, 1000, 500, 1400),
         (100, 600, 500, 1000),
         port::Edge::BOTTOM,
     )
-    .expect_err("missing facing top offer on lower checked site must fail");
+    .expect_err("missing facing top offer on lower checked pin must fail");
     let msg_side = err_side.said();
     assert!(
         msg_side.contains("XP.top") && msg_side.contains("top"),
@@ -922,7 +922,7 @@ fn checked_site_contact_refuses_missing_empty_or_malformed_site_region() {
         ..Default::default()
     };
 
-    // 1. Checked site with missing `site_region` is refused explicitly.
+    // 1. Checked pin with missing `site_region` is refused explicitly.
     let missing = placed_rust_proto::ledare::rows::Contact {
         name: "row.X1.y".to_string(),
         checked_site: true,
@@ -930,17 +930,15 @@ fn checked_site_contact_refuses_missing_empty_or_malformed_site_region() {
         ..Default::default()
     };
     let Err(err) = contact_site_rects(&missing, &base_shape) else {
-        panic!("checked site without site_region must fail");
+        panic!("checked pin without site_region must fail");
     };
     assert!(
-        err.failure
-            .said()
-            .contains("missing its canonical site_region"),
+        err.failure.said().contains("has no canonical region"),
         "unexpected refusal: {}",
         err.failure.said()
     );
 
-    // 2. Checked site with empty `site_region` is refused explicitly.
+    // 2. Checked pin with empty `site_region` is refused explicitly.
     let empty = placed_rust_proto::ledare::rows::Contact {
         name: "row.X1.y".to_string(),
         checked_site: true,
@@ -949,15 +947,15 @@ fn checked_site_contact_refuses_missing_empty_or_malformed_site_region() {
         ..Default::default()
     };
     let Err(err) = contact_site_rects(&empty, &base_shape) else {
-        panic!("checked site with empty site_region must fail");
+        panic!("checked pin with empty site_region must fail");
     };
     assert!(
-        err.failure.said().contains("empty canonical site_region"),
+        err.failure.said().contains("an empty canonical region"),
         "unexpected refusal: {}",
         err.failure.said()
     );
 
-    // 3. Checked site with malformed `site_region` (x1 <= x0) is refused explicitly.
+    // 3. Checked pin with malformed `site_region` (x1 <= x0) is refused explicitly.
     let malformed = placed_rust_proto::ledare::rows::Contact {
         name: "row.X1.y".to_string(),
         checked_site: true,
@@ -978,12 +976,10 @@ fn checked_site_contact_refuses_missing_empty_or_malformed_site_region() {
         ..Default::default()
     };
     let Err(err) = contact_site_rects(&malformed, &base_shape) else {
-        panic!("checked site with malformed site_region must fail");
+        panic!("checked pin with malformed site_region must fail");
     };
     assert!(
-        err.failure
-            .said()
-            .contains("malformed canonical site_region"),
+        err.failure.said().contains("a malformed canonical region"),
         "unexpected refusal: {}",
         err.failure.said()
     );

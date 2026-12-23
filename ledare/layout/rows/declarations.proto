@@ -86,17 +86,17 @@ message AlignAnchor {
     // A placed child block's published horizontal landmark
     // (`landmark_of(instance, landmark)`), transformed into this frame.
     LANDMARK = 4;
-    // A placed child block's directed horizontal site
-    // (`midline(site(port("X.p"), key = "k"))` or `midline(site(port("X.p")))`), transformed
+    // A placed child block's directed horizontal pin
+    // (`midline(pin(port("X.p"), key = "k"))` or `midline(pin(port("X.p")))`), transformed
     // into this frame.
     SITE = 5;
     // Bisector of two parallel horizontal line anchors fixed to one row of
     // this frame (`midline(first, second)`).
     MIDLINE_PAIR = 6;
     // A placed cell row's filtered contact set (`midline(contact_set(...))`)
-    // resolved through the shared pin/site filter (default/optional exclusion,
+    // resolved through the shared filter of ports and pins (default/optional exclusion,
     // `only`, `without`, `key`) and any `inner`/`outer`
-    // part slices to a single directed horizontal checked site.
+    // part slices to a single directed horizontal checked pin.
     CONTACT_SET = 7;
   }
 
@@ -110,13 +110,13 @@ message AlignAnchor {
   string landmark = 4;
   // Child port name where `kind == SITE`.
   string port = 5;
-  // Child site key (empty for an unnamed sole site) where `kind == SITE`.
+  // Child pin key (empty for an unnamed sole pin) where `kind == SITE`.
   string site = 6;
   // Two parallel horizontal sub-anchors fixed to one row where
   // `kind == MIDLINE_PAIR`.
   AlignAnchor first = 7;
   AlignAnchor second = 8;
-  // Structured pin/site set selection where `kind == CONTACT_SET`.
+  // Structured selection of a set of pins where `kind == CONTACT_SET`.
   PinSet contact_set = 9;
   // Ordered `inner(...)` / `outer(...)` part slices applied after filtering
   // `contact_set` where `kind == CONTACT_SET`.
@@ -175,9 +175,9 @@ message LineUp {
 
 // A single device or instance pin, as a filter on a `PinSet` names it:
 // `device` is the instance's name (such as "X3"), `terminal` is its
-// port's name (such as "y"), and optional `site` selects one named site on
-// that port (`site(port("X3.y"), key = "upper")`); empty `site` selects all default
-// non-optional sites of the pin.
+// port's name (such as "y"), and optional `site` selects one named pin on
+// that port (`pin(port("X3.y"), key = "upper")`); empty `site` selects all default
+// non-optional pins of the port.
 message PinRef {
   string device = 1;
   string terminal = 2;
@@ -186,7 +186,7 @@ message PinRef {
   bool block = 4;
 }
 
-// A non-empty list of pins (and optional site keys) for `PinSet.only` or
+// A non-empty list of ports (and optional pin keys) for `PinSet.only` or
 // `PinSet.without`.
 message PinList {
   repeated PinRef pins = 1;
@@ -208,9 +208,9 @@ message PinSet {
   string row = 1;
   Half half = 2;
   string net = 3;
-  // Optional pin/site filter: `only` takes only the listed pins/sites;
-  // `without` subtracts them from the default non-optional sites;
-  // `key` selects the site of that key on every participating pin.
+  // Optional filter: `only` takes only the listed ports' pins and pins;
+  // `without` subtracts them from the default non-optional pins;
+  // `key` selects the pin of that key of every participating port.
   oneof filter {
     PinList only = 4;
     PinList without = 5;

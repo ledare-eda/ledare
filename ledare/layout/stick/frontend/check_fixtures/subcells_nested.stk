@@ -19,10 +19,7 @@ def amp():
                 expose(net("outp"), contact_set(pairs, net("outp"))),
                 expose(net("outn"), contact_set(pairs, net("outn"))),
                 expose(net("bias"), edge_part(bias_col, "bottom")),
-                expose(
-                    net("vss"),
-                    sites = {"pair": contact_set(pairs, net("vss")), "tail": bottom},
-                ),
+                expose(net("vss"), pins = {"pair": contact_set(pairs, net("vss")), "tail": bottom}),
             ],
         ),
         frames = [

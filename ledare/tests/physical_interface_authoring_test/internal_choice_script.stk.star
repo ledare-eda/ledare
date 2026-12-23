@@ -125,9 +125,9 @@ def layout():
 
     return interface(
         exports = [
-            expose(port("al"), xl.port("a").site()),
-            expose(port("yr"), xr.site(net("yr"))),
-            expose(port("vdd"), xl.port("vdd").site()),
-            expose(port("vss"), xl.port("vss").site()),
+            expose(port("al"), xl.port("a").pin()),
+            expose(port("yr"), xr.pin(net("yr"))),
+            expose(port("vdd"), xl.port("vdd").pin()),
+            expose(port("vss"), xl.port("vss").pin()),
         ],
     )

@@ -48,7 +48,7 @@ fn coord_to_line_axis(coord: LineCoord) -> LineAxis {
 }
 
 /// Tracks physical sources already exported for one port so repeated or
-/// overlapping `union(...)` operands and sites are rejected instead of
+/// overlapping `union(...)` operands and pins are rejected instead of
 /// emitting duplicate `Graph.exports` polygons.
 #[derive(Default)]
 struct PortExportTracker {
@@ -544,7 +544,7 @@ impl<'a> Expander<'a> {
                                         format!(
                                             "`continuable` on port {port:?} specifies `key = \
                                              {req:?}`, but port {port:?} has a single unnamed \
-                                             site: omit `key`"
+                                             pin: omit `key`"
                                         ),
                                     );
                                     continue;
@@ -556,7 +556,7 @@ impl<'a> Expander<'a> {
                                         g.range,
                                         format!(
                                             "`continuable` on port {port:?} references unknown \
-                                             site {req:?} (available sites: {})",
+                                             pin {req:?} (available pins: {})",
                                             keys.join(", ")
                                         ),
                                     );
@@ -571,7 +571,7 @@ impl<'a> Expander<'a> {
                                     self.fail(
                                         g.range,
                                         format!(
-                                            "`continuable` on port {port:?} has no active site \
+                                            "`continuable` on port {port:?} has no active pin \
                                              to bind"
                                         ),
                                     );
@@ -582,8 +582,8 @@ impl<'a> Expander<'a> {
                                     self.fail(
                                         g.range,
                                         format!(
-                                            "`continuable` on multi-site port {port:?} requires \
-                                             `key = ...` (available sites: {})",
+                                            "`continuable` on port {port:?}, which has several pins, requires \
+                                             `key = ...` (available pins: {})",
                                             keys.join(", ")
                                         ),
                                     );
@@ -595,13 +595,13 @@ impl<'a> Expander<'a> {
                             let site_desc = if resolved_site.is_empty() {
                                 String::new()
                             } else {
-                                format!(" site {resolved_site:?}")
+                                format!(" pin {resolved_site:?}")
                             };
                             self.fail(
                                 g.range,
                                 format!(
                                     "duplicate active `continuable` guarantee on port \
-                                     {port:?}{site_desc}: one site offers at most one continuable \
+                                     {port:?}{site_desc}: one pin offers at most one continuable \
                                      conductor"
                                 ),
                             );
@@ -628,7 +628,7 @@ impl<'a> Expander<'a> {
                                         expr.range(),
                                         format!(
                                             "`continuable` `along` on port {port:?} must select \
-                                             one straight conductor or placed site (got {})",
+                                             one straight conductor or placed pin (got {})",
                                             along_leaves.len()
                                         ),
                                     );
@@ -689,7 +689,7 @@ impl<'a> Expander<'a> {
                                         g.range,
                                         format!(
                                             "`{decl_label}` specifies `key = {req:?}`, but port \
-                                             {port:?} has a single unnamed site: omit `key`"
+                                             {port:?} has a single unnamed pin: omit `key`"
                                         ),
                                     );
                                     continue;
@@ -700,8 +700,8 @@ impl<'a> Expander<'a> {
                                     self.fail(
                                         g.range,
                                         format!(
-                                            "`{decl_label}` references unknown site {req:?} \
-                                             (available sites: {})",
+                                            "`{decl_label}` references unknown pin {req:?} \
+                                             (available pins: {})",
                                             keys.join(", ")
                                         ),
                                     );
@@ -716,7 +716,7 @@ impl<'a> Expander<'a> {
                                     self.fail(
                                         g.range,
                                         format!(
-                                            "`{decl_label}` on port {port:?} has no active site \
+                                            "`{decl_label}` on port {port:?} has no active pin \
                                              to bind"
                                         ),
                                     );
@@ -729,8 +729,8 @@ impl<'a> Expander<'a> {
                                             g.range,
                                             format!(
                                                 "`reaches(port_group({group:?}))` member {port:?} has {} \
-                                                 sites ({}): `reaches` requires exactly one \
-                                                 site on each member port; declare individual \
+                                                 pins ({}): `reaches` requires exactly one \
+                                                 pin on each member port; declare individual \
                                                  `reaches(port({port:?}), key = ..., to = ...)` \
                                                  guarantees instead",
                                                 ap.sites.len(),
@@ -741,8 +741,8 @@ impl<'a> Expander<'a> {
                                         self.fail(
                                             g.range,
                                             format!(
-                                                "`{decl_label}` on multi-site port {port:?} \
-                                                 requires `key = ...` (available sites: {})",
+                                                "`{decl_label}` on multi-pin port {port:?} \
+                                                 requires `key = ...` (available pins: {})",
                                                 keys.join(", ")
                                             ),
                                         );
@@ -768,7 +768,7 @@ impl<'a> Expander<'a> {
                                 let site_desc = if resolved_site.is_empty() {
                                     String::new()
                                 } else {
-                                    format!(" site {resolved_site:?}")
+                                    format!(" pin {resolved_site:?}")
                                 };
                                 self.fail(
                                     g.range,
@@ -811,7 +811,7 @@ impl<'a> Expander<'a> {
                                         expr.range(),
                                         format!(
                                             "`{label}` `along` must select one straight conductor \
-                                             or placed site (got {})",
+                                             or placed pin (got {})",
                                             along_leaves.len()
                                         ),
                                     );
@@ -886,7 +886,7 @@ impl<'a> Expander<'a> {
             return "none".to_string();
         };
         if port.single_unnamed_site {
-            return "<single unnamed site>".to_string();
+            return "<single unnamed pin>".to_string();
         }
         let keys: Vec<String> = port
             .contacts
@@ -1079,7 +1079,7 @@ impl<'a> Expander<'a> {
                                     "{source_desc} cannot whole-forward \
                                          `{instance}.{child_port}` through private subcell \
                                          `{sub}` placed in {row_name}: `{sub}` declares an \
-                                         explicit `expose(net({:?}), ...)` (site keys: {keys}), which \
+                                         explicit `expose(net({:?}), ...)` (pin keys: {keys}), which \
                                          breaks the whole-forward chain; {suggest}",
                                     port.name
                                 ),
@@ -1222,7 +1222,7 @@ impl<'a> Expander<'a> {
                         format!(
                             "`contact_set` in port {port_name:?} access references {} ({}), not a \
                              row of cells: `contact_set` in port access only selects a placed \
-                             block or private subcell site",
+                             block or private subcell pin",
                             self.variant.name(set.of.band),
                             self.variant.thing(set.of.band).def.word()
                         ),
@@ -1237,7 +1237,7 @@ impl<'a> Expander<'a> {
                         set.range,
                         format!(
                             "interface `contact_set` on port {port_name:?} matched {} contacts; \
-                             expected exactly one site",
+                             expected exactly one pin",
                             contacts.len()
                         ),
                     );
@@ -1250,7 +1250,7 @@ impl<'a> Expander<'a> {
                         format!(
                             "`contact_set` in port {port_name:?} access matched non-cell contact \
                              `{}`: `contact_set` in port access only selects a placed block or \
-                             private subcell site",
+                             private subcell pin",
                             c.name
                         ),
                     );
@@ -1266,7 +1266,7 @@ impl<'a> Expander<'a> {
                         self.fail(
                             set.range,
                             format!(
-                                "port {port_name:?} exports child site {label} more than once \
+                                "port {port_name:?} exports child pin {label} more than once \
                                  (overlaps earlier {first})"
                             ),
                         );
@@ -2715,7 +2715,7 @@ impl<'a> Expander<'a> {
                 let row_name = self.variant.name(row_id);
                 let keys_hint = match (row_opt, pi_opt) {
                     (Some(r), Some(pi)) => format!(
-                        " (available site keys on {port_name:?}: {})",
+                        " (available pin keys on {port_name:?}: {})",
                         Self::format_placed_port_site_keys(r, pi, port_name)
                     ),
                     _ => String::new(),
@@ -2761,7 +2761,7 @@ impl<'a> Expander<'a> {
                 self.fail(
                     range,
                     format!(
-                        "port {port_name:?} exports child site {label} more than once (overlaps \
+                        "port {port_name:?} exports child pin {label} more than once (overlaps \
                          earlier {first})"
                     ),
                 );
@@ -3345,7 +3345,7 @@ impl<'a> Expander<'a> {
                         set.range,
                         format!(
                             "`midline(contact_set(...))` matched {} contacts; expected exactly \
-                             one directed site",
+                             one directed pin",
                             contacts.len()
                         ),
                     );
@@ -3515,7 +3515,7 @@ impl<'a> Expander<'a> {
             self.fail(
                 range,
                 format!(
-                    "`midline({label})` cannot derive a midline from an undirected or bent site: \
+                    "`midline({label})` cannot derive a midline from an undirected or bent pin: \
                      publish a named child landmark and reference it with `landmark_of(...)`"
                 ),
             );
@@ -3807,7 +3807,7 @@ fn diode_paths(
 
 impl Expander<'_> {
     /// Verifies shield grounding over the actual expanded routing graph so
-    /// position-dependent `inner`/`outer` part selectors, pin/site filters,
+    /// position-dependent `inner`/`outer` part selectors, pin filters,
     /// independent vertical strap arms, and partial `between_joins` exports
     /// cannot falsely ground an unconnected shield conductor.
     pub(super) fn check_shield_grounding(&mut self, facts: &Facts) {

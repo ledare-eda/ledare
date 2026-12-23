@@ -565,8 +565,8 @@ function expandLoops(acc, loops) {
 
 // Whether a host's focus on `spec` has something that Interface mode does not
 // draw and another mode may: a net of the layout that is no port with a drawn
-// site (an internal net), or a net or a layer alone on a layer where Interface
-// draws no site. A name that the layout has no net or layer of is missing in
+// pin (an internal net), or a net or a layer alone on a layer where Interface
+// draws no pin. A name that the layout has no net or layer of is missing in
 // every mode, and boxes and points are of the physical frame, which Interface
 // draws in too.
 function interfaceLacksSpec(data, iface, spec) {
@@ -623,7 +623,7 @@ export function applyFocus(view, spec, options = {}) {
     (spec.cellBoxes !== undefined && spec.cellBoxes !== null),
   );
   // Interface keeps a focus that it draws. One with a device, a cell's boxes,
-  // an internal net, or a net or a layer on which it draws no site goes to
+  // an internal net, or a net or a layer on which it draws no pin goes to
   // Mask, as it does from Logical ("... an item chosen in a mode that does not
   // show it is shown in the nearest mode along the bar that does",
   // docs/internal/decisions/layout_library.md).

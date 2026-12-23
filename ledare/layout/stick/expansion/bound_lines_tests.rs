@@ -40,7 +40,7 @@ fn designated_conductor_strip_sets_stick_midline_bound_line() {
             expose(port("outn"), p_outn),
             expose(port("outp"), p_outp),
             expose(port("vdd"), p_vdd),
-            expose(port("vss"), site(port("X3.vss"))),
+            expose(port("vss"), pin(port("X3.vss"))),
         ],
     ),
     frames = [
@@ -62,7 +62,7 @@ fn designated_conductor_strip_sets_stick_midline_bound_line() {
         ),
     ],
     statements = [
-        line_at(midline(site(port("X3.vss"))), x = 3955),
+        line_at(midline(pin(port("X3.vss"))), x = 3955),
     ],
 )
 "#;
@@ -89,7 +89,7 @@ fn designated_conductor_strip_sets_stick_midline_bound_line() {
     )
     .unwrap();
 
-    // Mark X3.vss as a checked L-shaped site (x = 3915..4195, bbox centre 4055 nm)
+    // Mark X3.vss as a checked L-shaped pin (x = 3915..4195, bbox centre 4055 nm)
     // whose vertical designated strip spans x = 3915..4000 (midline 3957.5 nm = 15830 quarter-nm).
     let l_region = CanonicalRegion {
         slabs: vec![
@@ -144,7 +144,7 @@ fn designated_conductor_strip_sets_stick_midline_bound_line() {
 
     let exp = crate::expand_freeing(&variant, &rows, &facts, &crate::Free::Nothing)
         .map_err(messages)
-        .expect("designated L-shaped child site midline expands");
+        .expect("designated L-shaped child pin midline expands");
     assert_eq!(exp.bound_lines.len(), 1);
     let Some(bound_line::Source::Single(term)) = &exp.bound_lines[0].source else {
         panic!("expected Single bound_line");
@@ -736,7 +736,7 @@ fn stick_expansion_reaches_segment_alias_canonicalization_and_designated_u_site_
             &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
         )
         .map_err(|p| vec![p])?;
-        // Turn `X1.a` into a checked nonrectangular U-shaped site whose designated strip
+        // Turn `X1.a` into a checked nonrectangular U-shaped pin whose designated strip
         // is the left arm `[x0, x0 + 200] x [y0, y1]` (while its full U bbox is wider).
         for r in &mut rows.rows {
             for c in &mut r.contacts {
@@ -808,13 +808,13 @@ fn stick_expansion_reaches_segment_alias_canonicalization_and_designated_u_site_
         crate::expand_freeing(&variant, &rows, &facts, &crate::Free::Nothing).map_err(messages)
     };
 
-    // 1. `midline(site(port("X1.a")))` on the nonrectangular U-shaped site resolves to the
+    // 1. `midline(pin(port("X1.a")))` on the nonrectangular U-shaped pin resolves to the
     //    designated left arm's centre x (NOT the U's bounding box), and moving
     //    `line_at(landmark("u_arm"), ...)` vs `statements` emits identical `BoundLine`s.
     let u_text = r#"layout(
     interface = interface(
         exports = [
-            expose(port("bias"), site(port("X1.a"))),
+            expose(port("bias"), pin(port("X1.a"))),
             expose(port("inn"), col_inn),
             expose(port("inp"), col_inp),
             expose(port("outn"), col_outn),
@@ -824,7 +824,7 @@ fn stick_expansion_reaches_segment_alias_canonicalization_and_designated_u_site_
             expose(port("vss"), w_vss),
         ],
         landmarks = {
-            "u_arm": midline(site(port("X1.a"))),
+            "u_arm": midline(pin(port("X1.a"))),
             "vdd_line": midline(w_vdd),
         },
         guarantees = [
@@ -861,7 +861,7 @@ fn stick_expansion_reaches_segment_alias_canonicalization_and_designated_u_site_
 )
 "#;
     let exp_g = expand_with_u_site(u_text)
-        .unwrap_or_else(|e| panic!("U-site midline + reaches expansion must succeed: {e:?}"));
+        .unwrap_or_else(|e| panic!("U-pin midline + reaches expansion must succeed: {e:?}"));
     closed(&exp_g);
     let authored_g = exp_g.authored_interface.as_option().expect("authored");
     assert_eq!(authored_g.reaches.len(), 2);

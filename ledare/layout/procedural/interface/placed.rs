@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The placed rows that `place_rows` returns, and the placed instances, ports
-//! and sites that a script reaches from them; the `site(...)` reference by which
-//! a pin filter names a site; and what an error says of the private subcell that
+//! and pins that a script reaches from them; the `pin(...)` reference by which
+//! a pin filter names a pin; and what an error says of the private subcell that
 //! stands between a script and an instance.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -35,7 +35,7 @@ use crate::recorder::Recorder;
 use crate::references::{name_of, net_value};
 use crate::rows::rect_value;
 
-/// `site(port("X1.vdd"), key = "top")`, a reference used in `only` / `without` pin filters.
+/// `pin(port("X1.vdd"), key = "top")`, a reference used in `only` / `without` pin filters.
 #[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
 pub(crate) struct SiteRefValue {
@@ -51,19 +51,19 @@ impl fmt::Display for SiteRefValue {
         match &self.site {
             Some(key) => write!(
                 f,
-                "site(port(\"{}.{}\"), key = {:?})",
+                "pin(port(\"{}.{}\"), key = {:?})",
                 self.device, self.terminal, key
             ),
-            None => write!(f, "site(port(\"{}.{}\"))", self.device, self.terminal),
+            None => write!(f, "pin(port(\"{}.{}\"))", self.device, self.terminal),
         }
     }
 }
 
-#[starlark_value(type = "site_ref")]
+#[starlark_value(type = "pin")]
 impl<'v> StarlarkValue<'v> for SiteRefValue {}
 
-/// Placed site handle returned by `placed.cell(part("X")).port("p").site([key])`
-/// or `.sites`, and of a subcell by `placed.cell(...).site(net("n"))`.
+/// Placed pin handle returned by `placed.cell(part("X")).port("p").pin([key])`
+/// or `.pins`, and of a subcell by `placed.cell(...).pin(net("n"))`.
 #[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
 pub(crate) struct PlacedSiteValue {
@@ -88,25 +88,25 @@ starlark_simple_value!(PlacedSiteValue);
 impl fmt::Display for PlacedSiteValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.site_key.is_empty() {
-            write!(f, "<site {}.{}>", self.instance, self.port)
+            write!(f, "<pin {}.{}>", self.instance, self.port)
         } else {
             write!(
                 f,
-                "<site {}.{} {:?}>",
+                "<pin {}.{} {:?}>",
                 self.instance, self.port, self.site_key
             )
         }
     }
 }
 
-#[starlark_value(type = "placed_site")]
+#[starlark_value(type = "placed_pin")]
 impl<'v> StarlarkValue<'v> for PlacedSiteValue {
     fn get_attr(&self, attribute: &str, heap: Heap<'v>) -> Option<Value<'v>> {
         Some(match attribute {
             "name" => heap.alloc(self.contact.as_str()),
             "instance" => heap.alloc(self.instance.as_str()),
             "port" => heap.alloc(self.port.as_str()),
-            "site_key" => heap.alloc(self.site_key.as_str()),
+            "key" => heap.alloc(self.site_key.as_str()),
             "net" => net_value(&self.net, heap),
             "layer" => heap.alloc(self.layer.as_str()),
             "rect" => rect_value(&self.rect, heap),
@@ -118,13 +118,13 @@ impl<'v> StarlarkValue<'v> for PlacedSiteValue {
     fn has_attr(&self, attribute: &str, _heap: Heap<'v>) -> bool {
         matches!(
             attribute,
-            "name" | "instance" | "port" | "site_key" | "net" | "layer" | "rect" | "optional"
+            "name" | "instance" | "port" | "key" | "net" | "layer" | "rect" | "optional"
         )
     }
 
     fn dir_attr(&self) -> Vec<String> {
         [
-            "name", "instance", "port", "site_key", "net", "layer", "rect", "optional",
+            "name", "instance", "port", "key", "net", "layer", "rect", "optional",
         ]
         .iter()
         .map(|s| (*s).to_string())
@@ -170,37 +170,37 @@ fn placed_port_methods(builder: &mut MethodsBuilder) {
     }
 
     #[starlark(attribute)]
-    fn sites<'v>(this: &PlacedPortValue, heap: Heap<'v>) -> starlark::Result<Value<'v>> {
+    fn pins<'v>(this: &PlacedPortValue, heap: Heap<'v>) -> starlark::Result<Value<'v>> {
         let items: Vec<Value<'v>> = this.sites.iter().cloned().map(|s| heap.alloc(s)).collect();
         Ok(heap.alloc(AllocList(items)))
     }
 
-    /// Return the sole site (no argument) or the site named `key`.
-    fn site<'v>(
+    /// Return the sole pin (no argument) or the pin named `key`.
+    fn pin<'v>(
         #[starlark(this)] this: &PlacedPortValue,
         #[starlark(args)] args: UnpackTuple<Value<'v>>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
         let call = Call::new(eval);
-        no_keywords(&call, "site", kwargs)?;
+        no_keywords(&call, "pin", kwargs)?;
         let key = match args.items.as_slice() {
             [] => None,
             [key] => Some(*key),
             _ => {
-                return Err(call.fail("`site` takes at most one positional argument, the site key"));
+                return Err(call.fail("`pin` takes at most one positional argument, the pin key"));
             }
         };
         let chosen = this.chosen(&call, key, &|key| match key {
-            None => format!("`{}.{}.site()`", this.instance, this.port),
-            Some(key) => format!("`{}.{}.site({key:?})`", this.instance, this.port),
+            None => format!("`{}.{}.pin()`", this.instance, this.port),
+            Some(key) => format!("`{}.{}.pin({key:?})`", this.instance, this.port),
         })?;
         Ok(eval.heap().alloc(chosen))
     }
 }
 
 impl PlacedPortValue {
-    /// The site of `key`, or the sole, unnamed one where there is none.
+    /// The pin of `key`, or the sole, unnamed one where there is none.
     /// `written` is the script's call for a key, as a message names it.
     fn chosen(
         &self,
@@ -224,7 +224,7 @@ impl PlacedPortValue {
             return match self.sites.as_slice() {
                 [only] if only.site_key.is_empty() => Ok(only.clone()),
                 [only] => Err(call.fail(format!(
-                    "{} expects an unnamed site, but `{}.{}` has named site {:?}: write {}",
+                    "{} expects an unnamed pin, but `{}.{}` has named pin {:?}: write {}",
                     written(None),
                     self.instance,
                     self.port,
@@ -232,28 +232,28 @@ impl PlacedPortValue {
                     written(Some(&only.site_key)),
                 ))),
                 [] => Err(call.fail(format!(
-                    "`{}.{}` has no placed sites",
+                    "`{}.{}` has no placed pins",
                     self.instance, self.port
                 ))),
                 _ => Err(call.fail(format!(
-                    "{} is ambiguous across {} sites ({}); pass a site key explicitly",
+                    "{} is ambiguous across {} pins ({}); pass a pin key explicitly",
                     written(None),
                     self.sites.len(),
                     avail()
                 ))),
             };
         };
-        let key = str_of(call, "key", key, "a site name, a str")?;
+        let key = str_of(call, "key", key, "a pin name, a str")?;
         if key.is_empty() || !file_format::is_identifier(key) {
             return Err(call.fail(format!(
-                "{}: site key {key:?} must be a non-empty identifier; omit it to select a single \
-                 unnamed site",
+                "{}: pin key {key:?} must be a non-empty identifier; omit it to select a single \
+                 unnamed pin",
                 written(Some(key))
             )));
         }
         (self.sites.iter().find(|s| s.site_key == key).cloned()).ok_or_else(|| {
             call.fail(format!(
-                "{} names unknown site {key:?} (available sites: {})",
+                "{} names unknown pin {key:?} (available pins: {})",
                 written(Some(key)),
                 avail()
             ))
@@ -264,7 +264,7 @@ impl PlacedPortValue {
 starlark::methods_static!(pub(crate) PLACED_PORT_METHODS = placed_port_methods);
 
 /// Placed cell handle returned by `placed.cell(part("X"))`, or by
-/// `placed.cell(...)` of a subcell's call. An instance's sites are its ports',
+/// `placed.cell(...)` of a subcell's call. An instance's pins are its ports',
 /// and a subcell's, which has no ports, its nets'.
 #[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
@@ -307,8 +307,8 @@ fn placed_instance_methods(builder: &mut MethodsBuilder) {
         no_keywords(&call, "port", kwargs)?;
         if this.subcell {
             return Err(call.fail(format!(
-                "`{}` is a subcell, which has no ports: name the net that its site is on, \
-                 `placed.cell(...).site({})`",
+                "`{}` is a subcell, which has no ports: name the net that its pin is on, \
+                 `placed.cell(...).pin({})`",
                 this.instance,
                 Reference::Net.written(name.unpack_str().unwrap_or("tail"))
             )));
@@ -329,9 +329,9 @@ fn placed_instance_methods(builder: &mut MethodsBuilder) {
         )))
     }
 
-    /// The sole site of a placed subcell on the net `net`, or its site there
+    /// The sole pin of a placed subcell on the net `net`, or its pin there
     /// of the key `key`.
-    fn site<'v>(
+    fn pin<'v>(
         #[starlark(this)] this: &PlacedInstanceValue,
         #[starlark(require = pos)] net: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -339,21 +339,21 @@ fn placed_instance_methods(builder: &mut MethodsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = Call::new(eval);
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "site", &keywords, &["key"])?;
+        known_keywords(&call, "pin", &keywords, &["key"])?;
         if !this.subcell {
             return Err(call.fail(format!(
-                "`{0}` is an instance, whose sites are its ports': \
-                 `placed.cell(part({0:?})).port(\"vdd\").site()`",
+                "`{0}` is an instance, whose pins are its ports': \
+                 `placed.cell(part({0:?})).port(\"vdd\").pin()`",
                 this.instance
             )));
         }
-        let net = name_of(&call, "`site`'s `net`", net, Reference::Net)?;
+        let net = name_of(&call, "`pin`'s `net`", net, Reference::Net)?;
         let Some(found) = this.ports.iter().find(|p| p.port == net) else {
             let avail: Vec<String> = (this.ports.iter())
                 .map(|p| Reference::Net.written(&p.port))
                 .collect();
             return Err(call.fail(format!(
-                "the placed subcell `{}` has no site on `{}` (it has sites on: {})",
+                "the placed subcell `{}` has no pin on `{}` (it has pins on: {})",
                 this.instance,
                 Reference::Net.written(&net),
                 if avail.is_empty() {
@@ -363,7 +363,7 @@ fn placed_instance_methods(builder: &mut MethodsBuilder) {
                 }
             )));
         };
-        let named = format!("site({}", Reference::Net.written(&net));
+        let named = format!("pin({}", Reference::Net.written(&net));
         let chosen = found.chosen(&call, keywords.given("key"), &|key| match key {
             None => format!("`{named})`"),
             Some(key) => format!("`{named}, key = {key:?})`"),
@@ -550,7 +550,7 @@ fn placed_subcell_summary(rows: &Rows, row_name: &str, sub_name: &str) -> String
                 }
             })
             .collect();
-        parts.push(format!("nets/sites: {}", port_descs.join(", ")));
+        parts.push(format!("nets/pins: {}", port_descs.join(", ")));
     }
     if !pi.landmarks.is_empty() {
         let lms: Vec<String> = pi
@@ -587,13 +587,13 @@ pub(crate) fn intervening_subcell_for_instance(
     None
 }
 
-/// Formatted list of explicit site keys declared by private subcell `sub_name`
+/// Formatted list of explicit pin keys declared by private subcell `sub_name`
 /// on crossing net `net`, when available.
 pub(crate) fn subcell_site_keys_hint(inputs: &Inputs, sub_name: &str, net: &str) -> Option<String> {
     let iface = inputs.subcell(sub_name)?.interface.as_option()?;
     let port = iface.ports.iter().find(|p| p.name == net)?;
     if port.single_unnamed_site {
-        return Some("<single unnamed site>".to_string());
+        return Some("<single unnamed pin>".to_string());
     }
     let keys: Vec<String> = port
         .sites
@@ -663,7 +663,7 @@ fn placed_rows_methods(builder: &mut MethodsBuilder) {
                      places instances of blocks"
                 )));
             }
-            // Search `placed_instances` first (preserving authored port and site order),
+            // Search `placed_instances` first (preserving authored port and pin order),
             // distinguishing private subcells from direct schematic instances per entry
             // so a mixed row holding both subcells and direct instances does not hide
             // its direct schematic children.

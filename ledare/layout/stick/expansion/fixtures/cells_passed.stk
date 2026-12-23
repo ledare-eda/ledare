@@ -4,17 +4,17 @@
 layout(
     interface = interface(
         exports = [
-            expose(port("inp"), sites = {"l": site(port("X7.p")), "o": site(port("X9.p"))}),
-            expose(port("inn"), sites = {"l": site(port("X7.q")), "o": site(port("X9.q"))}),
-            expose(port("outp"), sites = {"l": site(port("X7.l")), "o": site(port("X9.l"))}),
-            expose(port("outn"), sites = {"l": site(port("X7.r")), "o": site(port("X9.r"))}),
-            expose(port("bias"), site(port("XT.c"))),
+            expose(port("inp"), pins = {"l": pin(port("X7.p")), "o": pin(port("X9.p"))}),
+            expose(port("inn"), pins = {"l": pin(port("X7.q")), "o": pin(port("X9.q"))}),
+            expose(port("outp"), pins = {"l": pin(port("X7.l")), "o": pin(port("X9.l"))}),
+            expose(port("outn"), pins = {"l": pin(port("X7.r")), "o": pin(port("X9.r"))}),
+            expose(port("bias"), pin(port("XT.c"))),
         ],
         requires_from_parent = [
-            connect(port("inp"), all_sites = True),
-            connect(port("inn"), all_sites = True),
-            connect(port("outp"), all_sites = True),
-            connect(port("outn"), all_sites = True),
+            connect(port("inp"), all_pins = True),
+            connect(port("inn"), all_pins = True),
+            connect(port("outp"), all_pins = True),
+            connect(port("outn"), all_pins = True),
         ],
     ),
     frames = [

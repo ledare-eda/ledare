@@ -2761,7 +2761,7 @@ fn checked_abutment_gates_relaxed_additions_by_origin_and_offered_span() {
 #[test]
 fn collect_in_span_contributors_recovers_backing_column_while_rejecting_disjoint_and_overhanging() {
     let gf = tech("GF180MCUD");
-    // Forwarded partial top site `[1000, 1300] x [6000, 10000]` backed by a
+    // Forwarded partial top pin `[1000, 1300] x [6000, 10000]` backed by a
     // full-height M3 column `[1000, 1300] x [0, 10000]` plus an inline collinear
     // piece, alongside an overhanging wider bar and a disjoint in-span stub.
     let partial_top = r(1000, 6000, 1300, 10000);
@@ -2777,7 +2777,7 @@ fn collect_in_span_contributors_recovers_backing_column_while_rejecting_disjoint
     };
     assert!(
         !end.owns(&full_backing, Side::Top),
-        "before recovering backing conductors, partial site does not cover full-height column"
+        "before recovering backing conductors, partial pin does not cover full-height column"
     );
 
     // Recovering backing conductors from X1's shapes (separate test for disjoint):
@@ -2814,7 +2814,7 @@ fn collect_in_span_contributors_recovers_backing_column_while_rejecting_disjoint
     end.collect_in_span_contributors(Side::Top, [full_backing, overhanging, tail_below]);
     assert!(
         end.owns(&full_backing, Side::Top),
-        "full-height backing column overlapping partial top site must be owned at offered top edge"
+        "full-height backing column overlapping partial top pin must be owned at offered top edge"
     );
     assert!(
         !end.owns(&overhanging, Side::Top),

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Tests of the authored interface (interface.rs): the pieces and sites that
+//! Tests of the authored interface (interface.rs): the pieces and pins that
 //! a port exports, forwards through a private subcell, and the grounding of
 //! the shields.
 
@@ -31,7 +31,7 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
     // 1. Three-stop column `c_out`: authored `expose(port("outn"), between_joins(c_out, t_top, t_bot))`
     //    using Def::Track endpoints must emit individual per-piece Export entries
     //    (not combined via `export_parts`), while `authored_interface` groups both
-    //    pieces into ONE public site.
+    //    pieces into ONE public pin.
     let extra_port_cols = r#"
                 p_bias := column(net("bias"), layer = "m3", to = ["top", "bottom"]),
                 p_inn := column(net("inn"), layer = "m3", to = ["top", "bottom"]),
@@ -361,7 +361,7 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
     .expect_err("expansion must reject device-row contact_set in port access");
     let msg = errs_device_cs.join("\n");
     assert!(
-        msg.contains("`r1`") && msg.contains("placed block or private subcell site"),
+        msg.contains("`r1`") && msg.contains("placed block or private subcell pin"),
         "{msg}"
     );
 }
@@ -769,7 +769,7 @@ fn shield_grounding_respects_inner_outer_part_selection_after_placement() {
             )
             .unwrap();
 
-            // Give XS (in left half, axis at x = 0) two vss sites:
+            // Give XS (in left half, axis at x = 0) two vss pins:
             // "left" at x = -2200..-2000 (outer) and "right" at x = -400..-200 (inner).
             let row = rows
                 .rows
@@ -820,7 +820,7 @@ fn shield_grounding_respects_inner_outer_part_selection_after_placement() {
     // `inner(contact_set(left(supply), net("vss")))` selects `XS.s.right`, while shields wire
     // exclusively to `key = "left"` (`XS.s.left`) -> must fail with ungrounded shields.
     let errs = run_case(r#"inner(contact_set(left(supply), net("vss")))"#)
-        .expect_err("inner() selecting right site must not ground shields wired only to left site");
+        .expect_err("inner() selecting right pin must not ground shields wired only to left pin");
     assert!(
         errs.iter()
             .any(|m| m.contains("joins no rail") && m.contains("sh_l")),
@@ -834,7 +834,7 @@ fn shield_grounding_respects_inner_outer_part_selection_after_placement() {
 
     // `outer(contact_set(left(supply), net("vss")))` selects `XS.s.left`, matching the shield wire -> succeeds.
     run_case(r#"outer(contact_set(left(supply), net("vss")))"#)
-        .unwrap_or_else(|e| panic!("outer() selecting left site must ground shields: {e:?}"));
+        .unwrap_or_else(|e| panic!("outer() selecting left pin must ground shields: {e:?}"));
 }
 
 #[test]
@@ -986,8 +986,8 @@ fn stick_expansion_whole_forwards_through_private_subcell_and_rejects_broken_cha
             exports = [
                 forward(port("X1.a")),
                 forward(port("X1.vdd")),
-                expose(net("mid"), site(port("X1.y"))),
-                expose(net("vss"), sites = {"main": site(port("X1.vss")), "aux": vss_aux}, optional_sites = ["aux"]),
+                expose(net("mid"), pin(port("X1.y"))),
+                expose(net("vss"), pins = {"main": pin(port("X1.vss")), "aux": vss_aux}, optional_pins = ["aux"]),
             ],
             landmarks = {"sig": landmark_of(part("X1"), "sig")},
         ),

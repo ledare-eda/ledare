@@ -152,7 +152,7 @@ function useInterfacePortsList(view) {
 
 // Pans or frames the camera to bring a pinned selection's target geometry into
 // the viewport when it currently lies off-screen (e.g. activating an off-screen
-// diagnostic, site, or guarantee).
+// diagnostic, pin, or guarantee).
 export function revealSelectionIfOffscreen(view, focusObj) {
   if (view.destroyed || !focusObj || focusObj.kind !== "selection") {
     return false;
@@ -190,7 +190,7 @@ function isStrip(view) {
 
 // The rows a tab's list shows. Beside the stage it is the whole tree, each
 // parent's rows under it. In the strip of a narrow view it is the top-level
-// rows alone, with nothing to unfold: a row's sites, policies and
+// rows alone, with nothing to unfold: a row's pins, policies and
 // attachments are in the inspector once the row is selected.
 export function visibleListItems(view, tab, collapsedGroups = null) {
   const items = buildListItems(view, tab, collapsedGroups);
@@ -224,7 +224,7 @@ export function interfaceTabHasRows(view) {
 // shows a net, a port and a device that has shapes in the mask; a statement
 // or a routing item is the routing scene's, though Mask lights the nets and
 // devices of one that is carried into it. A selection is shown where the
-// frame holds geometry for it; a placed child's boundary, ports and sites
+// frame holds geometry for it; a placed child's boundary, ports and pins
 // are drawn by the routing scene alone, and Mask would light no more of one
 // than its parent's net.
 export function modeShowsFocus(view, mode, focus) {
@@ -1014,7 +1014,7 @@ export function chromeComponent(view) {
   };
 
   // Whether `focus` is the row's own, or that of what the row stands for
-  // too: a port's row that is its one site's row as well holds the site's.
+  // too: a port's row that is its one pin's row as well holds the pin's.
   const itemHoldsFocus = (item, focus) =>
     sameFocus(focus, itemFocusObj(item)) ||
     Boolean(

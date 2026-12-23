@@ -6,7 +6,7 @@ layout(
         exports = [
             expose(
                 port("s"),
-                sites = {
+                pins = {
                     "left": edge_part(w_s, "left"),
                     "mid": between_joins(
                         w_s,

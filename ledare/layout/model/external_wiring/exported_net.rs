@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What the check says of a net that the parent publishes as a port: whether
-//! the port can be left open, what backs its sites, and whether each of the
+//! the port can be left open, what backs its pins, and whether each of the
 //! net's own choices is covered by one that the port offers.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -22,8 +22,8 @@ use crate::net_graph::CompId;
 use crate::public_sites::resolve_public_site_support;
 use crate::{ExternalWiringResult, NetCheck};
 
-/// The component that supports each valid public site, with a node of it that
-/// represents the site, by site key.
+/// The component that supports each valid public pin, with a node of it that
+/// represents the pin, by pin key.
 type PublicSupport = HashMap<String, (CompId, usize)>;
 
 impl NetCheck<'_> {
@@ -74,10 +74,10 @@ impl NetCheck<'_> {
         });
     }
 
-    /// Associates every public site of `pub_port` with one supporting external
+    /// Associates every public pin of `pub_port` with one supporting external
     /// component (rejecting unions without a genuine external join and
-    /// rejecting gaps on the site's declared layer). Also returns whether every
-    /// site has one.
+    /// rejecting gaps on the pin's declared layer). Also returns whether every
+    /// pin has one.
     fn support_public_sites(
         &self,
         pub_port: &InterfacePort,
@@ -208,7 +208,7 @@ impl NetCheck<'_> {
         result.entries.extend(per_choice_entries);
     }
 
-    /// Reconstructs deterministic shortest paths from each covered public site
+    /// Reconstructs deterministic shortest paths from each covered public pin
     /// to a matching internal member in the same component.
     fn covering_paths(&self, pc: &PublicChoice, ic: &InternalChoice) -> Vec<ComponentPath> {
         let mut choice_paths: Vec<ComponentPath> = Vec::new();
@@ -305,7 +305,7 @@ fn build_counterexample(
             pub_decls.push(pc.declaration.clone());
         }
         // Because `pc` does not cover `ic`, either `pc` contains an invalid
-        // site (unable to guarantee reaching `ic`) or a valid site whose
+        // pin (unable to guarantee reaching `ic`) or a valid pin whose
         // component is outside `ic.components`.
         if let Some((sk, _)) = pc
             .sites

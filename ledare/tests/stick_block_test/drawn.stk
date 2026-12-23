@@ -13,7 +13,7 @@ layout(
             expose(port("s"), s_col, when = not railed and not tapped),
             expose(port("s"), w_s, when = railed and not tapped),
             expose(port("s"), ground, when = tapped and not railed),
-            expose(port("s"), sites = {"rail": w_s, "tap": ground}, when = railed and tapped),
+            expose(port("s"), pins = {"rail": w_s, "tap": ground}, when = railed and tapped),
         ],
         guarantees = [
             continuable(port("s"), when = railed and not tapped),

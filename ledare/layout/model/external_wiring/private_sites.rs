@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Whether one component backs each site that a private subcell advertises.
+//! Whether one component backs each pin that a private subcell advertises.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -15,10 +15,10 @@ use crate::layer_support::{ComponentLayerSupport, UncoveredSupportDiagnosis, com
 use crate::locations::LocationLookup;
 use crate::net_graph::NetGraph;
 
-/// The verified components' support of private sites, by net and layer.
+/// The verified components' support of private pins, by net and layer.
 pub(super) type PrivateSupport = BTreeMap<String, BTreeMap<String, ComponentLayerSupport>>;
 
-/// What a net's verified components give private sites, on each of `layers`
+/// What a net's verified components give private pins, on each of `layers`
 /// where they have metal.
 pub(super) fn private_support_on(
     layers: &HashSet<&str>,
@@ -38,10 +38,10 @@ pub(super) fn private_support_on(
     per_layer
 }
 
-/// Validates that one flattened private subcell site (`PrivateSite`) has its
+/// Validates that one flattened private subcell pin (`PrivateSite`) has its
 /// exact advertised region wholly backed on `ps.layer` by a single verified
 /// external component (using non-excluded parent wire/terminal metal and placed
-/// child sites in that single component, strictly excluding via pads, finishing
+/// child pins in that single component, strictly excluding via pads, finishing
 /// strips, forwarded copies, and failed deferred vias).
 pub(super) fn validate_private_site_support(
     ps: &PrivateSite,
@@ -63,15 +63,15 @@ pub(super) fn validate_private_site_support(
 
     // Verified native via pads (e.g. a MIM capacitor's native `capm_via` top
     // landing pad inside a pure device-level private subcell) are permitted
-    // ONLY when the private site overlaps zero placed checked child sites; via
-    // pads are strictly excluded whenever any placed child site participates.
+    // ONLY when the private pin overlaps zero placed checked child pins; via
+    // pads are strictly excluded whenever any placed child pin participates.
     let allow_native_via_pads = !layer_support.overlaps_child_site(&ps_reg);
 
     // 1. Unified single-component coverage check: pass whenever ANY single
     //    verified component wholly covers `ps_reg` via
     //    `(child_sites[c] ∪ parent_metal[c])` (pure parent metal, pure child
-    //    sites, or mixed child+parent union), regardless of incidental overlap
-    //    with unselected child sites or wires from unrelated components.
+    //    pins, or mixed child+parent union), regardless of incidental overlap
+    //    with unselected child pins or wires from unrelated components.
     if layer_support
         .covering_component(&ps_reg, allow_native_via_pads)
         .is_some()
@@ -87,7 +87,7 @@ pub(super) fn validate_private_site_support(
     Err(site.uncovered(matched_net, diagnosis))
 }
 
-/// A private site with what its diagnostics name.
+/// A private pin with what its diagnostics name.
 struct CheckedPrivateSite<'a> {
     ps: &'a PrivateSite,
     label: String,
@@ -129,21 +129,21 @@ impl CheckedPrivateSite<'_> {
         let site_label = &self.label;
         let Some(proto_reg) = self.ps.region.as_option() else {
             return Err(self.violation(
-                format!("private site `{site_label}` has no canonical region"),
+                format!("private pin `{site_label}` has no canonical region"),
                 "export_support",
                 None,
             ));
         };
         let Ok(ps_reg) = Region::from_proto_normalized(proto_reg) else {
             return Err(self.violation(
-                format!("private site `{site_label}` has an invalid canonical region"),
+                format!("private pin `{site_label}` has an invalid canonical region"),
                 "export_support",
                 None,
             ));
         };
         if ps_reg.is_empty() {
             return Err(self.violation(
-                format!("private site `{site_label}` has an empty canonical region"),
+                format!("private pin `{site_label}` has an empty canonical region"),
                 "export_support",
                 None,
             ));
@@ -151,10 +151,10 @@ impl CheckedPrivateSite<'_> {
         Ok(ps_reg)
     }
 
-    /// Matches the private site to the net whose non-excluded conductors or
-    /// placed child sites overlap `ps_reg` on `ps.layer` (handling renamed
+    /// Matches the private pin to the net whose non-excluded conductors or
+    /// placed child pins overlap `ps_reg` on `ps.layer` (handling renamed
     /// private ports cleanly), falling back to verified native via pads (when
-    /// no child site or wire overlaps) and finally to `ps.port`.
+    /// no child pin or wire overlaps) and finally to `ps.port`.
     fn matched_support<'s>(
         &self,
         ps_reg: &Region,
@@ -180,7 +180,7 @@ impl CheckedPrivateSite<'_> {
             let net_names: Vec<&str> = overlapping_nets.iter().map(|&(n, _)| n).collect();
             return Err(self.violation(
                 format!(
-                    "private site `{site_label}` on `{}` spans conductors across multiple distinct \
+                    "private pin `{site_label}` on `{}` spans conductors across multiple distinct \
                      nets [{}] instead of one single external component",
                     ps.layer,
                     net_names.join(", ")
@@ -200,7 +200,7 @@ impl CheckedPrivateSite<'_> {
             .ok_or_else(|| {
                 self.violation(
                     format!(
-                        "private site `{site_label}` on `{}` leaves an uncovered gap with no \
+                        "private pin `{site_label}` on `{}` leaves an uncovered gap with no \
                          non-excluded same-layer supporting metal on `{}`",
                         ps.layer, ps.layer
                     ),
@@ -210,7 +210,7 @@ impl CheckedPrivateSite<'_> {
             })
     }
 
-    /// The violation of a site that no single component of `matched_net` covers.
+    /// The violation of a pin that no single component of `matched_net` covers.
     fn uncovered(
         &self,
         matched_net: &str,
@@ -231,14 +231,14 @@ impl CheckedPrivateSite<'_> {
                     .collect();
                 let detail = if multiple_child_components {
                     format!(
-                        "private site `{site_label}` on `{}` (net `{matched_net}`) combines child \
-                         site operands that lack a genuine external join ({})",
+                        "private pin `{site_label}` on `{}` (net `{matched_net}`) combines child \
+                         pin operands that lack a genuine external join ({})",
                         ps.layer,
                         groups.join("; ")
                     )
                 } else {
                     format!(
-                        "private site `{site_label}` on `{}` (net `{matched_net}`) spans \
+                        "private pin `{site_label}` on `{}` (net `{matched_net}`) spans \
                          disconnected external components ({}) without a genuine external join",
                         ps.layer,
                         groups.join("; ")
@@ -253,7 +253,7 @@ impl CheckedPrivateSite<'_> {
                 let first_child_use = self.locations.first_instance_use(&child_instances);
                 let detail = if let Some(comp) = sole_comp {
                     format!(
-                        "private site `{site_label}` on `{}` (net `{matched_net}`) leaves an \
+                        "private pin `{site_label}` on `{}` (net `{matched_net}`) leaves an \
                          uncovered gap not backed by non-excluded same-layer metal in component \
                          #{comp} (finishing strips, forwarded copies, via pads, and bridges on \
                          other layers cannot fill a gap on `{}`)",
@@ -261,10 +261,10 @@ impl CheckedPrivateSite<'_> {
                     )
                 } else {
                     format!(
-                        "private site `{site_label}` on `{}` (net `{matched_net}`) leaves an \
+                        "private pin `{site_label}` on `{}` (net `{matched_net}`) leaves an \
                          uncovered gap with no non-excluded same-layer supporting metal \
                          (finishing strips, forwarded copies, and via pads cannot support a \
-                         private site)",
+                         private pin)",
                         ps.layer
                     )
                 };

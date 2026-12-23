@@ -20,7 +20,7 @@ use crate::contacts::{self, window};
 enum AboutContactsError {
     /// An `inner`/`outer` part asked for more contacts than placed.
     Part(Part, usize),
-    /// A pin or site filter (`only`/`without`/`key`)
+    /// A filter of ports or pins (`only`/`without`/`key`)
     /// named an unknown or invalid target.
     Filter(String),
 }
@@ -76,7 +76,7 @@ impl<'a> Expander<'a> {
             // For rows of cells, prefer resolved one-to-one `cell_pin_pairs`
             // from `pairs()` (excluding any contact marked unpaired) and fall
             // back to `match_cell_pins` over live, non-unpaired pins so
-            // automatic centre discovery never picks an unpaired stacked site
+            // automatic centre discovery never picks an unpaired stacked pin
             // over a uniquely paired partner.
             let found = if both_cells {
                 let a_names: BTreeSet<&str> = a
@@ -189,7 +189,7 @@ impl<'a> Expander<'a> {
         None
     }
 
-    /// Whether each part or site filter that a written `about` takes of its
+    /// Whether each part or pin filter that a written `about` takes of its
     /// sets is valid and takes no more contacts than it is given as the rows
     /// are placed: refused at the part or set otherwise.
     pub(super) fn about_parts(&mut self, s: &Symmetry) -> bool {
@@ -234,7 +234,7 @@ impl<'a> Expander<'a> {
     }
 
     /// The contacts of `set`, which `about` names as `written`, as placed,
-    /// left to right: evaluated with the checked pin/site filter machinery and
+    /// left to right: evaluated with the checked pin filter machinery and
     /// any written `inner`/`outer` parts.
     fn about_contacts(
         &self,
@@ -305,7 +305,7 @@ impl<'a> Expander<'a> {
     }
 
     /// Candidate contacts of `set` for automatic symmetry centre discovery:
-    /// default contacts first, followed by any optional site contacts on the
+    /// default contacts first, followed by any optional pin contacts on the
     /// same row, half, kind, and net that are already graph pins.
     fn centre_contacts_of(&self, set: &Set) -> Vec<&Contact> {
         let mut out = self.contacts_of(set);

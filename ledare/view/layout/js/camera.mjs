@@ -195,7 +195,7 @@ export function columnLayout(view) {
 }
 
 // The interface's own bounds `[x0, y0, x1, y1]` in nanometres: its outline,
-// sites and landmarks. None where it draws no geometry.
+// pins and landmarks. None where it draws no geometry.
 function interfaceBounds(view) {
   const iface = view.data.interface;
   if (!iface || iface.declarationOnly || !iface.hasGeometry) return null;
@@ -266,7 +266,7 @@ export function physicalExtent(view) {
   ];
 }
 
-// World extent `[x0, y0, x1, y1]` of an Interface-only view (outline + sites +
+// World extent `[x0, y0, x1, y1]` of an Interface-only view (outline + pins +
 // landmarks + abutting edges, padded for outward continuation arrows & badges).
 export function interfaceExtent(view) {
   const b = interfaceBounds(view);

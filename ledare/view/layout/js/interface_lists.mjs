@@ -73,7 +73,7 @@ function isFolded(collapsedGroups, key) {
 }
 
 // Whether the lists leave a port's feed policy row out: the `implicit_sole`
-// row of a port with one site, which says no more than the site's own row
+// row of a port with one pin, which says no more than the pin's own row
 // does. It is listed where it fails, where it names unfed branches, and where
 // its status is not its port's, whose badge is `parentBadge`.
 function policyRowIsRedundant(row, parentBadge) {
@@ -114,7 +114,7 @@ function internalCheckHasIssue(check) {
   );
 }
 
-// What a root site's row says beside its name: optional access, what its
+// What a root pin's row says beside its name: optional access, what its
 // mating ends offer, incidental edge metal, and its attachments.
 function rootSiteSubParts(site) {
   const parts = [];
@@ -135,7 +135,7 @@ function rootSiteSubParts(site) {
   return parts;
 }
 
-// What a placed child's site's row says beside its name.
+// What a placed child's pin's row says beside its name.
 function childSiteSubText(site) {
   const attCount = (site.attachments || []).length;
   return site.optionalSite
@@ -147,10 +147,10 @@ function childSiteSubText(site) {
         : "";
 }
 
-// The one site of a port whose row and its site's are one row, or `null`
-// where the port is a parent of rows: a port with one required site that has
+// The one pin of a port whose row and its pin's are one row, or `null`
+// where the port is a parent of rows: a port with one required pin that has
 // no name of its own (`portName` or none), with no policy row listed
-// (`shownPolicyRows`) and nothing else to say under it (`plain`). A site that
+// (`shownPolicyRows`) and nothing else to say under it (`plain`). A pin that
 // fails under a port that does not keeps its own row, which says so.
 function soleSiteOfFlatPort(
   sites,
@@ -223,13 +223,13 @@ function groupWarnFields(group) {
   };
 }
 
-// How a site's row marks optional access and a failure, in fields of the row.
+// How a pin's row marks optional access and a failure, in fields of the row.
 function siteStatusFields(site) {
   const st = statusMeta(site.status);
   const failed = site.status === "violated";
   return {
     missing: failed,
-    badge: site.layer || "site",
+    badge: site.layer || "pin",
     statusBadge: site.optionalSite ? "OPT" : failed ? st.badge : "",
     statusClass: site.optionalSite ? "st-muted" : st.cls,
     accent: site.optionalSite
@@ -264,7 +264,7 @@ function policyRowTitle(row) {
   return `${policyFormMeta(row.form).label}: ${row.label} [${statusMeta(row.status).label}]`;
 }
 
-// Lists a root port whose one site, `soleSite`, has no row of its own.
+// Lists a root port whose one pin, `soleSite`, has no row of its own.
 function pushFlatPort(rows, view, port, soleSite, depth) {
   const st = statusMeta(port.status);
   const flatParts = rootSiteSubParts(soleSite);
@@ -293,7 +293,7 @@ function rootPortColor(view, port) {
   return net?.color || "";
 }
 
-// Lists a root port's own row: `hasRows` where its sites and feed policies are
+// Lists a root port's own row: `hasRows` where its pins and feed policies are
 // rows under it, `folded` where those are hidden.
 function pushRootPort(rows, view, port, depth, { hasRows, folded }) {
   const iface = view.data.interface;
@@ -303,7 +303,7 @@ function pushRootPort(rows, view, port, depth, { hasRows, folded }) {
   const unfedCount = (port.unfedInternalBranches || []).length;
   const subParts = [];
   if (iface.isPrivateSubcell) subParts.push("private cut");
-  if (folded && siteCount > 1) subParts.push(`${siteCount} sites`);
+  if (folded && siteCount > 1) subParts.push(`${siteCount} pins`);
   if (unfedCount > 0) subParts.push(`${unfedCount} unfed`);
   const subText = subParts.join(" · ");
   rows.selection(port.selectionKey, {
@@ -326,7 +326,7 @@ function pushRootPort(rows, view, port, depth, { hasRows, folded }) {
   });
 }
 
-// Lists a root port with the sites and the feed policy rows under it.
+// Lists a root port with the pins and the feed policy rows under it.
 function pushRootPortTree(rows, view, collapsedGroups, port, depth) {
   const st = statusMeta(port.status);
   const policyRows = (port.policyRows || []).filter(
@@ -344,22 +344,22 @@ function pushRootPortTree(rows, view, collapsedGroups, port, depth) {
     pushFlatPort(rows, view, port, soleSite, depth);
     return;
   }
-  // A port is the parent of its sites and feed policies.
+  // A port is the parent of its pins and feed policies.
   const hasRows = (port.sites || []).length + policyRows.length > 0;
   const folded = hasRows && isFolded(collapsedGroups, `port:${port.name}`);
   pushRootPort(rows, view, port, depth, { hasRows, folded });
   if (folded) return;
 
-  // Sites under this port (show all sites when multi-site, optional, or with
-  // offers/origins/attachments; always show at least one site row so users
-  // can select the exact site independently of the port).
+  // Pins under this port (show all pins when multi-pin, optional, or with
+  // offers/origins/attachments; always show at least one pin row so users
+  // can select the exact pin independently of the port).
   for (const site of port.sites || []) {
     const sLabel = site.key || site.displayName || port.name;
     rows.selection(site.selectionKey, {
       nested: true,
       depth: depth + 1,
       ...siteStatusFields(site),
-      mainText: `site ${sLabel}`,
+      mainText: `pin ${sLabel}`,
       subText: rootSiteSubParts(site).join(" · "),
       title: `${site.displayName || sLabel} (${site.layer || "no layer"}, ${site.optionalSite ? "optional extra access" : "required access"}, ${statusMeta(site.status).label})`,
     });
@@ -377,14 +377,14 @@ function pushRootPortTree(rows, view, collapsedGroups, port, depth) {
 
 // Builds the upgraded Ports sidebar list when `data.interface` is present:
 // ordered `portGroups` (collapsible, warning/missing-feed visible when
-// collapsed), ports in schematic order, sites (with optional/extra-access
+// collapsed), ports in schematic order, pins (with optional/extra-access
 // markers), and repeated `connect` feed policy rows grouped under their port.
 // A policy row carries its status badge where that is not its port's, and a
-// one-site port's `implicit_sole` row is left out (`policyRowIsRedundant`).
-// A port says how many sites it has where it is folded, and its site rows say
-// it where it is not. A port with one plain site and nothing else under it is
-// one row with no chevron (`soleSiteOfFlatPort`), which carries the site's
-// layer and what the site's row would say.
+// one-pin port's `implicit_sole` row is left out (`policyRowIsRedundant`).
+// A port says how many pins it has where it is folded, and its pin rows say
+// it where it is not. A port with one plain pin and nothing else under it is
+// one row with no chevron (`soleSiteOfFlatPort`), which carries the pin's
+// layer and what the pin's row would say.
 export function buildInterfacePortListItems(view, collapsedGroups) {
   const iface = view.data.interface;
   if (!iface) return [];
@@ -532,20 +532,26 @@ function pushDiagnostics(rows, iface) {
   });
 }
 
-// The identity of a placed child's site, its own or the one that its place
+// The identity of a placed child's pin, its own or the one that its place
 // gives it.
 function childSiteSelection(cb, cp, site) {
   return (
     site.selectionKey || {
       occurrencePath: cb.instance,
-      resourceKind: "site",
+      resourceKind: "pin",
       publicKey: site.key ? `${cp.childPort}:${site.key}` : cp.childPort,
     }
   );
 }
 
-// Lists a placed child's port, as one row with its one plain site, or with
-// the sites and the feed policy rows under it.
+// How many pins a folded child port holds.
+function pinCount(port) {
+  const count = (port.sites || []).length;
+  return `${count} ${count === 1 ? "pin" : "pins"}`;
+}
+
+// Lists a placed child's port, as one row with its one plain pin, or with
+// the pins and the feed policy rows under it.
 function pushChildPortTree(rows, collapsedGroups, cb, cp, portDepth) {
   const cpSel = cp.selectionKey || {
     occurrencePath: cb.instance,
@@ -586,7 +592,7 @@ function pushChildPortTree(rows, collapsedGroups, cb, cp, portDepth) {
     });
     return;
   }
-  // A child port is the parent of its sites and feed policies.
+  // A child port is the parent of its pins and feed policies.
   const cpKey = `child:${cb.instance}:port:${cp.childPort}`;
   const hasRows = (cp.sites || []).length + shownRows.length > 0;
   const folded = hasRows && isFolded(collapsedGroups, cpKey);
@@ -596,7 +602,7 @@ function pushChildPortTree(rows, collapsedGroups, cb, cp, portDepth) {
     groupKey: hasRows ? cpKey : "",
     collapsed: folded,
     badge: "PORT",
-    subText: folded ? `${(cp.sites || []).length}s` : "",
+    subText: folded ? pinCount(cp) : "",
     title: `${cb.instance}.${cp.childPort} (${cpst.label})`,
   });
   if (folded) return;

@@ -6,11 +6,11 @@ its own unmirrored `M1 / M2` row must not inherit the callee's flag to
 authorize the unrelated pair."""
 
 def _port_of(of, pins):
-    """Build a single- or multi-site port from `pins` with any required connection."""
+    """Build a single- or multi-pin port from `pins` with any required connection."""
     if len(pins) == 1:
         return expose(of, pins[0]), []
     keys = ["p%d" % i for i in range(len(pins))]
-    return expose(of, sites = {keys[i]: pins[i] for i in range(len(pins))}), [connect(of, all_of = keys)]
+    return expose(of, pins = {keys[i]: pins[i] for i in range(len(pins))}), [connect(of, all_of = keys)]
 
 def tie():
     """A rail-only subcell declaring `mirrored_fill(axis = ground)`.

@@ -107,21 +107,21 @@ def tiles():
             exports = [
                 expose(
                     net("bn"),
-                    sites = {
+                    pins = {
                         "upper": contact_set(upper, net("bn")),
                         "lower": contact_set(lower, net("bn")),
                     },
                 ),
                 expose(
                     net("bp"),
-                    sites = {
+                    pins = {
                         "upper": contact_set(upper, net("bp")),
                         "lower": contact_set(lower, net("bp")),
                     },
                 ),
                 expose(
                     net("top"),
-                    sites = {
+                    pins = {
                         "upper": contact_set(upper, net("top")),
                         "lower": contact_set(lower, net("top")),
                     },
@@ -165,21 +165,21 @@ layout(
         exports = [
             expose(
                 port("bn"),
-                sites = {
+                pins = {
                     "upper": contact_set(col, net("bn"), key = "upper"),
                     "lower": contact_set(col, net("bn"), key = "lower"),
                 },
             ),
             expose(
                 port("bp"),
-                sites = {
+                pins = {
                     "upper": contact_set(col, net("bp"), key = "upper"),
                     "lower": contact_set(col, net("bp"), key = "lower"),
                 },
             ),
             expose(
                 port("top"),
-                sites = {
+                pins = {
                     "upper": contact_set(col, net("top"), key = "upper"),
                     "lower": contact_set(col, net("top"), key = "lower"),
                 },

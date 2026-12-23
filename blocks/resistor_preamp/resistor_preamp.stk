@@ -9,8 +9,8 @@ layout(
             expose(port("outp"), edge_part(outp_right, "top")),
             expose(port("outn"), edge_part(outn_left, "top")),
             expose(port("ibias"), edge_part(ibias, "bottom")),
-            expose(port("vdd"), sites = {"left": vdd_left, "right": vdd_right}),
-            expose(port("vss"), sites = {"left": vss_left, "right": vss_right}),
+            expose(port("vdd"), pins = {"left": vdd_left, "right": vdd_right}),
+            expose(port("vss"), pins = {"left": vss_left, "right": vss_right}),
         ],
         guarantees = [
             reaches(port("inp"), to = "bottom"),

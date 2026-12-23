@@ -289,7 +289,7 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         bx0, by0, bx1, by1 = _region_bounds(target_sb.region)
         target_sb.representative_points[0].x_nm = bx0 + (bx1 - bx0) // 2
         target_sb.representative_points[0].y_nm = by0 + (by1 - by0) // 2
-        with self.assertRaisesRegex(ValueError, "outside site backing region"):
+        with self.assertRaisesRegex(ValueError, "outside pin backing region"):
             _physical_interface.validate_drawing_bindings(
                 bad.SerializeToString(), cells_bytes
             )
@@ -463,7 +463,7 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         self.assertNotEqual((l_pt.x_nm, l_pt.y_nm), (4055, 1842))
         self.assertTrue(_region_contains_point(l_vss[0].region, l_pt.x_nm, l_pt.y_nm))
 
-        # Checked two-site leaf binds distinct `north` and `south` SiteBackings
+        # Checked two-pin leaf binds distinct `north` and `south` SiteBackings
         # with exact regions and geometric interior representative points.
         two_db_bytes = _read_rlocation("CHECKED_TWO_SITE_BINDINGS")
         two_cells_bytes = _read_rlocation("CHECKED_TWO_SITE_CELLS")
@@ -490,7 +490,7 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         self,
     ) -> None:
         # `forwarded_l_child` places `checked_drawn_l` as `X1` and copies its
-        # L-shaped `vss` site without routing to it. `pin_shape_ordinals` on
+        # L-shaped `vss` pin without routing to it. `pin_shape_ordinals` on
         # `checked_drawn_l`'s `SiteBacking` joins directly to `X1.vss`'s
         # `Extraction.Pin.points[*].shape` without introducing an extraction
         # dependency into drawing or misrepresenting geometric representatives

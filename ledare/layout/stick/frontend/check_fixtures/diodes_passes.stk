@@ -5,11 +5,11 @@ layout(
     interface = interface(
         exports = [
             expose(port("g"), g_pin),
-            expose(port("vss"), sites = {"vss_pin": vss_pin, "upper_body": upper_body}),
+            expose(port("vss"), pins = {"vss_pin": vss_pin, "upper_body": upper_body}),
             expose(port("w"), w_pin),
         ],
         requires_from_parent = [
-            connect(port("vss"), all_sites = True),
+            connect(port("vss"), all_pins = True),
         ],
     ),
     frames = [

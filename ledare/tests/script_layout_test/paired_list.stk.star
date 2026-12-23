@@ -57,7 +57,7 @@ def layout():
         exports = [
             expose(port("in"), across_in),
             expose(port("out"), across_out),
-            expose(port("vss"), sites = {"pin_0": vss_pins[0], "pin_1": vss_pins[1]}),
+            expose(port("vss"), pins = {"pin_0": vss_pins[0], "pin_1": vss_pins[1]}),
         ],
         requires_from_parent = [
             connect(port("vss"), any_of = ["pin_0", "pin_1"]),

@@ -132,7 +132,7 @@ struct Block<'a> {
     children: &'a BoundChildren<'a>,
     module: &'a Module,
     circuit: &'a CircuitInstances<'a>,
-    /// The port groups and ports of `module`, with a site for each drawn pin.
+    /// The port groups and ports of `module`, with a pin for each drawn pin.
     groups: Vec<PortGroup>,
     ports: Vec<InterfacePort>,
 }
@@ -704,7 +704,7 @@ fn check_bindings(block: &Block<'_>, bindings: &SchematicBindings) -> Result<(),
     Ok(())
 }
 
-/// Checks the published whole forwards, sites and guarantees against the placed
+/// Checks the published whole forwards, pins and guarantees against the placed
 /// children and the drawn metal.
 fn check_published_sites(block: &Block<'_>, published: &PhysicalInterface) -> Result<(), String> {
     let Block {

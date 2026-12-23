@@ -624,7 +624,7 @@ fn stick_align_lines_private_contact_set_lowers_structured_filter_and_disjoint_m
 
     // 1. Verify `align_lines(midline(contact_set(r_mid, ...)), ...)` lowers BOTH
     //    unfiltered default and `key` to structured `AlignAnchor::CONTACT_SET`
-    //    carrying the `PinSet` filter rather than a lossy empty string site key.
+    //    carrying the `PinSet` filter rather than a lossy empty string pin key.
     let align_doc = |cs_expr: &str| {
         format!(
             r#"def mid_sub():
@@ -632,13 +632,13 @@ fn stick_align_lines_private_contact_set_lowers_structured_filter_and_disjoint_m
         interface = interface(
             exports = [
                 forward(port("X1.a")),
-                expose(net("mid"), site(port("X1.y"))),
+                expose(net("mid"), pin(port("X1.y"))),
                 expose(
                     net("vdd"),
-                    sites = {{"bus": vdd_bus, "left": vdd_l, "right": vdd_r}},
-                    optional_sites = ["left", "right"],
+                    pins = {{"bus": vdd_bus, "left": vdd_l, "right": vdd_r}},
+                    optional_pins = ["left", "right"],
                 ),
-                expose(net("vss"), site(port("X1.vss"))),
+                expose(net("vss"), pin(port("X1.vss"))),
             ],
         ),
         frames = [
@@ -760,8 +760,8 @@ layout(
         Some(pin_set::Filter::Key(key)) if key == "right"
     ));
 
-    // 2. Verify Stick expansion accepts disjoint private-site meets (`key = "pos"` and
-    //    `key = "neg"`) and rejects overlapping private-site meets on resolved sites.
+    // 2. Verify Stick expansion accepts disjoint private-pin meets (`key = "pos"` and
+    //    `key = "neg"`) and rejects overlapping private-pin meets on resolved pins.
     let meet_doc = |meets_block: &str| {
         format!(
             r#"def cut_a():
@@ -769,9 +769,9 @@ layout(
         interface = interface(
             exports = [
                 forward(port("X1.a")),
-                expose(net("mid"), site(port("X1.y"))),
-                expose(net("vdd"), sites = {{"pos": v_pos, "mid": v_mid, "neg": v_neg}}),
-                expose(net("vss"), site(port("X1.vss"))),
+                expose(net("mid"), pin(port("X1.y"))),
+                expose(net("vdd"), pins = {{"pos": v_pos, "mid": v_mid, "neg": v_neg}}),
+                expose(net("vss"), pin(port("X1.vss"))),
             ],
         ),
         frames = [
@@ -799,9 +799,9 @@ def cut_b():
     return layout(
         interface = interface(
             exports = [
-                expose(net("mid"), site(port("X2.a"))),
-                expose(net("vdd"), sites = {{"pos": v_pos, "mid": v_mid, "neg": v_neg}}),
-                expose(net("vss"), site(port("X2.vss"))),
+                expose(net("mid"), pin(port("X2.a"))),
+                expose(net("vdd"), pins = {{"pos": v_pos, "mid": v_mid, "neg": v_neg}}),
+                expose(net("vss"), pin(port("X2.vss"))),
             ],
         ),
         frames = [
@@ -1048,7 +1048,7 @@ layout(
         &crate::Free::Nothing,
     )
     .map_err(messages)
-    .expect("disjoint private-site meets must expand cleanly");
+    .expect("disjoint private-pin meets must expand cleanly");
     assert_eq!(expanded_ok.meets.len(), 2);
     assert_eq!(expanded_ok.meets[0].a, vec!["r_a.cut_a.vdd.pos"]);
     assert_eq!(expanded_ok.meets[1].a, vec!["r_a.cut_a.vdd.neg"]);
@@ -1065,7 +1065,7 @@ layout(
         &crate::Free::Nothing,
     )
     .map_err(messages)
-    .expect_err("overlapping private-site meets must fail on resolved site");
+    .expect_err("overlapping private-pin meets must fail on resolved pin");
     let joined = overlap_errs.join("\n");
     assert!(
         joined.contains("r_a.cut_a.vdd.mid") && joined.contains("already participates in"),

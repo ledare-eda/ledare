@@ -187,8 +187,8 @@ fn listed_requirements(call: &Call, keywords: &Keywords<'_>) -> starlark::Result
 #[starlark_module]
 pub(super) fn port_words(builder: &mut GlobalsBuilder) {
     /// Gives one port of the block, or one net that leaves a subcell, its
-    /// access (`expose(port(...), access)` or `expose(port(...), *, sites =
-    /// {...}, optional_sites = [...])`).
+    /// access (`expose(port(...), access)` or `expose(port(...), *, pins =
+    /// {...}, optional_pins = [...])`).
     fn expose<'v>(
         #[starlark(require = pos)] port: Value<'v>,
         #[starlark(args)] args: UnpackTuple<Value<'v>>,
@@ -197,17 +197,17 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "expose")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "expose", &keywords, &["sites", "optional_sites"])?;
+        known_keywords(&call, "expose", &keywords, &["pins", "optional_pins"])?;
         let port_name = crossing_of(&call, "expose", port)?;
         let layout = Layout::of(call.host);
-        let sites_kw = keywords.given("sites");
-        let opt_kw = keywords.given("optional_sites");
+        let sites_kw = keywords.given("pins");
+        let opt_kw = keywords.given("optional_pins");
 
         let (named_sites, sites, optional_sites) = match (args.items.as_slice(), sites_kw) {
             ([access], None) => {
                 if opt_kw.is_some() {
                     return Err(
-                        call.fail("`optional_sites` requires `sites = {...}` on `expose(...)`")
+                        call.fail("`optional_pins` requires `pins = {...}` on `expose(...)`")
                     );
                 }
                 let recorder = layout.recorder.borrow();
@@ -222,27 +222,25 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
             ([], Some(sites_val)) => {
                 let Some(dict) = DictRef::from_value(sites_val) else {
                     return Err(call.fail(format!(
-                        "`sites` is {}: expected a non-empty dict of site name to access",
+                        "`pins` is {}: expected a non-empty dict of pin name to access",
                         described(sites_val)
                     )));
                 };
                 if dict.is_empty() {
-                    return Err(call.fail("`sites` must be a non-empty dict"));
+                    return Err(call.fail("`pins` must be a non-empty dict"));
                 }
                 let recorder = layout.recorder.borrow();
                 let mut seen: BTreeSet<String> = BTreeSet::new();
                 let mut parsed = Vec::with_capacity(dict.len());
                 for (k, v) in dict.iter() {
-                    let key = validate_identifier_key(&call, "sites", k)?;
+                    let key = validate_identifier_key(&call, "pins", k)?;
                     if !seen.insert(key.clone()) {
-                        return Err(
-                            call.fail(format!("`sites` defines duplicate site key {key:?}"))
-                        );
+                        return Err(call.fail(format!("`pins` defines duplicate pin key {key:?}")));
                     }
                     let mut leaves = Vec::new();
                     unpack_access_leaves(
                         &call,
-                        &format!("sites[{key:?}]"),
+                        &format!("pins[{key:?}]"),
                         v,
                         &recorder,
                         &mut leaves,
@@ -254,15 +252,15 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
                     Some(opt_val) => {
                         let list = strs(
                             &call,
-                            "optional_sites",
+                            "optional_pins",
                             opt_val,
-                            "a list of site names, each a str",
+                            "a list of pin names, each a str",
                         )?;
                         let mut seen_opt = BTreeSet::new();
                         for s in &list {
                             if !seen_opt.insert(s.as_str()) {
                                 return Err(call
-                                    .fail(format!("`optional_sites` lists {s:?} more than once")));
+                                    .fail(format!("`optional_pins` lists {s:?} more than once")));
                             }
                         }
                         list
@@ -272,12 +270,12 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
             }
             ([_], Some(_)) => {
                 return Err(call.fail(
-                    "`expose` takes either a positional `access` or keyword `sites = {...}`, not both",
+                    "`expose` takes either a positional `access` or keyword `pins = {...}`, not both",
                 ));
             }
             ([], None) => {
                 return Err(call.fail(
-                    "`expose` takes either a positional `access` or keyword `sites = {...}`",
+                    "`expose` takes either a positional `access` or keyword `pins = {...}`",
                 ));
             }
             _ => {
@@ -403,7 +401,7 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
         }))
     }
 
-    /// Parent connection requirement (`connect(port, *, all_of | any_of | all_sites = True)`).
+    /// Parent connection requirement (`connect(port, *, all_of | any_of | all_pins = True)`).
     fn connect<'v>(
         #[starlark(require = pos)] port: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -415,22 +413,22 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
             &call,
             "connect",
             &keywords,
-            &["all_of", "any_of", "all_sites"],
+            &["all_of", "any_of", "all_pins"],
         )?;
         let port_name = name_of(&call, "`connect`'s `port`", port, Reference::OwnPort)?;
         let all_of = keywords.given("all_of");
         let any_of = keywords.given("any_of");
-        let all_sites = keywords.given("all_sites");
+        let all_sites = keywords.given("all_pins");
         let count = usize::from(all_of.is_some())
             + usize::from(any_of.is_some())
             + usize::from(all_sites.is_some());
         if count != 1 {
             return Err(call.fail(
-                "`connect` requires exactly one of `all_of`, `any_of`, or `all_sites = True`",
+                "`connect` requires exactly one of `all_of`, `any_of`, or `all_pins = True`",
             ));
         }
         let parse_sites = |kw: &str, v: Value<'_>| -> starlark::Result<Vec<String>> {
-            let list = strs(&call, kw, v, "a non-empty list of site names, each a str")?;
+            let list = strs(&call, kw, v, "a non-empty list of pin names, each a str")?;
             if list.is_empty() {
                 return Err(call.fail(format!("`connect(..., {kw} = [...])` must not be empty")));
             }
@@ -438,7 +436,7 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
             for k in &list {
                 if !seen.insert(k.as_str()) {
                     return Err(call.fail(format!(
-                        "`connect(..., {kw} = [...])` lists site {k:?} more than once"
+                        "`connect(..., {kw} = [...])` lists pin {k:?} more than once"
                     )));
                 }
             }
@@ -451,7 +449,7 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
         } else {
             let v = all_sites.expect("count == 1");
             if v.unpack_bool() != Some(true) {
-                return Err(call.fail("`all_sites` must be `True`"));
+                return Err(call.fail("`all_pins` must be `True`"));
             }
             ScriptConnectKind::AllSites
         };

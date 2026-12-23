@@ -349,7 +349,7 @@ pub(super) struct Flush {
     pub upright: bool,
     /// True when the join explicitly requested `continues = True`.
     pub explicit_continues: bool,
-    /// Designated strip for a checked continuable child site, if any.
+    /// Designated strip for a checked continuable child pin, if any.
     pub checked_strip: Option<Rect>,
     /// Source span of the join for diagnostics.
     pub range: Span,

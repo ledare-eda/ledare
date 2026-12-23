@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Where a diagnostic points: the source locations that declare and use a
-//! port, a site, an instance, a via or a terminal's owner.
+//! port, a pin, an instance, a via or a terminal's owner.
 
 use std::collections::HashMap;
 
@@ -111,7 +111,7 @@ impl<'a> LocationLookup<'a> {
         } else {
             format!("{port}:{site_key}")
         };
-        self.root("site", &key)
+        self.root("pin", &key)
             .or_else(|| self.port_decl(port))
             .or_else(|| self.interface_loc())
     }
@@ -128,7 +128,7 @@ impl<'a> LocationLookup<'a> {
             format!("{port}:{site_key}")
         };
         self.by_scope_kind_handle
-            .get(&(scope, "site", key.as_str()))
+            .get(&(scope, "pin", key.as_str()))
             .or_else(|| self.by_scope_kind_handle.get(&(scope, "port", port)))
             .or_else(|| self.by_scope_kind_handle.get(&(scope, "forward", port)))
             .or_else(|| {

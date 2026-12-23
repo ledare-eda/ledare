@@ -244,7 +244,7 @@ impl<'a> Expander<'a> {
     /// Records what a join made of `point`, a node for each of its contacts
     /// in turn; the first join that makes it holds it, except that separate
     /// joins where at least one is filtered (`only`/`without`/`key`) and their contacts are disjoint (for example, an
-    /// unfiltered default-site join and a `key`'s optional-site join)
+    /// unfiltered default-pin join and a `key`'s optional-pin join)
     /// contribute each contact once so symmetry compares every taken pin.
     pub(super) fn made_point(&mut self, point: Point, landed: Landed, range: Span, filtered: bool) {
         let made = self.points.entry(point).or_insert_with(|| Made {

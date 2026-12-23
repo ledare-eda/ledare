@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The authored ports' sites (`assemble_site`): the metal that each access leaf
+//! The authored ports' pins (`assemble_site`): the metal that each access leaf
 //! gives (`collect_leaf`), and its union on one layer, connected, with the
 //! straight conductor's way and the designated strip that it keeps; and the
-//! ports with their sites, no two sites' metal overlapping (`assemble_ports`).
+//! ports with their pins, no two pins' metal overlapping (`assemble_ports`).
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -25,7 +25,7 @@ impl EvalContext<'_> {
     /// Returns the drawn rectangle contributed by `seg_name` to `assembly`
     /// (whether contributed directly via `LeafIdentity::Segments` or as a
     /// tap-rail continuation inside `LeafIdentity::Rail`), or `None` if
-    /// `seg_name` does not contribute to this site.
+    /// `seg_name` does not contribute to this pin.
     pub(super) fn segment_contribution_rect(
         &self,
         assembly: &SiteAssembly,
@@ -66,7 +66,7 @@ impl EvalContext<'_> {
         let site_desc = if site.key.is_empty() {
             format!("port `{port_name}`")
         } else {
-            format!("port `{port_name}` site {:?}", site.key)
+            format!("port `{port_name}` pin {:?}", site.key)
         };
         if site.leaves.is_empty() {
             return Err(format!("{site_desc}: has no contributing access leaves"));
@@ -89,7 +89,7 @@ impl EvalContext<'_> {
             if c.layer != layer {
                 return Err(format!(
                     "{site_desc}: access contributions mix layers {:?} ({}) and {:?} ({}): one \
-                     site must lie on a single metal layer",
+                     pin must lie on a single metal layer",
                     layer, contribs[0].label, c.layer, c.label
                 ));
             }
@@ -101,9 +101,9 @@ impl EvalContext<'_> {
             all_rects.extend(c.rects.iter().copied());
         }
         let region = Region::from_rects(all_rects.iter().copied())
-            .map_err(|e| format!("{site_desc}: invalid or empty site metal: {e}"))?;
+            .map_err(|e| format!("{site_desc}: invalid or empty pin metal: {e}"))?;
         if region.is_empty() {
-            return Err(format!("{site_desc}: site metal region is empty"));
+            return Err(format!("{site_desc}: pin metal region is empty"));
         }
         if !region.is_connected() {
             let components = region.connected_components();
@@ -162,7 +162,7 @@ impl EvalContext<'_> {
         });
 
         // 5. Preserve transformed designated conductor strip (without mating ends)
-        //    when the site copies a single checked child/subcell site carrying one.
+        //    when the pin copies a single checked child/subcell pin carrying one.
         let intact_forward_designated = if contribs.len() == 1
             && matches!(contribs[0].identity, LeafIdentity::ChildSite { .. })
             && let Some((d_axis, d_rect)) = contribs[0].designated
@@ -374,7 +374,7 @@ impl EvalContext<'_> {
         })
     }
 
-    /// The metal of a placed child's site: its exact region where the child's
+    /// The metal of a placed child's pin: its exact region where the child's
     /// interface is checked, else its contact's rectangle; with where it came
     /// from and the strip that it designates.
     fn child_site_leaf(
@@ -394,7 +394,7 @@ impl EvalContext<'_> {
             .ok_or_else(|| format!("{at}: contact `{}` has no shape", cs.contact))?;
         if shape.net != port {
             return Err(format!(
-                "{at}: child site `{}.{}` connects to net {:?}, not \
+                "{at}: child pin `{}.{}` connects to net {:?}, not \
                  declared port {port:?}",
                 cs.instance, cs.child_port, shape.net
             ));
@@ -402,16 +402,15 @@ impl EvalContext<'_> {
         let (rects, is_rectangle, bounds) = if contact.checked_site {
             let proto_reg = contact.site_region.as_option().ok_or_else(|| {
                 format!(
-                    "{at}: checked child contact `{}` is missing \
-                     canonical site_region",
+                    "{at}: checked child contact `{}` has no canonical region",
                     cs.contact
                 )
             })?;
             let reg = Region::from_proto_normalized(proto_reg)
-                .map_err(|e| format!("{at}: invalid site region on `{}`: {e}", cs.contact))?;
+                .map_err(|e| format!("{at}: invalid pin region on `{}`: {e}", cs.contact))?;
             let b = reg
                 .bounds()
-                .ok_or_else(|| format!("{at}: empty site region on `{}`", cs.contact))?;
+                .ok_or_else(|| format!("{at}: empty pin region on `{}`", cs.contact))?;
             (reg.rects().to_vec(), reg.is_rectangle(), b)
         } else {
             let r = rect_of(shape.rect.as_option())
@@ -527,7 +526,7 @@ impl EvalContext<'_> {
     }
 }
 
-/// An access leaf as its errors name it: the port and the site that it is a
+/// An access leaf as its errors name it: the port and the pin that it is a
 /// leaf of, and its label.
 struct LeafAt<'a> {
     port: &'a str,
@@ -618,29 +617,29 @@ fn compute_straight_orientation(region: &Region, contribs: &[LeafContribData]) -
     }
 }
 
-/// A port's sites, and whether they are one without a name.
+/// A port's pins, and whether they are one without a name.
 pub(super) struct PortSites {
     pub(super) single_unnamed_site: bool,
     pub(super) sites: Vec<SiteAssembly>,
 }
 
 /// The child's port that a port of the interface forwards whole, by the
-/// child's instance, and the keys of the port's sites.
+/// child's instance, and the keys of the port's pins.
 pub(super) struct WholeForward {
     pub(super) instance: String,
     pub(super) child_port: String,
     pub(super) site_keys: Vec<String>,
 }
 
-/// The interface's ports assembled: each one's sites, by its name, and what
+/// The interface's ports assembled: each one's pins, by its name, and what
 /// each whole-forwarded one forwards.
 pub(super) struct Ports {
     pub(super) sites: BTreeMap<String, PortSites>,
     pub(super) forwards: HashMap<String, WholeForward>,
 }
 
-/// Every port's sites assembled, each site's region held to its invariants,
-/// and no two sites' interiors overlapping on a layer, within a port and
+/// Every port's pins assembled, each pin's region held to its invariants,
+/// and no two pins' interiors overlapping on a layer, within a port and
 /// across ports.
 pub(super) fn assemble_ports(
     ctx: &EvalContext<'_>,
@@ -662,13 +661,13 @@ pub(super) fn assemble_ports(
                 if prev_reg.overlaps_interior(&assembly.region) {
                     if *prev_port == ap.name {
                         return Err(format!(
-                            "port `{}`: sites {:?} and {:?} have intersecting interiors on layer \
+                            "port `{}`: pins {:?} and {:?} have intersecting interiors on layer \
                              {:?}",
                             ap.name, prev_key, assembly.site.key, assembly.site.layer
                         ));
                     }
                     return Err(format!(
-                        "port `{prev_port}` site {prev_key:?} and port `{}` site {:?} have \
+                        "port `{prev_port}` pin {prev_key:?} and port `{}` pin {:?} have \
                          intersecting interiors on layer {:?}",
                         ap.name, assembly.site.key, assembly.site.layer
                     ));

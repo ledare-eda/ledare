@@ -153,7 +153,7 @@ impl Variant {
 
     /// Every leaf `AccessExpr` in `self.interface` that directly selects
     /// conductor `id` (unwrapping `AccessExpr::Union` recursively, across both
-    /// single-site and named-site ports).
+    /// single-pin and named-pin ports).
     pub fn interface_access_for(&self, id: Id) -> Vec<&AccessExpr> {
         fn collect<'a>(expr: &'a AccessExpr, target: Id, out: &mut Vec<&'a AccessExpr>) {
             match expr {
@@ -2616,7 +2616,7 @@ pub struct PortDecl {
     pub of: Crossing,
     /// The block's port, or the net that leaves a subcell.
     pub name: String,
-    /// Single unnamed site or named sites table.
+    /// Single unnamed pin or named pins table.
     pub body: PortBody,
     /// Source span of the `expose(...)` call.
     pub range: Span,
@@ -2646,19 +2646,19 @@ impl PortDecl {
     }
 }
 
-/// Resolved site body of a [`PortDecl`].
+/// Resolved pin body of a [`PortDecl`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PortBody {
-    /// Single unnamed site (`expose(port("a"), access)`).
+    /// Single unnamed pin (`expose(port("a"), access)`).
     Single(AccessExpr),
-    /// Named sites table (`expose(port("vdd"), sites = {...},
-    /// optional_sites = [...])`).
+    /// Named pins table (`expose(port("vdd"), pins = {...},
+    /// optional_pins = [...])`).
     Sites {
-        /// Declared sites in authored order.
+        /// Declared pins in authored order.
         sites: Vec<SiteDecl>,
-        /// Site keys marked optional in authored order.
+        /// Pin keys marked optional in authored order.
         optional_sites: Vec<String>,
-        /// Source span of the `sites` dictionary.
+        /// Source span of the `pins` dictionary.
         range: Span,
     },
     /// Whole-pin forward (`forward(port("X.p"))` or one expanded member of
@@ -2673,20 +2673,20 @@ pub enum PortBody {
     },
 }
 
-/// One resolved named site of a multi-site or named single-site port.
+/// One resolved named pin of a multi-pin or named single-pin port.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SiteDecl {
-    /// Public site key.
+    /// Public pin key.
     pub key: String,
-    /// Resolved access expression for this site.
+    /// Resolved access expression for this pin.
     pub access: AccessExpr,
-    /// Whether this site is listed in `optional_sites`.
+    /// Whether this pin is listed in `optional_pins`.
     pub optional: bool,
-    /// Source span of the site key in the `sites` dictionary.
+    /// Source span of the pin key in the `pins` dictionary.
     pub key_range: Span,
 }
 
-/// Resolved access expression for a port or site.
+/// Resolved access expression for a port or pin.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AccessExpr {
     /// Whole local wire, column, rail, or strap.
@@ -2725,9 +2725,9 @@ pub enum AccessExpr {
         /// Call span.
         range: Span,
     },
-    /// Selected direct child site (`site(port("X1.vdd")[, key = "k"])`).
+    /// Selected direct child pin (`pin(port("X1.vdd")[, key = "k"])`).
     Site {
-        /// Child instance pin and optional site key.
+        /// Child instance pin and optional pin key.
         pin: PinEntry,
         /// Call span.
         range: Span,
@@ -2815,9 +2815,9 @@ pub struct LandmarkDecl {
 pub enum MidlineSource {
     /// Resolved local wire, column, rail, or straight strap.
     Conductor(Id, Span),
-    /// Direct child site (`site(port("X1.y")[, key = "k"])`).
+    /// Direct child pin (`pin(port("X1.y")[, key = "k"])`).
     Site {
-        /// Child instance pin and optional site key.
+        /// Child instance pin and optional pin key.
         pin: PinEntry,
         /// Call span.
         range: Span,
@@ -2941,7 +2941,7 @@ pub enum GuaranteeKind {
         of: Crossing,
         /// The block's port, or the net that leaves a subcell.
         port: String,
-        /// Optional local site key (`None` when omitted).
+        /// Optional local pin key (`None` when omitted).
         site: Option<String>,
         /// Optional explicit straight source designating the strip.
         along: Option<Box<AccessExpr>>,
@@ -2957,7 +2957,7 @@ pub enum GuaranteeKind {
         port: String,
         /// Required local outline edges (non-empty, deduplicated).
         to: Vec<Edge>,
-        /// Optional local site key (`None` when omitted).
+        /// Optional local pin key (`None` when omitted).
         site: Option<String>,
         /// Optional explicit straight source designating the strip.
         along: Option<Box<AccessExpr>>,
@@ -2980,11 +2980,11 @@ pub struct ConnectDecl {
 /// Resolved requirement form of a [`ConnectDecl`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConnectKind {
-    /// Every listed site must be connected.
+    /// Every listed pin must be connected.
     AllOf(Vec<String>),
-    /// At least one listed site must be connected.
+    /// At least one listed pin must be connected.
     AnyOf(Vec<String>),
-    /// Every site of the port must be connected.
+    /// Every pin of the port must be connected.
     AllSites,
 }
 
@@ -3008,7 +3008,7 @@ impl ConnectDecl {
                     items.join(", ")
                 )
             }
-            ConnectKind::AllSites => format!("connect(port({:?}), all_sites = True)", self.port),
+            ConnectKind::AllSites => format!("connect(port({:?}), all_pins = True)", self.port),
         }
     }
 }

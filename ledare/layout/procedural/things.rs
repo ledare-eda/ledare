@@ -244,14 +244,14 @@ pub(crate) struct Terminal {
     /// Whether its source is a pin of a row of cells' cell, which the graph
     /// holds only once something of it meets the route point, as Stick's
     /// expansion writes a cell's pin at the join that takes it, and which
-    /// `interface(...)` forwards as a block port site.
+    /// `interface(...)` forwards as a block port pin.
     pub cell: bool,
-    /// Named site key on a checked child port (empty when unnamed or legacy).
+    /// Named pin key on a checked child port (empty when unnamed or legacy).
     pub site_key: String,
-    /// Whether this contact comes from an `optional_sites` entry on a checked child.
+    /// Whether this contact comes from an `optional_pins` entry on a checked child.
     pub optional_site: bool,
-    /// Exact canonical site region in parent coordinates when this route point
-    /// comes from a checked child access site.
+    /// Exact canonical pin region in parent coordinates when this route point
+    /// comes from a checked child access pin.
     pub site_region: Option<physical_interface::Region>,
     /// True when this route point explicitly requests a continuation (`continues = True`).
     pub continues: bool,

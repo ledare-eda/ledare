@@ -6,19 +6,19 @@ layout(
         exports = [
             expose(
                 port("bias"),
-                sites = {"bias_u": edge_part(bias_u, "top"), "bias_l": edge_part(bias_l, "bottom")},
+                pins = {"bias_u": edge_part(bias_u, "top"), "bias_l": edge_part(bias_l, "bottom")},
             ),
             expose(
                 port("vss"),
-                sites = {
+                pins = {
                     "mid_u": between_joins(mid_u, t_m1, t_m2),
                     "mid_l": between_joins(mid_l, t_m3, t_m4),
                 },
             ),
         ],
         requires_from_parent = [
-            connect(port("bias"), all_sites = True),
-            connect(port("vss"), all_sites = True),
+            connect(port("bias"), all_pins = True),
+            connect(port("vss"), all_pins = True),
         ],
     ),
     frames = [

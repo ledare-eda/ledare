@@ -8,7 +8,7 @@ def core():
     return layout(
         interface = interface(
             exports = [
-                expose(net("a"), sites = {"access_a": a_pin}),
+                expose(net("a"), pins = {"access_a": a_pin}),
                 expose(net("b"), b_pin),
                 expose(net("y"), between_joins(y_pin, t_y_pmos, t_y_nmos)),
                 expose(net("vdd"), vdd_pin),

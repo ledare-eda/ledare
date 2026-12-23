@@ -3,7 +3,7 @@
 
 //! What the returned interface guarantees, written into the authored interface:
 //! the edges that abut, the lines at a coordinate, and the offers of
-//! `continuable` and `reaches` at a port's site.
+//! `continuable` and `reaches` at a port's pin.
 
 use std::collections::BTreeMap;
 
@@ -141,9 +141,9 @@ pub(super) fn author_guarantees(
 struct SeenGuarantees {
     abut: BTreeMap<String, Place>,
     landmarks: BTreeMap<String, Place>,
-    /// By port and site.
+    /// By port and pin.
     continuables: BTreeMap<(String, String), Place>,
-    /// By port, site and edge, each with its label.
+    /// By port, pin and edge, each with its label.
     reaches: BTreeMap<(String, String, String), (Place, String)>,
 }
 
@@ -187,7 +187,7 @@ impl SeenGuarantees {
         if let Some(first) = self.continuables.get(&key) {
             return Err(format!(
                 "duplicate active `continuable` guarantee on port {port:?}{} (first at line {}): \
-                 one site offers at most one continuable conductor",
+                 one pin offers at most one continuable conductor",
                 site_desc(site),
                 line_number(inputs, first)
             ));
@@ -224,12 +224,12 @@ impl SeenGuarantees {
     }
 }
 
-/// ` site "<key>"`, or "" for the single unnamed site.
+/// ` pin "<key>"`, or "" for the single unnamed pin.
 fn site_desc(site: &str) -> String {
     if site.is_empty() {
         String::new()
     } else {
-        format!(" site {site:?}")
+        format!(" pin {site:?}")
     }
 }
 
@@ -253,7 +253,7 @@ fn author_guaranteed_line(
     author_line_at(scope, recorder, at, Some(lm_name), written, errors);
 }
 
-/// What a guarantee offers at a site.
+/// What a guarantee offers at a pin.
 #[derive(Clone, Copy)]
 enum Offered {
     /// A conductor that the parent may continue, `continuable(...)`.
@@ -262,13 +262,13 @@ enum Offered {
     Reaches,
 }
 
-/// A guarantee that offers something at one site of a port.
+/// A guarantee that offers something at one pin of a port.
 struct SiteOffer<'a> {
     offered: Offered,
     port: &'a str,
     /// What the script names `port` as ([`crossing_kind`]).
     kind: Kind,
-    /// The site that the script named.
+    /// The pin that the script named.
     site: Option<&'a str>,
     along: Option<&'a ScriptAccessLeaf>,
     /// The group of a `reaches(port_group(...))` that `port` is a member of.
@@ -291,7 +291,7 @@ impl SiteOffer<'_> {
         }
     }
 
-    /// The key of the site that the offer binds to: the one that it names, or
+    /// The key of the pin that the offer binds to: the one that it names, or
     /// the port's only one.
     fn bind_site(&self, authored: &AuthoredInterface) -> Result<String, String> {
         let port = self.port;
@@ -320,12 +320,12 @@ impl SiteOffer<'_> {
             if !ap.named_sites {
                 return Err(format!(
                     "{called_on_port} specifies `key = {req:?}`, but port {port:?} has a single \
-                     unnamed site: omit `key`"
+                     unnamed pin: omit `key`"
                 ));
             }
             if !ap.sites.iter().any(|s| s.key == *req) {
                 return Err(format!(
-                    "{called_on_port} references unknown site {req:?} (available sites: {})",
+                    "{called_on_port} references unknown pin {req:?} (available pins: {})",
                     keys()
                 ));
             }
@@ -334,17 +334,17 @@ impl SiteOffer<'_> {
         match (ap.sites.as_slice(), self.group) {
             ([only], _) => Ok(only.key.clone()),
             ([], _) => Err(format!(
-                "{called} on port {port:?} has no active site to bind"
+                "{called} on port {port:?} has no active pin to bind"
             )),
             (sites, Some(group)) => Err(format!(
-                "`reaches(port_group({group:?}))` member {port:?} has {} sites ({}): a group \
-                 requires exactly one site on each member port; declare individual \
+                "`reaches(port_group({group:?}))` member {port:?} has {} pins ({}): a group \
+                 requires exactly one pin on each member port; declare individual \
                  `reaches(port({port:?}), key = ..., to = ...)` guarantees instead",
                 sites.len(),
                 keys()
             )),
             (_, None) => Err(format!(
-                "{called} on multi-site port {port:?} requires `key = ...` (available sites: {})",
+                "{called} on port {port:?}, which has several pins, requires `key = ...` (available pins: {})",
                 keys()
             )),
         }
@@ -366,7 +366,7 @@ impl SiteOffer<'_> {
     }
 }
 
-/// Writes a `continuable(...)`, which offers its site's conductor to the
+/// Writes a `continuable(...)`, which offers its pin's conductor to the
 /// parent to continue, to the edge `to` where it names one.
 fn author_continuable(
     scope: Scope<'_>,
@@ -406,7 +406,7 @@ fn author_continuable(
 }
 
 /// Writes a `reaches(...)`, or one member's of a port group's, which
-/// offers its site at the edges `to` for the parent to mate with.
+/// offers its pin at the edges `to` for the parent to mate with.
 fn author_reaches(
     scope: Scope<'_>,
     recorder: &mut Recorder,

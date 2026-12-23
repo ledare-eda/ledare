@@ -372,7 +372,7 @@ fn a_mirror_x_of_two_crossed_straps_steps_each_as_the_others_image() {
                   gate(right(upper)), layer = \"m3\")),\n";
     let symmetry = "                mirror_x(columns = {c: c, hl: hr}),\n";
     let ports = "            expose(port(\"g\"), c),\n            \
-                 expose(port(\"h\"), sites = {\"l\": hl, \"r\": hr}),\n";
+                 expose(port(\"h\"), pins = {\"l\": hl, \"r\": hr}),\n";
     for pdk in PDKS {
         let label = format!("{pdk} stepped mirror_x");
         let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
@@ -387,7 +387,7 @@ fn a_mirror_x_of_two_crossed_straps_steps_each_as_the_others_image() {
         )
         .replace(
             "        ],\n    ),\n)",
-            "        ],\n        requires_from_parent = [\n            connect(port(\"h\"), all_sites = True),\n        ],\n    ),\n)",
+            "        ],\n        requires_from_parent = [\n            connect(port(\"h\"), all_pins = True),\n        ],\n    ),\n)",
         );
         let placed = place(&tag, pdk, &text, &devices, &pairs);
         let (chosen, expanded, lowered) = drawn(&label, placed);

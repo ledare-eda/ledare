@@ -39,7 +39,7 @@ impl LogicalEndpoint {
 #[derive(Clone, Debug)]
 pub(super) struct InternalChoice {
     pub(super) components: BTreeSet<CompId>,
-    /// `(node_id, comp_id, display_label)` of each participating site/piece.
+    /// `(node_id, comp_id, display_label)` of each participating pin/piece.
     pub(super) members: Vec<(usize, CompId, String)>,
     /// Distinct logical endpoints represented by this choice.
     pub(super) logical_endpoints: Vec<LogicalEndpoint>,
@@ -226,10 +226,10 @@ fn terminal_devices(endpoints: &[String]) -> Vec<String> {
 #[derive(Clone, Debug)]
 pub(super) struct PublicChoice {
     pub(super) components: BTreeSet<CompId>,
-    /// `(site_key, Option<(comp_id, representative_node_id)>)` for each site in
-    /// the choice; `None` marks a site whose export support check failed.
+    /// `(site_key, Option<(comp_id, representative_node_id)>)` for each pin in
+    /// the choice; `None` marks a pin whose export support check failed.
     pub(super) sites: Vec<(String, Option<(CompId, usize)>)>,
-    /// True iff this choice is non-empty and every site in it passed export
+    /// True iff this choice is non-empty and every pin in it passed export
     /// support validation (only valid choices may cover internal choices).
     pub(super) all_sites_valid: bool,
     pub(super) declaration: String,
@@ -367,7 +367,7 @@ pub(super) fn forwarded_child_port<'a>(
 }
 
 /// Reduces a placed child port's published requirements into `(site_keys, decl)`
-/// choices. Optional sites produce no choice.
+/// choices. Optional pins produce no choice.
 fn reduce_child_port_choices(
     port: &InterfacePort,
     reqs: &[&Requirement],
@@ -390,7 +390,7 @@ fn reduce_child_port_choices(
                     Some(ConnectForm::CONNECT_FORM_ALL_OF) => {
                         let decl = format!("requires all_of {:?}", c.site_keys);
                         for k in &c.site_keys {
-                            out.push((vec![k.clone()], format!("requires site `{k}` ({decl})")));
+                            out.push((vec![k.clone()], format!("requires pin `{k}` ({decl})")));
                         }
                     }
                     Some(ConnectForm::CONNECT_FORM_ANY_OF) => {
@@ -415,9 +415,9 @@ fn reduce_child_port_choices(
                                 );
                                 for k in &c.site_keys {
                                     let desc = if k.is_empty() {
-                                        format!("requires forwarded site ({origin_tag})")
+                                        format!("requires forwarded pin ({origin_tag})")
                                     } else {
-                                        format!("requires forwarded site `{k}` ({decl})")
+                                        format!("requires forwarded pin `{k}` ({decl})")
                                     };
                                     out.push((vec![k.clone()], desc));
                                 }
@@ -438,9 +438,9 @@ fn reduce_child_port_choices(
                     for k in &fwd.site_keys {
                         if active_set.contains(k.as_str()) {
                             let desc = if k.is_empty() {
-                                format!("requires forwarded site ({origin_tag})")
+                                format!("requires forwarded pin ({origin_tag})")
                             } else {
-                                format!("requires forwarded site `{k}` ({origin_tag})")
+                                format!("requires forwarded pin `{k}` ({origin_tag})")
                             };
                             out.push((vec![k.clone()], desc));
                         }
@@ -456,7 +456,7 @@ fn reduce_child_port_choices(
             let desc = if k.is_empty() {
                 "requires connection".to_string()
             } else {
-                format!("requires site `{k}`")
+                format!("requires pin `{k}`")
             };
             out.push((vec![k.clone()], desc));
         }

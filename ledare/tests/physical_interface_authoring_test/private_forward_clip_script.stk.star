@@ -7,7 +7,7 @@ def inner():
     """Place `X1` (`buf_adj_any_script`) and forward all ports unchanged.
 
     Returns:
-      The private physical interface forwarding `X1`'s `vdd` sites unchanged.
+      The private physical interface forwarding `X1`'s `vdd` pins unchanged.
     """
     stage = cell("stage", part("X1"))
     place_rows([stage])
@@ -21,7 +21,7 @@ def inner():
     )
 
 def layout():
-    """Feed `inner`'s forwarded `left` `vdd` site on M1 and export it cleanly.
+    """Feed `inner`'s forwarded `left` `vdd` pin on M1 and export it cleanly.
 
     Returns:
       The authored physical interface exporting the M1 `vdd` feed.
@@ -29,7 +29,7 @@ def layout():
     stage = cell("stage", subcell(inner))
     placed = place_rows([stage])
     inst = placed.cell(subcell(inner))
-    t_left = route_point("t_left", source = inst.site(net("vdd"), key = "left"))
+    t_left = route_point("t_left", source = inst.pin(net("vdd"), key = "left"))
     feed = segment(
         "feed",
         t_left,
@@ -41,9 +41,9 @@ def layout():
     statement(line_at(midline(feed), x = -1200))
     return interface(
         exports = [
-            expose(port("a"), inst.site(net("a"))),
-            expose(port("y"), inst.site(net("y"))),
+            expose(port("a"), inst.pin(net("a"))),
+            expose(port("y"), inst.pin(net("y"))),
             expose(port("vdd"), run(feed)),
-            expose(port("vss"), inst.site(net("vss"))),
+            expose(port("vss"), inst.pin(net("vss"))),
         ],
     )

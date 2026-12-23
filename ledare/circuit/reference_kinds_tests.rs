@@ -236,6 +236,21 @@ fn a_pin_is_refused_with_the_connections_to_write() {
 }
 
 #[test]
+fn a_pin_of_a_name_alone_is_refused_with_the_connections_that_it_may_mean() {
+    assert_eq!(
+        pin_of_name("M1.g"),
+        "`pin` takes a port, `pin(port(\"M1.g\"))`, and is its metal: for the connection itself \
+         write `term(\"M1.g\")` of a device or `port(\"M1.g\")` of a block"
+    );
+    // A name of no connection's form gives an example of each.
+    assert_eq!(
+        pin_of_name("vss"),
+        "`pin` takes a port, `pin(port(\"X1.y\"))`, and is its metal: for the connection itself \
+         write `term(\"M1.d\")` of a device or `port(\"X1.y\")` of a block"
+    );
+}
+
+#[test]
 fn a_connection_is_a_terminal_of_a_device_and_a_port_of_a_block() {
     assert_eq!(Kind::Terminal.mistaken("M1.g", "M1", false), None);
     assert_eq!(Kind::PartPort.mistaken("X1.y", "X1", true), None);

@@ -540,7 +540,7 @@ fn shared_source_highlighting_strictly_from_drawing_bindings() {
     assert!(without_bindings.landmarks[0].shared_sources.is_empty());
     assert!(without_bindings.landmarks[1].shared_sources.is_empty());
 
-    // Landmark selection key is strictly separate from port/site selection key of the same name.
+    // Landmark selection key is strictly separate from port/pin selection key of the same name.
     assert_ne!(
         without_bindings.landmarks[0].selection_key,
         without_bindings.ports[0].selection_key
@@ -561,7 +561,7 @@ fn shared_source_highlighting_strictly_from_drawing_bindings() {
         without_bindings.ports[0].sites[0]
             .selection_key
             .resource_kind,
-        "site"
+        "pin"
     );
 
     // With DrawingBindings linking `bus_axis` -> `run_out` -> `out:bar` (and NOT `vdd`):
@@ -684,7 +684,7 @@ fn inverted_u_exact_outline_suppresses_seams_and_excludes_cavity_hit() {
         8,
         "inverted-U orthogonal polygon has exactly 8 vertices (no internal seams)"
     );
-    // Selecting either arm or the crossbar hits the unified U site; empty centre does NOT!
+    // Selecting either arm or the crossbar hits the unified U pin; empty centre does NOT!
     assert!(hit_test_site(u_site, 100.0, 400.0), "left arm inside U");
     assert!(hit_test_site(u_site, 900.0, 400.0), "right arm inside U");
     assert!(hit_test_site(u_site, 500.0, 900.0), "crossbar inside U");
@@ -721,7 +721,7 @@ fn mating_continuable_incidental_and_derived_side_coverage() {
         identity: MessageField::some(identity("@@//blocks/mux:mux", "mux", false)),
         outline: MessageField::some(rect(0, 0, 1000, 1000)),
         ports: vec![
-            // `any_of(left, right)` offered on opposite sides + optional extra site on top.
+            // `any_of(left, right)` offered on opposite sides + optional extra pin on top.
             InterfacePort {
                 name: "p_any".to_owned(),
                 sites: vec![
@@ -832,7 +832,7 @@ fn mating_continuable_incidental_and_derived_side_coverage() {
                 ],
                 ..Default::default()
             },
-            // Implicit sole site offered on BOTTOM.
+            // Implicit sole pin offered on BOTTOM.
             InterfacePort {
                 name: "p_sole".to_owned(),
                 single_unnamed_site: true,
@@ -901,7 +901,7 @@ fn mating_continuable_incidental_and_derived_side_coverage() {
         pdk_fallback: "demo",
     });
 
-    // Check continuable vs reaches marks & optional site labeling.
+    // Check continuable vs reaches marks & optional pin labeling.
     let p_any = &scene.ports[0];
     let left_strip = p_any.sites[0]
         .designated
@@ -949,9 +949,9 @@ fn mating_continuable_incidental_and_derived_side_coverage() {
     assert_eq!(cov(p_all, "right").missing_choices, vec!["p_all.left"]);
     // Incidental edge metal on bottom is distinguished from offered mating ends.
     assert_eq!(p_all.sites[0].incidental_edge_sides, vec!["bottom"]);
-    assert_eq!(p_all.policy_rows[0].form, "all_sites");
+    assert_eq!(p_all.policy_rows[0].form, "all_pins");
 
-    // Implicit sole site offered on BOTTOM.
+    // Implicit sole pin offered on BOTTOM.
     let p_sole = &scene.ports[2];
     assert!(cov(p_sole, "bottom").covers_all);
     assert!(!cov(p_sole, "top").covers_all);
@@ -1218,7 +1218,7 @@ fn port_groups_repeated_connect_rows_statuses_counterexample_and_whole_forward()
     assert_eq!(scene.port_groups[1].missing_feeds.len(), 1);
     assert_eq!(scene.port_groups[1].missing_feeds[0].port, "vbias");
 
-    // `in_p` carries whole_forward row + site origin selection key.
+    // `in_p` carries whole_forward row + pin origin selection key.
     let in_p = &scene.ports[0];
     assert_eq!(in_p.policy_rows.len(), 1);
     assert_eq!(in_p.policy_rows[0].form, "whole_forward");
@@ -1253,7 +1253,7 @@ fn port_groups_repeated_connect_rows_statuses_counterexample_and_whole_forward()
     );
     assert_eq!(
         row0.selection_key.public_key, "vbias:any_of:a,b",
-        "selection identity uses sorted site keys"
+        "selection identity uses sorted pin keys"
     );
     assert_eq!(row0.status, "covered_by_public_requirement");
     assert_eq!(row0.attachments.len(), 1);
@@ -1577,8 +1577,8 @@ fn build_parent_with_children(
 #[test]
 fn child_boundary_proportional_and_logical_from_interface_alone() {
     // Child X1 has:
-    // - U-shaped `in_p` site (left/right arms + crossbar) on m2, attached to parent net `sig_in`
-    // - Continuable `out_p` site on RIGHT edge on m2, extended by parent segment to via `v_stop`
+    // - U-shaped `in_p` pin (left/right arms + crossbar) on m2, attached to parent net `sig_in`
+    // - Continuable `out_p` pin on RIGHT edge on m2, extended by parent segment to via `v_stop`
     // - Vertical landmark `mid` with `line_at` guarantee
     // - Abutting `left` edge
     let x1_iface = PhysicalInterface {
@@ -1816,7 +1816,7 @@ fn child_boundary_proportional_and_logical_from_interface_alone() {
         None,
     );
 
-    // 1. Opaque `cell` box replaced by transformed child site metal rects in `scene.morph_rects`.
+    // 1. Opaque `cell` box replaced by transformed child pin metal rects in `scene.morph_rects`.
     let cell_layer = scene.palette.by_name.get("cell").copied();
     let x1_dev = scene.devices.iter().position(|d| d.name == "X1");
     assert!(
@@ -1832,7 +1832,7 @@ fn child_boundary_proportional_and_logical_from_interface_alone() {
             .morph_rects
             .iter()
             .any(|r| Some(r.layer) == m2_layer && r.p[0] >= 1000.0 && r.p[2] <= 2000.0),
-        "transformed child site metal rects emitted in scene.morph_rects"
+        "transformed child pin metal rects emitted in scene.morph_rects"
     );
 
     // 2. Child boundary carries exact transformed outline, landmarks, abutting edges.
@@ -1848,7 +1848,7 @@ fn child_boundary_proportional_and_logical_from_interface_alone() {
     assert!(cb.landmarks[0].published_position.is_some());
 
     // 3. Distinct child-local pin name vs parent net name, exact transformed U-polygon,
-    //    actual attachment (1 pad + 2 cuts) separated from unoccupied site metal!
+    //    actual attachment (1 pad + 2 cuts) separated from unoccupied pin metal!
     let in_port = cb
         .ports
         .iter()
@@ -1885,7 +1885,7 @@ fn child_boundary_proportional_and_logical_from_interface_alone() {
         .expect("v_in via glyph");
     assert!(
         v_in_glyph.lx >= in_site.l_box[0] - 1e-6 && v_in_glyph.lx <= in_site.l_box[2] + 1e-6,
-        "attached wire/via X {} must lie inside child site logical X [{}, {}]",
+        "attached wire/via X {} must lie inside child pin logical X [{}, {}]",
         v_in_glyph.lx,
         in_site.l_box[0],
         in_site.l_box[2]
@@ -1908,7 +1908,7 @@ fn child_boundary_proportional_and_logical_from_interface_alone() {
         };
     assert!(
         pin_end_ly >= in_site.l_box[1] - 4.0 && pin_end_ly <= in_site.l_box[3] + 4.0,
-        "vertical wire pin endpoint Y {pin_end_ly} (rect {:?}, via Y {}) must meet child site logical Y [{}, {}]",
+        "vertical wire pin endpoint Y {pin_end_ly} (rect {:?}, via Y {}) must meet child pin logical Y [{}, {}]",
         wire_rect.l,
         v_in_glyph.ly,
         in_site.l_box[1],
@@ -1930,12 +1930,12 @@ fn child_boundary_proportional_and_logical_from_interface_alone() {
     assert_eq!(cont.stopping_terminal, "via `v_stop`");
     assert!(!cont.pieces.is_empty());
 
-    // 6. Physical-scale detail indicator emitted for cavity geometry of inverted-U site.
+    // 6. Physical-scale detail indicator emitted for cavity geometry of inverted-U pin.
     assert!(
         cb.detail_indicators
             .iter()
             .any(|d| d.kind == "cavity_geometry"),
-        "cavity_geometry detail indicator must be emitted for inverted-U site"
+        "cavity_geometry detail indicator must be emitted for inverted-U pin"
     );
 }
 
@@ -2271,7 +2271,7 @@ fn sites_on_opposite_ends_of_one_run_span_logical_outline() {
 
 #[test]
 fn two_aliases_on_single_wire_distinct_identities_and_label_deconfliction() {
-    // Child exposes three aliased ports (`a`, `b`, `c`) all sharing the same physical site spot & wire.
+    // Child exposes three aliased ports (`a`, `b`, `c`) all sharing the same physical pin spot & wire.
     let alias_iface = PhysicalInterface {
         format_version: 1,
         semantics_version: 1,
@@ -2933,8 +2933,8 @@ fn full_render_all_with_interface_bindings_report_and_child_interfaces() {
 
 #[test]
 fn through_site_bounds_child_outline_and_attachment_logical_point() {
-    // Child has a full-height vertical through-site `vdd` (bottom+top mating
-    // ends -> `spans_y = true`) and a shorter non-spanning site `y`. Both
+    // Child has a full-height vertical through-pin `vdd` (bottom+top mating
+    // ends -> `spans_y = true`) and a shorter non-spanning pin `y`. Both
     // attach to parent horizontal tracks routed below the child's initial row.
     let child_iface = PhysicalInterface {
         format_version: 1,
@@ -3238,15 +3238,15 @@ fn through_site_bounds_child_outline_and_attachment_logical_point() {
         .sites[0];
     let y_site = &cb.ports.iter().find(|p| p.child_port == "y").unwrap().sites[0];
 
-    // Both sites stay strictly inside the child's finalized logical outline, and
-    // the through-site `vdd` spans the outline's full height while containing its via.
+    // Both pins stay strictly inside the child's finalized logical outline, and
+    // the through-pin `vdd` spans the outline's full height while containing its via.
     for site in [vdd_site, y_site] {
         assert!(
             site.l_box[0] >= cb.l_outline[0] - 1e-6
                 && site.l_box[1] >= cb.l_outline[1] - 1e-6
                 && site.l_box[2] <= cb.l_outline[2] + 1e-6
                 && site.l_box[3] <= cb.l_outline[3] + 1e-6,
-            "site {} l_box {:?} must stay inside child l_outline {:?}",
+            "pin {} l_box {:?} must stay inside child l_outline {:?}",
             site.display_name,
             site.l_box,
             cb.l_outline
@@ -3256,7 +3256,7 @@ fn through_site_bounds_child_outline_and_attachment_logical_point() {
     assert!((vdd_site.l_box[3] - cb.l_outline[3]).abs() < 1e-6);
 
     // Attachment logical marker agrees with the parent via node's logical
-    // coordinates instead of being pinned to the site centre.
+    // coordinates instead of being pinned to the pin centre.
     let v_vdd_ent = scene
         .entities
         .iter()
@@ -3273,7 +3273,7 @@ fn through_site_bounds_child_outline_and_attachment_logical_point() {
     );
     assert!(
         v_vdd.ly >= vdd_site.l_box[1] - 1e-6 && v_vdd.ly <= vdd_site.l_box[3] + 1e-6,
-        "vdd through-site l_box {:?} must cover via ly {}",
+        "vdd through-pin l_box {:?} must cover via ly {}",
         vdd_site.l_box,
         v_vdd.ly
     );
@@ -3581,8 +3581,8 @@ fn checker_faithful_child_site_and_parent_policy_failure_attribution() {
         ..Default::default()
     };
 
-    // Parent exposes `vdd` with a public site key `"top_rail"` differing from
-    // the child site keys `"left"`/`"right"`, plus an unrelated second row `"aux"`.
+    // Parent exposes `vdd` with a public pin key `"top_rail"` differing from
+    // the child pin keys `"left"`/`"right"`, plus an unrelated second row `"aux"`.
     let parent_iface = PhysicalInterface {
         format_version: 1,
         semantics_version: 1,
@@ -3749,8 +3749,8 @@ fn checker_faithful_child_site_and_parent_policy_failure_attribution() {
         Some(report),
     );
 
-    // Only XL.vdd:right and XR.vdd:left are marked violated; fed sites are
-    // satisfied_locally with deduplicated attachments; optional bus sites are
+    // Only XL.vdd:right and XR.vdd:left are marked violated; fed pins are
+    // satisfied_locally with deduplicated attachments; optional bus pins are
     // passed (never violated).
     let mut violated: Vec<String> = Vec::new();
     for cb in &scene.child_boundaries {
@@ -3771,7 +3771,7 @@ fn checker_faithful_child_site_and_parent_policy_failure_attribution() {
             if s.optional_site {
                 assert_ne!(
                     s.status, "violated",
-                    "optional bus site must not be violated"
+                    "optional bus pin must not be violated"
                 );
             }
         }
@@ -3780,7 +3780,7 @@ fn checker_faithful_child_site_and_parent_policy_failure_attribution() {
     assert_eq!(violated, vec!["XL.vdd:right", "XR.vdd:left"]);
 
     // Parent policy row `top_rail` receives the violated status and merged
-    // counterexample even though child site keys (`left`/`right`) differ from
+    // counterexample even though child pin keys (`left`/`right`) differ from
     // `top_rail`, while the unrelated `aux` row is NOT falsely violated.
     let parent_vdd = &scene.interface.as_ref().unwrap().ports[0];
     let top_rail_row = parent_vdd
@@ -4120,7 +4120,7 @@ fn inverted_u_child_site_logical_morph_preserves_cavity() {
         .collect();
     assert!(
         site_morphs.len() >= 3,
-        "inverted-U site must emit its individual slabs, got {}",
+        "inverted-U pin must emit its individual slabs, got {}",
         site_morphs.len()
     );
 
@@ -4338,7 +4338,7 @@ fn shared_source_resolves_real_authored_interface_and_drawing_bindings() {
 #[test]
 fn root_site_attachments_bind_by_site_origin_and_exclude_unrelated_children() {
     // Models an abutted two-inverter buffer (`buf_adj_stick` pattern):
-    // - `vss` exports ONLY `X1.vss` (unnamed site), while the report records
+    // - `vss` exports ONLY `X1.vss` (unnamed pin), while the report records
     //   parent attachments on BOTH `X1.vss` and `X2.vss`.
     // - `vdd` exports `left` (`X1.vdd`) and `right` (`X2.vdd`) meeting at a
     //   zero-width vertical mating seam `[0, 6120, 0, 6440]`, plus an optional
@@ -4553,10 +4553,10 @@ fn root_site_attachments_bind_by_site_origin_and_exclude_unrelated_children() {
     assert_eq!(vdd_right.attachments[0].rect, [0.0, 6120.0, 0.0, 6440.0]);
     assert!(
         vdd_bus.attachments.is_empty(),
-        "own-metal root site must not inherit child attachments"
+        "own-metal root pin must not inherit child attachments"
     );
 
-    // Clipped forwarded site excludes an attachment outside its exported geometry.
+    // Clipped forwarded pin excludes an attachment outside its exported geometry.
     let clipped_site = &scene
         .ports
         .iter()
@@ -4646,7 +4646,7 @@ fn report_only_mode_does_not_fabricate_public_ports_or_sites_from_internal_or_ch
     );
 
     // 2. Unfed comparator report with child diagnostics (`child:...` and
-    //    coverage diagnostics referencing child sites `right` and `left`).
+    //    coverage diagnostics referencing child pins `right` and `left`).
     let child_report = InterfaceReport {
         format_version: 1,
         semantics_version: 1,
@@ -4702,7 +4702,7 @@ fn report_only_mode_does_not_fabricate_public_ports_or_sites_from_internal_or_ch
     assert!(!child_scene.has_geometry);
     assert!(
         child_scene.ports.is_empty(),
-        "report-only mode must not invent root VDD sites `right`/`left` from child diagnostics: {:?}",
+        "report-only mode must not invent root VDD pins `right`/`left` from child diagnostics: {:?}",
         child_scene.ports
     );
     assert_eq!(child_scene.diagnostics.len(), 2);
@@ -4739,13 +4739,13 @@ fn report_only_mode_does_not_fabricate_public_ports_or_sites_from_internal_or_ch
 }
 
 // =============================================================================
-// 9. A Child Drawn From Its Interface Draws Each Site Once
+// 9. A Child Drawn From Its Interface Draws Each Pin Once
 // =============================================================================
 
 #[test]
 fn child_drawn_from_its_interface_draws_each_site_once_beside_a_legacy_cell() {
     // Row `cells` places `XC`, whose interface is supplied, beside `XU`, whose
-    // is not. `XC` has a vertical site on `m3` from its bottom edge to its top
+    // is not. `XC` has a vertical pin on `m3` from its bottom edge to its top
     // (`a`), a horizontal one on `m4` from its left edge to its right
     // (`vdd.bus`), and a vertical one on `m3` over part of its height (`y`),
     // whose contact names no `device` (legacy `<row>.<inst>.<port>` naming).
@@ -4950,7 +4950,7 @@ fn child_drawn_from_its_interface_draws_each_site_once_beside_a_legacy_cell() {
     let boundary = &scene.child_boundaries[0];
     assert_eq!(boundary.instance, "XC");
 
-    // Each of XC's sites is one rectangle, XC's own, at the site's solved
+    // Each of XC's pins is one rectangle, XC's own, at the pin's solved
     // Logical box: its contact adds no second one at the row's mapping.
     for (port, layer_name, r) in [("a", "m3", A), ("vdd", "m4", BUS), ("y", "m3", Y)] {
         let site_l_box = boundary
@@ -5021,7 +5021,7 @@ fn child_drawn_from_its_interface_draws_each_site_once_beside_a_legacy_cell() {
 }
 
 // =============================================================================
-// Attachment cuts by layer, child interfaces by field, and site sources
+// Attachment cuts by layer, child interfaces by field, and pin sources
 // =============================================================================
 
 /// A parent that places `instance` at its origin in row `r0`, wired by
@@ -5097,7 +5097,7 @@ fn build_bound_child_scene(
     .expect("scene builds")
 }
 
-/// A child interface of one port, `vdd`, whose unnamed site is a strip on
+/// A child interface of one port, `vdd`, whose unnamed pin is a strip on
 /// `layer`.
 fn single_site_interface(top_cell: &str, layer: &str) -> PhysicalInterface {
     PhysicalInterface {
@@ -5180,8 +5180,8 @@ fn vdd_site(scene: &layout_view::scene::Scene) -> &layout_view::scene::ChildSite
 
 #[test]
 fn cut_between_lower_layers_attaches_nothing_to_a_site_above_them() {
-    // A `via1` cut of the site's net lies under the child's `m3` site. It
-    // joins `m1` to `m2`, so nothing attaches to the site.
+    // A `via1` cut of the pin's net lies under the child's `m3` pin. It
+    // joins `m1` to `m2`, so nothing attaches to the pin.
     let mut child_interfaces = BTreeMap::new();
     child_interfaces.insert("inv".to_owned(), single_site_interface("inv", "m3"));
     let bindings = bindings_with_cuts(&[("via1", 11, [320, 1100, 480, 1260])]);
@@ -5196,7 +5196,7 @@ fn cut_between_lower_layers_attaches_nothing_to_a_site_above_them() {
         site.attachments
     );
 
-    // The same cut does attach to a site on a layer that it joins.
+    // The same cut does attach to a pin on a layer that it joins.
     let mut on_m2 = BTreeMap::new();
     on_m2.insert("inv".to_owned(), single_site_interface("inv", "m2"));
     let scene = build_bound_child_scene("X1", &on_m2, &bindings, None, &[("vdd", "vdd")]);
@@ -5210,7 +5210,7 @@ fn cut_between_lower_layers_attaches_nothing_to_a_site_above_them() {
 #[test]
 fn coincident_cuts_attach_only_the_one_that_lands_on_the_site_layer() {
     // A stacked via from `m1` to `m3` has a `via1` cut and a `via2` cut at the
-    // same coordinates. Only `via2` lands on the `m3` site.
+    // same coordinates. Only `via2` lands on the `m3` pin.
     const CUT: [i64; 4] = [320, 1100, 480, 1260];
     let mut child_interfaces = BTreeMap::new();
     child_interfaces.insert("inv".to_owned(), single_site_interface("inv", "m3"));
@@ -5279,7 +5279,7 @@ fn coincident_cuts_attach_only_the_one_that_lands_on_the_site_layer() {
 #[test]
 fn report_wire_join_takes_no_cuts_from_a_via_that_overlaps_it() {
     // The checker reports a same-layer join (no cuts) and, apart from it, a
-    // landing of one `via2` cut. The join stays a wire touch, and the site's
+    // landing of one `via2` cut. The join stays a wire touch, and the pin's
     // cuts sum to the report's one.
     const CUT: [i64; 4] = [320, 1100, 480, 1260];
     let mut child_interfaces = BTreeMap::new();
@@ -5401,8 +5401,8 @@ fn child_interface_resolves_by_bound_field_before_instance_name() {
 
 #[test]
 fn site_sources_resolve_by_port_and_site_handles() {
-    // A draw records a site's authored span under `port:site`, or under the
-    // bare port for its single unnamed site, and a forwarded port's under the
+    // A draw records a pin's authored span under `port:site`, or under the
+    // bare port for its single unnamed pin, and a forwarded port's under the
     // kind `forward`.
     let site = |key: &str, x0: i64| Site {
         key: key.to_owned(),
@@ -5427,7 +5427,7 @@ fn site_sources_resolve_by_port_and_site_handles() {
                 sites: vec![site("", 800)],
                 ..Default::default()
             },
-            // A port whose name is another port's site key.
+            // A port whose name is another port's pin key.
             InterfacePort {
                 name: "left".to_owned(),
                 single_unnamed_site: true,
@@ -5457,11 +5457,11 @@ fn site_sources_resolve_by_port_and_site_handles() {
         format_version: 1,
         source_handles: vec![
             handle("vdd", "port", 10),
-            handle("vdd:left", "site", 11),
+            handle("vdd:left", "pin", 11),
             handle("inp", "port", 13),
-            handle("inp", "site", 13),
+            handle("inp", "pin", 13),
             handle("left", "port", 14),
-            handle("left", "site", 15),
+            handle("left", "pin", 15),
             handle("bias", "forward", 16),
         ],
         ..Default::default()
@@ -5498,7 +5498,7 @@ fn site_sources_resolve_by_port_and_site_handles() {
 }
 
 // =============================================================================
-// A checked report's attachments, a join beside a via, and a site's two ends
+// A checked report's attachments, a join beside a via, and a pin's two ends
 // =============================================================================
 
 /// A parent via pad on `layer` and net `vdd`, as [`vdd_cut`] records a cut.
@@ -5510,7 +5510,7 @@ fn vdd_pad(layer: &str, shape_index: u32, r: [i64; 4]) -> (RunContribution, Laye
     (contribution, ownership)
 }
 
-/// An attachment event of the report on the unnamed `m3` site of `X1.vdd`.
+/// An attachment event of the report on the unnamed `m3` pin of `X1.vdd`.
 fn vdd_event(r: [i64; 4], cut_count: u32) -> AttachmentEvent {
     AttachmentEvent {
         instance: "X1".to_owned(),
@@ -5525,9 +5525,9 @@ fn vdd_event(r: [i64; 4], cut_count: u32) -> AttachmentEvent {
 
 #[test]
 fn checked_report_that_rejects_a_landing_attaches_nothing_to_its_site() {
-    // A `via2` cut of the site's net straddles the right edge of the child's
-    // `m3` site (x 200..600). The checker rejects the landing, so its report
-    // holds a `via_landing` violation and no attachment event for the site.
+    // A `via2` cut of the pin's net straddles the right edge of the child's
+    // `m3` pin (x 200..600). The checker rejects the landing, so its report
+    // holds a `via_landing` violation and no attachment event for the pin.
     const CUT: [i64; 4] = [520, 1100, 680, 1260];
     let mut child_interfaces = BTreeMap::new();
     child_interfaces.insert("inv".to_owned(), single_site_interface("inv", "m3"));
@@ -5543,9 +5543,9 @@ fn checked_report_that_rejects_a_landing_attaches_nothing_to_its_site() {
                 occurrence_path: "X1".to_owned(),
                 port: "vdd".to_owned(),
                 diagnostics: vec![InterfaceDiagnostic {
-                    message: "parent via `w_vdd` on `m3` (net `vdd`) overlaps child site \
+                    message: "parent via `w_vdd` on `m3` (net `vdd`) overlaps child pin \
                               `X1.vdd` but its required pads or cut enclosures do not lie \
-                              wholly within that site's exact region"
+                              wholly within that pin's exact region"
                         .to_owned(),
                     rule: "via_landing".to_owned(),
                     ..Default::default()
@@ -5576,7 +5576,7 @@ fn checked_report_that_rejects_a_landing_attaches_nothing_to_its_site() {
     let site = vdd_site(&scene);
     assert!(
         site.attachments.is_empty(),
-        "the checker accepted no attachment on the site: {:?}",
+        "the checker accepted no attachment on the pin: {:?}",
         site.attachments
     );
     assert_eq!(site.status, "violated");
@@ -5679,7 +5679,7 @@ fn report_join_beside_a_via_takes_neither_its_pad_nor_its_cut() {
     assert_eq!(atts[1]["padRects"].as_array().unwrap().len(), 1);
 }
 
-/// A parent of child X1, whose `vss` rail site on m1 spans the child and is
+/// A parent of child X1, whose `vss` rail pin on m1 spans the child and is
 /// continuable at both ends, as a row of cells' rail is. X1 stands at
 /// `[1000, 2000]`, and the rail's row contact is `r0.X1.vss`. `stops` are the
 /// nodes of the rail's wire, left to right, each drawn at its `x` on the

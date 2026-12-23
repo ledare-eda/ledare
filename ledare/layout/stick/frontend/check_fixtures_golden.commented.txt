@@ -845,9 +845,9 @@ drawable_columns.stk:26:44: `on_m1` is on m1, the rail's metal, so no via lands 
 
 == drawable_pins.stk
 passes on: 
-drawable_pins.stk:9:48: `between_joins` on `self_pin` requires two distinct endpoints, not the same endpoint twice (in gf180mcuD, sky130A)
-                sites = {"flat": flat, "self": between_joins(self_pin, t_tail, t_tail)},
-                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+drawable_pins.stk:9:47: `between_joins` on `self_pin` requires two distinct endpoints, not the same endpoint twice (in gf180mcuD, sky130A)
+                pins = {"flat": flat, "self": between_joins(self_pin, t_tail, t_tail)},
+                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 drawable_pins.stk:16:50: `between_joins` on `floor` references `v`, which `floor` does not join (in gf180mcuD, sky130A)
                     "f": between_joins(floor, z, v),
                                                  ^
@@ -1924,12 +1924,12 @@ passes on: gf180mcuD, sky130A
 
 == strap_pins_refused.stk
 passes on: 
-strap_pins_refused.stk:9:60: `between_joins` on `s1` references `c`, which `s1` does not join (in gf180mcuD, sky130A)
-                sites = {"c": c, "a": between_joins(s1, a, c), "b": between_joins(s2, a, a)},
-                                                           ^
-strap_pins_refused.stk:9:69: `between_joins` on `s2` requires two distinct endpoints, not the same endpoint twice (in gf180mcuD, sky130A)
-                sites = {"c": c, "a": between_joins(s1, a, c), "b": between_joins(s2, a, a)},
-                                                                    ^^^^^^^^^^^^^^^^^^^^^^^
+strap_pins_refused.stk:9:59: `between_joins` on `s1` references `c`, which `s1` does not join (in gf180mcuD, sky130A)
+                pins = {"c": c, "a": between_joins(s1, a, c), "b": between_joins(s2, a, a)},
+                                                          ^
+strap_pins_refused.stk:9:68: `between_joins` on `s2` requires two distinct endpoints, not the same endpoint twice (in gf180mcuD, sky130A)
+                pins = {"c": c, "a": between_joins(s1, a, c), "b": between_joins(s2, a, a)},
+                                                                   ^^^^^^^^^^^^^^^^^^^^^^^
 strap_pins_refused.stk:31:17: this strap lands on `body`'s right end, where another strap lands already, and their vias would stand in one place: list this strap's other joins in that strap (in gf180mcuD, sky130A)
                 s2 := strap(net("vss"), body, a, b, layer = "m2"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -2084,11 +2084,11 @@ passes on: gf180mcuD, sky130A
 == subcells_pin_not_crossing.stk
 passes on: 
 subcells_pin_not_crossing.stk:16:17: net "mid" in `interface` does not cross this private subcell's cut (in gf180mcuD, sky130A)
-                expose(net("mid"), sites = {"c": edge_part(mid_col, "top"), "s": s_mid}),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                expose(net("mid"), pins = {"c": edge_part(mid_col, "top"), "s": s_mid}),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 subcells_pin_not_crossing.stk:20:17: private subcell `interface` cannot declare `requires_from_parent`: only blocks author parent wiring requirements (in gf180mcuD, sky130A)
-                connect(port("mid"), all_sites = True),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                connect(port("mid"), all_pins = True),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_refused.stk
 passes on: 
@@ -2101,10 +2101,10 @@ passes on: gf180mcuD, sky130A
 
 == subcells_same_metal_refused.stk
 passes on: 
-subcells_same_metal_refused.stk:44:13: `same_metal` in the subcell `amp` names "M1", which the subcell `pair` draws: a subcell states the same metal of the members of a group that its own rows draw, and a group that other diagrams draw too is the block's own layout's to state whole, as its cell holds every diagram's gates (in gf180mcuD, sky130A)
+subcells_same_metal_refused.stk:41:13: `same_metal` in the subcell `amp` names "M1", which the subcell `pair` draws: a subcell states the same metal of the members of a group that its own rows draw, and a group that other diagrams draw too is the block's own layout's to state whole, as its cell holds every diagram's gates (in gf180mcuD, sky130A)
             same_metal([part("M1"), part("M2")], coverage = "none"),
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-subcells_same_metal_refused.stk:44:13: `same_metal` in the subcell `amp` names "M2", which the subcell `pair` draws: a subcell states the same metal of the members of a group that its own rows draw, and a group that other diagrams draw too is the block's own layout's to state whole, as its cell holds every diagram's gates (in gf180mcuD, sky130A)
+subcells_same_metal_refused.stk:41:13: `same_metal` in the subcell `amp` names "M2", which the subcell `pair` draws: a subcell states the same metal of the members of a group that its own rows draw, and a group that other diagrams draw too is the block's own layout's to state whole, as its cell holds every diagram's gates (in gf180mcuD, sky130A)
             same_metal([part("M1"), part("M2")], coverage = "none"),
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

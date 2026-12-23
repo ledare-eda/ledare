@@ -31,7 +31,7 @@ fn transform_axis(axis: EnumValue<Axis>, tf: &Transform) -> EnumValue<Axis> {
 ///
 /// Returns `(parent_port, message)` violations for any forward targeting an
 /// unplaced/nonexistent instance, a missing child port, a child port connected
-/// to a different parent net, mismatched `single_unnamed_site`/site keys/per-site
+/// to a different parent net, mismatched `single_unnamed_site`/pin keys/per-pin
 /// `optional_site` flags, or incomplete `fwd.site_keys`.
 pub(super) fn validate_whole_forwards(
     iface: &PhysicalInterface,
@@ -155,7 +155,7 @@ pub(super) fn validate_whole_forwards(
             violations.push((
                 req.port.clone(),
                 format!(
-                    "whole_forward requirement on port `{}` sites {:?} do not match child port \
+                    "whole_forward requirement on port `{}` pins {:?} do not match child port \
                      `{}` on `{}` in declaration order ({:?})",
                     req.port, parent_sites, fwd.child_port, fwd.instance, child_sites
                 ),
@@ -169,7 +169,7 @@ pub(super) fn validate_whole_forwards(
                 req.port.clone(),
                 format!(
                     "whole_forward requirement on port `{}` site_keys {:?} do not match child \
-                     port `{}` sites in declaration order ({:?})",
+                     port `{}` pins in declaration order ({:?})",
                     req.port, fwd.site_keys, fwd.child_port, expected_key_order
                 ),
             ));
@@ -198,8 +198,8 @@ pub(super) fn validate_whole_forwards(
                 violations.push((
                     req.port.clone(),
                     format!(
-                        "whole_forward requirement on port `{}` site `{}` declares layer {:?}, \
-                         but forwarded `{}.{}` site `{}` is on layer {:?}",
+                        "whole_forward requirement on port `{}` pin `{}` declares layer {:?}, \
+                         but forwarded `{}.{}` pin `{}` is on layer {:?}",
                         req.port,
                         parent_site.key,
                         parent_site.layer,
@@ -217,7 +217,7 @@ pub(super) fn validate_whole_forwards(
                 violations.push((
                     req.port.clone(),
                     format!(
-                        "whole_forward requirement on port `{}` site `{}` straight_orientation \
+                        "whole_forward requirement on port `{}` pin `{}` straight_orientation \
                          {:?} does not match transformed `{}.{}` straight_orientation {:?}",
                         req.port,
                         parent_site.key,
@@ -244,7 +244,7 @@ pub(super) fn validate_whole_forwards(
                 violations.push((
                     req.port.clone(),
                     format!(
-                        "whole_forward requirement on port `{}` site `{}` overflowed transforming \
+                        "whole_forward requirement on port `{}` pin `{}` overflowed transforming \
                          `{}.{}`",
                         req.port, parent_site.key, fwd.instance, fwd.child_port
                     ),
@@ -255,8 +255,8 @@ pub(super) fn validate_whole_forwards(
                 violations.push((
                     req.port.clone(),
                     format!(
-                        "whole_forward requirement on port `{}` site `{}` region does not match \
-                         exact transformed `{}.{}` site `{}` region",
+                        "whole_forward requirement on port `{}` pin `{}` region does not match \
+                         exact transformed `{}.{}` pin `{}` region",
                         req.port, parent_site.key, fwd.instance, fwd.child_port, child_site.key
                     ),
                 ));
@@ -275,7 +275,7 @@ pub(super) fn validate_whole_forwards(
                         violations.push((
                             req.port.clone(),
                             format!(
-                                "whole_forward requirement on port `{}` site `{}` designated \
+                                "whole_forward requirement on port `{}` pin `{}` designated \
                                  conductor ({:?}, {actual_strip}) does not match transformed \
                                  `{}.{}` conductor ({expected_orient:?}, {expected_strip:?})",
                                 req.port,
@@ -291,7 +291,7 @@ pub(super) fn validate_whole_forwards(
                     violations.push((
                         req.port.clone(),
                         format!(
-                            "whole_forward requirement on port `{}` site `{}` dropped designated \
+                            "whole_forward requirement on port `{}` pin `{}` dropped designated \
                              conductor metadata from `{}.{}`",
                             req.port, parent_site.key, fwd.instance, fwd.child_port
                         ),
@@ -303,9 +303,9 @@ pub(super) fn validate_whole_forwards(
                         violations.push((
                             req.port.clone(),
                             format!(
-                                "whole_forward requirement on port `{}` site `{}` declares \
+                                "whole_forward requirement on port `{}` pin `{}` declares \
                                  designated conductor {actual_strip} not matching the intact \
-                                 forwarded rectangular site of `{}.{}`",
+                                 forwarded rectangular pin of `{}.{}`",
                                 req.port, parent_site.key, fwd.instance, fwd.child_port
                             ),
                         ));

@@ -162,8 +162,8 @@ impl Expander<'_> {
                                 self.fail(
                                     set.range,
                                     format!(
-                                        "placed site {pin_name} already participates in \
-                                         {earlier_text}: a placed site may participate in at most \
+                                        "placed pin {pin_name} already participates in \
+                                         {earlier_text}: a placed pin may participate in at most \
                                          one meet"
                                     ),
                                 );

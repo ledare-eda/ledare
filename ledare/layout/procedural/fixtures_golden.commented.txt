@@ -5304,7 +5304,7 @@ PAIR = _pair()
        ^^^^^^^
 
 == unbound_name.stk.star
-unbound_name.stk.star:7:17: Variable `pair` not found, did you mean `rail`?
+unbound_name.stk.star:7:17: Variable `pair` not found, did you mean `pin`?
     place_rows([pair])
                 ^^^^
 

@@ -472,7 +472,7 @@ fn place_parent(
 }
 
 /// Copies `ports`' pins from `rows` through production
-/// `draw_lowering::applied::said` (`authored_interface` forwarded child sites).
+/// `draw_lowering::applied::said` (`authored_interface` forwarded child pins).
 fn pass_pins(drawing: &mut Drawing, inputs: &Inputs, rows: &Rows, ports: &[&str], tag: &str) {
     let mut authored_ports = Vec::new();
     for &port in ports {

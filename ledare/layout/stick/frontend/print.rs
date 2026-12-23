@@ -485,8 +485,8 @@ fn port_decl(port: &PortDecl) -> P {
                 "expose",
                 vec![named(port.of.kind(), &port.name)],
                 Keywords::new()
-                    .p("sites", Some(dict))
-                    .p("optional_sites", optional)
+                    .p("pins", Some(dict))
+                    .p("optional_pins", optional)
                     .entry(&port.entry),
             )
         }
@@ -495,7 +495,7 @@ fn port_decl(port: &PortDecl) -> P {
 
 fn site_entry(pin: &PinEntry) -> P {
     call(
-        "site",
+        "pin",
         vec![P::Text(pin.kind.written(&pin.name()))],
         Keywords::new()
             .p("key", pin.site.as_ref().map(string))
@@ -648,7 +648,7 @@ fn connect_decl(c: &ConnectDecl) -> P {
             Some(list(sites.iter().map(string).collect(), false)),
         ),
         ConnectKind::AllSites { .. } => {
-            Keywords::new().p("all_sites", Some(P::Text("True".to_string())))
+            Keywords::new().p("all_pins", Some(P::Text("True".to_string())))
         }
     };
     call(

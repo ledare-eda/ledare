@@ -2800,7 +2800,7 @@ fn junction_aliased_access_landing_enforces_exact_site_symmetry_both_pdks() {
             let Stopped::Failed(failure) = err;
             let text = format!("{failure:?}");
             assert!(
-                text.contains("exact site regions"),
+                text.contains("exact pin regions"),
                 "{pdk} ({pair_target}): expected exact site symmetry refusal, got {text}"
             );
         }
@@ -3061,7 +3061,7 @@ fn two_layer_landing_enforces_exact_site_symmetry_on_both_layers_both_pdks() {
         let Stopped::Failed(failure) = err;
         let text = format!("{failure:?}");
         assert!(
-            text.contains("exact site regions"),
+            text.contains("exact pin regions"),
             "{pdk}: expected exact site symmetry refusal, got {text}"
         );
     }
@@ -3728,7 +3728,7 @@ fn singleton_symmetry_refuses_mismatched_direct_vs_access_roles_and_shared_acces
             let Stopped::Failed(failure) = err;
             let text = format!("{failure:?}");
             assert!(
-                text.contains("exact site regions"),
+                text.contains("exact pin regions"),
                 "{pdk}: expected exact site symmetry refusal, got {text}"
             );
         }

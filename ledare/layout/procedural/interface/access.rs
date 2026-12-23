@@ -37,7 +37,7 @@ pub(super) fn segment_orientation(thing: &Thing) -> ProtoAxis {
 }
 
 /// Tracks physical sources already exported for one port so repeated or
-/// overlapping `union(...)` operands and sites are rejected instead of
+/// overlapping `union(...)` operands and pins are rejected instead of
 /// emitting duplicate `Graph.exports` polygons.
 #[derive(Default)]
 pub(super) struct PortExportTracker {
@@ -100,7 +100,7 @@ impl PortExportTracker {
         true
     }
 
-    /// Claims the child's site at `contact` under `label`, which an error on
+    /// Claims the child's pin at `contact` under `label`, which an error on
     /// this claim writes as `shown`.
     fn claim_child_site(
         &mut self,
@@ -117,7 +117,7 @@ impl PortExportTracker {
             errors.push(Diagnostic::at(
                 place,
                 format!(
-                    "port {:?} exports child site {shown} more than once (overlaps earlier {first})",
+                    "port {:?} exports child pin {shown} more than once (overlaps earlier {first})",
                     self.port
                 ),
             ));
@@ -289,13 +289,13 @@ pub(super) fn resolve_pin_set_single_site(
             let avail_hint = if avail.is_empty() {
                 String::new()
             } else {
-                format!(" (available sites on {:?}: {})", set.net, avail.join(", "))
+                format!(" (available pins on {:?}: {})", set.net, avail.join(", "))
             };
             errors.push(Diagnostic::at(
                 place,
                 format!(
-                    "`contact_set({}, net({:?}), ...)` matched 0 sites (must select exactly one \
-                     site){avail_hint}",
+                    "`contact_set({}, net({:?}), ...)` matched 0 pins (must select exactly one \
+                     pin){avail_hint}",
                     set.row, set.net
                 ),
             ));
@@ -315,8 +315,8 @@ pub(super) fn resolve_pin_set_single_site(
             errors.push(Diagnostic::at(
                 place,
                 format!(
-                    "`contact_set({}, net({:?}), ...)` matched {} sites ({}): narrow it to a single \
-                     site with `key = \"...\"` or `only = [...]`",
+                    "`contact_set({}, net({:?}), ...)` matched {} pins ({}): narrow it to a single \
+                     pin with `key = \"...\"` or `only = [...]`",
                     set.row,
                     set.net,
                     many.len(),
@@ -446,7 +446,7 @@ fn segment_leaf(
     ))
 }
 
-/// The leaf of a placed child's site on the tracker's port.
+/// The leaf of a placed child's pin on the tracker's port.
 fn child_site_leaf(
     site: &PlacedSiteValue,
     place: &Place,
@@ -473,7 +473,7 @@ fn child_site_leaf(
 }
 
 /// The leaf of a route point, or of another node of the routing graph. A
-/// route point of a cell's pin is the leaf of that pin's site instead.
+/// route point of a cell's port is the leaf of that port's pin instead.
 fn pin_node_leaf(
     recorder: &mut Recorder,
     thing: &Thing,
@@ -537,7 +537,7 @@ fn pin_node_leaf(
     ))
 }
 
-/// The child's site whose placed contact is called `contact`, if a row holds
+/// The child's pin whose placed contact is called `contact`, if a row holds
 /// one.
 fn placed_contact_site(recorder: &Recorder, contact: &str) -> Option<AuthoredChildSite> {
     let placed = recorder.placed.as_ref()?;

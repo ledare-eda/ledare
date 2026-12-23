@@ -665,8 +665,8 @@ def left_open(open_: OpenChoices) -> str:
         ),
         (
             open_.site_rects,
-            "site rectangle choice",
-            "site rectangle choices",
+            "pin rectangle choice",
+            "pin rectangle choices",
         ),
     ):
         if n:

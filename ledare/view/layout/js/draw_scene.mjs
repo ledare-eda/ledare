@@ -542,10 +542,10 @@ function drawRoutingScene(view) {
 
   drawChildBoundariesBackdrop(view, hasActiveHighlight ? focus : null);
 
-  // The placed children's site metal is drawn among the block's own shapes,
-  // layer by layer from the stack's bottom: a child's site under the block's
+  // The placed children's pin metal is drawn among the block's own shapes,
+  // layer by layer from the stack's bottom: a child's pin under the block's
   // shapes on its layer, and both under every higher layer's. The marks on
-  // the sites, the vias and the rails are drawn over the whole.
+  // the pins, the vias and the rails are drawn over the whole.
   const childMetal = childSiteMetal(view, hasActiveHighlight ? focus : null);
 
   if (!hasActiveHighlight) {
@@ -583,7 +583,7 @@ function drawRoutingScene(view) {
   }
   const bgSplitNeeded = !useMerged && (unordNets.size > 0 || unordHasNullNet);
   for (let i = 0; i < data.layers.length; i++) {
-    // The sites that the focus leaves, under the veil with these shapes.
+    // The pins that the focus leaves, under the veil with these shapes.
     childMetal.layer(i, "dimmed");
     if (!bgSplitNeeded) {
       drawShapeSet(
@@ -633,7 +633,7 @@ function drawRoutingScene(view) {
   // 4. Lifted foreground pass: order-only limits, symmetry mates, and
   //    primary focus at full KLayout brightness.
   for (let i = 0; i < data.layers.length; i++) {
-    // The sites that the focus lights, among the shapes it lights.
+    // The pins that the focus lights, among the shapes it lights.
     childMetal.layer(i, "lit");
     drawShapeSet(
       view,
@@ -677,7 +677,7 @@ function drawRoutingScene(view) {
     );
   }
 
-  // 5. The marks on placed children's sites, static vias, header rails, and
+  // 5. The marks on placed children's pins, static vias, header rails, and
   //    semantic overlays.
   drawChildBoundariesForeground(view, focus);
   drawVias(view, focus);
@@ -789,10 +789,10 @@ function hitKey(ht) {
 
 // The order of two targets under the pointer, the same whichever of them the
 // scene drew last: one that the pointer hovers over one that a click alone
-// reaches (`clickOnly`), then the higher priority (a marker over the site it
-// sits on, a site over a line through it), then the nearer, then a marker
-// that stands on its own site's metal under the pointer over one shared with
-// a neighbour, then the smaller site, then the site on the later layer, then
+// reaches (`clickOnly`), then the higher priority (a marker over the pin it
+// sits on, a pin over a line through it), then the nearer, then a marker
+// that stands on its own pin's metal under the pointer over one shared with
+// a neighbour, then the smaller pin, then the pin on the later layer, then
 // the one already hovered, then the earlier key.
 function betterHit(a, b) {
   const aClick = Boolean(a.ht.clickOnly);
@@ -814,7 +814,7 @@ function betterHit(a, b) {
 // inside the diagram, plus margin headers (or docked edge icons) and
 // interior-frame header pills. Rows, columns, and tracks are not hoverable
 // across their in-diagram geometry, and neither is what a placed child draws
-// across it: its sites' metal, their mating ends and seams, its landmarks'
+// across it: its pins' metal, their mating ends and seams, its landmarks'
 // lines, its abutting edges and its continued routes, nor what Interface mode
 // draws across its scene under its labels. Those targets are marked
 // `clickOnly`: the pointer passes over them without a hover, which would dim

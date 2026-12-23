@@ -274,7 +274,7 @@ pub fn fragment(
         "<span data-legend=\"landmark\"><i class=\"sw sw-landmark\"></i>landmark</span>",
         "<span data-legend=\"offer\"><i class=\"sw sw-offer\"></i>reaches</span>",
         "<span data-legend=\"cont\"><i class=\"sw sw-cont\"></i>continuable →</span>",
-        "<span data-legend=\"opt\"><i class=\"sw sw-opt\"></i>optional site</span>",
+        "<span data-legend=\"opt\"><i class=\"sw sw-opt\"></i>optional pin</span>",
         "<span data-legend=\"incidental\"><i class=\"sw sw-incidental\"></i>incidental</span>",
         "<span data-legend=\"attach\"><i class=\"sw sw-attach\"></i>attachment</span>",
         "<span data-legend=\"viol\"><i class=\"sw sw-viol\"></i>violated</span>"

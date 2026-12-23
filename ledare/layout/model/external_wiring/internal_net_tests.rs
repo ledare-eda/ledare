@@ -19,7 +19,7 @@ fn through_site_feedback_isolated_strap_and_isolated_sibling_branch() {
     let pdk = test_pdk();
     let id_tf = Transform::checked(0, 0, 0, false).unwrap();
 
-    // (a) Two separate loads (M1.g and M2.g) on opposite ends of a through site -> PASSES!
+    // (a) Two separate loads (M1.g and M2.g) on opposite ends of a through pin -> PASSES!
     let child_through = mk_iface(
         vec![mk_port(
             "s",
@@ -47,7 +47,7 @@ fn through_site_feedback_isolated_strap_and_isolated_sibling_branch() {
     });
     assert!(
         res.passed,
-        "two loads bridged through one site must pass: {:?}",
+        "two loads bridged through one pin must pass: {:?}",
         res.entries
     );
 
@@ -89,7 +89,7 @@ fn through_site_feedback_isolated_strap_and_isolated_sibling_branch() {
         res.entries
     );
 
-    // (c) Lone strap joining two required sites of ONE pin on an internal net -> FAILS
+    // (c) Lone strap joining two required pins of ONE pin on an internal net -> FAILS
     //     distinct_endpoint check!
     let child_busy = mk_iface(
         vec![mk_port(

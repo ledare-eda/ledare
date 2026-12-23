@@ -2,22 +2,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Placed child `PhysicalInterface` boundary rendering in Logical and
-// Proportional views, and in the morph frames between them. A child's sites,
+// Proportional views, and in the morph frames between them. A child's pins,
 // attachments and labels are given in each frame's own coordinates; between
 // the frames every one of them is drawn at its interpolated place, never in
 // one frame's coordinates under the other's camera:
 // - transformed child outlines, abutting edges, landmarks, and `line_at` ticks;
-// - exact transformed site polygons in Proportional (seam-free, cavity-preserving)
-//   and solved logical site boxes in Logical;
+// - exact transformed pin polygons in Proportional (seam-free, cavity-preserving)
+//   and solved logical pin boxes in Logical;
 // - actual parent attachments (pads & cuts) visually distinct from unoccupied
-//   site metal;
+//   pin metal;
 // - offered vs parent-used mating and continuable ends, plus continued-route
 //   width-constrained highlights up to their stopping terminal;
-// - the labels of the sites that the focus lights, deconflicted, distinguishing
+// - the labels of the pins that the focus lights, deconflicted, distinguishing
 //   child-local pin names from parent nets, and physical-scale detail
-//   indicators. Without a focus no site is labelled.
+//   indicators. Without a focus no pin is labelled.
 //
-// What a child draws across the diagram (its sites' metal, their mating ends
+// What a child draws across the diagram (its pins' metal, their mating ends
 // and seams, its landmarks' lines, its abutting edges, its continued routes)
 // is hit by a click alone (`clickOnly`): the pointer hovers its name, its
 // `line_at` ticks and its `detail` badges.
@@ -93,10 +93,10 @@ function focusedVia(data, focus) {
   return ent && Array.isArray(ent.lBox) && ent.lBox.length >= 4 ? ent : null;
 }
 
-// The nets whose every child site a focus takes: a net's own, and those of a
+// The nets whose every child pin a focus takes: a net's own, and those of a
 // port of the block's or of a group of its ports, whose wires reach the
-// children's sites whether the port forwards one or not. A focus on a child,
-// on a child's port or on a site takes the sites of its selection alone,
+// children's pins whether the port forwards one or not. A focus on a child,
+// on a child's port or on a pin takes the pins of its selection alone,
 // though the net of one is lit with it.
 function focusedSiteNets(data, focus, resolved) {
   if (focus.kind === "net") return [focus.index];
@@ -107,11 +107,11 @@ function focusedSiteNets(data, focus, resolved) {
   return type === "port" || type === "port_group" ? resolved.netIndices : [];
 }
 
-// What a focus lights of the placed children's sites. `selected` are the sites
+// What a focus lights of the placed children's pins. `selected` are the pins
 // of the focus's selection and those on its nets (`focusedSiteNets`), which
-// take its gold. `landed` are the sites that a focused via lands on, each
+// take its gold. `landed` are the pins that a focused via lands on, each
 // holding an attachment of the via's net at the via's place: they keep their
-// own colours, as the via's wires do. `lit` is either: the sites that the
+// own colours, as the via's wires do. `lit` is either: the pins that the
 // focus leaves undimmed, and names with a label.
 function childSiteFocus(data, focus) {
   const hasFocus = Boolean(focus && focus.kind !== "layer");
@@ -365,10 +365,10 @@ function detailIndicatorVisible(data, ind) {
   return referencedSites === 0 || visibleSites > 0;
 }
 
-// A placed child's site between the ends of the morph: the map that carries
-// the site's physical bounds onto its box as it stands now, between its
-// Logical box and those bounds. The site's polygon, pads and cuts keep their
-// places within the site through it. None where the site lacks either end.
+// A placed child's pin between the ends of the morph: the map that carries
+// the pin's physical bounds onto its box as it stands now, between its
+// Logical box and those bounds. The pin's polygon, pads and cuts keep their
+// places within the pin through it. None where the pin lacks either end.
 function siteMorph(site, t) {
   const pB = site._pBounds;
   const lB = site.lBox;
@@ -439,7 +439,7 @@ function measuringContext(real) {
   );
 }
 
-// Where each child site label stands from its anchor at the morph's Logical
+// Where each child pin label stands from its anchor at the morph's Logical
 // end and at its physical end, in device pixels: the labels are placed clear
 // of one another there, and between the ends each keeps to its anchor at an
 // offset between the two. Laid out once for a morph, and again when its
@@ -501,9 +501,9 @@ function childLabelEnds(view, focus) {
   return next;
 }
 
-// The metal of one placed child's site: its exact transformed polygon
+// The metal of one placed child's pin: its exact transformed polygon
 // (Proportional), its solved box (Logical), or the polygon carried by the
-// site's box between the two, and the site's hit target. `dim` draws it as a
+// pin's box between the two, and the pin's hit target. `dim` draws it as a
 // focus on something else leaves it.
 function drawSiteMetal(view, entry, dim) {
   const { site, style, siteHi } = entry;
@@ -531,7 +531,7 @@ function drawSiteMetal(view, entry, dim) {
 
   if (exact || morphed) {
     // Exact seam-free transformed union polygon preserving holes/notches:
-    // as it lies in Proportional, or carried by the site's box on the
+    // as it lies in Proportional, or carried by the pin's box on the
     // way there.
     const loops = exact ? pLoops : morph.loops(pLoops);
     traceInterfaceLoops(view, ctx, loops);
@@ -554,7 +554,7 @@ function drawSiteMetal(view, entry, dim) {
     ctx.setLineDash([]);
 
     if (site.selectionKey) {
-      // The polygon as it is drawn, so that a cavity or a notch of the site
+      // The polygon as it is drawn, so that a cavity or a notch of the pin
       // is no part of its target at any step of the morph.
       const hitRects = site.pHitRects || [];
       view.hitTargets.push({
@@ -610,18 +610,18 @@ function drawSiteMetal(view, entry, dim) {
   ctx.restore();
 }
 
-// The metal of the placed children's sites, for drawing among the block's own
-// shapes in the stack's order: `layer(i)` draws the sites on the view's layer
+// The metal of the placed children's pins, for drawing among the block's own
+// shapes in the stack's order: `layer(i)` draws the pins on the view's layer
 // `i`, and `rest()` those on layers that the palette does not hold, above them
 // all. A higher layer's metal then lies over a lower's, whichever of the
 // child and the block it is, and whatever the order of the child's ports. The
-// marks on the sites (attachments, mating ends, labels) are drawn over the
+// marks on the pins (attachments, mating ends, labels) are drawn over the
 // whole (`drawChildBoundariesForeground`).
 //
-// With a focus that dims the scene, `part` names the sites to draw: `"dimmed"`
+// With a focus that dims the scene, `part` names the pins to draw: `"dimmed"`
 // the ones that the focus leaves, drawn in full under the scene's veil, which
 // dims them with the shapes about them; `"lit"` the ones it lights, drawn
-// over the veil. Without one every site is drawn, as it is.
+// over the veil. Without one every pin is drawn, as it is.
 export function childSiteMetal(view, focus) {
   const data = view.data;
   const siteFocus = childSiteFocus(data, focus);
@@ -663,12 +663,12 @@ export function childSiteMetal(view, focus) {
   };
 }
 
-// Foreground pass: draws, over the sites' metal (`childSiteMetal`) and the
+// Foreground pass: draws, over the pins' metal (`childSiteMetal`) and the
 // block's own shapes, the actual parent attachments (pads & cuts), mating and
 // continuable end marks, continued-route highlights, the deconflicted labels
-// of the sites that the focus lights, and physical-scale detail indicators.
-// Without a focus no site is labelled. Between Logical and Proportional a
-// site's pads and cuts ride the site's own box from the one to the other, and
+// of the pins that the focus lights, and physical-scale detail indicators.
+// Without a focus no pin is labelled. Between Logical and Proportional a
+// pin's pads and cuts ride the pin's own box from the one to the other, and
 // the marks that one end alone draws fade into the other's.
 export function drawChildBoundariesForeground(view, focus) {
   view.childLabelBoxes = [];
@@ -772,7 +772,7 @@ export function drawChildBoundariesForeground(view, focus) {
       ctx.restore();
     }
 
-    // 2. Child ports, sites, attachments, mating ends, and labels.
+    // 2. Child ports, pins, attachments, mating ends, and labels.
     for (const cp of cb.ports || []) {
       for (const site of cp.sites || []) {
         const style = resolveSiteLayerStyle(view.data, site.layer);
@@ -785,7 +785,7 @@ export function drawChildBoundariesForeground(view, focus) {
         const morph = mid ? siteMorph(site, t) : null;
         const exact = atP && pLoops.length > 0;
         // What marks at either end's own coordinates are drawn with now. The
-        // site's metal is drawn before them, in the stack's order
+        // pin's metal is drawn before them, in the stack's order
         // (`childSiteMetal`).
         const markAlpha = dim ? 0.35 : 1;
 
@@ -796,7 +796,7 @@ export function drawChildBoundariesForeground(view, focus) {
         // Actual parent attachments (distinct from unoccupied metal!): pads
         // and cuts as Proportional draws them, a square at the attachment's
         // point as Logical does. Between the two the pads and cuts ride the
-        // site's box and the one fades into the other.
+        // pin's box and the one fades into the other.
         const baseAlpha = ctx.globalAlpha;
         const drawPhysicalAttachment = (att, attLayerVis) => {
           const mapRect = morph ? morph.rect : (rc) => rc;
@@ -1046,9 +1046,9 @@ export function drawChildBoundariesForeground(view, focus) {
           }
         }
 
-        // The label of a site that the focus lights (`inline` or `leader`),
-        // anchored where the site's anchor stands now. A child's interior
-        // holds no label at rest: its sites are named by the focus that
+        // The label of a pin that the focus lights (`inline` or `leader`),
+        // anchored where the pin's anchor stands now. A child's interior
+        // holds no label at rest: its pins are named by the focus that
         // lights them, in the lists and in Interface mode.
         const anchorWorld = siteLit
           ? morphPoint(site.lAnchor, site.pAnchor, view)
@@ -1267,7 +1267,7 @@ export function drawChildBoundariesForeground(view, focus) {
     return;
   }
 
-  // Place the lit sites' inline labels with 2D collision repulsion while
+  // Place the lit pins' inline labels with 2D collision repulsion while
   // keeping reserved attachment markers, missing-feed marks, and detail badges
   // clear.
   const placed = repelLabels(
@@ -1281,7 +1281,7 @@ export function drawChildBoundariesForeground(view, focus) {
   ctx.restore();
 }
 
-// A child site's extent in square nanometres, by which overlapping sites are
+// A child pin's extent in square nanometres, by which overlapping pins are
 // told apart under the pointer.
 function siteArea(site) {
   const rects = site.pHitRects || [];

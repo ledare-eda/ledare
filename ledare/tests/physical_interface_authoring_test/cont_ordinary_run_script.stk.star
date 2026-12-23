@@ -21,10 +21,10 @@ def layout():
     x1 = placed.cell(part("X1"))
     x2 = placed.cell(part("X2"))
 
-    s_x1_vdd = x1.port("vdd").site()
-    s_x2_vdd = x2.port("vdd").site()
-    s_x1_vss = x1.port("vss").site()
-    s_x2_vss = x2.port("vss").site()
+    s_x1_vdd = x1.port("vdd").pin()
+    s_x2_vdd = x2.port("vdd").pin()
+    s_x1_vss = x1.port("vss").pin()
+    s_x2_vss = x2.port("vss").pin()
 
     # Share one ordinary terminal on X1.vdd between uncontinued `vdd_l` (no explicit width)
     # and continued `vdd_bridge` coming from X2.vdd: `run(vdd_bridge)` must not claim `vdd_l`.
@@ -74,15 +74,15 @@ def layout():
         direction = "right",
     )
 
-    # Ordinary m4 landing on continuable m3 sites X1.y and X2.a.
-    v_mid_l = land("v_mid_l", route_point("t_mid_l", source = x1.port("y").site()), top = "m4")
-    v_mid_r = land("v_mid_r", route_point("t_mid_r", source = x2.port("a").site()), top = "m4")
+    # Ordinary m4 landing on continuable m3 pins X1.y and X2.a.
+    v_mid_l = land("v_mid_l", route_point("t_mid_l", source = x1.port("y").pin()), top = "m4")
+    v_mid_r = land("v_mid_r", route_point("t_mid_r", source = x2.port("a").pin()), top = "m4")
     segment("s_mid", v_mid_l, v_mid_r, layer = "m4", direction = "right")
 
     return interface(
         exports = [
-            expose(port("a"), x1.port("a").site()),
-            expose(port("y"), x2.port("y").site()),
+            expose(port("a"), x1.port("a").pin()),
+            expose(port("y"), x2.port("y").pin()),
             expose(port("vdd"), union(s_x1_vdd, vdd_l, run(vdd_bridge), s_x2_vdd, vdd_r)),
             expose(port("vss"), union(s_x1_vss, vss_l, vss_bridge, s_x2_vss, vss_r)),
         ],

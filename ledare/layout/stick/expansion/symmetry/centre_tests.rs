@@ -122,7 +122,7 @@ fn half_turn_about_honors_keyed_and_site_filters() {
         .unwrap();
 
         // Give XS (left half) and XU (right half, mirrored about x = 0) two default
-        // checked sites ("left", "right") and one optional site ("bus") on port `s`.
+        // checked pins ("left", "right") and one optional pin ("bus") on port `s`.
         let row = rows
             .rows
             .iter_mut()
@@ -188,14 +188,14 @@ fn half_turn_about_honors_keyed_and_site_filters() {
         crate::expand_freeing(&variant, &rows, &facts, &crate::Free::Nothing).map_err(messages)
     };
 
-    // 1. Keyed `without = [site(port("XS.s"), key = "left")]` excludes `XS.s.left` so `about`
+    // 1. Keyed `without = [pin(port("XS.s"), key = "left")]` excludes `XS.s.left` so `about`
     //    picks `XS.s.right` paired with `XU.s.right` (the inner mirrored pair).
     let exp = run_case(
         r#"strap(net("vss"), contacts(pair), layer = "m4"),"#,
         r#"half_turn(
             about = [
-                contact_set(left(pair), net("vss"), without = [site(port("XS.s"), key = "left")]),
-                contact_set(right(pair), net("vss"), without = [site(port("XU.s"), key = "left")]),
+                contact_set(left(pair), net("vss"), without = [pin(port("XS.s"), key = "left")]),
+                contact_set(right(pair), net("vss"), without = [pin(port("XU.s"), key = "left")]),
             ],
         ),"#,
     )
@@ -211,23 +211,23 @@ fn half_turn_about_honors_keyed_and_site_filters() {
     assert_eq!(about.first, "pair.XS.s.right");
     assert_eq!(about.second, "pair.XU.s.right");
 
-    // 2. Unknown site key in `half_turn(about=...)` is refused.
+    // 2. Unknown pin key in `half_turn(about=...)` is refused.
     let errs = run_case(
         r#"strap(net("vss"), contacts(pair), layer = "m4"),"#,
         r#"half_turn(
             about = [
-                contact_set(left(pair), net("vss"), without = [site(port("XS.s"), key = "bogus")]),
-                contact_set(right(pair), net("vss"), without = [site(port("XU.s"), key = "left")]),
+                contact_set(left(pair), net("vss"), without = [pin(port("XS.s"), key = "bogus")]),
+                contact_set(right(pair), net("vss"), without = [pin(port("XU.s"), key = "left")]),
             ],
         ),"#,
     )
-    .expect_err("unknown site key in half_turn(about=...) must fail");
+    .expect_err("unknown pin key in half_turn(about=...) must fail");
     assert!(
         errs.iter().any(|m| m.contains("bogus")),
-        "expected unknown-site diagnostic mentioning `bogus`, got: {errs:?}"
+        "expected unknown-pin diagnostic mentioning `bogus`, got: {errs:?}"
     );
 
-    // 3. `key = "bus"` in `half_turn(about=...)` selects the optional site.
+    // 3. `key = "bus"` in `half_turn(about=...)` selects the optional pin.
     let exp_opt = run_case(
         r#"strap(net("vss"), contacts(pair, key = "bus"), layer = "m4"),"#,
         r#"half_turn(
@@ -245,7 +245,7 @@ fn half_turn_about_honors_keyed_and_site_filters() {
         .correspondences
         .iter()
         .find_map(|c| c.about.as_option())
-        .expect("optional site half_turn about");
+        .expect("optional pin half_turn about");
     assert_eq!(about_opt.first, "pair.XS.s.bus");
     assert_eq!(about_opt.second, "pair.XU.s.bus");
 }
@@ -302,8 +302,8 @@ fn whole_row_optional_site_strap_pairs_and_establishes_centre() {
     )
     .unwrap();
 
-    // Give XS and XU an unjoined default site ("left") and a symmetric optional site
-    // ("bus"). Because only the optional site is joined, it must both appear in the
+    // Give XS and XU an unjoined default pin ("left") and a symmetric optional pin
+    // ("bus"). Because only the optional pin is joined, it must both appear in the
     // mirror_x correspondence / cell_pin_pairs and establish the automatic centre.
     let row = rows
         .rows
@@ -356,7 +356,7 @@ fn whole_row_optional_site_strap_pairs_and_establishes_centre() {
 
     let exp = crate::expand_freeing(&variant, &rows, &facts, &crate::Free::Nothing)
         .map_err(messages)
-        .expect("whole-row optional-site strap must pair under mirror_x and find centre");
+        .expect("whole-row optional-pin strap must pair under mirror_x and find centre");
     let corr = exp
         .graph
         .as_option()
@@ -367,12 +367,12 @@ fn whole_row_optional_site_strap_pairs_and_establishes_centre() {
     let about = corr
         .about
         .as_option()
-        .expect("automatic centre from optional sites");
+        .expect("automatic centre from optional pins");
     assert_eq!(about.first, "pair.XS.s.bus");
     assert_eq!(about.second, "pair.XU.s.bus");
     assert!(
         !corr.pairs.is_empty(),
-        "mirror_x correspondence must pair the optional-site vias"
+        "mirror_x correspondence must pair the optional-pin vias"
     );
     assert!(
         exp.cell_pin_pairs.iter().any(|cp| {
@@ -381,7 +381,7 @@ fn whole_row_optional_site_strap_pairs_and_establishes_centre() {
                     || (p.first == "pair.XU.s.bus" && p.second == "pair.XS.s.bus")
             })
         }),
-        "cell_pin_pairs must include the mirrored optional bus sites: {:?}",
+        "cell_pin_pairs must include the mirrored optional bus pins: {:?}",
         exp.cell_pin_pairs
     );
 }
@@ -445,7 +445,7 @@ fn mirror_y_optional_site_centre_ignores_unjoined_same_width_default_site() {
     .unwrap();
 
     // Give both XS (r_top) and XV (r_bot) vertically stacked, identically sized
-    // `normal` (default, unjoined) and `bus` (optional, joined) sites on `s`.
+    // `normal` (default, unjoined) and `bus` (optional, joined) pins on `s`.
     // Automatic `mirror_y()` centre discovery must skip unjoined `normal` and
     // pair `r_top.XS.s.bus` with `r_bot.XV.s.bus`.
     for (row_name, device, normal_y, bus_y) in [
@@ -499,7 +499,7 @@ fn mirror_y_optional_site_centre_ignores_unjoined_same_width_default_site() {
 
     let exp = crate::expand_freeing(&variant, &rows, &facts, &crate::Free::Nothing)
         .map_err(messages)
-        .expect("mirror_y must find centre from joined optional bus sites");
+        .expect("mirror_y must find centre from joined optional bus pins");
     let about = exp
         .graph
         .as_option()

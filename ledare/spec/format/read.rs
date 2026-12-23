@@ -823,9 +823,8 @@ impl<'t> Reader<'t> {
         let (kind, argument) = match shape(expr) {
             Shape::Reference(kind, argument) => (kind, argument),
             Shape::Malformed(kind) => return self.fail(expr.range(), malformed(kind)),
-            Shape::Pin(argument) => {
-                let (name, _) = self.string(argument, "`pin`'s name")?;
-                return self.fail(expr.range(), wanted.refusal(Given::Pin(&name)));
+            Shape::Pin(name) => {
+                return self.fail(expr.range(), wanted.refusal(Given::Pin(name)));
             }
             Shape::Str => {
                 let (name, range) = self.string(expr, what)?;

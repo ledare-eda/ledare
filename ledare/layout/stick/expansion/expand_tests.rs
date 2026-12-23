@@ -971,10 +971,10 @@ fn distinct_site_filtered_straps_on_same_row_get_unique_names() {
         "expected key.bus strap segment, got: {seg_names:?}"
     );
 
-    // 2. Two keyed `only` straps naming the same ports with different sites get distinct names.
+    // 2. Two keyed `only` straps naming the same ports with different pins get distinct names.
     let exp_keyed = run_case(
-        r#"strap(net("vss"), contacts(pair, only = [site(port("XS.s"), key = "left"), site(port("XU.s"), key = "left")]), layer = "m4"),
-           strap(net("vss"), contacts(pair, only = [site(port("XS.s"), key = "bus"), site(port("XU.s"), key = "bus")]), layer = "m5"),"#,
+        r#"strap(net("vss"), contacts(pair, only = [pin(port("XS.s"), key = "left"), pin(port("XU.s"), key = "left")]), layer = "m4"),
+           strap(net("vss"), contacts(pair, only = [pin(port("XS.s"), key = "bus"), pin(port("XU.s"), key = "bus")]), layer = "m5"),"#,
     )
     .unwrap_or_else(|e| panic!("distinct keyed-only straps must not collide: {e:?}"));
     let keyed_names: Vec<&str> = exp_keyed

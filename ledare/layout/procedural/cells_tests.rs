@@ -117,7 +117,7 @@ fn exports_of_one_port_are_one_entry_in_their_order() {
         "{DAC}arr = contacts(arrays, net(\"vss\"))\n\
          return interface(\n\
              exports = [\n\
-                 expose(port(\"vss\"), sites = {{\"cmp\": route_point(\"a\", source = \"comparator.XC.vss\"), \
+                 expose(port(\"vss\"), pins = {{\"cmp\": route_point(\"a\", source = \"comparator.XC.vss\"), \
          \"xp\": arr[0], \"xn\": arr[1]}}),\n\
                  expose(port(\"vdd\"), route_point(\"b\", source = \"comparator.XC.vdd\")),\n\
              ],\n\

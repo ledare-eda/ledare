@@ -148,7 +148,7 @@ struct StandingMeet<'m> {
     b: StandingRow,
 }
 
-/// The metal that `pin` offers a meet: of a checked child's site, its
+/// The metal that `pin` offers a meet: of a checked child's pin, its
 /// designated conductor's strip where it has one, else the pin's shape.
 fn offered(pin: &cells::Pin) -> Rect {
     match pin.site_designated_rect {
@@ -159,7 +159,7 @@ fn offered(pin: &cells::Pin) -> Rect {
 
 impl StandingMeet<'_> {
     /// Refuse the meet where its pins `x` of its `a` row and `y` of its `b`
-    /// row don't touch, or where one is a checked child's site and their
+    /// row don't touch, or where one is a checked child's pin and their
     /// offered ends don't meet ([`Self::check_ends`]).
     fn check_pins(&self, tech: &Tech, x: cells::PinAt, y: cells::PinAt) -> Placing<()> {
         let (a, b) = (&self.a.drawn, &self.b.drawn);
@@ -217,7 +217,7 @@ impl StandingMeet<'_> {
             if p.site_key.is_empty() {
                 format!("{}.{}", c.instance, p.port)
             } else {
-                format!("{}.{} (site {:?})", c.instance, p.port, p.site_key)
+                format!("{}.{} (pin {:?})", c.instance, p.port, p.site_key)
             }
         };
         let ends = || {

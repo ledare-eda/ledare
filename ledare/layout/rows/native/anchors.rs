@@ -3,7 +3,7 @@
 
 //! The anchors that frames side by side align at, each resolved to its height
 //! in its frame as placed: a row's edge or rail, a subcell's axis, a landmark,
-//! or a placed site's midline, or the middle of two.
+//! or a placed pin's midline, or the middle of two.
 
 use ledare_literals::quoted;
 use physical_interface::{
@@ -315,7 +315,7 @@ impl AnchorFrame<'_> {
         ))
     }
 
-    /// The midline of the site `site`, "" for a single unnamed one, of port
+    /// The midline of the pin `site`, "" for a single unnamed one, of port
     /// `port` of `instance`.
     fn site(&self, instance: &str, port: &str, site: &str) -> Placing<ResolvedAnchor> {
         let AnchorFrame {
@@ -356,8 +356,8 @@ impl AnchorFrame<'_> {
                     .map(|c| quoted(&c.site_key))
                     .collect();
                 return refused(format!(
-                    "{context}: instance {} port {} in frame {} has multiple sites ({}); name \
-                     a specific site",
+                    "{context}: instance {} port {} in frame {} has multiple pins ({}); name \
+                     a specific pin",
                     quoted(instance),
                     quoted(port),
                     quoted(&frame.name),
@@ -366,9 +366,9 @@ impl AnchorFrame<'_> {
             }
             if !matching[0].site_key.is_empty() {
                 return refused(format!(
-                    "{context}: `site(port(\"{instance}.{port}\"))` expects an unnamed site, but \
-                     {instance}.{port} in frame {} has named site {}: write \
-                     `site(port(\"{instance}.{port}\"), key = {})`",
+                    "{context}: `pin(port(\"{instance}.{port}\"))` expects an unnamed pin, but \
+                     {instance}.{port} in frame {} has named pin {}: write \
+                     `pin(port(\"{instance}.{port}\"), key = {})`",
                     quoted(&frame.name),
                     quoted(&matching[0].site_key),
                     quoted(&matching[0].site_key),
@@ -383,13 +383,13 @@ impl AnchorFrame<'_> {
                     .map(|c| quoted(&c.site_key))
                     .collect();
                 let avail = if available.is_empty() {
-                    "none (unnamed site)".to_string()
+                    "none (unnamed pin)".to_string()
                 } else {
                     available.join(", ")
                 };
                 return refused(format!(
-                    "{context}: instance {} port {} in frame {} has no site {} (available \
-                     sites: {avail})",
+                    "{context}: instance {} port {} in frame {} has no pin {} (available \
+                     pins: {avail})",
                     quoted(instance),
                     quoted(port),
                     quoted(&frame.name),
@@ -401,12 +401,12 @@ impl AnchorFrame<'_> {
         let detail = if site.is_empty() {
             format!("midline({instance}.{port})")
         } else {
-            format!("midline(site(port(\"{instance}.{port}\"), key = \"{site}\"))")
+            format!("midline(pin(port(\"{instance}.{port}\"), key = \"{site}\"))")
         };
         self.site_midline(&row.name, selected, &format!("{instance}.{port}"), detail)
     }
 
-    /// The midline of the one site that `pins`, narrowed by `parts`, selects.
+    /// The midline of the one pin that `pins`, narrowed by `parts`, selects.
     fn contact_set(&self, pins: &Pins, parts: &[PinPart]) -> Placing<ResolvedAnchor> {
         let AnchorFrame {
             frame,
@@ -478,8 +478,8 @@ impl AnchorFrame<'_> {
             [only] => &row.contacts[*only],
             [] => {
                 return refused(format!(
-                    "{context}: `{set_repr}` in frame {} matched 0 sites (expected exactly \
-                     one horizontal site)",
+                    "{context}: `{set_repr}` in frame {} matched 0 pins (expected exactly \
+                     one horizontal pin)",
                     quoted(&frame.name)
                 ));
             }
@@ -496,8 +496,8 @@ impl AnchorFrame<'_> {
                     })
                     .collect();
                 return refused(format!(
-                    "{context}: `{set_repr}` in frame {} matched {} sites ({}); choose a \
-                     single site with `key`",
+                    "{context}: `{set_repr}` in frame {} matched {} pins ({}); choose a \
+                     single pin with `key`",
                     quoted(&frame.name),
                     many.len(),
                     descs.join(", ")
@@ -637,7 +637,7 @@ impl AnchorFrame<'_> {
         ))
     }
 
-    /// Resolves a single placed checked-site contact into a horizontal frame
+    /// Resolves a single placed checked-pin contact into a horizontal frame
     /// alignment anchor (`ResolvedAnchor`), honoring both `straight_orientation`
     /// and any `designated` conductor strip orientation via
     /// [`placed_site_effective_orientation`].
@@ -651,7 +651,7 @@ impl AnchorFrame<'_> {
         let context = self.context;
         let Some(region) = &selected.site_region else {
             return refused(format!(
-                "{context}: site of {site_label} in frame {} has no checked physical \
+                "{context}: pin of {site_label} in frame {} has no checked physical \
                  interface; publish a named landmark on the child block instead",
                 quoted(&self.frame.name),
             ));
@@ -665,21 +665,21 @@ impl AnchorFrame<'_> {
             placed_site_strip_rect(effective_axis, selected.site_designated_rect, Some(region))
         else {
             return refused(format!(
-                "{context}: site of {site_label} in frame {} is not a straight directed \
+                "{context}: pin of {site_label} in frame {} is not a straight directed \
                  conductor; publish a named child landmark instead",
                 quoted(&self.frame.name),
             ));
         };
         if effective_axis != Axis::AXIS_HORIZONTAL {
             return refused(format!(
-                "{context}: site of {site_label} in frame {} is vertical after placement \
+                "{context}: pin of {site_label} in frame {} is vertical after placement \
                  and cannot align frames horizontally",
                 quoted(&self.frame.name),
             ));
         }
         let Some(quarter_y) = rect_midline_quarter_nm(strip_rect, Axis::AXIS_HORIZONTAL) else {
             return refused(format!(
-                "{context}: site of {site_label} in frame {} is not a straight \
+                "{context}: pin of {site_label} in frame {} is not a straight \
                  horizontal conductor",
                 quoted(&self.frame.name),
             ));

@@ -54,7 +54,7 @@ fn site_budget_error(
     limit: usize,
 ) -> Error {
     Error::Budget(format!(
-        "{site_desc}: nonrectangular site containment budget exhausted for {} um x {} um \
+        "{site_desc}: nonrectangular pin containment budget exhausted for {} um x {} um \
          ({fp_width} x {fp_height} nm) footprint: {total_rects} maximal rectangles \
          ({surviving_or_total_options} options) exceeds {limit_kind} limit of {limit} \
          (cover is never truncated or relaxed to bounding box)",
@@ -312,7 +312,7 @@ impl<'a> SiteWindow<'a> {
                     via.name,
                     via.pad,
                     r,
-                    &format!("site orientation {} rectangle {}", o + 1, j + 1),
+                    &format!("pin orientation {} rectangle {}", o + 1, j + 1),
                 ));
                 found.options.push(diffs);
             }
@@ -380,7 +380,7 @@ impl<'a> SiteWindow<'a> {
                 v,
                 via.pad,
                 &outer,
-                "site containment outer bounds",
+                "pin containment outer bounds",
             ));
             option_rows.site_choices.push(GuardedSiteChoice {
                 pick,
@@ -485,7 +485,7 @@ impl<'a> SiteWindow<'a> {
             .find(|f| f.layer == self.contact.layer)
             .expect("choice footprint on pin layer");
         if let [only] = surviving_rects.as_slice() {
-            for d in self.contact.pad_within(v, pad, only, "site containment") {
+            for d in self.contact.pad_within(v, pad, only, "pin containment") {
                 add(constraints, &d)?;
             }
             return Ok(());
@@ -497,11 +497,11 @@ impl<'a> SiteWindow<'a> {
             .enumerate()
             .map(|(j, r)| {
                 self.contact
-                    .pad_within(v, pad, r, &format!("site rectangle {}", j + 1))
+                    .pad_within(v, pad, r, &format!("pin rectangle {}", j + 1))
             })
             .collect();
         let reason = format!(
-            "{}: {v} pad within a maximal rectangle of the site",
+            "{}: {v} pad within a maximal rectangle of the pin",
             self.contact.desc
         );
         self.state_one_of(v, &options, &reason, longer_span(&outer), constraints)
@@ -546,17 +546,17 @@ impl<'a> SiteWindow<'a> {
             if let [only] = surviving.as_slice() {
                 option_rows
                     .of(&pick)
-                    .extend(square_within(*only, "matched site containment"));
+                    .extend(square_within(*only, "matched pin containment"));
                 continue;
             }
             let options: Vec<Vec<Wide>> = surviving
                 .iter()
                 .enumerate()
-                .map(|(j, &b)| square_within(b, &format!("matched site rectangle {}", j + 1)))
+                .map(|(j, &b)| square_within(b, &format!("matched pin rectangle {}", j + 1)))
                 .collect();
             let outer = square_within(
                 outer_bounds(&surviving),
-                "matched site containment outer bounds",
+                "matched pin containment outer bounds",
             );
             self.options_held(surviving.len(), sq)?;
             option_rows.of(&pick).extend(outer);
@@ -597,7 +597,7 @@ impl<'a> SiteWindow<'a> {
         if let [only] = surviving.as_slice() {
             for d in self
                 .contact
-                .point_within(name, *only, "site containment", &[name])
+                .point_within(name, *only, "pin containment", &[name])
             {
                 add(constraints, &d)?;
             }
@@ -607,7 +607,7 @@ impl<'a> SiteWindow<'a> {
         let outer = outer_bounds(&surviving);
         for d in self
             .contact
-            .point_within(name, outer, "site containment outer bounds", &[name])
+            .point_within(name, outer, "pin containment outer bounds", &[name])
         {
             add(constraints, &d)?;
         }
@@ -616,7 +616,7 @@ impl<'a> SiteWindow<'a> {
             .enumerate()
             .map(|(j, &b)| {
                 self.contact
-                    .point_within(name, b, &format!("site rectangle {}", j + 1), &[name])
+                    .point_within(name, b, &format!("pin rectangle {}", j + 1), &[name])
             })
             .collect();
         let (min_lx, max_hx, min_ly, max_hy) = outer;
@@ -631,7 +631,7 @@ impl<'a> SiteWindow<'a> {
             fp.y1
         );
         let reason = format!(
-            "{}: {} um x {} um footprint within a maximal rectangle of the site",
+            "{}: {} um x {} um footprint within a maximal rectangle of the pin",
             self.contact.desc,
             um(fp.width()),
             um(fp.height()),
@@ -699,7 +699,7 @@ impl<'a> SiteWindow<'a> {
                 fp.height(),
                 self.rects.len(),
                 self.total_options,
-                "site-containment options",
+                "pin-containment options",
                 MAX_SITE_CONTAINMENT_OPTIONS,
             ));
         }
@@ -710,7 +710,7 @@ impl<'a> SiteWindow<'a> {
     fn fits_nowhere(&self, fp: Region) -> Error {
         Error::Layout(format!(
             "{}: required {} um x {} um ({} x {} nm) footprint on {} fits no maximal rectangle of \
-             the nonrectangular site ({} maximal rectangles)",
+             the nonrectangular pin ({} maximal rectangles)",
             self.contact.desc,
             um(fp.width()),
             um(fp.height()),
@@ -726,7 +726,7 @@ impl<'a> SiteWindow<'a> {
     fn fits_no_rectangle(&self, what: &str, fp: Region) -> String {
         format!(
             "{}: {what} ({} um x {} um / {} x {} nm) fits no maximal rectangle of the \
-             nonrectangular site",
+             nonrectangular pin",
             self.contact.desc,
             um(fp.width()),
             um(fp.height()),
@@ -756,7 +756,7 @@ impl<'a> SiteWindow<'a> {
             let name = self.contact.pin;
             for d in self
                 .contact
-                .point_within(name, bounds, "site outer", &[name])
+                .point_within(name, bounds, "pin outer", &[name])
             {
                 add(constraints, &d)?;
             }
@@ -776,7 +776,7 @@ impl<'a> SiteWindow<'a> {
         let outer = Rect::bounding(rects.iter().copied()).expect("surviving rects");
         for d in self
             .contact
-            .pad_within(v, pad, &outer, "site containment outer bounds")
+            .pad_within(v, pad, &outer, "pin containment outer bounds")
         {
             add(constraints, &d)?;
         }
@@ -808,7 +808,7 @@ impl<'a> SiteWindow<'a> {
 
     fn placement_reason(&self, v: &str) -> String {
         format!(
-            "{}: {v} pad orientation and placement within a maximal rectangle of the site",
+            "{}: {v} pad orientation and placement within a maximal rectangle of the pin",
             self.contact.desc
         )
     }

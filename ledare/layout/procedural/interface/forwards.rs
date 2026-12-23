@@ -174,8 +174,8 @@ struct ForwardedPin<'a> {
     port: &'a PlacedPort,
 }
 
-/// Resolves a forward to the port that it gives the interface, each site of
-/// the placed pin a site of the port.
+/// Resolves a forward to the port that it gives the interface, with each pin
+/// of the placed port.
 pub(super) fn resolve_whole_forward(
     inputs: &Inputs,
     recorder: &Recorder,
@@ -325,7 +325,7 @@ fn pin_through_subcell<'a>(
             wf.instance, wf.child_port
         )),
         None => Err(format!(
-            "{refused} declares an explicit `expose(net({dest_net:?}), ...)` (site keys: {}), which \
+            "{refused} declares an explicit `expose(net({dest_net:?}), ...)` (pin keys: {}), which \
              breaks the whole-forward chain; {}",
             port_site_keys(row, port),
             explicit_port_suggestion(inputs, sub_row, forward)
@@ -333,7 +333,7 @@ fn pin_through_subcell<'a>(
     }
 }
 
-/// The keys of the sites of `port`, a placed port of `row`, as an error lists
+/// The keys of the pins of `port`, a placed port of `row`, as an error lists
 /// them.
 fn port_site_keys(row: &Row, port: &PlacedPort) -> String {
     let site_keys: Vec<String> = port
@@ -344,7 +344,7 @@ fn port_site_keys(row: &Row, port: &PlacedPort) -> String {
         .map(|c| format!("{:?}", c.site_key))
         .collect();
     if site_keys.is_empty() {
-        "<single unnamed site>".to_string()
+        "<single unnamed pin>".to_string()
     } else {
         site_keys.join(", ")
     }
@@ -369,12 +369,12 @@ fn explicit_port_suggestion(inputs: &Inputs, sub_row: &str, forward: &Forward) -
     } else {
         format!(
             "use `expose({dest}, contact_set({sub_row}, net({dest_net:?}), ...))` (or \
-             `placed.cell(...).site(net({dest_net:?}))`) instead"
+             `placed.cell(...).pin(net({dest_net:?}))`) instead"
         )
     }
 }
 
-/// The sites of the forwarded pin, each under its own key.
+/// The pins of the forwarded port, each under its own key.
 fn forwarded_sites(pin: &ForwardedPin<'_>, forward: &Forward) -> Result<Vec<AuthoredSite>, String> {
     let source_desc = forward.source_desc();
     let place = &forward.place;
@@ -415,7 +415,7 @@ fn forwarded_sites(pin: &ForwardedPin<'_>, forward: &Forward) -> Result<Vec<Auth
     }
     if authored_sites.is_empty() {
         return Err(format!(
-            "{source_desc}: `{instance}.{port}` has no placed sites to forward"
+            "{source_desc}: `{instance}.{port}` has no placed pins to forward"
         ));
     }
     Ok(authored_sites)

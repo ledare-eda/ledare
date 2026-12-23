@@ -140,8 +140,8 @@ def _route_single(upper, tie):
         exports = [
             expose(port("bn"), run(bn_segs[-1])),
             expose(port("bp"), run(side.counterpart(bn_segs[-1]))),
-            expose(port("top"), sites = {"left": run(top_segs[-1]), "right": run(side.counterpart(top_segs[-1]))}),
-            expose(port("vss"), sites = {"left": run(vss_segs[-1]), "right": run(side.counterpart(vss_segs[-1]))}),
+            expose(port("top"), pins = {"left": run(top_segs[-1]), "right": run(side.counterpart(top_segs[-1]))}),
+            expose(port("vss"), pins = {"left": run(vss_segs[-1]), "right": run(side.counterpart(vss_segs[-1]))}),
         ],
         requires_from_parent = [
             connect(port("top"), any_of = ["left", "right"]),
@@ -398,8 +398,8 @@ def _route_centroid(upper, tie, lower):
         exports = [
             expose(port("bn"), run(bn_left_mid)),
             expose(port("bp"), run(bp_right_mid)),
-            expose(port("top"), sites = {"left": run(top_segs[-1]), "right": run(side.counterpart(top_segs[-1]))}),
-            expose(port("vss"), sites = {"left": run(vss_segs[-1]), "right": run(side.counterpart(vss_segs[-1]))}),
+            expose(port("top"), pins = {"left": run(top_segs[-1]), "right": run(side.counterpart(top_segs[-1]))}),
+            expose(port("vss"), pins = {"left": run(vss_segs[-1]), "right": run(side.counterpart(vss_segs[-1]))}),
         ],
         requires_from_parent = [
             connect(port("top"), any_of = ["left", "right"]),

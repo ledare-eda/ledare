@@ -92,7 +92,7 @@ def tile(k):
             expose(net(rn), run(side.counterpart(foot[-1]))),
             expose(
                 net("top"),
-                sites = {
+                pins = {
                     "left": run(top[-1]),
                     "right": run(side.counterpart(top[-1])),
                 },

@@ -212,12 +212,12 @@ pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 layout(
     interface = interface(
         exports = [
-            expose(port("vss"), sites = {"left": vss_left, "right": vss_right}),
+            expose(port("vss"), pins = {"left": vss_left, "right": vss_right}),
             expose(port("inp"), edge_part(inp, "bottom")),
             expose(port("inn"), edge_part(inn, "bottom")),
             expose(
                 port("tail"),
-                sites = {
+                pins = {
                     "mid": between_joins(tail_mid, t_tail, bottom),
                     "wire": between_joins(tail_wire, tail_mid, tail_left),
                 },
@@ -587,52 +587,58 @@ interface_references_refused.stk:13:25: `forward`'s `port` takes a port of a par
 interface_references_refused.stk:14:25: `forward`'s `port` takes a port of a part, and `port("XP")` is a port of the block
                 forward(port("XP")),
                         ^^^^^^^^^^
-interface_references_refused.stk:15:31: `forward_group`'s `instance` takes a part, not a string: write `part("XP")`
+interface_references_refused.stk:15:25: `forward`'s `port` takes a port of a part, not a pin: write `port("X1.y")`
+                forward(pin(port("XP.top"))),
+                        ^^^^^^^^^^^^^^^^^^^
+interface_references_refused.stk:16:36: `pin` takes a port, `pin(port("XP.top"))`, and is its metal: for the connection itself write `term("XP.top")` of a device or `port("XP.top")` of a block
+                expose(net("vss"), pin("XP.top")),
+                                   ^^^^^^^^^^^^^
+interface_references_refused.stk:17:31: `forward_group`'s `instance` takes a part, not a string: write `part("XP")`
                 forward_group("XP", "bottoms"),
                               ^^^^
-interface_references_refused.stk:16:31: `forward_group`'s `instance` takes a part, and `port_group("bottoms")` is a port group
+interface_references_refused.stk:18:31: `forward_group`'s `instance` takes a part, and `port_group("bottoms")` is a port group
                 forward_group(port_group("bottoms"), "bottoms"),
                               ^^^^^^^^^^^^^^^^^^^^^
-interface_references_refused.stk:33:34: `landmark_of`'s `target` takes a part, not a string: write `part("XC")`
+interface_references_refused.stk:35:34: `landmark_of`'s `target` takes a part, not a string: write `part("XC")`
                 "a": landmark_of("XC", "signal"),
                                  ^^^^
-interface_references_refused.stk:34:34: `landmark_of`'s `target` takes a part, and `net("vss")` is a net
+interface_references_refused.stk:36:34: `landmark_of`'s `target` takes a part, and `net("vss")` is a net
                 "b": landmark_of(net("vss"), "signal"),
                                  ^^^^^^^^^^
-interface_references_refused.stk:35:34: `landmark_of`'s `target` is a direct child, such as `part("XC")`, or the label of a row of one cell
+interface_references_refused.stk:37:34: `landmark_of`'s `target` is a direct child, such as `part("XC")`, or the label of a row of one cell
                 "c": landmark_of(["XC"], "signal"),
                                  ^^^^^^
-interface_references_refused.stk:47:5: the subcell `promises` is called from nowhere: a row of cells places it, `cell(promises())`
+interface_references_refused.stk:49:5: the subcell `promises` is called from nowhere: a row of cells places it, `cell(promises())`
 def promises():
     ^^^^^^^^
-interface_references_refused.stk:52:25: `reaches`'s `port` takes a net, not a string: write `net("inp")`
+interface_references_refused.stk:54:25: `reaches`'s `port` takes a net, not a string: write `net("inp")`
                 reaches("inp", to = "bottom"),
                         ^^^^^
-interface_references_refused.stk:54:25: `reaches`'s `port` is `port("inp")`: a subcell has no ports: name the net that leaves it, `net("inp")`
+interface_references_refused.stk:56:25: `reaches`'s `port` is `port("inp")`: a subcell has no ports: name the net that leaves it, `net("inp")`
                 reaches(port("inp"), to = "bottom"),
                         ^^^^^^^^^^^
-interface_references_refused.stk:55:70: `reaches` of a port group takes no `key`: each of its members has one site
+interface_references_refused.stk:57:70: `reaches` of a port group takes no `key`: each of its members has one pin
                 reaches(port_group("positive"), to = "bottom", key = "left"),
                                                                      ^^^^^^
-interface_references_refused.stk:56:17: unknown word `reaches_group`
+interface_references_refused.stk:58:17: unknown word `reaches_group`
                 reaches_group("positive", to = "bottom"),
                 ^^^^^^^^^^^^^
-interface_references_refused.stk:57:29: `continuable`'s `port` takes a net, not a string: write `net("vss")`
+interface_references_refused.stk:59:29: `continuable`'s `port` takes a net, not a string: write `net("vss")`
                 continuable("vss"),
                             ^^^^^
-interface_references_refused.stk:58:29: `continuable`'s `port` is `port("vss")`: a subcell has no ports: name the net that leaves it, `net("vss")`
+interface_references_refused.stk:60:29: `continuable`'s `port` is `port("vss")`: a subcell has no ports: name the net that leaves it, `net("vss")`
                 continuable(port("vss")),
                             ^^^^^^^^^^^
-interface_references_refused.stk:60:45: `connect`'s `port` takes a port of the block, not a string: write `port("vss")`
-            requires_from_parent = [connect("vss", all_sites = True)],
+interface_references_refused.stk:62:45: `connect`'s `port` takes a port of the block, not a string: write `port("vss")`
+            requires_from_parent = [connect("vss", all_pins = True)],
                                             ^^^^^
-interface_references_refused.stk:73:27: `expose`'s `port` is `net("vss")`: the block's own layout names a port that its schematic declares, `port("vss")`
+interface_references_refused.stk:75:27: `expose`'s `port` is `net("vss")`: the block's own layout names a port that its schematic declares, `port("vss")`
         exports = [expose(net("vss"), vss)],
                           ^^^^^^^^^^
-interface_references_refused.stk:74:31: `reaches`'s `port` is `net("vss")`: the block's own layout names a port that its schematic declares, `port("vss")`
+interface_references_refused.stk:76:31: `reaches`'s `port` is `net("vss")`: the block's own layout names a port that its schematic declares, `port("vss")`
         guarantees = [reaches(net("vss"), to = "bottom"), continuable(net("vss"))],
                               ^^^^^^^^^^
-interface_references_refused.stk:74:71: `continuable`'s `port` is `net("vss")`: the block's own layout names a port that its schematic declares, `port("vss")`
+interface_references_refused.stk:76:71: `continuable`'s `port` is `net("vss")`: the block's own layout names a port that its schematic declares, `port("vss")`
         guarantees = [reaches(net("vss"), to = "bottom"), continuable(net("vss"))],
                                                                       ^^^^^^^^^^
 
@@ -1186,32 +1192,35 @@ references_refused.stk:44:59: `part("X1/XN")` names no part: `/` reaches inside 
                     turned = {"XP": 90, port("XN.a"): 90, part("X1/XN"): 90},
                                                           ^^^^^^^^^^^^^
 references_refused.stk:47:21: nothing names `w_inp`: a wire is labelled only where a statement names it
-                    w_inp := wire("inp", contacts(g, only = ["XP.a", site("XN.a", key = "left")])),
+                    w_inp := wire("inp", contacts(g, only = ["XP.a", pin("XN.a", key = "left")])),
                     ^^^^^
 references_refused.stk:47:35: the net of `wire` takes a net, not a string: write `net("inp")`
-                    w_inp := wire("inp", contacts(g, only = ["XP.a", site("XN.a", key = "left")])),
+                    w_inp := wire("inp", contacts(g, only = ["XP.a", pin("XN.a", key = "left")])),
                                   ^^^^^
 references_refused.stk:47:62: an entry of `only` of `contacts` takes a port of a part or a terminal, not a string: write `port("XP.a")` or `term("XP.a")`
-                    w_inp := wire("inp", contacts(g, only = ["XP.a", site("XN.a", key = "left")])),
+                    w_inp := wire("inp", contacts(g, only = ["XP.a", pin("XN.a", key = "left")])),
                                                              ^^^^^^
-references_refused.stk:47:75: `site`'s `port` in `only` of `contacts` takes a port of a part, not a string: write `port("XN.a")`
-                    w_inp := wire("inp", contacts(g, only = ["XP.a", site("XN.a", key = "left")])),
-                                                                          ^^^^^^
+references_refused.stk:47:70: `pin` takes a port, `pin(port("XN.a"))`, and is its metal: for the connection itself write `term("XN.a")` of a device or `port("XN.a")` of a block
+                    w_inp := wire("inp", contacts(g, only = ["XP.a", pin("XN.a", key = "left")])),
+                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^
 references_refused.stk:48:21: nothing names `w_inn`: a wire is labelled only where a statement names it
                     w_inn := wire(
                     ^^^^^
-references_refused.stk:50:45: `site` takes `key = `, which is left out
-                        contacts(g, only = [site(port("XP.a"), "left"), site(port("XN.a")), net("inn")]),
-                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^
-references_refused.stk:50:64: `site` takes 1 positional argument: the site's name is its `key = `
-                        contacts(g, only = [site(port("XP.a"), "left"), site(port("XN.a")), net("inn")]),
-                                                               ^^^^^^
-references_refused.stk:50:73: `site` takes `key = `, which is left out
-                        contacts(g, only = [site(port("XP.a"), "left"), site(port("XN.a")), net("inn")]),
-                                                                        ^^^^^^^^^^^^^^^^^^
-references_refused.stk:50:93: an entry of `only` of `contacts` takes a port of a part or a terminal, and `net("inn")` is a net
-                        contacts(g, only = [site(port("XP.a"), "left"), site(port("XN.a")), net("inn")]),
-                                                                                            ^^^^^^^^^^
+references_refused.stk:50:45: `pin` takes `key = `, which is left out
+                        contacts(g, only = [pin(port("XP.a"), "left"), pin(port("XN.a")), net("inn"), pin("XP.a")]),
+                                            ^^^^^^^^^^^^^^^^^^^^^^^^^
+references_refused.stk:50:63: `pin` takes 1 positional argument: the pin's name is its `key = `
+                        contacts(g, only = [pin(port("XP.a"), "left"), pin(port("XN.a")), net("inn"), pin("XP.a")]),
+                                                              ^^^^^^
+references_refused.stk:50:72: `pin` takes `key = `, which is left out
+                        contacts(g, only = [pin(port("XP.a"), "left"), pin(port("XN.a")), net("inn"), pin("XP.a")]),
+                                                                       ^^^^^^^^^^^^^^^^^
+references_refused.stk:50:91: an entry of `only` of `contacts` takes a port of a part or a terminal, and `net("inn")` is a net
+                        contacts(g, only = [pin(port("XP.a"), "left"), pin(port("XN.a")), net("inn"), pin("XP.a")]),
+                                                                                          ^^^^^^^^^^
+references_refused.stk:50:103: `pin` takes a port, `pin(port("XP.a"))`, and is its metal: for the connection itself write `term("XP.a")` of a device or `port("XP.a")` of a block
+                        contacts(g, only = [pin(port("XP.a"), "left"), pin(port("XN.a")), net("inn"), pin("XP.a")]),
+                                                                                                      ^^^^^^^^^^^
 references_refused.stk:54:42: a net in `mirror_x`'s `nets` takes a net, not a string: write `net("inp")`
             symmetry = [mirror_x(nets = {"inp": "inn", net("a"): port("X1.b")})],
                                          ^^^^^

@@ -27,7 +27,7 @@ def layout():
     )
     return interface(
         exports = [
-            expose(port("vss"), sites = {"left": left, "right": right}),
+            expose(port("vss"), pins = {"left": left, "right": right}),
         ],
         requires_from_parent = [
             connect(port("vss"), any_of = ["left", "right"]),
