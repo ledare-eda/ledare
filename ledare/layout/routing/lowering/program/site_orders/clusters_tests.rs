@@ -683,6 +683,71 @@ fn cross_clusters_refuses_no_always_drawn_cluster_that_an_alternative_completes(
 }
 
 #[test]
+fn cross_clusters_holds_a_base_via_whose_cuts_an_alternative_leaves_as_they_are() {
+    // One site's alternative changes a pad of the base's `w` and leaves its 12
+    // cuts, or adds the last 4 of them, and draws `s`; another's draws `m`. The
+    // three make an array with both taken. `cross_held` doesn't see all of
+    // `w`'s cuts, as the base has some too, so (`w`, `m`) is held here, with
+    // `$alt.w` and `$alt.m` together, whichever site comes first.
+    for (in_base, m_first) in [(3, false), (2, false), (3, true), (2, true)] {
+        let mut wide = minimal_local(
+            0,
+            "$alt.w",
+            "s0",
+            "wide",
+            "s",
+            grid_cuts("s", "s.x", "s.y", 1, 1),
+        );
+        let cuts = grid_cuts("w", "w.x", "w.y", 3, 4);
+        let base = grid_cuts("w", "w.x", "w.y", in_base, 4);
+        let added = cuts[base.len()..].iter().cloned();
+        wide.footprints.extend(added);
+        wide.changed_base_cuts.insert("w".into(), cuts);
+        let mut locals = [
+            wide,
+            minimal_local(0, "$alt.n", "s0", "none", "t", Vec::new()),
+            minimal_local(
+                1,
+                "$alt.m",
+                "s1",
+                "mid",
+                "m",
+                grid_cuts("m", "m.x", "m.y", 1, 3),
+            ),
+        ];
+        if m_first {
+            locals.reverse();
+        }
+        let (found, constraints, ordering) = cross_clusters_of_pinned_blocks(&base, &locals);
+        let found = found.expect("cross_clusters");
+        assert_eq!(
+            pairs_where(&found, &[0, 2]),
+            [["m", "s"], ["m", "w"], ["s", "w"]]
+        );
+        let handed: Vec<_> = found.held.pairs.iter().map(|(_, pair)| pair).collect();
+        assert_eq!(
+            handed,
+            [&BTreeSet::from(["m".to_string(), "s".to_string()])]
+        );
+        let both = ordering
+            .boths
+            .get(&("$alt.m".to_string(), "$alt.w".to_string()))
+            .expect("a binary of both");
+        assert!(
+            constraints.sums().iter().any(|r| {
+                r.terms == [(both.clone(), 1)]
+                    && r.upper == Some(0)
+                    && ["w and m on via2", "m and w on via2"]
+                        .iter()
+                        .any(|pair| r.reason.starts_with(pair))
+            }),
+            "no row holds `w` and `m` apart: {:?}",
+            constraints.sums()
+        );
+    }
+}
+
+#[test]
 fn separate_bbox_guarded_never_emits_order_for_unheld_existing_geometry() {
     let mut c = Constraints::new(5, &[], metric::Native);
     let via_fp = pad("v1", "via3", "vref", "v1.x", "v1.y", 100, 100);
