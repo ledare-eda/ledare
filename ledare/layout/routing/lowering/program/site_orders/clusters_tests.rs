@@ -685,11 +685,11 @@ fn cross_clusters_refuses_no_always_drawn_cluster_that_an_alternative_completes(
 #[test]
 fn cross_clusters_holds_a_base_via_whose_cuts_an_alternative_leaves_as_they_are() {
     // One site's alternative changes a pad of the base's `w` and leaves its 12
-    // cuts, and draws `s`; another's draws `m`. The three make an array with
-    // both taken. `cross_held` reads none of `w`'s cuts, as the base has them
-    // too, or, where the alternative adds cuts to a base via, the added alone,
-    // so (`w`, `m`) is held here, with `$alt.w` and `$alt.m` together.
-    for in_base in [3, 2] {
+    // cuts, or adds the last 4 of them, and draws `s`; another's draws `m`. The
+    // three make an array with both taken. `cross_held` doesn't see all of
+    // `w`'s cuts, as the base has some too, so (`w`, `m`) is held here, with
+    // `$alt.w` and `$alt.m` together, whichever site comes first.
+    for (in_base, m_first) in [(3, false), (2, false), (3, true), (2, true)] {
         let mut wide = minimal_local(
             0,
             "$alt.w",
@@ -703,7 +703,7 @@ fn cross_clusters_holds_a_base_via_whose_cuts_an_alternative_leaves_as_they_are(
         let added = cuts[base.len()..].iter().cloned();
         wide.footprints.extend(added);
         wide.changed_base_cuts.insert("w".into(), cuts);
-        let locals = [
+        let mut locals = [
             wide,
             minimal_local(0, "$alt.n", "s0", "none", "t", Vec::new()),
             minimal_local(
@@ -715,15 +715,20 @@ fn cross_clusters_holds_a_base_via_whose_cuts_an_alternative_leaves_as_they_are(
                 grid_cuts("m", "m.x", "m.y", 1, 3),
             ),
         ];
+        if m_first {
+            locals.reverse();
+        }
         let (found, constraints, ordering) = cross_clusters_of_pinned_blocks(&base, &locals);
         let found = found.expect("cross_clusters");
         assert_eq!(
             pairs_where(&found, &[0, 2]),
             [["m", "s"], ["m", "w"], ["s", "w"]]
         );
-        let named = |v: &str| BTreeSet::from(["m".to_string(), v.to_string()]);
         let handed: Vec<_> = found.held.pairs.iter().map(|(_, pair)| pair).collect();
-        assert_eq!(handed, [&named("s")]);
+        assert_eq!(
+            handed,
+            [&BTreeSet::from(["m".to_string(), "s".to_string()])]
+        );
         let both = ordering
             .boths
             .get(&("$alt.m".to_string(), "$alt.w".to_string()))
@@ -732,7 +737,9 @@ fn cross_clusters_holds_a_base_via_whose_cuts_an_alternative_leaves_as_they_are(
             constraints.sums().iter().any(|r| {
                 r.terms == [(both.clone(), 1)]
                     && r.upper == Some(0)
-                    && r.reason.starts_with("w and m on via2")
+                    && ["w and m on via2", "m and w on via2"]
+                        .iter()
+                        .any(|pair| r.reason.starts_with(pair))
             }),
             "no row holds `w` and `m` apart: {:?}",
             constraints.sums()

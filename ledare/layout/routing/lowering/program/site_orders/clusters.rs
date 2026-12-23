@@ -356,10 +356,11 @@ impl<S: Solver + Clone> Holding<'_, S> {
 
     /// Whether `cross_held` holds the vias of the pair apart, by `held.pairs`,
     /// where `witness` is taken: exactly two alternatives, of two orbits, that
-    /// draw one of the vias each, with every cut that it has there. Of an
-    /// alternative, `cross_held` reads only the shapes that the graph without
-    /// sites lacks (`Local::footprints`), so not the cuts of a base via that
-    /// the alternative leaves where they are and changes a pad of.
+    /// draw one of the vias each, with every cut that it has there. Whether two
+    /// vias need holding apart, `cross_held` reads off the shapes that the
+    /// graph without sites lacks alone (`Local::footprints`), so not off the
+    /// cuts of a base via that the alternative leaves where they are, as where
+    /// it changes a pad of the via.
     fn left_to_cross_held(
         &self,
         layer: &ArrayLayer<'_>,
