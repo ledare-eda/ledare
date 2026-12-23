@@ -86,11 +86,12 @@ top_to_bottom(
   is given, or in `top_to_bottom` one column that both are vias of. If nothing
   does, in a variant that has the list, the diagram is refused there, naming the
   two and the layers of each.
-- **No split lists:** a list may not start with the item that another list ends
-  with, where both have the same direction and are written with the same `when`
-  and `layers`. The two are one list, and the diagram is refused at the later
-  one, naming both. If each has a `why`, the joined list's `why` gives both
-  reasons.
+- **No split lists:** a list may not start with the item, or the run of items,
+  that another list ends with, where both have the same direction and are
+  written with the same `when` and `layers`. So `(a, b)` and `(b, c)` are one
+  list, and so are `(a, b, c)` and `(b, c, d)`. The diagram is refused at the
+  later one, naming both. If each has a `why`, the joined list's `why` gives
+  both reasons.
 
 These rules are for diagrams. In a script only the words change: an order there
 still holds each item against the next, as it does today.
@@ -112,7 +113,7 @@ under different conditions.
 
 It is closer to a lint rule than to a rule about meaning, but Stick has such
 rules already, such as writing a wire's columns in the order of `columns`. It
-also gives a chain one way to be written, which helps a graphical editor: a new
+also leaves fewer ways to write one chain, which helps a graphical editor: a new
 step at the end of a list extends the list.
 
 **How a list is held.** On each layer, each item is ordered against the next one
@@ -147,10 +148,11 @@ that nothing had stated, and the lowering drew the pair reversed
 ([routing.md](../internal/decisions/routing.md#stick-diagrams)).
 
 **The two rules shouldn't trap an author.** A joined list has the same
-neighbours as its two parts, so if both parts are accepted, the whole is too. It
-adds an order only on a layer that the shared item lacks, and only where the
-steps between don't settle it. An author who doesn't want that order names the
-`layers` of each list, and lists with different `layers` stay apart.
+neighbours as its two parts, so if neither part has an empty step, the whole has
+none. It adds an order only on a layer that a shared item lacks, and only where
+the steps between don't settle it. That order can conflict with something else
+in the diagram, such as the order of `rows`. An author who doesn't want it names
+the `layers` of each list, and lists with different `layers` stay apart.
 
 ### Scripts
 
@@ -417,7 +419,8 @@ change with step 4.
   one contact is eligible. The tests of `mirror_y` and `keep_clear` that rest on
   a wire's order today still pass, and formatting a diagram changes neither. New
   tests put an open column on a wire that `shield` reads and on one with an
-  exported pin.
+  exported pin. The column is written last and lands within the contacts or left
+  of them.
 
 ## Open questions
 
