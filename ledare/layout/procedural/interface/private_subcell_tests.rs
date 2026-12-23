@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Unit tests of interfaces across private subcells: the whole-pin forwards
+//! Unit tests of interfaces across private subcells: the whole-port forwards
 //! through them, their handles and landmarks, and the pins of their rows.
 
 use buffa::{EnumValue, MessageField};

@@ -189,8 +189,8 @@ fn a_wire_pin_must_exist_on_its_element() {
             "wire(net(\"clk\"), [term(\"VCLK.x\"), port(\"DUT.clk\")]),",
         ),
         [
-            "strongarm.bench:21:9: pin `p` of `VCLK` is on no net: connect it with a wire, a label, or a port flag",
-            "strongarm.bench:86:9: wire for net `clk` names `VCLK.x`, but `VCLK` has no pin `x` (its pins are `p`, `n`)",
+            "strongarm.bench:21:9: connection `p` of `VCLK` is on no net: connect it with a wire, a label, or a port flag",
+            "strongarm.bench:86:9: wire for net `clk` names `VCLK.x`, but `VCLK` has no connection `x` (its connections are `p`, `n`)",
         ]
     );
 }

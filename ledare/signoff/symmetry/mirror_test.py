@@ -817,7 +817,7 @@ class _Extracted:
 
     def text(self) -> str:
         return "\n".join(
-            [f".subckt {self.block.name} {' '.join(self.block.pins)}"]
+            [f".subckt {self.block.name} {' '.join(self.block.connections)}"]
             + self.lines
             + [".ends", ""]
         )
@@ -895,7 +895,7 @@ def _mirror_netlist(
         spice.resistor("iout", f"iout.d{k}", 1)
         spice.resistor("iin", f"iin.h{k}", 1)
     spice.resistor("vss", "vss.n0", shared_ohms)
-    if "ix" in block.pins:
+    if "ix" in block.connections:
         spice.device("M5", "ix.d0", "iin.x0", "vss.c0", "vss")
         spice.resistor("vss.n0", "vss.c0", 1)
         spice.resistor("ix", "ix.d0", 1)

@@ -171,8 +171,8 @@ pub struct Reading {
 
 /// What a reading's path is, as a refusal states it.
 const FORM: &str = "a voltage is read at a device's terminal or an instance's port by its path, \
-     the instances that hold the part, joined by a slash, and the part's name and the pin's, \
-     joined by a dot, as DUT/M1.g or DUT/X1.out";
+     the instances that hold the part, joined by a slash, and the part's name and the terminal's \
+             or the port's, joined by a dot, as DUT/M1.g or DUT/X1.out";
 
 /// A body's refusal, of `named`'s terminal `pin`, `what` it is.
 fn body(named: &str, pin: &str, what: &str) -> String {
@@ -424,7 +424,7 @@ pub fn diode_side(pdk: &Pdk, cell: &str) -> Result<Option<DiodeSide>, String> {
 /// The kind of connection that `path`, a path inside an instance of
 /// `package`, a testbench as it is written, names, a device's terminal or a
 /// part's port of the schematic, or None where it names neither, through each module of cards that it enters by the schematic
-/// that `records` gives of it: its leaf a pin's form, `M1.g` or `X1.out`,
+/// that `records` gives of it: its leaf a connection's form, `M1.g` or `X1.out`,
 /// whose part is a device of the module that its instances reach with a
 /// terminal of that name, a body's too, or an instance there whose module
 /// has a port of that name. A path that names one is read where it is named,
@@ -658,7 +658,7 @@ where
         if !of.ports.iter().any(|port| port.name == pin) {
             let ports: Vec<&str> = of.ports.iter().map(|port| port.name.as_str()).collect();
             return Err(format!(
-                "{named}: {} has no pin {}, as {} has no port of the name: its ports are {}",
+                "{named}: {} has no port {}, as {} declares none of the name: its ports are {}",
                 quoted(part),
                 quoted(pin),
                 of.name,
@@ -671,7 +671,7 @@ where
             .find(|connection| connection.port == pin)
             .ok_or_else(|| {
                 format!(
-                    "{named}: {} of {} joins no net to its pin {}",
+                    "{named}: {} of {} joins no net to its port {}",
                     quoted(part),
                     module.name,
                     quoted(pin)
@@ -1092,13 +1092,13 @@ fn points(
     let Some(found) = (own.pins.iter()).find(|found| found.instance == local && found.pin == pin)
     else {
         return Err(format!(
-            "{named}: the extraction records no point of {local}'s pin {pin} \
+            "{named}: the extraction records no point of {local}'s port {pin} \
              (`Annotated.pins`)"
         ));
     };
     if found.points.is_empty() {
         return Err(format!(
-            "{named}: the extraction records {local}'s pin {pin} of no point"
+            "{named}: the extraction records {local}'s port {pin} of no point"
         ));
     }
     let count = found.points.len() as f64;
@@ -1111,7 +1111,7 @@ fn points(
                 point.unbound.as_str()
             };
             return Err(format!(
-                "{named}: point {} of {local}'s pin {pin}, of its shape {} at ({}, {}) nm, is \
+                "{named}: point {} of {local}'s port {pin}, of its shape {} at ({}, {}) nm, is \
                  unbound: {why}",
                 at + 1,
                 point.shape + 1,

@@ -7210,7 +7210,7 @@ fn an_op_or_ac_cohort_merges_members_of_masks_that_deal_alike_alone() {
 }
 
 /// The batch interface reports a mask's refusal as a simulation's, in the
-/// references' words of a pin's form and a group's, of a path that names
+/// references' words of a connection's form and a group's, of a path that names
 /// nothing, and of a mask of a condition that is no sample of mismatch.
 #[test]
 fn a_stage_refuses_a_masks_paths_outside_its_contract() {
@@ -7245,7 +7245,7 @@ fn a_stage_refuses_a_masks_paths_outside_its_contract() {
     assert_eq!(pin.len(), 1);
     assert!(
         pin[0].starts_with(
-            "t/0/a/0 simulation 0: 'DUT/MA.d' is a pin's form, MA.d, which names a terminal, not \
+            "t/0/a/0 simulation 0: 'DUT/MA.d' has a connection's form, MA.d, which names a terminal or a port, not \
              a device or an instance"
         ),
         "{pin:?}"

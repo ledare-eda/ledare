@@ -558,7 +558,7 @@ impl Checker<'_> {
                     if vector.kind.is_connection() && asked.keep_bias_point =>
                 {
                     Some(
-                        "reads the voltage at a device's terminal or an instance's port, which a query of the bias point doesn't hold: its capture holds the block's nets, each at its named node, and no unit's or pin's; read the net that it is on by its name, or read it of the query's analyses, without keep_bias_point",
+                        "reads the voltage at a device's terminal or an instance's port, which a query of the bias point doesn't hold: its capture holds the block's nets, each at its named node, and no unit's or port's; read the net that it is on by its name, or read it of the query's analyses, without keep_bias_point",
                     )
                 }
                 (CURRENT, Source::Test) => Some(

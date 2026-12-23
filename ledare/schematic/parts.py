@@ -3,8 +3,8 @@
 
 """Parts: the things that can be placed in a schematic.
 
-A part has named pins and turns into a device or an instance of another module
-once its pins are connected to nets. PDK devices come from a PDK's device
+A part has named terminals or ports and turns into a device or an instance of another module
+once they are connected to nets. PDK devices come from a PDK's device
 classes (see ledare/pdk); ideal elements, for testbenches, come from the
 functions at the end of this module.
 """
@@ -23,8 +23,8 @@ class Part(ABC):
 
     @property
     @abstractmethod
-    def pins(self) -> tuple[str, ...]:
-        """Pin names, in order."""
+    def connections(self) -> tuple[str, ...]:
+        """The names of its terminals or ports, in order."""
 
     @property
     def ideal(self) -> bool:
@@ -37,7 +37,7 @@ class DevicePart(Part):
 
     @abstractmethod
     def device(self, name: str, nets: Mapping[str, str]) -> circuit_pb2.Device:
-        """The device, with its pins connected to `nets` (pin name to net)."""
+        """The device, connected to `nets` (its terminals' or ports' names to nets)."""
 
 
 @dataclass(frozen=True)
@@ -51,7 +51,7 @@ class Mosfet(DevicePart):
     multiplier: int = 1
 
     @property
-    def pins(self) -> tuple[str, ...]:
+    def connections(self) -> tuple[str, ...]:
         return ("d", "g", "s", "b")
 
     def device(self, name: str, nets: Mapping[str, str]) -> circuit_pb2.Device:
@@ -82,7 +82,7 @@ class PdkResistor(DevicePart):
     multiplier: int = 1
 
     @property
-    def pins(self) -> tuple[str, ...]:
+    def connections(self) -> tuple[str, ...]:
         return ("a", "b", "body")
 
     def device(self, name: str, nets: Mapping[str, str]) -> circuit_pb2.Device:
@@ -110,7 +110,7 @@ class PdkCapacitor(DevicePart):
     multiplier: int = 1
 
     @property
-    def pins(self) -> tuple[str, ...]:
+    def connections(self) -> tuple[str, ...]:
         return ("a", "b")
 
     def device(self, name: str, nets: Mapping[str, str]) -> circuit_pb2.Device:
@@ -136,7 +136,7 @@ class PdkDiode(DevicePart):
     length_nm: int
 
     @property
-    def pins(self) -> tuple[str, ...]:
+    def connections(self) -> tuple[str, ...]:
         return ("a", "c")
 
     def device(self, name: str, nets: Mapping[str, str]) -> circuit_pb2.Device:
@@ -158,11 +158,11 @@ class IdealPart(DevicePart):
     """An ideal element, built from a template device of the right kind."""
 
     template: circuit_pb2.Device
-    pin_names: tuple[str, ...]
+    terminals: tuple[str, ...]
 
     @property
-    def pins(self) -> tuple[str, ...]:
-        return self.pin_names
+    def connections(self) -> tuple[str, ...]:
+        return self.terminals
 
     @property
     def ideal(self) -> bool:
@@ -175,13 +175,13 @@ class IdealPart(DevicePart):
         kind = result.WhichOneof("kind")
         assert kind is not None
         message = getattr(result, kind)
-        for pin in self.pin_names:
+        for pin in self.terminals:
             setattr(message, pin, nets[pin])
         return result
 
 
 def resistor(ohms: float) -> IdealPart:
-    """An ideal resistor with pins a and b."""
+    """An ideal resistor with terminals a and b."""
     return IdealPart(
         circuit_pb2.Device(ideal_resistor=circuit_pb2.IdealResistor(ohms=ohms)),
         ("a", "b"),
@@ -189,7 +189,7 @@ def resistor(ohms: float) -> IdealPart:
 
 
 def capacitor(farads: float) -> IdealPart:
-    """An ideal capacitor with pins a and b."""
+    """An ideal capacitor with terminals a and b."""
     return IdealPart(
         circuit_pb2.Device(ideal_capacitor=circuit_pb2.IdealCapacitor(farads=farads)),
         ("a", "b"),
@@ -197,7 +197,7 @@ def capacitor(farads: float) -> IdealPart:
 
 
 def inductor(henries: float) -> IdealPart:
-    """An ideal inductor with pins a and b."""
+    """An ideal inductor with terminals a and b."""
     return IdealPart(
         circuit_pb2.Device(ideal_inductor=circuit_pb2.IdealInductor(henries=henries)),
         ("a", "b"),
@@ -274,7 +274,7 @@ def vsource(
     | Sequence[tuple[float, float]]
     | None = None,
 ) -> IdealPart:
-    """An ideal voltage source with pins p and n.
+    """An ideal voltage source with terminals p and n.
 
     `transient` is a pulse(), a sine(), or piecewise linear (time, volts)
     points.
@@ -296,7 +296,7 @@ def isource(
     | Sequence[tuple[float, float]]
     | None = None,
 ) -> IdealPart:
-    """An ideal current source with pins p and n. As in SPICE, the current
+    """An ideal current source with terminals p and n. As in SPICE, the current
     flows from p through the source to n."""
     value = _source_value(dc, ac, ac_phase_degrees, transient)
     return IdealPart(

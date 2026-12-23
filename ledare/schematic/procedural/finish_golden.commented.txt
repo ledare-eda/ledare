@@ -172,10 +172,10 @@ nmos("M1", "core", d = net("d"), g = net("g"), s = net("vss"), b = net("vss"), w
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == nets_rule.txtpb on gf180mcuD and sky130A
-nets_rule.schi.star: pin b of R1 is left open, no_connect("b"), on b, which is a port of nets_rule
-pins b of R2 and a of R3 are on spare, which no_connect("spare") states open: each pin left open is on a net of its own
-port nc of nets_rule is stated no_connect, but pin body of R3 is on it
-pin b of R3 is connected to nothing else: its net, lone, is no port of nets_rule and on no other pin; a pin left open on purpose is on no_connect()
+nets_rule.schi.star: connection b of R1 is left open, no_connect("b"), on b, which is a port of nets_rule
+connections b of R2 and a of R3 are on spare, which no_connect("spare") states open: each connection left open is on a net of its own
+port nc of nets_rule is stated no_connect, but connection body of R3 is on it
+connection b of R3 is connected to nothing else: its net, lone, is no port of nets_rule and on no other connection; a connection left open on purpose is on no_connect()
 
 == no_capacitor_class.schi.star on gf180mcuD
 no_capacitor_class.schi.star:8:1: gf180mcuD has no capacitor class 'mimm' (mim)
@@ -226,12 +226,12 @@ part_name_invalid.schi.star:5:1: invalid part name 'R-1'
 caller: X1 is no device or instance; the declarations aren't the host's
 
 == pin_not_connected.txtpb on gf180mcuD and sky130A
-pin_not_connected.schi.star:5:1: pin a, body of part R1 is not connected
+pin_not_connected.schi.star:5:1: connection a, body of part R1 is not connected
 
 ^
 
 == pin_unknown.txtpb on gf180mcuD and sky130A
-pin_unknown.schi.star:5:1: part R1 has no pin c, d (its pins are a, b, body)
+pin_unknown.schi.star:5:1: part R1 has no connection c, d (its connections are a, b, body)
 
 ^
 

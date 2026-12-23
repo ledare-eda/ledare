@@ -1,13 +1,12 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The values that the schematic's host gives a script, of its own types
-//! beside the parameters' that every host gives (`procedural_host`): a
-//! child, a port, an intent, a pin left open and a dummy switch's size
+//! The values that the schematic's host gives a script, of its own types beside
+//! the parameters' that every host gives (`procedural_host`): a child, a port,
+//! an intent, a connection left open and a dummy switch's size
 //! (proposals/done/procedural_schematics.md, "The interpreter", "Frozen
-//! values").
-//! Each holds Rust data, which a word reads back by downcasting the value
-//! that it is given, and lives on the module's heap.
+//! values"). Each holds Rust data, which a word reads back by downcasting the
+//! value that it is given, and lives on the module's heap.
 
 use std::fmt;
 use std::sync::Arc;
@@ -208,7 +207,7 @@ impl fmt::Display for IntentValue {
 #[starlark_value(type = "intent")]
 impl<'v> StarlarkValue<'v> for IntentValue {}
 
-/// A pin left open, `no_connect()` or `no_connect("spare")`.
+/// A connection left open, `no_connect()` or `no_connect("spare")`.
 #[derive(Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
 pub(crate) struct NoConnectValue {

@@ -97,7 +97,7 @@ message Simulation {
   // inside an instance, each written as a probe names one, `DUT/MNAP1.g`,
   // `DUT/X1.out` (proposals/done/names_and_terminals.md, "A voltage is read
   // where it is named"), each once and none of `probes` or `saves`, which hold
-  // nets: a type's probe that names a terminal or a pin, which its fixture's
+  // nets: a type's probe that names a terminal or a port, which its fixture's
   // view tells, or a look's `v` of one. A compile program resolves each by
   // the reading's walk (ledare/sim/compile/reading.rs), through an extracted
   // block's source schematic, fingers' places, pools and pins' points
@@ -421,7 +421,7 @@ message MismatchMask {
 
 // A mask's paths: references from the testbench (circuit_references), each
 // part an instance's name and the leaf a device's or an instance's, `DUT/XC`,
-// `DUT/MFP`, `DUT/XC/MFP`; not a pin's form or a group's. At least one,
+// `DUT/MFP`, `DUT/XC/MFP`; not a connection's form or a group's. At least one,
 // strictly sorted, none under another.
 message PathList {
   repeated string paths = 1;

@@ -783,7 +783,7 @@ fn part_entry(model: &Model, part: &Part) -> Markup {
             @if !part.doc.is_empty() { div.desc { (part.doc) } }
             @if !part.pins.is_empty() {
                 div.row {
-                    span.k { "Pins" }
+                    span.k { (if block { "Ports" } else { "Terminals" }) }
                     span.chips {
                         @for (pin, net) in &part.pins {
                             span.pin-chip {
@@ -856,7 +856,7 @@ fn net_entry(model: &Model, net: &Net, is_child: bool) -> Markup {
                 }
             }
             @if net.pins.is_empty() {
-                div.note { "No part's pin is on it." }
+                div.note { "It joins no connection." }
             } @else {
                 div.row {
                     span.k { "Connects" }

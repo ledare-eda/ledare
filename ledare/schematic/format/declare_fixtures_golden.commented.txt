@@ -148,7 +148,7 @@ level = {"four_tracks": "precise", "three_levels": "minimal"}[p().crossing]
                                                               ^^^^^^^^^^^^
 
 == geometry_errors.schi
-geometry_errors.schi:12:9: pin `d` of `M1` is on no net: connect it with a wire, a label, or a port flag
+geometry_errors.schi:12:9: connection `d` of `M1` is on no net: connect it with a wire, a label, or a port flag
         "M1": pmos("core", size = p().load, at = (10, 6)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 geometry_errors.schi:16:9: wire for net `a` names `port("missing")`, which is no port of the module
@@ -157,13 +157,13 @@ geometry_errors.schi:16:9: wire for net `a` names `port("missing")`, which is no
 geometry_errors.schi:17:9: wire for net `a` names `M9.g`, but `M9` is no part of the module
         wire(net("a"), [term("M9.g"), term("M2.g")]),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-geometry_errors.schi:18:9: wire for net `y` names `M1.z`, but `M1` has no pin `z` (its pins are `d`, `g`, `s`, `b`)
+geometry_errors.schi:18:9: wire for net `y` names `M1.z`, but `M1` has no connection `z` (its connections are `d`, `g`, `s`, `b`)
         wire(net("y"), [term("M1.z"), term("M2.d")]),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 geometry_errors.schi:19:9: wire for net `y` has 1 step(s): a wire needs at least two steps
         wire(net("y"), [term("M1.d")]),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-geometry_errors.schi:23:9: pin `M1.s` is placed on multiple nets (`vdd`, `vss`)
+geometry_errors.schi:23:9: connection `M1.s` is placed on multiple nets (`vdd`, `vss`)
         label(net("vss"), at = term("M1.s")),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 geometry_errors.schi:27:9: label for net `vss` names `M8.b`, but `M8` is no part of the module
@@ -217,16 +217,16 @@ level_unspecified.schi:29:56: `preset_match`'s level is "level_unspecified", whi
                                                        ^^^^^^^^^^^^^^^^^^^
 
 == nets_rule.schi
-nets_rule.schi:8:9: port `z` is on no pin: connect it or mark `no_connect = True`
+nets_rule.schi:8:9: port `z` joins no connection: connect it or mark `no_connect = True`
         out("z"),
         ^^^^^^^^
 nets_rule.schi:10:9: port `vss` is `no_connect = True`, but `M2.s` connected to it
         ground("vss", no_connect = True),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-nets_rule.schi:15:9: net `vs` is on one pin, `b` of `M2`, and a net that is no port must be on two pins at least; the nearest net is `vss`
+nets_rule.schi:15:9: net `vs` joins one connection, `b` of `M2`, and a net that is no port must join two connections at least; the nearest net is `vss`
         "M2": nmos("core", size = p().input, at = (10, 14)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-nets_rule.schi:28:9: net `lone` is on no pin, and a net that is no port must be on two pins at least
+nets_rule.schi:28:9: net `lone` joins no connection, and a net that is no port must join two connections at least
         label(net("lone"), at = (22, 16)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -241,16 +241,16 @@ part M1 pmos core d=y g=a s=vdd b=vdd width_nm=1000 length_nm=500 fingers=1 mult
 part M2 nmos core d=y g=a s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 15:9
 
 == pins_not_connected.schi
-pins_not_connected.schi:9:9: port `vss` is on no pin: connect it or mark `no_connect = True`
+pins_not_connected.schi:9:9: port `vss` joins no connection: connect it or mark `no_connect = True`
         ground("vss"),
         ^^^^^^^^^^^^^
-pins_not_connected.schi:13:9: pin `d` of `M2` is on no net: connect it with a wire, a label, or a port flag
+pins_not_connected.schi:13:9: connection `d` of `M2` is on no net: connect it with a wire, a label, or a port flag
         "M2": nmos("core", size = p().input, at = (10, 14)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-pins_not_connected.schi:13:9: pin `s` of `M2` is on no net: connect it with a wire, a label, or a port flag
+pins_not_connected.schi:13:9: connection `s` of `M2` is on no net: connect it with a wire, a label, or a port flag
         "M2": nmos("core", size = p().input, at = (10, 14)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-pins_not_connected.schi:13:9: pin `b` of `M2` is on no net: connect it with a wire, a label, or a port flag
+pins_not_connected.schi:13:9: connection `b` of `M2` is on no net: connect it with a wire, a label, or a port flag
         "M2": nmos("core", size = p().input, at = (10, 14)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -355,25 +355,25 @@ part M2 nmos core d=M1.d g=a s=vss b=vss width_nm=2000 length_nm=500 fingers=2 m
 intent sensitive net=M1.d at 26:9
 
 == when_mismatched.schi
-when_mismatched.schi:9:9: port `y` is on no pin: connect it or mark `no_connect = True`
+when_mismatched.schi:9:9: port `y` joins no connection: connect it or mark `no_connect = True`
         out("y", at = (18, 10)),
         ^^^^^^^^^^^^^^^^^^^^^^^
-when_mismatched.schi:11:9: port `vss` is on no pin: connect it or mark `no_connect = True`
+when_mismatched.schi:11:9: port `vss` joins no connection: connect it or mark `no_connect = True`
         ground("vss"),
         ^^^^^^^^^^^^^
-when_mismatched.schi:14:9: pin `d` of `M1` is on no net: connect it with a wire, a label, or a port flag
+when_mismatched.schi:14:9: connection `d` of `M1` is on no net: connect it with a wire, a label, or a port flag
         "M1": pmos("core", size = p().load, at = (10, 6)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-when_mismatched.schi:15:9: pin `d` of `M2` is on no net: connect it with a wire, a label, or a port flag
+when_mismatched.schi:15:9: connection `d` of `M2` is on no net: connect it with a wire, a label, or a port flag
         "M2": nmos("core", size = p().input, at = (10, 14)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-when_mismatched.schi:15:9: pin `g` of `M2` is on no net: connect it with a wire, a label, or a port flag
+when_mismatched.schi:15:9: connection `g` of `M2` is on no net: connect it with a wire, a label, or a port flag
         "M2": nmos("core", size = p().input, at = (10, 14)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-when_mismatched.schi:15:9: pin `s` of `M2` is on no net: connect it with a wire, a label, or a port flag
+when_mismatched.schi:15:9: connection `s` of `M2` is on no net: connect it with a wire, a label, or a port flag
         "M2": nmos("core", size = p().input, at = (10, 14)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-when_mismatched.schi:15:9: pin `b` of `M2` is on no net: connect it with a wire, a label, or a port flag
+when_mismatched.schi:15:9: connection `b` of `M2` is on no net: connect it with a wire, a label, or a port flag
         "M2": nmos("core", size = p().input, at = (10, 14)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 when_mismatched.schi:29:9: label for net `a` names `MD.g`, whose part `MD` does not exist in this variant, as its `when`, `leg`, fails

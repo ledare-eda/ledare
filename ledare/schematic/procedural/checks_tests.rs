@@ -9,7 +9,7 @@ fn a_pin_left_open_is_no_nearest_net() {
                   resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = no_connect(\"spore\"), l = 1)\n\
                   resistor(\"R2\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = net(\"spare\"), l = 1)\n";
     assert!(
-        outcome(script).contains("on two pins at least. A pin left open"),
+        outcome(script).contains("joins two connections at least. A connection left open"),
         "{}",
         outcome(script)
     );
@@ -156,15 +156,15 @@ fn a_dotted_net_is_held_to_its_first_pin_where_the_text_first_states_it() {
     assert_eq!(
         failures(&inverter_on("M2.d", "")),
         [
-            "test.schi.star:2:1: net `M2.d` uses pin-name form, but its alphabetically first pin \
+            "test.schi.star:2:1: net `M2.d` has a connection's name, but its alphabetically first connection \
           is `M1.d`"
         ]
     );
     assert_eq!(
         failures(&inverter_on("a.b", "")),
         [
-            "test.schi.star:2:1: net `a.b` uses pin-name form, but that pin is not on the net (its \
-          alphabetically first pin is `M1.d`)"
+            "test.schi.star:2:1: net `a.b` has a connection's name, but that connection is not on the net (its \
+          alphabetically first connection is `M1.d`)"
         ]
     );
     assert_eq!(

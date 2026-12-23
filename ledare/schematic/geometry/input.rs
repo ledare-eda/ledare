@@ -1144,7 +1144,7 @@ pub fn resolve_wire_places(
                                     entry,
                                     wire.source,
                                     format!(
-                                        "wire for net `{}` names `port(\"{name}\")`, but port `{name}` is placed at pin `{pin_ref}` (not a point)",
+                                        "wire for net `{}` names `port(\"{name}\")`, but port `{name}` is placed at `{pin_ref}` (not a point)",
                                         wire.net
                                     ),
                                 ));

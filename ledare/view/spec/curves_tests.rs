@@ -1992,7 +1992,7 @@ fn a_failed_call_gives_its_error_in_place_of_its_curves() {
     assert!(found.calls[1].analyses.is_empty());
 }
 
-/// A simulation's reading of a voltage at a terminal or a pin
+/// A simulation's reading of a voltage at a terminal or a port
 /// (proposals/done/names_and_terminals.md, step 5), which the stage's testing
 /// pool binds to its path's node `<pin>.0` and the ground, each of weight 1/2:
 /// its call's curves hold its own series, the weighted mean of its nodes, under

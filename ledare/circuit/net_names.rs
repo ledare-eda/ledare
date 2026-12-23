@@ -151,7 +151,7 @@ pub fn net(node: &str, nets: &HashSet<String>) -> String {
 }
 
 /// A device of a flat netlist: its name, its cell and the nets of its
-/// terminals, in SPICE pin order; of an extracted netlist, its terminals'
+/// terminals, in the order of its SPICE card; of an extracted netlist, its terminals'
 /// nodes too (names.py's `Device`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Device {

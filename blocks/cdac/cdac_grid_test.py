@@ -202,7 +202,7 @@ class BitsTest(unittest.TestCase):
                         [p.name for p in built.port_group("bottom_plates")],
                         expected,
                     )
-                    self.assertEqual(built.pins, ("top", *expected, "vss"))
+                    self.assertEqual(built.connections, ("top", *expected, "vss"))
 
     def test_layout_script_across_bit_counts_and_pdks(self) -> None:
         """Full script evaluation (including the bottom_plates group check)

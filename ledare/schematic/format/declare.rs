@@ -10,8 +10,8 @@
 //!
 //! - the module's name, the file's without `.schi`;
 //! - the ports and the intents that exist in the file's order;
-//! - the parts that exist sorted by name, as Python sorts strings, each pin
-//!   on its resolved net;
+//! - the parts that exist sorted by name, as Python sorts strings, each
+//!   connection on its resolved net;
 //! - each size the integers that the Python gives the PDK's class, each
 //!   preset that a `preset_match`'s level chose, and each ratio as given;
 //! - each port, part and intent with the place of its entry, so that the
@@ -300,9 +300,9 @@ impl Writer<'_> {
         self.failures.push(Diagnostic::new(range, message));
     }
 
-    /// The declarations of `schematic`, whose entries that exist in the
-    /// variant are `present`, which `variant` gives what each takes of it,
-    /// and whose parts' pins are on the nets of `pins`.
+    /// The declarations of `schematic`, whose entries that exist in the variant
+    /// are `present`, which `variant` gives what each takes of it, and whose
+    /// parts' connections are on the nets of `pins`.
     fn declarations(
         mut self,
         inputs: &Inputs,
@@ -381,7 +381,7 @@ impl Writer<'_> {
         }
     }
 
-    /// Each pin of `pins` on its net.
+    /// Each connection of `pins` on its net.
     fn pins(&mut self, part: &Part, pins: &[(String, String)]) -> Option<Vec<proto::Pin>> {
         let mut made = Vec::new();
         for (pin, net) in pins {

@@ -16,7 +16,7 @@ A schematic that a person designs is drawn, a `.schi` file
 ([schematic_format.md](schematic_format.md)). A script is for what a drawing
 can't say well: parts that follow from a parameter, as a capacitor array's bits
 or a divider's taps, ports that follow from a child's, and wiring that only
-connects pins to named nets, which a loop or a connection list says better than
+connects parts to named nets, which a loop or a connection list says better than
 a picture.
 
 ## The file and its BUILD
@@ -161,7 +161,7 @@ as the two are never equal: compare it with a reference, or its `.name`.
 What the host gives is written with its brackets, and a bare name is one that
 the script binds. Each declaration is a call at the top level, in a `for` or an
 `if` there, or in a function that the script defines and calls. A port's, an
-intent's, a symbol's and a pin's words give values, which state nothing until
+intent's, a symbol's and its pins' words give values, which state nothing until
 `ports`, `intents`, `symbol` or `drawn` takes them, and `dummy_switch_size` a
 size, which a MOSFET's `size` takes. The table's words, what each takes and its
 defaults, are the vocabulary of a schematic, the crate `schematic_words`
@@ -192,16 +192,16 @@ group properties' words.
 | `parasitic_symmetry` |  | `nets = []`, `capacitance = True`, `resistance = True`, `exclude_capacitances = []` |
 | `sensitive`, `aggressor`, `speed_critical`, `resistance_critical` | a net |  |
 | `aging_critical` | a MOSFET, a part |  |
-| `forward_biased` | a MOSFET's drain or source, a pin | `why` |
+| `forward_biased` | a MOSFET's drain or source, a terminal | `why` |
 | `dummy_switch` | the dummy, a part | `switch`, `node`, `ratio` |
 | `dummy_switch_size` | a switch's `ledare.MosfetSize`, a ratio |  |
 
-- **Ports** are one list, the module's interface in the order of its SPICE pins:
-  `inp` an input signal, `out` an output signal, `inout` an inout signal,
-  `supply` and `ground` inout supplies, `bias` an input bias and `clock` an
-  input clock, as `ledare.schematic.schematic`'s helpers. Related ports may be
-  wrapped in place with `port_group(name, ports)`, expanding into the same flat
-  SPICE pin order while recording `Port.group` on each member:
+- **Ports** are one list, the module's interface in its order: `inp` an input
+  signal, `out` an output signal, `inout` an inout signal, `supply` and `ground`
+  inout supplies, `bias` an input bias and `clock` an input clock, as
+  `ledare.schematic.schematic`'s helpers. Related ports may be wrapped in place
+  with `port_group(name, ports)`, expanding into the same flat port order while
+  recording `Port.group` on each member:
 
   ```python
   ports([
@@ -226,7 +226,7 @@ group properties' words.
   `bottom`) are lists of ports, with `None` for a spacing slot, and may be
   computed in Starlark from `p()` or `child(...).ports`; `size` is an optional
   `(w, h)` integer tuple, `names` an optional dict from port to display name
-  (`""` hides a pin label), `label` an optional interior label, and `art`
+  (`""` hides a port's label), `label` an optional interior label, and `art`
   optional SVG subset artwork.
   `drawn(box = ((x1, y1), (x2, y2)), pins = {...}, art = "...")` takes all three
   by keyword, with tuple corners and each port's pin a
@@ -251,13 +251,13 @@ group properties' words.
   PDK and gf180mcuD's `"thick_oxide"` (6 V) ones, classes mixed by rows within a
   frame, each row of one class, or in frames side by side; sky130A's
   `"thick_oxide"` is refused ([layout.md, Rows](layout.md#rows);
-  [layout_coverage.md, Isolation](layout_coverage.md#isolation)). Then its pins'
-  nets and its size, by keyword. `w` and `l` are ints of nm, as `p()` reads a
-  length. A MOSFET's `w` is its total width, which the PDK splits into its
-  fingers; `size = p().header` gives a `ledare.MosfetSize` in place of the four,
-  and `copies = n` beside it is that many of it in parallel: the part's
-  multiplier is the size's times `n`, and the rest is the size's, so a mirror's
-  output `tail_ratio` times its reference is
+  [layout_coverage.md, Isolation](layout_coverage.md#isolation)). Then the nets
+  of its terminals and its size, by keyword. `w` and `l` are ints of nm, as
+  `p()` reads a length. A MOSFET's `w` is its total width, which the PDK splits
+  into its fingers; `size = p().header` gives a `ledare.MosfetSize` in place of
+  the four, and `copies = n` beside it is that many of it in parallel: the
+  part's multiplier is the size's times `n`, and the rest is the size's, so a
+  mirror's output `tail_ratio` times its reference is
   `size = p().bias, copies = p().tail_ratio`. `copies` is a positive count, and
   stands beside `size` alone: where a part takes its sizes by keyword,
   `multiplier` says it. A resistor's `w = None` is its class's own. A size used
@@ -305,8 +305,8 @@ group properties' words.
 - **`fail(message)`** stops the script with an error at its call, where Python
   would raise `ValueError`.
 
-What a word takes by keyword it takes by keyword alone, so a pin without its
-keyword is an error. The capacitor array:
+What a word takes by keyword it takes by keyword alone, so a net without its
+terminal's keyword is an error. The capacitor array:
 
 ```python
 """The binary-weighted capacitor array of a SAR ADC's DAC: bit k is 2^k unit
@@ -335,46 +335,47 @@ intents([
 The list is built as any list is, and a comprehension or a function of the
 script's can make its intents, as `[symmetric(a, b) for a, b in pairs]`. Each
 intent stands at its own word's call, where its errors point. A port, an intent,
-a symbol or a pin that no `ports`, `intents`, `symbol` or `drawn` takes is an
-error at its word's call, so a value that a script forgets to give fails rather
-than vanishes.
+a symbol or a symbol's pin that no `ports`, `intents`, `symbol` or `drawn` takes
+is an error at its word's call, so a value that a script forgets to give fails
+rather than vanishes.
 
 ## Nets
 
 A net exists by being named, `net("tail")`: what a bench, a spec, a stick
 diagram and an intent call it.
 
-- **A net that is no port is on two pins at least, and a port's net on one.** A
-  mistyped name is otherwise a second net. The error names the part and its pin,
-  and the module's nearest net.
-- **A pin left open is `no_connect()` in its net's place,**
+- **A net that is no port joins two connections at least, and a port's net
+  one.** A mistyped name is otherwise a second net. The error names the part and
+  its terminal or port, and the module's nearest net.
+- **A connection left open is `no_connect()` in its net's place,**
   `outn = no_connect()`, on a net of its own, named as a drawing names an
-  unlabelled net, by its part and pin (`XC.outn`), or by its argument
-  (`no_connect("spare")`). None isn't a pin: it is what a missed `dict.get`
-  gives.
+  unlabelled net, by its part and port (`XC.outn`), or by its argument
+  (`no_connect("spare")`). None doesn't leave a connection open: it is what a
+  missed `dict.get` gives.
 - **A port that nothing in the module connects** says so:
-  `ground("vss", no_connect = True)`. That requires zero schematic pins on the
-  port (refusing any pin on it); every declared port still requires a pin in the
-  layout, such as a substrate tap's rail or an edge-to-edge column for a net
-  that a parent joins across the cell
+  `ground("vss", no_connect = True)`. That requires that nothing in the
+  schematic joins the port (refusing whatever does); every declared port still
+  requires a pin in the layout, such as a substrate tap's rail or an
+  edge-to-edge column for a net that a parent joins across the cell
   ([stick_format.md, Columns](stick_format.md#columns)).
 - **No two nets, and no two parts, differ only in case,** as `en` and `eN` do:
   SPICE reads them as one. The error stands at the later spelling, a port's word
-  or the first pin on the net, and names the earlier one.
+  or the first connection on the net, and names the earlier one.
 - **No net's first name, all of it before its first `.`, is `x` or `X` and a
   number without a leading zero,** as `x2`'s and `X1.outn`'s are (`x2a`, `x01`
   and `xx1` pass): the extraction names its devices `X0`, `X1`, ..., and ngspice
   would read the extracted nodes of a net `x2`, `x2.t0`, ..., as nodes inside
-  the device `X2`. The error stands at a port's word or the first pin on the
-  net. A part named `X1` leaves a pin open with `no_connect("spare")`.
-- **A net's name with a dot is a pin's:** a part, `.` and a pin of it that is on
-  the net and is the first of the net's pins in alphabetical order, as a drawing
-  names an unlabelled net (`d = net("M1.d")` of M1's drain and M3's source
-  together). A dotted name of another pin, or of no pin on the net (`a.b`) is
-  refused at the first pin on the net, and one of two dots (`a.b.c`) at its
-  reference. An intent names a net by that one name: another pin on it is
-  refused with the name to write, "`sensitive` names `M3.s`, which is on the net
-  `M1.d`; write `M1.d`".
+  the device `X2`. The error stands at a port's word or the first connection on
+  the net. A part named `X1` leaves a connection open with
+  `no_connect("spare")`.
+- **A net's name with a dot is a connection's:** a part, `.` and a terminal or
+  port of it that is on the net and is the first of the net's connections in
+  alphabetical order, as a drawing names an unlabelled net (`d = net("M1.d")` of
+  M1's drain and M3's source together). A dotted name of another connection, or
+  of none on the net (`a.b`) is refused at the first connection on the net, and
+  one of two dots (`a.b.c`) at its reference. An intent names a net by that one
+  name: another connection on it is refused with the name to write, "`sensitive`
+  names `M3.s`, which is on the net `M1.d`; write `M1.d`".
 
 A gate left open still fails the floating gates' check.
 
@@ -385,7 +386,7 @@ and column, the line and carets under the call, and each call of the script's
 own functions that made it, the innermost first, as `called here`:
 
 ```text
-blocks/x/x.schi.star:9:5: the net `tpo` is on one pin, `b` of `C3`, and a net that is no port is on two pins at least; the nearest of the module's nets is `top`. A pin left open is `no_connect()`.
+blocks/x/x.schi.star:9:5: the net `tpo` joins one connection, `b` of `C3`, and a net that is no port joins two connections at least; the nearest of the module's nets is `top`. A connection left open is `no_connect()`.
     capacitor("C3", "mim", a = net("top"), b = net("tpo"), w = 5000, l = 5000)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 blocks/x/x.schi.star:14:1: called here
@@ -395,15 +396,15 @@ bit(3)
 
 The host checks each call's arguments where it is made, `ports` once, `intents`
 and `symbol` once at most, a name stated twice, an intent that `intents` holds
-twice, a keyword that the word doesn't take, a pin left out, a child that the
-BUILD doesn't name; and after the run each port, intent, symbol and pin that no
-`ports`, `intents`, `symbol` or `drawn` took, the nets' rule, the names that the
-intents give, and the block's symbol against its declared ports. The finish then
-makes each part from the PDK's class, with its checks of the size and the grid,
-and expands each preset; their errors stand at the declaration's place too.
-Validation reads the module whole, so its errors, as a floating gate, stand at
-no place: `blocks/cdac/cdac.schi.star:` and the problems. Starlark's own errors
-keep their words.
+twice, a keyword that the word doesn't take, a connection left out, a child that
+the BUILD doesn't name; and after the run each port, intent, symbol and symbol
+pin that no `ports`, `intents`, `symbol` or `drawn` took, the nets' rule, the
+names that the intents give, and the block's symbol against its declared ports.
+The finish then makes each part from the PDK's class, with its checks of the
+size and the grid, and expands each preset; their errors stand at the
+declaration's place too. Validation reads the module whole, so its errors, as a
+floating gate, stand at no place: `blocks/cdac/cdac.schi.star:` and the
+problems. Starlark's own errors keep their words.
 
 Every declared variant on each PDK evaluates the script in the build, and the
 action fails, naming the block's `name_<pdk>_schematic_circuit` target, with the
@@ -478,11 +479,9 @@ stated again beside the script. A block (`Block`, built by its generator such as
 `voltage_divider(p, pdk)`) holds its circuit in `Block.module`, with the ports
 in their order (`module.ports`), the devices sorted by name
 (`module.netlist.devices`) and the nets sorted (`module.netlist.nets`), and a
-child's block through `Block.instance("XP")`. A bench reads them from the block
-under test, `self.dut.pins`, which it gives a measurement as an argument, a
-tuple, as the reader's `self` reads nothing of the bench. A parent whose ports
-follow from such names is a script, which reads them from `child("dac").ports`,
-as blocks/dac_comparator's does.
+child's block through `Block.instance("XP")`. A parent whose ports follow from
+such names is a script, which reads them from `child("dac").ports`, as
+blocks/dac_comparator's does.
 
 ## Changing a script without changing its circuit
 
@@ -498,8 +497,8 @@ better, is checked by the circuit's bytes:
    which the layout's checks read. A block without symmetric or mirrored pairs
    has empty images, a file of no bytes, as every net is its own image.
 2. Change the script. A module's devices are sorted by name, so the order of the
-   parts' calls doesn't change the circuit, but each part's name, class, pins'
-   nets and size do.
+   parts' calls doesn't change the circuit, but each part's name, class, nets
+   and size do.
 3. Build the same targets again and compare each file with its copy, byte for
    byte (`cmp`): the module's name ends in its content's hash, so equal bytes
    are the same circuit, and the layouts, goldens and simulations that follow

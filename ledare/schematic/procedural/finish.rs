@@ -51,7 +51,7 @@ pub struct Finished {
     /// The package, the module's and its children's modules.
     pub package: Package,
     /// Span-free, label-free schematic bindings (ports, group order, and
-    /// instance-to-child-field + open-pin bindings).
+    /// instance-to-child-field + open-connection bindings).
     pub bindings: SchematicBindings,
     /// Each intent as expanded, with its source.
     pub sources: Vec<Sourced>,
@@ -232,11 +232,11 @@ fn given(children: &BTreeMap<String, Package>) -> String {
     children.keys().cloned().collect::<Vec<_>>().join(", ")
 }
 
-/// Each pin of the part `name` on its net, or left open: by its part and
-/// pin, `no_connect()`, where its net is the one that the host names so,
+/// Each connection of the part `name` on its net, or left open: by its part and
+/// connection, `no_connect()`, where its net is the one that the host names so,
 /// `XL.b`, and else by the name that `no_connect` gave it, as the Python
-/// finish's `_pins` gave them. A pin given twice is on its last net, as a
-/// dict's key is.
+/// finish's `_pins` gave them. A connection given twice is on its last net, as
+/// a dict's key is.
 fn connections(name: &str, pins: &[Pin]) -> BTreeMap<String, Connected> {
     pins.iter()
         .map(|pin| {

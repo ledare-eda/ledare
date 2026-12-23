@@ -192,8 +192,8 @@ fn a_wire_pin_must_exist_on_its_element() {
     assert_eq!(
         refused,
         [
-            "voltage_divider.bench:8:9: pin `p` of `VIN` is on no net: connect it with a wire, a label, or a port flag",
-            "voltage_divider.bench:11:9: wire for net `vin` names `VIN.x`, but `VIN` has no pin `x` (its pins are `p`, `n`)",
+            "voltage_divider.bench:8:9: connection `p` of `VIN` is on no net: connect it with a wire, a label, or a port flag",
+            "voltage_divider.bench:11:9: wire for net `vin` names `VIN.x`, but `VIN` has no connection `x` (its connections are `p`, `n`)",
         ]
     );
 }

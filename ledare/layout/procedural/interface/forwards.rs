@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The whole-pin forwards, `forward(...)` and the members of
+//! The whole-port forwards, `forward(...)` and the members of
 //! `forward_group(...)`: read from the schematic's connections, and each
 //! resolved to the placed child's pin that it hands on, through a private
 //! subcell that forwards it in turn.

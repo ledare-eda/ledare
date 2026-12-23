@@ -109,8 +109,8 @@ pub const RESISTANCE_CRITICAL: IntentWord = IntentWord {
     keywords: &[],
 };
 
-/// A MOSFET's junction with its body, a pin that is its drain or its source,
-/// that the circuit may forward-bias, and why.
+/// A MOSFET's junction with its body, a connection that is its drain or its
+/// source, that the circuit may forward-bias, and why.
 pub const FORWARD_BIASED: IntentWord = IntentWord {
     word: "forward_biased",
     positional: &["junction"],

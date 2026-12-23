@@ -246,14 +246,14 @@ fn a_spec_on_another_blocks_ports_is_refused() {
     // bench binds pins that the block lacks, and leaves its own on no net.
     let unbound = |line: u32, pin: &str| {
         format!(
-            "inverter.bench:{line}:9: pin `{pin}` of `DUT` is on no net: connect it with a \
+            "inverter.bench:{line}:9: connection `{pin}` of `DUT` is on no net: connect it with a \
              wire, a label, or a port flag"
         )
     };
     let lacked = |line: u32, what: &str, net: &str, pin: &str| {
         format!(
             "inverter.bench:{line}:9: {what} for net `{net}` names `DUT.{pin}`, but `DUT` has \
-             no pin `{pin}` (its pins are `iin`, `iout`, `vss`)"
+             no connection `{pin}` (its connections are `iin`, `iout`, `vss`)"
         )
     };
     assert_eq!(

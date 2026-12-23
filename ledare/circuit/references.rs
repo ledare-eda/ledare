@@ -18,8 +18,8 @@
 //!   break's walk does (ledare/sim/compile/terminal.rs).
 //! - **A leaf's forms** ([`Leaf::parse`], and a whole text's,
 //!   [`Reference::parse`]), for a reader of what an author writes: an
-//!   identifier (`mid`, `d[3]`, `M3`), a pin's form (a part, `.`, its pin:
-//!   `M1.d`, `XC.outn`) or a group (members at `+`: `M1+M2`); a text of no
+//!   identifier (`mid`, `d[3]`, `M3`), a connection's form (a part, `.`, its
+//!   pin: `M1.d`, `XC.outn`) or a group (members at `+`: `M1+M2`); a text of no
 //!   form is refused in words that show the forms ([`Refusal`]).
 //!
 //! Each is written back by its `Display` and by [`join`], [`pin`] and
@@ -34,8 +34,8 @@ use ledare_literals::quoted;
 /// No name of the circuit's holds it (ledare/circuit/names.rs).
 pub const INSIDE: char = '/';
 
-/// What separates a part from its pin in a leaf: "terminal of". A net's
-/// name may hold it, as a net named by a pin does (`M1.d`).
+/// What separates a part from its connection in a leaf: "terminal of". A net's
+/// name may hold it, as a net named by a connection does (`M1.d`).
 pub const TERMINAL: char = '.';
 
 /// What separates a matched group's members in a leaf.
@@ -116,12 +116,12 @@ where
     out
 }
 
-/// A pin's form: a part, [`TERMINAL`], and its pin, `M1.d` of a device's
-/// drain or `XC.outn` of an instance's port. Named apart from the layout's
-/// `Pin`, a Python value type's copy, which the layout extension's scan of
-/// its crates' sources tells by its name alone
-/// (decisions/layout_library.md, "A value type's data may be in both
-/// languages, ...").
+/// A connection's form: a part, [`TERMINAL`], and its connection, `M1.d` of a
+/// device's drain or `XC.outn` of an instance's port. Named apart from the
+/// layout's `Pin`, a Python value type's copy, which the layout extension's
+/// scan of its crates' sources tells by its name alone
+/// (decisions/layout_library.md, "A value type's data may be in both languages,
+/// ...").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PinForm<'a> {
     pub part: &'a str,
@@ -143,7 +143,7 @@ impl fmt::Display for PinForm<'_> {
     }
 }
 
-/// `part`'s pin `name`, `M1.d`.
+/// `part`'s connection `name`, `M1.d`.
 pub fn pin(part: &str, name: &str) -> String {
     format!("{part}{TERMINAL}{name}")
 }
@@ -170,10 +170,10 @@ pub enum Leaf<'a> {
     /// A net's name of no dot, `mid` or `d[3]`, which is also a device's or
     /// an instance's where it has no brackets, `M3`.
     Identifier(&'a str),
-    /// A part's pin, `M1.d` or `XC.outn`: the part a device's or an
-    /// instance's name and the pin a terminal's or a port's, each an
-    /// identifier of no brackets (`is_name`), as the drawing holds a net's
-    /// name of a pin's form (ledare/schematic/words/nets.rs,
+    /// A part's connection, `M1.d` or `XC.outn`: the part a device's or an
+    /// instance's name and the connection a terminal's or a port's, each an
+    /// identifier of no brackets (`is_name`), as the drawing holds a net's name
+    /// of a connection's form (ledare/schematic/words/nets.rs,
     /// `dotted_net_problem`); a bus's brackets are a net's alone.
     Pin(PinForm<'a>),
     /// A matched group's members, two or more, each a device's name,
@@ -186,9 +186,9 @@ impl<'a> Leaf<'a> {
     ///
     /// # Errors
     ///
-    /// A [`Refusal`] of a leaf of no form: empty, of a slash, of a member of
-    /// a group that is no device's name, of more than one dot, or of a part
-    /// or a pin of no name.
+    /// A [`Refusal`] of a leaf of no form: empty, of a slash, of a member of a
+    /// group that is no device's name, of more than one dot, or of a part or a
+    /// connection of no name.
     pub fn parse(leaf: &'a str) -> Result<Leaf<'a>, Refusal> {
         let why = if leaf.is_empty() {
             Why::Empty
@@ -234,7 +234,7 @@ fn is_identifier(name: &str) -> bool {
 
 /// The forms of a reference, as a refusal shows them.
 pub const FORMS: &str = "a reference is the instances that hold what it names, outermost first, \
-     each followed by /, then a net's name, mid or d[3], a pin as a part and its pin joined by \
+     each followed by /, then a net's name, mid or d[3], a connection as a part and its connection joined by \
      a dot, M1.d, or a group's members joined by +, M1+M2: DUT/X1/mid, X1/M3.g, X1/M1+M2";
 
 /// Why a text is of no form.
@@ -249,9 +249,9 @@ pub enum Why {
     Instance(String),
     /// A member of a group is no device's name.
     Member(String),
-    /// The part before a pin's dot is no device's or instance's name.
+    /// The part before a connection's dot is no device's or instance's name.
     Part(String),
-    /// The pin after a pin's dot is no terminal's or port's name.
+    /// The connection after a connection's dot is no terminal's or port's name.
     PinName(String),
     /// The leaf, of no dot or `+`, is no net's name.
     Identifier,
@@ -269,7 +269,9 @@ impl fmt::Display for Why {
                 "{} before the dot is no device's or instance's name",
                 quoted(part)
             ),
-            Why::PinName(name) => write!(f, "{} after the dot is no pin's name", quoted(name)),
+            Why::PinName(name) => {
+                write!(f, "{} after the dot is no connection's name", quoted(name))
+            }
             Why::Identifier => f.write_str("its leaf is no net's name"),
         }
     }

@@ -473,10 +473,10 @@ values that the sample without a mask deals it.** Its paths are references from
 the testbench, as a look's terms write a net and as a draw's identity begins
 (`DUT/MFP`, `DUT/XC`, `DUT/XC/MFP`; the crate `circuit_references`): each part
 an instance's name and the leaf a device's or an instance's, at least one,
-strictly sorted and none under another. A pin's form (`DUT/M1.d`) and a group's
-(`DUT/M1+M2`) are refused in the references' words, as is a text of no form, so
-that a path names a device or what holds devices. A mask is a sample's of
-mismatch: a condition that carries one without `mismatch` or a sample is
+strictly sorted and none under another. A connection's form (`DUT/M1.d`) and a
+group's (`DUT/M1+M2`) are refused in the references' words, as is a text of no
+form, so that a path names a device or what holds devices. A mask is a sample's
+of mismatch: a condition that carries one without `mismatch` or a sample is
 refused. Every caller of a compile program is held to one contract (for the
 ngspice simulator, ledare/toolbox/ngspice/compile/mask.rs, which makes a mask of
 valid paths alone, read or built in Rust, and checks it where a simulation is
@@ -531,16 +531,16 @@ it are instances (proposals/done/looks.md, step 1). A net's name may hold a dot
 and never a slash (ledare/circuit/names.rs), so a net named after a terminal is
 `DUT/X1/M1.d` in the compile contract, and an instance's name is an identifier.
 A probe as an author writes it, a bench's `ledare.Probe` or a look's `v`, says
-whether it is of a net or of a pin, a device's terminal or an instance's, and a
-pin is read where it is named ("A voltage at a device's terminal or an
-instance's port is a reading of weighted nodes, ...", below), so the walk of a
-net by its name, dotted or not, is the compile contract's, of the probes that a
-type's simulation states, a look's saves and the nets that Ledare's own planners
-probe (proposals/done/names_and_terminals.md, step 5, "Only what an author
-writes is read so"). The path was written with dots before, `DUT.X1.mid`, and
-the walk then tried a net of the whole rest of the path before an instance of
-its first part, at each level, as a path split at dots made a net named after a
-terminal (`DUT.M1.d`) instance M1's net `d`. The walk, `probed`
+whether it is of a net or of a connection, a device's terminal or an instance's
+port, and a connection is read where it is named ("A voltage at a device's
+terminal or an instance's port is a reading of weighted nodes, ...", below), so
+the walk of a net by its name, dotted or not, is the compile contract's, of the
+probes that a type's simulation states, a look's saves and the nets that
+Ledare's own planners probe (proposals/done/names_and_terminals.md, step 5,
+"Only what an author writes is read so"). The path was written with dots before,
+`DUT.X1.mid`, and the walk then tried a net of the whole rest of the path before
+an instance of its first part, at each level, as a path split at dots made a net
+named after a terminal (`DUT.M1.d`) instance M1's net `d`. The walk, `probed`
 (ledare/sim/compile/probed.rs, which `spec_decode::lookup` re-exports, and the
 pool gate's `sim_names::probed`, ledare/sim/names/probe.rs, of the same words),
 follows the instances that the path names to the module that holds its net; in a
@@ -561,34 +561,35 @@ checker refuses it as any path that names no net inside the block under test, in
 words that show the form to write. It is the one walk: the deck compiler saves a
 probe's node by it, the runner decodes results and builds each fixture's view
 (`FixtureView`) by it, and `spec_runner plan` resolves each call's bound
-`ledare.Probe` roles of a net through it, and of a pin by the reading's walk,
-and refuses invalid probes in their words before any measurement type runs. A
-look's save of a net inside the block is walked alike, the deck saving it and
-the index binding it apart from the probes (proposals/done/looks.md, step 9;
-specs.md, "A look's query that simulates saves each net inside the block ..."):
-in a look after layout its path may name a node that only the extracted netlist
-has, a piece of a wire such as `DUT/opb.t3`, which the walk of the extracted
-block's cards finds and the walk on the schematic, the look's check's, refuses,
-so the check leaves it to the tables; a bench's probe can't, as its paths are
-read on both netlists. Of a fixture that a look meters (step 15), probes and
-saves are walked on the fixture as it is written, and a node that a meter
-carries up to the testbench, a port of each module on its way, is the
-testbench's net that it joins, bound under the probe's own name ("A look's meter
-of a device's terminal is a 0 V source ...", below). decode_test holds it to the
-answers of the Python walk that it replaced, recorded before step 8 of
-proposals/done/measurement_api.md deleted it, on schematic, nested, dotted,
-extracted and wrapped probes and each refusal, of the paths that a slash joins,
-and `//framework_tests/private:pool_views_test` on real blocks' fixtures, their
-pools' first-round views and dac_comparator's generated extractions, direct and
-wrapped. Sign-off's planners write the paths that a DC state's operating point
-probes with a slash too (ledare/signoff/measure/transform.rs, `current_probes`),
-while the names that the metered transform gives a block's inner nets in an
-activity's testbench keep their dots, as they are nets' names there, not paths.
-*Rejected:* forbidding dots in net names (the drawing parser names unlabelled
-nets after a terminal, `M1.d`); the dotted path, whose walk had a module's
-dotted net shadow an instance's net of the same spelling, which the path
-couldn't name; a refusal of the dotted form in words of its own (the format's
-rule for a renamed word, "The format grows by additions, ...").
+`ledare.Probe` roles of a net through it, and of a terminal or a port by the
+reading's walk, and refuses invalid probes in their words before any measurement
+type runs. A look's save of a net inside the block is walked alike, the deck
+saving it and the index binding it apart from the probes
+(proposals/done/looks.md, step 9; specs.md, "A look's query that simulates saves
+each net inside the block ..."): in a look after layout its path may name a node
+that only the extracted netlist has, a piece of a wire such as `DUT/opb.t3`,
+which the walk of the extracted block's cards finds and the walk on the
+schematic, the look's check's, refuses, so the check leaves it to the tables; a
+bench's probe can't, as its paths are read on both netlists. Of a fixture that a
+look meters (step 15), probes and saves are walked on the fixture as it is
+written, and a node that a meter carries up to the testbench, a port of each
+module on its way, is the testbench's net that it joins, bound under the probe's
+own name ("A look's meter of a device's terminal is a 0 V source ...", below).
+decode_test holds it to the answers of the Python walk that it replaced,
+recorded before step 8 of proposals/done/measurement_api.md deleted it, on
+schematic, nested, dotted, extracted and wrapped probes and each refusal, of the
+paths that a slash joins, and `//framework_tests/private:pool_views_test` on
+real blocks' fixtures, their pools' first-round views and dac_comparator's
+generated extractions, direct and wrapped. Sign-off's planners write the paths
+that a DC state's operating point probes with a slash too
+(ledare/signoff/measure/transform.rs, `current_probes`), while the names that
+the metered transform gives a block's inner nets in an activity's testbench keep
+their dots, as they are nets' names there, not paths. *Rejected:* forbidding
+dots in net names (the drawing parser names unlabelled nets after a terminal,
+`M1.d`); the dotted path, whose walk had a module's dotted net shadow an
+instance's net of the same spelling, which the path couldn't name; a refusal of
+the dotted form in words of its own (the format's rule for a renamed word, "The
+format grows by additions, ...").
 
 **A break moves a device's terminal onto a node of its own, with the probe in
 the testbench, and the framework computes the loop gain there, T, by Tian's
@@ -603,7 +604,7 @@ loop names a terminal as a `ledare.Terminal` role does, `DUT/M11.g`
 - **The terminal's walk is its own** (ledare/sim/compile/terminal.rs), never the
   probe walk above. A terminal's path is written as a device's terminal is in a
   path (proposals/done/looks.md, `i(term("DUT/M1.d"))`): the instances that hold
-  the device, joined by a slash, and the terminal as a pin is written, the
+  the device, joined by a slash, and the terminal as a reference is written, the
   device's name and the terminal's joined by a dot, `DUT/M11.g` and
   `DUT/X1/M3.g`. The walk follows the instances, takes the device of the module
   that they reach and the terminal of the device, and refuses anything else, so
@@ -963,15 +964,15 @@ names read what they read.
 - **The walk** (ledare/sim/compile/reading.rs, `reading_with`) follows the
   path's instances as the terminal's walk does, through an extracted block's
   source schematic (`Annotated.schematic`), and reads its leaf at its first dot
-  as a part, a device or an instance of the module reached, and its pin. A
-  MOSFET's `d`, `g` and `s`, a PDK resistor's and capacitor's `a` and `b`, a PDK
-  diode's diffusion's side, an N+ diode's cathode and a P+ diode's anode as its
-  class's junction says, and each terminal of an element that no layout draws
-  are read; a body, a MOSFET's `b`, a resistor's `body` and a diode's other
-  side, is refused, the substrate or a well that devices share.
+  as a part, a device or an instance of the module reached, and its terminal or
+  port. A MOSFET's `d`, `g` and `s`, a PDK resistor's and capacitor's `a` and
+  `b`, a PDK diode's diffusion's side, an N+ diode's cathode and a P+ diode's
+  anode as its class's junction says, and each terminal of an element that no
+  layout draws are read; a body, a MOSFET's `b`, a resistor's `body` and a
+  diode's other side, is refused, the substrate or a well that devices share.
 
 - **Before layout**, and of an element that no layout draws, it reads the net
-  that the terminal or the pin is on: a net that is a module's port is the net
+  that the terminal or the port is on: a net that is a module's port is the net
   that the port joins above it, up to a module of which it is no port or the
   testbench. One node of weight 1.
 

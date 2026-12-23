@@ -1406,11 +1406,11 @@ impl<'t> Reader<'t> {
                 .map(|pt| label::At::Point(Box::new(pt))),
             Py::List(_) => self.fail(
                 at_expr.range(),
-                "label's at is a pin, port(\"DUT.vdd\"), or a tuple (x, y), not a list [x, y]",
+                "label's at is a terminal or a port, port(\"DUT.vdd\"), or a tuple (x, y), not a list [x, y]",
             ),
             other => self.fail(
                 other.range(),
-                "label's at is a pin, port(\"DUT.vdd\"), or (x, y)",
+                "label's at is a terminal or a port, port(\"DUT.vdd\"), or (x, y)",
             ),
         };
         let side = match bound.keyword("side") {

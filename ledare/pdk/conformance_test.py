@@ -322,7 +322,7 @@ _Placed = Sequence[tuple[str, Part, float]]
 def _polarity(part: Part) -> Polarity:
     """The polarity of MOSFET `part`."""
     assert isinstance(part, DevicePart)
-    device = part.device("M", {pin: pin for pin in part.pins})
+    device = part.device("M", {pin: pin for pin in part.connections})
     return "pmos" if device.mosfet.polarity == circuit_pb2.PMOS else "nmos"
 
 

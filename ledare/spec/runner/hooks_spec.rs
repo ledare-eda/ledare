@@ -759,7 +759,7 @@ bench(
         let errs = run_hooked(&pinless).unwrap_err();
         assert!(
             errs.iter()
-                .any(|e| e.contains("test.bench:") && e.contains("on no element pin")),
+                .any(|e| e.contains("test.bench:") && e.contains("joining no element")),
             "{errs:?}"
         );
 

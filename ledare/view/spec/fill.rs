@@ -1778,7 +1778,7 @@ impl Filler<'_> {
                     ),
                     _ => (Vec::new(), MessageField::none()),
                 };
-                // Of a probe that names a terminal or a pin, the net that it
+                // Of a probe that names a terminal or a port, the net that it
                 // is on, by which the views light and read it.
                 let on: Vec<String> = if binds == "probe" {
                     let circuit = self.loaded.block.schematic.as_option();

@@ -89,7 +89,7 @@ impl MismatchMask {
     /// # Errors
     ///
     /// A mask of no kind, `none` false, a list of no path, a path that is no
-    /// reference of an instance's or a device's name (a pin's form, a
+    /// reference of an instance's or a device's name (a connection's form, a
     /// group's, a net's name of brackets, or a text of no form), and a list
     /// out of order, of a path twice or of a path under another.
     pub fn from_proto(message: &compile::MismatchMask) -> Result<Self, String> {
@@ -207,7 +207,7 @@ fn syntax(path: &str) -> Result<(), String> {
             quoted(path)
         )),
         Ok((_, Leaf::Pin(pin))) => Err(format!(
-            "{} is a pin's form, {pin}, which names a terminal, not a device or an instance: \
+            "{} has a connection's form, {pin}, which names a terminal or a port, not a device or an instance: \
              {PATH_FORM}",
             quoted(path)
         )),

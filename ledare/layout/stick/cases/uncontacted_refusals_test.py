@@ -507,7 +507,7 @@ class UncontactedRefusalsTest(unittest.TestCase):
         # The same of a node named `x_b` and `MNA.d`, a name of a `.`, which
         # the open names whole (the review's); a dotted name is a pin's, the
         # first of the node's (decisions/schematics.md, "A net's name is an
-        # identifier or the pin that names it, ...").
+        # identifier or the connection that names it, ...").
         text = fixture_goldens._FILES.diagrams[cut.diagram].read_text()
         for old, new in orphan:
             text = text.replace(old, new)

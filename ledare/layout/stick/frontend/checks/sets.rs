@@ -202,7 +202,7 @@ impl<'a> Checker<'a> {
                     self.fail(
                         filter.range,
                         format!(
-                            "`{keyword}` filters schematic instance pins, not a subcell's row: {} \
+                            "`{keyword}` filters schematic instances' ports, not a subcell's row: {} \
                              places private subcell `{sub}`; choose one of its pins by `key` on {} \
                              instead{site_hint}",
                             self.name(of.band),
@@ -481,7 +481,7 @@ impl<'a> Checker<'a> {
                     c.range,
                     format!(
                         "this wire mixes `inner`/`outer` and `only`/`without` on {}'s contacts \
-                         of {:?}: split one set by position (`inner`/`outer`) or by pin name \
+                         of {:?}: split one set by position (`inner`/`outer`) or by name \
                          (`only`/`without`), not both",
                         self.whose(c.of),
                         c.net

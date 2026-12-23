@@ -5,9 +5,9 @@
 # proto-message: ledare.procedural.Declarations
 #
 # Declarations that break the nets' rule, which the host checks first:
-# a pin left open on a port, two pins on a net that one of them leaves open,
-# a port stated no_connect that a pin is on, and a net that is no port on
-# one pin. Each is a line of one error, at no place.
+# a connection left open on a port, two connections on a net that one of them
+# leaves open, a port stated no_connect that a connection is on, and a net
+# that is no port on one connection. Each is a line of one error, at no place.
 
 module: "nets_rule"
 script: "nets_rule.schi.star"

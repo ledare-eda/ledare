@@ -2778,7 +2778,7 @@ two of one name refused; the checker keys it alike, of the path alone, after its
 first slash. A terminal, the fourth role, came with a loop broken inside a block
 (proposals/done/loops_inside_blocks.md, step 1): written as a device's terminal
 is in a path, the instances that hold the device joined by a slash and the
-terminal as a pin is written, `DUT/M11.g` and `DUT/X1/M3.g`, as
+terminal as a reference is written, `DUT/M11.g` and `DUT/X1/M3.g`, as
 proposals/done/looks.md writes a terminal's current, `i(term("DUT/M1.d"))`; its
 first part the block under test's element, which the checker holds as it holds a
 probe's, and a device's name and a terminal's after it; `spec_runner plan` finds
@@ -2810,7 +2810,7 @@ a field of a terminal's role, `ledare.Probe` staying a net's
 in a probe and a terminal elsewhere, and a role would widen all the same, as
 `ledare.Terminal`, a MOSFET's terminal alone, would have to take a passive's
 terminal and an instance's port, or a third role would; every type that takes
-probes reads a terminal and a pin with no field more, the downstream
+probes reads a terminal and a port with no field more, the downstream
 `latch_amp`'s `transient_readings` among them).
 
 **A measurement type is a program of its own, which
@@ -3248,7 +3248,7 @@ plot, for a series that fits in a request many times over); the two runs'
 vectors named and T computed by the type (the user's decision 8 of 2026-12-10:
 the arithmetic that has to be exact is tested once, in Rust, beside the break).
 
-**A probe's result of a voltage at a terminal or a pin names the vectors of the
+**A probe's result of a voltage at a terminal or a port names the vectors of the
 nodes that it reads, each with its weight, and `Result.v` gives their weighted
 sum, in their order; no plot of the runner's own holds the mean
 (proposals/done/names_and_terminals.md, step 5, "How it reaches a type").** A
@@ -4117,10 +4117,10 @@ takes `at = (x, y)` (with optional `flip` and `turn`), keyed by its name
 (`dut()`, `vsource(dc, ac = ...)`, `isource(...)`, `resistor(...)`,
 `capacitor(...)`, `inductor(...)`, `driver(dut(...))`,
 `switch(on = ..., off = ..., threshold = ..., width = ...)`, `vcvs(...)` or
-`vccs(...)`), and `wires` and `labels` connect its pins; an instance is a call
-of its type's name, its fixture first, by its name, `follower`, or given its
-parameters, `testbench(open_loop, common_mode = condition().vdd / 2)`, then its
-parameters by keyword, and
+`vccs(...)`), and `wires` and `labels` connect its elements; an instance is a
+call of its type's name, its fixture first, by its name, `follower`, or given
+its parameters, `testbench(open_loop, common_mode = condition().vdd / 2)`, then
+its parameters by keyword, and
 `at = pvt(corner = ..., temperature = ..., supply = ...)`; a fixture's own
 parameters are a list, each labelled with its name and stating its dimension,
 `parameters = [common_mode := parameter("V")]`. A spec reads what its bench
@@ -4493,23 +4493,24 @@ string with stray whitespace (a GUI's edit would fail for a trailing space, and
 a file's `"..."` string, which says each character exactly, would not format).
 
 **A bench and a spec say what kind of thing each name is of, and a probe keeps
-its kind to the simulation.** A fixture's nets and pins, a driver's child, a
-steered port and each role of a measurement take references, `net("out")`,
-`term("DUT/M1.g")`, `source("VDD")` (schematics.md, "What a schematic names of
-its circuit is a reference that says its kind, ..."). The reader holds each to
-its name's form, and the checker, which knows the type, to its role's kinds
-(`Role::kinds`), so that a string or another kind is refused with what to write
-before what it names is looked up. The model's `Reference` carries the kind. The
-planner reads a `term` or a `port` where it is named and saves a `net`, by the
-kind and never by the spelling, and refuses a `net` whose path the schematic
-gives a terminal or an instance's port, since the reading there is that one's,
-and a `term` of a block or a `port` of a device. A type's program is given paths
-alone, as before, so the view that its Python builds tells the two apart by the
-fixture's circuit (`sim_compile_reading::connection_at`). `terminal = "p"` of
-`sources_for` and a driver's `input = "a"` stay strings: each picks an end of
-what stands beside it. *Rejected:* the kind told from a dot in the path (`M1.d`
-is a net's name too, and a misspelt pin was planned as a net to save); a role's
-own word at each binding, `voltage_source("VDD")` (a second name for each kind).
+its kind to the simulation.** A fixture's nets, terminals and ports, a driver's
+child, a steered port and each role of a measurement take references,
+`net("out")`, `term("DUT/M1.g")`, `source("VDD")` (schematics.md, "What a
+schematic names of its circuit is a reference that says its kind, ..."). The
+reader holds each to its name's form, and the checker, which knows the type, to
+its role's kinds (`Role::kinds`), so that a string or another kind is refused
+with what to write before what it names is looked up. The model's `Reference`
+carries the kind. The planner reads a `term` or a `port` where it is named and
+saves a `net`, by the kind and never by the spelling, and refuses a `net` whose
+path the schematic gives a terminal or an instance's port, since the reading
+there is that one's, and a `term` of a block or a `port` of a device. A type's
+program is given paths alone, as before, so the view that its Python builds
+tells the two apart by the fixture's circuit
+(`sim_compile_reading::connection_at`). `terminal = "p"` of `sources_for` and a
+driver's `input = "a"` stay strings: each picks an end of what stands beside it.
+*Rejected:* the kind told from a dot in the path (`M1.d` is a net's name too,
+and a misspelt terminal was planned as a net to save); a role's own word at each
+binding, `voltage_source("VDD")` (a second name for each kind).
 
 **A role is a field of a type's parameters whose message the checker recognizes
 by its full name, `ledare.Net`, a named net of the fixture (declared by a `wire`
@@ -6121,13 +6122,13 @@ refused).
 
 **A logic block's driver is an element of its fixture,
 `driver(dut(), at = (x, y))`, a chain of `COPIES` copies of the block under
-test, the logic gate whose pins it has, an inverter's `a`, `y`, `vdd` and `vss`,
-the first copy's input and the last one's output; the runner builds the chain as
-a module of its own, `logic_driver_<hash>`, as `Netlist.build` builds one, which
-the fixture places once; and the count is the framework's, four.** The
-inverter's and the buffer's activities drive their input from copies of the gate
-that it drives ("A logic block's activity drives its input from gates, ..."),
-which their Python benches placed as one module, `XDRIVER`, so that the
+test, the logic gate whose ports it has, an inverter's `a`, `y`, `vdd` and
+`vss`, the first copy's input and the last one's output; the runner builds the
+chain as a module of its own, `logic_driver_<hash>`, as `Netlist.build` builds
+one, which the fixture places once; and the count is the framework's, four.**
+The inverter's and the buffer's activities drive their input from copies of the
+gate that it drives ("A logic block's activity drives its input from gates,
+..."), which their Python benches placed as one module, `XDRIVER`, so that the
 testbench places the block's module once, as the electromigration and voltage
 checks require. That chain is the framework's already, by that decision, so the
 format states it in a word of its own, built at the inverter's port: the
@@ -6152,7 +6153,7 @@ and whose activities are its schematic's; the runner chains the child's module,
 refusing a child that the block doesn't place; and a spec of data's hooks place
 the child at each copy by its module, the first by its name of children of one
 module, which are one circuit, as a sweep's variant of the buffer whose stages
-are alike makes them. A fixture connects the driver's pins (its gate's ports, an
+are alike makes them. A fixture connects the driver's ports (its gate's, an
 inverter's `a`, `y`, `vdd`, `vss`) to nets with `wires` and `labels`, so the
 bench's source drives the chain's input on the net `insource`, which the Python
 benches named `in_source` until the inverter's port. *Rejected:* a bench's own
@@ -6167,13 +6168,13 @@ choice); leaving the logic blocks in Python until fixtures that a program
 generates (no other reason keeps them there).
 
 **A driver of a gate of several inputs names the input that its copies chain,
-`driver(dut(), input = "a")`, and its pins are its gate's ports, so that the
-fixture holds each copy's other inputs as it holds the block's, on one net; a
-gate of one input names none, and its chain is the module that it was (decided
-by the user, 2026-12-05).** A NAND2's or a NOR2's activity cycles one input and
-holds the others, as a downstream library of logic cells found when the driver
-refused every gate whose ports weren't an inverter's: its cells' activities took
-a source's ramp of 100 ps in the driver's place, the stimulus that "A logic
+`driver(dut(), input = "a")`, and its ports are its gate's, so that the fixture
+holds each copy's other inputs as it holds the block's, on one net; a gate of
+one input names none, and its chain is the module that it was (decided by the
+user, 2026-12-05).** A NAND2's or a NOR2's activity cycles one input and holds
+the others, as a downstream library of logic cells found when the driver refused
+every gate whose ports weren't an inverter's: its cells' activities took a
+source's ramp of 100 ps in the driver's place, the stimulus that "A logic
 block's activity drives its input from gates, ..." rejects. Each copy held so is
 the gate in its activity's state, a fanout of one through the input that the
 activity cycles, so that decision's rule holds unchanged: the block's own code
@@ -6185,8 +6186,8 @@ on the chain's port of its name. So the fixture states where an input is held
 once, for the block and for the copies that drive it, a wire or a label as any
 pin's, `wire(net("held"), [term("VHELD.p"), port("XDRIVER.b")])` and
 `label(net("held"), at = port("DUT.b"))`, on a source or a rail; a copies' input
-left open is a pin on no net, which the fixture's check refuses, as the block's
-would be; and `XDRIVER.b` is the copies' `b`, where pins of the driver's own,
+left open is a port on no net, which the fixture's check refuses, as the block's
+would be; and `XDRIVER.b` is the copies' `b`, where ports of the driver's own,
 `a` and `y` whatever the gate, would have fed the source's edge at `a` into the
 copies' `b`. The checker and the runner hold a driver alike
 (`spec_format::chained_input`): a gate's ports are an output `y`, a supply
@@ -6202,7 +6203,7 @@ fixture's picture uses `.schi`'s grid, ..."). In the fixture's connectivity and
 the hooks' stripping of its geometry, where the caller has no circuit of the
 gate, the spec's hooks, or the checker of a child whose ports its schema lacks,
 or the gate's ports aren't a gate's, which the driver's own check refuses, the
-driver's pins are those that the fixture's wires and labels name of it
+driver's ports are those that the fixture's wires and labels name of it
 (`element_pins`), so that one fault is one message; a picture, which draws the
 gate's pins, holds the gate as the checker and the runner do, by its ports'
 directions and roles where its circuit states them (`chained_input`), and
@@ -6222,12 +6223,12 @@ from four copies, against a figure of 0.1 V; the NOR2's series node by 0.57 V,
 gate whose output no one input drives combinationally, a flip-flop's clock, has
 no chain of its copies; its activity keeps the bench's edges until a decision
 says what drives it. *Rejected:* the held inputs as the driver's keywords,
-`high = ["b"]` and `low = ["b"]`, on the chain's own rails, its pins `a`, `y`,
+`high = ["b"]` and `low = ["b"]`, on the chain's own rails, its ports `a`, `y`,
 `vdd` and `vss` whatever the gate, as this change first had it (where an input
 is held would be written twice, a keyword for the copies and a wire for the
 block, which nothing holds alike; the chained input would be the one left
-unnamed; and the pin `a` would feed whichever input that is);
-`held = {"b": "vdd"}` (the same, and a dict of strings that name pins as
+unnamed; and the port `a` would feed whichever input that is);
+`held = {"b": "vdd"}` (the same, and a dict of strings that name ports as
 values); the levels inferred from the gate (no port states which level enables
 it); the gate's output and rails found by their ports' kinds, of any name (a
 second rule beside the names', for a schema that carries no kinds; no gate here
@@ -6418,24 +6419,24 @@ coordinate rules, track wires, pin/point labels, built-in ideal symbols, picture
 checks, SVG/PNG renderers and helper tools (`bench_places`, `bench_shift`) as
 `.schi` schematics
 ([../proposals/done/schematic_geometry.md](../../proposals/done/schematic_geometry.md)).
-A fixture passes `check_nets_rule = false` (testbenches allow single-pin labeled
-nets for probing) and `ground_net = Some(ground)` (so ground labels render with
-the ground symbol and refuse `side`), draws `dut()` with the block's symbol or
-`default_box`, draws `driver(...)` as a triangle of its gate's pins, its inputs
-down the left, named where there are several, and `y`, `vdd` and `vss`, an
-inverter's 6×6 as it was (`driver_symbol`), its mark, `4×`, a step below the
-middle row where an odd count of named inputs puts one there, as two inputs'
-names stand a step above and below it, and writes each ideal element's value
-expression as the `.bench` file writes it because one fixture picture serves
-every condition. Both `check_bench` and `testbench::built` resolve connectivity
-through `schematic_geometry::resolve_connectivity` without symbols or picture
-checks, producing the exact same canonical testbench `Package` bytes as the
-deleted ASCII path. *Rejected:* keeping legacy ASCII `drawing` fixtures once all
-benches moved to geometry (two representations and the deleted ASCII drawing
-parser in `spec_format` and `spec_runner`); a bench-specific diagram syntax or
-separate renderer (splits rules and maintenance from `.schi`); requiring a block
-symbol to simulate (Python-generated blocks have no `.schi` symbol and rely on
-`default_box` for pictures only).
+A fixture passes `check_nets_rule = false` (testbenches allow labeled nets that
+join one connection for probing) and `ground_net = Some(ground)` (so ground
+labels render with the ground symbol and refuse `side`), draws `dut()` with the
+block's symbol or `default_box`, draws `driver(...)` as a triangle with its
+gate's ports, its inputs down the left, named where there are several, and `y`,
+`vdd` and `vss`, an inverter's 6×6 as it was (`driver_symbol`), its mark, `4×`,
+a step below the middle row where an odd count of named inputs puts one there,
+as two inputs' names stand a step above and below it, and writes each ideal
+element's value expression as the `.bench` file writes it because one fixture
+picture serves every condition. Both `check_bench` and `testbench::built`
+resolve connectivity through `schematic_geometry::resolve_connectivity` without
+symbols or picture checks, producing the exact same canonical testbench
+`Package` bytes as the deleted ASCII path. *Rejected:* keeping legacy ASCII
+`drawing` fixtures once all benches moved to geometry (two representations and
+the deleted ASCII drawing parser in `spec_format` and `spec_runner`); a
+bench-specific diagram syntax or separate renderer (splits rules and maintenance
+from `.schi`); requiring a block symbol to simulate (Python-generated blocks
+have no `.schi` symbol and rely on `default_box` for pictures only).
 
 **The format grows by additions, each a field or a word that a port adds when it
 needs it, and no port makes the two changes that would break it: reading a list
@@ -6758,16 +6759,16 @@ extracted circuit has it doesn't prove: an `extracted_net` of a test's query or
 of one that simulates, after layout or of a block whose pool splices its
 children's forms, as a piece of a wire, `v(extracted_net("DUT/y.t1"))`, is left
 to the look's tables, which read the pool's netlist (proposals/done/looks.md,
-step 4), and the check's output names each. A net or a pin that the schematic
-lacks is refused of every query, and an extracted net of an activity's, whose
-circuit is never extracted. A query that simulates is typed by what its measures
-reach of the bench alone: their instances, the bench's, altered or written
-whole, those instances' fixtures, and the bench's formulas that what is the
-bench's of them reads, through the formulas that those read, at the axes of the
-block's own that the spec's tests and the query sweep, and each axis that a
-measure reads, through its instance and its fixture, held to the query's
-conditions, which sweep it where they read it, refused at the measure. What
-`altered(...)` replaces and an instance written whole are the look's: a
+step 4), and the check's output names each. A net, a terminal or a port that the
+schematic lacks is refused of every query, and an extracted net of an
+activity's, whose circuit is never extracted. A query that simulates is typed by
+what its measures reach of the bench alone: their instances, the bench's,
+altered or written whole, those instances' fixtures, and the bench's formulas
+that what is the bench's of them reads, through the formulas that those read, at
+the axes of the block's own that the spec's tests and the query sweep, and each
+axis that a measure reads, through its instance and its fixture, held to the
+query's conditions, which sweep it where they read it, refused at the measure.
+What `altered(...)` replaces and an instance written whole are the look's: a
 diagnostic of them stands in the look's file, and they read the look's formulas
 and none of the bench's, as a look writes a value where the bench names one,
 while what the bench's instance keeps reads the bench's. A spec's check types
@@ -7421,12 +7422,12 @@ knows, after layout of its fingers, and a type's results hold every probe that
 it is given as a voltage); the meters in the order of the columns (reordering a
 look's columns would change its requests); a meter of a test's pool (the check's
 sessions would change, and every pool simulate again); the bias point read with
-meters (a meter can carry an internal node of the block, the one that its pin
-was on, up to the testbench, out of the capture's nets inside the block by which
-a query of the bias point finds its terms, `Bindings.part_nets`, so that a
-capture of a metered deck lacks each internal net that a meter carries up, where
-a pin on a port of the block carries none; a query of the bias point reads every
-net of the block unmetered).
+meters (a meter can carry an internal node of the block, the one that its
+terminal was on, up to the testbench, out of the capture's nets inside the block
+by which a query of the bias point finds its terms, `Bindings.part_nets`, so
+that a capture of a metered deck lacks each internal net that a meter carries
+up, where a terminal on a port of the block carries none; a query of the bias
+point reads every net of the block unmetered).
 
 **A look's vector says what kind of thing it is read of, and its schematic is
 asked whether the path names one, by the check, the plan's listing, the tables
@@ -7448,8 +7449,8 @@ reading, or a net's probe or save, extracted or not. A table's columns keep
 their names, `v(DUT/M1.d)`, which say no kind: of two kinds of one path the walk
 refuses one. *Rejected:* a pin told by its spelling (an extracted node,
 `XX1.mid`, has a pin's), with a save where the schematic lacks it (a misspelt
-pin was simulated and refused only once the pool compiled); an extracted net
-written `net(...)` (whether a change of the layout can remove it is what a
+terminal was simulated and refused only once the pool compiled); an extracted
+net written `net(...)` (whether a change of the layout can remove it is what a
 reader needs to know); the walk in the format's check (it has no circuit).
 
 **A look's query reads the voltage at a device's terminal or an instance's port
@@ -7466,7 +7467,7 @@ reading's walk, of the PDK's diodes' sides, before any type runs, and writes it
 in the call's compile inputs (`CompileCall.readings`), which `gather` gives each
 of its simulations (`rounds::reading`). The format's check refuses a pin of a
 query of a test's bias point or the look's own, whose capture holds the block's
-nets, each at its named node, and no unit's or pin's, saying to read the net by
+nets, each at its named node, and no unit's or port's, saying to read the net by
 its name or the query's analyses (look_check.rs), and the capture's reader
 refuses it too (bias.rs). A query of the bias point reads its capture, which
 binds the block's nets by their paths in its schematic, after layout too, as the
@@ -7476,7 +7477,7 @@ check leaves an extracted net, `DUT/XX1.mid`, to the tables, and the capture's
 reader reads it of a binding of its name, a probe's or a look's save's among
 them (`Labels::inside`), or else refuses it, naming the nested path to write,
 `DUT/X1/mid`, the first split of its instances' cards from its net that is a net
-of the schematic, no terminal or pin, that the capture binds and, where the
+of the schematic, no terminal or port, that the capture binds and, where the
 capture's plot is stored, whose vector the plot holds, as the tables read it, or
 of the binding alone where no plot is, as of an operating point that wasn't
 found, whose nested path reads the placeholder's NaN (look.rs,
@@ -7502,7 +7503,7 @@ activity's queries read MNA's drain and MNB's source, on `mid`, the net's vector
 to the bit, and MNA's source, on the ground, 0 V, of a transient and of a
 capture (`activity_test`); framework_tests/private/looks's `grounded`, whose
 query of Buffer's activity reads the first inverter's output and the second's
-input, on mid, mid's vector to the bit, and the first's `vss`, a child's pin on
+input, on mid, mid's vector to the bit, and the first's `vss`, a child's port on
 the ground, 0 V (`grounded_test`); and framework_tests/private/looks's `read`
 and `read_extracted`, the resistor preamplifier's `recovery` read at its tail
 source's drain and gate, and metered at its drain, whose meter carries the nodes
@@ -7512,7 +7513,7 @@ node at most over the transient and the gate 2.8 mV from ibias's (2026-12-12;
 `manual`). *Rejected:* a reading among the saves (a save is a net's vector,
 which the probe walk resolves; a reading is weighted nodes that only the compile
 program finds after layout); the bias point read at a terminal (its capture
-holds the block's nets at their named nodes, and no unit's or pin's node); an
+holds the block's nets at their named nodes, and no unit's or port's node); an
 activity's tables trusting what the stored entry publishes (an activity's query
 of a body or a port's path, which `<name>_check` refuses, would read whatever
 the entry gives where the tables are built without the check); a bias point's
@@ -7557,15 +7558,15 @@ StrongARM's `DUT/M1.d` names M1's drain by either word, `v` the net that the
 drain is on, which the entry publishes of the terminal's path, and `i` its
 meter; a path that the entry doesn't publish is refused by its name; and a path
 that it publishes on the testbench's ground, which no vector holds, is 0 V in
-the tables, as a terminal's or a child's pin's path whose net is the ground is,
+the tables, as a terminal's or a child's port's path whose net is the ground is,
 the NAND's `DUT/MNA.s` or Buffer's `DUT/X1.vss`. The check refuses the block
 under test's own ports' paths, though, `DUT/vss`, as of every query, so a port
 of the block is the fixture's net, `v(net("outp"))`, as for a test, and the
 fixture's ground is refused, 0 V by definition, as for any query. The entry
 publishes too, of each terminal of each device of the block but a body, a
-MOSFET's `b` and a resistor's `body`, and of each pin of each instance inside
+MOSFET's `b` and a resistor's `body`, and of each port of each instance inside
 the block at any depth, `DUT/X1.out`, the voltage there, the testbench's net
-that the terminal or the pin is on, a kind of its own (`Path.reading`,
+that the terminal or the port is on, a kind of its own (`Path.reading`,
 entries.proto; transform.rs, `metered_paths`, a pin's net by the reading's walk
 of the testbench), the ground's by its name; the pool's metered testbench is the
 block's schematic with each terminal on its net through a 0 V source, so that
@@ -8627,7 +8628,7 @@ the mean moved ahead of the first of its nodes and no further, so that a
 measurement's other vectors keep the places, and the tab its first vector, that
 they had before readings; a reading that no role names, as a type's own, is
 shown after them, apart from the saved vectors, under "Read at a terminal or a
-pin", as the solver saved no curve of it, the groups showing the choices alone:
+port", as the solver saved no curve of it, the groups showing the choices alone:
 where no role names a vector of the plots, the tab opens on the first in the
 plots' order, as it did before readings. A reading's binding can differ between
 two measurements of a line and between the stages, before layout on the ground
@@ -8656,10 +8657,10 @@ which a pin's point at a segment's end has and the compile program keeps, adds
 nothing to the curve, where a saved vector's says that it is the curve as saved;
 the mean's words title it alone. The solvers' plots stay as they are, and the
 page's mean is of the same arithmetic as a type's (decisions on the probe's
-result, above). A probe of a terminal or a pin is lit and read where the block's
-views select or show the net that it is on before layout (`Role.on`, fill.rs's
-`reading_net`, by the reading's walk of the block's circuit), its port `a` or
-its net inside an instance `XBUF.mid`, as a net's probe is of its own net
+result, above). A probe of a terminal or a port is lit and read where the
+block's views select or show the net that it is on before layout (`Role.on`,
+fill.rs's `reading_net`, by the reading's walk of the block's circuit), its port
+`a` or its net inside an instance `XBUF.mid`, as a net's probe is of its own net
 (selectors.mjs's `binds`, tab_schematic's `readNets`), and a fixture's view tags
 the block under test with its path, as any probe's; a terminal joined by a dot
 would name a net that isn't there. *Rejected:* the mean computed in the page of

@@ -91,7 +91,7 @@ def net(node: str, nets: Collection[str]) -> str:
 class Device:
     """A device of a flat netlist: its name (with the path of instances it
     is in, in the schematic), its cell and the nets of its terminals, in
-    SPICE pin order."""
+    the order of its card."""
 
     name: str
     cell: str

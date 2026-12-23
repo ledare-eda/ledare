@@ -18,7 +18,7 @@ import {
   viewOf,
 } from "./testing.mjs";
 
-test("Schematic: a probe's net strong, of a terminal or a pin the net that it is on", async () => {
+test("Schematic: a probe's net strong, of a terminal or a port the net that it is on", async () => {
   // A probe of the block's net `tail` reads it; of a net inside a child's
   // instance, `DUT/XBUF/mid`, a net that the block's own view hasn't, none of
   // its nets; and of a device's terminal, `DUT/M1.s`, the net that the

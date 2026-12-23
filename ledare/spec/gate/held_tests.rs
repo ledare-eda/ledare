@@ -1949,7 +1949,7 @@ fn bound_as(name: &[&str], path: &[&str]) -> Bound {
     }
 }
 
-/// A simulation's readings of a voltage at a terminal or a pin
+/// A simulation's readings of a voltage at a terminal or a port
 /// (proposals/done/names_and_terminals.md, step 5) are held as its probes are:
 /// the walk of each, by the reading's walk of the fixture's testbench, gives
 /// the nodes that it reads and their weights, each node bound is the deck's
@@ -2003,7 +2003,7 @@ fn a_readings_nodes_and_weights_are_held_to_its_walk() {
             Box::new(|found| {
                 found.pop();
             }),
-            "it reads 3 voltages at terminals or pins, bound as 2",
+            "it reads 3 voltages at terminals or ports, bound as 2",
         ),
     ];
     for (index, (what, edit, words)) in cases.into_iter().enumerate() {

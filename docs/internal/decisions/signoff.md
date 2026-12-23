@@ -4312,26 +4312,26 @@ flat cell. *Rejected:* `X1.mid`, which reads better but would need `Result.v` to
 know whether the block is extracted.
 
 **A parent's net that the parent's cell doesn't label is named at its blocks'
-pins on it.** A script leaves a block's pin open with `no_connect()`, on a net
-of its own that only that pin is on (`XA.outn`; schematics.md, "A manufacturable
-module's net that is no port is on two pins at least, ..."). The parent draws
-nothing of the net, so its GDS has no label of it, and the flat copy for naming
-leaves out the block's pin labels (above). Magic then named the net after a
-corner, and the names check failed the symmetry and post-layout checks of a
-layout that passed LVS: a downstream ADC's flip-flops left `qn` open, and its
-parent joined both at the cost of two tracks of m4 to pass. Given the schematic,
-as the extraction is when it checks the names, the flat copy walks each cell
-with its module, the top's the package's top and a block's its instance's. For
-each pin of a block whose net in the placing cell's module the placing cell has
-no label of, it adds a net label (property 1) of the net's flat name at the
-pin's label, on the drawing layer of the pin's metal: the PDK's layer whose
-label layer the pin's label is on (flat.rs's `inside`). The same names a net
-that only blocks' pins join, as abutting pins do; a net whose pins aren't joined
-gets a label of one name on each piece, which the renaming reports as a net in
-pieces. A net that a cell labels gets no label more, so a layout whose nets were
-all named extracts as before. A pin of a block that the schematic hasn't, or
-whose label is on a layer that names no drawing layer, gets none, as before.
-`flat_tests.rs` holds the labels, nested and turned, and
+pins on it.** A script leaves a block's port open with `no_connect()`, on a net
+of its own that only that port is on (`XA.outn`; schematics.md, "A
+manufacturable module's net that is no port joins two connections at least,
+..."). The parent draws nothing of the net, so its GDS has no label of it, and
+the flat copy for naming leaves out the block's pin labels (above). Magic then
+named the net after a corner, and the names check failed the symmetry and
+post-layout checks of a layout that passed LVS: a downstream ADC's flip-flops
+left `qn` open, and its parent joined both at the cost of two tracks of m4 to
+pass. Given the schematic, as the extraction is when it checks the names, the
+flat copy walks each cell with its module, the top's the package's top and a
+block's its instance's. For each pin of a block whose net in the placing cell's
+module the placing cell has no label of, it adds a net label (property 1) of the
+net's flat name at the pin's label, on the drawing layer of the pin's metal: the
+PDK's layer whose label layer the pin's label is on (flat.rs's `inside`). The
+same names a net that only blocks' pins join, as abutting pins do; a net whose
+pins aren't joined gets a label of one name on each piece, which the renaming
+reports as a net in pieces. A net that a cell labels gets no label more, so a
+layout whose nets were all named extracts as before. A pin of a block that the
+schematic hasn't, or whose label is on a layer that names no drawing layer, gets
+none, as before. `flat_tests.rs` holds the labels, nested and turned, and
 `//ledare/tests/script_layout_test:open_pin_names_test` holds the extraction of
 `open_pin`, a parent whose placed block's `outn` is left open, on both PDKs: no
 naming problem, and the block's transistor on `XA.outn`. *Rejected:* a label in

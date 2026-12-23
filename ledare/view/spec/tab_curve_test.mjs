@@ -435,7 +435,7 @@ test("a reading that no role names is offered among the readings, by its words, 
         ],
       ],
       [
-        "Read at a terminal or a pin",
+        "Read at a terminal or a port",
         [["mean:v(DUT/M1.g)", "v(DUT/M1.g), mean of 2 points"]],
       ],
       ["Also saved", [["v(x)", "v(x)"]]],
@@ -492,7 +492,7 @@ test("a line whose roles name no plotted vector opens on the plots' first, a typ
       Array.from(g.querySelectorAll("option"), (o) => o.value),
     ]),
     [
-      ["Read at a terminal or a pin", ["mean:v(DUT/M1.g)"]],
+      ["Read at a terminal or a port", ["mean:v(DUT/M1.g)"]],
       ["Also saved", ["v(out)", "i(VIN)", "v(x)"]],
     ],
   );

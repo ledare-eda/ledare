@@ -334,7 +334,7 @@ fn resolve_statements(
                             entry,
                             wire.source,
                             format!(
-                                "wire for net `{}` places pin `{pin_ref}` in the middle of its steps: only tracks may appear between ends",
+                                "wire for net `{}` places `{pin_ref}` in the middle of its steps: only tracks may appear between ends",
                                 wire.net
                             ),
                         ));
@@ -419,7 +419,7 @@ fn resolve_statements(
                                 entry,
                                 wire.source,
                                 format!(
-                                    "wire for net `{}` names `port(\"{port_name}\")`, but port `{port_name}` is placed at pin `{pin_ref}` (not a point)",
+                                    "wire for net `{}` names `port(\"{port_name}\")`, but port `{port_name}` is placed at `{pin_ref}` (not a point)",
                                     wire.net
                                 ),
                             ));
@@ -454,7 +454,7 @@ fn resolve_statements(
                             entry,
                             wire.source,
                             format!(
-                                "wire for net `{}` cannot start on track `{track}`: start at a pin, port flag, or point",
+                                "wire for net `{}` cannot start on track `{track}`: start at a terminal, a port or a point",
                                 wire.net
                             ),
                         ));
@@ -498,7 +498,7 @@ fn resolve_statements(
                             EntryKind::Part(p_idx),
                             part.source,
                             format!(
-                                "pin `{pin_name}` of `{}` is on no net: connect it with a wire, a label, or a port flag",
+                                "connection `{pin_name}` of `{}` is on no net: connect it with a wire, a label, or a port flag",
                                 part.name
                             ),
                         ));
@@ -515,7 +515,7 @@ fn resolve_statements(
                                 entry,
                                 src,
                                 format!(
-                                    "pin `{}.{pin_name}` is placed on multiple nets ({})",
+                                    "connection `{}.{pin_name}` is placed on multiple nets ({})",
                                     part.name,
                                     names.join(", ")
                                 ),
@@ -562,7 +562,7 @@ fn resolve_statements(
                         EntryKind::Part(p_idx),
                         parts[p_idx].source,
                         format!(
-                            "net `{net_name}` is on one pin, `{pin}` of `{part}`, and a net that is no port must be on two pins at least{hint}"
+                            "net `{net_name}` joins one connection, `{pin}` of `{part}`, and a net that is no port must join two connections at least{hint}"
                         ),
                     ));
                 }
@@ -578,7 +578,7 @@ fn resolve_statements(
                         entry,
                         src,
                         format!(
-                            "net `{net_name}` is on no pin, and a net that is no port must be on two pins at least{hint}"
+                            "net `{net_name}` joins no connection, and a net that is no port must join two connections at least{hint}"
                         ),
                     ));
                 }
@@ -660,7 +660,7 @@ fn resolve_statements(
                         entry,
                         port.source,
                         format!(
-                            "port `{}` is on no pin: connect it or mark `no_connect = True`",
+                            "port `{}` joins no connection: connect it or mark `no_connect = True`",
                             port.name
                         ),
                     ));
@@ -744,14 +744,17 @@ pub(crate) fn check_connectivity(
                 errors.push(GeometryError::new(
                     entry,
                     part.source,
-                    format!("part `{}` has invalid pin name: {err}", part.name),
+                    format!("part `{}` has invalid connection name: {err}", part.name),
                 ));
             }
             if !seen_pins.insert(pin.as_str()) {
                 errors.push(GeometryError::new(
                     entry,
                     part.source,
-                    format!("part `{}` names pin `{pin}` more than once", part.name),
+                    format!(
+                        "part `{}` names the connection `{pin}` more than once",
+                        part.name
+                    ),
                 ));
             }
         }
@@ -1599,7 +1602,7 @@ fn lookup_pin_or_error(
             entry,
             source,
             format!(
-                "{context} names `{pin_ref}`, but `{}` has no pin `{}` (its pins are {})",
+                "{context} names `{pin_ref}`, but `{}` has no connection `{}` (its connections are {})",
                 pin_ref.part,
                 pin_ref.pin,
                 valid.join(", ")
@@ -1907,7 +1910,7 @@ fn check_cross_net_touches(
             net_points.push(NetPoint {
                 net: net.clone(),
                 at: pin.at,
-                desc: format!("pin `{}.{}`", part.name, pin.name),
+                desc: format!("connection `{}.{}`", part.name, pin.name),
                 entry: EntryKind::Part(p_idx),
                 source: None,
             });
@@ -2047,7 +2050,7 @@ fn nearest_thing_of_net(
             if pin_nets[p_idx][pin_i].1 == net {
                 consider(
                     pin.at.manhattan(pt),
-                    format!("pin `{}.{}` at {}", part.name, pin.name, pin.at),
+                    format!("connection `{}.{}` at {}", part.name, pin.name, pin.at),
                 );
             }
         }
@@ -2244,7 +2247,7 @@ fn check_net_pieces(
                     )
                 } else if node < nw + np {
                     let (ref pr, p_idx) = net_pins_list[node - nw];
-                    (EntryKind::Part(p_idx), None, format!("pin `{pr}`"))
+                    (EntryKind::Part(p_idx), None, format!("connection `{pr}`"))
                 } else if node < nw + np + nl {
                     let l = net_labels[node - nw - np];
                     (

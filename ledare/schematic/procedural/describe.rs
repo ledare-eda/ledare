@@ -32,7 +32,7 @@ fn list(names: &[String]) -> String {
     format!("[{}]", names.join(", "))
 }
 
-/// A part's pins, `d=out g=in`, a pin left open marked so.
+/// A part's connections, `d=out g=in`, a connection left open marked so.
 fn pins(pins: &[proto::Pin]) -> String {
     pins.iter()
         .map(|pin| {

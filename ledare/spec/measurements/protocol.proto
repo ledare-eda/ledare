@@ -315,7 +315,7 @@ message ProbedResult {
   // whose weighted sum, in their order, is its voltage, which `Result.v`
   // gives (proposals/done/names_and_terminals.md, "How it reaches a type";
   // decisions/specs.md, "A probe's result of a voltage at a terminal or a
-  // pin names the vectors of the nodes that it reads, ..."): before layout
+  // port names the vectors of the nodes that it reads, ..."): before layout
   // its net's one, of weight 1. Empty of a net's probe.
   repeated WeightedSeries terms = 4;
 }

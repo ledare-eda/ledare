@@ -99,19 +99,19 @@ fn a_device_word_refuses_its_arguments_in_its_words() {
         ),
         (
             format!("nmos(\"M1\", \"core\", {mos}, w = 1, l = 1, x = 2)"),
-            "`nmos` takes no `x`: its pins are `d`, `g`, `s` and `b`, and its size `w`, `l`, \
+            "`nmos` takes no `x`: its terminals are `d`, `g`, `s` and `b`, and its size `w`, `l`, \
              `fingers` and `multiplier`, or `size` and `copies`",
         ),
         (
             "resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = net(\"vss\"), c = 1)"
                 .to_string(),
-            "`resistor` takes no `c`: its pins are `a`, `b` and `body`, and its size `l`, `w` \
+            "`resistor` takes no `c`: its terminals are `a`, `b` and `body`, and its size `l`, `w` \
              and `multiplier`",
         ),
         (
             "diode(\"D1\", \"ndiode\", a = net(\"a\"), c = net(\"b\"), w = 1, l = 1, multiplier = 2)"
                 .to_string(),
-            "`diode` takes no `multiplier`: its pins are `a` and `c`, and its size `w` and `l`",
+            "`diode` takes no `multiplier`: its terminals are `a` and `c`, and its size `w` and `l`",
         ),
         (
             format!("nmos(\"M1\", \"core\", {mos}, l = 1)"),
@@ -154,7 +154,7 @@ fn a_device_word_refuses_its_arguments_in_its_words() {
         ),
         (
             "capacitor(\"C1\", \"mim\", a = 1, b = net(\"b\"), w = 1, l = 1)".to_string(),
-            "`a` is an int: a pin is on a net, `net(\"...\")`, or `no_connect()` where it is \
+            "`a` is an int: a connection is on a net, `net(\"...\")`, or `no_connect()` where it is \
              left open",
         ),
     ] {
@@ -217,7 +217,7 @@ fn copies_are_refused_in_the_hosts_words() {
             "resistor(\"R1\", \"poly_high\", a = net(\"a\"), b = net(\"b\"), body = net(\"vss\"), l = 1, \
              copies = 2)"
                 .to_string(),
-            "`resistor` takes no `copies`: its pins are `a`, `b` and `body`, and its size `l`, \
+            "`resistor` takes no `copies`: its terminals are `a`, `b` and `body`, and its size `l`, \
              `w` and `multiplier`",
         ),
     ] {
@@ -314,7 +314,7 @@ fn an_instance_and_no_connect_refuse_their_arguments_in_their_words() {
     for (call, message) in [
         (
             "instance(\"XL\", child(\"left\"), a = net(\"a\"), b = None, vss = net(\"vss\"))",
-            "`b` is None: a pin is on a net, `net(\"...\")`, or `no_connect()` where it is left open",
+            "`b` is None: a connection is on a net, `net(\"...\")`, or `no_connect()` where it is left open",
         ),
         (
             "instance(\"XL\", child(\"left\"), a = net(\"a\"), b = no_connect(3), vss = net(\"vss\"))",

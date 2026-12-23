@@ -311,7 +311,7 @@ Every geometry `.schi` build enforces these picture invariants:
 
 | Check | Rule |
 | -- | -- |
-| Connectivity & nets' rule | Every present pin has exactly one net; non-port nets touch ≥ 2 pins; non-`no_connect` ports touch ≥ 1 pin; `no_connect` ports touch 0 pins. |
+| Connectivity & nets' rule | Every present connection has exactly one net; non-port nets join ≥ 2 connections; non-`no_connect` ports join ≥ 1; `no_connect` ports join none. |
 | Valid coordinates & transforms | All page coordinates are non-negative integers; `turn` is `0`, `90`, `180`, or `270`. |
 | Symbol & flag clearance | No two parts' `box` or `text_room` rectangles touch or overlap; no port flag overlaps another flag (parallel flags on adjacent rows/columns may touch along their perpendicular boundary, edge or corner; any other flag-to-flag touch is refused) or touches or overlaps any unattached part's `box`/`text_room` (nor its attached part's `text_room` or box interior). |
 | Wire step grammar & chaining | Wires start at an anchor, use only alternating `x(n)`/`y(n)` tracks in the middle, leave pins along their outward direction, and never enter or touch any symbol or flag box (except the tight 2-step MOSFET `b`↔`s`/`d` outer-perimeter hook). |

@@ -26,7 +26,7 @@ dummy switches only some variants have. Ledare's fixture blocks are in
 
 A schematic whose drawing helps a reader follow its topology is drawn, in a
 `.schi` file. A schematic whose parts or ports follow from a parameter, as an
-array's bits, or whose wiring only connects pins to named nets, is a script
+array's bits, or whose wiring only connects parts to named nets, is a script
 ([schematic_scripts.md](schematic_scripts.md)). A `.schi` file has no loops,
 functions or comprehensions: a block that needs one is a script.
 
@@ -113,7 +113,7 @@ of thing it names: `net("tail")`, `term("M1.g")` of a device, `port("X1.y")` of
 an instance, `part("M1")`, or `port("inp")`, the schematic's own. The words are
 the scripts', with the same arguments in the same order
 ([schematic_scripts.md, The words](schematic_scripts.md#the-words)), but for
-what a drawing and data make other: a part takes no name and no pins' nets
+what a drawing and data make other: a part takes no name and no nets
 ([Parts](#parts)); `schematic`, `wire`, `label`, `x`, `y`, `box`, `triangle`,
 `trapezoid`, `drawn`, `symbol_pin`, `instance`, `child`, `p`, `preset_match` and
 `require` are the format's own; and so are the keywords `when` and `doc`, where
@@ -151,8 +151,8 @@ two give one generator where their `parameters_message` and `children` are one.
 
 ## Ports
 
-`ports` is a list, the module's interface in the order of its SPICE pins, of the
-scripts' port words:
+`ports` is a list, the module's interface in its order, of the scripts' port
+words:
 
 | Word | By position | By keyword |
 | -- | -- | -- |
@@ -169,7 +169,7 @@ argument is a literal: no drawn block's ports follow from its parameters, and
 neither a port nor a `port_group` takes `when`.
 
 `port_group("name", [...])` declares a named ordered collection of ports in
-place without changing the module's flat SPICE pin order:
+place without changing the module's port order:
 
 ```python
 ports = [
@@ -186,23 +186,24 @@ ports = [
 
 A group's name uses the same identifier rule as a port or net, is unique within
 the module, and lives in its own namespace separate from nets (so a group name
-never claims a net or pin spelling). Each group must hold at least one ordinary
-port declaration; nesting a `port_group` inside another, declaring the same
-group name twice (even adjacently), or declaring the same port twice across the
-whole `ports` list is refused at the conflicting source locations. Every member
-keeps its own `at`, `edge`, `no_connect`, `complement` and symbol coverage rules
-unchanged.
+never claims a net's or a port's spelling). Each group must hold at least one
+ordinary port declaration; nesting a `port_group` inside another, declaring the
+same group name twice (even adjacently), or declaring the same port twice across
+the whole `ports` list is refused at the conflicting source locations. Every
+member keeps its own `at`, `edge`, `no_connect`, `complement` and symbol
+coverage rules unchanged.
 
 A port may state `at = (x, y)` (a non-negative integer grid point reached by one
 wire naming `port("<name>")`) or `at = term("M1.g")` (a port flag attached
-directly to a part's pin). Supply and ground ports usually omit `at` and connect
-through `label(net("vdd"), at = ...)` / `label(net("vss"), at = ...)`.
+directly to a part's terminal or port). Supply and ground ports usually omit
+`at` and connect through `label(net("vdd"), at = ...)` /
+`label(net("vss"), at = ...)`.
 
-A port that no pin is on, as a substrate that only the layout taps, says so with
-`no_connect = True`. That tells the schematic that zero device or child pins
-connect to the port (and refuses any pin on it); every declared port still
-requires a pin in the layout, such as a substrate tap's rail or an edge-to-edge
-column for a net that a parent joins across the cell
+A port that joins no connection, as a substrate that only the layout taps, says
+so with `no_connect = True`. That tells the schematic that no device's terminal
+and no child's port joins the port (and refuses any that does); every declared
+port still requires a pin in the layout, such as a substrate tap's rail or an
+edge-to-edge column for a net that a parent joins across the cell
 ([stick_format.md, Columns](stick_format.md#columns)).
 
 ## Block symbols
@@ -221,7 +222,7 @@ taking optional keywords:
   `None` for an empty spacing slot;
 - `size = (w, h)`: explicit positive even grid dimensions;
 - `names = {port("inp"): "+", ...}`: display-name overrides per port (`""` hides
-  a pin label);
+  a port's label);
 - `label = "CS"`: optional interior label centered in the outline;
 - `art = r"""..."""`: optional SVG artwork overlay in symbol-local coordinates.
 
@@ -292,10 +293,10 @@ schematic(
     tracks (`x(a), x(b)`) are refused.
   - **2-step auto-routing:** a wire with no intermediate tracks (`[a, b]`)
     connects collinear anchors straight; perpendicular anchors automatically
-    take the single L-bend matching their outward pin directions. On a MOSFET, a
-    2-step wire between the pin `b` and `s` or `d` (such as
-    `wire(net("tail"), [term("M1.b"), term("M1.s")])`) automatically draws a
-    tight 1-step outer box-perimeter L-hook without entering the symbol
+    take the single L-bend matching the directions in which their symbols' pins
+    point. On a MOSFET, a 2-step wire between the terminal `b` and `s` or `d`
+    (such as `wire(net("tail"), [term("M1.b"), term("M1.s")])`) automatically
+    draws a tight 1-step outer box-perimeter L-hook without entering the symbol
     interior.
 - **`labels`:** A list of
   `label(net, at = ..., side = ..., when = ..., doc = ...)`, in author order,
@@ -303,14 +304,14 @@ schematic(
   `(x, y)` (labeling a wire of `net` at that point), and optional `side` is
   `"top"`, `"bottom"`, `"left"` or `"right"`. `side` is refused on `supply` and
   `ground` ports' nets, which are always drawn upright. On a module with a
-  single `supply` (or single `ground`) port, MOSFET bulk pin labels matching
-  that default rail (`label(net("vdd"), at = term("M3.b"))`,
+  single `supply` (or single `ground`) port, labels at MOSFETs' bulk terminals
+  matching that default rail (`label(net("vdd"), at = term("M3.b"))`,
   `label(net("vss"), at = term("M1.b"))`) are folded automatically into a clean
   3-terminal MOSFET symbol and noted in the bottom-left schematic legend
   ([schematic_symbols.md, Visual style](schematic_symbols.md#visual-style)).
-- **Connectivity and nets' rule:** Every present pin must connect to exactly one
-  net (a schematic that leaves a pin open is a script, with `no_connect()`). A
-  net that is no port must touch at least two pins, and a port at least one,
+- **Connectivity and nets' rule:** Every present connection is on exactly one
+  net (a schematic that leaves one open is a script, with `no_connect()`). A net
+  that is no port must join at least two connections, and a port at least one,
   unless it is `no_connect = True`; a mistyped net name is refused naming the
   module's nearest net. Two nets, or two parts, whose names differ only in case
   (`en` and `eN`) are refused, as SPICE reads them as one. So is a net whose
@@ -318,15 +319,15 @@ schematic(
   a leading zero (`x2`, `X1.y`; `x2a`, `x01` and `xx1` pass): the extraction
   names its devices `X0`, `X1`, ..., and ngspice would read the extracted nodes
   of the net `x2`, `x2.t0`, ..., as nodes inside the device `X2`. A net's name
-  is a letter or `_`, then letters, digits, `_`, `[` and `]`, or the pin that
-  names it: a part, `.` and a pin of it that is on the net and is the first of
-  the net's pins in alphabetical order,
+  is a letter or `_`, then letters, digits, `_`, `[` and `]`, or the connection
+  that names it: a part, `.` and a terminal or port of it that is on the net and
+  is the first of the net's connections in alphabetical order,
   `wire(net("M1.d"), [term("M3.s"), term("M1.d")])`. A dotted name of no such
-  pin (`M3.s` there, `a.b`) or of two dots (`a.b.c`) is refused.
+  connection (`M3.s` there, `a.b`) or of two dots (`a.b.c`) is refused.
 - **Checks, style notes, and layout conventions:** Picture checks (clearance, no
-  wire through symbol interiors, no cross-net touches, no loose ends, every pin
-  connected, nets' rule) fail the build on violation. Non-fatal style notes
-  (current flow, pair alignment, signal labels, redundant tracks, four-way
+  wire through symbol interiors, no cross-net touches, no loose ends, nothing
+  left unconnected, nets' rule) fail the build on violation. Non-fatal style
+  notes (current flow, pair alignment, signal labels, redundant tracks, four-way
   junctions, text over wire, text overflow) print to stderr without failing the
   build. See
   [schematic_symbols.md, Drawing and layout conventions](schematic_symbols.md#drawing-and-layout-conventions)
@@ -354,8 +355,8 @@ sky130A's `"thick_oxide"` is refused ([layout.md, Rows](layout.md#rows);
 | `diode` | its class | `w`, `l` |
 | `instance` | `child("field")` |  |
 
-A part takes no name, as its key is its name, and no pins' nets, as the drawing
-connects them. A name is a key once: a second is refused, where Python's dict
+A part takes no name, as its key is its name, and no nets, as the drawing
+connects it. A name is a key once: a second is refused, where Python's dict
 would drop it. The dict's order is the author's and means nothing, so a pair's
 two parts can stand together; the module holds its parts sorted by name. Each
 word takes `when`, for a part that only some variants have
@@ -455,7 +456,7 @@ A pair of nets that `parasitic_symmetry` excludes is a tuple,
 `exclude_capacitances = [(net("outp"), net("vdd"))]`, and a preset's `without`
 and `electrical` name the group properties by their words, `["end_dummies"]`. An
 intent names parts and nets as the drawing names them, an unlabelled net by its
-first pin, `net("M1.d")`; another pin on that net, `net("M3.s")`, is refused
+first connection, `net("M1.d")`; another on that net, `net("M3.s")`, is refused
 with the name to write. A keyword whose value is its word's default is left out,
 as the formatter leaves it.
 
@@ -676,7 +677,7 @@ and column, the line and carets under what it names, as a stick diagram's and a
 script's are:
 
 ```text
-blocks/x/x.schi:12:9: net `vs` is on one pin, `b` of `M2`, and a net that is no port must be on two pins at least; the nearest net is `vss`
+blocks/x/x.schi:12:9: net `vs` joins one connection, `b` of `M2`, and a net that is no port must join two connections at least; the nearest net is `vss`
         "M2": nmos("core", size = p().input, at = (10, 14)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ```
@@ -691,12 +692,12 @@ and nothing else where one does ([`require`](#require)); else, together and in
 the order of the text, a switch, a formula or a path that fails at its
 parameters, a child that the BUILD doesn't name, a wire or label referencing an
 unknown or absent part (naming the `when` that fails where one does), an
-unconnected pin, the nets' rule, picture check failures (overlap, wire
-clearance, cross-net touch, loose ends), and a part or net that an intent names
-and the module lacks. The finish then makes each part from the PDK's class, with
-its checks of the size and the grid, and expands each preset; its errors stand
-at the part's or the intent's entry. Validation reads the module whole, so its
-errors, as a floating gate, stand at no place.
+unconnected terminal or port, the nets' rule, picture check failures (overlap,
+wire clearance, cross-net touch, loose ends), and a part or net that an intent
+names and the module lacks. The finish then makes each part from the PDK's
+class, with its checks of the size and the grid, and expands each preset; its
+errors stand at the part's or the intent's entry. Validation reads the module
+whole, so its errors, as a floating gate, stand at no place.
 
 Every declared variant on each PDK builds the file, and the action fails, naming
 the block's `name_<pdk>_schematic_circuit` target, with the errors on its
@@ -790,18 +791,18 @@ that holds everything that it shows, Alpine included, and loads nothing. With
 `--output_groups=fragment` it writes the view alone,
 `<name>_<pdk>_schematic_view_fragment.html`, for a page that holds several.
 
-- **Pointing** at a wire, a pin, a label or a port flag marks its net; at a
-  part, the part. The panel below the drawing, or beside it where the view is
-  860 pixels wide or more, shows what is pointed at.
+- **Pointing** at a wire, a terminal, a port, a label or a port flag marks its
+  net; at a part, the part. The panel below the drawing, or beside it where the
+  view is 860 pixels wide or more, shows what is pointed at.
 - **Clicking** a part or a net selects it, which the drawing colours as it does
   what is pointed at and draws heavier, a part's outline, a net's wires and its
   port's flag; nothing else of the drawing changes. The inspector gives a part's
-  kind, class, size (and the file's formula for it), doc, pins and their nets,
-  the intents that name it, and its line in the file; a net's role (a port, a
-  supply, a ground or an internal net), the pins that it connects and the
-  intents that name it. Its names are links, which select what they name. A
-  click on nothing or `Esc` clears the selection; a click on what is selected
-  keeps it.
+  kind, class, size (and the file's formula for it), doc, its terminals or ports
+  and their nets, the intents that name it, and its line in the file; a net's
+  role (a port, a supply, a ground or an internal net), the connections that it
+  joins and the intents that name it. Its names are links, which select what
+  they name. A click on nothing or `Esc` clears the selection; a click on what
+  is selected keeps it.
 - **The intents and ports tabs:** The sidebar opens on **Intents** by default
   and offers a **Ports** tab beside it. **Intents** lists intents by kind, each
   kind in the order of its first in the file; a `preset_match` stands with the
@@ -814,12 +815,12 @@ that holds everything that it shows, Alpine included, and loads nothing. With
   listed last, under "Not in this variant", and marks nothing. **Ports** lists
   declared port groups (collapsible, with member count) and ungrouped ports in
   declaration order; pointing at or clicking a port group highlights every
-  member's port flags, wires and pins without moving flags or changing any
-  custom symbol, and clicking a member selects its net and shows its group and
-  file location. In a frame too narrow for the list beside the drawing, the list
-  stands under it and shows some of its rows: an intent that is pinned by a link
-  or a script has its row scrolled into view there, the list alone and never the
-  page that holds the view.
+  member's port flags, wires and symbol pins without moving flags or changing
+  any custom symbol, and clicking a member selects its net and shows its group
+  and file location. In a frame too narrow for the list beside the drawing, the
+  list stands under it and shows some of its rows: an intent that is pinned by a
+  link or a script has its row scrolled into view there, the list alone and
+  never the page that holds the view.
 - **Zoom** as in the layout view: pinch on a trackpad or a touch screen, a wheel
   with `Ctrl` or `⌘`, the `−`, `Fit` and `+` buttons, or the keys `+`, `-` and
   `0`. Scroll or drag to pan. At its fit the drawing doesn't scroll, so a wheel
@@ -843,9 +844,9 @@ that holds everything that it shows, Alpine included, and loads nothing. With
   when its declarations are supplied (`--module-declarations`, passed
   automatically by `name_<pdk>_schematic_view`), the parent's part inspector
   still lists the child instance's declared port groups with each member's
-  parent net (keeping distinct tied pins separate and marking open pins `open`),
-  as it does for drawn children. An instance with no supplied child renders
-  without **Open** and ignores double-click.
+  parent net (keeping distinct tied ports separate and marking open ones
+  `open`), as it does for drawn children. An instance with no supplied child
+  renders without **Open** and ignores double-click.
 
 A standalone browser page fills the viewport and scrolls in short windows. An
 inline T3 Code view or an HTML fragment fills its container's width and defaults

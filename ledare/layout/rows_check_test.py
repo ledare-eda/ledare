@@ -122,10 +122,10 @@ def _block(
     matched: tuple[tuple[str, ...], ...] = (),
 ) -> Block:
     """A block of `devices`, whose nets are all ports except `internal`
-    and `left_open`, each a pin left open (`no_connect`): "vdd" a supply and
+    and `left_open`, each a connection left open (`no_connect`): "vdd" a supply and
     "vss" ground; with symmetric `pairs`, `mirrored` pairs, and `matched`
     groups, which native placement checks against the mirrored rows; and
-    ground ports `tied`, which no device's pin is on, that a substrate tie
+    ground ports `tied`, which no device's terminal is on, that a substrate tie
     ties."""
     netlist = Netlist()
     nets: set[str] = set()

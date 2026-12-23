@@ -1330,8 +1330,8 @@ fn a_net_is_the_blocks_or_none() {
 #[test]
 fn a_net_asked_for_by_another_pin_on_it_is_told_the_name_to_write() {
     // A net has one name (decisions/schematics.md, "A net's name is an
-    // identifier or the pin that names it, ..."): a device's terminal or an
-    // instance's port on it, by a pin's form, is refused with its net's
+    // identifier or the connection that names it, ..."): a device's terminal or an
+    // instance's port on it, by a connection's form, is refused with its net's
     // name; a pin that the module hasn't is no net of it.
     let mut module = block();
     if let Some(module::Body::Netlist(netlist)) = &mut module.body {

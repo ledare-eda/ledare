@@ -1129,7 +1129,7 @@ fn call_curves(
             );
             continue;
         }
-        // Its readings of a voltage at a terminal or a pin, by their
+        // Its readings of a voltage at a terminal or a port, by their
         // bindings, whose means its curves show.
         let reads = match reads_of(simulated) {
             Ok(reads) => reads,

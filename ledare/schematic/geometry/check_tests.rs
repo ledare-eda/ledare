@@ -148,7 +148,7 @@ fn refuses_pin_on_zero_nets_and_pin_on_two_nets() {
     let errs = resolve(&s).unwrap_err();
     assert!(
         errs.iter()
-            .any(|e| e.message.contains("pin `b` of `MN` is on no net"))
+            .any(|e| e.message.contains("connection `b` of `MN` is on no net"))
     );
 
     let mut s = base_inverter();
@@ -169,10 +169,9 @@ fn enforces_nets_rule_when_enabled_and_skips_when_disabled() {
     s.labels.pop(); // remove MN.b -> vss
     s.labels.push(pin_label("vsa", "MN", "b")); // 1 edit from vss
     let errs = resolve(&s).unwrap_err();
-    assert!(
-        errs.iter()
-            .any(|e| e.message.contains("net `vsa` is on one pin") && e.message.contains("`vss`"))
-    );
+    assert!(errs.iter().any(
+        |e| e.message.contains("net `vsa` joins one connection") && e.message.contains("`vss`")
+    ));
 
     // Same 1-pin net passes when check_nets_rule = false (bench fixture mode).
     s.check_nets_rule = false;
@@ -186,7 +185,7 @@ fn enforces_nets_rule_when_enabled_and_skips_when_disabled() {
     let errs = resolve(&s).unwrap_err();
     assert!(
         errs.iter()
-            .any(|e| e.message.contains("port `unused` is on no pin"))
+            .any(|e| e.message.contains("port `unused` joins no connection"))
     );
 
     // no_connect port on >= 1 pin
@@ -372,10 +371,10 @@ fn enforces_net_name_form_and_pin_named_nets() {
     let mut s_not_first = s.clone();
     s_not_first.wires[2].net = "M2.d".to_string();
     let errs = resolve(&s_not_first).unwrap_err();
-    assert!(
-        errs.iter()
-            .any(|e| e.message.contains("alphabetically first pin is `M1.d`"))
-    );
+    assert!(errs.iter().any(|e| {
+        e.message
+            .contains("alphabetically first connection is `M1.d`")
+    }));
 
     // Refused when pin-form name (`M99.g`) is not on the net at all.
     let mut s_missing_pin = s.clone();
@@ -386,7 +385,7 @@ fn enforces_net_name_form_and_pin_named_nets() {
             .any(|e| e.message.contains("not on the net") && e.message.contains("`M1.d`"))
     );
 
-    // A dotted name of no pin's form, a bus's part (`bus[0].tap`) or two
+    // A dotted name of no connection's form, a bus's part (`bus[0].tap`) or two
     // dots (`a.b.c`), is refused: a net's name has a dot only as a pin's.
     for net in ["bus[0].tap", "a.b.c"] {
         let mut s_dotted = s.clone();
@@ -394,7 +393,7 @@ fn enforces_net_name_form_and_pin_named_nets() {
         let errs = resolve(&s_dotted).unwrap_err();
         assert!(
             errs.iter().any(|e| e.message.contains(&format!(
-                "net `{net}` has a dot, which a net's name has only as a pin's"
+                "net `{net}` has a dot, which a net's name has only as a connection's"
             ))),
             "{net}: {errs:?}"
         );
@@ -420,7 +419,10 @@ fn refuses_missing_part_pin_port_and_reports_absent_when() {
     let mut s = base_inverter();
     s.labels.push(pin_label("vdd", "MP", "gate"));
     let errs = resolve(&s).unwrap_err();
-    assert!(errs.iter().any(|e| e.message.contains("has no pin `gate`")));
+    assert!(
+        errs.iter()
+            .any(|e| e.message.contains("has no connection `gate`"))
+    );
 
     // Missing port in WireStep::Port
     let mut s = base_inverter();
@@ -498,10 +500,7 @@ fn refuses_wire_step_and_port_flag_statement_errors() {
     let mut s = base_inverter();
     s.ports[0].at = Some(PortAt::Pin(PinRef::new("MP", "g")));
     let errs = resolve(&s).unwrap_err();
-    assert!(
-        errs.iter()
-            .any(|e| e.message.contains("placed at pin `MP.g`"))
-    );
+    assert!(errs.iter().any(|e| e.message.contains("placed at `MP.g`")));
 
     // Two wires ending at the same flag
     let mut s = base_inverter();
@@ -2124,7 +2123,7 @@ fn resolve_connectivity_refuses_wire_starting_on_track() {
     // And DUT.p must NOT have been silently bound by the malformed wire.
     assert!(
         errs.iter()
-            .any(|e| e.message.contains("pin `p` of `DUT` is on no net")),
+            .any(|e| e.message.contains("connection `p` of `DUT` is on no net")),
         "malformed start-on-track wire must not bind DUT.p: {errs:?}"
     );
 }

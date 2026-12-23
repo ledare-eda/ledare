@@ -88,7 +88,7 @@ pub fn flat_devices(dut: &Package) -> Result<Vec<Placed>, Raised> {
 
 /// A device of the block placed in a testbench: its name in the block's
 /// flat netlist, the device, and where each of its terminals' nets is in a
-/// simulation of the testbench, in SPICE pin order: a net of the testbench,
+/// simulation of the testbench, in its card's order: a net of the testbench,
 /// `["iin"]`, or the path of instances to a net inside one, ending with the
 /// net, `["DUT", "X1", "mid"]` (operating_point.py's `_Where`). Beside
 /// them, the path of the instances inside the block that place it,
@@ -255,7 +255,7 @@ impl Testbench {
             .collect();
         if !unconnected.is_empty() {
             return Err(refused(format!(
-                "pin {} of part {name} is not connected",
+                "connection {} of part {name} is not connected",
                 unconnected.join(", ")
             )));
         }
@@ -304,7 +304,7 @@ impl Testbench {
         unknown.sort_unstable();
         if !unknown.is_empty() {
             return Err(refused(format!(
-                "part {} has no pin {} (its pins are {})",
+                "part {} has no connection {} (its connections are {})",
                 instance.name,
                 unknown.join(", "),
                 ports.join(", ")
@@ -675,8 +675,8 @@ pub struct MeteredPath {
 /// source's. The nets sorted by their paths, each once, a net by the path
 /// of the module that holds it, as the crate `signoff_devices` names it, so
 /// that a port of an instance inside the block is the net that it is on;
-/// the terminals in the order of `flat_devices`, each device's in SPICE pin
-/// order. Refused where `bench` places `dut` otherwise than once.
+/// the terminals in the order of `flat_devices`, each device's in its
+/// card's order. Refused where `bench` places `dut` otherwise than once.
 pub fn metered_paths(bench: &Package, dut: &Package) -> Result<Vec<MeteredPath>, Raised> {
     metered_paths_with_mode(bench, dut, Metering::All)
 }

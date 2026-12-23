@@ -312,7 +312,7 @@ fn a_body_a_diodes_other_side_and_what_names_none_are_refused() {
         ("DUT/D1.a", "an N+ diode's anode, the substrate"),
         ("DUT/M1.x", "isn't a terminal of 'M1'"),
         ("DUT/M9.g", "has no device or instance 'M9'"),
-        ("DUT/X1.z", "has no pin 'z'"),
+        ("DUT/X1.z", "has no port 'z'"),
         ("DUT/mid", "names no device's terminal or instance's port"),
         ("M1.g", "isn't inside an instance of the testbench"),
         ("DUT/X9/M1.g", "block has no instance 'X9'"),
@@ -713,7 +713,7 @@ fn an_instances_pin_reads_the_mean_of_its_points_weighted_nodes() {
     let refused = after("DUT/X1.q").unwrap_err();
     assert!(
         refused.contains(
-            "point 1 of X1's pin q, of its shape 1 at (1500, -250) nm, is unbound: the shape is \
+            "point 1 of X1's port q, of its shape 1 at (1500, -250) nm, is unbound: the shape is \
              on no conductor of d2"
         ),
         "{refused}"
@@ -742,7 +742,7 @@ fn a_reading_after_layout_refuses_what_its_records_lack() {
     for (path, words) in [
         ("DUT/M1.g", "carries no places of its fingers"),
         ("DUT/R1.a", "keys no card of R1"),
-        ("DUT/X1.p", "records no point of X1's pin p"),
+        ("DUT/X1.p", "records no point of X1's port p"),
     ] {
         let refused = read(path).expect_err(path);
         assert!(refused.contains(words), "{path}: {refused}");
@@ -794,7 +794,7 @@ fn a_diode_connected_devices_gate_and_drain_are_two_readings() {
     );
 }
 
-/// Whether a path names a terminal or a pin of the schematic, before layout
+/// Whether a path names a terminal or a port of the schematic, before layout
 /// and through an extracted block's schematic after it: a device's terminal,
 /// a body's too, which the reading then refuses, and an instance's port; not
 /// a part that the module lacks, a pin that the part lacks, a leaf of no
@@ -852,7 +852,7 @@ fn a_path_names_a_terminal_or_a_pin_of_the_schematic_or_none() {
 
 /// A block's schematic classifies a path inside it by its element, whatever
 /// the element's name: a device's terminal, a body's too, and an instance's
-/// port, at any depth; not a net, an extracted block's node of a pin's form,
+/// port, at any depth; not a net, an extracted block's node of a connection's form,
 /// a part that the module lacks, nor a path of no instance.
 #[test]
 fn a_blocks_schematic_tells_its_terminals_and_pins_from_its_nets() {
