@@ -62,8 +62,9 @@ fn own<'s>(mut stops: impl Iterator<Item = &'s Stop>) -> Option<&'s Stop> {
 }
 
 /// Of each construction that `stops` marks, the nodes of the run's stops
-/// nearest beyond its vias; and of each side, the outermost of the joins of the constructions that have none
-/// there, by its index among what the run takes.
+/// nearest beyond its vias; and of each side, the outermost of the joins of
+/// the constructions that have none there, by its index among what the run
+/// takes.
 fn beside(plan: &Plan, stops: &[Stop]) -> (Beside, [Option<usize>; 2]) {
     let x = |k: usize| middle(&plan.takes.taken[k]);
     let mut beside = Beside::new();

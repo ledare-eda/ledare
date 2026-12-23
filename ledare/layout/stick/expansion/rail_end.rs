@@ -11,7 +11,7 @@
 //! run, which the lowering chooses with every other choice of its solve.
 //!
 //! The rail and the strap make their pieces as the text writes them
-//! (joins.rs, run.rs), and this records each landing on a rail's end
+//! (joins.rs, run/pieces.rs), and this records each landing on a rail's end
 //! (`Landed`) and what the rail took on beyond each end (`Beyond`). Once
 //! the statements are written, each landing whose columns stand between it
 //! and the strap's next join along the line, and whose pieces nothing else
