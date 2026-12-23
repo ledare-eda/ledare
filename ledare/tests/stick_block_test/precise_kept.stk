@@ -6,10 +6,10 @@ pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 layout(
     interface = interface(
         ports = [
-            port("d1", edge_part(d1_col, "top")),
-            port("d2", edge_part(d2_col, "top")),
-            port("g", g_col),
-            port("s", s_col),
+            expose(port("d1"), edge_part(d1_col, "top")),
+            expose(port("d2"), edge_part(d2_col, "top")),
+            expose(port("g"), g_col),
+            expose(port("s"), s_col),
         ],
     ),
     frames = [
@@ -17,7 +17,7 @@ layout(
             columns = [
                 left_end(ground, pair),
                 d1_col := column(
-                    "d1",
+                    net("d1"),
                     min_width = pin_width,
                     to = "top",
                     why = """
@@ -26,24 +26,24 @@ layout(
                         gf180mcuD both pads are 280 nm across, m3's least
                     """,
                 ),
-                d2_col := column("d2", min_width = pin_width, to = "top"),
+                d2_col := column(net("d2"), min_width = pin_width, to = "top"),
                 right_end(ground, pair),
-                g_col := column("g", min_width = pin_width, to = ["top", "bottom"]),
-                s_col := column("s", min_width = pin_width, to = ["top", "bottom"]),
+                g_col := column(net("g"), min_width = pin_width, to = ["top", "bottom"]),
+                s_col := column(net("s"), min_width = pin_width, to = ["top", "bottom"]),
             ],
             rows = [
-                ground := rail("s", contacts(pair), s_col),
+                ground := rail(net("s"), contacts(pair), s_col),
                 t_d := track(
-                    wire("d1", contacts(pair), d1_col),
-                    wire("d2", contacts(pair), d2_col),
+                    wire(net("d1"), contacts(pair), d1_col),
+                    wire(net("d2"), contacts(pair), d2_col),
                 ),
                 pair := row("M1 | M2", sd = "up"),
-                t_g := track(wire("g", gate(pair), g_col)),
+                t_g := track(wire(net("g"), gate(pair), g_col)),
             ],
         ),
     ],
     statements = [
-        single_cuts(["d1", "d2", "s"]),
-        same_metal(["M1", "M2"], coverage = "none"),
+        single_cuts([net("d1"), net("d2"), net("s")]),
+        same_metal([part("M1"), part("M2")], coverage = "none"),
     ],
 )

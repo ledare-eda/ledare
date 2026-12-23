@@ -2,27 +2,27 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # What mirror_bank.stk's symmetry statements list, the points that none gives an image and the free ends that none places, in the variants that pass, as stick_diagrams_test writes them.
-mirror_bank.stk:68:54: "outb" at `outb_left` on `t_outb` has no image under the symmetry statements at lines 116, 117, 122 that compare it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
-                t_outb := track(outb := wire("outb", outb_left, outb_right, layer = "m4")),
-                                                     ^^^^^^^^^
-mirror_bank.stk:68:65: "outb" at `outb_right` on `t_outb` has no image under the symmetry statements at lines 116, 117, 122 that compare it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
-                t_outb := track(outb := wire("outb", outb_left, outb_right, layer = "m4")),
-                                                                ^^^^^^^^^^
-mirror_bank.stk:69:54: "outa" at `outa_left` on `t_outa` has no image under the symmetry statements at lines 116, 117, 122 that compare it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
-                t_outa := track(outa := wire("outa", outa_left, outa_right, layer = "m4")),
-                                                     ^^^^^^^^^
-mirror_bank.stk:69:65: "outa" at `outa_right` on `t_outa` has no image under the symmetry statements at lines 116, 117, 122 that compare it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
-                t_outa := track(outa := wire("outa", outa_left, outa_right, layer = "m4")),
-                                                                ^^^^^^^^^^
-mirror_bank.stk:87:59: "ibias" at `ibias` on `ibias_r1` has no image under the symmetry statement at line 116 that compares it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
-                ibias_r1 := track(wire("ibias", gate(r1), ibias)),
-                                                          ^^^^^
-mirror_bank.stk:98:72: "vss" at `vss` on `vss_r0` has no image under the symmetry statement at line 116 that compares it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
-                    below = [vss_r0 := track(wire("vss", contacts(r0), vss))],
-                                                                       ^^^
-mirror_bank.stk:102:59: "ibias" at `ibias` on `ibias_r0` has no image under the symmetry statement at line 116 that compares it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
-                ibias_r0 := track(wire("ibias", gate(r0), ibias)),
-                                                          ^^^^^
-mirror_bank.stk:113:63: "vss" at `vss` on `tap0` has no image under the symmetry statement at line 116 that compares it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
-                strap("vss", tap0, shield_left, shield_right, vss, layer = "m2"),
-                                                              ^^^
+mirror_bank.stk:68:59: "outb" at `outb_left` on `t_outb` has no image under the symmetry statements at lines 116, 117, 122 that compare it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
+                t_outb := track(outb := wire(net("outb"), outb_left, outb_right, layer = "m4")),
+                                                          ^^^^^^^^^
+mirror_bank.stk:68:70: "outb" at `outb_right` on `t_outb` has no image under the symmetry statements at lines 116, 117, 122 that compare it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
+                t_outb := track(outb := wire(net("outb"), outb_left, outb_right, layer = "m4")),
+                                                                     ^^^^^^^^^^
+mirror_bank.stk:69:59: "outa" at `outa_left` on `t_outa` has no image under the symmetry statements at lines 116, 117, 122 that compare it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
+                t_outa := track(outa := wire(net("outa"), outa_left, outa_right, layer = "m4")),
+                                                          ^^^^^^^^^
+mirror_bank.stk:69:70: "outa" at `outa_right` on `t_outa` has no image under the symmetry statements at lines 116, 117, 122 that compare it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
+                t_outa := track(outa := wire(net("outa"), outa_left, outa_right, layer = "m4")),
+                                                                     ^^^^^^^^^^
+mirror_bank.stk:87:64: "ibias" at `ibias` on `ibias_r1` has no image under the symmetry statement at line 116 that compares it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
+                ibias_r1 := track(wire(net("ibias"), gate(r1), ibias)),
+                                                               ^^^^^
+mirror_bank.stk:98:77: "vss" at `vss` on `vss_r0` has no image under the symmetry statement at line 116 that compares it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
+                    below = [vss_r0 := track(wire(net("vss"), contacts(r0), vss))],
+                                                                            ^^^
+mirror_bank.stk:102:64: "ibias" at `ibias` on `ibias_r0` has no image under the symmetry statement at line 116 that compares it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
+                ibias_r0 := track(wire(net("ibias"), gate(r0), ibias)),
+                                                               ^^^^^
+mirror_bank.stk:113:68: "vss" at `vss` on `tap0` has no image under the symmetry statement at line 116 that compares it (in mirror_bank on gf180mcuD, mirror_bank on sky130A)
+                strap(net("vss"), tap0, shield_left, shield_right, vss, layer = "m2"),
+                                                                   ^^^

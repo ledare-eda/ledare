@@ -8,6 +8,8 @@
 use std::fmt;
 use std::marker::PhantomData;
 
+use crate::reference::Written;
+
 /// A range of the text, in bytes: `start..end`.
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Span {
@@ -109,6 +111,12 @@ pub enum Expr {
     None,
     /// A list of string literals, `["R1", "R2"]`.
     List(Vec<Spanned<String>>),
+    /// A reference to a circuit's object, `net("tail")`, where the format's
+    /// formulas choose among them ([`Host::references`](crate::read::Host::references)).
+    Reference(Written),
+    /// A list of references, `[net("inp"), net("inn")]`, one or more: an
+    /// empty list is a [`List`](Expr::List).
+    References(Vec<Written>),
     /// The name of a formula bound above.
     Name(String),
     /// A parameter, `p().field.field`: the fields' names.

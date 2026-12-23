@@ -6,15 +6,15 @@ layout(
         frame(
             columns = [
                 left_end(top),
-                vss := column("vss"),
+                vss := column(net("vss")),
                 right_end(top),
             ],
             rows = [
-                top := rail("vss", vss),
-                c := column("vss"),
+                top := rail(net("vss"), vss),
+                c := column(net("vss")),
             ],
             straps = [
-                wire("vss", vss),
+                wire(net("vss"), vss),
             ],
         ),
     ],

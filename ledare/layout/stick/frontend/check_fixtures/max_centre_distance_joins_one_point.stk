@@ -6,16 +6,16 @@ layout(
         frame(
             columns = [
                 left_end(pair, ground),
-                c := column("tail", layer = "m3"),
+                c := column(net("tail"), layer = "m3"),
                 right_end(pair, ground),
             ],
             rows = [
                 pair := row("M1 M2", sd = "down"),
                 t := track(
-                    wire("tail", contacts(pair), a := via(c)),
-                    wire("tail", b := via(c), layer = "m4"),
+                    wire(net("tail"), contacts(pair), a := via(c)),
+                    wire(net("tail"), b := via(c), layer = "m4"),
                 ),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],

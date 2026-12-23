@@ -6,12 +6,12 @@ layout(
         frame(
             columns = [
                 left_end(top),
-                vss := column("vss"),
-                a := column("a", layer = "m3", layer = "m4"),
+                vss := column(net("vss")),
+                a := column(net("a"), layer = "m3", layer = "m4"),
                 right_end(top),
             ],
             rows = [
-                top := rail("vss", vss),
+                top := rail(net("vss"), vss),
             ],
         ),
     ],

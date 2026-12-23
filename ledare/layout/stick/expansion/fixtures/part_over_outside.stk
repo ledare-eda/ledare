@@ -7,8 +7,8 @@ layout(
             columns = [
                 left_end(pair, ground),
                 trunk := column(
-                    "tail",
-                    centred_on = inner(contact_set(left(pair), "tail")),
+                    net("tail"),
+                    centred_on = inner(contact_set(left(pair), net("tail"))),
                     to = "bottom",
                 ),
                 right_end(pair, ground),
@@ -17,12 +17,12 @@ layout(
                 pair := row("M1 | M2", sd = "down"),
                 t_tail := track(
                     wire(
-                        "tail",
+                        net("tail"),
                         [outer(contacts(left(pair))), trunk],
                         inner(contacts(left(pair)), -1),
                     ),
                 ),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],

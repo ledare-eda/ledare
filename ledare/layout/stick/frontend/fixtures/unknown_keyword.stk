@@ -6,16 +6,16 @@ layout(
         frame(
             columns = [
                 left_end(top),
-                vss := column("vss"),
-                a := column("a", side = "up", why = "w", when = None),
+                vss := column(net("vss")),
+                a := column(net("a"), side = "up", why = "w", when = None),
                 right_end(top),
             ],
             rows = [
-                top := rail("vss", vss),
+                top := rail(net("vss"), vss),
             ],
         ),
     ],
     statements = [
-        single_cuts(["vss"], times = 2),
+        single_cuts([net("vss")], times = 2),
     ],
 )

@@ -6,20 +6,20 @@ layout(
         frame(
             columns = [
                 left_end(pair, ground),
-                trunk := column("tail", to = "bottom"),
+                trunk := column(net("tail"), to = "bottom"),
                 right_end(pair, ground),
             ],
             rows = [
                 pair := row("M1 | M2", sd = "down"),
                 t_tail := track(
                     wire(
-                        "tail",
+                        net("tail"),
                         outer(contacts(left(pair), cuts = "one")),
                         inner(contacts(left(pair)), -1),
                         trunk,
                     ),
                 ),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],

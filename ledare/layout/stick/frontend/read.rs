@@ -10,9 +10,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use circuit_references::Leaf;
 use formulas::read::Host;
+use formulas::reference::{Shape, shape};
 use formulas::{Diagnostic, Schema, Type, Typer};
+use reference_kinds::{Kind as Circuit, Reach, Wanted};
 use ruff_python_ast::token::TokenKind;
 use ruff_python_ast::{Expr as Py, ExprCall, PySourceType, Stmt, StmtFunctionDef, StringFlags};
 use ruff_python_parser::parse_unchecked_source;
@@ -96,6 +97,7 @@ const WORDS: &[&str] = &[
     "capacitor_units",
     "diodes",
     "cells",
+    "cell",
     "rail",
     "track",
     "wire",
@@ -138,7 +140,7 @@ const WORDS: &[&str] = &[
     "align_lines",
     "line_at",
     "interface",
-    "port",
+    "expose",
     "forward",
     "forward_group",
     "union",
@@ -153,8 +155,12 @@ const WORDS: &[&str] = &[
     "connect",
     "continuable",
     "reaches",
-    "reaches_group",
     "schematic",
+    "net",
+    "pin",
+    "part",
+    "port",
+    "port_group",
     "p",
     "pdk",
 ];
@@ -261,7 +267,7 @@ struct Local {
     used: BTreeSet<String>,
 }
 
-/// A call of a subcell, `cells(name())`.
+/// A call of a subcell, `cell(name())`.
 struct Call {
     /// The subcell that calls it, or `None` for the block's own layout.
     caller: Option<String>,
@@ -563,7 +569,7 @@ impl<'t> Reader<'t> {
                 span(def.parameters.range),
                 format!(
                     "`{}` takes arguments: a subcell takes none, as its row of cells calls it, \
-                     `cells({}())`; it reads the file's top-level formulas and its own",
+                     `cell({}())`; it reads the file's top-level formulas and its own",
                     name.value, name.value
                 ),
             );
@@ -855,7 +861,7 @@ impl<'t> Reader<'t> {
                     subcell.name.range,
                     format!(
                         "the subcell `{0}` is called from nowhere: a row of cells places it, \
-                         `cells({0}())`",
+                         `cell({0}())`",
                         subcell.name.value
                     ),
                 );
@@ -1211,6 +1217,35 @@ impl<'t> Reader<'t> {
         }
     }
 
+    /// The name in a reference of `kind`, `net("tail")`, at `what`: a thing
+    /// of the drawing's own scope. Its place is the whole reference's.
+    fn named(&mut self, expr: &Py, what: &str, kind: Circuit) -> Option<Spanned<String>> {
+        let wanted = Wanted {
+            what,
+            kinds: &[kind],
+            reach: Reach::Local,
+        };
+        let written = formulas::reference::reference(self, expr, wanted, self.checking)?;
+        Some(Spanned {
+            value: written.name.value,
+            range: written.range,
+        })
+    }
+
+    /// The pin in a reference, `pin("X1.vdd")`, at `what`: its name at the
+    /// reference, its part's, `X1`, and its own there, `vdd`. The document
+    /// holds the two apart, so a name without them is refused even where only
+    /// the text's shape is read.
+    fn named_pin(&mut self, expr: &Py, what: &str) -> Option<(Spanned<String>, String, String)> {
+        let pin = self.named(expr, what, Circuit::Pin)?;
+        let Some((part, own)) = pin.value.rsplit_once('.') else {
+            let why = Circuit::Pin.check(&pin.value, Reach::Local).err()?;
+            return self.fail(pin.range, why);
+        };
+        let (part, own) = (part.to_string(), own.to_string());
+        Some((pin, part, own))
+    }
+
     /// A `why`, prose: a string literal, as `string` reads it, or a block,
     /// `"""..."""`, read as its words (ledare/file_format/prose), which holds no
     /// `\` and isn't raw (stick_format.md, "Formatting").
@@ -1374,16 +1409,16 @@ impl<'t> Reader<'t> {
             } else if sig.rest.is_some() {
                 args.rest.push(arg);
             } else {
-                // A layout script's `contacts` and `gate` are given a net.
-                let net = if matches!(word, "contacts" | "gate") {
-                    ": its net is that of its wire, rail or strap"
-                } else {
-                    ""
+                let hint = match word {
+                    // A layout script's are given a net.
+                    "contacts" | "gate" => ": its net is that of its wire, rail or strap",
+                    "site" => ": the site's name is its `key = `",
+                    _ => "",
                 };
                 self.error(
                     span(arg.range()),
                     format!(
-                        "`{word}` takes {} positional argument{}{net}",
+                        "`{word}` takes {} positional argument{}{hint}",
                         sig.positional.len(),
                         if sig.positional.len() == 1 { "" } else { "s" }
                     ),
@@ -1494,7 +1529,7 @@ impl<'t> Reader<'t> {
     }
 
     fn net(&mut self, expr: &Py, word: &str) -> Spanned<String> {
-        self.string(expr, &format!("the net of `{word}`"))
+        self.named(expr, &format!("the net of `{word}`"), Circuit::Net)
             .unwrap_or(Spanned {
                 value: String::new(),
                 range: span(expr.range()),
@@ -1712,12 +1747,12 @@ impl<'t> Reader<'t> {
     fn port_entry(&mut self, expr: &Py) -> Option<PortEntry> {
         let (label, call, word) = self.definition(
             expr,
-            &["port", "forward", "forward_group"],
+            &["expose", "forward", "forward_group"],
             "`interface`'s `ports`",
         )?;
         self.unlabelled(&label, word);
         match word {
-            "port" => self.port_decl_call(call).map(PortEntry::Port),
+            "expose" => self.port_decl_call(call).map(PortEntry::Port),
             "forward" => self.forward_decl_call(call).map(PortEntry::Forward),
             "forward_group" => self
                 .forward_group_decl_call(call)
@@ -1730,14 +1765,14 @@ impl<'t> Reader<'t> {
         const SIG: Sig = Sig {
             required: 1,
             ..sig(
-                &["name", "access"],
+                &["port", "access"],
                 None,
                 &[("sites", false), ("optional_sites", false)],
                 true,
             )
         };
-        let args = self.bind(call, "port", &SIG)?;
-        let name = self.string(args.positional[0], "`port`'s `name`")?;
+        let args = self.bind(call, "expose", &SIG)?;
+        let name = self.named(args.positional[0], "`expose`'s `port`", Circuit::Port)?;
         let access_arg = args.positional.get(1).copied();
         let sites_arg = args.keyword("sites");
         let optional_arg = args.keyword("optional_sites");
@@ -1745,33 +1780,33 @@ impl<'t> Reader<'t> {
             (Some(_), Some(_)) => {
                 return self.fail(
                     args.range,
-                    "`port` takes either a positional `access` or `sites = {...}`, not both",
+                    "`expose` takes either a positional `access` or `sites = {...}`, not both",
                 );
             }
             (None, None) => {
                 return self.fail(
                     args.range,
-                    "`port` requires either a positional `access` or `sites = {...}`",
+                    "`expose` requires either a positional `access` or `sites = {...}`",
                 );
             }
             (Some(access_expr), None) => {
                 if let Some(opt) = optional_arg {
                     return self.fail(
                         span(opt.range()),
-                        "`optional_sites` can only be given on a `port` using `sites = {...}`",
+                        "`optional_sites` can only be given on an `expose` using `sites = {...}`",
                     );
                 }
-                PortBody::Single(self.access_expr(access_expr, "`port`'s `access`")?)
+                PortBody::Single(self.access_expr(access_expr, "`expose`'s `access`")?)
             }
             (None, Some(sites_expr)) => {
                 let (sites, sites_range) =
-                    self.literal_id_dict(sites_expr, "`port`'s `sites`", true, |r, v| {
-                        r.access_expr(v, "a site in `port`'s `sites`")
+                    self.literal_id_dict(sites_expr, "`expose`'s `sites`", true, |r, v| {
+                        r.access_expr(v, "a site in `expose`'s `sites`")
                     })?;
                 let (optional_sites, optional_range) = match optional_arg {
                     Some(opt) => {
                         let (list, range) =
-                            self.id_string_list(opt, "`port`'s `optional_sites`", false)?;
+                            self.id_string_list(opt, "`expose`'s `optional_sites`", false)?;
                         (list, Some(range))
                     }
                     None => (Vec::new(), None),
@@ -1796,19 +1831,8 @@ impl<'t> Reader<'t> {
     fn forward_decl_call(&mut self, call: &ExprCall) -> Option<ForwardDecl> {
         const SIG: Sig = sig(&["pin"], None, &[], true);
         let args = self.bind(call, "forward", &SIG)?;
-        let pin = self.string(args.positional[0], "`forward`'s `pin`")?;
-        let (instance, child_port) = {
-            let Ok(Leaf::Pin(parsed)) = Leaf::parse(&pin.value) else {
-                return self.fail(
-                    pin.range,
-                    format!(
-                        "`forward({:?})` expects a pin reference `\"instance.port\"`",
-                        pin.value
-                    ),
-                );
-            };
-            (parsed.part.to_string(), parsed.pin.to_string())
-        };
+        let (pin, instance, child_port) =
+            self.named_pin(args.positional[0], "`forward`'s `pin`")?;
         let entry = self.entry(&args);
         Some(ForwardDecl {
             pin,
@@ -1822,13 +1846,11 @@ impl<'t> Reader<'t> {
     fn forward_group_decl_call(&mut self, call: &ExprCall) -> Option<ForwardGroupDecl> {
         const SIG: Sig = sig(&["instance", "group"], None, &[("without", false)], true);
         let args = self.bind(call, "forward_group", &SIG)?;
-        let instance = self.string(args.positional[0], "`forward_group`'s `instance`")?;
-        if instance.value.is_empty() {
-            return self.fail(
-                instance.range,
-                "`forward_group`'s `instance` must be a non-empty instance name",
-            );
-        }
+        let instance = self.named(
+            args.positional[0],
+            "`forward_group`'s `instance`",
+            Circuit::Part,
+        )?;
         let group = self.string(args.positional[1], "`forward_group`'s `group`")?;
         if group.value.is_empty() {
             return self.fail(
@@ -1895,23 +1917,12 @@ impl<'t> Reader<'t> {
     }
 
     fn site_call(&mut self, call: &ExprCall, what: &str, require_key: bool) -> Option<PinEntry> {
-        let sig_def = Sig {
-            required: if require_key { 2 } else { 1 },
-            ..sig(&["pin", "key"], None, &[], false)
-        };
-        let args = self.bind(call, "site", &sig_def)?;
-        let pin_str = self.string(args.positional[0], &format!("`site`'s `pin` in {what}"))?;
-        let Ok(Leaf::Pin(pin)) = Leaf::parse(&pin_str.value) else {
-            return self.fail(
-                pin_str.range,
-                format!(
-                    "`site` holds {:?}, which is no pin's name: name each pin as \
-                     `\"instance.pin\"`, such as `\"X1.vdd\"`",
-                    pin_str.value
-                ),
-            );
-        };
-        let site = match args.positional.get(1) {
+        const KEYED: Sig = sig(&["pin"], None, &[("key", true)], false);
+        const SIG: Sig = sig(&["pin"], None, &[("key", false)], false);
+        let args = self.bind(call, "site", if require_key { &KEYED } else { &SIG })?;
+        let what_pin = format!("`site`'s `pin` in {what}");
+        let (_, device, terminal) = self.named_pin(args.positional[0], &what_pin)?;
+        let site = match args.keyword("key") {
             Some(key_expr) => {
                 let key = self.string(key_expr, &format!("`site`'s `key` in {what}"))?;
                 if key.value.is_empty() || !file_format::is_identifier(&key.value) {
@@ -1925,8 +1936,8 @@ impl<'t> Reader<'t> {
             None => None,
         };
         Some(PinEntry {
-            device: pin.part.to_string(),
-            terminal: pin.pin.to_string(),
+            device,
+            terminal,
             site,
             range: args.range,
         })
@@ -2280,19 +2291,19 @@ impl<'t> Reader<'t> {
                 const SIG: Sig = sig(&["target", "name"], None, &[], false);
                 let args = self.bind(call, "landmark_of", &SIG)?;
                 let target = match args.positional[0] {
-                    Py::StringLiteral(_) => {
-                        let inst =
-                            self.string(args.positional[0], "`landmark_of`'s instance name")?;
-                        LandmarkTarget::Instance(inst)
-                    }
                     Py::Name(n) => {
                         LandmarkTarget::Row(self.reference_named(n.id.as_str(), span(n.range)))
                     }
+                    Py::StringLiteral(_) | Py::Call(_) => LandmarkTarget::Instance(self.named(
+                        args.positional[0],
+                        "`landmark_of`'s `target`",
+                        Circuit::Part,
+                    )?),
                     other => {
                         return self.fail(
                             span(other.range()),
-                            "`landmark_of`'s first argument must be a direct child instance name \
-                             string (such as `\"XC\"`) or a `cells` row handle",
+                            "`landmark_of`'s `target` is a direct child, such as `part(\"XC\")`, \
+                             or the label of a row of one cell",
                         );
                     }
                 };
@@ -2370,7 +2381,7 @@ impl<'t> Reader<'t> {
     fn guarantee_decl(&mut self, expr: &Py) -> Option<GuaranteeDecl> {
         let (label, call, word) = self.definition(
             expr,
-            &["abut", "line_at", "continuable", "reaches", "reaches_group"],
+            &["abut", "line_at", "continuable", "reaches"],
             "`interface`'s `guarantees`",
         )?;
         self.unlabelled(&label, word);
@@ -2400,7 +2411,8 @@ impl<'t> Reader<'t> {
                     true,
                 );
                 let args = self.bind(call, "continuable", &SIG)?;
-                let port = self.string(args.positional[0], "`continuable`'s `port`")?;
+                let port =
+                    self.named(args.positional[0], "`continuable`'s `port`", Circuit::Port)?;
                 let site = match given(args.keyword("site")) {
                     Some(expr) => Some(self.string(expr, "`continuable`'s `site`")?),
                     None => None,
@@ -2440,11 +2452,44 @@ impl<'t> Reader<'t> {
                     true,
                 );
                 let args = self.bind(call, "reaches", &SIG)?;
-                let port = self.string(args.positional[0], "`reaches`'s `port`")?;
+                let wanted = Wanted {
+                    what: "`reaches`'s `port`",
+                    kinds: &[Circuit::Port, Circuit::PortGroup],
+                    reach: Reach::Local,
+                };
+                let written = formulas::reference::reference(
+                    self,
+                    args.positional[0],
+                    wanted,
+                    self.checking,
+                )?;
+                let port = Spanned {
+                    value: written.name.value,
+                    range: written.range,
+                };
                 let to = self.formula(
                     args.keyword("to").expect("required keyword `to`"),
                     "`reaches`'s `to`",
                 )?;
+                if written.kind == Circuit::PortGroup {
+                    for keyword in ["site", "along"] {
+                        if let Some(expr) = args.keyword(keyword) {
+                            return self.fail(
+                                span(expr.range()),
+                                format!(
+                                    "`reaches` of a port group takes no `{keyword}`: each of its \
+                                     members has one site"
+                                ),
+                            );
+                        }
+                    }
+                    let entry = self.entry(&args);
+                    return Some(GuaranteeDecl {
+                        kind: GuaranteeKind::ReachesGroup { group: port, to },
+                        entry,
+                        range: args.range,
+                    });
+                }
                 let site = match given(args.keyword("site")) {
                     Some(expr) => Some(self.string(expr, "`reaches`'s `site`")?),
                     None => None,
@@ -2475,27 +2520,6 @@ impl<'t> Reader<'t> {
                     range: args.range,
                 })
             }
-            "reaches_group" => {
-                const SIG: Sig = sig(&["group"], None, &[("to", true)], true);
-                let args = self.bind(call, "reaches_group", &SIG)?;
-                let group = self.string(args.positional[0], "`reaches_group`'s `group`")?;
-                if group.value.is_empty() {
-                    return self.fail(
-                        group.range,
-                        "`reaches_group`'s `group` must be a non-empty port group name",
-                    );
-                }
-                let to = self.formula(
-                    args.keyword("to").expect("required keyword `to`"),
-                    "`reaches_group`'s `to`",
-                )?;
-                let entry = self.entry(&args);
-                Some(GuaranteeDecl {
-                    kind: GuaranteeKind::ReachesGroup { group, to },
-                    entry,
-                    range: args.range,
-                })
-            }
             _ => {
                 let (spec, entry) = self.line_at_spec(call, true)?;
                 let range = spec.range;
@@ -2519,7 +2543,7 @@ impl<'t> Reader<'t> {
             self.definition(expr, &["connect"], "`interface`'s `requires_from_parent`")?;
         self.unlabelled(&label, "connect");
         let args = self.bind(call, "connect", &SIG)?;
-        let port = self.string(args.positional[0], "`connect`'s `port`")?;
+        let port = self.named(args.positional[0], "`connect`'s `port`", Circuit::Port)?;
         let present = [
             args.keyword("all_of").is_some(),
             args.keyword("any_of").is_some(),
@@ -2749,6 +2773,7 @@ impl<'t> Reader<'t> {
                 "capacitor_units",
                 "diodes",
                 "cells",
+                "cell",
                 "rail",
                 "track",
             ],
@@ -2796,11 +2821,15 @@ impl<'t> Reader<'t> {
                     range,
                 })
             }
-            "cells" => {
+            "cells" | "cell" => {
                 let label = self.always(label, Kind::Cells, range);
                 RowsEntry::Cells(Labelled {
                     label,
-                    thing: self.cells(call)?,
+                    thing: if word == "cells" {
+                        self.cells(call)?
+                    } else {
+                        self.cell(call)?
+                    },
                     range,
                 })
             }
@@ -2923,21 +2952,31 @@ impl<'t> Reader<'t> {
             true,
         );
         let args = self.bind(call, "cells", &SIG)?;
-        let of = match args.positional[0] {
-            Py::Call(called) if subcell_call(called) => self.call(called).map(CellsOf::Subcell),
-            pattern => self
-                .formula(pattern, "`cells`' `pattern`")
-                .map(CellsOf::Pattern),
-        };
+        if let Some(one) = lone_cell(args.positional[0]) {
+            let range = span(args.positional[0].range());
+            // A subcell's call is one of it all the same.
+            if let Py::Call(called) = args.positional[0]
+                && subcell_call(called)
+            {
+                self.call(called);
+            }
+            return self.fail(
+                range,
+                format!("one cell alone is `cell({one})`: `cells` takes a pattern"),
+            );
+        }
+        let pattern = self.formula(args.positional[0], "`cells`' `pattern`");
         let mirrored = self.mirrored(&args);
         let turned = self.turned(&args);
         let above = self.tracks(args.keyword("above"), "`cells`' `above`");
         let below = self.tracks(args.keyword("below"), "`cells`' `below`");
         let entry = self.entry(&args);
         Some(Cells {
-            of: of?,
-            mirrored,
-            turned,
+            of: CellsOf::Pattern {
+                pattern: pattern?,
+                mirrored,
+                turned,
+            },
             above,
             below,
             entry,
@@ -2945,8 +2984,54 @@ impl<'t> Reader<'t> {
         })
     }
 
-    /// `name()`, a subcell's call, in a row of cells: its name, at the
-    /// call's place.
+    /// `cell(...)`: a row of one cell, an instance or a subcell, how it
+    /// lies, and the row's own tracks.
+    fn cell(&mut self, call: &ExprCall) -> Option<Cells> {
+        const SIG: Sig = sig(
+            &["child"],
+            None,
+            &[
+                ("mirrored", false),
+                ("turned", false),
+                ("above", false),
+                ("below", false),
+            ],
+            true,
+        );
+        let args = self.bind(call, "cell", &SIG)?;
+        let child = match args.positional[0] {
+            Py::Call(called) if subcell_call(called) => self.call(called).map(Child::Subcell),
+            Py::Name(name) if self.defs.contains_key(name.id.as_str()) => self.fail(
+                span(name.range),
+                format!(
+                    "a subcell is placed by its call: write `cell({0}())`",
+                    name.id
+                ),
+            ),
+            part => self
+                .named(part, "`cell`'s `child`", Circuit::Part)
+                .map(Child::Part),
+        };
+        let mirrored = self.optional(&args, "mirrored");
+        let turned = self.optional(&args, "turned");
+        let above = self.tracks(args.keyword("above"), "`cell`'s `above`");
+        let below = self.tracks(args.keyword("below"), "`cell`'s `below`");
+        let entry = self.entry(&args);
+        Some(Cells {
+            of: CellsOf::One {
+                child: child?,
+                mirrored,
+                turned,
+            },
+            above,
+            below,
+            entry,
+            range: args.range,
+        })
+    }
+
+    /// `name()`, a subcell's call, in a `cell(...)`: its name, at the call's
+    /// place.
     fn call(&mut self, call: &ExprCall) -> Option<Spanned<String>> {
         let name = word(call).expect("a subcell's call names it").to_string();
         let range = span(call.range());
@@ -2954,7 +3039,7 @@ impl<'t> Reader<'t> {
             return self.fail(
                 span(call.arguments.range),
                 format!(
-                    "`{name}(...)` takes arguments: a subcell takes none, `cells({name}())`; it \
+                    "`{name}(...)` takes arguments: a subcell takes none, `cell({name}())`; it \
                      reads the file's top-level formulas and its own"
                 ),
             );
@@ -2969,14 +3054,14 @@ impl<'t> Reader<'t> {
 
     /// A row of cells' `mirrored`: a formula of a list of names, a literal
     /// list's each once, as a list in `turned` names each once.
-    fn mirrored(&mut self, args: &Args) -> Option<Formula<Option<types::List<types::Device>>>> {
+    fn mirrored(&mut self, args: &Args) -> Option<Formula<Option<types::List<types::Part>>>> {
         let expr = args.keyword("mirrored")?;
         let what = format!("`{}`' `mirrored`", args.word);
         self.once(expr, &what, "mirrors");
         self.formula(expr, &what)
     }
 
-    /// Refuses a name that `expr`, a literal list, writes twice, at the
+    /// Refuses a part that `expr`, a literal list, writes twice, at the
     /// repeat: a computed list's is refused where each variant resolves
     /// it. `what` is the keyword and `verb` what it does to each name.
     fn once(&mut self, expr: &Py, what: &str, verb: &str) {
@@ -2985,21 +3070,21 @@ impl<'t> Reader<'t> {
         };
         let mut seen: BTreeSet<String> = BTreeSet::new();
         for element in &list.elts {
-            if let Py::StringLiteral(literal) = element {
+            if let Shape::Reference(Circuit::Part, Py::StringLiteral(literal)) = shape(element) {
                 let name = literal.value.to_str().to_string();
                 if !seen.insert(name.clone()) {
                     self.error(
-                        span(literal.range),
-                        format!("{what} names {name:?} twice: it {verb} each name once"),
+                        span(element.range()),
+                        format!("{what} names {name:?} twice: it {verb} each part once"),
                     );
                 }
             }
         }
     }
 
-    /// A row's `turned`: a literal dict of names, string literals, each
-    /// once, and their turns, formulas of an `Int`, or else a formula of a
-    /// list of names, each a half turn, a literal list's each once.
+    /// A row's `turned`: a literal dict of parts, each once, and their turns,
+    /// formulas of an `Int`, or else a formula of a list of parts, each a half
+    /// turn, a literal list's each once.
     fn turned(&mut self, args: &Args) -> Option<Turned> {
         let expr = args.keyword("turned")?;
         let what = format!("`{}`' `turned`", args.word);
@@ -3013,7 +3098,7 @@ impl<'t> Reader<'t> {
                 self.error(span(item.value.range()), "`**` is outside the format");
                 continue;
             };
-            let name = self.string(key, &format!("a name in {what}"));
+            let name = self.named(key, &format!("a key of {what}"), Circuit::Part);
             let angle = self.formula(&item.value, &format!("a turn in {what}"));
             let (Some(name), Some(angle)) = (name, angle) else {
                 continue;
@@ -3022,7 +3107,7 @@ impl<'t> Reader<'t> {
                 self.error(
                     name.range,
                     format!(
-                        "{what} names {:?} twice: it turns each name once",
+                        "{what} names {:?} twice: it turns each part once",
                         name.value
                     ),
                 );
@@ -3341,7 +3426,8 @@ impl<'t> Reader<'t> {
             return self.fail(
                 span(expr.range()),
                 format!(
-                    "`{keyword}` of {what} is a list of pin names or `site(\"X1.y\", \"key\")`"
+                    "`{keyword}` of {what} is a list of pins, `pin(\"X1.y\")`, and of their \
+                     sites, `site(pin(\"X1.y\"), key = \"left\")`"
                 ),
             );
         };
@@ -3350,8 +3436,8 @@ impl<'t> Reader<'t> {
             return self.fail(
                 range,
                 format!(
-                    "`{keyword}` of {what} lists no pins: name one or more pins as \
-                     `\"instance.pin\"` or `site(\"instance.pin\", \"key\")`"
+                    "`{keyword}` of {what} lists no pins: name one or more, `pin(\"X1.y\")` or \
+                     `site(pin(\"X1.y\"), key = \"left\")`"
                 ),
             );
         }
@@ -3370,29 +3456,16 @@ impl<'t> Reader<'t> {
                     }
                 }
             } else {
-                let Some(entry) = self.string(elt, &format!("an entry of `{keyword}` of {what}"))
-                else {
-                    failed = true;
-                    continue;
-                };
-                let Ok(Leaf::Pin(pin)) = Leaf::parse(&entry.value) else {
-                    self.error(
-                        entry.range,
-                        format!(
-                            "`{keyword}` of {what} holds {:?}, which is no pin's name: name each \
-                             pin as `\"instance.pin\"`, such as `\"X3.y\"`, or \
-                             `site(\"X3.y\", \"key\")`",
-                            entry.value
-                        ),
-                    );
+                let what = format!("an entry of `{keyword}` of {what}");
+                let Some((pin, device, terminal)) = self.named_pin(elt, &what) else {
                     failed = true;
                     continue;
                 };
                 PinEntry {
-                    device: pin.part.to_string(),
-                    terminal: pin.pin.to_string(),
+                    device,
+                    terminal,
                     site: None,
-                    range: entry.range,
+                    range: pin.range,
                 }
             };
             let triple = (
@@ -3501,7 +3574,7 @@ impl<'t> Reader<'t> {
                 );
                 let args = self.bind(call, "contact_set", &SIG)?;
                 let of = self.contacts_of(args.positional[0], "`contact_set`'s `of`");
-                let net = self.string(args.positional[1], "the net of `contact_set`");
+                let net = self.named(args.positional[1], "the net of `contact_set`", Circuit::Net);
                 let pins = self.pin_filter(&args, "`contact_set`");
                 return Some(ContactSet {
                     of: of?,
@@ -3944,8 +4017,8 @@ impl<'t> Reader<'t> {
             self.error(
                 span(expr.range()),
                 format!(
-                    "`{word}`'s `nets` is a literal dict, `{{\"a\": \"b\"}}`, or `schematic()`, \
-                     the images that the schematic's pairs give"
+                    "`{word}`'s `nets` is a literal dict, `{{net(\"a\"): net(\"b\")}}`, or \
+                     `schematic()`, the images that the schematic's pairs give"
                 ),
             );
             return Nets::default();
@@ -3956,8 +4029,9 @@ impl<'t> Reader<'t> {
                 self.error(span(item.value.range()), "`**` is outside the format");
                 continue;
             };
-            let key = self.string(key, &format!("a net in `{word}`'s `nets`"));
-            let value = self.string(&item.value, &format!("a net in `{word}`'s `nets`"));
+            let what = format!("a net in `{word}`'s `nets`");
+            let key = self.named(key, &what, Circuit::Net);
+            let value = self.named(&item.value, &what, Circuit::Net);
             if let (Some(key), Some(value)) = (key, value) {
                 pairs.push((key, value));
             }
@@ -4532,6 +4606,10 @@ impl Host for Reader<'_> {
         self.typer.formula(name).cloned()
     }
 
+    fn references(&self) -> bool {
+        true
+    }
+
     fn string_literal(&mut self, expr: &Py, what: &str) -> Option<Spanned<String>> {
         self.string(expr, what)
     }
@@ -4539,8 +4617,8 @@ impl Host for Reader<'_> {
     fn call_refusal(&self, word: &str) -> String {
         if self.defs.contains_key(word) {
             return format!(
-                "`{word}()` in a formula: a subcell is called as a row of cells' pattern alone, \
-                 `cells({word}())`"
+                "`{word}()` in a formula: a subcell is called alone, in a row of one cell, \
+                 `cell({word}())`"
             );
         }
         format!(
@@ -4642,8 +4720,27 @@ fn docstring(statement: &Stmt) -> bool {
     matches!(statement, Stmt::Expr(e) if matches!(&*e.value, Py::StringLiteral(_)))
 }
 
-/// Whether `call`, a row of cells' pattern, calls a subcell: a name that is
-/// no word of the format, as `p()` and `pdk()` are, which a formula calls.
+/// The one cell that `expr`, given to `cells`, names, as `cell` takes it: a
+/// subcell's call, a part, or a literal pattern of one name.
+fn lone_cell(expr: &Py) -> Option<String> {
+    match expr {
+        Py::Call(called) if subcell_call(called) => Some(format!("{}()", word(called)?)),
+        Py::StringLiteral(literal) => {
+            let text = literal.value.to_str();
+            Circuit::Part.check(text, Reach::Local).ok()?;
+            Some(Circuit::Part.written(text))
+        }
+        _ => match shape(expr) {
+            Shape::Reference(Circuit::Part, Py::StringLiteral(literal)) => {
+                Some(Circuit::Part.written(literal.value.to_str()))
+            }
+            _ => None,
+        },
+    }
+}
+
+/// Whether `call`, a row of cells' child, calls a subcell: a name that is no
+/// word of the format, as `part(...)` is.
 fn subcell_call(call: &ExprCall) -> bool {
     word(call).is_some_and(|name| !WORDS.contains(&name))
 }
@@ -4652,7 +4749,7 @@ fn subcell_call(call: &ExprCall) -> bool {
 fn subcell_named(name: &str) -> String {
     format!(
         "`{name}` is a subcell: a formula names formulas, and a row of cells calls a subcell, \
-         `cells({name}())`"
+         `cell({name}())`"
     )
 }
 

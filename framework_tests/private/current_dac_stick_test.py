@@ -125,8 +125,8 @@ def _gaps(layout: diagram_drawer.DrawnLayout) -> tuple[int, ...]:
 
 
 # The columns' lines left of the rows, which a test below moves.
-_VDD = '                vdd := column("vdd", to = "bottom"),\n'
-_GROUND_LEFT = '                ground_left := column("vss"),\n'
+_VDD = '                vdd := column(net("vdd"), to = "bottom"),\n'
+_GROUND_LEFT = '                ground_left := column(net("vss")),\n'
 _LEFT_END = (
     "                left_end(top, tapc, tapb, tap3, r5, r4, tap2, r3, r2, tap1, "
     "r1, r0, tap0),\n"
@@ -203,13 +203,13 @@ class DacTechniquesTest(unittest.TestCase):
             'current_dac.stk:41:17: `vdd` on "vdd" stands within the rows\' ends '
             "over the bands that a `keep_clear` keeps clear of other nets (in "
             "current_dac on gf180mcuD)\n"
-            '                vdd := column("vdd", to = "bottom"),\n'
-            "                " + "^" * 35,
+            '                vdd := column(net("vdd"), to = "bottom"),\n'
+            "                " + "^" * 40,
         )
 
     def test_vss_wires_are_as_wide_as_stated(self) -> None:
         # The parameters' vss_width, 0.5 um on both PDKs, which the
-        # diagram's `min_width(["vss"], p().vss_width)` states: vss's wires
+        # diagram's `min_width([net("vss")], p().vss_width)` states: vss's wires
         # from m2 up, its tracks over the source rows on m2 and its
         # columns beside the array on m3, are as wide, their pads where
         # they meet at a via aside.

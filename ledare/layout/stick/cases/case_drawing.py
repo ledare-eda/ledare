@@ -123,7 +123,7 @@ def picture(
     for k, (name, line) in enumerate(zip(names, lines, strict=True)):
         words = line.split()
         if words[0] == "tap":
-            options = [f'"{words[1]}"']
+            options = [f'net("{words[1]}")']
             if k in contact_rows:
                 options.append(f"contact_rows = {contact_rows[k]}")
             if k in tops:

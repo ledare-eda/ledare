@@ -328,7 +328,7 @@ pub fn words(piece: &Small<'_>, contact: Option<Contact<'_>>) -> String {
                 )
             } else {
                 format!(
-                    "take it by a wire, `track(wire(\"{net}\", contacts({name})))`",
+                    "take it by a wire, `track(wire(net(\"{net}\"), contacts({name})))`",
                     name = c.name
                 )
             };

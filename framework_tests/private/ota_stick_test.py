@@ -162,10 +162,10 @@ class OtaRowsTest(unittest.TestCase):
 
 # The inputs' wires, each a stub from its gate strap's via to a free end,
 # exported by its port entry in the interface.
-_INP = '                    inp := wire("inp", end(), gate(pair)),\n'
-_INN = '                    inn := wire("inn", gate(pair), end()),\n'
-_INP_PORT = '            port("inp", inp),\n'
-_INN_PORT = '            port("inn", inn),\n'
+_INP = '                    inp := wire(net("inp"), end(), gate(pair)),\n'
+_INN = '                    inn := wire(net("inn"), gate(pair), end()),\n'
+_INP_PORT = '            expose(port("inp"), inp),\n'
+_INN_PORT = '            expose(port("inn"), inn),\n'
 
 
 class OtaSymmetryTest(unittest.TestCase):
@@ -190,15 +190,17 @@ class OtaSymmetryTest(unittest.TestCase):
                     f"{_BLOCK}: its stick diagram fails in the variant:\n",
                     str(raised.exception),
                 )
-                self.assertRegex(str(raised.exception), rf'wire\("{kept}", .*end\(\)')
+                self.assertRegex(
+                    str(raised.exception), rf'wire\(net\("{kept}"\), .*end\(\)'
+                )
                 self.assertIn("free end", str(raised.exception))
 
 
 # The column of out, the last left of the rows' right ends, which a test
 # below writes a column of vss beside.
 _OUT = (
-    '                out := column("out", centred_on = inner(contact_set(right(load), '
-    '"out"))),\n'
+    '                out := column(net("out"), centred_on = inner(contact_set(right(load), '
+    'net("out")))),\n'
 )
 
 
@@ -211,7 +213,7 @@ class OtaTechniquesTest(unittest.TestCase):
         moved = _changed(
             _OUT,
             _OUT
-            + '                vss_col := column("vss", to = ["top", "bottom"]),\n',
+            + '                vss_col := column(net("vss"), to = ["top", "bottom"]),\n',
         )
         with self.assertRaises(diagram.DiagramError) as raised:
             _layout(moved).draw(

@@ -4,42 +4,42 @@
 layout(
     interface = interface(
         ports = [
-            port("d", w_d),
-            port("g", w_g),
-            port(
-                "s",
+            expose(port("d"), w_d),
+            expose(port("g"), w_g),
+            expose(
+                port("s"),
                 sites = {"top": edge_part(s_col, "top"), "bottom": edge_part(s_col, "bottom")},
             ),
         ],
         requires_from_parent = [
-            connect("s", any_of = ["top", "bottom"]),
+            connect(port("s"), any_of = ["top", "bottom"]),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(r90),
-                s_col := column("s", layer = "m1", to = ["top", "bottom"]),
+                s_col := column(net("s"), layer = "m1", to = ["top", "bottom"]),
                 right_end(r90),
             ],
             rows = [
-                r90 := cells(
-                    "X1",
-                    turned = {"X1": 90},
+                r90 := cell(
+                    part("X1"),
+                    turned = 90,
                     above = [
                         t_1 := track(
-                            w_d := wire("d", contacts(r90), layer = "m4", to = ["left"]),
-                            w_g := wire("g", contacts(r90), layer = "m4", to = ["right"]),
+                            w_d := wire(net("d"), contacts(r90), layer = "m4", to = ["left"]),
+                            w_g := wire(net("g"), contacts(r90), layer = "m4", to = ["right"]),
                         ),
                     ],
                 ),
             ],
             straps = [
-                strap("s", [contacts(r90, continues = True), s_col], layer = "m1"),
+                strap(net("s"), [contacts(r90, continues = True), s_col], layer = "m1"),
             ],
         ),
     ],
     statements = [
-        single_cuts(["d", "g"]),
+        single_cuts([net("d"), net("g")]),
     ],
 )

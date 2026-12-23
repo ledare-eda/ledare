@@ -77,7 +77,7 @@ layout(
             rows = [
                 cc := capacitors("CC", contacts = "left"),
                 nmos := row("MN", sd = "down"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],
@@ -352,7 +352,7 @@ layout(
             rows = [
                 cc := capacitors("CC", contacts = "left"),
                 input := row("MN", sd = "down", butted = True),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],
@@ -371,9 +371,9 @@ layout(
             ],
             rows = [
                 cc := capacitors("CC", contacts = "left"),
-                rb := resistors("RB", body := rail("vss"), tap = "down"),
+                rb := resistors("RB", body := rail(net("vss")), tap = "down"),
                 input := row("MN", sd = "down"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],
@@ -400,9 +400,9 @@ layout(
                 right_end(ringtop, input, ringbottom),
             ],
             rows = [
-                ringtop := rail("vss"),
+                ringtop := rail(net("vss")),
                 input := row("MN", sd = "down"),
-                ringbottom := rail("vss", ring = ringtop),
+                ringbottom := rail(net("vss"), ring = ringtop),
             ],
         ),
     ],
@@ -430,9 +430,9 @@ layout(
                 right_end(top, input, ground),
             ],
             rows = [
-                top := rail("vss"),
+                top := rail(net("vss")),
                 input := row("MN", sd = "down"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],

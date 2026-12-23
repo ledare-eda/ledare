@@ -26,26 +26,26 @@ fn a_column_whose_landings_are_all_in_other_frames_keeps_its_orders() {
                 right_end(r0),
             ],
             rows = [
-                t0 := track(wire(\"x\", drop_l := via(drop), to = \"left\")),
-                r0 := rail(\"vss\", pin_m4),
+                t0 := track(wire(net(\"x\"), drop_l := via(drop), to = \"left\")),
+                r0 := rail(net(\"vss\"), pin_m4),
             ],
         ),
         frame(
             columns = [
-                pin_m4 := column(\"vss\", layer = \"m4\", to = \"bottom\"),
-                drop := column(\"x\"),
-                nbr := column(\"y\"),
+                pin_m4 := column(net(\"vss\"), layer = \"m4\", to = \"bottom\"),
+                drop := column(net(\"x\")),
+                nbr := column(net(\"y\")),
                 left_end(r1, r2),
-                own_m4 := column(\"vss\", layer = \"m4\"),
+                own_m4 := column(net(\"vss\"), layer = \"m4\"),
                 right_end(r1, r2),
-                f_top := column(\"a\"),
-                f_bot := column(\"b\", unordered = [r2]),
-                f_span := column(\"c\"),
+                f_top := column(net(\"a\")),
+                f_bot := column(net(\"b\"), unordered = [r2]),
+                f_span := column(net(\"c\")),
             ],
             rows = [
-                t1 := track(wire(\"y\", nbr, to = \"right\")),
-                r1 := rail(\"vss\", own_m4),
-                r2 := rail(\"vss\"),
+                t1 := track(wire(net(\"y\"), nbr, to = \"right\")),
+                r1 := rail(net(\"vss\"), own_m4),
+                r2 := rail(net(\"vss\")),
             ],
         ),
         frame(
@@ -54,12 +54,12 @@ fn a_column_whose_landings_are_all_in_other_frames_keeps_its_orders() {
                 right_end(r3),
             ],
             rows = [
-                t_a := track(wire(\"a\", f_top, to = \"right\"), wire(\"c\", f_span, to = \"right\")),
-                r3 := rail(\"vss\"),
+                t_a := track(wire(net(\"a\"), f_top, to = \"right\"), wire(net(\"c\"), f_span, to = \"right\")),
+                r3 := rail(net(\"vss\")),
                 t_b := track(
-                    wire(\"b\", f_bot, to = \"right\"),
-                    wire(\"c\", f_span, to = \"right\"),
-                    wire(\"x\", drop_r := via(drop), to = \"right\"),
+                    wire(net(\"b\"), f_bot, to = \"right\"),
+                    wire(net(\"c\"), f_span, to = \"right\"),
+                    wire(net(\"x\"), drop_r := via(drop), to = \"right\"),
                 ),
             ],
         ),
@@ -165,25 +165,25 @@ fn foreign_only_column_keeps_max_centre_distance_and_shield_sound() {
                 right_end(r0),
             ],
             rows = [
-                t0 := track(wire(\"x\", drop_l := via(drop), to = \"left\")),
-                r0 := rail(\"vss\", sh_l),
+                t0 := track(wire(net(\"x\"), drop_l := via(drop), to = \"left\")),
+                r0 := rail(net(\"vss\"), sh_l),
             ],
         ),
         frame(
             columns = [
-                drop := column(\"x\"),
-                sh_l := column(\"vss\"),
-                sig := column(\"y\"),
-                sh_r := column(\"vss\", to = [\"top\", \"bottom\"]),
+                drop := column(net(\"x\")),
+                sh_l := column(net(\"vss\")),
+                sig := column(net(\"y\")),
+                sh_r := column(net(\"vss\"), to = [\"top\", \"bottom\"]),
                 left_end(r1),
                 right_end(r1),
-                f_a := column(\"a\"),
-                f_b := column(\"b\"),
+                f_a := column(net(\"a\")),
+                f_b := column(net(\"b\")),
             ],
             rows = [
-                t1_top := track(wire(\"y\", sig, to = \"right\")),
-                r1 := rail(\"vss\", sh_r),
-                t1_bot := track(wire(\"y\", sig, to = \"right\")),
+                t1_top := track(wire(net(\"y\"), sig, to = \"right\")),
+                r1 := rail(net(\"vss\"), sh_r),
+                t1_bot := track(wire(net(\"y\"), sig, to = \"right\")),
             ],
         ),
         frame(
@@ -193,14 +193,14 @@ fn foreign_only_column_keeps_max_centre_distance_and_shield_sound() {
             ],
             rows = [
                 t_a := track(
-                    wire(\"a\", f_a, to = \"right\"),
-                    wire(\"b\", f_b, to = \"right\"),
+                    wire(net(\"a\"), f_a, to = \"right\"),
+                    wire(net(\"b\"), f_b, to = \"right\"),
                 ),
-                r2 := rail(\"vss\"),
+                r2 := rail(net(\"vss\")),
                 t_b := track(
-                    wire(\"a\", f_a, to = \"right\"),
-                    wire(\"b\", f_b, to = \"right\"),
-                    wire(\"x\", drop_r := via(drop), to = \"right\"),
+                    wire(net(\"a\"), f_a, to = \"right\"),
+                    wire(net(\"b\"), f_b, to = \"right\"),
+                    wire(net(\"x\"), drop_r := via(drop), to = \"right\"),
                 ),
             ],
         ),
@@ -210,7 +210,7 @@ fn foreign_only_column_keeps_max_centre_distance_and_shield_sound() {
         above(drop_l, drop_r),
         max_centre_distance(drop, sig, 0),
         max_centre_distance(f_a, f_b, 0),
-        shield(\"y\", by = \"vss\"),
+        shield(net(\"y\"), by = net(\"vss\")),
     ],
 )
 ";
@@ -259,7 +259,7 @@ fn foreign_only_column_keeps_max_centre_distance_and_shield_sound() {
             && m.contains("max_centre_distance")),
         "expected max_centre_distance refusal for f_a vs f_b, got {messages:?}"
     );
-    // Foreign-only `sh_l` must NOT falsely satisfy `shield("y", by = "vss")`
+    // Foreign-only `sh_l` must NOT falsely satisfy `shield(net("y"), by = net("vss"))`
     // on `sig`'s left (leaving foreign-only aggressor `drop` caught on the
     // left), while own-frame `sh_r` satisfies `sig`'s right.
     assert!(
@@ -320,14 +320,14 @@ fn foreign_column_respects_authored_vertical_separation() {
     let build = |extra_stmts: &str, foreign_inside: bool, label_vias: (bool, bool, bool)| {
         let cols = if foreign_inside {
             "                left_end(band_above, band_below),\n\
-             \x20               foreign_probe := column(\"b\"),\n\
-             \x20               local_probe := column(\"a\"),\n\
-             \x20               aux_col := column(\"a\"),\n\
+             \x20               foreign_probe := column(net(\"b\")),\n\
+             \x20               local_probe := column(net(\"a\")),\n\
+             \x20               aux_col := column(net(\"a\")),\n\
              \x20               right_end(band_above, band_below),"
         } else {
-            "                foreign_probe := column(\"b\"),\n\
-             \x20               local_probe := column(\"a\"),\n\
-             \x20               aux_col := column(\"a\"),\n\
+            "                foreign_probe := column(net(\"b\")),\n\
+             \x20               local_probe := column(net(\"a\")),\n\
+             \x20               aux_col := column(net(\"a\")),\n\
              \x20               left_end(band_above, band_below),\n\
              \x20               right_end(band_above, band_below),"
         };
@@ -355,8 +355,8 @@ fn foreign_column_respects_authored_vertical_separation() {
             ],
             rows = [
                 band_above := row(\"M1\", sd = \"up\"),
-                t_local := track(wire(\"a\", {local_j}, {aux_j}, to = \"right\")),
-                band_below := rail(\"vss\"),
+                t_local := track(wire(net(\"a\"), {local_j}, {aux_j}, to = \"right\")),
+                band_below := rail(net(\"vss\")),
             ],
         ),
         frame(
@@ -365,8 +365,8 @@ fn foreign_column_respects_authored_vertical_separation() {
                 right_end(r2),
             ],
             rows = [
-                r2 := rail(\"vss\"),
-                t_foreign := track(wire(\"b\", {foreign_j}, to = \"right\")),
+                r2 := rail(net(\"vss\")),
+                t_foreign := track(wire(net(\"b\"), {foreign_j}, to = \"right\")),
             ],
         ),
     ],
@@ -550,11 +550,11 @@ fn shield_evaluates_shared_foreign_frame_and_catches_in_between_metal() {
                 left_end(r1),
                 right_end(r1),
                 {sh_l_decl}
-{between_col}                sig := column(\"y\"),
-                sh_r := column(\"vss\", to = \"top\"),
+{between_col}                sig := column(net(\"y\")),
+                sh_r := column(net(\"vss\"), to = \"top\"),
             ],
             rows = [
-{extra_f1_row}                r1 := rail(\"vss\"),
+{extra_f1_row}                r1 := rail(net(\"vss\")),
             ],
         ),
         frame(
@@ -563,15 +563,15 @@ fn shield_evaluates_shared_foreign_frame_and_catches_in_between_metal() {
                 right_end(r2),
             ],
             rows = [
-                t_sig1 := track(wire(\"y\", {sig1_j}, to = \"right\")),
-                t_sig2 := track(wire(\"y\", sig, to = \"right\")),
-                r2 := rail(\"vss\", sh_l, sh_r),
+                t_sig1 := track(wire(net(\"y\"), {sig1_j}, to = \"right\")),
+                t_sig2 := track(wire(net(\"y\"), sig, to = \"right\")),
+                r2 := rail(net(\"vss\"), sh_l, sh_r),
 {extra_f2_row}            ],
         ),
     ],
     align = \"top\",
     statements = [
-{extra_stmt}        shield(\"y\", by = \"vss\"),
+{extra_stmt}        shield(net(\"y\"), by = net(\"vss\")),
     ],
 )
 "
@@ -588,7 +588,7 @@ fn shield_evaluates_shared_foreign_frame_and_catches_in_between_metal() {
     // 1. Clean shared-foreign-frame shielding passes.
     assert!(
         run(&build(
-            "sh_l := column(\"vss\", to = \"top\"),",
+            "sh_l := column(net(\"vss\"), to = \"top\"),",
             "",
             "",
             "",
@@ -600,7 +600,15 @@ fn shield_evaluates_shared_foreign_frame_and_catches_in_between_metal() {
 
     // 2. Left shield stopping short of `t_sig1` (no `to = "top"`) fails at
     //    `t_sig1` in frame 1 (not in frame 0).
-    let errs = run(&build("sh_l := column(\"vss\"),", "", "", "", "", false)).unwrap_err();
+    let errs = run(&build(
+        "sh_l := column(net(\"vss\")),",
+        "",
+        "",
+        "",
+        "",
+        false,
+    ))
+    .unwrap_err();
     assert!(
         errs.iter()
             .any(|d| d.message.contains("doesn't shield `sig`") && d.message.contains("`t_sig1`")),
@@ -610,9 +618,9 @@ fn shield_evaluates_shared_foreign_frame_and_catches_in_between_metal() {
     // 3. Unresolved own-frame same-layer aggressor written between `sh_l` and
     //    `sig` is caught on the left.
     let errs = run(&build(
-        "sh_l := column(\"vss\", to = \"top\"),",
-        "                agg := column(\"a\"),\n",
-        "                t_agg := track(wire(\"a\", agg, to = \"right\")),\n",
+        "sh_l := column(net(\"vss\"), to = \"top\"),",
+        "                agg := column(net(\"a\")),\n",
+        "                t_agg := track(wire(net(\"a\"), agg, to = \"right\")),\n",
         "",
         "",
         false,
@@ -627,9 +635,9 @@ fn shield_evaluates_shared_foreign_frame_and_catches_in_between_metal() {
     // 4. Same own-frame aggressor ruled out by `above(agg_v, sig_v1)` passes.
     assert!(
         run(&build(
-            "sh_l := column(\"vss\", to = \"top\"),",
-            "                agg := column(\"a\"),\n",
-            "                t_agg := track(wire(\"a\", agg_v := via(agg), to = \"right\")),\n",
+            "sh_l := column(net(\"vss\"), to = \"top\"),",
+            "                agg := column(net(\"a\")),\n",
+            "                t_agg := track(wire(net(\"a\"), agg_v := via(agg), to = \"right\")),\n",
             "",
             "        above(agg_v, sig_v1),\n",
             true,
@@ -641,9 +649,9 @@ fn shield_evaluates_shared_foreign_frame_and_catches_in_between_metal() {
     //    so it has no m3 via) written between `sh_l` and `sig` is caught by
     //    `between`.
     let errs = run(&build(
-        "sh_l := column(\"vss\", to = \"top\"),",
-        "                agg_m4 := column(\"a\", layer = \"m4\"),\n",
-        "                t_agg := track(wire(\"a\", agg_m4, layer = \"m4\", to = \"right\")),\n",
+        "sh_l := column(net(\"vss\"), to = \"top\"),",
+        "                agg_m4 := column(net(\"a\"), layer = \"m4\"),\n",
+        "                t_agg := track(wire(net(\"a\"), agg_m4, layer = \"m4\", to = \"right\")),\n",
         "",
         "",
         false,
@@ -658,9 +666,9 @@ fn shield_evaluates_shared_foreign_frame_and_catches_in_between_metal() {
     // 6. Unresolved own-frame m5 via spanning m3 written between `sh_l` and
     //    `sig` is caught by `beside`'s via check.
     let errs = run(&build(
-        "sh_l := column(\"vss\", to = \"top\"),",
-        "                agg_m5 := column(\"a\", layer = \"m5\"),\n",
-        "                t_agg := track(wire(\"a\", agg_m5, to = \"right\")),\n",
+        "sh_l := column(net(\"vss\"), to = \"top\"),",
+        "                agg_m5 := column(net(\"a\"), layer = \"m5\"),\n",
+        "                t_agg := track(wire(net(\"a\"), agg_m5, to = \"right\")),\n",
         "",
         "",
         false,
@@ -676,10 +684,10 @@ fn shield_evaluates_shared_foreign_frame_and_catches_in_between_metal() {
     //    below `sig`'s span does not break shielding.
     assert!(
         run(&build(
-            "sh_l := column(\"vss\", to = \"top\"),",
-            "                agg_low := column(\"a\"),\n",
+            "sh_l := column(net(\"vss\"), to = \"top\"),",
+            "                agg_low := column(net(\"a\")),\n",
             "",
-            "                t_low := track(wire(\"a\", agg_low, to = \"right\")),\n",
+            "                t_low := track(wire(net(\"a\"), agg_low, to = \"right\")),\n",
             "",
             false,
         ))
@@ -742,24 +750,24 @@ fn clear_refuses_foreign_column_between_tracks_in_cleared_interval() {
         frame(
             columns = [
                 left_end(upper, lower, ground_l),
-                left_ground := column(\"vss\", to = [\"top\", \"bottom\"]),
-                aggressor := column(\"agg\"),
-                right_ground := column(\"vss\", to = [\"top\", \"bottom\"]),
+                left_ground := column(net(\"vss\"), to = [\"top\", \"bottom\"]),
+                aggressor := column(net(\"agg\")),
+                right_ground := column(net(\"vss\"), to = [\"top\", \"bottom\"]),
                 right_end(upper, lower, ground_l),
             ],
             rows = [
                 upper := row(\"M1\", sd = \"up\"),
-                t_high := track(wire(\"vss\", v_high := via(left_ground), right_ground)),
-                t_low := track(wire(\"vss\", v_low := via(left_ground), right_ground)),
+                t_high := track(wire(net(\"vss\"), v_high := via(left_ground), right_ground)),
+                t_low := track(wire(net(\"vss\"), v_low := via(left_ground), right_ground)),
                 lower := row(\"M2\", sd = \"up\"),
-                ground_l := rail(\"vss\"),
+                ground_l := rail(net(\"vss\")),
             ],
         ),
         frame(
             columns = [left_end(ground_r), right_end(ground_r)],
             rows = [
-                ground_r := rail(\"vss\"),
-                t_aggressor := track(wire(\"agg\", v_aggressor := via(aggressor), to = \"right\")),
+                ground_r := rail(net(\"vss\")),
+                t_aggressor := track(wire(net(\"agg\"), v_aggressor := via(aggressor), to = \"right\")),
             ],
         ),
     ],
@@ -787,23 +795,23 @@ fn clear_refuses_foreign_column_between_tracks_in_cleared_interval() {
         frame(
             columns = [
                 left_end(upper, lower, ground_l),
-                aggressor := column(\"agg\"),
+                aggressor := column(net(\"agg\")),
                 right_end(upper, lower, ground_l),
-                marker := column(\"vss\"),
+                marker := column(net(\"vss\")),
             ],
             rows = [
                 upper := row(\"M1\", sd = \"up\"),
-                t_high := track(wire(\"vss\", v_high := via(marker), to = \"right\")),
-                t_low := track(wire(\"vss\", v_low := via(marker), to = \"right\")),
+                t_high := track(wire(net(\"vss\"), v_high := via(marker), to = \"right\")),
+                t_low := track(wire(net(\"vss\"), v_low := via(marker), to = \"right\")),
                 lower := row(\"M2\", sd = \"up\"),
-                ground_l := rail(\"vss\"),
+                ground_l := rail(net(\"vss\")),
             ],
         ),
         frame(
             columns = [left_end(ground_r), right_end(ground_r)],
             rows = [
-                ground_r := rail(\"vss\"),
-                t_aggressor := track(wire(\"agg\", v_aggressor := via(aggressor), to = \"right\")),
+                ground_r := rail(net(\"vss\")),
+                t_aggressor := track(wire(net(\"agg\"), v_aggressor := via(aggressor), to = \"right\")),
             ],
         ),
     ],
@@ -836,22 +844,22 @@ fn clear_refuses_foreign_column_between_tracks_in_cleared_interval() {
         frame(
             columns = [
                 left_end(upper, lower, ground_l),
-                aggressor := column(\"agg\"),
+                aggressor := column(net(\"agg\")),
                 right_end(upper, lower, ground_l),
-                marker := column(\"vss\"),
+                marker := column(net(\"vss\")),
             ],
             rows = [
-                t_above := track(wire(\"vss\", v_above := via(marker), to = \"right\")),
+                t_above := track(wire(net(\"vss\"), v_above := via(marker), to = \"right\")),
                 upper := row(\"M1\", sd = \"up\"),
                 lower := row(\"M2\", sd = \"up\"),
-                ground_l := rail(\"vss\"),
+                ground_l := rail(net(\"vss\")),
             ],
         ),
         frame(
             columns = [left_end(ground_r), right_end(ground_r)],
             rows = [
-                t_aggressor := track(wire(\"agg\", v_aggressor := via(aggressor), to = \"right\")),
-                ground_r := rail(\"vss\"),
+                t_aggressor := track(wire(net(\"agg\"), v_aggressor := via(aggressor), to = \"right\")),
+                ground_r := rail(net(\"vss\")),
             ],
         ),
     ],
@@ -932,20 +940,20 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
             columns = [
                 left_end(r1, r2),
                 right_end(r1, r2),
-                sh_l := column(\"vss\", layer = \"m3\", to = [\"top\", \"bottom\"]),
-                mix_a := column(\"a\", layer = \"m3\"{col_extra}),
-                sh_r := column(\"vss\", layer = \"m3\", to = \"top\"),
-                mix_b := column(\"b\", layer = \"m3\"),
-                local_bot := column(\"c\", layer = \"m3\", to = \"bottom\"),
+                sh_l := column(net(\"vss\"), layer = \"m3\", to = [\"top\", \"bottom\"]),
+                mix_a := column(net(\"a\"), layer = \"m3\"{col_extra}),
+                sh_r := column(net(\"vss\"), layer = \"m3\", to = \"top\"),
+                mix_b := column(net(\"b\"), layer = \"m3\"),
+                local_bot := column(net(\"c\"), layer = \"m3\", to = \"bottom\"),
             ],
             rows = [
-                t1 := track(wire(\"a\", va_0 := via(mix_a), to = \"left\")),
+                t1 := track(wire(net(\"a\"), va_0 := via(mix_a), to = \"left\")),
                 r1 := row(\"M1\", sd = \"up\"),
-                t_sep := track(wire(\"vss\", sh_l, sh_r, to = \"left\")),
+                t_sep := track(wire(net(\"vss\"), sh_l, sh_r, to = \"left\")),
                 r2 := row(\"M2\", sd = \"down\"),
                 t2 := track(
-                    wire(\"b\", vb_0 := via(mix_b), to = \"left\"),
-                    wire(\"c\", local_bot, to = \"left\"),
+                    wire(net(\"b\"), vb_0 := via(mix_b), to = \"left\"),
+                    wire(net(\"c\"), local_bot, to = \"left\"),
                 ),
             ],
         ),
@@ -955,10 +963,10 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
                 right_end(rf),
             ],
             rows = [
-                rf := rail(\"vss\"),
+                rf := rail(net(\"vss\")),
                 t_f := track(
-                    wire(\"a\", va_f := via(mix_a), to = \"right\"),
-                    wire(\"b\", vb_f := via(mix_b), to = \"right\"),
+                    wire(net(\"a\"), va_f := via(mix_a), to = \"right\"),
+                    wire(net(\"b\"), vb_f := via(mix_b), to = \"right\"),
                 ),
             ],
         ),
@@ -970,10 +978,10 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
 {extra_stmts}    ],
     interface = interface(
         ports = [
-            port(\"vss\", sites = {{\"l\": sh_l, \"r\": sh_r}}),
+            expose(port(\"vss\"), sites = {{\"l\": sh_l, \"r\": sh_r}}),
         ],
         requires_from_parent = [
-            connect(\"vss\", all_sites = True),
+            connect(port(\"vss\"), all_sites = True),
         ],
     ),
 )
@@ -1044,8 +1052,8 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
                 "left_end(r1, r2),\n                right_end(r1),",
             )
             .replace(
-                "sh_r := column(\"vss\", layer = \"m3\", to = \"top\"),",
-                "right_end(r2),\n                sh_r := column(\"vss\", layer = \"m3\", to = \"top\"),",
+                "sh_r := column(net(\"vss\"), layer = \"m3\", to = \"top\"),",
+                "right_end(r2),\n                sh_r := column(net(\"vss\"), layer = \"m3\", to = \"top\"),",
             )
     };
     let clear_err = run(&inside_r2("        keep_clear(r2),\n")).unwrap_err();
@@ -1060,10 +1068,14 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
     ))
     .expect("mixed column proven above t_sep should clear r2");
 
-    // 4. `shield("a", by = "vss")`: `sh_r` covers only `t1..t_sep`, so `mix_a`
+    // 4. `shield(net("a"), by = net("vss"))`: `sh_r` covers only `t1..t_sep`, so `mix_a`
     //    is unshielded at `r2` when unresolved and shielded on all reachable
     //    lines once `va_f` is proven above `t_sep`.
-    let shield_err = run(&build("", "        shield(\"a\", by = \"vss\"),\n")).unwrap_err();
+    let shield_err = run(&build(
+        "",
+        "        shield(net(\"a\"), by = net(\"vss\")),\n",
+    ))
+    .unwrap_err();
     assert!(
         shield_err
             .iter()
@@ -1072,7 +1084,7 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
     );
     let shield_sep = run(&build(
         "",
-        "        above(va_f, t_sep),\n        shield(\"a\", by = \"vss\"),\n",
+        "        above(va_f, t_sep),\n        shield(net(\"a\"), by = net(\"vss\")),\n",
     ));
     let sep_errs = shield_sep.err().unwrap_or_default();
     assert!(
@@ -1096,16 +1108,16 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
             columns = [
                 left_end(r1),
                 right_end(r1),
-                sh_l := column(\"vss\", layer = \"m3\", to = \"top\"),
-                mix := column(\"a\", layer = \"m3\"),
-                sh_r := column(\"vss\", layer = \"m3\", to = \"top\"),
+                sh_l := column(net(\"vss\"), layer = \"m3\", to = \"top\"),
+                mix := column(net(\"a\"), layer = \"m3\"),
+                sh_r := column(net(\"vss\"), layer = \"m3\", to = \"top\"),
             ],
             rows = [
-                t_top := track(wire(\"vss\", sh_l, sh_r, to = \"left\")),
+                t_top := track(wire(net(\"vss\"), sh_l, sh_r, to = \"left\")),
                 r1 := row(\"M1\", sd = \"up\"),
                 t_mid := track(
-                    wire(\"vss\", sh_l, sh_r, to = \"left\"),
-                    wire(\"a\", vm_0 := via(mix), to = \"left\"),
+                    wire(net(\"vss\"), sh_l, sh_r, to = \"left\"),
+                    wire(net(\"a\"), vm_0 := via(mix), to = \"left\"),
                 ),
             ],
         ),
@@ -1115,22 +1127,22 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
                 right_end(rf),
             ],
             rows = [
-                rf := rail(\"vss\"),
-                t_f := track(wire(\"a\", vm_f := via(mix), to = \"right\")),
+                rf := rail(net(\"vss\")),
+                t_f := track(wire(net(\"a\"), vm_f := via(mix), to = \"right\")),
             ],
         ),
     ],
     align = \"top\",
     statements = [
         above(vm_0, vm_f),
-        shield(\"a\", by = \"vss\"),
+        shield(net(\"a\"), by = net(\"vss\")),
 {extra_stmts}    ],
     interface = interface(
         ports = [
-            port(\"vss\", sites = {{\"l\": sh_l, \"r\": sh_r}}),
+            expose(port(\"vss\"), sites = {{\"l\": sh_l, \"r\": sh_r}}),
         ],
         requires_from_parent = [
-            connect(\"vss\", all_sites = True),
+            connect(port(\"vss\"), all_sites = True),
         ],
     ),
 )
@@ -1159,16 +1171,16 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
             columns = [
                 left_end(r1),
                 right_end(r1),
-                sh_l := column(\"vss\", layer = \"m4\", to = \"top\"),
-                mix := column(\"a\", layer = \"m3\"),
-                sh_r := column(\"vss\", layer = \"m3\", to = \"top\"),
+                sh_l := column(net(\"vss\"), layer = \"m4\", to = \"top\"),
+                mix := column(net(\"a\"), layer = \"m3\"),
+                sh_r := column(net(\"vss\"), layer = \"m3\", to = \"top\"),
             ],
             rows = [
-                t_top := track(wire(\"vss\", sh_l, sh_r, to = \"left\")),
+                t_top := track(wire(net(\"vss\"), sh_l, sh_r, to = \"left\")),
                 r1 := row(\"M1\", sd = \"up\"),
                 t_mid := track(
-                    wire(\"vss\", v_shl := via(sh_l), sh_r, to = \"left\"),
-                    wire(\"a\", vm_0 := via(mix), to = \"left\"),
+                    wire(net(\"vss\"), v_shl := via(sh_l), sh_r, to = \"left\"),
+                    wire(net(\"a\"), vm_0 := via(mix), to = \"left\"),
                 ),
             ],
         ),
@@ -1178,22 +1190,22 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
                 right_end(rf),
             ],
             rows = [
-                rf := rail(\"vss\"),
-                t_f := track(wire(\"a\", vm_f := via(mix), to = \"right\")),
+                rf := rail(net(\"vss\")),
+                t_f := track(wire(net(\"a\"), vm_f := via(mix), to = \"right\")),
             ],
         ),
     ],
     align = \"top\",
     statements = [
         above(vm_0, vm_f),
-        shield(\"a\", by = \"vss\"),
+        shield(net(\"a\"), by = net(\"vss\")),
 {extra_stmts}    ],
     interface = interface(
         ports = [
-            port(\"vss\", sites = {{\"l\": sh_l, \"r\": sh_r}}),
+            expose(port(\"vss\"), sites = {{\"l\": sh_l, \"r\": sh_r}}),
         ],
         requires_from_parent = [
-            connect(\"vss\", all_sites = True),
+            connect(port(\"vss\"), all_sites = True),
         ],
     ),
 )
@@ -1225,17 +1237,17 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
             columns = [
                 left_end(r1),
                 right_end(r1),
-                sh_l := column(\"vss\", layer = \"m3\", to = \"top\"),
-                mix := column(\"a\", layer = \"m3\"),
-                sh_r := column(\"vss\", layer = \"m3\", to = \"top\"),
+                sh_l := column(net(\"vss\"), layer = \"m3\", to = \"top\"),
+                mix := column(net(\"a\"), layer = \"m3\"),
+                sh_r := column(net(\"vss\"), layer = \"m3\", to = \"top\"),
             ],
             rows = [
-                t_top := track(wire(\"vss\", sh_l, sh_r, to = \"left\")),
+                t_top := track(wire(net(\"vss\"), sh_l, sh_r, to = \"left\")),
                 r1 := row(\"M1\", sd = \"up\"),
                 t_mid := track(
-                    wire(\"vss\", sh_l, to = \"left\", layer = \"m3\"),
-                    wire(\"a\", vm_0 := via(mix), to = \"left\"),
-                    wire(\"vss\", sh_r, to = \"right\", layer = \"m3\"),
+                    wire(net(\"vss\"), sh_l, to = \"left\", layer = \"m3\"),
+                    wire(net(\"a\"), vm_0 := via(mix), to = \"left\"),
+                    wire(net(\"vss\"), sh_r, to = \"right\", layer = \"m3\"),
                 ),
             ],
         ),
@@ -1245,22 +1257,22 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
                 right_end(rf),
             ],
             rows = [
-                rf := rail(\"vss\"),
-                t_f := track(wire(\"a\", vm_f := via(mix), to = \"right\")),
+                rf := rail(net(\"vss\")),
+                t_f := track(wire(net(\"a\"), vm_f := via(mix), to = \"right\")),
             ],
         ),
     ],
     align = \"top\",
     statements = [
         above(vm_0, vm_f),
-        shield(\"a\", by = \"vss\"),
+        shield(net(\"a\"), by = net(\"vss\")),
 {extra_stmts}    ],
     interface = interface(
         ports = [
-            port(\"vss\", sites = {{\"l\": sh_l, \"r\": sh_r}}),
+            expose(port(\"vss\"), sites = {{\"l\": sh_l, \"r\": sh_r}}),
         ],
         requires_from_parent = [
-            connect(\"vss\", all_sites = True),
+            connect(port(\"vss\"), all_sites = True),
         ],
     ),
 )
@@ -1294,12 +1306,12 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
             columns = [
                 left_end(r1),
                 right_end(r1),
-                sh_l := column(\"vss\", layer = \"m4\"),
-                sig := column(\"a\", layer = \"m3\"),
-                sh_r := column(\"vss\", layer = \"m3\"),
+                sh_l := column(net(\"vss\"), layer = \"m4\"),
+                sig := column(net(\"a\"), layer = \"m3\"),
+                sh_r := column(net(\"vss\"), layer = \"m3\"),
             ],
             rows = [
-                t_own := track(wire(\"vss\", sh_l, to = \"left\", layer = \"m4\")),
+                t_own := track(wire(net(\"vss\"), sh_l, to = \"left\", layer = \"m4\")),
                 r1 := row(\"M1\", sd = \"up\"),
             ],
         ),
@@ -1309,30 +1321,30 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
                 right_end(rf),
             ],
             rows = [
-                rf := rail(\"vss\"),
+                rf := rail(net(\"vss\")),
                 t_f1 := track(
-                    wire(\"vss\", sh_l, to = \"left\"),
-                    wire(\"a\", sig, to = \"right\"),
-                    wire(\"vss\", sh_r, to = \"right\"),
+                    wire(net(\"vss\"), sh_l, to = \"left\"),
+                    wire(net(\"a\"), sig, to = \"right\"),
+                    wire(net(\"vss\"), sh_r, to = \"right\"),
                 ),
                 t_f2 := track(
-                    wire(\"vss\", sh_l, to = \"left\"),
-                    wire(\"a\", sig, to = \"right\"),
-                    wire(\"vss\", sh_r, to = \"right\"),
+                    wire(net(\"vss\"), sh_l, to = \"left\"),
+                    wire(net(\"a\"), sig, to = \"right\"),
+                    wire(net(\"vss\"), sh_r, to = \"right\"),
                 ),
             ],
         ),
     ],
     align = \"top\",
     statements = [
-        shield(\"a\", by = \"vss\"),
+        shield(net(\"a\"), by = net(\"vss\")),
     ],
     interface = interface(
         ports = [
-            port(\"vss\", sites = {\"l\": sh_l, \"r\": sh_r}),
+            expose(port(\"vss\"), sites = {\"l\": sh_l, \"r\": sh_r}),
         ],
         requires_from_parent = [
-            connect(\"vss\", all_sites = True),
+            connect(port(\"vss\"), all_sites = True),
         ],
     ),
 )

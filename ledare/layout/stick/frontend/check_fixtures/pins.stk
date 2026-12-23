@@ -4,43 +4,43 @@
 layout(
     interface = interface(
         ports = [
-            port(
-                "outn",
+            expose(
+                port("outn"),
                 sites = {
                     "c": edge_part(outn_col, "bottom"),
                     "w": between_joins(w_outn, outn_col, vss_col),
                 },
             ),
-            port("tail", between_joins(tail_col, t_out, bottom)),
-            port(
-                "vss",
+            expose(port("tail"), between_joins(tail_col, t_out, bottom)),
+            expose(
+                port("vss"),
                 sites = {
                     "c": between_joins(vss_col, t_tail, bottom),
                     "b": between_joins(bottom, vss_col, tail_col),
                 },
             ),
-            port("vdd", edge_part(top, "right")),
+            expose(port("vdd"), edge_part(top, "right")),
         ],
         requires_from_parent = [
-            connect("outn", all_sites = True),
-            connect("vss", all_sites = True),
+            connect(port("outn"), all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(top, pair, bottom),
-                outn_col := column("outn", to = "top"),
-                tail_col := column("tail"),
+                outn_col := column(net("outn"), to = "top"),
+                tail_col := column(net("tail")),
                 right_end(top, pair, bottom),
-                vss_col := column("vss"),
+                vss_col := column(net("vss")),
             ],
             rows = [
-                top := rail("vdd", to = "left"),
-                t_out := track(w_outn := wire("outn", [contacts(pair), outn_col])),
+                top := rail(net("vdd"), to = "left"),
+                t_out := track(w_outn := wire(net("outn"), [contacts(pair), outn_col])),
                 pair := row("M1 | M2", sd = "up"),
-                t_tail := track(wire("tail", [contacts(pair), tail_col])),
-                bottom := rail("vss", vss_col),
+                t_tail := track(wire(net("tail"), [contacts(pair), tail_col])),
+                bottom := rail(net("vss"), vss_col),
             ],
         ),
     ],

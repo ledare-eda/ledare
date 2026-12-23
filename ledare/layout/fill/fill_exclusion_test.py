@@ -74,7 +74,7 @@ _CAPACITOR_OVER_ROWS = """layout(
             columns = [left_end(cc, rz, body), right_end(cc, rz, body)],
             rows = [
                 cc := capacitors("CC", contacts = "left"),
-                rz := resistors("RZ", body := rail("vss"), tap = "down", turned = ["RZ"]),
+                rz := resistors("RZ", body := rail(net("vss")), tap = "down", turned = [part("RZ")]),
             ],
         ),
     ],

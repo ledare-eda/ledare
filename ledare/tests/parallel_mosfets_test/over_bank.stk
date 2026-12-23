@@ -12,24 +12,29 @@ a_width = {"gf180mcuD": 2200, "sky130A": 1000}[pdk()]
 layout(
     interface = interface(
         ports = [
-            port("a", a_col),
-            port("n", n_col),
-            forward("X1.y"),
-            forward("X1.z"),
-            forward("X1.g"),
-            forward("X1.vss"),
+            expose(port("a"), a_col),
+            expose(port("n"), n_col),
+            forward(pin("X1.y")),
+            forward(pin("X1.z")),
+            forward(pin("X1.g")),
+            forward(pin("X1.vss")),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(xb),
-                a_col := column("a", layer = "m4", min_width = a_width, to = ["top", "bottom"]),
-                n_col := column("n", layer = "m4", to = ["top", "bottom"]),
+                a_col := column(
+                    net("a"),
+                    layer = "m4",
+                    min_width = a_width,
+                    to = ["top", "bottom"],
+                ),
+                n_col := column(net("n"), layer = "m4", to = ["top", "bottom"]),
                 right_end(xb),
             ],
             rows = [
-                xb := cells("X1"),
+                xb := cell(part("X1")),
             ],
         ),
     ],

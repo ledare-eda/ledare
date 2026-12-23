@@ -7,7 +7,7 @@ layout(
             columns = [
                 left_end(pair, tail, ground),
                 inp_col := column(
-                    "inp",
+                    net("inp"),
                     min_width = 3200,
                     unordered = [tail, ground],
                     to = "bottom",
@@ -16,9 +16,9 @@ layout(
             ],
             rows = [
                 pair := row("M1 MA MB M2", sd = "up"),
-                t_inp := track(wire("inp", [gate(pair), inp_col])),
+                t_inp := track(wire(net("inp"), [gate(pair), inp_col])),
                 tail := row("MC MD", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],

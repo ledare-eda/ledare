@@ -9,24 +9,24 @@ layout(
         frame(
             columns = [
                 left_end(top, bottom),
-                vss := column("vss"),
+                vss := column(net("vss")),
                 right_end(top, bottom),
             ],
             rows = [
-                top := rail("vss", vss, width = 100 // (p().count - 2), when = not gf180),
+                top := rail(net("vss"), vss, width = 100 // (p().count - 2), when = not gf180),
                 t := track(
                     wire(
-                        "vss",
+                        net("vss"),
                         vss,
                         layer = {"four_tracks": "m4", "three_levels": "m3"}[p().crossing],
                     ),
                 ),
-                bottom := rail("vss", vss),
+                bottom := rail(net("vss"), vss),
             ],
         ),
     ],
     statements = [
-        min_width(["vss"], 1000 // (p().count - 2), when = three),
+        min_width([net("vss")], 1000 // (p().count - 2), when = three),
         require(p().count == 3, why = "three units on sky130A", when = not gf180),
     ],
 )

@@ -10,28 +10,28 @@ layout(
     frames = [
         frame(
             columns = [
-                f := column("bias"),
-                h := column("tail"),
+                f := column(net("bias")),
+                h := column(net("tail")),
                 left_end(brail, trail, pair),
                 right_end(brail, trail, pair),
-                e := column("bias"),
-                g := column("tail"),
+                e := column(net("bias")),
+                g := column(net("tail")),
             ],
             rows = [
-                brail := rail("bias"),
-                trail := rail("tail"),
+                brail := rail(net("bias")),
+                trail := rail(net("tail")),
                 pair := row("M3 | M4", sd = "down"),
             ],
             straps = [
-                strap("bias", brail, e, layer = "m2", min_width = 0),
-                strap("bias", f, brail, layer = "m2", min_width = 100),
-                strap("tail", trail, g, layer = "m2", min_width = 1001),
-                strap("tail", h, trail, layer = "m2", min_width = 600),
-                strap("outn", contacts(pair), gate(pair), min_width = 400),
+                strap(net("bias"), brail, e, layer = "m2", min_width = 0),
+                strap(net("bias"), f, brail, layer = "m2", min_width = 100),
+                strap(net("tail"), trail, g, layer = "m2", min_width = 1001),
+                strap(net("tail"), h, trail, layer = "m2", min_width = 600),
+                strap(net("outn"), contacts(pair), gate(pair), min_width = 400),
             ],
         ),
     ],
     statements = [
-        min_width(["tail"], 500, layers = ["m2"]),
+        min_width([net("tail")], 500, layers = ["m2"]),
     ],
 )

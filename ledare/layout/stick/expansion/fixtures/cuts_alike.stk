@@ -6,19 +6,23 @@ layout(
         frame(
             columns = [
                 left_end(pair, tail, ground),
-                c := column("tail", centred_on = contact_set(tail, "tail"), to = "bottom"),
+                c := column(
+                    net("tail"),
+                    centred_on = contact_set(tail, net("tail")),
+                    to = "bottom",
+                ),
                 right_end(pair, tail, ground),
             ],
             rows = [
                 pair := row("M1 M2", sd = "down"),
                 t_tail := track(
                     wire(
-                        "tail",
+                        net("tail"),
                         [contacts(pair), contacts(tail, cuts = "one"), via(c, cuts = "one")],
                     ),
                 ),
                 tail := row("M0", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],

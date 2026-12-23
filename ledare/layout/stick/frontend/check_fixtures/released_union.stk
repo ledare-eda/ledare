@@ -9,21 +9,21 @@ layout(
                 right_end(top, pair, bottom),
             ],
             rows = [
-                top := rail("vdd"),
+                top := rail(net("vdd")),
                 t_tail := track(
                     wire(
-                        "tail",
+                        net("tail"),
                         tail_out_l := outer(contacts(left(pair)), -1),
                         tail_in_l := inner(contacts(left(pair))),
                     ),
                     wire(
-                        "tail",
+                        net("tail"),
                         tail_in_r := inner(contacts(right(pair))),
                         tail_out_r := outer(contacts(right(pair)), -1),
                     ),
                 ),
                 pair := row("M1 M2 | M2 M1", sd = "up"),
-                bottom := rail("vss"),
+                bottom := rail(net("vss")),
             ],
             symmetry = [
                 mirror_x(),

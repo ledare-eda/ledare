@@ -1741,7 +1741,7 @@ ledare_verification(
 )
 
 # `precise` keeping all its own metal off its pair's gates, its own
-# `same_metal(["M1", "M2"], coverage = "none")`, precise_kept.stk: where
+# `same_metal([part("M1"), part("M2")], coverage = "none")`, precise_kept.stk: where
 # `precise`'s own m1 of d1 stands over the end of M1's gate on gf180mcuD,
 # as `matched`'s diagram draws it, this child's lowering keeps it off, so
 # that `over_precise_none`, its parent, can keep every drawing's metal off

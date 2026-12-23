@@ -173,20 +173,20 @@ fn three_frames(layer: &str) -> String {
             ],
             rows = [
                 n1 := row("M0", sd = "down"),
-                g1 := rail("vss", contacts(n1)),
+                g1 := rail(net("vss"), contacts(n1)),
             ],
         ),
         frame(
             columns = [
-                u := column("vss", layer = "{layer}", to = "top"),
-                v := column("vss", layer = "{layer}", to = "top"),
+                u := column(net("vss"), layer = "{layer}", to = "top"),
+                v := column(net("vss"), layer = "{layer}", to = "top"),
                 left_end(n2, g2),
                 right_end(n2, g2),
-                w := column("vss", layer = "{layer}", to = "top"),
+                w := column(net("vss"), layer = "{layer}", to = "top"),
             ],
             rows = [
                 n2 := row("M1 M2", sd = "down"),
-                g2 := rail("vss", contacts(n2), u, v, w),
+                g2 := rail(net("vss"), contacts(n2), u, v, w),
             ],
         ),
         frame(
@@ -196,13 +196,13 @@ fn three_frames(layer: &str) -> String {
             ],
             rows = [
                 n3 := row("M3", sd = "down"),
-                g3 := rail("vss", contacts(n3)),
+                g3 := rail(net("vss"), contacts(n3)),
             ],
         ),
     ],
     straps = [
-        strap("vss", g1, g2, layer = "m2"),
-        strap("vss", g2, g3, layer = "m2"),
+        strap(net("vss"), g1, g2, layer = "m2"),
+        strap(net("vss"), g2, g3, layer = "m2"),
     ],
 )
 "#
@@ -255,23 +255,23 @@ fn strap_over(gap: Option<i64>) -> String {
             ],
             rows = [
                 upper := row("M0", sd = "down"),
-                ground := rail("vss", contacts(upper)),
+                ground := rail(net("vss"), contacts(upper)),
             ],
         ),
         {right}frame(
             columns = [
-                v := column("vss", layer = "m2", to = "top"),
+                v := column(net("vss"), layer = "m2", to = "top"),
                 left_end(lower, ground2),
                 right_end(lower, ground2),
             ],
             rows = [
                 lower := row("M1", sd = "down"),
-                ground2 := rail("vss", contacts(lower), v),
+                ground2 := rail(net("vss"), contacts(lower), v),
             ],
         ),
     ],
     straps = [
-        strap("vss", ground, ground2, layer = "m3"),
+        strap(net("vss"), ground, ground2, layer = "m3"),
     ],
 {statements})
 "#
@@ -306,16 +306,16 @@ fn both_ends(layer: &str, gap: Option<i64>) -> String {
             r#"                right_end(upper, ground),
             ],"#,
             r#"                right_end(upper, ground),
-                u := column("vss", layer = "m2", to = "top"),
+                u := column(net("vss"), layer = "m2", to = "top"),
             ],"#,
         )
         .replace(
-            r#"ground := rail("vss", contacts(upper)),"#,
-            r#"ground := rail("vss", contacts(upper), u),"#,
+            r#"ground := rail(net("vss"), contacts(upper)),"#,
+            r#"ground := rail(net("vss"), contacts(upper), u),"#,
         )
         .replace(
-            r#"strap("vss", ground, ground2, layer = "m3")"#,
-            &format!(r#"strap("vss", ground, ground2, layer = "{layer}")"#),
+            r#"strap(net("vss"), ground, ground2, layer = "m3")"#,
+            &format!(r#"strap(net("vss"), ground, ground2, layer = "{layer}")"#),
         )
 }
 
@@ -354,18 +354,18 @@ fn one_rail(most: Option<i64>) -> String {
     frames = [
         frame(
             columns = [
-                u := column("vss", layer = "m2", to = "top"),
-                v := column("vss", layer = "m2", to = "top"),
+                u := column(net("vss"), layer = "m2", to = "top"),
+                v := column(net("vss"), layer = "m2", to = "top"),
                 left_end(n, g),
                 right_end(n, g),
             ],
             rows = [
                 n := row("M0", sd = "down"),
-                g := rail("vss", contacts(n), v),
+                g := rail(net("vss"), contacts(n), v),
             ],
         ),
     ],
-    straps = [strap("vss", u, g, layer = "m3")],
+    straps = [strap(net("vss"), u, g, layer = "m3")],
 {statements})
 "#
     )
@@ -396,23 +396,23 @@ fn column_joining_opposite_aligned_rails_lowers_and_passes_drc() {
             columns = [
                 left_end(u1, g1, l1),
                 right_end(u1, g1, l1),
-                vss_c := column("vss", to = ["top", "bottom"]),
+                vss_c := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
                 u1 := row("M0", sd = "down"),
-                g1 := rail("vss", contacts(u1), contacts(l1), vss_c),
+                g1 := rail(net("vss"), contacts(u1), contacts(l1), vss_c),
                 l1 := row("M1", sd = "up"),
             ],
-            symmetry = [s_left := mirror_y(nets = {{"a": "b"}})],
+            symmetry = [s_left := mirror_y(nets = {{net("a"): net("b")}})],
         ),
         frame(
             columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
             rows = [
                 u2 := row("M2", sd = "down"),
-                g2 := rail("vss", contacts(u2), contacts(l2), vss_c{g2_opts}),
+                g2 := rail(net("vss"), contacts(u2), contacts(l2), vss_c{g2_opts}),
                 l2 := row("M3", sd = "up"),
             ],
-            symmetry = [s_right := mirror_y(nets = {{"b": "c"}})],
+            symmetry = [s_right := mirror_y(nets = {{net("b"): net("c")}})],
         ),
     ],
     statements = [
@@ -428,26 +428,26 @@ fn column_joining_opposite_aligned_rails_lowers_and_passes_drc() {
             columns = [
                 left_end(u1, g1, l1),
                 right_end(u1, g1, l1),
-                vss_c := column("vss", to = ["top", "bottom"]),
+                vss_c := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
                 u1 := row("M0", sd = "down"),
-                g1 := rail("vss", contacts(u1), contacts(l1)),
+                g1 := rail(net("vss"), contacts(u1), contacts(l1)),
                 l1 := row("M1", sd = "up"),
             ],
-            symmetry = [s_left := mirror_y(nets = {"a": "b"})],
+            symmetry = [s_left := mirror_y(nets = {net("a"): net("b")})],
         ),
         frame(
             columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
             rows = [
                 u2 := row("M2", sd = "down"),
-                g2 := rail("vss", contacts(u2), contacts(l2), vss_c),
+                g2 := rail(net("vss"), contacts(u2), contacts(l2), vss_c),
                 l2 := row("M3", sd = "up"),
             ],
-            symmetry = [s_right := mirror_y(nets = {"b": "c"})],
+            symmetry = [s_right := mirror_y(nets = {net("b"): net("c")})],
         ),
     ],
-    straps = [strap("vss", g1, vss_c, layer = "m2")],
+    straps = [strap(net("vss"), g1, vss_c, layer = "m2")],
     statements = [
         align_lines(axis(s_left), axis(s_right)),
     ],

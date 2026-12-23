@@ -99,11 +99,11 @@ before this one places it (see "Cells that abut their neighbours" in
   joins it: a pin must be on metal of this cell, and the flat extraction names
   each net where the pins stand. `topp` and `topn` forward the arrays' top
   plates' columns at the bottom edge (not the comparator's inputs, which the
-  plates meet inside the cell), with `reaches` / `reaches_group` guarantees at
-  their respective edges. On gf180mcuD the `clkb` columns end in a via of two
-  cuts across them, whose landings the comparator's routes draw and the copies
-  cover. The comparator's G13 pads both cuts, and fills the notch between their
-  pads, so DMF.5 finds no narrow end there.
+  plates meet inside the cell), with `reaches` guarantees of its ports and its
+  port groups at their respective edges. On gf180mcuD the `clkb` columns end in
+  a via of two cuts across them, whose landings the comparator's routes draw and
+  the copies cover. The comparator's G13 pads both cuts, and fills the notch
+  between their pads, so DMF.5 finds no narrow end there.
 - On gf180mcuD, NDMY over the arrays and the gap between them merges theirs,
   which must be 20 µm apart or merged (DE.4): the diagram states the two arrays
   together (`exclude_fill`), which merges their own areas over the 0.62 µm gap

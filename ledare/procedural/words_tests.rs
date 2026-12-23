@@ -112,15 +112,6 @@ fn a_bool_and_a_list_of_strs_are_refused_in_the_hosts_words() {
 }
 
 #[test]
-fn edits_count_single_characters() {
-    assert_eq!(edits("top", "top"), 0);
-    assert_eq!(edits("tpo", "top"), 2);
-    assert_eq!(edits("vs", "vss"), 1);
-    assert_eq!(edits("", "ab"), 2);
-    assert_eq!(edits("µa", "a"), 1);
-}
-
-#[test]
 fn the_nearest_name_is_within_two_edits_and_first_by_name() {
     let names = ["b1", "b2", "top", "vdd"];
     assert_eq!(nearest("b3", names.iter().copied()), Some("b1"));

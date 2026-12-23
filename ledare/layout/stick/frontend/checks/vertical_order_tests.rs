@@ -45,16 +45,18 @@ fn vertical_order_is_lazy_on_single_frame_and_linear_at_1000_tracks() {
     let mut single =
         String::from("layout(\n    frames = [\n        frame(\n            columns = [\n");
     for i in 0..N {
-        single.push_str(&format!("                c{i:04} := column(\"vss\"),\n"));
+        single.push_str(&format!(
+            "                c{i:04} := column(net(\"vss\")),\n"
+        ));
     }
     single.push_str("                left_end(ground),\n                right_end(ground),\n            ],\n            rows = [\n");
     for i in 0..N {
         single.push_str(&format!(
-            "                t{i:04} := track(wire(\"vss\", c{i:04}, to = \"right\")),\n"
+            "                t{i:04} := track(wire(net(\"vss\"), c{i:04}, to = \"right\")),\n"
         ));
     }
     single.push_str(
-        "                ground := rail(\"vss\"),\n            ],\n        ),\n    ],\n)\n",
+        "                ground := rail(net(\"vss\")),\n            ],\n        ),\n    ],\n)\n",
     );
 
     let doc_single = read(&single, &schema()).unwrap();
@@ -70,30 +72,32 @@ fn vertical_order_is_lazy_on_single_frame_and_linear_at_1000_tracks() {
     // Two-frame 1,000-track diagram with one foreign-only column separated
     // below `t0500` via `above(v0500, v_f, layers = ["m3"])`.
     let mut multi = String::from(
-        "layout(\n    frames = [\n        frame(\n            columns = [\n                f_col := column(\"sig\"),\n",
+        "layout(\n    frames = [\n        frame(\n            columns = [\n                f_col := column(net(\"sig\")),\n",
     );
     for i in 0..N {
-        multi.push_str(&format!("                c{i:04} := column(\"vss\"),\n"));
+        multi.push_str(&format!(
+            "                c{i:04} := column(net(\"vss\")),\n"
+        ));
     }
     multi.push_str("                left_end(ground),\n                right_end(ground),\n            ],\n            rows = [\n");
     for i in 0..N {
         if i == 500 {
             multi.push_str(
-                "                t0500 := track(wire(\"vss\", v0500 := via(c0500), to = \"right\")),\n",
+                "                t0500 := track(wire(net(\"vss\"), v0500 := via(c0500), to = \"right\")),\n",
             );
         } else {
             multi.push_str(&format!(
-                "                t{i:04} := track(wire(\"vss\", c{i:04}, to = \"right\")),\n"
+                "                t{i:04} := track(wire(net(\"vss\"), c{i:04}, to = \"right\")),\n"
             ));
         }
     }
-    multi.push_str("                ground := rail(\"vss\"),\n            ],\n        ),\n");
+    multi.push_str("                ground := rail(net(\"vss\")),\n            ],\n        ),\n");
     multi.push_str(
         "        frame(\n\
              columns = [left_end(r2), right_end(r2)],\n\
              rows = [\n\
-                 r2 := rail(\"vss\"),\n\
-                 t_f := track(wire(\"sig\", v_f := via(f_col), to = \"right\")),\n\
+                 r2 := rail(net(\"vss\")),\n\
+                 t_f := track(wire(net(\"sig\"), v_f := via(f_col), to = \"right\")),\n\
              ],\n\
          ),\n\
      ],\n\

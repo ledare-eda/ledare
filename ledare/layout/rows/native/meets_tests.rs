@@ -191,8 +191,8 @@ fn a_meet_that_joins_its_cells_metal_into_wide_metal_is_refused() {
     };
     let refused = |net: &str, half: &str, array: &str| {
         Err(Failure::Error(Error::Rows(format!(
-            "dac.stk:9: meet(contact_set(comparator, \"{net}\"), contact_set({half}(arrays), \
-             \"{net}\")): where rows comparator and arrays meet, the metal of XC and {array} \
+            "dac.stk:9: meet(contact_set(comparator, net(\"{net}\")), contact_set({half}(arrays), \
+             net(\"{net}\"))): where rows comparator and arrays meet, the metal of XC and {array} \
              on m5 joins into wide metal, which the pieces of XC and {array} alone aren't: \
              each cell keeps from its other metal only what its own pieces ask, and its \
              margins by its own shapes"
@@ -288,7 +288,7 @@ fn rows_that_meets_join_into_wide_metal_together_are_refused_by_the_final_check(
     assert_eq!(
         place(&three, &meets),
         Err(Failure::Error(Error::Rows(
-            "plates.stk:5: meet(contact_set(upper, \"vss\"), contact_set(middle, \"vss\")): \
+            "plates.stk:5: meet(contact_set(upper, net(\"vss\")), contact_set(middle, net(\"vss\"))): \
              where rows upper and middle meet, the metal of X1, X2 and X3 on m5 joins into \
              wide metal, which the pieces of X1, X2 and X3 alone aren't: each cell keeps \
              from its other metal only what its own pieces ask, and its margins by its own \
@@ -358,8 +358,8 @@ fn rows_of_cells_that_meet_stand_edge_to_edge_their_pins_touching() {
 #[test]
 fn a_meet_across_a_gap_not_pinned_between_rows_not_neighbours_or_whose_pins_don_t_touch_is_refused()
 {
-    let opening = "dac.stk:9: meet(contact_set(comparator, \"topp\"), \
-                   contact_set(left(arrays), \"topp\")): ";
+    let opening = "dac.stk:9: meet(contact_set(comparator, net(\"topp\")), \
+                   contact_set(left(arrays), net(\"topp\"))): ";
     let refusal =
         |rows: &[Native], gaps: &[StatedGap]| match dac("sky130A", rows, gaps, &dac_meets()) {
             Err(Failure::Error(Error::Rows(words))) => words,
@@ -500,8 +500,8 @@ fn a_meet_of_pins_that_no_metal_backs_is_refused_at_its_source() {
     };
     assert_eq!(
         words,
-        "dac.stk:9: meet(contact_set(comparator, \"topp\"), \
-         contact_set(left(arrays), \"topp\")): the metal of topp on m3 at the pins of \
+        "dac.stk:9: meet(contact_set(comparator, net(\"topp\")), \
+         contact_set(left(arrays), net(\"topp\"))): the metal of topp on m3 at the pins of \
          rows comparator and arrays doesn't join where they meet: neither row's cells draw \
          metal of it at the pins there, and pins join only by their metal"
     );
@@ -539,8 +539,8 @@ fn a_meet_whose_pins_metal_joins_merged_on_each_layer_is_placed() {
 
 #[test]
 fn a_meet_whose_pins_metal_doesn_t_join_at_the_seam_is_refused() {
-    let opening = "dac.stk:9: meet(contact_set(comparator, \"topp\"), \
-                   contact_set(left(arrays), \"topp\")): ";
+    let opening = "dac.stk:9: meet(contact_set(comparator, net(\"topp\")), \
+                   contact_set(left(arrays), net(\"topp\"))): ";
     let refusal = |change: &dyn Fn(&mut BTreeMap<String, cell_rust_proto::ledare::Library>)| {
         match given_changed("gf180mcuD", "dac", change, |given| {
             place(
@@ -717,8 +717,8 @@ fn a_meet_whose_metal_joins_in_a_neck_is_refused() {
     };
     assert!(
         words.starts_with(
-            "dac.stk:9: meet(contact_set(comparator, \"topp\"), contact_set(left(arrays), \
-             \"topp\")): the metal of topp on m3 at the pins of rows comparator and arrays \
+            "dac.stk:9: meet(contact_set(comparator, net(\"topp\")), contact_set(left(arrays), \
+             net(\"topp\"))): the metal of topp on m3 at the pins of rows comparator and arrays \
              doesn't join where they meet: comparator's and arrays's meet only from"
         ),
         "{words}"

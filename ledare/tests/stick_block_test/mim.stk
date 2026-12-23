@@ -4,22 +4,28 @@
 top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 
 layout(
-    interface = interface(ports = [port("a", a_col), port("b", b_col), port("s", tie)]),
+    interface = interface(
+        ports = [
+            expose(port("a"), a_col),
+            expose(port("b"), b_col),
+            expose(port("s"), tie),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                a_col := column("a", layer = top, to = ["top", "bottom"]),
+                a_col := column(net("a"), layer = top, to = ["top", "bottom"]),
                 left_end(cap, tie),
                 right_end(cap, tie),
-                b_col := column("b", layer = top, to = ["top", "bottom"]),
+                b_col := column(net("b"), layer = top, to = ["top", "bottom"]),
             ],
             rows = [
                 cap := capacitors("C1", contacts = "right"),
-                tie := rail("s"),
+                tie := rail(net("s")),
             ],
             straps = [
-                strap("a", a_col, contacts(cap), layer = top),
-                strap("b", contacts(cap), b_col, layer = top),
+                strap(net("a"), a_col, contacts(cap), layer = top),
+                strap(net("b"), contacts(cap), b_col, layer = top),
             ],
         ),
     ],

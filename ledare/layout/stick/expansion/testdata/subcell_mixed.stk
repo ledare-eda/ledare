@@ -16,10 +16,10 @@ def held():
     return layout(
         interface = interface(
             ports = [
-                port("bias", sites = {"xk": site("XK.p"), "xv": site("XV.o")}),
-                port("mid", site("XV.h")),
-                port("tail", site("XV.d")),
-                port("vss", site("XV.s")),
+                expose(port("bias"), sites = {"xk": site(pin("XK.p")), "xv": site(pin("XV.o"))}),
+                expose(port("mid"), site(pin("XV.h"))),
+                expose(port("tail"), site(pin("XV.d"))),
+                expose(port("vss"), site(pin("XV.s"))),
             ],
         ),
         frames = [
@@ -41,13 +41,13 @@ layout(
         frame(
             columns = [
                 left_end(mixed),
-                c := column("bias", to = "bottom"),
+                c := column(net("bias"), to = "bottom"),
                 right_end(mixed),
             ],
             rows = [
-                mixed := cells(
+                mixed := cell(
                     held(),
-                    above = [t := track(wire("bias", contacts(mixed), c, layer = "m4"))],
+                    above = [t := track(wire(net("bias"), contacts(mixed), c, layer = "m4"))],
                 ),
             ],
         ),

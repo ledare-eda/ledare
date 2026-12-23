@@ -12,19 +12,19 @@ layout(
         frame(
             columns = [
                 left_end(upper, lower, ground),
-                c := column("g", layer = "m4"),
+                c := column(net("g"), layer = "m4"),
                 right_end(upper, lower, ground),
             ],
             rows = [
                 upper := row("MSA MSH MG1", sd = "up"),
-                tp := track(wire("g", gate(upper), c, layer = "m3")),
-                tn := track(wire("g", gate(lower), c, layer = "m3")),
+                tp := track(wire(net("g"), gate(upper), c, layer = "m3")),
+                tn := track(wire(net("g"), gate(lower), c, layer = "m3")),
                 lower := row("MG2 MSJ MG0", sd = "down"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],
     statements = [
-        min_width(["g"], 2000),
+        min_width([net("g")], 2000),
     ],
 )

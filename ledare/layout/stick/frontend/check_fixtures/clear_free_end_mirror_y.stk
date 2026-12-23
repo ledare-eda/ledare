@@ -2,23 +2,27 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("vss", l)]),
+    interface = interface(ports = [expose(port("vss"), l)]),
     frames = [
         frame(
             columns = [
-                a := column("bias", to = ["top", "bottom"]),
+                a := column(net("bias"), to = ["top", "bottom"]),
                 left_end(wide),
-                l := column("vss", unordered = [wide], to = ["top", "bottom"]),
-                c := column("tail", to = ["top", "bottom"]),
+                l := column(net("vss"), unordered = [wide], to = ["top", "bottom"]),
+                c := column(net("tail"), to = ["top", "bottom"]),
                 left_end(narrow),
                 right_end(wide, narrow),
             ],
             rows = [
-                wide := row("M1 M2", below = [t := track(wire("bias", a, end()))], sd = "up"),
-                narrow := row("M0", above = [t2 := track(wire("tail", end(), c))], sd = "down"),
+                wide := row("M1 M2", below = [t := track(wire(net("bias"), a, end()))], sd = "up"),
+                narrow := row(
+                    "M0",
+                    above = [t2 := track(wire(net("tail"), end(), c))],
+                    sd = "down",
+                ),
             ],
             symmetry = [
-                mirror_y(nets = {"bias": "tail"}),
+                mirror_y(nets = {net("bias"): net("tail")}),
             ],
         ),
     ],

@@ -4,11 +4,11 @@
 layout(
     interface = interface(
         ports = [
-            port("c", c_pin),
-            port("d", d_pin),
-            port("vss", w_vss),
-            port("a", w_a),
-            port("b", w_b),
+            expose(port("c"), c_pin),
+            expose(port("d"), d_pin),
+            expose(port("vss"), w_vss),
+            expose(port("a"), w_a),
+            expose(port("b"), w_b),
         ],
     ),
     frames = [
@@ -16,32 +16,36 @@ layout(
             columns = [
                 left_end(cell, r, body),
                 right_end(cell, r, body),
-                vss_col := column("vss"),
-                c_pin := column("c", to = "top"),
-                d_pin := column("d", to = "bottom"),
+                vss_col := column(net("vss")),
+                c_pin := column(net("c"), to = "top"),
+                d_pin := column(net("d"), to = "bottom"),
             ],
             rows = [
-                cell := cells(
-                    "X1",
+                cell := cell(
+                    part("X1"),
                     above = [
                         t_vss := track(
                             w_vss := wire(
-                                "vss",
+                                net("vss"),
                                 contacts(cell),
                                 vss_col,
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
-                        t_a := track(w_a := wire("a", contacts(cell), layer = "m4", to = "left")),
-                        t_b := track(w_b := wire("b", contacts(cell), layer = "m4", to = "right")),
+                        t_a := track(
+                            w_a := wire(net("a"), contacts(cell), layer = "m4", to = "left"),
+                        ),
+                        t_b := track(
+                            w_b := wire(net("b"), contacts(cell), layer = "m4", to = "right"),
+                        ),
                     ],
                 ),
-                r := resistors("R", body := rail("vss", vss_col), tap = "down"),
+                r := resistors("R", body := rail(net("vss"), vss_col), tap = "down"),
             ],
             straps = [
-                strap("c", contacts(r), c_pin),
-                strap("d", contacts(r), d_pin),
+                strap(net("c"), contacts(r), c_pin),
+                strap(net("d"), contacts(r), d_pin),
             ],
         ),
     ],

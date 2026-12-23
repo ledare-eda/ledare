@@ -4,32 +4,38 @@
 top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 
 layout(
-    interface = interface(ports = [port("in", in_pin), port("out", out_pin), port("vss", vss_pin)]),
+    interface = interface(
+        ports = [
+            expose(port("in"), in_pin),
+            expose(port("out"), out_pin),
+            expose(port("vss"), vss_pin),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                in_pin := column("in", to = ["top", "bottom"]),
+                in_pin := column(net("in"), to = ["top", "bottom"]),
                 left_end(cap, loads, body),
                 right_end(cap, loads, body),
-                out_pin := column("out", to = ["top", "bottom"]),
-                vss_pin := column("vss", layer = top, to = ["top", "bottom"]),
+                out_pin := column(net("out"), to = ["top", "bottom"]),
+                vss_pin := column(net("vss"), layer = top, to = ["top", "bottom"]),
             ],
             rows = [
-                cap := capacitors("C1", contacts = "left", turned = {"C1": p().c_turn}),
+                cap := capacitors("C1", contacts = "left", turned = {part("C1"): p().c_turn}),
                 loads := resistors(
                     "R1 | R2",
-                    body := rail("vss"),
+                    body := rail(net("vss")),
                     tap = "down",
-                    turned = {"R1": 90, "R2": 270},
+                    turned = {part("R1"): 90, part("R2"): 270},
                 ),
             ],
             straps = [
-                strap("out", contacts(cap), out_pin, layer = top),
-                strap("vss", contacts(cap), vss_pin, layer = top),
-                strap("in", in_pin, contacts(loads)),
-                strap("mid", contacts(loads)),
-                strap("out", contacts(loads), out_pin),
-                strap("vss", body, vss_pin, layer = "m2"),
+                strap(net("out"), contacts(cap), out_pin, layer = top),
+                strap(net("vss"), contacts(cap), vss_pin, layer = top),
+                strap(net("in"), in_pin, contacts(loads)),
+                strap(net("mid"), contacts(loads)),
+                strap(net("out"), contacts(loads), out_pin),
+                strap(net("vss"), body, vss_pin, layer = "m2"),
             ],
         ),
     ],

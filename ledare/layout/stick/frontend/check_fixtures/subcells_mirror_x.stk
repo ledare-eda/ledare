@@ -12,25 +12,25 @@ def load():
     return layout(
         interface = interface(
             ports = [
-                port("outn", edge_part(outn_col, "top")),
-                port("outp", edge_part(outp_col, "top")),
-                port("vdd", top),
+                expose(port("outn"), edge_part(outn_col, "top")),
+                expose(port("outp"), edge_part(outp_col, "top")),
+                expose(port("vdd"), top),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     left_end(top, row_m),
-                    outn_col := column("outn", to = "top"),
-                    outp_col := column("outp", to = "top"),
+                    outn_col := column(net("outn"), to = "top"),
+                    outp_col := column(net("outp"), to = "top"),
                     right_end(top, row_m),
                 ],
                 rows = [
-                    top := rail("vdd", contacts(row_m)),
+                    top := rail(net("vdd"), contacts(row_m)),
                     row_m := row("M3 | M4", sd = "down"),
                     t := track(
-                        wire("outn", [contacts(row_m), outn_col]),
-                        wire("outp", [contacts(row_m), outp_col]),
+                        wire(net("outn"), [contacts(row_m), outn_col]),
+                        wire(net("outp"), [contacts(row_m), outp_col]),
                     ),
                 ],
             ),
@@ -43,13 +43,13 @@ layout(
         frame(
             columns = [
                 left_end(loads),
-                a := column("vss"),
-                b := column("vss"),
+                a := column(net("vss")),
+                b := column(net("vss")),
                 right_end(loads),
             ],
             rows = [
-                loads := cells(load()),
-                t := track(wire("vss", a, b)),
+                loads := cell(load()),
+                t := track(wire(net("vss"), a, b)),
             ],
             symmetry = [
                 mirror_x(nets = schematic(), columns = {a: b}),

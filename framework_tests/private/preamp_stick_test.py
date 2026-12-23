@@ -166,7 +166,7 @@ class PreampRowsTest(unittest.TestCase):
         # the first and second drains and the fifth and sixth, as the
         # picture's ◆ landed them, at -6.325 and 6.325 um, where the
         # picture's drew them at -6.865 and 6.865 um. The tail's drains'
-        # vias, one cut each (`single_cuts(["tail"])`), are the tail's
+        # vias, one cut each (`single_cuts([net("tail")])`), are the tail's
         # lowest via1s, and its columns' landings on their track its lowest
         # via2s.
         cell = _drawn().cell
@@ -233,9 +233,9 @@ class PreampGapsTest(unittest.TestCase):
                 self.assertIn("native.vss.rail", named)
                 for name in sorted(named):
                     self.assertIn(f"{name} (preamp.stk:", said)
-                self.assertIn("native.vss.rail (preamp.stk:111:17)", said)
+                self.assertIn("native.vss.rail (preamp.stk:123:17)", said)
                 self.assertIn(
-                    "preamp.stk:111:17: native.vss.rail: the rail of `vss`, as the rows "
+                    "preamp.stk:123:17: native.vss.rail: the rail of `vss`, as the rows "
                     "place it\n",
                     said,
                 )

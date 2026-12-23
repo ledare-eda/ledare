@@ -18,39 +18,39 @@ def held():
     return layout(
         interface = interface(
             ports = [
-                port("d", edge_part(d_col, "top")),
-                port("g", edge_part(g_col, "bottom")),
-                port("s", s_col),
+                expose(port("d"), edge_part(d_col, "top")),
+                expose(port("g"), edge_part(g_col, "bottom")),
+                expose(port("s"), s_col),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     left_end(x, ground, m1),
-                    d_col := column("d", to = "top"),
-                    g_col := column("g", to = "bottom"),
+                    d_col := column(net("d"), to = "top"),
+                    g_col := column(net("g"), to = "bottom"),
                     right_end(x, ground, m1),
-                    s_col := column("s", to = ["top", "bottom"]),
+                    s_col := column(net("s"), to = ["top", "bottom"]),
                 ],
                 rows = [
-                    x := cells(
+                    x := cell(
                         single(),
                         above = [
-                            t_xd := track(wire("d", contacts(x), d_col)),
-                            t_xg := track(wire("g", contacts(x), g_col)),
-                            t_xs := track(wire("s", contacts(x), s_col)),
+                            t_xd := track(wire(net("d"), contacts(x), d_col)),
+                            t_xg := track(wire(net("g"), contacts(x), g_col)),
+                            t_xs := track(wire(net("s"), contacts(x), s_col)),
                         ],
                         when = several,
                     ),
-                    ground := rail("s", contacts(m1), s_col, when = not several),
-                    t_d := track(wire("d", contacts(m1), d_col), when = not several),
+                    ground := rail(net("s"), contacts(m1), s_col, when = not several),
+                    t_d := track(wire(net("d"), contacts(m1), d_col), when = not several),
                     m1 := row("M1", sd = "up", when = not several),
-                    t_g := track(wire("g", gate(m1), g_col), when = not several),
+                    t_g := track(wire(net("g"), gate(m1), g_col), when = not several),
                 ],
             ),
         ],
         statements = [
-            single_cuts(["d", "s"]),
+            single_cuts([net("d"), net("s")]),
         ],
     )
 
@@ -63,30 +63,30 @@ def single():
     return layout(
         interface = interface(
             ports = [
-                port("d", edge_part(d_col, "top")),
-                port("g", edge_part(g_col, "bottom")),
-                port("s", s_col),
+                expose(port("d"), edge_part(d_col, "top")),
+                expose(port("g"), edge_part(g_col, "bottom")),
+                expose(port("s"), s_col),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     left_end(ground, m1),
-                    d_col := column("d", to = "top"),
-                    g_col := column("g", to = "bottom"),
+                    d_col := column(net("d"), to = "top"),
+                    g_col := column(net("g"), to = "bottom"),
                     right_end(ground, m1),
-                    s_col := column("s", to = ["top", "bottom"]),
+                    s_col := column(net("s"), to = ["top", "bottom"]),
                 ],
                 rows = [
-                    ground := rail("s", contacts(m1), s_col),
-                    t_d := track(wire("d", contacts(m1), d_col)),
+                    ground := rail(net("s"), contacts(m1), s_col),
+                    t_d := track(wire(net("d"), contacts(m1), d_col)),
                     m1 := row("M1", sd = "up"),
-                    t_g := track(wire("g", gate(m1), g_col)),
+                    t_g := track(wire(net("g"), gate(m1), g_col)),
                 ],
             ),
         ],
         statements = [
-            single_cuts(["d", "s"]),
+            single_cuts([net("d"), net("s")]),
             require(several, why = "a variant that draws it has several fingers"),
         ],
     )
@@ -95,9 +95,9 @@ def single():
 layout(
     interface = interface(
         ports = [
-            port("d", contact_set(y, "d")),
-            port("g", contact_set(y, "g")),
-            port("s", contact_set(y, "s")),
+            expose(port("d"), contact_set(y, net("d"))),
+            expose(port("g"), contact_set(y, net("g"))),
+            expose(port("s"), contact_set(y, net("s"))),
         ],
     ),
     frames = [
@@ -107,7 +107,7 @@ layout(
                 right_end(y),
             ],
             rows = [
-                y := cells(held()),
+                y := cell(held()),
             ],
         ),
     ],

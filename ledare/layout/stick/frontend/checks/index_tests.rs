@@ -19,20 +19,20 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
         frame(
             columns = [
                 left_end(top, bottom),
-                a := column(\"x\", to = \"top\"),
-                b := column(\"y\"),
-                c := column(\"x\"),
-                d := column(\"y\"),
+                a := column(net(\"x\"), to = \"top\"),
+                b := column(net(\"y\")),
+                c := column(net(\"x\")),
+                d := column(net(\"y\")),
                 right_end(top, bottom),
-                e := column(\"z\"),
-                f := column(\"z\", to = [\"top\", \"bottom\"]),
+                e := column(net(\"z\")),
+                f := column(net(\"z\"), to = [\"top\", \"bottom\"]),
             ],
             rows = [
-                top := rail(\"vss\"),
-                t1 := track(wire(\"x\", a, c)),
-                t2 := track(wire(\"y\", b, d)),
-                t3 := track(wire(\"z\", e)),
-                bottom := rail(\"vss\"),
+                top := rail(net(\"vss\")),
+                t1 := track(wire(net(\"x\"), a, c)),
+                t2 := track(wire(net(\"y\"), b, d)),
+                t3 := track(wire(net(\"z\"), e)),
+                bottom := rail(net(\"vss\")),
             ],
         ),
     ],
@@ -41,7 +41,7 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
     ],
     interface = interface(
         ports = [
-            port(\"z\", f),
+            expose(port(\"z\"), f),
         ],
     ),
 )
@@ -135,21 +135,21 @@ fn the_variant_binds_no_pair_of_a_column_and_a_band_that_it_is_unordered_against
         frame(
             columns = [
                 left_end(top, mid, bottom),
-                a := column(\"x\", unordered = [mid], to = [\"top\", \"bottom\"]),
-                b := column(\"y\", to = [\"top\", \"bottom\"]),
+                a := column(net(\"x\"), unordered = [mid], to = [\"top\", \"bottom\"]),
+                b := column(net(\"y\"), to = [\"top\", \"bottom\"]),
                 right_end(top, mid, bottom),
             ],
             rows = [
-                top := rail(\"vss\"),
-                mid := rail(\"vss\"),
-                bottom := rail(\"vss\"),
+                top := rail(net(\"vss\")),
+                mid := rail(net(\"vss\")),
+                bottom := rail(net(\"vss\")),
             ],
         ),
     ],
     interface = interface(
         ports = [
-            port(\"x\", a),
-            port(\"y\", b),
+            expose(port(\"x\"), a),
+            expose(port(\"y\"), b),
         ],
     ),
 )
@@ -229,12 +229,12 @@ fn a_landing_on_a_cells_pins_holds_only_the_routes_layer() {
                 right_end(stages, pair),
             ],
             rows = [
-                stages := cells(
-                    \"X1\",
-                    above = [t_a := track(wire(\"a\", contacts(stages), layer = \"m4\"))],
+                stages := cell(
+                    part(\"X1\"),
+                    above = [t_a := track(wire(net(\"a\"), contacts(stages), layer = \"m4\"))],
                 ),
                 pair := row(\"M1\", sd = \"up\"),
-                t_s := track(wire(\"s\", contacts(pair), layer = \"m3\")),
+                t_s := track(wire(net(\"s\"), contacts(pair), layer = \"m3\")),
             ],
         ),
     ],

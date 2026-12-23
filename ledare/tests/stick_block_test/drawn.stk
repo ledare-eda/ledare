@@ -8,21 +8,21 @@ pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 layout(
     interface = interface(
         ports = [
-            port("d", edge_part(d_col, "top")),
-            port("g", edge_part(g_col, "bottom")),
-            port("s", s_col, when = not railed and not tapped),
-            port("s", w_s, when = railed and not tapped),
-            port("s", ground, when = tapped and not railed),
-            port("s", sites = {"rail": w_s, "tap": ground}, when = railed and tapped),
+            expose(port("d"), edge_part(d_col, "top")),
+            expose(port("g"), edge_part(g_col, "bottom")),
+            expose(port("s"), s_col, when = not railed and not tapped),
+            expose(port("s"), w_s, when = railed and not tapped),
+            expose(port("s"), ground, when = tapped and not railed),
+            expose(port("s"), sites = {"rail": w_s, "tap": ground}, when = railed and tapped),
         ],
         guarantees = [
-            continuable("s", when = railed and not tapped),
-            continuable("s", when = tapped and not railed),
-            continuable("s", site = "rail", when = railed and tapped),
-            continuable("s", site = "tap", when = railed and tapped),
+            continuable(port("s"), when = railed and not tapped),
+            continuable(port("s"), when = tapped and not railed),
+            continuable(port("s"), site = "rail", when = railed and tapped),
+            continuable(port("s"), site = "tap", when = railed and tapped),
         ],
         requires_from_parent = [
-            connect("s", any_of = ["rail", "tap"], when = railed and tapped),
+            connect(port("s"), any_of = ["rail", "tap"], when = railed and tapped),
         ],
     ),
     frames = [
@@ -30,7 +30,7 @@ layout(
             columns = [
                 left_end(ground, m1),
                 d_col := column(
-                    "d",
+                    net("d"),
                     min_width = pin_width,
                     to = "top",
                     why = """
@@ -40,25 +40,28 @@ layout(
                         280 nm across, m3's least
                     """,
                 ),
-                g_col := column("g", min_width = pin_width, to = "bottom"),
+                g_col := column(net("g"), min_width = pin_width, to = "bottom"),
                 right_end(ground, m1),
-                s_col := column("s", min_width = pin_width, to = ["top", "bottom"]),
+                s_col := column(net("s"), min_width = pin_width, to = ["top", "bottom"]),
             ],
             rows = [
                 ground := rail(
-                    "s",
+                    net("s"),
                     contacts(m1),
                     s_col,
                     to = ["left", "right"] if tapped else None,
                 ),
-                t_rail := track(w_s := wire("s", s_col, to = ["left", "right"]), when = railed),
-                t_d := track(wire("d", contacts(m1), d_col)),
+                t_rail := track(
+                    w_s := wire(net("s"), s_col, to = ["left", "right"]),
+                    when = railed,
+                ),
+                t_d := track(wire(net("d"), contacts(m1), d_col)),
                 m1 := row("M1", sd = "up"),
-                t_g := track(wire("g", gate(m1), g_col)),
+                t_g := track(wire(net("g"), gate(m1), g_col)),
             ],
         ),
     ],
     statements = [
-        single_cuts(["d", "s"]),
+        single_cuts([net("d"), net("s")]),
     ],
 )

@@ -14,19 +14,19 @@ layout(
             columns = [
                 left_end(planks, wide),
                 c := column(
-                    "bias",
-                    centred_on = contact_set(planks, "bias"),
+                    net("bias"),
+                    centred_on = contact_set(planks, net("bias")),
                     unordered = [wide],
                     to = "bottom",
                 ),
                 right_end(planks, wide),
             ],
             rows = [
-                planks := cells("XK"),
-                wide := cells("X5"),
+                planks := cell(part("XK")),
+                wide := cell(part("X5")),
             ],
             straps = [
-                strap("bias", [contacts(planks), c], layer = "m3"),
+                strap(net("bias"), [contacts(planks), c], layer = "m3"),
             ],
         ),
     ],

@@ -411,12 +411,12 @@ run on in `m3` past an edge and the two joined by `m4` beyond the box.
 
 The rows' gaps are the lowering's: its solve derives each from the room that the
 diagram's routing needs. Its vias have two cuts each but ground's, which the
-diagram keeps single (`single_cuts(["vss"])`): with two cuts the cell is 0.48 µm
-taller, 781.52 µm² rather than 772.99 µm², and its checks and its spec hold
-alike, M1/M2's compactness 2.88 µm either way, where the picture's second cuts
-took it to 5.26 µm, past its 5 µm. Top to bottom, 3.24 µm between the loads and
-the top tap, for the crossings' eight tracks; 1.355 µm above each quad row, for
-their outputs' two tracks and their sources' between them, and 0.55 µm below
+diagram keeps single (`single_cuts([net("vss")])`): with two cuts the cell is
+0.48 µm taller, 781.52 µm² rather than 772.99 µm², and its checks and its spec
+hold alike, M1/M2's compactness 2.88 µm either way, where the picture's second
+cuts took it to 5.26 µm, past its 5 µm. Top to bottom, 3.24 µm between the loads
+and the top tap, for the crossings' eight tracks; 1.355 µm above each quad row,
+for their outputs' two tracks and their sources' between them, and 0.55 µm below
 them, for their inputs' two; 0.095 and 0.75 µm above and below the replica, for
 its gates' track and the three tracks of its drains, its sources and the
 reference's sources; and, below the reference, 0.095, 0.405, 0.2, 0.2 and 0.405
@@ -642,7 +642,7 @@ The worst wire or cut is each output's strap, at 0.85, steered, then the
 landings' `via1`s on the loads' terminals at 0.70, where the picture's two
 landings a terminal held them at 0.37 and 0.34, and `vss`'s single `via1` on the
 base tap's rail at 0.62, the picture's worst (`vss` keeps single cuts, which the
-diagram states, `single_cuts(["vss"])`: two make the cell 0.48 µm taller;
+diagram states, `single_cuts([net("vss")])`: two make the cell 0.48 µm taller;
 "Layout"). `vdd`'s straps' `via2` is one cut at 0.48: 0.78 µm, the least width
 that holds an array of four, made the picture's cell 0.86 µm wider, 664.93 µm²,
 with two strips a load (decisions/blocks.md, "The resistor-load preamplifier's

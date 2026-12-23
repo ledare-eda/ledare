@@ -14,8 +14,8 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-_SOURCE = """layout(frames=[frame(columns=[left_end(top), vss:=column('vss'), right_end(top)],
-rows=[top:=rail('vss', vss)])])
+_SOURCE = """layout(frames=[frame(columns=[left_end(top), vss:=column(net('vss')), right_end(top)],
+rows=[top:=rail(net('vss'), vss)])])
 """
 
 _FORMATTED = """layout(
@@ -23,11 +23,11 @@ _FORMATTED = """layout(
         frame(
             columns = [
                 left_end(top),
-                vss := column("vss"),
+                vss := column(net("vss")),
                 right_end(top),
             ],
             rows = [
-                top := rail("vss", vss),
+                top := rail(net("vss"), vss),
             ],
         ),
     ],

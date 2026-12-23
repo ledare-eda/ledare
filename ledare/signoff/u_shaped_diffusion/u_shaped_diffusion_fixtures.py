@@ -58,7 +58,7 @@ def _rows(names: str, up: bool) -> fixture_files.Case:
             "u_shaped.stk",
             pdk,
             placed_rows.frame_of(
-                f'row := row("{names}", sd = "{sd}")', 'vss := rail("vss")'
+                f'row := row("{names}", sd = "{sd}")', 'vss := rail(net("vss"))'
             ),
         )
         placed.cell.freeze()
@@ -199,7 +199,9 @@ def _flared_device(name: str) -> Fixture:
         "flared_device.stk",
         pdk,
         finish_placed.frame_of(
-            't0 := rail("vss")', 'row := row("M1", sd = "up")', 't1 := rail("vss")'
+            't0 := rail(net("vss"))',
+            'row := row("M1", sd = "up")',
+            't1 := rail(net("vss"))',
         ),
     )
     cell = _finish_flared(drawing)
@@ -225,7 +227,9 @@ def _flared_bare(name: str) -> Fixture:
         block,
         "flared_bare.stk",
         pdk,
-        finish_placed.frame_of('row := row("M1 M2", sd = "up")', 'vss := rail("vss")'),
+        finish_placed.frame_of(
+            'row := row("M1 M2", sd = "up")', 'vss := rail(net("vss"))'
+        ),
     )
     cell = _finish_flared(drawing)
     return Fixture(cell.library(pdk.name), block.package, pdk)
@@ -253,9 +257,9 @@ def _flared_dummies(name: str) -> Fixture:
         "flared_dummies.stk",
         pdk,
         finish_placed.frame_of(
-            't0 := rail("vss")',
+            't0 := rail(net("vss"))',
             'row := row("M1", sd = "up", dummies = 1)',
-            't1 := rail("vss")',
+            't1 := rail(net("vss"))',
         ),
     )
     cell = _finish_flared(drawing)

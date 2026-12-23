@@ -1029,18 +1029,18 @@ def _flared_odd_and_single_butts(t: _Kind) -> _Rows:
         "MRD": (t(355, fingers=3), "mr3", "gr3b", b, b),
     }
     stick = placed_rows_testing.frame_of(
-        f't0 := rail("{b}")',
+        f't0 := rail(net("{b}"))',
         'odd_ord := row("MO1", sd = "up")',
         'odd_ord2 := row("MO2", sd = "down")',
-        f't1 := rail("{b}")',
+        f't1 := rail(net("{b}"))',
         'left_one := row("ML1", sd = "up", butted = True)',
-        f't2 := rail("{b}")',
+        f't2 := rail(net("{b}"))',
         'left_three := row("ML3", sd = "down", butted = True)',
-        f't3 := rail("{b}")',
+        f't3 := rail(net("{b}"))',
         'right_one := row("MRA . MRB", sd = "up", butted = True)',
-        f't4 := rail("{b}")',
+        f't4 := rail(net("{b}"))',
         'right_three := row("MRC ~ MRD", sd = "down", butted = True)',
-        f't5 := rail("{b}")',
+        f't5 := rail(net("{b}"))',
     )
     return _Rows(
         _block(f"flared_odd_and_single_butts_{t.name}", devices),
@@ -1121,9 +1121,9 @@ def _flared_mixed_run_385_830_axis(t: _Kind) -> _Rows:
         mirrored=(("L0", "R0"), ("L1", "R1"), ("L2", "R2")),
     )
     stick = placed_rows_testing.frame_of(
-        f'top := rail("{b}")',
+        f'top := rail(net("{b}"))',
         'mid := row("L0 L1 ~ L2 | R2 ~ R1 R0", sd = "up", butted = True)',
-        f'bot := rail("{b}")',
+        f'bot := rail(net("{b}"))',
     )
     return _Rows(block, "", stick=stick)
 
@@ -1150,9 +1150,9 @@ def _flared_mixed_run_500_385_830_axis(t: _Kind) -> _Rows:
         mirrored=(("L0", "R0"), ("L1", "R1"), ("L2", "R2"), ("L3", "R3")),
     )
     stick = placed_rows_testing.frame_of(
-        f'top := rail("{b}")',
+        f'top := rail(net("{b}"))',
         'mid := row("L0 L1 ~ L2 ~ L3 | R3 ~ R2 ~ R1 R0", sd = "up", butted = True)',
-        f'bot := rail("{b}")',
+        f'bot := rail(net("{b}"))',
     )
     return _Rows(block, "", stick=stick)
 
@@ -1240,13 +1240,13 @@ def _flared_bare_joins(t: _Kind) -> _Rows:
         internal=("mid1", "mid2", "mid3"),
     )
     stick = placed_rows_testing.frame_of(
-        f't0 := rail("{b}")',
+        f't0 := rail(net("{b}"))',
         'r1 := row("M1 M2", sd = "up")',
-        f't1 := rail("{b}")',
+        f't1 := rail(net("{b}"))',
         'r2 := row("M3 M4", sd = "up", butted = True)',
-        f't2 := rail("{b}")',
+        f't2 := rail(net("{b}"))',
         'r3 := row("M5 M6", sd = "down")',
-        f't3 := rail("{b}")',
+        f't3 := rail(net("{b}"))',
     )
     return _Rows(block, "", stick=stick)
 
@@ -1270,16 +1270,16 @@ def _flared_allow_min_space(t: _Kind, layers: tuple[str, ...]) -> _Rows:
     }
     layers_arg = ", ".join(f'"{layer}"' for layer in layers)
     stick = placed_rows_testing.frame_of(
-        f't0 := rail("{b}")',
+        f't0 := rail(net("{b}"))',
         'ord := row("M1", sd = "up")',
         'step_up := row("S1 ~ S2", sd = "down")',
         'step_dn := row("S3 ~ S4", sd = "up")',
         'case_a := row("A1 ~ A2", sd = "down")',
-        f't1 := rail("{b}")',
+        f't1 := rail(net("{b}"))',
         'butt := row("M2", sd = "up", butted = True)',
-        f't2 := rail("{b}")',
+        f't2 := rail(net("{b}"))',
         'butt_step := row("B1 ~ B2", sd = "down", butted = True)',
-        f't3 := rail("{b}")',
+        f't3 := rail(net("{b}"))',
         statements=[
             f'allow_min_space(layers = [{layers_arg}], why = "narrow flare test")'
         ],
@@ -1304,14 +1304,14 @@ def _flared_sd_down(t: _Kind) -> _Rows:
         "S2": (t(300), "ds2", "gs", "ms", b),
     }
     stick = placed_rows_testing.frame_of(
-        f't0 := rail("{b}")',
+        f't0 := rail(net("{b}"))',
         'r1 := row("M1", sd = "down")',
         'r2 := row("M2", sd = "down")',
         'r3 := row("M3", sd = "down")',
         'r4 := row("S1 ~ S2", sd = "down")',
-        f't1 := rail("{b}")',
+        f't1 := rail(net("{b}"))',
         'r5 := row("M4", sd = "down", butted = True)',
-        f't2 := rail("{b}")',
+        f't2 := rail(net("{b}"))',
     )
     return _Rows(_block(f"flared_sd_down_{t.name}", devices), "", stick=stick)
 
@@ -1340,9 +1340,9 @@ def _flared_ring_tap_distance(n: _Kind) -> _Rows:
         "MN1": (n(220, fingers=50), "out", "inp", "vss", "vss"),
     }
     stick = placed_rows_testing.frame_of(
-        'top_ring := rail("vss")',
+        'top_ring := rail(net("vss"))',
         'nmos := row("MN1", sd = "up")',
-        'bot_ring := rail("vss", ring = top_ring)',
+        'bot_ring := rail(net("vss"), ring = top_ring)',
         statements=[
             "exact_gap(top_ring, nmos, 18000)",
             "exact_gap(nmos, bot_ring, 18000)",

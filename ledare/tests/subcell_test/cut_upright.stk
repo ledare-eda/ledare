@@ -19,12 +19,12 @@ def railed():
     return layout(
         interface = interface(
             ports = [
-                port("d", edge_part(d_col, "top")),
-                port("g", edge_part(g_col, "bottom")),
-                port("s", tap),
+                expose(port("d"), edge_part(d_col, "top")),
+                expose(port("g"), edge_part(g_col, "bottom")),
+                expose(port("s"), tap),
             ],
             guarantees = [
-                continuable("s"),
+                continuable(port("s")),
             ],
         ),
         frames = [
@@ -32,7 +32,7 @@ def railed():
                 columns = [
                     left_end(tap, m),
                     d_col := column(
-                        "d",
+                        net("d"),
                         min_width = pin_width,
                         to = "top",
                         why = """
@@ -41,19 +41,19 @@ def railed():
                             on gf180mcuD both pads are 280 nm across, m3's least, as drawn.stk's
                         """,
                     ),
-                    g_col := column("g", min_width = pin_width, to = "bottom"),
+                    g_col := column(net("g"), min_width = pin_width, to = "bottom"),
                     right_end(tap, m),
                 ],
                 rows = [
-                    tap := rail("s", contacts(m), to = ["left", "right"]),
-                    t_d := track(wire("d", contacts(m), d_col)),
+                    tap := rail(net("s"), contacts(m), to = ["left", "right"]),
+                    t_d := track(wire(net("d"), contacts(m), d_col)),
                     m := row("M1", sd = "up"),
-                    t_g := track(wire("g", gate(m), g_col)),
+                    t_g := track(wire(net("g"), gate(m), g_col)),
                 ],
             ),
         ],
         statements = [
-            single_cuts(["d", "g"]),
+            single_cuts([net("d"), net("g")]),
         ],
     )
 
@@ -61,42 +61,42 @@ def railed():
 layout(
     interface = interface(
         ports = [
-            port("d", w_d),
-            port("g", w_g),
-            port(
-                "s",
+            expose(port("d"), w_d),
+            expose(port("g"), w_g),
+            expose(
+                port("s"),
                 sites = {"top": edge_part(s_col, "top"), "bottom": edge_part(s_col, "bottom")},
             ),
         ],
         requires_from_parent = [
-            connect("s", any_of = ["top", "bottom"]),
+            connect(port("s"), any_of = ["top", "bottom"]),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(a),
-                s_col := column("s", layer = "m1", to = ["top", "bottom"]),
+                s_col := column(net("s"), layer = "m1", to = ["top", "bottom"]),
                 right_end(a),
             ],
             rows = [
-                a := cells(
+                a := cell(
                     railed(),
-                    turned = {"railed": 90},
+                    turned = 90,
                     above = [
                         t_a := track(
-                            w_d := wire("d", contacts(a), layer = "m4", to = ["left"]),
-                            w_g := wire("g", contacts(a), layer = "m4", to = ["right"]),
+                            w_d := wire(net("d"), contacts(a), layer = "m4", to = ["left"]),
+                            w_g := wire(net("g"), contacts(a), layer = "m4", to = ["right"]),
                         ),
                     ],
                 ),
             ],
             straps = [
-                strap("s", [contacts(a, continues = True), s_col], layer = "m1"),
+                strap(net("s"), [contacts(a, continues = True), s_col], layer = "m1"),
             ],
         ),
     ],
     statements = [
-        single_cuts(["d", "g"]),
+        single_cuts([net("d"), net("g")]),
     ],
 )

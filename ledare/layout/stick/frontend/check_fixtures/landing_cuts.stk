@@ -5,30 +5,33 @@ layout(
     frames = [
         frame(
             columns = [
-                a := column("vss"),
-                vdd_a := column("vdd"),
+                a := column(net("vss")),
+                vdd_a := column(net("vdd")),
                 left_end(top, pair, ground),
                 right_end(top, pair, ground),
-                vdd_b := column("vdd"),
-                b := column("vss"),
+                vdd_b := column(net("vdd")),
+                b := column(net("vss")),
             ],
             rows = [
-                top := rail("vdd"),
+                top := rail(net("vdd")),
                 pair := row("M1 | M2", sd = "down"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
             straps = [
-                strap("vss", a, via(ground, cuts = "one"), layer = "m2"),
-                strap("vss", ground, b, layer = "m2"),
-                strap("vdd", vdd_a, via(top, cuts = "two_x"), layer = "m2"),
-                strap("vdd", top, vdd_b, layer = "m2", cuts = "two_x"),
+                strap(net("vss"), a, via(ground, cuts = "one"), layer = "m2"),
+                strap(net("vss"), ground, b, layer = "m2"),
+                strap(net("vdd"), vdd_a, via(top, cuts = "two_x"), layer = "m2"),
+                strap(net("vdd"), top, vdd_b, layer = "m2", cuts = "two_x"),
             ],
             symmetry = [
-                mirror_x(nets = {"inp": "inn", "outn": "outp"}, columns = {a: b, vdd_a: vdd_b}),
+                mirror_x(
+                    nets = {net("inp"): net("inn"), net("outn"): net("outp")},
+                    columns = {a: b, vdd_a: vdd_b},
+                ),
             ],
         ),
     ],
     statements = [
-        single_cuts(["vdd"]),
+        single_cuts([net("vdd")]),
     ],
 )

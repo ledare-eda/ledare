@@ -6,19 +6,19 @@ pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 layout(
     interface = interface(
         ports = [
-            port("a", a_pin),
-            port("y", y_pin),
-            port("vss", ground),
+            expose(port("a"), a_pin),
+            expose(port("y"), y_pin),
+            expose(port("vss"), ground),
         ],
         guarantees = [
-            continuable("vss"),
+            continuable(port("vss")),
         ],
     ),
     frames = [
         frame(
             columns = [
                 a_pin := column(
-                    "a",
+                    net("a"),
                     min_width = pin_width,
                     to = "bottom",
                     why = """
@@ -29,17 +29,17 @@ layout(
                     """,
                 ),
                 left_end(pair, ground),
-                x_col := column("x"),
+                x_col := column(net("x")),
                 right_end(pair, ground),
-                y_pin := column("y", min_width = pin_width, to = "top"),
+                y_pin := column(net("y"), min_width = pin_width, to = "top"),
             ],
             rows = [
-                t_x := track(wire("x", gate(pair), x_col)),
-                t_a := track(wire("a", a_pin, gate(pair))),
+                t_x := track(wire(net("x"), gate(pair), x_col)),
+                t_a := track(wire(net("a"), a_pin, gate(pair))),
                 pair := row("M1 M2", sd = "down", butted = pdk() == "gf180mcuD"),
-                t_drain := track(wire("x", contacts(pair), x_col)),
-                t_y := track(wire("y", contacts(pair), y_pin)),
-                ground := rail("vss", contacts(pair), to = ["left", "right"]),
+                t_drain := track(wire(net("x"), contacts(pair), x_col)),
+                t_y := track(wire(net("y"), contacts(pair), y_pin)),
+                ground := rail(net("vss"), contacts(pair), to = ["left", "right"]),
             ],
         ),
     ],

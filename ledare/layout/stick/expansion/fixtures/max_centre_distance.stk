@@ -4,13 +4,13 @@
 layout(
     interface = interface(
         ports = [
-            port(
-                "outp",
+            expose(
+                port("outp"),
                 sites = {"top": edge_part(outp_col, "top"), "right": edge_part(w_outp, "right")},
             ),
         ],
         requires_from_parent = [
-            connect("outp", any_of = ["top", "right"]),
+            connect(port("outp"), any_of = ["top", "right"]),
         ],
     ),
     frames = [
@@ -18,16 +18,16 @@ layout(
             columns = [
                 left_end(pair, ground),
                 right_end(pair, ground),
-                change := column("outp", layer = "m4"),
-                outp_col := column("outp", to = "top"),
+                change := column(net("outp"), layer = "m4"),
+                outp_col := column(net("outp"), to = "top"),
             ],
             rows = [
                 t_outp := track(
-                    wire("outp", contacts(pair), change),
-                    w_outp := wire("outp", change, outp_col, layer = "m4", to = "right"),
+                    wire(net("outp"), contacts(pair), change),
+                    w_outp := wire(net("outp"), change, outp_col, layer = "m4", to = "right"),
                 ),
                 pair := row("M1 M2", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],

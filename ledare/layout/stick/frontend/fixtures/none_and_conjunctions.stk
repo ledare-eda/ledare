@@ -10,12 +10,12 @@ layout(
         frame(
             columns = [
                 left_end(top, bottom),
-                vss := column("vss", centred_on = None, when = (a and b) and not c),
+                vss := column(net("vss"), centred_on = None, when = (a and b) and not c),
                 right_end(top, bottom),
             ],
             rows = [
-                top := rail("vss", vss),
-                bottom := rail("vss", vss, ring = None, when = a and (b and (not c))),
+                top := rail(net("vss"), vss),
+                bottom := rail(net("vss"), vss, ring = None, when = a and (b and (not c))),
             ],
             symmetry = [
                 mirror_y(within = None, about = None),

@@ -25,11 +25,11 @@ def stage():
             frame(
                 columns = [
                     left_end(top),
-                    vss := column(\"vss\"),
+                    vss := column(net(\"vss\")),
                     right_end(top),
                 ],
                 rows = [
-                    top := rail(\"vss\", vss),
+                    top := rail(net(\"vss\"), vss),
                 ],
             ),
         ],
@@ -44,12 +44,12 @@ layout(
         frame(
             columns = [
                 left_end(s, top),
-                vss := column(\"vss\"),
+                vss := column(net(\"vss\")),
                 right_end(s, top),
             ],
             rows = [
-                s := cells(stage()),
-                top := rail(\"vss\", vss),
+                s := cell(stage()),
+                top := rail(net(\"vss\"), vss),
             ],
         ),
     ],
@@ -103,18 +103,18 @@ def stage():
                     narrow_row := row(\"M1\", sd = \"up\", when = not wide),
                     wide_row := row(
                         \"M2\",
-                        below = [t := track(w_tail := wire(\"tail\", contacts(wide_row), to = \"left\"))],
+                        below = [t := track(w_tail := wire(net(\"tail\"), contacts(wide_row), to = \"left\"))],
                         sd = \"up\",
                         when = wide,
                     ),
-                    low := rail(\"vss\"),
+                    low := rail(net(\"vss\")),
                 ],
             ),
         ],
         interface = interface(
             ports = [
-                port(\"tail\", w_tail, when = wide),
-                port(\"vss\", low),
+                expose(port(\"tail\"), w_tail, when = wide),
+                expose(port(\"vss\"), low),
             ],
         ),
     )
@@ -128,7 +128,7 @@ layout(
                 right_end(s, narrow_row, wide_row),
             ],
             rows = [
-                s := cells(stage()),
+                s := cell(stage()),
                 narrow_row := row(\"M1\", sd = \"up\", when = not wide),
                 wide_row := row(\"M2\", sd = \"up\", when = wide),
             ],
@@ -161,10 +161,10 @@ layout(
 fn subcell_calling(name: &str, callee: Option<&str>) -> String {
     let rows = match callee {
         Some(callee) => format!(
-            "                    r1 := cells({callee}()),\n                    r2 := cells({callee}()),\n"
+            "                    r1 := cell({callee}()),\n                    r2 := cell({callee}()),\n"
         ),
         None => {
-            "                    r1 := rail(\"vss\"),\n                    r2 := rail(\"vss\"),\n"
+            "                    r1 := rail(net(\"vss\")),\n                    r2 := rail(net(\"vss\")),\n"
                 .to_string()
         }
     };
@@ -208,7 +208,7 @@ fn a_chain_of_subcells_each_calling_the_next_twice_reads_in_time() {
                 right_end(c),
             ],
             rows = [
-                c := cells(s0()),
+                c := cell(s0()),
             ],
         ),
     ],
@@ -257,11 +257,11 @@ def stage():
             frame(
                 columns = [
                     left_end(top),
-                    vss := column(\"vss\"),
+                    vss := column(net(\"vss\")),
                     right_end(top),
                 ],
                 rows = [
-                    top := rail(\"vss\", vss, when = on),
+                    top := rail(net(\"vss\"), vss, when = on),
                 ],
             ),
         ],
@@ -276,7 +276,7 @@ layout(
                 right_end(s),
             ],
             rows = [
-                s := cells(stage()),
+                s := cell(stage()),
             ],
         ),
     ],
@@ -301,7 +301,7 @@ fn half_of(rows: &str, frames: usize, outside: &str) -> String {
                     right_end(low{k}),
                 ],
                 rows = [
-                    low{k} := rail(\"vss\"),
+                    low{k} := rail(net(\"vss\")),
                 ],
             ),
 "
@@ -320,17 +320,17 @@ fn half_of(rows: &str, frames: usize, outside: &str) -> String {
                 rows = [
                     row_m := row(
                         {rows},
-                        below = [t := track(w_tail := wire(\"tail\", contacts(row_m), to = \"left\"))],
+                        below = [t := track(w_tail := wire(net(\"tail\"), contacts(row_m), to = \"left\"))],
                         sd = \"up\",
                     ),
-                    low := rail(\"vss\"),
+                    low := rail(net(\"vss\")),
                 ],
             ),
 {others}        ],
         interface = interface(
             ports = [
-                port(\"tail\", w_tail),
-                port(\"vss\", low),
+                expose(port(\"tail\"), w_tail),
+                expose(port(\"vss\"), low),
             ],
         ),
     )
@@ -344,7 +344,7 @@ layout(
                 right_end(s, other),
             ],
             rows = [
-                s := cells(half()),
+                s := cell(half()),
                 other := row({outside}, sd = \"up\"),
             ],
         ),
@@ -364,12 +364,12 @@ fn a_parts_ports_are_the_nets_that_cross_its_cut() {
     // One frame, with no row whose pattern has a `|`: no axis.
     let text = |block_taps: &str, outp_pin: bool| {
         let outp_track = if outp_pin {
-            "                            u := track(w_outp := wire(\"outp\", contacts(row_m), to = \"right\")),\n"
+            "                            u := track(w_outp := wire(net(\"outp\"), contacts(row_m), to = \"right\")),\n"
         } else {
             ""
         };
         let outp_port = if outp_pin {
-            "                port(\"outp\", w_outp),\n"
+            "                expose(port(\"outp\"), w_outp),\n"
         } else {
             ""
         };
@@ -386,20 +386,20 @@ fn a_parts_ports_are_the_nets_that_cross_its_cut() {
                     row_m := row(
                         \"M2\",
                         below = [
-                            t := track(w_tail := wire(\"tail\", contacts(row_m), to = \"left\")),
+                            t := track(w_tail := wire(net(\"tail\"), contacts(row_m), to = \"left\")),
 {outp_track}                        ],
                         sd = \"up\",
                     ),
-                    low := rail(\"vss\"),
-                    own := rail(\"outn\"),
+                    low := rail(net(\"vss\")),
+                    own := rail(net(\"outn\")),
                 ],
             ),
         ],
         interface = interface(
             ports = [
-                port(\"tail\", w_tail),
-{outp_port}                port(\"vss\", low),
-                port(\"outn\", own),
+                expose(port(\"tail\"), w_tail),
+{outp_port}                expose(port(\"vss\"), low),
+                expose(port(\"outn\"), own),
             ],
         ),
     )
@@ -413,7 +413,7 @@ layout(
                 right_end(s, other{block_taps}),
             ],
             rows = [
-                s := cells(half()),
+                s := cell(half()),
                 other := row(\"M1\", sd = \"up\"),
 {rows}            ],
         ),
@@ -423,7 +423,7 @@ layout(
             rows = if block_taps.is_empty() {
                 String::new()
             } else {
-                "                taps := rail(\"outp\"),\n".to_string()
+                "                taps := rail(net(\"outp\")),\n".to_string()
             },
         )
     };
@@ -489,11 +489,11 @@ fn a_part_has_an_axis_where_its_one_frame_has_a_row_with_a_bar() {
             .replace("left_end(s, other)", "left_end(s)")
             .replace("right_end(s, other)", "right_end(s)")
             .replace(
-                "                        below = [t := track(w_tail := wire(\"tail\", contacts(row_m), \
+                "                        below = [t := track(w_tail := wire(net(\"tail\"), contacts(row_m), \
                  to = \"left\"))],\n",
                 "",
             )
-            .replace("                port(\"tail\", w_tail),\n", "");
+            .replace("                expose(port(\"tail\"), w_tail),\n", "");
         resolved_with(&text, &facts)
     };
     let variant = one("\"M1 | M2\"", 1).unwrap();
@@ -535,7 +535,7 @@ fn nested(
                     right_end(low{k}),
                 ],
                 rows = [
-                    low{k} := rail(\"vss\"),
+                    low{k} := rail(net(\"vss\")),
                 ],
             ),
 "
@@ -543,7 +543,10 @@ fn nested(
         })
         .collect();
     let (half_wire_label, half_tail) = if half_tail_port {
-        ("w_tail := ", "                port(\"tail\", w_tail),\n")
+        (
+            "w_tail := ",
+            "                expose(port(\"tail\"), w_tail),\n",
+        )
     } else {
         ("", "")
     };
@@ -561,11 +564,11 @@ fn nested(
             frame(
                 columns = [
                     left_end(halves),
-                    tail_col := column(\"tail\"),
+                    tail_col := column(net(\"tail\")),
                     right_end(halves),
                 ],
                 rows = [
-                    halves := cells(half()),
+                    halves := cell(half()),
 {whole_rows}                ],
             ),
 {others}        ],{whole_statements}{whole_interface}
@@ -583,16 +586,16 @@ def half():
                 rows = [
                     row_m := row(
                         \"M1 | M2\",
-                        below = [t := track({half_wire_label}wire(\"tail\", contacts(row_m), to = \"left\"))],
+                        below = [t := track({half_wire_label}wire(net(\"tail\"), contacts(row_m), to = \"left\"))],
                         sd = \"up\",
                     ),
-                    low := rail(\"vss\"),
+                    low := rail(net(\"vss\")),
                 ],
             ),
         ],
         interface = interface(
             ports = [
-{half_tail}                port(\"vss\", low),
+{half_tail}                expose(port(\"vss\"), low),
             ],
         ),
     )
@@ -606,7 +609,7 @@ layout(
                 right_end(wholes),
             ],
             rows = [
-                wholes := cells(whole()),
+                wholes := cell(whole()),
             ],
         ),
     ],
@@ -617,7 +620,7 @@ layout(
 
 /// `whole`'s track that joins `half`'s tail to its column of tail.
 const WHOLE_TAIL: &str =
-    "                    t := track(wire(\"tail\", [contacts(halves), tail_col])),\n";
+    "                    t := track(wire(net(\"tail\"), [contacts(halves), tail_col])),\n";
 
 #[test]
 fn a_subcell_inside_a_subcell_is_owned_by_its_placer_and_pinned_at_every_level() {
@@ -630,8 +633,8 @@ fn a_subcell_inside_a_subcell_is_owned_by_its_placer_and_pinned_at_every_level()
     facts.pairs = vec![("M1".into(), "M2".into())];
     let text = nested(
         true,
-        &format!("{WHOLE_TAIL}                    low := rail(\"vss\"),\n"),
-        "                port(\"vss\", low),\n",
+        &format!("{WHOLE_TAIL}                    low := rail(net(\"vss\")),\n"),
+        "                expose(port(\"vss\"), low),\n",
         1,
         "",
     );
@@ -696,8 +699,8 @@ fn a_subcell_inside_a_subcell_is_owned_by_its_placer_and_pinned_at_every_level()
 fn a_net_that_crosses_a_cut_is_pinned_at_every_level_and_no_other() {
     let mut facts = pair_facts();
     facts.pairs = vec![("M1".into(), "M2".into())];
-    let low = "                    low := rail(\"vss\"),\n";
-    let low_port = "                port(\"vss\", low),\n";
+    let low = "                    low := rail(net(\"vss\")),\n";
+    let low_port = "                expose(port(\"vss\"), low),\n";
     // `whole` draws metal of tail, its column from edge to edge, its pin
     // as nothing else joins it, which `half` doesn't pin: refused in
     // `half`, naming the metal of `whole`'s that crosses its cut.
@@ -705,22 +708,22 @@ fn a_net_that_crosses_a_cut_is_pinned_at_every_level_and_no_other() {
         &nested(
             false,
             low,
-            &format!("{low_port}                port(\"tail\", tail_col),\n"),
+            &format!("{low_port}                expose(port(\"tail\"), tail_col),\n"),
             1,
             "",
         )
         .replace("left_end(halves)", "left_end(halves, low)")
         .replace("right_end(halves)", "right_end(halves, low)")
         .replace(
-            "column(\"tail\")",
-            "column(\"tail\", to = [\"top\", \"bottom\"])",
+            "column(net(\"tail\"))",
+            "column(net(\"tail\"), to = [\"top\", \"bottom\"])",
         ),
         &facts,
     )
     .unwrap_err();
     assert!(
         unpinned.iter().any(|m| m.contains(
-            "crossing net \"tail\" of this private subcell has no active `port(...)` or \
+            "crossing net \"tail\" of this private subcell has no active `expose(...)` or \
              `forward(...)` declaration in `interface`"
         )),
         "{unpinned:?}"
@@ -731,7 +734,10 @@ fn a_net_that_crosses_a_cut_is_pinned_at_every_level_and_no_other() {
         &nested(true, low, low_port, 1, "")
             .replace("left_end(halves)", "left_end(halves, low)")
             .replace("right_end(halves)", "right_end(halves, low)")
-            .replace("                    tail_col := column(\"tail\"),\n", ""),
+            .replace(
+                "                    tail_col := column(net(\"tail\")),\n",
+                "",
+            ),
         &facts,
     )
     .unwrap_err();
@@ -746,13 +752,18 @@ fn a_net_that_crosses_a_cut_is_pinned_at_every_level_and_no_other() {
         &nested(
             true,
             &format!("{WHOLE_TAIL}{low}"),
-            &format!("{low_port}                port(\"tail\", edge_part(tail_col, \"top\")),\n"),
+            &format!(
+                "{low_port}                expose(port(\"tail\"), edge_part(tail_col, \"top\")),\n"
+            ),
             1,
             "",
         )
         .replace("left_end(halves)", "left_end(halves, low)")
         .replace("right_end(halves)", "right_end(halves, low)")
-        .replace("column(\"tail\")", "column(\"tail\", to = \"top\")"),
+        .replace(
+            "column(net(\"tail\"))",
+            "column(net(\"tail\"), to = \"top\")",
+        ),
         &facts,
     )
     .unwrap_err();
@@ -781,9 +792,9 @@ fn a_placer_of_a_pair_has_its_callees_axis_or_none() {
     let text = nested(
         true,
         WHOLE_TAIL,
-        "                port(\"vss\", low1),\n",
+        "                expose(port(\"vss\"), low1),\n",
         2,
-        "\n        statements = [\n            allow_unrelated_conductors([\"M1\", \"M2\"], why = \"a group of half's\"),\n        ],",
+        "\n        statements = [\n            allow_unrelated_conductors([part(\"M1\"), part(\"M2\")], why = \"a group of half's\"),\n        ],",
     );
     let refused = resolved_with(&text, &facts).unwrap_err();
     assert!(
@@ -805,11 +816,11 @@ fn a_placer_of_a_pair_has_its_callees_axis_or_none() {
     let turned = nested(
         true,
         WHOLE_TAIL,
-        "                port(\"vss\", contact_set(halves, \"vss\")),\n",
+        "                expose(port(\"vss\"), contact_set(halves, net(\"vss\"))),\n",
         1,
         "",
     )
-    .replace("cells(half())", "cells(half(), turned = {\"half\": 90})");
+    .replace("cell(half())", "cell(half(), turned = 90)");
     let refused = resolved_with(&turned, &facts).unwrap_err();
     assert!(
         refused.iter().any(|m| m.starts_with(
@@ -823,14 +834,11 @@ fn a_placer_of_a_pair_has_its_callees_axis_or_none() {
     let turned = nested(
         true,
         WHOLE_TAIL,
-        "                port(\"vss\", contact_set(halves, \"vss\")),\n",
+        "                expose(port(\"vss\"), contact_set(halves, net(\"vss\"))),\n",
         1,
         "",
     )
-    .replace(
-        "cells(whole())",
-        "cells(whole(), turned = {\"whole\": 270})",
-    );
+    .replace("cell(whole())", "cell(whole(), turned = 270)");
     let refused = resolved_with(&turned, &facts).unwrap_err();
     assert!(
         refused.iter().any(|m| m.starts_with(
@@ -848,14 +856,14 @@ fn a_mirrored_callee_keeps_its_axis_for_its_placer() {
     facts.pairs = vec![("M1".into(), "M2".into())];
     let text = nested(
         true,
-        &format!("{WHOLE_TAIL}                    low := rail(\"vss\"),\n"),
-        "                port(\"vss\", low),\n",
+        &format!("{WHOLE_TAIL}                    low := rail(net(\"vss\")),\n"),
+        "                expose(port(\"vss\"), low),\n",
         1,
         "",
     )
     .replace("left_end(halves)", "left_end(halves, low)")
     .replace("right_end(halves)", "right_end(halves, low)")
-    .replace("cells(half())", "cells(half(), mirrored = [\"half\"])");
+    .replace("cell(half())", "cell(half(), mirrored = True)");
     let variant = resolved_with(&text, &facts).unwrap();
     let axes: Vec<(&str, bool)> = variant
         .subcells
@@ -869,7 +877,7 @@ fn a_mirrored_callee_keeps_its_axis_for_its_placer() {
 fn a_call_that_a_subcells_own_name_shadows_is_refused_by_both_readers() {
     // `whole` binds a formula `half` of its own, which shadows the file's
     // subcell `half` there, as in Python's function scope, so its call,
-    // `cells(half(), when = half)`, names its formula: the whole file's
+    // `cell(half(), when = half)`, names its formula: the whole file's
     // reader refuses it at the call, and so does the derived source's, which
     // prints the formula at its top, so that the two never disagree.
     let text = nested(true, WHOLE_TAIL, "", 1, "")
@@ -877,7 +885,7 @@ fn a_call_that_a_subcells_own_name_shadows_is_refused_by_both_readers() {
             "def whole():\n    return layout(",
             "def whole():\n    half = p().count > 0\n\n    return layout(",
         )
-        .replace("cells(half())", "cells(half(), when = half)");
+        .replace("cell(half())", "cell(half(), when = half)");
     let whole = messages(&text);
     assert!(
         whole.iter().any(|m| m.starts_with(
@@ -914,7 +922,7 @@ fn a_call_that_a_subcells_own_label_shadows_is_refused_by_both_readers() {
     // it at the call, and so does the derived source's, whose layout binds
     // the label.
     let text = nested(true, WHOLE_TAIL, "", 1, "").replace("halves", "half");
-    assert!(text.contains("half := cells(half())"), "{text}");
+    assert!(text.contains("half := cell(half())"), "{text}");
     let whole = messages(&text);
     assert!(
         whole.iter().any(|m| m.starts_with(
@@ -962,13 +970,13 @@ fn a_quarter_turn_of_a_transitive_owner_of_a_pair_is_refused_in_a_subcells_row()
                     right_end(r),
                 ],
                 rows = [
-                    r := cells({callee}(){turned}),
+                    r := cell({callee}(){turned}),
                 ],
             ),
         ],
         interface = interface(
             ports = [
-                port(\"vss\", contact_set(r, \"vss\")),
+                expose(port(\"vss\"), contact_set(r, net(\"vss\"))),
             ],
         ),
     )
@@ -977,7 +985,7 @@ fn a_quarter_turn_of_a_transitive_owner_of_a_pair_is_refused_in_a_subcells_row()
 "
         )
     };
-    let text = placer("amp", "stage", ", turned = {\"stage\": 90}")
+    let text = placer("amp", "stage", ", turned = 90")
         + &placer("stage", "core", "")
         + "def core():
     return layout(
@@ -989,13 +997,13 @@ fn a_quarter_turn_of_a_transitive_owner_of_a_pair_is_refused_in_a_subcells_row()
                 ],
                 rows = [
                     row_m := row(\"M1 | M2\", sd = \"up\"),
-                    low := rail(\"vss\"),
+                    low := rail(net(\"vss\")),
                 ],
             ),
         ],
         interface = interface(
             ports = [
-                port(\"vss\", low),
+                expose(port(\"vss\"), low),
             ],
         ),
     )
@@ -1009,7 +1017,7 @@ layout(
                 right_end(amps),
             ],
             rows = [
-                amps := cells(amp()),
+                amps := cell(amp()),
             ],
         ),
     ],
@@ -1024,7 +1032,7 @@ layout(
     );
     // Upright, the chain resolves, `stage` and `amp` owning the pair
     // through `core`, each with its axis composed.
-    let upright = resolved_with(&text.replace(", turned = {\"stage\": 90}", ""), &facts).unwrap();
+    let upright = resolved_with(&text.replace(", turned = 90", ""), &facts).unwrap();
     let found: Vec<(&str, usize, bool, &[String])> = upright
         .subcells
         .iter()
@@ -1097,7 +1105,7 @@ def half():
                     right_end(low),
                 ],
                 rows = [
-                    low := rail(\"vss\"),
+                    low := rail(net(\"vss\")),
                 ],
             ),
         ],
@@ -1106,7 +1114,7 @@ def half():
         ],
         interface = interface(
             ports = [
-                port(\"vss\", low),
+                expose(port(\"vss\"), low),
             ],
         ),
     )
@@ -1120,7 +1128,7 @@ layout(
                 right_end(s),
             ],
             rows = [
-                s := cells(half()),
+                s := cell(half()),
             ],
         ),
     ],
@@ -1138,7 +1146,7 @@ layout(
     assert!(!half.contains("note") && !half.contains("c = 5"), "{half}");
     let block = derived(&document, None).unwrap();
     assert!(block.starts_with("c = 5\n\nlayout(\n"), "{block}");
-    assert!(block.contains("s := cells(half()),"), "{block}");
+    assert!(block.contains("s := cell(half()),"), "{block}");
     assert_eq!(derived(&document, Some("nowhere")), None);
     // Each reads as a derived source, and the block's alone as no file.
     let schema = schema();

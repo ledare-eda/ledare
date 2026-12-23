@@ -6,14 +6,14 @@ layout(
         frame(
             columns = [
                 left_end(pair),
-                x := column("inp", layer = "m2", min_width = 20000),
-                y := column("inn", layer = "m2", min_width = 20000),
+                x := column(net("inp"), layer = "m2", min_width = 20000),
+                y := column(net("inn"), layer = "m2", min_width = 20000),
                 right_end(pair),
             ],
             rows = [
                 t := track(
-                    wire("inp", gate(left(pair)), x, layer = "m3"),
-                    wire("inn", y, gate(right(pair)), layer = "m3"),
+                    wire(net("inp"), gate(left(pair)), x, layer = "m3"),
+                    wire(net("inn"), y, gate(right(pair)), layer = "m3"),
                 ),
                 pair := row("M1 | M2", sd = "up"),
             ],

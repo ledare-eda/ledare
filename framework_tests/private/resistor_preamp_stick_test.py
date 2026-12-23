@@ -220,7 +220,7 @@ class ResistorPreampGapsTest(unittest.TestCase):
 
 # The left vss strap's column, the first within the rows' ends, which a test
 # below writes a column of ibias beside.
-_VSS = '                vss_left := column("vss", to = ["top", "bottom"]),\n'
+_VSS = '                vss_left := column(net("vss"), to = ["top", "bottom"]),\n'
 
 
 class ResistorPreampTechniquesTest(unittest.TestCase):
@@ -232,7 +232,7 @@ class ResistorPreampTechniquesTest(unittest.TestCase):
         moved = _changed(
             _VSS,
             _VSS
-            + '                ibias_col := column("ibias", to = ["top", "bottom"]),\n',
+            + '                ibias_col := column(net("ibias"), to = ["top", "bottom"]),\n',
         )
         with self.assertRaises(diagram.DiagramError) as raised:
             _layout(moved).draw(params(), pdk_testing.load(_PDK))

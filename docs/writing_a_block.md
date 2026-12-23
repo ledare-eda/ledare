@@ -1082,56 +1082,56 @@ well_tap = p().well_tap_between_rows
 layout(
     interface = interface(
         ports = [
-            port("a", a_pin),
-            port("y", y_pin),
-            port("vdd", vdd_pin),
-            port("vss", vss_pin),
+            expose(port("a"), a_pin),
+            expose(port("y"), y_pin),
+            expose(port("vdd"), vdd_pin),
+            expose(port("vss"), vss_pin),
         ],
         guarantees = [
             abut("left", "right"),
-            reaches("a", to = "top"),
-            reaches("y", to = "top"),
+            reaches(port("a"), to = "top"),
+            reaches(port("y"), to = "top"),
         ],
     ),
     frames = [
         frame(
             columns = [
-                a_pin := column("a", to = ["top", "bottom"]),
-                vdd_pin := column("vdd", to = ["top", "bottom"], when = sky130),
+                a_pin := column(net("a"), to = ["top", "bottom"]),
+                vdd_pin := column(net("vdd"), to = ["top", "bottom"], when = sky130),
                 left_end(vdd, pmos, well, nmos, vss),
-                vdd_pin := column("vdd", to = ["top", "bottom"], when = gf180),
-                y_pin := column("y", to = "top"),
+                vdd_pin := column(net("vdd"), to = ["top", "bottom"], when = gf180),
+                y_pin := column(net("y"), to = "top"),
                 right_end(vdd, pmos, well, nmos, vss),
-                vss_pin := column("vss", to = ["top", "bottom"]),
+                vss_pin := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
-                vdd := rail("vdd", contacts(pmos), vdd_pin, to = ["left", "right"]),
+                vdd := rail(net("vdd"), contacts(pmos), vdd_pin, to = ["left", "right"]),
                 pmos := row(
                     "MP",
                     below = [
-                        t_y_pmos := track(wire("y", [contacts(pmos), y_pin])),
-                        t_a_pmos := track(wire("a", a_pin, gate(pmos)), when = well_tap),
+                        t_y_pmos := track(wire(net("y"), [contacts(pmos), y_pin])),
+                        t_a_pmos := track(wire(net("a"), a_pin, gate(pmos)), when = well_tap),
                     ],
                     sd = "up",
                 ),
                 t_a := track(
-                    wire("a", a_pin, gate(pmos), gate(nmos)),
+                    wire(net("a"), a_pin, gate(pmos), gate(nmos)),
                     when = not well_tap,
                 ),
-                well := rail("vdd", vdd_pin, to = ["left", "right"], when = well_tap),
+                well := rail(net("vdd"), vdd_pin, to = ["left", "right"], when = well_tap),
                 nmos := row(
                     "MN",
-                    above = [t_a_nmos := track(wire("a", a_pin, gate(nmos)), when = well_tap)],
-                    below = [t_y_nmos := track(wire("y", [contacts(nmos), y_pin]))],
+                    above = [t_a_nmos := track(wire(net("a"), a_pin, gate(nmos)), when = well_tap)],
+                    below = [t_y_nmos := track(wire(net("y"), [contacts(nmos), y_pin]))],
                     sd = "down",
                 ),
-                vss := rail("vss", contacts(nmos), vss_pin, to = ["left", "right"]),
+                vss := rail(net("vss"), contacts(nmos), vss_pin, to = ["left", "right"]),
             ],
         ),
     ],
     statements = [
-        single_cuts(["vdd"], when = gf180),
-        single_cuts(["a", "vdd"], when = sky130 and well_tap),
+        single_cuts([net("vdd")], when = gf180),
+        single_cuts([net("a"), net("vdd")], when = sky130 and well_tap),
     ],
 )
 ```
@@ -2642,11 +2642,11 @@ of its own, and refuses a crossing that it doesn't draw:
 three_levels = p().output_crossing == "three_levels"
 four_tracks = p().output_crossing == "four_tracks"
 ...
-                t_outp := track(wire("outp", outp_step, outp), when = three_levels),
+                t_outp := track(wire(net("outp"), outp_step, outp), when = three_levels),
 ...
                 high := track(
-                    wire("outp", outp_gates, end()),
-                    wire("outn", outn_step4, outn_gates),
+                    wire(net("outp"), outp_gates, end()),
+                    wire(net("outn"), outn_step4, outn_gates),
                     when = four_tracks,
                 ),
 ...
@@ -2904,12 +2904,12 @@ layout(
                     "X1 X2",
                     above = [
                         t_mid := track(
-                            wire("mid", contacts(stages), layer = "m4"),
+                            wire(net("mid"), contacts(stages), layer = "m4"),
                             when = not wider,
                         ),
                         t_y := track(
                             y_run := wire(
-                                "y",
+                                net("y"),
                                 contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
@@ -2937,8 +2937,8 @@ layout(
   are `m3` columns that reach its top edge, or span its height, under the
   buffer's tracks over it, where its fill gives way to them in the buffer's
   layout. `to = ["left", "right"]` makes a port's wire span the cell, and
-  declaring it in `interface(ports = [port("y", y_run), ...])` exports it as the
-  port.
+  declaring it in `interface(ports = [expose(port("y"), y_run), ...])` exports
+  it as the port.
 - The tracks keep their written order, top to bottom, which the lowering doesn't
   change, and a wire stands where every pin that it lands on reaches. A diagram
   reads no child's height, so the order is chosen from the parameters by a

@@ -6,14 +6,14 @@ layout(
         frame(
             columns = [
                 left_end(pair, ground),
-                vss_left := column("vss", to = "top"),
-                vss_right := column("vss", to = "top"),
+                vss_left := column(net("vss"), to = "top"),
+                vss_right := column(net("vss"), to = "top"),
                 right_end(pair, ground),
             ],
             rows = [
                 t_left := track(
                     wire(
-                        "vss",
+                        net("vss"),
                         vss_left,
                         inner(outer(contacts(left(pair), cuts = "one"), 2)),
                         outer(outer(contacts(left(pair)), 2), -1),
@@ -22,14 +22,14 @@ layout(
                 ),
                 t_right := track(
                     wire(
-                        "vss",
+                        net("vss"),
                         inner(contacts(right(pair), cuts = "two_y"), -1),
                         outer(contacts(right(pair))),
                         vss_right,
                     ),
                 ),
                 pair := row("MA MB | MC MD", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],

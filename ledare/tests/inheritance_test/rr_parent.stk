@@ -9,10 +9,10 @@
 layout(
     interface = interface(
         ports = [
-            port("a", contact_set(x1, "a")),
-            port("b", contact_set(x1, "b")),
-            port("sig", contact_set(x1, "sig")),
-            port("vss", contact_set(x1, "vss")),
+            expose(port("a"), contact_set(x1, net("a"))),
+            expose(port("b"), contact_set(x1, net("b"))),
+            expose(port("sig"), contact_set(x1, net("sig"))),
+            expose(port("vss"), contact_set(x1, net("vss"))),
         ],
     ),
     frames = [
@@ -22,7 +22,7 @@ layout(
                 right_end(x1),
             ],
             rows = [
-                x1 := cells("X1", mirrored = ["X1"]),
+                x1 := cell(part("X1"), mirrored = True),
             ],
         ),
     ],

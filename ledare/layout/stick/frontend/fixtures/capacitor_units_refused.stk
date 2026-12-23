@@ -11,7 +11,7 @@ layout(
             rows = [
                 cc := capacitor_units("CCa | CCb"),
                 other := capacitor_units("C1", legs = "down", contacts = "left"),
-                twice := capacitor_units("C1 | C2", legs = "up", turned = ["C1", "C1"]),
+                twice := capacitor_units("C1 | C2", legs = "up", turned = [part("C1"), part("C1")]),
             ],
         ),
     ],

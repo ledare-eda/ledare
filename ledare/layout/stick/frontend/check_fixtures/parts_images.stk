@@ -6,20 +6,26 @@ layout(
         frame(
             columns = [
                 left_end(top, pair, bottom),
-                a := column("outn", centred_on = inner(contact_set(left(pair), "outn"))),
-                b := column("outp", centred_on = outer(contact_set(left(pair), "outp"), 2)),
-                c := column("outp", centred_on = inner(contact_set(right(pair), "outp"), 2)),
-                d := column("outn", centred_on = inner(contact_set(right(pair), "outn"))),
+                a := column(net("outn"), centred_on = inner(contact_set(left(pair), net("outn")))),
+                b := column(
+                    net("outp"),
+                    centred_on = outer(contact_set(left(pair), net("outp")), 2),
+                ),
+                c := column(
+                    net("outp"),
+                    centred_on = inner(contact_set(right(pair), net("outp")), 2),
+                ),
+                d := column(net("outn"), centred_on = inner(contact_set(right(pair), net("outn")))),
                 right_end(top, pair, bottom),
             ],
             rows = [
-                top := rail("vdd"),
-                t_a := track(wire("outn", [contacts(left(pair)), a])),
-                t_b := track(wire("outp", [contacts(left(pair)), b])),
-                t_c := track(wire("outp", [contacts(right(pair)), c])),
-                t_d := track(wire("outn", [contacts(right(pair)), d])),
+                top := rail(net("vdd")),
+                t_a := track(wire(net("outn"), [contacts(left(pair)), a])),
+                t_b := track(wire(net("outp"), [contacts(left(pair)), b])),
+                t_c := track(wire(net("outp"), [contacts(right(pair)), c])),
+                t_d := track(wire(net("outn"), [contacts(right(pair)), d])),
                 pair := row("M1 M2 | M2 M1", sd = "up"),
-                bottom := rail("vss"),
+                bottom := rail(net("vss")),
             ],
             symmetry = [
                 mirror_x(columns = {a: d, b: c}),
@@ -27,7 +33,7 @@ layout(
         ),
     ],
     statements = [
-        left_of(a, inner(contact_set(left(pair), "vdd"))),
-        left_of(inner(contact_set(right(pair), "tail"), -1), d),
+        left_of(a, inner(contact_set(left(pair), net("vdd")))),
+        left_of(inner(contact_set(right(pair), net("tail")), -1), d),
     ],
 )

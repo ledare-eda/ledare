@@ -7,18 +7,18 @@ layout(
             columns = [
                 left_end(strips),
                 up := column(
-                    "mid",
-                    centred_on = contact_set(strips, "mid"),
+                    net("mid"),
+                    centred_on = contact_set(strips, net("mid")),
                     layer = "m4",
                     to = "top",
                 ),
                 right_end(strips),
             ],
             rows = [
-                strips := cells("XV"),
+                strips := cell(part("XV")),
             ],
             straps = [
-                strap("mid", [contacts(strips), up], layer = "m4"),
+                strap(net("mid"), [contacts(strips), up], layer = "m4"),
             ],
         ),
     ],

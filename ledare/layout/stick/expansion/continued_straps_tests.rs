@@ -107,25 +107,25 @@ fn checked_upright_continuable_strap_emits_both_end_pins_and_refuses_perpendicul
         crate::expand_freeing(&variant, &rows, &facts, &crate::Free::Nothing).map_err(messages)
     };
 
-    // 1. Flush turned m1 rail continued above and below via `strap("vss", [contacts(stages, continues = True), up], layer = "m1")`
+    // 1. Flush turned m1 rail continued above and below via `strap(net("vss"), [contacts(stages, continues = True), up], layer = "m1")`
     //    emits BOTH `.top_end` and `.bottom_end` with `Pin.continues = true` and `Segment.continues = false`!
     let flush_two_way = "layout(
     frames = [
         frame(
             columns = [
                 left_end(upper, lower),
-                up := column(\"vss\", layer = \"m1\", to = [\"top\", \"bottom\"]),
-                c := column(\"mid\", layer = \"m1\", to = [\"top\", \"bottom\"]),
+                up := column(net(\"vss\"), layer = \"m1\", to = [\"top\", \"bottom\"]),
+                c := column(net(\"mid\"), layer = \"m1\", to = [\"top\", \"bottom\"]),
                 right_end(upper, lower),
             ],
             rows = [
-                upper := cells(\"X1\", turned = {\"X1\": 90}),
-                lower := cells(\"X2\", turned = {\"X2\": 90}),
-                t := track(wire(\"mid\", c, layer = \"m1\", to = [\"right\"])),
+                upper := cell(part(\"X1\"), turned = 90),
+                lower := cell(part(\"X2\"), turned = 90),
+                t := track(wire(net(\"mid\"), c, layer = \"m1\", to = [\"right\"])),
             ],
             straps = [
-                strap(\"vss\", [contacts(upper, continues = True), up], layer = \"m1\"),
-                strap(\"vss\", [contacts(lower, continues = True), up], layer = \"m1\"),
+                strap(net(\"vss\"), [contacts(upper, continues = True), up], layer = \"m1\"),
+                strap(net(\"vss\"), [contacts(lower, continues = True), up], layer = \"m1\"),
             ],
         ),
     ],
@@ -197,16 +197,16 @@ fn checked_upright_continuable_strap_emits_both_end_pins_and_refuses_perpendicul
         frame(
             columns = [
                 left_end(stages),
-                up := column(\"vss\", layer = \"m1\", to = [\"top\", \"bottom\"]),
+                up := column(net(\"vss\"), layer = \"m1\", to = [\"top\", \"bottom\"]),
                 right_end(stages),
             ],
             rows = [
-                stages := cells(
-                    \"X2\",
-                    turned = {\"X2\": 90},
+                stages := cell(
+                    part(\"X2\"),
+                    turned = 90,
                     above = [
                         t := track(
-                            wire(\"vss\", [contacts(stages, continues = True), up], layer = \"m1\", to = [\"left\"]),
+                            wire(net(\"vss\"), [contacts(stages, continues = True), up], layer = \"m1\", to = [\"left\"]),
                         ),
                     ],
                 ),
@@ -339,10 +339,10 @@ fn mirrored_axis_contacts_reject_conflicting_continues_in_either_join_order() {
             rows = [
                 stages := cells(
                     \"X1 | X2\",
-                    mirrored = [\"X1\"],
+                    mirrored = [part(\"X1\")],
                     above = [
                         t := track(
-                            wire(\"vss\", [{left_join}, {right_join}], layer = \"{layer}\"{to_edges}),
+                            wire(net(\"vss\"), [{left_join}, {right_join}], layer = \"{layer}\"{to_edges}),
                         ),
                     ],
                 ),
@@ -435,7 +435,7 @@ fn continued_vertical_strap_exports_individual_pieces_for_whole_and_between_join
         ("whole_continued", "s", true),
         (
             "between_joins_continued",
-            "between_joins(s, contact_set(r_top, \"vss\"), contact_set(r_bot, \"vss\"))",
+            "between_joins(s, contact_set(r_top, net(\"vss\")), contact_set(r_bot, net(\"vss\")))",
             true,
         ),
         ("whole_ordinary", "s", false),
@@ -449,14 +449,14 @@ fn continued_vertical_strap_exports_individual_pieces_for_whole_and_between_join
             "layout(
     interface = interface(
         ports = [
-            port(\"bias\", p_bias),
-            port(\"inn\", p_inn),
-            port(\"inp\", p_inp),
-            port(\"mid\", p_mid),
-            port(\"outn\", p_outn),
-            port(\"outp\", p_outp),
-            port(\"vdd\", p_vdd),
-            port(\"vss\", {port_expr}),
+            expose(port(\"bias\"), p_bias),
+            expose(port(\"inn\"), p_inn),
+            expose(port(\"inp\"), p_inp),
+            expose(port(\"mid\"), p_mid),
+            expose(port(\"outn\"), p_outn),
+            expose(port(\"outp\"), p_outp),
+            expose(port(\"vdd\"), p_vdd),
+            expose(port(\"vss\"), {port_expr}),
         ],
     ),
     frames = [
@@ -464,22 +464,22 @@ fn continued_vertical_strap_exports_individual_pieces_for_whole_and_between_join
             columns = [
                 left_end(r_top, r_mid, r_bot),
                 right_end(r_top, r_mid, r_bot),
-                p_bias := column(\"bias\", to = [\"top\", \"bottom\"]),
-                p_inn := column(\"inn\", to = [\"top\", \"bottom\"]),
-                p_inp := column(\"inp\", to = [\"top\", \"bottom\"]),
-                p_mid := column(\"mid\", to = [\"top\", \"bottom\"]),
-                p_outn := column(\"outn\", to = [\"top\", \"bottom\"]),
-                p_outp := column(\"outp\", to = [\"top\", \"bottom\"]),
-                p_vdd := column(\"vdd\", to = [\"top\", \"bottom\"]),
+                p_bias := column(net(\"bias\"), to = [\"top\", \"bottom\"]),
+                p_inn := column(net(\"inn\"), to = [\"top\", \"bottom\"]),
+                p_inp := column(net(\"inp\"), to = [\"top\", \"bottom\"]),
+                p_mid := column(net(\"mid\"), to = [\"top\", \"bottom\"]),
+                p_outn := column(net(\"outn\"), to = [\"top\", \"bottom\"]),
+                p_outp := column(net(\"outp\"), to = [\"top\", \"bottom\"]),
+                p_vdd := column(net(\"vdd\"), to = [\"top\", \"bottom\"]),
             ],
             rows = [
-                r_top := cells(\"XS\"),
-                r_mid := cells(\"XV\"),
-                r_bot := cells(\"XW\"),
+                r_top := cell(part(\"XS\")),
+                r_mid := cell(part(\"XV\")),
+                r_bot := cell(part(\"XW\")),
             ],
             straps = [
                 s := strap(
-                    \"vss\",
+                    net(\"vss\"),
                     contacts(r_top{outer_flag}),
                     contacts(r_mid),
                     contacts(r_bot{outer_flag}),
@@ -635,14 +635,14 @@ fn single_join_multi_contact_continued_strap_expands_while_lone_contact_refuses(
             "layout(
     interface = interface(
         ports = [
-            port(\"bias\", p_bias),
-            port(\"inn\", p_inn),
-            port(\"inp\", p_inp),
-            port(\"mid\", p_mid),
-            port(\"outn\", p_outn),
-            port(\"outp\", p_outp),
-            port(\"vdd\", p_vdd),
-            port(\"vss\", {vss_expr}),
+            expose(port(\"bias\"), p_bias),
+            expose(port(\"inn\"), p_inn),
+            expose(port(\"inp\"), p_inp),
+            expose(port(\"mid\"), p_mid),
+            expose(port(\"outn\"), p_outn),
+            expose(port(\"outp\"), p_outp),
+            expose(port(\"vdd\"), p_vdd),
+            expose(port(\"vss\"), {vss_expr}),
         ],
     ),
     frames = [
@@ -650,19 +650,19 @@ fn single_join_multi_contact_continued_strap_expands_while_lone_contact_refuses(
             columns = [
                 left_end(stages),
                 right_end(stages),
-                p_bias := column(\"bias\", to = [\"top\", \"bottom\"]),
-                p_inn := column(\"inn\", to = [\"top\", \"bottom\"]),
-                p_inp := column(\"inp\", to = [\"top\", \"bottom\"]),
-                p_mid := column(\"mid\", to = [\"top\", \"bottom\"]),
-                p_outn := column(\"outn\", to = [\"top\", \"bottom\"]),
-                p_outp := column(\"outp\", to = [\"top\", \"bottom\"]),
-                p_vdd := column(\"vdd\", to = [\"top\", \"bottom\"]),
+                p_bias := column(net(\"bias\"), to = [\"top\", \"bottom\"]),
+                p_inn := column(net(\"inn\"), to = [\"top\", \"bottom\"]),
+                p_inp := column(net(\"inp\"), to = [\"top\", \"bottom\"]),
+                p_mid := column(net(\"mid\"), to = [\"top\", \"bottom\"]),
+                p_outn := column(net(\"outn\"), to = [\"top\", \"bottom\"]),
+                p_outp := column(net(\"outp\"), to = [\"top\", \"bottom\"]),
+                p_vdd := column(net(\"vdd\"), to = [\"top\", \"bottom\"]),
             ],
             rows = [
-                stages := cells({cells_spec:?}),
+                stages := {cells_spec},
             ],
             straps = [
-                s := strap(\"vss\", contacts(stages, continues = True), layer = \"m1\"),
+                s := strap(net(\"vss\"), contacts(stages, continues = True), layer = \"m1\"),
             ],
         ),
     ],
@@ -744,8 +744,11 @@ fn single_join_multi_contact_continued_strap_expands_while_lone_contact_refuses(
 
     // Two side-by-side instances selected by one `contacts(stages, continues = True)`
     // form a valid multi-contact continued horizontal strap, not a lone-terminal strap.
-    let exp = run_strap_case("XS XV", "union(site(\"XS.s\"), s, site(\"XV.s\"))")
-        .unwrap_or_else(|e| panic!("multi-contact continued strap must expand: {e:?}"));
+    let exp = run_strap_case(
+        "cells(\"XS XV\")",
+        "union(site(pin(\"XS.s\")), s, site(pin(\"XV.s\")))",
+    )
+    .unwrap_or_else(|e| panic!("multi-contact continued strap must expand: {e:?}"));
     let graph = exp.graph.as_option().unwrap();
     let cont_sources: BTreeSet<&str> = graph
         .nodes
@@ -769,7 +772,7 @@ fn single_join_multi_contact_continued_strap_expands_while_lone_contact_refuses(
 
     // A single contact selected by `contacts(stages, continues = True)` is a genuine
     // lone-terminal strap and must still be refused.
-    let err = run_strap_case("XS", "s")
+    let err = run_strap_case("cell(part(\"XS\"))", "s")
         .expect_err("lone-terminal strap with continues = True must fail")
         .join("\n");
     assert!(
@@ -809,14 +812,14 @@ fn vertical_continued_strap_pairs_branched_sites_by_designated_strip() {
     let doc = r#"layout(
     interface = interface(
         ports = [
-            port("bias", p_bias),
-            port("inn", p_inn),
-            port("inp", p_inp),
-            port("mid", p_mid),
-            port("outn", p_outn),
-            port("outp", p_outp),
-            port("vdd", p_vdd),
-            port("vss", s),
+            expose(port("bias"), p_bias),
+            expose(port("inn"), p_inn),
+            expose(port("inp"), p_inp),
+            expose(port("mid"), p_mid),
+            expose(port("outn"), p_outn),
+            expose(port("outp"), p_outp),
+            expose(port("vdd"), p_vdd),
+            expose(port("vss"), s),
         ],
     ),
     frames = [
@@ -824,21 +827,21 @@ fn vertical_continued_strap_pairs_branched_sites_by_designated_strip() {
             columns = [
                 left_end(r_top, r_bot),
                 right_end(r_top, r_bot),
-                p_bias := column("bias", to = ["top", "bottom"]),
-                p_inn := column("inn", to = ["top", "bottom"]),
-                p_inp := column("inp", to = ["top", "bottom"]),
-                p_mid := column("mid", to = ["top", "bottom"]),
-                p_outn := column("outn", to = ["top", "bottom"]),
-                p_outp := column("outp", to = ["top", "bottom"]),
-                p_vdd := column("vdd", to = ["top", "bottom"]),
+                p_bias := column(net("bias"), to = ["top", "bottom"]),
+                p_inn := column(net("inn"), to = ["top", "bottom"]),
+                p_inp := column(net("inp"), to = ["top", "bottom"]),
+                p_mid := column(net("mid"), to = ["top", "bottom"]),
+                p_outn := column(net("outn"), to = ["top", "bottom"]),
+                p_outp := column(net("outp"), to = ["top", "bottom"]),
+                p_vdd := column(net("vdd"), to = ["top", "bottom"]),
             ],
             rows = [
-                r_top := cells("XS"),
-                r_bot := cells("XV"),
+                r_top := cell(part("XS")),
+                r_bot := cell(part("XV")),
             ],
             straps = [
                 s := strap(
-                    "vss",
+                    net("vss"),
                     contacts(r_top, continues = True),
                     contacts(r_bot, continues = True),
                     layer = "m3",

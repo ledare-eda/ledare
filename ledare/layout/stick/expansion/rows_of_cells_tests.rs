@@ -12,7 +12,7 @@ fn a_track_over_a_row_of_cells_lands_on_its_pins_by_vias_up_from_them() {
     // to the wire's m4 at each, at its pin, and the run between them, with
     // no escape or access, as a passive row's terminals take none.
     let found = expanded(&stages(
-        "                    above = [t := track(wire(\"mid\", contacts(stages), layer = \"m4\"))],\n"
+        "                    above = [t := track(wire(net(\"mid\"), contacts(stages), layer = \"m4\"))],\n"
     ))
     .unwrap();
     closed(&found);
@@ -75,7 +75,7 @@ fn a_wire_on_a_cells_rail_pins_own_metal_continues_it_from_its_ends() {
     frames = [
         frame(
             columns = [
-                vss_col := column(\"vss\", layer = \"m2\", to = \"bottom\"),
+                vss_col := column(net(\"vss\"), layer = \"m2\", to = \"bottom\"),
                 left_end(stages),
                 right_end(stages),
             ],
@@ -85,7 +85,7 @@ fn a_wire_on_a_cells_rail_pins_own_metal_continues_it_from_its_ends() {
                     below = [
                         t := track(
                             w_vss := wire(
-                                \"vss\",
+                                net(\"vss\"),
                                 vss_col,
                                 contacts(stages),
                                 layer = \"m1\",
@@ -99,7 +99,7 @@ fn a_wire_on_a_cells_rail_pins_own_metal_continues_it_from_its_ends() {
     ],
     interface = interface(
         ports = [
-            port(\"vss\", w_vss),
+            expose(port(\"vss\"), w_vss),
         ],
     ),
 )
@@ -184,9 +184,10 @@ fn a_wire_that_takes_a_cells_rail_pin_alone_on_its_metal_is_refused() {
     // it to continue it to.
     let found = expanded(
         &stages(
-            "                    below = [t := track(wire(\"vss\", contacts(stages), layer = \"m1\"))],\n"
+            "                    below = [t := track(wire(net(\"vss\"), contacts(stages), layer = \"m1\"))],\n"
         )
-        .replace("\"X1 X2\"", "\"X1\""),
+        .replace("cells(", "cell(")
+        .replace("\"X1 X2\"", "part(\"X1\")"),
     )
     .unwrap_err();
     assert_eq!(
@@ -204,7 +205,7 @@ fn a_cells_pin_above_its_wires_layer_is_refused_as_landings_rise() {
     // X1's y pin is on m3, above a wire on m2: a landing rises from a pin,
     // never falls to it.
     let found = expanded(&stages(
-        "                    above = [t := track(wire(\"mid\", contacts(stages)))],\n",
+        "                    above = [t := track(wire(net(\"mid\"), contacts(stages)))],\n",
     ))
     .unwrap_err();
     assert_eq!(
@@ -226,8 +227,8 @@ fn a_continuation_stops_at_a_pin_that_it_doesnt_continue() {
     // terminal).
     let found = expanded(
         &stages(
-            "                    turned = {\"X2\": 90},
-                    below = [t := track(wire(\"vss\", contacts(stages), layer = \"m1\", to = [\"right\"]))],
+            "                    turned = {part(\"X2\"): 90},
+                    below = [t := track(wire(net(\"vss\"), contacts(stages), layer = \"m1\", to = [\"right\"]))],
 ",
         ),
     )
@@ -261,11 +262,11 @@ fn a_column_on_a_short_pin_on_its_own_metal_goes_on_over_the_cell_whatever_the_k
     // may stand over a block on m1 to m5, whose fill gives way to it.
     let columns = "columns = [
                 left_end(strips),
-                up := column(\"mid\", centred_on = contact_set(strips, \"mid\"), to = \"top\"),
+                up := column(net(\"mid\"), centred_on = contact_set(strips, net(\"mid\")), to = \"top\"),
                 right_end(strips),
             ],";
-    let rows = "rows = [strips := cells(\"XV\")],";
-    let straps = "straps = [strap(\"mid\", [contacts(strips), up], layer = \"m3\")],";
+    let rows = "rows = [strips := cell(part(\"XV\"))],";
+    let straps = "straps = [strap(net(\"mid\"), [contacts(strips), up], layer = \"m3\")],";
     for (first, last) in [(columns, straps), (straps, columns)] {
         let text = format!(
             "layout(

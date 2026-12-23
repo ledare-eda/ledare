@@ -9,17 +9,17 @@ def inner_buf():
     return layout(
         interface = interface(
             ports = [
-                forward("X1.a"),
-                port("y", site("X2.y")),
-                port("vdd", union(site("X1.vdd"), w_vdd, site("X2.vdd"))),
-                port("vss", union(site("X1.vss"), w_vss, site("X2.vss"))),
+                forward(pin("X1.a")),
+                expose(port("y"), site(pin("X2.y"))),
+                expose(port("vdd"), union(site(pin("X1.vdd")), w_vdd, site(pin("X2.vdd")))),
+                expose(port("vss"), union(site(pin("X1.vss")), w_vss, site(pin("X2.vss")))),
             ],
             guarantees = [
                 abut("left", "right"),
-                continuable("vdd"),
-                continuable("vss", along = run_at_end(w_vss, "left")),
-                continuable("a"),
-                continuable("y", to = "top"),
+                continuable(port("vdd")),
+                continuable(port("vss"), along = run_at_end(w_vss, "left")),
+                continuable(port("a")),
+                continuable(port("y"), to = "top"),
             ],
         ),
         frames = [
@@ -34,16 +34,16 @@ def inner_buf():
                         above = [
                             t_vdd := track(
                                 w_vdd := wire(
-                                    "vdd",
+                                    net("vdd"),
                                     contacts(stages, continues = True),
                                     layer = "m1",
                                     to = ["left", "right"],
                                 ),
                             ),
-                            t_mid := track(wire("mid", contacts(stages), layer = "m4")),
+                            t_mid := track(wire(net("mid"), contacts(stages), layer = "m4")),
                             t_vss := track(
                                 w_vss := wire(
-                                    "vss",
+                                    net("vss"),
                                     contacts(stages, continues = True),
                                     layer = "m1",
                                     to = ["left", "right"],
@@ -60,16 +60,16 @@ def inner_buf():
 layout(
     interface = interface(
         ports = [
-            forward("X1.a"),
-            port("y", contact_set(r_buf, "y")),
-            port("vdd", union(contact_set(r_buf, "vdd"), top_vdd)),
-            port("vss", union(contact_set(r_buf, "vss"), top_vss)),
+            forward(pin("X1.a")),
+            expose(port("y"), contact_set(r_buf, net("y"))),
+            expose(port("vdd"), union(contact_set(r_buf, net("vdd")), top_vdd)),
+            expose(port("vss"), union(contact_set(r_buf, net("vss")), top_vss)),
         ],
         guarantees = [
-            continuable("vdd", along = contact_set(r_buf, "vdd")),
-            continuable("vss"),
-            continuable("a", to = "top"),
-            continuable("y", to = "top"),
+            continuable(port("vdd"), along = contact_set(r_buf, net("vdd"))),
+            continuable(port("vss")),
+            continuable(port("a"), to = "top"),
+            continuable(port("y"), to = "top"),
         ],
     ),
     frames = [
@@ -79,15 +79,15 @@ layout(
                 right_end(r_buf),
             ],
             rows = [
-                r_buf := cells(
+                r_buf := cell(
                     inner_buf(),
                     above = [
                         t_probe := track(
-                            wire("vdd", contacts(r_buf), layer = "m2", to = ["left", "right"]),
+                            wire(net("vdd"), contacts(r_buf), layer = "m2", to = ["left", "right"]),
                         ),
                         t_top_vdd := track(
                             top_vdd := wire(
-                                "vdd",
+                                net("vdd"),
                                 contacts(r_buf, continues = True),
                                 layer = "m1",
                                 to = ["left", "right"],
@@ -95,7 +95,7 @@ layout(
                         ),
                         t_top_vss := track(
                             top_vss := wire(
-                                "vss",
+                                net("vss"),
                                 contacts(r_buf, continues = True),
                                 layer = "m1",
                                 to = ["left", "right"],

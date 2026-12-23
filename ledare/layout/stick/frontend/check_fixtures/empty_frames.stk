@@ -6,17 +6,17 @@ doubled = p().doubled
 layout(
     interface = interface(
         ports = [
-            port("vss", sites = {"a": a, "b": b}),
+            expose(port("vss"), sites = {"a": a, "b": b}),
         ],
         requires_from_parent = [
-            connect("vss", all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     ),
     frames = [
         frame(
             columns = [
-                a := column("vss", to = ["top", "bottom"]),
-                b := column("vss", to = ["top", "bottom"]),
+                a := column(net("vss"), to = ["top", "bottom"]),
+                b := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
             ],
@@ -39,7 +39,7 @@ layout(
                 right_end(top),
             ],
             rows = [
-                top := rail("vss", when = doubled),
+                top := rail(net("vss"), when = doubled),
             ],
             symmetry = [
                 mirror_y(),

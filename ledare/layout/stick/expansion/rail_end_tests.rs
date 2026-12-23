@@ -45,18 +45,18 @@ fn one_rail(column: &str, strap: &str, join: &str, to: &str) -> String {
     frames = [
         frame(
             columns = [
-                u := column(\"vss\", layer = \"{column}\", to = \"top\"),
-                v := column(\"vss\", layer = \"{column}\", to = \"top\"),
+                u := column(net(\"vss\"), layer = \"{column}\", to = \"top\"),
+                v := column(net(\"vss\"), layer = \"{column}\", to = \"top\"),
                 left_end(n, g),
                 right_end(n, g),
             ],
             rows = [
                 n := row(\"M0\", sd = \"down\"),
-                g := rail(\"vss\", contacts(n), {join}{to}),
+                g := rail(net(\"vss\"), contacts(n), {join}{to}),
             ],
         ),
     ],
-    straps = [strap(\"vss\", u, g, layer = \"{strap}\")],
+    straps = [strap(net(\"vss\"), u, g, layer = \"{strap}\")],
 )
 "
     )
@@ -194,20 +194,20 @@ fn columns_beyond_one_end_are_one_site_chained_along_the_line() {
             ],
             rows = [
                 n1 := row("M0", sd = "down"),
-                g1 := rail("vss", contacts(n1)),
+                g1 := rail(net("vss"), contacts(n1)),
             ],
         ),
         frame(
             columns = [
-                u := column("vss", to = "top"),
-                v := column("vss", to = "top"),
+                u := column(net("vss"), to = "top"),
+                v := column(net("vss"), to = "top"),
                 left_end(n2, g2),
                 right_end(n2, g2),
-                w := column("vss", to = "top"),
+                w := column(net("vss"), to = "top"),
             ],
             rows = [
                 n2 := row("M1 M2", sd = "down"),
-                g2 := rail("vss", u, v, w),
+                g2 := rail(net("vss"), u, v, w),
             ],
         ),
         frame(
@@ -217,13 +217,13 @@ fn columns_beyond_one_end_are_one_site_chained_along_the_line() {
             ],
             rows = [
                 n3 := row("M0", sd = "down"),
-                g3 := rail("vss", contacts(n3)),
+                g3 := rail(net("vss"), contacts(n3)),
             ],
         ),
     ],
     straps = [
-        strap("vss", g1, g2, layer = "m2"),
-        strap("vss", g2, g3, layer = "m2"),
+        strap(net("vss"), g1, g2, layer = "m2"),
+        strap(net("vss"), g2, g3, layer = "m2"),
     ],
 )
 "#,
@@ -310,26 +310,26 @@ fn span_of_two_ends(layer: &str) -> String {
             columns = [
                 left_end(n1, g),
                 right_end(n1, g),
-                u := column("vss", layer = "m2", to = "top"),
+                u := column(net("vss"), layer = "m2", to = "top"),
             ],
             rows = [
                 n1 := row("M0", sd = "down"),
-                g := rail("vss", u),
+                g := rail(net("vss"), u),
             ],
         ),
         frame(
             columns = [
-                v := column("vss", layer = "m2", to = "top"),
+                v := column(net("vss"), layer = "m2", to = "top"),
                 left_end(n2, g2),
                 right_end(n2, g2),
             ],
             rows = [
                 n2 := row("M1", sd = "down"),
-                g2 := rail("vss", v),
+                g2 := rail(net("vss"), v),
             ],
         ),
     ],
-    straps = [strap("vss", g, g2, layer = "{layer}")],
+    straps = [strap(net("vss"), g, g2, layer = "{layer}")],
 )
 "#
     )
@@ -410,23 +410,23 @@ fn a_wide_rails_metal_taken_on_is_a_site_too() {
             ],
             rows = [
                 n1 := row("M0", sd = "down"),
-                g1 := rail("vss", contacts(n1)),
+                g1 := rail(net("vss"), contacts(n1)),
             ],
         ),
         frame(
             columns = [
-                v := column("vss", to = "top"),
+                v := column(net("vss"), to = "top"),
                 left_end(n2, g2),
                 right_end(n2, g2),
             ],
             rows = [
                 n2 := row("M1 M2", sd = "down"),
-                g2 := rail("vss", v, width = 2000),
+                g2 := rail(net("vss"), v, width = 2000),
             ],
         ),
     ],
     straps = [
-        strap("vss", g1, g2, layer = "m2"),
+        strap(net("vss"), g1, g2, layer = "m2"),
     ],
 )
 "#,
@@ -458,22 +458,22 @@ fn an_order_of_the_straps_piece_names_the_landing_across_y() {
             ],
             rows = [
                 n1 := row(\"M0\", sd = \"down\"),
-                g1 := rail(\"vss\", contacts(n1)),
+                g1 := rail(net(\"vss\"), contacts(n1)),
             ],
         ),
         frame(
             columns = [
-                v := column(\"vss\", layer = \"m2\", to = \"top\"),
+                v := column(net(\"vss\"), layer = \"m2\", to = \"top\"),
                 left_end(n, g),
                 right_end(n, g),
             ],
             rows = [
-                n := row(\"M0\", below = [t := track(wire(\"tail\", contacts(n)))], sd = \"down\"),
-                g := rail(\"vss\", contacts(n), v),
+                n := row(\"M0\", below = [t := track(wire(net(\"tail\"), contacts(n)))], sd = \"down\"),
+                g := rail(net(\"vss\"), contacts(n), v),
             ],
         ),
     ],
-    straps = [strap(\"vss\", g1, g, layer = \"m3\")],
+    straps = [strap(net(\"vss\"), g1, g, layer = \"m3\")],
 )
 ";
     let found = expanded(text).expect("expanded");
@@ -509,23 +509,23 @@ fn a_mirror_x_makes_the_two_ends_sites_each_others_images() {
     frames = [
         frame(
             columns = [
-                a := column(\"vss\", layer = \"m2\", to = \"top\"),
-                u := column(\"vss\", layer = \"m2\", to = \"top\"),
+                a := column(net(\"vss\"), layer = \"m2\", to = \"top\"),
+                u := column(net(\"vss\"), layer = \"m2\", to = \"top\"),
                 left_end(n, g),
                 right_end(n, g),
-                w := column(\"vss\", layer = \"m2\", to = \"top\"),
-                b := column(\"vss\", layer = \"m2\", to = \"top\"),
+                w := column(net(\"vss\"), layer = \"m2\", to = \"top\"),
+                b := column(net(\"vss\"), layer = \"m2\", to = \"top\"),
             ],
             rows = [
                 n := row(\"M0\", sd = \"down\"),
-                g := rail(\"vss\", contacts(n), u, w),
+                g := rail(net(\"vss\"), contacts(n), u, w),
             ],
             symmetry = [mirror_x(columns = {a: b, u: w})],
         ),
     ],
     straps = [
-        strap(\"vss\", a, g, layer = \"m3\"),
-        strap(\"vss\", g, b, layer = \"m3\"),
+        strap(net(\"vss\"), a, g, layer = \"m3\"),
+        strap(net(\"vss\"), g, b, layer = \"m3\"),
     ],
 )
 ";
@@ -556,20 +556,20 @@ fn a_mirror_y_makes_a_site_on_its_axis_its_own_image() {
     frames = [
         frame(
             columns = [
-                u := column(\"vss\", layer = \"m2\", to = [\"top\", \"bottom\"]),
-                v := column(\"vss\", layer = \"m2\", to = [\"top\", \"bottom\"]),
+                u := column(net(\"vss\"), layer = \"m2\", to = [\"top\", \"bottom\"]),
+                v := column(net(\"vss\"), layer = \"m2\", to = [\"top\", \"bottom\"]),
                 left_end(upper, g, lower),
                 right_end(upper, g, lower),
             ],
             rows = [
                 upper := row(\"M0\", sd = \"down\"),
-                g := rail(\"vss\", contacts(upper), contacts(lower), v),
+                g := rail(net(\"vss\"), contacts(upper), contacts(lower), v),
                 lower := row(\"M0\", sd = \"up\"),
             ],
             symmetry = [mirror_y()],
         ),
     ],
-    straps = [strap(\"vss\", u, g, layer = \"m3\")],
+    straps = [strap(net(\"vss\"), u, g, layer = \"m3\")],
 )
 ";
     let found = expanded(text).expect("expanded");
@@ -593,18 +593,18 @@ fn rail_end_construction_preserves_midline_bound_line_and_landmark_segments() {
     frames = [
         frame(
             columns = [
-                u := column("vss", layer = "m2", to = "top"),
-                v := column("vss", layer = "m2", to = "top"),
+                u := column(net("vss"), layer = "m2", to = "top"),
+                v := column(net("vss"), layer = "m2", to = "top"),
                 left_end(n, g),
                 right_end(n, g),
             ],
             rows = [
                 n := row("M0", sd = "down"),
-                g := rail("vss", contacts(n), v),
+                g := rail(net("vss"), contacts(n), v),
             ],
         ),
     ],
-    straps = [span := strap("vss", u, g, layer = "m3")],
+    straps = [span := strap(net("vss"), u, g, layer = "m3")],
     statements = [line_at(midline(span), y = 0)],
 )
 "#;
@@ -636,14 +636,14 @@ fn rail_end_construction_preserves_midline_bound_line_and_landmark_segments() {
     let with_landmark = r#"layout(
     interface = interface(
         ports = [
-            port("bias", p_bias),
-            port("inn", p_inn),
-            port("inp", p_inp),
-            port("mid", p_mid),
-            port("outn", p_outn),
-            port("outp", p_outp),
-            port("vdd", p_vdd),
-            port("vss", u),
+            expose(port("bias"), p_bias),
+            expose(port("inn"), p_inn),
+            expose(port("inp"), p_inp),
+            expose(port("mid"), p_mid),
+            expose(port("outn"), p_outn),
+            expose(port("outp"), p_outp),
+            expose(port("vdd"), p_vdd),
+            expose(port("vss"), u),
         ],
         landmarks = {
             "bus": midline(span),
@@ -652,25 +652,25 @@ fn rail_end_construction_preserves_midline_bound_line_and_landmark_segments() {
     frames = [
         frame(
             columns = [
-                u := column("vss", layer = "m2", to = "top"),
-                v := column("vss", layer = "m2", to = "top"),
+                u := column(net("vss"), layer = "m2", to = "top"),
+                v := column(net("vss"), layer = "m2", to = "top"),
                 left_end(n, g),
                 right_end(n, g),
-                p_bias := column("bias", layer = "m3", to = ["top", "bottom"]),
-                p_inn := column("inn", layer = "m3", to = ["top", "bottom"]),
-                p_inp := column("inp", layer = "m3", to = ["top", "bottom"]),
-                p_mid := column("mid", layer = "m3", to = ["top", "bottom"]),
-                p_outn := column("outn", layer = "m3", to = ["top", "bottom"]),
-                p_outp := column("outp", layer = "m3", to = ["top", "bottom"]),
-                p_vdd := column("vdd", layer = "m3", to = ["top", "bottom"]),
+                p_bias := column(net("bias"), layer = "m3", to = ["top", "bottom"]),
+                p_inn := column(net("inn"), layer = "m3", to = ["top", "bottom"]),
+                p_inp := column(net("inp"), layer = "m3", to = ["top", "bottom"]),
+                p_mid := column(net("mid"), layer = "m3", to = ["top", "bottom"]),
+                p_outn := column(net("outn"), layer = "m3", to = ["top", "bottom"]),
+                p_outp := column(net("outp"), layer = "m3", to = ["top", "bottom"]),
+                p_vdd := column(net("vdd"), layer = "m3", to = ["top", "bottom"]),
             ],
             rows = [
                 n := row("M0", sd = "down"),
-                g := rail("vss", contacts(n), v),
+                g := rail(net("vss"), contacts(n), v),
             ],
         ),
     ],
-    straps = [span := strap("vss", u, g, layer = "m3")],
+    straps = [span := strap(net("vss"), u, g, layer = "m3")],
 )
 "#;
     let found_lm = expanded(with_landmark).expect("landmark on rail-end strap expands");

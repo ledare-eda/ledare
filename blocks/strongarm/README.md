@@ -686,20 +686,20 @@ fingers throughout (finding 4) in 363 ps.
 In a SAR ADC, the capacitor DAC below the comparator joins its inputs at the
 cell's bottom edge, and the SAR logic above it its outputs and its clock at the
 top, which the layout's physical interface declares on the ports
-(`reaches("inp", to = "bottom")`, `reaches("outp", to = "top")`, and so on). The
-rows engine drew every pin over the cell's height, so that a parent could join
-it anywhere; three parameters chose otherwise: how far the outputs' pins reach
-(`outputs_reach`: `FULL`, or `TOP`, from the NMOS latch's drains, in the channel
-between the pair and the NMOS latch, up to the top edge), how far the inputs'
-(`inputs_reach`: `FULL`, or `BOTTOM`, from the pair's gates down to the bottom
-edge), and whether each output, as it crosses the axis, has a pin on one of its
-two columns or on both (`outputs_pins`: `ONE` or `BOTH`). A sweep compared them:
-the worst decision over the spec's 20 conditions after layout, and each net's
-capacitance summed from the extracted netlist, as the critique and the findings
-below sum it (every capacitor on any node of the net's resistor network, its
-terminals' included): an output's and an input's own, the mean of the net's and
-its mirror image's, which are within 0.01 fF; between the outputs; and between
-`inn` and `outp`. All pass DRC, LVS and the symmetry test.
+(`reaches(port("inp"), to = "bottom")`, `reaches(port("outp"), to = "top")`, and
+so on). The rows engine drew every pin over the cell's height, so that a parent
+could join it anywhere; three parameters chose otherwise: how far the outputs'
+pins reach (`outputs_reach`: `FULL`, or `TOP`, from the NMOS latch's drains, in
+the channel between the pair and the NMOS latch, up to the top edge), how far
+the inputs' (`inputs_reach`: `FULL`, or `BOTTOM`, from the pair's gates down to
+the bottom edge), and whether each output, as it crosses the axis, has a pin on
+one of its two columns or on both (`outputs_pins`: `ONE` or `BOTH`). A sweep
+compared them: the worst decision over the spec's 20 conditions after layout,
+and each net's capacitance summed from the extracted netlist, as the critique
+and the findings below sum it (every capacitor on any node of the net's resistor
+network, its terminals' included): an output's and an input's own, the mean of
+the net's and its mirror image's, which are within 0.01 fF; between the outputs;
+and between `inn` and `outp`. All pass DRC, LVS and the symmetry test.
 
 On sky130A:
 

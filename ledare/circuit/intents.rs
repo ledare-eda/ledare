@@ -251,7 +251,7 @@ pub fn ratio(value: &DummySwitch) -> String {
 
 /// A matched group of a block that a module places, at any depth, named by
 /// its members' paths from the module, as a parent's statements name it
-/// (`same_metal(["XC/M1", "XC/M2"], ...)`, `allow_unrelated_conductors`;
+/// (`same_metal([part("XC/M1"), part("XC/M2")], ...)`, `allow_unrelated_conductors`;
 /// [`placed_groups`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlacedGroup {

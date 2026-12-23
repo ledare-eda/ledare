@@ -2,30 +2,44 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("vin", vin_pin), port("out", out_pin), port("vss", body)]),
+    interface = interface(
+        ports = [
+            expose(port("vin"), vin_pin),
+            expose(port("out"), out_pin),
+            expose(port("vss"), body),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(chain, body),
-                vin_pin := column("vin", centred_on = contact_set(chain, "vin"), to = "top"),
-                out_pin := column("out", centred_on = contact_set(chain, "out"), to = "top"),
+                vin_pin := column(
+                    net("vin"),
+                    centred_on = contact_set(chain, net("vin")),
+                    to = "top",
+                ),
+                out_pin := column(
+                    net("out"),
+                    centred_on = contact_set(chain, net("out")),
+                    to = "top",
+                ),
                 right_end(chain, body),
-                vss_col := column("vss", layer = "m2"),
+                vss_col := column(net("vss"), layer = "m2"),
             ],
             rows = [
                 chain := resistors(
                     "R0 R1 R2 R3",
-                    body := rail("vss", vss_col),
+                    body := rail(net("vss"), vss_col),
                     tap = "down",
-                    turned = ["R1", "R3"],
+                    turned = [part("R1"), part("R3")],
                 ),
             ],
             straps = [
-                strap("vin", [contacts(chain), vin_pin]),
-                strap("top1", contacts(chain)),
-                strap("out", [contacts(chain), out_pin]),
-                strap("bottom1", contacts(chain)),
-                strap("vss", contacts(chain), vss_col),
+                strap(net("vin"), [contacts(chain), vin_pin]),
+                strap(net("top1"), contacts(chain)),
+                strap(net("out"), [contacts(chain), out_pin]),
+                strap(net("bottom1"), contacts(chain)),
+                strap(net("vss"), contacts(chain), vss_col),
             ],
         ),
     ],

@@ -8,15 +8,15 @@ layout(
         frame(
             columns = [
                 left_end(top, chain, body, spare),
-                vss := column("vss"),
-                vss := column("vss", when = not doubled),
-                extra := column("vss", when = doubled),
+                vss := column(net("vss")),
+                vss := column(net("vss"), when = not doubled),
+                extra := column(net("vss"), when = doubled),
                 right_end(top, chain, body, spare),
             ],
             rows = [
-                top := rail("vss", vss, extra),
-                chain := resistors("R1 R2", body := rail("vss", when = doubled), tap = "down"),
-                spare := rail("vdd", when = doubled),
+                top := rail(net("vss"), vss, extra),
+                chain := resistors("R1 R2", body := rail(net("vss"), when = doubled), tap = "down"),
+                spare := rail(net("vdd"), when = doubled),
             ],
         ),
     ],

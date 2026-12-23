@@ -6,16 +6,16 @@ layout(
         frame(
             columns = [
                 left_end(stages),
-                up := column("vss", layer = "m1", to = ["top", "bottom"]),
-                c := column("mid", layer = "m2", to = ["bottom"]),
+                up := column(net("vss"), layer = "m1", to = ["top", "bottom"]),
+                c := column(net("mid"), layer = "m2", to = ["bottom"]),
                 right_end(stages),
             ],
             rows = [
-                stages := cells("X2", turned = {"X2": 90}),
-                t := track(wire("mid", c, layer = "m2", to = ["right"])),
+                stages := cell(part("X2"), turned = 90),
+                t := track(wire(net("mid"), c, layer = "m2", to = ["right"])),
             ],
             straps = [
-                strap("vss", [contacts(stages), up], layer = "m1"),
+                strap(net("vss"), [contacts(stages), up], layer = "m1"),
             ],
         ),
     ],

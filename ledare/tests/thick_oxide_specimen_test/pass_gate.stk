@@ -12,11 +12,11 @@
 layout(
     interface = interface(
         ports = [
-            port("en", en_pin),
-            port("vdd", vdd2),
-            port("vss", vss2),
-            port("a", a_pin),
-            port("y", y_pin),
+            expose(port("en"), en_pin),
+            expose(port("vdd"), vdd2),
+            expose(port("vss"), vss2),
+            expose(port("a"), a_pin),
+            expose(port("y"), y_pin),
         ],
     ),
     frames = [
@@ -24,56 +24,60 @@ layout(
             columns = [
                 left_end(vdd2, pmos2, nmos2, vss2),
                 right_end(vdd2, pmos2, nmos2, vss2),
-                enb_col := column("enb"),
-                en_pin := column("en", to = "top"),
+                enb_col := column(net("enb")),
+                en_pin := column(net("en"), to = "top"),
             ],
             rows = [
-                vdd2 := rail("vdd", contacts(pmos2)),
+                vdd2 := rail(net("vdd"), contacts(pmos2)),
                 pmos2 := row(
                     "MP2",
-                    below = [t_enb_p := track(wire("enb", contacts(pmos2), enb_p := via(enb_col)))],
+                    below = [
+                        t_enb_p := track(wire(net("enb"), contacts(pmos2), enb_p := via(enb_col))),
+                    ],
                     sd = "up",
                 ),
-                t_en_d := track(wire("en", gate(pmos2), gate(nmos2), en_d := via(en_pin))),
+                t_en_d := track(wire(net("en"), gate(pmos2), gate(nmos2), en_d := via(en_pin))),
                 nmos2 := row(
                     "MN2",
-                    below = [t_enb_n := track(wire("enb", contacts(nmos2), enb_n := via(enb_col)))],
+                    below = [
+                        t_enb_n := track(wire(net("enb"), contacts(nmos2), enb_n := via(enb_col))),
+                    ],
                     sd = "down",
                 ),
-                vss2 := rail("vss", contacts(nmos2)),
+                vss2 := rail(net("vss"), contacts(nmos2)),
             ],
         ),
         frame(
             columns = [
-                a_pin := column("a", to = "top"),
+                a_pin := column(net("a"), to = "top"),
                 left_end(vdd1, pmos1, nmos1, vss1),
                 right_end(vdd1, pmos1, nmos1, vss1),
-                y_pin := column("y", to = "bottom"),
+                y_pin := column(net("y"), to = "bottom"),
             ],
             rows = [
-                vdd1 := rail("vdd"),
+                vdd1 := rail(net("vdd")),
                 pmos1 := row(
                     "MP1",
-                    above = [t_a_p := track(wire("a", a_pin, contacts(pmos1)))],
-                    below = [t_y_p := track(wire("y", contacts(pmos1), y_pin))],
+                    above = [t_a_p := track(wire(net("a"), a_pin, contacts(pmos1)))],
+                    below = [t_y_p := track(wire(net("y"), contacts(pmos1), y_pin))],
                     sd = "up",
                 ),
-                t_enb_g := track(wire("enb", enb_g := via(enb_col), gate(pmos1))),
-                t_en_g := track(wire("en", en_g := via(en_pin), gate(nmos1))),
+                t_enb_g := track(wire(net("enb"), enb_g := via(enb_col), gate(pmos1))),
+                t_en_g := track(wire(net("en"), en_g := via(en_pin), gate(nmos1))),
                 nmos1 := row(
                     "MN1",
-                    above = [t_y_n := track(wire("y", contacts(nmos1), y_pin))],
-                    below = [t_a_n := track(wire("a", a_pin, contacts(nmos1)))],
+                    above = [t_y_n := track(wire(net("y"), contacts(nmos1), y_pin))],
+                    below = [t_a_n := track(wire(net("a"), a_pin, contacts(nmos1)))],
                     sd = "down",
                 ),
-                vss1 := rail("vss"),
+                vss1 := rail(net("vss")),
             ],
         ),
     ],
     align = "bottom",
     straps = [
-        strap("vdd", vdd2, vdd1, layer = "m2"),
-        strap("vss", vss2, vss1, layer = "m2"),
+        strap(net("vdd"), vdd2, vdd1, layer = "m2"),
+        strap(net("vss"), vss2, vss1, layer = "m2"),
     ],
     statements = [
         above(enb_p, enb_g),

@@ -10,29 +10,29 @@
 layout(
     interface = interface(
         ports = [
-            port("mid", edge_part(mid_col, "top")),
-            port("g", edge_part(g_col, "bottom")),
-            port("s", s_col),
+            expose(port("mid"), edge_part(mid_col, "top")),
+            expose(port("g"), edge_part(g_col, "bottom")),
+            expose(port("s"), s_col),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(ground, m1),
-                mid_col := column("mid", to = "top"),
-                g_col := column("g", to = "bottom"),
+                mid_col := column(net("mid"), to = "top"),
+                g_col := column(net("g"), to = "bottom"),
                 right_end(ground, m1),
-                s_col := column("s", to = ["top", "bottom"]),
+                s_col := column(net("s"), to = ["top", "bottom"]),
             ],
             rows = [
-                ground := rail("s", contacts(m1), s_col),
-                t_mid := track(wire("mid", contacts(m1), mid_col)),
+                ground := rail(net("s"), contacts(m1), s_col),
+                t_mid := track(wire(net("mid"), contacts(m1), mid_col)),
                 m1 := row("M1", sd = "up"),
-                t_g := track(wire("g", gate(m1), g_col)),
+                t_g := track(wire(net("g"), gate(m1), g_col)),
             ],
         ),
     ],
     statements = [
-        single_cuts(["mid", "s"]),
+        single_cuts([net("mid"), net("s")]),
     ],
 )

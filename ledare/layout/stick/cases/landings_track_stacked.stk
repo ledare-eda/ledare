@@ -2,40 +2,56 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("vss", taps), port("x", s_x), port("ibias", s_ibias)]),
+    interface = interface(
+        ports = [
+            expose(port("vss"), taps),
+            expose(port("x"), s_x),
+            expose(port("ibias"), s_ibias),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(upper, tail, taps),
-                l_col := column("tail", centred_on = outer(contact_set(left(upper), "tail"))),
-                r_col := column("tail", centred_on = outer(contact_set(right(upper), "tail"))),
+                l_col := column(
+                    net("tail"),
+                    centred_on = outer(contact_set(left(upper), net("tail"))),
+                ),
+                r_col := column(
+                    net("tail"),
+                    centred_on = outer(contact_set(right(upper), net("tail"))),
+                ),
                 right_end(upper, tail, taps),
             ],
             rows = [
                 upper := row(
                     "M1 | M1",
-                    below = [t_x := track(wire("x", contacts(upper)))],
+                    below = [t_x := track(wire(net("x"), contacts(upper)))],
                     sd = "down",
                 ),
                 t_upper := track(
-                    wire("tail", [contacts(left(upper)), l_col], [contacts(right(upper)), r_col]),
+                    wire(
+                        net("tail"),
+                        [contacts(left(upper)), l_col],
+                        [contacts(right(upper)), r_col],
+                    ),
                 ),
                 tail := row(
                     "M5 M0 | M0 M5",
-                    below = [t_ibias := track(wire("ibias", contacts(tail)))],
+                    below = [t_ibias := track(wire(net("ibias"), contacts(tail)))],
                     sd = "down",
                 ),
                 t_tail := track(
                     wire(
-                        "tail",
+                        net("tail"),
                         [contacts(tail), via(l_col, cuts = "two_x"), via(r_col, cuts = "two_x")],
                     ),
                 ),
-                taps := rail("vss", contacts(tail)),
+                taps := rail(net("vss"), contacts(tail)),
             ],
             straps = [
-                s_x := strap("x", contacts(upper), gate(upper)),
-                s_ibias := strap("ibias", contacts(tail), gate(tail)),
+                s_x := strap(net("x"), contacts(upper), gate(upper)),
+                s_ibias := strap(net("ibias"), contacts(tail), gate(tail)),
             ],
             symmetry = [
                 mirror_x(columns = {l_col: r_col}),

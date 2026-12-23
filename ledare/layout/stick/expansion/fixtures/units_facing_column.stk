@@ -12,28 +12,30 @@
 layout(
     interface = interface(
         ports = [
-            port("outp", edge_part(p_col, "top")),
-            port("vss", vss_col),
-            port("outn", edge_part(n_col, "bottom")),
+            expose(port("outp"), edge_part(p_col, "top")),
+            expose(port("vss"), vss_col),
+            expose(port("outn"), edge_part(n_col, "bottom")),
         ],
     ),
     frames = [
         frame(
             columns = [
-                p_col := column("outp", to = "top"),
+                p_col := column(net("outp"), to = "top"),
                 left_end(upper, lower),
-                vss_col := column("vss", unordered = [upper, lower], to = ["bottom", "top"]),
+                vss_col := column(net("vss"), unordered = [upper, lower], to = ["bottom", "top"]),
                 right_end(upper, lower),
-                n_col := column("outn", to = "bottom"),
+                n_col := column(net("outn"), to = "bottom"),
             ],
             rows = [
                 upper := capacitor_units("C1", legs = "down"),
-                feet := track(wire("vss", contacts(upper), vss_col, contacts(lower), layer = "m5")),
+                feet := track(
+                    wire(net("vss"), contacts(upper), vss_col, contacts(lower), layer = "m5"),
+                ),
                 lower := capacitor_units("C2", legs = "up"),
             ],
             straps = [
-                strap("outp", p_col, contacts(upper), layer = "m5"),
-                strap("outn", contacts(lower), n_col, layer = "m5"),
+                strap(net("outp"), p_col, contacts(upper), layer = "m5"),
+                strap(net("outn"), contacts(lower), n_col, layer = "m5"),
             ],
         ),
     ],

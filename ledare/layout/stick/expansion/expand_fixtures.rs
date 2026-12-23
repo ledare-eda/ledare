@@ -142,16 +142,16 @@ pub(super) fn mirrored_frame(symmetry: &str) -> String {
         "        frame(
             columns = [
                 left_end(top, upper, lower, bottom),
-                tail_col := column(\"tail\"),
+                tail_col := column(net(\"tail\")),
                 right_end(top, upper, lower, bottom),
             ],
             rows = [
-                top := rail(\"vss\"),
-                t_upper := track(wire(\"tail\", [contacts(upper), tail_col])),
+                top := rail(net(\"vss\")),
+                t_upper := track(wire(net(\"tail\"), [contacts(upper), tail_col])),
                 upper := row(\"M0\", sd = \"up\"),
                 lower := row(\"M0\", sd = \"down\"),
-                t_lower := track(wire(\"tail\", [contacts(lower), tail_col])),
-                bottom := rail(\"vss\"),
+                t_lower := track(wire(net(\"tail\"), [contacts(lower), tail_col])),
+                bottom := rail(net(\"vss\")),
             ],
             symmetry = [
 {symmetry}            ],

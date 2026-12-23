@@ -18,16 +18,16 @@ def ringed():
     return layout(
         interface = interface(
             ports = [
-                port("d", edge_part(d_col, "bottom")),
-                port("s", s_col),
-                port("g", edge_part(g_col, "top")),
+                expose(port("d"), edge_part(d_col, "bottom")),
+                expose(port("s"), s_col),
+                expose(port("g"), edge_part(g_col, "top")),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     d_col := column(
-                        "d",
+                        net("d"),
                         min_width = pin_width,
                         to = "bottom",
                         why = """
@@ -39,24 +39,24 @@ def ringed():
                     ),
                     left_end(ring_top, m, ring_bottom),
                     right_end(ring_top, m, ring_bottom),
-                    s_col := column("s", min_width = pin_width),
-                    g_col := column("g", min_width = pin_width, to = "top"),
+                    s_col := column(net("s"), min_width = pin_width),
+                    g_col := column(net("g"), min_width = pin_width, to = "top"),
                 ],
                 rows = [
-                    ring_top := rail("s", s_col),
+                    ring_top := rail(net("s"), s_col),
                     m := row(
                         "M1",
-                        above = [t_g := track(wire("g", gate(m), g_col))],
-                        below = [t_d := track(wire("d", d_col, contacts(m)))],
+                        above = [t_g := track(wire(net("g"), gate(m), g_col))],
+                        below = [t_d := track(wire(net("d"), d_col, contacts(m)))],
                         sd = "down",
                     ),
-                    ring_bottom := rail("s", contacts(m), s_col, ring = ring_top),
+                    ring_bottom := rail(net("s"), contacts(m), s_col, ring = ring_top),
                 ],
             ),
         ],
         statements = [
             least_gap(ring_top, m, 0),
-            single_cuts(["d", "g", "s"]),
+            single_cuts([net("d"), net("g"), net("s")]),
         ],
     )
 
@@ -68,9 +68,9 @@ def held():
     return layout(
         interface = interface(
             ports = [
-                port("d", contact_set(x1, "d")),
-                port("g", contact_set(x1, "g")),
-                port("s", contact_set(x1, "s")),
+                expose(port("d"), contact_set(x1, net("d"))),
+                expose(port("g"), contact_set(x1, net("g"))),
+                expose(port("s"), contact_set(x1, net("s"))),
             ],
         ),
         frames = [
@@ -80,7 +80,7 @@ def held():
                     right_end(x1),
                 ],
                 rows = [
-                    x1 := cells("X1"),
+                    x1 := cell(part("X1")),
                 ],
             ),
         ],
@@ -90,41 +90,41 @@ def held():
 layout(
     interface = interface(
         ports = [
-            port("d", edge_part(d_col, "top")),
-            port("s", s_col),
-            port("g", edge_part(g_col, "bottom")),
+            expose(port("d"), edge_part(d_col, "top")),
+            expose(port("s"), s_col),
+            expose(port("g"), edge_part(g_col, "bottom")),
         ],
     ),
     frames = [
         frame(
             columns = [
-                d_col := column("d", to = "top"),
+                d_col := column(net("d"), to = "top"),
                 left_end(a, b),
                 right_end(a, b),
-                s_col := column("s"),
-                g_col := column("g", to = "bottom"),
+                s_col := column(net("s")),
+                g_col := column(net("g"), to = "bottom"),
             ],
             rows = [
-                a := cells(
+                a := cell(
                     ringed(),
                     above = [
-                        t_ag := track(wire("g", contacts(a), g_col, layer = "m4")),
-                        t_as := track(wire("s", contacts(a), s_col, layer = "m4")),
-                        t_ad := track(wire("d", d_col, contacts(a), layer = "m4")),
+                        t_ag := track(wire(net("g"), contacts(a), g_col, layer = "m4")),
+                        t_as := track(wire(net("s"), contacts(a), s_col, layer = "m4")),
+                        t_ad := track(wire(net("d"), d_col, contacts(a), layer = "m4")),
                     ],
                 ),
-                b := cells(
+                b := cell(
                     held(),
                     above = [
-                        t_bd := track(wire("d", d_col, contacts(b), layer = "m4")),
-                        t_bs := track(wire("s", contacts(b), s_col, layer = "m4")),
-                        t_bg := track(wire("g", contacts(b), g_col, layer = "m4")),
+                        t_bd := track(wire(net("d"), d_col, contacts(b), layer = "m4")),
+                        t_bs := track(wire(net("s"), contacts(b), s_col, layer = "m4")),
+                        t_bg := track(wire(net("g"), contacts(b), g_col, layer = "m4")),
                     ],
                 ),
             ],
         ),
     ],
     statements = [
-        single_cuts(["d", "g", "s"]),
+        single_cuts([net("d"), net("g"), net("s")]),
     ],
 )

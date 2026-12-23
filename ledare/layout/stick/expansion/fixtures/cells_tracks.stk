@@ -2,29 +2,34 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("mid", mid_col), port("tail", w_tail)]),
+    interface = interface(ports = [expose(port("mid"), mid_col), expose(port("tail"), w_tail)]),
     frames = [
         frame(
             columns = [
                 left_end(pair, stages, ground),
                 right_end(pair, stages, ground),
-                mid_col := column("mid", to = "top"),
+                mid_col := column(net("mid"), to = "top"),
             ],
             rows = [
                 pair := row("M1 M2", sd = "down"),
                 stages := cells(
                     "X1 X2",
                     above = [
-                        t_vdd := track(wire("vdd", contacts(stages), to = ["left"])),
-                        t_mid := track(wire("mid", contacts(stages), mid_col, layer = "m4")),
+                        t_vdd := track(wire(net("vdd"), contacts(stages), to = ["left"])),
+                        t_mid := track(wire(net("mid"), contacts(stages), mid_col, layer = "m4")),
                     ],
                     below = [
                         t_tail := track(
-                            w_tail := wire("tail", contacts(stages), layer = "m4", to = ["right"]),
+                            w_tail := wire(
+                                net("tail"),
+                                contacts(stages),
+                                layer = "m4",
+                                to = ["right"],
+                            ),
                         ),
                     ],
                 ),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],

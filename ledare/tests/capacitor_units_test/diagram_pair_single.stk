@@ -16,38 +16,38 @@ above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 layout(
     interface = interface(
         ports = [
-            port("vss", sites = {"left": vss_left, "right": vss_right}),
-            port("top", sites = {"left": top_left, "right": top_right}),
-            port("bn", bn_col),
-            port("bp", bp_col),
+            expose(port("vss"), sites = {"left": vss_left, "right": vss_right}),
+            expose(port("top"), sites = {"left": top_left, "right": top_right}),
+            expose(port("bn"), bn_col),
+            expose(port("bp"), bp_col),
         ],
         requires_from_parent = [
-            connect("vss", any_of = ["left", "right"]),
-            connect("top", any_of = ["left", "right"]),
+            connect(port("vss"), any_of = ["left", "right"]),
+            connect(port("top"), any_of = ["left", "right"]),
         ],
     ),
     frames = [
         frame(
             columns = [
-                vss_left := column("vss", to = ["bottom", "top"]),
-                top_left := column("top", to = ["bottom", "top"]),
-                bn_col := column("bn", to = ["bottom", "top"]),
+                vss_left := column(net("vss"), to = ["bottom", "top"]),
+                top_left := column(net("top"), to = ["bottom", "top"]),
+                bn_col := column(net("bn"), to = ["bottom", "top"]),
                 left_end(upper, tie),
                 right_end(upper, tie),
-                bp_col := column("bp", to = ["bottom", "top"]),
-                top_right := column("top", to = ["bottom", "top"]),
-                vss_right := column("vss", to = ["bottom", "top"]),
+                bp_col := column(net("bp"), to = ["bottom", "top"]),
+                top_right := column(net("top"), to = ["bottom", "top"]),
+                vss_right := column(net("vss"), to = ["bottom", "top"]),
             ],
             rows = [
                 upper := capacitor_units("C1 | C2", legs = "down"),
                 feet := track(
-                    wire("bn", bn_col, contacts(upper), layer = above_plate),
-                    wire("bp", contacts(upper), bp_col, layer = above_plate),
+                    wire(net("bn"), bn_col, contacts(upper), layer = above_plate),
+                    wire(net("bp"), contacts(upper), bp_col, layer = above_plate),
                 ),
-                tie := rail("vss", vss_left, vss_right),
+                tie := rail(net("vss"), vss_left, vss_right),
             ],
             straps = [
-                strap("top", top_left, contacts(upper), top_right, layer = above_plate),
+                strap(net("top"), top_left, contacts(upper), top_right, layer = above_plate),
             ],
             symmetry = [
                 mirror_x(

@@ -11,7 +11,13 @@
 def shell():
     """`core`, and its own waiver of XD's group."""
     return layout(
-        interface = interface(ports = [forward("XD.p"), forward("XD.n"), forward("XD.vss")]),
+        interface = interface(
+            ports = [
+                forward(pin("XD.p")),
+                forward(pin("XD.n")),
+                forward(pin("XD.vss")),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -19,12 +25,15 @@ def shell():
                     right_end(i),
                 ],
                 rows = [
-                    i := cells(core()),
+                    i := cell(core()),
                 ],
             ),
         ],
         statements = [
-            allow_unrelated_conductors(["XD/M1", "XD/M2"], why = "shell's own routing crosses"),
+            allow_unrelated_conductors(
+                [part("XD/M1"), part("XD/M2")],
+                why = "shell's own routing crosses",
+            ),
         ],
     )
 
@@ -32,7 +41,13 @@ def shell():
 def core():
     """XD, forwarding its ports."""
     return layout(
-        interface = interface(ports = [forward("XD.p"), forward("XD.n"), forward("XD.vss")]),
+        interface = interface(
+            ports = [
+                forward(pin("XD.p")),
+                forward(pin("XD.n")),
+                forward(pin("XD.vss")),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -40,7 +55,7 @@ def core():
                     right_end(d),
                 ],
                 rows = [
-                    d := cells("XD"),
+                    d := cell(part("XD")),
                 ],
             ),
         ],
@@ -50,14 +65,17 @@ def core():
 layout(
     interface = interface(
         ports = [
-            forward("XC.p"),
-            forward("XC.n"),
-            forward("XD.p"),
-            forward("XD.n"),
-            port("vss", sites = {"c": contact_set(c, "vss"), "o": contact_set(o, "vss")}),
+            forward(pin("XC.p")),
+            forward(pin("XC.n")),
+            forward(pin("XD.p")),
+            forward(pin("XD.n")),
+            expose(
+                port("vss"),
+                sites = {"c": contact_set(c, net("vss")), "o": contact_set(o, net("vss"))},
+            ),
         ],
         requires_from_parent = [
-            connect("vss", all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     ),
     frames = [
@@ -67,12 +85,12 @@ layout(
                 right_end(c, o),
             ],
             rows = [
-                c := cells("XC"),
-                o := cells(shell()),
+                c := cell(part("XC")),
+                o := cell(shell()),
             ],
         ),
     ],
     statements = [
-        same_metal(["XD/M1", "XD/M2"], coverage = "equal"),
+        same_metal([part("XD/M1"), part("XD/M2")], coverage = "equal"),
     ],
 )

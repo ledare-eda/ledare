@@ -9,11 +9,11 @@ def comparator():
     return layout(
         interface = interface(
             ports = [
-                forward("XC.clk"),
-                forward("XC.outn"),
-                forward("XC.outp"),
-                forward("XC.vdd"),
-                forward("XC.vss"),
+                forward(pin("XC.clk")),
+                forward(pin("XC.outn")),
+                forward(pin("XC.outp")),
+                forward(pin("XC.vdd")),
+                forward(pin("XC.vss")),
             ],
         ),
         frames = [
@@ -23,7 +23,7 @@ def comparator():
                     right_end(cmp),
                 ],
                 rows = [
-                    cmp := cells("XC"),
+                    cmp := cell(part("XC")),
                 ],
             ),
         ],
@@ -35,12 +35,12 @@ layout(
         frame(
             columns = [
                 left_end(c),
-                clk_col := column("clk"),
+                clk_col := column(net("clk")),
                 right_end(c),
             ],
             rows = [
-                c := cells(comparator()),
-                t_clk := track(wire("clk", [contacts(c), clk_col])),
+                c := cell(comparator()),
+                t_clk := track(wire(net("clk"), [contacts(c), clk_col])),
             ],
         ),
     ],

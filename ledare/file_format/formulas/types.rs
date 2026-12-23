@@ -78,6 +78,7 @@ impl<T: FormulaType> FormulaType for List<T> {
         let mut item = Expect::default();
         T::expect(&mut item);
         e.list = item.str;
+        e.references = item.reference;
     }
     fn name() -> String {
         format!("List[{}]", T::name())

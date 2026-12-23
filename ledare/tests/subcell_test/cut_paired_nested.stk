@@ -22,20 +22,23 @@ def both():
     return layout(
         interface = interface(
             ports = [
-                port("vss", sites = {"left": edge_part(vl, "top"), "right": edge_part(vr, "top")}),
-                port("outp", edge_part(p, "top")),
-                port("outn", edge_part(n, "top")),
-                port("bias", contact_set(loads, "bias")),
-                port("inp", contact_set(inputs, "inp")),
-                port("inn", contact_set(inputs, "inn")),
-                port("clk", contact_set(inputs, "clk")),
+                expose(
+                    port("vss"),
+                    sites = {"left": edge_part(vl, "top"), "right": edge_part(vr, "top")},
+                ),
+                expose(port("outp"), edge_part(p, "top")),
+                expose(port("outn"), edge_part(n, "top")),
+                expose(port("bias"), contact_set(loads, net("bias"))),
+                expose(port("inp"), contact_set(inputs, net("inp"))),
+                expose(port("inn"), contact_set(inputs, net("inn"))),
+                expose(port("clk"), contact_set(inputs, net("clk"))),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     oe := column(
-                        "outp",
+                        net("outp"),
                         to = ["top", "bottom"],
                         why = """
                             a column of outp on the left alone, which leaves the box of `both` too
@@ -46,45 +49,48 @@ def both():
                         """,
                     ),
                     vl := column(
-                        "vss",
+                        net("vss"),
                         to = ["top", "bottom"],
                         why = """
                             its pins at its top edge alone, which the block passes through as copies
                             of them, away from the vias that land on the columns
                         """,
                     ),
-                    p := column("outp", to = ["top", "bottom"]),
+                    p := column(net("outp"), to = ["top", "bottom"]),
                     left_end(loads, inputs),
                     right_end(loads, inputs),
-                    n := column("outn", to = ["top", "bottom"]),
-                    vr := column("vss", to = ["top", "bottom"]),
+                    n := column(net("outn"), to = ["top", "bottom"]),
+                    vr := column(net("vss"), to = ["top", "bottom"]),
                 ],
                 rows = [
-                    loads := cells(
+                    loads := cell(
                         load(),
-                        mirrored = ["load"],
+                        mirrored = True,
                         above = [
-                            t_lv := track(wire("vss", vl, contacts(loads), vr, layer = "m4")),
+                            t_lv := track(wire(net("vss"), vl, contacts(loads), vr, layer = "m4")),
                             t_lo := track(
-                                wire("outp", oe, p, contacts(loads), layer = "m4"),
-                                wire("outn", contacts(loads), n, layer = "m4"),
+                                wire(net("outp"), oe, p, contacts(loads), layer = "m4"),
+                                wire(net("outn"), contacts(loads), n, layer = "m4"),
                             ),
                         ],
                     ),
-                    inputs := cells(
+                    inputs := cell(
                         pair(),
-                        mirrored = ["pair"],
+                        mirrored = True,
                         above = [
-                            t_iv := track(wire("vss", vl, contacts(inputs), vr, layer = "m4")),
+                            t_iv := track(wire(net("vss"), vl, contacts(inputs), vr, layer = "m4")),
                             t_io := track(
-                                wire("outp", p, contacts(inputs), layer = "m4"),
-                                wire("outn", contacts(inputs), n, layer = "m4"),
+                                wire(net("outp"), p, contacts(inputs), layer = "m4"),
+                                wire(net("outn"), contacts(inputs), n, layer = "m4"),
                             ),
                         ],
                     ),
                 ],
                 symmetry = [
-                    mirror_x(nets = {"inp": "inn", "outn": "outp"}, columns = {vl: vr, p: n}),
+                    mirror_x(
+                        nets = {net("inp"): net("inn"), net("outn"): net("outp")},
+                        columns = {vl: vr, p: n},
+                    ),
                 ],
             ),
         ],
@@ -99,17 +105,17 @@ def load():
     return layout(
         interface = interface(
             ports = [
-                port("vss", sites = {"left": vl, "right": vr}),
-                port("outn", n),
-                port("bias", edge_part(b, "bottom")),
-                port("outp", p),
+                expose(port("vss"), sites = {"left": vl, "right": vr}),
+                expose(port("outn"), n),
+                expose(port("bias"), edge_part(b, "bottom")),
+                expose(port("outp"), p),
             ],
         ),
         frames = [
             frame(
                 columns = [
                     ve := column(
-                        "vss",
+                        net("vss"),
                         to = ["top", "bottom"],
                         why = """
                             a column of vss on the left alone, which leaves the load's box
@@ -118,7 +124,7 @@ def load():
                         """,
                     ),
                     vl := column(
-                        "vss",
+                        net("vss"),
                         min_width = pin_width,
                         to = ["top", "bottom"],
                         why = """
@@ -128,29 +134,29 @@ def load():
                             drawn.stk's
                         """,
                     ),
-                    n := column("outn", min_width = pin_width, to = ["top", "bottom"]),
+                    n := column(net("outn"), min_width = pin_width, to = ["top", "bottom"]),
                     left_end(ground, m),
-                    b := column("bias", min_width = pin_width, to = "bottom"),
+                    b := column(net("bias"), min_width = pin_width, to = "bottom"),
                     right_end(ground, m),
-                    p := column("outp", min_width = pin_width, to = ["top", "bottom"]),
-                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"]),
+                    p := column(net("outp"), min_width = pin_width, to = ["top", "bottom"]),
+                    vr := column(net("vss"), min_width = pin_width, to = ["top", "bottom"]),
                 ],
                 rows = [
-                    ground := rail("vss", contacts(m), ve, vl, vr),
+                    ground := rail(net("vss"), contacts(m), ve, vl, vr),
                     m := row(
                         "M3 | M4",
                         above = [
                             t_out := track(
-                                wire("outn", n, contacts(m)),
-                                wire("outp", contacts(m), p),
+                                wire(net("outn"), n, contacts(m)),
+                                wire(net("outp"), contacts(m), p),
                             ),
                         ],
                         sd = "up",
                     ),
-                    t_bias := track(wire("bias", gate(m), b)),
+                    t_bias := track(wire(net("bias"), gate(m), b)),
                 ],
                 symmetry = [
-                    mirror_x(nets = {"outn": "outp"}, columns = {vl: vr, n: p, b: b}),
+                    mirror_x(nets = {net("outn"): net("outp")}, columns = {vl: vr, n: p, b: b}),
                 ],
             ),
         ],
@@ -167,46 +173,46 @@ def pair():
     return layout(
         interface = interface(
             ports = [
-                port("vss", sites = {"left": vl, "right": vr}),
-                port("outn", n),
-                port("inp", edge_part(i, "bottom")),
-                port("clk", edge_part(c, "bottom")),
-                port("inn", edge_part(j, "bottom")),
-                port("outp", p),
+                expose(port("vss"), sites = {"left": vl, "right": vr}),
+                expose(port("outn"), n),
+                expose(port("inp"), edge_part(i, "bottom")),
+                expose(port("clk"), edge_part(c, "bottom")),
+                expose(port("inn"), edge_part(j, "bottom")),
+                expose(port("outp"), p),
             ],
         ),
         frames = [
             frame(
                 columns = [
-                    vl := column("vss", min_width = pin_width, to = ["top", "bottom"]),
-                    n := column("outn", min_width = pin_width, to = ["top", "bottom"]),
-                    i := column("inp", min_width = pin_width, to = "bottom"),
+                    vl := column(net("vss"), min_width = pin_width, to = ["top", "bottom"]),
+                    n := column(net("outn"), min_width = pin_width, to = ["top", "bottom"]),
+                    i := column(net("inp"), min_width = pin_width, to = "bottom"),
                     left_end(ground, m),
-                    c := column("clk", min_width = pin_width, to = "bottom"),
+                    c := column(net("clk"), min_width = pin_width, to = "bottom"),
                     right_end(ground, m),
-                    j := column("inn", min_width = pin_width, to = "bottom"),
-                    p := column("outp", min_width = pin_width, to = ["top", "bottom"]),
-                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"]),
+                    j := column(net("inn"), min_width = pin_width, to = "bottom"),
+                    p := column(net("outp"), min_width = pin_width, to = ["top", "bottom"]),
+                    vr := column(net("vss"), min_width = pin_width, to = ["top", "bottom"]),
                 ],
                 rows = [
-                    ground := rail("vss", contacts(m), vl, vr),
+                    ground := rail(net("vss"), contacts(m), vl, vr),
                     m := row(
                         "M1 M0 | M0 M2",
                         above = [
                             t_out := track(
-                                wire("outn", n, contacts(m)),
-                                wire("outp", contacts(m), p),
+                                wire(net("outn"), n, contacts(m)),
+                                wire(net("outp"), contacts(m), p),
                             ),
-                            t_tail := track(wire("tail", contacts(m))),
+                            t_tail := track(wire(net("tail"), contacts(m))),
                         ],
                         sd = "up",
                     ),
-                    t_in := track(wire("inp", i, gate(m)), wire("inn", gate(m), j)),
-                    t_clk := track(wire("clk", gate(m), c)),
+                    t_in := track(wire(net("inp"), i, gate(m)), wire(net("inn"), gate(m), j)),
+                    t_clk := track(wire(net("clk"), gate(m), c)),
                 ],
                 symmetry = [
                     mirror_x(
-                        nets = {"inp": "inn", "outn": "outp"},
+                        nets = {net("inp"): net("inn"), net("outn"): net("outp")},
                         columns = {vl: vr, n: p, i: j, c: c},
                     ),
                 ],
@@ -218,22 +224,22 @@ def pair():
 layout(
     interface = interface(
         ports = [
-            port(
-                "vss",
+            expose(
+                port("vss"),
                 sites = {
-                    "left": contact_set(x, "vss", only_sites = ["left"]),
-                    "right": contact_set(x, "vss", only_sites = ["right"]),
+                    "left": contact_set(x, net("vss"), only_sites = ["left"]),
+                    "right": contact_set(x, net("vss"), only_sites = ["right"]),
                 },
             ),
-            port("outp", contact_set(x, "outp")),
-            port("outn", contact_set(x, "outn")),
-            port("bias", contact_set(x, "bias")),
-            port("inp", contact_set(x, "inp")),
-            port("inn", contact_set(x, "inn")),
-            port("clk", contact_set(x, "clk")),
+            expose(port("outp"), contact_set(x, net("outp"))),
+            expose(port("outn"), contact_set(x, net("outn"))),
+            expose(port("bias"), contact_set(x, net("bias"))),
+            expose(port("inp"), contact_set(x, net("inp"))),
+            expose(port("inn"), contact_set(x, net("inn"))),
+            expose(port("clk"), contact_set(x, net("clk"))),
         ],
         requires_from_parent = [
-            connect("vss", any_of = ["left", "right"]),
+            connect(port("vss"), any_of = ["left", "right"]),
         ],
     ),
     frames = [
@@ -243,11 +249,11 @@ layout(
                 right_end(x),
             ],
             rows = [
-                x := cells(both()),
+                x := cell(both()),
             ],
         ),
     ],
     statements = [
-        same_metal(["M1", "M2"], coverage = "equal"),
+        same_metal([part("M1"), part("M2")], coverage = "equal"),
     ],
 )

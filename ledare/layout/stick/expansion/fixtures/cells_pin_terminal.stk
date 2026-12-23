@@ -12,20 +12,20 @@ layout(
     frames = [
         frame(
             columns = [
-                b_left := column("bias", to = "top"),
+                b_left := column(net("bias"), to = "top"),
                 left_end(strips),
-                up := column("bias", centred_on = contact_set(strips, "bias")),
-                in_col := column("bias", to = "bottom"),
+                up := column(net("bias"), centred_on = contact_set(strips, net("bias"))),
+                in_col := column(net("bias"), to = "bottom"),
                 right_end(strips),
             ],
             rows = [
-                strips := cells(
-                    "XK",
-                    above = [t := track(wire("bias", b_left, in_col, layer = "m4"))],
+                strips := cell(
+                    part("XK"),
+                    above = [t := track(wire(net("bias"), b_left, in_col, layer = "m4"))],
                 ),
             ],
             straps = [
-                strap("bias", b_left, [contacts(strips), up], layer = "m3"),
+                strap(net("bias"), b_left, [contacts(strips), up], layer = "m3"),
             ],
         ),
     ],

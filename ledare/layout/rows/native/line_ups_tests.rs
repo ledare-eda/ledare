@@ -197,7 +197,7 @@ fn a_line_up_places_a_row_within_one_frame_of_several_and_not_across_two() {
     };
     assert_eq!(
         words,
-        "cells.stk:9: line_up(contact_set(upper, \"out\"), contact_set(lower, \"out\")): it \
+        "cells.stk:9: line_up(contact_set(upper, net(\"out\")), contact_set(lower, net(\"out\"))): it \
          lines up row 'upper' of frame 'upper' with row 'lower' of frame 'lower', but a \
          line_up places a row of cells within its frame: frames side by side stand beside \
          each other by their gaps and their alignment; place both rows in one frame"

@@ -907,7 +907,7 @@ term of 1.47 per µm against MB1's 1.09). The tracks that join MB6's drain to
 MB6's fingers, narrower than the row's widest, where the lowering put them over
 14 % of MB2's gate area (`m2`) in the picture's layout before the statement,
 with nothing over MB1's; the diagram states the same metal over the two kept off
-their gates (`same_metal(["MB1", "MB2"], coverage = "none")` in
+their gates (`same_metal([part("MB1"), part("MB2")], coverage = "none")` in
 `folded_cascode.stk`), so the lowering stands the tracks clear of MB2's
 channels, at no cost of area, and the two meet the same metal. The tail's diode
 MB3 is at M0's centroid, a finger at each end of the tail's row, in the same
@@ -924,17 +924,18 @@ column, which covered 0.24 µm of each finger's 0.56 µm, 42.9 % against 21.3 %
 (M0's all `m3`: `vss`'s straps 8.04 %, `vdd`'s 5.65 %, `ibias`'s 2.38 %, `inn`'s
 and `inp`'s 2.08 % each, `tail`'s columns 0.74 %, `x`'s and `out`'s 0.15 %
 each). So the diagram states the same share of the two's gates under each metal
-(`same_metal(["MB3", "M0"], coverage = "equal")` in `folded_cascode.stk`), and
-the lowering places the two columns for it: over 14.3 % of MB3's gate area
-against M0's 14.4 % in the diagram's layout (22.3 and 21.4 % in the picture's),
-at no area, where the user accepted more within the spec's limit to follow
-GF180MCU's MP.5 (decisions/blocks.md, the folded cascode's lengths). The same
-metal kept off both (`coverage="none"`) can't hold: the supplies' straps, 0.9 µm
-wide, fit between none of M0's gates, and the layout holds them over its row; in
-the picture's layout, wider straps (`supply_width`) bring M0 to 29.6 % at most,
-at 1.43 µm, the widest that draws, for 3.8 % more area, where matching MB3 would
-take about 2.3 µm, extrapolated linearly from 0.9 and 1.43 µm; and the tail's
-row reordered, MB3 at its ends, leaves it without `m3`, 0 %.
+(`same_metal([part("MB3"), part("M0")], coverage = "equal")` in
+`folded_cascode.stk`), and the lowering places the two columns for it: over 14.3
+% of MB3's gate area against M0's 14.4 % in the diagram's layout (22.3 and 21.4
+% in the picture's), at no area, where the user accepted more within the spec's
+limit to follow GF180MCU's MP.5 (decisions/blocks.md, the folded cascode's
+lengths). The same metal kept off both (`coverage="none"`) can't hold: the
+supplies' straps, 0.9 µm wide, fit between none of M0's gates, and the layout
+holds them over its row; in the picture's layout, wider straps (`supply_width`)
+bring M0 to 29.6 % at most, at 1.43 µm, the widest that draws, for 3.8 % more
+area, where matching MB3 would take about 2.3 µm, extrapolated linearly from 0.9
+and 1.43 µm; and the tail's row reordered, MB3 at its ends, leaves it without
+`m3`, 0 %.
 
 After layout, the symmetry test (`:folded_cascode_gf180mcuD_symmetry`) compares
 the groups' members by the parasitic rules of their levels, at the typical DC

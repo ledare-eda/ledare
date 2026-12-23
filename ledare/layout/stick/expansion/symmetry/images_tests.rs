@@ -179,17 +179,17 @@ fn nonrectangular_sites_require_exact_region_reflection_under_symmetry() {
     let doc = r#"layout(
     interface = interface(
         ports = [
-            port("bias", p_bias),
-            port("inn", p_inn),
-            port("inp", p_inp),
-            port("mid", p_mid),
-            port("outn", p_outn),
-            port("outp", p_outp),
-            port("vdd", p_vdd),
-            port("vss", sites = {"top_vss": site("XS.s"), "bot_vss": site("XV.s")}),
+            expose(port("bias"), p_bias),
+            expose(port("inn"), p_inn),
+            expose(port("inp"), p_inp),
+            expose(port("mid"), p_mid),
+            expose(port("outn"), p_outn),
+            expose(port("outp"), p_outp),
+            expose(port("vdd"), p_vdd),
+            expose(port("vss"), sites = {"top_vss": site(pin("XS.s")), "bot_vss": site(pin("XV.s"))}),
         ],
         requires_from_parent = [
-            connect("vss", all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     ),
     frames = [
@@ -197,17 +197,17 @@ fn nonrectangular_sites_require_exact_region_reflection_under_symmetry() {
             columns = [
                 left_end(r_top, r_bot),
                 right_end(r_top, r_bot),
-                p_bias := column("bias", to = ["top", "bottom"]),
-                p_inn := column("inn", to = ["top", "bottom"]),
-                p_inp := column("inp", to = ["top", "bottom"]),
-                p_mid := column("mid", to = ["top", "bottom"]),
-                p_outn := column("outn", to = ["top", "bottom"]),
-                p_outp := column("outp", to = ["top", "bottom"]),
-                p_vdd := column("vdd", to = ["top", "bottom"]),
+                p_bias := column(net("bias"), to = ["top", "bottom"]),
+                p_inn := column(net("inn"), to = ["top", "bottom"]),
+                p_inp := column(net("inp"), to = ["top", "bottom"]),
+                p_mid := column(net("mid"), to = ["top", "bottom"]),
+                p_outn := column(net("outn"), to = ["top", "bottom"]),
+                p_outp := column(net("outp"), to = ["top", "bottom"]),
+                p_vdd := column(net("vdd"), to = ["top", "bottom"]),
             ],
             rows = [
-                r_top := cells("XS"),
-                r_bot := cells("XV"),
+                r_top := cell(part("XS")),
+                r_bot := cell(part("XV")),
             ],
             symmetry = [
                 mirror_y(),
@@ -318,18 +318,18 @@ fn nonrectangular_sites_require_exact_region_reflection_under_symmetry() {
         "both upright L-shapes must be reported unpaired: {:?}",
         exp_upright.unpaired
     );
-    let xs_span_start = doc.find(r#"site("XS.s")"#).expect("XS span") as u32;
-    let xv_span_start = doc.find(r#"site("XV.s")"#).expect("XV span") as u32;
+    let xs_span_start = doc.find(r#"site(pin("XS.s"))"#).expect("XS span") as u32;
+    let xv_span_start = doc.find(r#"site(pin("XV.s"))"#).expect("XV span") as u32;
     for u in &exp_upright.unpaired {
         if u.contact.contains("XS") {
             assert_eq!(
                 u.start, xs_span_start,
-                "XS unpaired span must point to site(\"XS.s\")"
+                "XS unpaired span must point to site(pin(\"XS.s\"))"
             );
         } else {
             assert_eq!(
                 u.start, xv_span_start,
-                "XV unpaired span must point to site(\"XV.s\")"
+                "XV unpaired span must point to site(pin(\"XV.s\"))"
             );
         }
     }
@@ -381,7 +381,7 @@ fn checked_site_without_valid_site_region_refused_in_symmetry_expansion() {
                 right_end(stages),
             ],
             rows = [
-                stages := cells(\"X1 | X2\", mirrored = [\"X1\"]),
+                stages := cells(\"X1 | X2\", mirrored = [part(\"X1\")]),
             ],
         ),
     ],

@@ -4,18 +4,21 @@
 layout(
     interface = interface(
         ports = [
-            port("vss", sites = {"left_col": left_col, "right_col": right_col, "a": a, "b": b}),
+            expose(
+                port("vss"),
+                sites = {"left_col": left_col, "right_col": right_col, "a": a, "b": b},
+            ),
         ],
         requires_from_parent = [
-            connect("vss", all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(pair, tail),
-                left_col := column("vss", unordered = [tail], to = ["top", "bottom"]),
-                right_col := column("vss", to = ["top", "bottom"]),
+                left_col := column(net("vss"), unordered = [tail], to = ["top", "bottom"]),
+                right_col := column(net("vss"), to = ["top", "bottom"]),
                 right_end(pair, tail),
             ],
             rows = [
@@ -29,13 +32,13 @@ layout(
         frame(
             columns = [
                 left_end(upper, bottom),
-                a := column("vss", unordered = [upper], to = ["top", "bottom"]),
-                b := column("vss", unordered = [upper], to = ["top", "bottom"]),
+                a := column(net("vss"), unordered = [upper], to = ["top", "bottom"]),
+                b := column(net("vss"), unordered = [upper], to = ["top", "bottom"]),
                 right_end(upper, bottom),
             ],
             rows = [
                 upper := row("M3 | M4", sd = "up"),
-                bottom := rail("vdd"),
+                bottom := rail(net("vdd")),
             ],
             symmetry = [
                 half_turn(columns = {a: b}),

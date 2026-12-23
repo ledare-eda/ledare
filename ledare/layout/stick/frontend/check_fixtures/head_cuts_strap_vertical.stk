@@ -13,7 +13,7 @@ layout(
                 lower := row("M4", sd = "down"),
             ],
             straps = [
-                strap("outn", gate(upper, head_cuts = "one"), gate(lower), layer = "m1"),
+                strap(net("outn"), gate(upper, head_cuts = "one"), gate(lower), layer = "m1"),
             ],
             symmetry = [
                 mirror_y(within = [upper, lower]),

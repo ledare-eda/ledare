@@ -9,9 +9,9 @@ def core():
     return layout(
         interface = interface(
             ports = [
-                port("a", contact_set(unit, "a")),
-                port("vdd", contact_set(unit, "vdd")),
-                port("vss", contact_set(unit, "vss")),
+                expose(port("a"), contact_set(unit, net("a"))),
+                expose(port("vdd"), contact_set(unit, net("vdd"))),
+                expose(port("vss"), contact_set(unit, net("vss"))),
             ],
         ),
         frames = [
@@ -21,7 +21,7 @@ def core():
                     right_end(unit),
                 ],
                 rows = [
-                    unit := cells("X1"),
+                    unit := cell(part("X1")),
                 ],
             ),
         ],
@@ -31,9 +31,9 @@ def core():
 layout(
     interface = interface(
         ports = [
-            port("a", contact_set(stage, "a")),
-            port("vdd", contact_set(stage, "vdd")),
-            port("vss", contact_set(stage, "vss")),
+            expose(port("a"), contact_set(stage, net("a"))),
+            expose(port("vdd"), contact_set(stage, net("vdd"))),
+            expose(port("vss"), contact_set(stage, net("vss"))),
         ],
     ),
     frames = [
@@ -43,7 +43,7 @@ layout(
                 right_end(stage),
             ],
             rows = [
-                stage := cells(core()),
+                stage := cell(core()),
             ],
         ),
     ],

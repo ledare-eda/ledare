@@ -4,10 +4,10 @@
 layout(
     interface = interface(
         ports = [
-            port("bias_node", w_bias),
-            port("vss", w_vss),
-            port("d", w_d),
-            port("g", w_g),
+            expose(port("bias_node"), w_bias),
+            expose(port("vss"), w_vss),
+            expose(port("d"), w_d),
+            expose(port("g"), w_g),
         ],
     ),
     frames = [
@@ -17,12 +17,12 @@ layout(
                 right_end(x1),
             ],
             rows = [
-                x1 := cells(
-                    "X1",
+                x1 := cell(
+                    part("X1"),
                     above = [
                         t_bias := track(
                             w_bias := wire(
-                                "bias_node",
+                                net("bias_node"),
                                 contacts(x1),
                                 layer = "m4",
                                 to = ["left", "right"],
@@ -30,17 +30,27 @@ layout(
                         ),
                         t_vss := track(
                             w_vss := wire(
-                                "vss",
+                                net("vss"),
                                 contacts(x1),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
                         t_d := track(
-                            w_d := wire("d", contacts(x1), layer = "m4", to = ["left", "right"]),
+                            w_d := wire(
+                                net("d"),
+                                contacts(x1),
+                                layer = "m4",
+                                to = ["left", "right"],
+                            ),
                         ),
                         t_g := track(
-                            w_g := wire("g", contacts(x1), layer = "m4", to = ["left", "right"]),
+                            w_g := wire(
+                                net("g"),
+                                contacts(x1),
+                                layer = "m4",
+                                to = ["left", "right"],
+                            ),
                         ),
                     ],
                 ),

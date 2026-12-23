@@ -6,14 +6,18 @@ layout(
         frame(
             columns = [
                 left_end(strips),
-                up := column("tail", centred_on = contact_set(strips, "tail"), to = "top"),
+                up := column(
+                    net("tail"),
+                    centred_on = contact_set(strips, net("tail")),
+                    to = "top",
+                ),
                 right_end(strips),
             ],
             rows = [
-                strips := cells("XV"),
+                strips := cell(part("XV")),
             ],
             straps = [
-                strap("tail", [contacts(strips), up], layer = "m3"),
+                strap(net("tail"), [contacts(strips), up], layer = "m3"),
             ],
         ),
     ],

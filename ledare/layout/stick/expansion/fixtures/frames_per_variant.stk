@@ -13,7 +13,7 @@ layout(
             rows = [
                 pair := row("M1 M2", sd = "up"),
                 low := row("M0", sd = "down", when = gf180),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
         second := frame(
@@ -23,25 +23,25 @@ layout(
             ],
             rows = [
                 tail := row("M0", sd = "down"),
-                ground2 := rail("vss"),
+                ground2 := rail(net("vss")),
             ],
             when = not gf180,
         ),
         last := frame(
             columns = [
                 left_end(roof, load),
-                vdd := column("vdd", to = "top"),
+                vdd := column(net("vdd"), to = "top"),
                 right_end(roof, load),
             ],
             rows = [
-                roof := rail("vdd", vdd),
+                roof := rail(net("vdd"), vdd),
                 load := row("M3 M4", sd = "down"),
             ],
         ),
     ],
     align = "bottom",
     straps = [
-        strap("vss", ground, ground2, layer = "m2", when = not gf180),
+        strap(net("vss"), ground, ground2, layer = "m2", when = not gf180),
     ],
     statements = [
         least_gap(core, last, 1000, when = gf180),

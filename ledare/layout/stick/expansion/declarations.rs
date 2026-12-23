@@ -1077,7 +1077,7 @@ impl Expansion<'_> {
                             self.fail(
                                 *range,
                                 format!(
-                                    "`landmark_of({inst:?}, {name:?})` in `align_lines` cannot \
+                                    "`landmark_of(part({inst:?}), {name:?})` in `align_lines` cannot \
                                      reach through private subcell `{sub}` placed in {row_name} \
                                      to inner instance {inst:?}: use `landmark_of({row_name}, \
                                      \"<landmark>\")`"
@@ -1087,7 +1087,7 @@ impl Expansion<'_> {
                             self.fail(
                                 *range,
                                 format!(
-                                    "`landmark_of({inst:?}, {name:?})` in `align_lines`: instance \
+                                    "`landmark_of(part({inst:?}), {name:?})` in `align_lines`: instance \
                                      {inst:?} is not placed in any active row of cells"
                                 ),
                             );

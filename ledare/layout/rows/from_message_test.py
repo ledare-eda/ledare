@@ -88,7 +88,7 @@ _REFUSED: dict[str, str] = {
         "contact_rows is 0; a tap's contact rows are a whole number from 1"
     ),
     "a meet and a fill group with fields of no name": (
-        'inverter: meet(contact_set(line2, "vdd"), contact_set(, "")): '
+        'inverter: meet(contact_set(line2, net("vdd")), contact_set(, net(""))): '
         "'line2' is no row of cells of the frame: a meet joins cells' pins"
     ),
 }

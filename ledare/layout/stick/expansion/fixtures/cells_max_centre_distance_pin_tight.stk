@@ -10,16 +10,16 @@ layout(
     frames = [
         frame(
             columns = [
-                b_left := column("bias", to = "top"),
+                b_left := column(net("bias"), to = "top"),
                 left_end(strips),
-                up := column("bias", centred_on = contact_set(strips, "bias")),
+                up := column(net("bias"), centred_on = contact_set(strips, net("bias"))),
                 right_end(strips),
             ],
             rows = [
-                strips := cells("X1"),
+                strips := cell(part("X1")),
             ],
             straps = [
-                strap("bias", b_left, [contacts(strips), up], layer = "m3"),
+                strap(net("bias"), b_left, [contacts(strips), up], layer = "m3"),
             ],
         ),
     ],

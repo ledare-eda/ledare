@@ -6,21 +6,21 @@ layout(
         frame(
             columns = [
                 left_end(pair, tail, ground),
-                vss_left := column("vss", to = "top"),
-                tail_col := column("tail"),
-                vss_right := column("vss", to = "top"),
+                vss_left := column(net("vss"), to = "top"),
+                tail_col := column(net("tail")),
+                vss_right := column(net("vss"), to = "top"),
                 right_end(pair, tail, ground),
             ],
             rows = [
                 pair := row("M1 M2", sd = "down"),
-                t_tail := track(wire("tail", [contacts(pair), tail_col])),
-                t_tail_low := track(wire("tail", [contacts(tail), tail_col])),
+                t_tail := track(wire(net("tail"), [contacts(pair), tail_col])),
+                t_tail_low := track(wire(net("tail"), [contacts(tail), tail_col])),
                 tail := row("M0", sd = "up"),
-                ground := rail("vss", vss_left, vss_right),
+                ground := rail(net("vss"), vss_left, vss_right),
             ],
         ),
     ],
     statements = [
-        shield("tail", by = "vss"),
+        shield(net("tail"), by = net("vss")),
     ],
 )

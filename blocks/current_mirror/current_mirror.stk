@@ -6,45 +6,45 @@ dummied = p().dummies > 0
 layout(
     interface = interface(
         ports = [
-            port("iin", edge_part(iin, "top")),
-            port("iout", iout),
-            port("vss", vss, when = dummied),
-            port("vss", ground, when = not dummied),
+            expose(port("iin"), edge_part(iin, "top")),
+            expose(port("iout"), iout),
+            expose(port("vss"), vss, when = dummied),
+            expose(port("vss"), ground, when = not dummied),
         ],
         guarantees = [
-            reaches("iin", to = "top"),
-            reaches("vss", to = ["top", "bottom"], when = dummied),
+            reaches(port("iin"), to = "top"),
+            reaches(port("vss"), to = ["top", "bottom"], when = dummied),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(upper, mirror, ground),
-                iin := column("iin", to = "top"),
+                iin := column(net("iin"), to = "top"),
                 right_end(upper, mirror, ground),
-                vss := column("vss", to = ["top", "bottom"], when = dummied),
+                vss := column(net("vss"), to = ["top", "bottom"], when = dummied),
             ],
             rows = [
-                upper := rail("vss", vss, when = dummied),
+                upper := rail(net("vss"), vss, when = dummied),
                 mirror := row(
                     "M2 M1 M2",
                     above = [
-                        t_vss := track(wire("vss", gate(mirror), vss), when = dummied),
-                        t_iin := track(wire("iin", [gate(mirror), iin])),
+                        t_vss := track(wire(net("vss"), gate(mirror), vss), when = dummied),
+                        t_iin := track(wire(net("iin"), [gate(mirror), iin])),
                     ],
                     sd = "down",
                     dummies = p().dummies,
                 ),
-                t_iout := track(iout := wire("iout", contacts(mirror))),
-                ground := rail("vss", contacts(mirror), when = not dummied),
-                ground := rail("vss", contacts(mirror), vss, when = dummied),
+                t_iout := track(iout := wire(net("iout"), contacts(mirror))),
+                ground := rail(net("vss"), contacts(mirror), when = not dummied),
+                ground := rail(net("vss"), contacts(mirror), vss, when = dummied),
             ],
             straps = [
-                strap("iin", contacts(mirror), gate(mirror)),
+                strap(net("iin"), contacts(mirror), gate(mirror)),
             ],
         ),
     ],
     statements = [
-        same_metal(["M1", "M2"], coverage = "equal"),
+        same_metal([part("M1"), part("M2")], coverage = "equal"),
     ],
 )

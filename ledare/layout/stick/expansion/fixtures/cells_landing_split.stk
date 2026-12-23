@@ -6,13 +6,13 @@ layout(
         frame(
             columns = [
                 left_end(stages),
-                lift := column("vss", to = "top"),
+                lift := column(net("vss"), to = "top"),
                 right_end(stages),
             ],
             rows = [
                 stages := cells(
                     "X1 X4 X2",
-                    below = [t_vss := track(wire("vss", [contacts(stages), lift]))],
+                    below = [t_vss := track(wire(net("vss"), [contacts(stages), lift]))],
                 ),
             ],
         ),

@@ -6,17 +6,17 @@ layout(
         frame(
             columns = [
                 left_end(top, upper, lower, bottom),
-                tail_col := column("tail"),
+                tail_col := column(net("tail")),
                 right_end(top, upper, lower, bottom),
-                vss_col := column("vss", layer = "m3"),
+                vss_col := column(net("vss"), layer = "m3"),
             ],
             rows = [
-                top := rail("vss", top_join := via(vss_col)),
-                t_upper := track(wire("tail", [contacts(upper), upper_join := via(tail_col)])),
+                top := rail(net("vss"), top_join := via(vss_col)),
+                t_upper := track(wire(net("tail"), [contacts(upper), upper_join := via(tail_col)])),
                 upper := row("M0", sd = "up"),
                 lower := row("M0", sd = "down"),
-                t_lower := track(wire("tail", [contacts(lower), tail_col])),
-                bottom := rail("vss", vss_col),
+                t_lower := track(wire(net("tail"), [contacts(lower), tail_col])),
+                bottom := rail(net("vss"), vss_col),
             ],
             symmetry = [
                 mirror_y(),

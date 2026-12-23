@@ -18,6 +18,7 @@
 
 use formulas::print::{Page, quote};
 use prose_blocks::{Lines, wrap_safe};
+use reference_kinds::Kind as Circuit;
 
 use crate::document::*;
 
@@ -445,7 +446,7 @@ fn port_entry(entry: &PortEntry) -> P {
         PortEntry::Port(port) => port_decl(port),
         PortEntry::Forward(fwd) => call(
             "forward",
-            vec![string(&fwd.pin)],
+            vec![named(Circuit::Pin, &fwd.pin)],
             Keywords::new().entry(&fwd.entry),
         ),
         PortEntry::ForwardGroup(fg) => {
@@ -453,7 +454,7 @@ fn port_entry(entry: &PortEntry) -> P {
                 .then(|| list(fg.without.iter().map(string).collect(), false));
             call(
                 "forward_group",
-                vec![string(&fg.instance), string(&fg.group)],
+                vec![named(Circuit::Part, &fg.instance), string(&fg.group)],
                 Keywords::new().p("without", without).entry(&fg.entry),
             )
         }
@@ -463,8 +464,8 @@ fn port_entry(entry: &PortEntry) -> P {
 fn port_decl(port: &PortDecl) -> P {
     match &port.body {
         PortBody::Single(access) => call(
-            "port",
-            vec![string(&port.name), access_expr(access)],
+            "expose",
+            vec![named(Circuit::Port, &port.name), access_expr(access)],
             Keywords::new().entry(&port.entry),
         ),
         PortBody::Sites {
@@ -481,8 +482,8 @@ fn port_decl(port: &PortDecl) -> P {
             let optional = (!optional_sites.is_empty())
                 .then(|| list(optional_sites.iter().map(string).collect(), false));
             call(
-                "port",
-                vec![string(&port.name)],
+                "expose",
+                vec![named(Circuit::Port, &port.name)],
                 Keywords::new()
                     .p("sites", Some(dict))
                     .p("optional_sites", optional)
@@ -493,14 +494,13 @@ fn port_decl(port: &PortDecl) -> P {
 }
 
 fn site_entry(pin: &PinEntry) -> P {
-    match &pin.site {
-        None => call("site", vec![P::Text(quote(&pin.name()))], Vec::new()),
-        Some(key) => call(
-            "site",
-            vec![P::Text(quote(&pin.name())), string(key)],
-            Vec::new(),
-        ),
-    }
+    call(
+        "site",
+        vec![P::Text(Circuit::Pin.written(&pin.name()))],
+        Keywords::new()
+            .p("key", pin.site.as_ref().map(string))
+            .done(),
+    )
 }
 
 fn access_expr(expr: &AccessExpr) -> P {
@@ -567,7 +567,7 @@ fn line_expr(expr: &LineExpr) -> P {
         LineExpr::Landmark { name, .. } => call("landmark", vec![string(name)], Vec::new()),
         LineExpr::LandmarkOf { target, name, .. } => {
             let t = match target {
-                LandmarkTarget::Instance(s) => string(s),
+                LandmarkTarget::Instance(s) => named(Circuit::Part, s),
                 LandmarkTarget::Row(r) => self::name(r),
             };
             call("landmark_of", vec![t, string(name)], Vec::new())
@@ -608,7 +608,7 @@ fn guarantee_decl(g: &GuaranteeDecl) -> P {
             }
             call(
                 "continuable",
-                vec![string(port)],
+                vec![named(Circuit::Port, port)],
                 kw.formula("to", to).entry(&g.entry),
             )
         }
@@ -625,11 +625,15 @@ fn guarantee_decl(g: &GuaranteeDecl) -> P {
             if let Some(along) = along {
                 kw = kw.p("along", Some(access_expr(along)));
             }
-            call("reaches", vec![string(port)], kw.entry(&g.entry))
+            call(
+                "reaches",
+                vec![named(Circuit::Port, port)],
+                kw.entry(&g.entry),
+            )
         }
         GuaranteeKind::ReachesGroup { group, to } => call(
-            "reaches_group",
-            vec![string(group)],
+            "reaches",
+            vec![named(Circuit::PortGroup, group)],
             Keywords::new().p("to", Some(f(to))).entry(&g.entry),
         ),
     }
@@ -649,7 +653,11 @@ fn connect_decl(c: &ConnectDecl) -> P {
             Keywords::new().p("all_sites", Some(P::Text("True".to_string())))
         }
     };
-    call("connect", vec![string(&c.port)], kw.entry(&c.entry))
+    call(
+        "connect",
+        vec![named(Circuit::Port, &c.port)],
+        kw.entry(&c.entry),
+    )
 }
 
 fn frame(frame: &Frame) -> P {
@@ -703,7 +711,7 @@ fn frame(frame: &Frame) -> P {
 fn column(column: &Column) -> P {
     call(
         "column",
-        vec![string(&column.net)],
+        vec![named(Circuit::Net, &column.net)],
         Keywords::new()
             .p("centred_on", column.centred_on.as_ref().map(contact_set))
             .formula("layer", &column.layer)
@@ -760,7 +768,12 @@ fn turned(turned: &Turned) -> P {
         Turned::Angles { turns, .. } => P::Dict(
             turns
                 .iter()
-                .map(|(name, angle)| (quote(&name.value), P::Formula(angle.node.clone())))
+                .map(|(name, angle)| {
+                    (
+                        Circuit::Part.written(&name.value),
+                        P::Formula(angle.node.clone()),
+                    )
+                })
                 .collect(),
         ),
     }
@@ -800,16 +813,37 @@ fn diodes(row: &Diodes) -> P {
 }
 
 fn cells(row: &Cells) -> P {
-    let of = match &row.of {
-        CellsOf::Pattern(pattern) => P::Formula(pattern.node.clone()),
-        CellsOf::Subcell(name) => P::Text(format!("{}()", name.value)),
+    let (word, of, keywords) = match &row.of {
+        CellsOf::Pattern {
+            pattern,
+            mirrored,
+            turned,
+        } => (
+            "cells",
+            f(pattern),
+            Keywords::new()
+                .formula("mirrored", mirrored)
+                .p("turned", turned.as_ref().map(self::turned)),
+        ),
+        CellsOf::One {
+            child,
+            mirrored,
+            turned,
+        } => (
+            "cell",
+            match child {
+                Child::Part(name) => named(Circuit::Part, name),
+                Child::Subcell(name) => P::Text(format!("{}()", name.value)),
+            },
+            Keywords::new()
+                .formula("mirrored", mirrored)
+                .formula("turned", turned),
+        ),
     };
     call(
-        "cells",
+        word,
         vec![of],
-        Keywords::new()
-            .formula("mirrored", &row.mirrored)
-            .p("turned", row.turned.as_ref().map(turned))
+        keywords
             .entries("above", tracks(&row.above), false)
             .entries("below", tracks(&row.below), false)
             .entry(&row.entry),
@@ -862,7 +896,7 @@ fn pin_filter(filter: &Option<PinFilter>) -> Option<(&'static str, P)> {
             .sorted_pins()
             .into_iter()
             .map(|p| match &p.site {
-                None => P::Text(quote(&p.name())),
+                None => P::Text(Circuit::Pin.written(&p.name())),
                 Some(_) => site_entry(p),
             })
             .collect()
@@ -915,7 +949,7 @@ fn contact_set(set: &ContactSet) -> P {
     parts(
         call(
             "contact_set",
-            vec![contacts_of(&set.of), string(&set.net)],
+            vec![contacts_of(&set.of), named(Circuit::Net, &set.net)],
             kw.done(),
         ),
         &set.parts,
@@ -934,7 +968,7 @@ fn parts(set: P, parts: &[Part]) -> P {
 }
 
 fn rail(rail: &Rail) -> P {
-    let mut args = vec![string(&rail.net)];
+    let mut args = vec![named(Circuit::Net, &rail.net)];
     args.extend(rail.joins.iter().map(|join| match join {
         RailJoin::Column(column) => name(column),
         RailJoin::Via(via) => self::via(via),
@@ -987,7 +1021,7 @@ fn join(join: &Join) -> P {
 }
 
 fn wire(wire: &Wire) -> P {
-    let mut args = vec![string(&wire.net)];
+    let mut args = vec![named(Circuit::Net, &wire.net)];
     args.extend(items(&wire.joins, join));
     call(
         "wire",
@@ -1001,7 +1035,7 @@ fn wire(wire: &Wire) -> P {
 }
 
 fn strap(strap: &Strap) -> P {
-    let mut args = vec![string(&strap.net)];
+    let mut args = vec![named(Circuit::Net, &strap.net)];
     args.extend(items(&strap.joins, |join| match join {
         StrapJoin::Name(thing) => name(thing),
         StrapJoin::Via(via) => self::via(via),
@@ -1028,7 +1062,7 @@ fn nets(nets: &Nets) -> Option<P> {
             P::Dict(
                 pairs
                     .iter()
-                    .map(|(a, b)| (quote(&a.value), string(b)))
+                    .map(|(a, b)| (Circuit::Net.written(&a.value), named(Circuit::Net, b)))
                     .collect(),
             )
         }),
@@ -1116,6 +1150,11 @@ fn symmetry_call(symmetry: &Symmetry) -> P {
         ),
     };
     call(word, Vec::new(), keywords.entry(&symmetry.entry))
+}
+
+/// A reference of `kind` to what `name` names.
+fn named(kind: Circuit, name: &Spanned<String>) -> P {
+    P::Text(kind.written(&name.value))
 }
 
 fn f<T>(formula: &Formula<T>) -> P {

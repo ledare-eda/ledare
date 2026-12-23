@@ -11,17 +11,17 @@ layout(
             rows = [
                 pair := cells(
                     "XP | XN",
-                    mirrored = ["XP"],
+                    mirrored = [part("XP")],
                     above = [
                         t_in := track(
-                            wire("inp", contacts(pair), layer = "m4", to = ["left"]),
-                            wire("inn", contacts(pair), layer = "m4", to = ["right"]),
+                            wire(net("inp"), contacts(pair), layer = "m4", to = ["left"]),
+                            wire(net("inn"), contacts(pair), layer = "m4", to = ["right"]),
                         ),
                     ],
                     below = [
                         t_out := track(
-                            wire("outp", contacts(pair), layer = "m4", to = ["left"]),
-                            wire("outn", contacts(pair), layer = "m4", to = ["right"]),
+                            wire(net("outp"), contacts(pair), layer = "m4", to = ["left"]),
+                            wire(net("outn"), contacts(pair), layer = "m4", to = ["right"]),
                         ),
                     ],
                 ),

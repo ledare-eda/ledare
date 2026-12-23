@@ -6,15 +6,15 @@ layout(
         frame(
             columns = [
                 left_end(top),
-                vss := column("vss"),
-                a := column("a"),
+                vss := column(net("vss")),
+                a := column(net("a")),
                 right_end(top),
             ],
             rows = [
-                top := rail("vss", vss),
-                a := rail("a"),
-                b := rail("a"),
-                b := rail("b"),
+                top := rail(net("vss"), vss),
+                a := rail(net("a")),
+                b := rail(net("a")),
+                b := rail(net("b")),
             ],
         ),
     ],

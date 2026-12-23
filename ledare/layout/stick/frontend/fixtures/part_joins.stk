@@ -8,20 +8,20 @@ layout(
         frame(
             columns = [
                 left_end(pair),
-                a := column("outn"),
-                b := column("outp"),
+                a := column(net("outn")),
+                b := column(net("outp")),
                 right_end(pair),
             ],
             rows = [
                 t := track(
                     wire(
-                        "outn",
+                        net("outn"),
                         a,
                         outer(contacts(left(pair)), -1),
                         inner(contacts(left(pair), cuts = "one")),
                     ),
                     wire(
-                        "outp",
+                        net("outp"),
                         inner(outer(contacts(right(pair), cuts = "two_x"), n)),
                         outer(outer(contacts(right(pair)), n), -1),
                         inner(contacts(right(pair)), -n),
@@ -30,7 +30,7 @@ layout(
                 ),
                 g := track(
                     wire(
-                        "inp",
+                        net("inp"),
                         [inner(gate(left(pair), cuts = "one")), outer(gate(left(pair)), -1)],
                     ),
                 ),

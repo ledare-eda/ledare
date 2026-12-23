@@ -140,7 +140,7 @@ impl<'a> Placed<'a> {
     }
 
     /// Like [`Self::select`], enforcing full pin and site filter semantics
-    /// (default exclusion of `optional_sites`, `site(pin, key)` resolution,
+    /// (default exclusion of `optional_sites`, `site(pin, key = key)` resolution,
     /// `only_sites`/`without_sites` expansion, stale-key/optional-in-without/
     /// overlap/empty-result diagnostics) and returning `Err(message)` on
     /// filter violations.
@@ -264,7 +264,7 @@ impl<'a> Placed<'a> {
             .find(|r| r.contacts.iter().any(|c| c.device == instance))
     }
 
-    /// Select one placed contact for `site("X1.vdd")` or `site("X1.vdd", "key")`
+    /// Select one placed contact for `site(pin("X1.vdd"))` or `site(pin("X1.vdd"), key = "key")`
     /// on `row`.
     pub fn select_child_site(
         &self,
@@ -313,12 +313,12 @@ impl<'a> Placed<'a> {
                 match exact.as_slice() {
                     [only] => Ok(*only),
                     [] => Err(format!(
-                        "{context}: `site(\"{device}.{terminal}\", {key:?})` names unknown site \
+                        "{context}: `site(pin(\"{device}.{terminal}\"), key = {key:?})` names unknown site \
                          {key:?} on `{device}.{terminal}` (available sites: {})",
                         available()
                     )),
                     _ => Err(format!(
-                        "{context}: `site(\"{device}.{terminal}\", {key:?})` matched multiple \
+                        "{context}: `site(pin(\"{device}.{terminal}\"), key = {key:?})` matched multiple \
                          contacts"
                     )),
                 }
@@ -326,14 +326,14 @@ impl<'a> Placed<'a> {
             None => match matches.as_slice() {
                 [only] if only.site_key.is_empty() || !only.checked_site => Ok(*only),
                 [only] => Err(format!(
-                    "{context}: `site(\"{device}.{terminal}\")` expects an unnamed site, but \
+                    "{context}: `site(pin(\"{device}.{terminal}\"))` expects an unnamed site, but \
                      `{device}.{terminal}` has named site {:?}: write \
-                     `site(\"{device}.{terminal}\", {:?})`",
+                     `site(pin(\"{device}.{terminal}\"), key = {:?})`",
                     only.site_key, only.site_key
                 )),
                 _ => Err(format!(
-                    "{context}: `site(\"{device}.{terminal}\")` is ambiguous across {} sites ({}); \
-                     name one explicitly with `site(\"{device}.{terminal}\", \"<site>\")`",
+                    "{context}: `site(pin(\"{device}.{terminal}\"))` is ambiguous across {} sites ({}); \
+                     name one explicitly with `site(pin(\"{device}.{terminal}\"), key = \"<site>\")`",
                     matches.len(),
                     available()
                 )),

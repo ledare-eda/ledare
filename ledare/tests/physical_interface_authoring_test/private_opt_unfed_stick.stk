@@ -4,8 +4,8 @@
 """
     Private subcell marking `X1.vdd:right` as locally optional at the cut while `X1.vdd` still
     requires `all_of = ["left", "right"]` on the child interface. Exporting only the default bulk
-    `contact_set(stage, "vdd")` omits `X1.vdd:right` and must fail the external wiring gate even
-    though flat connectivity holds through `X1`'s internal supply bus.
+    `contact_set(stage, net("vdd"))` omits `X1.vdd:right` and must fail the external wiring gate
+    even though flat connectivity holds through `X1`'s internal supply bus.
 """
 
 
@@ -14,14 +14,17 @@ def cut():
     return layout(
         interface = interface(
             ports = [
-                forward("X1.a"),
-                forward("X1.y"),
-                port(
-                    "vdd",
-                    sites = {"left": site("X1.vdd", "left"), "right": site("X1.vdd", "right")},
+                forward(pin("X1.a")),
+                forward(pin("X1.y")),
+                expose(
+                    port("vdd"),
+                    sites = {
+                        "left": site(pin("X1.vdd"), key = "left"),
+                        "right": site(pin("X1.vdd"), key = "right"),
+                    },
                     optional_sites = ["right"],
                 ),
-                forward("X1.vss"),
+                forward(pin("X1.vss")),
             ],
         ),
         frames = [
@@ -31,7 +34,7 @@ def cut():
                     right_end(unit),
                 ],
                 rows = [
-                    unit := cells("X1"),
+                    unit := cell(part("X1")),
                 ],
             ),
         ],
@@ -41,10 +44,10 @@ def cut():
 layout(
     interface = interface(
         ports = [
-            forward("X1.a"),
-            forward("X1.y"),
-            port("vdd", contact_set(stage, "vdd")),
-            forward("X1.vss"),
+            forward(pin("X1.a")),
+            forward(pin("X1.y")),
+            expose(port("vdd"), contact_set(stage, net("vdd"))),
+            forward(pin("X1.vss")),
         ],
     ),
     frames = [
@@ -54,7 +57,7 @@ layout(
                 right_end(stage),
             ],
             rows = [
-                stage := cells(cut()),
+                stage := cell(cut()),
             ],
         ),
     ],

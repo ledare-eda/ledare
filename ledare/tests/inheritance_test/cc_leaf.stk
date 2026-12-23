@@ -9,25 +9,25 @@
 layout(
     interface = interface(
         ports = [
-            port("d", edge_part(d_col, "top")),
-            port("g", edge_part(g_col, "bottom")),
-            port("vss", vss_col),
+            expose(port("d"), edge_part(d_col, "top")),
+            expose(port("g"), edge_part(g_col, "bottom")),
+            expose(port("vss"), vss_col),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(vss_rail, m1),
-                d_col := column("d", min_width = 1000, to = "top"),
-                g_col := column("g", min_width = 1000, to = "bottom"),
+                d_col := column(net("d"), min_width = 1000, to = "top"),
+                g_col := column(net("g"), min_width = 1000, to = "bottom"),
                 right_end(vss_rail, m1),
-                vss_col := column("vss", min_width = 1000, to = ["top", "bottom"]),
+                vss_col := column(net("vss"), min_width = 1000, to = ["top", "bottom"]),
             ],
             rows = [
-                vss_rail := rail("vss", contacts(m1), vss_col),
-                t_d := track(wire("d", contacts(m1), d_col)),
+                vss_rail := rail(net("vss"), contacts(m1), vss_col),
+                t_d := track(wire(net("d"), contacts(m1), d_col)),
                 m1 := row("M1", sd = "up"),
-                t_g := track(wire("g", gate(m1), g_col)),
+                t_g := track(wire(net("g"), gate(m1), g_col)),
             ],
         ),
     ],

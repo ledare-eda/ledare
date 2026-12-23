@@ -254,9 +254,9 @@ class SidesTest(_Checks):
                 "gf180mcuD",
                 "widths_layers.stk",
                 {
-                    "t_out.out/sw.out.sd.1.via": (17, "contacts(sw)"),
-                    "t_out.out/sw.out.sd.8.via": (17, "contacts(sw)"),
-                    "vss_pin@taps": (18, "vss_pin"),
+                    "t_out.out/sw.out.sd.1.via": (27, "contacts(sw)"),
+                    "t_out.out/sw.out.sd.8.via": (27, "contacts(sw)"),
+                    "vss_pin@taps": (28, "vss_pin"),
                 },
             ),
         ):

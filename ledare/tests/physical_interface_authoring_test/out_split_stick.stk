@@ -4,15 +4,27 @@
 layout(
     interface = interface(
         ports = [
-            port("al", site("XL.a")),
-            port("yl", sites = {"left": site("XL.y", "left"), "right": site("XL.y", "right")}),
-            port("yr", sites = {"left": site("XR.y", "left"), "right": site("XR.y", "right")}),
-            port("vdd", site("XL.vdd")),
-            port("vss", site("XL.vss")),
+            expose(port("al"), site(pin("XL.a"))),
+            expose(
+                port("yl"),
+                sites = {
+                    "left": site(pin("XL.y"), key = "left"),
+                    "right": site(pin("XL.y"), key = "right"),
+                },
+            ),
+            expose(
+                port("yr"),
+                sites = {
+                    "left": site(pin("XR.y"), key = "left"),
+                    "right": site(pin("XR.y"), key = "right"),
+                },
+            ),
+            expose(port("vdd"), site(pin("XL.vdd"))),
+            expose(port("vss"), site(pin("XL.vss"))),
         ],
         requires_from_parent = [
-            connect("yl", all_of = ["left", "right"]),
-            connect("yr", all_of = ["left", "right"]),
+            connect(port("yl"), all_of = ["left", "right"]),
+            connect(port("yr"), all_of = ["left", "right"]),
         ],
     ),
     frames = [
@@ -25,15 +37,15 @@ layout(
                 stages := cells(
                     "XL XR",
                     above = [
-                        t_vdd := track(wire("vdd", contacts(stages), layer = "m4")),
+                        t_vdd := track(wire(net("vdd"), contacts(stages), layer = "m4")),
                         t_yl := track(
                             wire(
-                                "yl",
-                                contacts(stages, without = [site("XL.y", "right")]),
+                                net("yl"),
+                                contacts(stages, without = [site(pin("XL.y"), key = "right")]),
                                 layer = "m4",
                             ),
                         ),
-                        t_vss := track(wire("vss", contacts(stages), layer = "m4")),
+                        t_vss := track(wire(net("vss"), contacts(stages), layer = "m4")),
                     ],
                 ),
             ],

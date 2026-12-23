@@ -97,10 +97,10 @@ def _contact_rows(n: int) -> fixture_files.Case:
             f"contact_rows_{n}.stk",
             pdk,
             placed_rows.frame_of(
-                f'vdd := rail("vdd", contact_rows = {n})',
+                f'vdd := rail(net("vdd"), contact_rows = {n})',
                 'pmos := row("MP", sd = "up")',
                 'nmos := row("MN", sd = "down")',
-                f'vss := rail("vss", contact_rows = {n})',
+                f'vss := rail(net("vss"), contact_rows = {n})',
             ),
         )
         placed.cell.freeze()

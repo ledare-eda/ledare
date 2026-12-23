@@ -6,66 +6,66 @@ gap = {"gf180mcuD": 840, "sky130A": 600}[pdk()]
 layout(
     interface = interface(
         ports = [
-            port(
-                "vss",
+            expose(
+                port("vss"),
                 sites = {"left": edge_part(vss_left, "top"), "right": edge_part(vss_right, "top")},
             ),
-            port("q", edge_part(q_pin, "top")),
-            port("vdd", edge_part(vdd_pin, "top")),
-            port("qb", edge_part(qb_pin, "top")),
+            expose(port("q"), edge_part(q_pin, "top")),
+            expose(port("vdd"), edge_part(vdd_pin, "top")),
+            expose(port("qb"), edge_part(qb_pin, "top")),
         ],
         requires_from_parent = [
-            connect("vss", any_of = ["left", "right"]),
+            connect(port("vss"), any_of = ["left", "right"]),
         ],
     ),
     frames = [
         frame(
             columns = [
-                vss_left := column("vss", to = ["top", "bottom"]),
-                qb_left := column("qb"),
-                q_pin := column("q", to = ["top", "bottom"]),
+                vss_left := column(net("vss"), to = ["top", "bottom"]),
+                qb_left := column(net("qb")),
+                q_pin := column(net("q"), to = ["top", "bottom"]),
                 left_end(vdd, pmos, nmos, vss),
-                q_step := column("q", layer = "m2"),
-                vdd_pin := column("vdd", to = ["top", "bottom"]),
-                qb_step := column("qb", layer = "m2"),
+                q_step := column(net("q"), layer = "m2"),
+                vdd_pin := column(net("vdd"), to = ["top", "bottom"]),
+                qb_step := column(net("qb"), layer = "m2"),
                 right_end(vdd, pmos, nmos, vss),
-                qb_pin := column("qb", to = ["top", "bottom"]),
-                q_right := column("q"),
-                vss_right := column("vss", to = ["top", "bottom"]),
+                qb_pin := column(net("qb"), to = ["top", "bottom"]),
+                q_right := column(net("q")),
+                vss_right := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
-                high := track(wire("q", q_pin, end()), wire("qb", qb_step, qb_pin)),
-                t_high := track(wire("qb", qb_left, qb_step), wire("q", end(), q_right)),
-                t_low := track(wire("qb", qb_left, end()), wire("q", q_step, q_right)),
-                low := track(wire("q", q_pin, q_step), wire("qb", end(), qb_pin)),
-                vdd := rail("vdd", vdd_pin),
+                high := track(wire(net("q"), q_pin, end()), wire(net("qb"), qb_step, qb_pin)),
+                t_high := track(wire(net("qb"), qb_left, qb_step), wire(net("q"), end(), q_right)),
+                t_low := track(wire(net("qb"), qb_left, end()), wire(net("q"), q_step, q_right)),
+                low := track(wire(net("q"), q_pin, q_step), wire(net("qb"), end(), qb_pin)),
+                vdd := rail(net("vdd"), vdd_pin),
                 t_pmos := track(
-                    wire("q", q_pin, contacts(pmos)),
-                    wire("qb", contacts(pmos), qb_pin),
+                    wire(net("q"), q_pin, contacts(pmos)),
+                    wire(net("qb"), contacts(pmos), qb_pin),
                 ),
                 pmos := row(
                     "M3 | M4",
-                    above = [t_source := track(wire("vdd", [contacts(pmos), vdd_pin]))],
+                    above = [t_source := track(wire(net("vdd"), [contacts(pmos), vdd_pin]))],
                     sd = "up",
                 ),
                 t_gates := track(
-                    wire("qb", qb_left, gate(pmos), gate(nmos)),
-                    wire("q", gate(pmos), gate(nmos), q_right),
+                    wire(net("qb"), qb_left, gate(pmos), gate(nmos)),
+                    wire(net("q"), gate(pmos), gate(nmos), q_right),
                 ),
                 nmos := row("M1 | M2", sd = "down"),
                 t_nmos := track(
-                    wire("q", q_pin, contacts(nmos)),
-                    wire("qb", contacts(nmos), qb_pin),
+                    wire(net("q"), q_pin, contacts(nmos)),
+                    wire(net("qb"), contacts(nmos), qb_pin),
                 ),
-                vss := rail("vss", contacts(nmos)),
+                vss := rail(net("vss"), contacts(nmos)),
             ],
             straps = [
-                strap("vss", vss_left, vss, layer = "m2"),
-                strap("vss", vss, vss_right, layer = "m2"),
+                strap(net("vss"), vss_left, vss, layer = "m2"),
+                strap(net("vss"), vss, vss_right, layer = "m2"),
             ],
             symmetry = [
                 mirror_x(
-                    nets = {"q": "qb"},
+                    nets = {net("q"): net("qb")},
                     columns = {
                         vss_left: vss_right,
                         qb_left: q_right,
@@ -75,7 +75,7 @@ layout(
                     },
                 ),
                 mirror_x(
-                    nets = {"q": "qb"},
+                    nets = {net("q"): net("qb")},
                     columns = {q_pin: qb_pin},
                     within = [high, high],
                     why = """
@@ -84,7 +84,7 @@ layout(
                     """,
                 ),
                 mirror_x(
-                    nets = {"q": "qb"},
+                    nets = {net("q"): net("qb")},
                     columns = {q_pin: qb_pin},
                     within = [low, low],
                     why = """
@@ -93,7 +93,7 @@ layout(
                     """,
                 ),
                 half_turn(
-                    nets = {"q": "qb"},
+                    nets = {net("q"): net("qb")},
                     columns = {qb_left: q_right, q_pin: qb_pin, q_step: qb_step},
                     within = [high, low],
                 ),

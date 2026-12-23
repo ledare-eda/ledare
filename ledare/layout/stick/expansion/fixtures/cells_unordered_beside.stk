@@ -12,16 +12,16 @@ layout(
     frames = [
         frame(
             columns = [
-                c := column("bias", unordered = [wide], to = "bottom"),
+                c := column(net("bias"), unordered = [wide], to = "bottom"),
                 left_end(planks, wide),
                 right_end(planks, wide),
             ],
             rows = [
-                planks := cells(
-                    "XK",
-                    above = [t := track(wire("bias", c, contacts(planks), layer = "m4"))],
+                planks := cell(
+                    part("XK"),
+                    above = [t := track(wire(net("bias"), c, contacts(planks), layer = "m4"))],
                 ),
-                wide := cells("X5"),
+                wide := cell(part("X5")),
             ],
         ),
     ],

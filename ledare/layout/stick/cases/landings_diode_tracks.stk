@@ -2,22 +2,27 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("nb", edge_part(nb_c, "top")), port("vss", taps)]),
+    interface = interface(
+        ports = [
+            expose(port("nb"), edge_part(nb_c, "top")),
+            expose(port("vss"), taps),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                nb_c := column("nb", unordered = [pair], to = "top"),
+                nb_c := column(net("nb"), unordered = [pair], to = "top"),
                 left_end(pair, taps),
                 right_end(pair, taps),
             ],
             rows = [
-                t_gates := track(wire("nb", nb_c, gate(pair))),
+                t_gates := track(wire(net("nb"), nb_c, gate(pair))),
                 pair := row(
                     "M0 / M1",
-                    below = [t_drains := track(wire("nb", nb_c, contacts(pair)))],
+                    below = [t_drains := track(wire(net("nb"), nb_c, contacts(pair)))],
                     sd = "down",
                 ),
-                taps := rail("vss", contacts(pair)),
+                taps := rail(net("vss"), contacts(pair)),
             ],
         ),
     ],

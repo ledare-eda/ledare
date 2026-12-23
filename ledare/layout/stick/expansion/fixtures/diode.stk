@@ -4,23 +4,27 @@
 layout(
     interface = interface(
         ports = [
-            port("mid", mid_col),
-            port("vss", edge_part(vss_col, "bottom")),
+            expose(port("mid"), mid_col),
+            expose(port("vss"), edge_part(vss_col, "bottom")),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(guard, guard_body),
-                mid_col := column("mid", centred_on = contact_set(guard, "mid"), to = "top"),
+                mid_col := column(
+                    net("mid"),
+                    centred_on = contact_set(guard, net("mid")),
+                    to = "top",
+                ),
                 right_end(guard, guard_body),
-                vss_col := column("vss", to = "bottom"),
+                vss_col := column(net("vss"), to = "bottom"),
             ],
             rows = [
-                guard := diodes("D1", guard_body := rail("vss", vss_col)),
+                guard := diodes("D1", guard_body := rail(net("vss"), vss_col)),
             ],
             straps = [
-                strap("mid", [contacts(guard), mid_col]),
+                strap(net("mid"), [contacts(guard), mid_col]),
             ],
         ),
     ],

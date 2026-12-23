@@ -11,19 +11,23 @@ layout(
     frames = [
         frame(
             columns = [
-                b_left := column("bias", to = "top"),
+                b_left := column(net("bias"), to = "top"),
                 left_end(strips),
-                down := column("bias", centred_on = contact_set(strips, "bias"), to = "bottom"),
-                up := column("bias", centred_on = contact_set(strips, "bias")),
+                down := column(
+                    net("bias"),
+                    centred_on = contact_set(strips, net("bias")),
+                    to = "bottom",
+                ),
+                up := column(net("bias"), centred_on = contact_set(strips, net("bias"))),
                 right_end(strips),
-                b_right := column("bias", to = "top"),
+                b_right := column(net("bias"), to = "top"),
             ],
             rows = [
-                strips := cells("XK"),
+                strips := cell(part("XK")),
             ],
             straps = [
-                strap("bias", b_left, [contacts(strips), up], layer = "m3"),
-                strap("bias", [contacts(strips), down], b_right, layer = "m3"),
+                strap(net("bias"), b_left, [contacts(strips), up], layer = "m3"),
+                strap(net("bias"), [contacts(strips), down], b_right, layer = "m3"),
             ],
         ),
     ],

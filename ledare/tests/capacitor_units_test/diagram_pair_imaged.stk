@@ -16,33 +16,33 @@ above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 layout(
     interface = interface(
         ports = [
-            port("top", top_col),
-            port("bn", w_bn),
-            port("vss", run_at_end(tie, "right")),
-            port("bp", w_bp),
+            expose(port("top"), top_col),
+            expose(port("bn"), w_bn),
+            expose(port("vss"), run_at_end(tie, "right")),
+            expose(port("bp"), w_bp),
         ],
     ),
     frames = [
         frame(
             columns = [
-                top_col := column("top"),
+                top_col := column(net("top")),
                 left_end(upper, tie, lower),
                 right_end(upper, tie, lower),
             ],
             rows = [
                 t_bn := track(
-                    w_bn := wire("bn", contacts(upper), layer = above_plate, to = "right"),
+                    w_bn := wire(net("bn"), contacts(upper), layer = above_plate, to = "right"),
                 ),
                 upper := capacitor_units("C1", legs = "up"),
-                tie := rail("vss", to = "right"),
+                tie := rail(net("vss"), to = "right"),
                 lower := capacitor_units("C2", legs = "down"),
                 t_bp := track(
-                    w_bp := wire("bp", contacts(lower), layer = above_plate, to = "right"),
+                    w_bp := wire(net("bp"), contacts(lower), layer = above_plate, to = "right"),
                 ),
             ],
             straps = [
-                strap("top", top_col, contacts(upper), layer = above_plate),
-                strap("top", top_col, contacts(lower), layer = above_plate),
+                strap(net("top"), top_col, contacts(upper), layer = above_plate),
+                strap(net("top"), top_col, contacts(lower), layer = above_plate),
             ],
             symmetry = [
                 mirror_y(nets = schematic()),

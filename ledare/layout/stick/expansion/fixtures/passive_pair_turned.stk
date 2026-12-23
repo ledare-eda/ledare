@@ -9,31 +9,31 @@
 layout(
     interface = interface(
         ports = [
-            port("outp", edge_part(outp_col, "top")),
-            port("vss", edge_part(vss_col, "bottom")),
+            expose(port("outp"), edge_part(outp_col, "top")),
+            expose(port("vss"), edge_part(vss_col, "bottom")),
         ],
     ),
     frames = [
         frame(
             columns = [
-                outp_col := column("outp", to = "top"),
+                outp_col := column(net("outp"), to = "top"),
                 left_end(chain, body),
                 right_end(chain, body),
-                vss_col := column("vss", to = "bottom"),
+                vss_col := column(net("vss"), to = "bottom"),
             ],
             rows = [
                 chain := resistors(
                     "R1 | R2",
-                    body := rail("vss"),
+                    body := rail(net("vss")),
                     tap = "down",
-                    turned = {"R1": 90, "R2": 90},
+                    turned = {part("R1"): 90, part("R2"): 90},
                 ),
             ],
             straps = [
-                strap("outp", outp_col, contacts(chain), layer = "m2"),
-                strap("mid", contacts(chain)),
-                strap("vss", contacts(chain), vss_col, layer = "m2"),
-                strap("vss", body, vss_col, layer = "m2"),
+                strap(net("outp"), outp_col, contacts(chain), layer = "m2"),
+                strap(net("mid"), contacts(chain)),
+                strap(net("vss"), contacts(chain), vss_col, layer = "m2"),
+                strap(net("vss"), body, vss_col, layer = "m2"),
             ],
         ),
     ],

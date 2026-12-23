@@ -16,16 +16,16 @@ def spare():
             frame(
                 columns = [
                     left_end(row_m),
-                    a := column("vss"),
-                    b := column("vss"),
-                    c := column("vss"),
-                    d := column("vss"),
+                    a := column(net("vss")),
+                    b := column(net("vss")),
+                    c := column(net("vss")),
+                    d := column(net("vss")),
                     right_end(row_m),
                 ],
                 rows = [
                     row_m := row("M3 | M4", sd = "down"),
-                    t1 := track(wire("vss", a, c)),
-                    t2 := track(wire("vss", b, d)),
+                    t1 := track(wire(net("vss"), a, c)),
+                    t2 := track(wire(net("vss"), b, d)),
                 ],
             ),
         ],
@@ -40,7 +40,7 @@ layout(
                 right_end(spares, own),
             ],
             rows = [
-                spares := cells(spare(), when = apart),
+                spares := cell(spare(), when = apart),
                 own := row("M3 | M4", sd = "down", when = not apart),
             ],
         ),

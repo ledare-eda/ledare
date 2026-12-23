@@ -4,12 +4,12 @@
 layout(
     interface = interface(
         ports = [
-            port(
-                "bias",
+            expose(
+                port("bias"),
                 sites = {"bias_u": edge_part(bias_u, "top"), "bias_l": edge_part(bias_l, "bottom")},
             ),
-            port(
-                "vss",
+            expose(
+                port("vss"),
                 sites = {
                     "mid_u": between_joins(mid_u, t_m1, t_m2),
                     "mid_l": between_joins(mid_l, t_m3, t_m4),
@@ -17,8 +17,8 @@ layout(
             ),
         ],
         requires_from_parent = [
-            connect("bias", all_sites = True),
-            connect("vss", all_sites = True),
+            connect(port("bias"), all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     ),
     frames = [
@@ -26,40 +26,40 @@ layout(
             columns = [
                 left_end(rail_u, upper, ground, lower, rail_l),
                 right_end(rail_u, upper, ground, lower, rail_l),
-                vss_c := column("vss", unordered = [upper]),
-                on_c := column("outn", to = "top"),
-                op_c := column("outp", to = "bottom"),
-                bias_u := column("bias", to = "top"),
-                bias_l := column("bias", to = "bottom"),
-                mid_u := column("vss"),
-                mid_l := column("vss"),
-                p_u := column("tail", unordered = [upper]),
-                p_l := column("tail"),
+                vss_c := column(net("vss"), unordered = [upper]),
+                on_c := column(net("outn"), to = "top"),
+                op_c := column(net("outp"), to = "bottom"),
+                bias_u := column(net("bias"), to = "top"),
+                bias_l := column(net("bias"), to = "bottom"),
+                mid_u := column(net("vss")),
+                mid_l := column(net("vss")),
+                p_u := column(net("tail"), unordered = [upper]),
+                p_l := column(net("tail")),
             ],
             rows = [
-                rail_u := rail("vss", vss_c),
-                t_u1 := track(wire("tail", p_u, to = "right")),
-                t_m1 := track(wire("vss", mid_u, to = "right")),
+                rail_u := rail(net("vss"), vss_c),
+                t_u1 := track(wire(net("tail"), p_u, to = "right")),
+                t_m1 := track(wire(net("vss"), mid_u, to = "right")),
                 t_outn := track(
-                    wire("outn", contacts(upper), on_c),
-                    wire("bias", bias_u, to = "right"),
+                    wire(net("outn"), contacts(upper), on_c),
+                    wire(net("bias"), bias_u, to = "right"),
                 ),
                 upper := row("M1", sd = "up"),
-                t_m2 := track(wire("vss", mid_u, to = "right")),
-                t_u2_extra := track(wire("tail", contacts(upper), to = "left")),
-                t_u2 := track(wire("tail", contacts(upper), p_u)),
-                ground := rail("vss", vss_c),
-                t_l2a := track(wire("tail", contacts(lower), p_l)),
-                t_l2b := track(wire("tail", contacts(lower), p_l)),
-                t_m3 := track(wire("vss", mid_l, to = "right")),
+                t_m2 := track(wire(net("vss"), mid_u, to = "right")),
+                t_u2_extra := track(wire(net("tail"), contacts(upper), to = "left")),
+                t_u2 := track(wire(net("tail"), contacts(upper), p_u)),
+                ground := rail(net("vss"), vss_c),
+                t_l2a := track(wire(net("tail"), contacts(lower), p_l)),
+                t_l2b := track(wire(net("tail"), contacts(lower), p_l)),
+                t_m3 := track(wire(net("vss"), mid_l, to = "right")),
                 lower := row("M2", sd = "down"),
                 t_outp := track(
-                    wire("outp", contacts(lower), op_c),
-                    wire("bias", bias_l, to = "right"),
+                    wire(net("outp"), contacts(lower), op_c),
+                    wire(net("bias"), bias_l, to = "right"),
                 ),
-                t_m4 := track(wire("vss", mid_l, to = "right")),
-                t_l1_extra := track(wire("tail", contacts(lower), to = "left")),
-                rail_l := rail("vss", vss_c),
+                t_m4 := track(wire(net("vss"), mid_l, to = "right")),
+                t_l1_extra := track(wire(net("tail"), contacts(lower), to = "left")),
+                rail_l := rail(net("vss"), vss_c),
             ],
             symmetry = [
                 mirror_y(
@@ -72,20 +72,20 @@ layout(
             columns = [
                 left_end(load_n, load_p),
                 right_end(load_n, load_p),
-                vdd_c := column("vdd", to = ["top", "bottom"]),
-                a_c := column("outn", to = "top"),
-                b_c := column("outp", to = "bottom"),
+                vdd_c := column(net("vdd"), to = ["top", "bottom"]),
+                a_c := column(net("outn"), to = "top"),
+                b_c := column(net("outp"), to = "bottom"),
             ],
             rows = [
                 load_n := row("M3", sd = "down"),
-                t_w1 := track(wire("outn", contacts(load_n), a_c)),
-                t_mid := track(wire("vdd", contacts(load_n), contacts(load_p), vdd_c)),
-                t_w2 := track(wire("outp", contacts(load_p), b_c)),
+                t_w1 := track(wire(net("outn"), contacts(load_n), a_c)),
+                t_mid := track(wire(net("vdd"), contacts(load_n), contacts(load_p), vdd_c)),
+                t_w2 := track(wire(net("outp"), contacts(load_p), b_c)),
                 load_p := row("M4", sd = "up"),
             ],
             symmetry = [
                 mirror_y(
-                    nets = {"outn": "outp"},
+                    nets = {net("outn"): net("outp")},
                     columns = {a_c: b_c},
                     within = [t_w1, t_w2],
                     about = t_mid,

@@ -11,9 +11,9 @@ layout(
             rows = [
                 chain := resistors(
                     "R1 R2",
-                    body := rail("vss"),
+                    body := rail(net("vss")),
                     tap = "down",
-                    turned = ["R1"] if p().doubled else ["R2", "R1", "R2"],
+                    turned = [part("R1")] if p().doubled else [part("R2"), part("R1"), part("R2")],
                 ),
             ],
         ),

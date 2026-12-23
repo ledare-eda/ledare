@@ -4,47 +4,51 @@
 layout(
     interface = interface(
         ports = [
-            port("outn", outn_pin),
-            port("vdd", vdd_pin),
-            port("outp", outp_pin),
-            port("tail", w_tail),
-            port("inp", w_inp),
-            port("inn", w_inn),
-            port("vss", ground),
+            expose(port("outn"), outn_pin),
+            expose(port("vdd"), vdd_pin),
+            expose(port("outp"), outp_pin),
+            expose(port("tail"), w_tail),
+            expose(port("inp"), w_inp),
+            expose(port("inn"), w_inn),
+            expose(port("vss"), ground),
         ],
     ),
     frames = [
         frame(
             columns = [
-                outn_pin := column("outn", to = "top"),
+                outn_pin := column(net("outn"), to = "top"),
                 left_end(loads, body, pair, ground),
-                vdd_pin := column("vdd", centred_on = contact_set(loads, "vdd"), to = "top"),
-                vss_col := column("vss"),
+                vdd_pin := column(
+                    net("vdd"),
+                    centred_on = contact_set(loads, net("vdd")),
+                    to = "top",
+                ),
+                vss_col := column(net("vss")),
                 right_end(loads, body, pair, ground),
-                outp_pin := column("outp", to = "top"),
+                outp_pin := column(net("outp"), to = "top"),
             ],
             rows = [
-                loads := resistors("R1 | R2", body := rail("vss", vss_col), tap = "down"),
+                loads := resistors("R1 | R2", body := rail(net("vss"), vss_col), tap = "down"),
                 t_out := track(
-                    wire("outn", outn_pin, contacts(pair)),
-                    wire("outp", contacts(pair), outp_pin),
+                    wire(net("outn"), outn_pin, contacts(pair)),
+                    wire(net("outp"), contacts(pair), outp_pin),
                 ),
-                t_tail := track(w_tail := wire("tail", contacts(pair))),
+                t_tail := track(w_tail := wire(net("tail"), contacts(pair))),
                 pair := row("M1 | M2", sd = "up"),
                 t_in := track(
-                    w_inp := wire("inp", gate(pair), to = "left"),
-                    w_inn := wire("inn", gate(pair), to = "right"),
+                    w_inp := wire(net("inp"), gate(pair), to = "left"),
+                    w_inn := wire(net("inn"), gate(pair), to = "right"),
                 ),
-                ground := rail("vss", vss_col),
+                ground := rail(net("vss"), vss_col),
             ],
             straps = [
-                strap("vdd", [contacts(loads), vdd_pin]),
-                strap("outn", outn_pin, contacts(loads)),
-                strap("outp", contacts(loads), outp_pin),
+                strap(net("vdd"), [contacts(loads), vdd_pin]),
+                strap(net("outn"), outn_pin, contacts(loads)),
+                strap(net("outp"), contacts(loads), outp_pin),
             ],
             symmetry = [
                 mirror_x(
-                    nets = {"inp": "inn", "outn": "outp"},
+                    nets = {net("inp"): net("inn"), net("outn"): net("outp")},
                     columns = {outn_pin: outp_pin, vdd_pin: vdd_pin, vss_col: vss_col},
                 ),
             ],

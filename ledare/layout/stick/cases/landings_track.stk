@@ -2,33 +2,39 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("vss", taps), port("x", s_x), port("ibias", s_ibias)]),
+    interface = interface(
+        ports = [
+            expose(port("vss"), taps),
+            expose(port("x"), s_x),
+            expose(port("ibias"), s_ibias),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(upper, tail, taps),
-                l_col := column("tail"),
-                r_col := column("tail"),
+                l_col := column(net("tail")),
+                r_col := column(net("tail")),
                 right_end(upper, tail, taps),
             ],
             rows = [
                 upper := row(
                     "M1 | M1",
-                    below = [t_x := track(wire("x", contacts(upper)))],
+                    below = [t_x := track(wire(net("x"), contacts(upper)))],
                     sd = "down",
                 ),
-                t_upper := track(wire("tail", l_col, contacts(upper), r_col)),
+                t_upper := track(wire(net("tail"), l_col, contacts(upper), r_col)),
                 tail := row(
                     "M5 M0 | M0 M5",
-                    below = [t_ibias := track(wire("ibias", contacts(tail)))],
+                    below = [t_ibias := track(wire(net("ibias"), contacts(tail)))],
                     sd = "down",
                 ),
-                t_tail := track(wire("tail", [contacts(tail), l_col, r_col])),
-                taps := rail("vss", contacts(tail)),
+                t_tail := track(wire(net("tail"), [contacts(tail), l_col, r_col])),
+                taps := rail(net("vss"), contacts(tail)),
             ],
             straps = [
-                s_x := strap("x", contacts(upper), gate(upper)),
-                s_ibias := strap("ibias", contacts(tail), gate(tail)),
+                s_x := strap(net("x"), contacts(upper), gate(upper)),
+                s_ibias := strap(net("ibias"), contacts(tail), gate(tail)),
             ],
             symmetry = [
                 mirror_x(columns = {l_col: r_col}),

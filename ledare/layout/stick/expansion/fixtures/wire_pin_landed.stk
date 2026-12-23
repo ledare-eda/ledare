@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("mid", between_joins(w_mid, a, b))]),
+    interface = interface(ports = [expose(port("mid"), between_joins(w_mid, a, b))]),
     frames = [
         frame(
             columns = [
@@ -12,22 +12,27 @@ layout(
             rows = [
                 pair := row(
                     "M1 M2",
-                    above = [t := track(w_mid := wire("mid", [contacts(chain), a, b]))],
+                    above = [t := track(w_mid := wire(net("mid"), [contacts(chain), a, b]))],
                     sd = "up",
                 ),
                 tail := row("M0", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
         frame(
             columns = [
                 left_end(chain, body),
-                a := column("mid", to = "top"),
-                b := column("mid", to = "top"),
+                a := column(net("mid"), to = "top"),
+                b := column(net("mid"), to = "top"),
                 right_end(chain, body),
             ],
             rows = [
-                chain := resistors("R1 R2", body := rail("vss"), tap = "down", turned = ["R1"]),
+                chain := resistors(
+                    "R1 R2",
+                    body := rail(net("vss")),
+                    tap = "down",
+                    turned = [part("R1")],
+                ),
             ],
         ),
     ],

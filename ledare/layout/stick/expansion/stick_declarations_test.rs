@@ -60,16 +60,16 @@ fn diagram(top: &str, load_extra: &str, load_note: &str, call: &str) -> String {
     let (ends, own_top, own_out, iface_ports) = if has_own {
         (
             "top_own, own, ",
-            "                top_own := rail(\"vdd\", contacts(own), when = not apart),\n",
-            "                t_out_own := track(\n                    w_outn_own := wire(\"outn\", contacts(own)),\n                    w_outp_own := wire(\"outp\", contacts(own)),\n                    when = not apart,\n                ),\n",
-            "            port(\"vdd\", contact_set(loads, \"vdd\"), when = apart),\n            port(\"outn\", contact_set(loads, \"outn\"), when = apart),\n            port(\"outp\", contact_set(loads, \"outp\"), when = apart),\n            port(\"vdd\", top_own, when = not apart),\n            port(\"outn\", w_outn_own, when = not apart),\n            port(\"outp\", w_outp_own, when = not apart),\n",
+            "                top_own := rail(net(\"vdd\"), contacts(own), when = not apart),\n",
+            "                t_out_own := track(\n                    w_outn_own := wire(net(\"outn\"), contacts(own)),\n                    w_outp_own := wire(net(\"outp\"), contacts(own)),\n                    when = not apart,\n                ),\n",
+            "            expose(port(\"vdd\"), contact_set(loads, net(\"vdd\")), when = apart),\n            expose(port(\"outn\"), contact_set(loads, net(\"outn\")), when = apart),\n            expose(port(\"outp\"), contact_set(loads, net(\"outp\")), when = apart),\n            expose(port(\"vdd\"), top_own, when = not apart),\n            expose(port(\"outn\"), w_outn_own, when = not apart),\n            expose(port(\"outp\"), w_outp_own, when = not apart),\n",
         )
     } else {
         (
             "",
             "",
             "",
-            "            port(\"vdd\", contact_set(loads, \"vdd\")),\n            port(\"outn\", contact_set(loads, \"outn\")),\n            port(\"outp\", contact_set(loads, \"outp\")),\n",
+            "            expose(port(\"vdd\"), contact_set(loads, net(\"vdd\"))),\n            expose(port(\"outn\"), contact_set(loads, net(\"outn\"))),\n            expose(port(\"outp\"), contact_set(loads, net(\"outp\"))),\n",
         )
     };
     format!(
@@ -80,23 +80,23 @@ fn diagram(top: &str, load_extra: &str, load_note: &str, call: &str) -> String {
             frame(
                 columns = [
                     left_end(row_t, bottom),
-                    tail_col := column(\"tail\", to = \"top\"),
-                    bias_col := column(\"bias\", to = \"bottom\"),
+                    tail_col := column(net(\"tail\"), to = \"top\"),
+                    bias_col := column(net(\"bias\"), to = \"bottom\"),
                     right_end(row_t, bottom),
                 ],
                 rows = [
-                    t_tail := track(wire(\"tail\", [contacts(row_t), tail_col])),
+                    t_tail := track(wire(net(\"tail\"), [contacts(row_t), tail_col])),
                     row_t := row(\"M0\", sd = \"up\"),
-                    t_bias := track(wire(\"bias\", [gate(row_t), bias_col])),
-                    bottom := rail(\"vss\", contacts(row_t)),
+                    t_bias := track(wire(net(\"bias\"), [gate(row_t), bias_col])),
+                    bottom := rail(net(\"vss\"), contacts(row_t)),
                 ],
             ),
         ],
         interface = interface(
             ports = [
-                port(\"tail\", edge_part(tail_col, \"top\")),
-                port(\"bias\", edge_part(bias_col, \"bottom\")),
-                port(\"vss\", bottom),
+                expose(port(\"tail\"), edge_part(tail_col, \"top\")),
+                expose(port(\"bias\"), edge_part(bias_col, \"bottom\")),
+                expose(port(\"vss\"), bottom),
             ],
         ),
     )
@@ -109,25 +109,25 @@ def load():
             frame(
                 columns = [
                     left_end(top, row_m),
-                    outn_col := column(\"outn\", to = \"top\"),
-                    outp_col := column(\"outp\", to = \"top\"),
+                    outn_col := column(net(\"outn\"), to = \"top\"),
+                    outp_col := column(net(\"outp\"), to = \"top\"),
                     right_end(top, row_m),
                 ],
                 rows = [
-                    top := rail(\"vdd\", contacts(row_m)),
+                    top := rail(net(\"vdd\"), contacts(row_m)),
                     row_m := row(\"M3 | M4\", sd = \"down\"),
                     t := track(
-                        wire(\"outn\", [contacts(row_m), outn_col]),
-                        wire(\"outp\", [contacts(row_m), outp_col]),
+                        wire(net(\"outn\"), [contacts(row_m), outn_col]),
+                        wire(net(\"outp\"), [contacts(row_m), outp_col]),
                     ),
                 ],
             ),
         ],{load_extra}
         interface = interface(
             ports = [
-                port(\"vdd\", top),
-                port(\"outn\", edge_part(outn_col, \"top\")),
-                port(\"outp\", edge_part(outp_col, \"top\")),
+                expose(port(\"vdd\"), top),
+                expose(port(\"outn\"), edge_part(outn_col, \"top\")),
+                expose(port(\"outp\"), edge_part(outp_col, \"top\")),
             ],
         ),
     )
@@ -142,22 +142,22 @@ layout(
             ],
             rows = [
 {own_top}                {call},
-{own_out}                sources := cells(tail_source()),
-                t_tail := track(wire(\"tail\", [contacts(sources), contacts(pair)])),
+{own_out}                sources := cell(tail_source()),
+                t_tail := track(wire(net(\"tail\"), [contacts(sources), contacts(pair)])),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 t_in := track(
-                    w_inp := wire(\"inp\", gate(left(pair)), to = \"left\"),
-                    w_inn := wire(\"inn\", gate(right(pair)), to = \"right\"),
+                    w_inp := wire(net(\"inp\"), gate(left(pair)), to = \"left\"),
+                    w_inn := wire(net(\"inn\"), gate(right(pair)), to = \"right\"),
                 ),
             ],
         ),
     ],
     interface = interface(
         ports = [
-{iface_ports}            port(\"bias\", contact_set(sources, \"bias\")),
-            port(\"vss\", contact_set(sources, \"vss\")),
-            port(\"inp\", edge_part(w_inp, \"left\")),
-            port(\"inn\", edge_part(w_inn, \"right\")),
+{iface_ports}            expose(port(\"bias\"), contact_set(sources, net(\"bias\"))),
+            expose(port(\"vss\"), contact_set(sources, net(\"vss\"))),
+            expose(port(\"inp\"), edge_part(w_inp, \"left\")),
+            expose(port(\"inn\"), edge_part(w_inn, \"right\")),
         ],
     ),
 )
@@ -177,28 +177,28 @@ const PASSIVES: &str = "def network():
                 columns = [
                     left_end(cc, chain, body),
                     right_end(cc, chain, body),
-                    mid_col := column(\"mid\", unordered = [chain]),
+                    mid_col := column(net(\"mid\"), unordered = [chain]),
                 ],
                 rows = [
-                    cc := capacitors(\"C1\", contacts = \"left\", turned = {\"C1\": 90}),
-                    chain := resistors(\"R1\", body := rail(\"vss\"), tap = \"down\", turned = {\"R1\": 270}),
+                    cc := capacitors(\"C1\", contacts = \"left\", turned = {part(\"C1\"): 90}),
+                    chain := resistors(\"R1\", body := rail(net(\"vss\")), tap = \"down\", turned = {part(\"R1\"): 270}),
                 ],
                 straps = [
                     s_outp := strap(
-                        \"outp\",
+                        net(\"outp\"),
                         contacts(cc),
                         contacts(chain),
                         layer = \"m5\",
                     ),
-                    strap(\"mid\", contacts(chain), mid_col),
-                    s_vss := strap(\"vss\", contacts(cc)),
+                    strap(net(\"mid\"), contacts(chain), mid_col),
+                    s_vss := strap(net(\"vss\"), contacts(cc)),
                 ],
             ),
         ],
         interface = interface(
             ports = [
-                port(\"outp\", s_outp),
-                port(\"vss\", s_vss),
+                expose(port(\"outp\"), s_outp),
+                expose(port(\"vss\"), s_vss),
             ],
         ),
     )
@@ -212,14 +212,14 @@ layout(
                 right_end(net_row),
             ],
             rows = [
-                net_row := cells(network()),
+                net_row := cell(network()),
             ],
         ),
     ],
     interface = interface(
         ports = [
-            port(\"outp\", contact_set(net_row, \"outp\")),
-            port(\"vss\", contact_set(net_row, \"vss\")),
+            expose(port(\"outp\"), contact_set(net_row, net(\"outp\"))),
+            expose(port(\"vss\"), contact_set(net_row, net(\"vss\"))),
         ],
     ),
 )
@@ -237,16 +237,16 @@ layout(
         frame(
             columns = [
                 left_end(pair, bottom),
-                bias_col := column(\"bias\", to = [\"top\", \"bottom\"]),
+                bias_col := column(net(\"bias\"), to = [\"top\", \"bottom\"]),
                 right_end(pair, bottom),
             ],
             rows = [
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 t_in := track(
-                    w_inp := wire(\"inp\", gate(left(pair)), to = \"left\"),
-                    w_inn := wire(\"inn\", gate(right(pair)), to = \"right\"),
+                    w_inp := wire(net(\"inp\"), gate(left(pair)), to = \"left\"),
+                    w_inn := wire(net(\"inn\"), gate(right(pair)), to = \"right\"),
                 ),
-                bottom := rail(\"vss\"),
+                bottom := rail(net(\"vss\")),
             ],
         ),
         frame(
@@ -255,31 +255,31 @@ layout(
                 right_end(top, load),
             ],
             rows = [
-                top := rail(\"vdd\", contacts(load)),
+                top := rail(net(\"vdd\"), contacts(load)),
                 load := row(\"M3 | M4\", sd = \"down\"),
                 t_out := track(
-                    w_outn := wire(\"outn\", contacts(load)),
-                    w_outp := wire(\"outp\", contacts(load)),
+                    w_outn := wire(net(\"outn\"), contacts(load)),
+                    w_outp := wire(net(\"outp\"), contacts(load)),
                 ),
             ],
         ),
     ],
     interface = interface(
         ports = [
-            port(\"bias\", bias_col),
-            port(\"inp\", edge_part(w_inp, \"left\")),
-            port(\"inn\", edge_part(w_inn, \"right\")),
-            port(\"vss\", bottom),
-            port(\"vdd\", top),
-            port(\"outn\", w_outn),
-            port(\"outp\", w_outp),
+            expose(port(\"bias\"), bias_col),
+            expose(port(\"inp\"), edge_part(w_inp, \"left\")),
+            expose(port(\"inn\"), edge_part(w_inn, \"right\")),
+            expose(port(\"vss\"), bottom),
+            expose(port(\"vdd\"), top),
+            expose(port(\"outn\"), w_outn),
+            expose(port(\"outp\"), w_outp),
         ],
     ),
 )
 ";
 
 const LOAD_NOTE: &str = "The load, which pins what crosses its cut.";
-const CALL: &str = "loads := cells(load())";
+const CALL: &str = "loads := cell(load())";
 
 /// A subcell that places `load` alone and passes its pins through, which
 /// the block's layout calls in `load`'s place, so that `load` stands at
@@ -294,15 +294,15 @@ const UPPER: &str = "def upper():
                     right_end(loads),
                 ],
                 rows = [
-                    loads := cells(load()),
+                    loads := cell(load()),
                 ],
             ),
         ],
         interface = interface(
             ports = [
-                port(\"vdd\", contact_set(loads, \"vdd\")),
-                port(\"outn\", contact_set(loads, \"outn\")),
-                port(\"outp\", contact_set(loads, \"outp\")),
+                expose(port(\"vdd\"), contact_set(loads, net(\"vdd\"))),
+                expose(port(\"outn\"), contact_set(loads, net(\"outn\"))),
+                expose(port(\"outp\"), contact_set(loads, net(\"outp\"))),
             ],
         ),
     )
@@ -452,34 +452,34 @@ fn main() {
 layout(
     interface = interface(
         ports = [
-            port(\"bias\", bias_col),
-            port(\"vdd\", top),
-            port(\"inp\", edge_part(w_inp, \"left\")),
-            port(\"inn\", edge_part(w_inn, \"right\")),
-            port(\"outn\", w_outn),
-            port(\"outp\", w_outp),
-            port(\"vss\", ground),
+            expose(port(\"bias\"), bias_col),
+            expose(port(\"vdd\"), top),
+            expose(port(\"inp\"), edge_part(w_inp, \"left\")),
+            expose(port(\"inn\"), edge_part(w_inn, \"right\")),
+            expose(port(\"outn\"), w_outn),
+            expose(port(\"outp\"), w_outp),
+            expose(port(\"vss\"), ground),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(top, pair, tail, ground),
-                bias_col := column(\"bias\", to = [\"top\", \"bottom\"]),
+                bias_col := column(net(\"bias\"), to = [\"top\", \"bottom\"]),
                 right_end(top, pair, tail, ground),
             ],
             rows = [
-                top := rail(\"vdd\"),
+                top := rail(net(\"vdd\")),
                 t_in := track(
-                    w_inp := wire(\"inp\", gate(pair), to = \"left\"),
-                    w_inn := wire(\"inn\", gate(pair), to = \"right\"),
+                    w_inp := wire(net(\"inp\"), gate(pair), to = \"left\"),
+                    w_inn := wire(net(\"inn\"), gate(pair), to = \"right\"),
                 ),
                 pair := row(\"M1 M2\", sd = \"down\"),
-                t_outn := track(w_outn := wire(\"outn\", contacts(pair))),
-                t_outp := track(w_outp := wire(\"outp\", contacts(pair), layer = \"m3\")),
-                t_tail := track(wire(\"tail\", contacts(pair), contacts(tail))),
+                t_outn := track(w_outn := wire(net(\"outn\"), contacts(pair))),
+                t_outp := track(w_outp := wire(net(\"outp\"), contacts(pair), layer = \"m3\")),
+                t_tail := track(wire(net(\"tail\"), contacts(pair), contacts(tail))),
                 tail := row(\"M0\", sd = \"up\"),
-                ground := rail(\"vss\"),
+                ground := rail(net(\"vss\")),
             ],
         ),
     ],
@@ -587,7 +587,7 @@ layout(
         "{declarations:?}\n{load_src}"
     );
     let block = String::from_utf8(ran.files["source/layout"].clone()).unwrap();
-    assert!(block.contains("loads := cells(load()),"), "{block}");
+    assert!(block.contains("loads := cell(load()),"), "{block}");
     assert!(!block.contains("def "), "{block}");
     // Its declarations' sources name it `layout`, as it isn't the diagram,
     // and its file has that name, by which `stick_check` and `stick_expand`
@@ -626,8 +626,8 @@ layout(
     // drawings outside its cut, ...").
     let parent_only = base
         .replace(
-            "t_tail := track(wire(\"tail\", [contacts(sources),",
-            "t_joined := track(wire(\"tail\", [contacts(sources),",
+            "t_tail := track(wire(net(\"tail\"), [contacts(sources),",
+            "t_joined := track(wire(net(\"tail\"), [contacts(sources),",
         )
         .replace("\nlayout(\n    frames = [", "\nlayout(\n\n    frames = [");
     assert_ne!(parent_only, base);
@@ -666,7 +666,7 @@ layout(
             "apart = p().count > 99\n\n\n",
             "",
             LOAD_NOTE,
-            "loads := cells(load(), when = apart),\n                own := row(\"M3 | M4\", sd = \"down\", when = not apart)",
+            "loads := cell(load(), when = apart),\n                own := row(\"M3 | M4\", sd = \"down\", when = not apart)",
         ),
         &subcells(),
     );
@@ -708,7 +708,7 @@ layout(
     // block's layout calls. At the block's depth of 1, the call that nests
     // it is refused by name, naming the depth that the block needs, and
     // nothing is written.
-    let nested = base.replacen(CALL, "loads := cells(upper())", 1).replacen(
+    let nested = base.replacen(CALL, "loads := cell(upper())", 1).replacen(
         "def load():",
         &format!("{UPPER}def load():"),
         1,
@@ -786,7 +786,7 @@ layout(
         );
     }
     let upper = String::from_utf8(deep.files["subcells/level_1/upper/source.stk"].clone()).unwrap();
-    assert!(upper.contains("loads := cells(load()),"), "{upper}");
+    assert!(upper.contains("loads := cell(load()),"), "{upper}");
     // A depth that is no number of levels.
     let none = inputs.run("none", &base, &["--subcell-depth=0".to_string()]);
     assert_eq!(none.code, Some(2), "{}", none.printed);

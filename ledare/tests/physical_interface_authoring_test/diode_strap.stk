@@ -4,8 +4,8 @@
 layout(
     interface = interface(
         ports = [
-            port("ibias", bias_link),
-            port("vss", vss),
+            expose(port("ibias"), bias_link),
+            expose(port("vss"), vss),
         ],
         landmarks = {"bias_x": midline(bias_link)},
         guarantees = [
@@ -20,10 +20,10 @@ layout(
             ],
             rows = [
                 bias := row("M1", sd = "down"),
-                vss := rail("vss", contacts(bias)),
+                vss := rail(net("vss"), contacts(bias)),
             ],
             straps = [
-                bias_link := strap("ibias", contacts(bias), gate(bias)),
+                bias_link := strap(net("ibias"), contacts(bias), gate(bias)),
             ],
         ),
     ],

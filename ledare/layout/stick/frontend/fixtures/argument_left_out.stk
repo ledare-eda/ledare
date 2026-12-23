@@ -6,20 +6,20 @@ layout(
         frame(
             columns = [
                 left_end(top),
-                vss := column("vss"),
+                vss := column(net("vss")),
                 right_end(top),
             ],
             rows = [
-                top := rail("vss", vss),
+                top := rail(net("vss"), vss),
                 pair := row("M1 | M2"),
                 cap := capacitors("C1"),
             ],
         ),
     ],
     statements = [
-        min_width(["vss"]),
+        min_width([net("vss")]),
         require(True),
-        same_metal(["M1"]),
+        same_metal([part("M1")]),
         exclude_fill(pair),
     ],
 )

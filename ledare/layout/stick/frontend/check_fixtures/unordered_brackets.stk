@@ -6,13 +6,13 @@ layout(
         frame(
             columns = [
                 left_end(pair),
-                c := column("tail", unordered = [pair], to = ["top", "bottom"]),
+                c := column(net("tail"), unordered = [pair], to = ["top", "bottom"]),
                 left_end(tail),
                 right_end(pair, tail),
             ],
             rows = [
                 pair := row("M1 M2", sd = "down"),
-                t := track(wire("tail", [contacts(pair), contacts(tail), c])),
+                t := track(wire(net("tail"), [contacts(pair), contacts(tail), c])),
                 tail := row("M0", sd = "up"),
             ],
         ),

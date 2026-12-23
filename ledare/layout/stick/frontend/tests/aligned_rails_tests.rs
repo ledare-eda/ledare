@@ -29,11 +29,11 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
             columns = [
                 left_end(u1, g1, l1),
                 right_end(u1, g1, l1),
-                vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),
+                vss_c := column(net(\"vss\"), to = [\"top\", \"bottom\"]),
             ],
             rows = [
                 u1 := row(\"M1\", sd = \"down\"),
-                g1 := rail(\"vss\", vss_c),
+                g1 := rail(net(\"vss\"), vss_c),
                 l1 := row(\"M2\", sd = \"up\"),
             ],
             symmetry = [s1 := mirror_y(nets = schematic())],
@@ -42,7 +42,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
             columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
             rows = [
                 u2 := row(\"M3\", sd = \"down\"),
-                g2 := rail(\"vss\", vss_c),
+                g2 := rail(net(\"vss\"), vss_c),
                 l2 := row(\"M4\", sd = \"up\"),
             ],
             symmetry = [s2 := mirror_y(nets = schematic())],
@@ -61,12 +61,12 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
 
     let opposite_axes = opposite_axes_bare
         .replace(
-            "g1 := rail(\"vss\", vss_c),",
-            "g1 := rail(\"vss\", v1 := via(vss_c)),",
+            "g1 := rail(net(\"vss\"), vss_c),",
+            "g1 := rail(net(\"vss\"), v1 := via(vss_c)),",
         )
         .replace(
-            "g2 := rail(\"vss\", vss_c),",
-            "g2 := rail(\"vss\", v2 := via(vss_c)),",
+            "g2 := rail(net(\"vss\"), vss_c),",
+            "g2 := rail(net(\"vss\"), v2 := via(vss_c)),",
         );
 
     // 2. Explicit `above(v1, v2)` on aligned rails is refused directly.
@@ -97,12 +97,12 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
     //    and `between_joins(vss_c, g1, g2)` between aligned rails are both refused as zero height.
     let pin_whole = opposite_axes_bare
         .replace(
-            "vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),",
-            "vss_c := column(\"vss\"),",
+            "vss_c := column(net(\"vss\"), to = [\"top\", \"bottom\"]),",
+            "vss_c := column(net(\"vss\")),",
         )
         .replace(
             "    statements = [",
-            "    interface = interface(ports = [port(\"vss\", vss_c)]),\n    statements = [",
+            "    interface = interface(ports = [expose(port(\"vss\"), vss_c)]),\n    statements = [",
         );
     let errs = resolved_with(&pin_whole, &facts).unwrap_err();
     assert!(
@@ -112,7 +112,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
     );
     let pin_between = opposite_axes_bare.replace(
         "    statements = [",
-        "    interface = interface(ports = [port(\"vss\", between_joins(vss_c, g1, g2))]),\n    statements = [",
+        "    interface = interface(ports = [expose(port(\"vss\"), between_joins(vss_c, g1, g2))]),\n    statements = [",
     );
     let errs = resolved_with(&pin_between, &facts).unwrap_err();
     assert!(
@@ -128,25 +128,25 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
             columns = [
                 left_end(u1, g1),
                 right_end(u1, g1),
-                vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),
+                vss_c := column(net(\"vss\"), to = [\"top\", \"bottom\"]),
             ],
             rows = [
                 u1 := row(\"M1\", sd = \"down\"),
-                g1 := rail(\"vss\"),
+                g1 := rail(net(\"vss\")),
             ],
         ),
         frame(
             columns = [left_end(u2, g2), right_end(u2, g2)],
             rows = [
                 u2 := row(\"M2\", sd = \"down\"),
-                g2 := rail(\"vss\", vss_c),
+                g2 := rail(net(\"vss\"), vss_c),
             ],
         ),
         frame(
             columns = [left_end(u3, g3), right_end(u3, g3)],
             rows = [
                 u3 := row(\"M0\", sd = \"down\"),
-                g3 := rail(\"vss\", vss_c),
+                g3 := rail(net(\"vss\"), vss_c),
             ],
         ),
     ],
@@ -170,18 +170,18 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
             columns = [left_end(u1, g1), right_end(u1, g1)],
             rows = [
                 u1 := row(\"M1\", sd = \"down\"),
-                g1 := rail(\"vss\", vss_c),
+                g1 := rail(net(\"vss\"), vss_c),
             ],
         ),
         frame(
             columns = [
                 left_end(u2, g2),
                 right_end(u2, g2),
-                vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),
+                vss_c := column(net(\"vss\"), to = [\"top\", \"bottom\"]),
             ],
             rows = [
                 u2 := row(\"M2\", sd = \"down\"),
-                g2 := rail(\"vss\", vss_c),
+                g2 := rail(net(\"vss\"), vss_c),
             ],
         ),
     ],
@@ -204,19 +204,19 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         frame(
             columns = [
                 left_end(u1, g1),
-                vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),
+                vss_c := column(net(\"vss\"), to = [\"top\", \"bottom\"]),
                 right_end(u1, g1),
             ],
             rows = [
                 u1 := row(\"M1\", sd = \"down\"),
-                g1 := rail(\"vss\", vss_c),
+                g1 := rail(net(\"vss\"), vss_c),
             ],
         ),
         frame(
             columns = [left_end(u2, g2), right_end(u2, g2)],
             rows = [
                 u2 := row(\"M2\", sd = \"down\"),
-                g2 := rail(\"vss\", vss_c),
+                g2 := rail(net(\"vss\"), vss_c),
             ],
         ),
     ],
@@ -235,8 +235,8 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
     // 8. Opposite-side aligned rails where the left rail continues past `vss_c`
     //    (via `to = "right"` or another column to the right) are refused.
     let continues_edge = opposite_axes_bare.replace(
-        "g1 := rail(\"vss\", vss_c),",
-        "g1 := rail(\"vss\", vss_c, to = \"right\"),",
+        "g1 := rail(net(\"vss\"), vss_c),",
+        "g1 := rail(net(\"vss\"), vss_c, to = \"right\"),",
     );
     let errs = resolved_with(&continues_edge, &facts).unwrap_err();
     assert!(
@@ -246,12 +246,12 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
     );
     let continues_col = opposite_axes_bare
         .replace(
-            "vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),",
-            "vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),\n                vss_extra := column(\"vss\", to = \"top\"),",
+            "vss_c := column(net(\"vss\"), to = [\"top\", \"bottom\"]),",
+            "vss_c := column(net(\"vss\"), to = [\"top\", \"bottom\"]),\n                vss_extra := column(net(\"vss\"), to = \"top\"),",
         )
         .replace(
-            "g1 := rail(\"vss\", vss_c),",
-            "g1 := rail(\"vss\", vss_c, vss_extra),",
+            "g1 := rail(net(\"vss\"), vss_c),",
+            "g1 := rail(net(\"vss\"), vss_c, vss_extra),",
         );
     let errs = resolved_with(&continues_col, &facts).unwrap_err();
     assert!(
@@ -268,20 +268,20 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
             columns = [
                 left_end(u1, g1),
                 right_end(u1, g1),
-                vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),
+                vss_c := column(net(\"vss\"), to = [\"top\", \"bottom\"]),
             ],
-            rows = [u1 := row(\"M1\", sd = \"down\"), g1 := rail(\"vss\")],
+            rows = [u1 := row(\"M1\", sd = \"down\"), g1 := rail(net(\"vss\"))],
         ),
         frame(
             columns = [left_end(u2, g2), right_end(u2, g2)],
-            rows = [u2 := row(\"M2\", sd = \"down\"), g2 := rail(\"vss\")],
+            rows = [u2 := row(\"M2\", sd = \"down\"), g2 := rail(net(\"vss\"))],
         ),
         frame(
             columns = [left_end(u3, g3), right_end(u3, g3)],
-            rows = [u3 := row(\"M0\", sd = \"down\"), g3 := rail(\"vss\", vss_c)],
+            rows = [u3 := row(\"M0\", sd = \"down\"), g3 := rail(net(\"vss\"), vss_c)],
         ),
     ],
-    straps = [strap(\"vss\", vss_c, g2, layer = \"m2\")],
+    straps = [strap(net(\"vss\"), vss_c, g2, layer = \"m2\")],
     statements = [align_lines(midline(g1), midline(g2), midline(g3))],
 )
 ";
@@ -297,20 +297,20 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
             columns = [
                 left_end(u1, g1),
                 right_end(u1, g1),
-                vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),
+                vss_c := column(net(\"vss\"), to = [\"top\", \"bottom\"]),
             ],
-            rows = [u1 := row(\"M1\", sd = \"down\"), g1 := rail(\"vss\")],
+            rows = [u1 := row(\"M1\", sd = \"down\"), g1 := rail(net(\"vss\"))],
         ),
         frame(
             columns = [left_end(u2, g2), right_end(u2, g2)],
-            rows = [u2 := row(\"M2\", sd = \"down\"), g2 := rail(\"vss\", vss_c)],
+            rows = [u2 := row(\"M2\", sd = \"down\"), g2 := rail(net(\"vss\"), vss_c)],
         ),
         frame(
             columns = [left_end(u3, g3), right_end(u3, g3)],
-            rows = [u3 := row(\"M0\", sd = \"down\"), g3 := rail(\"vss\")],
+            rows = [u3 := row(\"M0\", sd = \"down\"), g3 := rail(net(\"vss\"))],
         ),
     ],
-    straps = [strap(\"vss\", vss_c, g3, layer = \"m2\")],
+    straps = [strap(net(\"vss\"), vss_c, g3, layer = \"m2\")],
     statements = [align_lines(midline(g1), midline(g2), midline(g3))],
 )
 ";
@@ -329,22 +329,22 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
             columns = [
                 left_end(u1, g1),
                 right_end(u1, g1),
-                vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),
+                vss_c := column(net(\"vss\"), to = [\"top\", \"bottom\"]),
             ],
-            rows = [u1 := row(\"M1\", sd = \"down\"), g1 := rail(\"vss\")],
+            rows = [u1 := row(\"M1\", sd = \"down\"), g1 := rail(net(\"vss\"))],
         ),
         frame(
             columns = [left_end(u2, g2), right_end(u2, g2)],
-            rows = [u2 := row(\"M2\", sd = \"down\"), g2 := rail(\"vss\")],
+            rows = [u2 := row(\"M2\", sd = \"down\"), g2 := rail(net(\"vss\"))],
         ),
         frame(
             columns = [left_end(u3, g3), right_end(u3, g3)],
-            rows = [u3 := row(\"M0\", sd = \"down\"), g3 := rail(\"vss\")],
+            rows = [u3 := row(\"M0\", sd = \"down\"), g3 := rail(net(\"vss\"))],
         ),
     ],
     straps = [
-        strap(\"vss\", vss_c, g2, layer = \"m2\"),
-        strap(\"vss\", vss_c, g3, layer = \"{layer2}\"),
+        strap(net(\"vss\"), vss_c, g2, layer = \"m2\"),
+        strap(net(\"vss\"), vss_c, g3, layer = \"{layer2}\"),
     ],
     statements = [align_lines(midline(g1), midline(g2), midline(g3))],
 )
@@ -372,16 +372,16 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
             columns = [
                 left_end(u1, g1),
                 right_end(u1, g1),
-                vss_c := column(\"vss\", to = [\"top\", \"bottom\"]),
+                vss_c := column(net(\"vss\"), to = [\"top\", \"bottom\"]),
             ],
-            rows = [u1 := row(\"M1\", sd = \"down\"), g1 := rail(\"vss\", v1 := via(vss_c))],
+            rows = [u1 := row(\"M1\", sd = \"down\"), g1 := rail(net(\"vss\"), v1 := via(vss_c))],
         ),
         frame(
             columns = [left_end(u2, g2), right_end(u2, g2)],
-            rows = [u2 := row(\"M2\", sd = \"down\"), g2 := rail(\"vss\", v2 := via(vss_c))],
+            rows = [u2 := row(\"M2\", sd = \"down\"), g2 := rail(net(\"vss\"), v2 := via(vss_c))],
         ),
     ],
-    straps = [strap(\"vss\", g1, g2, layer = \"m4\")],
+    straps = [strap(net(\"vss\"), g1, g2, layer = \"m4\")],
     statements = [above(v1, v2)],
 )
 ";
@@ -392,7 +392,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         "{errs:?}"
     );
     let align_top_above = strap_aligned_above.replace(
-        "straps = [strap(\"vss\", g1, g2, layer = \"m4\")],\n",
+        "straps = [strap(net(\"vss\"), g1, g2, layer = \"m4\")],\n",
         "align = \"top\",\n",
     );
     assert!(
@@ -411,24 +411,24 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
             columns = [
                 left_end(u1, g1),
                 right_end(u1, g1),
-                vss_c := column(\"vss\", layer = \"m3\", to = [\"top\", \"bottom\"]),
-                side_m2 := column(\"outn\", layer = \"m2\", to = \"bottom\"),
+                vss_c := column(net(\"vss\"), layer = \"m3\", to = [\"top\", \"bottom\"]),
+                side_m2 := column(net(\"outn\"), layer = \"m2\", to = \"bottom\"),
             ],
             rows = [
-                t_top := track(wire(\"outn\", contacts(u1), side_m2)),
+                t_top := track(wire(net(\"outn\"), contacts(u1), side_m2)),
                 u1 := row(\"M1\", sd = \"up\"),
-                g1 := rail(\"vss\"),
+                g1 := rail(net(\"vss\")),
             ],
         ),
         frame(
             columns = [left_end(u2, g2), right_end(u2, g2)],
             rows = [
                 u2 := row(\"M2\", sd = \"down\"),
-                g2 := rail(\"vss\", vss_c),
+                g2 := rail(net(\"vss\"), vss_c),
             ],
         ),
     ],
-    straps = [strap(\"vss\", g1, vss_c, layer = \"m4\")],
+    straps = [strap(net(\"vss\"), g1, vss_c, layer = \"m4\")],
     statements = [align_lines(midline(g1), midline(g2))],
 )
 ";
@@ -462,23 +462,23 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
                 left_end(g1),
                 right_end(g1),
                 left_end(u1),
-                vss_c := column(\"vss\", layer = \"m3\", to = [\"top\", \"bottom\"]),
+                vss_c := column(net(\"vss\"), layer = \"m3\", to = [\"top\", \"bottom\"]),
                 right_end(u1),
             ],
             rows = [
                 u1 := row(\"M3\", sd = \"down\"),
-                g1 := rail(\"vss\"),
+                g1 := rail(net(\"vss\")),
             ],
         ),
         frame(
             columns = [left_end(u2, g2), right_end(u2, g2)],
             rows = [
                 u2 := row(\"M4\", sd = \"down\"),
-                g2 := rail(\"vss\", vss_c),
+                g2 := rail(net(\"vss\"), vss_c),
             ],
         ),
     ],
-    straps = [strap(\"vss\", g1, [contacts(u1), vss_c], layer = \"m2\")],
+    straps = [strap(net(\"vss\"), g1, [contacts(u1), vss_c], layer = \"m2\")],
     statements = [align_lines(midline(g1), midline(g2))],
 )
 ";
@@ -506,24 +506,24 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
             columns = [
                 left_end(u1, g1),
                 right_end(u1, g1),
-                vss_c := column(\"vss\", layer = \"m3\", to = [\"top\", \"bottom\"]),
-                side_m2 := column(\"outn\", layer = \"m2\", to = \"top\"),
+                vss_c := column(net(\"vss\"), layer = \"m3\", to = [\"top\", \"bottom\"]),
+                side_m2 := column(net(\"outn\"), layer = \"m2\", to = \"top\"),
             ],
             rows = [
                 u1 := row(\"M1\", sd = \"down\"),
-                g1 := rail(\"vss\"),
+                g1 := rail(net(\"vss\")),
             ],
         ),
         frame(
             columns = [left_end(u2, g2), right_end(u2, g2)],
             rows = [
-                t_f := track(wire(\"outn\", side := via(side_m2), to = \"right\")),
+                t_f := track(wire(net(\"outn\"), side := via(side_m2), to = \"right\")),
                 u2 := row(\"M2\", sd = \"down\"),
-                g2 := rail(\"vss\", {rail_join}),
+                g2 := rail(net(\"vss\"), {rail_join}),
             ],
         ),
     ],
-    straps = [strap(\"vss\", g1, {strap_join}, layer = \"m4\")],
+    straps = [strap(net(\"vss\"), g1, {strap_join}, layer = \"m4\")],
     statements = [
         align_lines(midline(g1), midline(g2)),
         above(side, {via_label}, layers = [\"m2\"]),
@@ -553,22 +553,22 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
             columns = [
                 left_end(u1, g1),
                 right_end(u1, g1),
-                sh_l := column(\"vss\", layer = \"m3\", to = [\"top\", \"bottom\"]),
-                sig := column(\"outn\", layer = \"m3\"),
-                sh_r_mid := column(\"vss\", layer = \"m2\", to = [\"top\", \"bottom\"]),
-                sh_r_top := column(\"vss\", layer = \"m3\", to = \"top\"),
-                sh_r_bot := column(\"vss\", layer = \"m3\", to = \"bottom\"),
+                sh_l := column(net(\"vss\"), layer = \"m3\", to = [\"top\", \"bottom\"]),
+                sig := column(net(\"outn\"), layer = \"m3\"),
+                sh_r_mid := column(net(\"vss\"), layer = \"m2\", to = [\"top\", \"bottom\"]),
+                sh_r_top := column(net(\"vss\"), layer = \"m3\", to = \"top\"),
+                sh_r_bot := column(net(\"vss\"), layer = \"m3\", to = \"bottom\"),
             ],
             rows = [
                 u1 := row(\"M1\", sd = \"down\"),
                 t_top := track(
-                    wire(\"outn\", contacts(u1), sig),
-                    wire(\"vss\", sh_l, sh_r_top, layer = \"m4\"),
+                    wire(net(\"outn\"), contacts(u1), sig),
+                    wire(net(\"vss\"), sh_l, sh_r_top, layer = \"m4\"),
                 ),
-                g1 := rail(\"vss\", sh_l, sh_r_mid),
+                g1 := rail(net(\"vss\"), sh_l, sh_r_mid),
                 t_bot := track(
-                    wire(\"outn\", sig, to = \"left\"),
-                    wire(\"vss\", sh_l, sh_r_bot, layer = \"m4\"),
+                    wire(net(\"outn\"), sig, to = \"left\"),
+                    wire(net(\"vss\"), sh_l, sh_r_bot, layer = \"m4\"),
                 ),
             ],
         ),
@@ -576,14 +576,14 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
             columns = [left_end(u2, g2), right_end(u2, g2)],
             rows = [
                 u2 := row(\"M2\", sd = \"down\"),
-                g2 := rail(\"vss\"),
+                g2 := rail(net(\"vss\")),
             ],
         ),
     ],
-    straps = [strap(\"vss\", sh_r_mid, g2, layer = \"m4\")],
+    straps = [strap(net(\"vss\"), sh_r_mid, g2, layer = \"m4\")],
     statements = [
         align_lines(midline(g1), midline(g2)),
-        shield(\"outn\", by = \"vss\"),
+        shield(net(\"outn\"), by = net(\"vss\")),
     ],
 )
 ";
@@ -595,7 +595,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
     // Without the aligned m4 strap, `sh_r_mid` only spans m1..m2 at `g1` so
     // `shield` must still report missing m3 shield at `g1`.
     let shield_unmerged = shield_merged.replace(
-        "straps = [strap(\"vss\", sh_r_mid, g2, layer = \"m4\")],\n    ",
+        "straps = [strap(net(\"vss\"), sh_r_mid, g2, layer = \"m4\")],\n    ",
         "",
     );
     let errs = resolved_with(&shield_unmerged, &facts).unwrap_err();
@@ -614,19 +614,19 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
             columns = [
                 left_end(u1, g1),
                 right_end(u1, g1),
-                c := column(\"vss\", layer = \"m3\", to = [\"top\", \"bottom\"]),
-                d := column(\"vss\", layer = \"m3\", to = [\"top\", \"bottom\"]),
+                c := column(net(\"vss\"), layer = \"m3\", to = [\"top\", \"bottom\"]),
+                d := column(net(\"vss\"), layer = \"m3\", to = [\"top\", \"bottom\"]),
             ],
-            rows = [u1 := row(\"M1\", sd = \"down\"), g1 := rail(\"vss\")],
+            rows = [u1 := row(\"M1\", sd = \"down\"), g1 := rail(net(\"vss\"))],
         ),
         frame(
             columns = [left_end(u2, g2), right_end(u2, g2)],
-            rows = [u2 := row(\"M2\", sd = \"down\"), g2 := rail(\"vss\")],
+            rows = [u2 := row(\"M2\", sd = \"down\"), g2 := rail(net(\"vss\"))],
         ),
     ],
     straps = [
-        strap(\"vss\", g1, c, d, layer = \"m2\"),
-        strap(\"vss\", c, d, g2, layer = \"m2\"),
+        strap(net(\"vss\"), g1, c, d, layer = \"m2\"),
+        strap(net(\"vss\"), c, d, g2, layer = \"m2\"),
     ],
     statements = [align_lines(midline(g1), midline(g2))],
 )
@@ -642,12 +642,12 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
     );
     let bracketed_overlapping = overlapping_past_station
         .replace(
-            "strap(\"vss\", g1, c, d, layer = \"m2\"),",
-            "strap(\"vss\", g1, [c, d], layer = \"m2\"),",
+            "strap(net(\"vss\"), g1, c, d, layer = \"m2\"),",
+            "strap(net(\"vss\"), g1, [c, d], layer = \"m2\"),",
         )
         .replace(
-            "strap(\"vss\", c, d, g2, layer = \"m2\"),",
-            "strap(\"vss\", [c, d], g2, layer = \"m2\"),",
+            "strap(net(\"vss\"), c, d, g2, layer = \"m2\"),",
+            "strap(net(\"vss\"), [c, d], g2, layer = \"m2\"),",
         );
     let errs = resolved_with(&bracketed_overlapping, &facts).unwrap_err();
     assert!(
@@ -659,8 +659,8 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         "{errs:?}"
     );
     let end_to_end = overlapping_past_station.replace(
-        "strap(\"vss\", c, d, g2, layer = \"m2\"),",
-        "strap(\"vss\", d, g2, layer = \"m2\"),",
+        "strap(net(\"vss\"), c, d, g2, layer = \"m2\"),",
+        "strap(net(\"vss\"), d, g2, layer = \"m2\"),",
     );
     assert!(
         resolved_with(&end_to_end, &facts).is_ok(),
@@ -668,8 +668,8 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         resolved_with(&end_to_end, &facts)
     );
     let different_layers = overlapping_past_station.replace(
-        "strap(\"vss\", c, d, g2, layer = \"m2\"),",
-        "strap(\"vss\", c, d, g2, layer = \"m4\"),",
+        "strap(net(\"vss\"), c, d, g2, layer = \"m2\"),",
+        "strap(net(\"vss\"), c, d, g2, layer = \"m4\"),",
     );
     assert!(
         resolved_with(&different_layers, &facts).is_ok(),

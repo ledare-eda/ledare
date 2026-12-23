@@ -34,13 +34,13 @@ device placement (hides the author's arrangement); placing each device in code
 **A block writes its rows in its stick diagram or its procedural layout, a call
 a row, of which only the row string has a syntax of its own.** A diagram writes
 `pair := row("M5 M6 | M6 M5", sd = "down")`, a row of transistors, device names
-left to right and `|` the axis, and `rail("vdd")` a row of taps, in Python's
-expression syntax, read by Ruff's parser and typed and checked by Stick's front
-end, which is the type checker that knows it (routing.md, "A stick diagram is
-written in Python's expression syntax with none of Python's meaning, ..."). A
-procedural layout writes them with Stick's words, a call each, its name first,
-`row("pair", "M5 M6 | M6 M5", sd = "down")`, which `place_rows([...])` takes
-from the top down, made and checked by the rows' crate as a diagram's are
+left to right and `|` the axis, and `rail(net("vdd"))` a row of taps, in
+Python's expression syntax, read by Ruff's parser and typed and checked by
+Stick's front end, which is the type checker that knows it (routing.md, "A stick
+diagram is written in Python's expression syntax with none of Python's meaning,
+..."). A procedural layout writes them with Stick's words, a call each, its name
+first, `row("pair", "M5 M6 | M6 M5", sd = "down")`, which `place_rows([...])`
+takes from the top down, made and checked by the rows' crate as a diagram's are
 (routing.md, "Where a script and a stick diagram say the same thing they share
 words and write the same IR; ..."). Names and options are keyword arguments,
 which every engineer and agent reads without docs. No block writes its rows in

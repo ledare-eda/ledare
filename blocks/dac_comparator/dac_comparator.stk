@@ -15,43 +15,43 @@
 layout(
     interface = interface(
         ports = [
-            forward("XP.top"),
-            forward("XN.top"),
-            forward_group("XP", "bottom_plates"),
-            forward_group("XN", "bottom_plates"),
-            forward("XC.clk"),
-            forward("XC.clkb"),
-            forward("XC.outp"),
-            forward("XC.outn"),
-            port(
-                "vdd",
+            forward(pin("XP.top")),
+            forward(pin("XN.top")),
+            forward_group(part("XP"), "bottom_plates"),
+            forward_group(part("XN"), "bottom_plates"),
+            forward(pin("XC.clk")),
+            forward(pin("XC.clkb")),
+            forward(pin("XC.outp")),
+            forward(pin("XC.outn")),
+            expose(
+                port("vdd"),
                 union(
                     run_at_end(supply_run, "left"),
-                    site("XC.vdd"),
+                    site(pin("XC.vdd")),
                     run_at_end(supply_run, "right"),
                 ),
             ),
-            port(
-                "vss",
+            expose(
+                port("vss"),
                 union(
                     run_at_end(ground_run, "left"),
-                    site("XC.vss"),
+                    site(pin("XC.vss")),
                     run_at_end(ground_run, "right"),
                 ),
             ),
         ],
         guarantees = [
-            reaches("topp", to = "bottom"),
-            reaches("topn", to = "bottom"),
-            reaches_group("positive", to = "bottom"),
-            reaches_group("negative", to = "bottom"),
-            reaches("clk", to = "top"),
-            reaches("clkb", to = "top", site = "left"),
-            reaches("clkb", to = "top", site = "right"),
-            reaches("outp", to = "top"),
-            reaches("outn", to = "top"),
-            continuable("vdd"),
-            continuable("vss"),
+            reaches(port("topp"), to = "bottom"),
+            reaches(port("topn"), to = "bottom"),
+            reaches(port_group("positive"), to = "bottom"),
+            reaches(port_group("negative"), to = "bottom"),
+            reaches(port("clk"), to = "top"),
+            reaches(port("clkb"), to = "top", site = "left"),
+            reaches(port("clkb"), to = "top", site = "right"),
+            reaches(port("outp"), to = "top"),
+            reaches(port("outn"), to = "top"),
+            continuable(port("vdd")),
+            continuable(port("vss")),
         ],
     ),
     frames = [
@@ -59,26 +59,26 @@ layout(
             columns = [
                 left_end(arrays),
                 vss_left := column(
-                    "vss",
-                    centred_on = contact_set(left(arrays), "vss"),
+                    net("vss"),
+                    centred_on = contact_set(left(arrays), net("vss")),
                     layer = "m2",
                 ),
                 left_end(comparator),
                 right_end(comparator),
                 vss_right := column(
-                    "vss",
-                    centred_on = contact_set(right(arrays), "vss"),
+                    net("vss"),
+                    centred_on = contact_set(right(arrays), net("vss")),
                     layer = "m2",
                 ),
                 right_end(arrays),
             ],
             rows = [
-                comparator := cells(
-                    "XC",
+                comparator := cell(
+                    part("XC"),
                     above = [
                         t_vdd := track(
                             supply_run := wire(
-                                "vdd",
+                                net("vdd"),
                                 contacts(comparator, continues = True),
                                 layer = "m1",
                                 to = ["left", "right"],
@@ -88,7 +88,7 @@ layout(
                     below = [
                         t_vss := track(
                             ground_run := wire(
-                                "vss",
+                                net("vss"),
                                 vss_left,
                                 contacts(comparator, continues = True),
                                 vss_right,
@@ -98,11 +98,11 @@ layout(
                         ),
                     ],
                 ),
-                arrays := cells("XP | XN", mirrored = ["XP"]),
+                arrays := cells("XP | XN", mirrored = [part("XP")]),
             ],
             straps = [
-                strap("vss", [contacts(left(arrays)), vss_left], layer = "m2"),
-                strap("vss", [contacts(right(arrays)), vss_right], layer = "m2"),
+                strap(net("vss"), [contacts(left(arrays)), vss_left], layer = "m2"),
+                strap(net("vss"), [contacts(right(arrays)), vss_right], layer = "m2"),
             ],
             symmetry = [
                 mirror_x(nets = schematic(), columns = {vss_left: vss_right}),
@@ -111,8 +111,8 @@ layout(
     ],
     statements = [
         exact_gap(comparator, arrays, 0),
-        meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
-        meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
+        meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp"))),
+        meet(contact_set(comparator, net("topn")), contact_set(right(arrays), net("topn"))),
         exclude_fill(
             arrays,
             why = """

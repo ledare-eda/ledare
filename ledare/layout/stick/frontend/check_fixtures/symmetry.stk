@@ -6,28 +6,34 @@ layout(
         frame(
             columns = [
                 left_end(top, pair, bottom),
-                inp_left := column("inp"),
-                inn_left := column("inn"),
-                inp_step := column("inp", layer = "m2"),
-                inn_right := column("inn"),
-                inp_right := column("inp"),
+                inp_left := column(net("inp")),
+                inn_left := column(net("inn")),
+                inp_step := column(net("inp"), layer = "m2"),
+                inn_right := column(net("inn")),
+                inp_right := column(net("inp")),
                 right_end(top, pair, bottom),
             ],
             rows = [
-                top := rail("vdd"),
-                t_high := track(wire("inp", inp_left, end()), wire("inn", inn_left, inn_right)),
-                t_low := track(wire("inp", inp_step, inp_right)),
-                t_cross := track(wire("inp", inp_left, inp_step), wire("inn", end(), inn_right)),
+                top := rail(net("vdd")),
+                t_high := track(
+                    wire(net("inp"), inp_left, end()),
+                    wire(net("inn"), inn_left, inn_right),
+                ),
+                t_low := track(wire(net("inp"), inp_step, inp_right)),
+                t_cross := track(
+                    wire(net("inp"), inp_left, inp_step),
+                    wire(net("inn"), end(), inn_right),
+                ),
                 t_layers := track(
-                    wire("inp", inp_left, end(), layer = "m4"),
-                    wire("inn", end(), inn_right),
+                    wire(net("inp"), inp_left, end(), layer = "m4"),
+                    wire(net("inn"), end(), inn_right),
                 ),
                 pair := row("M1 | M2", sd = "up"),
-                bottom := rail("vss"),
+                bottom := rail(net("vss")),
             ],
             symmetry = [
                 mirror_x(
-                    nets = {"inp": "inn"},
+                    nets = {net("inp"): net("inn")},
                     columns = {inp_left: inn_right, inn_left: inp_right},
                 ),
             ],

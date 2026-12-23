@@ -2379,10 +2379,10 @@ jog's vias below the latch's outputs' vias by line instead, C's and E's pads no
 longer face, and the columns stood 0.56 um from it, against the tail's column,
 over the pair's gates: 9.33 % of each member's gate area under the clock's m3,
 past the matching test's 1 % of no unrelated conductors (signoff.md).
-`spacing(["clk"], ["tail"], times = 3, when = gf180)` in its diagram stands them
-at 1.12 um again, over the drains, where both crossings pass their matching
-tests. *Rejected:* the columns over the gates (the matching test fails, and
-listing it would make the block unfinished, which the DAC comparator uses);
+`spacing([net("clk")], [net("tail")], times = 3, when = gf180)` in its diagram
+stands them at 1.12 um again, over the drains, where both crossings pass their
+matching tests. *Rejected:* the columns over the gates (the matching test fails,
+and listing it would make the block unfinished, which the DAC comparator uses);
 twice the spacing (0.84 um from the axis, over the gates' edges); a picture edit
 moving the clock's columns or the reset switches' clock track from the latch
 gates' vias (unscoped; the latch gates' vias add 16.1 aF of the clock's coupling
@@ -2399,10 +2399,10 @@ corner step in the notch between them (same-net notch spacing at a corner, which
 no fill closes), so that cut and its half-turn image, `outp`'s, kept 60 nm where
 the relaxed figure asks 70, and the sign-off table rated the relaxed cut
 enclosure Not OK. The diagram states
-`min_width(["outp", "outn"], 310, layers = ["m2"])` on that variant alone
-(`when = gf180 and four_tracks`), the user's decision of 2026-11-21, to follow
-the guideline and pay the height: the tracks stand apart by the wider wire's
-pitch, and every cut keeps its relaxed enclosure, for 90 nm of the cell's
+`min_width([net("outp"), net("outn")], 310, layers = ["m2"])` on that variant
+alone (`when = gf180 and four_tracks`), the user's decision of 2026-11-21, to
+follow the guideline and pay the height: the tracks stand apart by the wider
+wire's pitch, and every cut keeps its relaxed enclosure, for 90 nm of the cell's
 height, 317.5 rather than 316.1 µm². Since the outer tracks' free ends stand at
 the other output's steps' mirror places (below), the cuts keep their relaxed
 enclosure without the statement too, in a cell 60 nm shorter, 322.9 rather than
@@ -2930,8 +2930,8 @@ outer terminals, 0.5 µm wide, hold one contact. The pictures stated `fn` and
 keep single cuts, ..."), their vias one cut each where the room for two took the
 cell from 230.9 to 271.8 µm² on GF180MCU and from 171.7 to 179.2 µm² on SKY130.
 The diagram states them whole on gf180mcuD where it draws the dummies
-(`single_cuts(["fn", "fp"], when = gf180 and dummies)`); on sky130A the
-routing's vias take two cuts, and the redundant cuts accept the terminals'
+(`single_cuts([net("fn"), net("fp")], when = gf180 and dummies)`); on sky130A
+the routing's vias take two cuts, and the redundant cuts accept the terminals'
 single `mcon` by their width, one each, which the exceptions pin
 (double_tail_exceptions.txtpb; by size since the user's decision of 2026-12-06,
 before which the exceptions listed them unstated). The README's "Dummy switches"
@@ -3391,25 +3391,25 @@ pin, an m3 column on the gate strap's via, which holds gf180mcuD's gates' same
 wiring within its limit, as no wire on the diode's contact and gate strap has
 length; `vss`'s pin, the rail's metal where the picture's pinned strap lands;
 with dummies, their gates fed on m2 from `vss`'s column, as a rail takes no gate
-straps; and `same_metal(["M1", "M2"], coverage = "equal")`, which the picture's
-drawing met without stating it, by where it placed the collector: without the
-statement the lowering packs the collector against the row, its pads over M2's
-gates, up to 0.864 % of their area against the matching test's 1 %. At the port
-it drew cells 8.7 to 9.0 % smaller on gf180mcuD, and about 3 % larger since the
-lowering keeps the room of DMF.5's end pads, and within 0.6 % of the picture's
-on sky130A, whose cells the statement makes 85 nm taller; its spec after layout
-was unchanged to four figures, and its checks pass with the same shortfalls but
-gf180mcuD's same wiring, which its pin on the column meets: `vss`'s wiring is
-then the nearest the limit, 83 to 92 % of it. Every landing has the end pad that
-DMF.5 asks for. The picture, with its layout module and `picture_explain`, is
-gone. *Rejected:* `coverage = "none"` (the rows' own li covers 12 to 14 % of
-both members' gates on sky130A); `iin`'s pin on the diode's m1 strap, as the
-picture pinned it, which a strap's own pin (`strap(..., pin = True)`) says: it
-puts gf180mcuD's gates' same wiring over its limit of 10 % on all six variants,
-10.8 to 17.8 % apart; keeping `vss`'s pin and the dummies' gates as the picture
-drew them (a diagram can't say them); holding the port to the picture's area
-(keeping a layout the same isn't a goal of a port,
-proposals/done/stick_blocks.md, "What a port may move").
+straps; and `same_metal([part("M1"), part("M2")], coverage = "equal")`, which
+the picture's drawing met without stating it, by where it placed the collector:
+without the statement the lowering packs the collector against the row, its pads
+over M2's gates, up to 0.864 % of their area against the matching test's 1 %. At
+the port it drew cells 8.7 to 9.0 % smaller on gf180mcuD, and about 3 % larger
+since the lowering keeps the room of DMF.5's end pads, and within 0.6 % of the
+picture's on sky130A, whose cells the statement makes 85 nm taller; its spec
+after layout was unchanged to four figures, and its checks pass with the same
+shortfalls but gf180mcuD's same wiring, which its pin on the column meets:
+`vss`'s wiring is then the nearest the limit, 83 to 92 % of it. Every landing
+has the end pad that DMF.5 asks for. The picture, with its layout module and
+`picture_explain`, is gone. *Rejected:* `coverage = "none"` (the rows' own li
+covers 12 to 14 % of both members' gates on sky130A); `iin`'s pin on the diode's
+m1 strap, as the picture pinned it, which a strap's own pin
+(`strap(..., pin = True)`) says: it puts gf180mcuD's gates' same wiring over its
+limit of 10 % on all six variants, 10.8 to 17.8 % apart; keeping `vss`'s pin and
+the dummies' gates as the picture drew them (a diagram can't say them); holding
+the port to the picture's area (keeping a layout the same isn't a goal of a
+port, proposals/done/stick_blocks.md, "What a port may move").
 
 ## Mirror bank
 
@@ -3551,16 +3551,16 @@ contact of a resized output; claiming every parameter value is qualified because
 the nominal layout passes.
 
 **The bank keeps its shield, as the block that exercises a layout's `shield`.**
-Its layout states `shield("ibias", by = "vss")`, which buys the bank little.
-Against neither, measured through the sweep after layout on the routing picture
-that the bank drew then without the shield's columns, it takes 0.04 and 0.03 fF
-from the outputs' coupling to `ibias` on gf180mcuD and sky130A (0.7 and 0.3 %),
-up to 0.02 mV from the step's kick and 0.2 ns from its recovery, for 1.6 and 1.9
-% more area: `outd`'s column already stands beyond the neighbours between which
-the extraction finds sidewall coupling. The bank keeps it because the blocks are
-examples and tests of the API as well as designs, and it is the block whose
-layout states a shield, now its stick diagram's: the front end's and `finish`'s
-checks of one, and a swap of its columns that breaks it
+Its layout states `shield(net("ibias"), by = net("vss"))`, which buys the bank
+little. Against neither, measured through the sweep after layout on the routing
+picture that the bank drew then without the shield's columns, it takes 0.04 and
+0.03 fF from the outputs' coupling to `ibias` on gf180mcuD and sky130A (0.7 and
+0.3 %), up to 0.02 mV from the step's kick and 0.2 ns from its recovery, for 1.6
+and 1.9 % more area: `outd`'s column already stands beyond the neighbours
+between which the extraction finds sidewall coupling. The bank keeps it because
+the blocks are examples and tests of the API as well as designs, and it is the
+block whose layout states a shield, now its stick diagram's: the front end's and
+`finish`'s checks of one, and a swap of its columns that breaks it
 (framework_tests/private/mirror_bank_stick_test.py), run on a real layout
 through DRC, LVS and the spec. A spacing, `spacing("ibias", "outd", times=k)`,
 took nothing on sky130A up to 16 times; on gf180mcuD, at 12 times, it took a
@@ -3692,100 +3692,100 @@ rail of each frame lands on the ground rail's end by a stack of its own, and an
 `m1` to `m4` stack there left `out`'s `m3` column no room within the rail.
 `vdd`'s columns stand beyond the tail's ends, as the rows place the tail
 narrower than the pair, and are unordered against it. And on sky130A it states
-`same_metal(["M3", "M4"], coverage = "equal")`, which the picture's drawing held
-without a statement: without it the lowering stood `x`'s track over M3's gates'
-ends, the same metal 85 % of its tolerance apart. And in both cores it states
-each outer track of the inputs' crossing its own mirror image (`mirror_x` within
-`[t3, t3]` and `[t0, t0]`, the step columns left out), which the picture's
-drawing held: without them the inputs' couplings to `out` on sky130A were 94 %
-of the tolerance apart, and to `vss` on gf180mcuD 90 %, where with them they
-were 11.6 % and are 13.7 % (sky130A's two figures as its compensation stood 5 µm
-from the core, and 55.9 % since it stands at the gap that the routing needs,
-decided below; 38.9 % on gf180mcuD at the port, before the lowering kept the
-room of DMF.5's end pads; the picture's 12.5 % and 59 %); orders of the step
-columns and the free ends against `ibias`'s column moved both past their
-tolerance, and a `mirror_x` over all four tracks contradicts the geometry (the
-README's "The stick diagram"). The columns that only pass a row, or stand on its
-gates, are `unordered` against it, `vdd`'s, the inputs' and sky130A's `out`'s,
-but never against the mirror or the driver, nor `out`'s against the input row,
-which `keep_clear` keeps to their own nets: the side of a band's end that
-`columns` would state follows from the rows' widths, which the sizes change, and
-written so the diagram drew 3 of the 24 size variants, gf180mcuD's driver's,
-where its pictures drew 11 (proposals/done/stick_column_places.md, step 2).
-Freed, it drew 11, the pair's and the bias devices' at twice their fingers or
-length too, gf180mcuD's cell the same and sky130A's but `y_lane`, 45 nm away at
-equal levels; with the quads (below) it draws 13, the mirror's at twice its
-fingers or length on both PDKs now, and sky130A's pair at twice its fingers or
-length no longer. It still draws fewer than its pictures in kind (accepted by
-the user, 2026-11-20): a load or driver wider than the rails that `vdd`'s
-columns join reverses their side of those rails' ends, which a column's
-`unordered` doesn't free. The constructions are proposals/done/composition.md's
-section 3 pictures (decisions 1 and 5): on gf180mcuD the core, the second stage
-in a well of its own and the compensation, aligned at their bottom rails
-(below); on sky130A one stack, the second stage split across its axis, and the
-compensation beside it, aligned at the ground rail and the resistor's tap's
-(`align=("ground", "rz")`), so that one `vss` run lands on both. The core's
-declarations hold its frame (`frame="core"`), and the pair and the mirror are
-kept clear. Where the paper drew otherwise: M8 and M3 are diode-connected in
-their rows (`ibias.sd+g`, `x.sd+g`), so that no column but `y`'s, held on the
-axis, crossed the mirror (since the quads none does: columns beside the mirror's
-rows carry `x` and `y`, and `y`'s column in the pair's channel stands off the
-axis, within the pair's `y` contacts, over the lower row's contacts, which the
-pair's same metal holds alike with `x`'s, and stops at a link track above the
-mirror); and sky130A's `y` lane passes the capacitor's lines as well as the
-resistor's, which orders it left of the capacitor at any resistor length.
-`stage_gap` keeps the wells as far apart as the rows engine's frames did;
-sky130A's compensation shape and closed `compensation_gap` are decided below.
-The README's "Layout" gives the figures. *Rejected:* one construction for both
-PDKs (it redraws a qualified layout: routing.md's entry above); the paper's
-access to M8's drain on the axis (`draw` can't order its escape against the
-gates' access); `x`'s column across the mirror (over one of M3's gates on
-sky130A, which same metal refuses); `y`'s column off the axis in the single
-row's layout (nothing held it over a contact); `y`'s lane beside the resistor
-alone (unproven against the capacitor at short resistors); the ground rail drawn
-taller to meet the resistor's (`rail_widths`, a number for one PDK's implant); a
-step between the two rails' lines or a `vss` track below them (a column shorter
-than a spacing, or a track's height); `stage_gap` at the rows engine's value
-between envelopes (the wells nearer); `compensation_extra_gap` kept as an
-addition (the lowering derives the room).
+`same_metal([part("M3"), part("M4")], coverage = "equal")`, which the picture's
+drawing held without a statement: without it the lowering stood `x`'s track over
+M3's gates' ends, the same metal 85 % of its tolerance apart. And in both cores
+it states each outer track of the inputs' crossing its own mirror image
+(`mirror_x` within `[t3, t3]` and `[t0, t0]`, the step columns left out), which
+the picture's drawing held: without them the inputs' couplings to `out` on
+sky130A were 94 % of the tolerance apart, and to `vss` on gf180mcuD 90 %, where
+with them they were 11.6 % and are 13.7 % (sky130A's two figures as its
+compensation stood 5 µm from the core, and 55.9 % since it stands at the gap
+that the routing needs, decided below; 38.9 % on gf180mcuD at the port, before
+the lowering kept the room of DMF.5's end pads; the picture's 12.5 % and 59 %);
+orders of the step columns and the free ends against `ibias`'s column moved both
+past their tolerance, and a `mirror_x` over all four tracks contradicts the
+geometry (the README's "The stick diagram"). The columns that only pass a row,
+or stand on its gates, are `unordered` against it, `vdd`'s, the inputs' and
+sky130A's `out`'s, but never against the mirror or the driver, nor `out`'s
+against the input row, which `keep_clear` keeps to their own nets: the side of a
+band's end that `columns` would state follows from the rows' widths, which the
+sizes change, and written so the diagram drew 3 of the 24 size variants,
+gf180mcuD's driver's, where its pictures drew 11
+(proposals/done/stick_column_places.md, step 2). Freed, it drew 11, the pair's
+and the bias devices' at twice their fingers or length too, gf180mcuD's cell the
+same and sky130A's but `y_lane`, 45 nm away at equal levels; with the quads
+(below) it draws 13, the mirror's at twice its fingers or length on both PDKs
+now, and sky130A's pair at twice its fingers or length no longer. It still draws
+fewer than its pictures in kind (accepted by the user, 2026-11-20): a load or
+driver wider than the rails that `vdd`'s columns join reverses their side of
+those rails' ends, which a column's `unordered` doesn't free. The constructions
+are proposals/done/composition.md's section 3 pictures (decisions 1 and 5): on
+gf180mcuD the core, the second stage in a well of its own and the compensation,
+aligned at their bottom rails (below); on sky130A one stack, the second stage
+split across its axis, and the compensation beside it, aligned at the ground
+rail and the resistor's tap's (`align=("ground", "rz")`), so that one `vss` run
+lands on both. The core's declarations hold its frame (`frame="core"`), and the
+pair and the mirror are kept clear. Where the paper drew otherwise: M8 and M3
+are diode-connected in their rows (`ibias.sd+g`, `x.sd+g`), so that no column
+but `y`'s, held on the axis, crossed the mirror (since the quads none does:
+columns beside the mirror's rows carry `x` and `y`, and `y`'s column in the
+pair's channel stands off the axis, within the pair's `y` contacts, over the
+lower row's contacts, which the pair's same metal holds alike with `x`'s, and
+stops at a link track above the mirror); and sky130A's `y` lane passes the
+capacitor's lines as well as the resistor's, which orders it left of the
+capacitor at any resistor length. `stage_gap` keeps the wells as far apart as
+the rows engine's frames did; sky130A's compensation shape and closed
+`compensation_gap` are decided below. The README's "Layout" gives the figures.
+*Rejected:* one construction for both PDKs (it redraws a qualified layout:
+routing.md's entry above); the paper's access to M8's drain on the axis (`draw`
+can't order its escape against the gates' access); `x`'s column across the
+mirror (over one of M3's gates on sky130A, which same metal refuses); `y`'s
+column off the axis in the single row's layout (nothing held it over a contact);
+`y`'s lane beside the resistor alone (unproven against the capacitor at short
+resistors); the ground rail drawn taller to meet the resistor's (`rail_widths`,
+a number for one PDK's implant); a step between the two rails' lines or a `vss`
+track below them (a column shorter than a spacing, or a track's height);
+`stage_gap` at the rows engine's value between envelopes (the wells nearer);
+`compensation_extra_gap` kept as an addition (the lowering derives the room).
 
-**On sky130A the Miller OTA lays RZ across (`turned = {"RZ": 90}`) and closes
-`compensation_gap` to 0, and on both PDKs it draws CC tall and narrow, at its
-square's capacitance (decided by the user, 2026-11-26 and 2026-12-01).** Laying
-RZ's three strips across lowers the resistor band under CC, letting CC take the
-freed height at the same capacitance and narrowing the compensation frame;
-closing `compensation_gap` to 0 lets routing set the gap, where the inputs'
-couplings to `out` pass the symmetry test. CC's sides follow the cores' height:
-since the input pair and the mirror are quads (below), which made both cores
-taller, CC on sky130A is two units of 16.4 × 11.51 µm in parallel
+**On sky130A the Miller OTA lays RZ across (`turned = {part("RZ"): 90}`) and
+closes `compensation_gap` to 0, and on both PDKs it draws CC tall and narrow, at
+its square's capacitance (decided by the user, 2026-11-26 and 2026-12-01).**
+Laying RZ's three strips across lowers the resistor band under CC, letting CC
+take the freed height at the same capacitance and narrowing the compensation
+frame; closing `compensation_gap` to 0 lets routing set the gap, where the
+inputs' couplings to `out` pass the symmetry test. CC's sides follow the cores'
+height: since the input pair and the mirror are quads (below), which made both
+cores taller, CC on sky130A is two units of 16.4 × 11.51 µm in parallel
 (`cc_multiplier`, 14.615 × 26 µm in one unit before), 773.4 fF by SkyWater's
 model as the 19.5 µm square was, and 6.805 × 47 µm on gf180mcuD (the 18 µm
 square before), 662.1 fF by GF's model against the square's 661.9; each matched
 on the 5 nm grid by the model's area and perimeter terms, and each the user's
 suggestion (2026-12-01). A unit of SkyWater's MIM is at most 30 µm a side (33 µm
 broke it), so sky130A's two units stand one above the other on one bottom plate,
-turned a quarter (`turned = {"CC": 270}`), its bottom plate's strip along their
-top, which an `m4` strap from `out`'s column joins, above the source row's `out`
-track (`above`); `y`'s lane down to RZ beside CC is `m2`, as CC's top plate's
-`m4` faces it there, which nothing orders against a passive's plate. CC's `m4`
-stands 1.11 µm below the cell's top edge on sky130A (1.09 µm before the quads)
-and 2.3 µm on gf180mcuD, which keeps an `m4` lane there for a parent's trunk
-across the top pins. gf180mcuD's CC was 11.2 µm narrower than the square (then
-widened on 2026-12-02 to 7.2 × 47 µm, 699.2 fF, 3219 µm², for passive-corner
-phase margin, above); its cell, drawn with the square beside the quads' core,
-was 3474 µm², 0.7 % under the area limit, against 3197 µm² on 2026-12-01.
-gf180mcuD keeps `turned = {"RZ": 180}`. The README's "Layout" and "Results"
-record the area, spacing sweep, passive-corner sweep and overlap check of the
-14.615 × 26 µm CC, and "The common-centroid quads" the figures since.
-*Rejected:* keeping the 19.5 µm square CC over an upright (180°) RZ (wider
-compensation frame, larger cell); keeping the 5 µm `compensation_gap` (costs
-width when the closed gap passes symmetry on today's layout); CC as tall as the
-core, on sky130A past the MIM's most length, and on gf180mcuD within a µm of the
-top edge (too little `m4` clearance below it for a parent's trunk); sky130A's CC
-in one unit as long as the MIM allows, 12.655 × 30 µm (the core's height unused
-above it, the cell 1.1 µm wider); its two units with 16.5 µm sides (0.91 µm of
-`m4` clearance below the top edge); gf180mcuD's square kept beside the taller
-core (3474 µm², 0.7 % below the area limit).
+turned a quarter (`turned = {part("CC"): 270}`), its bottom plate's strip along
+their top, which an `m4` strap from `out`'s column joins, above the source row's
+`out` track (`above`); `y`'s lane down to RZ beside CC is `m2`, as CC's top
+plate's `m4` faces it there, which nothing orders against a passive's plate.
+CC's `m4` stands 1.11 µm below the cell's top edge on sky130A (1.09 µm before
+the quads) and 2.3 µm on gf180mcuD, which keeps an `m4` lane there for a
+parent's trunk across the top pins. gf180mcuD's CC was 11.2 µm narrower than the
+square (then widened on 2026-12-02 to 7.2 × 47 µm, 699.2 fF, 3219 µm², for
+passive-corner phase margin, above); its cell, drawn with the square beside the
+quads' core, was 3474 µm², 0.7 % under the area limit, against 3197 µm² on
+2026-12-01. gf180mcuD keeps `turned = {part("RZ"): 180}`. The README's "Layout"
+and "Results" record the area, spacing sweep, passive-corner sweep and overlap
+check of the 14.615 × 26 µm CC, and "The common-centroid quads" the figures
+since. *Rejected:* keeping the 19.5 µm square CC over an upright (180°) RZ
+(wider compensation frame, larger cell); keeping the 5 µm `compensation_gap`
+(costs width when the closed gap passes symmetry on today's layout); CC as tall
+as the core, on sky130A past the MIM's most length, and on gf180mcuD within a µm
+of the top edge (too little `m4` clearance below it for a parent's trunk);
+sky130A's CC in one unit as long as the MIM allows, 12.655 × 30 µm (the core's
+height unused above it, the cell 1.1 µm wider); its two units with 16.5 µm sides
+(0.91 µm of `m4` clearance below the top edge); gf180mcuD's square kept beside
+the taller core (3474 µm², 0.7 % below the area limit).
 
 **On gf180mcuD the Miller OTA's supplies and output are 0.9 µm wide, and the
 rails that carry their current as tall, as electromigration asks of a landing's
@@ -3832,8 +3832,8 @@ net (each of the three needs 0.9 µm for its arrays).
 
 **On gf180mcuD the Miller OTA's frames align at their bottom rails, and `vdd`
 steps between their top rails.** The diagram's straps that join a rail of each
-frame (`strap("vss", ground, vss_right, ground2, layer = "m2")` and
-`strap("vss", ground2, ground3, layer = "m2")`), as its pictures' layout's
+frame (`strap(net("vss"), ground, vss_right, ground2, layer = "m2")` and
+`strap(net("vss"), ground2, ground3, layer = "m2")`), as its pictures' layout's
 `align=("ground", "ground2", "rz")` did, stand the core's ground rail, the
 second stage's and RZ's tap's level, which one `vss` run along their line joins,
 and each frame as tall as its own routing needs: the second stage, the tallest,
@@ -3989,10 +3989,10 @@ gf180mcuD, against a tolerance of about 0.015), where the single row's channel,
 `x` between `y` and `tail`, had `x` 20 % above `y`. `x`'s and `y`'s columns land
 in the channel's middle, leave it down through the lower row over its contacts
 to a link track below the pair, and columns beside the mirror carry them on. The
-pair states `same_metal(["M1", "M2"], coverage = "equal")`, without which, every
-via at two cuts, the lowering stood `x`'s column over M1's gates in the lower
-row on sky130A. The mirror is `M3 | M4` over `M4 | M3`, two fingers a place
-sharing their drain, with a `vss` tap row between its rows (`mid`), for
+pair states `same_metal([part("M1"), part("M2")], coverage = "equal")`, without
+which, every via at two cuts, the lowering stood `x`'s column over M1's gates in
+the lower row on sky130A. The mirror is `M3 | M4` over `M4 | M3`, two fingers a
+place sharing their drain, with a `vss` tap row between its rows (`mid`), for
 sky130A's 6 µm, and on gf180mcuD because its butted rows can't stand beside each
 other. With them the exceptions file lists no rule's shortfall on either PDK:
 the common centroids, the pair's same coupling and the single cuts that it
@@ -4409,24 +4409,25 @@ which the matching test's same metal holds for a group from moderate up
 (gf180mcuD's sign-off file). MB1/M3/M4's shortfall of the same rule, which equal
 coverage can't hold without a diagram change, stays listed until the user
 decides. Its layout states equal coverage over MB3 and M0
-(`same_metal(["MB3", "M0"], coverage = "equal")` in its diagram, as in its
-picture before; routing.md, "A statement of the same metal by equal coverage,
-..."), which holds it at no area (README.md, Matching). *Rejected:* the same
-metal listed, as the block did from 2026-10-30 (the user would accept increased
-area within the spec limit to follow the PDK rule); a picture edit that keeps
-them within 1 % (a picture places a free column by orders and wire length, not
-by a distance; widening `bp`'s column moves `bnc`'s with it, 180 nm over MB3
-either way, and the edit tool refuses to reorder the two); the same metal kept
-off both (`same_metal("MB3", "M0", coverage="none")`, which the lowering
-refuses: the supplies' straps, 0.9 µm wide, fit between none of M0's gates); the
-tail's row reordered, `MB3 MB4 M0 | M0 MB4 MB3`, MB3 at its ends (no `m3` over
-it, 0 % against 21.3 %, the same cell, DRC and LVS clean); only the pair and the
-mirror lengthened (the rows' new widths move the columns, MB3 at 56 % against
-23.3 %); wider supply straps, for more of M0's area (tried on 2026-10-31: 29.6 %
-at 1.43 µm, the widest that draws, for 3.8 % more area, where matching MB3 would
-take about 2.3 µm, extrapolated linearly from 0.9 and 1.43 µm, the straps beyond
-the mirror's and the NMOS cascodes' drain accesses); listing MP.9 for the three
-groups instead (they lengthen with the spec met at no area).
+(`same_metal([part("MB3"), part("M0")], coverage = "equal")` in its diagram, as
+in its picture before; routing.md, "A statement of the same metal by equal
+coverage, ..."), which holds it at no area (README.md, Matching). *Rejected:*
+the same metal listed, as the block did from 2026-10-30 (the user would accept
+increased area within the spec limit to follow the PDK rule); a picture edit
+that keeps them within 1 % (a picture places a free column by orders and wire
+length, not by a distance; widening `bp`'s column moves `bnc`'s with it, 180 nm
+over MB3 either way, and the edit tool refuses to reorder the two); the same
+metal kept off both (`same_metal("MB3", "M0", coverage="none")`, which the
+lowering refuses: the supplies' straps, 0.9 µm wide, fit between none of M0's
+gates); the tail's row reordered, `MB3 MB4 M0 | M0 MB4 MB3`, MB3 at its ends (no
+`m3` over it, 0 % against 21.3 %, the same cell, DRC and LVS clean); only the
+pair and the mirror lengthened (the rows' new widths move the columns, MB3 at 56
+% against 23.3 %); wider supply straps, for more of M0's area (tried on
+2026-10-31: 29.6 % at 1.43 µm, the widest that draws, for 3.8 % more area, where
+matching MB3 would take about 2.3 µm, extrapolated linearly from 0.9 and 1.43
+µm, the straps beyond the mirror's and the NMOS cascodes' drain accesses);
+listing MP.9 for the three groups instead (they lengthen with the spec met at no
+area).
 
 **On gf180mcuD the folded cascode lists seven figures after layout as
 shortfalls, its gains, its offsets without mismatch and its settling, at today's
@@ -4484,15 +4485,15 @@ the ends there. Without them the lowering ran `outn`'s wire on `o3` past the
 axis, beside `inn`'s on `i0`, and the inputs' capacitances to the outputs
 differed by 0.75 of the symmetry test's tolerance, against 0.49 at worst with
 them (0.56 since the lowering keeps the room of DMF.5's end pads, the outputs'
-capacitances to `vdd`). `min_width(["vss"], 310, layers = ["m3"])` keeps `vss`'s
-column 0.31 µm across where it leaves its landing's two cuts on the ground rail,
-which the picture's drawing gave by standing the column over its pad: at the
-least width the column carried 0.91 of its electromigration limit with the
-inputs held apart, against 0.82, in a cell of the same size. *Rejected:* the
-steps unpaired in the one `mirror_x` (it would hold the free ends on the middle
-tracks, `o2` and `i2`, at the steps' images too, over the other net's wire on
-their track); the margins taken as the lowering drew them (a regression that a
-statement of the picture's own technique avoids, at no cost).
+capacitances to `vdd`). `min_width([net("vss")], 310, layers = ["m3"])` keeps
+`vss`'s column 0.31 µm across where it leaves its landing's two cuts on the
+ground rail, which the picture's drawing gave by standing the column over its
+pad: at the least width the column carried 0.91 of its electromigration limit
+with the inputs held apart, against 0.82, in a cell of the same size.
+*Rejected:* the steps unpaired in the one `mirror_x` (it would hold the free
+ends on the middle tracks, `o2` and `i2`, at the steps' images too, over the
+other net's wire on their track); the margins taken as the lowering drew them (a
+regression that a statement of the picture's own technique avoids, at no cost).
 
 ## Resistor-load preamplifier
 

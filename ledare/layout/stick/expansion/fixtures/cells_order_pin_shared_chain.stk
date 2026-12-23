@@ -8,24 +8,24 @@
 """
 
 layout(
-    interface = interface(ports = [port("bias", edge_part(feed, "top"))]),
+    interface = interface(ports = [expose(port("bias"), edge_part(feed, "top"))]),
     frames = [
         frame(
             columns = [
-                feed := column("bias", to = "top"),
+                feed := column(net("bias"), to = "top"),
                 left_end(strips),
-                up := column("bias"),
-                middle := column("bias"),
-                down := column("bias", to = "bottom"),
+                up := column(net("bias")),
+                middle := column(net("bias")),
+                down := column(net("bias"), to = "bottom"),
                 right_end(strips),
             ],
             rows = [
-                high := track(wire("bias", feed, middle, layer = "m3")),
-                low := track(wire("bias", feed, up, layer = "m3")),
-                strips := cells("XK"),
+                high := track(wire(net("bias"), feed, middle, layer = "m3")),
+                low := track(wire(net("bias"), feed, up, layer = "m3")),
+                strips := cell(part("XK")),
             ],
             straps = [
-                strap("bias", [contacts(strips), up, down], layer = "m3"),
+                strap(net("bias"), [contacts(strips), up, down], layer = "m3"),
             ],
         ),
     ],

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("vss", w_vss)]),
+    interface = interface(ports = [expose(port("vss"), w_vss)]),
     frames = [
         frame(
             columns = [
@@ -11,15 +11,15 @@ layout(
             ],
             rows = [
                 stages := cells("X1 X2"),
-                t_mid := track(wire("mid", contacts(stages))),
-                comparator := cells("XC"),
+                t_mid := track(wire(net("mid"), contacts(stages))),
+                comparator := cell(part("XC")),
                 arrays := cells(
                     "XP | XN",
-                    mirrored = ["XP"],
+                    mirrored = [part("XP")],
                     below = [
                         t_vss := track(
                             w_vss := wire(
-                                "vss",
+                                net("vss"),
                                 contacts(left(arrays)),
                                 contacts(right(arrays)),
                                 to = ["left", "right"],
@@ -33,13 +33,13 @@ layout(
     ],
     statements = [
         exact_gap(comparator, arrays, 0),
-        meet(contact_set(left(arrays), "topp"), contact_set(comparator, "topp")),
-        meet(contact_set(comparator, "outp"), contact_set(left(arrays), "topp")),
-        meet(contact_set(stages, "vss"), contact_set(comparator, "vss")),
-        meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
-        meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
-        meet(contact_set(arrays, "vss"), contact_set(pair, "vss")),
-        meet(contact_set(comparator, "vss"), contact_set(arrays, "vss")),
+        meet(contact_set(left(arrays), net("topp")), contact_set(comparator, net("topp"))),
+        meet(contact_set(comparator, net("outp")), contact_set(left(arrays), net("topp"))),
+        meet(contact_set(stages, net("vss")), contact_set(comparator, net("vss"))),
+        meet(contact_set(comparator, net("topn")), contact_set(right(arrays), net("topn"))),
+        meet(contact_set(comparator, net("topn")), contact_set(right(arrays), net("topn"))),
+        meet(contact_set(arrays, net("vss")), contact_set(pair, net("vss"))),
+        meet(contact_set(comparator, net("vss")), contact_set(arrays, net("vss"))),
         exclude_fill(arrays, arrays, why = "the arrays keep the fill out"),
     ],
 )

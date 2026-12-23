@@ -9,19 +9,19 @@ layout(
                 right_end(lone),
             ],
             rows = [
-                lone := cells(
-                    "X8",
-                    turned = {"X8": 90},
+                lone := cell(
+                    part("X8"),
+                    turned = 90,
                     above = [
                         t := track(
-                            wire("inp", contacts(lone), layer = "m4", to = ["left"]),
-                            wire("inn", contacts(lone), layer = "m4", to = ["right"]),
+                            wire(net("inp"), contacts(lone), layer = "m4", to = ["left"]),
+                            wire(net("inn"), contacts(lone), layer = "m4", to = ["right"]),
                         ),
                     ],
                 ),
             ],
             symmetry = [
-                mirror_x(nets = {"inp": "inn"}),
+                mirror_x(nets = {net("inp"): net("inn")}),
             ],
         ),
     ],

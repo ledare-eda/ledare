@@ -319,10 +319,10 @@ the classifications select the measurement.
 
 ## The shield
 
-The diagram states `shield("ibias", by = "vss")`: its columns `shield_left` and
-`shield_right` flank `ibias`'s column, and land on the tap rows' rails. Stick's
-front end checks it against the diagram, and `finish` against the drawn cell.
-When the bank drew a routing picture, a spacing,
+The diagram states `shield(net("ibias"), by = net("vss"))`: its columns
+`shield_left` and `shield_right` flank `ibias`'s column, and land on the tap
+rows' rails. Stick's front end checks it against the diagram, and `finish`
+against the drawn cell. When the bank drew a routing picture, a spacing,
 `spacing("ibias", "outd", times=k)`, was measured against it, on the same
 picture without the two shield columns, through the ordinary sweep after layout
 on both PDKs, with the gaps that the layout stated before they were `auto`.
@@ -366,10 +366,10 @@ accesses. This separates both tracks from the reference drain feeds and their
 pads on `m2`. The bias feeds remain separate from the gates' distribution, so
 the reference current keeps its original path. The diagram states the double
 spacing between `ibias` and the outputs
-(`spacing(["ibias"], ["outa", "outb"], times = 2)`), and holds each of the
-crossing's four `m3` columns beside its own contacts, past the middle row's
-inner `vss` contact on its side (`left_of` with `inner(contact_set(...))`), as
-the picture drew them.
+(`spacing([net("ibias")], [net("outa"), net("outb")], times = 2)`), and holds
+each of the crossing's four `m3` columns beside its own contacts, past the
+middle row's inner `vss` contact on its side (`left_of` with
+`inner(contact_set(...))`), as the picture drew them.
 
 With Magic 8.3.703 and the companion PDK update, the old `m2` crossing exposed
 bias-coupling differences of 0.04978 fF on SKY130 and 0.03617 fF on GF180MCU,

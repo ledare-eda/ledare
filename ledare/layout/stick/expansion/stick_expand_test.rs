@@ -134,34 +134,34 @@ layout(
         frame(
             columns = [
                 left_end(pair, ground),
-                outn_col := column(\"outn\", to = [\"top\", \"bottom\"]),
-                outp_col := column(\"outp\", to = [\"top\", \"bottom\"]),
-                mid_col := column(\"mid\", to = [\"top\", \"bottom\"]),
-                bias_col := column(\"bias\", to = [\"top\", \"bottom\"]),
-                vdd_col := column(\"vdd\", to = [\"top\", \"bottom\"]),
+                outn_col := column(net(\"outn\"), to = [\"top\", \"bottom\"]),
+                outp_col := column(net(\"outp\"), to = [\"top\", \"bottom\"]),
+                mid_col := column(net(\"mid\"), to = [\"top\", \"bottom\"]),
+                bias_col := column(net(\"bias\"), to = [\"top\", \"bottom\"]),
+                vdd_col := column(net(\"vdd\"), to = [\"top\", \"bottom\"]),
                 right_end(pair, ground),
             ],
             rows = [
                 t_in := track(
-                    w_inp := wire(\"inp\", gate(pair), to = \"left\"),
-                    w_inn := wire(\"inn\", gate(pair), to = \"right\"),
+                    w_inp := wire(net(\"inp\"), gate(pair), to = \"left\"),
+                    w_inn := wire(net(\"inn\"), gate(pair), to = \"right\"),
                 ),
                 pair := row(\"M1 M2\", sd = \"down\"),
 {extra_rows}\
-                ground := rail(\"vss\"),
+                ground := rail(net(\"vss\")),
             ],
         ),
     ],
     interface = interface(
         ports = [
-            port(\"outn\", outn_col),
-            port(\"outp\", outp_col),
-            port(\"mid\", mid_col),
-            port(\"bias\", bias_col),
-            port(\"vdd\", vdd_col),
-            port(\"inp\", edge_part(w_inp, \"left\")),
-            port(\"inn\", edge_part(w_inn, \"right\")),
-            port(\"vss\", ground),
+            expose(port(\"outn\"), outn_col),
+            expose(port(\"outp\"), outp_col),
+            expose(port(\"mid\"), mid_col),
+            expose(port(\"bias\"), bias_col),
+            expose(port(\"vdd\"), vdd_col),
+            expose(port(\"inp\"), edge_part(w_inp, \"left\")),
+            expose(port(\"inn\"), edge_part(w_inn, \"right\")),
+            expose(port(\"vss\"), ground),
         ],
     ),
 )
@@ -176,9 +176,9 @@ fn main() {
 
     let contacts_text = pinned_diagram(
         "\
-                t_outn := track(wire(\"outn\", contacts(pair), outn_col)),
-                t_outp := track(wire(\"outp\", contacts(pair), outp_col, layer = \"m3\")),
-                t_tail := track(wire(\"tail\", contacts(pair), contacts(tail))),
+                t_outn := track(wire(net(\"outn\"), contacts(pair), outn_col)),
+                t_outp := track(wire(net(\"outp\"), contacts(pair), outp_col, layer = \"m3\")),
+                t_tail := track(wire(net(\"tail\"), contacts(pair), contacts(tail))),
                 tail := row(\"M0\", sd = \"up\"),
 ",
     );
@@ -234,7 +234,7 @@ fn main() {
     assert!(!tmp.join("unpinned.binpb").exists());
 
     let on_m1_text = pinned_diagram(
-        "                t_tail := track(wire(\"tail\", contacts(pair), layer = \"m1\")),\n",
+        "                t_tail := track(wire(net(\"tail\"), contacts(pair), layer = \"m1\")),\n",
     );
     let on_m1_path = path("on_m1.stk");
     std::fs::write(&on_m1_path, &on_m1_text).unwrap();
@@ -249,16 +249,16 @@ fn main() {
     );
     let out = String::from_utf8_lossy(&refused.stdout);
     assert_eq!(refused.status.code(), Some(1), "{out}");
-    assert!(out.starts_with("on_m1.stk:19:46:"), "{out}");
+    assert!(out.starts_with("on_m1.stk:19:51:"), "{out}");
     assert!(out.contains("(in fixture on gf180mcuD)"), "{out}");
     assert!(!tmp.join("on_m1.binpb").exists());
 
     let cuts_text = pinned_diagram(
-        "                t_tail := track(wire(\"tail\", contacts(pair, cuts = \"one\"))),\n",
+        "                t_tail := track(wire(net(\"tail\"), contacts(pair, cuts = \"one\"))),\n",
     )
     .replace(
-        "w_inp := wire(\"inp\", gate(pair), to = \"left\")",
-        "w_inp := wire(\"inp\", gate(pair, cuts = \"two_x\"), to = \"left\")",
+        "w_inp := wire(net(\"inp\"), gate(pair), to = \"left\")",
+        "w_inp := wire(net(\"inp\"), gate(pair, cuts = \"two_x\"), to = \"left\")",
     );
     let cuts_path = path("cuts.stk");
     std::fs::write(&cuts_path, &cuts_text).unwrap();
@@ -323,23 +323,23 @@ def tail_source():
             frame(
                 columns = [
                     left_end(row_t, bottom),
-                    tail_col := column(\"tail\", to = \"top\"),
-                    bias_col := column(\"bias\", to = \"bottom\"),
+                    tail_col := column(net(\"tail\"), to = \"top\"),
+                    bias_col := column(net(\"bias\"), to = \"bottom\"),
                     right_end(row_t, bottom),
                 ],
                 rows = [
-                    t_tail := track(wire(\"tail\", [contacts(row_t), tail_col])),
+                    t_tail := track(wire(net(\"tail\"), [contacts(row_t), tail_col])),
                     row_t := row(\"M0\", sd = \"up\"),
-                    t_bias := track(wire(\"bias\", [gate(row_t), bias_col])),
-                    bottom := rail(\"vss\", contacts(row_t)),
+                    t_bias := track(wire(net(\"bias\"), [gate(row_t), bias_col])),
+                    bottom := rail(net(\"vss\"), contacts(row_t)),
                 ],
             ),
         ],
         interface = interface(
             ports = [
-                port(\"tail\", edge_part(tail_col, \"top\")),
-                port(\"bias\", edge_part(bias_col, \"bottom\")),
-                port(\"vss\", bottom),
+                expose(port(\"tail\"), edge_part(tail_col, \"top\")),
+                expose(port(\"bias\"), edge_part(bias_col, \"bottom\")),
+                expose(port(\"vss\"), bottom),
             ],
         ),
     )
@@ -353,31 +353,31 @@ layout(
                 right_end(top, loads, sources, pair),
             ],
             rows = [
-                top := rail(\"vdd\", contacts(loads)),
+                top := rail(net(\"vdd\"), contacts(loads)),
                 loads := row(\"M3 | M4\", sd = \"down\"),
                 t_out := track(
-                    w_outn := wire(\"outn\", contacts(loads)),
-                    w_outp := wire(\"outp\", contacts(loads)),
+                    w_outn := wire(net(\"outn\"), contacts(loads)),
+                    w_outp := wire(net(\"outp\"), contacts(loads)),
                 ),
-                sources := cells(tail_source()),
-                t_tail := track(wire(\"tail\", [contacts(sources), contacts(pair)])),
+                sources := cell(tail_source()),
+                t_tail := track(wire(net(\"tail\"), [contacts(sources), contacts(pair)])),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 t_in := track(
-                    w_inp := wire(\"inp\", gate(left(pair)), to = \"left\"),
-                    w_inn := wire(\"inn\", gate(right(pair)), to = \"right\"),
+                    w_inp := wire(net(\"inp\"), gate(left(pair)), to = \"left\"),
+                    w_inn := wire(net(\"inn\"), gate(right(pair)), to = \"right\"),
                 ),
             ],
         ),
     ],
     interface = interface(
         ports = [
-            port(\"vdd\", top),
-            port(\"outn\", w_outn),
-            port(\"outp\", w_outp),
-            port(\"bias\", contact_set(sources, \"bias\")),
-            port(\"vss\", contact_set(sources, \"vss\")),
-            port(\"inp\", edge_part(w_inp, \"left\")),
-            port(\"inn\", edge_part(w_inn, \"right\")),
+            expose(port(\"vdd\"), top),
+            expose(port(\"outn\"), w_outn),
+            expose(port(\"outp\"), w_outp),
+            expose(port(\"bias\"), contact_set(sources, net(\"bias\"))),
+            expose(port(\"vss\"), contact_set(sources, net(\"vss\"))),
+            expose(port(\"inp\"), edge_part(w_inp, \"left\")),
+            expose(port(\"inn\"), edge_part(w_inn, \"right\")),
         ],
     ),
 )
@@ -485,7 +485,7 @@ fn subcell(runfiles: &runfiles::Runfiles, tmp: &std::path::Path) {
     let bias_line = std::fs::read_to_string(path("source.stk"))
         .unwrap()
         .lines()
-        .position(|line| line.contains("port(\"bias\""))
+        .position(|line| line.contains("expose(port(\"bias\")"))
         .expect("bias port in derived source")
         + 1;
     assert_eq!(refused.status.code(), Some(1), "{out}");

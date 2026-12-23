@@ -9,9 +9,9 @@ layout(
                 right_end(guard, guard_body, other),
             ],
             rows = [
-                guard := diodes("D1", guard_body := rail("vss"), turned = ["D1"]),
+                guard := diodes("D1", guard_body := rail(net("vss")), turned = [part("D1")]),
                 other := diodes("D2", track()),
-                t := track(wire("g", contacts(left(guard)))),
+                t := track(wire(net("g"), contacts(left(guard)))),
             ],
         ),
     ],

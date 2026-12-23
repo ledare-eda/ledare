@@ -6,30 +6,30 @@ layout(
         frame(
             columns = [
                 left_end(top, pair, bottom),
-                inp_col := column("inp"),
-                outn_col := column("outn"),
-                tail_col := column("tail"),
-                outp_col := column("outp"),
-                inn_col := column("inn"),
+                inp_col := column(net("inp")),
+                outn_col := column(net("outn")),
+                tail_col := column(net("tail")),
+                outp_col := column(net("outp")),
+                inn_col := column(net("inn")),
                 right_end(top, pair, bottom),
             ],
             rows = [
-                top := rail("vdd"),
+                top := rail(net("vdd")),
                 t_out := track(
-                    wire("outn", [contacts(pair), outn_col]),
-                    wire("outp", [contacts(pair), outp_col]),
+                    wire(net("outn"), [contacts(pair), outn_col]),
+                    wire(net("outp"), [contacts(pair), outp_col]),
                 ),
                 pair := row("M1 | M2", sd = "up"),
                 t_in := track(
-                    wire("inp", inp_col, gate(left(pair), head_cuts = "one")),
-                    wire("tail", [contacts(pair), tail_col]),
-                    wire("inn", gate(right(pair)), inn_col),
+                    wire(net("inp"), inp_col, gate(left(pair), head_cuts = "one")),
+                    wire(net("tail"), [contacts(pair), tail_col]),
+                    wire(net("inn"), gate(right(pair)), inn_col),
                 ),
-                bottom := rail("vss"),
+                bottom := rail(net("vss")),
             ],
             symmetry = [
                 mirror_x(
-                    nets = {"inp": "inn", "outn": "outp"},
+                    nets = {net("inp"): net("inn"), net("outn"): net("outp")},
                     columns = {inp_col: inn_col, outn_col: outp_col, tail_col: tail_col},
                 ),
             ],

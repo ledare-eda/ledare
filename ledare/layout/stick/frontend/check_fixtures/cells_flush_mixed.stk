@@ -6,12 +6,14 @@ layout(
         frame(
             columns = [
                 left_end(stages, inverter),
-                lift := column("y", to = "top"),
+                lift := column(net("y"), to = "top"),
                 right_end(stages, inverter),
             ],
             rows = [
                 stages := cells("X1 X2"),
-                t_y := track(wire("y", [contacts(stages), contacts(inverter), lift], layer = "m3")),
+                t_y := track(
+                    wire(net("y"), [contacts(stages), contacts(inverter), lift], layer = "m3"),
+                ),
                 inverter := row("M1", sd = "up"),
             ],
         ),

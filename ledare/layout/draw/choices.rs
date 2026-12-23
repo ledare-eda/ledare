@@ -307,7 +307,8 @@ pub(crate) fn join(text: &[u8], origin: Option<&Origin>, cuts: &str) -> Result<S
 }
 
 /// Like [`join`], and when `only_items` gives pre-formatted selector items
-/// (`"X1.y"` or `site("X1.y", "top")`) on a `contacts(...)` call whose vias
+/// (`pin("X1.y")` or `site(pin("X1.y"), key = "top")`) on a `contacts(...)`
+/// call whose vias
 /// split across multiple cut choices, narrows the suggestion with
 /// `only = [...]` (stripping any existing `only`/`without`/`only_sites`/
 /// `without_sites` and omitting any join label so split rooms don't duplicate
@@ -525,21 +526,21 @@ pub fn reported(
                         non_opt.len() == default_count as usize
                     };
                 if can_collapse_bare {
-                    items.push(format!("{pin:?}"));
+                    items.push(format!("pin({pin:?})"));
                 } else {
                     for key in non_opt {
                         if key.is_empty() {
-                            items.push(format!("{pin:?}"));
+                            items.push(format!("pin({pin:?})"));
                         } else {
-                            items.push(format!("site({pin:?}, {key:?})"));
+                            items.push(format!("site(pin({pin:?}), key = {key:?})"));
                         }
                     }
                 }
                 for key in opt {
                     if key.is_empty() {
-                        items.push(format!("{pin:?}"));
+                        items.push(format!("pin({pin:?})"));
                     } else {
-                        items.push(format!("site({pin:?}, {key:?})"));
+                        items.push(format!("site(pin({pin:?}), key = {key:?})"));
                     }
                 }
             }

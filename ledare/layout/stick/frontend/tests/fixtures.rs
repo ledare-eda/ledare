@@ -40,11 +40,11 @@ pub(crate) fn file(formulas: &str, statements: &str) -> String {
         frame(
             columns = [
                 left_end(top),
-                vss := column(\"vss\"),
+                vss := column(net(\"vss\")),
                 right_end(top),
             ],
             rows = [
-                top := rail(\"vss\", vss),
+                top := rail(net(\"vss\"), vss),
             ],
         ),
     ],

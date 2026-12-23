@@ -126,7 +126,7 @@ def layout():
     _order(lone, cq_rise, "left_of(lone, cq)")
 
     correspondence(
-        "mirror_x(nets = {\"inp\": \"inn\", \"outp\": \"outn\"}, columns = {ci: cq, co: cn})",
+        "mirror_x(nets = {net(\"inp\"): net(\"inn\"), net(\"outp\"): net(\"outn\")}, columns = {ci: cq, co: cn})",
         [(ci, cq), (co, cn), (cn_pin, co_pin)],
         kind = "mirror_x",
         about = (outn, outp),

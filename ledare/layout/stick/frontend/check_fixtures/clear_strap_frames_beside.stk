@@ -7,10 +7,10 @@ layout(
             columns = [
                 left_end(top, pair),
                 right_end(top, pair),
-                v := column("vdd", layer = "m3", to = ["top", "bottom"]),
+                v := column(net("vdd"), layer = "m3", to = ["top", "bottom"]),
             ],
             rows = [
-                top := rail("vss"),
+                top := rail(net("vss")),
                 pair := row("M1 | M2", sd = "up"),
             ],
         ),
@@ -20,14 +20,14 @@ layout(
                 right_end(right_top, right_load),
             ],
             rows = [
-                right_top := rail("vdd"),
+                right_top := rail(net("vdd")),
                 right_load := row("M3", sd = "down"),
             ],
         ),
     ],
     align = "top",
     straps = [
-        strap("vdd", v, right_top, layer = "m5"),
+        strap(net("vdd"), v, right_top, layer = "m5"),
     ],
     statements = [
         keep_clear(top, through = pair),

@@ -4,28 +4,28 @@
 layout(
     interface = interface(
         ports = [
-            port("tail", sites = {"l": s_l, "r": s_r}),
+            expose(port("tail"), sites = {"l": s_l, "r": s_r}),
         ],
         requires_from_parent = [
-            connect("tail", all_sites = True),
+            connect(port("tail"), all_sites = True),
         ],
     ),
     frames = [
         frame(
             columns = [
-                tail_l := column("tail"),
+                tail_l := column(net("tail")),
                 left_end(top, pair, bottom),
                 right_end(top, pair, bottom),
-                tail_r := column("tail"),
+                tail_r := column(net("tail")),
             ],
             rows = [
-                top := rail("vss"),
+                top := rail(net("vss")),
                 pair := row("M1 | M2", sd = "up"),
-                bottom := rail("vss"),
+                bottom := rail(net("vss")),
             ],
             straps = [
-                s_r := strap("tail", contacts(pair), tail_r),
-                s_l := strap("tail", tail_l, contacts(pair)),
+                s_r := strap(net("tail"), contacts(pair), tail_r),
+                s_l := strap(net("tail"), tail_l, contacts(pair)),
             ],
             symmetry = [
                 mirror_x(nets = schematic(), columns = {tail_l: tail_r}),

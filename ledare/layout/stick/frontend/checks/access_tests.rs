@@ -16,36 +16,36 @@ fn between_joins_enforces_exact_run_ownership_and_accepts_crossed_tracks() {
     let valid_track_endpoints = r#"layout(
     interface = interface(
         ports = [
-            port("a", a_pin),
-            port("y", between_joins(y_pin, t_y_pmos, t_y_nmos)),
-            port("vdd", vdd_pin),
-            port("vss", vss_pin),
+            expose(port("a"), a_pin),
+            expose(port("y"), between_joins(y_pin, t_y_pmos, t_y_nmos)),
+            expose(port("vdd"), vdd_pin),
+            expose(port("vss"), vss_pin),
         ],
     ),
     frames = [
         frame(
             columns = [
-                a_pin := column("a", to = ["top", "bottom"]),
-                vdd_pin := column("vdd", to = ["top", "bottom"]),
+                a_pin := column(net("a"), to = ["top", "bottom"]),
+                vdd_pin := column(net("vdd"), to = ["top", "bottom"]),
                 left_end(vdd, pmos, nmos, vss),
-                y_pin := column("y", to = "top"),
+                y_pin := column(net("y"), to = "top"),
                 right_end(vdd, pmos, nmos, vss),
-                vss_pin := column("vss", to = ["top", "bottom"]),
+                vss_pin := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
-                vdd := rail("vdd", contacts(pmos), vdd_pin),
+                vdd := rail(net("vdd"), contacts(pmos), vdd_pin),
                 pmos := row(
                     "MP",
-                    below = [t_y_pmos := track(wire("y", y_pin, contacts(pmos)))],
+                    below = [t_y_pmos := track(wire(net("y"), y_pin, contacts(pmos)))],
                     sd = "up",
                 ),
-                t_a := track(wire("a", a_pin, gate(pmos), gate(nmos))),
+                t_a := track(wire(net("a"), a_pin, gate(pmos), gate(nmos))),
                 nmos := row(
                     "MN",
-                    below = [t_y_nmos := track(wire("y", y_pin, contacts(nmos)))],
+                    below = [t_y_nmos := track(wire(net("y"), y_pin, contacts(nmos)))],
                     sd = "down",
                 ),
-                vss := rail("vss", contacts(nmos), vss_pin),
+                vss := rail(net("vss"), contacts(nmos), vss_pin),
             ],
         ),
     ],
@@ -81,41 +81,41 @@ fn between_joins_enforces_exact_run_ownership_and_accepts_crossed_tracks() {
     let wrong_column_via = r#"layout(
     interface = interface(
         ports = [
-            port("a", a_pin),
-            port("y", between_joins(y_pin, other, yn)),
-            port("vdd", vdd_pin),
-            port("vss", vss_pin),
+            expose(port("a"), a_pin),
+            expose(port("y"), between_joins(y_pin, other, yn)),
+            expose(port("vdd"), vdd_pin),
+            expose(port("vss"), vss_pin),
         ],
     ),
     frames = [
         frame(
             columns = [
-                a_pin := column("a", to = ["top", "bottom"]),
-                vdd_pin := column("vdd", to = ["top", "bottom"]),
+                a_pin := column(net("a"), to = ["top", "bottom"]),
+                vdd_pin := column(net("vdd"), to = ["top", "bottom"]),
                 left_end(vdd, pmos, nmos, vss),
-                y_pin := column("y", to = "top"),
-                aux := column("y", to = "bottom"),
+                y_pin := column(net("y"), to = "top"),
+                aux := column(net("y"), to = "bottom"),
                 right_end(vdd, pmos, nmos, vss),
-                vss_pin := column("vss", to = ["top", "bottom"]),
+                vss_pin := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
-                vdd := rail("vdd", contacts(pmos), vdd_pin),
+                vdd := rail(net("vdd"), contacts(pmos), vdd_pin),
                 pmos := row(
                     "MP",
                     below = [
                         t_y_pmos := track(
-                            wire("y", y_pin, other := via(aux), contacts(pmos)),
+                            wire(net("y"), y_pin, other := via(aux), contacts(pmos)),
                         ),
                     ],
                     sd = "up",
                 ),
-                t_a := track(wire("a", a_pin, gate(pmos), gate(nmos))),
+                t_a := track(wire(net("a"), a_pin, gate(pmos), gate(nmos))),
                 nmos := row(
                     "MN",
-                    below = [t_y_nmos := track(wire("y", yn := via(y_pin), contacts(nmos)))],
+                    below = [t_y_nmos := track(wire(net("y"), yn := via(y_pin), contacts(nmos)))],
                     sd = "down",
                 ),
-                vss := rail("vss", contacts(nmos), vss_pin),
+                vss := rail(net("vss"), contacts(nmos), vss_pin),
             ],
         ),
     ],
@@ -136,8 +136,8 @@ fn between_joins_enforces_exact_run_ownership_and_accepts_crossed_tracks() {
             "between_joins(y_pin, yp, yn)",
         )
         .replace(
-            "wire(\"y\", y_pin, other := via(aux), contacts(pmos))",
-            "wire(\"y\", yp := via(y_pin), aux, contacts(pmos))",
+            "wire(net(\"y\"), y_pin, other := via(aux), contacts(pmos))",
+            "wire(net(\"y\"), yp := via(y_pin), aux, contacts(pmos))",
         );
     resolve_text(&valid_column_vias, &facts)
         .unwrap_or_else(|e| panic!("valid column vias must pass: {e:?}"));
@@ -151,36 +151,36 @@ fn between_joins_enforces_exact_run_ownership_and_accepts_crossed_tracks() {
             r#"layout(
     interface = interface(
         ports = [
-            port("a", a_pin),
-            port("y", {expr}),
-            port("vdd", vdd_pin),
-            port("vss", vss_pin),
+            expose(port("a"), a_pin),
+            expose(port("y"), {expr}),
+            expose(port("vdd"), vdd_pin),
+            expose(port("vss"), vss_pin),
         ],
     ),
     frames = [
         frame(
             columns = [
-                a_pin := column("a", to = ["top", "bottom"]),
-                vdd_pin := column("vdd", to = ["top", "bottom"]),
+                a_pin := column(net("a"), to = ["top", "bottom"]),
+                vdd_pin := column(net("vdd"), to = ["top", "bottom"]),
                 left_end(vdd, pmos, nmos, vss),
-                y_pin := column("y", to = "top"),
+                y_pin := column(net("y"), to = "top"),
                 right_end(vdd, pmos, nmos, vss),
-                vss_pin := column("vss", to = ["top", "bottom"]),
+                vss_pin := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
-                vdd := rail("vdd", contacts(pmos), vdd_pin),
+                vdd := rail(net("vdd"), contacts(pmos), vdd_pin),
                 pmos := row(
                     "MP",
                     below = [t_y_pmos := track({top_wire})],
                     sd = "up",
                 ),
-                t_a := track(wire("a", a_pin, gate(pmos), gate(nmos))),
+                t_a := track(wire(net("a"), a_pin, gate(pmos), gate(nmos))),
                 nmos := row(
                     "MN",
                     below = [t_y_nmos := track({bot_wire})],
                     sd = "down",
                 ),
-                vss := rail("vss", contacts(nmos), vss_pin),
+                vss := rail(net("vss"), contacts(nmos), vss_pin),
             ],
         ),
     ],
@@ -191,8 +191,8 @@ fn between_joins_enforces_exact_run_ownership_and_accepts_crossed_tracks() {
     };
     let bad_join_wire = make_horiz(
         "between_joins(w_top, j_bot, yp)",
-        "w_top := wire(\"y\", yp := via(y_pin), contacts(pmos))",
-        "w_bot := wire(\"y\", y_pin, j_bot := contacts(nmos))",
+        "w_top := wire(net(\"y\"), yp := via(y_pin), contacts(pmos))",
+        "w_bot := wire(net(\"y\"), y_pin, j_bot := contacts(nmos))",
         "above(w_top, w_bot)",
     );
     let errs = resolve_text(&bad_join_wire, &facts)
@@ -205,8 +205,8 @@ fn between_joins_enforces_exact_run_ownership_and_accepts_crossed_tracks() {
 
     let bad_via_wire = make_horiz(
         "between_joins(w_top, j_top, yn)",
-        "w_top := wire(\"y\", y_pin, j_top := contacts(pmos))",
-        "w_bot := wire(\"y\", yn := via(y_pin), contacts(nmos))",
+        "w_top := wire(net(\"y\"), y_pin, j_top := contacts(pmos))",
+        "w_bot := wire(net(\"y\"), yn := via(y_pin), contacts(nmos))",
         "above(w_top, w_bot)",
     );
     let errs = resolve_text(&bad_via_wire, &facts)
@@ -219,8 +219,8 @@ fn between_joins_enforces_exact_run_ownership_and_accepts_crossed_tracks() {
 
     let ok_wire = make_horiz(
         "between_joins(w_top, j_top, yp)",
-        "w_top := wire(\"y\", yp := via(y_pin), j_top := contacts(pmos))",
-        "wire(\"y\", y_pin, contacts(nmos))",
+        "w_top := wire(net(\"y\"), yp := via(y_pin), j_top := contacts(pmos))",
+        "wire(net(\"y\"), y_pin, contacts(nmos))",
         "",
     );
     resolve_text(&ok_wire, &facts)
@@ -228,8 +228,8 @@ fn between_joins_enforces_exact_run_ownership_and_accepts_crossed_tracks() {
 
     let ok_wire_col = make_horiz(
         "between_joins(w_top, j_top, y_pin)",
-        "w_top := wire(\"y\", y_pin, j_top := contacts(pmos))",
-        "wire(\"y\", y_pin, contacts(nmos))",
+        "w_top := wire(net(\"y\"), y_pin, j_top := contacts(pmos))",
+        "wire(net(\"y\"), y_pin, contacts(nmos))",
         "",
     );
     resolve_text(&ok_wire_col, &facts)
@@ -241,44 +241,44 @@ fn port_access_rejects_device_row_contact_set_bare_and_in_union() {
     let facts = inverter_facts();
     let base = |label_w_y: bool, y_access: &str| {
         let w_y_decl = if label_w_y {
-            "w_y := wire(\"y\", y_pin, contacts(pmos))"
+            "w_y := wire(net(\"y\"), y_pin, contacts(pmos))"
         } else {
-            "wire(\"y\", y_pin, contacts(pmos))"
+            "wire(net(\"y\"), y_pin, contacts(pmos))"
         };
         format!(
             r#"layout(
     interface = interface(
         ports = [
-            port("a", a_pin),
-            port("y", {y_access}),
-            port("vdd", vdd_pin),
-            port("vss", vss_pin),
+            expose(port("a"), a_pin),
+            expose(port("y"), {y_access}),
+            expose(port("vdd"), vdd_pin),
+            expose(port("vss"), vss_pin),
         ],
     ),
     frames = [
         frame(
             columns = [
-                a_pin := column("a", to = ["top", "bottom"]),
-                vdd_pin := column("vdd", to = ["top", "bottom"]),
+                a_pin := column(net("a"), to = ["top", "bottom"]),
+                vdd_pin := column(net("vdd"), to = ["top", "bottom"]),
                 left_end(vdd, pmos, nmos, vss),
-                y_pin := column("y", to = "top"),
+                y_pin := column(net("y"), to = "top"),
                 right_end(vdd, pmos, nmos, vss),
-                vss_pin := column("vss", to = ["top", "bottom"]),
+                vss_pin := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
-                vdd := rail("vdd", contacts(pmos), vdd_pin),
+                vdd := rail(net("vdd"), contacts(pmos), vdd_pin),
                 pmos := row(
                     "MP",
                     below = [t_y_pmos := track({w_y_decl})],
                     sd = "up",
                 ),
-                t_a := track(wire("a", a_pin, gate(pmos), gate(nmos))),
+                t_a := track(wire(net("a"), a_pin, gate(pmos), gate(nmos))),
                 nmos := row(
                     "MN",
-                    below = [t_y_nmos := track(wire("y", y_pin, contacts(nmos)))],
+                    below = [t_y_nmos := track(wire(net("y"), y_pin, contacts(nmos)))],
                     sd = "down",
                 ),
-                vss := rail("vss", contacts(nmos), vss_pin),
+                vss := rail(net("vss"), contacts(nmos), vss_pin),
             ],
         ),
     ],
@@ -287,8 +287,8 @@ fn port_access_rejects_device_row_contact_set_bare_and_in_union() {
         )
     };
 
-    // Bare device-row `contact_set(pmos, "y")` rejected.
-    let errs_bare = resolve_text(&base(false, "contact_set(pmos, \"y\")"), &facts)
+    // Bare device-row `contact_set(pmos, net("y"))` rejected.
+    let errs_bare = resolve_text(&base(false, "contact_set(pmos, net(\"y\"))"), &facts)
         .expect_err("bare device-row contact_set in port access must fail");
     let msg_bare = errs_bare.join("\n");
     assert!(
@@ -296,9 +296,9 @@ fn port_access_rejects_device_row_contact_set_bare_and_in_union() {
         "{msg_bare}"
     );
 
-    // Device-row `contact_set(pmos, "y")` inside `union(...)` rejected.
+    // Device-row `contact_set(pmos, net("y"))` inside `union(...)` rejected.
     let errs_union = resolve_text(
-        &base(false, "union(y_pin, contact_set(pmos, \"y\"))"),
+        &base(false, "union(y_pin, contact_set(pmos, net(\"y\")))"),
         &facts,
     )
     .expect_err("device-row contact_set inside union in port access must fail");
@@ -308,9 +308,12 @@ fn port_access_rejects_device_row_contact_set_bare_and_in_union() {
         "{msg_union}"
     );
 
-    // Device-row `contact_set(pmos, "y")` as an endpoint of `between_joins(...)` remains valid.
+    // Device-row `contact_set(pmos, net("y"))` as an endpoint of `between_joins(...)` remains valid.
     resolve_text(
-        &base(true, "between_joins(w_y, contact_set(pmos, \"y\"), y_pin)"),
+        &base(
+            true,
+            "between_joins(w_y, contact_set(pmos, net(\"y\")), y_pin)",
+        ),
         &facts,
     )
     .unwrap_or_else(|e| panic!("contact_set as between_joins endpoint must remain allowed: {e:?}"));
@@ -343,26 +346,26 @@ fn between_joins_rejects_repeated_contact_set_gate_and_label_alias_endpoints() {
             r#"layout(
     interface = interface(
         ports = [
-            port("outn", {outn_expr}),
-            port("outp", {outp_expr}),
-            port("vdd", top),
-            port("vss", bottom),
+            expose(port("outn"), {outn_expr}),
+            expose(port("outp"), {outp_expr}),
+            expose(port("vdd"), top),
+            expose(port("vss"), bottom),
         ],
     ),
     frames = [
         frame(
             columns = [
-                a := column("outn", to = "top"),
+                a := column(net("outn"), to = "top"),
                 left_end(top, r, bottom),
                 right_end(top, r, bottom),
-                g_col := column("outp", to = "bottom"),
+                g_col := column(net("outp"), to = "bottom"),
             ],
             rows = [
-                top := rail("vdd"),
+                top := rail(net("vdd")),
                 t1 := track({w_def}),
                 r := row("M1", sd = "up"),
                 t2 := track({wg_def}),
-                bottom := rail("vss"),
+                bottom := rail(net("vss")),
             ],
         ),
     ],
@@ -374,29 +377,29 @@ fn between_joins_rejects_repeated_contact_set_gate_and_label_alias_endpoints() {
     for (label, w_def, wg_def, outn_expr, outp_expr) in [
         (
             "repeated contact_set",
-            r#"w := wire("outn", [contacts(r), a])"#,
-            r#"wire("outp", gate(r), g_col)"#,
-            r#"between_joins(w, contact_set(r, "outn"), contact_set(r, "outn"))"#,
+            r#"w := wire(net("outn"), [contacts(r), a])"#,
+            r#"wire(net("outp"), gate(r), g_col)"#,
+            r#"between_joins(w, contact_set(r, net("outn")), contact_set(r, net("outn")))"#,
             "g_col",
         ),
         (
             "join label and matching contact_set",
-            r#"w := wire("outn", [j_c := contacts(r), a])"#,
-            r#"wire("outp", gate(r), g_col)"#,
-            r#"between_joins(w, j_c, contact_set(r, "outn"))"#,
+            r#"w := wire(net("outn"), [j_c := contacts(r), a])"#,
+            r#"wire(net("outp"), gate(r), g_col)"#,
+            r#"between_joins(w, j_c, contact_set(r, net("outn")))"#,
             "g_col",
         ),
         (
             "repeated gate",
-            r#"wire("outn", [contacts(r), a])"#,
-            r#"wg := wire("outp", gate(r), g_col)"#,
+            r#"wire(net("outn"), [contacts(r), a])"#,
+            r#"wg := wire(net("outp"), gate(r), g_col)"#,
             "a",
             r#"between_joins(wg, gate(r), gate(r))"#,
         ),
         (
             "join label and matching gate",
-            r#"wire("outn", [contacts(r), a])"#,
-            r#"wg := wire("outp", j_g := gate(r), g_col)"#,
+            r#"wire(net("outn"), [contacts(r), a])"#,
+            r#"wg := wire(net("outp"), j_g := gate(r), g_col)"#,
             "a",
             r#"between_joins(wg, j_g, gate(r))"#,
         ),

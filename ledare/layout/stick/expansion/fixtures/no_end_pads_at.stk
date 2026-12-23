@@ -4,27 +4,27 @@
 layout(
     interface = interface(
         ports = [
-            port("outn", edge_part(outn_col, "top")),
-            port("outp", edge_part(outp_col, "top")),
+            expose(port("outn"), edge_part(outn_col, "top")),
+            expose(port("outp"), edge_part(outp_col, "top")),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(pair, tail, ground),
-                outn_col := column("outn", to = "top"),
+                outn_col := column(net("outn"), to = "top"),
                 right_end(pair, tail, ground),
-                outp_col := column("outp", to = "top"),
+                outp_col := column(net("outp"), to = "top"),
             ],
             rows = [
                 t_out := track(
-                    wire("outn", contacts(pair), outn_end := via(outn_col)),
-                    wire("outp", contacts(pair), outp_end := via(outp_col)),
+                    wire(net("outn"), contacts(pair), outn_end := via(outn_col)),
+                    wire(net("outp"), contacts(pair), outp_end := via(outp_col)),
                 ),
                 pair := row("M1 M2", sd = "up"),
-                t_tail := track(wire("tail", tail_top := contacts(pair))),
+                t_tail := track(wire(net("tail"), tail_top := contacts(pair))),
                 tail := row("M0", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
         ),
     ],

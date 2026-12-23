@@ -17,54 +17,64 @@ def odd_quad():
     return layout(
         interface = interface(
             ports = [
-                port("inp1", w_inp1),
-                port("inn1", w_inn1),
-                port("outn1", w_outn1),
-                port("outp1", w_outp1),
-                port("inp2", w_inp2),
-                port("inn2", w_inn2),
-                port("outn2", w_outn2),
-                port("outp2", w_outp2),
-                port("vss", sites = {"left": vl, "right": vr}),
+                expose(port("inp1"), w_inp1),
+                expose(port("inn1"), w_inn1),
+                expose(port("outn1"), w_outn1),
+                expose(port("outp1"), w_outp1),
+                expose(port("inp2"), w_inp2),
+                expose(port("inn2"), w_inn2),
+                expose(port("outn2"), w_outn2),
+                expose(port("outp2"), w_outp2),
+                expose(port("vss"), sites = {"left": vl, "right": vr}),
             ],
         ),
         frames = [
             frame(
                 columns = [
-                    vl := column("vss", min_width = pin_width, to = ["top", "bottom"]),
+                    vl := column(net("vss"), min_width = pin_width, to = ["top", "bottom"]),
                     left_end(top, upper, lower, bottom),
                     right_end(top, upper, lower, bottom),
-                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"]),
+                    vr := column(net("vss"), min_width = pin_width, to = ["top", "bottom"]),
                 ],
                 rows = [
-                    top := rail("vss", contacts(upper), vl, vr),
+                    top := rail(net("vss"), contacts(upper), vl, vr),
                     t_drains1 := track(
-                        w_outn1 := wire("outn1", contacts(upper), to = "left"),
-                        w_outp1 := wire("outp1", contacts(upper), to = "right"),
+                        w_outn1 := wire(net("outn1"), contacts(upper), to = "left"),
+                        w_outp1 := wire(net("outp1"), contacts(upper), to = "right"),
                     ),
                     upper := row("M1 | M2", sd = "up"),
                     t_gates1 := track(
-                        w_inp1 := wire("inp1", gate(upper), to = "left"),
-                        w_inn1 := wire("inn1", gate(upper), to = "right"),
+                        w_inp1 := wire(net("inp1"), gate(upper), to = "left"),
+                        w_inn1 := wire(net("inn1"), gate(upper), to = "right"),
                     ),
                     t_gates2 := track(
-                        w_inp2 := wire("inp2", gate(lower), to = "left"),
-                        w_inn2 := wire("inn2", gate(lower), to = "right"),
+                        w_inp2 := wire(net("inp2"), gate(lower), to = "left"),
+                        w_inn2 := wire(net("inn2"), gate(lower), to = "right"),
                     ),
                     lower := row("M3 | M4", sd = "down"),
                     t_drains2 := track(
-                        w_outn2 := wire("outn2", contacts(lower), to = "left"),
-                        w_outp2 := wire("outp2", contacts(lower), to = "right"),
+                        w_outn2 := wire(net("outn2"), contacts(lower), to = "left"),
+                        w_outp2 := wire(net("outp2"), contacts(lower), to = "right"),
                     ),
-                    bottom := rail("vss", contacts(lower), vl, vr),
+                    bottom := rail(net("vss"), contacts(lower), vl, vr),
                 ],
                 symmetry = [
                     mirror_x(
-                        nets = {"inp1": "inn1", "outn1": "outp1", "inp2": "inn2", "outn2": "outp2"},
+                        nets = {
+                            net("inp1"): net("inn1"),
+                            net("outn1"): net("outp1"),
+                            net("inp2"): net("inn2"),
+                            net("outn2"): net("outp2"),
+                        },
                         columns = {vl: vr},
                     ),
                     mirror_y(
-                        nets = {"inp1": "inp2", "inn1": "inn2", "outn1": "outn2", "outp1": "outp2"},
+                        nets = {
+                            net("inp1"): net("inp2"),
+                            net("inn1"): net("inn2"),
+                            net("outn1"): net("outn2"),
+                            net("outp1"): net("outp2"),
+                        },
                     ),
                 ],
             ),
@@ -78,16 +88,16 @@ def odd_quad():
 layout(
     interface = interface(
         ports = [
-            port("inp1", contact_set(stage, "inp1")),
-            port("inn1", contact_set(stage, "inn1")),
-            port("outn1", contact_set(stage, "outn1")),
-            port("outp1", contact_set(stage, "outp1")),
-            port("inp2", contact_set(stage, "inp2")),
-            port("inn2", contact_set(stage, "inn2")),
-            port("outn2", contact_set(stage, "outn2")),
-            port("outp2", contact_set(stage, "outp2")),
-            port("bias", edge_part(bias_col, "top")),
-            port("vss", ground_c),
+            expose(port("inp1"), contact_set(stage, net("inp1"))),
+            expose(port("inn1"), contact_set(stage, net("inn1"))),
+            expose(port("outn1"), contact_set(stage, net("outn1"))),
+            expose(port("outp1"), contact_set(stage, net("outp1"))),
+            expose(port("inp2"), contact_set(stage, net("inp2"))),
+            expose(port("inn2"), contact_set(stage, net("inn2"))),
+            expose(port("outn2"), contact_set(stage, net("outn2"))),
+            expose(port("outp2"), contact_set(stage, net("outp2"))),
+            expose(port("bias"), edge_part(bias_col, "top")),
+            expose(port("vss"), ground_c),
         ],
     ),
     frames = [
@@ -95,14 +105,14 @@ layout(
             columns = [
                 left_end(stage),
                 right_end(stage),
-                vss_l := column("vss"),
+                vss_l := column(net("vss")),
             ],
             rows = [
-                stage := cells(
+                stage := cell(
                     odd_quad(),
                     above = [
                         t_v := track(
-                            wire("vss", contacts(stage), vss_top := via(vss_l), layer = "m4"),
+                            wire(net("vss"), contacts(stage), vss_top := via(vss_l), layer = "m4"),
                         ),
                     ],
                 ),
@@ -114,21 +124,21 @@ layout(
         bias := frame(
             columns = [
                 left_end(bias_row, ground_c),
-                bias_col := column("bias", to = "top"),
+                bias_col := column(net("bias"), to = "top"),
                 right_end(bias_row, ground_c),
             ],
             rows = [
-                t_bias := track(wire("bias", [gate(bias_row), bias_col])),
+                t_bias := track(wire(net("bias"), [gate(bias_row), bias_col])),
                 bias_row := row("M5", sd = "down"),
-                ground_c := rail("vss", contacts(bias_row)),
+                ground_c := rail(net("vss"), contacts(bias_row)),
             ],
             straps = [
-                strap("bias", contacts(bias_row), gate(bias_row)),
+                strap(net("bias"), contacts(bias_row), gate(bias_row)),
             ],
         ),
     ],
     straps = [
-        strap("vss", vss_ground := via(vss_l), ground_c, layer = "m2"),
+        strap(net("vss"), vss_ground := via(vss_l), ground_c, layer = "m2"),
     ],
     statements = [
         align_lines(axis(sym_l), midline(ground_c)),

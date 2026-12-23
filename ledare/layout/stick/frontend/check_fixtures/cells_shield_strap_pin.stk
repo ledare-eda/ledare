@@ -7,27 +7,27 @@
 """
 
 layout(
-    interface = interface(ports = [port("vss", s_vss)]),
+    interface = interface(ports = [expose(port("vss"), s_vss)]),
     frames = [
         frame(
             columns = [
                 left_end(comparator),
-                sl := column("vss", layer = "m3"),
-                clk_col := column("clk", layer = "m3"),
-                sr := column("vss", layer = "m3"),
+                sl := column(net("vss"), layer = "m3"),
+                clk_col := column(net("clk"), layer = "m3"),
+                sr := column(net("vss"), layer = "m3"),
                 right_end(comparator),
             ],
             rows = [
-                comparator := cells("XC"),
-                t := track(wire("clk", [contacts(comparator), clk_col])),
-                t_vss := track(wire("vss", sl, sr)),
+                comparator := cell(part("XC")),
+                t := track(wire(net("clk"), [contacts(comparator), clk_col])),
+                t_vss := track(wire(net("vss"), sl, sr)),
             ],
             straps = [
-                s_vss := strap("vss", [sl, contacts(comparator), sr], layer = "m2"),
+                s_vss := strap(net("vss"), [sl, contacts(comparator), sr], layer = "m2"),
             ],
         ),
     ],
     statements = [
-        shield("clk", by = "vss"),
+        shield(net("clk"), by = net("vss")),
     ],
 )

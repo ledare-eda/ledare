@@ -396,9 +396,9 @@ class VoltageDividerTest(unittest.TestCase):
         )
         header, body = pinned.split("\n\n", 1)
         for kind, text, named, rail_line in (
-            ("canonical", pinned, "preamp.stk", 111),
-            ("noted", f'{header}\n\n"""A note."""\n\n{body}', "layout", 108),
-            ("blank", "\n" + pinned, "layout", 108),
+            ("canonical", pinned, "preamp.stk", 123),
+            ("noted", f'{header}\n\n"""A note."""\n\n{body}', "layout", 120),
+            ("blank", "\n" + pinned, "layout", 120),
         ):
             with self.subTest(kind=kind):
                 path = Path(os.environ["TEST_TMPDIR"]) / kind / "preamp.stk"
@@ -466,7 +466,7 @@ class VoltageDividerTest(unittest.TestCase):
             found.outcome.message,
         )
         places = [(p.name, p.line, p.column) for p in found.outcome.places]
-        self.assertIn(("native.vss.rail", 111, 17), places)
+        self.assertIn(("native.vss.rail", 123, 17), places)
         with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
             _preamp(path).drawn(
                 PREAMP.parameters("gf180mcuD", PreampParameters),
@@ -610,7 +610,7 @@ class VoltageDividerTest(unittest.TestCase):
     def test_a_copy_that_doesnt_check_reports_its_diagnostics(self) -> None:
         source = Path(_located(ARGS.diagram)).read_text()
         broken = source.replace(
-            'vin_pin := column("vin"', 'vin_pin := column("nowhere"'
+            'vin_pin := column(net("vin")', 'vin_pin := column(net("nowhere")'
         )
         first = _draw(_saved(broken, "candidate-a.stk"), check=True)
         second = _draw(_saved(broken, "candidate-b.stk"), check=True)

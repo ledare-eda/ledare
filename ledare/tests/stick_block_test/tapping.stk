@@ -4,23 +4,23 @@
 layout(
     interface = interface(
         ports = [
-            port(
-                "s",
+            expose(
+                port("s"),
                 sites = {
                     "left": edge_part(w_s, "left"),
                     "mid": between_joins(
                         w_s,
-                        contact_set(stages, "s", only = ["X1.s"]),
-                        contact_set(stages, "s", only = ["X2.s"]),
+                        contact_set(stages, net("s"), only = [pin("X1.s")]),
+                        contact_set(stages, net("s"), only = [pin("X2.s")]),
                     ),
                     "right": edge_part(w_s, "right"),
                 },
             ),
-            port("d", w_d),
-            port("g", w_g),
+            expose(port("d"), w_d),
+            expose(port("g"), w_g),
         ],
         requires_from_parent = [
-            connect("s", any_of = ["left", "mid", "right"]),
+            connect(port("s"), any_of = ["left", "mid", "right"]),
         ],
     ),
     frames = [
@@ -35,7 +35,7 @@ layout(
                     above = [
                         t_s := track(
                             w_s := wire(
-                                "s",
+                                net("s"),
                                 contacts(stages, continues = True),
                                 layer = "m1",
                                 to = ["left", "right"],
@@ -43,7 +43,7 @@ layout(
                         ),
                         t_d := track(
                             w_d := wire(
-                                "d",
+                                net("d"),
                                 contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
@@ -51,7 +51,7 @@ layout(
                         ),
                         t_g := track(
                             w_g := wire(
-                                "g",
+                                net("g"),
                                 contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
@@ -63,6 +63,6 @@ layout(
         ),
     ],
     statements = [
-        single_cuts(["d", "g"]),
+        single_cuts([net("d"), net("g")]),
     ],
 )

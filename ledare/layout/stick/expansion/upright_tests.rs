@@ -21,10 +21,10 @@ fn upright(column: &str, rows: &str) -> String {
                 right_end(stages),
             ],
             rows = [
-{rows}                stages := cells(\"X2\", turned = {{\"X2\": 90}}),
+{rows}                stages := cell(part(\"X2\"), turned = 90),
             ],
             straps = [
-                strap(\"vss\", [contacts(stages), up], layer = \"m1\"),
+                strap(net(\"vss\"), [contacts(stages), up], layer = \"m1\"),
             ],
         ),
     ],
@@ -43,12 +43,12 @@ fn a_column_on_a_cells_upright_rail_pins_own_metal_continues_it_from_its_ends() 
     // exports each of the two straight runs that the rail parts.
     let found = expanded(
         &upright(
-            "column(\"vss\", layer = \"m1\", to = [\"top\", \"bottom\"])",
-            "                t := track(wire(\"vss\", up, layer = \"m1\", to = [\"left\"])),\n",
+            "column(net(\"vss\"), layer = \"m1\", to = [\"top\", \"bottom\"])",
+            "                t := track(wire(net(\"vss\"), up, layer = \"m1\", to = [\"left\"])),\n",
         )
         .replace(
             "    ],\n)",
-            "    ],\n    interface = interface(ports = [port(\"vss\", up)]),\n)",
+            "    ],\n    interface = interface(ports = [expose(port(\"vss\"), up)]),\n)",
         ),
     )
     .unwrap();
@@ -121,16 +121,16 @@ fn upright_orders(column: &str) -> Vec<Vec<String>> {
         frame(
             columns = [
                 left_end(stages),
-                up := column(\"vss\", layer = \"m1\", to = [\"top\", \"bottom\"]),
+                up := column(net(\"vss\"), layer = \"m1\", to = [\"top\", \"bottom\"]),
                 c := {column},
                 right_end(stages),
             ],
             rows = [
-                stages := cells(\"X2\", turned = {{\"X2\": 90}}),
-                t := track(wire(\"mid\", c, layer = \"m1\", to = [\"right\"])),
+                stages := cell(part(\"X2\"), turned = 90),
+                t := track(wire(net(\"mid\"), c, layer = \"m1\", to = [\"right\"])),
             ],
             straps = [
-                strap(\"vss\", [contacts(stages), up], layer = \"m1\"),
+                strap(net(\"vss\"), [contacts(stages), up], layer = \"m1\"),
             ],
         ),
     ],
@@ -157,11 +157,11 @@ fn a_column_that_a_continued_rail_parts_is_ordered_by_each_run_that_overlaps() {
     // lower run alone; `c` from edge to edge faces both.
     let pair = |a: &str, b: &str| vec![a.to_string(), b.to_string()];
     assert_eq!(
-        upright_orders("column(\"mid\", layer = \"m1\", to = [\"bottom\"])"),
+        upright_orders("column(net(\"mid\"), layer = \"m1\", to = [\"bottom\"])"),
         [pair("up/stages.X2.vss.bottom_end-bottom", "c/bottom-t")]
     );
     assert_eq!(
-        upright_orders("column(\"mid\", layer = \"m1\", to = [\"top\", \"bottom\"])"),
+        upright_orders("column(net(\"mid\"), layer = \"m1\", to = [\"top\", \"bottom\"])"),
         [
             pair("up/stages.X2.vss.top_end-top", "c/t-top"),
             pair("up/stages.X2.vss.bottom_end-bottom", "c/t-top"),
@@ -184,18 +184,18 @@ fn a_column_continued_through_two_rails_is_ordered_by_each_of_its_runs() {
         frame(
             columns = [
                 left_end(upper, lower),
-                up := column(\"vss\", layer = \"m1\", to = [\"top\", \"bottom\"]),
-                c := column(\"mid\", layer = \"m1\", to = [\"top\", \"bottom\"]),
+                up := column(net(\"vss\"), layer = \"m1\", to = [\"top\", \"bottom\"]),
+                c := column(net(\"mid\"), layer = \"m1\", to = [\"top\", \"bottom\"]),
                 right_end(upper, lower),
             ],
             rows = [
-                upper := cells(\"X1\", turned = {\"X1\": 90}),
-                lower := cells(\"X2\", turned = {\"X2\": 90}),
-                t := track(wire(\"mid\", c, layer = \"m1\", to = [\"right\"])),
+                upper := cell(part(\"X1\"), turned = 90),
+                lower := cell(part(\"X2\"), turned = 90),
+                t := track(wire(net(\"mid\"), c, layer = \"m1\", to = [\"right\"])),
             ],
             straps = [
-                strap(\"vss\", [contacts(upper), up], layer = \"m1\"),
-                strap(\"vss\", [contacts(lower), up], layer = \"m1\"),
+                strap(net(\"vss\"), [contacts(upper), up], layer = \"m1\"),
+                strap(net(\"vss\"), [contacts(lower), up], layer = \"m1\"),
             ],
         ),
     ],
@@ -237,12 +237,12 @@ fn a_continuing_columns_index_holds_both_ends_of_its_rail() {
     // rail's two ends among them, so that the piece from the bottom end
     // down to the track's junction is the column's.
     let found = expanded(&upright(
-        "column(\"vss\", layer = \"m1\", to = [\"top\", \"bottom\"])",
+        "column(net(\"vss\"), layer = \"m1\", to = [\"top\", \"bottom\"])",
         "",
     )
     .replace(
         "            ],\n            straps",
-        "                t := track(wire(\"vss\", up, layer = \"m1\", to = [\"right\"])),\n            ],\n            straps",
+        "                t := track(wire(net(\"vss\"), up, layer = \"m1\", to = [\"right\"])),\n            ],\n            straps",
     ))
     .unwrap();
     closed(&found);
@@ -287,7 +287,7 @@ fn a_continuing_columns_index_holds_both_ends_of_its_rail() {
 
 #[test]
 fn a_column_that_stands_on_an_upright_rail_pin_alone_is_refused() {
-    let found = expanded(&upright("column(\"vss\", layer = \"m1\")", "")).unwrap_err();
+    let found = expanded(&upright("column(net(\"vss\"), layer = \"m1\")", "")).unwrap_err();
     assert_eq!(
         found,
         [
@@ -302,7 +302,7 @@ fn a_column_that_stands_on_an_upright_rail_pin_alone_is_refused() {
 #[test]
 fn a_column_of_its_own_width_that_continues_an_upright_rail_pin_is_refused() {
     let found = expanded(&upright(
-        "column(\"vss\", layer = \"m1\", min_width = 600, to = [\"top\"])",
+        "column(net(\"vss\"), layer = \"m1\", min_width = 600, to = [\"top\"])",
         "",
     ))
     .unwrap_err();
@@ -322,22 +322,22 @@ fn a_column_on_an_upright_rail_pin_that_a_wire_crosses_continues_nothing() {
     // the cell's left edge, crosses the rail where the column stands on it:
     // the column stands on the pin, its pieces plain, as before.
     let found = expanded(
-        &upright("column(\"vss\", layer = \"m1\", to = [\"top\"])", "")
+        &upright("column(net(\"vss\"), layer = \"m1\", to = [\"top\"])", "")
             .replace(
                 "            straps = [
-                strap(\"vss\", [contacts(stages), up], layer = \"m1\"),
+                strap(net(\"vss\"), [contacts(stages), up], layer = \"m1\"),
             ],
 ",
                 "",
             )
             .replace(
-                "cells(\"X2\", turned = {\"X2\": 90})",
-                "cells(
-                    \"X2\",
-                    turned = {\"X2\": 90},
+                "cell(part(\"X2\"), turned = 90)",
+                "cell(
+                    part(\"X2\"),
+                    turned = 90,
                     above = [
                         t := track(
-                            wire(\"vss\", [contacts(stages), up], layer = \"m1\", to = [\"left\"]),
+                            wire(net(\"vss\"), [contacts(stages), up], layer = \"m1\", to = [\"left\"]),
                         ),
                     ],
                 )",

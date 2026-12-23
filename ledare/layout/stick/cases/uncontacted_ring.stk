@@ -10,36 +10,41 @@
 layout(
     interface = interface(
         ports = [
-            port("vss", bulk_pin),
-            port("a", a_pin),
-            port("b", b_pin),
-            port("y", y_pin),
+            expose(port("vss"), bulk_pin),
+            expose(port("a"), a_pin),
+            expose(port("b"), b_pin),
+            expose(port("y"), y_pin),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(otop, ringtop, m1, bottom, obot),
-                bulk_pin := column("vss", to = "top"),
-                a_pin := column("a", to = "top"),
-                x_col := column("x"),
-                b_pin := column("b", to = "top"),
+                bulk_pin := column(net("vss"), to = "top"),
+                a_pin := column(net("a"), to = "top"),
+                x_col := column(net("x")),
+                b_pin := column(net("b"), to = "top"),
                 right_end(m1),
-                y_pin := column("y", to = "top"),
+                y_pin := column(net("y"), to = "top"),
                 right_end(otop, ringtop, bottom, obot),
             ],
             rows = [
-                otop := rail("x", x_col),
-                ringtop := rail("vss", bulk_pin),
+                otop := rail(net("x"), x_col),
+                ringtop := rail(net("vss"), bulk_pin),
                 m1 := row(
                     "MNA MNB",
-                    above = [t_g := track(wire("a", a_pin, gate(m1)), wire("b", gate(m1), b_pin))],
+                    above = [
+                        t_g := track(
+                            wire(net("a"), a_pin, gate(m1)),
+                            wire(net("b"), gate(m1), b_pin),
+                        ),
+                    ],
                     sd = "down",
                 ),
-                t_x := track(wire("x", contacts(m1), x_col)),
-                t_drain := track(wire("y", contacts(m1), y_pin)),
-                bottom := rail("vss", contacts(m1), ring = ringtop),
-                obot := rail("x", ring = otop),
+                t_x := track(wire(net("x"), contacts(m1), x_col)),
+                t_drain := track(wire(net("y"), contacts(m1), y_pin)),
+                bottom := rail(net("vss"), contacts(m1), ring = ringtop),
+                obot := rail(net("x"), ring = otop),
             ],
         ),
     ],

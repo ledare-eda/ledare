@@ -30,19 +30,19 @@ fn pair_frame(symmetry: &str) -> String {
         frame(
             columns = [
                 left_end(pair, ground),
-                outn_col := column(\"outn\", to = \"top\"),
-                outp_col := column(\"outp\", to = \"top\"),
+                outn_col := column(net(\"outn\"), to = \"top\"),
+                outp_col := column(net(\"outp\"), to = \"top\"),
                 right_end(pair, ground),
             ],
             rows = [
-                t_high := track(wire(\"outn\", outn_col, end()), wire(\"outp\", end(), outp_col)),
-                t_low := track(wire(\"outn\", outn_col, end()), wire(\"outp\", end(), outp_col)),
+                t_high := track(wire(net(\"outn\"), outn_col, end()), wire(net(\"outp\"), end(), outp_col)),
+                t_low := track(wire(net(\"outn\"), outn_col, end()), wire(net(\"outp\"), end(), outp_col)),
                 t_out := track(
-                    wire(\"outn\", [contacts(left(pair)), outn_col]),
-                    wire(\"outp\", [contacts(right(pair)), outp_col]),
+                    wire(net(\"outn\"), [contacts(left(pair)), outn_col]),
+                    wire(net(\"outp\"), [contacts(right(pair)), outp_col]),
                 ),
                 pair := row(\"M1 | M2\", sd = \"up\"),
-                ground := rail(\"vss\"),
+                ground := rail(net(\"vss\")),
             ],
             symmetry = [
 {symmetry}            ],
@@ -66,19 +66,19 @@ fn empty_brackets_after_a_straps_bracket_leave_its_images() {
         frame(
             columns = [
                 left_end(pair, ground),
-                outn_col := column(\"outn\", to = \"top\"),
-                outp_col := column(\"outp\", to = \"top\"),
+                outn_col := column(net(\"outn\"), to = \"top\"),
+                outp_col := column(net(\"outp\"), to = \"top\"),
                 right_end(pair, ground),
             ],
             rows = [
                 pair := row(\"M1 | M2\", sd = \"up\"),
-                ground := rail(\"vss\"),
+                ground := rail(net(\"vss\")),
             ],
             straps = [
-                strap(\"outn\", [contacts(left(pair)), outn_col]{extra}, layer = \"m1\"),
-                strap(\"outp\", [contacts(right(pair)), outp_col], layer = \"m1\"),
+                strap(net(\"outn\"), [contacts(left(pair)), outn_col]{extra}, layer = \"m1\"),
+                strap(net(\"outp\"), [contacts(right(pair)), outp_col], layer = \"m1\"),
             ],
-            symmetry = [mirror_x(nets = {{\"outn\": \"outp\"}}, columns = {{outn_col: outp_col}})],
+            symmetry = [mirror_x(nets = {{net(\"outn\"): net(\"outp\")}}, columns = {{outn_col: outp_col}})],
         ),
     ],
 )
@@ -112,12 +112,12 @@ fn empty_brackets_after_a_straps_bracket_leave_its_images() {
 fn a_statements_images_its_lines_and_its_centre_are_judged() {
     use variant::{Half, Line, Of, Place, Point, Set};
     let (v, found) = symmetry_of(&pair_frame(
-        "                mirror_x(nets = {\"outn\": \"outp\"}, columns = {outn_col: outp_col}),\n",
+        "                mirror_x(nets = {net(\"outn\"): net(\"outp\")}, columns = {outn_col: outp_col}),\n",
     ));
     let [s] = &found[..] else { panic!("{found:?}") };
     assert_eq!(
         s.text,
-        "mirror_x(nets = {\"outn\": \"outp\"}, columns = {outn_col: outp_col})"
+        "mirror_x(nets = {net(\"outn\"): net(\"outp\")}, columns = {outn_col: outp_col})"
     );
     let set = |half, net: &str| Set {
         of: Of {
@@ -164,7 +164,7 @@ fn a_turn_over_tracks_alone_has_its_centre_free_across_them() {
     use variant::{Half, Of, Set};
     let (v, found) = symmetry_of(&pair_frame(
         "                half_turn(
-                    nets = {\"outn\": \"outp\"},
+                    nets = {net(\"outn\"): net(\"outp\")},
                     columns = {outn_col: outp_col},
                     within = [t_high, t_low],
                 ),\n",
@@ -204,14 +204,14 @@ fn a_mirror_x_takes_its_centre_from_a_lone_cells_pins_where_nothing_else_gives_i
         frame(
             columns = [
                 left_end(comparator),
-                ca := column(\"clk\", to = \"top\"),
-                cb := column(\"clk\", to = \"top\"),
+                ca := column(net(\"clk\"), to = \"top\"),
+                cb := column(net(\"clk\"), to = \"top\"),
                 right_end(comparator),
             ],
             rows = [
-                comparator := cells(\"XC\", above = [t := track(wire(\"clk\", ca, cb))]),
+                comparator := cell(part(\"XC\"), above = [t := track(wire(net(\"clk\"), ca, cb))]),
             ],
-            symmetry = [mirror_x(nets = {\"topp\": \"topn\"}, columns = {ca: cb})],
+            symmetry = [mirror_x(nets = {net(\"topp\"): net(\"topn\")}, columns = {ca: cb})],
         ),
     ],
 )
@@ -249,21 +249,21 @@ fn a_mirror_x_takes_its_centre_from_a_lone_cells_pins_where_nothing_else_gives_i
 /// without `|`, which its placement doesn't mirror about the frame's axis.
 #[test]
 fn a_track_alones_centre_is_a_lone_cells_not_a_row_of_several_without_halves() {
-    let centres = |pattern: &str| {
+    let centres = |row: &str| {
         let text = format!(
             "layout(
     frames = [
         frame(
             columns = [
                 left_end(arrays),
-                ca := column(\"vss\", to = \"top\"),
-                cb := column(\"vss\", to = \"top\"),
+                ca := column(net(\"vss\"), to = \"top\"),
+                cb := column(net(\"vss\"), to = \"top\"),
                 right_end(arrays),
             ],
             rows = [
-                arrays := cells(\"{pattern}\", above = [t := track(wire(\"vss\", ca, cb))]),
+                arrays := {row}, above = [t := track(wire(net(\"vss\"), ca, cb))]),
             ],
-            symmetry = [mirror_x(nets = {{\"topp\": \"topn\"}}, columns = {{ca: cb}}, within = [t, t])],
+            symmetry = [mirror_x(nets = {{net(\"topp\"): net(\"topn\")}}, columns = {{ca: cb}}, within = [t, t])],
         ),
     ],
 )
@@ -275,9 +275,9 @@ fn a_track_alones_centre_is_a_lone_cells_not_a_row_of_several_without_halves() {
         };
         frame.symmetry[0].judged.centres.clone()
     };
-    let lone = centres("XP");
+    let lone = centres("cell(part(\"XP\")");
     assert!(!lone.is_empty(), "{lone:?}");
-    let several = centres("XP XN");
+    let several = centres("cells(\"XP XN\"");
     assert!(several.is_empty(), "{several:?}");
 }
 
@@ -293,17 +293,17 @@ def comparator():
             frame(
                 columns = [
                     left_end(cmp),
-                    tp := column(\"topp\", to = \"top\"),
-                    tn := column(\"topn\", to = \"top\"),
+                    tp := column(net(\"topp\"), to = \"top\"),
+                    tn := column(net(\"topn\"), to = \"top\"),
                     right_end(cmp),
                 ],
                 rows = [
-                    cmp := cells(
-                        \"XC\",
+                    cmp := cell(
+                        part(\"XC\"),
                         above = [
                             t := track(
-                                wire(\"topp\", contacts(cmp), tp),
-                                wire(\"topn\", contacts(cmp), tn),
+                                wire(net(\"topp\"), contacts(cmp), tp),
+                                wire(net(\"topn\"), contacts(cmp), tn),
                             ),
                         ],
                     ),
@@ -312,13 +312,13 @@ def comparator():
         ],
         interface = interface(
             ports = [
-                port(\"topp\", edge_part(tp, \"top\")),
-                port(\"topn\", edge_part(tn, \"top\")),
-                forward(\"XC.clk\"),
-                forward(\"XC.outn\"),
-                forward(\"XC.outp\"),
-                forward(\"XC.vdd\"),
-                forward(\"XC.vss\"),
+                expose(port(\"topp\"), edge_part(tp, \"top\")),
+                expose(port(\"topn\"), edge_part(tn, \"top\")),
+                forward(pin(\"XC.clk\")),
+                forward(pin(\"XC.outn\")),
+                forward(pin(\"XC.outp\")),
+                forward(pin(\"XC.vdd\")),
+                forward(pin(\"XC.vss\")),
             ],
         ),
     )
@@ -329,14 +329,14 @@ layout(
         frame(
             columns = [
                 left_end(row_c),
-                ca := column(\"vss\", to = \"top\"),
-                cb := column(\"vss\", to = \"top\"),
+                ca := column(net(\"vss\"), to = \"top\"),
+                cb := column(net(\"vss\"), to = \"top\"),
                 right_end(row_c),
             ],
             rows = [
-                row_c := cells(comparator(), above = [t := track(wire(\"vss\", ca, cb))]),
+                row_c := cell(comparator(), above = [t := track(wire(net(\"vss\"), ca, cb))]),
             ],
-            symmetry = [mirror_x(nets = {\"topp\": \"topn\"}, columns = {ca: cb}, within = [t, t])],
+            symmetry = [mirror_x(nets = {net(\"topp\"): net(\"topn\")}, columns = {ca: cb}, within = [t, t])],
         ),
     ],
 )
@@ -437,7 +437,7 @@ fn strap_rows_images(p_layer: &str, n_layer: &str) -> Result<(Variant, Images), 
             ],
             straps = [
                 strap(
-                    \"p\",
+                    net(\"p\"),
                     contacts(left(upper)),
                     contacts(right(upper)),
                     contacts(left(lower)),
@@ -445,7 +445,7 @@ fn strap_rows_images(p_layer: &str, n_layer: &str) -> Result<(Variant, Images), 
                     layer = \"{p_layer}\",
                 ),
                 strap(
-                    \"n\",
+                    net(\"n\"),
                     contacts(right(upper)),
                     contacts(left(upper)),
                     contacts(right(lower)),
@@ -453,7 +453,7 @@ fn strap_rows_images(p_layer: &str, n_layer: &str) -> Result<(Variant, Images), 
                     layer = \"{n_layer}\",
                 ),
             ],
-            symmetry = [mirror_x(nets = {{\"p\": \"n\"}})],
+            symmetry = [mirror_x(nets = {{net(\"p\"): net(\"n\")}})],
         ),
     ],
 )

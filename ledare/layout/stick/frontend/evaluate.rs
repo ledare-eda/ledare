@@ -387,11 +387,23 @@ impl Walker<'_, '_> {
                 RowsEntry::Cells(row) => {
                     let row = &row.thing;
                     if self.exists(&row.entry) {
-                        if let CellsOf::Pattern(pattern) = &row.of {
-                            self.formula(pattern);
+                        match &row.of {
+                            CellsOf::Pattern {
+                                pattern,
+                                mirrored,
+                                turned,
+                            } => {
+                                self.formula(pattern);
+                                self.optional(mirrored);
+                                self.turned(turned);
+                            }
+                            CellsOf::One {
+                                mirrored, turned, ..
+                            } => {
+                                self.optional(mirrored);
+                                self.optional(turned);
+                            }
                         }
-                        self.optional(&row.mirrored);
-                        self.turned(&row.turned);
                         for track in row.above.iter().chain(&row.below) {
                             self.track(&track.thing);
                         }

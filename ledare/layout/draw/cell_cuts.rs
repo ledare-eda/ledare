@@ -1004,6 +1004,12 @@ fn build_profile(
     })
 }
 
+/// `nets` as a stick diagram's statement lists them: `[net("a"), net("b")]`.
+fn net_references(nets: &[String]) -> String {
+    let written: Vec<String> = nets.iter().map(|net| format!("net({net:?})")).collect();
+    format!("[{}]", written.join(", "))
+}
+
 fn format_nets(nets: &[String]) -> String {
     let items: Vec<String> = nets.iter().map(|n| format!("{n:?}")).collect();
     format!("[{}]", items.join(", "))
@@ -1053,7 +1059,7 @@ fn quote_whole(choice: &WholeChoice) -> String {
             params_owner(&choice.block_name)
         )
     } else {
-        format!("`single_cuts({nets})`")
+        format!("`single_cuts({})`", net_references(&choice.nets))
     }
 }
 
@@ -1182,7 +1188,7 @@ fn whole_advice((a, pa): (&PlacedPin, &PinProfile), (b, pb): (&PlacedPin, &PinPr
             }
         } else {
             format!(
-                "add `single_cuts([{:?}])` to `{}`",
+                "add `single_cuts([net({:?})])` to `{}`",
                 none_pin.port, none_pin.instance
             )
         };
@@ -1207,13 +1213,13 @@ fn whole_advice((a, pa): (&PlacedPin, &PinProfile), (b, pb): (&PlacedPin, &PinPr
                 if w.nets.len() <= 1 {
                     format!(
                         "delete `single_cuts({})` from `{place}`",
-                        format_nets(&w.nets)
+                        net_references(&w.nets)
                     )
                 } else {
                     format!(
-                        "remove {:?} from `single_cuts({})` in `{place}`",
+                        "remove `net({:?})` from `single_cuts({})` in `{place}`",
                         w.local_net,
-                        format_nets(&w.nets)
+                        net_references(&w.nets)
                     )
                 }
             }
@@ -1233,8 +1239,8 @@ fn whole_advice((a, pa): (&PlacedPin, &PinProfile), (b, pb): (&PlacedPin, &PinPr
     }
     if !pa.procedural && !pb.procedural {
         return format!(
-            "Mirror images keep their cuts alike: state both nets whole (`single_cuts([{:?}])` in \
-             `{}` and `single_cuts([{:?}])` in `{}`), or state matching joins (`cuts = \"one\"` \
+            "Mirror images keep their cuts alike: state both nets whole (`single_cuts([net({:?})])` in \
+             `{}` and `single_cuts([net({:?})])` in `{}`), or state matching joins (`cuts = \"one\"` \
              or `head_cuts = \"one\"`) on both.",
             a.port, a.instance, b.port, b.instance
         );

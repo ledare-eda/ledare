@@ -18,15 +18,15 @@ def stage():
             frame(
                 columns = [
                     left_end(clash, m),
-                    c := column("a"),
+                    c := column(net("a")),
                     right_end(clash, m),
                 ],
                 rows = [
-                    clash := rail("vss", c),
+                    clash := rail(net("vss"), c),
                     m := row("M1", sd = "up", dummies = shared + early),
                 ],
                 straps = [
-                    strap("a", contacts(m_block)),
+                    strap(net("a"), contacts(m_block)),
                 ],
             ),
         ],
@@ -41,7 +41,7 @@ layout(
                 right_end(stage, m_block),
             ],
             rows = [
-                stage := cells(stage(), when = early),
+                stage := cell(stage(), when = early),
                 m_block := row("M2", sd = "up", dummies = late),
             ],
         ),

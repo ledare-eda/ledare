@@ -63,8 +63,8 @@ fn mirror_y_stacked_pins_with_unknown_vertical_centre_are_listed_unpaired_never_
                 right_end(upper, lower),
             ],
             rows = [
-                upper := cells(\"X7\"),
-                lower := cells(\"X9\"),
+                upper := cell(part(\"X7\")),
+                lower := cell(part(\"X9\")),
             ],
             symmetry = [
                 mirror_y(),
@@ -218,7 +218,7 @@ fn half_turn_stacked_pins_match_exact_written_about_and_list_unpaired() {
                          upper_ys: &[(i64, i64)],
                          lower_ys: &[(i64, i64)]| {
         let sym = if with_about {
-            "half_turn(columns = {a: b}, about = [contact_set(upper, \"mid\"), contact_set(lower, \"mid\")])"
+            "half_turn(columns = {a: b}, about = [contact_set(upper, net(\"mid\")), contact_set(lower, net(\"mid\"))])"
         } else {
             "half_turn(columns = {a: b})"
         };
@@ -228,20 +228,20 @@ fn half_turn_stacked_pins_match_exact_written_about_and_list_unpaired() {
         frame(
             columns = [
                 left_end(upper, lower),
-                b := column(\"mid\", layer = \"m4\", unordered = [lower], to = \"top\"),
-                a := column(\"mid\", layer = \"m4\", unordered = [upper], to = \"bottom\"),
+                b := column(net(\"mid\"), layer = \"m4\", unordered = [lower], to = \"top\"),
+                a := column(net(\"mid\"), layer = \"m4\", unordered = [upper], to = \"bottom\"),
                 right_end(upper, lower),
             ],
             rows = [
-                upper := cells(
-                    \"XV\",
-                    above = [t_up := track(wire(\"mid\", [contacts(upper), a], layer = \"m4\"))],
+                upper := cell(
+                    part(\"XV\"),
+                    above = [t_up := track(wire(net(\"mid\"), [contacts(upper), a], layer = \"m4\"))],
                 ),
-                lower := cells(
-                    \"XW\",
-                    turned = {{\"XW\": 180}},
+                lower := cell(
+                    part(\"XW\"),
+                    turned = 180,
                     below = [
-                        t_low := track(wire(\"mid\", [contacts(lower), b], layer = \"m4\")),
+                        t_low := track(wire(net(\"mid\"), [contacts(lower), b], layer = \"m4\")),
                     ],
                 ),
             ],
@@ -503,14 +503,14 @@ fn authored_child_site_exports_participate_in_unpaired_symmetry_checks() {
     let doc = r#"layout(
     interface = interface(
         ports = [
-            port("inp", site("X7.p")),
-            port("inn", site("X7.q")),
-            port("outp", site("X9.l")),
-            port("outn", site("X9.r")),
-            port("bias", site("XT.c")),
-            port("mid", p_mid),
-            port("vdd", p_vdd),
-            port("vss", p_vss),
+            expose(port("inp"), site(pin("X7.p"))),
+            expose(port("inn"), site(pin("X7.q"))),
+            expose(port("outp"), site(pin("X9.l"))),
+            expose(port("outn"), site(pin("X9.r"))),
+            expose(port("bias"), site(pin("XT.c"))),
+            expose(port("mid"), p_mid),
+            expose(port("vdd"), p_vdd),
+            expose(port("vss"), p_vss),
         ],
     ),
     frames = [
@@ -518,17 +518,17 @@ fn authored_child_site_exports_participate_in_unpaired_symmetry_checks() {
             columns = [
                 left_end(lone, other, axis),
                 right_end(lone, other, axis),
-                p_mid := column("mid", to = ["top", "bottom"]),
-                p_vdd := column("vdd", to = ["top", "bottom"]),
-                p_vss := column("vss", to = ["top", "bottom"]),
+                p_mid := column(net("mid"), to = ["top", "bottom"]),
+                p_vdd := column(net("vdd"), to = ["top", "bottom"]),
+                p_vss := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
-                lone := cells("X7"),
-                other := cells("X9"),
-                axis := cells("XT"),
+                lone := cell(part("X7")),
+                other := cell(part("X9")),
+                axis := cell(part("XT")),
             ],
             symmetry = [
-                mirror_x(nets = {"inp": "inn", "outp": "outn"}, within = [lone, other]),
+                mirror_x(nets = {net("inp"): net("inn"), net("outp"): net("outn")}, within = [lone, other]),
             ],
         ),
     ],
@@ -563,25 +563,25 @@ fn authored_stacked_unpaired_sites_point_to_their_own_site_expressions() {
     let doc = r#"layout(
     interface = interface(
         ports = [
-            port("bias", p_bias),
-            port("inn", p_inn),
-            port("inp", p_inp),
-            port("mid", p_mid),
-            port("outn", p_outn),
-            port("outp", p_outp),
-            port("vdd", p_vdd),
-            port(
-                "vss",
+            expose(port("bias"), p_bias),
+            expose(port("inn"), p_inn),
+            expose(port("inp"), p_inp),
+            expose(port("mid"), p_mid),
+            expose(port("outn"), p_outn),
+            expose(port("outp"), p_outp),
+            expose(port("vdd"), p_vdd),
+            expose(
+                port("vss"),
                 sites = {
-                    "xs_n": site("XS.s", "north"),
-                    "xs_s": site("XS.s", "south"),
-                    "xv_n": site("XV.s", "north"),
-                    "xv_s": site("XV.s", "south"),
+                    "xs_n": site(pin("XS.s"), key = "north"),
+                    "xs_s": site(pin("XS.s"), key = "south"),
+                    "xv_n": site(pin("XV.s"), key = "north"),
+                    "xv_s": site(pin("XV.s"), key = "south"),
                 },
             ),
         ],
         requires_from_parent = [
-            connect("vss", all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     ),
     frames = [
@@ -589,17 +589,17 @@ fn authored_stacked_unpaired_sites_point_to_their_own_site_expressions() {
             columns = [
                 left_end(r_top, r_bot),
                 right_end(r_top, r_bot),
-                p_bias := column("bias", to = ["top", "bottom"]),
-                p_inn := column("inn", to = ["top", "bottom"]),
-                p_inp := column("inp", to = ["top", "bottom"]),
-                p_mid := column("mid", to = ["top", "bottom"]),
-                p_outn := column("outn", to = ["top", "bottom"]),
-                p_outp := column("outp", to = ["top", "bottom"]),
-                p_vdd := column("vdd", to = ["top", "bottom"]),
+                p_bias := column(net("bias"), to = ["top", "bottom"]),
+                p_inn := column(net("inn"), to = ["top", "bottom"]),
+                p_inp := column(net("inp"), to = ["top", "bottom"]),
+                p_mid := column(net("mid"), to = ["top", "bottom"]),
+                p_outn := column(net("outn"), to = ["top", "bottom"]),
+                p_outp := column(net("outp"), to = ["top", "bottom"]),
+                p_vdd := column(net("vdd"), to = ["top", "bottom"]),
             ],
             rows = [
-                r_top := cells("XS"),
-                r_bot := cells("XV"),
+                r_top := cell(part("XS")),
+                r_bot := cell(part("XV")),
             ],
             symmetry = [
                 mirror_y(),
@@ -689,10 +689,10 @@ fn authored_stacked_unpaired_sites_point_to_their_own_site_expressions() {
         exp.unpaired
     );
     for (contact_suffix, snippet) in [
-        ("XS.s.north", r#"site("XS.s", "north")"#),
-        ("XS.s.south", r#"site("XS.s", "south")"#),
-        ("XV.s.north", r#"site("XV.s", "north")"#),
-        ("XV.s.south", r#"site("XV.s", "south")"#),
+        ("XS.s.north", r#"site(pin("XS.s"), key = "north")"#),
+        ("XS.s.south", r#"site(pin("XS.s"), key = "south")"#),
+        ("XV.s.north", r#"site(pin("XV.s"), key = "north")"#),
+        ("XV.s.south", r#"site(pin("XV.s"), key = "south")"#),
     ] {
         let u = exp
             .unpaired
@@ -732,13 +732,13 @@ fn explicitly_exported_optional_sites_participate_in_symmetry_pairing_and_unpair
             r#"layout(
     interface = interface(
         ports = [
-            port("bias", p_bias),
-            port("inn", p_inn),
-            port("inp", p_inp),
-            port("mid", p_mid),
-            port("outn", p_outn),
-            port("outp", p_outp),
-            port("vdd", p_vdd),
+            expose(port("bias"), p_bias),
+            expose(port("inn"), p_inn),
+            expose(port("inp"), p_inp),
+            expose(port("mid"), p_mid),
+            expose(port("outn"), p_outn),
+            expose(port("outp"), p_outp),
+            expose(port("vdd"), p_vdd),
             {vss_port}
         ],
         {connect_clause}
@@ -748,17 +748,17 @@ fn explicitly_exported_optional_sites_participate_in_symmetry_pairing_and_unpair
             columns = [
                 left_end(r_top, r_bot),
                 right_end(r_top, r_bot),
-                p_bias := column("bias", to = ["top", "bottom"]),
-                p_inn := column("inn", to = ["top", "bottom"]),
-                p_inp := column("inp", to = ["top", "bottom"]),
-                p_mid := column("mid", to = ["top", "bottom"]),
-                p_outn := column("outn", to = ["top", "bottom"]),
-                p_outp := column("outp", to = ["top", "bottom"]),
-                p_vdd := column("vdd", to = ["top", "bottom"]),
+                p_bias := column(net("bias"), to = ["top", "bottom"]),
+                p_inn := column(net("inn"), to = ["top", "bottom"]),
+                p_inp := column(net("inp"), to = ["top", "bottom"]),
+                p_mid := column(net("mid"), to = ["top", "bottom"]),
+                p_outn := column(net("outn"), to = ["top", "bottom"]),
+                p_outp := column(net("outp"), to = ["top", "bottom"]),
+                p_vdd := column(net("vdd"), to = ["top", "bottom"]),
             ],
             rows = [
-                r_top := cells("XS"),
-                r_bot := cells("XV"),
+                r_top := cell(part("XS")),
+                r_bot := cell(part("XV")),
             ],
             symmetry = [
                 mirror_y(),
@@ -851,8 +851,8 @@ fn explicitly_exported_optional_sites_participate_in_symmetry_pairing_and_unpair
 
     // 1. Exporting BOTH optional `bus` sites pairs them in `cell_pin_pairs` with zero unpaired.
     let both_doc = make_doc(
-        r#"port("vss", sites = {"top_bus": site("XS.s", "bus"), "bot_bus": site("XV.s", "bus")}),"#,
-        r#"requires_from_parent = [connect("vss", all_sites = True)],"#,
+        r#"expose(port("vss"), sites = {"top_bus": site(pin("XS.s"), key = "bus"), "bot_bus": site(pin("XV.s"), key = "bus")}),"#,
+        r#"requires_from_parent = [connect(port("vss"), all_sites = True)],"#,
     );
     let exp_both = run_case(&both_doc);
     assert!(
@@ -873,7 +873,10 @@ fn explicitly_exported_optional_sites_participate_in_symmetry_pairing_and_unpair
 
     // 2. Exporting ONLY `XS.s.bus` (without exporting or wiring `XV.s.bus`) must report
     //    `r_top.XS.s.bus` as unpaired rather than suppressing it via unused optional `XV.s.bus`.
-    let one_doc = make_doc(r#"port("vss", site("XS.s", "bus")),"#, "");
+    let one_doc = make_doc(
+        r#"expose(port("vss"), site(pin("XS.s"), key = "bus")),"#,
+        "",
+    );
     let exp_one = run_case(&one_doc);
     assert!(
         exp_one
@@ -896,25 +899,25 @@ fn stacked_contact_set_part_exports_report_each_parts_own_span() {
     let doc = r#"layout(
     interface = interface(
         ports = [
-            port("bias", p_bias),
-            port("inn", p_inn),
-            port("inp", p_inp),
-            port("mid", p_mid),
-            port("outn", p_outn),
-            port("outp", p_outp),
-            port("vdd", p_vdd),
-            port(
-                "vss",
+            expose(port("bias"), p_bias),
+            expose(port("inn"), p_inn),
+            expose(port("inp"), p_inp),
+            expose(port("mid"), p_mid),
+            expose(port("outn"), p_outn),
+            expose(port("outp"), p_outp),
+            expose(port("vdd"), p_vdd),
+            expose(
+                port("vss"),
                 sites = {
-                    "top_in": inner(contact_set(left(r_top), "vss")),
-                    "top_out": outer(contact_set(left(r_top), "vss")),
-                    "bot_in": inner(contact_set(left(r_bot), "vss")),
-                    "bot_out": outer(contact_set(left(r_bot), "vss")),
+                    "top_in": inner(contact_set(left(r_top), net("vss"))),
+                    "top_out": outer(contact_set(left(r_top), net("vss"))),
+                    "bot_in": inner(contact_set(left(r_bot), net("vss"))),
+                    "bot_out": outer(contact_set(left(r_bot), net("vss"))),
                 },
             ),
         ],
         requires_from_parent = [
-            connect("vss", all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     ),
     frames = [
@@ -922,17 +925,17 @@ fn stacked_contact_set_part_exports_report_each_parts_own_span() {
             columns = [
                 left_end(r_top, r_bot),
                 right_end(r_top, r_bot),
-                p_bias := column("bias", to = ["top", "bottom"]),
-                p_inn := column("inn", to = ["top", "bottom"]),
-                p_inp := column("inp", to = ["top", "bottom"]),
-                p_mid := column("mid", to = ["top", "bottom"]),
-                p_outn := column("outn", to = ["top", "bottom"]),
-                p_outp := column("outp", to = ["top", "bottom"]),
-                p_vdd := column("vdd", to = ["top", "bottom"]),
+                p_bias := column(net("bias"), to = ["top", "bottom"]),
+                p_inn := column(net("inn"), to = ["top", "bottom"]),
+                p_inp := column(net("inp"), to = ["top", "bottom"]),
+                p_mid := column(net("mid"), to = ["top", "bottom"]),
+                p_outn := column(net("outn"), to = ["top", "bottom"]),
+                p_outp := column(net("outp"), to = ["top", "bottom"]),
+                p_vdd := column(net("vdd"), to = ["top", "bottom"]),
             ],
             rows = [
-                r_top := cells("XS | XU", mirrored = ["XU"]),
-                r_bot := cells("XV | XW", mirrored = ["XW"]),
+                r_top := cells("XS | XU", mirrored = [part("XU")]),
+                r_bot := cells("XV | XW", mirrored = [part("XW")]),
             ],
             symmetry = [
                 mirror_y(),
@@ -1001,10 +1004,22 @@ fn stacked_contact_set_part_exports_report_each_parts_own_span() {
         .map_err(messages)
         .expect("stacked contact_set parts expand and report unpaired pins");
     for (contact_name, snippet) in [
-        ("r_top.XS.s.0", r#"outer(contact_set(left(r_top), "vss"))"#),
-        ("r_top.XS.s.1", r#"inner(contact_set(left(r_top), "vss"))"#),
-        ("r_bot.XV.s.0", r#"outer(contact_set(left(r_bot), "vss"))"#),
-        ("r_bot.XV.s.1", r#"inner(contact_set(left(r_bot), "vss"))"#),
+        (
+            "r_top.XS.s.0",
+            r#"outer(contact_set(left(r_top), net("vss")))"#,
+        ),
+        (
+            "r_top.XS.s.1",
+            r#"inner(contact_set(left(r_top), net("vss")))"#,
+        ),
+        (
+            "r_bot.XV.s.0",
+            r#"outer(contact_set(left(r_bot), net("vss")))"#,
+        ),
+        (
+            "r_bot.XV.s.1",
+            r#"inner(contact_set(left(r_bot), net("vss")))"#,
+        ),
     ] {
         let u = exp
             .unpaired

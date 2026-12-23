@@ -181,7 +181,7 @@ class MirrorRowsTest(unittest.TestCase):
                 )
 
     def test_odd_fingers_connect_every_gate_bar(self) -> None:
-        # The diagram's diode (`strap("iin", contacts(mirror),
+        # The diagram's diode (`strap(net("iin"), contacts(mirror),
         # gate(mirror))`) joins every gate bar of the row, which odd
         # finger groups have more than one of: the draw finishes the
         # layout, which checks that each bar connects.
@@ -217,8 +217,8 @@ class MirrorPinsTest(unittest.TestCase):
         # the wire of iin lists a column of another net, which the front end
         # refuses at the column, before any row is declared.
         moved = _changed(
-            'iin := column("iin", to = "top")',
-            'iin := column("vss", to = "top")',
+            'iin := column(net("iin"), to = "top")',
+            'iin := column(net("vss"), to = "top")',
         )
         with self.assertRaises(diagram.DiagramError) as raised:
             _layout(moved).draw(

@@ -4,34 +4,34 @@
 layout(
     interface = interface(
         ports = [
-            port(
-                "topn",
+            expose(
+                port("topn"),
                 sites = {
-                    "array": contact_set(right(arrays), "topn"),
-                    "comparator": contact_set(comparator, "topn"),
+                    "array": contact_set(right(arrays), net("topn")),
+                    "comparator": contact_set(comparator, net("topn")),
                 },
             ),
-            port(
-                "topp",
+            expose(
+                port("topp"),
                 sites = {
-                    "array": contact_set(left(arrays), "topp"),
-                    "comparator": contact_set(comparator, "topp"),
+                    "array": contact_set(left(arrays), net("topp")),
+                    "comparator": contact_set(comparator, net("topp")),
                 },
             ),
-            port("vdd", contact_set(comparator, "vdd")),
-            port(
-                "vss",
+            expose(port("vdd"), contact_set(comparator, net("vdd"))),
+            expose(
+                port("vss"),
                 sites = {
-                    "comparator": contact_set(comparator, "vss"),
-                    "left": contact_set(left(arrays), "vss"),
-                    "right": contact_set(right(arrays), "vss"),
+                    "comparator": contact_set(comparator, net("vss")),
+                    "left": contact_set(left(arrays), net("vss")),
+                    "right": contact_set(right(arrays), net("vss")),
                 },
             ),
         ],
         requires_from_parent = [
-            connect("topn", all_sites = True),
-            connect("topp", all_sites = True),
-            connect("vss", all_sites = True),
+            connect(port("topn"), all_sites = True),
+            connect(port("topp"), all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     ),
     frames = [
@@ -41,13 +41,13 @@ layout(
                 right_end(arrays, comparator),
             ],
             rows = [
-                arrays := cells("XP | XN", mirrored = ["XP"]),
-                comparator := cells("XC"),
+                arrays := cells("XP | XN", mirrored = [part("XP")]),
+                comparator := cell(part("XC")),
             ],
         ),
     ],
     statements = [
-        line_up(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
-        line_up(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
+        line_up(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp"))),
+        line_up(contact_set(comparator, net("topn")), contact_set(right(arrays), net("topn"))),
     ],
 )

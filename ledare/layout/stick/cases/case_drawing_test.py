@@ -22,10 +22,10 @@ class PictureTest(unittest.TestCase):
         text = case_drawing.picture(
             _PICTURE, alternate=True, dummies={1: 1}, rings=((0, 3),)
         )
-        self.assertIn('line1 := rail("vss"),', text)
+        self.assertIn('line1 := rail(net("vss")),', text)
         self.assertIn('line2 := row("M1 | M2", sd = "up", dummies = 1),', text)
         self.assertIn('line3 := row("M3", sd = "down"),', text)
-        self.assertIn('line4 := rail("vss", ring = line1),', text)
+        self.assertIn('line4 := rail(net("vss"), ring = line1),', text)
         self.assertIn("left_end(line1, line2, line3, line4),", text)
 
     def test_a_tap_line_of_two_nets_is_refused(self) -> None:

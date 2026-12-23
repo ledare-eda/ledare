@@ -12,7 +12,7 @@ layout(
                 stages := cells("X1 X3"),
             ],
             straps = [
-                strap("vss", contacts(stages), layer = "m1", min_width = 600),
+                strap(net("vss"), contacts(stages), layer = "m1", min_width = 600),
             ],
         ),
     ],

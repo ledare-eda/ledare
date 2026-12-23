@@ -31,7 +31,7 @@ fn a_variant_of_another_block_is_refused() {
 fn values_are_typed_by_their_positions() {
     let text = file(
         "gf180 = pdk() == \"gf180mcuD\"\n",
-        "        min_width([\"vss\"], p().width, layers = [\"m2\"] if gf180 else None),\n        \
+        "        min_width([net(\"vss\")], p().width, layers = [\"m2\"] if gf180 else None),\n        \
          least_gap(top, top, p().count * 10, when = gf180),\n",
     );
     let document = read(&text, &schema()).unwrap();

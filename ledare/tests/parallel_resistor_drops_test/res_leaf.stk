@@ -11,23 +11,29 @@ landing_cuts = "two_x" if gf180 else None
 pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 
 layout(
-    interface = interface(ports = [port("a", a_col), port("b", b_col), port("vss", vss_col)]),
+    interface = interface(
+        ports = [
+            expose(port("a"), a_col),
+            expose(port("b"), b_col),
+            expose(port("vss"), vss_col),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                a_col := column("a", min_width = pin_width, to = ["top", "bottom"]),
+                a_col := column(net("a"), min_width = pin_width, to = ["top", "bottom"]),
                 left_end(strip, body),
                 right_end(strip, body),
-                b_col := column("b", min_width = pin_width, to = ["top", "bottom"]),
-                vss_col := column("vss", min_width = pin_width, to = ["top", "bottom"]),
+                b_col := column(net("b"), min_width = pin_width, to = ["top", "bottom"]),
+                vss_col := column(net("vss"), min_width = pin_width, to = ["top", "bottom"]),
             ],
             rows = [
-                strip := resistors("R", body := rail("vss"), tap = "down"),
+                strip := resistors("R", body := rail(net("vss")), tap = "down"),
             ],
             straps = [
-                strap("a", a_col, contacts(strip, cuts = landing_cuts), layer = "m2"),
-                strap("b", contacts(strip, cuts = landing_cuts), b_col, layer = "m2"),
-                strap("vss", via(body, cuts = landing_cuts), vss_col, layer = "m2"),
+                strap(net("a"), a_col, contacts(strip, cuts = landing_cuts), layer = "m2"),
+                strap(net("b"), contacts(strip, cuts = landing_cuts), b_col, layer = "m2"),
+                strap(net("vss"), via(body, cuts = landing_cuts), vss_col, layer = "m2"),
             ],
         ),
     ],

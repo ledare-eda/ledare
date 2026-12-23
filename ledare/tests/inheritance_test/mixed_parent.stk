@@ -9,37 +9,37 @@
 layout(
     interface = interface(
         ports = [
-            port("d", edge_part(d_col, "top")),
-            port("g", edge_part(g_col, "bottom")),
-            port("s", s_col),
+            expose(port("d"), edge_part(d_col, "top")),
+            expose(port("g"), edge_part(g_col, "bottom")),
+            expose(port("s"), s_col),
         ],
     ),
     frames = [
         frame(
             columns = [
-                d_col := column("d", min_width = 1000, to = "top"),
+                d_col := column(net("d"), min_width = 1000, to = "top"),
                 left_end(x1, ground, m_own),
                 right_end(x1, ground, m_own),
-                g_col := column("g", min_width = 1000, to = "bottom"),
-                s_col := column("s", min_width = 1000, to = ["top", "bottom"]),
+                g_col := column(net("g"), min_width = 1000, to = "bottom"),
+                s_col := column(net("s"), min_width = 1000, to = ["top", "bottom"]),
             ],
             rows = [
-                x1 := cells(
-                    "X1",
+                x1 := cell(
+                    part("X1"),
                     above = [
-                        t_xd := track(wire("d", d_col, contacts(x1), layer = "m4")),
-                        t_xs := track(wire("s", contacts(x1), s_col, layer = "m4")),
-                        t_xg := track(wire("g", contacts(x1), g_col, layer = "m4")),
+                        t_xd := track(wire(net("d"), d_col, contacts(x1), layer = "m4")),
+                        t_xs := track(wire(net("s"), contacts(x1), s_col, layer = "m4")),
+                        t_xg := track(wire(net("g"), contacts(x1), g_col, layer = "m4")),
                     ],
                 ),
-                ground := rail("s", contacts(m_own), s_col),
-                t_d := track(wire("d", d_col, contacts(m_own))),
+                ground := rail(net("s"), contacts(m_own), s_col),
+                t_d := track(wire(net("d"), d_col, contacts(m_own))),
                 m_own := row("M_OWN", sd = "up"),
-                t_g := track(wire("g", gate(m_own), g_col)),
+                t_g := track(wire(net("g"), gate(m_own), g_col)),
             ],
         ),
     ],
     statements = [
-        single_cuts(["d", "s"]),
+        single_cuts([net("d"), net("s")]),
     ],
 )

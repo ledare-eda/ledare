@@ -78,58 +78,59 @@ edge; `grandparent_drawn`, a diagram that places `parent_drawn` twice side by
 side and continues each of its m4 rails from one to the other; and `placing`, a
 diagram that places `drawn_railed`, whose source's pin is an m2 rail, four times
 in two mirrored rows of cells,
-`cells("X1 | X2", mirrored = ["X1"], turned = ["X1", "X2"])` above
-`cells("X3 | X4", mirrored = ["X3"])`, the upper pair flipped top to bottom, its
-tracks over each row on m4, its wires on m2 continuing the cells' rails, and a
-track of its own on m2 between the rows, which keeps from the cells' own m2 more
-than the gap leaves it on gf180mcuD, so that its lowering widens the gap between
-them there and the cells move with their rows (`placing_widened_test`). Of its
-sign-off checks, those that read its turned children's geometry, flattened
-through each placement, are the tap distance, the redundant cuts and the contact
-coverage, its children's diffusion and cuts, on both PDKs (gf180mcuD's coverage
-against Ledare's default estimate), and gf180mcuD's tap contacts, its children's
-contacts and channels: the well bias reads the circuit's body connections,
-wherever a cell stands; the butted taps read the parent's own fingers and taps,
-and the guard rings its own rings, of which it has none; and the source taps
-find no transistor of its own to measure. Its child has no matched group either,
-so the matching test measures nothing of a turned cell. Children turned a
-quarter have three fixtures of their own. `quartered` places `drawn_opened` four
-times, each alone in a row of cells, turned 90, turned 270, and mirrored and
-turned each, its pins m3 bars across after the turn, which its tracks land on
-from m4, each to the side of the cell where its pin stands. `turned_checks` puts
-the checks that `placing` leaves idle under turned children
-(`turned_checks_test`): `matched`, a symmetric pair in a `minimal_match` group,
-turned 90 alone in its row, stands by its box's middle on the axis, not by its
-own x = 0, and the matching test keeps its gates along its own y, as its own
-test measured them, `every gate along y (axes of XM)`; on gf180mcuD the source
-taps measure M5, the parent's own transistor whose source is off its body,
-against its nearest tap, the turned pair's, and the guard rings read the turned
-child right above M6's ring, which leaves its top side no room for another row
-of contacts. `capped` places `mim`, a MIM capacitor 5 um wide and 8 um long,
-turned a quarter, its pins passed through: its LVS matches, as netgen compares
-the child's cell on its own, and Magic reads the flat extraction with the
-capacitor 8 um wide and 5 um long, its width along the parent's x, which the
-extraction swaps back to its own 5 by 8, as the placements compose its turn
-(`capped_turn_test`; see [Checks](#checks)). A tool such as a sweep draws such a
-diagram by running the Rust steps as subprocesses through `DiagramLayout`,
-drawing its children first by the layouts of the children that its target
-declares, and giving their cells to the parent's drawing (`DiagramLayout`'s
-`children`, as `child_cells.drawn` draws them), which refuses a parent drawn
-without them; `parent_drawn_drawn_golden`, `grandparent_drawn_drawn_golden` and
-`placing_drawn_golden` hold such drawings to the cells that the build drew.
-Ledare's tests that need a parent of blocks share `ledare/tests/chain_fixture`'s
-`chain`, a diagram that places two stages, each a diagram of two NMOS joined by
-an internal net, 2 and 1 µm wide, the second mirrored: their ground rails
-continued on m1, and a track on m4 over them for each other net, mid's where the
-first's output's pin, from its drain up to its top edge, and the second's
-input's, from its bottom edge up to its gate, overlap (`cell_rows_test`). Its
-`testing` library gives a test what the chain's build wrote and draws the chain
-in the test's process, at its parameters or at others. Its `vias` places the
-stage under via stacks up to m5, from its ground rail continued out beside it
-and from its output's pin continued up above it. `ledare/tests/passives_fixture`
-holds blocks of passives, an RC and a diode, each drawn from its diagram, under
-diagram parents: two RCs joined over their capacitors, an RC beside the parent's
-own resistor, and two diodes, whose extraction `passives_check_test` reads.
+`cells("X1 | X2", mirrored = [part("X1")], turned = [part("X1"), part("X2")])`
+above `cells("X3 | X4", mirrored = [part("X3")])`, the upper pair flipped top to
+bottom, its tracks over each row on m4, its wires on m2 continuing the cells'
+rails, and a track of its own on m2 between the rows, which keeps from the
+cells' own m2 more than the gap leaves it on gf180mcuD, so that its lowering
+widens the gap between them there and the cells move with their rows
+(`placing_widened_test`). Of its sign-off checks, those that read its turned
+children's geometry, flattened through each placement, are the tap distance, the
+redundant cuts and the contact coverage, its children's diffusion and cuts, on
+both PDKs (gf180mcuD's coverage against Ledare's default estimate), and
+gf180mcuD's tap contacts, its children's contacts and channels: the well bias
+reads the circuit's body connections, wherever a cell stands; the butted taps
+read the parent's own fingers and taps, and the guard rings its own rings, of
+which it has none; and the source taps find no transistor of its own to measure.
+Its child has no matched group either, so the matching test measures nothing of
+a turned cell. Children turned a quarter have three fixtures of their own.
+`quartered` places `drawn_opened` four times, each alone in a row of cells,
+turned 90, turned 270, and mirrored and turned each, its pins m3 bars across
+after the turn, which its tracks land on from m4, each to the side of the cell
+where its pin stands. `turned_checks` puts the checks that `placing` leaves idle
+under turned children (`turned_checks_test`): `matched`, a symmetric pair in a
+`minimal_match` group, turned 90 alone in its row, stands by its box's middle on
+the axis, not by its own x = 0, and the matching test keeps its gates along its
+own y, as its own test measured them, `every gate along y (axes of XM)`; on
+gf180mcuD the source taps measure M5, the parent's own transistor whose source
+is off its body, against its nearest tap, the turned pair's, and the guard rings
+read the turned child right above M6's ring, which leaves its top side no room
+for another row of contacts. `capped` places `mim`, a MIM capacitor 5 um wide
+and 8 um long, turned a quarter, its pins passed through: its LVS matches, as
+netgen compares the child's cell on its own, and Magic reads the flat extraction
+with the capacitor 8 um wide and 5 um long, its width along the parent's x,
+which the extraction swaps back to its own 5 by 8, as the placements compose its
+turn (`capped_turn_test`; see [Checks](#checks)). A tool such as a sweep draws
+such a diagram by running the Rust steps as subprocesses through
+`DiagramLayout`, drawing its children first by the layouts of the children that
+its target declares, and giving their cells to the parent's drawing
+(`DiagramLayout`'s `children`, as `child_cells.drawn` draws them), which refuses
+a parent drawn without them; `parent_drawn_drawn_golden`,
+`grandparent_drawn_drawn_golden` and `placing_drawn_golden` hold such drawings
+to the cells that the build drew. Ledare's tests that need a parent of blocks
+share `ledare/tests/chain_fixture`'s `chain`, a diagram that places two stages,
+each a diagram of two NMOS joined by an internal net, 2 and 1 µm wide, the
+second mirrored: their ground rails continued on m1, and a track on m4 over them
+for each other net, mid's where the first's output's pin, from its drain up to
+its top edge, and the second's input's, from its bottom edge up to its gate,
+overlap (`cell_rows_test`). Its `testing` library gives a test what the chain's
+build wrote and draws the chain in the test's process, at its parameters or at
+others. Its `vias` places the stage under via stacks up to m5, from its ground
+rail continued out beside it and from its output's pin continued up above it.
+`ledare/tests/passives_fixture` holds blocks of passives, an RC and a diode,
+each drawn from its diagram, under diagram parents: two RCs joined over their
+capacitors, an RC beside the parent's own resistor, and two diodes, whose
+extraction `passives_check_test` reads.
 
 The framework draws the diagram on each of the block's processes, and each
 variant's at the variant's own parameters, in four build actions, and a chain of
@@ -204,7 +205,7 @@ the programs', each at its line with carets under its place:
 ```text
 @ledare//ledare/tests/stick_block_test:drawn: its stick diagram fails in the variant:
 diagnostic.stk:15:50: `d_col` is on "d", where a wire on "g" lists only columns of its own net (in drawn on gf180mcuD)
-                t_g := track(wire("g", gate(m1), d_col, g_col)),
+                t_g := track(wire(net("g"), gate(m1), d_col, g_col)),
                                                  ^^^^^
 ```
 
@@ -222,7 +223,7 @@ contradictory geometry constraints: these 4 can't all hold, as they add up to 0 
   ...
 Where the diagram writes them:
 conflict.stk:13:30: t_d.d/m1.d.sd.1-d_col: a piece of the wire of "d" on `t_d`
-                t_d := track(wire("d", contacts(m1), d_col)),
+                t_d := track(wire(net("d"), contacts(m1), d_col)),
                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ...
 More room between the rows would let them all hold, at the least these, which the diagram pins nearer: raise each, or remove it to let the lowering derive the gap:
@@ -289,7 +290,7 @@ its resistor's, laid across.
 
 A diagram may draw parts of its block apart, as subcells, each a `def` of the
 diagram that a row of cells of its `layout(...)`, or of another subcell's, calls
-alone in its row, `cells(name())`
+alone in its row, `cell(name())`
 ([stick_format.md, Subcells](stick_format.md#subcells)). A subcell has no
 target, schematic or module of its own: its part is a cut of the block's
 circuit, and its BUILD names nothing of it but the levels that its subcells
@@ -702,9 +703,9 @@ a row on each side of the axis, under a `mirror_y`:
 rows = [
     ...
     upper := row("M1", sd = "up"),
-    t_in_a := track(wire("in", gate(upper), in_pin)),
-    tie := rail("vss", vss_a, contact_rows = 2),
-    t_in_b := track(wire("in", gate(lower), in_pin)),
+    t_in_a := track(wire(net("in"), gate(upper), in_pin)),
+    tie := rail(net("vss"), vss_a, contact_rows = 2),
+    t_in_b := track(wire(net("in"), gate(lower), in_pin)),
     lower := row("M1", sd = "down"),
     ...
 ],
@@ -847,7 +848,7 @@ and the butting edge at least DF.11's 0.3 um.
 A guard ring surrounds rows between a top tap rail and a bottom tap rail on the
 same net by naming the top rail in the bottom rail's `ring` argument (in a
 procedural layout, `rail("ground", "vss", ring = upper)`; in a stick diagram,
-`ground := rail("vss", ring = upper)`; in Python rows tests,
+`ground := rail(net("vss"), ring = upper)`; in Python rows tests,
 `ring(top, *rows, bottom, name=...)` from `ledare.layout.rows.declarations`).
 Placement joins the two tap rails' ends with a column of taps at each end, from
 the one to the other, so that the ring's tap, its contacts and its metal are
@@ -1113,7 +1114,7 @@ under the statement states the pair (see
 frame(
     rows = [
         c1 := capacitors("C1", contacts = "right"),
-        tie := rail("vss"),
+        tie := rail(net("vss")),
         c2 := capacitors("C2", contacts = "right"),
     ],
     symmetry = [mirror_y(nets = schematic())],
@@ -1769,11 +1770,11 @@ is technique, which the layout states: a stick diagram's `to` takes a wire or a
 column on to an edge of the cell, which `interface(ports = [...])` exports, as a
 procedural layout's `boundary` ends a port's wire there
 ([lowering.md](lowering.md#the-graphs-things)), and exporting a column whole
-(`port(net, col)`) makes it a pin over its whole length, wherever its ends are:
-from the bottom edge to the top, from the join where it starts to an edge, or
-between two joins ([stick_format.md](stick_format.md#edges-and-pins)). A pin
-beyond the places that its wire joins is only pin, which a parent joins at one
-height: the rest of it adds capacitance, and couples to the wires beside it.
+(`expose(port("clk"), col)`) makes it a pin over its whole length, wherever its
+ends are: from the bottom edge to the top, from the join where it starts to an
+edge, or between two joins ([stick_format.md](stick_format.md#edges-and-pins)).
+A pin beyond the places that its wire joins is only pin, which a parent joins at
+one height: the rest of it adds capacitance, and couples to the wires beside it.
 
 In standalone parasitic extraction, each top-cell pin rectangle attaches to its
 net's resistor network at one point: its centre (rounded on Magic's internal
@@ -1973,8 +1974,8 @@ Resistors that stand among a block's rows, or that a diagram routes, as the
 voltage divider's units and the resistor-load preamplifier's loads are, are a
 row of `place_rows` instead, `resistors("loads", "R1 | R2", tap = "down")` in a
 procedural layout (or
-`loads := resistors("R1 | R2", body := rail("vss"), tap = "down")` in a stick
-diagram), drawn as the device library draws them, centred on the axis and
+`loads := resistors("R1 | R2", body := rail(net("vss")), tap = "down")` in a
+stick diagram), drawn as the device library draws them, centred on the axis and
 stacked among the other rows by the rules between their shapes and the drawing's
 clearance, which a lowering places again with them; a stick diagram joins their
 terminals by net (`contacts(chain)` in a strap on `out`, see
@@ -2030,9 +2031,9 @@ among a drawn schematic's `parts`, with `wires` or `labels` connecting its anode
   hold them, and GF180MCU's are at their typical corner at every corner, as GF
   gives them corners of their own that pair with none of Ledare's.
 - A stick diagram or a script draws it as a row of its own among the rows,
-  `diodes("D1", body := rail("vss"))` and `diodes("guard", "D1")`, its tap's
-  rail the row's, its other terminal the row's contact, which the routing joins
-  ([stick_format.md, Passive rows](stick_format.md#passive-rows);
+  `diodes("D1", body := rail(net("vss")))` and `diodes("guard", "D1")`, its
+  tap's rail the row's, its other terminal the row's contact, which the routing
+  joins ([stick_format.md, Passive rows](stick_format.md#passive-rows);
   [procedural_layouts.md, The rows](procedural_layouts.md#the-rows)).
 - No block draws a diode yet, as every block passes the antenna rules of both
   decks.
@@ -2492,9 +2493,9 @@ least drawing states it in its stick diagram or procedural layout, scoped by
 nets and layers, with its reason:
 
 ```python
-no_end_pads(nets = ["clk"], layers = ["m2", "m3"], why = "...")
-allow_min_space(nets = ["clk"], layers = ["m3"], why = "...")
-no_widening(nets = ["clk"], layers = ["m3"], why = "...")
+no_end_pads(nets = [net("clk")], layers = ["m2", "m3"], why = "...")
+allow_min_space(nets = [net("clk")], layers = ["m3"], why = "...")
+no_widening(nets = [net("clk")], layers = ["m3"], why = "...")
 ```
 
 The statements proto (`ledare/layout/statements.proto`) holds the full set of

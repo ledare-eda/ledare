@@ -6,14 +6,17 @@
 layout(
     interface = interface(
         ports = [
-            forward("XC.p"),
-            forward("XC.n"),
-            forward("XD.p"),
-            forward("XD.n"),
-            port("vss", sites = {"c": contact_set(c, "vss"), "d": contact_set(d, "vss")}),
+            forward(pin("XC.p")),
+            forward(pin("XC.n")),
+            forward(pin("XD.p")),
+            forward(pin("XD.n")),
+            expose(
+                port("vss"),
+                sites = {"c": contact_set(c, net("vss")), "d": contact_set(d, net("vss"))},
+            ),
         ],
         requires_from_parent = [
-            connect("vss", all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     ),
     frames = [
@@ -23,12 +26,12 @@ layout(
                 right_end(c, d),
             ],
             rows = [
-                c := cells("XC"),
-                d := cells("XD"),
+                c := cell(part("XC")),
+                d := cell(part("XD")),
             ],
         ),
     ],
     statements = [
-        allow_unrelated_conductors(["XQ/M1", "XQ/M2"], why = "no such block"),
+        allow_unrelated_conductors([part("XQ/M1"), part("XQ/M2")], why = "no such block"),
     ],
 )

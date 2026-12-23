@@ -13,9 +13,9 @@ def network():
     return layout(
         interface = interface(
             ports = [
-                port("outp", s_outp),
-                port("mid", s_mid),
-                port("vss", s_vss),
+                expose(port("outp"), s_outp),
+                expose(port("mid"), s_mid),
+                expose(port("vss"), s_vss),
             ],
         ),
         frames = [
@@ -26,12 +26,12 @@ def network():
                 ],
                 rows = [
                     cc := capacitors("C1", contacts = "left"),
-                    chain := resistors("R1", body := rail("vss"), tap = "down"),
+                    chain := resistors("R1", body := rail(net("vss")), tap = "down"),
                 ],
                 straps = [
-                    s_outp := strap("outp", contacts(cc), contacts(chain), layer = "m5"),
-                    s_mid := strap("mid", contacts(chain)),
-                    s_vss := strap("vss", contacts(cc)),
+                    s_outp := strap(net("outp"), contacts(cc), contacts(chain), layer = "m5"),
+                    s_mid := strap(net("mid"), contacts(chain)),
+                    s_vss := strap(net("vss"), contacts(cc)),
                 ],
             ),
         ],
@@ -43,9 +43,9 @@ def wrap():
     return layout(
         interface = interface(
             ports = [
-                port("outp", contact_set(nets, "outp")),
-                port("mid", contact_set(nets, "mid")),
-                port("vss", contact_set(nets, "vss")),
+                expose(port("outp"), contact_set(nets, net("outp"))),
+                expose(port("mid"), contact_set(nets, net("mid"))),
+                expose(port("vss"), contact_set(nets, net("vss"))),
             ],
         ),
         frames = [
@@ -55,7 +55,7 @@ def wrap():
                     right_end(nets),
                 ],
                 rows = [
-                    nets := cells(network()),
+                    nets := cell(network()),
                 ],
             ),
         ],
@@ -65,20 +65,20 @@ def wrap():
 layout(
     interface = interface(
         ports = [
-            port("outp", contact_set(wrapped, "outp")),
-            port("vss", contact_set(wrapped, "vss")),
+            expose(port("outp"), contact_set(wrapped, net("outp"))),
+            expose(port("vss"), contact_set(wrapped, net("vss"))),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(wrapped),
-                mid_col := column("mid", to = "bottom"),
+                mid_col := column(net("mid"), to = "bottom"),
                 right_end(wrapped),
             ],
             rows = [
-                wrapped := cells(wrap(), turned = {"wrap": 90}),
-                t_mid := track(wire("mid", [contacts(wrapped), mid_col])),
+                wrapped := cell(wrap(), turned = 90),
+                t_mid := track(wire(net("mid"), [contacts(wrapped), mid_col])),
             ],
         ),
     ],

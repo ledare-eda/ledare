@@ -4,49 +4,49 @@
 layout(
     interface = interface(
         ports = [
-            port("al", al_col),
-            port("ar", ar_col),
-            port("yl", yl_col),
-            port("yr", yr_col),
-            port("vdd", w_vdd),
-            port("vss", w_vss),
+            expose(port("al"), al_col),
+            expose(port("ar"), ar_col),
+            expose(port("yl"), yl_col),
+            expose(port("yr"), yr_col),
+            expose(port("vdd"), w_vdd),
+            expose(port("vss"), w_vss),
         ],
-        landmarks = {"rails_mid": landmark_of("XL", "rails_mid")},
+        landmarks = {"rails_mid": landmark_of(part("XL"), "rails_mid")},
     ),
     frames = [
         frame(
             columns = [
-                al_col := column("al", to = ["top", "bottom"]),
-                yl_col := column("yl", to = ["top", "bottom"]),
+                al_col := column(net("al"), to = ["top", "bottom"]),
+                yl_col := column(net("yl"), to = ["top", "bottom"]),
                 left_end(stages),
                 right_end(stages),
-                yr_col := column("yr", to = ["top", "bottom"]),
-                ar_col := column("ar", to = ["top", "bottom"]),
+                yr_col := column(net("yr"), to = ["top", "bottom"]),
+                ar_col := column(net("ar"), to = ["top", "bottom"]),
             ],
             rows = [
                 stages := cells(
                     "XL | XR",
-                    mirrored = ["XR"],
+                    mirrored = [part("XR")],
                     above = [
                         t_vdd := track(
                             w_vdd := wire(
-                                "vdd",
+                                net("vdd"),
                                 contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
                         t_a := track(
-                            wire("al", al_col, contacts(stages), layer = "m4"),
-                            wire("ar", contacts(stages), ar_col, layer = "m4"),
+                            wire(net("al"), al_col, contacts(stages), layer = "m4"),
+                            wire(net("ar"), contacts(stages), ar_col, layer = "m4"),
                         ),
                         t_y := track(
-                            wire("yl", yl_col, contacts(stages), layer = "m4"),
-                            wire("yr", contacts(stages), yr_col, layer = "m4"),
+                            wire(net("yl"), yl_col, contacts(stages), layer = "m4"),
+                            wire(net("yr"), contacts(stages), yr_col, layer = "m4"),
                         ),
                         t_vss := track(
                             w_vss := wire(
-                                "vss",
+                                net("vss"),
                                 contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
@@ -57,7 +57,7 @@ layout(
             ],
             symmetry = [
                 mirror_x(
-                    nets = {"al": "ar", "yl": "yr"},
+                    nets = {net("al"): net("ar"), net("yl"): net("yr")},
                     columns = {al_col: ar_col, yl_col: yr_col},
                 ),
             ],

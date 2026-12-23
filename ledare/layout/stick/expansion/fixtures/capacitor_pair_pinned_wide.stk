@@ -12,33 +12,33 @@
 layout(
     interface = interface(
         ports = [
-            port("outp", edge_part(p_col, "top")),
-            port("outn", edge_part(n_col, "bottom")),
+            expose(port("outp"), edge_part(p_col, "top")),
+            expose(port("outn"), edge_part(n_col, "bottom")),
         ],
     ),
     frames = [
         frame(
             columns = [
-                p_col := column("outp", to = "top"),
-                n_col := column("outn", to = "bottom"),
+                p_col := column(net("outp"), to = "top"),
+                n_col := column(net("outn"), to = "bottom"),
                 left_end(c1, tie_u, b, ground, c, tie_l, c2),
                 right_end(c1, tie_u, b, ground, c, tie_l, c2),
-                vss_col := column("vss"),
+                vss_col := column(net("vss")),
             ],
             rows = [
                 c1 := capacitors("C1", contacts = "right"),
-                tie_u := rail("vss", vss_col),
+                tie_u := rail(net("vss"), vss_col),
                 b := row("ME", sd = "up"),
-                ground := rail("vss", vss_col),
+                ground := rail(net("vss"), vss_col),
                 c := row("MF", sd = "down"),
-                tie_l := rail("vss", vss_col),
+                tie_l := rail(net("vss"), vss_col),
                 c2 := capacitors("C2", contacts = "right"),
             ],
             straps = [
-                strap("outp", p_col, contacts(c1), layer = "m5"),
-                strap("vss", contacts(c1), vss_col, layer = "m5"),
-                strap("outn", n_col, contacts(c2), layer = "m5"),
-                strap("vss", contacts(c2), vss_col, layer = "m5"),
+                strap(net("outp"), p_col, contacts(c1), layer = "m5"),
+                strap(net("vss"), contacts(c1), vss_col, layer = "m5"),
+                strap(net("outn"), n_col, contacts(c2), layer = "m5"),
+                strap(net("vss"), contacts(c2), vss_col, layer = "m5"),
             ],
             symmetry = [
                 mirror_y(nets = schematic()),

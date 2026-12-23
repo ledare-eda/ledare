@@ -14,16 +14,16 @@
 layout(
     interface = interface(
         ports = [
-            port("a4", w_a4),
-            port("y4", w_y4),
-            port("vdd", vdd4),
-            port("vss", vss),
-            port("y1", w_y1),
-            port("a1", w_a1),
-            port("a2", w_a2),
-            port("y2", w_y2),
-            port("a3", w_a3),
-            port("y3", w_y3),
+            expose(port("a4"), w_a4),
+            expose(port("y4"), w_y4),
+            expose(port("vdd"), vdd4),
+            expose(port("vss"), vss),
+            expose(port("y1"), w_y1),
+            expose(port("a1"), w_a1),
+            expose(port("a2"), w_a2),
+            expose(port("y2"), w_y2),
+            expose(port("a3"), w_a3),
+            expose(port("y3"), w_y3),
         ],
     ),
     frames = [
@@ -33,13 +33,13 @@ layout(
                 right_end(pmos4, vdd4),
             ],
             rows = [
-                t_a4 := track(w_a4 := wire("a4", gate(pmos4), to = "left")),
+                t_a4 := track(w_a4 := wire(net("a4"), gate(pmos4), to = "left")),
                 pmos4 := row(
                     "MP4",
-                    below = [t_y4 := track(w_y4 := wire("y4", contacts(pmos4), to = "left"))],
+                    below = [t_y4 := track(w_y4 := wire(net("y4"), contacts(pmos4), to = "left"))],
                     sd = "down",
                 ),
-                vdd4 := rail("vdd", contacts(pmos4)),
+                vdd4 := rail(net("vdd"), contacts(pmos4)),
             ],
         ),
         frame(
@@ -48,20 +48,20 @@ layout(
                 right_end(vss, nmos1, pmos2, vdd),
             ],
             rows = [
-                vss := rail("vss", contacts(nmos1)),
+                vss := rail(net("vss"), contacts(nmos1)),
                 nmos1 := row(
                     "MN1",
-                    below = [t_y1 := track(w_y1 := wire("y1", contacts(nmos1), to = "right"))],
+                    below = [t_y1 := track(w_y1 := wire(net("y1"), contacts(nmos1), to = "right"))],
                     sd = "up",
                 ),
-                t_a1 := track(w_a1 := wire("a1", gate(nmos1), to = "right")),
-                t_a2 := track(w_a2 := wire("a2", gate(pmos2), to = "right")),
+                t_a1 := track(w_a1 := wire(net("a1"), gate(nmos1), to = "right")),
+                t_a2 := track(w_a2 := wire(net("a2"), gate(pmos2), to = "right")),
                 pmos2 := row(
                     "MP2",
-                    below = [t_y2 := track(w_y2 := wire("y2", contacts(pmos2), to = "right"))],
+                    below = [t_y2 := track(w_y2 := wire(net("y2"), contacts(pmos2), to = "right"))],
                     sd = "down",
                 ),
-                vdd := rail("vdd", contacts(pmos2)),
+                vdd := rail(net("vdd"), contacts(pmos2)),
             ],
         ),
         frame(
@@ -70,19 +70,19 @@ layout(
                 right_end(pmos3, vdd3),
             ],
             rows = [
-                t_a3 := track(w_a3 := wire("a3", gate(pmos3), to = "right")),
+                t_a3 := track(w_a3 := wire(net("a3"), gate(pmos3), to = "right")),
                 pmos3 := row(
                     "MP3",
-                    below = [t_y3 := track(w_y3 := wire("y3", contacts(pmos3), to = "right"))],
+                    below = [t_y3 := track(w_y3 := wire(net("y3"), contacts(pmos3), to = "right"))],
                     sd = "down",
                 ),
-                vdd3 := rail("vdd", contacts(pmos3)),
+                vdd3 := rail(net("vdd"), contacts(pmos3)),
             ],
         ),
     ],
     align = "bottom",
     straps = [
-        strap("vdd", vdd4, vdd, layer = "m2"),
-        strap("vdd", vdd, vdd3, layer = "m2"),
+        strap(net("vdd"), vdd4, vdd, layer = "m2"),
+        strap(net("vdd"), vdd, vdd3, layer = "m2"),
     ],
 )

@@ -6,19 +6,19 @@ layout(
         frame(
             columns = [
                 left_end(top, upper, lower, bottom),
-                tail_col := column("tail"),
-                outn_col := column("outn"),
+                tail_col := column(net("tail")),
+                outn_col := column(net("outn")),
                 right_end(top, upper, lower, bottom),
             ],
             rows = [
-                top := rail("vss"),
-                t_upper_tail := track(wire("tail", [contacts(upper), tail_col])),
-                t_upper_outn := track(wire("outn", [contacts(upper), outn_col])),
+                top := rail(net("vss")),
+                t_upper_tail := track(wire(net("tail"), [contacts(upper), tail_col])),
+                t_upper_outn := track(wire(net("outn"), [contacts(upper), outn_col])),
                 upper := row("M1 | M2", sd = "up"),
                 lower := row("M2 | M1", sd = "down"),
-                t_lower_outn := track(wire("outn", [contacts(lower), outn_col])),
-                t_lower_tail := track(wire("tail", [contacts(lower), tail_col])),
-                bottom := rail("vss"),
+                t_lower_outn := track(wire(net("outn"), [contacts(lower), outn_col])),
+                t_lower_tail := track(wire(net("tail"), [contacts(lower), tail_col])),
+                bottom := rail(net("vss")),
             ],
             symmetry = [
                 mirror_y(),

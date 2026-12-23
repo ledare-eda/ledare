@@ -11,7 +11,7 @@ layout(
                 right_end(top),
             ],
             rows = [
-                top := rail("vss"),
+                top := rail(net("vss")),
             ],
             when = gf180,
         ),
@@ -21,7 +21,7 @@ layout(
                 right_end(top),
             ],
             rows = [
-                top := rail("vss"),
+                top := rail(net("vss")),
             ],
             why = "sky130A's core",
             when = not gf180,
@@ -32,7 +32,7 @@ layout(
                 right_end(bottom),
             ],
             rows = [
-                bottom := rail("vss"),
+                bottom := rail(net("vss")),
             ],
         ),
     ],

@@ -2882,19 +2882,19 @@ fn column_source_handles_resolve_explicit_and_origin_spans() {
     std::fs::create_dir_all(&dir).expect("mkdir");
     let src_path = dir.join("sample.stk");
     let text = concat!(
-        "layout(\n",                         // line 1
-        "    columns = [\n",                 // line 2
-        "        a_col := column(\"a\"),\n", // line 3, col 9
-        "        b_col := column(\"b\"),\n", // line 4, col 9
-        "    ],\n",                          // line 5
-        "    track = wire(\"b\", b_col),\n", // line 6
-        ")\n",                               // line 7
+        "layout(\n",                              // line 1
+        "    columns = [\n",                      // line 2
+        "        a_col := column(net(\"a\")),\n", // line 3, col 9
+        "        b_col := column(net(\"b\")),\n", // line 4, col 9
+        "    ],\n",                               // line 5
+        "    track = wire(net(\"b\"), b_col),\n", // line 6
+        ")\n",                                    // line 7
     );
     std::fs::write(&src_path, text).expect("write");
-    let a_start = text.find("a_col := column(\"a\")").unwrap() as u32;
-    let a_end = a_start + "a_col := column(\"a\")".len() as u32;
-    let b_start = text.find("b_col := column(\"b\")").unwrap() as u32;
-    let b_end = b_start + "b_col := column(\"b\")".len() as u32;
+    let a_start = text.find("a_col := column(net(\"a\"))").unwrap() as u32;
+    let a_end = a_start + "a_col := column(net(\"a\"))".len() as u32;
+    let b_start = text.find("b_col := column(net(\"b\"))").unwrap() as u32;
+    let b_end = b_start + "b_col := column(net(\"b\"))".len() as u32;
     let join_start = text.rfind("b_col").unwrap() as u32;
     let join_end = join_start + "b_col".len() as u32;
 
@@ -6526,7 +6526,7 @@ fn copying_grouped_multi_pin_checked_child_site_preserves_backing_pins_and_scope
                 name: "y".to_string(),
                 sites: vec![AuthoredSite {
                     leaves: vec![AuthoredAccessLeaf {
-                        label: "site(\"X1.y\")".to_string(),
+                        label: "site(pin(\"X1.y\"))".to_string(),
                         kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
                             AuthoredChildSite {
                                 contact: "cells.X1.y".to_string(),
@@ -6904,7 +6904,7 @@ fn private_cut_l_shaped_site_quarter_turn_and_mirror_turn_forward_cleanly() {
                     name: "d".into(),
                     sites: vec![AuthoredSite {
                         leaves: vec![AuthoredAccessLeaf {
-                            label: "forward(\"X1.d\")".into(),
+                            label: "forward(pin(\"X1.d\"))".into(),
                             kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
                                 AuthoredChildSite {
                                     contact: "r_cut.cut.d".into(),

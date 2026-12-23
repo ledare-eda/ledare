@@ -8,26 +8,32 @@
 """
 
 layout(
-    interface = interface(ports = [port("g", g_col), port("y", y_col), port("vss", vss_col)]),
+    interface = interface(
+        ports = [
+            expose(port("g"), g_col),
+            expose(port("y"), y_col),
+            expose(port("vss"), vss_col),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(top, core, middle, thick, bottom),
                 right_end(top, core, middle, thick, bottom),
-                g_col := column("g", to = ["top", "bottom"]),
-                y_col := column("y", to = ["top", "bottom"]),
-                vss_col := column("vss", to = ["top", "bottom"]),
+                g_col := column(net("g"), to = ["top", "bottom"]),
+                y_col := column(net("y"), to = ["top", "bottom"]),
+                vss_col := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
-                top := rail("vss", vss_col),
-                t_g1 := track(wire("g", gate(core), g_col)),
+                top := rail(net("vss"), vss_col),
+                t_g1 := track(wire(net("g"), gate(core), g_col)),
                 core := row("MC", sd = "down", dummies = 1),
-                t_y1 := track(wire("y", contacts(core), y_col)),
-                middle := rail("vss", contacts(core), vss_col),
-                t_g2 := track(wire("g", gate(thick), g_col)),
+                t_y1 := track(wire(net("y"), contacts(core), y_col)),
+                middle := rail(net("vss"), contacts(core), vss_col),
+                t_g2 := track(wire(net("g"), gate(thick), g_col)),
                 thick := row("MT", sd = "down", dummies = 1),
-                t_y2 := track(wire("y", contacts(thick), y_col)),
-                bottom := rail("vss", contacts(thick), vss_col),
+                t_y2 := track(wire(net("y"), contacts(thick), y_col)),
+                bottom := rail(net("vss"), contacts(thick), vss_col),
             ],
         ),
     ],

@@ -6,13 +6,13 @@ layout(
         frame(
             columns = [
                 left_end(strips),
-                up := column("vss", centred_on = contact_set(strips, "vss"), to = "top"),
+                up := column(net("vss"), centred_on = contact_set(strips, net("vss")), to = "top"),
                 right_end(strips),
             ],
             rows = [
-                strips := cells(
-                    "XV",
-                    above = [t := track(wire("vss", [contacts(strips), up], layer = "m3"))],
+                strips := cell(
+                    part("XV"),
+                    above = [t := track(wire(net("vss"), [contacts(strips), up], layer = "m3"))],
                 ),
             ],
         ),

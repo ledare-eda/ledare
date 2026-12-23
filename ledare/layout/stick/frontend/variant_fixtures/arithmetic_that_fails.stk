@@ -12,17 +12,17 @@ layout(
         frame(
             columns = [
                 left_end(top),
-                vss := column("vss"),
+                vss := column(net("vss")),
                 right_end(top),
             ],
             rows = [
-                top := rail("vss", vss, width = -(p().count - 9223372036854775807 - 4)),
+                top := rail(net("vss"), vss, width = -(p().count - 9223372036854775807 - 4)),
             ],
         ),
     ],
     statements = [
-        spacing(["out"], ["vss"], times = half),
-        min_width(["vss"], big),
+        spacing([net("out")], [net("vss")], times = half),
+        min_width([net("vss")], big),
         least_gap(top, top, small + odd + flipped),
     ],
 )

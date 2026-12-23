@@ -118,7 +118,7 @@ def _drawn(name: str) -> diagram_drawer.DrawnLayout:
 # the mirror's.
 _OUT_COLUMN = (
     "                out_left := column(\n"
-    '                    "out",\n'
+    '                    net("out"),\n'
     "                    unordered = [top, source, well_tail, well, substrate, mid, ground],\n"
     '                    to = ["top", "bottom"],\n'
     "                ),\n"
@@ -129,8 +129,8 @@ _RAILS_END = (
 # The quads' left ends in sky130A's core, after its tail and x columns, which
 # gf180mcuD's core writes otherwise.
 _QUADS_END = (
-    '                tail_left := column("tail"),\n'
-    '                x_load := column("x"),\n'
+    '                tail_left := column(net("tail")),\n'
+    '                x_load := column(net("x")),\n'
     "                left_end(quad1, quad2, load1, load2),\n"
 )
 

@@ -29,7 +29,7 @@ fn align_lines_parses_round_trips_and_checks_structure() {
             columns = [left_end(u1, g1, l1), right_end(u1, g1, l1)],
             rows = [
                 u1 := row(\"M1\", sd = \"up\"),
-                g1 := rail(\"vss\"),
+                g1 := rail(net(\"vss\")),
                 l1 := row(\"M2\", sd = \"down\"),
             ],
             symmetry = [s1 := mirror_y(nets = schematic())],
@@ -38,7 +38,7 @@ fn align_lines_parses_round_trips_and_checks_structure() {
             columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
             rows = [
                 u2 := row(\"M3\", sd = \"up\"),
-                g2 := rail(\"vss\"),
+                g2 := rail(net(\"vss\")),
                 l2 := row(\"M4\", sd = \"down\"),
             ],
             symmetry = [s2 := mirror_y(nets = schematic())],
@@ -108,7 +108,7 @@ fn align_lines_parses_round_trips_and_checks_structure() {
             columns = [left_end(u1, g1, l1), right_end(u1, g1, l1)],
             rows = [
                 u1 := row(\"M1\", sd = \"up\"),
-                g1 := rail(\"vss\"),
+                g1 := rail(net(\"vss\")),
                 l1 := row(\"M2\", sd = \"down\"),
             ],
             symmetry = [s1 := mirror_y(nets = schematic())],
@@ -117,7 +117,7 @@ fn align_lines_parses_round_trips_and_checks_structure() {
             columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
             rows = [
                 u2 := row(\"M3\", sd = \"up\"),
-                g2 := rail(\"vss\"),
+                g2 := rail(net(\"vss\")),
                 l2 := row(\"M4\", sd = \"down\"),
             ],
             symmetry = [s2 := mirror_y(nets = schematic())],
@@ -126,7 +126,7 @@ fn align_lines_parses_round_trips_and_checks_structure() {
             columns = [left_end(b, gb), right_end(b, gb)],
             rows = [
                 b := row(\"M0\", sd = \"down\"),
-                gb := rail(\"vss\"),
+                gb := rail(net(\"vss\")),
             ],
         ),
     ],
@@ -176,49 +176,49 @@ fn vertical_rows_strap_allows_x_line_at_and_column_midline_and_rejects_y() {
     let facts = inverter_facts();
     let make_doc = |label_w_y: bool, label_bridge: bool, stmt: &str| {
         let w_y_decl = if label_w_y {
-            "w_y := wire(\"y\", y_pin, contacts(pmos))"
+            "w_y := wire(net(\"y\"), y_pin, contacts(pmos))"
         } else {
-            "wire(\"y\", y_pin, contacts(pmos))"
+            "wire(net(\"y\"), y_pin, contacts(pmos))"
         };
         let bridge_decl = if label_bridge {
-            "bridge := strap(\"a\", gate(pmos), gate(nmos))"
+            "bridge := strap(net(\"a\"), gate(pmos), gate(nmos))"
         } else {
-            "strap(\"a\", gate(pmos), gate(nmos))"
+            "strap(net(\"a\"), gate(pmos), gate(nmos))"
         };
         format!(
             r#"layout(
     interface = interface(
         ports = [
-            port("a", a_pin),
-            port("y", y_pin),
-            port("vdd", vdd_pin),
-            port("vss", vss_pin),
+            expose(port("a"), a_pin),
+            expose(port("y"), y_pin),
+            expose(port("vdd"), vdd_pin),
+            expose(port("vss"), vss_pin),
         ],
     ),
     frames = [
         frame(
             columns = [
-                a_pin := column("a", to = ["top", "bottom"]),
-                vdd_pin := column("vdd", to = ["top", "bottom"]),
+                a_pin := column(net("a"), to = ["top", "bottom"]),
+                vdd_pin := column(net("vdd"), to = ["top", "bottom"]),
                 left_end(vdd, pmos, nmos, vss),
-                y_pin := column("y", to = "top"),
+                y_pin := column(net("y"), to = "top"),
                 right_end(vdd, pmos, nmos, vss),
-                vss_pin := column("vss", to = ["top", "bottom"]),
+                vss_pin := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
-                vdd := rail("vdd", contacts(pmos), vdd_pin),
+                vdd := rail(net("vdd"), contacts(pmos), vdd_pin),
                 pmos := row(
                     "MP",
                     below = [t_y_pmos := track({w_y_decl})],
                     sd = "up",
                 ),
-                t_a := track(wire("a", a_pin, gate(pmos))),
+                t_a := track(wire(net("a"), a_pin, gate(pmos))),
                 nmos := row(
                     "MN",
-                    below = [t_y_nmos := track(wire("y", y_pin, contacts(nmos)))],
+                    below = [t_y_nmos := track(wire(net("y"), y_pin, contacts(nmos)))],
                     sd = "down",
                 ),
-                vss := rail("vss", contacts(nmos), vss_pin),
+                vss := rail(net("vss"), contacts(nmos), vss_pin),
             ],
             straps = [
                 {bridge_decl},

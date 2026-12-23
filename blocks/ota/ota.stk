@@ -4,31 +4,31 @@
 layout(
     interface = interface(
         ports = [
-            port("inp", inp),
-            port("inn", inn),
-            port("out", out),
-            port("ibias", bias_link),
-            port("vdd", vdd),
-            port("vss", vss),
+            expose(port("inp"), inp),
+            expose(port("inn"), inn),
+            expose(port("out"), out),
+            expose(port("ibias"), bias_link),
+            expose(port("vdd"), vdd),
+            expose(port("vss"), vss),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(vdd, load, pair, bias, vss),
-                x := column("x", centred_on = inner(contact_set(left(load), "x"))),
-                tail := column("tail", centred_on = contact_set(bias, "tail")),
-                out := column("out", centred_on = inner(contact_set(right(load), "out"))),
+                x := column(net("x"), centred_on = inner(contact_set(left(load), net("x")))),
+                tail := column(net("tail"), centred_on = contact_set(bias, net("tail"))),
+                out := column(net("out"), centred_on = inner(contact_set(right(load), net("out")))),
                 right_end(vdd, load, pair, bias, vss),
             ],
             rows = [
-                vdd := rail("vdd", contacts(load)),
+                vdd := rail(net("vdd"), contacts(load)),
                 load := row(
                     "M3 | M4",
                     above = [
                         t_drains_load := track(
-                            wire("x", [contacts(left(load)), x]),
-                            wire("out", [contacts(right(load)), out]),
+                            wire(net("x"), [contacts(left(load)), x]),
+                            wire(net("out"), [contacts(right(load)), out]),
                         ),
                     ],
                     sd = "up",
@@ -38,20 +38,20 @@ layout(
                     above = [
                         t_drains_pair := track(
                             wire(
-                                "x",
+                                net("x"),
                                 outer(contacts(left(pair)), -1),
                                 [inner(contacts(left(pair))), x],
                                 gate(load),
                             ),
                             wire(
-                                "out",
+                                net("out"),
                                 [inner(contacts(right(pair))), out],
                                 outer(contacts(right(pair)), -1),
                             ),
                         ),
                         t_tail_pair := track(
                             wire(
-                                "tail",
+                                net("tail"),
                                 outer(contacts(left(pair)), -1),
                                 [inner(contacts(left(pair))), inner(contacts(right(pair))), tail],
                                 outer(contacts(right(pair)), -1),
@@ -61,21 +61,24 @@ layout(
                     sd = "up",
                 ),
                 t_inputs := track(
-                    inp := wire("inp", end(), gate(pair)),
-                    inn := wire("inn", gate(pair), end()),
+                    inp := wire(net("inp"), end(), gate(pair)),
+                    inn := wire(net("inn"), gate(pair), end()),
                 ),
                 bias := row(
                     "M5 M6 | M6 M5",
-                    below = [t_tail_bias := track(wire("tail", [contacts(bias), tail]))],
+                    below = [t_tail_bias := track(wire(net("tail"), [contacts(bias), tail]))],
                     sd = "down",
                 ),
-                vss := rail("vss", contacts(bias)),
+                vss := rail(net("vss"), contacts(bias)),
             ],
             straps = [
-                bias_link := strap("ibias", contacts(bias), gate(bias)),
+                bias_link := strap(net("ibias"), contacts(bias), gate(bias)),
             ],
             symmetry = [
-                mirror_x(nets = {"inp": "inn", "x": "out"}, columns = {x: out, tail: tail}),
+                mirror_x(
+                    nets = {net("inp"): net("inn"), net("x"): net("out")},
+                    columns = {x: out, tail: tail},
+                ),
             ],
         ),
     ],
@@ -83,7 +86,7 @@ layout(
         keep_clear(load),
         keep_clear(pair),
         single_cuts(
-            ["out", "x"],
+            [net("out"), net("x")],
             why = """
                 two cuts make the cells taller: ota_exceptions.txtpb's redundant_cuts declines say
                 how much

@@ -12,30 +12,34 @@ top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 layout(
     interface = interface(
         ports = [
-            port("inp", w_inp),
-            port("inn", w_inn),
-            port("outn", w_outn),
-            port("outp", w_outp),
-            port("vss", ground),
+            expose(port("inp"), w_inp),
+            expose(port("inn"), w_inn),
+            expose(port("outn"), w_outn),
+            expose(port("outp"), w_outp),
+            expose(port("vss"), ground),
         ],
     ),
     frames = [
         frame(
             columns = [
-                vss_mos := column("vss"),
+                vss_mos := column(net("vss")),
                 left_end(rail_u, upper, ground, lower, rail_l),
                 right_end(rail_u, upper, ground, lower, rail_l),
             ],
             rows = [
-                rail_u := rail("vss", contacts(upper), vss_mos),
-                t_on := track(w_outn := wire("outn", contacts(upper), contacts(c1), layer = top)),
+                rail_u := rail(net("vss"), contacts(upper), vss_mos),
+                t_on := track(
+                    w_outn := wire(net("outn"), contacts(upper), contacts(c1), layer = top),
+                ),
                 upper := row("M1", sd = "up"),
-                t_gp := track(w_inp := wire("inp", gate(upper), to = "left")),
-                ground := rail("vss", vss_mos),
-                t_gn := track(w_inn := wire("inn", gate(lower), to = "left")),
+                t_gp := track(w_inp := wire(net("inp"), gate(upper), to = "left")),
+                ground := rail(net("vss"), vss_mos),
+                t_gn := track(w_inn := wire(net("inn"), gate(lower), to = "left")),
                 lower := row("M2", sd = "down"),
-                t_op := track(w_outp := wire("outp", contacts(lower), contacts(c2), layer = top)),
-                rail_l := rail("vss", contacts(lower), vss_mos),
+                t_op := track(
+                    w_outp := wire(net("outp"), contacts(lower), contacts(c2), layer = top),
+                ),
+                rail_l := rail(net("vss"), contacts(lower), vss_mos),
             ],
             symmetry = [
                 sym_mos := mirror_y(nets = schematic()),
@@ -45,15 +49,15 @@ layout(
             columns = [
                 left_end(c1, c2),
                 right_end(c1, c2),
-                vss_col := column("vss"),
+                vss_col := column(net("vss")),
             ],
             rows = [
                 c1 := capacitors("C1", contacts = "right"),
                 c2 := capacitors("C2", contacts = "right"),
             ],
             straps = [
-                strap("vss", contacts(c1), vss_col, layer = top),
-                strap("vss", contacts(c2), vss_col, layer = top),
+                strap(net("vss"), contacts(c1), vss_col, layer = top),
+                strap(net("vss"), contacts(c2), vss_col, layer = top),
             ],
             symmetry = [
                 sym_caps := mirror_y(nets = schematic()),
@@ -61,7 +65,7 @@ layout(
         ),
     ],
     straps = [
-        strap("vss", ground, vss_col, layer = "m2"),
+        strap(net("vss"), ground, vss_col, layer = "m2"),
     ],
     statements = [
         align_lines(axis(sym_mos), axis(sym_caps)),

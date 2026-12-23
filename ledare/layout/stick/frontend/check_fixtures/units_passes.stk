@@ -6,34 +6,34 @@ above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 layout(
     interface = interface(
         ports = [
-            port("xa", xa_col),
-            port("outa", outa_col),
-            port("outb", outb_col),
-            port("xb", xb_col),
-            port("vss", ground),
+            expose(port("xa"), xa_col),
+            expose(port("outa"), outa_col),
+            expose(port("outb"), outb_col),
+            expose(port("xb"), xb_col),
+            expose(port("vss"), ground),
         ],
     ),
     frames = [
         frame(
             columns = [
-                xa_col := column("xa", to = "top"),
-                outa_col := column("outa", to = "top"),
+                xa_col := column(net("xa"), to = "top"),
+                outa_col := column(net("outa"), to = "top"),
                 left_end(cc, ground),
                 right_end(cc, ground),
-                outb_col := column("outb", to = "top"),
-                xb_col := column("xb", to = "top"),
+                outb_col := column(net("outb"), to = "top"),
+                xb_col := column(net("xb"), to = "top"),
             ],
             rows = [
                 cc := capacitor_units("CCa CCa | CCb CCb", legs = "down"),
                 feet := track(
-                    wire("outa", outa_col, contacts(cc), layer = above_plate),
-                    wire("outb", contacts(cc), outb_col, layer = above_plate),
+                    wire(net("outa"), outa_col, contacts(cc), layer = above_plate),
+                    wire(net("outb"), contacts(cc), outb_col, layer = above_plate),
                 ),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
             straps = [
-                strap("xa", xa_col, contacts(left(cc)), layer = above_plate),
-                strap("xb", contacts(right(cc)), xb_col, layer = above_plate),
+                strap(net("xa"), xa_col, contacts(left(cc)), layer = above_plate),
+                strap(net("xb"), contacts(right(cc)), xb_col, layer = above_plate),
             ],
             symmetry = [
                 mirror_x(nets = schematic(), columns = {xa_col: xb_col, outa_col: outb_col}),

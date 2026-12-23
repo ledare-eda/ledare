@@ -487,7 +487,8 @@ pub(super) fn reduce_parent_port_choices(
                 has_explicit = true;
                 match c.form.as_known() {
                     Some(ConnectForm::CONNECT_FORM_ALL_OF) => {
-                        let decl = format!("connect({:?}, all_of = {:?})", port.name, c.site_keys);
+                        let decl =
+                            format!("connect(port({:?}), all_of = {:?})", port.name, c.site_keys);
                         let handle = physical_interface::connect_source_handle(
                             &port.name,
                             ConnectForm::CONNECT_FORM_ALL_OF,
@@ -498,7 +499,8 @@ pub(super) fn reduce_parent_port_choices(
                         }
                     }
                     Some(ConnectForm::CONNECT_FORM_ANY_OF) => {
-                        let decl = format!("connect({:?}, any_of = {:?})", port.name, c.site_keys);
+                        let decl =
+                            format!("connect(port({:?}), any_of = {:?})", port.name, c.site_keys);
                         let handle = physical_interface::connect_source_handle(
                             &port.name,
                             ConnectForm::CONNECT_FORM_ANY_OF,
@@ -511,7 +513,7 @@ pub(super) fn reduce_parent_port_choices(
             }
             Some(requirement::Kind::WholeForward(fwd)) => {
                 has_explicit = true;
-                let fwd_decl = format!("forward(\"{}.{}\")", fwd.instance, fwd.child_port);
+                let fwd_decl = format!("forward(pin(\"{}.{}\"))", fwd.instance, fwd.child_port);
                 if let Some((cport, creqs)) = forwarded_child_port(fwd, children_by_inst) {
                     for (keys, child_desc) in reduce_child_port_choices(cport, &creqs) {
                         out.push((keys, format!("{fwd_decl} ({child_desc})"), None));

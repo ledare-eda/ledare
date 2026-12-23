@@ -2,25 +2,35 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("vss", vss_pin), port("g", g_pin), port("out", out_pin)]),
+    interface = interface(
+        ports = [
+            expose(port("vss"), vss_pin),
+            expose(port("g"), g_pin),
+            expose(port("out"), out_pin),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(sw, taps),
-                vss_pin := column("vss", to = "top"),
-                g_pin := column("g", to = "top"),
-                out_pin := column("out", to = "top"),
+                vss_pin := column(net("vss"), to = "top"),
+                g_pin := column(net("g"), to = "top"),
+                out_pin := column(net("out"), to = "top"),
                 right_end(sw, taps),
             ],
             rows = [
-                sw := row("M0", above = [t_g := track(wire("g", g_pin, gate(sw)))], sd = "down"),
-                t_out := track(wire("out", contacts(sw), out_pin)),
-                taps := rail("vss", contacts(sw), vss_pin, width = p().width),
+                sw := row(
+                    "M0",
+                    above = [t_g := track(wire(net("g"), g_pin, gate(sw)))],
+                    sd = "down",
+                ),
+                t_out := track(wire(net("out"), contacts(sw), out_pin)),
+                taps := rail(net("vss"), contacts(sw), vss_pin, width = p().width),
             ],
         ),
     ],
     statements = [
-        min_width(["out", "vss"], p().width, layers = ["m2", "m3"]),
+        min_width([net("out"), net("vss")], p().width, layers = ["m2", "m3"]),
         exact_gap(sw, taps, p().width + 1000),
     ],
 )

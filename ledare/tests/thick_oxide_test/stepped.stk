@@ -10,11 +10,11 @@
 layout(
     interface = interface(
         ports = [
-            port("g1", w_g1),
-            port("g2", w_g2),
-            port("d1", w_d1),
-            port("d2", w_d2),
-            port("vss", vss),
+            expose(port("g1"), w_g1),
+            expose(port("g2"), w_g2),
+            expose(port("d1"), w_d1),
+            expose(port("d2"), w_d2),
+            expose(port("vss"), vss),
         ],
     ),
     frames = [
@@ -25,15 +25,15 @@ layout(
             ],
             rows = [
                 t_g := track(
-                    w_g1 := wire("g1", gate(nmos), to = "left"),
-                    w_g2 := wire("g2", gate(nmos), to = "right"),
+                    w_g1 := wire(net("g1"), gate(nmos), to = "left"),
+                    w_g2 := wire(net("g2"), gate(nmos), to = "right"),
                 ),
                 nmos := row("M1 ~ M2", sd = "down"),
                 t_d := track(
-                    w_d1 := wire("d1", contacts(nmos), to = "left"),
-                    w_d2 := wire("d2", contacts(nmos), to = "right"),
+                    w_d1 := wire(net("d1"), contacts(nmos), to = "left"),
+                    w_d2 := wire(net("d2"), contacts(nmos), to = "right"),
                 ),
-                vss := rail("vss", contacts(nmos)),
+                vss := rail(net("vss"), contacts(nmos)),
             ],
         ),
     ],

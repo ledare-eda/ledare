@@ -136,8 +136,8 @@ guideline_decline {
   item { name: "M2" }
 }
 
-# Single cuts stated in `ota.stk` (`single_cuts(["out", "x"])`), pinned by
-# exact count per net and cut layer.
+# Single cuts stated in `ota.stk` (`single_cuts([net("out"), net("x")])`),
+# pinned by exact count per net and cut layer.
 guideline_decline {
   check: "redundant_cuts"
   pdk: "gf180mcuD"

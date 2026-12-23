@@ -4,36 +4,36 @@
 layout(
     interface = interface(
         ports = [
-            port("tail", sites = {"left": a_pin, "right": b_pin}),
-            port("vss", sites = {"left": v_pin, "right": w_pin}),
-            port("ibias", s_ibias),
+            expose(port("tail"), sites = {"left": a_pin, "right": b_pin}),
+            expose(port("vss"), sites = {"left": v_pin, "right": w_pin}),
+            expose(port("ibias"), s_ibias),
         ],
         requires_from_parent = [
-            connect("tail", any_of = ["left", "right"]),
-            connect("vss", any_of = ["left", "right"]),
+            connect(port("tail"), any_of = ["left", "right"]),
+            connect(port("vss"), any_of = ["left", "right"]),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(tail, taps),
-                a_pin := column("tail", to = "top"),
-                v_pin := column("vss", to = "top"),
-                w_pin := column("vss", to = "top"),
-                b_pin := column("tail", to = "top"),
+                a_pin := column(net("tail"), to = "top"),
+                v_pin := column(net("vss"), to = "top"),
+                w_pin := column(net("vss"), to = "top"),
+                b_pin := column(net("tail"), to = "top"),
                 right_end(tail, taps),
             ],
             rows = [
                 tail := row(
                     "M5 M0 | M0 M5",
-                    above = [t_ibias := track(wire("ibias", end(), gate(tail), end()))],
-                    below = [t_tail := track(wire("tail", a_pin, contacts(tail), b_pin))],
+                    above = [t_ibias := track(wire(net("ibias"), end(), gate(tail), end()))],
+                    below = [t_tail := track(wire(net("tail"), a_pin, contacts(tail), b_pin))],
                     sd = "down",
                 ),
-                taps := rail("vss", contacts(tail), v_pin, w_pin),
+                taps := rail(net("vss"), contacts(tail), v_pin, w_pin),
             ],
             straps = [
-                s_ibias := strap("ibias", contacts(tail), gate(tail)),
+                s_ibias := strap(net("ibias"), contacts(tail), gate(tail)),
             ],
             symmetry = [
                 mirror_x(columns = {a_pin: b_pin, v_pin: w_pin}),

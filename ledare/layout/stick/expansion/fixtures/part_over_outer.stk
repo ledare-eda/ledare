@@ -7,16 +7,16 @@ layout(
             columns = [
                 left_end(pair, ground),
                 trunk := column(
-                    "tail",
-                    centred_on = outer(contact_set(left(pair), "tail")),
+                    net("tail"),
+                    centred_on = outer(contact_set(left(pair), net("tail"))),
                     to = "bottom",
                 ),
                 right_end(pair, ground),
             ],
             rows = [
                 pair := row("M1 | M2", sd = "down"),
-                t_tail := track(wire("tail", [contacts(left(pair)), trunk])),
-                ground := rail("vss"),
+                t_tail := track(wire(net("tail"), [contacts(left(pair)), trunk])),
+                ground := rail(net("vss")),
             ],
         ),
     ],

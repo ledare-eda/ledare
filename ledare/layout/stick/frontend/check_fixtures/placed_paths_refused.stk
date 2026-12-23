@@ -7,7 +7,13 @@
 def core():
     """XD, forwarding its ports."""
     return layout(
-        interface = interface(ports = [forward("XD.p"), forward("XD.n"), forward("XD.vss")]),
+        interface = interface(
+            ports = [
+                forward(pin("XD.p")),
+                forward(pin("XD.n")),
+                forward(pin("XD.vss")),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -15,7 +21,7 @@ def core():
                     right_end(d),
                 ],
                 rows = [
-                    d := cells("XD"),
+                    d := cell(part("XD")),
                 ],
             ),
         ],
@@ -25,14 +31,17 @@ def core():
 layout(
     interface = interface(
         ports = [
-            forward("XC.p"),
-            forward("XC.n"),
-            forward("XD.p"),
-            forward("XD.n"),
-            port("vss", sites = {"c": contact_set(c, "vss"), "k": contact_set(k, "vss")}),
+            forward(pin("XC.p")),
+            forward(pin("XC.n")),
+            forward(pin("XD.p")),
+            forward(pin("XD.n")),
+            expose(
+                port("vss"),
+                sites = {"c": contact_set(c, net("vss")), "k": contact_set(k, net("vss"))},
+            ),
         ],
         requires_from_parent = [
-            connect("vss", all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     ),
     frames = [
@@ -42,15 +51,15 @@ layout(
                 right_end(c, k),
             ],
             rows = [
-                c := cells("XC"),
-                k := cells(core()),
+                c := cell(part("XC")),
+                k := cell(core()),
             ],
         ),
     ],
     statements = [
-        same_metal(["XC/M3", "XC/M4"], coverage = "none"),
-        same_metal(["XC/M5", "XC/M6", "XC/R1"], coverage = "none"),
-        allow_unrelated_conductors(["XC/M1", "XD"], why = "mixed"),
-        allow_unrelated_conductors(["XC/M1", "XD/M2"], why = "two blocks"),
+        same_metal([part("XC/M3"), part("XC/M4")], coverage = "none"),
+        same_metal([part("XC/M5"), part("XC/M6"), part("XC/R1")], coverage = "none"),
+        allow_unrelated_conductors([part("XC/M1"), part("XD")], why = "mixed"),
+        allow_unrelated_conductors([part("XC/M1"), part("XD/M2")], why = "two blocks"),
     ],
 )

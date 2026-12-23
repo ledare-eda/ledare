@@ -525,8 +525,8 @@ class PhysicalInterfaceOutputsTest(unittest.TestCase):
             col_locs,
             {
                 "d_col": (32, 17, 42, 18),
-                "g_col": (43, 17, 43, 75),
-                "s_col": (45, 17, 45, 84),
+                "g_col": (43, 17, 43, 80),
+                "s_col": (45, 17, 45, 89),
             },
         )
 

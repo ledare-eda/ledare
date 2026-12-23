@@ -2940,7 +2940,7 @@ fn align_lines_private_contact_set_respects_optional_sites_and_without_sites() {
         )
     };
 
-    // 1. Unfiltered default `contact_set(r_mid, "vdd")` skips optional `left`/`right`
+    // 1. Unfiltered default `contact_set(r_mid, net("vdd"))` skips optional `left`/`right`
     //    and aligns `bus`'s horizontal midline to `r_tap`.
     let placed_default = run_align(Pins {
         row: "r_mid".into(),
@@ -3001,7 +3001,7 @@ fn align_lines_private_contact_set_respects_optional_sites_and_without_sites() {
         "remaining `main` site midline must match r_tap midline"
     );
 
-    // 3. Unfiltered `contact_set(r_mid, "vss")` still fails cleanly when 2 required sites remain.
+    // 3. Unfiltered `contact_set(r_mid, net("vss"))` still fails cleanly when 2 required sites remain.
     let err_multi = run_align(Pins {
         row: "r_mid".into(),
         half: Half::Whole,
@@ -3126,7 +3126,7 @@ fn align_lines_private_contact_set_respects_optional_sites_and_without_sites() {
         end: crate::native::PinPartEnd::Inner,
         count: 1,
     }])
-    .expect("inner(contact_set(left(r_mid), \"vss\")) must select single inner site");
+    .expect("inner(contact_set(left(r_mid), net(\"vss\"))) must select single inner site");
     let tap_y2 = {
         let r = inner_placed
             .rows
@@ -3161,7 +3161,7 @@ fn align_lines_private_contact_set_respects_optional_sites_and_without_sites() {
         end: crate::native::PinPartEnd::Outer,
         count: 1,
     }])
-    .expect("outer(contact_set(left(r_mid), \"vss\")) must select single outer site");
+    .expect("outer(contact_set(left(r_mid), net(\"vss\"))) must select single outer site");
     let tap_outer_y2 = {
         let r = outer_placed
             .rows
@@ -3197,7 +3197,7 @@ fn align_lines_private_contact_set_respects_optional_sites_and_without_sites() {
         end: crate::native::PinPartEnd::Inner,
         count: -1,
     }])
-    .expect("inner(contact_set(left(r_mid), \"vss\"), -1) must drop outer site");
+    .expect("inner(contact_set(left(r_mid), net(\"vss\")), -1) must drop outer site");
     let neg_tap_y2 = {
         let r = neg_placed
             .rows
@@ -3731,7 +3731,7 @@ fn checked_facing_end_meet_u_arm_alignment_mixed_side_refusal_min_width_and_non_
         let strip_w = (min_w + 100) / 10 * 10; // generous legal width >= min_w
 
         // Upper child `up_cell` [0..4000] x [0..2000]:
-        // - Port `sig`: single site with `reaches("sig", to = "bottom")` along vertical strip
+        // - Port `sig`: single site with `reaches(port("sig"), to = "bottom")` along vertical strip
         //   x = [1000, 1000 + strip_w], y = [0, 2000] (centre x = 1000 + strip_w/2).
         // - Port `mix`: two sites: `"bot"` reaches bottom, `"top"` reaches top only!
         let up_outline = Rect::new(0, 0, 5000, 2000);
@@ -3818,7 +3818,7 @@ fn checked_facing_end_meet_u_arm_alignment_mixed_side_refusal_min_width_and_non_
 
         // Lower child `lo_cell` [0..4000] x [0..2000]:
         // - Port `sig`: NONRECTANGULAR U-shaped site spanning x = [400..2600] (bbox centre 1500
-        //   is in EMPTY SPACE!), with `reaches("sig", to = ["top", "bottom"], along = left_arm)`
+        //   is in EMPTY SPACE!), with `reaches(port("sig"), to = ["top", "bottom"], along = left_arm)`
         //   where `left_arm` is x = [400, 400 + strip_w], y = [0, 2000]!
         //   (Two-ended site: contributes ONCE on its facing `top` side!)
         // - Port `mix`: single site reaching `top` at x = [1600, 1600 + strip_w].

@@ -9,15 +9,15 @@ layout(
                 right_end(comparator, arrays),
             ],
             rows = [
-                comparator := cells("XC"),
-                arrays := cells("XP | XN", mirrored = ["XP"]),
+                comparator := cell(part("XC")),
+                arrays := cells("XP | XN", mirrored = [part("XP")]),
             ],
         ),
     ],
     statements = [
-        line_up(contact_set(comparator, "topp"), outer(contact_set(left(arrays), "topp"), 1)),
-        line_up(comparator, contact_set(right(arrays), "topn")),
-        line_up(contact_set(comparator, "topp")),
-        line_up(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"), layers = ["m3"]),
+        line_up(contact_set(comparator, net("topp")), outer(contact_set(left(arrays), net("topp")), 1)),
+        line_up(comparator, contact_set(right(arrays), net("topn"))),
+        line_up(contact_set(comparator, net("topp"))),
+        line_up(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp")), layers = ["m3"]),
     ],
 )

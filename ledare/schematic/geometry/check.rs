@@ -2407,30 +2407,8 @@ fn compute_junctions(
     junctions
 }
 
-fn edits(a: &str, b: &str) -> usize {
-    let b: Vec<char> = b.chars().collect();
-    let mut prev: Vec<usize> = (0..=b.len()).collect();
-    for (i, ca) in a.chars().enumerate() {
-        let mut curr = vec![i + 1];
-        for (j, cb) in b.iter().enumerate() {
-            let sub = prev[j] + usize::from(ca != *cb);
-            curr.push(sub.min(prev[j + 1] + 1).min(curr[j] + 1));
-        }
-        prev = curr;
-    }
-    prev[b.len()]
-}
-
 fn nearest_net_hint(net: &str, known: &BTreeSet<&str>) -> String {
-    let near = known
-        .iter()
-        .copied()
-        .filter(|&other| other != net)
-        .map(|other| (edits(net, other), other))
-        .filter(|(d, _)| *d <= 2)
-        .min()
-        .map(|(_, other)| other);
-    match near {
+    match reference_kinds::nearest(net, known.iter().copied()) {
         Some(other) => format!("; the nearest net is `{other}`"),
         None => String::new(),
     }

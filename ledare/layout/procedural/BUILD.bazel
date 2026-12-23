@@ -109,6 +109,7 @@ rust_library(
         "//ledare:units_rust_proto",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:reference_kinds_rust",
         "//ledare/circuit:references_rust",
         "//ledare/file_format",
         "//ledare/layout:cell_rust_proto",

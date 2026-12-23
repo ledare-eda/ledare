@@ -34,9 +34,9 @@ pub struct AuthoredConnect<S> {
 pub struct AuthoredPortPolicyInput<'a, S> {
     pub port: &'a str,
     pub port_source: S,
-    /// `None` for a single unnamed site (`port("a", access)`), or
+    /// `None` for a single unnamed site (`expose(port("a"), access)`), or
     /// `Some((site_keys_in_authored_order, optional_site_keys))` for
-    /// `port("vdd", sites = {...}, optional_sites = [...])`.
+    /// `expose(port("vdd"), sites = {...}, optional_sites = [...])`.
     pub named_sites: Option<(&'a [String], &'a [String])>,
     pub connects: &'a [AuthoredConnect<S>],
 }
@@ -137,7 +137,7 @@ pub fn check_authored_port_policy<S: Copy>(
                         errors.push((
                             c.source,
                             format!(
-                                "duplicate `connect({port:?}, all_sites = True)` on port `{port}`"
+                                "duplicate `connect(port({port:?}), all_sites = True)` on port `{port}`"
                             ),
                         ));
                     }
@@ -148,7 +148,7 @@ pub fn check_authored_port_policy<S: Copy>(
                         c.source,
                         format!(
                             "port `{port}` has a single unnamed site and cannot use `all_of` or \
-                             `any_of`: omit `connect` or write `connect({port:?}, all_sites = True)`"
+                             `any_of`: omit `connect` or write `connect(port({port:?}), all_sites = True)`"
                         ),
                     ));
                 }
@@ -206,7 +206,7 @@ pub fn check_authored_port_policy<S: Copy>(
                     errors.push((
                         c.source,
                         format!(
-                            "`connect({port:?}, all_sites = True)` includes every site and cannot \
+                            "`connect(port({port:?}), all_sites = True)` includes every site and cannot \
                              be combined with `optional_sites` on port `{port}`"
                         ),
                     ));
@@ -216,7 +216,7 @@ pub fn check_authored_port_policy<S: Copy>(
                     errors.push((
                         c.source,
                         format!(
-                            "`connect({port:?}, all_sites = True)` stands alone and cannot be \
+                            "`connect(port({port:?}), all_sites = True)` stands alone and cannot be \
                              combined with other `connect` declarations on port `{port}`"
                         ),
                     ));
@@ -233,7 +233,7 @@ pub fn check_authored_port_policy<S: Copy>(
                     errors.push((
                         c.source,
                         format!(
-                            "`connect({port:?}, {kw} = [...])` must list at least one site name"
+                            "`connect(port({port:?}), {kw} = [...])` must list at least one site name"
                         ),
                     ));
                     structural_error = true;
@@ -288,17 +288,17 @@ pub fn check_authored_port_policy<S: Copy>(
         let msg = if opt_set.is_empty() {
             format!(
                 "multi-site port `{port}` requires at least one `connect` declaration in \
-                 `requires_from_parent`: write `connect({port:?}, all_sites = True)` if every \
-                 site must be fed, or `connect({port:?}, any_of = [{rem_quoted}])` if any one \
+                 `requires_from_parent`: write `connect(port({port:?}), all_sites = True)` if every \
+                 site must be fed, or `connect(port({port:?}), any_of = [{rem_quoted}])` if any one \
                  feed suffices"
             )
         } else {
             format!(
                 "multi-site port `{port}` requires at least one `connect` declaration in \
                  `requires_from_parent` for its non-optional sites ({rem_quoted}): write \
-                 `connect({port:?}, all_of = [{rem_quoted}])` (or drop `optional_sites` and use \
+                 `connect(port({port:?}), all_of = [{rem_quoted}])` (or drop `optional_sites` and use \
                  `all_sites = True`) if every required site must be fed, or \
-                 `connect({port:?}, any_of = [{rem_quoted}])` if any one required feed suffices"
+                 `connect(port({port:?}), any_of = [{rem_quoted}])` if any one required feed suffices"
             )
         };
         errors.push((input.port_source, msg));
@@ -343,9 +343,9 @@ pub fn check_authored_port_policy<S: Copy>(
             .collect::<Vec<_>>()
             .join("\n");
         let example = if uncovered.len() == 1 {
-            format!("connect({port:?}, all_of = [{uncovered_quoted}])")
+            format!("connect(port({port:?}), all_of = [{uncovered_quoted}])")
         } else {
-            format!("connect({port:?}, any_of = [{uncovered_quoted}])")
+            format!("connect(port({port:?}), any_of = [{uncovered_quoted}])")
         };
         errors.push((
             input.port_source,

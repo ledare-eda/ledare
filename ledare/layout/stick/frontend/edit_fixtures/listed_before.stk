@@ -6,23 +6,26 @@ layout(
         frame(
             columns = [
                 left_end(pair, ground),
-                inp_col := column("inp"),
-                tail_col := column("tail"),
-                inn_col := column("inn"),
+                inp_col := column(net("inp")),
+                tail_col := column(net("tail")),
+                inn_col := column(net("inn")),
                 right_end(pair, ground),
             ],
             rows = [
-                t_in := track(wire("inp", inp_col, end()), wire("inn", end(), inn_col)),
-                t_tail := track(wire("tail", [contacts(pair), tail_col])),
+                t_in := track(wire(net("inp"), inp_col, end()), wire(net("inn"), end(), inn_col)),
+                t_tail := track(wire(net("tail"), [contacts(pair), tail_col])),
                 pair := row("M1 | M2", sd = "up"),
                 t_gates := track(
-                    wire("inp", [gate(pair), inp_col]),
-                    wire("inn", [gate(pair), inn_col]),
+                    wire(net("inp"), [gate(pair), inp_col]),
+                    wire(net("inn"), [gate(pair), inn_col]),
                 ),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
             symmetry = [
-                mirror_x(nets = {"inp": "inn"}, columns = {inp_col: inn_col, tail_col: tail_col}),
+                mirror_x(
+                    nets = {net("inp"): net("inn")},
+                    columns = {inp_col: inn_col, tail_col: tail_col},
+                ),
             ],
         ),
     ],

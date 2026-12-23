@@ -11,28 +11,28 @@ layout(
             rows = [
                 arrays := cells(
                     "XP | XN",
-                    mirrored = ["XP"],
+                    mirrored = [part("XP")],
                     above = [
                         t_top := track(
-                            wire("topp", contacts(left(arrays)), layer = "m3"),
-                            wire("topn", contacts(right(arrays)), layer = "m3"),
+                            wire(net("topp"), contacts(left(arrays)), layer = "m3"),
+                            wire(net("topn"), contacts(right(arrays)), layer = "m3"),
                         ),
                     ],
                     below = [
                         t_bottom := track(
-                            wire("bp0", contacts(left(arrays)), layer = "m3"),
-                            wire("bn0", contacts(right(arrays)), layer = "m1"),
+                            wire(net("bp0"), contacts(left(arrays)), layer = "m3"),
+                            wire(net("bn0"), contacts(right(arrays)), layer = "m1"),
                         ),
                     ],
                 ),
             ],
             symmetry = [
-                mirror_x(nets = {"topp": "topn", "bp0": "bn0"}),
+                mirror_x(nets = {net("topp"): net("topn"), net("bp0"): net("bn0")}),
             ],
         ),
     ],
     statements = [
-        min_width(["topp"], 400),
-        min_width(["bp0"], 400),
+        min_width([net("topp")], 400),
+        min_width([net("bp0")], 400),
     ],
 )

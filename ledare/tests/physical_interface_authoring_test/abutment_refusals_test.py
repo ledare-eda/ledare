@@ -260,17 +260,17 @@ class AbutmentRefusalsTest(unittest.TestCase):
     ) -> None:
         base_diagram = _Files.wrapper_diagram.read_text()
         assert 'abut("top"),' in base_diagram
-        assert '                body := cells("X1"),\n' in base_diagram
+        assert '                body := cell(part("X1")),\n' in base_diagram
         edited = base_diagram.replace(
             'abut("top"),', 'abut("left", "right"),', 1
         ).replace(
-            '                body := cells("X1"),\n',
-            "                body := cells(\n"
-            '                    "X1",\n'
+            '                body := cell(part("X1")),\n',
+            "                body := cell(\n"
+            '                    part("X1"),\n'
             "                    above = [\n"
             "                        t_vdd := track(\n"
             "                            wire(\n"
-            '                                "vdd",\n'
+            '                                net("vdd"),\n'
             "                                contacts(body, continues = True),\n"
             '                                layer = "m1",\n'
             '                                to = ["left", "right"],\n'
@@ -294,7 +294,7 @@ class AbutmentRefusalsTest(unittest.TestCase):
     ) -> None:
         base_diagram = _Files.subcell_diagram.read_text()
         target_abut = '        guarantees = [\n            abut("top"),\n'
-        target_body = "                body := cells(leaf_part()),\n"
+        target_body = "                body := cell(leaf_part()),\n"
         assert target_abut in base_diagram
         assert target_body in base_diagram
         edited = base_diagram.replace(
@@ -303,12 +303,12 @@ class AbutmentRefusalsTest(unittest.TestCase):
             1,
         ).replace(
             target_body,
-            "                body := cells(\n"
+            "                body := cell(\n"
             "                    leaf_part(),\n"
             "                    above = [\n"
             "                        t_vdd := track(\n"
             "                            wire(\n"
-            '                                "vdd",\n'
+            '                                net("vdd"),\n'
             "                                contacts(body, continues = True),\n"
             '                                layer = "m1",\n'
             '                                to = ["left", "right"],\n'

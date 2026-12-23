@@ -15,20 +15,20 @@ layout(
         frame(
             columns = [
                 left_end(pair, ground),
-                outn_up := column("outn", to = "top", when = routed),
-                outp_up := column("outp", to = "top", when = routed),
+                outn_up := column(net("outn"), to = "top", when = routed),
+                outp_up := column(net("outp"), to = "top", when = routed),
                 right_end(pair, ground),
             ],
             rows = [
                 t_upper := track(
-                    wire("outn", [contacts(left(pair)), outn_up], when = routed),
-                    wire("outp", [contacts(right(pair)), outp_up], when = routed),
+                    wire(net("outn"), [contacts(left(pair)), outn_up], when = routed),
+                    wire(net("outp"), [contacts(right(pair)), outp_up], when = routed),
                 ),
                 pair := row("M1 | M2", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
             symmetry = [
-                mirror_x(nets = {"outn": "outp"}, within = [t_upper, t_upper]),
+                mirror_x(nets = {net("outn"): net("outp")}, within = [t_upper, t_upper]),
             ],
         ),
     ],

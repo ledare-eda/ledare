@@ -4,19 +4,22 @@
 layout(
     interface = interface(
         ports = [
-            port("a", edge_part(a_col, "bottom")),
-            port("y", edge_part(y_col, "bottom")),
-            port("vdd", w_vdd),
+            expose(port("a"), edge_part(a_col, "bottom")),
+            expose(port("y"), edge_part(y_col, "bottom")),
+            expose(port("vdd"), w_vdd),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(stages, comparator, arrays),
-                a_col := column("a", to = "bottom"),
-                vss_left := column("vss", centred_on = contact_set(left(arrays), "vss")),
-                vss_right := column("vss", centred_on = contact_set(right(arrays), "vss")),
-                y_col := column("y", to = "bottom"),
+                a_col := column(net("a"), to = "bottom"),
+                vss_left := column(net("vss"), centred_on = contact_set(left(arrays), net("vss"))),
+                vss_right := column(
+                    net("vss"),
+                    centred_on = contact_set(right(arrays), net("vss")),
+                ),
+                y_col := column(net("y"), to = "bottom"),
                 right_end(stages, comparator, arrays),
             ],
             rows = [
@@ -25,34 +28,34 @@ layout(
                     above = [
                         t_vdd := track(
                             w_vdd := wire(
-                                "vdd",
+                                net("vdd"),
                                 contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
                         ),
-                        t_mid := track(wire("mid", contacts(stages), layer = "m4")),
+                        t_mid := track(wire(net("mid"), contacts(stages), layer = "m4")),
                     ],
                     below = [
                         t_a := track(
-                            wire("a", a_col, contacts(stages), layer = "m4"),
-                            wire("y", contacts(stages), y_col, layer = "m4"),
+                            wire(net("a"), a_col, contacts(stages), layer = "m4"),
+                            wire(net("y"), contacts(stages), y_col, layer = "m4"),
                         ),
                     ],
                 ),
-                t_out := track(wire("outp", contacts(comparator), layer = "m4")),
-                comparator := cells("XC", turned = {"XC": 180}),
+                t_out := track(wire(net("outp"), contacts(comparator), layer = "m4")),
+                comparator := cell(part("XC"), turned = 180),
                 t_top := track(
-                    wire("topp", contacts(comparator), contacts(left(arrays))),
-                    wire("topn", contacts(comparator), contacts(right(arrays))),
+                    wire(net("topp"), contacts(comparator), contacts(left(arrays))),
+                    wire(net("topn"), contacts(comparator), contacts(right(arrays))),
                 ),
                 arrays := cells(
                     "XP | XN",
-                    mirrored = ["XP"],
+                    mirrored = [part("XP")],
                     below = [
                         t_vss := track(
                             wire(
-                                "vss",
+                                net("vss"),
                                 [contacts(left(arrays)), vss_left],
                                 [contacts(right(arrays)), vss_right],
                                 layer = "m1",
@@ -62,7 +65,10 @@ layout(
                 ),
             ],
             symmetry = [
-                mirror_x(nets = {"topp": "topn", "bp0": "bn0"}, columns = {vss_left: vss_right}),
+                mirror_x(
+                    nets = {net("topp"): net("topn"), net("bp0"): net("bn0")},
+                    columns = {vss_left: vss_right},
+                ),
             ],
         ),
     ],

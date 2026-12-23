@@ -11,19 +11,19 @@ layout(
     frames = [
         frame(
             columns = [
-                b_left := column("inp", to = "top"),
+                b_left := column(net("inp"), to = "top"),
                 left_end(strips),
-                col_p := column("inp", centred_on = contact_set(strips, "inp")),
-                col_q := column("inn", centred_on = contact_set(strips, "inn")),
+                col_p := column(net("inp"), centred_on = contact_set(strips, net("inp"))),
+                col_q := column(net("inn"), centred_on = contact_set(strips, net("inn"))),
                 right_end(strips),
-                b_right := column("inn", to = "top"),
+                b_right := column(net("inn"), to = "top"),
             ],
             rows = [
-                strips := cells("X7"),
+                strips := cell(part("X7")),
             ],
             straps = [
-                strap("inp", b_left, [contacts(strips), col_p], layer = "m3"),
-                strap("inn", [contacts(strips), col_q], b_right, layer = "m3"),
+                strap(net("inp"), b_left, [contacts(strips), col_p], layer = "m3"),
+                strap(net("inn"), [contacts(strips), col_q], b_right, layer = "m3"),
             ],
         ),
     ],

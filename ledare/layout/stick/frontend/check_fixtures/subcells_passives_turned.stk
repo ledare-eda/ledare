@@ -11,27 +11,27 @@
 def network():
     """C1 and R1, turned: outp joined between them, outp and vss their pins."""
     return layout(
-        interface = interface(ports = [port("outp", s_outp), port("vss", s_vss)]),
+        interface = interface(ports = [expose(port("outp"), s_outp), expose(port("vss"), s_vss)]),
         frames = [
             frame(
                 columns = [
                     left_end(cc, chain, body),
                     right_end(cc, chain, body),
-                    mid_col := column("mid", unordered = [chain]),
+                    mid_col := column(net("mid"), unordered = [chain]),
                 ],
                 rows = [
-                    cc := capacitors("C1", contacts = "left", turned = {"C1": 90}),
+                    cc := capacitors("C1", contacts = "left", turned = {part("C1"): 90}),
                     chain := resistors(
                         "R1",
-                        body := rail("vss"),
+                        body := rail(net("vss")),
                         tap = "down",
-                        turned = {"R1": 90},
+                        turned = {part("R1"): 90},
                     ),
                 ],
                 straps = [
-                    s_outp := strap("outp", contacts(cc), contacts(chain), layer = "m5"),
-                    strap("mid", contacts(chain), mid_col),
-                    s_vss := strap("vss", contacts(cc)),
+                    s_outp := strap(net("outp"), contacts(cc), contacts(chain), layer = "m5"),
+                    strap(net("mid"), contacts(chain), mid_col),
+                    s_vss := strap(net("vss"), contacts(cc)),
                 ],
             ),
         ],
@@ -46,7 +46,7 @@ layout(
                 right_end(net_row),
             ],
             rows = [
-                net_row := cells(network()),
+                net_row := cell(network()),
             ],
         ),
     ],

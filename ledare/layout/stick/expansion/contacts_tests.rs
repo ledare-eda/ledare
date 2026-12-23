@@ -227,13 +227,13 @@ fn select_filters_by_structured_device_and_terminal() {
         range: Span::default(),
     };
 
-    // Multi-shape port: `only = ["X3.y"]` selects both shapes.
+    // Multi-shape port: `only = [pin("X3.y")]` selects both shapes.
     let only_x3 = filter(PinFilterKind::Only, "X3", "y");
     assert_eq!(
         names(&placed.select(row, &[Kind::TERMINAL], "fb", None, Some(&only_x3))),
         ["cells.X3.y.0", "cells.X3.y.1"]
     );
-    // `without = ["X3.y"]` keeps only `X1.d`.
+    // `without = [pin("X3.y")]` keeps only `X1.d`.
     let without_x3 = filter(PinFilterKind::Without, "X3", "y");
     assert_eq!(
         names(&placed.select(row, &[Kind::TERMINAL], "fb", None, Some(&without_x3))),

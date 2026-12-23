@@ -129,10 +129,10 @@ def _gaps(layout: diagram_drawer.DrawnLayout) -> tuple[int, ...]:
 
 
 # The columns' lines, which the tests below swap.
-_SHIELD_LEFT = '                shield_left := column("vss"),\n'
-_IBIAS = '                ibias := column("ibias"),\n'
-_OUTC = '                outc := column("outc"),\n'
-_OUTD = '                outd := column("outd"),\n'
+_SHIELD_LEFT = '                shield_left := column(net("vss")),\n'
+_IBIAS = '                ibias := column(net("ibias")),\n'
+_OUTC = '                outc := column(net("outc")),\n'
+_OUTD = '                outd := column(net("outd")),\n'
 
 
 class BankRowsTest(unittest.TestCase):
@@ -166,8 +166,8 @@ class BankShieldTest(unittest.TestCase):
             'mirror_bank.stk:150:9: "vss" doesn\'t shield `ibias`: nothing of "vss" '
             "stands at its left on m3 at `t_ibias_r5` that the written order binds "
             "(in mirror_bank on gf180mcuD)\n"
-            '        shield("ibias", by = "vss"),\n'
-            "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+            '        shield(net("ibias"), by = net("vss")),\n'
+            "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
         )
 
 

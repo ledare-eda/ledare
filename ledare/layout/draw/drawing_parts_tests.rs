@@ -192,7 +192,7 @@ fn a_diagram_of_one_frame_and_a_script_have_items_alone() {
 
 #[test]
 fn a_straps_piece_to_a_column_is_the_straps_not_the_columns() {
-    // `strap("vss", g1, v, g2, layer = "m3")` between two frames, `v` a
+    // `strap(net("vss"), g1, v, g2, layer = "m3")` between two frames, `v` a
     // column of frame `b` (Sol's review of #301): the strap's piece from
     // its landing on `g1` to `v`'s station on its line has one end that
     // `v` holds and one that nothing holds, so it is of the strap's entry,

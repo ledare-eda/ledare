@@ -21,7 +21,7 @@ layout(
                 right_end(top, cap),
             ],
             rows = [
-                top := rail(\"vss\"),
+                top := rail(net(\"vss\")),
                 cap := capacitors(\"C1\", contacts = side),
             ],
         ),
@@ -131,13 +131,13 @@ layout(
             rows = [
                 arrays := cells(
                     \"XP | XN\",
-                    mirrored = [\"XP\"],
+                    mirrored = [part(\"XP\")],
                     above = [
-                        t_top := track(wire(\"vss\", contacts(left(arrays)))),
-                        t_low := track(wire(\"vss\", contacts(right(arrays)))),
+                        t_top := track(wire(net(\"vss\"), contacts(left(arrays)))),
+                        t_low := track(wire(net(\"vss\"), contacts(right(arrays)))),
                     ],
                 ),
-                chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\"),
+                chain := resistors(\"R1 R2\", body := rail(net(\"vss\")), tap = \"down\"),
                 cap := capacitors(\"C1\", contacts = \"left\"),
             ],
         ),
@@ -258,8 +258,8 @@ layout(
             "right_end(arrays, r1, body1, r2, body2, cap),",
         )
         .replace(
-            "chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\"),",
-            "r1 := resistors(\"R1\", body1 := rail(\"vss\"), tap = \"down\"),\n                r2 := resistors(\"R2\", body2 := rail(\"vss\"), tap = \"down\"),",
+            "chain := resistors(\"R1 R2\", body := rail(net(\"vss\")), tap = \"down\"),",
+            "r1 := resistors(\"R1\", body1 := rail(net(\"vss\")), tap = \"down\"),\n                r2 := resistors(\"R2\", body2 := rail(net(\"vss\")), tap = \"down\"),",
         );
     let spanned = three_passives.replace(
         "exclude_fill(arrays, chain, cap, why = \"cells and passives keep the fill out\"),",
@@ -328,7 +328,7 @@ fn resistors_require_tap_and_order_body_by_tap_side() {
                 right_end(r1, b1),
             ],
             rows = [
-                r1 := resistors(\"R1\", b1 := rail(\"vss\")),
+                r1 := resistors(\"R1\", b1 := rail(net(\"vss\"))),
             ],
         ),
     ],
@@ -344,8 +344,8 @@ fn resistors_require_tap_and_order_body_by_tap_side() {
 
     // Invalid `tap` value is refused as a Side formula.
     let invalid = missing.replace(
-        "resistors(\"R1\", b1 := rail(\"vss\"))",
-        "resistors(\"R1\", b1 := rail(\"vss\"), tap = \"left\")",
+        "resistors(\"R1\", b1 := rail(net(\"vss\")))",
+        "resistors(\"R1\", b1 := rail(net(\"vss\")), tap = \"left\")",
     );
     let errs = resolved_with(&invalid, &facts).unwrap_err();
     assert!(
@@ -365,9 +365,9 @@ fn resistors_require_tap_and_order_body_by_tap_side() {
                 right_end(r1, b1, mid, b2, r2),
             ],
             rows = [
-                r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"down\"),
-                mid := rail(\"vss\"),
-                r2 := resistors(\"R2\", b2 := rail(\"vss\"), tap = \"up\", turned = [\"R2\"]),
+                r1 := resistors(\"R1\", b1 := rail(net(\"vss\")), tap = \"down\"),
+                mid := rail(net(\"vss\")),
+                r2 := resistors(\"R2\", b2 := rail(net(\"vss\")), tap = \"up\", turned = [part(\"R2\")]),
             ],
             symmetry = [
                 mirror_y(nets = schematic()),
@@ -422,9 +422,9 @@ fn resistors_require_tap_and_order_body_by_tap_side() {
                 right_end(b1, r1, mid, r2, b2),
             ],
             rows = [
-                r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"up\"),
-                mid := rail(\"vss\"),
-                r2 := resistors(\"R2\", b2 := rail(\"vss\"), tap = \"down\", turned = [\"R2\"]),
+                r1 := resistors(\"R1\", b1 := rail(net(\"vss\")), tap = \"up\"),
+                mid := rail(net(\"vss\")),
+                r2 := resistors(\"R2\", b2 := rail(net(\"vss\")), tap = \"down\", turned = [part(\"R2\")]),
             ],
             symmetry = [
                 mirror_y(nets = schematic(), within = [r1, r2]),
@@ -480,9 +480,9 @@ fn resistor_images_refuses_invalid_top_to_bottom_pairings() {
                 right_end(r1, b1, mid, r2, b2),
             ],
             rows = [
-                r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"down\"),
-                mid := rail(\"vss\"),
-                r2 := resistors(\"R2\", b2 := rail(\"vss\"), tap = \"down\"),
+                r1 := resistors(\"R1\", b1 := rail(net(\"vss\")), tap = \"down\"),
+                mid := rail(net(\"vss\")),
+                r2 := resistors(\"R2\", b2 := rail(net(\"vss\")), tap = \"down\"),
             ],
             symmetry = [mirror_y(nets = schematic())],
         ),
@@ -501,7 +501,7 @@ fn resistor_images_refuses_invalid_top_to_bottom_pairings() {
     frames = [
         frame(
             columns = [left_end(r1, b1), right_end(r1, b1)],
-            rows = [r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"down\")],
+            rows = [r1 := resistors(\"R1\", b1 := rail(net(\"vss\")), tap = \"down\")],
             symmetry = [mirror_y(nets = schematic())],
         ),
     ],
@@ -520,8 +520,8 @@ fn resistor_images_refuses_invalid_top_to_bottom_pairings() {
         frame(
             columns = [left_end(r1, b1, b2, r2), right_end(r1, b1, b2, r2)],
             rows = [
-                r1 := resistors(\"R1 | R2\", b1 := rail(\"vss\"), tap = \"down\"),
-                r2 := resistors(\"R3 R4\", b2 := rail(\"vss\"), tap = \"up\"),
+                r1 := resistors(\"R1 | R2\", b1 := rail(net(\"vss\")), tap = \"down\"),
+                r2 := resistors(\"R3 R4\", b2 := rail(net(\"vss\")), tap = \"up\"),
             ],
             symmetry = [mirror_y(nets = schematic())],
         ),
@@ -540,7 +540,7 @@ fn resistor_images_refuses_invalid_top_to_bottom_pairings() {
         frame(
             columns = [left_end(r1, b1, c1), right_end(r1, b1, c1)],
             rows = [
-                r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"down\"),
+                r1 := resistors(\"R1\", b1 := rail(net(\"vss\")), tap = \"down\"),
                 c1 := capacitors(\"C1\", contacts = \"left\"),
             ],
             symmetry = [mirror_y(nets = schematic())],
@@ -564,13 +564,13 @@ fn resistor_images_refuses_invalid_top_to_bottom_pairings() {
             frame(
                 columns = [left_end(r1, b1, row_m, b2, r2), right_end(r1, b1, row_m, b2, r2)],
                 rows = [
-                    r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"down\"),
+                    r1 := resistors(\"R1\", b1 := rail(net(\"vss\")), tap = \"down\"),
                     row_m := row(
                         \"M1 | M2\",
-                        below = [t := track(wire(\"tail\", contacts(row_m)))],
+                        below = [t := track(wire(net(\"tail\"), contacts(row_m)))],
                         sd = \"up\",
                     ),
-                    r2 := resistors(\"R2\", b2 := rail(\"vss\"), tap = \"up\", turned = [\"R2\"]),
+                    r2 := resistors(\"R2\", b2 := rail(net(\"vss\")), tap = \"up\", turned = [part(\"R2\")]),
                 ],
                 symmetry = [mirror_y(nets = schematic())],
             ),
@@ -582,7 +582,7 @@ layout(
     frames = [
         frame(
             columns = [left_end(s), right_end(s)],
-            rows = [s := cells(half())],
+            rows = [s := cell(half())],
         ),
     ],
 )
@@ -675,29 +675,29 @@ fn mirror_x_scoped_to_resistors_leaves_body_joins_alone() {
     frames = [
         frame(
             columns = [
-                xl := column(\"vss\", to = \"bottom\"),
+                xl := column(net(\"vss\"), to = \"bottom\"),
                 left_end(r, b),
                 right_end(r, b),
-                xr := column(\"vss\", to = \"bottom\"),
+                xr := column(net(\"vss\"), to = \"bottom\"),
             ],
             rows = [
-                r := resistors(\"R1 | R2\", b := rail(\"vss\", via(xl, cuts = \"one\"), via(xr, cuts = \"two_x\")), tap = \"down\"),
+                r := resistors(\"R1 | R2\", b := rail(net(\"vss\"), via(xl, cuts = \"one\"), via(xr, cuts = \"two_x\")), tap = \"down\"),
             ],
             straps = [
-                s_outn := strap(\"outn\", contacts(r)),
-                s_outp := strap(\"outp\", contacts(r)),
-                s_com := strap(\"com\", contacts(r)),
+                s_outn := strap(net(\"outn\"), contacts(r)),
+                s_outp := strap(net(\"outp\"), contacts(r)),
+                s_com := strap(net(\"com\"), contacts(r)),
             ],
             symmetry = [
-                mirror_x(nets = {\"outn\": \"outp\"}, columns = {xl: xr}, within = [r, r]),
+                mirror_x(nets = {net(\"outn\"): net(\"outp\")}, columns = {xl: xr}, within = [r, r]),
             ],
         ),
     ],
     interface = interface(
         ports = [
-            port(\"outn\", s_outn),
-            port(\"outp\", s_outp),
-            port(\"com\", s_com),
+            expose(port(\"outn\"), s_outn),
+            expose(port(\"outp\"), s_outp),
+            expose(port(\"com\"), s_com),
         ],
     ),
 )
@@ -728,8 +728,8 @@ fn mirror_x_scoped_to_resistors_leaves_body_joins_alone() {
     // A `half_turn` with `about` doesn't picture resistor rows either, so
     // `within = [r, r]` leaves the outer `body` rail out for both tap sides.
     let half_turn_about = diagram.replace(
-        "mirror_x(nets = {\"outn\": \"outp\"}, columns = {xl: xr}, within = [r, r]),",
-        "half_turn(nets = {\"outn\": \"outp\"}, columns = {xl: xr}, about = [contact_set(r, \"outn\"), contact_set(r, \"outp\")], within = [r, r]),",
+        "mirror_x(nets = {net(\"outn\"): net(\"outp\")}, columns = {xl: xr}, within = [r, r]),",
+        "half_turn(nets = {net(\"outn\"): net(\"outp\")}, columns = {xl: xr}, about = [contact_set(r, net(\"outn\")), contact_set(r, net(\"outp\"))], within = [r, r]),",
     );
     let ht_down = resolved_with(&half_turn_about, &facts).unwrap();
     assert_eq!(
@@ -746,11 +746,11 @@ fn mirror_x_scoped_to_resistors_leaves_body_joins_alone() {
         frame(
             columns = [left_end(b1, r1, mid, r2, b2), right_end(b1, r1, mid, r2, b2)],
             rows = [
-                r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"up\"),
-                mid := rail(\"vss\"),
-                r2 := resistors(\"R2\", b2 := rail(\"vss\"), tap = \"down\"),
+                r1 := resistors(\"R1\", b1 := rail(net(\"vss\")), tap = \"up\"),
+                mid := rail(net(\"vss\")),
+                r2 := resistors(\"R2\", b2 := rail(net(\"vss\")), tap = \"down\"),
             ],
-            symmetry = [half_turn(nets = {\"outn\": \"outp\"}, within = [r1, r2])],
+            symmetry = [half_turn(nets = {net(\"outn\"): net(\"outp\")}, within = [r1, r2])],
         ),
     ],
 )
@@ -771,16 +771,16 @@ fn mirror_x_scoped_to_resistors_leaves_body_joins_alone() {
     frames = [
         frame(
             columns = [
-                xl := column(\"vss\", to = \"bottom\"),
+                xl := column(net(\"vss\"), to = \"bottom\"),
                 left_end(d, b),
                 right_end(d, b),
-                xr := column(\"vss\", to = \"bottom\"),
+                xr := column(net(\"vss\"), to = \"bottom\"),
             ],
             rows = [
-                d := diodes(\"D1\", b := rail(\"vss\", via(xl, cuts = \"one\"), via(xr, cuts = \"two_x\"))),
+                d := diodes(\"D1\", b := rail(net(\"vss\"), via(xl, cuts = \"one\"), via(xr, cuts = \"two_x\"))),
             ],
             straps = [
-                s_com := strap(\"com\", contacts(d)),
+                s_com := strap(net(\"com\"), contacts(d)),
             ],
             symmetry = [
                 mirror_x(nets = {}, columns = {xl: xr}, within = [d, d]),
@@ -789,7 +789,7 @@ fn mirror_x_scoped_to_resistors_leaves_body_joins_alone() {
     ],
     interface = interface(
         ports = [
-            port(\"com\", s_com),
+            expose(port(\"com\"), s_com),
         ],
     ),
 )

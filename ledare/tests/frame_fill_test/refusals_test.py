@@ -226,7 +226,7 @@ class RefusalsTest(unittest.TestCase):
                     r"`upper_a` \(\d+ nm\) and `lower_a` \(\d+ nm\)",
                 )
                 self.assertIn(
-                    'mirror_y(nets = {"inp1": "inp2", "outn1": "outn2"})',
+                    'mirror_y(nets = {net("inp1"): net("inp2"), net("outn1"): net("outn2")})',
                     words,
                 )
 

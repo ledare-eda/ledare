@@ -13,11 +13,11 @@ def comparator():
     return layout(
         interface = interface(
             ports = [
-                forward("XC.clk"),
-                forward("XC.outn"),
-                forward("XC.outp"),
-                forward("XC.vdd"),
-                forward("XC.vss"),
+                forward(pin("XC.clk")),
+                forward(pin("XC.outn")),
+                forward(pin("XC.outp")),
+                forward(pin("XC.vdd")),
+                forward(pin("XC.vss")),
             ],
         ),
         frames = [
@@ -27,7 +27,7 @@ def comparator():
                     right_end(cmp),
                 ],
                 rows = [
-                    cmp := cells("XC"),
+                    cmp := cell(part("XC")),
                 ],
             ),
         ],
@@ -37,29 +37,32 @@ def comparator():
 layout(
     interface = interface(
         ports = [
-            forward("XC.clk"),
-            forward("XC.outn"),
-            forward("XC.outp"),
-            forward("XC.vdd"),
-            forward("XC.vss"),
+            forward(pin("XC.clk")),
+            forward(pin("XC.outn")),
+            forward(pin("XC.outp")),
+            forward(pin("XC.vdd")),
+            forward(pin("XC.vss")),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(c),
-                sl := column("vss", layer = "m3"),
-                clk_col := column("clk", layer = "m3"),
-                sr := column("vss", layer = "m3"),
+                sl := column(net("vss"), layer = "m3"),
+                clk_col := column(net("clk"), layer = "m3"),
+                sr := column(net("vss"), layer = "m3"),
                 right_end(c),
             ],
             rows = [
-                c := cells(comparator()),
-                t := track(wire("vss", sl, contacts(c), sr), wire("clk", [contacts(c), clk_col])),
+                c := cell(comparator()),
+                t := track(
+                    wire(net("vss"), sl, contacts(c), sr),
+                    wire(net("clk"), [contacts(c), clk_col]),
+                ),
             ],
         ),
     ],
     statements = [
-        shield("clk", by = "vss"),
+        shield(net("clk"), by = net("vss")),
     ],
 )

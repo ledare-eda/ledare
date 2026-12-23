@@ -8,9 +8,9 @@ ota.stk:26:17: `load`'s gate straps of "x" in its left half has no image under t
 ota.stk:26:17: `load`'s gate straps of "x" in its right half has no image under the symmetry statement at line 78 that compares it (in ota on gf180mcuD, ota on sky130A, ota_fast on gf180mcuD, ota_fast on sky130A)
                 load := row(
                 ^^^^^^^^^^^^
-ota.stk:31:65: "out" at `out` on `t_drains_load` has no image under the symmetry statement at line 78 that compares it (in ota on gf180mcuD, ota on sky130A, ota_fast on gf180mcuD, ota_fast on sky130A)
-                            wire("out", [contacts(right(load)), out]),
-                                                                ^^^
+ota.stk:31:70: "out" at `out` on `t_drains_load` has no image under the symmetry statement at line 78 that compares it (in ota on gf180mcuD, ota on sky130A, ota_fast on gf180mcuD, ota_fast on sky130A)
+                            wire(net("out"), [contacts(right(load)), out]),
+                                                                     ^^^
 ota.stk:43:63: "x" at `x` on `t_drains_pair` has no image under the symmetry statement at line 78 that compares it (in ota on gf180mcuD, ota on sky130A, ota_fast on gf180mcuD, ota_fast on sky130A)
                                 [inner(contacts(left(pair))), x],
                                                               ^
@@ -20,9 +20,9 @@ ota.stk:44:33: "x" at `load`'s gate straps of "x" on `t_drains_pair` has no imag
 ota.stk:48:64: "out" at `out` on `t_drains_pair` has no image under the symmetry statement at line 78 that compares it (in ota on gf180mcuD, ota on sky130A, ota_fast on gf180mcuD, ota_fast on sky130A)
                                 [inner(contacts(right(pair))), out],
                                                                ^^^
-ota.stk:64:40: the free end of a wire on "inp" on `t_inputs` is placed by no symmetry statement: the statement at line 78 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in ota on gf180mcuD, ota on sky130A, ota_fast on gf180mcuD, ota_fast on sky130A)
-                    inp := wire("inp", end(), gate(pair)),
-                                       ^^^^^
-ota.stk:65:52: the free end of a wire on "inn" on `t_inputs` is placed by no symmetry statement: the statement at line 78 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in ota on gf180mcuD, ota on sky130A, ota_fast on gf180mcuD, ota_fast on sky130A)
-                    inn := wire("inn", gate(pair), end()),
-                                                   ^^^^^
+ota.stk:64:45: the free end of a wire on "inp" on `t_inputs` is placed by no symmetry statement: the statement at line 78 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in ota on gf180mcuD, ota on sky130A, ota_fast on gf180mcuD, ota_fast on sky130A)
+                    inp := wire(net("inp"), end(), gate(pair)),
+                                            ^^^^^
+ota.stk:65:57: the free end of a wire on "inn" on `t_inputs` is placed by no symmetry statement: the statement at line 78 pairs it with free ends alone, which places neither, so its length is the lowering's: the current lowering draws it toward its image, out as far as the rules allow where the image lies ahead of it, back to its last join where the image lies behind it (in ota on gf180mcuD, ota on sky130A, ota_fast on gf180mcuD, ota_fast on sky130A)
+                    inn := wire(net("inn"), gate(pair), end()),
+                                                        ^^^^^

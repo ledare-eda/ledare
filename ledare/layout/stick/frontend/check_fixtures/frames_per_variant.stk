@@ -11,9 +11,9 @@ layout(
                 right_end(top, pair, bottom),
             ],
             rows = [
-                top := rail("vdd"),
+                top := rail(net("vdd")),
                 pair := row("M1 | M2", sd = "up"),
-                bottom := rail("vss"),
+                bottom := rail(net("vss")),
             ],
             when = gf180,
         ),
@@ -23,10 +23,10 @@ layout(
                 right_end(top, pair, tail, bottom),
             ],
             rows = [
-                top := rail("vdd"),
+                top := rail(net("vdd")),
                 pair := row("M1 | M2", sd = "up"),
                 tail := row("M0", sd = "down"),
-                bottom := rail("vss"),
+                bottom := rail(net("vss")),
             ],
             when = not gf180,
         ),
@@ -37,7 +37,7 @@ layout(
             ],
             rows = [
                 tail := row("M0", sd = "down"),
-                ground2 := rail("vss"),
+                ground2 := rail(net("vss")),
             ],
             why = "gf180mcuD's tail stands in a frame of its own",
             when = gf180,
@@ -48,13 +48,13 @@ layout(
                 right_end(ground3),
             ],
             rows = [
-                ground3 := rail("vss"),
+                ground3 := rail(net("vss")),
             ],
         ),
     ],
     straps = [
-        strap("vss", ground2, ground3, layer = "m2", when = gf180),
-        strap("vss", bottom, ground3, layer = "m2", when = not gf180),
+        strap(net("vss"), ground2, ground3, layer = "m2", when = gf180),
+        strap(net("vss"), bottom, ground3, layer = "m2", when = not gf180),
     ],
     statements = [
         least_gap(core, second, 100, when = gf180),

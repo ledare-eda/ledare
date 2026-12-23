@@ -102,7 +102,7 @@ impl<S> Refusal<S> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Words {
     /// A stick diagram's, Stick's front end's: a subcell called as
-    /// `cells(name())`, its pins declared in `interface(ports = [...])`;
+    /// `cell(name())`, its pins declared in `interface(ports = [...])`;
     /// each layout a diagram.
     Diagram,
     /// A procedural layout's, the host's: a subcell placed as
@@ -310,7 +310,7 @@ pub struct Call<S> {
     /// The subcell's name: a diagram's `def`'s, a script's call's cut's,
     /// its function's with its arguments where it has some.
     pub subcell: String,
-    /// The row of cells, where a diagram's `cells(name())` or a script's
+    /// The row of cells, where a diagram's `cell(name())` or a script's
     /// `cells("row", name)` or `cells("row", subcell(name, ...))` stands.
     pub at: S,
     /// The row's turn of the subcell, in degrees, 0, 90, 180 or 270: 0

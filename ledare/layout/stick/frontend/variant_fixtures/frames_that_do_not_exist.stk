@@ -11,7 +11,7 @@ layout(
                 right_end(top),
             ],
             rows = [
-                top := rail("vss", width = 100 // (p().count - 2)),
+                top := rail(net("vss"), width = 100 // (p().count - 2)),
             ],
             when = not gf180,
         ),
@@ -21,7 +21,7 @@ layout(
                 right_end(bottom),
             ],
             rows = [
-                bottom := rail("vss", width = 100 // p().count),
+                bottom := rail(net("vss"), width = 100 // p().count),
             ],
         ),
     ],

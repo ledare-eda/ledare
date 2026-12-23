@@ -23,18 +23,18 @@ fn expanded_on_edited_rows(
 /// Two rows' gate straps of "bias", `upper`'s over `lower`'s, on one wire
 /// between them, as gates_facing.stk writes them.
 const GATES_FACING: &str = "                upper := row(\"MA\", sd = \"up\"),
-                t_bias := track(wire(\"bias\", gate(upper), gate(lower))),
+                t_bias := track(wire(net(\"bias\"), gate(upper), gate(lower))),
                 lower := row(\"M0\", sd = \"down\"),
-                ground := rail(\"vss\"),
+                ground := rail(net(\"vss\")),
 ";
 
 /// GATES_FACING's rows with a wire whose two joins state `cuts` that
 /// differ, which name the joins' vias, so that the pair is joined on the
 /// wire's track, by two vias.
 const GATES_FACING_UNTAKEN: &str = "                upper := row(\"MA\", sd = \"up\"),
-                t_bias := track(wire(\"bias\", gate(upper, cuts = \"two_x\"), gate(lower, cuts = \"two_y\"))),
+                t_bias := track(wire(net(\"bias\"), gate(upper, cuts = \"two_x\"), gate(lower, cuts = \"two_y\"))),
                 lower := row(\"M0\", sd = \"down\"),
-                ground := rail(\"vss\"),
+                ground := rail(net(\"vss\")),
 ";
 
 /// GATES_FACING expanded with `lower`'s gate strap moved across so that
@@ -248,14 +248,14 @@ fn gates_facing_with_a(joins: &str) -> String {
         frame(
             columns = [
                 left_end(upper, lower, ground),
-                a := column(\"bias\"),
+                a := column(net(\"bias\")),
                 right_end(upper, lower, ground),
             ],
             rows = [
                 upper := row(\"MA\", sd = \"up\"),
-                t_bias := track(wire(\"bias\", {joins})),
+                t_bias := track(wire(net(\"bias\"), {joins})),
                 lower := row(\"M0\", sd = \"down\"),
-                ground := rail(\"vss\"),
+                ground := rail(net(\"vss\")),
             ],
         ),
     ],

@@ -2,22 +2,28 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("thru", thru), port("x", w_x), port("vss", ground)]),
+    interface = interface(
+        ports = [
+            expose(port("thru"), thru),
+            expose(port("x"), w_x),
+            expose(port("vss"), ground),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(load, ground),
                 right_end(load, ground),
-                xc := column("x"),
-                thru := column("thru", to = ["top", "bottom"]),
+                xc := column(net("x")),
+                thru := column(net("thru"), to = ["top", "bottom"]),
             ],
             rows = [
                 load := row("MD", sd = "down"),
-                t := track(w_x := wire("x", contacts(load), xc, layer = "m2")),
-                ground := rail("vss", contacts(load)),
+                t := track(w_x := wire(net("x"), contacts(load), xc, layer = "m2")),
+                ground := rail(net("vss"), contacts(load)),
             ],
             straps = [
-                strap("x", contacts(load), gate(load)),
+                strap(net("x"), contacts(load), gate(load)),
             ],
         ),
     ],

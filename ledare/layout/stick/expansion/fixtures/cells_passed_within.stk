@@ -10,17 +10,17 @@
 layout(
     interface = interface(
         ports = [
-            port("inp", sites = {"l": site("X7.p"), "o": site("X9.p")}),
-            port("inn", sites = {"l": site("X7.q"), "o": site("X9.q")}),
-            port("outp", sites = {"l": site("X7.l"), "o": site("X9.l")}),
-            port("outn", sites = {"l": site("X7.r"), "o": site("X9.r")}),
-            port("bias", site("XT.c")),
+            expose(port("inp"), sites = {"l": site(pin("X7.p")), "o": site(pin("X9.p"))}),
+            expose(port("inn"), sites = {"l": site(pin("X7.q")), "o": site(pin("X9.q"))}),
+            expose(port("outp"), sites = {"l": site(pin("X7.l")), "o": site(pin("X9.l"))}),
+            expose(port("outn"), sites = {"l": site(pin("X7.r")), "o": site(pin("X9.r"))}),
+            expose(port("bias"), site(pin("XT.c"))),
         ],
         requires_from_parent = [
-            connect("inp", all_sites = True),
-            connect("inn", all_sites = True),
-            connect("outp", all_sites = True),
-            connect("outn", all_sites = True),
+            connect(port("inp"), all_sites = True),
+            connect(port("inn"), all_sites = True),
+            connect(port("outp"), all_sites = True),
+            connect(port("outn"), all_sites = True),
         ],
     ),
     frames = [
@@ -30,12 +30,15 @@ layout(
                 right_end(lone, other, axis),
             ],
             rows = [
-                lone := cells("X7"),
-                other := cells("X9"),
-                axis := cells("XT"),
+                lone := cell(part("X7")),
+                other := cell(part("X9")),
+                axis := cell(part("XT")),
             ],
             symmetry = [
-                mirror_x(nets = {"inp": "inn", "outp": "outn"}, within = [lone, other]),
+                mirror_x(
+                    nets = {net("inp"): net("inn"), net("outp"): net("outn")},
+                    within = [lone, other],
+                ),
             ],
         ),
     ],

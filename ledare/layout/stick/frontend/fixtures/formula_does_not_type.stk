@@ -21,12 +21,12 @@ layout(
         frame(
             columns = [
                 left_end(top),
-                vss := column("vss"),
-                a_ := column("a", layer = "m6", to = "left"),
+                vss := column(net("vss")),
+                a_ := column(net("a"), layer = "m6", to = "left"),
                 right_end(top),
             ],
             rows = [
-                top := rail("vss", vss),
+                top := rail(net("vss"), vss),
                 pair := row("M1", sd = "left", dummies = True),
                 cap := capacitors("C1", contacts = "up"),
             ],
@@ -34,9 +34,9 @@ layout(
     ],
     statements = [
         require(a > 0 and b and c and d and e > 0 and f and g < 0 and h and i, why = "w"),
-        min_width(["vss"], "wide"),
-        spacing(["a"], ["b"], times = p().width),
-        same_metal(["M1"], coverage = "all"),
+        min_width([net("vss")], "wide"),
+        spacing([net("a")], [net("b")], times = p().width),
+        same_metal([part("M1")], coverage = "all"),
         require(p().count, why = "w"),
     ],
 )

@@ -14,11 +14,11 @@
 layout(
     interface = interface(
         ports = [
-            port("t", w_t),
-            port("a", w_a),
-            port("n", w_n),
-            port("y", w_y),
-            port("vss", w_vss),
+            expose(port("t"), w_t),
+            expose(port("a"), w_a),
+            expose(port("n"), w_n),
+            expose(port("y"), w_y),
+            expose(port("vss"), w_vss),
         ],
     ),
     frames = [
@@ -30,19 +30,23 @@ layout(
             rows = [
                 stages := cells(
                     "X1 X2",
-                    mirrored = ["X1"],
+                    mirrored = [part("X1")],
                     above = [
-                        t_t := track(w_t := wire("t", contacts(stages), layer = "m5", to = "left")),
-                        t_a := track(w_a := wire("a", contacts(stages), layer = "m4", to = "left")),
+                        t_t := track(
+                            w_t := wire(net("t"), contacts(stages), layer = "m5", to = "left"),
+                        ),
+                        t_a := track(
+                            w_a := wire(net("a"), contacts(stages), layer = "m4", to = "left"),
+                        ),
                         t_n := track(
-                            w_n := wire("n", contacts(stages), layer = "m4", to = "right"),
+                            w_n := wire(net("n"), contacts(stages), layer = "m4", to = "right"),
                         ),
                         t_y := track(
-                            w_y := wire("y", contacts(stages), layer = "m4", to = "right"),
+                            w_y := wire(net("y"), contacts(stages), layer = "m4", to = "right"),
                         ),
                         t_vss := track(
                             w_vss := wire(
-                                "vss",
+                                net("vss"),
                                 contacts(stages),
                                 layer = "m4",
                                 to = ["left", "right"],

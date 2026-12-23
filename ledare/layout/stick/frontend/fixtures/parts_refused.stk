@@ -6,23 +6,23 @@ layout(
         frame(
             columns = [
                 left_end(pair),
-                a := column("outn", centred_on = inner(contact_set(pair, "outn"))),
-                b := column("outp", centred_on = outer(contact_set(right(pair), "outp"), "two")),
-                c := column("outp", centred_on = inner(left(pair))),
-                d := column("outp", centred_on = inner(contact_set(right(pair), "outp"), 1, 2)),
+                a := column(net("outn"), centred_on = inner(contact_set(pair, net("outn")))),
+                b := column(net("outp"), centred_on = outer(contact_set(right(pair), net("outp")), "two")),
+                c := column(net("outp"), centred_on = inner(left(pair))),
+                d := column(net("outp"), centred_on = inner(contact_set(right(pair), net("outp")), 1, 2)),
                 right_end(pair),
             ],
             rows = [
-                t := track(wire("outn", [contacts(left(pair)), a])),
+                t := track(wire(net("outn"), [contacts(left(pair)), a])),
                 pair := row("M1 M2 | M2 M1", sd = "up"),
             ],
         ),
     ],
     statements = [
-        above(a, inner(contact_set(left(pair), "tail"))),
-        left_of(inner(contact_set(left(pair), "tail")), outer(contact_set(right(pair), "tail"))),
-        left_of(a, inner(contact_set(left(pair), "tail")), layers = ["m3"]),
-        left_of(t, inner(contact_set(left(pair), "tail"))),
+        above(a, inner(contact_set(left(pair), net("tail")))),
+        left_of(inner(contact_set(left(pair), net("tail"))), outer(contact_set(right(pair), net("tail")))),
+        left_of(a, inner(contact_set(left(pair), net("tail"))), layers = ["m3"]),
+        left_of(t, inner(contact_set(left(pair), net("tail")))),
         left_of(a, contacts(left(pair))),
     ],
 )

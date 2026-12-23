@@ -119,8 +119,8 @@ fn sources_that_disagree_are_refused_naming_each() {
 /// the second, naming both.
 #[test]
 fn two_statements_about_two_heights_are_refused() {
-    let first = axis("f.mirror_y(nets = {\"a\": \"b\"})", 5);
-    let second = axis("f.mirror_y(nets = {\"c\": \"d\"})", 50);
+    let first = axis("f.mirror_y(nets = {net(\"a\"): net(\"b\")})", 5);
+    let second = axis("f.mirror_y(nets = {net(\"c\"): net(\"d\")})", 50);
     let heights = vec![
         (&first, vec![source("one", 100)]),
         (&second, vec![source("other", 140)]),
@@ -130,7 +130,7 @@ fn two_statements_about_two_heights_are_refused() {
     assert_eq!(
         found.words,
         "the frame `f`'s statements ask for its fill mirrored top to bottom about two heights: \
-         f.mirror_y(nets = {\"a\": \"b\"}) about y = 50 nm, and f.mirror_y(nets = {\"c\": \"d\"}) \
+         f.mirror_y(nets = {net(\"a\"): net(\"b\")}) about y = 50 nm, and f.mirror_y(nets = {net(\"c\"): net(\"d\")}) \
          about y = 70 nm; a frame's fill is mirrored about one"
     );
 }

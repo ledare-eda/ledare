@@ -15,7 +15,7 @@ layout(
             ],
             rows = [
                 upper := capacitor_units("CCa CCb", legs = "down"),
-                tie := rail("vss"),
+                tie := rail(net("vss")),
                 lower := capacitor_units("CCb CCa", legs = "down"),
             ],
             symmetry = [
@@ -28,9 +28,9 @@ layout(
                 right_end(top, middle, bottom),
             ],
             rows = [
-                top := rail("vss"),
+                top := rail(net("vss")),
                 middle := capacitor_units("CS", legs = "up"),
-                bottom := rail("vss"),
+                bottom := rail(net("vss")),
             ],
             symmetry = [
                 mirror_y(),

@@ -9,10 +9,10 @@ layout(
                 right_end(vdd, pmos, nmos, vss),
             ],
             rows = [
-                vdd := rail("vdd"),
+                vdd := rail(net("vdd")),
                 pmos := row("MP", sd = "up"),
                 nmos := row("MN", sd = "down"),
-                vss := rail("vss"),
+                vss := rail(net("vss")),
             ],
         ),
     ],

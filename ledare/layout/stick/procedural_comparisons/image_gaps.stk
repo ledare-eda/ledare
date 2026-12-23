@@ -6,18 +6,18 @@ layout(
         frame(
             columns = [
                 left_end(a, b, ground, c, d),
-                vss_col := column("vss", to = "bottom"),
-                out_col := column("outp"),
+                vss_col := column(net("vss"), to = "bottom"),
+                out_col := column(net("outp")),
                 right_end(a, b, ground, c, d),
             ],
             rows = [
                 a := row("MA", sd = "down"),
-                t_out_a := track(wire("outp", [contacts(a), out_col])),
-                t_vss_a := track(wire("vss", [contacts(a), vss_col])),
+                t_out_a := track(wire(net("outp"), [contacts(a), out_col])),
+                t_vss_a := track(wire(net("vss"), [contacts(a), vss_col])),
                 b := row("MB", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
                 c := row("MB", sd = "down"),
-                t_out_d := track(wire("outp", [contacts(d), out_col])),
+                t_out_d := track(wire(net("outp"), [contacts(d), out_col])),
                 d := row("MA", sd = "up"),
             ],
             symmetry = [

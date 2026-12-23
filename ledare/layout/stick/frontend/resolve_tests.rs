@@ -32,12 +32,12 @@ fn a_row_of_cells_statements_resolve_to_their_sets_rows_ports_and_pairs() {
                 right_end(comparator, arrays),
             ],
             rows = [
-                comparator := cells(
-                    \"XC\",
+                comparator := cell(
+                    part(\"XC\"),
                     above = [
                         t_vdd := track(
                             w_vdd := wire(
-                                \"vdd\",
+                                net(\"vdd\"),
                                 contacts(comparator),
                                 layer = \"m1\",
                                 to = [\"left\", \"right\"],
@@ -45,7 +45,7 @@ fn a_row_of_cells_statements_resolve_to_their_sets_rows_ports_and_pairs() {
                         ),
                     ],
                 ),
-                arrays := cells(\"XP | XN\", mirrored = [\"XP\"]),
+                arrays := cells(\"XP | XN\", mirrored = [part(\"XP\")]),
             ],
             symmetry = [
                 mirror_x(nets = schematic()),
@@ -54,16 +54,16 @@ fn a_row_of_cells_statements_resolve_to_their_sets_rows_ports_and_pairs() {
     ],
     statements = [
         exact_gap(comparator, arrays, 0),
-        meet(contact_set(comparator, \"topp\"), contact_set(left(arrays), \"topp\")),
+        meet(contact_set(comparator, net(\"topp\")), contact_set(left(arrays), net(\"topp\"))),
         exclude_fill(arrays, why = \"the arrays keep the fill out\"),
     ],
     interface = interface(
         ports = [
-            port(\"vdd\", w_vdd),
-            forward(\"XC.clk\"),
-            forward(\"XC.outn\"),
-            forward(\"XC.outp\"),
-            forward(\"XC.vss\"),
+            expose(port(\"vdd\"), w_vdd),
+            forward(pin(\"XC.clk\")),
+            forward(pin(\"XC.outn\")),
+            forward(pin(\"XC.outp\")),
+            forward(pin(\"XC.vss\")),
         ],
     ),
 )
@@ -102,7 +102,7 @@ fn a_row_of_cells_statements_resolve_to_their_sets_rows_ports_and_pairs() {
     );
     assert_eq!(
         meet.text,
-        "meet(contact_set(comparator, \"topp\"), contact_set(left(arrays), \"topp\"))"
+        "meet(contact_set(comparator, net(\"topp\")), contact_set(left(arrays), net(\"topp\")))"
     );
     assert_eq!(
         excluded.kind,
@@ -128,14 +128,14 @@ fn a_line_up_resolves_to_its_two_sets() {
                 right_end(arrays, comparator),
             ],
             rows = [
-                arrays := cells(\"XP | XN\", mirrored = [\"XP\"]),
-                comparator := cells(\"XC\"),
+                arrays := cells(\"XP | XN\", mirrored = [part(\"XP\")]),
+                comparator := cell(part(\"XC\")),
             ],
         ),
     ],
     statements = [
-        line_up(contact_set(comparator, \"vss\"), contact_set(left(arrays), \"vss\")),
-        line_up(contact_set(comparator, \"vss\"), contact_set(right(arrays), \"vss\")),
+        line_up(contact_set(comparator, net(\"vss\")), contact_set(left(arrays), net(\"vss\"))),
+        line_up(contact_set(comparator, net(\"vss\")), contact_set(right(arrays), net(\"vss\"))),
     ],
 )
 ";
@@ -167,7 +167,7 @@ fn a_line_up_resolves_to_its_two_sets() {
     );
     assert_eq!(
         variant.statements[0].text,
-        "line_up(contact_set(comparator, \"vss\"), contact_set(left(arrays), \"vss\"))"
+        "line_up(contact_set(comparator, net(\"vss\")), contact_set(left(arrays), net(\"vss\")))"
     );
 }
 
@@ -186,7 +186,7 @@ fn schematic_nets_keep_a_pair_whose_image_stands_in_another_frame() {
                 right_end(left_row),
             ],
             rows = [
-                left_row := cells(\"XP\"),
+                left_row := cell(part(\"XP\")),
             ],
             symmetry = [
                 mirror_x(nets = schematic()),
@@ -198,7 +198,7 @@ fn schematic_nets_keep_a_pair_whose_image_stands_in_another_frame() {
                 right_end(right_row),
             ],
             rows = [
-                right_row := cells(\"XN\"),
+                right_row := cell(part(\"XN\")),
             ],
         ),
     ],
@@ -303,34 +303,34 @@ fn a_join_takes_the_net_of_the_route_that_it_is_written_in() {
 
 layout(
     interface = interface(
-        ports = [port("a", a_c), port("vdd", vdd_c), port("vss", vss_c), port("y", y_c)],
+        ports = [expose(port("a"), a_c), expose(port("vdd"), vdd_c), expose(port("vss"), vss_c), expose(port("y"), y_c)],
     ),
     frames = [
         frame(
             columns = [
                 left_end(vdd_r, stages, mn, vss_r),
                 right_end(vdd_r, stages, mn, vss_r),
-                vdd_c := column("vdd", to = "top"),
-                vss_c := column("vss", to = "bottom"),
-                a_c := column("a", to = "top"),
-                y_c := column("y", to = ["top", "bottom"]),
+                vdd_c := column(net("vdd"), to = "top"),
+                vss_c := column(net("vss"), to = "bottom"),
+                a_c := column(net("a"), to = "top"),
+                y_c := column(net("y"), to = ["top", "bottom"]),
             ],
             rows = [
-                vdd_r := rail("vdd"),
+                vdd_r := rail(net("vdd")),
                 stages := cells(
                     "X1 X2",
-                    above = [t_vdd := track(wire("vdd", {vdd}, vdd_c, layer = "m4"))],
-                    below = [t_vss := track(wire("vss", {vss}, vss_c, layer = "m4"))],
+                    above = [t_vdd := track(wire(net("vdd"), {vdd}, vdd_c, layer = "m4"))],
+                    below = [t_vss := track(wire(net("vss"), {vss}, vss_c, layer = "m4"))],
                     when = one,
                 ),
-                stages := cells(
-                    "X3",
-                    above = [t_x3 := track(wire("vdd", {vdd}, vdd_c, layer = "m4"))],
+                stages := cell(
+                    part("X3"),
+                    above = [t_x3 := track(wire(net("vdd"), {vdd}, vdd_c, layer = "m4"))],
                     when = not one,
                 ),
-                t_a := track(wire("a", contacts(stages), gate(mn), a_c, layer = "m4")),
+                t_a := track(wire(net("a"), contacts(stages), gate(mn), a_c, layer = "m4")),
                 mn := row("MN", sd = "down"),
-                vss_r := rail("vss", contacts(mn), vss_c),
+                vss_r := rail(net("vss"), contacts(mn), vss_c),
             ],
         ),
     ],
@@ -370,7 +370,7 @@ layout(
     assert_eq!(resolved(&diagram("True", whole, single)), exchanged);
 
     // A pin of the one supply doesn't follow its join to the other.
-    let pinned = "contacts(stages, only = [\"X1.vdd\"], cuts = \"one\")";
+    let pinned = "contacts(stages, only = [pin(\"X1.vdd\")], cuts = \"one\")";
     resolve_text(&diagram("True", pinned, whole), &facts).expect("X1's vdd pin is on vdd");
     let errs = resolve_text(&diagram("True", whole, pinned), &facts)
         .expect_err("X1's vdd pin is not on vss")
@@ -399,28 +399,28 @@ fn between_joins_selects_the_runs_joins_by_row_and_takes_no_choices() {
             r#"layout(
     interface = interface(
         ports = [
-            port("a", {access}),
-            port("vdd", vdd_c),
-            port("vss", vss_c),
-            port("y", y_c),
+            expose(port("a"), {access}),
+            expose(port("vdd"), vdd_c),
+            expose(port("vss"), vss_c),
+            expose(port("y"), y_c),
         ],
     ),
     frames = [
         frame(
             columns = [
-                a_c := column("a", to = "top"),
+                a_c := column(net("a"), to = "top"),
                 left_end(vdd_r, mp, mn, vss_r),
-                y_c := column("y", to = ["top", "bottom"]),
+                y_c := column(net("y"), to = ["top", "bottom"]),
                 right_end(vdd_r, mp, mn, vss_r),
-                vdd_c := column("vdd", to = ["top", "bottom"]),
-                vss_c := column("vss", to = ["top", "bottom"]),
+                vdd_c := column(net("vdd"), to = ["top", "bottom"]),
+                vss_c := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
-                vdd_r := rail("vdd", contacts(mp), vdd_c),
-                mp := row("MP", below = [t_yp := track(wire("y", [contacts(mp), y_c]))], sd = "up"),
-                t_a := track(w_a := wire("a", a_c, gate(mp), gate(mn))),
-                mn := row("MN", below = [t_yn := track(wire("y", [contacts(mn), y_c]))], sd = "down"),
-                vss_r := rail("vss", contacts(mn), vss_c),
+                vdd_r := rail(net("vdd"), contacts(mp), vdd_c),
+                mp := row("MP", below = [t_yp := track(wire(net("y"), [contacts(mp), y_c]))], sd = "up"),
+                t_a := track(w_a := wire(net("a"), a_c, gate(mp), gate(mn))),
+                mn := row("MN", below = [t_yn := track(wire(net("y"), [contacts(mn), y_c]))], sd = "down"),
+                vss_r := rail(net("vss"), contacts(mn), vss_c),
             ],
         ),
     ],
@@ -445,8 +445,11 @@ fn between_joins_selects_the_runs_joins_by_row_and_takes_no_choices() {
 
     // The port's name doesn't bind the selection: the run's net does, and it
     // is the port's or refused.
-    let wrong = text.replace("port(\"a\", between_joins", "port(\"y\", between_joins");
-    let wrong = wrong.replace("port(\"y\", y_c)", "port(\"a\", a_c)");
+    let wrong = text.replace(
+        "expose(port(\"a\"), between_joins",
+        "expose(port(\"y\"), between_joins",
+    );
+    let wrong = wrong.replace("expose(port(\"y\"), y_c)", "expose(port(\"a\"), a_c)");
     let errs = resolve_text(&wrong, &facts)
         .expect_err("w_a is not on y")
         .join("\n");

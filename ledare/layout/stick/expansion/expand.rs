@@ -108,8 +108,8 @@
 //! | A within, of a strap's landing at its rail's end | its label, the end in the diagram's words, `/`, and its via | `right_end(ground)/strap.vss.ground-ground2/ground` |
 //! | A within, of a column written within a band's ends | its label, the band's ends and the column as `columns` writes them, `/`, and its run's piece, or its join, a via or a junction, where it has none | `left_end(tail), tail_col, right_end(tail)/tail_col/t_tail-top` |
 //! | An order | its label, the statement that states it or would, as `print` writes it, `/`, and its two items | `left_of(a, b)/a/t-top/b/t-top`, `above(pair, t_tail)/row.pair/t_tail.tail/...` |
-//! | A correspondence | its statement's text as `print` writes it, without its `when`, after its frame's name and `.` where the layout has several frames | `mirror_x(nets = {"inp": "inn"}, columns = {inp_col: inn_col})` |
-//! | A spacing, a width, the same metal | its statement's text as `print` writes it | `spacing(["clk"], ["tail"], times = 3)` |
+//! | A correspondence | its statement's text as `print` writes it, without its `when`, after its frame's name and `.` where the layout has several frames | `mirror_x(nets = {net("inp"): net("inn")}, columns = {inp_col: inn_col})` |
+//! | A spacing, a width, the same metal | its statement's text as `print` writes it | `spacing([net("clk")], [net("tail")], times = 3)` |
 //!
 //! A pin keeps the rows' name of its contact, which a later join that takes
 //! the contact shares. A name that two things would share is refused at
@@ -554,7 +554,7 @@ pub(super) fn contact_target(contact: &Contact) -> String {
             format!("`{}.{}`", contact.device, contact.terminal)
         } else {
             format!(
-                "`site(\"{}.{}\", {:?})`",
+                "`site(pin(\"{}.{}\"), key = {:?})`",
                 contact.device, contact.terminal, contact.site_key
             )
         }

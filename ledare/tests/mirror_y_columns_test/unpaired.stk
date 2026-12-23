@@ -3,19 +3,19 @@
 
 """
     The same top-to-bottom stage as `paired.stk` without `columns = {op_c: on_c}`: `op_c` is pushed
-    right of `vss_col` by `spacing(["outp"], ["vss"], times = 30)` while `on_c` is left unpaired, so
-    the lowering places `on_c` tight against `vss_col` at a different x and the symmetry report
-    finds mismatches (`columns_test.rs`).
+    right of `vss_col` by `spacing([net("outp")], [net("vss")], times = 30)` while `on_c` is left
+    unpaired, so the lowering places `on_c` tight against `vss_col` at a different x and the
+    symmetry report finds mismatches (`columns_test.rs`).
 """
 
 layout(
     interface = interface(
         ports = [
-            port("outp", edge_part(op_c, "top")),
-            port("outn", edge_part(on_c, "bottom")),
-            port("inp", w_inp),
-            port("vss", ground),
-            port("inn", w_inn),
+            expose(port("outp"), edge_part(op_c, "top")),
+            expose(port("outn"), edge_part(on_c, "bottom")),
+            expose(port("inp"), w_inp),
+            expose(port("vss"), ground),
+            expose(port("inn"), w_inn),
         ],
     ),
     frames = [
@@ -23,20 +23,20 @@ layout(
             columns = [
                 left_end(rail_u, upper, ground, lower, rail_l),
                 right_end(rail_u, upper, ground, lower, rail_l),
-                vss_col := column("vss"),
-                op_c := column("outp", to = "top"),
-                on_c := column("outn", to = "bottom"),
+                vss_col := column(net("vss")),
+                op_c := column(net("outp"), to = "top"),
+                on_c := column(net("outn"), to = "bottom"),
             ],
             rows = [
-                rail_u := rail("vss", contacts(upper), vss_col),
-                t_outp := track(wire("outp", contacts(upper), op_c)),
+                rail_u := rail(net("vss"), contacts(upper), vss_col),
+                t_outp := track(wire(net("outp"), contacts(upper), op_c)),
                 upper := row("M1", sd = "up"),
-                t_inp := track(w_inp := wire("inp", gate(upper), to = "left")),
-                ground := rail("vss", vss_col),
-                t_inn := track(w_inn := wire("inn", gate(lower), to = "left")),
+                t_inp := track(w_inp := wire(net("inp"), gate(upper), to = "left")),
+                ground := rail(net("vss"), vss_col),
+                t_inn := track(w_inn := wire(net("inn"), gate(lower), to = "left")),
                 lower := row("M2", sd = "down"),
-                t_outn := track(wire("outn", contacts(lower), on_c)),
-                rail_l := rail("vss", contacts(lower), vss_col),
+                t_outn := track(wire(net("outn"), contacts(lower), on_c)),
+                rail_l := rail(net("vss"), contacts(lower), vss_col),
             ],
             symmetry = [
                 mirror_y(nets = schematic()),
@@ -44,6 +44,6 @@ layout(
         ),
     ],
     statements = [
-        spacing(["outp"], ["vss"], times = 30),
+        spacing([net("outp")], [net("vss")], times = 30),
     ],
 )

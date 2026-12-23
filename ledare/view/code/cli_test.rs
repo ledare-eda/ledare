@@ -49,7 +49,7 @@ fn default_formats_uses_cwd_and_explicit_formats_uses_workdir() {
     let dir = temp_dir("workdir");
     fs::write(
         dir.join("block.stk"),
-        "row = nmos(\"core\")\nt := track(wire(\"a\", end()))\n",
+        "row = nmos(\"core\")\nt := track(wire(net(\"a\"), end()))\n",
     )
     .expect("write input");
 

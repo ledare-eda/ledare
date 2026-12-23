@@ -257,13 +257,13 @@ fn rows() -> String {
         &[frame(
             "",
             "top, load, pair, chain, body, cap, bottom",
-            "                top := rail(\"vdd\", contact_rows = 2, width = 480),
+            "                top := rail(net(\"vdd\"), contact_rows = 2, width = 480),
                 load := row(\"M3 ~ M4\", sd = \"down\", dummies = 1, butted = True),
-                t := track(wire(\"outn\", contacts(load), contacts(pair))),
+                t := track(wire(net(\"outn\"), contacts(load), contacts(pair))),
                 pair := row(\"M1 M0 | M0 M2\", sd = \"up\"),
-                chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\", turned = [\"R2\"]),
+                chain := resistors(\"R1 R2\", body := rail(net(\"vss\")), tap = \"down\", turned = [part(\"R2\")]),
                 cap := capacitors(\"C1\", contacts = \"left\"),
-                bottom := rail(\"vss\"),
+                bottom := rail(net(\"vss\")),
 ",
             "",
         )],
@@ -341,7 +341,7 @@ fn a_dict_of_half_turns_declares_what_a_list_does() {
                 "",
                 "chain, body",
                 &format!(
-                    "                chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \
+                    "                chain := resistors(\"R1 R2\", body := rail(net(\"vss\")), tap = \
                      \"down\", turned = {turned}),\n"
                 ),
                 "",
@@ -350,12 +350,12 @@ fn a_dict_of_half_turns_declares_what_a_list_does() {
         );
         expanded(&text).unwrap()
     };
-    let listed = declared("[\"R2\", \"R1\"]");
+    let listed = declared("[part(\"R2\"), part(\"R1\")]");
     let Some(message::declared_row::Row::Resistors(chain)) = &listed.frames[0].rows[0].row else {
         panic!("{:?} is no row of resistors", listed.frames[0].rows[0]);
     };
     assert_eq!(chain.flipped_names, ["R2", "R1"], "in the order written");
-    assert_eq!(declared("{\"R2\": 180, \"R1\": 180}"), listed);
+    assert_eq!(declared("{part(\"R2\"): 180, part(\"R1\"): 180}"), listed);
 }
 
 fn instances(row: &message::DeclaredRow) -> &message::Instances {
@@ -373,10 +373,10 @@ fn a_row_of_cells_declares_its_instances_halves_mirrors_and_turns() {
             "stages, arrays",
             "                stages := cells(
                     \"X1 X2\",
-                    turned = {\"X2\": 90},
-                    above = [t := track(wire(\"mid\", contacts(stages)))],
+                    turned = {part(\"X2\"): 90},
+                    above = [t := track(wire(net(\"mid\"), contacts(stages)))],
                 ),
-                arrays := cells(\"XP | XN\", mirrored = [\"XP\"], turned = [\"XN\", \"XP\"]),
+                arrays := cells(\"XP | XN\", mirrored = [part(\"XP\")], turned = [part(\"XN\"), part(\"XP\")]),
 ",
             "",
         )],
@@ -422,7 +422,7 @@ fn a_meet_and_an_exclude_fill_are_the_layouts_and_the_other_statements_declare_n
         "",
         "stages, arrays",
         "                stages := cells(\"X1 X2\"),
-                arrays := cells(\"XP | XN\", mirrored = [\"XP\"]),
+                arrays := cells(\"XP | XN\", mirrored = [part(\"XP\")]),
 ",
         "",
     );
@@ -449,8 +449,8 @@ fn a_meet_and_an_exclude_fill_are_the_layouts_and_the_other_statements_declare_n
         &[cells],
         "    statements = [
         exact_gap(stages, arrays, 0),
-        meet(contact_set(stages, \"outp\"), contact_set(left(arrays), \"outp\")),
-        meet(contact_set(stages, \"vss\"), contact_set(right(arrays), \"vss\")),
+        meet(contact_set(stages, net(\"outp\")), contact_set(left(arrays), net(\"outp\"))),
+        meet(contact_set(stages, net(\"vss\")), contact_set(right(arrays), net(\"vss\"))),
     ],
 ",
     ))
@@ -499,7 +499,7 @@ fn a_meet_and_an_exclude_fill_are_the_layouts_and_the_other_statements_declare_n
             "",
             "stages, arrays",
             "                stages := cells(\"X1 X2\"),
-                arrays := cells(\"XP | XN\", mirrored = [\"XP\"]),
+                arrays := cells(\"XP | XN\", mirrored = [part(\"XP\")]),
 ",
             "",
         )],
@@ -520,9 +520,9 @@ fn a_capacitors_contacts_stand_on_the_side_that_it_states() {
                 "",
                 "top, cap, bottom",
                 &format!(
-                    "                top := rail(\"vdd\"),
+                    "                top := rail(net(\"vdd\")),
                 cap := capacitors(\"C1\", contacts = \"{side}\"),
-                bottom := rail(\"vss\"),
+                bottom := rail(net(\"vss\")),
 "
                 ),
                 "",
@@ -543,11 +543,11 @@ fn a_ring_is_named_by_its_top_rail_and_states_what_it_surrounds() {
         &[frame(
             "",
             "outer_top, top, pair, bottom, outer_bottom",
-            "                outer_top := rail(\"vdd\"),
-                top := rail(\"vss\"),
+            "                outer_top := rail(net(\"vdd\")),
+                top := rail(net(\"vss\")),
                 pair := row(\"M1 | M2\", sd = \"up\"),
-                bottom := rail(\"vss\", ring = top),
-                outer_bottom := rail(\"vdd\", ring = outer_top),
+                bottom := rail(net(\"vss\"), ring = top),
+                outer_bottom := rail(net(\"vdd\"), ring = outer_top),
 ",
             "",
         )],
@@ -583,11 +583,11 @@ fn a_frames_gaps_are_auto_but_those_stated() {
         &[frame(
             "",
             "top, pair, load, bottom",
-            "                top := rail(\"vss\"),
+            "                top := rail(net(\"vss\")),
                 pair := row(\"M1 | M2\", sd = \"up\"),
-                t := track(wire(\"outn\", contacts(pair), contacts(load))),
+                t := track(wire(net(\"outn\"), contacts(pair), contacts(load))),
                 load := row(\"M3 M4\", sd = \"down\"),
-                bottom := rail(\"vdd\"),
+                bottom := rail(net(\"vdd\")),
 ",
             "",
         )],
@@ -613,9 +613,9 @@ fn two_frames(core: &str, rest: &str) -> String {
             frame(
                 core,
                 "top, pair, ground",
-                "                top := rail(\"vdd\"),
+                "                top := rail(net(\"vdd\")),
                 pair := row(\"M1 M0 | M0 M2\", sd = \"up\"),
-                ground := rail(\"vss\"),
+                ground := rail(net(\"vss\")),
 ",
                 "",
             ),
@@ -623,7 +623,7 @@ fn two_frames(core: &str, rest: &str) -> String {
                 if core.is_empty() { "" } else { "side := " },
                 "load, chain, body",
                 "                load := row(\"M3 M4\", sd = \"down\"),
-                chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\"),
+                chain := resistors(\"R1 R2\", body := rail(net(\"vss\")), tap = \"down\"),
 ",
                 "",
             ),
@@ -651,7 +651,7 @@ fn frames_are_place_frames_named_by_their_labels() {
 fn frames_strapped_at_their_rails_stand_level_at_them() {
     let text = two_frames(
         "",
-        "    straps = [strap(\"vss\", ground, body, layer = \"m2\")],\n",
+        "    straps = [strap(net(\"vss\"), ground, body, layer = \"m2\")],\n",
     );
     let found = expanded(&text).unwrap();
     assert!(found.gaps.is_empty());
@@ -687,8 +687,8 @@ fn a_gap_at_a_row_of_resistors_body_is_the_rows() {
             "",
             "pair, chain, body, bottom",
             "                pair := row(\"M1 | M2\", sd = \"up\"),
-                chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\"),
-                bottom := rail(\"vdd\"),
+                chain := resistors(\"R1 R2\", body := rail(net(\"vss\")), tap = \"down\"),
+                bottom := rail(net(\"vdd\")),
 ",
             "",
         )],
@@ -713,7 +713,7 @@ fn a_gap_is_stated_once() {
         &[frame(
             "",
             "top, pair",
-            "                top := rail(\"vss\"),
+            "                top := rail(net(\"vss\")),
                 pair := row(\"M1 | M2\", sd = \"up\"),
 ",
             "",
@@ -738,22 +738,22 @@ fn a_frame_without_a_label_is_named_by_its_top_labelled_band() {
         frame(
             "frame2 := ",
             "a",
-            "                a := rail(\"vss\"),\n",
+            "                a := rail(net(\"vss\")),\n",
             "",
         ),
         frame(
             "middle := ",
             "b",
-            "                b := rail(\"vss\"),\n",
+            "                b := rail(net(\"vss\")),\n",
             "",
         ),
-        frame("", "c", "                c := rail(\"vss\"),\n", ""),
+        frame("", "c", "                c := rail(net(\"vss\")),\n", ""),
     ];
     let text = layout(
         &frames,
         "    straps = [
-        strap(\"vss\", a, b, layer = \"m2\"),
-        strap(\"vss\", b, c, layer = \"m2\"),
+        strap(net(\"vss\"), a, b, layer = \"m2\"),
+        strap(net(\"vss\"), b, c, layer = \"m2\"),
     ],
     statements = [least_gap(frame2, middle, 100)],
 ",
@@ -767,7 +767,7 @@ fn a_frame_without_a_label_is_named_by_its_top_labelled_band() {
 fn a_frame_without_a_name_or_of_anothers_is_refused() {
     let text = two_frames(
         "",
-        "    straps = [strap(\"vss\", ground, body, layer = \"m2\")],\n",
+        "    straps = [strap(net(\"vss\"), ground, body, layer = \"m2\")],\n",
     );
     let mut variant = resolved(&text).unwrap();
     // As no resolved variant has them: the second frame's bands without
@@ -802,7 +802,7 @@ fn four_frames(rest: &str) -> String {
             frame(
                 "",
                 rail,
-                &format!("                {rail} := rail(\"vss\"),\n"),
+                &format!("                {rail} := rail(net(\"vss\")),\n"),
                 "",
             )
         })
@@ -814,9 +814,9 @@ fn four_frames(rest: &str) -> String {
 fn frames_stand_level_at_one_group_of_strapped_rails() {
     let chained = four_frames(
         "    straps = [
-        strap(\"vss\", a, b, layer = \"m2\"),
-        strap(\"vss\", c, d, layer = \"m2\"),
-        strap(\"vss\", b, c, layer = \"m2\"),
+        strap(net(\"vss\"), a, b, layer = \"m2\"),
+        strap(net(\"vss\"), c, d, layer = \"m2\"),
+        strap(net(\"vss\"), b, c, layer = \"m2\"),
     ],
 ",
     );
@@ -828,8 +828,8 @@ fn frames_stand_level_at_one_group_of_strapped_rails() {
     );
     let apart = four_frames(
         "    straps = [
-        strap(\"vss\", a, b, layer = \"m2\"),
-        strap(\"vss\", c, d, layer = \"m2\"),
+        strap(net(\"vss\"), a, b, layer = \"m2\"),
+        strap(net(\"vss\"), c, d, layer = \"m2\"),
     ],
 ",
     );
@@ -843,8 +843,8 @@ fn frames_stand_level_at_one_group_of_strapped_rails() {
     );
     let some = four_frames(
         "    straps = [
-        strap(\"vss\", a, b, layer = \"m2\"),
-        strap(\"vss\", b, c, layer = \"m2\"),
+        strap(net(\"vss\"), a, b, layer = \"m2\"),
+        strap(net(\"vss\"), b, c, layer = \"m2\"),
     ],
 ",
     );
@@ -881,8 +881,8 @@ fn exclude_fill_of_passive_rows_and_cells_writes_their_fill_groups() {
     let body = frame(
         "",
         "arrays, chain, body, cap",
-        "                arrays := cells(\"XP | XN\", mirrored = [\"XP\"]),
-                chain := resistors(\"R1 R2\", body := rail(\"vss\"), tap = \"down\"),
+        "                arrays := cells(\"XP | XN\", mirrored = [part(\"XP\")]),
+                chain := resistors(\"R1 R2\", body := rail(net(\"vss\")), tap = \"down\"),
                 cap := capacitors(\"C1\", contacts = \"left\"),
 ",
         "",
@@ -1015,16 +1015,16 @@ fn a_subcells_row_in_exclude_fill_keeps_mains_members() {
                     right_end(one),
                 ],
                 rows = [
-                    one := cells(\"X1\"),
+                    one := cell(part(\"X1\")),
                 ],
             ),
         ],
         interface = interface(
             ports = [
-                forward(\"X1.a\"),
-                forward(\"X1.y\"),
-                forward(\"X1.vdd\"),
-                forward(\"X1.vss\"),
+                forward(pin(\"X1.a\")),
+                forward(pin(\"X1.y\")),
+                forward(pin(\"X1.vdd\")),
+                forward(pin(\"X1.vss\")),
             ],
         ),
     )
@@ -1038,8 +1038,8 @@ layout(
                 right_end(f, arrays),
             ],
             rows = [
-                f := cells(child()),
-                arrays := cells(\"XP | XN\", mirrored = [\"XP\"]),
+                f := cell(child()),
+                arrays := cells(\"XP | XN\", mirrored = [part(\"XP\")]),
             ],
         ),
     ],
@@ -1090,7 +1090,7 @@ fn an_unexpected_row_kind_in_exclude_fill_is_refused() {
             "",
             "cap, ground",
             "                cap := capacitors(\"C1\", contacts = \"left\"),
-                ground := rail(\"vss\"),
+                ground := rail(net(\"vss\")),
 ",
             "",
         )],
@@ -1148,7 +1148,7 @@ fn under(bands: &str, rows: &str, symmetry: &str) -> String {
 }
 
 const CAPS: &str = "                c1 := capacitors(\"C1\", contacts = \"right\"),
-                tie := rail(\"vss\"),
+                tie := rail(net(\"vss\")),
                 c2 := capacitors(\"C2\", contacts = \"right\"),
 ";
 
@@ -1164,7 +1164,7 @@ fn a_mirror_y_makes_two_rows_of_a_capacitor_at_mirrored_places_images() {
         "c1, upper, ground, lower, c2",
         "                c1 := capacitors(\"C1\", contacts = \"right\"),
                 upper := row(\"M1\", sd = \"up\"),
-                ground := rail(\"vss\"),
+                ground := rail(net(\"vss\")),
                 lower := row(\"M2\", sd = \"down\"),
                 c2 := capacitors(\"C2\", contacts = \"right\"),
 ",
@@ -1176,7 +1176,7 @@ fn a_mirror_y_makes_two_rows_of_a_capacitor_at_mirrored_places_images() {
 #[test]
 fn a_band_order_that_pairs_a_capacitors_row_with_another_pictures_nothing() {
     let rows = "                upper := row(\"M1\", sd = \"up\"),
-                ground := rail(\"vss\"),
+                ground := rail(net(\"vss\")),
                 lower := row(\"M2\", sd = \"down\"),
                 c1 := capacitors(\"C1\", contacts = \"right\"),
                 c2 := capacitors(\"C2\", contacts = \"right\"),
@@ -1206,8 +1206,8 @@ fn a_half_turn_about_the_axis_makes_them_images_across_and_a_mirror_x_none() {
     );
     // Turned about two contacts' midpoint, which the text can't place on
     // the axis, or under `mirror_x`, the rows are no images.
-    let about = "half_turn(nets = schematic(), about = [contact_set(c1, \"outp\"), \
-                 contact_set(c2, \"outn\")])";
+    let about = "half_turn(nets = schematic(), about = [contact_set(c1, net(\"outp\")), \
+                 contact_set(c2, net(\"outn\"))])";
     assert_eq!(
         images(&under("c1, tie, c2", CAPS, about)),
         [Vec::<(u32, u32, bool)>::new()]
@@ -1245,7 +1245,7 @@ fn each_frame_writes_its_own_row_images() {
                 "",
                 "upper, ground, lower",
                 "                upper := row(\"M1\", sd = \"up\"),
-                ground := rail(\"vss\"),
+                ground := rail(net(\"vss\")),
                 lower := row(\"M2\", sd = \"down\"),
 ",
                 "            symmetry = [mirror_y(nets = schematic())],\n",
@@ -1258,9 +1258,9 @@ fn each_frame_writes_its_own_row_images() {
 
 #[test]
 fn paired_resistor_rows_write_tap_and_row_images() {
-    let rows = "                r1 := resistors(\"R1\", b1 := rail(\"vss\"), tap = \"down\"),
-                tie := rail(\"vss\"),
-                r2 := resistors(\"R2\", b2 := rail(\"vss\"), tap = \"up\", turned = [\"R2\"]),
+    let rows = "                r1 := resistors(\"R1\", b1 := rail(net(\"vss\")), tap = \"down\"),
+                tie := rail(net(\"vss\")),
+                r2 := resistors(\"R2\", b2 := rail(net(\"vss\")), tap = \"up\", turned = [part(\"R2\")]),
 ";
     let text = under("r1, b1, tie, b2, r2", rows, "mirror_y(nets = schematic())");
     let found = expanded(&text).unwrap();
@@ -1284,7 +1284,7 @@ fn align_lines_lowers_full_partial_and_strap_combined_layouts_and_refuses_invali
         "",
         "u1, g1, l1",
         "                u1 := row(\"M1\", sd = \"up\"),
-                g1 := rail(\"vss\"),
+                g1 := rail(net(\"vss\")),
                 l1 := row(\"M2\", sd = \"down\"),
 ",
         "            symmetry = [s_left := mirror_y(nets = schematic())],\n",
@@ -1293,7 +1293,7 @@ fn align_lines_lowers_full_partial_and_strap_combined_layouts_and_refuses_invali
         "",
         "u2, g2, l2",
         "                u2 := row(\"M3\", sd = \"up\"),
-                g2 := rail(\"vdd\"),
+                g2 := rail(net(\"vdd\")),
                 l2 := row(\"M4\", sd = \"down\"),
 ",
         "            symmetry = [s_right := mirror_y(nets = schematic())],\n",
@@ -1302,7 +1302,7 @@ fn align_lines_lowers_full_partial_and_strap_combined_layouts_and_refuses_invali
         "",
         "b, gb",
         "                b := row(\"M0\", sd = \"down\"),
-                gb := rail(\"vss\"),
+                gb := rail(net(\"vss\")),
 ",
         "",
     );
@@ -1438,13 +1438,13 @@ fn align_lines_lowers_full_partial_and_strap_combined_layouts_and_refuses_invali
         "",
         "b, gb",
         "                b := row(\"M0\", sd = \"down\"),
-                gb := rail(\"vdd\"),
+                gb := rail(net(\"vdd\")),
 ",
         "",
     );
     let strap_tree = layout(
         &[f_bias_vdd, f_left.clone(), f_right.clone()],
-        "    straps = [strap(\"vdd\", gb, g2, layer = \"m2\")],\n    statements = [align_lines(axis(s_left), axis(s_right))],\n",
+        "    straps = [strap(net(\"vdd\"), gb, g2, layer = \"m2\")],\n    statements = [align_lines(axis(s_left), axis(s_right))],\n",
     );
     let found = expanded(&strap_tree).unwrap();
     assert_eq!(found.align_links.len(), 2);
@@ -1537,11 +1537,11 @@ fn align_lines_lowers_full_partial_and_strap_combined_layouts_and_refuses_invali
         frame(
             label,
             "t1, u1, g1, l1, b1",
-            "                t1 := rail(\"vdd\"),
+            "                t1 := rail(net(\"vdd\")),
                 u1 := row(\"M1\", sd = \"up\"),
-                g1 := rail(\"vss\"),
+                g1 := rail(net(\"vss\")),
                 l1 := row(\"M2\", sd = \"down\"),
-                b1 := rail(\"vdd\"),
+                b1 := rail(net(\"vdd\")),
 ",
             "            symmetry = [s_left := mirror_y(nets = schematic())],\n",
         )
@@ -1550,18 +1550,18 @@ fn align_lines_lowers_full_partial_and_strap_combined_layouts_and_refuses_invali
         frame(
             label,
             "t2, u2, g2, l2, b2",
-            "                t2 := rail(\"vdd\"),
+            "                t2 := rail(net(\"vdd\")),
                 u2 := row(\"M3\", sd = \"up\"),
-                g2 := rail(\"vss\"),
+                g2 := rail(net(\"vss\")),
                 l2 := row(\"M4\", sd = \"down\"),
-                b2 := rail(\"vdd\"),
+                b2 := rail(net(\"vdd\")),
 ",
             "            symmetry = [s_right := mirror_y(nets = schematic())],\n",
         )
     };
     let cycle = layout(
         &[f_left_extra(""), f_right_extra(""), f_bias],
-        "    straps = [strap(\"vdd\", t1, t2, layer = \"m2\"), strap(\"vss\", g1, gb, layer = \"m2\")],\n    statements = [align_lines(axis(s_left), axis(s_right))],\n",
+        "    straps = [strap(net(\"vdd\"), t1, t2, layer = \"m2\"), strap(net(\"vss\"), g1, gb, layer = \"m2\")],\n    statements = [align_lines(axis(s_left), axis(s_right))],\n",
     );
     let errs = expanded(&cycle).unwrap_err();
     assert!(
@@ -1573,11 +1573,11 @@ fn align_lines_lowers_full_partial_and_strap_combined_layouts_and_refuses_invali
     let f_right_alias = frame(
         "right := ",
         "t2, u2, g2, l2, b2",
-        "                t2 := rail(\"vdd\"),
+        "                t2 := rail(net(\"vdd\")),
                 u2 := row(\"M3\", sd = \"up\"),
-                g2 := rail(\"vss\"),
+                g2 := rail(net(\"vss\")),
                 l2 := row(\"M4\", sd = \"down\"),
-                b2 := rail(\"vdd\"),
+                b2 := rail(net(\"vdd\")),
 ",
         "            symmetry = [mirror_y(nets = schematic())],\n",
     );
@@ -1601,18 +1601,18 @@ fn transistor_row_images_emitted_only_for_subcells_claiming_top_to_bottom_credit
     frames = [
         frame(
             columns = [
-                vss_col := column(\"vss\"),
+                vss_col := column(net(\"vss\")),
                 left_end(upper, tie, lower),
                 right_end(upper, tie, lower),
             ],
             rows = [
-                t_on := track(w_on := wire(\"outn\", contacts(upper), to = \"left\")),
+                t_on := track(w_on := wire(net(\"outn\"), contacts(upper), to = \"left\")),
                 upper := row(\"M1\", sd = \"up\"),
-                t_gp := track(w_gp := wire(\"inp\", gate(upper), to = \"left\")),
-                tie := rail(\"vss\", vss_col),
-                t_gn := track(w_gn := wire(\"inn\", gate(lower), to = \"left\")),
+                t_gp := track(w_gp := wire(net(\"inp\"), gate(upper), to = \"left\")),
+                tie := rail(net(\"vss\"), vss_col),
+                t_gn := track(w_gn := wire(net(\"inn\"), gate(lower), to = \"left\")),
                 lower := row(\"M2\", sd = \"down\"),
-                t_op := track(w_op := wire(\"outp\", contacts(lower), to = \"left\")),
+                t_op := track(w_op := wire(net(\"outp\"), contacts(lower), to = \"left\")),
             ],
             symmetry = [
                 mirror_y(nets = schematic()),
@@ -1621,11 +1621,11 @@ fn transistor_row_images_emitted_only_for_subcells_claiming_top_to_bottom_credit
     ],
     interface = interface(
         ports = [
-            port(\"outn\", w_on),
-            port(\"inp\", w_gp),
-            port(\"vss\", tie),
-            port(\"inn\", w_gn),
-            port(\"outp\", w_op),
+            expose(port(\"outn\"), w_on),
+            expose(port(\"inp\"), w_gp),
+            expose(port(\"vss\"), tie),
+            expose(port(\"inn\"), w_gn),
+            expose(port(\"outp\"), w_op),
         ],
     ),
 )

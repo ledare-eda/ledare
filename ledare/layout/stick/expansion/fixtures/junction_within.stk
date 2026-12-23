@@ -6,15 +6,15 @@ layout(
         frame(
             columns = [
                 left_end(tail, ground),
-                bias_col := column("bias", layer = "m1"),
+                bias_col := column(net("bias"), layer = "m1"),
                 right_end(tail, ground),
             ],
             rows = [
                 tail := row("M0", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
             straps = [
-                strap("bias", gate(tail), bias_col, layer = "m1"),
+                strap(net("bias"), gate(tail), bias_col, layer = "m1"),
             ],
         ),
     ],

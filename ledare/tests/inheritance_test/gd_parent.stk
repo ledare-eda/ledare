@@ -9,9 +9,9 @@
 layout(
     interface = interface(
         ports = [
-            port("vdd", contact_set(x1, "vdd")),
-            port("d", contact_set(x1, "d")),
-            port("g", contact_set(x1, "g")),
+            expose(port("vdd"), contact_set(x1, net("vdd"))),
+            expose(port("d"), contact_set(x1, net("d"))),
+            expose(port("g"), contact_set(x1, net("g"))),
         ],
     ),
     frames = [
@@ -21,7 +21,7 @@ layout(
                 right_end(x1),
             ],
             rows = [
-                x1 := cells("X1", mirrored = ["X1"]),
+                x1 := cell(part("X1"), mirrored = True),
             ],
         ),
     ],

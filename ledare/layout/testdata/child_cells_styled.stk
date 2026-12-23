@@ -4,30 +4,30 @@
 layout(
     interface = interface(
         ports = [
-            port("vdd", vdd_pin),
-            port("a", a_pin),
-            port("y", y_pin),
-            port("vss", vss_pin),
+            expose(port("vdd"), vdd_pin),
+            expose(port("a"), a_pin),
+            expose(port("y"), y_pin),
+            expose(port("vss"), vss_pin),
         ],
     ),
     frames = [
         frame(
             columns = [
-                vdd_pin := column("vdd", to = ["top", "bottom"]),
-                a_pin := column("a", to = "bottom" if p().stage else "top"),
+                vdd_pin := column(net("vdd"), to = ["top", "bottom"]),
+                a_pin := column(net("a"), to = "bottom" if p().stage else "top"),
                 left_end(vdd, pmos, nmos, vss),
                 right_end(vdd, pmos, nmos, vss),
-                y_pin := column("y", to = "top"),
-                vss_pin := column("vss", to = ["top", "bottom"]),
+                y_pin := column(net("y"), to = "top"),
+                vss_pin := column(net("vss"), to = ["top", "bottom"]),
             ],
             rows = [
-                vdd := rail("vdd", contacts(pmos), vdd_pin),
-                t_yp := track(wire("y", contacts(pmos), y_pin)),
+                vdd := rail(net("vdd"), contacts(pmos), vdd_pin),
+                t_yp := track(wire(net("y"), contacts(pmos), y_pin)),
                 pmos := row("MP", sd = "up"),
-                t_a := track(wire("a", a_pin, gate(pmos), gate(nmos))),
+                t_a := track(wire(net("a"), a_pin, gate(pmos), gate(nmos))),
                 nmos := row("MN", sd = "down"),
-                t_yn := track(wire("y", contacts(nmos), y_pin)),
-                vss := rail("vss", contacts(nmos), vss_pin),
+                t_yn := track(wire(net("y"), contacts(nmos), y_pin)),
+                vss := rail(net("vss"), contacts(nmos), vss_pin),
             ],
         ),
     ],

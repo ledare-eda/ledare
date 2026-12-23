@@ -28,19 +28,19 @@ fn track_only_mirror_y_columns_without_row_axis_uses_free_about_fallback() {
             columns = [
                 left_end(upper, lower, ground),
                 right_end(upper, lower, ground),
-                on_c := column(\"outn\", to = \"top\"),
-                op_c := column(\"outp\", to = \"bottom\"),
+                on_c := column(net(\"outn\"), to = \"top\"),
+                op_c := column(net(\"outp\"), to = \"bottom\"),
             ],
             rows = [
                 upper := row(\"M1\", sd = \"down\"),
-                t_up := track(wire(\"outn\", contacts(upper), on_c)),
-                t_dn := track(wire(\"outp\", contacts(lower), op_c)),
+                t_up := track(wire(net(\"outn\"), contacts(upper), on_c)),
+                t_dn := track(wire(net(\"outp\"), contacts(lower), op_c)),
                 lower := row(\"M2\", sd = \"up\"),
-                ground := rail(\"vss\"),
+                ground := rail(net(\"vss\")),
             ],
             symmetry = [
                 mirror_y(
-                    nets = {\"outn\": \"outp\"},
+                    nets = {net(\"outn\"): net(\"outp\")},
                     columns = {on_c: op_c},
                     within = [t_up, t_dn],
                 ),
@@ -84,7 +84,7 @@ fn half_turn_about_honors_keyed_and_site_filters() {
                 right_end(pair),
             ],
             rows = [
-                pair := cells("XS | XU", mirrored = ["XU"]),
+                pair := cells("XS | XU", mirrored = [part("XU")]),
             ],
             straps = [
                 {straps}
@@ -188,14 +188,14 @@ fn half_turn_about_honors_keyed_and_site_filters() {
         crate::expand_freeing(&variant, &rows, &facts, &crate::Free::Nothing).map_err(messages)
     };
 
-    // 1. Keyed `without = [site("XS.s", "left")]` excludes `XS.s.left` so `about`
+    // 1. Keyed `without = [site(pin("XS.s"), key = "left")]` excludes `XS.s.left` so `about`
     //    picks `XS.s.right` paired with `XU.s.right` (the inner mirrored pair).
     let exp = run_case(
-        r#"strap("vss", contacts(pair), layer = "m4"),"#,
+        r#"strap(net("vss"), contacts(pair), layer = "m4"),"#,
         r#"half_turn(
             about = [
-                contact_set(left(pair), "vss", without = [site("XS.s", "left")]),
-                contact_set(right(pair), "vss", without = [site("XU.s", "left")]),
+                contact_set(left(pair), net("vss"), without = [site(pin("XS.s"), key = "left")]),
+                contact_set(right(pair), net("vss"), without = [site(pin("XU.s"), key = "left")]),
             ],
         ),"#,
     )
@@ -213,11 +213,11 @@ fn half_turn_about_honors_keyed_and_site_filters() {
 
     // 2. Unknown site key in `half_turn(about=...)` is refused.
     let errs = run_case(
-        r#"strap("vss", contacts(pair), layer = "m4"),"#,
+        r#"strap(net("vss"), contacts(pair), layer = "m4"),"#,
         r#"half_turn(
             about = [
-                contact_set(left(pair), "vss", without = [site("XS.s", "bogus")]),
-                contact_set(right(pair), "vss", without = [site("XU.s", "left")]),
+                contact_set(left(pair), net("vss"), without = [site(pin("XS.s"), key = "bogus")]),
+                contact_set(right(pair), net("vss"), without = [site(pin("XU.s"), key = "left")]),
             ],
         ),"#,
     )
@@ -229,11 +229,11 @@ fn half_turn_about_honors_keyed_and_site_filters() {
 
     // 3. `only_sites = ["bus"]` in `half_turn(about=...)` selects the optional site.
     let exp_opt = run_case(
-        r#"strap("vss", contacts(pair, only_sites = ["bus"]), layer = "m4"),"#,
+        r#"strap(net("vss"), contacts(pair, only_sites = ["bus"]), layer = "m4"),"#,
         r#"half_turn(
             about = [
-                contact_set(left(pair), "vss", only_sites = ["bus"]),
-                contact_set(right(pair), "vss", only_sites = ["bus"]),
+                contact_set(left(pair), net("vss"), only_sites = ["bus"]),
+                contact_set(right(pair), net("vss"), only_sites = ["bus"]),
             ],
         ),"#,
     )
@@ -267,10 +267,10 @@ fn whole_row_optional_site_strap_pairs_and_establishes_centre() {
                 right_end(pair),
             ],
             rows = [
-                pair := cells("XS | XU", mirrored = ["XU"]),
+                pair := cells("XS | XU", mirrored = [part("XU")]),
             ],
             straps = [
-                strap("vss", contacts(pair, only_sites = ["bus"]), layer = "m4"),
+                strap(net("vss"), contacts(pair, only_sites = ["bus"]), layer = "m4"),
             ],
             symmetry = [
                 mirror_x(),
@@ -403,12 +403,12 @@ fn mirror_y_optional_site_centre_ignores_unjoined_same_width_default_site() {
                 right_end(r_top, r_bot),
             ],
             rows = [
-                r_top := cells("XS"),
-                r_bot := cells("XV"),
+                r_top := cell(part("XS")),
+                r_bot := cell(part("XV")),
             ],
             straps = [
                 strap(
-                    "vss",
+                    net("vss"),
                     contacts(r_top, only_sites = ["bus"]),
                     contacts(r_bot, only_sites = ["bus"]),
                     layer = "m4",

@@ -518,31 +518,31 @@ def _two_caps_diagram(split: bool) -> str:
         "layout(\n"
         "    interface = interface(\n"
         "        ports = [\n"
-        '            port("a1", a1_pin),\n'
-        '            port("a2", a2_pin),\n'
-        '            port("b1", b1_pin),\n'
-        '            port("b2", b2_pin),\n'
+        '            expose(port("a1"), a1_pin),\n'
+        '            expose(port("a2"), a2_pin),\n'
+        '            expose(port("b1"), b1_pin),\n'
+        '            expose(port("b2"), b2_pin),\n'
         "        ],\n"
         "    ),\n"
         "    frames = [\n"
         "        frame(\n"
         "            columns = [\n"
-        '                a1_pin := column("a1", to = "top"),\n'
-        '                a2_pin := column("a2", to = "bottom"),\n'
+        '                a1_pin := column(net("a1"), to = "top"),\n'
+        '                a2_pin := column(net("a2"), to = "bottom"),\n'
         "                left_end(c1, c2),\n"
         "                right_end(c1, c2),\n"
-        '                b1_pin := column("b1", to = "top"),\n'
-        '                b2_pin := column("b2", to = "bottom"),\n'
+        '                b1_pin := column(net("b1"), to = "top"),\n'
+        '                b2_pin := column(net("b2"), to = "bottom"),\n'
         "            ],\n"
         "            rows = [\n"
         '                c1 := capacitors("C1", contacts = "right"),\n'
         '                c2 := capacitors("C2", contacts = "right"),\n'
         "            ],\n"
         "            straps = [\n"
-        '                strap("a1", a1_pin, contacts(c1), layer = "m5"),\n'
-        '                strap("a2", a2_pin, contacts(c2), layer = "m5"),\n'
-        '                strap("b1", contacts(c1), b1_pin, layer = "m5"),\n'
-        '                strap("b2", contacts(c2), b2_pin, layer = "m5"),\n'
+        '                strap(net("a1"), a1_pin, contacts(c1), layer = "m5"),\n'
+        '                strap(net("a2"), a2_pin, contacts(c2), layer = "m5"),\n'
+        '                strap(net("b1"), contacts(c1), b1_pin, layer = "m5"),\n'
+        '                strap(net("b2"), contacts(c2), b2_pin, layer = "m5"),\n'
         "            ],\n"
         "        ),\n"
         "    ],\n"

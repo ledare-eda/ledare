@@ -2,20 +2,25 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("mid", between_joins(s_mid, a, b))]),
+    interface = interface(ports = [expose(port("mid"), between_joins(s_mid, a, b))]),
     frames = [
         frame(
             columns = [
                 left_end(chain, body),
-                a := column("mid", to = "bottom"),
-                b := column("mid", to = "bottom"),
+                a := column(net("mid"), to = "bottom"),
+                b := column(net("mid"), to = "bottom"),
                 right_end(chain, body),
             ],
             rows = [
-                chain := resistors("R1 R2", body := rail("vss"), tap = "down", turned = ["R2"]),
+                chain := resistors(
+                    "R1 R2",
+                    body := rail(net("vss")),
+                    tap = "down",
+                    turned = [part("R2")],
+                ),
             ],
             straps = [
-                s_mid := strap("mid", [contacts(chain), a, b], layer = "m2", min_width = 1000),
+                s_mid := strap(net("mid"), [contacts(chain), a, b], layer = "m2", min_width = 1000),
             ],
         ),
     ],

@@ -214,7 +214,7 @@ impl EvalContext<'_> {
                     return Err(format!(
                         "{label}: site `{}.{}` is undirected or bent and cannot define a \
                          midline; publish a named child landmark and reference it with \
-                         `landmark_of({:?}, \"<landmark>\")`",
+                         `landmark_of(part({:?}), \"<landmark>\")`",
                         cs.instance, cs.child_port, cs.instance
                     ));
                 };

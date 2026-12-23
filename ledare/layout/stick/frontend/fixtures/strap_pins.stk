@@ -4,26 +4,26 @@
 layout(
     interface = interface(
         ports = [
-            port("vss", between_joins(s_vss, a, b)),
-            port("mid", s_mid),
-            port("outp", s_outp, when = p().doubled),
+            expose(port("vss"), between_joins(s_vss, a, b)),
+            expose(port("mid"), s_mid),
+            expose(port("outp"), s_outp, when = p().doubled),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(chain, body),
-                a := column("vss"),
-                b := column("vss"),
+                a := column(net("vss")),
+                b := column(net("vss")),
                 right_end(chain, body),
             ],
             rows = [
-                chain := resistors("R1", body := rail("vss"), tap = "down"),
+                chain := resistors("R1", body := rail(net("vss")), tap = "down"),
             ],
             straps = [
-                s_vss := strap("vss", body, a, b, layer = "m2"),
-                s_mid := strap("mid", contacts(chain)),
-                s_outp := strap("outp", contacts(chain)),
+                s_vss := strap(net("vss"), body, a, b, layer = "m2"),
+                s_mid := strap(net("mid"), contacts(chain)),
+                s_outp := strap(net("outp"), contacts(chain)),
             ],
         ),
     ],

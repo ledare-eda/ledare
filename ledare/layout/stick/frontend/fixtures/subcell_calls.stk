@@ -11,7 +11,7 @@ def once():
         frames = [
             frame(
                 columns = [left_end(c), right_end(c)],
-                rows = [c := cells(second())],
+                rows = [c := cell(second())],
             ),
         ],
     )
@@ -22,7 +22,7 @@ def second():
         frames = [
             frame(
                 columns = [left_end(c), right_end(c)],
-                rows = [c := cells(once())],
+                rows = [c := cell(once())],
             ),
         ],
     )
@@ -40,14 +40,14 @@ layout(
                 right_end(a, b, c, d, e),
             ],
             rows = [
-                a := cells(once()),
-                b := cells(once()),
-                c := cells(nothing()),
-                d := cells(n()),
-                e := cells(once(1), when = once),
+                a := cell(once()),
+                b := cell(once()),
+                c := cell(nothing()),
+                d := cell(n()),
+                e := cell(once(1), when = once),
             ],
             straps = [
-                strap("y", contacts(once)),
+                strap(net("y"), contacts(once)),
             ],
         ),
     ],

@@ -302,7 +302,7 @@ impl Join {
 /// A diagram's strap of `net` from its contact in `row` to its gate strap
 /// there, a diode's.
 fn strapped(net: &str, row: &str) -> String {
-    format!("strap(\"{net}\", contacts({row}), gate({row})),")
+    format!("strap(net(\"{net}\"), contacts({row}), gate({row})),")
 }
 
 /// The diagram of `config`: its rows, each spacer beside a gate's device,
@@ -327,27 +327,29 @@ fn diagram(config: &Config) -> String {
     // A wire of the two joins alone, or, of the family that keeps a track,
     // one to the cell's edge that the harness's track takes, its pin, so
     // that the expansion makes the run whose orders hold the track there.
-    let mut ports: Vec<String> = vec!["port(\"vss\", ground),".to_string()];
+    let mut ports: Vec<String> = vec!["expose(port(\"vss\"), ground),".to_string()];
     let wire = |j: &Join, ports: &mut Vec<String>| {
         let (label, to) = match config.family {
             Family::Direct => (String::new(), String::new()),
             Family::OnTrack => {
                 let name = j.wire(config.family);
                 let side = if j.right_edge { "right" } else { "left" };
-                ports.push(format!("port(\"{}\", {name}),", j.net));
+                ports.push(format!("expose(port(\"{}\"), {name}),", j.net));
                 (format!("{name} := "), format!(", to = [\"{side}\"]"))
             }
         };
         format!(
-            "{label}wire(\"{n}\", gate({u}), gate({l}){to})",
+            "{label}wire(net(\"{n}\"), gate({u}), gate({l}){to})",
             n = j.net,
             u = j.upper.0,
             l = j.lower.0
         )
     };
     let h = |row: &str, ports: &mut Vec<String>| {
-        ports.push(format!("port(\"h\", edge_part({NEIGHBOUR}, \"right\")),"));
-        format!("h := track({NEIGHBOUR} := wire(\"h\", gate({row}), to = [\"right\"])),")
+        ports.push(format!(
+            "expose(port(\"h\"), edge_part({NEIGHBOUR}, \"right\")),"
+        ));
+        format!("h := track({NEIGHBOUR} := wire(net(\"h\"), gate({row}), to = [\"right\"])),")
     };
     let (rows, ends) = if config.pairing.four_rows() {
         for (row, spacer) in [("r1", "sa"), ("r2", "sb"), ("r3", "sd"), ("r4", "sc")] {
@@ -362,15 +364,15 @@ fn diagram(config: &Config) -> String {
         let w2 = wire(&joins[1], &mut ports);
         (
             format!(
-                r#"top := rail("vss", contacts(r1)),
+                r#"top := rail(net("vss"), contacts(r1)),
                 r1 := row("MSA MG1", sd = "up"),
                 t1 := track({w1}),
                 r2 := row("MSB MG0", sd = "down"),
-                mid := rail("vss", contacts(r2), contacts(r3)),
+                mid := rail(net("vss"), contacts(r2), contacts(r3)),
                 r3 := row("{r3}", sd = "up"),
                 t2 := track({w2}),
                 r4 := row("{r4}", sd = "down"),
-                ground := rail("vss", contacts(r4), ring = top),"#,
+                ground := rail(net("vss"), contacts(r4), ring = top),"#,
             ),
             "top, r1, r2, mid, r3, r4, ground",
         )
@@ -419,13 +421,13 @@ fn diagram(config: &Config) -> String {
         };
         (
             format!(
-                r#"top := rail("vss", contacts(upper)),
+                r#"top := rail(net("vss"), contacts(upper)),
                 upper := row("{upper}", sd = "up"),
                 {above}
                 t := track({track}),
                 {below}
                 lower := row("{lower}", sd = "down"),
-                ground := rail("vss", contacts(lower), ring = top),"#
+                ground := rail(net("vss"), contacts(lower), ring = top),"#
             ),
             "top, upper, lower, ground",
         )

@@ -161,7 +161,7 @@ class PlacedTest(unittest.TestCase):
             [
                 ("$row.m1", 24, 17),
                 ("native.ground.rail", 22, 17),
-                ("t_d.d/m1.d.sd.1.via", 23, 40),
+                ("t_d.d/m1.d.sd.1.via", 23, 45),
             ],
         )
 
@@ -172,7 +172,7 @@ class PlacedTest(unittest.TestCase):
                 (p.name, p.line, p.column)
                 for p in diagram.placed(error, self.fixture, self.expanded)
             ],
-            [("t_d.d/m1.d.sd.1.via", 23, 40), ("row.m1", 24, 17)],
+            [("t_d.d/m1.d.sd.1.via", 23, 45), ("row.m1", 24, 17)],
         )
 
     def test_an_unproven_separation_places_each_lacks_shapes(self) -> None:
@@ -189,7 +189,7 @@ class PlacedTest(unittest.TestCase):
                 for p in diagram.placed(error, self.fixture, self.expanded)
             ],
             [
-                (via, 23, 40),
+                (via, 23, 45),
                 ("native.ground.rail", 22, 17),
                 (piece, 23, 30),
                 ("row.m1", 24, 17),
@@ -219,7 +219,7 @@ class PlacedTest(unittest.TestCase):
                 for p in diagram.placed(error, self.fixture, self.expanded)
             ],
             [
-                (via, 23, 40),
+                (via, 23, 45),
                 ("native.ground.rail", 22, 17),
                 ("row.m1", 24, 17),
                 (top, 16, 17),

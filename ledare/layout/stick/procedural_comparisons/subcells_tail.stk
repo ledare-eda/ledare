@@ -12,9 +12,9 @@ def tail():
     return layout(
         interface = interface(
             ports = [
-                port("bias", edge_part(g_col, "top")),
-                port("tail", edge_part(d_col, "top")),
-                port("vss", edge_part(s_col, "top")),
+                expose(port("bias"), edge_part(g_col, "top")),
+                expose(port("tail"), edge_part(d_col, "top")),
+                expose(port("vss"), edge_part(s_col, "top")),
             ],
         ),
         frames = [
@@ -22,20 +22,20 @@ def tail():
                 columns = [
                     left_end(t, ground),
                     right_end(t, ground),
-                    g_col := column("bias", to = "top"),
-                    d_col := column("tail", to = "top"),
-                    s_col := column("vss", to = "top"),
+                    g_col := column(net("bias"), to = "top"),
+                    d_col := column(net("tail"), to = "top"),
+                    s_col := column(net("vss"), to = "top"),
                 ],
                 rows = [
                     t := row(
                         "M0",
                         above = [
-                            t_g := track(wire("bias", gate(t), g_col)),
-                            t_d := track(wire("tail", contacts(t), d_col)),
+                            t_g := track(wire(net("bias"), gate(t), g_col)),
+                            t_d := track(wire(net("tail"), contacts(t), d_col)),
                         ],
                         sd = "up",
                     ),
-                    ground := rail("vss", contacts(t), s_col),
+                    ground := rail(net("vss"), contacts(t), s_col),
                 ],
             ),
         ],
@@ -50,11 +50,11 @@ layout(
                 right_end(top, loads, pair, tails, divider, body, cap),
             ],
             rows = [
-                top := rail("vdd"),
+                top := rail(net("vdd")),
                 loads := row("M3 M4", sd = "down"),
                 pair := row("M1 M2", sd = "up"),
-                tails := cells(tail()),
-                divider := resistors("R0 R1 R2", body := rail("vss"), tap = "down"),
+                tails := cell(tail()),
+                divider := resistors("R0 R1 R2", body := rail(net("vss")), tap = "down"),
                 cap := capacitors("C0", contacts = "left"),
             ],
         ),

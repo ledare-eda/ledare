@@ -52,7 +52,7 @@ def layout():
         label = "above(t_bias, lower)",
     )
     correspondence(
-        "mirror_x(nets = {\"outp\": \"outn\"}, columns = {bias_col: bias_col})",
+        "mirror_x(nets = {net(\"outp\"): net(\"outn\")}, columns = {bias_col: bias_col})",
         [(station, station), (shared, shared)],
         kind = "mirror_x",
         about = (upper, upper),

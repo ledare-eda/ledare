@@ -9,9 +9,9 @@ layout(
                 right_end(top, pair, bottom),
             ],
             rows = [
-                top := rail("vss", gate(pair)),
+                top := rail(net("vss"), gate(pair)),
                 pair := row("M1 M2", sd = "down", dummies = 1),
-                bottom := rail("vss"),
+                bottom := rail(net("vss")),
             ],
         ),
     ],

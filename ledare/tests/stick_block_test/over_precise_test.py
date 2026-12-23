@@ -4,8 +4,8 @@
 """A parent's statements of a placed block's matched group by its members'
 paths, on `over_precise_waived`'s and `over_precise_def`'s cells and
 matching reports as their actions wrote them, on both PDKs: the waiver
-that the block states of X1's group, `allow_unrelated_conductors(["X1/M1",
-"X1/M2"], ...)`, which its cell records by the members' paths and the
+that the block states of X1's group, `allow_unrelated_conductors([part("X1/M1"),
+part("X1/M2")], ...)`, which its cell records by the members' paths and the
 matching test names at the block's own drawing, with the share of its own
 column of n; and the same waiver that its subcell `core` states, which the
 flatten keeps in core's scope and the matching test names at core's

@@ -4,24 +4,24 @@
 layout(
     interface = interface(
         ports = [
-            port("vdd", sites = {"top": top, "mid": between_joins(w_vdd, a, b)}),
+            expose(port("vdd"), sites = {"top": top, "mid": between_joins(w_vdd, a, b)}),
         ],
         requires_from_parent = [
-            connect("vdd", all_sites = True),
+            connect(port("vdd"), all_sites = True),
         ],
     ),
     frames = [
         frame(
             columns = [
                 left_end(top, load),
-                a := column("vdd", to = "bottom"),
-                b := column("vdd", to = "bottom"),
+                a := column(net("vdd"), to = "bottom"),
+                b := column(net("vdd"), to = "bottom"),
                 right_end(top, load),
             ],
             rows = [
-                top := rail("vdd"),
+                top := rail(net("vdd")),
                 load := row("M3 M4", sd = "down"),
-                t_vdd := track(w_vdd := wire("vdd", [contacts(load), a, b])),
+                t_vdd := track(w_vdd := wire(net("vdd"), [contacts(load), a, b])),
             ],
         ),
     ],

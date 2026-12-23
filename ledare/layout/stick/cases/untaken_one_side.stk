@@ -2,24 +2,24 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [port("vss", vss_pin), port("g", g_pin)]),
+    interface = interface(ports = [expose(port("vss"), vss_pin), expose(port("g"), g_pin)]),
     frames = [
         frame(
             columns = [
-                vss_pin := column("vss", to = "top"),
-                a_col := column("MNA.d", to = "top"),
+                vss_pin := column(net("vss"), to = "top"),
+                a_col := column(net("MNA.d"), to = "top"),
                 left_end(nmos, taps),
-                g_pin := column("g", to = "top"),
+                g_pin := column(net("g"), to = "top"),
                 right_end(nmos, taps),
             ],
             rows = [
                 nmos := row(
                     "MNA | MNB",
-                    above = [t_g := track(wire("g", g_pin, gate(nmos)))],
+                    above = [t_g := track(wire(net("g"), g_pin, gate(nmos)))],
                     sd = "down",
                 ),
-                t_a := track(wire("MNA.d", a_col, contacts(nmos))),
-                taps := rail("vss", contacts(nmos), vss_pin),
+                t_a := track(wire(net("MNA.d"), a_col, contacts(nmos))),
+                taps := rail(net("vss"), contacts(nmos), vss_pin),
             ],
         ),
     ],

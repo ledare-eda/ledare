@@ -36,15 +36,15 @@ use placement_rust_proto::ledare::rows::{LineUp, PinSet};
 use rows_cases::descriptor;
 
 const UNGROUPED_DAC_REFUSAL: &str = "fixture: the rows that its stick diagram declares can't be \
-    placed:\ndac: diagram.stk:16: meet(contact_set(comparator, \"topp\"), \
-    contact_set(left(arrays), \"topp\")): it moves the halves of mirrored row arrays 9800 nm \
+    placed:\ndac: diagram.stk:16: meet(contact_set(comparator, net(\"topp\")), \
+    contact_set(left(arrays), net(\"topp\"))): it moves the halves of mirrored row arrays 9800 nm \
     towards the axis each, 19600 nm nearer each other than the rules between their shapes allow";
 
-const SUBCELL_STATED_GAP_REFUSAL: &str = "top: layout:35: place_rows gaps must be nonnegative \
+const SUBCELL_STATED_GAP_REFUSAL: &str = "top: layout:53: place_rows gaps must be nonnegative \
     integer nanometres, or at_least them (auto, at_least(n)): the gap below \
     instances('first', name='f') is -1";
 
-const SUBCELL_MISSING_REFUSAL: &str = "top: layout:29: instances('first', name='f'): first is no \
+const SUBCELL_MISSING_REFUSAL: &str = "top: layout:47: instances('first', name='f'): first is no \
     instance of the schematic";
 
 const SUBCELL_FINISH_REFUSAL: &str = "top:\n  port in, out, vdd, vss has no pin\n\nRows:\n\
@@ -379,7 +379,7 @@ fn rows_placed_again_keep_their_meets() {
                 "arrays",
                 Some(Half::LEFT),
                 "topp",
-                Some("meets.stk:32"),
+                Some("meets.stk:39"),
             ),
             (
                 "comparator",
@@ -387,7 +387,7 @@ fn rows_placed_again_keep_their_meets() {
                 "arrays",
                 Some(Half::RIGHT),
                 "topn",
-                Some("meets.stk:33"),
+                Some("meets.stk:40"),
             ),
         ]
     );
@@ -432,13 +432,13 @@ fn rows_placed_again_keep_their_meets() {
                 "topp",
                 vec!["comparator.XC.inp"],
                 vec!["arrays.XP.top"],
-                r#"meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))"#,
+                r#"meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp")))"#,
             ),
             (
                 "topn",
                 vec!["comparator.XC.inn"],
                 vec!["arrays.XN.top"],
-                r#"meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn"))"#,
+                r#"meet(contact_set(comparator, net("topn")), contact_set(right(arrays), net("topn")))"#,
             ),
         ]
     );
@@ -525,8 +525,8 @@ const DAC_UNMET: &str = r#"layout(
                 right_end(comparator, arrays),
             ],
             rows = [
-                comparator := cells("XC"),
-                arrays := cells("XP | XN", mirrored = ["XP"]),
+                comparator := cell(part("XC")),
+                arrays := cells("XP | XN", mirrored = [part("XP")]),
             ],
         ),
     ],
@@ -669,7 +669,7 @@ fn subcell_is_drawn_as_its_cell_and_placed_again() {
     // the subcell `first` is drawn transparently (`X1/n` and `{in, mid, vdd, vss}`,
     // no `first/`), moves +1000 nm in y across `place_again_of([10_000])` and
     // `place_again_of([11_000])` while `X2` stays at y = 0, preserves
-    // `StatedGap.source` (`layout:15`) and `subcells` on `place_again_of`, and
+    // `StatedGap.source` (`layout:53`) and `subcells` on `place_again_of`, and
     // `draw_finishing::checked` refuses only the unpinned block ports.
     let pdk = "sky130A";
     let desc = descriptor(pdk);
@@ -695,7 +695,7 @@ fn subcell_is_drawn_as_its_cell_and_placed_again() {
         .iter()
         .map(|g| g.source.as_str())
         .collect();
-    assert_eq!(stated_sources, vec!["layout:35"]);
+    assert_eq!(stated_sources, vec!["layout:53"]);
 
     let drawn_dir = work.0.join("drawn");
     std::fs::create_dir_all(drawn_dir.join("first")).expect("drawn/first dir");
@@ -749,7 +749,7 @@ fn subcell_is_drawn_as_its_cell_and_placed_again() {
     );
     assert_eq!(
         drawing.rows.gap_sources.0,
-        vec![vec!["layout:35".to_string()]]
+        vec![vec!["layout:53".to_string()]]
     );
 
     let top_mod = inputs
@@ -817,7 +817,7 @@ fn subcell_is_drawn_as_its_cell_and_placed_again() {
             .iter()
             .map(|g| g.source.as_str())
             .collect();
-        assert_eq!(sources, vec!["layout:35"]);
+        assert_eq!(sources, vec!["layout:53"]);
         let again = request.again.as_option().expect("request again");
         let at = again.at.as_option().expect("request again.at");
         assert_eq!(at.frames.len(), 1);
@@ -848,8 +848,8 @@ fn subcell_is_drawn_as_its_cell_and_placed_again() {
         }
     }
 
-    // `place_again_of` carries `StatedGap.source` (`layout:15`) into the
-    // request so a negative stated gap is refused at `layout:15`.
+    // `place_again_of` carries `StatedGap.source` (`layout:53`) into the
+    // request so a negative stated gap is refused at `layout:53`.
     let mut bad_stated = at_11k.clone();
     bad_stated.rows.as_option_mut().expect("rows").stated = vec![Gap {
         gap: Some(gap::Gap::Nm(-1)),
@@ -874,9 +874,9 @@ fn subcell_is_drawn_as_its_cell_and_placed_again() {
     drawing.rows.subcells = saved_subcells;
 
     // Both refused calls were also recorded in `drawing.again` before placement
-    // rejected them: the negative-gap probe carried `layout:15`, `again.at =
+    // rejected them: the negative-gap probe carried `layout:53`, `again.at =
     // [10_000]`, and `first`'s full subcell; the missing-subcell probe carried
-    // `layout:15`, `again.at = [11_000]`, and empty `subcells`.
+    // `layout:53`, `again.at = [11_000]`, and empty `subcells`.
     {
         let requests = drawing.again.as_ref().expect("again recorded").borrow();
         assert_eq!(requests.len(), 4);

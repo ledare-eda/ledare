@@ -415,7 +415,7 @@ fn three_stop_column_between_joins_and_whole_preserve_physical_pins_gds_labels_a
             "{pdk}: both pin_shape_ordinals recorded under the single site"
         );
 
-        // 2. Whole-column `port("y", y_pin)`: one whole-run physical pin record
+        // 2. Whole-column `expose(port("y"), y_pin)`: one whole-run physical pin record
         //    matching the union span of the three stops, one centered GDS label
         //    on the same m3 text layer/type, and one public site matching that pin.
         let whole_authored_pins = y_pins_of("inv_three_stop_whole_authored", pdk);
@@ -741,9 +741,9 @@ fn nested_private_subcells_whole_forwards_landmarks_and_exact_sites_on_both_pdks
                 yl.sites[0].origins
             );
 
-            // 4. Explicit multi-site `vss` (`b1` selected via `contact_set(r_mid, "vss", only_sites=["main"])`,
+            // 4. Explicit multi-site `vss` (`b1` selected via `contact_set(r_mid, net("vss"), only_sites=["main"])`,
             //    `b2` from `XB2.vss` `"left"`) preserves direct-child `SiteOrigin`s across 2 private cuts
-            //    and carries `connect("vss", all_sites = True)`.
+            //    and carries `connect(port("vss"), all_sites = True)`.
             let vss = iface.ports.iter().find(|p| p.name == "vss").expect("vss");
             let vss_b1 = vss.sites.iter().find(|s| s.key == "b1").expect("vss.b1");
             let vss_b2 = vss.sites.iter().find(|s| s.key == "b2").expect("vss.b2");
@@ -1458,8 +1458,8 @@ fn forwarded_partial_column_abutment_and_reaches_along_rail_on_both_pdks() {
 
     for pdk in ["gf180mcuD", "sky130A"] {
         // 1. Both a child-block wrapper and a private-subcell wrapper forwarding
-        //    an `edge_part(a_pin, "top")` partial column with `reaches("a", to = "top")`,
-        //    `reaches("y", to = "top")`, and `abut("top")` pass abutment checks while
+        //    an `edge_part(a_pin, "top")` partial column with `reaches(port("a"), to = "top")`,
+        //    `reaches(port("y"), to = "top")`, and `abut("top")` pass abutment checks while
         //    keeping the public `a` access site strictly partial (not enlarged to the
         //    full-height backing M3 column).
         let (leaf, _, _) = load_published("mating_partial_leaf_stick", pdk);
@@ -1550,7 +1550,7 @@ fn forwarded_partial_column_abutment_and_reaches_along_rail_on_both_pdks() {
             );
         }
 
-        // 2. Exporting a tap-rail left extension with `reaches("vdd", to = "left", along = rail)`
+        // 2. Exporting a tap-rail left extension with `reaches(port("vdd"), to = "left", along = rail)`
         //    succeeds via the shared `resolve_along_contribution` helper in both Stick and
         //    Procedural on both PDKs.
         let (ref_leaf, _, _) = load_published("mating_leaf_stick", pdk);

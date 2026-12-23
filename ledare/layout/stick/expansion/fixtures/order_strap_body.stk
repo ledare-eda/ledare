@@ -5,24 +5,24 @@ layout(
     frames = [
         frame(
             columns = [
-                a := column("outn", to = "top"),
-                b := column("outn", to = "top"),
+                a := column(net("outn"), to = "top"),
+                b := column(net("outn"), to = "top"),
                 left_end(chain, body, pair, ground),
                 right_end(chain, body, pair, ground),
-                vss := column("vss", to = "bottom"),
+                vss := column(net("vss"), to = "bottom"),
             ],
             rows = [
-                chain := resistors("R1", body := rail("vss"), tap = "down"),
-                t := track(wire("outn", a, b, contacts(pair))),
+                chain := resistors("R1", body := rail(net("vss")), tap = "down"),
+                t := track(wire(net("outn"), a, b, contacts(pair))),
                 pair := row("M1 M0 M2", sd = "up"),
-                ground := rail("vss"),
+                ground := rail(net("vss")),
             ],
             straps = [
-                strap("vss", body, vss, layer = "m2"),
+                strap(net("vss"), body, vss, layer = "m2"),
             ],
         ),
     ],
     statements = [
-        min_width(["vss"], 1500, layers = ["m2"]),
+        min_width([net("vss")], 1500, layers = ["m2"]),
     ],
 )

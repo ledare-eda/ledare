@@ -9,10 +9,10 @@
 layout(
     interface = interface(
         ports = [
-            port("d1", edge_part(w_d1, "left")),
-            port("d2", edge_part(w_d2, "right")),
-            port("s", w_s),
-            port("g", w_g),
+            expose(port("d1"), edge_part(w_d1, "left")),
+            expose(port("d2"), edge_part(w_d2, "right")),
+            expose(port("s"), w_s),
+            expose(port("g"), w_g),
         ],
     ),
     frames = [
@@ -26,16 +26,26 @@ layout(
                     "X1 X2",
                     above = [
                         t_d1 := track(
-                            w_d1 := wire("d1", contacts(row_x), layer = "m4", to = "left"),
+                            w_d1 := wire(net("d1"), contacts(row_x), layer = "m4", to = "left"),
                         ),
                         t_d2 := track(
-                            w_d2 := wire("d2", contacts(row_x), layer = "m4", to = "right"),
+                            w_d2 := wire(net("d2"), contacts(row_x), layer = "m4", to = "right"),
                         ),
                         t_s := track(
-                            w_s := wire("s", contacts(row_x), layer = "m4", to = ["left", "right"]),
+                            w_s := wire(
+                                net("s"),
+                                contacts(row_x),
+                                layer = "m4",
+                                to = ["left", "right"],
+                            ),
                         ),
                         t_g := track(
-                            w_g := wire("g", contacts(row_x), layer = "m4", to = ["left", "right"]),
+                            w_g := wire(
+                                net("g"),
+                                contacts(row_x),
+                                layer = "m4",
+                                to = ["left", "right"],
+                            ),
                         ),
                     ],
                 ),
@@ -43,6 +53,6 @@ layout(
         ),
     ],
     statements = [
-        single_cuts(["d1"]),
+        single_cuts([net("d1")]),
     ],
 )

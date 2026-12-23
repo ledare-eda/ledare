@@ -6,19 +6,19 @@ layout(
         frame(
             columns = [
                 left_end(pair, vss),
-                a := column("outn"),
+                a := column(net("outn")),
                 right_end(pair, vss),
             ],
             rows = [
                 t := track(
-                    wire("outn", a, inner(contacts(pair)), outer(gate(pair), -1)),
-                    wire("outp", x := inner(contacts(left(pair))), outer(a, 2)),
-                    wire("tail", inner(contact_set(left(pair), "tail")), inner(contacts(left(pair)), "two")),
+                    wire(net("outn"), a, inner(contacts(pair)), outer(gate(pair), -1)),
+                    wire(net("outp"), x := inner(contacts(left(pair))), outer(a, 2)),
+                    wire(net("tail"), inner(contact_set(left(pair), net("tail"))), inner(contacts(left(pair)), "two")),
                 ),
                 pair := row("M1 M2 | M2 M1", sd = "up"),
-                vss := rail("vss", inner(contacts(left(pair)))),
+                vss := rail(net("vss"), inner(contacts(left(pair)))),
             ],
-            straps = [strap("tail", inner(contacts(left(pair))), outer(contacts(left(pair)), -1))],
+            straps = [strap(net("tail"), inner(contacts(left(pair))), outer(contacts(left(pair)), -1))],
         ),
     ],
 )

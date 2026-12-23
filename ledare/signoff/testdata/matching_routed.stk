@@ -4,46 +4,49 @@
 layout(
     interface = interface(
         ports = [
-            port("inp", i_pin),
-            port("outn", x_pin),
-            port("outp", o_pin),
-            port("inn", n_pin),
-            port("bias", b_pin),
-            port("vss", vss),
+            expose(port("inp"), i_pin),
+            expose(port("outn"), x_pin),
+            expose(port("outp"), o_pin),
+            expose(port("inn"), n_pin),
+            expose(port("bias"), b_pin),
+            expose(port("vss"), vss),
         ],
     ),
     frames = [
         frame(
             columns = [
-                i_pin := column("inp", to = "top"),
+                i_pin := column(net("inp"), to = "top"),
                 left_end(pair, tail, vss),
-                x_pin := column("outn", to = "top"),
-                o_pin := column("outp", to = "top"),
+                x_pin := column(net("outn"), to = "top"),
+                o_pin := column(net("outp"), to = "top"),
                 right_end(pair, tail, vss),
-                t_col := column("tail"),
-                n_pin := column("inn", to = "top"),
-                b_pin := column("bias", to = "top"),
+                t_col := column(net("tail")),
+                n_pin := column(net("inn"), to = "top"),
+                b_pin := column(net("bias"), to = "top"),
             ],
             rows = [
                 pair := row(
                     "M1 | M2",
                     above = [
                         t_out := track(
-                            wire("outn", [contacts(pair), x_pin]),
-                            wire("outp", [contacts(pair), o_pin]),
+                            wire(net("outn"), [contacts(pair), x_pin]),
+                            wire(net("outp"), [contacts(pair), o_pin]),
                         ),
-                        t_tail := track(wire("tail", contacts(pair), t_col)),
+                        t_tail := track(wire(net("tail"), contacts(pair), t_col)),
                     ],
                     sd = "up",
                 ),
-                t_in := track(wire("inp", i_pin, gate(pair)), wire("inn", gate(pair), n_pin)),
-                t_bias := track(wire("bias", gate(tail), b_pin)),
+                t_in := track(
+                    wire(net("inp"), i_pin, gate(pair)),
+                    wire(net("inn"), gate(pair), n_pin),
+                ),
+                t_bias := track(wire(net("bias"), gate(tail), b_pin)),
                 tail := row(
                     "M0 | M0",
-                    below = [t_low := track(wire("tail", contacts(tail), t_col))],
+                    below = [t_low := track(wire(net("tail"), contacts(tail), t_col))],
                     sd = "down",
                 ),
-                vss := rail("vss", contacts(tail)),
+                vss := rail(net("vss"), contacts(tail)),
             ],
         ),
     ],
