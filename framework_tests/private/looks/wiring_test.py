@@ -168,8 +168,11 @@ class WiringTest(unittest.TestCase):
             head, table = text.split("\n\n")
             wiring = [TABLES.wiring] if TABLES.wiring else []
             self.assertEqual(head.splitlines(), [field, *wiring])
-            condition, *lines, last = table.splitlines()
+            condition, headings, *lines, last = table.splitlines()
             self.assertTrue(condition.startswith("corner tt, "), condition)
+            self.assertEqual(
+                headings.split(), ["case", "takes", "out", "figure", "change"]
+            )
             lines.remove("taken out of all wiring:")
             rows = [ROW.fullmatch(line) for line in lines]
             found = effects(query, field)

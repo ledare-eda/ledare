@@ -11,7 +11,7 @@ use spec_runner::compile::WiringAblation;
 use spec_wiring_cases::Case;
 
 use super::super::{CallRow, FigureRow, calls_table};
-use super::{file_name, texts};
+use super::{MOST_ELEMENTS, file_name, texts};
 use crate::calls::Call;
 use waveforms_table::Values;
 
@@ -150,15 +150,16 @@ extracted wiring reduced, from 176 nodes to 35
 every case keeps the resistance of cm
 
 corner ss, passive corner tt, 125 degC, supply 1 of the nominal
-  no wiring                8.6 fF   626.3 ps   -301.0
-  all wiring                        927.3 ps
+  case                    takes out     figure   change
+  no wiring                  8.6 fF   626.3 ps   -301.0
+  all wiring                          927.3 ps
 taken out of all wiring:
-  C                        8.6 fF   628.8 ps   -298.5
-  C outn+outp|outn+outp   2.51 fF   791.6 ps   -135.7
-  C vdd|vss               6.09 fF   927.3 ps      0.0
-  R                                 923.3 ps     -4.0
-  R outn+outp                       923.2 ps     -4.1
-  R clk                             927.3 ps      0.0
+  C                          8.6 fF   628.8 ps   -298.5
+  C outn+outp|outn+outp     2.51 fF   791.6 ps   -135.7
+  C vdd|vss                 6.09 fF   927.3 ps      0.0
+  R                                   923.3 ps     -4.0
+  R outn+outp                         923.2 ps     -4.1
+  R clk                               927.3 ps      0.0
 the classes add up to: C -135.7 of -298.5, R -4.1 of -4.0
 "
     );
@@ -167,20 +168,31 @@ the classes add up to: C -135.7 of -298.5, R -4.1 of -4.0
 #[test]
 fn a_case_that_failed_comes_last_with_why_and_its_kind_has_no_sum() {
     let mut gave = picoseconds(SLOW);
-    gave[5] = Refused("no decision\n  within the period");
+    // What a type's program answers of one that raises.
+    gave[5] = Refused(
+        r#"Traceback (most recent call last):
+  File "_main/ledare/spec/measurements/program.py", line 318, in _respond
+    result = measurement_type.extract(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "_main/ledare/spec/measurements/analysis.py", line 71, in crossing
+    raise ValueError(f"the signal never crosses {level:g} ({direction})")
+ValueError: the signal never crosses 0.2475 (rising)
+"#,
+    );
     let found = delay(gave);
     let (_, rows) = found.split_once("taken out of all wiring:").unwrap();
     assert_eq!(
         rows,
         "
-  C                        8.6 fF   628.8 ps   -298.5
-  C vdd|vss               6.09 fF   927.3 ps      0.0
-  R                                 923.3 ps     -4.0
-  R outn+outp                       923.2 ps     -4.1
-  R clk                             927.3 ps      0.0
+  C                          8.6 fF   628.8 ps   -298.5
+  C vdd|vss                 6.09 fF   927.3 ps      0.0
+  R                                   923.3 ps     -4.0
+  R outn+outp                         923.2 ps     -4.1
+  R clk                               927.3 ps      0.0
 couldn't be measured:
-  C outn+outp|outn+outp   2.51 fF   refused: no decision within the period
+  C outn+outp|outn+outp     2.51 fF   refused: ValueError: the signal never crosses 0.2475 (rising)
 the classes add up to: R -4.1 of -4.0
+the classes of C have no sum, as C outn+outp|outn+outp has no figure
 "
     );
 }
@@ -195,22 +207,23 @@ fn without_a_figure_of_all_wiring_there_are_values_and_no_differences() {
 delay
 
 corner ss, passive corner tt, 125 degC, supply 1 of the nominal
-  no wiring                8.6 fF   626.3 ps
-taken out of all wiring, which has no figure, so that there are no differences:
-  C                        8.6 fF   628.8 ps
-  C vdd|vss               6.09 fF   927.3 ps
-  C outn+outp|outn+outp   2.51 fF   791.6 ps
-  R                                 923.3 ps
-  R clk                             927.3 ps
-  R outn+outp                       923.2 ps
+  case                    takes out     figure
+  no wiring                  8.6 fF   626.3 ps
+taken out of all wiring, which has no figure, so that there are no changes:
+  C                          8.6 fF   628.8 ps
+  C vdd|vss                 6.09 fF   927.3 ps
+  C outn+outp|outn+outp     2.51 fF   791.6 ps
+  R                                   923.3 ps
+  R clk                               927.3 ps
+  R outn+outp                         923.2 ps
 couldn't be measured:
-  all wiring                        refused: no decision
+  all wiring                          refused: no decision
 "
     );
     // Of one that was measured and left the figure unset, too.
     gave[0] = Unset;
     let found = delay(gave);
-    assert!(found.contains("\n  all wiring                           unset\ntaken out of all wiring, which has no figure, "), "{found}");
+    assert!(found.contains("\n  all wiring                             unset\ntaken out of all wiring, which has no figure, "), "{found}");
     assert!(!found.contains("add up"), "{found}");
 }
 
@@ -222,12 +235,153 @@ fn an_unset_figure_says_so_and_its_kind_has_no_sum() {
     assert!(
         found.ends_with(
             "
-  R                                 923.3 ps     -4.0
-  R clk                             927.3 ps      0.0
-  R outn+outp                          unset
+  R                                   923.3 ps     -4.0
+  R clk                               927.3 ps      0.0
+  R outn+outp                            unset
 the classes add up to: C -135.7 of -298.5
+the classes of R have no sum, as R outn+outp has no figure
 "
         ),
+        "{found}"
+    );
+}
+
+/// The rows of the one file of `gave`, from its headings on.
+fn rows(gave: [Gave; 8]) -> String {
+    let found = delay(gave);
+    let (_, rows) = found.split_once("of the nominal").expect("a condition");
+    rows.to_string()
+}
+
+#[test]
+fn an_infinite_figure_beside_a_finite_one_is_the_largest_effect() {
+    let mut gave = picoseconds(SLOW);
+    gave[4] = Is(f64::INFINITY, "s");
+    assert_eq!(
+        rows(gave),
+        "
+  case                    takes out     figure   change
+  no wiring                  8.6 fF   626.3 ps   -301.0
+  all wiring                          927.3 ps
+taken out of all wiring:
+  C                          8.6 fF   628.8 ps   -298.5
+  C vdd|vss                 6.09 fF     inf ps     +inf
+  C outn+outp|outn+outp     2.51 fF   791.6 ps   -135.7
+  R                                   923.3 ps     -4.0
+  R outn+outp                         923.2 ps     -4.1
+  R clk                               927.3 ps      0.0
+the classes add up to: R -4.1 of -4.0
+the classes of C have no sum, as C vdd|vss is infinite
+"
+    );
+    gave[4] = Is(f64::NEG_INFINITY, "s");
+    let found = rows(gave);
+    assert!(
+        found.contains("  C vdd|vss                 6.09 fF    -inf ps     -inf\n"),
+        "{found}"
+    );
+}
+
+#[test]
+fn a_finite_figure_is_the_finding_where_all_wiring_is_infinite() {
+    let mut gave = [Is(f64::INFINITY, "s"); 8];
+    gave[1] = Is(1.157e-9, "s");
+    gave[5] = Is(1.814e-9, "s");
+    assert_eq!(
+        rows(gave),
+        "
+  case                    takes out     figure   change
+  no wiring                  8.6 fF   1.157 ns     -inf
+  all wiring                            inf ns
+taken out of all wiring, whose figure is inf: a change of -inf makes it finite, and no change leaves it inf:
+  C                          8.6 fF     inf ns
+  C outn+outp|outn+outp     2.51 fF   1.814 ns     -inf
+  C vdd|vss                 6.09 fF     inf ns
+  R                                     inf ns
+  R clk                                 inf ns
+  R outn+outp                           inf ns
+the classes have no sum, as all wiring is infinite
+"
+    );
+}
+
+#[test]
+fn a_nan_is_no_figure() {
+    let mut gave = picoseconds(SLOW);
+    gave[4] = Is(f64::NAN, "s");
+    let found = rows(gave);
+    assert!(
+        found.contains("  C outn+outp|outn+outp     2.51 fF   791.6 ps   -135.7\n  C vdd|vss                 6.09 fF        nan\n")
+            && found.ends_with("\nthe classes of C have no sum, as C vdd|vss has no figure\n"),
+        "{found}"
+    );
+    gave[0] = Is(f64::NAN, "s");
+    let found = rows(gave);
+    assert!(
+        found.contains("all wiring, which has no figure, so"),
+        "{found}"
+    );
+    assert!(
+        !found.contains("sum") && !found.contains("change\n"),
+        "{found}"
+    );
+}
+
+#[test]
+fn a_list_of_more_than_a_hundred_elements_has_one_file() {
+    let lists = |count: usize| {
+        let mut figures: Vec<(String, Vec<[Gave; 8]>)> = Vec::new();
+        for at in 0..count {
+            for field in [
+                format!("time[{at}]"),
+                format!("traces[1].points[{at}].level"),
+                format!("at[\"d[{at}]\"]"),
+            ] {
+                figures.push((field, vec![picoseconds(SLOW)]));
+            }
+        }
+        let figures: Vec<_> = (figures.iter())
+            .map(|(f, gave)| (&**f, gave.clone()))
+            .collect();
+        files(&["note"], &cases(), &figures)
+    };
+    assert_eq!(lists(MOST_ELEMENTS).len(), 300);
+    let found = lists(101);
+    // A map's keys that hold a bracket are no list's.
+    assert_eq!(found.len(), 2 + 101);
+    assert!(found.contains_key("at.d.100.txt"));
+    let said = |field: &str| {
+        format!(
+            "{field}\n101 elements, too many for a table each: they are in figures.arrow, as the fields that start with {field}[\n"
+        )
+    };
+    assert_eq!(found["time.txt"], said("time"));
+    assert_eq!(found["traces.1.points.txt"], said("traces[1].points"));
+}
+
+#[test]
+fn a_figure_that_no_prefix_suits_has_an_exponent() {
+    let mut gave = [Number(1.6169634e-11); 8];
+    gave[4] = Number(1.5e-11);
+    gave[5] = Number(f64::INFINITY);
+    let found = rows(gave);
+    for line in [
+        "  all wiring                          1.6170e-11\n",
+        "  C outn+outp|outn+outp     2.51 fF          inf          +inf\n",
+        "  C vdd|vss                 6.09 fF   1.5000e-11   -0.1170e-11\n",
+        "  R clk                               1.6170e-11    0.0000e-11\n",
+    ] {
+        assert!(found.contains(line), "{found}");
+    }
+    let found = rows([Number(2.5e12); 8]);
+    assert!(
+        found.contains("  all wiring                          2.500e+12\n"),
+        "{found}"
+    );
+    // Digits that can be read stay.
+    let found = rows([Number(0.00012345); 8]);
+    assert!(
+        found.contains("  all wiring                          0.0001234\n"),
         "{found}"
     );
 }
@@ -242,20 +396,23 @@ fn a_figure_that_is_no_number_has_values_alone() {
 delay
 
 corner ss, passive corner tt, 125 degC, supply 1 of the nominal
-  no wiring                8.6 fF   false
-  all wiring                         true
+  case                    takes out   figure
+  no wiring                  8.6 fF    false
+  all wiring                            true
 taken out of all wiring:
-  C                        8.6 fF    true
-  C vdd|vss               6.09 fF    true
-  C outn+outp|outn+outp   2.51 fF    true
-  R                                  true
-  R clk                              true
-  R outn+outp                        true
+  C                          8.6 fF     true
+  C vdd|vss                 6.09 fF     true
+  C outn+outp|outn+outp     2.51 fF     true
+  R                                     true
+  R clk                                 true
+  R outn+outp                           true
 "
     );
     let found = delay([Text("latched"); 8]);
     assert!(
-        found.contains("\n  all wiring                        latched\ntaken out of all wiring:\n"),
+        found.contains(
+            "\n  all wiring                          latched\ntaken out of all wiring:\n"
+        ),
         "{found}"
     );
 }
@@ -297,13 +454,13 @@ fn a_tables_decimals_show_its_effects() {
     assert!(found.contains("10.0296290 uA   -0.0000010\n"), "{found}");
     // Counts have none, and a figure that nothing changes few.
     let found = delay([1.0, 1.0, 1.0, 1.0, 1.0, 12.0, 1.0, 1.0].map(Number));
-    assert!(found.contains("2.51 fF   12   +11\n"), "{found}");
+    assert!(found.contains("2.51 fF       12      +11\n"), "{found}");
     let mut gave = [Is(0.123456, "V"); 8];
     // The solver's noise.
     gave[3] = Is(0.123456 + 1e-12, "V");
     let found = delay(gave);
     assert!(
-        found.contains("  all wiring                        123.5 mV\n"),
+        found.contains("  all wiring                          123.5 mV\n"),
         "{found}"
     );
     assert!(
