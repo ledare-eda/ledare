@@ -12,7 +12,8 @@ the dummy switch a node of its own and that side's diffusion, as drawn and
 as the layout's mirror image, turned a quarter and both, while a transistor
 whose sides one diffusion joins, or whose gate bends between its source
 and drain, keeps one terminal (third_party/magic's extresist_tied_terminals.patch
-and extract_tied_terminal_areas.patch).
+and extract_tied_terminal_areas.patch), of which Magic warns, so that the
+extraction refuses it and LVS fails, though its netlist matches.
 
 As the pictures' dummy_switches_check_test.py holds their pictures, which
 stays until step 7h (proposals/done/stick_blocks.md).
@@ -40,12 +41,13 @@ from python.runfiles import runfiles
 
 from ledare.circuit import cards as cards_lib
 from ledare.circuit import circuit_pb2, extraction_testing
-from ledare.layout import dummies, extraction_check, gds, reference_netlist
+from ledare.layout import dummies, eda, extraction_check, gds, reference_netlist
 from ledare.layout.cell import Cell
 from ledare.layout.stick.cases import fixture_goldens
 from ledare.layout.stick.cases.fixture_goldens import Fixture
 from ledare.layout.tech import Tech
 from ledare.pdk import testing as pdk_testing
+from ledare.signoff.lvs import lvs_report_pb2
 from ledare.toolbox.drc import drc_check
 from ledare.toolbox.lvs import lvs_check
 
@@ -265,8 +267,8 @@ def extracted(
 
 @functools.cache
 def case_extraction(name: str, how: str) -> Extraction:
-    """`name`'s case's layout, drawn, mirrored, turned or with MD1's sides
-    joined (`how`), extracted once for every test."""
+    """`name`'s case's layout, drawn, mirrored or turned (`how`), extracted
+    once for every test."""
     case = cases()[name]
     pdk = case.pdk(PDK)
     files = directory(f"{name}_{how.replace(' ', '_')}_extracted")
@@ -274,8 +276,6 @@ def case_extraction(name: str, how: str) -> Extraction:
     gds.write(drawn(case), Tech(pdk), drawing)
     if how in TRANSFORMS[1:]:
         transformed(drawing, drawing, how)
-    elif how == "joined":
-        joined(drawing, drawing, Tech(pdk))
     return extracted(drawing, files, case.block(PDK).package)
 
 
@@ -320,6 +320,21 @@ def nearest_first(extraction: Extraction, nodes: Sequence[str], to: str) -> list
     )
 
 
+def lvs_of(
+    case: Fixture, cell: Cell, drawing: Path, files: Path
+) -> lvs_report_pb2.LvsReport:
+    """LVS, in `files`, of `drawing`, the GDS of `case`'s layout `cell` or of
+    a change to it, against the case's circuit."""
+    pdk = case.pdk(PDK)
+    spice = files / "schematic.spice"
+    spice.write_text(
+        reference_netlist.netlist(case.block(PDK).package, dummies.by_module(cell), pdk)
+    )
+    return lvs_check.lvs_report(
+        runfile(MAGIC), runfile(NETGEN), pdk, drawing, spice, files / "lvs"
+    )
+
+
 def dummy_of(extraction: Extraction) -> list[str]:
     """MD1's line, the device gated by clkb."""
     (dummy,) = (w for w in extraction.lines() if w[2].startswith("clkb"))
@@ -327,32 +342,33 @@ def dummy_of(extraction: Extraction) -> list[str]:
 
 
 class DummySwitchesCheckTest(unittest.TestCase):
+    def refused(
+        self, path: Path, files: Path, package: circuit_pb2.Package | None, node: str
+    ) -> Extraction:
+        """`path`'s layout, a transistor of which has its source's and its
+        drain's one terminal, on `node`, extracted in `files`: refused, for
+        what Magic warns of. Its netlist as Magic wrote it, which stays
+        there."""
+        with self.assertRaisesRegex(
+            eda.ToolError,
+            f"^magic's extraction of .*\\.gds on {PDK} warns, so its netlist may "
+            "not be of the layout as drawn:\n  device missing 1 terminal; "
+            f"connecting remainder to node {node}, at \\(.*\\) to \\(.*\\) um$",
+        ):
+            extracted(path, files, package)
+        return Extraction((files / "extracted.spice").read_text(), {}, {})
+
     def test_dummy_switches_pass_drc_and_lvs(self) -> None:
         for name, case in cases().items():
             with self.subTest(case=name):
                 pdk = case.pdk(PDK)
-                tech = Tech(pdk)
-                block = case.block(PDK)
                 cell = drawn(case)
                 files = directory(name)
                 drawing = files / "layout.gds"
-                gds.write(cell, tech, drawing)
+                gds.write(cell, Tech(pdk), drawing)
                 drc = drc_check.drc_report(pdk, drawing, files / "drc")
                 self.assertEqual(drc.violations, 0, drc)
-                spice = files / "schematic.spice"
-                spice.write_text(
-                    reference_netlist.netlist(
-                        block.package, dummies.by_module(cell), pdk
-                    )
-                )
-                lvs = lvs_check.lvs_report(
-                    runfile(MAGIC),
-                    runfile(NETGEN),
-                    pdk,
-                    drawing,
-                    spice,
-                    files / "lvs",
-                )
+                lvs = lvs_of(case, cell, drawing, files)
                 self.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
 
     def test_a_head_stated_to_keep_one_cut_draws_one(self) -> None:
@@ -450,18 +466,42 @@ class DummySwitchesCheckTest(unittest.TestCase):
         diffusion is one region, which it shares with M1's finger beside
         it: MD1 keeps one terminal, with its share of the region, as much
         as the finger's, and none for the other, rather than a terminal
-        for each side that each counts the whole region."""
-        extraction = case_extraction("switch", "joined")
+        for each side that each counts the whole region. Magic warns of it,
+        so the extraction refuses the layout, and LVS fails it, whose
+        netlist netgen matches with the circuit's."""
+        case = cases()["switch"]
+        tech = Tech(case.pdk(PDK))
+        cell = drawn(case)
+        files = directory("switch_joined_extracted")
+        drawing = files / "layout.gds"
+        gds.write(cell, tech, drawing)
+        joined(drawing, drawing, tech)
+        extraction = self.refused(drawing, files, case.block(PDK).package, "y")
         dummy = dummy_of(extraction)
-        finger = neighbour(extraction, dummy)
-        shared = next(
-            area
-            for node, area in extraction.terminals(finger).items()
-            if node.startswith("y.")
-        )
         values = parameters(dummy)
         self.assertEqual((values["as"], values["ps"]), (0, 0), dummy)
+        (shared,) = (
+            extraction.terminals(finger)[dummy[1]]
+            for finger in extraction.lines()
+            if finger[2].startswith("clk.") and dummy[1] in (finger[1], finger[3])
+        )
         self.assertAlmostEqual(values["ad"], shared, places=4, msg=dummy)
+        lvs = lvs_of(case, cell, drawing, files)
+        self.assertEqual(lvs.result, "Circuits match uniquely.")
+        self.assertTrue(lvs.properties_match)
+        self.assertFalse(lvs.netlists_match)
+        (warning,) = lvs.warnings
+        self.assertEqual(
+            warning.text, "device missing 1 terminal; connecting remainder to node y"
+        )
+        gate = min(
+            gates(flat_cell(drawing)[1], tech), key=lambda g: g.bounding_box()[0][0]
+        )
+        (x0, y0), (x1, y1) = gate.bounding_box()
+        self.assertEqual(
+            (warning.x0_nm, warning.y0_nm, warning.x1_nm, warning.y1_nm),
+            tuple(round(1000 * um) for um in (x0, y0, x1, y1)),
+        )
 
     def test_a_transistor_whose_gate_bends_keeps_one_terminal(
         self,
@@ -475,8 +515,7 @@ class DummySwitchesCheckTest(unittest.TestCase):
         files = directory("bent_extracted")
         drawing = files / "bent.gds"
         bent(drawing, Tech(pdk))
-        extraction = extracted(drawing, files, None)
-        (device,) = extraction.lines()
+        (device,) = self.refused(drawing, files, None, "a_0_0#").lines()
         values = parameters(device)
         self.assertEqual((values["as"], values["ps"]), (0, 0), device)
         self.assertAlmostEqual(values["ad"], BENT_OUTSIDE, places=4, msg=device)

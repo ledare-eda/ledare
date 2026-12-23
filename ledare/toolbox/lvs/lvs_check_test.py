@@ -4,10 +4,10 @@
 """Tests of LVS as a sweep and the tests run it (lvs_check.py), its program
 run as a process in the wrapper's own runfiles, by fake tools: a tool's
 failure raised as eda.py's ToolError, which this test doesn't import, so
-that only the wrapper's dependency gives it; the caller's PDK's descriptor
-read, not the stock one; Magic's rc file and netgen's setup file read from
-`LvsConfig`, the PDK's LVS tool's where none is given; a non-UTF-8 path refused before
-Magic runs; the paths resolved as Python resolved them; and, as the action
+that only the wrapper's dependency gives it; a warning of Magic's, which
+fails LVS; the caller's PDK's descriptor read, not the stock one; Magic's rc
+file and netgen's setup file read from `LvsConfig`, the PDK's LVS tool's where
+none is given; a non-UTF-8 path refused before Magic runs; the paths resolved as Python resolved them; and, as the action
 runs the program, its temporary directory the owner's alone and its tools'
 logs printed as Python read them."""
 
@@ -25,6 +25,7 @@ from ledare.layout import magic_testing
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.signoff import programs
+from ledare.signoff.lvs import lvs_report_pb2
 from ledare.toolbox.lvs import config_pb2, lvs_check
 
 _CAP = "sky130_fd_pr__cap_mim_m3_1"
@@ -51,19 +52,24 @@ class LvsCheckTest(unittest.TestCase):
         tool.chmod(0o755)
         return tool
 
-    def _magic(self, extracted: bytes, status: int = 0) -> Path:
+    def _magic(self, extracted: bytes, status: int = 0, feedback: str = "") -> Path:
         """A Magic that prints the cell that it loaded, writes `extracted`
-        as its netlist, notes its directory's mode, and exits with
-        `status`."""
+        as its netlist and `feedback`, of a box a line, as its feedback at
+        5 nm a unit, notes its directory's mode, and exits with `status`."""
         source = self.root / "extracted_source.spice"
         source.write_bytes(extracted)
+        saved = self.root / "feedback_source"
+        saved.write_text(feedback)
         stat = "stat -f %Lp" if sys.platform == "darwin" else "stat -c %a"
         return self._tool(
             "magic",
             'echo "LEDARE CELL top"\n'
             f'{stat} . > "{self.root / "mode"}"\n'
             f'printf "%s\\n" "$@" > "{self.root / "magic_args"}"\n'
-            f"cat {source} > extracted.spice\nexit {status}",
+            f"cat {source} > extracted.spice\n"
+            f"cat {saved} > feedback.txt\n"
+            f'echo "LEDARE FEEDBACK {feedback.count("box ")} 0.005"\n'
+            f"exit {status}",
         )
 
     def _netgen(self, report: bytes, status: int) -> Path:
@@ -122,6 +128,38 @@ class LvsCheckTest(unittest.TestCase):
         )
         self.assertTrue(altered.properties_match)
         self.assertEqual(list(altered.unlike_sizes), [])
+
+    def test_a_layout_that_magic_warns_of_doesnt_match(self) -> None:
+        """A warning of Magic's fails LVS, whatever netgen says of the
+        netlist, and is in the report with its place, in nm."""
+        report = lvs_check.lvs_report(
+            self._magic(
+                _netlist(1),
+                feedback="box -20 0 30 400\n"
+                'feedback add "device missing 1 terminal;\n'
+                ' connecting remainder to node b" pale\n',
+            ),
+            self.netgen,
+            self.pdk,
+            self.gds,
+            self.spice,
+            self.root / "warned",
+            config=self.config,
+        )
+        self.assertEqual(report.result, "Circuits match uniquely.")
+        self.assertTrue(report.properties_match)
+        self.assertFalse(report.netlists_match)
+        self.assertEqual(
+            list(report.warnings),
+            [
+                lvs_report_pb2.ExtractionWarning(
+                    text="device missing 1 terminal; connecting remainder to node b",
+                    x0_nm=-100,
+                    x1_nm=150,
+                    y1_nm=2000,
+                )
+            ],
+        )
 
     def test_config_names_the_tools_files(self) -> None:
         """Magic's rc file and netgen's setup come from the given

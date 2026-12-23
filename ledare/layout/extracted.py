@@ -50,8 +50,16 @@ class UnverifiedError(ExtractedError):
 def require_lvs(lvs: lvs_report_pb2.LvsReport) -> None:
     """Raises UnverifiedError unless `lvs` passes."""
     if not (lvs.netlists_match and lvs.properties_match):
+        # netgen's result can say the netlists match where the extraction's
+        # warnings fail the layout: name the first warning then.
+        why = lvs.result
+        if lvs.warnings:
+            more = len(lvs.warnings) - 1
+            why = f"Magic's extraction warns: {lvs.warnings[0].text}" + (
+                f" (and {more} more)" if more else ""
+            )
         raise UnverifiedError(
-            f"the layout of {lvs.cell} doesn't pass LVS ({lvs.result}), so its "
+            f"the layout of {lvs.cell} doesn't pass LVS ({why}), so its "
             "extracted netlist doesn't describe the block",
             lvs,
         )

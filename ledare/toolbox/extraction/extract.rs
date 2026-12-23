@@ -546,6 +546,27 @@ pub fn connected(spice: &Spice, gds: &Path, netlist: &Path) -> Result<(), Stop> 
     )))
 }
 
+/// That Magic warned of nothing as it extracted `gds` on `pdk` (`warnings`),
+/// as a netlist that may not be of the layout as drawn is one that nothing
+/// may simulate.
+///
+/// # Errors
+///
+/// The ToolError of its warnings, each with where it is.
+fn unwarned(warnings: &[magic_extraction::Warning], pdk: &Pdk, gds: &Path) -> Result<(), Stop> {
+    if warnings.is_empty() {
+        return Ok(());
+    }
+    let listed: Vec<String> = warnings.iter().map(ToString::to_string).collect();
+    Err(Stop::Tool(format!(
+        "magic's extraction of {} on {} warns, so its netlist may not be of the layout as \
+         drawn:\n  {}",
+        named(gds),
+        pdk.name,
+        listed.join("\n  ")
+    )))
+}
+
 /// Extracts the top cell of `gds` with its parasitics, for simulation, in
 /// `workdir`, made absolute, as extraction.py's `extract_parasitics`
 /// extracted it (see the module's documentation), but its diffusions: the
@@ -555,7 +576,8 @@ pub fn connected(spice: &Spice, gds: &Path, netlist: &Path) -> Result<(), Stop> 
 /// # Errors
 ///
 /// eda.py's ToolError, in its words, where a tool fails or doesn't write
-/// what the extraction reads, or the netlist is outside the grammar of
+/// what the extraction reads, or Magic warns of what it extracts
+/// (`unwarned`), or the netlist is outside the grammar of
 /// external SPICE, or has a resistor under the least of Ledare's netlists
 /// between two pins (`small_resistors::fold`), or a MIM capacitor's plate
 /// can't be told where one stands turned; and what Python raised, by its
@@ -583,15 +605,20 @@ pub fn extract_parasitics(
     // A points' file of an earlier run in the working directory, which Magic
     // leaves where it can't write its own, taken out first.
     stale_points(workdir)?;
-    let lines = eda::run_magic(
-        &tools.magic,
-        &tools.runfiles,
-        &tools.pdk_root,
-        &tools.rc,
-        &script,
-        workdir,
-    )?;
-    let cell = eda::loaded_cell(&lines, gds).map_err(|ToolError(words)| Stop::Tool(words))?;
+    let run = |script: &[u8], workdir: &Path| {
+        let found = magic_extraction::extract(
+            &tools.magic,
+            &tools.runfiles,
+            &tools.pdk_root,
+            &tools.rc,
+            script,
+            gds,
+            workdir,
+        )?;
+        unwarned(&found.warnings, pdk, gds)?;
+        Ok::<_, Stop>((found.cell, found.lines))
+    };
+    let (cell, lines) = run(&script, workdir)?;
     let not_extracted = |log: &Path| {
         Stop::Tool(format!(
             "magic did not extract {}; see {}",
@@ -705,15 +732,7 @@ pub fn extract_parasitics(
         b"extract all\n".to_vec(),
     ]
     .concat();
-    let lines = eda::run_magic(
-        &tools.magic,
-        &tools.runfiles,
-        &tools.pdk_root,
-        &tools.rc,
-        &script,
-        &names_dir,
-    )?;
-    eda::loaded_cell(&lines, gds).map_err(|ToolError(words)| Stop::Tool(words))?;
+    run(&script, &names_dir)?;
     let named_ext = names_dir.join(format!("{cell}.ext"));
     if !named_ext.exists() {
         return Err(not_extracted(&names_dir.join("magic.log")));

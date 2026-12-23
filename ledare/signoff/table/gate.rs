@@ -370,15 +370,16 @@ pub(crate) fn drc_family_problems(line: &Line) -> Vec<String> {
             }
         }
     }
-    // Each item of its kind: of LVS's, a size that differs, over; of DRC's
-    // and a deck hazard's lines, a failing rule or an antenna violation, by
-    // its role, over, accepted by the exceptions file's entry alone, a rule
-    // by its own name's; of G13's, over, accepted by its kind's statement,
-    // the pass's outcome or the block's decline of G13, its detail no code;
-    // of a guideline deck output's, a finding, over, accepted by a statement
-    // of its line's, the pass's blocker or a decline; of both, placed in a
-    // cell's own frame or the top cell's, never at an instance; of the
-    // rows', a statement, over, accepted by it, named by its cell.
+    // Each item of its kind: of LVS's, a size that differs or a warning of
+    // the extraction's, over; of DRC's and a deck hazard's lines, a failing
+    // rule or an antenna violation, by its role, over, accepted by the
+    // exceptions file's entry alone, a rule by its own name's; of G13's,
+    // over, accepted by its kind's statement, the pass's outcome or the
+    // block's decline of G13, its detail no code; of a guideline deck
+    // output's, a finding, over, accepted by a statement of its line's, the
+    // pass's blocker or a decline; of both, placed in a cell's own frame or
+    // the top cell's, never at an instance; of the rows', a statement, over,
+    // accepted by it, named by its cell.
     for item in &line.items {
         let by = item.accepted_by.as_str();
         let fits = match family {
