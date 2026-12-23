@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Lists of three: `va` and `vc` share m2, which neither `b` nor `vb` has. Past the column `b`,
+    which is long, they take an order of their own there, and past the via `vb`, which stands at one
+    height between them, none. Left to right the column stands at one place.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                pa := column(net("outn")),
+                b := column(net("tail"), layer = "m5"),
+                pc := column(net("outp"), layer = "m4"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                ta := track(wire(net("outn"), va := via(pa), contacts(pair))),
+                tb := track(wire(net("tail"), vb := via(b), contacts(pair), layer = "m3")),
+                tb2 := track(wire(net("tail"), b, contacts(pair), layer = "m3")),
+                tc := track(wire(net("outp"), vc := via(pc), contacts(pair))),
+                pair := row("M1 M2", sd = "up"),
+                ground := rail(net("vss")),
+            ],
+        ),
+    ],
+    statements = [
+        top_to_bottom(va, b, vc),
+        top_to_bottom(va, vb, vc),
+        left_to_right(va, b, vc),
+    ],
+)

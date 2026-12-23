@@ -141,7 +141,8 @@ fn mirror_y_allows_two_single_station_columns_on_one_cells_row() {
 }
 
 #[test]
-fn mirror_y_columns_left_of_absent_layer_is_accepted_and_shared_layer_refused() {
+fn mirror_y_columns_left_to_right_holds_nothing_on_an_absent_layer_and_is_refused_on_a_shared_one()
+{
     let mut facts = pair_facts();
     for layer in ["m4", "m5"] {
         facts.pdk.layers.insert(layer.to_string());
@@ -183,17 +184,27 @@ fn mirror_y_columns_left_of_absent_layer_is_accepted_and_shared_layer_refused() 
 "
         )
     };
-    // Neither `on_c` nor `op_c` has m5 metal: `left_of(..., layers = ["m5"])`
-    // emits no order and must not falsely block symmetry.
-    let absent = resolved_with(&diagram("left_of(on_c, op_c, layers = [\"m5\"])"), &facts);
-    assert!(absent.is_ok(), "{absent:?}");
-    // Both have m3 metal: `left_of(..., layers = ["m3"])` must be refused.
-    let shared =
-        resolved_with(&diagram("left_of(on_c, op_c, layers = [\"m3\"])"), &facts).unwrap_err();
+    // Neither `on_c` nor `op_c` has m5 metal: `left_to_right(..., layers = ["m5"])`
+    // holds nothing, which alone refuses it, and blocks no symmetry.
+    let absent = resolved_with(
+        &diagram("left_to_right(on_c, op_c, layers = [\"m5\"])"),
+        &facts,
+    )
+    .unwrap_err();
+    assert!(
+        absent.len() == 1 && absent[0].contains("nothing holds `on_c` and `op_c` in order"),
+        "{absent:?}"
+    );
+    // Both have m3 metal: `left_to_right(..., layers = ["m3"])` must be refused.
+    let shared = resolved_with(
+        &diagram("left_to_right(on_c, op_c, layers = [\"m3\"])"),
+        &facts,
+    )
+    .unwrap_err();
     assert!(
         shared
             .iter()
-            .any(|d| d.contains("`left_of` statement orders `on_c` left of `op_c`")),
+            .any(|d| d.contains("`left_to_right` statement orders `on_c` left of `op_c`")),
         "{shared:?}"
     );
 }
@@ -248,7 +259,7 @@ fn mirror_y_columns_refuses_transitive_and_multi_class_order_contradictions() {
     facts.images = [("outn", "outp"), ("outp", "outn")]
         .map(|(a, b)| (a.to_string(), b.to_string()))
         .into();
-    // Transitive within one equality class: a == mid, mid == c, left_of(a, c).
+    // Transitive within one equality class: a == mid, mid == c, left_to_right(a, c).
     let transitive = "layout(
     frames = [
         frame(
@@ -275,7 +286,7 @@ fn mirror_y_columns_refuses_transitive_and_multi_class_order_contradictions() {
         ),
     ],
     statements = [
-        left_of(a, c),
+        left_to_right(a, c),
     ],
 )
 ";
@@ -285,7 +296,7 @@ fn mirror_y_columns_refuses_transitive_and_multi_class_order_contradictions() {
             .any(|d| d.contains("`a` and `c`") && d.contains("held at one x")),
         "{err:?}"
     );
-    // Multi-class cycle: a == b, c == d, left_of(a, c), left_of(d, b).
+    // Multi-class cycle: a == b, c == d, left_to_right(a, c), left_to_right(d, b).
     let cycle = "layout(
     frames = [
         frame(
@@ -314,8 +325,8 @@ fn mirror_y_columns_refuses_transitive_and_multi_class_order_contradictions() {
         ),
     ],
     statements = [
-        left_of(a, c),
-        left_of(d, b),
+        left_to_right(a, c),
+        left_to_right(d, b),
     ],
 )
 ";
@@ -487,9 +498,9 @@ fn mirror_y_hint_skips_width_unordered_cuts_and_no_end_pads_mismatches() {
 }
 
 #[test]
-fn mirror_y_columns_left_of_flush_cell_pins_and_split_columns_left_to_expansion() {
+fn mirror_y_columns_left_to_right_flush_cell_pins_and_split_columns_left_to_expansion() {
     let facts = cells_facts();
-    // Direct `left_of` between two single-station columns bracketed on a
+    // Direct `left_to_right` between two single-station columns bracketed on a
     // `Def::Cells` row on their own layer: expansion may make flush pin nodes
     // with no orderable metal, so the front end leaves the check to expansion.
     let direct_flush = "layout(
@@ -516,14 +527,14 @@ fn mirror_y_columns_left_of_flush_cell_pins_and_split_columns_left_to_expansion(
         ),
     ],
     statements = [
-        left_of(a, b, layers = [\"m3\"]),
+        left_to_right(a, b, layers = [\"m3\"]),
     ],
 )
 ";
     let ok = resolved_with(direct_flush, &facts);
     assert!(ok.is_ok(), "{ok:?}");
 
-    // Transitive `a == b == c` with `left_of(a, c, layers = ["m3"])` over flush
+    // Transitive `a == b == c` with `left_to_right(a, c, layers = ["m3"])` over flush
     // cell-pin columns is also left to expansion.
     let transitive_flush = "layout(
     frames = [
@@ -550,7 +561,7 @@ fn mirror_y_columns_left_of_flush_cell_pins_and_split_columns_left_to_expansion(
         ),
     ],
     statements = [
-        left_of(a, c, layers = [\"m3\"]),
+        left_to_right(a, c, layers = [\"m3\"]),
     ],
 )
 ";
@@ -589,7 +600,7 @@ fn mirror_y_columns_left_of_flush_cell_pins_and_split_columns_left_to_expansion(
         ),
     ],
     statements = [
-        left_of(a, c),
+        left_to_right(a, c),
     ],
 )
 ";
@@ -633,7 +644,7 @@ fn mirror_y_hint_skips_transitive_conflict_across_statements() {
     };
     let forward = "                mirror_y(columns = {a: mid}, within = [ta, tb]),\n                mirror_y(within = [tb, tc]),\n";
     let reversed = "                mirror_y(within = [tb, tc]),\n                mirror_y(columns = {a: mid}, within = [ta, tb]),\n";
-    // Positive control: without `left_of(a, c)`, `columns = {c: mid}` is hinted.
+    // Positive control: without `left_to_right(a, c)`, `columns = {c: mid}` is hinted.
     let base = resolved_with(&make(forward, ""), &facts).unwrap();
     assert!(
         base.unpaired.iter().any(|u| {
@@ -644,10 +655,10 @@ fn mirror_y_hint_skips_transitive_conflict_across_statements() {
         "expected baseline transitive hint, got {:?}",
         base.unpaired
     );
-    // With `left_of(a, c)`, pairing `mid` with `c` would contradict `a == mid`
+    // With `left_to_right(a, c)`, pairing `mid` with `c` would contradict `a == mid`
     // transitively, so neither statement order suggests a hint.
     for stmts in [forward, reversed] {
-        let v = resolved_with(&make(stmts, "        left_of(a, c),\n"), &facts).unwrap();
+        let v = resolved_with(&make(stmts, "        left_to_right(a, c),\n"), &facts).unwrap();
         assert!(
             v.unpaired.iter().all(|u| u.hint.is_none()),
             "expected no hint when transitive order conflicts, got {:?}",
@@ -734,7 +745,7 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
     );
 
     // Multi-pair joint validation: pairing `(a, b)` alone or `(c, d)` alone is
-    // legal, but pairing both together violates `left_of(a, c)` + `left_of(d, b)`.
+    // legal, but pairing both together violates `left_to_right(a, c)` + `left_to_right(d, b)`.
     // Neither `pairs_none` nor unpaired hints may suggest both pairs together.
     let multi_pairs_none = "layout(
     frames = [
@@ -763,8 +774,8 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
         ),
     ],
     statements = [
-        left_of(a, c),
-        left_of(d, b),
+        left_to_right(a, c),
+        left_to_right(d, b),
     ],
 )
 ";
@@ -814,8 +825,8 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
         ),
     ],
     statements = [
-        left_of(a, c),
-        left_of(d, b),
+        left_to_right(a, c),
+        left_to_right(d, b),
     ],
 )
 ";
@@ -840,7 +851,7 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
 }
 
 #[test]
-fn mirror_y_columns_and_left_of_defer_cells_pin_only_overlap_to_expansion() {
+fn mirror_y_columns_and_left_to_right_defer_cells_pin_only_overlap_to_expansion() {
     let mut facts = cells_facts();
     facts.pdk.layers.insert("m4".to_string());
     facts.pdk.metals.push("m4".to_string());
@@ -882,9 +893,9 @@ fn mirror_y_columns_and_left_of_defer_cells_pin_only_overlap_to_expansion() {
         "Bound::Columns must remain so expansion checks placed pin y-ranges"
     );
 
-    // 2. Reversed `left_of(b, a)` is also deferred to expansion when `a` and `b`
+    // 2. Reversed `left_to_right(b, a)` is also deferred to expansion when `a` and `b`
     //    meet only at bracketed `Def::Cells` pin landings.
-    let reversed_left_of = "layout(
+    let reversed_left_to_right = "layout(
     frames = [
         frame(
             columns = [
@@ -905,13 +916,13 @@ fn mirror_y_columns_and_left_of_defer_cells_pin_only_overlap_to_expansion() {
         ),
     ],
     statements = [
-        left_of(b, a),
+        left_to_right(b, a),
     ],
 )
 ";
     assert!(
-        resolved_with(reversed_left_of, &facts).is_ok(),
-        "left_of(b, a) across cells-pin-only overlap should defer to expansion"
+        resolved_with(reversed_left_to_right, &facts).is_ok(),
+        "left_to_right(b, a) across cells-pin-only overlap should defer to expansion"
     );
 
     // 3. Passing strictly through the `Def::Cells` row is still refused in frontend.

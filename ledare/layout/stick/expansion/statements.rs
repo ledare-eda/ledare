@@ -144,9 +144,9 @@ pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<
             why: Some(SINGLE_CUTS_WHY.to_string()),
             ..Default::default()
         })),
-        StatementKind::LeftOf { .. }
-        | StatementKind::LeftOfContacts { .. }
-        | StatementKind::Above { .. }
+        StatementKind::LeftToRight { .. }
+        | StatementKind::LeftToRightOfContacts { .. }
+        | StatementKind::TopToBottom { .. }
         | StatementKind::LeastGap { .. }
         | StatementKind::ExactGap { .. }
         | StatementKind::MaxCentreDistance { .. } => return None,

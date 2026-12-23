@@ -88,8 +88,8 @@
 //! band is its row's bound (`Object.role` `BOUND`), which stands for the
 //! row's own layers; against a tap row's, what has metal on m1 is ordered
 //! against its rail instead, as a picture's `_obstacle_for` orders it. Each
-//! is labelled by the statement that would state it, `left_of(a, b)` or
-//! `above(a, b)` of the things' labels.
+//! is labelled by the statement that would state it, `left_to_right(a, b)`
+//! or `top_to_bottom(a, b)` of the things' labels.
 //! A foot's via's order alone holds its items with their pads, as the
 //! plate's space keeps the via's pad from its own plate.
 //!
@@ -99,17 +99,11 @@
 //! written, and an order between two stops of one run, or of one rail's
 //! metal, would keep their pads, which its metal joins, a space apart.
 //!
-//! **`left_of(a, b)` and `above(a, b)`** order, on each of the statement's
-//! layers, or else each layer that both things have metal on, every join of
-//! `a` with metal on the layer and its piece on the layer nearest `b`,
-//! against every one of `b`'s, with their pads: so every shape of each on
-//! the layer, an interior join's too. An `above` between two joins of one
-//! column that the column's pieces already stand in that order, as one
-//! between its joins in two frames does, which orders the column
-//! ([`Expander::column_order`]), states nothing more. Where a statement's
+//! **`left_to_right(...)` and `top_to_bottom(...)`** order their items, each
+//! before every later one (ordered_lists.rs). Where a statement's
 //! order and one that the text binds name the same items, the statement's
 //! keeps, with its label and its provenance, as it holds their pads too.
-//! **`left_of` between a column and contacts**, a set or a part of one,
+//! **`left_to_right` of a column and contacts**, a set or a part of one,
 //! orders what stands for the column at the set's row against each
 //! contact's support, on no layer, without its pads
 //! ([`Expander::contacts_order`]).
@@ -135,6 +129,9 @@ use stick_frontend::variant::{
 
 use super::stations::line_of_via;
 use super::{Expander, origin, run};
+
+#[path = "ordered_lists.rs"]
+mod ordered_lists;
 
 /// A piece or a join of a thing, which an order may name: its name and the
 /// layers that it has metal on.
@@ -220,8 +217,8 @@ fn y_ranges_apart(
 }
 
 impl<'a> Expander<'a> {
-    /// States the orders that the text binds and its `left_of` and `above`
-    /// statements, and refuses a column between two bands' ends that the
+    /// States the orders that the text binds and its ordered
+    /// lists (`ordered_lists`), and refuses a column between two bands' ends that the
     /// rows place the other way.
     pub(super) fn orders(&mut self) {
         let variant = self.variant;
@@ -248,7 +245,11 @@ impl<'a> Expander<'a> {
                     {
                         continue;
                     }
-                    let label = format!("above({}, {})", self.label(*upper), self.label(*lower));
+                    let label = format!(
+                        "top_to_bottom({}, {})",
+                        self.label(*upper),
+                        self.label(*lower)
+                    );
                     let range = variant.thing(*lower).range;
                     for (high, low, layer) in wires {
                         // Each straight run of each, as a continued rail
@@ -296,134 +297,8 @@ impl<'a> Expander<'a> {
                 (o.items[0].clone(), o.items[1].clone(), label)
             })
             .collect();
-        let mut explicit_l2r: Vec<(String, String, Span, String)> = Vec::new();
-        for statement in &variant.statements {
-            if let StatementKind::LeftOfContacts {
-                column,
-                contacts,
-                column_first,
-            } = &statement.kind
-            {
-                self.contacts_order(*column, contacts, *column_first, statement);
-                continue;
-            }
-            let (a, b, layers, across) = match &statement.kind {
-                StatementKind::LeftOf { a, b, layers } => (*a, *b, layers, true),
-                StatementKind::Above { a, b, layers } => (*a, *b, layers, false),
-                _ => continue,
-            };
-            if !across && self.column_stands(a, b) {
-                continue;
-            }
-            let (from, to, direction) = if across {
-                (Side::Right, Side::Left, Direction::LEFT_TO_RIGHT)
-            } else {
-                (Side::Bottom, Side::Top, Direction::TOP_TO_BOTTOM)
-            };
-            let include_stepped_low = across || layers.is_some();
-            let on: Vec<String> = match layers {
-                Some(named) => named.clone(),
-                None => {
-                    let both = self
-                        .thing_layers(a, include_stepped_low)
-                        .intersection(&self.thing_layers(b, include_stepped_low))
-                        .cloned()
-                        .collect();
-                    self.bottom_up(both)
-                }
-            };
-            let mut pairs: Pairs = Vec::new();
-            for layer in &on {
-                for x in self.facing(a, from, layer, include_stepped_low) {
-                    for y in self.facing(b, to, layer, include_stepped_low) {
-                        add(&mut pairs, (x.name.clone(), y.name.clone()), layer);
-                    }
-                }
-            }
-            for ((x, y), layers) in pairs {
-                if across {
-                    explicit_l2r.push((
-                        x.clone(),
-                        y.clone(),
-                        statement.range,
-                        statement.text.clone(),
-                    ));
-                }
-                let what = format!("the order that the statement {} states", statement.text);
-                self.order(
-                    direction,
-                    &statement.text,
-                    [x, y],
-                    &layers,
-                    false,
-                    statement.range,
-                    what,
-                );
-            }
-            // For unlayered `above(a, b)`, excluding `low_via` lets a stepped
-            // stack lift its lower via over a crossing wire, but if the other
-            // unit only has metal on that bottom layer (e.g. an edge-to-edge
-            // m1 wire with no column landing) the plain layer intersection is
-            // empty. Preserve the track order against the track-bound
-            // `high_via` unlayered so the crossing stays above/below the track
-            // while `low_via` stays free to lift.
-            if !across && layers.is_none() {
-                let mut track_pairs: Vec<(String, String)> = Vec::new();
-                for ua in self.order_units(a) {
-                    let plain_a = self.thing_layers(ua, false);
-                    for ub in self.order_units(b) {
-                        let plain_b = self.thing_layers(ub, false);
-                        if !plain_a.is_disjoint(&plain_b) {
-                            continue;
-                        }
-                        let stepped_both: BTreeSet<String> = self
-                            .thing_layers(ua, true)
-                            .intersection(&self.thing_layers(ub, true))
-                            .cloned()
-                            .collect();
-                        for layer in self.bottom_up(stepped_both) {
-                            let side_items = |u: Id, side: Side| -> Vec<String> {
-                                let plain: Vec<String> = self
-                                    .facing(u, side, &layer, false)
-                                    .into_iter()
-                                    .map(|m| m.name)
-                                    .collect();
-                                if !plain.is_empty() {
-                                    return plain;
-                                }
-                                self.stepped_vias(u)
-                                    .into_iter()
-                                    .filter(|slots| slots.bottom == layer)
-                                    .map(|slots| slots.high)
-                                    .collect()
-                            };
-                            let xs = side_items(ua, from);
-                            let ys = side_items(ub, to);
-                            for x in &xs {
-                                for y in &ys {
-                                    if !track_pairs.iter().any(|p| p.0 == *x && p.1 == *y) {
-                                        track_pairs.push((x.clone(), y.clone()));
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                for (x, y) in track_pairs {
-                    let what = format!("the order that the statement {} states", statement.text);
-                    self.order(
-                        direction,
-                        &statement.text,
-                        [x, y],
-                        &[],
-                        false,
-                        statement.range,
-                        what,
-                    );
-                }
-            }
-        }
-        self.check_explicit_left_of_conflicts(&bound_l2r, &explicit_l2r);
+        let stated = self.ordered_lists();
+        self.check_left_to_right_conflicts(&bound_l2r, &stated);
     }
 
     /// Adds an order of `items` in `direction` on `layers`, every layer
@@ -1216,7 +1091,7 @@ impl<'a> Expander<'a> {
                 add(&mut pairs, pair, layer);
             }
         }
-        let label = format!("left_of({}, {})", self.label(left), self.label(right));
+        let label = format!("left_to_right({}, {})", self.label(left), self.label(right));
         let range = variant.thing(right).range;
         for ((x, y), on) in pairs {
             let what = format!(
@@ -1346,12 +1221,20 @@ impl<'a> Expander<'a> {
         let (items, label, side) = match against {
             Against::Left => (
                 [item.name.clone(), object],
-                format!("left_of({}, {})", self.label(column), self.label(band)),
+                format!(
+                    "left_to_right({}, {})",
+                    self.label(column),
+                    self.label(band)
+                ),
                 "left of the left end",
             ),
             _ => (
                 [object, item.name.clone()],
-                format!("left_of({}, {})", self.label(band), self.label(column)),
+                format!(
+                    "left_to_right({}, {})",
+                    self.label(band),
+                    self.label(column)
+                ),
                 "right of the right end",
             ),
         };
@@ -1705,7 +1588,8 @@ impl<'a> Expander<'a> {
                     if right_items.is_empty() {
                         continue;
                     }
-                    let label = format!("left_of({}, {})", self.label(left), self.label(right));
+                    let label =
+                        format!("left_to_right({}, {})", self.label(left), self.label(right));
                     let range = variant.thing(right).range;
                     for a in &left_items {
                         for b in &right_items {
@@ -1748,13 +1632,21 @@ impl<'a> Expander<'a> {
         let (items, label, side) = if col_left {
             (
                 [item.name.clone(), object],
-                format!("left_of({}, {})", self.label(column), self.label(band)),
+                format!(
+                    "left_to_right({}, {})",
+                    self.label(column),
+                    self.label(band)
+                ),
                 "left",
             )
         } else {
             (
                 [object, item.name.clone()],
-                format!("left_of({}, {})", self.label(band), self.label(column)),
+                format!(
+                    "left_to_right({}, {})",
+                    self.label(band),
+                    self.label(column)
+                ),
                 "right",
             )
         };
@@ -1775,7 +1667,7 @@ impl<'a> Expander<'a> {
         );
     }
 
-    /// `left_of` between `column` and the contacts of `set`, a set or a
+    /// `left_to_right` of `column` and the contacts of `set`, a set or a
     /// part of one, the column first where `column_first`: of each contact,
     /// one order of the column against its support (`Role::SUPPORT`), which
     /// stands for what holds the contact up on every layer, so with no
@@ -2086,13 +1978,13 @@ impl<'a> Expander<'a> {
             let (items, label, how) = if upper {
                 (
                     [object, item.name.clone()],
-                    format!("above({}, {})", self.label(band), self.label(track)),
+                    format!("top_to_bottom({}, {})", self.label(band), self.label(track)),
                     "below",
                 )
             } else {
                 (
                     [item.name.clone(), object],
-                    format!("above({}, {})", self.label(track), self.label(band)),
+                    format!("top_to_bottom({}, {})", self.label(track), self.label(band)),
                     "above",
                 )
             };
@@ -2149,13 +2041,13 @@ impl<'a> Expander<'a> {
             let (items, label, how) = if upper {
                 (
                     [at, item.name.clone()],
-                    format!("above({}, {})", self.label(on), self.label(track)),
+                    format!("top_to_bottom({}, {})", self.label(on), self.label(track)),
                     "below",
                 )
             } else {
                 (
                     [item.name.clone(), at],
-                    format!("above({}, {})", self.label(track), self.label(on)),
+                    format!("top_to_bottom({}, {})", self.label(track), self.label(on)),
                     "above",
                 )
             };

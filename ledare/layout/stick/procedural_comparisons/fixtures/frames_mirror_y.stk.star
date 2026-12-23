@@ -135,13 +135,13 @@ def layout():
     access("t_lower.tail~lower.tail.sd.1", lower, side = "down", landing = lower_via, envelope = [lower_via])
 
     # The orders that the frames' lines write, in the expansion's order.
-    _order(upper_via, lower_via, "above(t_upper, t_lower)", layers = ["m2"])
-    _order(bound(pair_row), buses[0], "above(pair, t_pair)")
-    _order(buses[0], bound(ground), "above(t_pair, ground)")
-    _order(rail_bound(top), upper_via, "above(top, t_upper)")
-    _order(upper_via, bound(upper_row), "above(t_upper, upper)")
-    _order(bound(lower_row), lower_via, "above(lower, t_lower)")
-    _order(lower_via, rail_bound(bottom), "above(t_lower, bottom)")
+    _order(upper_via, lower_via, "top_to_bottom(t_upper, t_lower)", layers = ["m2"])
+    _order(bound(pair_row), buses[0], "top_to_bottom(pair, t_pair)")
+    _order(buses[0], bound(ground), "top_to_bottom(t_pair, ground)")
+    _order(rail_bound(top), upper_via, "top_to_bottom(top, t_upper)")
+    _order(upper_via, bound(upper_row), "top_to_bottom(t_upper, upper)")
+    _order(bound(lower_row), lower_via, "top_to_bottom(lower, t_lower)")
+    _order(lower_via, rail_bound(bottom), "top_to_bottom(t_lower, bottom)")
 
     # The second frame's mirror_y: its tracks' vias, each the other's
     # image, about the two rows' contacts, and the gaps that it keeps each

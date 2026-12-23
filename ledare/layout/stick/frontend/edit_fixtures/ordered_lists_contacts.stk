@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A list of a via among a row's contacts, which rises from the middle one on m1 to m4, above both
+    wires of a track, one on m4 and one on m2: a split of the track leaves it above each. `y`, which
+    no `centred_on` stands on a contact, has metal on m3 and m4 alone, and stays above the m4 one.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(tail, ground),
+                c := column(net("tail"), centred_on = contact_set(tail, net("tail")), layer = "m4"),
+                n := column(net("tail"), layer = "m4"),
+                right_end(tail, ground),
+                e := column(net("tail"), layer = "m4"),
+                f := column(net("outp"), layer = "m5"),
+                g := column(net("outp"), layer = "m5"),
+                a := column(net("outn"), layer = "m2"),
+                b := column(net("outn"), layer = "m2"),
+            ],
+            rows = [
+                t := track(
+                    wire(net("tail"), [contacts(tail), x := via(c), y := via(n)], e, layer = "m3"),
+                ),
+                h := track(wire(net("outp"), f, g, layer = "m4"), wire(net("outn"), a, b)),
+                tail := row("M0", sd = "up"),
+                ground := rail(net("vss")),
+            ],
+        ),
+    ],
+    statements = [
+        top_to_bottom(x, h),
+        top_to_bottom(y, h),
+    ],
+)

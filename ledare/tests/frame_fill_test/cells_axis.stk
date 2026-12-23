@@ -165,7 +165,7 @@ layout(
         strap(net("vss"), vss_ground := via(vss_l), ground_c, layer = "m2"),
     ],
     statements = [
-        above(vss_top, vss_ground),
+        top_to_bottom(vss_top, vss_ground),
         least_gap(left, bias, 6000),
     ],
 )

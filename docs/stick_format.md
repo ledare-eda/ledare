@@ -550,8 +550,8 @@ Unions of kinds that the signatures use:
   `Cells` | `Rail`: what `left_end`, `right_end`, `keep_clear` and the gaps
   name.
 - `Line` = `Band` | `Track`: what `within` names.
-- `Orderable` = `Column` | `Track` | `Wire` | `Via`: what `left_of` and `above`
-  name.
+- `Orderable` = `Column` | `Track` | `Wire` | `Via`: what `left_to_right` and
+  `top_to_bottom` name.
 - `GapEnd` = `Band` | `Frame`.
 - `Via | Join`: what `no_end_pads`' `at` names, joins whose vias it releases.
 
@@ -566,7 +566,7 @@ Unions of kinds that the signatures use:
   `inner(ContactSet, F<Int> = 1)` | `outer(ContactSet, F<Int> = 1)`: a net's
   contacts that exist, optionally narrowed by `only`, `without` or `key`, or a
   part of them (see [Halves](#halves) and [Wires and joins](#wires-and-joins)),
-  which `centred_on`, `about`, `left_of`, `meet` and `line_up` name.
+  which `centred_on`, `about`, `left_to_right`, `meet` and `line_up` name.
 
 ### Joins
 
@@ -923,25 +923,25 @@ and anchors.
 So where a column joins lines of two frames, nothing says which of its joins
 there stands above the other, and its run from one to the other would go up or
 down by gaps that the lowering chooses. The diagram states it: it labels the two
-joins, `via`s, and writes `above(a, b)` for the one above, as the Miller OTA's
-`vdd_link_well2 := via(vdd_link)` on one frame's rail and `vdd_link_top` on the
-other's, with `above(vdd_link_well2, vdd_link_top)`. A column whose joins in two
-frames no `above` orders is refused, with what to write.
+joins, `via`s, and names both in a `top_to_bottom`, the upper first, as the
+Miller OTA's `vdd_link_well2 := via(vdd_link)` on one frame's rail and
+`vdd_link_top` on the other's (see [Stating a choice](#stating-a-choice)). They
+order the column wherever they stand in the list. A column whose joins in two
+frames no `top_to_bottom` orders is refused, with what to write.
 
 The exception is rails that `align_lines` or inter-frame rail straps (without
 `layout(align = ...)`) hold level at one height: two joins of one column on such
 aligned rails stand at one height and merge into one shared station — with no
-vertical segment between them and no `above` needed — when the rails approach
-the column from opposite sides without continuing past it (or when one lands via
-a strap without running into another aligned rail's metal on the same side and
-layer). An explicit `above` or `max_centre_distance` between two joins at one
-aligned height is refused, as is a column joining two aligned rails on the same
-side of the column, within one rail's ends alongside another aligned rail,
-continuing past the column into the opposing aligned rail, or through two
-same-side straps on the same layer: on the same side, the farther rail's metal
-would run through the nearer rail (join only the nearer rail to the column and
-bridge the two rails with a strap on m2 or above, or place a column between
-them).
+vertical segment between them and no order needed — when the rails approach the
+column from opposite sides without continuing past it (or when one lands via a
+strap without running into another aligned rail's metal on the same side and
+layer). A `top_to_bottom` or a `max_centre_distance` of two joins at one aligned
+height is refused, as is a column joining two aligned rails on the same side of
+the column, within one rail's ends alongside another aligned rail, continuing
+past the column into the opposing aligned rail, or through two same-side straps
+on the same layer: on the same side, the farther rail's metal would run through
+the nearer rail (join only the nearer rail to the column and bridge the two
+rails with a strap on m2 or above, or place a column between them).
 
 A strap whose joins are all of one frame is written in that frame. One that
 joins things of two frames is written in the layout's `straps`. Symmetry
@@ -1035,9 +1035,9 @@ the set nearest the axis, and `outer(set, n)` the `n` farthest from it. With `n`
 negative it is all but the `|n|` at the other end. The words nest, each taking
 its part of what the one inside it names. A part of a `contact_set` is a
 reference, as `contact_set` is, and stands where `centred_on`, `about` and
-`left_of` name contacts. A part of a `contacts` or a `gate` join is a wire's
-join, which takes the part's contacts or gate straps, with the join's `cuts`
-(see [Joins on parts](#joins-on-parts)).
+`left_to_right` name contacts. A part of a `contacts` or a `gate` join is a
+wire's join, which takes the part's contacts or gate straps, with the join's
+`cuts` (see [Joins on parts](#joins-on-parts)).
 
 | Written | Says |
 | -- | -- |
@@ -1831,7 +1831,7 @@ strap's: `wire(net("tail"), contacts(pair))` joins the pair's contacts on
 | `contacts(row)` | Every source/drain contact in `row` on the wire's net. Each is strapped on metal 1 straight up or down to the wire. |
 | `contacts(cells)` | Every pin on the wire's net of the cells of a row of cells, landed on by a via up from each; pass `continues = True` to continue a checked child rail on the wire's own layer (see [Rows of cells](#rows-of-cells)). |
 | `contacts(units)` | Of a row of capacitor units whose channel on its `legs` side the wire's track stands in, every foot on the wire's net, each left by a stub on the plates' metal to a via onto the wire's layer beyond the row's bound, which an order holds there (see [Passive rows](#passive-rows)). |
-| `via(column, cuts = )` | The same join with a column of the wire's net, written so where it says something of its own via or where a statement names it (`tail_via := via(tail_left)`, which `left_of`, `above`, `max_centre_distance` and `no_end_pads`' `at` name). Without either it is written as the column's bare name, and reads as it. |
+| `via(column, cuts = )` | The same join with a column of the wire's net, written so where it says something of its own via or where a statement names it (`tail_via := via(tail_left)`, which `left_to_right`, `top_to_bottom`, `max_centre_distance` and `no_end_pads`' `at` name). Without either it is written as the column's bare name, and reads as it. |
 | `gate(row)` | One via on each gate strap in `row` on the wire's net. A gate strap is the poly that joins a row's gates on `net` to one gate contact: neighbouring gates on one net share one strap. |
 | `inner(contacts(left(row)), n)`, `outer(gate(...), n)` | The part's contacts or gate straps alone, beside its complement (see [Joins on parts](#joins-on-parts)). |
 | `end()` | The wire ends here at nothing (see [Free ends](#free-ends)). |
@@ -1893,8 +1893,8 @@ mirror image in the partner join is listed as unpaired. Which contact or gap of
 a set a column stands at is the lowering's to choose, except where `centred_on`
 on the column names the set's middle, a part's, or a narrowed `contact_set`'s
 (see [Columns](#columns)), and a column is held beside contacts that it doesn't
-join by `left_of` against a set, a part of one, or a narrowed `contact_set` (see
-[Halves](#halves) and [Stating a choice](#stating-a-choice)).
+join by `left_to_right` against a set, a part of one, or a narrowed
+`contact_set` (see [Halves](#halves) and [Stating a choice](#stating-a-choice)).
 
 Where the ports of a row of cells have named pins (see
 [Edges and pins](#edges-and-pins)), `key = "upper"` takes the pin of that name
@@ -1992,15 +1992,16 @@ diagram does say constrains the choice:
 A wire of the two joins alone, with no column, free end, edge or pin, no `width`
 of its net on its layer, no `cuts` or `no_end_pads` that names either join, and
 no order that holds its run (another track of its frame with wires on its layer,
-a `left_of` or `above` that names the wire or its track, or a `mirror_y` about
-its track), is the construction whole: the two join on the escapes' metal,
-straight or by a jog, where nothing crosses between them, and else by a bridge
-on the wire's layer between a via at each, and it keeps no run of its own on its
-track. Any other wire keeps one straight run through its other stops, and the
-pair's vias land on it between the stops on either side of the two, or a free
-end of the run beyond them, which the lowering draws as far as the vias and the
-run's least area need. So exporting that wire in `interface(exports = [...])`
-exports that run, and a `width` of its net sizes it.
+a `left_to_right` or `top_to_bottom` that names the wire or its track, or a
+`mirror_y` about its track), is the construction whole: the two join on the
+escapes' metal, straight or by a jog, where nothing crosses between them, and
+else by a bridge on the wire's layer between a via at each, and it keeps no run
+of its own on its track. Any other wire keeps one straight run through its other
+stops, and the pair's vias land on it between the stops on either side of the
+two, or a free end of the run beyond them, which the lowering draws as far as
+the vias and the run's least area need. So exporting that wire in
+`interface(exports = [...])` exports that run, and a `width` of its net sizes
+it.
 
 The one via of a shared or reached join carries both rows' current, which the
 electromigration check holds, as it holds any via's.
@@ -2019,11 +2020,12 @@ the contact and step on the metal above it, down or up, over that wire to the
 upper via on the track, or step along the track, whichever its objective ranks
 first; the join's `cuts` and `no_end_pads` name both vias. Tracks on different
 metals keep their written order only where they share a metal (see
-[What the order binds](#what-the-order-binds)), so an `above` holds that wire
-between where it must stand there. A join on a net stated resistance-critical, a
-source or drain contact of a row whose transistor on its net is in a matched
-group, or a wire with no run span beyond that one join, keeps its stacked via,
-as do joins that a symmetry statement maps onto a join that can't step alike.
+[What the order binds](#what-the-order-binds)), so a `top_to_bottom` holds that
+wire between where it must stand there. A join on a net stated
+resistance-critical, a source or drain contact of a row whose transistor on its
+net is in a matched group, or a wire with no run span beyond that one join,
+keeps its stacked via, as do joins that a symmetry statement maps onto a join
+that can't step alike.
 
 A join lands on its contact, terminal or pin by one via, or one stack of vias at
 one place (but for such a step), whose `cuts` is its room; two joins of
@@ -2048,7 +2050,7 @@ A wire may also list a terminal of a passive row of the neighbouring frame.
 
 `contact_set(of, net)` names a net's contacts in a row, a half or a passive row,
 as `contacts` does those of its route's net, where `centred_on`, `about` and
-`left_of` name contacts that joins take elsewhere, and `inner(set, n)` and
+`left_to_right` name contacts that joins take elsewhere, and `inner(set, n)` and
 `outer(set, n)` a part of a half's (see [Halves](#halves)). It is a reference,
 not a join: it stands outside any route, so it names its net, takes no `cuts`,
 and joins nothing.
@@ -2074,9 +2076,9 @@ against its contacts and gate vias:
   the wire's track on the wire's own layer can't cross the wire, and passes
   beyond one of its ends: where that end is a column, `columns` orders the two
   (see [What the order binds](#what-the-order-binds)); where it is a contact or
-  a gate via, the lowering chooses the side, and `left_of` states it where the
-  design needs one. A column on another layer is held against none of the wire's
-  contacts and gate vias.
+  a gate via, the lowering chooses the side, and `left_to_right` states it where
+  the design needs one. A column on another layer is held against none of the
+  wire's contacts and gate vias.
 - The columns in a wire's list are written in the order of `columns`, inside
   brackets too.
 - The order between two `contacts` or `gate` joins says nothing: the rows place
@@ -2367,15 +2369,15 @@ A column declared in one frame that has landings in another frame (whether all
 of its landings lie in other frames or it spans both its own frame and another)
 has heights outside its frame's lines, so its own layer spans its frame against
 its frame's bands and other columns wherever authored vertical relations
-(`above` and horizontal run membership) do not separate them — except two
-columns whose landings all lie in one shared other frame, which compare by their
-heights and landings in that frame.
+(`top_to_bottom` and horizontal run membership) do not separate them — except
+two columns whose landings all lie in one shared other frame, which compare by
+their heights and landings in that frame.
 
 Between anything else the order says only how a view draws them. Against
 contacts and gate vias a column is placed only by `centred_on`, by the wires and
-straps that list it, and by `left_of` against a set of contacts or a part of one
-(see [Stating a choice](#stating-a-choice)). The lowering keeps what a wire or
-strap says of every column that it lists.
+straps that list it, and by `left_to_right` against a set of contacts or a part
+of one (see [Stating a choice](#stating-a-choice)). The lowering keeps what a
+wire or strap says of every column that it lists.
 
 Top to bottom, the lowering keeps the written order between
 
@@ -2425,7 +2427,7 @@ beyond one of that wire's ends. `columns` says which where the column stands
 outside the rows that the wire joins (by `left_end` and `right_end`), and isn't
 unordered against them, or where the wire's end on that side is a column. Where
 that end is a contact or a gate via within a row, nothing written binds the
-side: the lowering chooses it, and `left_of` states it.
+side: the lowering chooses it, and `left_to_right` states it.
 
 Once a column is unordered against a band, the order among a frame's places, its
 columns' and its bands' ends, is partial, and the front end's judgements of the
@@ -2475,7 +2477,7 @@ side of that band for these judgements, which are of two kinds:
   its images put it: run its image column across the row too.
 
 Where the design needs one of the orders that nothing here binds, a statement
-holds it: `left_of(a, b)` or `above(a, b)` (see
+holds it: a `left_to_right` or a `top_to_bottom` (see
 [Stating a choice](#stating-a-choice)).
 
 ### Straps
@@ -2620,7 +2622,8 @@ divider's vss strap lands on its row's body with two cuts side by side on
 gf180mcuD, `via(body, cuts = "two_x" if gf180 else None)`. Without `cuts` it is
 written as the rail's bare name, and reads as it. It takes a label where
 `no_end_pads`' `at` names its via (see [Other statements](#other-statements)),
-and `left_of` and `above` name no landing, which its end holds already.
+and `left_to_right` and `top_to_bottom` name no landing, which its end holds
+already.
 
 ### Edges and pins
 
@@ -3098,10 +3101,10 @@ may be `schematic()`.)
 
 ```
 single_cuts(nets: F<List[Net]>) -> Statement
-left_of(a: Ref<Orderable>, b: Ref<Orderable>, *, layers: F<List[Layer]>? = None) -> Statement
-left_of(a: Ref<Column>, b: ContactSet) -> Statement
-left_of(a: ContactSet, b: Ref<Column>) -> Statement
-above(a: Ref<Orderable>, b: Ref<Orderable>, *, layers: F<List[Layer]>? = None) -> Statement
+left_to_right(*items: Ref<Orderable>, layers: F<List[Layer]>? = None) -> Statement
+left_to_right(a: Ref<Column>, b: ContactSet) -> Statement
+left_to_right(a: ContactSet, b: Ref<Column>) -> Statement
+top_to_bottom(*items: Ref<Orderable>, layers: F<List[Layer]>? = None) -> Statement
 least_gap(a: Ref<GapEnd>, b: Ref<GapEnd>, length: F<Int?>) -> Statement
 exact_gap(a: Ref<GapEnd>, b: Ref<GapEnd>, length: F<Int?>) -> Statement
 max_centre_distance(a: Ref<Column | Via>, b: Ref<Column | Via>, length: F<Int?>) -> Statement
@@ -3126,9 +3129,9 @@ to search; drawing it as subcells is the larger remedy (see
 | `cuts = "two_x"`, `cuts = "two_y"` on such a join | Room for two cuts, side by side left to right or one above the other: the layout's `two_cuts` at that via, `along = "x"` or `"y"`. |
 | `cuts = ` on a wire, rail or strap | The same of each of its joins with columns, and a strap's of its landings on rails too. A rail's says nothing of the straps that land on it. |
 | `single_cuts(nets)` | Every via of those nets has room for one cut: the layout's `single_cuts(nets)`. |
-| `left_of(a, b, layers = [...])` | `a` stands left of `b`, on those layers; without `layers`, on every layer that both have metal on. |
-| `left_of(c, inner(contact_set(left(r), net)))` | Column `c` stands left of each contact that the set or the part names, on every layer. |
-| `above(a, b, layers = [...])` | `a` stands above `b`, in the same way. |
+| `left_to_right(a, b, c, layers = [...])` | Each of the two things or more stands left of every later one, on those layers; without `layers`, on every layer that the two have metal on. |
+| `left_to_right(c, inner(contact_set(left(r), net)))` | Column `c` stands left of each contact that the set or the part names, on every layer. |
+| `top_to_bottom(a, b, c, layers = [...])` | Each stands above every later one, in the same way. |
 | `least_gap(a, b, n)` | The two are at least `n` nm apart. |
 | `exact_gap(a, b, n)` | The two are `n` nm apart. |
 | `max_centre_distance(a, b, n)` | Columns `a` and `b` stand with their centre lines at most `n` nm apart; joins `a` and `b`, two labelled `via`s, stand at most `n` nm apart up and down. |
@@ -3226,33 +3229,78 @@ via; the rows draw it with one cut, the cell records its cuts under that name,
 and the redundant cuts take them as the statement's, `clkb: contact`, which the
 exceptions file pins by exact count.
 
-`a` and `b` in `left_of` and `above` are labels: a column, a track, a wire or a
-`via` join (`tail_via := via(tail_left)` in the wire's list). The statements are
-for two things that may stand apart either way: a via's pad beside the end of a
-wire on another track clears it to the side or above, and a column passes beyond
-one end or the other of a wire of its own layer. What the written order binds
-already (see [What the order binds](#what-the-order-binds)) needs no statement,
-and a statement against it is refused: an `above` that stands a track below
-another of its frame, both with wires on one of its layers, is refused, and one
-that repeats their order holds nothing more. Between tracks, `above` states what
-the written order doesn't bind: tracks of two frames, or a join's pad, on a
-layer where the other track has no wire or on one where both have wires, as the
-written order keeps the wires apart and not their joins' pads. So a via whose
-pad rises past its own track's wire may stand beside the next track's wire,
-short of its end, unless an `above` names it, as the via just below a crossing
-on four tracks must be held below the crossing's lowest track. A statement
-between two things that never come near holds nothing, and isn't refused. There
-is no `right_of` or `below`: exchange the names.
+#### Orders
 
-`left_of` also orders a column against contacts that it doesn't join: one of `a`
-and `b` is a column, and the other a set of contacts or a part of one (see
-[Halves](#halves)), which the column stands beside. The mirror bank's crossing
-columns, each right of its own net's contacts, stand left of the next contact of
-the row's `vss`, nearest the axis:
+`left_to_right` and `top_to_bottom` each list two things or more, by their
+labels, each once: a column, a track, a wire or a `via` join
+(`tail_via := via(tail_left)` in the wire's list). Each stands before every
+later one. The FD OTA's top-to-bottom diagram so states the order of the joins
+that its `vss_pin` column makes in frames whose heights nothing else relates:
 
 ```python
-left_of(outa_left, inner(contact_set(left(r3), net("vss")))),
-left_of(inner(contact_set(right(r3), net("vss"))), outb_right),
+top_to_bottom(vss_pin_u, vss_pin_shu, vss_pin_g, vss_pin_shl, vss_pin_l),
+```
+
+A list's `layers`, `why` and `when` hold of all of it. Without `layers`, two
+things are ordered on every layer that both have metal on. Two joins of one
+column in a `top_to_bottom` order the column too, whatever `layers` says.
+
+The statements are for things that may stand apart either way: a via's pad
+beside the end of a wire on another track clears it to the side or above, and a
+column passes beyond one end or the other of a wire of its own layer. What the
+written order binds already (see [What the order binds](#what-the-order-binds))
+needs no statement, and a list with two things against it is refused, as a
+`top_to_bottom` that stands a track below another of its frame, both with wires
+on one of its layers. One that repeats that order holds nothing more. Between
+tracks, `top_to_bottom` states what the written order doesn't bind: tracks of
+two frames, or a join's pad, on a layer where the other track has no wire or on
+one where both have wires, as the written order keeps the wires apart and not
+their joins' pads. So a via whose pad rises past its own track's wire may stand
+beside the next track's wire, short of its end, unless a list names it, as the
+via just below a crossing on four tracks must be held below the crossing's
+lowest track. There is no word for the other way round: write the list in the
+order that it reads.
+
+**Every two neighbours of a list hold.** They have metal on one layer, one of
+`layers` where the list names them, or are two joins of one column in a
+`top_to_bottom`. A list whose neighbours hold nothing is refused in the variant
+where they don't, naming the two and the layers of each, as it would read as if
+it held them where either may stand anywhere:
+
+```python
+# via_a and via_c are on m2 and m3, and top_wire on m4 alone.
+top_to_bottom(via_a, top_wire, via_c),  # refused
+top_to_bottom(via_a, via_c),
+```
+
+**One order is one list.** A list doesn't start with the item, or the run of
+items, that another ends with, where the two have one direction and are written
+with the same `layers` and `when`. So `(a, b)` and `(b, c)` are written
+`(a, b, c)`, and where each has a `why`, the one list's gives both reasons. Two
+lists that share an item are then never a chain that a reader has to find by
+comparing names: they branch, or they hold in another direction, on other layers
+or under another condition.
+
+Two things of a list that aren't neighbours are ordered on a layer that both
+have metal on and nothing between them has. The lowering takes no order of the
+two where each of them, and each thing between, stands at one height, as vias
+do, since the steps between then give it. Past a column or a track of several
+wires it does. Nothing holds the wires of a track at one height, so `via_a`
+above one of them and `via_c` below another could else stand either way round.
+
+A conflict that names a list of three things or more names the two that can't
+hold first: `top_to_bottom(b, c) in top_to_bottom(a, b, c)`.
+
+`left_to_right` also orders a column against contacts that it doesn't join: it
+lists the two alone, one of them a column and the other a set of contacts or a
+part of one (see [Halves](#halves)), which the column stands beside. It isn't
+under the two rules above. The mirror bank's crossing columns, each right of its
+own net's contacts, stand left of the next contact of the row's `vss`, nearest
+the axis:
+
+```python
+left_to_right(outa_left, inner(contact_set(left(r3), net("vss")))),
+left_to_right(inner(contact_set(right(r3), net("vss"))), outb_right),
 ```
 
 Each contact is held against what stands for the column at its row, its run,
@@ -3262,13 +3310,15 @@ their pads; a column that has neither in its frame's lines, as one between two
 frames whose joins are all in the other, is held by its piece, or else by each
 of its joins, wherever they are. The column stands clear of what holds the
 contact up, on every layer, as the contact is an obstacle on each: so such a
-`left_of` takes no `layers`, and an m3 column is held beside an m1 contact. It
-is no order that the written order binds, so nothing refuses one against the
-wires' own orders; a contradiction is the solve's conflict. Order a column
-against the contacts on the far side of it from its own: held between two
+`left_to_right` takes no `layers`, and an m3 column is held beside an m1
+contact. It is no order that the written order binds, so nothing refuses one
+against the wires' own orders; a contradiction is the solve's conflict. Order a
+column against the contacts on the far side of it from its own: held between two
 supports, each an obstacle on every layer, it is held clear of both, which may
-push it away from its own contacts. `above` takes no contacts, as the rows place
-them, nor does `left_of` between two sets.
+push it away from its own contacts. `top_to_bottom` takes no contacts, as the
+rows place them, and `left_to_right` no two sets of them.
+
+#### Gaps and distances
 
 `a` and `b` in `least_gap` and `exact_gap` are two bands that are neighbours in
 `rows`, tracks aside, or two frames that are neighbours in `frames`. Without a
@@ -3307,15 +3357,15 @@ column against a contact, `max_centre_distance(column, contacts)`, is to come
 when a block needs it.
 
 `a` and `b` in `max_centre_distance` may instead be two joins, each a labelled
-`via`, as `above` takes one: `pcg_ca := via(pcg_a)` in a wire's list, or
+`via`, as `top_to_bottom` takes one: `pcg_ca := via(pcg_a)` in a wire's list, or
 `v := via(column)` in a rail's or a strap's. Their points stand at most `length`
 nm apart up and down, each where its column meets its line. A track has no one
 height, each of its wires taking its own (see [Tracks](#tracks)), so the bound
 is on a join of a wire: the lowering still chooses the wire's height, and the
 bound holds it near the other join, as a join on a track in a row's `above` that
 the net's other joins would pull away from a rail is held near a labelled via on
-the rail. The two joins may be of two frames, as `above` orders them; the bound
-then relates the two frames' heights (see
+the rail. The two joins may be of two frames, as a `top_to_bottom` orders them;
+the bound then relates the two frames' heights (see
 [The layout and its frames](#the-layout-and-its-frames)). A column and a join,
 or one join twice, is refused, and so is a track, a wire, a rail by its name, a
 join on contacts or gate straps or a strap's landing on a rail, each with what
@@ -3340,8 +3390,8 @@ between columns: `mirror_y` and `half_turn` stand images at mirror heights and
 stand twice their height from the axis apart, so
 `max_centre_distance(j, j_image, 2 * n)` holds each within `n` nm of the axis.
 There is no `least_gap` or `exact_gap` of joins: an exact one would state a
-height, and a least one keeps two things apart, which `above`, `spacing` and
-`allow_min_space` say.
+height, and a least one keeps two things apart, which `top_to_bottom`, `spacing`
+and `allow_min_space` say.
 
 ## Intents, and where each statement is checked
 
@@ -3517,14 +3567,18 @@ rows or the drawn cell, as below.
   other two, as a `half_turn` with `about` pairs on the placed rows. `finish`: a
   head of another net than its statement's. Sign-off: the redundant cuts take
   the head's single cuts as the statement's, as at a via.
-- **`left_of`, `above`.** Reading: an `above` that names contacts, and a
-  `left_of` between two sets of contacts, or with `layers` and a set. `resolve`:
-  one against the written order, or naming one thing twice; of a `left_of`
-  against contacts, that they exist. The expansion: of a `left_of` against
-  contacts, a part with fewer contacts as placed than it takes. The lowering: an
-  order of the graph, of a `left_of` against contacts one against each contact's
-  support; where it contradicts the contacts or other orders, the conflict names
-  it.
+- **`left_to_right`, `top_to_bottom`.** Reading: one that names fewer than two
+  things, or one twice; two lists that are one (see [Orders](#orders)); a
+  `top_to_bottom` that names contacts, and a `left_to_right` of contacts and
+  anything but one column, or with `layers`. `resolve`: two of its things
+  against the written order; two neighbours that share no layer, where the text
+  shows it; of a `left_to_right` against contacts, that they exist. The
+  expansion: two neighbours that hold nothing, on the metal that it made, as of
+  a column that stands on a cell's pin alone; of a `left_to_right` against
+  contacts, a part with fewer contacts as placed than it takes. The lowering:
+  the graph's orders, of a `left_to_right` against contacts one against each
+  contact's support; where one contradicts the contacts or other orders, the
+  conflict names it.
 - **`least_gap`, `exact_gap`.** `resolve`: neighbours. The rows' placement and
   the lowering: the gap, and its images under a symmetry statement (below).
 - **`max_centre_distance(a, b, length)`.** Reading: a column or a labelled `via`
@@ -3764,8 +3818,10 @@ those checks in some variants.
   but `contact_set`, `contacts`, `gate` or a part, and a part among a rail's or
   a strap's joins; `only` and `without` together, empty, with a duplicate pin,
   on `gate(...)`, on a rail's `contacts(...)`, or wrapped in
-  `inner(...)`/`outer(...)`; an `above` that names contacts; a `left_of` between
-  two sets of contacts, or with `layers` and a set;
+  `inner(...)`/`outer(...)`; a list of fewer than two things, or of one twice;
+  two lists that are one, split in two; a `top_to_bottom` that names contacts; a
+  `left_to_right` of contacts and anything but one column, or with `layers` and
+  a set;
 - a `meet` or a `line_up` of a part (`inner`/`outer`) or other than two
   `contact_set(of, net, ...)` sets; an `exclude_fill` that names no row, or
   names other than rows of cells, of resistors or of a capacitor; an
@@ -3886,16 +3942,17 @@ schematic; a row of cells that calls a subcell places no instance.
 - **The schematic's nets:** a symmetry statement's `nets = schematic()` gives a
   pair of which either net is its frame's, the other's net standing in its frame
   or not.
-- **Orders:** a `left_of` or `above` against what the written order binds is
-  refused, and so is one that names one thing twice. The front end judges the
-  orders that the text binds without distances, on the statement's `layers`
-  where it writes them: two columns of one frame whose metal on one layer
-  overlaps in height, and two tracks of one frame, a row's own among them, both
-  with wires on one layer. A column's metal is its layer along its height, from
-  the highest line that joins it to the lowest and on to an edge in `to`, and at
-  each landing every layer from what it lands on to its own. A statement that
-  names a via reads the metal of that landing alone, and one that names a column
-  all of the column's. Other pairs are the lowering's to judge.
+- **Orders:** a `left_to_right` or `top_to_bottom` with two things against what
+  the written order binds is refused, and so is one with two neighbours that no
+  layer has metal of both. The front end judges the orders that the text binds
+  without distances, on the statement's `layers` where it writes them: two
+  columns of one frame whose metal on one layer overlaps in height, and two
+  tracks of one frame, a row's own among them, both with wires on one layer. A
+  column's metal is its layer along its height, from the highest line that joins
+  it to the lowest and on to an edge in `to`, and at each landing every layer
+  from what it lands on to its own. A statement that names a via reads the metal
+  of that landing alone, and one that names a column all of the column's. Other
+  pairs are the lowering's to judge.
 - **Drawing:** what the expansion can't draw, which the text alone shows: a
   strap of columns alone, which stands at no height; a column that nothing joins
   and that doesn't run from one edge to the other; a column from edge to edge
@@ -3906,7 +3963,7 @@ schematic; a row of cells that calls a subcell places no instance.
   column joining two rails held level by `align_lines` or inter-frame rail
   straps on the same side of the column, within one rail's ends alongside
   another aligned rail, continuing past the column into the opposing aligned
-  rail, or via two same-side straps on the same layer; an `above` between two
+  rail, or via two same-side straps on the same layer; a `top_to_bottom` of two
   joins of one column on aligned rails; a column in brackets with contacts or
   gate straps that something else joins at that height, or that isn't above its
   run's layer, as it lands on the run by a via up from it, but on it where its
@@ -3964,8 +4021,8 @@ schematic; a row of cells that calls a subcell places no instance.
   bound order (apart from columns whose metal meets only at bracketed pin
   landings on a row of cells where neither passes strictly through that row,
   which the expansion checks against the pins' placed heights) or an effective
-  `left_of` statement (one whose items are guaranteed to emit orderable metal on
-  a selected layer), either directly or transitively across `mirror_y`
+  `left_to_right` statement (one whose items are guaranteed to emit orderable
+  metal on a selected layer), either directly or transitively across `mirror_y`
   statements (leaving flush cell pins and columns that a continued upright cell
   rail pin may split into separate runs to the expansion); two columns that a
   `mirror_x`, a `mirror_y`, or a `half_turn` without `about`, pairs stand over
@@ -4075,8 +4132,8 @@ schematic; a row of cells that calls a subcell places no instance.
   under each symmetry statement that gives it one, the image set's part of the
   same words and counts for a part, is named on the same layers, a join's layers
   being those of every statement that names it, a statement's every metal where
-  it writes none, a strap's joins on a row's terminals included; `left_of` and
-  `above` name no strap's landing.
+  it writes none, a strap's joins on a row's terminals included; `left_to_right`
+  and `top_to_bottom` name no strap's landing.
 
 A diagram that passes these can still be refused where a statement needs the
 placed rows or the PDK's figures, by the expansion, the lowering or `finish`
@@ -4152,7 +4209,7 @@ whose shape doesn't read is left as it is, and its diagnostics fail both.
   pattern, a layer and a key are `"..."` strings.
 
 ```python
-        left_of(
+        left_to_right(
             ring_landing,
             outer_landing,
             layers = ["m2", "m3"],
@@ -4189,7 +4246,7 @@ alternative under `when` of each label that they read, and every frame, and
 refuse where any could change: they don't know which a variant takes.
 
 - **`move`** stands a track just above or just below another track of its list.
-  It is refused where it stands a track below another that an `above` statement
+  It is refused where it stands a track below another that a `top_to_bottom`
   stands above it (by the tracks that the statement's names are or stand on, a
   wire's or a via's too, each definition of each), and where it changes the
   lines from a symmetry statement's `within` first to its last, for any of their
@@ -4232,8 +4289,8 @@ reference means the same after, and are refused where it can't:
 | -- | -- | -- |
 | `within = [first, last]` | names the upper; refused where it covers one of the two and not the other, for any alternative of its first or its last | names the new track where it ends at the track on the new track's side, so that it covers both |
 | `mirror_y`'s `about` | names the upper | refused: the axis would lie on one of two tracks |
-| `above(a, b)` | refused where `a` and `b` are of the two tracks, a track's wires or vias included, as one track's wires stand side by side; else names the upper | written again beside itself for the new track, so that the order holds of both |
-| `left_of(a, b)` | refused where one side is one of the two tracks and the other is of the two, a track's wires or vias included, as the merged track would hold both; else names the upper | the same |
+| `top_to_bottom(...)` | refused where two of its things are of the two tracks, a track's wires or vias included, as one track's wires stand side by side; else names the upper, and joined with another list that then ends or starts with it (see [Orders](#orders)), both reasons in its `why` | written again beside itself for the new track, so that the order holds of both; each of the two goes from its track to the next thing on each side that it shares a layer with in a variant, leaving out those between; what stood on both sides of the track keeps its order, in a list without the track where neither of the two holds it; lists that then meet at a track are joined, as by a merge |
+| `left_to_right(...)` | refused where one of its things is one of the two tracks and another is of the two, a track's wires or vias included, as the merged track would hold both; else as a `top_to_bottom` | the same |
 | a column's `between_joins(col, a, b)`, of any frame | refused where it is between the two; else names the upper | names the new track where the column's joins with the track all go to it; refused where they go to both |
 
 Gaps, `keep_clear`, `left_end` and `right_end` name bands, which no edit
@@ -4278,13 +4335,14 @@ bazel run @ledare//ledare/layout/stick/frontend:stick_edit -- [--in-place] [--su
 
 Given a file alone, it reads the file's shape, as the formatter does, and knows
 no block, so it makes the checks of the text alone: a merge's wires in each
-variant, and the result's checks, are `edit`'s, which a search makes, and
-`stick_check` checks the result in each variant. A block drawn from its diagram
-has its own, `<block>_stick_edit`, which gives it the block's schema and its
-built files on each of its PDKs, as `stick_check` takes them, and it makes the
-edit on the diagram in the source tree with `edit`: a merge's wires as the block
-stands them, and the result's checks. Each variant of the block is checked by
-its own build, which draws it from the edited diagram
+variant, a split's steps that hold nothing, and the result's checks, are
+`edit`'s, which a search makes, and `stick_check` checks the result in each
+variant. A block drawn from its diagram has its own, `<block>_stick_edit`, which
+gives it the block's schema and its built files on each of its PDKs, as
+`stick_check` takes them, and it makes the edit on the diagram in the source
+tree with `edit`: a merge's wires as the block stands them, and the result's
+checks. Each variant of the block is checked by its own build, which draws it
+from the edited diagram
 ([layout.md, Drawing a block from its stick diagram](layout.md#drawing-a-block-from-its-stick-diagram)):
 
 ```text

@@ -180,7 +180,7 @@ pub enum OverlayKind {
         side: i8,
     },
     /// Order-only arrow: an order whose two ends the lowering both places
-    /// (`left_of`/`above` between free peers, or a free item's nearest limit
+    /// (an ordered list's, between free peers, or a free item's nearest limit
     /// that still moves).
     OrderArrow {
         l: [f64; 4],

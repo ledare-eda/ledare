@@ -20,6 +20,6 @@ layout(
     ],
     statements = [
         min_width([net("tail")], 500),
-        left_of(tail_col, vss_col),
+        left_to_right(tail_col, vss_col),
     ],
 )

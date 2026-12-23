@@ -1162,6 +1162,19 @@ pub(crate) fn statement_text(written: &Statement) -> String {
     flat(&statement(written))
 }
 
+/// The `layers` and the `when` of `written`, an ordered list, as [`print`]
+/// writes them, each empty where it writes none.
+pub(crate) fn conditions(written: &Statement) -> (String, String) {
+    let layers = match &written.kind {
+        StatementKind::LeftToRight { layers, .. } | StatementKind::TopToBottom { layers, .. } => {
+            layers.as_ref().map(|layers| flat(&f(layers)))
+        }
+        _ => None,
+    };
+    let when = (written.entry.when.as_ref()).map(|when| flat(&P::Formula(when.node())));
+    (layers.unwrap_or_default(), when.unwrap_or_default())
+}
+
 fn statement(statement: &Statement) -> P {
     let k = Keywords::new();
     let (word, args, keywords) = match &statement.kind {
@@ -1212,12 +1225,12 @@ fn statement(statement: &Statement) -> P {
         }
         StatementKind::Require { test } => ("require", vec![f(test)], k),
         StatementKind::SingleCuts { nets } => ("single_cuts", vec![f(nets)], k),
-        StatementKind::LeftOf { a, b, layers } => (
-            "left_of",
-            vec![name(a), name(b)],
+        StatementKind::LeftToRight { items, layers } => (
+            "left_to_right",
+            items.iter().map(name).collect(),
             k.formula("layers", layers),
         ),
-        StatementKind::LeftOfContacts {
+        StatementKind::LeftToRightOfContacts {
             column,
             contacts,
             column_first,
@@ -1228,11 +1241,13 @@ fn statement(statement: &Statement) -> P {
             } else {
                 vec![contacts, column]
             };
-            ("left_of", args, k)
+            ("left_to_right", args, k)
         }
-        StatementKind::Above { a, b, layers } => {
-            ("above", vec![name(a), name(b)], k.formula("layers", layers))
-        }
+        StatementKind::TopToBottom { items, layers } => (
+            "top_to_bottom",
+            items.iter().map(name).collect(),
+            k.formula("layers", layers),
+        ),
         StatementKind::LeastGap { a, b, length } => {
             ("least_gap", vec![name(a), name(b), f(length)], k)
         }

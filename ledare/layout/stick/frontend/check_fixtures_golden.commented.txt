@@ -966,17 +966,17 @@ foreign_column_orders.stk:25:17: `inside` on "bias" stands within the rows' ends
                 inside := column(net("bias")),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 foreign_column_orders.stk:51:9: `nbr` stands right of `drop` by the order of `columns`, as their metal on m3 overlaps in height: this statement is against the written order (in gf180mcuD, sky130A)
-        left_of(nbr, drop),
-        ^^^^^^^^^^^^^^^^^^
+        left_to_right(nbr, drop),
+        ^^^^^^^^^^^^^^^^^^^^^^^^
 foreign_column_orders.stk:52:9: `own_m4` stands right of `pin_m4` by the order of `columns`, as their metal on m4 overlaps in height: this statement is against the written order (in gf180mcuD, sky130A)
-        left_of(own_m4, pin_m4),
-        ^^^^^^^^^^^^^^^^^^^^^^^
+        left_to_right(own_m4, pin_m4),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == foreign_column_probes.stk
 passes on: 
 foreign_column_probes.stk:73:9: `nbr` stands right of `drop` by the order of `columns`, as their metal on m3 overlaps in height: this statement is against the written order (in gf180mcuD, sky130A)
-        left_of(nbr_f, drop_l, layers = ["m3"]),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        left_to_right(nbr_f, drop_l, layers = ["m3"]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 foreign_column_probes.stk:75:9: "vss" doesn't shield `sig_bad`: the nearest metal at its left on m3 at `t_sig1` is `agg`, on "inn" (in gf180mcuD, sky130A)
         shield(net("inp"), by = net("vss")),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1007,21 +1007,24 @@ gaps_and_orders.stk:46:9: `top` and `bottom` aren't neighbours: a gap is between
 gaps_and_orders.stk:47:9: `top` and `second` aren't neighbours: a gap is between two bands next to each other in `rows`, tracks aside, or two frames next to each other (in gf180mcuD, sky130A)
         least_gap(top, second, 100),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-gaps_and_orders.stk:49:9: this statement names `a` twice (in gf180mcuD, sky130A)
-        left_of(a, a),
-        ^^^^^^^^^^^^^
-gaps_and_orders.stk:50:9: `b` stands right of `a` by the order of `columns`, as their metal on m3 overlaps in height: this statement is against the written order (in gf180mcuD, sky130A)
-        left_of(b, a),
-        ^^^^^^^^^^^^^
-gaps_and_orders.stk:52:9: `low` stands below `high` by the order of `rows`, as both have wires on m2: this statement is against the written order (in gf180mcuD, sky130A)
-        above(low, high),
-        ^^^^^^^^^^^^^^^^
+gaps_and_orders.stk:49:9: `b` stands right of `a` by the order of `columns`, as their metal on m3 overlaps in height: this statement is against the written order (in gf180mcuD, sky130A)
+        left_to_right(b, a),
+        ^^^^^^^^^^^^^^^^^^^
+gaps_and_orders.stk:51:9: `low` stands below `high` by the order of `rows`, as both have wires on m2: this statement is against the written order (in gf180mcuD, sky130A)
+        top_to_bottom(low, high),
+        ^^^^^^^^^^^^^^^^^^^^^^^^
+gaps_and_orders.stk:53:9: `landing` stands below `high` by the order of `rows`, as both have wires on m2: this statement is against the written order (in gf180mcuD, sky130A)
+        top_to_bottom(landing, high),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 gaps_and_orders.stk:54:9: `landing` stands below `high` by the order of `rows`, as both have wires on m2: this statement is against the written order (in gf180mcuD, sky130A)
-        above(landing, high),
-        ^^^^^^^^^^^^^^^^^^^^
+        top_to_bottom(landing, upper, high),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 gaps_and_orders.stk:56:9: `d` stands right of `c` by the order of `columns`, as their metal on m3 overlaps in height: this statement is against the written order (in gf180mcuD, sky130A)
-        left_of(d, c, layers = ["m3"]),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        left_to_right(d, c, layers = ["m3"]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+gaps_and_orders.stk:58:9: nothing holds `d` and `cv` in order, two neighbours in this `left_to_right`: none of `layers`, m2, has metal of both, as `d` has metal on m2, m3 and m4 and `cv` has metal on m3 and m4; take one of the two out (in gf180mcuD, sky130A)
+        left_to_right(d, cv, layers = ["m2"]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == groups.stk
 passes on: 
@@ -1414,7 +1417,7 @@ mirror_y_columns_refused.stk:41:44: the free end of a wire on "outn" on `t_end_u
 mirror_y_columns_refused.stk:53:17: `ch_a` and `ch_b` are paired by this `mirror_y`, which holds them at one x, but the bound order forces `ch_a` left of `ch_b` (in gf180mcuD, sky130A)
                 mirror_y(
                 ^^^^^^^^^
-mirror_y_columns_refused.stk:53:17: `lo_a` and `lo_b` are paired by this `mirror_y`, which holds them at one x, but a `left_of` statement orders `lo_a` left of `lo_b` (in gf180mcuD, sky130A)
+mirror_y_columns_refused.stk:53:17: `lo_a` and `lo_b` are paired by this `mirror_y`, which holds them at one x, but a `left_to_right` statement orders `lo_a` left of `lo_b` (in gf180mcuD, sky130A)
                 mirror_y(
                 ^^^^^^^^^
 mirror_y_columns_refused.stk:53:17: `other_c` is a column of another frame than this statement's, which speaks of its own (in gf180mcuD, sky130A)
@@ -1429,7 +1432,7 @@ mirror_y_columns_refused.stk:53:17: `sh_a` and `sh_b` are paired by this `mirror
 mirror_y_columns_refused.stk:93:17: `ab_a` and `ab_b` are paired by this `mirror_y`, which holds them at one x, but their metal on m3, m2 overlaps in height, so `columns` orders `ab_a` left of `ab_b` (in gf180mcuD, sky130A)
                 mirror_y(nets = {net("outn"): net("outp")}, columns = {ab_a: ab_b}, about = t_mid),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-mirror_y_columns_refused.stk:95:17: `tr_a` and `tr_c` are held at one x by `mirror_y` statements (`tr_a`, `tr_mid`, `tr_c`), but a `left_of` statement orders `tr_a` left of `tr_c` (in gf180mcuD, sky130A)
+mirror_y_columns_refused.stk:95:17: `tr_a` and `tr_c` are held at one x by `mirror_y` statements (`tr_a`, `tr_mid`, `tr_c`), but a `left_to_right` statement orders `tr_a` left of `tr_c` (in gf180mcuD, sky130A)
                 mirror_y(columns = {tr_mid: tr_c}, within = [t_tr_b, t_tr_c]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 mirror_y_columns_refused.stk:102:9: "outn"'s image under the schematic's pairs, "outp", needs the same `no_end_pads` on the same layers (in gf180mcuD, sky130A)
@@ -1529,6 +1532,24 @@ order.stk:38:43: this column, written after `bottom`, stands left of its right e
                 strap(net("vss"), bottom, outn_col, layer = "m2"),
                                           ^^^^^^^^
 
+== ordered_lists.stk
+passes on: 
+ordered_lists.stk:36:9: nothing holds `av` and `high` in order, two neighbours in this `top_to_bottom`: no layer has metal of both, as `av` has metal on m2 and m3 and `high` has metal on m4; take one of the two out (in gf180mcuD, sky130A)
+        top_to_bottom(av, high),
+        ^^^^^^^^^^^^^^^^^^^^^^^
+ordered_lists.stk:37:9: nothing holds `b` and `c` in order, two neighbours in this `left_to_right`: no layer has metal of both, as `b` has metal on m2 and m3 and `c` has metal on m4 and m5; take one of the two out (in gf180mcuD, sky130A)
+        left_to_right(a, b, c),
+        ^^^^^^^^^^^^^^^^^^^^^^
+ordered_lists.stk:38:9: nothing holds `c` and `d` in order, two neighbours in this `left_to_right`: none of `layers`, m3, has metal of both, as `c` has metal on m4 and m5 and `d` has metal on m4 and m5; take one of the two out (in gf180mcuD, sky130A)
+        left_to_right(c, d, layers = ["m3"]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ordered_lists.stk:39:9: nothing holds `low` and `high` in order, two neighbours in this `top_to_bottom`: none of `layers`, m2, has metal of both, as `low` has metal on m2 and m3 and `high` has metal on m4; take one of the two out (in gf180mcuD)
+        top_to_bottom(low, high, layers = ["m2"], when = gf180),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== ordered_lists_apart.stk
+passes on: gf180mcuD, sky130A
+
 == part_joins_cover.stk
 passes on: 
 part_joins_cover.stk:24:52: the parts of the left half of `pair`'s contacts of "outn" that this wire joins don't cover them exactly once: `inner` takes the 1 nearest the frame's axis of what it is given, and no join of this wire takes the rest, `outer(..., -1)`; a wire takes a set whole, so a part's join is written beside its complement's, `outer(S, n)` beside `inner(S, -n)` (in gf180mcuD, sky130A)
@@ -1579,18 +1600,18 @@ passes on:
 parts_images.stk:16:34: `b` and `c` are images under this mirror_x, which turns about the frame's axis, but stand over different parts: a part's image is the image set's part of the same word and count (in gf180mcuD, sky130A)
                     centred_on = inner(contact_set(right(pair), net("outp")), 2),
                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-parts_images.stk:36:20: the left half of `pair` has no contact of "vdd" (in gf180mcuD, sky130A)
-        left_of(a, inner(contact_set(left(pair), net("vdd")))),
-                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+parts_images.stk:36:26: the left half of `pair` has no contact of "vdd" (in gf180mcuD, sky130A)
+        left_to_right(a, inner(contact_set(left(pair), net("vdd")))),
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == parts_zero.stk
 passes on: 
 parts_zero.stk:11:34: `inner` takes nothing with `n` 0: it takes the `n` nearest the axis or farthest from it, or with `n` negative all but the `|n|` at the other end (in gf180mcuD, sky130A)
                     centred_on = inner(contact_set(left(pair), net("outn")), 0),
                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-parts_zero.stk:24:20: `outer` takes nothing with `n` 0: it takes the `n` nearest the axis or farthest from it, or with `n` negative all but the `|n|` at the other end (in gf180mcuD, sky130A)
-        left_of(a, outer(contact_set(right(pair), net("outp")), 1 - 1)),
-                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+parts_zero.stk:24:26: `outer` takes nothing with `n` 0: it takes the `n` nearest the axis or farthest from it, or with `n` negative all but the `|n|` at the other end (in gf180mcuD, sky130A)
+        left_to_right(a, outer(contact_set(right(pair), net("outp")), 1 - 1)),
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == pass_through_column.stk
 passes on: gf180mcuD, sky130A
@@ -1729,9 +1750,9 @@ released.stk:62:9: another `no_end_pads` covers some of the same nets on the sam
 
 == released_landing.stk
 passes on: 
-released_landing.stk:23:20: `landing` is a strap's landing on a rail, which the rail's end holds: `left_of` orders no landing (in gf180mcuD, sky130A)
-        left_of(a, landing),
-                   ^^^^^^^
+released_landing.stk:23:26: `landing` is a strap's landing on a rail, which the rail's end holds: `left_to_right` orders no landing (in gf180mcuD, sky130A)
+        left_to_right(a, landing),
+                         ^^^^^^^
 
 == released_terminal.stk
 passes on: 

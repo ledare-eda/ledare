@@ -12,7 +12,7 @@ use crate::tests::fixtures::{edited, schema};
 use crate::*;
 
 /// A diagram whose track edits rewrite references: a `mirror_y`'s `about`
-/// and `within`, `above`, and columns' pins. Its symmetry isn't judged here:
+/// and `within`, an ordered list, and columns' pins. Its symmetry isn't judged here:
 /// [`apply`] reads the text alone.
 const REFERENCES: &str = "layout(
     frames = [
@@ -37,7 +37,7 @@ const REFERENCES: &str = "layout(
         ),
     ],
     statements = [
-        above(t1, t3),
+        top_to_bottom(t1, t3),
     ],
     interface = interface(
         exports = [
@@ -119,7 +119,7 @@ fn a_split_extends_a_within_and_an_order_and_moves_a_pin_to_the_new_track() {
     );
     assert!(text.contains("mirror_y(within = [t0, t2]),"), "{text}");
     assert!(
-        text.contains("above(t1, t3),\n        above(t0, t3),"),
+        text.contains("top_to_bottom(t1, t3),\n        top_to_bottom(t0, t3),"),
         "{text}"
     );
     assert!(read(&text, &schema()).is_ok());
@@ -161,7 +161,7 @@ fn a_split_undoes_a_merge_and_a_move_back_undoes_a_move() {
             "",
         )
         .replace("                mirror_y(about = t2),\n", "")
-        .replace("    statements = [\n        above(t1, t3),\n    ],\n", "");
+        .replace("    statements = [\n        top_to_bottom(t1, t3),\n    ],\n", "");
     let merged = edited(&text, "merge t1 t2 --order=upper,lower,upper").unwrap();
     assert_eq!(
         edited(&merged, "split t1 t2 --below --wires=2").unwrap(),

@@ -57,6 +57,6 @@ layout(
         ),
     ],
     statements = [
-        above(t_inp, t_inn),
+        top_to_bottom(t_inp, t_inn),
     ],
 )

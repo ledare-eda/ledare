@@ -354,8 +354,8 @@ impl Expander<'_> {
     /// row's bound and the via, the via below the bound where the legs
     /// leave down and above it where they leave up, next to each other,
     /// with their pads, on every layer, labelled by the statement that would
-    /// state the track's side of the row, `above(row, track)` or
-    /// `above(track, row)`: a via that two rows' feet share, of each. And of
+    /// state the track's side of the row, `top_to_bottom(row, track)` or
+    /// `top_to_bottom(track, row)`: a via that two rows' feet share, of each. And of
     /// every other via on the metal of a wire that takes feet, of each row
     /// whose feet the wire takes, a via of no foot of that row's, a column's
     /// where it joins the wire and another row's foot's among them, whose
@@ -373,7 +373,7 @@ impl Expander<'_> {
     /// Held across is conservative: no order that Stick writes holds a via
     /// across from a row's bound with its pads, as a column's order against
     /// a row's end is of its piece alone (`own`, orders.rs) and an authored
-    /// `left_of` names no band, so every via here whose stack reaches the
+    /// `left_to_right` names no band, so every via here whose stack reaches the
     /// plates' metal takes the order, which a producer of such an order
     /// across would spare ([`Expander::held_across`]).
     pub(super) fn feet_orders(&mut self) {
@@ -508,8 +508,14 @@ impl Expander<'_> {
         };
         let (row, track) = (self.label(foot.band), self.label(foot.track));
         let (label, items) = match foot.legs {
-            Side::Down => (format!("above({row}, {track})"), [bound, via.to_string()]),
-            Side::Up => (format!("above({track}, {row})"), [via.to_string(), bound]),
+            Side::Down => (
+                format!("top_to_bottom({row}, {track})"),
+                [bound, via.to_string()],
+            ),
+            Side::Up => (
+                format!("top_to_bottom({track}, {row})"),
+                [via.to_string(), bound],
+            ),
         };
         self.order(
             Direction::TOP_TO_BOTTOM,

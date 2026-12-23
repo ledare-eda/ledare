@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Lists whose items reach past a split track. The m2 wire of `t1` shares no layer with `d0` and
+    its m5 wire none with `a0`, so each track's list goes on to the next item that it can order.
+    `u0` and `e0` share m4 alone, which neither wire of `t1` has, so they keep a list of their own.
+    The split of `s1` leaves one list that ends with it beside one that starts with it.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, bottom),
+                a := column(net("vss")),
+                b := column(net("vss")),
+                c := column(net("vss"), layer = "m5"),
+                d := column(net("vss"), layer = "m5"),
+                right_end(top, bottom),
+            ],
+            rows = [
+                top := rail(net("vss"), a, b, c, d),
+                tp := track(wire(net("vss"), c, p := via(d))),
+                a0 := track(wire(net("vss"), a, b)),
+                u0 := track(wire(net("vss"), c, d, layer = "m4")),
+                t1 := track(wire(net("vss"), a, b), wire(net("vss"), c, d, layer = "m5")),
+                d0 := track(wire(net("vss"), c, d, layer = "m5")),
+                e0 := track(wire(net("vss"), a, b, layer = "m4")),
+                tq := track(wire(net("vss"), q := via(c), d)),
+                s1 := track(wire(net("vss"), a, b), wire(net("vss"), c, d, layer = "m5")),
+                s2 := track(wire(net("vss"), c, d, layer = "m5")),
+                s3 := track(wire(net("vss"), a, b)),
+                bottom := rail(net("vss"), a, b, c, d),
+            ],
+        ),
+    ],
+    statements = [
+        top_to_bottom(p, a0, t1, d0, q),
+        top_to_bottom(u0, t1, e0),
+        top_to_bottom(a0, s1, s2),
+        top_to_bottom(s1, s3, why = "s3 stands lowest"),
+    ],
+)

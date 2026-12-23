@@ -368,7 +368,7 @@ the reference current keeps its original path. The diagram states the double
 spacing between `ibias` and the outputs
 (`spacing([net("ibias")], [net("outa"), net("outb")], times = 2)`), and holds
 each of the crossing's four `m3` columns beside its own contacts, past the
-middle row's inner `vss` contact on its side (`left_of` with
+middle row's inner `vss` contact on its side (`left_to_right` with
 `inner(contact_set(...))`), as the picture drew them.
 
 With Magic 8.3.703 and the companion PDK update, the old `m2` crossing exposed
@@ -508,12 +508,12 @@ and `bazel build :mirror_bank_<pdk>_stick` writes the expansion as text:
   The lowering stands them 307.5 nm either side of the middle channel's centre
   on sky130A, and 595 nm above and 645 nm below it on gf180mcuD. Each of the
   four `m3` columns stands beside its own contacts, outward of the middle row's
-  inner `vss` contact on its side (`left_of`, with `inner`). The lowering stands
-  them there unstated too, and the two orders stay as hints for its solve:
-  without them its decide passes take 19.7 units of work against 10.6, for the
-  same cell. The middle rows' collectors are each other's images in y; layer
-  separation reduces the effect of their rightward branches on the crossing
-  ("The shield").
+  inner `vss` contact on its side (`left_to_right`, with `inner`). The lowering
+  stands them there unstated too, and the two orders stay as hints for its
+  solve: without them its decide passes take 19.7 units of work against 10.6,
+  for the same cell. The middle rows' collectors are each other's images in y;
+  layer separation reduces the effect of their rightward branches on the
+  crossing ("The shield").
 - Six `m3` columns stand right of the array, from the left `shield_left`,
   `ibias`, `shield_right`, `vss`, `outc` and `outd`: `ibias` between its
   shields, which land on every tap row's rail on `m2`, as `vss`'s does.

@@ -154,12 +154,15 @@ impl<'a> Checker<'a> {
                         }
                     }
                 }
-                StatementKind::LeftOf { a, b, .. } | StatementKind::Above { a, b, .. } => {
-                    self.ordered(&s.kind, *a, *b, range);
+                StatementKind::LeftToRight { items, layers } => {
+                    self.ordered(true, items, layers.as_deref(), range);
+                }
+                StatementKind::TopToBottom { items, layers } => {
+                    self.ordered(false, items, layers.as_deref(), range);
                 }
                 // The contacts exist; the column's order against them, which
                 // no written order binds, is the solve's to hold.
-                StatementKind::LeftOfContacts { contacts, .. } => self.contact_set(contacts),
+                StatementKind::LeftToRightOfContacts { contacts, .. } => self.contact_set(contacts),
                 StatementKind::LeastGap { a, b, .. } | StatementKind::ExactGap { a, b, .. } => {
                     self.gap(*a, *b, range);
                 }

@@ -78,7 +78,7 @@ layout(
         strap(net("vss"), ground, ground2, layer = "m2"),
     ],
     statements = [
-        above(inp_ti, inp_g2),
-        above(inn_tn, inn_g2),
+        top_to_bottom(inp_ti, inp_g2),
+        top_to_bottom(inn_tn, inn_g2),
     ],
 )

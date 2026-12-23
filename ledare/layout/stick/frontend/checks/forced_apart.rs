@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What forces two columns of a frame apart across x, so that no `mirror_y`
-//! can hold them at one ([`ForcedApart`]): the bound order and `left_of`,
+//! can hold them at one ([`ForcedApart`]): the bound order and `left_to_right`,
 //! but where a continued upright cell rail pin may split a column into runs,
 //! which the expansion judges.
 
@@ -21,10 +21,10 @@ pub(crate) enum ForcedApart {
     /// Metal on these layers overlaps in height, so `columns` orders the
     /// first left of the second directly.
     Overlap(Vec<String>),
-    /// A `left_of` statement orders the first left of the second directly.
-    LeftOf,
+    /// A `left_to_right` statement orders the first left of the second directly.
+    LeftToRight,
     /// A chain of bound orders (through an intervening column, a shared band
-    /// or `left_of`) forces the first left of the second.
+    /// or `left_to_right`) forces the first left of the second.
     BoundChain,
 }
 
@@ -81,7 +81,7 @@ impl<'v> Index<'v> {
     }
 
     /// Layers on which `id` (a column or column via, local or foreign) is
-    /// guaranteed to emit orderable metal in expansion's `left_of` handling
+    /// guaranteed to emit orderable metal in expansion's `left_to_right` handling
     /// (excluding flush cell pins whose `node_layers` are empty).
     pub(super) fn orderable_layers_of(&self, id: Id) -> BTreeSet<String> {
         match &self.variant.thing(id).def {
@@ -174,7 +174,7 @@ impl<'v> Index<'v> {
     }
 
     /// Layers on which `id` (a column or column via) is guaranteed to emit
-    /// orderable metal in expansion's `left_of` handling (excluding flush cell
+    /// orderable metal in expansion's `left_to_right` handling (excluding flush cell
     /// pins whose `node_layers` are empty, and excluding columns that a
     /// continued upright cell rail pin may split into separate runs).
     fn guaranteed_orderable_layers(&self, id: Id) -> BTreeSet<String> {
@@ -186,12 +186,13 @@ impl<'v> Index<'v> {
         self.orderable_layers_of(id)
     }
 
-    /// Strict `left_of` column edges within one frame where both named items
+    /// Strict column edges within one frame of each two items of a
+    /// `left_to_right`, the earlier first, where both
     /// (columns or column vias) are guaranteed to emit orderable metal on at
     /// least one selected layer, and neither column may be split into separate
     /// runs by a continued upright cell rail pin. Flush cell-pin and split
     /// cases are left to the expansion's emitted-graph check.
-    pub(crate) fn effective_left_of_edges(&self) -> Vec<(Id, Id)> {
+    pub(crate) fn effective_left_to_right_edges(&self) -> Vec<(Id, Id)> {
         let col_of = |id: Id| match &self.variant.thing(id).def {
             Def::Column(_) => Some(id),
             Def::Via(via) => Some(via.column),
@@ -199,32 +200,34 @@ impl<'v> Index<'v> {
         };
         let mut edges = Vec::new();
         for s in &self.variant.statements {
-            let StatementKind::LeftOf { a, b, layers } = &s.kind else {
+            let StatementKind::LeftToRight { items, layers } = &s.kind else {
                 continue;
             };
-            let (Some(cx), Some(cy)) = (col_of(*a), col_of(*b)) else {
-                continue;
-            };
-            if cx == cy
-                || self.column.get(&cx).map(|p| p.0) != self.column.get(&cy).map(|p| p.0)
-                || self.column_may_split_on_cells(cx)
-                || self.column_may_split_on_cells(cy)
-            {
-                continue;
-            }
-            let lx = self.guaranteed_orderable_layers(*a);
-            let ly = self.guaranteed_orderable_layers(*b);
-            let shares_layer = lx
-                .iter()
-                .any(|l| ly.contains(l) && layers.as_ref().is_none_or(|named| named.contains(l)));
-            if shares_layer {
-                edges.push((cx, cy));
+            for (a, b) in pairs(items) {
+                let (Some(cx), Some(cy)) = (col_of(a), col_of(b)) else {
+                    continue;
+                };
+                if cx == cy
+                    || self.column.get(&cx).map(|p| p.0) != self.column.get(&cy).map(|p| p.0)
+                    || self.column_may_split_on_cells(cx)
+                    || self.column_may_split_on_cells(cy)
+                {
+                    continue;
+                }
+                let lx = self.guaranteed_orderable_layers(a);
+                let ly = self.guaranteed_orderable_layers(b);
+                let shares_layer = lx.iter().any(|l| {
+                    ly.contains(l) && layers.as_ref().is_none_or(|named| named.contains(l))
+                });
+                if shares_layer {
+                    edges.push((cx, cy));
+                }
             }
         }
         edges
     }
 
-    /// Whether the written bound order or an effective `left_of` statement
+    /// Whether the written bound order or an effective `left_to_right` statement
     /// forces two columns `a` and `b` of one frame strictly apart across x:
     /// returns `(left, right, why)` when they cannot stand at one x, excluding
     /// pairs that meet only at pins of one row of cells (whose placed y-ranges
@@ -245,10 +248,10 @@ impl<'v> Index<'v> {
                 return Some((*left, *right, ForcedApart::Overlap(layers.clone())));
             }
         }
-        let left_of_edges = self.effective_left_of_edges();
-        for &(cx, cy) in &left_of_edges {
+        let stated_edges = self.effective_left_to_right_edges();
+        for &(cx, cy) in &stated_edges {
             if (cx == a && cy == b) || (cx == b && cy == a) {
-                return Some((cx, cy, ForcedApart::LeftOf));
+                return Some((cx, cy, ForcedApart::LeftToRight));
             }
         }
         let mut edges: Vec<(Id, Id)> = self
@@ -261,7 +264,7 @@ impl<'v> Index<'v> {
             })
             .map(|(l, r, _)| (*l, *r))
             .collect();
-        edges.extend(left_of_edges);
+        edges.extend(stated_edges);
         let end_pairs: Vec<(Id, Id, Against)> = self
             .end_pairs
             .iter()
@@ -280,7 +283,7 @@ impl<'v> Index<'v> {
 
     /// Finds strict-order contradictions across all effective `mirror_y`
     /// column-equality pairs of frame `frame` (such as transitive chains
-    /// `a == mid` and `mid == c` with `left_of(a, c)`, or multi-class cycles
+    /// `a == mid` and `mid == c` with `left_to_right(a, c)`, or multi-class cycles
     /// `a == b`, `c == d`, `a < c`, `d < b`). Columns that may split across
     /// continued upright cell rail pins are left to expansion's emitted-graph
     /// check.
@@ -362,13 +365,13 @@ impl<'v> Index<'v> {
                     .push((v, Some((*l, *r, "overlapping metal in `columns`"))));
             }
         }
-        for (cx, cy) in self.effective_left_of_edges() {
+        for (cx, cy) in self.effective_left_to_right_edges() {
             if self.column.get(&cx).is_some_and(|&(cf, _)| cf == frame) {
                 let u = rep(&mut parent, Kind::Column(cx));
                 let v = rep(&mut parent, Kind::Column(cy));
                 adj.entry(u)
                     .or_default()
-                    .push((v, Some((cx, cy, "a `left_of` statement"))));
+                    .push((v, Some((cx, cy, "a `left_to_right` statement"))));
             }
         }
         for &band in &self.bands[frame] {

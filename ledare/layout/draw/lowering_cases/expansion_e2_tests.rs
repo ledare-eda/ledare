@@ -81,8 +81,8 @@ e2_test!(
     run_a_column_over_a_sets_outer_part_rises_from_its_outermost_contact
 );
 e2_test!(
-    a_left_of_against_a_part_lowers_beside_its_contacts_supports,
-    run_a_left_of_against_a_part_lowers_beside_its_contacts_supports
+    a_left_to_right_against_a_part_lowers_beside_its_contacts_supports,
+    run_a_left_to_right_against_a_part_lowers_beside_its_contacts_supports
 );
 e2_test!(
     a_rails_contacts_landings_and_metal_beyond_its_ends_lower,

@@ -43,6 +43,6 @@ layout(
     ],
     align = "top",
     statements = [
-        above(drop_l, drop_r),
+        top_to_bottom(drop_l, drop_r),
     ],
 )

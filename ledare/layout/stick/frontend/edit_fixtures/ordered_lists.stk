@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Lists of tracks that edits change: a split of `t1` puts what `t0` shares a layer with on one
+    track and what `t3` does on the other, one of `t2` leaves both to `t0` and one to `t6`, and a
+    merge of `t4` and `t5` makes one list of the two that end and start with them.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, bottom),
+                a := column(net("vss")),
+                b := column(net("vss")),
+                c := column(net("vss"), layer = "m5"),
+                d := column(net("vss"), layer = "m5"),
+                right_end(top, bottom),
+            ],
+            rows = [
+                top := rail(net("vss"), a, b, c, d),
+                t0 := track(wire(net("vss"), v0 := via(a), b)),
+                t1 := track(wire(net("vss"), a, b), wire(net("vss"), c, d, layer = "m5")),
+                t2 := track(wire(net("vss"), a, b), wire(net("vss"), c, d)),
+                t3 := track(wire(net("vss"), c, d, layer = "m5")),
+                t4 := track(wire(net("vss"), a, b)),
+                t5 := track(wire(net("vss"), c, d, layer = "m5")),
+                t6 := track(wire(net("vss"), v6 := via(c), d)),
+                bottom := rail(net("vss"), a, b, c, d),
+            ],
+        ),
+    ],
+    statements = [
+        top_to_bottom(t0, t1, t3),
+        top_to_bottom(t0, t2, t6),
+        top_to_bottom(v0, t4, why = "v0 stands over the lower tracks"),
+        top_to_bottom(t5, v6, why = "v6 stands under them"),
+    ],
+)

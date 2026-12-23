@@ -116,14 +116,14 @@ def layout():
     for i in range(len(columns)):
         for j in range(i + 1, len(columns)):
             a, b = columns[i], columns[j]
-            label = "left_of(%s, %s)" % (a[0], b[0])
+            label = "left_to_right(%s, %s)" % (a[0], b[0])
             _order(a[2], b[2], label, layers = ["m5"])
             _order(a[1], b[1], label, layers = ["m4"])
     lone = bound(lone_row)
-    _order(ci_rise, lone, "left_of(ci, lone)")
-    _order(co_rise, lone, "left_of(co, lone)")
-    _order(lone, cn_rise, "left_of(lone, cn)")
-    _order(lone, cq_rise, "left_of(lone, cq)")
+    _order(ci_rise, lone, "left_to_right(ci, lone)")
+    _order(co_rise, lone, "left_to_right(co, lone)")
+    _order(lone, cn_rise, "left_to_right(lone, cn)")
+    _order(lone, cq_rise, "left_to_right(lone, cq)")
 
     correspondence(
         "mirror_x(nets = {net(\"inp\"): net(\"inn\"), net(\"outp\"): net(\"outn\")}, columns = {ci: cq, co: cn})",

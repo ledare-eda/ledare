@@ -38,16 +38,16 @@ exports:
   out at out_pin/chain-top
   vss at vss_pin/chain-top, its whole straight run
 orders:
-  left_of(vin_pin, out_pin)/vin_pin/chain-top/out_pin/chain-top: vin_pin/chain-top left of out_pin/chain-top on m3, own, labelled left_of(vin_pin, out_pin)
-  left_of(vin_pin, out_pin)/vin_pin@strap.vin.vin_pin-chain/out_pin@strap.out.chain-out_pin: vin_pin@strap.vin.vin_pin-chain left of out_pin@strap.out.chain-out_pin on m1, m2, own, labelled left_of(vin_pin, out_pin)
-  left_of(vin_pin, vss_pin)/vin_pin/chain-top/vss_pin/chain-top: vin_pin/chain-top left of vss_pin/chain-top on m3, own, labelled left_of(vin_pin, vss_pin)
-  left_of(vin_pin, vss_pin)/vin_pin@strap.vin.vin_pin-chain/vss_pin@strap.vss.chain-vss_pin: vin_pin@strap.vin.vin_pin-chain left of vss_pin@strap.vss.chain-vss_pin on m1, m2, own, labelled left_of(vin_pin, vss_pin)
-  left_of(vin_pin, vss_pin)/vin_pin@strap.vin.vin_pin-chain/vss_pin@strap.vss.body-vss_pin: vin_pin@strap.vin.vin_pin-chain left of vss_pin@strap.vss.body-vss_pin on m2, own, labelled left_of(vin_pin, vss_pin)
-  left_of(out_pin, vss_pin)/out_pin/chain-top/vss_pin/chain-top: out_pin/chain-top left of vss_pin/chain-top on m3, own, labelled left_of(out_pin, vss_pin)
-  left_of(out_pin, vss_pin)/out_pin@strap.out.chain-out_pin/vss_pin@strap.vss.chain-vss_pin: out_pin@strap.out.chain-out_pin left of vss_pin@strap.vss.chain-vss_pin on m1, m2, own, labelled left_of(out_pin, vss_pin)
-  left_of(out_pin, vss_pin)/out_pin@strap.out.chain-out_pin/vss_pin@strap.vss.body-vss_pin: out_pin@strap.out.chain-out_pin left of vss_pin@strap.vss.body-vss_pin on m2, own, labelled left_of(out_pin, vss_pin)
-  left_of(vin_pin, chain)/vin_pin/chain-top/row.chain: vin_pin/chain-top left of row.chain, own, labelled left_of(vin_pin, chain)
-  left_of(chain, vss_pin)/row.chain/vss_pin/chain-top: row.chain left of vss_pin/chain-top, own, labelled left_of(chain, vss_pin)
+  left_to_right(vin_pin, out_pin)/vin_pin/chain-top/out_pin/chain-top: vin_pin/chain-top left of out_pin/chain-top on m3, own, labelled left_to_right(vin_pin, out_pin)
+  left_to_right(vin_pin, out_pin)/vin_pin@strap.vin.vin_pin-chain/out_pin@strap.out.chain-out_pin: vin_pin@strap.vin.vin_pin-chain left of out_pin@strap.out.chain-out_pin on m1, m2, own, labelled left_to_right(vin_pin, out_pin)
+  left_to_right(vin_pin, vss_pin)/vin_pin/chain-top/vss_pin/chain-top: vin_pin/chain-top left of vss_pin/chain-top on m3, own, labelled left_to_right(vin_pin, vss_pin)
+  left_to_right(vin_pin, vss_pin)/vin_pin@strap.vin.vin_pin-chain/vss_pin@strap.vss.chain-vss_pin: vin_pin@strap.vin.vin_pin-chain left of vss_pin@strap.vss.chain-vss_pin on m1, m2, own, labelled left_to_right(vin_pin, vss_pin)
+  left_to_right(vin_pin, vss_pin)/vin_pin@strap.vin.vin_pin-chain/vss_pin@strap.vss.body-vss_pin: vin_pin@strap.vin.vin_pin-chain left of vss_pin@strap.vss.body-vss_pin on m2, own, labelled left_to_right(vin_pin, vss_pin)
+  left_to_right(out_pin, vss_pin)/out_pin/chain-top/vss_pin/chain-top: out_pin/chain-top left of vss_pin/chain-top on m3, own, labelled left_to_right(out_pin, vss_pin)
+  left_to_right(out_pin, vss_pin)/out_pin@strap.out.chain-out_pin/vss_pin@strap.vss.chain-vss_pin: out_pin@strap.out.chain-out_pin left of vss_pin@strap.vss.chain-vss_pin on m1, m2, own, labelled left_to_right(out_pin, vss_pin)
+  left_to_right(out_pin, vss_pin)/out_pin@strap.out.chain-out_pin/vss_pin@strap.vss.body-vss_pin: out_pin@strap.out.chain-out_pin left of vss_pin@strap.vss.body-vss_pin on m2, own, labelled left_to_right(out_pin, vss_pin)
+  left_to_right(vin_pin, chain)/vin_pin/chain-top/row.chain: vin_pin/chain-top left of row.chain, own, labelled left_to_right(vin_pin, chain)
+  left_to_right(chain, vss_pin)/row.chain/vss_pin/chain-top: row.chain left of vss_pin/chain-top, own, labelled left_to_right(chain, vss_pin)
 withins:
   right_end(body)/strap.vss.body-vss_pin/body: strap.vss.body-vss_pin/body within native.chain.rail, at its right end on m1, labelled right_end(body)
   left_end(chain), out_pin, right_end(chain)/out_pin/chain-top: out_pin/chain-top within row.chain, by its points, labelled left_end(chain), out_pin, right_end(chain)
@@ -81,16 +81,16 @@ provenance:
   strap.out.chain-out_pin/out_pin-chain.R2.a: voltage_divider.stk:48:17: a piece of the strap strap.out.chain-out_pin
   strap.vss.chain-vss_pin/chain.R2.b-vss_pin: voltage_divider.stk:59:17: a piece of the strap strap.vss.chain-vss_pin
   strap.vss.body-vss_pin/body-vss_pin: voltage_divider.stk:60:17: a piece of the strap strap.vss.body-vss_pin
-  left_of(vin_pin, out_pin)/vin_pin/chain-top/out_pin/chain-top: voltage_divider.stk:29:17: the order of `vin_pin` left of `out_pin`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(vin_pin, out_pin)/vin_pin@strap.vin.vin_pin-chain/out_pin@strap.out.chain-out_pin: voltage_divider.stk:29:17: the order of `vin_pin` left of `out_pin`, as `columns` writes them and their metal on m1, m2 overlaps in height
-  left_of(vin_pin, vss_pin)/vin_pin/chain-top/vss_pin/chain-top: voltage_divider.stk:35:17: the order of `vin_pin` left of `vss_pin`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(vin_pin, vss_pin)/vin_pin@strap.vin.vin_pin-chain/vss_pin@strap.vss.chain-vss_pin: voltage_divider.stk:35:17: the order of `vin_pin` left of `vss_pin`, as `columns` writes them and their metal on m1, m2 overlaps in height
-  left_of(vin_pin, vss_pin)/vin_pin@strap.vin.vin_pin-chain/vss_pin@strap.vss.body-vss_pin: voltage_divider.stk:35:17: the order of `vin_pin` left of `vss_pin`, as `columns` writes them and their metal on m2 overlaps in height
-  left_of(out_pin, vss_pin)/out_pin/chain-top/vss_pin/chain-top: voltage_divider.stk:35:17: the order of `out_pin` left of `vss_pin`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(out_pin, vss_pin)/out_pin@strap.out.chain-out_pin/vss_pin@strap.vss.chain-vss_pin: voltage_divider.stk:35:17: the order of `out_pin` left of `vss_pin`, as `columns` writes them and their metal on m1, m2 overlaps in height
-  left_of(out_pin, vss_pin)/out_pin@strap.out.chain-out_pin/vss_pin@strap.vss.body-vss_pin: voltage_divider.stk:35:17: the order of `out_pin` left of `vss_pin`, as `columns` writes them and their metal on m2 overlaps in height
-  left_of(vin_pin, chain)/vin_pin/chain-top/row.chain: voltage_divider.stk:27:17: the order of `vin_pin` left of the left end of `chain`, as `columns` writes them
-  left_of(chain, vss_pin)/row.chain/vss_pin/chain-top: voltage_divider.stk:35:17: the order of `vss_pin` right of the right end of `chain`, as `columns` writes them
+  left_to_right(vin_pin, out_pin)/vin_pin/chain-top/out_pin/chain-top: voltage_divider.stk:29:17: the order of `vin_pin` left of `out_pin`, as `columns` writes them and their metal on m3 overlaps in height
+  left_to_right(vin_pin, out_pin)/vin_pin@strap.vin.vin_pin-chain/out_pin@strap.out.chain-out_pin: voltage_divider.stk:29:17: the order of `vin_pin` left of `out_pin`, as `columns` writes them and their metal on m1, m2 overlaps in height
+  left_to_right(vin_pin, vss_pin)/vin_pin/chain-top/vss_pin/chain-top: voltage_divider.stk:35:17: the order of `vin_pin` left of `vss_pin`, as `columns` writes them and their metal on m3 overlaps in height
+  left_to_right(vin_pin, vss_pin)/vin_pin@strap.vin.vin_pin-chain/vss_pin@strap.vss.chain-vss_pin: voltage_divider.stk:35:17: the order of `vin_pin` left of `vss_pin`, as `columns` writes them and their metal on m1, m2 overlaps in height
+  left_to_right(vin_pin, vss_pin)/vin_pin@strap.vin.vin_pin-chain/vss_pin@strap.vss.body-vss_pin: voltage_divider.stk:35:17: the order of `vin_pin` left of `vss_pin`, as `columns` writes them and their metal on m2 overlaps in height
+  left_to_right(out_pin, vss_pin)/out_pin/chain-top/vss_pin/chain-top: voltage_divider.stk:35:17: the order of `out_pin` left of `vss_pin`, as `columns` writes them and their metal on m3 overlaps in height
+  left_to_right(out_pin, vss_pin)/out_pin@strap.out.chain-out_pin/vss_pin@strap.vss.chain-vss_pin: voltage_divider.stk:35:17: the order of `out_pin` left of `vss_pin`, as `columns` writes them and their metal on m1, m2 overlaps in height
+  left_to_right(out_pin, vss_pin)/out_pin@strap.out.chain-out_pin/vss_pin@strap.vss.body-vss_pin: voltage_divider.stk:35:17: the order of `out_pin` left of `vss_pin`, as `columns` writes them and their metal on m2 overlaps in height
+  left_to_right(vin_pin, chain)/vin_pin/chain-top/row.chain: voltage_divider.stk:27:17: the order of `vin_pin` left of the left end of `chain`, as `columns` writes them
+  left_to_right(chain, vss_pin)/row.chain/vss_pin/chain-top: voltage_divider.stk:35:17: the order of `vss_pin` right of the right end of `chain`, as `columns` writes them
   right_end(body)/strap.vss.body-vss_pin/body: voltage_divider.stk:60:17: the landing strap.vss.body-vss_pin/body held at `body`'s right end, as the rows place it
   left_end(chain), out_pin, right_end(chain)/out_pin/chain-top: voltage_divider.stk:29:17: the hold of `out_pin` within the width of `chain`, as `columns` writes it between the band's ends
   native.chain.R0.a: voltage_divider.stk:38:17: the support of one of `chain`'s terminals of "vin", as the rows place it

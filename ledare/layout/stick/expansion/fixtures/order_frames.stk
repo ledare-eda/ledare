@@ -31,6 +31,6 @@ layout(
     ],
     align = "bottom",
     statements = [
-        above(b_roof, b_ground),
+        top_to_bottom(b_roof, b_ground),
     ],
 )

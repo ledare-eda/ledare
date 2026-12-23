@@ -169,7 +169,7 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
         ),
     ],
     statements = [
-        left_of(vp, other),
+        left_to_right(vp, other),
     ],
 )
 "#
@@ -237,8 +237,8 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
         ),
     ],
     statements = [
-        above(w_top, w_bot),
-        above(vp, vb),
+        top_to_bottom(w_top, w_bot),
+        top_to_bottom(vp, vb),
     ],
 )
 "#

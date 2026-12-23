@@ -174,9 +174,9 @@ class UncontactedRefusalsTest(unittest.TestCase):
         )
         order = (
             "    frames = [\n",
-            '    statements = [left_of(a_pin, contact_set(nmos, net("x")))],\n    frames = [\n',
+            '    statements = [left_to_right(a_pin, contact_set(nmos, net("x")))],\n    frames = [\n',
         )
-        statement = 'the statement left_of(a_pin, contact_set(nmos, net("x")))'
+        statement = 'the statement left_to_right(a_pin, contact_set(nmos, net("x")))'
         for name, edit, by in (
             ("series_strap.stk", strap, "the strap"),
             ("series_order.stk", order, statement),

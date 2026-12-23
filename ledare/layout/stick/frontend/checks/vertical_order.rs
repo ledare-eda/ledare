@@ -63,7 +63,7 @@ struct Reach {
     rev_strict: Vec<u64>,
 }
 
-/// Authored vertical relations across frames (`above`, horizontal and vertical
+/// Authored vertical relations across frames (`top_to_bottom`, horizontal and vertical
 /// run membership, within-frame band/track orders, and cell edges).
 ///
 /// Built lazily only when a cross-frame height query requires it, with linear
@@ -542,8 +542,9 @@ impl<'i> Builder<'i> {
         }
     }
 
-    /// An explicit `above(a, b, layers)` statement.
-    fn above(&mut self, a: Id, b: Id, layers: Option<&[String]>) {
+    /// Two items of a `top_to_bottom` on `layers`, `a` the earlier, which
+    /// the list holds above `b` whether or not they are neighbours in it.
+    fn stated(&mut self, a: Id, b: Id, layers: Option<&[String]>) {
         let v = self.ix.variant;
         // Two joins of one column in two frames order the column's vertical
         // run directly regardless of `layers` (`stations.rs::column_order`),
@@ -607,7 +608,7 @@ impl<'i> Builder<'i> {
         self.ix.station_spans_layer(col, line, layer)
     }
 
-    /// The nodes of `id`'s metal on `layer` that an `above` orders: its runs
+    /// The nodes of `id`'s metal on `layer` that a `top_to_bottom` orders: its runs
     /// on that layer, else its vias whose stations have it. None of a column
     /// that runs on that layer to the edge on the other thing's side, the
     /// bottom where the column is the upper (`as_upper`), else the top.
@@ -678,8 +679,10 @@ impl VerticalOrder {
         builder.aligned_rails();
         builder.landings();
         for s in &ix.variant.statements {
-            if let StatementKind::Above { a, b, layers } = &s.kind {
-                builder.above(*a, *b, layers.as_deref());
+            if let StatementKind::TopToBottom { items, layers } = &s.kind {
+                for (a, b) in pairs(items) {
+                    builder.stated(a, b, layers.as_deref());
+                }
             }
         }
         let Builder {

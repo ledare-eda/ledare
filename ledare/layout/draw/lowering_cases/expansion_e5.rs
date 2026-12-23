@@ -314,11 +314,11 @@ pub fn run_a_rows_end_under_when_places_a_column_by_the_variant() {
         if pdk == "gf180mcuD" {
             assert!(env.x0 <= a && a <= env.x1, "pdk={pdk}: a={a} env={env:?}");
             assert!(env.x0 <= d && d <= env.x1, "pdk={pdk}: d={d} env={env:?}");
-            assert!(!orders.contains("left_of(pair, d)"), "pdk={pdk}");
+            assert!(!orders.contains("left_to_right(pair, d)"), "pdk={pdk}");
         } else {
             assert!(a < env.x0, "pdk={pdk}: a={a} env={env:?}");
             assert!(d > env.x1, "pdk={pdk}: d={d} env={env:?}");
-            assert!(orders.contains("left_of(pair, d)"), "pdk={pdk}");
+            assert!(orders.contains("left_to_right(pair, d)"), "pdk={pdk}");
         }
     }
 }
@@ -791,7 +791,7 @@ pub fn run_a_column_over_a_block_of_a_subcell_lowers() {
 /// (`drop`), and a single-`to` column whose only landing is in frame 0
 /// (`pin_m4`), lower and draw in their `columns` order strictly left of
 /// frame 1's neighbour column (`nbr`) and row (`pair`) without any manual
-/// `left_of` statement (`docs/proposals/done/frame_fill.md`, step 13).
+/// `left_to_right` statement (`docs/proposals/done/frame_fill.md`, step 13).
 pub fn run_a_foreign_only_drop_column_draws_in_columns_order() {
     for pdk in PDKS {
         let f = ok_lower("foreign_column_drop", pdk);
@@ -841,7 +841,7 @@ pub fn run_a_foreign_only_drop_column_draws_in_columns_order() {
 }
 
 /// Two m3 columns (`up` and `down`) leaving one wide cell pin in opposite
-/// directions take no bound `left_of(up, down)` order (`runs_meet_joined`), so
+/// directions take no bound `left_to_right(up, down)` order (`runs_meet_joined`), so
 /// an explicit reversed chain `down < middle < up` passes front-end check,
 /// expands without a false cycle, and draws in `down < middle < up` x-order on
 /// both PDKs.
@@ -903,8 +903,8 @@ pub fn run_two_columns_on_shared_wide_pin_draw_reversed_explicit_chain() {
             !f.graph
                 .orders
                 .iter()
-                .any(|o| o.label == "left_of(up, down)"),
-            "{pdk}: shared cell pin must not emit left_of(up, down)"
+                .any(|o| o.label == "left_to_right(up, down)"),
+            "{pdk}: shared cell pin must not emit left_to_right(up, down)"
         );
         let m3_box = |prefix: &str| -> Rect {
             let rects: Vec<Rect> = f

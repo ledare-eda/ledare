@@ -19,10 +19,10 @@ layout(
         ),
     ],
     statements = [
-        above(a, inner(contact_set(left(pair), net("tail")))),
-        left_of(inner(contact_set(left(pair), net("tail"))), outer(contact_set(right(pair), net("tail")))),
-        left_of(a, inner(contact_set(left(pair), net("tail"))), layers = ["m3"]),
-        left_of(t, inner(contact_set(left(pair), net("tail")))),
-        left_of(a, contacts(left(pair))),
+        top_to_bottom(a, inner(contact_set(left(pair), net("tail")))),
+        left_to_right(inner(contact_set(left(pair), net("tail"))), outer(contact_set(right(pair), net("tail")))),
+        left_to_right(a, inner(contact_set(left(pair), net("tail"))), layers = ["m3"]),
+        left_to_right(t, inner(contact_set(left(pair), net("tail")))),
+        left_to_right(a, contacts(left(pair))),
     ],
 )

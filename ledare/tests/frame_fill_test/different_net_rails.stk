@@ -84,8 +84,8 @@ layout(
     ],
     statements = [
         align_lines(axis(sym_l), axis(sym_r)),
-        above(r_on, l_on),
-        above(l_op, r_op),
+        top_to_bottom(r_on, l_on),
+        top_to_bottom(l_op, r_op),
         least_gap(left, right, 6000),
     ],
 )

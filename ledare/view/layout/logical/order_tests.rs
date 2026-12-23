@@ -12,7 +12,7 @@ fn order(a: &str, b: &str, gap: f64) -> Constraint {
         a: a.to_owned(),
         b: b.to_owned(),
         gap,
-        what: format!("left_of({a}, {b})"),
+        what: format!("left_to_right({a}, {b})"),
     }
 }
 
@@ -91,7 +91,7 @@ fn orders_that_contradict_a_mirroring_are_reported() {
     assert_eq!(placed.conflicts.len(), 1, "{:?}", placed.conflicts);
     let c = &placed.conflicts[0];
     assert!(
-        c.contains("left_of(aR, bR)") && c.contains("left_of(aL, bL)"),
+        c.contains("left_to_right(aR, bR)") && c.contains("left_to_right(aL, bL)"),
         "{c}"
     );
     assert!(c.contains("mirror each other"), "{c}");
@@ -160,12 +160,12 @@ fn sides_that_no_assignment_gives_are_named() {
     let placed = solve(&[("p", 5.0), ("z", 0.0)], &[], &["z"], &hard, true);
     assert_eq!(placed.conflicts.len(), 1, "{:?}", placed.conflicts);
     assert!(
-        placed.conflicts[0].contains("left_of(z, p)"),
+        placed.conflicts[0].contains("left_to_right(z, p)"),
         "{:?}",
         placed.conflicts
     );
     assert!(
-        placed.conflicts[0].contains("left_of(p, z)"),
+        placed.conflicts[0].contains("left_to_right(p, z)"),
         "{:?}",
         placed.conflicts
     );
@@ -195,7 +195,7 @@ fn the_fixed_order_holds_across_tied_places() {
     );
     assert_eq!(placed.conflicts.len(), 1, "{:?}", placed.conflicts);
     let c = &placed.conflicts[0];
-    assert!(c.contains("left_of(c, a)"), "{c}");
+    assert!(c.contains("left_to_right(c, a)"), "{c}");
     assert!(
         c.contains("`a` left of `c` as the layout fixes them"),
         "{c}"

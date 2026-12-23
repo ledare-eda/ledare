@@ -29,7 +29,7 @@ layout(
         ),
     ],
     statements = [
-        left_of(a, outer(contact_set(left(pair), net("tail")), 2 * n)),
-        left_of(inner(contact_set(right(pair), net("tail"))), b),
+        left_to_right(a, outer(contact_set(left(pair), net("tail")), 2 * n)),
+        left_to_right(inner(contact_set(right(pair), net("tail"))), b),
     ],
 )

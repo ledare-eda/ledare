@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The refusal of `left_of` statements that contradict the left-to-right
+//! The refusal of `left_to_right` statements that contradict the left-to-right
 //! orders that the text binds, or each other
-//! ([`Expander::check_explicit_left_of_conflicts`]).
+//! ([`Expander::check_left_to_right_conflicts`]).
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -51,8 +51,11 @@ impl LeftOf {
     /// puts `from` left of `to`, closes: a way from `to` back to `from`.
     fn cycle(&self, from: &XNode, to: &XNode, range: Span, text: &str) -> Option<Cycle> {
         let prev = self.way(to, from)?;
-        let mut stmts: BTreeMap<(u32, u32), (Span, String)> = BTreeMap::new();
-        stmts.insert((range.start, range.end), (range, text.to_string()));
+        // A list of three items or more may put several of them on a cycle,
+        // each two by a text of its own.
+        let mut stmts: BTreeMap<(u32, u32, String), (Span, String)> = BTreeMap::new();
+        let key = |range: Span, text: &str| (range.start, range.end, text.to_string());
+        stmts.insert(key(range, text), (range, text.to_string()));
         let mut bounds: Vec<String> = Vec::new();
         let mut cur = from.clone();
         while cur != *to {
@@ -62,7 +65,7 @@ impl LeftOf {
                     range: er,
                     text: et,
                 } => {
-                    stmts.entry((er.start, er.end)).or_insert((er, et));
+                    stmts.entry(key(er, &et)).or_insert((er, et));
                 }
                 EdgeKind::Bound(label) => {
                     if !bounds.contains(&label) {
@@ -149,12 +152,12 @@ impl Cycle {
 }
 
 impl Expander<'_> {
-    /// Catches any explicit `left_of` statement that emits a `LEFT_TO_RIGHT`
+    /// Catches any `left_to_right` statement that emits a `LEFT_TO_RIGHT`
     /// order contradicting the bound `LEFT_TO_RIGHT` orders (or horizontal
     /// wire/strap segments) on the same vertical runs, reporting the conflict
     /// at the authored statement. Complements the front end for columns whose
     /// run membership or cell-pin layers are only settled during expansion.
-    pub(super) fn check_explicit_left_of_conflicts(
+    pub(super) fn check_left_to_right_conflicts(
         &mut self,
         bound_l2r: &[(String, String, String)],
         explicit_l2r: &[(String, String, Span, String)],
@@ -209,7 +212,7 @@ impl Expander<'_> {
         }
     }
 
-    /// What the text puts left of what, before its `left_of` statements: the
+    /// What the text puts left of what, before its `left_to_right` statements: the
     /// orders `bound_l2r`, two items and a label each; what stands within an
     /// object, between its sides; and the ends of each horizontal segment.
     fn bound_left_of(
@@ -281,5 +284,5 @@ impl Expander<'_> {
 }
 
 #[cfg(test)]
-#[path = "left_of_conflicts_tests.rs"]
+#[path = "left_to_right_conflicts_tests.rs"]
 mod tests;

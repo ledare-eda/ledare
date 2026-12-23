@@ -142,7 +142,7 @@ layout(
     ],
     statements = [
         align_lines(axis(sym_l), midline(ground_c)),
-        above(vss_top, vss_ground),
+        top_to_bottom(vss_top, vss_ground),
         least_gap(left, bias, 6000),
     ],
 )

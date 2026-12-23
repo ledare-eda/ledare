@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Tests of `left_of` against the written order.
+//! Tests of `left_to_right` against the written order.
 
 use crate::tests::fixtures::{schema, schematic, unset};
 use crate::*;
 
 #[test]
-fn reversed_left_of_on_foreign_vias_is_refused() {
-    // Review P2 (`reversed-foreign-vias`): `left_of` naming foreign vias
+fn reversed_left_to_right_on_foreign_vias_is_refused() {
+    // Review P2 (`reversed-foreign-vias`): `left_to_right` naming foreign vias
     // against `Bound::Columns` (or transitive `Bound::End` / same-column run)
     // is refused at the authored statement, while an order restricted to a
     // layer neither endpoint carries is still accepted.
@@ -91,7 +91,7 @@ fn reversed_left_of_on_foreign_vias_is_refused() {
     ],
     align = \"top\",
     statements = [
-        above(cm_ccr_t, cm_ccr_b),
+        top_to_bottom(cm_ccr_t, cm_ccr_b),
 {stmt}    ],
 )
 "
@@ -109,9 +109,9 @@ fn reversed_left_of_on_foreign_vias_is_refused() {
     // Direct foreign-via reversal on m3, mixed via-vs-column reversal, and m2
     // via-pad reversal are all refused against `Bound::Columns(cm_ccr, nb_cl)`.
     for stmt in [
-        "        left_of(nb_cl_t, cm_ccr_t, layers = [\"m3\"]),\n",
-        "        left_of(nb_cl_t, cm_ccr, layers = [\"m3\"]),\n",
-        "        left_of(nb_cl_t, cm_ccr_t, layers = [\"m2\"]),\n",
+        "        left_to_right(nb_cl_t, cm_ccr_t, layers = [\"m3\"]),\n",
+        "        left_to_right(nb_cl_t, cm_ccr, layers = [\"m3\"]),\n",
+        "        left_to_right(nb_cl_t, cm_ccr_t, layers = [\"m2\"]),\n",
     ] {
         let errs = run(stmt, true, false).unwrap_err();
         assert!(
@@ -122,19 +122,22 @@ fn reversed_left_of_on_foreign_vias_is_refused() {
         );
     }
 
-    // Layer neither endpoint carries (`m5`) is accepted.
+    // On a layer that neither endpoint carries (`m5`), a list holds nothing.
+    let errs = run(
+        "        left_to_right(nb_cl_t, cm_ccr_t, layers = [\"m5\"]),\n",
+        true,
+        false,
+    )
+    .unwrap_err();
     assert!(
-        run(
-            "        left_of(nb_cl_t, cm_ccr_t, layers = [\"m5\"]),\n",
-            true,
-            false
-        )
-        .is_ok()
+        errs.iter()
+            .all(|d| d.message.contains("nothing holds `nb_cl_t` and `cm_ccr_t`")),
+        "{errs:?}"
     );
 
     // Two vias of the same column contradict its vertical run.
     let errs = run(
-        "        left_of(cm_ccr_t, cm_ccr_b, layers = [\"m3\"]),\n",
+        "        left_to_right(cm_ccr_t, cm_ccr_b, layers = [\"m3\"]),\n",
         false,
         false,
     )
@@ -149,7 +152,7 @@ fn reversed_left_of_on_foreign_vias_is_refused() {
     // Transitive `Bound::End`-forced reversal across `r1` (`cm_ccr` left of
     // `r1`, `far_m4` right of `r1`, no direct `Bound::Columns` because m3 vs m4).
     let errs = run(
-        "        left_of(far_v, cm_ccr_t, layers = [\"m2\"]),\n",
+        "        left_to_right(far_v, cm_ccr_t, layers = [\"m2\"]),\n",
         false,
         true,
     )
@@ -165,8 +168,8 @@ fn reversed_left_of_on_foreign_vias_is_refused() {
 #[test]
 fn shared_cell_pin_reversed_explicit_chain_passes_frontend() {
     // Re-review P2 (`wide-shared-pin-cycle`): two m3 columns (`up`, `down`)
-    // leaving one wide cell pin in opposite directions take no `left_of(up,
-    // down)` in expansion (`runs_meet_joined`), so multi-statement `left_of`
+    // leaving one wide cell pin in opposite directions take no `left_to_right(up,
+    // down)` in expansion (`runs_meet_joined`), so multi-statement `left_to_right`
     // cycle detection lives in expansion's exact emitted-graph check rather
     // than the front end, letting `down < middle < up` pass `resolve`.
     let facts = Facts {
@@ -221,8 +224,7 @@ fn shared_cell_pin_reversed_explicit_chain_passes_frontend() {
         ),
     ],
     statements = [
-        left_of(down, middle),
-        left_of(middle, up),
+        left_to_right(down, middle, up),
     ],
 )
 ";

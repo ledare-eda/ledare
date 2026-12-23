@@ -423,10 +423,10 @@ layout(
         ),
     ],
     statements = [
-        above(ibias_left_diode, fc3_f1, layers = ["m2"]),
-        above(ibias_right_diode, fc3_f2, layers = ["m2"]),
-        above(fc0, tail1_left, layers = ["m2"]),
-        above(fc0, tail1_right, layers = ["m2"]),
+        top_to_bottom(ibias_left_diode, fc3_f1, layers = ["m2"]),
+        top_to_bottom(ibias_right_diode, fc3_f2, layers = ["m2"]),
+        top_to_bottom(fc0, tail1_left, layers = ["m2"]),
+        top_to_bottom(fc0, tail1_right, layers = ["m2"]),
         min_width([net("vdd"), net("vss")], p().supply_width),
         single_cuts([net("nb"), net("vss")]),
         same_metal(

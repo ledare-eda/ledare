@@ -758,9 +758,9 @@ can't say what they drew:
   the NMOS latch's and the input pair's `vss` contacts at x 0 then land one
   above the other. The cells are no taller for it.
 - The crossing's `m4` runs on `high` and `low` name their vias on N and P,
-  `n_high` and `p_low`, which two `left_of`s of what the pictures drew use: a
-  wire is named by its track, net and first join, and outn's `m4` and `m2` runs
-  on `high` both start at N.
+  `n_high` and `p_low`, which two `left_to_right`s of what the pictures drew
+  use: a wire is named by its track, net and first join, and outn's `m4` and
+  `m2` runs on `high` both start at N.
 
 Its cells are 275.3 µm² on gf180mcuD (the pictures' 274.6, +0.25 %) and 177.1
 µm² on sky130A (184.5, −4.0 %); without the dummy switches 265.7 and 146.7 µm²

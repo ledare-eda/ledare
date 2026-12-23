@@ -22,6 +22,7 @@ use ruff_text_size::{Ranged, TextRange};
 use crate::document::kinds::{self, Kind, RefKind};
 use crate::document::types::{self, FormulaType};
 use crate::document::*;
+use crate::lists::{self, List};
 
 #[cfg(test)]
 #[path = "read_tests.rs"]
@@ -129,8 +130,8 @@ const WORDS: &[&str] = &[
     "abut",
     "require",
     "single_cuts",
-    "left_of",
-    "above",
+    "left_to_right",
+    "top_to_bottom",
     "least_gap",
     "exact_gap",
     "max_centre_distance",
@@ -177,8 +178,8 @@ const STATEMENTS: &[&str] = &[
     "allow_unrelated_conductors",
     "require",
     "single_cuts",
-    "left_of",
-    "above",
+    "left_to_right",
+    "top_to_bottom",
     "least_gap",
     "exact_gap",
     "max_centre_distance",
@@ -1622,6 +1623,9 @@ impl<'t> Reader<'t> {
         let statements = self.each(args.keyword("statements"), "`statements`", |r, e| {
             r.statement(e)
         });
+        if self.checking {
+            self.split_lists(&statements);
+        }
         Some(Layout {
             interface,
             frames,
@@ -4338,6 +4342,166 @@ impl<'t> Reader<'t> {
         Some(set)
     }
 
+    /// `left_to_right(...)` or `top_to_bottom(...)`, `word`: two things or
+    /// more, each once, or of a `left_to_right` one column and one set of
+    /// contacts.
+    fn ordered(&mut self, word: &'static str, args: &Args) -> Option<StatementKind> {
+        let across = word == "left_to_right";
+        let contacts = |e: &Py| matches!(e, Py::Call(call) if contacts_word(call).is_some());
+        let items = &args.rest;
+        if items.len() < 2 {
+            let named = if items.is_empty() {
+                "nothing"
+            } else {
+                "one thing"
+            };
+            return self.fail(
+                args.range,
+                format!("this `{word}` names {named}: an order takes two things or more"),
+            );
+        }
+        let sets: Vec<&Py> = items.iter().copied().filter(|e| contacts(e)).collect();
+        if !across && !sets.is_empty() {
+            for set in sets {
+                self.error(
+                    span(set.range()),
+                    "`top_to_bottom` orders columns, tracks, wires and vias: contacts stand in \
+                     their row, which the rows' order places, and only `left_to_right` takes them",
+                );
+            }
+            return None;
+        }
+        if sets.len() == items.len() {
+            return self.fail(
+                args.range,
+                "`left_to_right` of sets of contacts alone: the rows place contacts, and \
+                 `left_to_right` orders a column against them",
+            );
+        }
+        if let [set, ..] = sets[..]
+            && items.len() > 2
+        {
+            return self.fail(
+                span(set.range()),
+                format!(
+                    "a set of contacts in a `left_to_right` of {}: one that names contacts orders \
+                     one column against one set, and names those two alone",
+                    items.len()
+                ),
+            );
+        }
+        if let [set] = sets[..] {
+            if let Some(layers) = args.keyword("layers") {
+                self.error(
+                    span(layers.range()),
+                    "`left_to_right` of a column and contacts takes no `layers`: it orders the \
+                     column against each contact's support, which stands for every layer",
+                );
+            }
+            let column_first = !contacts(items[0]);
+            let column = if column_first { items[0] } else { items[1] };
+            let column = self.reference(column, "the column of `left_to_right`");
+            let contacts = self.contact_set(set, "the contacts of `left_to_right`");
+            return Some(StatementKind::LeftToRightOfContacts {
+                column: column?,
+                contacts: contacts?,
+                column_first,
+            });
+        }
+        let what = format!("an item of `{word}`");
+        let read: Vec<Option<Ref<kinds::Orderable>>> =
+            items.iter().map(|e| self.reference(e, &what)).collect();
+        let layers = self.optional(args, "layers");
+        let items = read.into_iter().collect::<Option<Vec<_>>>()?;
+        for (i, item) in items.iter().enumerate() {
+            if items[..i].iter().any(|before| before.name == item.name) {
+                return self.fail(
+                    item.range,
+                    format!(
+                        "this `{word}` names `{}` twice: an order places each thing once",
+                        item.name
+                    ),
+                );
+            }
+        }
+        Some(if across {
+            StatementKind::LeftToRight { items, layers }
+        } else {
+            StatementKind::TopToBottom { items, layers }
+        })
+    }
+
+    /// Refuses each ordered list of `statements`, a scope's, that is one
+    /// list with an earlier one, split in two: with the same direction,
+    /// `when` and `layers` as written, one of them starts with the item, or
+    /// the run of items, that the other ends with. A reader would else have
+    /// to compare every list's names to find what order they give together.
+    fn split_lists(&mut self, statements: &[Statement]) {
+        let lists: Vec<(Span, bool, List)> = statements
+            .iter()
+            .filter_map(|s| List::of(s).map(|list| (s.range, s.entry.why.is_some(), list)))
+            .collect();
+        for (n, (range, why, later)) in lists.iter().enumerate() {
+            for (_, earlier_why, earlier) in &lists[..n] {
+                let Some(split) = later.split_from(earlier) else {
+                    continue;
+                };
+                let (this, that) = if split.ends {
+                    ("ends with", "starts with")
+                } else {
+                    ("starts with", "ends with")
+                };
+                let shared: Vec<String> = split.shared.iter().map(|i| format!("`{i}`")).collect();
+                let join = match split.twice() {
+                    Some(twice) => format!(
+                        "together they stand `{twice}` before itself, so take one of them out"
+                    ),
+                    None => {
+                        let both = *why && *earlier_why;
+                        // Whether one of the two is the one list already.
+                        let whole = if later.items == split.joined {
+                            Some((later, earlier))
+                        } else if earlier.items == split.joined {
+                            Some((earlier, later))
+                        } else {
+                            None
+                        };
+                        match whole {
+                            Some((all, part)) => format!(
+                                "`{}` says all of it, so take `{}` out{}",
+                                all.text(),
+                                part.text(),
+                                if both {
+                                    " and give both reasons in the other's `why`"
+                                } else {
+                                    ""
+                                }
+                            ),
+                            None => format!(
+                                "the two are one list, so write `{}`{}",
+                                lists::text(later.word, &split.joined),
+                                if both {
+                                    ", with both reasons in its `why`"
+                                } else {
+                                    ""
+                                }
+                            ),
+                        }
+                    }
+                };
+                self.error(
+                    *range,
+                    format!(
+                        "`{}` {this} {}, which `{}` {that}: {join}",
+                        later.text(),
+                        shared.join(", "),
+                        earlier.text()
+                    ),
+                );
+            }
+        }
+    }
+
     fn statement(&mut self, expr: &Py) -> Option<Statement> {
         let (label, call, word) = self.definition(expr, STATEMENTS, "`statements`")?;
         self.unlabelled(&label, word);
@@ -4359,7 +4523,9 @@ impl<'t> Reader<'t> {
             "allow_unrelated_conductors" => sig(&["devices"], None, &[], true),
             "require" => sig(&["test"], None, &[], true),
             "single_cuts" => sig(&["nets"], None, &[], true),
-            "left_of" | "above" => sig(&["a", "b"], None, &[("layers", false)], true),
+            "left_to_right" | "top_to_bottom" => {
+                sig(&[], Some("items"), &[("layers", false)], true)
+            }
             "least_gap" | "exact_gap" | "max_centre_distance" => {
                 sig(&["a", "b", "length"], None, &[], true)
             }
@@ -4395,7 +4561,6 @@ impl<'t> Reader<'t> {
         }
         let what = |name: &str| format!("`{word}`'s `{name}`");
         let p = &args.positional;
-        let contacts = |e: &Py| matches!(e, Py::Call(call) if contacts_word(call).is_some());
         let kind = match word {
             "spacing" => {
                 let a = self.formula(p[0], &what("a"));
@@ -4470,66 +4635,7 @@ impl<'t> Reader<'t> {
             "single_cuts" => StatementKind::SingleCuts {
                 nets: self.formula(p[0], &what("nets"))?,
             },
-            "left_of" | "above" if p.iter().any(|e| contacts(e)) => {
-                if word == "above" {
-                    for e in p.iter().filter(|e| contacts(e)) {
-                        self.error(
-                            span(e.range()),
-                            "`above` orders columns, tracks, wires and vias: contacts stand \
-                             in their row, which the rows' order places, and only `left_of` \
-                             takes them",
-                        );
-                    }
-                    return None;
-                }
-                if contacts(p[0]) && contacts(p[1]) {
-                    return self.fail(
-                        args.range,
-                        "`left_of` between two sets of contacts: the rows place contacts, and \
-                         `left_of` orders a column against them",
-                    );
-                }
-                if let Some(layers) = args.keyword("layers") {
-                    self.error(
-                        span(layers.range()),
-                        "`left_of` between a column and contacts takes no `layers`: it orders \
-                         the column against each contact's support, which stands for every \
-                         layer",
-                    );
-                }
-                let column_first = !contacts(p[0]);
-                let (column, set, name) = if column_first {
-                    (p[0], p[1], "b")
-                } else {
-                    (p[1], p[0], "a")
-                };
-                let other = if column_first { "a" } else { "b" };
-                let column = self.reference(column, &what(other));
-                let contacts = self.contact_set(set, &what(name));
-                StatementKind::LeftOfContacts {
-                    column: column?,
-                    contacts: contacts?,
-                    column_first,
-                }
-            }
-            "left_of" | "above" => {
-                let a = self.reference(p[0], &what("a"));
-                let b = self.reference(p[1], &what("b"));
-                let layers = self.optional(&args, "layers");
-                if word == "left_of" {
-                    StatementKind::LeftOf {
-                        a: a?,
-                        b: b?,
-                        layers,
-                    }
-                } else {
-                    StatementKind::Above {
-                        a: a?,
-                        b: b?,
-                        layers,
-                    }
-                }
-            }
+            "left_to_right" | "top_to_bottom" => self.ordered(word, &args)?,
             "least_gap" | "exact_gap" => {
                 let a = self.reference(p[0], &what("a"));
                 let b = self.reference(p[1], &what("b"));

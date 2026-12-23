@@ -28,6 +28,6 @@ layout(
     ],
     align = "bottom",
     statements = [
-        left_of(inner(contact_set(right(pair), net("tail"))), c),
+        left_to_right(inner(contact_set(right(pair), net("tail"))), c),
     ],
 )

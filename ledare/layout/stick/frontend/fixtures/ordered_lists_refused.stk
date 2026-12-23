@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Lists that the reader refuses: of one thing or of none, of a thing twice, of contacts and more
+    than one column, and one list split in two, at one item, at a run of items, with its end
+    written first, written twice, and two that go round.
+"""
+
+gf180 = pdk() == "gf180mcuD"
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair),
+                a := column(net("outn")),
+                b := column(net("outn")),
+                c := column(net("outn")),
+                d := column(net("outn")),
+                e := column(net("outn")),
+                right_end(pair),
+            ],
+            rows = [
+                t := track(wire(net("outn"), a, b, c, d, e)),
+                pair := row("M1 M2 | M2 M1", sd = "up"),
+            ],
+        ),
+    ],
+    statements = [
+        left_to_right(a),
+        top_to_bottom(),
+        left_to_right(a, b, c, a),
+        left_to_right(a, b, inner(contact_set(right(pair), net("tail")))),
+        left_to_right(a, b),
+        left_to_right(b, c, why = "c beside b"),
+        left_to_right(d, a, b, why = "d first"),
+        left_to_right(a, b, d, layers = ["m3"], why = "one reason"),
+        left_to_right(b, d, e, layers = ["m3"], why = "another"),
+        top_to_bottom(b, c, when = gf180),
+        top_to_bottom(a, b, when = gf180),
+        top_to_bottom(a, b, layers = ["m3"]),
+        top_to_bottom(a, b, layers = ["m3"]),
+        top_to_bottom(c, d),
+        top_to_bottom(d, e, c),
+    ],
+)

@@ -103,7 +103,7 @@ layout(
         min_width([net("vdd")], p().wire_width, layers = ["m2", "m3", "m4"]),
         min_width([net("vss")], p().wire_width, layers = ["m2", "m3"]),
         min_width([net("lx")], p().lx_width, layers = ["m2", "m3"]),
-        left_of(
+        left_to_right(
             ring_landing,
             outer_landing,
             layers = ["m2", "m3"],

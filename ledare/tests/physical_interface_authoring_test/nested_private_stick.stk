@@ -198,7 +198,7 @@ layout(
     ],
     statements = [
         align_lines(landmark_of(r_mid, "mid_rails"), landmark_of(part("XB2"), "rails_mid")),
-        above(v_vdd_l, v_vdd_r),
-        above(v_vss_r, v_vss_l),
+        top_to_bottom(v_vdd_l, v_vdd_r),
+        top_to_bottom(v_vss_r, v_vss_l),
     ],
 )

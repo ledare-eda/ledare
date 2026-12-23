@@ -494,7 +494,7 @@ fn limits_that_the_lowering_wouldnt_take_are_refused_before_anything_is_written(
 fn held() -> String {
     DIAGRAM.replacen(
         "    ],\n)\n",
-        "    ],\n    statements = [\n        above(t1, t3),\n    ],\n)\n",
+        "    ],\n    statements = [\n        top_to_bottom(t1, t3),\n    ],\n)\n",
         1,
     )
 }

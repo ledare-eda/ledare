@@ -167,7 +167,7 @@ layout(
         ),
     ],
     statements = [
-        left_of(
+        left_to_right(
             t,
             n_high,
             layers = ["m4"],
@@ -177,8 +177,8 @@ layout(
                 apart from high's m2 run of outn, whose name they would share
             """,
         ),
-        left_of(p_low, u, layers = ["m4"]),
-        above(
+        left_to_right(p_low, u, layers = ["m4"]),
+        top_to_bottom(
             t_inputs,
             t_clk,
             layers = ["m2"],

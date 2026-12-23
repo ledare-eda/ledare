@@ -113,8 +113,8 @@ impl<'a> Checker<'a> {
                     self.name(left),
                     self.name(right)
                 ),
-                ForcedApart::LeftOf => format!(
-                    "a `left_of` statement orders {} left of {}",
+                ForcedApart::LeftToRight => format!(
+                    "a `left_to_right` statement orders {} left of {}",
                     self.name(left),
                     self.name(right)
                 ),
