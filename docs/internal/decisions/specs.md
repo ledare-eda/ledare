@@ -7424,7 +7424,11 @@ attribute, target or Python to ask for it.
   own first line.
 - **Its head says what holds for every table:** how far a `pex` reduced the
   wiring, by the tables' metadata's words, then why no net has an image and
-  which nets keep their resistance, by the plan's (`round::notes`).
+  which nets keep their resistance, by the plan's (`round::notes`). The wiring
+  is that of the look's own pool's block, which the cases are of
+  (`Lowered::wiring`). The metadata of a look that reads the spec's pool too
+  gives that pool's: 28 nodes of the OTA's in `two_pools`, where the cases have
+  35\.
 - **A table for each condition,** headed by the condition as simulated, by the
   plan's words (`calls::shown`), and a line that names the columns. The classes
   follow their reference, `C` or `R`, each kind by the size of its effect on

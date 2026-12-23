@@ -16,6 +16,7 @@ use index_rust_proto::ledare::sim::{Compiled, Located, Member};
 use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
 use spec_format::model::{Bench, Instance, Look, Reference};
 use spec_format::{FileDescriptorSet, Formulas, MeasurementType, read_look, read_spec};
+use spec_report_rust_proto::ledare::pex;
 use spec_runner::BlockUnderTest;
 use spec_runner::compile::{Analysis, Simulation, WiringAblation, analysis};
 use spec_wiring_cases::{Case, Given};
@@ -669,6 +670,33 @@ fn a_masked_populations_calls_are_simulated_with_its_mask() {
             "corner tt, passive corner tt, 27 degC, supply 1 of the nominal, sample 2, mismatch of no device",
             "corner tt, passive corner tt, 27 degC, supply 1 of the nominal, sample 2, mismatch of every device but DUT/X1",
         ]
+    );
+}
+
+/// How far the wiring was reduced is said of the block that the cases are of,
+/// the look's own pool's, whose sizes the spec's pool's doesn't have.
+#[test]
+fn an_ablations_wiring_is_its_own_pools_blocks() {
+    let look = read_look(&simulating("simulate = [wiring_ablation(bench().current)]"))
+        .expect("the look reads");
+    let mut own = BlockUnderTest::default();
+    let reduced = own
+        .report
+        .get_or_insert_default()
+        .pex
+        .get_or_insert_default();
+    reduced.used = pex::Level::CAPACITANCE_ONLY.into();
+    (reduced.extracted_nodes, reduced.simulated_nodes) = (564, 35);
+    let given = Given {
+        block: &own,
+        types: &[],
+        pool: &DescriptorPool::new(FileDescriptorSet::default()).expect("a pool"),
+    };
+    let (lowered, faults) = Lowered::of(&look, &Bench::default(), &given, "look");
+    assert!(faults.is_empty(), "{:?}", messages(faults));
+    assert_eq!(
+        lowered.wiring.as_deref(),
+        Some("extracted wiring reduced to capacitance alone, from 564 nodes to 35")
     );
 }
 

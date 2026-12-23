@@ -34,7 +34,7 @@ const MOST_ELEMENTS: usize = 100;
 
 /// Writes into `out`, the look's tables' directory, the texts of the wiring
 /// ablations of `asked`, whose rows are `calls` and `figures`, on the extracted
-/// wiring that `wiring` says, where a `pex` reduced it.
+/// wiring of the look's own pool that `wiring` says, where a `pex` reduced it.
 pub(super) fn write(
     out: &Path,
     wiring: Option<&str>,

@@ -335,13 +335,16 @@ impl<'c> CallRow<'c> {
 /// and what its queries that simulate are lowered to (`spec_lowered`),
 /// whose measures declare the results that its own pool's calls extract,
 /// of the instances of `own_bench`, the block's bench with those that the
-/// look alters or writes whole beside its own.
+/// look alters or writes whole beside its own, on `own_wiring`, the extracted
+/// wiring of the look's own pool's block (`Lowered::wiring`), which the spec's
+/// pool's may not have.
 pub struct Pools<'p> {
     pub spec: Option<Stored>,
     pub own: Option<Stored>,
     pub electromigration: Option<(Stored, &'p ElectromigrationEntries)>,
     pub lowered: &'p Spec,
     pub own_bench: &'p Bench,
+    pub own_wiring: Option<&'p str>,
 }
 
 /// A row of `figures.arrow`.
@@ -435,7 +438,7 @@ fn keys(given: &Given, loaded: &Loaded, pools: &Pools) -> Vec<(String, String)> 
         ("ledare.look.pdk".to_string(), given.pdk.to_string()),
     ];
     let activities = pools.electromigration.as_ref();
-    if let Some(wiring) = crate::wiring(loaded)
+    if let Some(wiring) = crate::wiring(&loaded.block)
         .or_else(|| activities.and_then(|(_, entries)| crate::activities_wiring(entries)))
     {
         keys.push(("ledare.look.wiring".to_string(), wiring));
@@ -508,9 +511,8 @@ pub fn tables(
         );
         match found {
             Ok((call_rows, figure_rows, plot_rows, device_rows)) => {
-                let wiring = crate::wiring(loaded);
                 let query = asked.query;
-                ablation_tables::write(out, wiring.as_deref(), asked, &call_rows, &figure_rows)
+                ablation_tables::write(out, pools.own_wiring, asked, &call_rows, &figure_rows)
                     .map_err(|why| {
                         let why = format!("query {}: {why}", query.name);
                         vec![(At::of(&query.place), why)]
