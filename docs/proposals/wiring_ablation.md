@@ -316,14 +316,18 @@ These are expectations. None was run.
 - **Extracted blocks inside a schematic parent**, by `pex_overrides`. The mask
   could name them by their paths. It waits for someone who needs it.
 
-## Open questions
+## Decided
 
-1. **Where the table is made.** `tables.wiring_ablation(...)` takes a line of
-   Python. A listing that the look builds, `<name>_wiring_ablation`, takes none
-   and is one more target for each such look. The proposal takes the first.
-2. **The order.** The recommendation is to build this before #670. It needs
-   neither that change of planning nor the review of its Python module, and it
-   answers a question that came up three times in two days.
+By Per on 2026-12-23:
+
+- **The word is `wiring_ablation(...)`.**
+- **The table comes from the library**, `tables.wiring_ablation(...)`, by a line
+  of Python. *Rejected:* a listing that the look builds,
+  `<name>_wiring_ablation`, which takes no Python and is one more target for
+  each such look.
+- **This is built before #670.** It needs neither that change of planning nor
+  the review of its Python module, and it answers a question that came up three
+  times in two days.
 
 ## Steps
 
