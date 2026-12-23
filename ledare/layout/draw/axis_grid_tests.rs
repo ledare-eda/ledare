@@ -290,8 +290,45 @@ fn a_row_between_a_pair_is_on_its_axis_only_where_the_gaps_are_held_equal() {
     assert_eq!(
         why(pair, &Expanded::default(), &both, &Drawing::default()),
         "it is midway between two rows whose gaps `exact_gap(a, tie, 205)` and `exact_gap(tie, \
-         b, 200)` pin in its layout: make one of them 5 nm wider"
+         b, 200)` pin in its layout: make the gap from `a` to `tie` 210 nm, or the gap from `tie` \
+         to `b` 205 nm"
     );
+}
+
+/// Gaps that move together are said together. Two pairs about one axis hold
+/// the gaps outside the inner one equal, so that a gap that is pinned there
+/// pins the middle one, where a statement holds that equal to its image.
+#[test]
+fn gaps_that_move_together_are_said_together() {
+    let spans = [
+        ("a", 915, 1015),
+        ("b", 610, 710),
+        ("c", 305, 405),
+        ("d", 0, 100),
+    ];
+    let pairs = || imaged(&[("a", "d"), ("b", "c")]);
+    let upper = held_alike(Expanded::default(), &[&[("a", "b"), ("b", "c")]]);
+    let placed = rows(&spans, vec![at_least(0), at_least(0), pinned_gap(205)]);
+    assert_eq!(asked(&[pairs()], &upper, &placed), None);
+    assert_eq!(
+        why(pairs(), &upper, &placed, &Drawing::default()),
+        "it moves with gaps that its layout holds equal and `exact_gap(c, d, 205)` pins: make \
+         that gap 210 nm"
+    );
+    let all = held_alike(
+        Expanded::default(),
+        &[&[("a", "b"), ("b", "c"), ("c", "d")]],
+    );
+    let placed = rows(&spans, vec![pinned_gap(205), at_least(0), pinned_gap(205)]);
+    assert_eq!(asked(&[pairs()], &all, &placed), None);
+    assert_eq!(
+        why(pairs(), &all, &placed, &Drawing::default()),
+        "it moves with gaps that its layout holds equal and `exact_gap(a, b, 205)` and \
+         `exact_gap(c, d, 205)` pin: make each of those gaps 210 nm"
+    );
+    // Without the statement the middle gap moves alone.
+    let placed = rows(&spans, vec![at_least(0), at_least(0), pinned_gap(205)]);
+    assert!(asked(&[pairs()], &Expanded::default(), &placed).is_some());
 }
 
 /// Nothing is asked of an axis that stands on the grid whatever the gaps, or
@@ -396,18 +433,18 @@ fn what_stands_on_the_axis_is_said_by_name() {
     assert_eq!(
         why(stated(), &centred("tie"), &three("tie"), &none),
         "it is the middle of the rail `tie`, which is 105 nm tall, an odd number of grid steps: \
-         give the rail a width of an even number of them"
+         give the rail a `width` of 110 nm"
     );
-    let row = "it is the middle of the row `m`, which the sizes of the row's devices put there, \
-               so no gap moves it: change the size that sets the row's height by a grid step, or \
-               align the frames at another line";
+    let row = "it is the middle of the row `m`, whose height is set by what the row holds, so no \
+               gap moves it: make that a grid step taller or shorter (a device's width, or a cell \
+               that the row places), or align the frames at another line";
     assert_eq!(why(stated(), &centred("m"), &three("m"), &none), row);
     // Centred on contacts of one row, wherever in it they stand.
     assert_eq!(
         why(stated(), &mirrored("m", "m", false), &three("m"), &none),
-        "it is centred on contacts of its row `m`, which move together, so no gap moves it: \
-         change the size of what the row holds by a grid step, or align the frames at another \
-         line"
+        "it is centred on contacts of its row `m`, which move together, so no gap moves it: make \
+         what the row holds a grid step taller or shorter (a device's width, or a cell that the \
+         row places), or align the frames at another line"
     );
     // A row that is its own image, as of a capacitor, says it of itself.
     let itself = imaged(&[("m", "m")]);

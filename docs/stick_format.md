@@ -924,9 +924,10 @@ on the grid, a grid step wider than the rules ask where it must. It leaves alone
 an axis that no gap of its choosing moves: one that halves a gap that
 `exact_gap` pins, or that runs through the middle of a row or a rail an odd
 number of grid steps tall. Such a subcell draws, and stands level with another
-whose axis is off the grid as it is. `align_lines` refuses it beside a line on
-the grid, saying which line is off the grid, what puts it there and what to
-change, such as the length to give an `exact_gap`.
+whose axis is off the grid too, which it is only where nothing that the lowering
+chooses moves it: pin that one's gap with `exact_gap` as well. `align_lines`
+refuses it beside a line on the grid, saying which line is off the grid, what
+puts it there and what to change, such as the length to give an `exact_gap`.
 
 So where a column joins lines of two frames, nothing says which of its joins
 there stands above the other, and its run from one to the other would go up or

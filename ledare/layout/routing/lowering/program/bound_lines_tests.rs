@@ -4908,8 +4908,8 @@ fn gap_with_grid_axis(m: &lowering::Request, twice_nm: Option<i64>) -> i64 {
 }
 
 /// The rows stand as near as they would without it where that puts the axis on
-/// the grid, and a grid step farther apart where it doesn't, the correspondence
-/// about the axis held in both; and where the layout pins the gap, the conflict
+/// the grid, and a grid step farther apart where it doesn't, the graph's own
+/// correspondence held in both; and where the layout pins the gap, the conflict
 /// names the axis, and its room is the gap a step wider.
 #[test]
 fn a_grid_axis_takes_one_more_step_only_where_it_needs_one_both_pdks() {
@@ -4951,7 +4951,7 @@ fn a_grid_axis_takes_one_more_step_only_where_it_needs_one_both_pdks() {
             };
             let conflict = failure.conflict.as_ref().expect("a conflict");
             let axis = "site_sym: its axis stands on the 5 nm grid, so that another frame can \
-                        stand level with it";
+                        stand level with it, unless `exact_gap` pins the gaps between its rows";
             assert!(
                 conflict.rows.iter().any(|row| row.reason == axis),
                 "{case}: {:?}",

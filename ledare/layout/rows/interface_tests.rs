@@ -786,8 +786,18 @@ fn align_lines_quarter_nm_divisibility_off_axis_rail_in_mirrored_frame_and_verti
     // 2. 410 quarter-nm vs 400 quarter-nm on 5 nm grid: diff = 10 quarter-nm (2.5 nm) -> REFUSED with values and grid!
     let err = make_given_and_run(410, 400, 0).expect_err("410 and 400 must fail grid divisibility");
     assert!(
-        err.contains("XA") && err.contains("XB") && err.contains("5"),
-        "expected occurrences and grid in error: {err}"
+        err.contains("can't stand level: every shape stands on the 5 nm grid")
+            && err.contains(
+                "stands half a grid step off it, since the layout of 'XA' puts the landmark \
+                 there: where it is midway between two lines, pin one gap between them, which no \
+                 symmetry holds equal to another, with `exact_gap`, a grid step wider than that \
+                 layout's choices report gives (`bazel build :<block>_<pdk>_choices`)"
+            ),
+        "{err}"
+    );
+    assert!(
+        !err.contains("the layout of 'XB'"),
+        "XB is on the grid: {err}"
     );
 
     // 3. Transformed vertical line (XB turned 90 deg) -> REFUSED in `align_lines`!
@@ -1469,6 +1479,19 @@ fn midline_pair_across_rows_accepts_pinned_gaps_and_rejects_free_or_auto_gaps() 
         rect.y0 + rect.y1
     };
     assert_eq!(mid_twice("vdd") + mid_twice("vss"), 2 * mid_twice("s"));
+
+    // A step more between them stands their middle between two grid points.
+    let err = run_with_gaps(vec![StatedGap::Nm(2005), StatedGap::Nm(2000)])
+        .expect_err("a middle off the grid must fail");
+    let msg = format!("{err:?}");
+    assert!(
+        msg.contains("stands half a grid step off it, since it is midway between lines at y = ")
+            && msg.contains(
+                "whose sum is no even number of grid steps: move one of them, by a gap or a \
+                 conductor's width, so that it is"
+            ),
+        "{msg}"
+    );
 
     // Empty gaps, `AtLeast`, or non-pinned `"auto"` gaps between the two rows are refused.
     for (label, gaps) in [

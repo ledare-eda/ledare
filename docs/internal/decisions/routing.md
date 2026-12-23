@@ -14292,29 +14292,33 @@ of the innermost pair, a gap moves twice the axis's height by as much, so gaps
 held equal that are an even number there move it by whole steps: the two either
 side of a row or a rail leave the axis to that row's own middle. A gap that
 `exact_gap` pins leaves it where it is. Asking there would refuse a subcell that
-draws. Such a subcell's cell records what puts its axis there and what would
-move it (`Geometry.axis_off_grid`), which the refusal of its placer quotes with
-the subcell's name (rows/native/alignment.rs, `unlevel`), so that it names a
-statement to change and the length to write; the record gives no line of the
-diagram, so that a comment added to the subcell redraws no placer. Where another
-statement holds a gap that the lowering chooses, as a `max_centre_distance`
-does, the subcell's lowering is refused, its conflict naming the statement and
-the axis. A landmark that a block publishes midway between two lines isn't stood
-on the grid, as nothing says that a placer aligns at it; the refusal says to
-move it in the block's layout. *Rejected:* a finer unit of coordinates, or an
-axis held as the two edges that it is between (the axis is exact already, in
-quarter nanometres and as twice its height: what is off the grid is the shapes
-of a frame moved by half a step); rounding in the placer (the frames stand 2.5
-nm off level with nothing said, as rounded landmarks would: "Bound-line
-positioning lowers exact `i128` quarter-nm equations additively on
-`Placed.bound_lines` ..."); the placer solving its subcell again (breaks the
-modular freeze of a child); asking it of a subcell only where its placer aligns
-it (a subcell's drawing would depend on its placer); refusing a subcell whose
-`exact_gap` puts its axis off the grid (the statement says "exactly this", and
-nothing may align at the axis); preferring the grid and falling back in silence
-(the author isn't told); rows placed on a grid of two steps, which puts most
-midpoints on the grid (moves most layouts, costs up to a step at each gap,
-refuses every odd `exact_gap`, and leaves a device of an odd size).
+draws. Two subcells whose axes both fell between two grid points stood level
+before; one whose gap the lowering chooses now stands on the grid, and so no
+longer level with one whose axis is fixed off it, unless its gap is pinned too,
+which the refusal says. Such a subcell's cell records what puts its axis there
+and what would move it (`Geometry.axis_off_grid`), which the refusal of its
+placer quotes with the subcell's name (rows/native/alignment.rs, `unlevel`), so
+that it names a statement to change and the length to write; the record gives no
+line of the diagram, so that a comment added to the subcell redraws no placer.
+Where another statement holds a gap that the lowering chooses, as a
+`max_centre_distance` does, the subcell's lowering is refused, its conflict
+naming the statement and the axis, and `exact_gap` as what leaves the axis where
+it is. A landmark that a block publishes midway between two lines isn't stood on
+the grid, as nothing says that a placer aligns at it; the refusal says to move
+it in the block's layout. *Rejected:* a finer unit of coordinates, or an axis
+held as the two edges that it is between (the axis is exact already, in quarter
+nanometres and as twice its height: what is off the grid is the shapes of a
+frame moved by half a step); rounding in the placer (the frames stand 2.5 nm off
+level with nothing said, as rounded landmarks would: "Bound-line positioning
+lowers exact `i128` quarter-nm equations additively on `Placed.bound_lines`
+..."); the placer solving its subcell again (breaks the modular freeze of a
+child); asking it of a subcell only where its placer aligns it (a subcell's
+drawing would depend on its placer); refusing a subcell whose `exact_gap` puts
+its axis off the grid (the statement says "exactly this", and nothing may align
+at the axis); preferring the grid and falling back in silence (the author isn't
+told); rows placed on a grid of two steps, which puts most midpoints on the grid
+(moves most layouts, costs up to a step at each gap, refuses every odd
+`exact_gap`, and leaves a device of an odd size).
 
 **A column joining two rails held level across frames by `align_axes` or
 inter-frame rail straps merges opposite-side joins into one shared station and

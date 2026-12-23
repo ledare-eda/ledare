@@ -582,7 +582,7 @@ pub fn run_a_frames_and_a_free_centres_variables_are_placed_as_the_index_says() 
     );
     assert!(
         said.contains(&format!(
-            "{centre}: $centre.{correspondence}: the free centre of the \
+            "{centre}: $centre.{correspondence}: the centre of the \
              correspondence of a mirror_x of a frame\n"
         )),
         "{said}"

@@ -251,8 +251,8 @@ class RefusalsTest(unittest.TestCase):
                 self.assertRegex(
                     words,
                     r"the axis of subcell `odd_quad` in row 'stage' of frame 'left' "
-                    r"\(y = \d+\.5 nm\) and the middle of rail 'ground_c' of frame "
-                    r"'bias' \(y = \d+ nm\) can't stand level: every shape stands on "
+                    r"\(y = \d+\.5 nm in it\) and the middle of rail 'ground_c' of frame "
+                    r"'bias' \(y = \d+ nm in it\) can't stand level: every shape stands on "
                     r"the 5 nm grid, and the axis of subcell `odd_quad` in row 'stage' "
                     r"stands half a grid step off it, since it halves the gap that "
                     r"`exact_gap\(upper, lower, 3005\)` pins in its layout: make that "

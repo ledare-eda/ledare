@@ -261,11 +261,43 @@ fn frames_align_at_subcell_axes_and_linked_spanning_trees_and_refuse_invalid() {
     assert_eq!(
         words,
         "place_frames align=('stages', 'ground'): the axis of subcell `X1` in row 'stages' of \
-         frame 'left' (y = 1202.5 nm) and the middle of rail 'ground' of frame 'right' (y = 1570 \
-         nm) can't stand level: every shape stands on the 5 nm grid, and the axis of subcell `X1` \
+         frame 'left' (y = 1202.5 nm in it) and the middle of rail 'ground' of frame 'right' (y = 1570 \
+         nm in it) can't stand level: every shape stands on the 5 nm grid, and the axis of subcell `X1` \
          in row 'stages' stands half a grid step off it, since it halves the gap that \
          `exact_gap(a, b, 45)` pins"
     );
+
+    // 6b. Two subcells whose axes are both between two grid points stand level.
+    let level = with_subcells(
+        &subs,
+        |libs| {
+            geometry_of(libs, "unit").twice_axis_y = Some(2405);
+        },
+        &|given| {
+            place_frames(
+                given,
+                &[
+                    frame("left", vec![row_turned("stage_a", &["X1"], None)]),
+                    frame("right", vec![row_turned("stage_b", &["X2"], Some(180))]),
+                ],
+                &[],
+                &Value::Tuple(vec![Value::from("stage_a"), Value::from("stage_b")]),
+                &[],
+                None,
+                None,
+                &[],
+                &[],
+            )
+        },
+    )
+    .expect("two axes half a step off the grid stand level");
+    let axis = |name: &str| {
+        (level.rows.iter())
+            .find(|r| r.name == name)
+            .and_then(|r| r.subcell_twice_axis_y)
+    };
+    assert!(axis("stage_a").is_some_and(|twice| twice % 10 != 0));
+    assert_eq!(axis("stage_a"), axis("stage_b"));
 
     // 7. Refusal: a hierarchical child block (not a subcell) is not an axis anchor.
     let empty = BTreeMap::new();
@@ -301,6 +333,7 @@ fn anchor(detail: &str, quarter_y: i128, why: &str) -> ResolvedAnchor {
         quarter_y,
         rail: None,
         is_edge: false,
+        subcell: false,
         detail: detail.into(),
         why: why.into(),
     }
@@ -320,15 +353,38 @@ fn an_unlevel_pair_blames_each_anchor_that_is_off_the_grid() {
     let quarter = anchor("midline(a, b)", 4 * 2000 - 5, "");
     assert_eq!(
         unlevel(5, [("left", &on), ("right", &half)]),
-        "the middle of rail 'tie' of frame 'left' (y = -180 nm) and the axis of subcell `X1` of \
-         frame 'right' (y = 1002.5 nm) can't stand level: every shape stands on the 5 nm grid, \
+        "the middle of rail 'tie' of frame 'left' (y = -180 nm in it) and the axis of subcell `X1` of \
+         frame 'right' (y = 1002.5 nm in it) can't stand level: every shape stands on the 5 nm grid, \
          and the axis of subcell `X1` stands half a grid step off it, since it halves a gap"
     );
     assert_eq!(
         unlevel(5, [("left", &half), ("right", &quarter)]),
-        "the axis of subcell `X1` of frame 'left' (y = 1002.5 nm) and midline(a, b) of frame \
-         'right' (y = 1998.75 nm) can't stand level: every shape stands on the 5 nm grid, and the \
+        "the axis of subcell `X1` of frame 'left' (y = 1002.5 nm in it) and midline(a, b) of frame \
+         'right' (y = 1998.75 nm in it) can't stand level: every shape stands on the 5 nm grid, and the \
          axis of subcell `X1` stands half a grid step off it, since it halves a gap; and \
          midline(a, b) stands 1.25 nm off it, since its own layout puts it there"
     );
+}
+
+/// A subcell's axis on the grid beside a line half a step off it may be pinned
+/// half a step off too, which is said where it would stand them level: not of
+/// a line that is off by less, nor of an axis that is itself to blame.
+#[test]
+fn a_subcells_axis_on_the_grid_may_be_pinned_off_it_too() {
+    let subcell = |quarter_y: i128| ResolvedAnchor {
+        subcell: true,
+        ..anchor("the axis of subcell `X1`", quarter_y, "it halves a gap")
+    };
+    let line = |quarter_y: i128| anchor("the axis of subcell `X2`", quarter_y, "a row sets it");
+    let offered = "since a row sets it; or, where the axis of subcell `X1` halves a gap, pin that \
+                   gap in the subcell's layout with `exact_gap`, a grid step wider than it is \
+                   drawn, which stands both lines half a grid step off the grid";
+    let words = unlevel(5, [("left", &subcell(4000)), ("right", &line(4010))]);
+    assert!(words.ends_with(offered), "{words}");
+    let words = unlevel(5, [("left", &line(4010)), ("right", &subcell(4000))]);
+    assert!(words.ends_with(offered), "{words}");
+    for [one, two] in [[4000, 4005], [4010, 4000]] {
+        let words = unlevel(5, [("left", &subcell(one)), ("right", &line(two))]);
+        assert!(!words.contains("pin that gap"), "{words}");
+    }
 }

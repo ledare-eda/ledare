@@ -435,7 +435,7 @@ pub fn axis_on_grid<S: Solver + Clone>(
     };
     let reason = format!(
         "{}: its axis stands on the {grid} nm grid, so that another frame can stand level with \
-         it",
+         it, unless `exact_gap` pins the gaps between its rows",
         axis.name
     );
     for rows in &axis.midway {

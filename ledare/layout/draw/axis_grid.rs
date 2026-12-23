@@ -34,13 +34,15 @@ enum Setter {
     /// A gap that the lowering chooses, between rows that are each other's
     /// images: what the request asks of it.
     Chosen(GridAxis),
-    /// Gaps that the layout pins, the only ones between two rows that are
-    /// each other's images whose widths move the axis: one, or several, top
-    /// to bottom.
+    /// Gaps that the layout pins, any one of which moves the axis, the only
+    /// ones that do.
     Pinned(Vec<PinnedGap>),
+    /// Gaps that the layout pins and holds equal to each other, or to the one
+    /// that the axis halves, which move it together.
+    Together(Vec<PinnedGap>),
     /// The rail `row`, its own image, `tall` nm tall.
     Rail { row: String, tall: i64 },
-    /// The row of this name, its own image, by its devices' sizes.
+    /// The row of this name, its own image, by the sizes of what it holds.
     Row(String),
     /// The contacts of this one row that it is centred between.
     Contacts(String),
@@ -209,8 +211,10 @@ fn midway(name: &str, pairs: &[Pair], alike: &[Vec<usize>], rows: &Rows) -> Opti
         pairs
     };
     // The set of each gap between any two rows: those that it is equal to, a
-    // gap of no set in one of its own; and the pinned gaps either side of the
-    // middle that stand as wide, which move nothing between them either.
+    // gap of no set in one of its own; those either side of a pair within
+    // another, which the one axis of both holds equal; and the pinned gaps
+    // either side of the middle that stand as wide, which move nothing between
+    // them either.
     let mut set: Vec<usize> = (0..rows.rows.len()).collect();
     let mut join = |one: usize, two: usize| {
         let (kept, gone) = (set[one], set[two]);
@@ -221,6 +225,14 @@ fn midway(name: &str, pairs: &[Pair], alike: &[Vec<usize>], rows: &Rows) -> Opti
     for gaps in alike {
         for pair in gaps.windows(2) {
             join(pair[0], pair[1]);
+        }
+    }
+    let mut nested: Vec<&Pair> = pairs.iter().collect();
+    nested.sort_by_key(|pair| pair.lower - pair.upper);
+    for pair in nested.windows(2) {
+        let (within, around) = (pair[0], pair[1]);
+        if around.upper + 1 == within.upper && within.lower + 1 == around.lower {
+            join(around.upper, within.lower);
         }
     }
     for k in inner.upper..inner.lower {
@@ -256,11 +268,28 @@ fn midway(name: &str, pairs: &[Pair], alike: &[Vec<usize>], rows: &Rows) -> Opti
         }));
     }
     if !turning.is_empty() {
-        // Of each set the first gap that is pinned, which the others follow.
         let sets: BTreeSet<usize> = turning.iter().map(|&k| set[k]).collect();
-        let first =
-            |s: &usize| (0..set.len()).find_map(|g| pinned(rows, g).filter(|_| set[g] == *s));
-        return Some(Setter::Pinned(sets.iter().filter_map(first).collect()));
+        let within = |s: usize| -> Vec<(usize, PinnedGap)> {
+            (0..set.len())
+                .filter(|&g| set[g] == s)
+                .filter_map(|g| Some((g, pinned(rows, g)?)))
+                .collect()
+        };
+        let mut found: Vec<Vec<(usize, PinnedGap)>> = sets.into_iter().map(within).collect();
+        if let [gaps] = &mut found[..] {
+            let halved = matches!(&gaps[..], [(g, _)] if (inner.upper..inner.lower).contains(g));
+            let gaps: Vec<PinnedGap> = gaps.drain(..).map(|(_, gap)| gap).collect();
+            return Some(if halved {
+                Setter::Pinned(gaps)
+            } else {
+                Setter::Together(gaps)
+            });
+        }
+        // Of each set the first, which the others that it is equal to follow.
+        let first = |gaps: Vec<(usize, PinnedGap)>| Some(gaps.into_iter().next()?.1);
+        return Some(Setter::Pinned(
+            found.into_iter().filter_map(first).collect(),
+        ));
     }
     // Every gap has an equal one across the middle, where a row stands.
     let middle = usize::midpoint(inner.upper, inner.lower);
@@ -310,19 +339,35 @@ pub fn off_grid(
 ) -> String {
     match setter(asked, expanded, rows) {
         Some(Setter::Pinned(gaps)) => pinned_words(&gaps, grid),
+        Some(Setter::Together(gaps)) => format!(
+            "it moves with gaps that its layout holds equal and {} {}: make {} {} nm",
+            listed(&gaps, " and "),
+            if gaps.len() == 1 { "pins" } else { "pin" },
+            if gaps.len() == 1 {
+                "that gap"
+            } else {
+                "each of those gaps"
+            },
+            gaps.iter()
+                .map(|gap| gap.nm.max(gap.placed))
+                .max()
+                .unwrap_or_default()
+                + grid
+        ),
         Some(Setter::Rail { row, tall }) if tall % (2 * grid) != 0 => format!(
             "it is the middle of the rail `{row}`, which is {tall} nm tall, an odd number of \
-             grid steps: give the rail a width of an even number of them"
+             grid steps: give the rail a `width` of {} nm",
+            tall + grid
         ),
         Some(Setter::Row(row)) => format!(
-            "it is the middle of the row `{row}`, which the sizes of the row's devices put \
-             there, so no gap moves it: change the size that sets the row's height by a grid \
-             step, or align the frames at another line"
+            "it is the middle of the row `{row}`, whose height is set by what the row holds, so \
+             no gap moves it: make that a grid step taller or shorter (a device's width, or a \
+             cell that the row places), or align the frames at another line"
         ),
         Some(Setter::Contacts(row)) => format!(
             "it is centred on contacts of its row `{row}`, which move together, so no gap moves \
-             it: change the size of what the row holds by a grid step, or align the frames at \
-             another line"
+             it: make what the row holds a grid step taller or shorter (a device's width, or a \
+             cell that the row places), or align the frames at another line"
         ),
         Some(Setter::Subcell(row)) => {
             let placed = (drawing.rows.row_cells.iter()).find_map(|o| match o {
@@ -346,16 +391,34 @@ pub fn off_grid(
     }
 }
 
-/// What an axis that the pinned `gaps` set is said to be set by, and what to
-/// write instead.
+/// `gap` as its layout states it.
+fn stated(gap: &PinnedGap) -> String {
+    format!("`exact_gap({}, {}, {})`", gap.upper, gap.lower, gap.nm)
+}
+
+/// `gaps` as their layout states them, joined by `by`.
+fn listed(gaps: &[PinnedGap], by: &str) -> String {
+    gaps.iter().map(stated).collect::<Vec<_>>().join(by)
+}
+
+/// What an axis that the pinned `gaps` set, each alone, is said to be set by,
+/// and what to write instead.
 fn pinned_words(gaps: &[PinnedGap], grid: i64) -> String {
-    let stated = |gap: &PinnedGap| format!("`exact_gap({}, {}, {})`", gap.upper, gap.lower, gap.nm);
     let [gap] = gaps else {
-        let all: Vec<String> = gaps.iter().map(stated).collect();
+        let changed: Vec<String> = (gaps.iter())
+            .map(|gap| {
+                format!(
+                    "the gap from `{}` to `{}` {} nm",
+                    gap.upper,
+                    gap.lower,
+                    gap.nm.max(gap.placed) + grid
+                )
+            })
+            .collect();
         return format!(
-            "it is midway between two rows whose gaps {} pin in its layout: make one of them \
-             {grid} nm wider",
-            all.join(" and ")
+            "it is midway between two rows whose gaps {} pin in its layout: make {}",
+            listed(gaps, " and "),
+            changed.join(", or ")
         );
     };
     let PinnedGap {

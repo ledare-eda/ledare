@@ -24,7 +24,7 @@ use crate::declarations::{
 
 /// One resolved alignment anchor in a placed frame: its row name, its vertical
 /// coordinate in signed quarter-nm (`4 * y`), a rail's height, whether it is a
-/// frame edge, and a short label for diagnostics; and, for a refusal of one
+/// frame edge or a subcell's axis, and a short label for diagnostics; and, for a refusal of one
 /// that stands between two grid points, what puts it there and what would move
 /// it.
 pub(super) struct ResolvedAnchor {
@@ -32,6 +32,7 @@ pub(super) struct ResolvedAnchor {
     pub(super) quarter_y: i128,
     pub(super) rail: Option<i64>,
     pub(super) is_edge: bool,
+    pub(super) subcell: bool,
     pub(super) detail: String,
     pub(super) why: String,
 }
@@ -45,6 +46,7 @@ impl ResolvedAnchor {
             quarter_y,
             rail: None,
             is_edge: false,
+            subcell: false,
             detail,
             why,
         }
@@ -69,6 +71,7 @@ impl AnchorFrame<'_> {
             quarter_y: 4 * i128::from(y),
             rail: None,
             is_edge: true,
+            subcell: false,
             detail: format!("the {end} of row {}", quoted(&row.name)),
             why: String::new(),
         };
@@ -126,11 +129,19 @@ impl AnchorFrame<'_> {
                 quarter_y: 2 * (i128::from(rect.y0) + i128::from(rect.y1)),
                 rail: Some(rect.height()),
                 is_edge: false,
+                subcell: false,
                 detail: format!("the middle of rail {}", quoted(name)),
                 why: format!(
-                    "the rail is {} nm tall, an odd number of grid steps: give it a width of an \
-                     even number of them",
-                    rect.height()
+                    "the rail is {} nm tall, an odd number of grid steps: {}",
+                    rect.height(),
+                    if matches!(row.declaration, Native::Cell(_)) {
+                        format!(
+                            "give it a `width` of {} nm",
+                            rect.height() + self.given.tech.grid()
+                        )
+                    } else {
+                        "align the frame at another line".to_string()
+                    }
                 ),
             });
         }
@@ -157,7 +168,7 @@ impl AnchorFrame<'_> {
                 format!("the middle of row {}", quoted(name)),
                 format!(
                     "the row's devices are {} nm tall, an odd number of grid steps: change their \
-                     size by one, or align the frame at another line",
+                     size by one step, or align the frame at another line",
                     bounds.height()
                 ),
             ));
@@ -338,8 +349,10 @@ impl AnchorFrame<'_> {
                 quoted(landmark)
             ),
             format!(
-                "the layout of {} publishes the landmark there: move it in that layout, by a gap \
-                 or a conductor's width a grid step larger",
+                "the layout of {} puts the landmark there: where it is midway between two lines, \
+                 pin one gap between them, which no symmetry holds equal to another, with \
+                 `exact_gap`, a grid step wider than that layout's choices report gives (`bazel \
+                 build :<block>_<pdk>_choices`)",
                 quoted(instance)
             ),
         ))
@@ -722,8 +735,9 @@ impl AnchorFrame<'_> {
         };
         let why = format!(
             "the conductor is {} nm across, an odd number of grid steps: make it a grid step \
-             wider or narrower",
-            strip_rect.height()
+             wider or narrower in the layout of {}",
+            strip_rect.height(),
+            quoted(&selected.device)
         );
         Ok(ResolvedAnchor::line(row_name, quarter_y, detail, why))
     }

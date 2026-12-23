@@ -74,7 +74,7 @@ fn unlevel(grid: i64, anchors: [(&str, &ResolvedAnchor); 2]) -> String {
     let step = 4 * i128::from(grid);
     let named = anchors.map(|(frame, anchor)| {
         format!(
-            "{} of frame {} (y = {})",
+            "{} of frame {} (y = {} in it)",
             anchor.detail,
             quoted(frame),
             format_quarter_nm(anchor.quarter_y)
@@ -97,11 +97,26 @@ fn unlevel(grid: i64, anchors: [(&str, &ResolvedAnchor); 2]) -> String {
             Some(format!("{} stands {by} off it, since {why}", anchor.detail))
         })
         .collect();
+    // A subcell's axis on the grid may be as far off it too, by a gap that the
+    // subcell pins, where the other is half a step off.
+    let both = anchors.iter().enumerate().find_map(|(k, (_, anchor))| {
+        let other = anchors[1 - k].1.quarter_y.rem_euclid(step);
+        let on = anchor.subcell && anchor.quarter_y.rem_euclid(step) == 0;
+        (on && 2 * other == step).then(|| {
+            format!(
+                "; or, where {} halves a gap, pin that gap in the subcell's layout with \
+                 `exact_gap`, a grid step wider than it is drawn, which stands both lines half a \
+                 grid step off the grid",
+                anchor.detail
+            )
+        })
+    });
     format!(
-        "{} and {} can't stand level: every shape stands on the {grid} nm grid, and {}",
+        "{} and {} can't stand level: every shape stands on the {grid} nm grid, and {}{}",
         named[0],
         named[1],
-        off.join("; and ")
+        off.join("; and "),
+        both.unwrap_or_default()
     )
 }
 
