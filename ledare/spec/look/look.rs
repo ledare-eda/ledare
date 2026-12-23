@@ -177,13 +177,15 @@ fn read_checked(
 /// each, which a pool of the look's own plans, with the look's formulas
 /// that the tests' conditions read, the bench that their measures read, the
 /// block's with the instances that the look alters or writes whole beside
-/// its own, the look's file, and the cases of its wiring ablations.
+/// its own, the look's file, and the cases of its wiring ablations, with the
+/// extracted wiring that they are of, as `wiring` says it.
 pub struct Lowered {
     pub spec: Spec,
     pub formulas: Formulas,
     pub bench: Bench,
     pub file: String,
     pub cases: Cases,
+    pub wiring: Option<String>,
 }
 
 impl Lowered {
@@ -208,6 +210,7 @@ impl Lowered {
             bench,
             file: file.to_string(),
             cases,
+            wiring: wiring(given.block),
         };
         (lowered, faults)
     }
@@ -544,7 +547,7 @@ pub fn plan(
         "schematic"
     };
     let mut listed = String::new();
-    if let Some(wiring) = wiring(&loaded) {
+    if let Some(wiring) = wiring(&loaded.block) {
         listed.push_str(&format!("the {netlist} netlist: {wiring}\n"));
     }
     if let Some(simulations) = round {
@@ -680,6 +683,7 @@ pub unsafe fn write_tables(
         electromigration: electromigration_stored.zip(entries.as_ref()),
         lowered: &lowered.spec,
         own_bench: &lowered.bench,
+        own_wiring: lowered.wiring.as_deref(),
     };
     tables::tables(
         &read,
@@ -693,11 +697,11 @@ pub unsafe fn write_tables(
     .map_err(|faults| rendered_faults(faults, look, bench, spec))
 }
 
-/// The extracted wiring that `loaded`'s block under test has by a `pex` or a
-/// `pex_overrides`, in place of the whole extraction or of the schematic; None
-/// of a block that states neither.
-fn wiring(loaded: &Loaded) -> Option<String> {
-    let report = &loaded.block.report;
+/// The extracted wiring that `block`, a pool's block under test, has by a `pex`
+/// or a `pex_overrides`, in place of the whole extraction or of the schematic;
+/// None of a block that states neither.
+fn wiring(block: &BlockUnderTest) -> Option<String> {
+    let report = &block.report;
     reduced_wiring(report).or_else(|| extractions(report))
 }
 

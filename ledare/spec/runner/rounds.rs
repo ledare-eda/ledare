@@ -200,7 +200,7 @@ fn call_header(id: &str) -> String {
 /// and the full traceback is returned as the detail lines. Otherwise the
 /// first non-empty line is the headline and any following non-empty tail is
 /// returned as detail lines.
-fn headline_and_detail(why: &str) -> (String, Vec<&str>) {
+pub fn headline_and_detail(why: &str) -> (String, Vec<&str>) {
     let raw: Vec<&str> = why.lines().map(str::trim_end).collect();
     let Some(first) = raw.iter().position(|line| !line.trim().is_empty()) else {
         return ("error".to_string(), Vec::new());

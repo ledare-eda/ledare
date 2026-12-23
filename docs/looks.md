@@ -1302,6 +1302,8 @@ quantity's column states its unit in its field's metadata,
 | `corner`, `passive_corner`, `temperature`, `supply`, each axis of the block's own, `gradient` | The condition as the spec wrote it: the temperature in degC, the supply as a fraction of the nominal, an axis in the unit that its field states. `gradient` is a gradient's case, else null. |
 | `simulated_corner`, `simulated_passive_corner`, `simulated_temperature`, `simulated_supply`, `simulated_<axis>`, `simulated_gradient` | The condition as it was simulated, which differs where an instance states `at = pvt(...)` (with any explicit supply above the PDK's voltage cap lowered to the cap), and of an activity's in the passive corner where one simulation stands for several conditions. |
 | `seed` | The Monte Carlo sample's seed, or null. |
+| `wiring_ablation` | Only in a look with a `wiring_ablation(...)`: the call's case, `all wiring`, `no wiring`, `C`, `R`, `C outn+outp\|vdd` or `R tail`; null of any other call. |
+| `wiring_ablation_capacitance` | Beside it, the capacitance that the case takes out, in F; null of a case that takes out none, and of any other call. |
 | `status` | `measured`; `refused` where the type's extraction refused the call; `aborted` where an analysis of one of the call's simulations aborted; or `failed after` where its analyses only followed an abort in the same reading of the circuit, which may be another call's. A call of several simulations is `aborted` where any of them is. An activity's, which no type extracts, is `measured` where its simulation completed. |
 | `error` | The refusal's words, ngspice's of an abort, or null. |
 | `log` | Of `aborted` and `failed after`, the tail of the simulator's log; else null. |

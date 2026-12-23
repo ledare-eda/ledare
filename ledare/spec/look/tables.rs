@@ -55,6 +55,10 @@
 //!   capture of a query of the bias point lists (bias.rs), none of a look
 //!   without one (proposals/done/looks.md, step 6).
 //!
+//! A query's `wiring_ablation(...)` adds two columns to `calls.arrow`, its
+//! case and the capacitance that the case takes out, and a text of each of its
+//! figures, for a reader (ablation_tables.rs).
+//!
 //! A query of the bias point, `keep_bias_point = True`, reads the operating
 //! point that each of its calls' simulations keeps, its capture, in place of
 //! their analyses' plots: a plot of one row with no axis, of role `capture`
@@ -98,6 +102,7 @@ use spec_format::{At, Formulas};
 use spec_runner::figures::{ExpectedResults, decode_result};
 use spec_runner::results::{Failed, Fate, Opened};
 use spec_runner::stages::{self, Labels, Outcome, Session, Simulated, role};
+use spec_wiring_cases::Case;
 use waveforms_read::{Series, Values as Vectors, Waveforms};
 use waveforms_table::{Column, Table, Values, write_table};
 use waveforms_write::{FAILED_KEY, Plot, Vector, write_columns_with};
@@ -155,6 +160,8 @@ struct CallRow<'c> {
     written: &'c Condition,
     simulated: &'c Condition,
     seed: Option<u32>,
+    /// Its case, of a wiring ablation's alone.
+    case: Option<&'c Case>,
     error: Option<String>,
     /// Where its session records an analysis of one of its simulations as
     /// failed, what failed, which its status is.
@@ -272,6 +279,7 @@ impl<'c> CallRow<'c> {
             written: &call.written,
             simulated: &call.simulated,
             seed: call.seed,
+            case: None,
             error,
             failed: None,
         }
@@ -293,6 +301,7 @@ impl<'c> CallRow<'c> {
             written: &call.written,
             simulated: &call.simulated,
             seed: None,
+            case: None,
             error: None,
             failed: None,
         }
@@ -326,13 +335,16 @@ impl<'c> CallRow<'c> {
 /// and what its queries that simulate are lowered to (`spec_lowered`),
 /// whose measures declare the results that its own pool's calls extract,
 /// of the instances of `own_bench`, the block's bench with those that the
-/// look alters or writes whole beside its own.
+/// look alters or writes whole beside its own, on `own_wiring`, the extracted
+/// wiring of the look's own pool's block (`Lowered::wiring`), which the spec's
+/// pool's may not have.
 pub struct Pools<'p> {
     pub spec: Option<Stored>,
     pub own: Option<Stored>,
     pub electromigration: Option<(Stored, &'p ElectromigrationEntries)>,
     pub lowered: &'p Spec,
     pub own_bench: &'p Bench,
+    pub own_wiring: Option<&'p str>,
 }
 
 /// A row of `figures.arrow`.
@@ -426,7 +438,7 @@ fn keys(given: &Given, loaded: &Loaded, pools: &Pools) -> Vec<(String, String)> 
         ("ledare.look.pdk".to_string(), given.pdk.to_string()),
     ];
     let activities = pools.electromigration.as_ref();
-    if let Some(wiring) = crate::wiring(loaded)
+    if let Some(wiring) = crate::wiring(&loaded.block)
         .or_else(|| activities.and_then(|(_, entries)| crate::activities_wiring(entries)))
     {
         keys.push(("ledare.look.wiring".to_string(), wiring));
@@ -499,6 +511,12 @@ pub fn tables(
         );
         match found {
             Ok((call_rows, figure_rows, plot_rows, device_rows)) => {
+                let query = asked.query;
+                ablation_tables::write(out, pools.own_wiring, asked, &call_rows, &figure_rows)
+                    .map_err(|why| {
+                        let why = format!("query {}: {why}", query.name);
+                        vec![(At::of(&query.place), why)]
+                    })?;
                 calls.extend(call_rows);
                 figures.extend(figure_rows);
                 plotted.extend(plot_rows);
@@ -642,6 +660,9 @@ fn query_rows<'c>(
             Err(why) => Some(why),
         };
         let mut row = CallRow::of_call(name, call, asked.own, given.extracted, error);
+        row.case = (asked.ablated.iter())
+            .find(|(measure, _)| *measure == call.measure)
+            .and_then(|(_, found)| found.cases.get(call.sample));
         row.failed = call_failure(stored, &invocation.history)
             .map_err(|why| vec![fault(format!("call {}: {why}", call.id))])?;
         calls.push(row);
@@ -1642,6 +1663,18 @@ fn calls_table(rows: &[CallRow]) -> Result<Table, String> {
         "seed",
         Values::Integers(rows.iter().map(|row| row.seed.map(i64::from)).collect()),
     ));
+    // Only of a look with a wiring ablation, as an axis of the block's own is a
+    // column only where a call's condition names it.
+    if rows.iter().any(|row| row.case.is_some()) {
+        columns.push(Column::new(
+            "wiring_ablation",
+            strings(&|row| row.case.map(|case| case.name().to_string())),
+        ));
+        let farads = rows.iter().map(|row| row.case?.farads).collect();
+        columns.push(
+            Column::new("wiring_ablation_capacitance", Values::Numbers(farads)).with(UNIT, "F"),
+        );
+    }
     columns.push(Column::new(
         "status",
         strings(&|row| Some(row.status().to_string())),
@@ -1786,6 +1819,8 @@ fn devices_table(rows: &[DeviceRow]) -> Table {
     }
 }
 
+#[path = "ablation_tables.rs"]
+mod ablation_tables;
 #[path = "activity_rows.rs"]
 mod activity_rows;
 #[path = "bias.rs"]

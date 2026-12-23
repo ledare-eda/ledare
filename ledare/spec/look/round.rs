@@ -38,7 +38,7 @@ use spec_format::model::{Look, Query};
 use spec_runner::compile::analysis as analysis_of;
 use spec_runner::compile::{self, Analysis, Simulation};
 use spec_runner::stages::role;
-use spec_wiring_cases::Measured;
+use spec_wiring_cases::{Case, Measured};
 
 use crate::Fault;
 use crate::calls::{Call, Chosen, shown};
@@ -439,24 +439,38 @@ fn cases(measure: &str, found: &Measured) -> String {
         "  the wiring of {measure} in {} cases, each by its place at the end of its call's id, with the capacitance that it leaves out\n",
         found.cases.len()
     );
-    if let Some(why) = &found.one_sided {
-        out.push_str(&format!(
-            "    each net is taken alone, without its mirror image, as the schematic's pairs contradict each other: {why}\n"
-        ));
-    }
-    for side in &found.kept {
-        out.push_str(&format!(
-            "    every case keeps the resistance of {side}, as a loop break cuts it\n"
-        ));
+    for note in notes(found) {
+        out.push_str(&format!("    {note}\n"));
     }
     for (place, case) in found.cases.iter().enumerate() {
-        let size = case.farads.map_or_else(String::new, |farads| {
-            let (value, unit) = quantity::with_prefix(farads, "F");
-            format!(", {} {unit}", format_general(value, 3))
-        });
+        let size = capacitance(case).map_or_else(String::new, |size| format!(", {size}"));
         out.push_str(&format!("    {place} {}{size}\n", case.name()));
     }
     out
+}
+
+/// What the cases of a wiring ablation, `found`, can't show of the wiring, a
+/// line each: why no net has its mirror image with it, and which nets keep
+/// their resistance.
+pub(crate) fn notes(found: &Measured) -> Vec<String> {
+    let mut notes = Vec::new();
+    if let Some(why) = &found.one_sided {
+        notes.push(format!(
+            "each net is taken alone, without its mirror image, as the schematic's pairs contradict each other: {why}"
+        ));
+    }
+    for side in &found.kept {
+        notes.push(format!(
+            "every case keeps the resistance of {side}, as a loop break cuts it"
+        ));
+    }
+    notes
+}
+
+/// The capacitance that `case` leaves out, as a line writes it: `2.51 fF`.
+pub(crate) fn capacitance(case: &Case) -> Option<String> {
+    let (value, unit) = quantity::with_prefix(case.farads?, "F");
+    Some(format!("{} {unit}", format_general(value, 3)))
 }
 
 /// `<name>_plan`'s listing of `chosen`'s queries of `round`, the first
