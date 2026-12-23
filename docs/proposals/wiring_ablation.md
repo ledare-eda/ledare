@@ -103,12 +103,14 @@ net `a` and net `b`, taken out. Every capacitor is in one class.
 
 **And one for each net's resistance**, `R a`: the net made one node.
 
-**A net and its mirror image are taken together**, `outn+outp`, by the symmetry
-that the schematic declares, inside placed blocks too. Taking the wiring off one
-side alone measures the imbalance and not the wiring: off `outp`, the StrongARM
-speeds up by 468 ps, more than without any wiring at all. Where the schematic's
-pairs are no symmetry there are no images, and each table says so in its first
-line, as its classes are then one-sided.
+**A net and its mirror image are taken together**, `outn+outp`, by the
+schematic's `symmetric` and `mirrored` pairs, inside placed blocks too. An OTA's
+input pair is only `mirrored`, as the circuit around it isn't symmetric, and its
+two sides belong together all the same. A net that the pairs give no image is
+taken alone. Taking the wiring off one side alone measures the imbalance and not
+the wiring: off `outp`, the StrongARM speeds up by 468 ps, more than without any
+wiring at all. Where the pairs contradict each other there are no images at all,
+and each table says so in its first line, as its classes are then one-sided.
 
 **A net is named as sign-off names it**, `outn`, or `XC/tail` inside a placed
 block. No net's name has a `+` or a `|`.
@@ -197,7 +199,8 @@ count.
    target's simulations have**. The question is why the check's own figure
    changed. So a target whose `pex` reduces its wiring has that wiring ablated,
    and each table says how far it was reduced, as a look's tables do. At
-   `"capacitance_only"` there is no `R` case. ([Tried](#on-reduced-wiring).)
+   `"capacitance_only"` there is no `R` case, and `no wiring` is the same
+   circuit as `C`. ([Tried](#on-reduced-wiring).)
 3. **`all wiring` is the check's own simulation.** It takes nothing out, so its
    request is the check's, and a transient's, a DC sweep's or a noise analysis's
    comes from the cache where that has it. Operating points and AC analyses
@@ -208,8 +211,8 @@ count.
 5. **Nothing in a query may name a node of the wiring**, `extracted_net(...)`,
    as some cases don't have it.
 6. **A wire that a loop break cuts keeps its resistance**, as at
-   `pex = "capacitance_only"`, in the case `R` too, and has no `R` case of its
-   own. `<name>_plan` says so.
+   `pex = "capacitance_only"`, in the cases `R` and `no wiring` too. Neither it
+   nor its image has an `R` case. `<name>_plan` says so.
 7. **No statistic and no nesting.** It takes an instance, `altered(...)` too,
    and no `monte_carlo(...)`.
 8. **A case that can't be measured is a row that says why**, as any call of a
@@ -261,13 +264,18 @@ bazel-bin/scratch/looks/slow/
 ```
 
 - **The path is the query, the measure's label and the figure's field**, as
-  `figures.arrow` has it, `cycles[1].decision_time`, with a dot for each
-  bracket, so that a shell needs no quotes.
+  `figures.arrow` has it, `cycles[1].decision_time`, so that a shell needs no
+  quotes: each run of characters other than letters, digits, `_`, `+` and `-` is
+  one dot, and `voltages["X1/mid"]` is `voltages.X1.mid.txt`. The file's first
+  line has the field in full. Two fields that come to one name share the file,
+  one after the other.
 - **A file has the table above for each condition**, each condition named as
-  `<name>_plan` names it. It has a row for every case, the classes of each kind
-  sorted by their effect on this figure. Those that couldn't be measured come
-  last, with why. A figure that isn't a quantity or a number, as whether a
-  comparator decided, has its value for each case and no differences.
+  `<name>_plan` names the one that is simulated. It has a row for every case,
+  the classes of each kind sorted by their effect on this figure. Those that
+  couldn't be measured come last, with why. A figure that isn't a quantity or a
+  number, as whether a comparator decided, has its value for each case and no
+  differences. The last line, what the classes add up to, is left out for a kind
+  of which a class has no figure, as a partial sum would read as an interaction.
 - **There is nothing to switch.** Who asks for an ablation wants its table, and
   next to the simulations it costs nothing.
 
@@ -321,18 +329,22 @@ message WiringAblation {
   module, as it does where a break changes one.
 - **The pieces exist.** The planner's first round has the cards, the schematic
   and its intents, which is all that the classes need. The images of every flat
-  net are the symmetry test's (`flat_mirror`, `ledare/signoff/symmetry`), which
-  would move to `ledare/circuit`. Making a net one node is what
-  `"capacitance_only"` does to all of them
+  net are the symmetry test's (`flat_mirror`, `ledare/signoff/symmetry`, with
+  its mirrored pairs), which would move to `ledare/circuit`. Making a net one
+  node is what `"capacitance_only"` does to all of them
   (`ledare/circuit/reduction/wiring.rs`, `capacitance`). On the mirror bank it
   gave what resistors of 1 mΩ gave, within 0.1 ppm.
 - **It is applied before everything else that edits the circuit**, drives,
   breaks and meters, so that what they find, and what the captures and the
   readings after layout read, is the ablated circuit.
-- **The compile program refuses** a net that the schematic doesn't have, an
-  instance without extracted wiring, and a net whose last card would go, which
-  would otherwise be left whole and read as no effect. Unset, the message
-  changes no request and no digest.
+- **The compile program refuses** a net that the schematic doesn't have, and an
+  instance without extracted wiring. Unset, the message changes no request and
+  no digest.
+- **A net that no device is on may lose its last card**, as the CDAC's and the
+  power switch's `vss`, which have capacitors alone. A port stays a port, and a
+  net inside is gone from the circuit. Making a net one node must not fall back
+  to leaving it whole, as the reduction's own joining does there, which would
+  read as no effect.
 - **Each case is a session of its own**, and they run side by side. The
   StrongARM's 42 cases at one condition, four references, 30 of capacitance and
   8 of resistance, take about 16 s of one core.
