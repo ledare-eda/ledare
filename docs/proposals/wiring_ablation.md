@@ -24,7 +24,8 @@ taking classes of extracted elements out of a session's deck by hand:
 They had argued the right class away beforehand in the second case, and followed
 four wrong leads in the first. They
 [asked for a tool](#what-the-downstream-report-asked-for). This proposes a
-population of a look for it, `wiring(...)`, beside `monte_carlo(...)`.
+population of a look for it, `wiring_ablation(...)`, beside `monte_carlo(...)`.
+An ablation takes one part out to see what it does.
 
 ## What the author writes
 
@@ -32,7 +33,7 @@ population of a look for it, `wiring(...)`, beside `monte_carlo(...)`.
 look(
     queries = {
         "slow": query(
-            simulate = [cycles := wiring(bench().decisions)],
+            simulate = [cycles := wiring_ablation(bench().decisions)],
             conditions = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
         ),
     },
@@ -57,10 +58,10 @@ StrongARM's real figures, by a prototype:
 ```text
 cycles[1].decision_time, ss, 125 degC, common_mode 0.8
   no wiring                             626.3 ps
-  all wiring                            928.5 ps    +302.2
-taken out of all wiring:
-  all capacitance            41.6 fF                -299.0
-  all resistance                                      -5.1
+  as extracted                          928.5 ps    +302.2
+each case against the extraction:
+  no C                       41.6 fF                -299.0
+  no R                                                -5.1
   C outn+outp|outn+outp       2.51 fF               -135.9
   C outn+outp|vdd             3.73 fF                -42.8
   C outn+outp|vss             2.13 fF                -32.3
@@ -78,12 +79,13 @@ the slowdown. The largest class, 6.59 fF between the supplies, makes none.
 
 ## The cases
 
-**Four are references:** `all`, the extraction as it is; `no C`; `no R`; and
-`none`, the devices as extracted with no wiring at all.
+**Four are references:** `as extracted`, with nothing taken out; `no C`; `no R`;
+and `no wiring`, which leaves the devices as extracted and nothing between them
+but ideal connections.
 
-**`none` answers a question that comes before the wiring.** Part of what changes
-after layout is the devices themselves, whose drawn shape sets their stress and
-junctions. On two blocks:
+**`no wiring` answers a question that comes before the wiring.** Part of what
+changes after layout is the devices themselves, whose drawn shape sets their
+stress and junctions. On two blocks:
 
 |  | Schematic | The devices as drawn | Their wiring too |
 | -- | -- | -- | -- |
@@ -142,8 +144,8 @@ Matched devices share the drop, and each one alone shows an imbalance several
 times the whole. It is the same fault as taking one side of a pair. Which
 devices belong together is the author's to say, so this is an edit of the
 circuit by a program (`altered_circuits.md`, proposed in #670) and no class
-here. `wiring(...)` still gives the lead: the downstream's first question would
-have come back as `R` of the ground.
+here. `wiring_ablation(...)` still gives the lead: the downstream's first
+question would have come back as `R` of the ground.
 
 ## Naming a group
 
@@ -151,7 +153,7 @@ Some wiring matters only together. The pump's 521 pairs were each noise. An
 author who has a group in mind names it, and it counts as one net:
 
 ```python
-wiring(
+wiring_ablation(
     bench().rate,
     together = {
         "slices": [net("DUT/mid0"), net("DUT/mid1"), net("DUT/mid2")],
@@ -183,9 +185,10 @@ parent block was at hand to count.
    write a look, as it does `only` of a population.
 2. **After layout only**, on the full extraction. `postlayout = True` is
    required, and a target whose `pex` reduces its wiring is refused, as its
-   `all` wouldn't be the extraction. A variant with `pex = "full"` serves.
-3. **`all` is the check's own simulation.** It carries no mask, so its session's
-   request is the check's, and the cache answers it where it can.
+   `as extracted` wouldn't be the extraction. A variant with `pex = "full"`
+   serves.
+3. **`as extracted` is the check's own simulation.** It takes nothing out, so
+   its session's request is the check's, and the cache answers it where it can.
 4. **The block under test alone.** A `driver(dut())` copy in the fixture keeps
    its wiring.
 5. **Nothing in a query may name a node of the wiring**, `extracted_net(...)`,
@@ -195,8 +198,8 @@ parent block was at hand to count.
 7. **No statistic and no nesting.** It takes an instance, `altered(...)` too,
    and no `monte_carlo(...)`.
 8. **A case that can't be measured is a row that says why**, as any call of a
-   look is. Where `all` fails and one case measures, that case is the answer, as
-   in the downstream's third question.
+   look is. Where `as extracted` fails and one case measures, that case is the
+   answer, as in the downstream's third question.
 
 `<name>_check` holds the file's syntax and the groups' names against the
 schematic. It can't list the classes, which need the layout. `<name>_plan` lists
@@ -204,17 +207,18 @@ them, with their size.
 
 ## Reading it
 
-- **`calls.arrow` gets a column, `wiring`**, the case's name as above, null of
-  any other call. The name doesn't change with a redraw, where a number would.
-- **`wiring.arrow` is new:** for each class, its name, its nets, its capacitance
-  or its number of resistors.
-- **`tables.wiring("slow", "cycles[1].decision_time")`** in the library that
-  opens a look's tables gives the table above, sorted. Every reader would
+- **`calls.arrow` gets a column, `wiring_ablation`**, the case's name as above,
+  null of any other call. The name doesn't change with a redraw, where a number
+  would.
+- **`wiring_ablation.arrow` is new:** for each class, its name, its nets, its
+  capacitance or its number of resistors.
+- **`tables.wiring_ablation("slow", "cycles[1].decision_time")`** in the library
+  that opens a look's tables gives the table above, sorted. Every reader would
   otherwise write the same join.
 
 The guide has to say, with the examples here:
 
-- Read `none` first, against the figure before layout.
+- Read `no wiring` first, against the figure before layout.
 - **The sum is a check.** Far from the whole, the classes act on each other: in
   the downstream pump's ground two groups made 136 µV apart and 179 µV together.
   Near it, it doesn't prove that they don't.
@@ -234,7 +238,7 @@ cards:
 ```proto
 // What a simulation leaves out of an extracted block's wiring. Nets are the
 // block's source schematic's (`Annotated.schematic`).
-message WiringMask {
+message WiringAblation {
   // The capacitors between a net of `a` and a net of `b`.
   repeated Pair capacitance = 1;
   // Nets that are one node each.
@@ -287,12 +291,15 @@ differences:
 | -- | -- |
 | The offset in the parent | `R` of the ground leads. Which bodies, an edit has to say. |
 | The pump's rate | Refused at first, for its number of classes. Then `C slices\|slices` leads, where the group is named, or else a large `C rest` says that one is missing. |
-| The stacks | The pairs of that net lead, and `no C` measures where `all` doesn't. |
+| The stacks | The pairs of that net lead, and `no C` measures where the extraction doesn't. |
 
 These are expectations. None was run.
 
 ## Not proposed
 
+- **`wiring(...)` or `without_wiring(...)` as the word.** The first doesn't say
+  what is done to the wiring, and the second reads as all of it gone. The word
+  is written seldom, so it needn't be short.
 - **A small change in place of taking out.** 10 % more of each class, times −10,
   gave the StrongARM's effects in nearly the same order, −302 ps in all. It
   would part from this where a circuit isn't linear in its wiring. One number
@@ -311,23 +318,20 @@ These are expectations. None was run.
 
 ## Open questions
 
-1. **The word.** `without_wiring(bench().decisions)` would say what a case does.
-   `wiring(...)` is shorter and says what is asked about, as `gradients(...)`
-   does. The proposal takes the second.
-2. **Where the table is made.** `tables.wiring(...)` takes a line of Python. A
-   listing that the look builds, `<name>_wiring`, takes none and is one more
-   target for each such look. The proposal takes the first.
-3. **The order.** The recommendation is to build this before #670. It needs
+1. **Where the table is made.** `tables.wiring_ablation(...)` takes a line of
+   Python. A listing that the look builds, `<name>_wiring_ablation`, takes none
+   and is one more target for each such look. The proposal takes the first.
+2. **The order.** The recommendation is to build this before #670. It needs
    neither that change of planning nor the review of its Python module, and it
    answers a question that came up three times in two days.
 
 ## Steps
 
-1. `WiringMask` on a condition, and the compile program's part, held to cards
-   edited by hand on the StrongARM and the mirror bank.
-2. `wiring(...)` in a look, with `together` and `largest`, its classes in the
-   planner, and `<name>_plan`'s listing.
-3. The tables' column, `wiring.arrow` and the library's function.
+1. `WiringAblation` on a condition, and the compile program's part, held to
+   cards edited by hand on the StrongARM and the mirror bank.
+2. `wiring_ablation(...)` in a look, with `together` and `largest`, its classes
+   in the planner, and `<name>_plan`'s listing.
+3. The tables' column, `wiring_ablation.arrow` and the library's function.
 4. The guide in [looks.md](../looks.md), beside
    [the mismatch budget](../looks.md#a-mismatch-budget), with the StrongARM's
    table as its tested example, and a line that points to it where the guides
