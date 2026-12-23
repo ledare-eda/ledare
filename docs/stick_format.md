@@ -1765,6 +1765,30 @@ along the rail a column lands is the lowering's choice, within what `columns`
 says. `cuts` on the rail says it of its joins with columns, as on a wire. A rail
 may have no joins.
 
+Where a rail is taken on to a column beyond its end, and a wire on a track joins
+the same column to something farther on, the rail's metal 1 and the wire share
+the distance, and where nothing else places the column, the lowering chooses how
+much of it each covers. It counts a length of wire alike on every layer, so it
+may stand the column at the wire's far end and draw the wire as short as the
+rules allow, down to a grid step, with metal 1 where the author expected `m2`.
+The layout is correct and no check reports it: the electromigration check judges
+the metal as drawn. To keep the distance on the wire's layer, write a strap that
+lists the rail in place of the wire: it lands on the rail's end and runs on its
+own layer from there (see [Straps](#straps)). List in it too every column that
+the rail is taken on to beyond that end: one that the strap passes over
+unlisted, the lowering can't always join to the rail's metal under it or keep
+apart from it, as where a symmetry statement pairs the column's landing. Where
+another strap lands on that end already, list the columns in that strap:
+
+```python
+ground := rail(net("vss"), contacts(pair), landing),
+...
+strap(net("vss"), step, landing, ground, layer = "m2"),
+```
+
+A column that was there for the landing alone can go, from the rail and the
+strap: `strap(net("vss"), step, ground, layer = "m2")`.
+
 #### Tracks
 
 ```

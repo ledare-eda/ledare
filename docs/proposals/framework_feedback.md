@@ -130,15 +130,6 @@ had isn't recorded: it comes back if it costs again.
 
 ## Footguns
 
-- **A run between two vias can collapse while a rail extends in its place**
-  (commit 18d176680). In an earlier Miller OTA layout, an `m2` run between a
-  step and a landing beyond a rail's bracket drew at zero length. The rail's
-  `m1` extended beneath the 6 µm that the author expected to route on `m2`. The
-  layout passed its checks, and the electromigration report gave the first clue.
-  *Proposal:* flag zero-length runs by their source names in the Stick draw
-  report, or place a landing beyond a bracket as near the rail's end as its
-  orders allow.
-
 - **Where a pin stands on its net decides what lies in series, which only the
   spec after layout shows** (commit f3db4c8a9, commit 0799d6898). The voltage
   divider's draft with its tap's rail as `vss`'s pin passed DRC, LVS and the

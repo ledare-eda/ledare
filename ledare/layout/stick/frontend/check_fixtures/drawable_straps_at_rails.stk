@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                far_left := column(net("vss"), to = "top"),
+                left := column(net("vss"), to = "top"),
+                left_end(top, pair, tie, ground),
+                over := column(net("vss"), to = "top"),
+                right_end(top, pair, tie, ground),
+                right := column(net("vss"), to = "top"),
+                rail_only := column(net("vss"), to = "top"),
+                far_right := column(net("vss"), to = "top"),
+                vdd_a := column(net("vdd"), to = "top"),
+                vdd_b := column(net("vdd"), to = "top"),
+            ],
+            rows = [
+                top := rail(net("vdd"), vdd_a, vdd_b),
+                pair := row("M1 M2", sd = "down"),
+                tie := rail(net("vss"), right),
+                ground := rail(net("vss"), left, right, rail_only),
+            ],
+            straps = [
+                strap(net("vss"), far_left, left, layer = "m2"),
+                strap(net("vss"), right, far_right, layer = "m2"),
+                strap(net("vss"), far_left, left, far_right, layer = "m2"),
+                strap(net("vss"), far_left, left, over, layer = "m3"),
+                strap(net("vss"), far_left, left),
+                strap(net("vdd"), vdd_a, vdd_b, layer = "m2"),
+            ],
+        ),
+    ],
+)

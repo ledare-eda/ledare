@@ -1516,6 +1516,24 @@ each, as it states the graph:
   meets is refused after the run, saying so. A tap row's rail has no support,
   `rail_bound` standing for it.
 
+A run that goes on from a rail's end keeps its length only where its landing is
+held there. Where a segment that `continues` a rail takes it on to a landing,
+and a run above goes on from the landing the same way, the rail's metal and the
+run share the distance, and where nothing else places the landing, the lowering
+chooses how much of it each covers. It counts a length of wire alike on every
+layer, so it may draw the run as short as the rules allow, down to a grid step.
+The layout is correct and no check reports it. To hold the run, land it on the
+rail itself, flush with its end, in place of the continuation, as a diagram's
+strap that lists the rail does
+([stick_format.md, Rails](stick_format.md#rails)):
+
+```python
+end = route_point("ground.end", source = "ground.rail")
+landing = via("landing", bottom = "m1", top = "m2", at = end)
+within(landing, rail_bound(ground), end = "left", layers = ["m1"])
+segment("run", step, landing, layer = "m2", direction = "right")
+```
+
 `@ledare//ledare/layout/stick:procedural_comparisons_test` holds the withins and
 the orders against supports that `holds.stk.star` and `gaps_and_pads.stk.star`
 write to those that Stick's expansion writes of a diagram of the same columns,
