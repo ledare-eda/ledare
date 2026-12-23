@@ -75,14 +75,17 @@ top_to_bottom(
 - **Items:** two or more, each once. `why` and `when` apply to the whole list.
 - **Meaning:** each item stands before every later one, on each layer that both
   have metal on, or on those of them that `layers` names. Two vias of one column
-  stand in the list's order on that column, as `above` holds them today.
+  stand in a `top_to_bottom` list's order on that column, whatever `layers`
+  says. The finer points of `left_of` and `above` stay, such as `above` without
+  `layers` leaving the lower via of a stepped stack free.
 - **Contacts:** `left_to_right` of one column and one contact set says what
   `left_of` says of them today, on every layer. Such a list has just those two
   items and takes no `layers`, and the next two rules don't concern it.
 - **No empty steps:** something must hold every two neighbours in order, in a
-  list of two as well: a layer that both have metal on, or one column that both
-  are vias of. If nothing does, in a variant that has the list, the diagram is
-  refused there, naming the two and the layers of each.
+  list of two as well: a layer that both have metal on, one of `layers` where it
+  is given, or in `top_to_bottom` one column that both are vias of. If nothing
+  does, in a variant that has the list, the diagram is refused there, naming the
+  two and the layers of each.
 - **No split lists:** a list may not start with the item that another list ends
   with, where both have the same direction and are written with the same `when`
   and `layers`. The two are one list, and the diagram is refused at the later
@@ -111,23 +114,26 @@ rules already, such as writing a wire's columns in the order of `columns`. It
 also gives a chain one way to be written, which helps a graphical editor: a new
 step at the end of a list extends the list.
 
-**How a list is held.** Each two neighbours give the orders that `left_of` or
-`above` gives today. Where `b` has metal on a layer, those two steps already put
-`a` before `c` there, and nothing is added. Only on a layer that `b` lacks is
-`a` ordered against `c` directly. That matters where one of them is long in the
-list's direction: `a` can be before `b` on m2 and `b` before `c` on m3, which
-says nothing of `a` and `c` on m4. No list in the blocks needs such an extra
-order today.
+**How a list is held.** On each layer, each item is ordered against the next one
+in the list that has metal there. For two neighbours that is the order that
+`left_of` or `above` gives today. For two items further apart it is a new order,
+and it is needed only where one of them, or one between them, is long in the
+list's direction: a column up and down, a track or a wire across. Then `a` can
+be before `b` on m2 and `b` before `c` on m3, which says nothing of `a` and `c`
+on m4. Where none is long, each stands at one place, so the steps between
+already put the two in order and nothing is added. No list in the blocks needs
+such an extra order today.
 
 The expansion must check that the steps between were really stated before it
 relies on them. It once took a pair for implied by an order that nothing had
 stated, and the lowering drew the pair reversed
 ([routing.md](../internal/decisions/routing.md#stick-diagrams)).
 
-**The two rules don't trap an author.** A joined list has the same neighbours as
-its two parts, so if both parts are accepted, the whole is too. It adds an order
-only on a layer that the shared item lacks. An author who doesn't want that
-names the `layers` of each list, and lists with different `layers` stay apart.
+**The two rules shouldn't trap an author.** A joined list has the same
+neighbours as its two parts, so if both parts are accepted, the whole is too. It
+adds an order only on a layer that the shared item lacks, and only where an item
+is long. An author who doesn't want that order names the `layers` of each list,
+and lists with different `layers` stay apart.
 
 ### Scripts
 
@@ -233,6 +239,11 @@ Two things release it. `among` or `in_order` on the wire decides instead, where
 `columns` doesn't bind the two. And `unordered` may name such a row, which is
 refused today where the column doesn't reach it.
 
+This is for a column and a row of one frame. Across frames, a column stands on
+the side that the order of `frames` holds it on today, which gives the side on
+every such wire in the blocks. Where that order holds nothing, the side is open,
+and `in_order` states it.
+
 **A free end names its side.** `end()` is first or last in the list today, which
 a plain list can no longer say. Write `end("left")` or `end("right")`, at most
 one of each, outside any group. What places a free end doesn't change. There are
@@ -244,10 +255,11 @@ lands on. `columns` has to agree with that already, so it claims nothing new.
 Straps between things one above the other don't change.
 
 **What reads a wire's order today must read what is held instead.** The symmetry
-statements take from it which way a wire leaves each contact, `keep_clear` takes
-from it how far a wire can reach, and so do the edits of tracks. For a column
-whose side is open, they must treat it as they treat one in brackets today. The
-formatter's order must never count as a proof.
+statements take from it which way a wire leaves each contact. `keep_clear` and
+`shield` take from it how far a wire can reach. So do the edits of tracks and
+the ends of exported pins. For a column whose side is open, they must treat it
+as they treat one in brackets today. The formatter's order must never count as a
+proof.
 
 ### What it means for today's wires
 
@@ -326,8 +338,9 @@ With lists, **hovering any item draws its whole list on the canvas:**
 - **The rest of the hover stays:** the hard limits and the region where the item
   may stand. Where the nearest limit is the item's neighbour in the list, the
   list's arrow takes the place of the limit's.
-- **An item in several lists** shows each of them. That only happens where the
-  order branches or the lists have different `layers`.
+- **An item in several lists** shows each of them. That happens where the order
+  branches, where the lists differ in `when` or `layers`, and for a column that
+  is also ordered against contacts.
 - **It works where the hover does:** in Logical and Proportional, and pinned by
   a click. Mask and Interface don't show a single via or column.
 
@@ -370,9 +383,11 @@ change with step 4.
   nothing holds in order, and a list that continues another. Accepted: a branch,
   two lists that share an item under different `when` or `layers`, two vias of
   one column where one lands on a pin, and a stepped via stack against a wire on
-  its lower metal. A fixture has a long item in the middle. Every order in the
-  blocks' diagrams holds something today. At least two of Ledare's own tests
-  accept an order that holds nothing, and change.
+  its lower metal. Two tracks whose stacks step across one m1 wire, one from
+  above and one from below, draw the same from a joined list as from its two
+  parts. A fixture has a long item in the middle. Every order in the blocks'
+  diagrams holds something today. At least two of Ledare's own tests accept an
+  order that holds nothing, and change.
 - **Step 2:** hovering each item of a list draws the same list with the same
   numbers in Logical and Proportional. An item in no list hovers as today. Try
   two lists that share an item, and a diagram with subcells.
