@@ -379,7 +379,7 @@ fn a_calls_saves_stand_beside_its_simulations_probes() {
         )
         .err(),
         Some(vec![
-            "test t, measure a, sample 0 (tt), plan (stage 1): its type's simulation states saves, which are a look's alone: a type saves what it reads by its probes".to_string()
+            "test t, measure a [t/0/a/0] (tt), plan (stage 1): its type's simulation states saves, which are a look's alone: a type saves what it reads by its probes".to_string()
         ])
     );
 }
@@ -481,7 +481,7 @@ fn a_calls_meters_stand_beside_its_simulations_probes_in_every_stage() {
         )
         .err(),
         Some(vec![
-            "test t, measure a, sample 0 (tt), plan (stage 1): its type's simulation states meters, which are a look's alone: a type reads what its simulation saves".to_string()
+            "test t, measure a [t/0/a/0] (tt), plan (stage 1): its type's simulation states meters, which are a look's alone: a type reads what its simulation saves".to_string()
         ])
     );
 }
@@ -658,9 +658,9 @@ fn a_round_refuses_what_plan_stage_refuses() {
     assert_eq!(
         errors,
         [
-            "test t, measure s, sample 0 (tt), plan (stage 1): scan planned no state, which a search's first stage gives".to_string(),
-            "test t, measure a, sample 0 (ss), plan (stage 1): it raised".to_string(),
-            "test t, measure a, sample 0 (tt), plan (stage 1): a measurement step must request simulations".to_string(),
+            "test t, measure s [t/0/s/0] (tt), plan (stage 1): scan planned no state, which a search's first stage gives".to_string(),
+            "test t, measure a [t/1/a/0] (ss), plan (stage 1): it raised".to_string(),
+            "test t, measure a [t/0/a/0] (tt), plan (stage 1): a measurement step must request simulations".to_string(),
         ]
     );
 }
@@ -780,9 +780,9 @@ fn a_rounds_simulations_carry_their_types_names() {
     assert_eq!(
         gathered(None, &first, &types(), &refused, &BTreeSet::new(), false, 0).err(),
         Some(vec![
-            "test t, measure a, sample 0 (tt), plan (stage 1): expected either no names or one entry per simulation, got 2 for 1 simulations"
+            "test t, measure a [t/0/a/0] (tt), plan (stage 1): expected either no names or one entry per simulation, got 2 for 1 simulations"
                 .to_string(),
-            "test t, measure s, sample 0 (tt), plan (stage 1): two simulations of a stage are named 'fine scan'".to_string(),
+            "test t, measure s [t/0/s/0] (tt), plan (stage 1): two simulations of a stage are named 'fine scan'".to_string(),
         ])
     );
 }
@@ -848,7 +848,7 @@ fn a_search_advances_until_it_is_done_and_no_further_than_its_stages() {
         )
         .err(),
         Some(vec![
-            "test t, measure s, sample 0 (tt), advance from stage 2: exceeded its 2 stage budget"
+            "test t, measure s [t/0/s/0] (tt), advance from stage 2: exceeded its 2 stage budget"
                 .to_string()
         ])
     );
@@ -1828,7 +1828,7 @@ ValueError: voltage 2.64 V is too high to plan
         errors,
         vec![
             "\
-test threshold, measure probe_m, sample 0 (fs, 125 °C, supply 1x, common_mode=0.8), plan (stage 1): ValueError: voltage 2.64 V is too high to plan
+test threshold, measure probe_m [threshold/7/probe_m/0] (fs, 125 °C, supply 1x, common_mode=0.8), plan (stage 1): ValueError: voltage 2.64 V is too high to plan
   Traceback (most recent call last):
     File \"_main/ledare/spec/measurements/program.py\", line 285, in _respond
       plan = measurement_type.plan(parameters, fixture)
@@ -1883,7 +1883,7 @@ ValueError: threshold scan has no resolved negative-to-positive transition
         errors,
         vec![
             "\
-test threshold, measure thresh, sample 0 (fs, 125 °C, supply 1x, common_mode=0.8), advance from stage 1: ValueError: threshold scan has no resolved negative-to-positive transition
+test threshold, measure thresh [threshold/13/thresh/0] (fs, 125 °C, supply 1x, common_mode=0.8), advance from stage 1: ValueError: threshold scan has no resolved negative-to-positive transition
   Traceback (most recent call last):
     File \"_main/ledare/spec/measurements/program.py\", line 299, in _respond
       step = measurement_type.advance(
@@ -1928,7 +1928,7 @@ test threshold, measure thresh, sample 0 (fs, 125 °C, supply 1x, common_mode=0.
     assert_eq!(
         errors,
         vec![
-            "test threshold, measure thresh, sample 0 (fs, 125 °C, supply 1x, common_mode=0.8), advance from stage 2: a measurement step must request simulations"
+            "test threshold, measure thresh [threshold/13/thresh/0] (fs, 125 °C, supply 1x, common_mode=0.8), advance from stage 2: a measurement step must request simulations"
                 .to_string()
         ]
     );
@@ -1947,7 +1947,7 @@ test threshold, measure thresh, sample 0 (fs, 125 °C, supply 1x, common_mode=0.
     assert_eq!(
         missing,
         vec![
-            "test threshold, measure thresh, sample 0 (fs, 125 °C, supply 1x, common_mode=0.8), advance from stage 2: no response"
+            "test threshold, measure thresh [threshold/13/thresh/0] (fs, 125 °C, supply 1x, common_mode=0.8), advance from stage 2: no response"
                 .to_string()
         ]
     );
@@ -1968,7 +1968,7 @@ test threshold, measure thresh, sample 0 (fs, 125 °C, supply 1x, common_mode=0.
     assert_eq!(
         missing_outcome,
         vec![
-            "test threshold, measure thresh, sample 0 (fs, 125 °C, supply 1x, common_mode=0.8), advance from stage 2: advance gave no next stage or end"
+            "test threshold, measure thresh [threshold/13/thresh/0] (fs, 125 °C, supply 1x, common_mode=0.8), advance from stage 2: advance gave no next stage or end"
                 .to_string()
         ]
     );
@@ -2014,7 +2014,7 @@ fn condition_formatting_covers_passive_corner_supply_swept_samples_masks_and_gra
     };
     assert_eq!(
         describe_compile_condition(&full),
-        "ss, passives hh, -40 °C, supply 1.083x, common_mode=0.8, iin=2e-05 A, mismatch seed 5, only [DUT/M1, DUT/M2]"
+        "ss, passives hh, -40 °C, supply 1.083x, common_mode=0.8, iin=2e-05 A, mismatch sample 5, only [DUT/M1, DUT/M2]"
     );
 
     let io_and_threshold_gradient = compile::Condition {
@@ -2070,7 +2070,7 @@ fn condition_formatting_covers_passive_corner_supply_swept_samples_masks_and_gra
     };
     assert_eq!(
         describe_compile_condition(&process_and_current_gradient),
-        "ff, 27 °C, supply 1.1x, mismatch and process seed 2, without [DUT/X1], PMOS current factor gradient -10 /m along (0, 1)"
+        "ff, 27 °C, supply 1.1x, mismatch and process sample 2, without [DUT/X1], PMOS current factor gradient -10 /m along (0, 1)"
     );
 
     let no_mismatch = compile::Condition {
@@ -2086,7 +2086,7 @@ fn condition_formatting_covers_passive_corner_supply_swept_samples_masks_and_gra
     };
     assert_eq!(
         describe_compile_condition(&no_mismatch),
-        "tt, process seed 1, no mismatch"
+        "tt, process sample 1, no mismatch"
     );
 
     // Empty condition omits parentheses; non-4-part id stays verbatim.
@@ -2101,7 +2101,7 @@ fn condition_formatting_covers_passive_corner_supply_swept_samples_masks_and_gra
     );
     assert_eq!(
         format_call_error("offset/0/vos/4", None, Phase::Advance { stage: 2 }, "boom"),
-        "test offset, measure vos, sample 4, advance from stage 2: boom"
+        "test offset, measure vos [offset/0/vos/4], advance from stage 2: boom"
     );
 }
 
@@ -2135,7 +2135,7 @@ detail line 2
     assert_eq!(
         formatted.lines().next(),
         Some(
-            "test offset, measure thresh, sample 0 (fs, 125 °C, supply 1x), advance from stage 1: ValueError: threshold scan failed"
+            "test offset, measure thresh [offset/0/thresh/0] (fs, 125 °C, supply 1x), advance from stage 1: ValueError: threshold scan failed"
         )
     );
     assert!(formatted.contains("\n  Traceback (most recent call last):"));
@@ -2165,7 +2165,7 @@ RuntimeError: outer failure
     assert_eq!(
         formatted.lines().next(),
         Some(
-            "test offset, measure thresh, sample 0 (fs, 125 °C, supply 1x), advance from stage 2: RuntimeError: outer failure"
+            "test offset, measure thresh [offset/0/thresh/0] (fs, 125 °C, supply 1x), advance from stage 2: RuntimeError: outer failure"
         )
     );
     assert!(formatted.contains("\n\n  The above exception was the direct cause"));
@@ -2191,7 +2191,7 @@ RuntimeError: outer failure
     assert_eq!(
         formatted.lines().next(),
         Some(
-            "test offset, measure thresh, sample 0 (fs, 125 °C, supply 1x), plan (stage 1): ExceptionGroup: two failures (2 sub-exceptions)"
+            "test offset, measure thresh [offset/0/thresh/0] (fs, 125 °C, supply 1x), plan (stage 1): ExceptionGroup: two failures (2 sub-exceptions)"
         )
     );
     assert!(formatted.contains("\n    + Exception Group Traceback (most recent call last):"));
@@ -2202,6 +2202,6 @@ RuntimeError: outer failure
     let plain_multi = "circuit failed to compile\nnode out is floating\n";
     assert_eq!(
         format_call_error("offset/0/thresh/0", Some(&cond), Phase::Plan, plain_multi),
-        "test offset, measure thresh, sample 0 (fs, 125 °C, supply 1x), plan (stage 1): circuit failed to compile\n  node out is floating"
+        "test offset, measure thresh [offset/0/thresh/0] (fs, 125 °C, supply 1x), plan (stage 1): circuit failed to compile\n  node out is floating"
     );
 }

@@ -1667,7 +1667,7 @@ look(
         assert_eq!(
             errors[0].lines().next(),
             Some(
-                "test threshold, measure thresh, sample 0 (fs, 125 °C, supply 0.9x, common_mode=0.8), plan (stage 1): ValueError: bad plan"
+                "test threshold, measure thresh [threshold/1/thresh/0] (fs, 125 °C, supply 0.9x, common_mode=0.8), plan (stage 1): ValueError: bad plan"
             )
         );
         assert!(errors[0].contains("\n  Traceback (most recent call last):"));
@@ -1722,7 +1722,7 @@ look(
         assert_eq!(
             errors[0].lines().next(),
             Some(
-                "test threshold, measure thresh, sample 0 (fs, 125 °C, supply 0.9x, common_mode=0.8), advance from stage 1: ValueError: threshold scan has no resolved negative-to-positive transition"
+                "test threshold, measure thresh [threshold/1/thresh/0] (fs, 125 °C, supply 0.9x, common_mode=0.8), advance from stage 1: ValueError: threshold scan has no resolved negative-to-positive transition"
             )
         );
         assert!(errors[0].contains("\n  Traceback (most recent call last):"));

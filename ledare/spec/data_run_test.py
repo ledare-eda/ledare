@@ -265,7 +265,7 @@ class DataRunTest(unittest.TestCase):
         plan_error = refused[request.id].error
         self.assertTrue(
             plan_error.startswith(
-                "test supply, measure supply, sample 0 (tt, 27 °C, supply 1x), "
+                "test supply, measure supply [supply/0/supply/0] (tt, 27 °C, supply 1x), "
                 "plan (stage 1): "
             ),
             plan_error,
@@ -285,7 +285,7 @@ class DataRunTest(unittest.TestCase):
         stuck = data_run.answered_alone(_Stuck, planned, self.pdk)[request.id]
         self.assertEqual(
             stuck.error.splitlines()[0],
-            "test supply, measure supply, sample 0 (tt, 27 °C, supply 1x), "
+            "test supply, measure supply [supply/0/supply/0] (tt, 27 °C, supply 1x), "
             "advance from stage 1: ValueError: the search found nothing",
         )
         self.assertIn("\n  Traceback (most recent call last):", stuck.error)
@@ -308,7 +308,7 @@ class DataRunTest(unittest.TestCase):
         ]
         self.assertEqual(
             stuck_later.error.splitlines()[0],
-            "test supply, measure supply, sample 0 "
+            "test supply, measure supply [supply/0/supply/0] "
             "(fs, 125 °C, supply 0.9x, common_mode=0.8), "
             "advance from stage 2: ValueError: stage 2 failed to bracket",
         )
@@ -345,7 +345,7 @@ class DataRunTest(unittest.TestCase):
         message = str(raised.exception)
         self.assertTrue(
             message.startswith(
-                "test supply, measure supply, sample 0 (tt, 27 °C, supply 1x), "
+                "test supply, measure supply [supply/0/supply/0] (tt, 27 °C, supply 1x), "
                 "plan (stage 1): "
             ),
             message,
@@ -357,7 +357,7 @@ class DataRunTest(unittest.TestCase):
         adv_message = str(raised_adv.exception)
         self.assertEqual(
             adv_message.splitlines()[0],
-            "test supply, measure supply, sample 0 (tt, 27 °C, supply 1x), "
+            "test supply, measure supply [supply/0/supply/0] (tt, 27 °C, supply 1x), "
             "advance from stage 1: ValueError: the search found nothing",
         )
         self.assertIn("\n  Traceback (most recent call last):", adv_message)

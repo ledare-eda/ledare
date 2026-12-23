@@ -114,13 +114,14 @@ pub fn describe_compile_condition(condition: &compile::Condition) -> String {
         }
     }
     if condition.sample != 0 {
+        // As conditions.py's `describe` and the reports number it.
         let what = match (condition.mismatch, condition.process) {
             (true, true) => "mismatch and process ",
             (true, false) => "mismatch ",
             (false, true) => "process ",
             (false, false) => "",
         };
-        parts.push(format!("{what}seed {}", condition.sample));
+        parts.push(format!("{what}sample {}", condition.sample));
     }
     if let Some(mask) = condition.mismatch_mask.as_option() {
         match &mask.kind {
@@ -163,8 +164,11 @@ pub fn describe_compile_condition(condition: &compile::Condition) -> String {
     parts.join(", ")
 }
 
-/// Names a call by its test, measure and sample when `id` has the runner's
-/// `<test>/<index>/<measure>/<sample>` shape, or `id` verbatim otherwise.
+/// Names a call by its test and measure, then its id, when `id` has the
+/// runner's `<test>/<index>/<measure>/<sample>` shape, or `id` verbatim
+/// otherwise. The id's sample counts from 0 where the condition's, which the
+/// condition names, counts from 1, so the header names no sample; the id is
+/// the key of the call in the plan's and the calls' files.
 fn call_header(id: &str) -> String {
     let mut parts = id.split('/');
     if let (Some(test), Some(index), Some(measure), Some(sample), None) = (
@@ -178,7 +182,7 @@ fn call_header(id: &str) -> String {
         && index.parse::<u32>().is_ok()
         && sample.parse::<u32>().is_ok()
     {
-        return format!("test {test}, measure {measure}, sample {sample}");
+        return format!("test {test}, measure {measure} [{id}]");
     }
     id.to_string()
 }
