@@ -22,7 +22,7 @@ use pdk_rust_proto::ledare::Pdk;
 use physical_interface_rust_proto::ledare::{
     Axis, ConnectForm, ConnectRequirement, ExpectedInterfaceIdentity, ExternalGdsIdentity,
     InterfaceCheckEntry, InterfaceCheckEntryKind, InterfaceCheckStatus, InterfaceIdentity,
-    InterfacePort, InterfaceReport, MeasuredWitness, PhysicalInterface, Requirement, Site,
+    InterfacePin, InterfacePort, InterfaceReport, MeasuredWitness, PhysicalInterface, Requirement,
     guarantee, requirement, requirement_origin,
 };
 use sha2::{Digest, Sha256};
@@ -52,7 +52,7 @@ mod tests;
 
 pub use authored_policy::{
     AuthoredConnect, AuthoredConnectKind, AuthoredPortPolicyInput, check_authored_port_policy,
-    check_private_port_optional_sites,
+    check_private_port_optional_pins,
 };
 pub use drawing_bindings_check::validate_drawing_bindings;
 pub(crate) use drawing_bindings_check::validate_unmerged_drawing_bindings;
@@ -77,7 +77,7 @@ pub enum InterfaceError {
     /// A region inside a pin is invalid.
     Region {
         port: String,
-        site_key: String,
+        pin_key: String,
         error: RegionError,
     },
     /// An unchecked interface (external GDS or unmigrated legacy projection)
@@ -119,15 +119,15 @@ impl fmt::Display for InterfaceError {
             InterfaceError::Malformed(msg) => write!(f, "malformed physical interface: {msg}"),
             InterfaceError::Region {
                 port,
-                site_key,
+                pin_key,
                 error,
             } => {
-                if site_key.is_empty() {
+                if pin_key.is_empty() {
                     write!(f, "invalid region on port `{port}`: {error}")
                 } else {
                     write!(
                         f,
-                        "invalid region on port `{port}` pin `{site_key}`: {error}"
+                        "invalid region on port `{port}` pin `{pin_key}`: {error}"
                     )
                 }
             }
@@ -245,18 +245,18 @@ pub fn normalize(iface: &PhysicalInterface) -> Result<PhysicalInterface, Interfa
     let mut out = iface.clone();
     clear_unknown_fields_interface(&mut out);
     for port in &mut out.ports {
-        for site in &mut port.sites {
-            let region = match site.region.as_option() {
+        for pin in &mut port.pins {
+            let region = match pin.region.as_option() {
                 Some(proto) => Region::from_proto_normalized(proto).map_err(|error| {
                     InterfaceError::Region {
                         port: port.name.clone(),
-                        site_key: site.key.clone(),
+                        pin_key: pin.key.clone(),
                         error,
                     }
                 })?,
                 None => Region::empty(),
             };
-            site.region = MessageField::some(region.to_proto());
+            pin.region = MessageField::some(region.to_proto());
         }
     }
     Ok(out)
@@ -274,7 +274,7 @@ pub fn canonical_bytes(iface: &PhysicalInterface) -> Result<Vec<u8>, InterfaceEr
 /// Normalizes all equivalent region subdivisions first, clears unknown fields,
 /// and excludes ONLY target identity (`identity.target_label`). Preserves
 /// ordering (port groups, ports, landmarks, pins), origins, policy
-/// (`can_leave_open`, `optional_site`, `requirements`), guarantees, PDK/circuit
+/// (`can_leave_open`, `optional_pin`, `requirements`), guarantees, PDK/circuit
 /// digests, `declarations_digest`, `child_interfaces`, cell fingerprint, and
 /// `unchecked` status.
 pub fn canonical_public_bytes(iface: &PhysicalInterface) -> Result<Vec<u8>, InterfaceError> {
@@ -332,8 +332,8 @@ pub fn expected_identity_of(
 /// Canonical `SourceHandle.handle` identifier for one `connect(...)`
 /// requirement on `port`, keeping multiple active requirements on the same
 /// port distinct regardless of declaration or canonicalization order.
-pub fn connect_source_handle(port: &str, form: ConnectForm, site_keys: &[String]) -> String {
-    let mut keys: Vec<&str> = site_keys.iter().map(String::as_str).collect();
+pub fn connect_source_handle(port: &str, form: ConnectForm, pin_keys: &[String]) -> String {
+    let mut keys: Vec<&str> = pin_keys.iter().map(String::as_str).collect();
     keys.sort_unstable();
     keys.dedup();
     let form_tag = match form {
@@ -355,9 +355,9 @@ pub fn resolve_port_connect_requirements(
     let mut out: Vec<ConnectRequirement> = Vec::new();
     let mut has_explicit = false;
     let active_keys: Vec<String> = port
-        .sites
+        .pins
         .iter()
-        .filter(|s| !s.optional_site)
+        .filter(|s| !s.optional_pin)
         .map(|s| s.key.clone())
         .collect();
     let active_set: HashSet<&str> = active_keys.iter().map(String::as_str).collect();
@@ -374,7 +374,7 @@ pub fn resolve_port_connect_requirements(
                     out.extend(fwd.resolved_connects.iter().cloned());
                 } else {
                     let forwarded_active: Vec<String> = fwd
-                        .site_keys
+                        .pin_keys
                         .iter()
                         .filter(|k| active_set.contains(k.as_str()))
                         .cloned()
@@ -382,7 +382,7 @@ pub fn resolve_port_connect_requirements(
                     if !forwarded_active.is_empty() {
                         out.push(ConnectRequirement {
                             form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
-                            site_keys: forwarded_active,
+                            pin_keys: forwarded_active,
                             ..Default::default()
                         });
                     }
@@ -395,7 +395,7 @@ pub fn resolve_port_connect_requirements(
     if !has_explicit && !active_keys.is_empty() {
         out.push(ConnectRequirement {
             form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
-            site_keys: active_keys,
+            pin_keys: active_keys,
             ..Default::default()
         });
     }
@@ -814,13 +814,13 @@ pub fn project_external_gds(
     let bounds = bbox(tree).map_err(InterfaceError::Bbox)?;
     let cell_fp = top_cell_fingerprint(tree)?;
     let gds_digest = sha256_hex(gds_bytes);
-    let pins = cell_box::pins(tree, 0);
+    let declared = cell_box::pins(tree, 0);
 
     // Group declared pins by net in first-seen order without merging or
     // inferring grouping, preserving every declared pin rectangle and layer.
     let mut net_order: Vec<&str> = Vec::new();
     let mut by_net: BTreeMap<&str, Vec<(&str, Rect)>> = BTreeMap::new();
-    for pin in pins {
+    for pin in declared {
         let rect = cell_tree::rect(pin.rect.as_option());
         let entry = by_net.entry(pin.net.as_str()).or_insert_with(|| {
             net_order.push(pin.net.as_str());
@@ -832,20 +832,20 @@ pub fn project_external_gds(
     let mut ports = Vec::with_capacity(net_order.len());
     for net in net_order {
         let net_pins = &by_net[net];
-        let single_unnamed_site = net_pins.len() == 1;
-        let mut sites = Vec::with_capacity(net_pins.len());
+        let single_unnamed_pin = net_pins.len() == 1;
+        let mut pins = Vec::with_capacity(net_pins.len());
         for (idx, &(layer, rect)) in net_pins.iter().enumerate() {
-            let key = if single_unnamed_site {
+            let key = if single_unnamed_pin {
                 String::new()
             } else {
                 format!("pin_{idx}")
             };
             let region = Region::from_rects([rect]).map_err(|error| InterfaceError::Region {
                 port: net.to_string(),
-                site_key: key.clone(),
+                pin_key: key.clone(),
                 error,
             })?;
-            sites.push(Site {
+            pins.push(InterfacePin {
                 key,
                 layer: layer.to_string(),
                 region: MessageField::some(region.to_proto()),
@@ -854,8 +854,8 @@ pub fn project_external_gds(
         }
         ports.push(InterfacePort {
             name: net.to_string(),
-            single_unnamed_site,
-            sites,
+            single_unnamed_pin,
+            pins,
             ..Default::default()
         });
     }
@@ -904,7 +904,7 @@ pub fn project_external_gds(
             witnesses: vec![MeasuredWitness {
                 label: "declared_pins".to_string(),
                 unit: "count".to_string(),
-                actual: pins.len() as i64,
+                actual: declared.len() as i64,
                 requested: 0,
                 detail: format!("gds_cell={gds_cell}, gds_digest={gds_digest}"),
                 ..Default::default()
@@ -1069,9 +1069,9 @@ pub fn clear_unknown_fields_interface(iface: &mut PhysicalInterface) {
     }
     for port in &mut iface.ports {
         port.__buffa_unknown_fields.clear();
-        for site in &mut port.sites {
-            site.__buffa_unknown_fields.clear();
-            if let Some(region) = site.region.as_option_mut() {
+        for pin in &mut port.pins {
+            pin.__buffa_unknown_fields.clear();
+            if let Some(region) = pin.region.as_option_mut() {
                 region.__buffa_unknown_fields.clear();
                 for slab in &mut region.slabs {
                     slab.__buffa_unknown_fields.clear();
@@ -1080,13 +1080,13 @@ pub fn clear_unknown_fields_interface(iface: &mut PhysicalInterface) {
                     }
                 }
             }
-            if let Some(des) = site.designated.as_option_mut() {
+            if let Some(des) = pin.designated.as_option_mut() {
                 des.__buffa_unknown_fields.clear();
                 for end in &mut des.mating_ends {
                     end.__buffa_unknown_fields.clear();
                 }
             }
-            for origin in &mut site.origins {
+            for origin in &mut pin.origins {
                 origin.__buffa_unknown_fields.clear();
             }
         }
@@ -1212,14 +1212,14 @@ pub fn format_quarter_nm(quarter_nm: i128) -> String {
     }
 }
 
-/// Returns the known straight-conductor orientation of a [`Site`], preferring
+/// Returns the known straight-conductor orientation of a [`InterfacePin`], preferring
 /// its explicit `straight_orientation` and falling back to its
 /// `designated` conductor strip orientation if set.
-pub fn site_straight_orientation(site: &Site) -> Axis {
-    if let Some(axis) = known_axis(site.straight_orientation) {
+pub fn pin_straight_orientation(pin: &InterfacePin) -> Axis {
+    if let Some(axis) = known_axis(pin.straight_orientation) {
         return axis;
     }
-    if let Some(designated) = site.designated.as_option()
+    if let Some(designated) = pin.designated.as_option()
         && let Some(axis) = known_axis(designated.orientation)
     {
         return axis;
@@ -1229,14 +1229,14 @@ pub fn site_straight_orientation(site: &Site) -> Axis {
 
 /// Returns the effective straight-conductor orientation for deriving a placed
 /// pin's midline: prefers `designated_orientation` whenever a designated
-/// conductor strip is present (matching [`placed_site_strip_rect`]), and falls
+/// conductor strip is present (matching [`placed_pin_strip_rect`]), and falls
 /// back to `straight_orientation`.
 ///
 /// Keeping `straight_orientation` and `designated_orientation` stored
 /// independently on placed contacts while sharing this helper for midline
 /// derivation ensures forwarding never promotes `designated.orientation` into
-/// `Site.straight_orientation`.
-pub fn placed_site_effective_orientation(
+/// `InterfacePin.straight_orientation`.
+pub fn placed_pin_effective_orientation(
     straight_orientation: Axis,
     has_designated_rect: bool,
     designated_orientation: Axis,
@@ -1257,7 +1257,7 @@ pub fn placed_site_effective_orientation(
 /// For a horizontal conductor (`AXIS_HORIZONTAL`), returns `(y0, y1)` (so its
 /// horizontal midline lies at `2 * (y0 + y1)` quarter-nm). For a vertical
 /// conductor (`AXIS_VERTICAL`), returns `(x0, x1)`.
-pub fn site_transverse_bounds(region: &Region, orientation: Axis) -> Option<(i64, i64)> {
+pub fn pin_transverse_bounds(region: &Region, orientation: Axis) -> Option<(i64, i64)> {
     let rect = region.single_rect()?;
     match orientation {
         Axis::AXIS_HORIZONTAL => Some((rect.y0, rect.y1)),
@@ -1275,7 +1275,7 @@ pub fn site_transverse_bounds(region: &Region, orientation: Axis) -> Option<(i64
 /// when `region` is non-rectangular (for example an L- or U-shaped pin with a
 /// designated arm). Otherwise requires `region` to be a single rectangle,
 /// rejecting an undesignated non-rectangular bend.
-pub fn placed_site_strip_rect(
+pub fn placed_pin_strip_rect(
     orientation: Axis,
     designated_rect: Option<Rect>,
     region: Option<&Region>,
@@ -1301,16 +1301,16 @@ pub fn rect_midline_quarter_nm(rect: Rect, orientation: Axis) -> Option<i128> {
 }
 
 /// Returns the exact signed quarter-nm midline coordinate of a placed checked
-/// pin given its proto `site_orientation`, optional `site_designated_rect`,
-/// and optional `site_region`, or `None` if the pin is undirected or
+/// pin given its proto `pin_orientation`, optional `pin_designated_rect`,
+/// and optional `pin_region`, or `None` if the pin is undirected or
 /// non-rectangular without a designated conductor strip.
-pub fn placed_site_midline_quarter_nm(
+pub fn placed_pin_midline_quarter_nm(
     orientation: Axis,
     designated_rect: Option<&ProtoRect>,
-    site_region: Option<&physical_interface_rust_proto::ledare::CanonicalRegion>,
+    pin_region: Option<&physical_interface_rust_proto::ledare::CanonicalRegion>,
 ) -> Option<i128> {
     let designated = designated_rect.map(|r| Rect::new(r.x0, r.y0, r.x1, r.y1));
-    let region = site_region.and_then(|r| Region::from_proto_normalized(r).ok());
-    let strip = placed_site_strip_rect(orientation, designated, region.as_ref())?;
+    let region = pin_region.and_then(|r| Region::from_proto_normalized(r).ok());
+    let strip = placed_pin_strip_rect(orientation, designated, region.as_ref())?;
     rect_midline_quarter_nm(strip, orientation)
 }

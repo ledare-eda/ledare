@@ -131,7 +131,7 @@ fn subcell_pin(row: &str, instance: &str, port: &str, pin_index: usize) -> Place
         port: port.into(),
         outer_net: port.into(),
         pin_index,
-        site_key: None,
+        pin_key: None,
     }
 }
 
@@ -151,7 +151,7 @@ fn block_pin(
         port: port.into(),
         outer_net: outer_net.into(),
         pin_index,
-        site_key: None,
+        pin_key: None,
     }
 }
 
@@ -1618,9 +1618,9 @@ fn sized_cuts_excluded_from_coverage_while_preserving_connectivity() {
 }
 
 #[test]
-fn checked_named_sites_are_compared_by_site_key_for_single_cuts() {
+fn checked_named_pins_are_compared_by_pin_key_for_single_cuts() {
     use physical_interface_rust_proto::ledare::{
-        CanonicalRegion, InterfacePort, PhysicalInterface, RegionSlab, Site, YInterval,
+        CanonicalRegion, InterfacePin, InterfacePort, PhysicalInterface, RegionSlab, YInterval,
     };
 
     let tech = sky130_tech();
@@ -1648,7 +1648,7 @@ fn checked_named_sites_are_compared_by_site_key_for_single_cuts() {
         }
         geo
     };
-    let make_site = |key: &str, x0: i64, x1: i64| Site {
+    let make_pin = |key: &str, x0: i64, x1: i64| InterfacePin {
         key: key.into(),
         layer: "m1".into(),
         region: MessageField::some(CanonicalRegion {
@@ -1669,7 +1669,7 @@ fn checked_named_sites_are_compared_by_site_key_for_single_cuts() {
     let iface = PhysicalInterface {
         ports: vec![InterfacePort {
             name: "vss".into(),
-            sites: vec![make_site("left", 0, 400), make_site("right", 1000, 1400)],
+            pins: vec![make_pin("left", 0, 400), make_pin("right", 1000, 1400)],
             ..Default::default()
         }],
         ..Default::default()
@@ -1697,7 +1697,7 @@ fn checked_named_sites_are_compared_by_site_key_for_single_cuts() {
             port: "vss".into(),
             outer_net: "vss".into(),
             pin_index: 0,
-            site_key: Some("left".into()),
+            pin_key: Some("left".into()),
         },
     );
     pins.insert(
@@ -1710,7 +1710,7 @@ fn checked_named_sites_are_compared_by_site_key_for_single_cuts() {
             port: "vss".into(),
             outer_net: "vss".into(),
             pin_index: 0,
-            site_key: Some("left".into()),
+            pin_key: Some("left".into()),
         },
     );
     let top = Module {

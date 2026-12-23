@@ -9,10 +9,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
 use expansion_rust_proto::ledare::stick::{
-    AuthoredAccessLeaf, AuthoredChildLandmark, AuthoredChildSite, AuthoredConnect,
+    AuthoredAccessLeaf, AuthoredChildLandmark, AuthoredChildPin, AuthoredConnect,
     AuthoredContinuable, AuthoredInterface, AuthoredLandmark, AuthoredLine, AuthoredLineAt,
-    AuthoredLineMidpoint, AuthoredLineSource, AuthoredPort, AuthoredRail, AuthoredReaches,
-    AuthoredSegments, AuthoredSite, AuthoredSiteKeys, AuthoredWholeForward, authored_access_leaf,
+    AuthoredLineMidpoint, AuthoredLineSource, AuthoredPin, AuthoredPinKeys, AuthoredPort,
+    AuthoredRail, AuthoredReaches, AuthoredSegments, AuthoredWholeForward, authored_access_leaf,
     authored_connect, authored_line, authored_line_source,
 };
 use graph_rust_proto::ledare::routing::{node, segment};
@@ -55,7 +55,7 @@ struct PortExportTracker {
     segments: BTreeMap<String, String>,
     rails: BTreeMap<String, String>,
     pin_nodes: BTreeMap<String, String>,
-    child_sites: BTreeMap<String, String>,
+    child_pins: BTreeMap<String, String>,
     /// When true, expand access references without claiming uniqueness or
     /// emitting `Graph.exports` / synthetic rail pins (used for `continuable`
     /// `along` references).
@@ -225,11 +225,11 @@ impl<'a> Expander<'a> {
                 if !shape.net.is_empty() {
                     source_net.insert(c.name.as_str(), shape.net.as_str());
                 }
-                if c.checked_site {
-                    if c.site_mating_ends.iter().any(|e| e.continuable)
-                        && let Some(rect) = c.site_designated_rect.as_option()
+                if c.checked_pin {
+                    if c.pin_mating_ends.iter().any(|e| e.continuable)
+                        && let Some(rect) = c.pin_designated_rect.as_option()
                     {
-                        let upright = match c.site_designated_orientation.as_known() {
+                        let upright = match c.pin_designated_orientation.as_known() {
                             Some(Axis::AXIS_VERTICAL) => true,
                             Some(Axis::AXIS_HORIZONTAL) => false,
                             _ => continue,
@@ -523,7 +523,7 @@ impl<'a> Expander<'a> {
                     GuaranteeKind::Continuable {
                         of,
                         port,
-                        site,
+                        pin_key,
                         along,
                         to,
                     } => {
@@ -536,9 +536,9 @@ impl<'a> Expander<'a> {
                             );
                             continue;
                         };
-                        let resolved_site = match site {
+                        let resolved_key = match pin_key {
                             Some(req) => {
-                                if !ap.named_sites {
+                                if !ap.named_pins {
                                     self.fail(
                                         g.range,
                                         format!(
@@ -549,9 +549,9 @@ impl<'a> Expander<'a> {
                                     );
                                     continue;
                                 }
-                                if !ap.sites.iter().any(|s| s.key == *req) {
+                                if !ap.pins.iter().any(|s| s.key == *req) {
                                     let keys: Vec<String> =
-                                        ap.sites.iter().map(|s| format!("{:?}", s.key)).collect();
+                                        ap.pins.iter().map(|s| format!("{:?}", s.key)).collect();
                                     self.fail(
                                         g.range,
                                         format!(
@@ -565,9 +565,9 @@ impl<'a> Expander<'a> {
                                 req.clone()
                             }
                             None => {
-                                if ap.sites.len() == 1 {
-                                    ap.sites[0].key.clone()
-                                } else if ap.sites.is_empty() {
+                                if ap.pins.len() == 1 {
+                                    ap.pins[0].key.clone()
+                                } else if ap.pins.is_empty() {
                                     self.fail(
                                         g.range,
                                         format!(
@@ -578,7 +578,7 @@ impl<'a> Expander<'a> {
                                     continue;
                                 } else {
                                     let keys: Vec<String> =
-                                        ap.sites.iter().map(|s| format!("{:?}", s.key)).collect();
+                                        ap.pins.iter().map(|s| format!("{:?}", s.key)).collect();
                                     self.fail(
                                         g.range,
                                         format!(
@@ -591,17 +591,17 @@ impl<'a> Expander<'a> {
                                 }
                             }
                         };
-                        if !seen_continuables.insert((port.clone(), resolved_site.clone())) {
-                            let site_desc = if resolved_site.is_empty() {
+                        if !seen_continuables.insert((port.clone(), resolved_key.clone())) {
+                            let pin_desc = if resolved_key.is_empty() {
                                 String::new()
                             } else {
-                                format!(" pin {resolved_site:?}")
+                                format!(" pin {resolved_key:?}")
                             };
                             self.fail(
                                 g.range,
                                 format!(
                                     "duplicate active `continuable` guarantee on port \
-                                     {port:?}{site_desc}: one pin offers at most one continuable \
+                                     {port:?}{pin_desc}: one pin offers at most one continuable \
                                      conductor"
                                 ),
                             );
@@ -639,15 +639,15 @@ impl<'a> Expander<'a> {
                         } else {
                             MessageField::none()
                         };
-                        let label = if resolved_site.is_empty() {
+                        let label = if resolved_key.is_empty() {
                             format!("continuable({})", of.written(port))
                         } else {
-                            format!("continuable({}, key = {resolved_site:?})", of.written(port))
+                            format!("continuable({}, key = {resolved_key:?})", of.written(port))
                         };
                         authored.continuables.push(AuthoredContinuable {
                             port: port.clone(),
-                            site_key: resolved_site,
-                            site_explicit: site.is_some(),
+                            pin_key: resolved_key,
+                            key_explicit: pin_key.is_some(),
                             to_edge,
                             along: along_leaf,
                             label,
@@ -660,11 +660,11 @@ impl<'a> Expander<'a> {
                         of,
                         port,
                         to,
-                        site,
+                        pin_key,
                         along,
                         from_group,
                     } => {
-                        let decl_label = match (from_group.as_deref(), site.as_deref()) {
+                        let decl_label = match (from_group.as_deref(), pin_key.as_deref()) {
                             (Some(group), _) => {
                                 format!("reaches(port_group({group:?})) (member {port:?})")
                             }
@@ -682,9 +682,9 @@ impl<'a> Expander<'a> {
                             );
                             continue;
                         };
-                        let resolved_site = match site {
+                        let resolved_key = match pin_key {
                             Some(req) => {
-                                if !ap.named_sites {
+                                if !ap.named_pins {
                                     self.fail(
                                         g.range,
                                         format!(
@@ -694,9 +694,9 @@ impl<'a> Expander<'a> {
                                     );
                                     continue;
                                 }
-                                if !ap.sites.iter().any(|s| s.key == *req) {
+                                if !ap.pins.iter().any(|s| s.key == *req) {
                                     let keys: Vec<String> =
-                                        ap.sites.iter().map(|s| format!("{:?}", s.key)).collect();
+                                        ap.pins.iter().map(|s| format!("{:?}", s.key)).collect();
                                     self.fail(
                                         g.range,
                                         format!(
@@ -710,9 +710,9 @@ impl<'a> Expander<'a> {
                                 req.clone()
                             }
                             None => {
-                                if ap.sites.len() == 1 {
-                                    ap.sites[0].key.clone()
-                                } else if ap.sites.is_empty() {
+                                if ap.pins.len() == 1 {
+                                    ap.pins[0].key.clone()
+                                } else if ap.pins.is_empty() {
                                     self.fail(
                                         g.range,
                                         format!(
@@ -723,7 +723,7 @@ impl<'a> Expander<'a> {
                                     continue;
                                 } else {
                                     let keys: Vec<String> =
-                                        ap.sites.iter().map(|s| format!("{:?}", s.key)).collect();
+                                        ap.pins.iter().map(|s| format!("{:?}", s.key)).collect();
                                     if let Some(group) = from_group.as_deref() {
                                         self.fail(
                                             g.range,
@@ -733,7 +733,7 @@ impl<'a> Expander<'a> {
                                                  pin on each member port; declare individual \
                                                  `reaches(port({port:?}), key = ..., to = ...)` \
                                                  guarantees instead",
-                                                ap.sites.len(),
+                                                ap.pins.len(),
                                                 keys.join(", ")
                                             ),
                                         );
@@ -751,30 +751,30 @@ impl<'a> Expander<'a> {
                                 }
                             }
                         };
-                        let label = match (from_group.as_deref(), resolved_site.is_empty()) {
+                        let label = match (from_group.as_deref(), resolved_key.is_empty()) {
                             (Some(group), _) => {
                                 format!("reaches(port_group({group:?})) (member {port:?})")
                             }
                             (None, true) => format!("reaches({})", of.written(port)),
                             (None, false) => {
-                                format!("reaches({}, key = {resolved_site:?})", of.written(port))
+                                format!("reaches({}, key = {resolved_key:?})", of.written(port))
                             }
                         };
                         let mut dup = false;
                         for &edge in to {
                             if let Some((first_span, first_label)) =
-                                seen_reaches.get(&(port.clone(), resolved_site.clone(), edge))
+                                seen_reaches.get(&(port.clone(), resolved_key.clone(), edge))
                             {
-                                let site_desc = if resolved_site.is_empty() {
+                                let pin_desc = if resolved_key.is_empty() {
                                     String::new()
                                 } else {
-                                    format!(" pin {resolved_site:?}")
+                                    format!(" pin {resolved_key:?}")
                                 };
                                 self.fail(
                                     g.range,
                                     format!(
                                         "duplicate explicit mating offer on port \
-                                         {port:?}{site_desc} side {:?}: `{label}` conflicts with \
+                                         {port:?}{pin_desc} side {:?}: `{label}` conflicts with \
                                          earlier `{first_label}` (at byte {})",
                                         edge.as_str(),
                                         first_span.start
@@ -783,7 +783,7 @@ impl<'a> Expander<'a> {
                                 dup = true;
                             } else {
                                 seen_reaches.insert(
-                                    (port.clone(), resolved_site.clone(), edge),
+                                    (port.clone(), resolved_key.clone(), edge),
                                     (g.range, label.clone()),
                                 );
                             }
@@ -824,8 +824,8 @@ impl<'a> Expander<'a> {
                         };
                         authored.reaches.push(AuthoredReaches {
                             port: port.clone(),
-                            site_key: resolved_site,
-                            site_explicit: site.is_some(),
+                            pin_key: resolved_key,
+                            key_explicit: pin_key.is_some(),
                             to_edges: to.iter().map(|e| e.as_str().to_string()).collect(),
                             along: along_leaf,
                             label,
@@ -881,11 +881,11 @@ impl<'a> Expander<'a> {
         None
     }
 
-    fn format_placed_port_site_keys(row: &Row, pi: &PlacedInstance, net: &str) -> String {
+    fn format_placed_port_pin_keys(row: &Row, pi: &PlacedInstance, net: &str) -> String {
         let Some(port) = pi.ports.iter().find(|p| p.name == net) else {
             return "none".to_string();
         };
-        if port.single_unnamed_site {
+        if port.single_unnamed_pin {
             return "<single unnamed pin>".to_string();
         }
         let keys: Vec<String> = port
@@ -893,10 +893,10 @@ impl<'a> Expander<'a> {
             .iter()
             .filter_map(|cname| row.contacts.iter().find(|c| c.name == *cname))
             .map(|c| {
-                if c.site_key.is_empty() {
+                if c.pin_key.is_empty() {
                     "<unnamed>".to_string()
                 } else {
-                    format!("{:?}", c.site_key)
+                    format!("{:?}", c.pin_key)
                 }
             })
             .collect();
@@ -922,15 +922,15 @@ impl<'a> Expander<'a> {
         port: &PortDecl,
         run_members: &BTreeMap<String, Vec<String>>,
     ) -> Option<AuthoredPort> {
-        let mut sites = Vec::new();
+        let mut pins = Vec::new();
         let mut tracker = PortExportTracker::default();
-        let (named_sites, whole_forward) = match &port.body {
+        let (named_pins, whole_forward) = match &port.body {
             PortBody::Single(access) => {
                 let mut leaves = Vec::new();
                 self.expand_access_expr(&port.name, access, run_members, &mut tracker, &mut leaves);
-                sites.push(AuthoredSite {
+                pins.push(AuthoredPin {
                     key: String::new(),
-                    optional_site: false,
+                    optional_pin: false,
                     leaves,
                     start: access.range().start,
                     end: access.range().end,
@@ -938,24 +938,24 @@ impl<'a> Expander<'a> {
                 });
                 (false, MessageField::none())
             }
-            PortBody::Sites {
-                sites: decl_sites, ..
+            PortBody::Pins {
+                pins: decl_pins, ..
             } => {
-                for site in decl_sites {
+                for pin in decl_pins {
                     let mut leaves = Vec::new();
                     self.expand_access_expr(
                         &port.name,
-                        &site.access,
+                        &pin.access,
                         run_members,
                         &mut tracker,
                         &mut leaves,
                     );
-                    sites.push(AuthoredSite {
-                        key: site.key.clone(),
-                        optional_site: site.optional,
+                    pins.push(AuthoredPin {
+                        key: pin.key.clone(),
+                        optional_pin: pin.optional,
                         leaves,
-                        start: site.key_range.start,
-                        end: site.access.range().end,
+                        start: pin.key_range.start,
+                        end: pin.access.range().end,
                         ..Default::default()
                     });
                 }
@@ -1055,7 +1055,7 @@ impl<'a> Expander<'a> {
                             return None;
                         }
                         None => {
-                            let keys = Self::format_placed_port_site_keys(row, pi, &port.name);
+                            let keys = Self::format_placed_port_pin_keys(row, pi, &port.name);
                             let suggest = if let Some(group) = from_group {
                                 format!(
                                     "exclude rewritten member `{instance}.{child_port}` with \
@@ -1115,20 +1115,20 @@ impl<'a> Expander<'a> {
                         );
                         return None;
                     };
-                    sites.push(AuthoredSite {
-                        key: contact.site_key.clone(),
-                        optional_site: contact.optional_site,
+                    pins.push(AuthoredPin {
+                        key: contact.pin_key.clone(),
+                        optional_pin: contact.optional_pin,
                         leaves: vec![AuthoredAccessLeaf {
                             label: source_desc.clone(),
                             start: port.range.start,
                             end: port.range.end,
-                            kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
-                                AuthoredChildSite {
+                            kind: Some(authored_access_leaf::Kind::ChildPin(Box::new(
+                                AuthoredChildPin {
                                     contact: contact.name.clone(),
                                     row: row.name.clone(),
                                     instance: placed_inst.instance.clone(),
                                     child_port: placed_port_name.to_string(),
-                                    child_site_key: contact.site_key.clone(),
+                                    child_pin_key: contact.pin_key.clone(),
                                     ..Default::default()
                                 },
                             ))),
@@ -1140,7 +1140,7 @@ impl<'a> Expander<'a> {
                     });
                 }
                 (
-                    !port_meta.single_unnamed_site,
+                    !port_meta.single_unnamed_pin,
                     MessageField::some(AuthoredWholeForward {
                         instance: instance.clone(),
                         child_port: child_port.clone(),
@@ -1151,8 +1151,8 @@ impl<'a> Expander<'a> {
         };
         Some(AuthoredPort {
             name: port.name.clone(),
-            named_sites,
-            sites,
+            named_pins,
+            pins,
             whole_forward,
             start: port.range.start,
             end: port.range.end,
@@ -1210,8 +1210,8 @@ impl<'a> Expander<'a> {
                     out,
                 );
             }
-            AccessExpr::Site { pin, range } => {
-                if let Some(leaf) = self.expand_access_site(port_name, pin, *range, tracker) {
+            AccessExpr::Pin { pin, range } => {
+                if let Some(leaf) = self.expand_access_pin(port_name, pin, *range, tracker) {
                     out.push(leaf);
                 }
             }
@@ -1262,7 +1262,7 @@ impl<'a> Expander<'a> {
                     set.net
                 );
                 if !tracker.suppress_exports {
-                    if let Some(first) = tracker.child_sites.get(&c.name) {
+                    if let Some(first) = tracker.child_pins.get(&c.name) {
                         self.fail(
                             set.range,
                             format!(
@@ -1272,20 +1272,20 @@ impl<'a> Expander<'a> {
                         );
                         return;
                     }
-                    tracker.child_sites.insert(c.name.clone(), label.clone());
+                    tracker.child_pins.insert(c.name.clone(), label.clone());
                 }
                 let row_name = self.label(self.lines.band(set.of.band));
                 out.push(AuthoredAccessLeaf {
                     label,
                     start: set.range.start,
                     end: set.range.end,
-                    kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
-                        AuthoredChildSite {
+                    kind: Some(authored_access_leaf::Kind::ChildPin(Box::new(
+                        AuthoredChildPin {
                             contact: c.name.clone(),
                             row: row_name,
                             instance: c.device.clone(),
                             child_port: c.terminal.clone(),
-                            child_site_key: c.site_key.clone(),
+                            child_pin_key: c.pin_key.clone(),
                             ..Default::default()
                         },
                     ))),
@@ -2702,7 +2702,7 @@ impl<'a> Expander<'a> {
         }
     }
 
-    fn expand_access_site(
+    fn expand_access_pin(
         &mut self,
         port_name: &str,
         pin: &PinEntry,
@@ -2716,7 +2716,7 @@ impl<'a> Expander<'a> {
                 let keys_hint = match (row_opt, pi_opt) {
                     (Some(r), Some(pi)) => format!(
                         " (available pin keys on {port_name:?}: {})",
-                        Self::format_placed_port_site_keys(r, pi, port_name)
+                        Self::format_placed_port_pin_keys(r, pi, port_name)
                     ),
                     _ => String::new(),
                 };
@@ -2742,11 +2742,11 @@ impl<'a> Expander<'a> {
             }
             return None;
         };
-        let contact = match self.placed.select_child_site(
+        let contact = match self.placed.select_child_pin(
             row,
             &pin.device,
             &pin.terminal,
-            pin.site.as_ref().map(|s| s.value.as_str()),
+            pin.pin_key.as_ref().map(|s| s.value.as_str()),
             &format!("port {port_name:?}"),
         ) {
             Ok(c) => c,
@@ -2757,7 +2757,7 @@ impl<'a> Expander<'a> {
         };
         let label = pin.code();
         if !tracker.suppress_exports {
-            if let Some(first) = tracker.child_sites.get(&contact.name) {
+            if let Some(first) = tracker.child_pins.get(&contact.name) {
                 self.fail(
                     range,
                     format!(
@@ -2768,20 +2768,20 @@ impl<'a> Expander<'a> {
                 return None;
             }
             tracker
-                .child_sites
+                .child_pins
                 .insert(contact.name.clone(), label.clone());
         }
         Some(AuthoredAccessLeaf {
             label,
             start: range.start,
             end: range.end,
-            kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
-                AuthoredChildSite {
+            kind: Some(authored_access_leaf::Kind::ChildPin(Box::new(
+                AuthoredChildPin {
                     contact: contact.name.clone(),
                     row: row.name.clone(),
                     instance: contact.device.clone(),
                     child_port: contact.terminal.clone(),
-                    child_site_key: contact.site_key.clone(),
+                    child_pin_key: contact.pin_key.clone(),
                     ..Default::default()
                 },
             ))),
@@ -3286,7 +3286,7 @@ impl<'a> Expander<'a> {
             MidlineSource::Conductor(id, range) => {
                 self.midline_of_conductor(*id, *range, run_members)
             }
-            MidlineSource::Site { pin, range } => {
+            MidlineSource::Pin { pin, range } => {
                 let Some(row) = self.placed.row_of_instance(&pin.device) else {
                     if let Some((row_id, sub, _, pi_opt)) =
                         self.intervening_subcell_row(&pin.device)
@@ -3323,11 +3323,11 @@ impl<'a> Expander<'a> {
                     }
                     return None;
                 };
-                let contact = match self.placed.select_child_site(
+                let contact = match self.placed.select_child_pin(
                     row,
                     &pin.device,
                     &pin.terminal,
-                    pin.site.as_ref().map(|s| s.value.as_str()),
+                    pin.pin_key.as_ref().map(|s| s.value.as_str()),
                     "midline",
                 ) {
                     Ok(c) => c,
@@ -3496,21 +3496,21 @@ impl<'a> Expander<'a> {
         label: String,
         range: Span,
     ) -> Option<(AuthoredLineSource, Axis, Option<LineTerm>)> {
-        let axis = physical_interface::placed_site_effective_orientation(
+        let axis = physical_interface::placed_pin_effective_orientation(
             contact
-                .site_orientation
+                .pin_orientation
                 .as_known()
                 .unwrap_or(Axis::AXIS_UNSPECIFIED),
-            contact.site_designated_rect.is_set(),
+            contact.pin_designated_rect.is_set(),
             contact
-                .site_designated_orientation
+                .pin_designated_orientation
                 .as_known()
                 .unwrap_or(Axis::AXIS_UNSPECIFIED),
         );
-        let Some(coord_qnm_i128) = physical_interface::placed_site_midline_quarter_nm(
+        let Some(coord_qnm_i128) = physical_interface::placed_pin_midline_quarter_nm(
             axis,
-            contact.site_designated_rect.as_option(),
-            contact.site_region.as_option(),
+            contact.pin_designated_rect.as_option(),
+            contact.pin_region.as_option(),
         ) else {
             self.fail(
                 range,
@@ -3522,17 +3522,17 @@ impl<'a> Expander<'a> {
             return None;
         };
         let coord_qnm = i64::try_from(coord_qnm_i128).ok()?;
-        let term = placed_line_term(rows, row, axis, coord_qnm, format!("site:{}", contact.name));
+        let term = placed_line_term(rows, row, axis, coord_qnm, format!("pin:{}", contact.name));
         Some((
             AuthoredLineSource {
                 label,
-                kind: Some(authored_line_source::Kind::ChildSite(Box::new(
-                    AuthoredChildSite {
+                kind: Some(authored_line_source::Kind::ChildPin(Box::new(
+                    AuthoredChildPin {
                         contact: contact.name.clone(),
                         row: row.name.clone(),
                         instance: contact.device.clone(),
                         child_port: contact.terminal.clone(),
-                        child_site_key: contact.site_key.clone(),
+                        child_pin_key: contact.pin_key.clone(),
                         ..Default::default()
                     },
                 ))),
@@ -3647,15 +3647,15 @@ fn placed_line_term(
 
 fn expand_authored_connect(req: &ConnectDecl) -> AuthoredConnect {
     let kind = match &req.kind {
-        ConnectKind::AllOf(keys) => authored_connect::Kind::AllOf(Box::new(AuthoredSiteKeys {
+        ConnectKind::AllOf(keys) => authored_connect::Kind::AllOf(Box::new(AuthoredPinKeys {
             keys: keys.clone(),
             ..Default::default()
         })),
-        ConnectKind::AnyOf(keys) => authored_connect::Kind::AnyOf(Box::new(AuthoredSiteKeys {
+        ConnectKind::AnyOf(keys) => authored_connect::Kind::AnyOf(Box::new(AuthoredPinKeys {
             keys: keys.clone(),
             ..Default::default()
         })),
-        ConnectKind::AllSites => authored_connect::Kind::AllSites(true),
+        ConnectKind::AllPins => authored_connect::Kind::AllPins(true),
     };
     AuthoredConnect {
         port: req.port.clone(),
@@ -3970,10 +3970,10 @@ impl Expander<'_> {
 
             if let Some(authored) = self.authored_interface.as_ref() {
                 for port in authored.ports.iter().filter(|p| p.name == by) {
-                    for site in &port.sites {
-                        for leaf in &site.leaves {
+                    for pin in &port.pins {
+                        for leaf in &pin.leaves {
                             match &leaf.kind {
-                                Some(authored_access_leaf::Kind::ChildSite(cs)) => {
+                                Some(authored_access_leaf::Kind::ChildPin(cs)) => {
                                     roots.insert(GroundNode::Contact(cs.contact.clone()));
                                 }
                                 Some(authored_access_leaf::Kind::Rail(r)) => {

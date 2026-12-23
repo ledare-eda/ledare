@@ -76,7 +76,7 @@ ledare_exceptions(
     targets = [
         ":checked_drawn_abutting_pin1",
         ":checked_drawn_l",
-        ":checked_drawn_two_site",
+        ":checked_drawn_two_pin",
         ":cut_across",
         ":diode_row",
         ":drawn",
@@ -1775,7 +1775,7 @@ py_test(
 
 # Checked child variants and parent fixtures exercising exact nonrectangular
 # pin forwarding, named pin survival across private subcell cuts, and
-# collision-free `SiteBacking` key allocation.
+# collision-free `PinBacking` key allocation.
 binary_proto(
     name = "checked_drawn_l_gf180mcuD_interface_declarations",
     src = "checked_drawn_l_gf180mcuD_interface.txtpb",
@@ -1813,24 +1813,24 @@ fixture_block(
 )
 
 binary_proto(
-    name = "checked_drawn_two_site_gf180mcuD_interface_declarations",
-    src = "checked_drawn_two_site_gf180mcuD_interface.txtpb",
-    out = "checked_drawn_two_site_gf180mcuD_interface_declarations.binpb",
+    name = "checked_drawn_two_pin_gf180mcuD_interface_declarations",
+    src = "checked_drawn_two_pin_gf180mcuD_interface.txtpb",
+    out = "checked_drawn_two_pin_gf180mcuD_interface_declarations.binpb",
     message = "ledare.PhysicalInterface",
     proto = "//ledare/layout:physical_interface_proto",
 )
 
 ledare_variant(
-    name = "checked_drawn_two_site",
+    name = "checked_drawn_two_pin",
     block = ":drawn",
     exceptions = ":shared_exceptions",
-    interface_declarations = {"gf180mcuD": ":checked_drawn_two_site_gf180mcuD_interface_declarations"},
+    interface_declarations = {"gf180mcuD": ":checked_drawn_two_pin_gf180mcuD_interface_declarations"},
     processes = ["gf180mcuD"],
 )
 
 fixture_block(
     name = "paired_wrapped",
-    children = {"drawn": ":checked_drawn_two_site"},
+    children = {"drawn": ":checked_drawn_two_pin"},
     exceptions = ":shared_exceptions",
     layout = "paired_wrapped.stk.star",
     parameters = {
@@ -1888,7 +1888,7 @@ ledare_variant(
     )
     for block in (
         "checked_drawn_l",
-        "checked_drawn_two_site",
+        "checked_drawn_two_pin",
         "drawn",
         "forwarded_l_child",
         "paired",
@@ -1914,8 +1914,8 @@ py_test(
     data = [
         ":checked_drawn_l_gf180mcuD_cells.binpb",
         ":checked_drawn_l_gf180mcuD_drawing_bindings",
-        ":checked_drawn_two_site_gf180mcuD_cells.binpb",
-        ":checked_drawn_two_site_gf180mcuD_drawing_bindings",
+        ":checked_drawn_two_pin_gf180mcuD_cells.binpb",
+        ":checked_drawn_two_pin_gf180mcuD_drawing_bindings",
         ":drawn_gf180mcuD_cells.binpb",
         ":drawn_gf180mcuD_drawing_bindings",
         ":drawn_nested_gf180mcuD_cells.binpb",
@@ -1944,8 +1944,8 @@ py_test(
     env = {
         "CHECKED_L_BINDINGS": "$(rlocationpath :checked_drawn_l_gf180mcuD_drawing_bindings)",
         "CHECKED_L_CELLS": "$(rlocationpath :checked_drawn_l_gf180mcuD_cells.binpb)",
-        "CHECKED_TWO_SITE_BINDINGS": "$(rlocationpath :checked_drawn_two_site_gf180mcuD_drawing_bindings)",
-        "CHECKED_TWO_SITE_CELLS": "$(rlocationpath :checked_drawn_two_site_gf180mcuD_cells.binpb)",
+        "CHECKED_TWO_PIN_BINDINGS": "$(rlocationpath :checked_drawn_two_pin_gf180mcuD_drawing_bindings)",
+        "CHECKED_TWO_PIN_CELLS": "$(rlocationpath :checked_drawn_two_pin_gf180mcuD_cells.binpb)",
         "DRAWN_BINDINGS": "$(rlocationpath :drawn_gf180mcuD_drawing_bindings)",
         "DRAWN_CELLS": "$(rlocationpath :drawn_gf180mcuD_cells.binpb)",
         "DRAWN_SKY130_BINDINGS": "$(rlocationpath :drawn_sky130A_drawing_bindings)",

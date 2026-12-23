@@ -35,7 +35,7 @@ use draw_lowering::{Refusal, Said, applied, request, snapshot_of, state_of};
 use draw_rows::{Drawing, Object};
 use draw_state::Edge;
 use expansion_rust_proto::ledare::stick::{
-    AuthoredAccessLeaf, AuthoredChildSite, AuthoredInterface, AuthoredPort, AuthoredSite, Expanded,
+    AuthoredAccessLeaf, AuthoredChildPin, AuthoredInterface, AuthoredPin, AuthoredPort, Expanded,
     FillExclusion, authored_access_leaf,
 };
 use geometry::{Rect, Transform};
@@ -61,14 +61,14 @@ fn forwarded_expanded(ports: &[(&str, &[&str])]) -> Expanded {
                 .iter()
                 .map(|&(port, contacts)| AuthoredPort {
                     name: port.into(),
-                    sites: contacts
+                    pins: contacts
                         .iter()
                         .enumerate()
-                        .map(|(i, &contact)| AuthoredSite {
+                        .map(|(i, &contact)| AuthoredPin {
                             key: format!("s{i}"),
                             leaves: vec![AuthoredAccessLeaf {
-                                kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
-                                    AuthoredChildSite {
+                                kind: Some(authored_access_leaf::Kind::ChildPin(Box::new(
+                                    AuthoredChildPin {
                                         contact: contact.into(),
                                         ..Default::default()
                                     },

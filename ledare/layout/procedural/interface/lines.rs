@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
 use expansion_rust_proto::ledare::stick::{
-    AuthoredChildLandmark, AuthoredChildSite, AuthoredLine, AuthoredLineAt, AuthoredLineMidpoint,
+    AuthoredChildLandmark, AuthoredChildPin, AuthoredLine, AuthoredLineAt, AuthoredLineMidpoint,
     AuthoredLineSource, AuthoredSegments, authored_line, authored_line_source,
 };
 use graph_rust_proto::ledare::routing::correspondence;
@@ -21,12 +21,12 @@ use physical_interface_rust_proto::ledare::Axis as ProtoAxis;
 use placed_rust_proto::ledare::rows::{Row, Rows};
 use procedural_host::{Diagnostic, Place};
 
-use super::access::{resolve_pin_set_single_site, segment_orientation};
+use super::access::{resolve_pin_set_single_pin, segment_orientation};
 use super::declared::{
     ScriptLandmarkTarget, ScriptLine, ScriptLineCoord, ScriptMidlineSource, TrackedDecl,
     TrackedDeclKind,
 };
-use super::placed::{PlacedSiteValue, intervening_subcell_for_instance, subcell_landmarks_hint};
+use super::placed::{PlacedPinValue, intervening_subcell_for_instance, subcell_landmarks_hint};
 use super::{Scope, Written, bound_u32};
 use crate::host::Inputs;
 use crate::recorder::Recorder;
@@ -604,20 +604,19 @@ fn resolve_midline_source(
                 Some(term),
             ))
         }
-        ScriptMidlineSource::ChildSite { site } => {
-            resolve_child_site_midline(recorder, site, place, errors)
+        ScriptMidlineSource::ChildPin { pin } => {
+            resolve_child_pin_midline(recorder, pin, place, errors)
         }
         ScriptMidlineSource::PinSet { set } => {
-            let site =
-                resolve_pin_set_single_site(scope.inputs, recorder, set, None, place, errors)?;
-            resolve_child_site_midline(recorder, &site, place, errors)
+            let pin = resolve_pin_set_single_pin(scope.inputs, recorder, set, None, place, errors)?;
+            resolve_child_pin_midline(recorder, &pin, place, errors)
         }
     }
 }
 
-fn resolve_child_site_midline(
+fn resolve_child_pin_midline(
     recorder: &Recorder,
-    site: &PlacedSiteValue,
+    pin: &PlacedPinValue,
     place: &Place,
     errors: &mut Vec<Diagnostic>,
 ) -> Option<(AuthoredLineSource, ProtoAxis, Option<LineTerm>)> {
@@ -628,26 +627,26 @@ fn resolve_child_site_midline(
         ));
         return None;
     };
-    let Some(row) = placed.rows.rows.iter().find(|r| r.name == site.row) else {
+    let Some(row) = placed.rows.rows.iter().find(|r| r.name == pin.row) else {
         errors.push(Diagnostic::at(
             place,
-            format!("placed row `{}` not found for {site}", site.row),
+            format!("placed row `{}` not found for {pin}", pin.row),
         ));
         return None;
     };
-    let axis = if site.site_designated_rect.is_some()
-        && site.site_designated_orientation != ProtoAxis::AXIS_UNSPECIFIED
+    let axis = if pin.pin_designated_rect.is_some()
+        && pin.pin_designated_orientation != ProtoAxis::AXIS_UNSPECIFIED
     {
-        site.site_designated_orientation
+        pin.pin_designated_orientation
     } else {
-        site.site_orientation
+        pin.pin_orientation
     };
     let strip_rect = if axis == ProtoAxis::AXIS_UNSPECIFIED {
         None
-    } else if let Some(ref r) = site.site_designated_rect {
+    } else if let Some(ref r) = pin.pin_designated_rect {
         (r.x0 < r.x1 && r.y0 < r.y1).then_some(r)
-    } else if site.is_rectangle {
-        Some(&site.rect)
+    } else if pin.is_rectangle {
+        Some(&pin.rect)
     } else {
         None
     };
@@ -655,10 +654,10 @@ fn resolve_child_site_midline(
         errors.push(Diagnostic::at(
             place,
             format!(
-                "`midline({site})` cannot derive a centreline from an undirected or bent pin: \
+                "`midline({pin})` cannot derive a centreline from an undirected or bent pin: \
                  publish a named landmark on `{}` and reference it with \
                  `landmark_of(..., \"<landmark>\")`",
-                site.instance
+                pin.instance
             ),
         ));
         return None;
@@ -677,18 +676,18 @@ fn resolve_child_site_midline(
         row,
         axis,
         coord_qnm,
-        format!("site:{}", site.contact),
+        format!("pin:{}", pin.contact),
     );
     Some((
         AuthoredLineSource {
-            label: format!("{site}"),
-            kind: Some(authored_line_source::Kind::ChildSite(Box::new(
-                AuthoredChildSite {
-                    contact: site.contact.clone(),
-                    row: site.row.clone(),
-                    instance: site.instance.clone(),
-                    child_port: site.port.clone(),
-                    child_site_key: site.site_key.clone(),
+            label: format!("{pin}"),
+            kind: Some(authored_line_source::Kind::ChildPin(Box::new(
+                AuthoredChildPin {
+                    contact: pin.contact.clone(),
+                    row: pin.row.clone(),
+                    instance: pin.instance.clone(),
+                    child_port: pin.port.clone(),
+                    child_pin_key: pin.pin_key.clone(),
                     ..Default::default()
                 },
             ))),

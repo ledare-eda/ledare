@@ -56,7 +56,7 @@ use sides::NearPair;
 use statements::{Shielded, Sided, Stated};
 use tech::Tech;
 use trace_rust_proto::ledare::routing as trace;
-use via_rows::{GuardedSiteChoice, Pick, choose_cuts, site_picks};
+use via_rows::{GuardedPinChoice, Pick, choose_cuts, site_picks};
 use work::Pass;
 
 /// Why a lowering gave nothing: a refusal of the request (a LayoutError) in
@@ -595,7 +595,7 @@ fn orders_opened<S: Solver + Clone>(
             spaced: &read.spaced,
             clustered: &clustered,
             terminals: &read.terminals,
-            pin_sites: Some(&read.pin_sites),
+            checked_pins: Some(&read.checked_pins),
             continued: &read.continued,
             order_spaces: &assembled.order_spaces,
             runs: &read.runs,
@@ -761,7 +761,7 @@ pub(crate) fn bounds_by_option<S: Solver + Clone>(
         let name = format!("access_lane.{}:{}", choice.access.len(), choice.access);
         assembled.constraints.one_of(
             &name,
-            Chooses::SiteRect,
+            Chooses::PinRect,
             &options,
             &reason,
             &names,
@@ -805,7 +805,7 @@ pub(crate) fn bounds_by_option<S: Solver + Clone>(
                 .collect::<Vec<_>>()
                 .join(".");
             for choice in &found_k.choices {
-                assembled.option_rows.site_choices.push(GuardedSiteChoice {
+                assembled.option_rows.pin_choices.push(GuardedPinChoice {
                     pick: pick.clone(),
                     guard: None,
                     name: format!(
@@ -1245,7 +1245,7 @@ fn solve_choices(
         frame_sides: chosen(Chooses::FrameSide),
         same_metal: chosen(Chooses::SameMetal),
         latch_up_steps: chosen(Chooses::LatchUpStep),
-        site_rects: chosen(Chooses::SiteRect),
+        pin_rects: chosen(Chooses::PinRect),
         ..OpenChoices::default()
     }
 }
@@ -1856,9 +1856,9 @@ fn near_pairs<S: Solver + Clone>(
         &sources,
         &read.continued,
     );
-    let pieces = proofs::pin_pieces_with_sites(
+    let pieces = proofs::pin_pieces_with_regions(
         &read.terminals,
-        Some(&read.pin_sites),
+        Some(&read.checked_pins),
         &read.base_shapes,
         &[],
     )
@@ -2389,7 +2389,7 @@ fn moved_rect(rect: &Rect, (dx, dy): (i128, i128), what: &str) -> Result<Rect, E
 struct Moved {
     base_shapes: Vec<Shape>,
     terminals: Ordered<String, Shape>,
-    pin_sites: Ordered<String, lowered_rows::SiteInfo>,
+    checked_pins: Ordered<String, lowered_rows::CheckedPin>,
     objects: Ordered<String, Object>,
 }
 
@@ -2408,7 +2408,7 @@ fn moved_with_rows(
     let mut found = Moved {
         base_shapes: read.base_shapes.clone(),
         terminals: read.terminals.clone(),
-        pin_sites: read.pin_sites.clone(),
+        checked_pins: read.checked_pins.clone(),
         objects: read.objects.clone(),
     };
     if !(dry && !held_rows.free_rows.is_empty()) {
@@ -2448,7 +2448,7 @@ fn moved_with_rows(
         s.rect = rect;
     }
     let mut terminals = Ordered::new();
-    let mut pin_sites = Ordered::new();
+    let mut checked_pins = Ordered::new();
     for (n, t) in found.terminals.iter() {
         let by = moves(
             &moved,
@@ -2458,19 +2458,19 @@ fn moved_with_rows(
         let mut t = t.clone();
         t.rect = moved_rect(&t.rect, by, &format!("pin {n}"))?;
         terminals.insert(n.clone(), t);
-        if let Some(site) = found.pin_sites.get(n) {
-            let mut moved_site = site.clone();
-            moved_site.region = site.region.translate(by.0, by.1).map_err(|_| {
+        if let Some(checked) = found.checked_pins.get(n) {
+            let mut moved_pin = checked.clone();
+            moved_pin.region = checked.region.translate(by.0, by.1).map_err(|_| {
                 Error::Layout(format!(
-                    "pin {n}: moved site region with its row by ({}, {}) nm past 64 bits",
+                    "pin {n}: moved pin region with its row by ({}, {}) nm past 64 bits",
                     by.0, by.1
                 ))
             })?;
-            pin_sites.insert(n.clone(), moved_site);
+            checked_pins.insert(n.clone(), moved_pin);
         }
     }
     found.terminals = terminals;
-    found.pin_sites = pin_sites;
+    found.checked_pins = checked_pins;
     let mut objects = Ordered::new();
     for (n, o) in found.objects.iter() {
         let by = moves(
@@ -2521,7 +2521,7 @@ fn filled_and_proven<S: Solver + Clone>(
         nodes: &read.nodes,
         alias: &read.alias,
         terminals: &moved.terminals,
-        pin_sites: &moved.pin_sites,
+        checked_pins: &moved.checked_pins,
         caps: &assembled.pad_sets.caps,
         runs: &read.runs,
         continued: &read.continued,
@@ -2694,7 +2694,7 @@ fn realized<S: Solver + Clone>(
             read.request,
             &read.graph,
             &moved.terminals,
-            &moved.pin_sites,
+            &moved.checked_pins,
         ),
     )?;
     clusters_checked(tech, &footprints, &moved.base_shapes, &coordinates)?;
@@ -2839,7 +2839,7 @@ fn clusters_checked(
 }
 
 /// The footprints and the pads at each node of the vias of `choices` (and
-/// any non-choice multi-orientation via on a nonrectangular site) as `chosen`
+/// any non-choice multi-orientation via on a nonrectangular pin) as `chosen`
 /// and `coordinates` draw them, for the realization and the proof.
 fn chosen_pads<S: Solver + Clone>(
     read: &Read<'_>,

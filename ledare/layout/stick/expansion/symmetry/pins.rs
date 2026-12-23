@@ -3,7 +3,7 @@
 
 //! The placed contacts by name, by band and by net, with the child pins that
 //! `interface(...)` exports, as the symmetry statements look them up
-//! ([`SymmetrySiteTable`]).
+//! ([`SymmetryPinTable`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -19,28 +19,28 @@ use crate::contacts::{self, window};
 
 /// Pre-indexed placed contact with its decoded exact canonical pin region for
 /// symmetry pairing and unpaired-pin reporting.
-pub(super) struct SymmetrySite<'a> {
+pub(super) struct SymmetryPin<'a> {
     pub(super) contact: &'a Contact,
     window: Rect,
-    site_region: Option<physical_interface::Region>,
+    pin_region: Option<physical_interface::Region>,
     layer: &'a str,
     pub(super) net: &'a str,
 }
 
-impl<'a> SymmetrySite<'a> {
+impl<'a> SymmetryPin<'a> {
     fn candidate(&self) -> CellPinCandidate<'_> {
         CellPinCandidate {
             name: self.contact.name.as_str(),
             window: self.window.clone(),
-            site_region: self.site_region.as_ref(),
+            pin_region: self.pin_region.as_ref(),
             layer: self.layer,
         }
     }
 }
 
 /// An actively exported child pin from `Variant.interface`, resolved once in
-/// [`SymmetrySiteTable`].
-pub(super) struct ExportedSite<'a> {
+/// [`SymmetryPinTable`].
+pub(super) struct ExportedPin<'a> {
     pub(super) contact: &'a Contact,
     pub(super) band: Id,
     pub(super) net: &'a str,
@@ -49,16 +49,16 @@ pub(super) struct ExportedSite<'a> {
 
 /// Unified table of placed pins (with pre-decoded exact canonical regions) and
 /// authored `interface(...)` child-pin exports for Stick symmetry expansion.
-pub(in crate::expand) struct SymmetrySiteTable<'a> {
-    by_name: BTreeMap<&'a str, SymmetrySite<'a>>,
+pub(in crate::expand) struct SymmetryPinTable<'a> {
+    by_name: BTreeMap<&'a str, SymmetryPin<'a>>,
     by_band: BTreeMap<Id, Vec<&'a str>>,
-    pub(super) exported: Vec<ExportedSite<'a>>,
+    pub(super) exported: Vec<ExportedPin<'a>>,
     exported_by_band_net: BTreeMap<(Id, &'a str), Vec<usize>>,
     export_span_by_contact: BTreeMap<(Id, &'a str, &'a str), Span>,
     export_span_by_band_net: BTreeMap<(Id, &'a str), Span>,
 }
 
-impl<'a> SymmetrySiteTable<'a> {
+impl<'a> SymmetryPinTable<'a> {
     /// Builds the table once from `expander` and `rows`, decoding every placed
     /// canonical pin region and resolving every `interface(...)` child-pin
     /// export into one unified lookup structure.
@@ -83,7 +83,7 @@ impl<'a> SymmetrySiteTable<'a> {
                 span_by_row.insert(label, thing.range);
             }
         }
-        let mut by_name: BTreeMap<&'a str, SymmetrySite<'a>> = BTreeMap::new();
+        let mut by_name: BTreeMap<&'a str, SymmetryPin<'a>> = BTreeMap::new();
         let mut by_band: BTreeMap<Id, Vec<&'a str>> = BTreeMap::new();
         for row in &rows.rows {
             let Some(&band) = band_by_row.get(row.name.as_str()) else {
@@ -97,17 +97,17 @@ impl<'a> SymmetrySiteTable<'a> {
             for contact in &row.contacts {
                 let name = contact.name.as_str();
                 list.push(name);
-                let site_region = match checked_contact_region(contact) {
+                let pin_region = match checked_contact_region(contact) {
                     Ok(region) => region,
                     Err(msg) => {
                         expander.fail(row_span, msg);
                         None
                     }
                 };
-                by_name.entry(name).or_insert_with(|| SymmetrySite {
+                by_name.entry(name).or_insert_with(|| SymmetryPin {
                     contact,
                     window: window(contact),
-                    site_region,
+                    pin_region,
                     layer: contacts::layer_of(contact),
                     net: contacts::net_of(contact),
                 });
@@ -164,7 +164,7 @@ impl<'a> SymmetrySiteTable<'a> {
                     .or_insert(range);
                 if seen.insert((contact.name.as_str(), band)) {
                     let idx = table.exported.len();
-                    table.exported.push(ExportedSite {
+                    table.exported.push(ExportedPin {
                         contact,
                         band,
                         net,
@@ -179,24 +179,24 @@ impl<'a> SymmetrySiteTable<'a> {
             };
         fn walk_expr<'a>(
             expander: &Expander<'a>,
-            table: &mut SymmetrySiteTable<'a>,
+            table: &mut SymmetryPinTable<'a>,
             net: &'a str,
             expr: &AccessExpr,
             find_device_band: &impl Fn(&str) -> Option<(Id, &'a placed_rust_proto::ledare::rows::Row)>,
-            record: &mut impl FnMut(&mut SymmetrySiteTable<'a>, &'a Contact, Id, &'a str, Span),
+            record: &mut impl FnMut(&mut SymmetryPinTable<'a>, &'a Contact, Id, &'a str, Span),
         ) {
             match expr {
-                AccessExpr::Site { pin, range } => {
+                AccessExpr::Pin { pin, range } => {
                     if let Some((band, row)) = find_device_band(&pin.device) {
                         table
                             .export_span_by_band_net
                             .entry((band, net))
                             .or_insert(*range);
-                        if let Ok(c) = expander.placed.select_child_site(
+                        if let Ok(c) = expander.placed.select_child_pin(
                             row,
                             &pin.device,
                             &pin.terminal,
-                            pin.site.as_ref().map(|s| s.value.as_str()),
+                            pin.pin_key.as_ref().map(|s| s.value.as_str()),
                             "symmetry",
                         ) {
                             record(table, c, band, net, *range);
@@ -236,13 +236,13 @@ impl<'a> SymmetrySiteTable<'a> {
                         &mut record,
                     );
                 }
-                PortBody::Sites { sites, .. } => {
-                    for site in sites {
+                PortBody::Pins { pins, .. } => {
+                    for pin in pins {
                         walk_expr(
                             expander,
                             &mut table,
                             net,
-                            &site.access,
+                            &pin.access,
                             &find_device_band,
                             &mut record,
                         );
@@ -295,7 +295,7 @@ impl<'a> SymmetrySiteTable<'a> {
         table
     }
 
-    pub(super) fn band_sites(&self, band: Id) -> impl Iterator<Item = &SymmetrySite<'a>> {
+    pub(super) fn band_pins(&self, band: Id) -> impl Iterator<Item = &SymmetryPin<'a>> {
         self.by_band
             .get(&band)
             .into_iter()
@@ -307,11 +307,11 @@ impl<'a> SymmetrySiteTable<'a> {
         contacts
             .iter()
             .map(|c| match self.by_name.get(c.name.as_str()) {
-                Some(site) => site.candidate(),
+                Some(pin_key) => pin_key.candidate(),
                 None => CellPinCandidate {
                     name: c.name.as_str(),
                     window: window(c),
-                    site_region: None,
+                    pin_region: None,
                     layer: contacts::layer_of(c),
                 },
             })
@@ -325,10 +325,10 @@ impl<'a> SymmetrySiteTable<'a> {
         ) {
             (Some(sa), Some(sb)) => images(
                 &sa.window,
-                sa.site_region.as_ref(),
+                sa.pin_region.as_ref(),
                 sa.layer,
                 &sb.window,
-                sb.site_region.as_ref(),
+                sb.pin_region.as_ref(),
                 sb.layer,
                 mirror,
             ),
@@ -443,11 +443,8 @@ impl<'a> SymmetrySiteTable<'a> {
 }
 
 impl<'a> Expander<'a> {
-    /// Builds the unified [`SymmetrySiteTable`] once for symmetry expansion.
-    pub(in crate::expand) fn symmetry_site_table(
-        &mut self,
-        rows: &'a Rows,
-    ) -> SymmetrySiteTable<'a> {
-        SymmetrySiteTable::build(self, rows)
+    /// Builds the unified [`SymmetryPinTable`] once for symmetry expansion.
+    pub(in crate::expand) fn symmetry_pin_table(&mut self, rows: &'a Rows) -> SymmetryPinTable<'a> {
+        SymmetryPinTable::build(self, rows)
     }
 }

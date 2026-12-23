@@ -29,7 +29,7 @@ pub(super) struct YPlacement {
     /// against solved logical Y.
     pub(super) child_promised_pairs: Vec<(String, String, String)>,
     /// Lookup from horizontal promise key (`child.<inst>:lm:<lm>` or
-    /// `child.<inst>:site:<port>:<key>`) to `(row_name, phys_y_nm)`.
+    /// `child.<inst>:pin:<port>:<key>`) to `(row_name, phys_y_nm)`.
     pub(super) promised_y_key_map: BTreeMap<String, (String, f64)>,
 }
 
@@ -369,7 +369,7 @@ pub(super) fn solve(input: &PlaceInput<'_>, tracks: &TracksData) -> YPlacement {
                 );
             } else if !f.is_vertical_landmark && !f.is_horizontal_landmark {
                 promised_y_key_map.insert(
-                    format!("child.{}:site:{}:{}", ch.instance, f.port, f.site_key),
+                    format!("child.{}:pin:{}:{}", ch.instance, f.port, f.pin_key),
                     (ch.row.clone(), (f.rect_nm[1] + f.rect_nm[3]) as f64 * 0.5),
                 );
             }

@@ -21,7 +21,7 @@ use physical_interface_rust_proto::ledare::{
 };
 
 use super::context::EvalContext;
-use super::sites::{LeafIdentity, PortSites, SiteAssembly};
+use super::pins::{LeafIdentity, PinAssembly, PortPins};
 use super::{OfferRules, edge_axis, edge_word, is_horizontal, parse_edge};
 
 impl EvalContext<'_> {
@@ -34,9 +34,9 @@ impl EvalContext<'_> {
         &self,
         offer_kind: &str,
         port_name: &str,
-        site_desc: &str,
+        pin_desc: &str,
         along: &'b AuthoredAccessLeaf,
-        assembly: &SiteAssembly,
+        assembly: &PinAssembly,
         to_axis: Option<Axis>,
     ) -> Result<(Axis, Rect, &'b str), String> {
         let along_label = if along.label.is_empty() {
@@ -47,7 +47,7 @@ impl EvalContext<'_> {
         let validate_collinear = |axis: Axis, matched_rects: &[Rect]| -> Result<Rect, String> {
             let seed_bounds = Rect::bounding(matched_rects.iter().copied()).ok_or_else(|| {
                 format!(
-                    "{offer_kind} on {site_desc}: `along = {along_label}` has empty contribution"
+                    "{offer_kind} on {pin_desc}: `along = {along_label}` has empty contribution"
                 )
             })?;
             // Require the selected source's own contribution to this pin to be one
@@ -63,8 +63,8 @@ impl EvalContext<'_> {
                 .and_then(|r| r.single_rect());
             if !all_collinear || single != Some(seed_bounds) {
                 return Err(format!(
-                    "{offer_kind} on {site_desc}: `along = {along_label}` contributes disjoint, \
-                     bent, or offset pieces to {site_desc}: select a single straight piece"
+                    "{offer_kind} on {pin_desc}: `along = {along_label}` contributes disjoint, \
+                     bent, or offset pieces to {pin_desc}: select a single straight piece"
                 ));
             }
             Ok(seed_bounds)
@@ -75,7 +75,7 @@ impl EvalContext<'_> {
                 let want = self.expand_authored_segments(segs);
                 if want.is_empty() {
                     return Err(format!(
-                        "{offer_kind} on {site_desc}: `along = {along_label}` has no segments"
+                        "{offer_kind} on {pin_desc}: `along = {along_label}` has no segments"
                     ));
                 }
                 // Verify net & layer of `along`'s segments.
@@ -85,15 +85,15 @@ impl EvalContext<'_> {
                     {
                         if !seg_net.is_empty() && seg_net != port_name {
                             return Err(format!(
-                                "{offer_kind} on {site_desc}: `along = {along_label}` segment \
+                                "{offer_kind} on {pin_desc}: `along = {along_label}` segment \
                                  `{seg_name}` is on net {seg_net:?}, not port {port_name:?}"
                             ));
                         }
-                        if seg_layer != assembly.site.layer {
+                        if seg_layer != assembly.pin.layer {
                             return Err(format!(
-                                "{offer_kind} on {site_desc}: `along = {along_label}` segment \
+                                "{offer_kind} on {pin_desc}: `along = {along_label}` segment \
                                  `{seg_name}` is on layer {seg_layer:?}, not pin layer {:?}",
-                                assembly.site.layer
+                                assembly.pin.layer
                             ));
                         }
                     }
@@ -122,7 +122,7 @@ impl EvalContext<'_> {
                         .unwrap_or(fallback_axis);
                     if seg_axis == Axis::AXIS_UNSPECIFIED {
                         return Err(format!(
-                            "{offer_kind} on {site_desc}: `along = {along_label}` segment \
+                            "{offer_kind} on {pin_desc}: `along = {along_label}` segment \
                              `{seg_name}` has no straight orientation"
                         ));
                     }
@@ -130,7 +130,7 @@ impl EvalContext<'_> {
                         None => matched_axis = Some(seg_axis),
                         Some(prev) if prev != seg_axis => {
                             return Err(format!(
-                                "{offer_kind} on {site_desc}: `along = {along_label}` is bent \
+                                "{offer_kind} on {pin_desc}: `along = {along_label}` is bent \
                                  (mixes horizontal and vertical segments)"
                             ));
                         }
@@ -140,9 +140,9 @@ impl EvalContext<'_> {
                 }
                 if matched_rects.is_empty() {
                     return Err(format!(
-                        "{offer_kind} on {site_desc}: `along = {along_label}` does not \
-                         contribute to {site_desc} on layer {:?}",
-                        assembly.site.layer
+                        "{offer_kind} on {pin_desc}: `along = {along_label}` does not \
+                         contribute to {pin_desc} on layer {:?}",
+                        assembly.pin.layer
                     ));
                 }
                 let axis = matched_axis.expect("non-empty matched segments");
@@ -158,16 +158,16 @@ impl EvalContext<'_> {
                     if let Some(shape) = rc.shape.as_option() {
                         if !shape.net.is_empty() && shape.net != port_name {
                             return Err(format!(
-                                "{offer_kind} on {site_desc}: `along = {along_label}` (rail \
+                                "{offer_kind} on {pin_desc}: `along = {along_label}` (rail \
                                  `{}`) is on net {:?}, not port {port_name:?}",
                                 along_rail.row, shape.net
                             ));
                         }
-                        if !shape.layer.is_empty() && shape.layer != assembly.site.layer {
+                        if !shape.layer.is_empty() && shape.layer != assembly.pin.layer {
                             return Err(format!(
-                                "{offer_kind} on {site_desc}: `along = {along_label}` (rail \
+                                "{offer_kind} on {pin_desc}: `along = {along_label}` (rail \
                                  `{}`) is on layer {:?}, not pin layer {:?}",
-                                along_rail.row, shape.layer, assembly.site.layer
+                                along_rail.row, shape.layer, assembly.pin.layer
                             ));
                         }
                     }
@@ -197,8 +197,8 @@ impl EvalContext<'_> {
                 }
                 if matched_rects.is_empty() {
                     return Err(format!(
-                        "{offer_kind} on {site_desc}: `along = {along_label}` (rail `{}`) does \
-                         not contribute to {site_desc}",
+                        "{offer_kind} on {pin_desc}: `along = {along_label}` (rail `{}`) does \
+                         not contribute to {pin_desc}",
                         along_rail.row
                     ));
                 }
@@ -206,28 +206,28 @@ impl EvalContext<'_> {
                 let seed_bounds = validate_collinear(axis, &matched_rects)?;
                 Ok((axis, seed_bounds, along_label))
             }
-            Some(authored_access_leaf::Kind::ChildSite(along_cs)) => {
+            Some(authored_access_leaf::Kind::ChildPin(along_cs)) => {
                 // Check whether the child pin exists at all to give a precise net/layer error.
                 if let Some((_, contact)) = self.contacts.get(along_cs.contact.as_str())
                     && let Some(shape) = contact.shape.as_option()
                 {
                     if shape.net != port_name {
                         return Err(format!(
-                            "{offer_kind} on {site_desc}: `along = {along_label}` is on net \
+                            "{offer_kind} on {pin_desc}: `along = {along_label}` is on net \
                              {:?}, not port {port_name:?}",
                             shape.net
                         ));
                     }
-                    if shape.layer != assembly.site.layer {
+                    if shape.layer != assembly.pin.layer {
                         return Err(format!(
-                            "{offer_kind} on {site_desc}: `along = {along_label}` is on layer \
+                            "{offer_kind} on {pin_desc}: `along = {along_label}` is on layer \
                              {:?}, not pin layer {:?}",
-                            shape.layer, assembly.site.layer
+                            shape.layer, assembly.pin.layer
                         ));
                     }
                 }
                 for c in &assembly.contribs {
-                    if let LeafIdentity::ChildSite {
+                    if let LeafIdentity::ChildPin {
                         contact,
                         designated,
                         orientation,
@@ -248,7 +248,7 @@ impl EvalContext<'_> {
                             (axis, *bounds)
                         } else {
                             return Err(format!(
-                                "{offer_kind} on {site_desc}: `along = {along_label}` has no \
+                                "{offer_kind} on {pin_desc}: `along = {along_label}` has no \
                                  checked straight strip or straight orientation"
                             ));
                         };
@@ -256,12 +256,12 @@ impl EvalContext<'_> {
                     }
                 }
                 Err(format!(
-                    "{offer_kind} on {site_desc}: `along = {along_label}` does not contribute to \
-                     {site_desc}"
+                    "{offer_kind} on {pin_desc}: `along = {along_label}` does not contribute to \
+                     {pin_desc}"
                 ))
             }
             Some(authored_access_leaf::Kind::PinNode(_)) | None => Err(format!(
-                "{offer_kind} on {site_desc}: `along = {along_label}` is not a straight run, \
+                "{offer_kind} on {pin_desc}: `along = {along_label}` is not a straight run, \
                  straight piece, rail, or placed strip"
             )),
         }
@@ -276,13 +276,13 @@ impl EvalContext<'_> {
         &self,
         decl_label: &str,
         port: &str,
-        site_key: &str,
+        pin_key: &str,
         along: Option<&AuthoredAccessLeaf>,
-        assembly: &SiteAssembly,
+        assembly: &PinAssembly,
         to_edges: &[port::Edge],
         outline: Rect,
     ) -> Result<(Axis, Rect), String> {
-        let site_desc = site_desc(port, site_key);
+        let pin_desc = pin_desc(port, pin_key);
         let axis_word = |a: Axis| match a {
             Axis::AXIS_HORIZONTAL => "horizontally",
             Axis::AXIS_VERTICAL => "vertically",
@@ -298,7 +298,7 @@ impl EvalContext<'_> {
                 None => to_axis = Some(ea),
                 Some(prev) if prev != ea => {
                     return Err(format!(
-                        "{decl_label} on {site_desc}: requested sides mix horizontal and \
+                        "{decl_label} on {pin_desc}: requested sides mix horizontal and \
                          vertical edges; one pin's designated strip can only run along a single \
                          axis"
                     ));
@@ -310,7 +310,7 @@ impl EvalContext<'_> {
             for &edge in to_edges {
                 if edge_axis(edge) != axis {
                     return Err(format!(
-                        "{decl_label} on {site_desc}: {what} runs {}, which is perpendicular to \
+                        "{decl_label} on {pin_desc}: {what} runs {}, which is perpendicular to \
                          `to = {:?}`",
                         axis_word(axis),
                         edge_word(edge)
@@ -322,7 +322,7 @@ impl EvalContext<'_> {
 
         if let Some(along) = along {
             let (axis, seed_rect, along_label) = self.resolve_along_contribution(
-                decl_label, port, &site_desc, along, assembly, to_axis,
+                decl_label, port, &pin_desc, along, assembly, to_axis,
             )?;
             check_to(axis, &format!("`along = {along_label}`"))?;
             return Ok((axis, seed_rect));
@@ -337,15 +337,15 @@ impl EvalContext<'_> {
         // Otherwise require a single rectangular locally assembled pin.
         if !assembly.region.is_rectangle() {
             return Err(format!(
-                "{decl_label} on {site_desc}: locally assembled pin on layer {:?} is not a \
+                "{decl_label} on {pin_desc}: locally assembled pin on layer {:?} is not a \
                  single rectangle (branched or bent); pass `along = ...` to designate the strip",
-                assembly.site.layer
+                assembly.pin.layer
             ));
         }
         let rect = assembly
             .region
             .bounds()
-            .ok_or_else(|| format!("{decl_label} on {site_desc}: pin metal region is empty"))?;
+            .ok_or_else(|| format!("{decl_label} on {pin_desc}: pin metal region is empty"))?;
 
         // Check direction evidence from contributing leaves.
         let mut directed: Option<Axis> = None;
@@ -357,7 +357,7 @@ impl EvalContext<'_> {
                 None => directed = Some(c.orientation),
                 Some(prev) if prev != c.orientation => {
                     return Err(format!(
-                        "{decl_label} on {site_desc}: contributing sources disagree on \
+                        "{decl_label} on {pin_desc}: contributing sources disagree on \
                          orientation ({} vs {}); pass `along = ...` to designate the strip",
                         axis_word(prev),
                         axis_word(c.orientation)
@@ -379,7 +379,7 @@ impl EvalContext<'_> {
                     });
             if !all_collinear {
                 return Err(format!(
-                    "{decl_label} on {site_desc}: contributing runs are offset or stepped across \
+                    "{decl_label} on {pin_desc}: contributing runs are offset or stepped across \
                      the rectangle; pass `along = ...` to designate one strip"
                 ));
             }
@@ -398,12 +398,12 @@ impl EvalContext<'_> {
             (true, false) => Ok((Axis::AXIS_HORIZONTAL, rect)),
             (false, true) => Ok((Axis::AXIS_VERTICAL, rect)),
             (true, true) => Err(format!(
-                "{decl_label} on {site_desc}: undirected rectangular pin spans both opposite \
+                "{decl_label} on {pin_desc}: undirected rectangular pin spans both opposite \
                  horizontal and vertical outline edges; pass `to = ...` or `along = ...` with a \
                  directed source"
             )),
             (false, false) => Err(format!(
-                "{decl_label} on {site_desc}: undirected rectangular pin has no direction \
+                "{decl_label} on {pin_desc}: undirected rectangular pin has no direction \
                  evidence and does not span either pair of opposite outline edges; pass `to = \
                  ...` or `along = ...` with a directed source"
             )),
@@ -412,11 +412,11 @@ impl EvalContext<'_> {
 }
 
 /// A port's pin as the offers' errors name it.
-fn site_desc(port: &str, site_key: &str) -> String {
-    if site_key.is_empty() {
+fn pin_desc(port: &str, pin_key: &str) -> String {
+    if pin_key.is_empty() {
         format!("port {port:?}")
     } else {
-        format!("port {port:?} pin {site_key:?}")
+        format!("port {port:?} pin {pin_key:?}")
     }
 }
 
@@ -433,13 +433,13 @@ fn axis_name(axis: Axis) -> &'static str {
 /// and the pin's layer.
 struct Declared<'a> {
     what: &'a str,
-    site: &'a str,
+    pin: &'a str,
     layer: &'a str,
 }
 
 impl std::fmt::Display for Declared<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} on {} (layer {:?})", self.what, self.site, self.layer)
+        write!(f, "{} on {} (layer {:?})", self.what, self.pin, self.layer)
     }
 }
 
@@ -556,16 +556,16 @@ impl Declared<'_> {
 /// the declaration that first designated it, each side that it mates on, by
 /// its number, with whether a parent may continue it there, and the `reaches`
 /// that names each side.
-pub(super) struct SiteOffers {
+pub(super) struct PinOffers {
     strip: (Axis, Rect),
     first_label: String,
     merged_ends: BTreeMap<i32, (port::Edge, bool)>,
     explicit_reaches: BTreeMap<i32, String>,
 }
 
-impl SiteOffers {
-    fn of(strip: (Axis, Rect), first_label: String) -> SiteOffers {
-        SiteOffers {
+impl PinOffers {
+    fn of(strip: (Axis, Rect), first_label: String) -> PinOffers {
+        PinOffers {
             strip,
             first_label,
             merged_ends: BTreeMap::new(),
@@ -575,16 +575,16 @@ impl SiteOffers {
 }
 
 /// The offers of the interface's pins, by port and pin, in that order.
-pub(super) type OffersBySite = BTreeMap<(String, String), SiteOffers>;
+pub(super) type OffersByPin = BTreeMap<(String, String), PinOffers>;
 
 /// The reading of the offers' declarations: what each is held to, and the
 /// offers so far.
 struct Reading<'a> {
     ctx: &'a EvalContext<'a>,
-    ports: &'a BTreeMap<String, PortSites>,
+    ports: &'a BTreeMap<String, PortPins>,
     outline: Rect,
     rules: Option<&'a OfferRules>,
-    offers: OffersBySite,
+    offers: OffersByPin,
     seen_continuables: BTreeSet<(String, String)>,
 }
 
@@ -597,10 +597,10 @@ struct Reading<'a> {
 pub(super) fn read_offers(
     ctx: &EvalContext<'_>,
     authored: &AuthoredInterface,
-    ports: &BTreeMap<String, PortSites>,
+    ports: &BTreeMap<String, PortPins>,
     outline: Rect,
     rules: Option<&OfferRules>,
-) -> Result<OffersBySite, String> {
+) -> Result<OffersByPin, String> {
     let mut reading = Reading {
         ctx,
         ports,
@@ -620,18 +620,18 @@ pub(super) fn read_offers(
 
 impl Reading<'_> {
     fn continuable(&mut self, ac: &AuthoredContinuable) -> Result<(), String> {
-        let site_desc = site_desc(&ac.port, &ac.site_key);
+        let pin_desc = pin_desc(&ac.port, &ac.pin_key);
         let decl_label = if ac.label.is_empty() {
-            format!("`continuable` on {site_desc}")
+            format!("`continuable` on {pin_desc}")
         } else {
             format!("`{}`", ac.label)
         };
         if !self
             .seen_continuables
-            .insert((ac.port.clone(), ac.site_key.clone()))
+            .insert((ac.port.clone(), ac.pin_key.clone()))
         {
             return Err(format!(
-                "duplicate active `continuable` guarantee on {site_desc}: one pin offers at most \
+                "duplicate active `continuable` guarantee on {pin_desc}: one pin offers at most \
                  one continuable conductor"
             ));
         }
@@ -641,10 +641,10 @@ impl Reading<'_> {
                 ac.port
             ));
         };
-        let Some(assembly) = port.sites.iter().find(|a| a.site.key == ac.site_key) else {
+        let Some(assembly) = port.pins.iter().find(|a| a.pin.key == ac.pin_key) else {
             return Err(format!(
                 "`continuable` on port {:?} references unknown pin {:?}",
-                ac.port, ac.site_key
+                ac.port, ac.pin_key
             ));
         };
         let to_edges: Vec<port::Edge> = if ac.to_edge.is_empty() {
@@ -655,7 +655,7 @@ impl Reading<'_> {
         let (axis, seed_rect) = self.ctx.resolve_offer_seed(
             "`continuable`",
             &ac.port,
-            &ac.site_key,
+            &ac.pin_key,
             ac.along.as_option(),
             assembly,
             &to_edges,
@@ -663,8 +663,8 @@ impl Reading<'_> {
         )?;
         let declared = Declared {
             what: "`continuable`",
-            site: &site_desc,
-            layer: &assembly.site.layer,
+            pin: &pin_desc,
+            layer: &assembly.pin.layer,
         };
         let strip = declared.strip(&assembly.region, axis, &seed_rect)?;
         let (across, depth, both_ends) = match axis {
@@ -680,7 +680,7 @@ impl Reading<'_> {
             ),
             Axis::AXIS_UNSPECIFIED => {
                 return Err(format!(
-                    "`continuable` on {site_desc}: designated strip has unspecified orientation"
+                    "`continuable` on {pin_desc}: designated strip has unspecified orientation"
                 ));
             }
         };
@@ -694,8 +694,8 @@ impl Reading<'_> {
 
         let state = self
             .offers
-            .entry((ac.port.clone(), ac.site_key.clone()))
-            .or_insert_with(|| SiteOffers::of((axis, strip), decl_label));
+            .entry((ac.port.clone(), ac.pin_key.clone()))
+            .or_insert_with(|| PinOffers::of((axis, strip), decl_label));
         for &side in &promised_edges {
             state
                 .merged_ends
@@ -705,7 +705,7 @@ impl Reading<'_> {
     }
 
     fn reaches(&mut self, ar: &AuthoredReaches) -> Result<(), String> {
-        let site_desc = site_desc(&ar.port, &ar.site_key);
+        let pin_desc = pin_desc(&ar.port, &ar.pin_key);
         let decl_label = if !ar.label.is_empty() {
             format!("`{}`", ar.label)
         } else if !ar.from_group.is_empty() {
@@ -714,7 +714,7 @@ impl Reading<'_> {
                 ar.from_group, ar.port
             )
         } else {
-            format!("`reaches` on {site_desc}")
+            format!("`reaches` on {pin_desc}")
         };
         let Some(port) = self.ports.get(&ar.port) else {
             return Err(format!(
@@ -722,15 +722,15 @@ impl Reading<'_> {
                 ar.port
             ));
         };
-        let Some(assembly) = port.sites.iter().find(|a| a.site.key == ar.site_key) else {
+        let Some(assembly) = port.pins.iter().find(|a| a.pin.key == ar.pin_key) else {
             return Err(format!(
                 "{decl_label} references unknown pin {:?}",
-                ar.site_key
+                ar.pin_key
             ));
         };
         if ar.to_edges.is_empty() {
             return Err(format!(
-                "{decl_label} on {site_desc}: `to` must name at least one outline edge"
+                "{decl_label} on {pin_desc}: `to` must name at least one outline edge"
             ));
         }
         let mut to_edges = Vec::with_capacity(ar.to_edges.len());
@@ -738,7 +738,7 @@ impl Reading<'_> {
             let e = parse_edge(word)?;
             if to_edges.contains(&e) {
                 return Err(format!(
-                    "{decl_label} on {site_desc}: `to` names edge {word:?} more than once"
+                    "{decl_label} on {pin_desc}: `to` names edge {word:?} more than once"
                 ));
             }
             to_edges.push(e);
@@ -746,7 +746,7 @@ impl Reading<'_> {
         let (axis, seed_rect) = self.ctx.resolve_offer_seed(
             &decl_label,
             &ar.port,
-            &ar.site_key,
+            &ar.pin_key,
             ar.along.as_option(),
             assembly,
             &to_edges,
@@ -754,8 +754,8 @@ impl Reading<'_> {
         )?;
         let declared = Declared {
             what: &decl_label,
-            site: &site_desc,
-            layer: &assembly.site.layer,
+            pin: &pin_desc,
+            layer: &assembly.pin.layer,
         };
         // Geometric mating check: full-width coverage by the pin up to and
         // including every offered local outline edge, with positive depth.
@@ -765,13 +765,13 @@ impl Reading<'_> {
 
         let state = self
             .offers
-            .entry((ar.port.clone(), ar.site_key.clone()))
-            .or_insert_with(|| SiteOffers::of((axis, strip), decl_label.clone()));
+            .entry((ar.port.clone(), ar.pin_key.clone()))
+            .or_insert_with(|| PinOffers::of((axis, strip), decl_label.clone()));
         state.mate(&declared, (axis, strip), &to_edges)
     }
 }
 
-impl SiteOffers {
+impl PinOffers {
     /// Adds the `reaches` `declared` of `strip` at `edges`, which must be the
     /// pin's one strip, at sides that no other `reaches` names.
     fn mate(
@@ -782,7 +782,7 @@ impl SiteOffers {
     ) -> Result<(), String> {
         let Declared {
             what: decl_label,
-            site: site_desc,
+            pin: pin_desc,
             layer,
         } = declared;
         // Reject duplicate explicit `reaches` offers on the same `(port, pin, side)`.
@@ -790,7 +790,7 @@ impl SiteOffers {
             let code = EnumValue::from(edge).to_i32();
             if let Some(prev_label) = self.explicit_reaches.get(&code) {
                 return Err(format!(
-                    "duplicate explicit mating offer on {site_desc} side {:?}: {decl_label} \
+                    "duplicate explicit mating offer on {pin_desc} side {:?}: {decl_label} \
                      conflicts with earlier {prev_label}",
                     edge_word(edge)
                 ));
@@ -802,7 +802,7 @@ impl SiteOffers {
             let (prev_axis, prev_strip) = self.strip;
             let (axis, strip) = strip;
             return Err(format!(
-                "conflicting strip designations on {site_desc} (layer {layer:?}): {} designates \
+                "conflicting strip designations on {pin_desc} (layer {layer:?}): {} designates \
                  {} strip ({}, {})-({}, {}) nm, whereas {decl_label} designates {} strip ({}, \
                  {})-({}, {}) nm: one pin can designate at most one straight strip",
                 self.first_label,
@@ -827,18 +827,18 @@ impl SiteOffers {
     }
 }
 
-/// Designates each pin's strip in the pin (`Site.designated`), with the
+/// Designates each offered strip in its pin (`InterfacePin.designated`), with the
 /// ends that it mates on: the guarantee of each end, by port, pin and side.
 pub(super) fn designate(
-    offers: OffersBySite,
-    ports: &mut BTreeMap<String, PortSites>,
+    offers: OffersByPin,
+    ports: &mut BTreeMap<String, PortPins>,
 ) -> Vec<Guarantee> {
     let mut mating_guarantees: Vec<Guarantee> = Vec::new();
-    for ((port_name, site_key), state) in offers {
+    for ((port_name, pin_key), state) in offers {
         let Some(port) = ports.get_mut(&port_name) else {
             continue;
         };
-        let Some(assembly) = port.sites.iter_mut().find(|a| a.site.key == site_key) else {
+        let Some(assembly) = port.pins.iter_mut().find(|a| a.pin.key == pin_key) else {
             continue;
         };
         let (axis, strip) = state.strip;
@@ -851,7 +851,7 @@ pub(super) fn designate(
                 ..Default::default()
             })
             .collect();
-        assembly.site.designated = MessageField::some(DesignatedConductor {
+        assembly.pin.designated = MessageField::some(DesignatedConductor {
             x0: strip.x0,
             y0: strip.y0,
             x1: strip.x1,
@@ -865,7 +865,7 @@ pub(super) fn designate(
                 kind: Some(guarantee::Kind::MatingOffer(Box::new(
                     MatingOfferGuarantee {
                         port: port_name.clone(),
-                        site_key: site_key.clone(),
+                        pin_key: pin_key.clone(),
                         side: EnumValue::from(side),
                         continuable,
                         ..Default::default()

@@ -160,7 +160,7 @@ fn validate_align_anchor(
             Ok(())
         }
         DeclaredAlignAnchor::Landmark { instance, .. }
-        | DeclaredAlignAnchor::Site { instance, .. } => {
+        | DeclaredAlignAnchor::Pin { instance, .. } => {
             let own_instances = frame_instances(f);
             if !own_instances.iter().any(|n| n == instance) {
                 if let Some(other) = frames

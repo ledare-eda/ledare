@@ -17,7 +17,7 @@ use starlark::values::{
     NoSerialize, ProvidesStaticType, StarlarkPagablePanic, StarlarkValue, starlark_value,
 };
 
-use super::placed::PlacedSiteValue;
+use super::placed::PlacedPinValue;
 use crate::things::Thing;
 
 /// Access leaf recorded by `expose(...)`, `run(...)`, or `union(...)`.
@@ -32,8 +32,8 @@ pub(crate) enum ScriptAccessLeaf {
         row: String,
         place: Place,
     },
-    ChildSite {
-        site: Box<PlacedSiteValue>,
+    ChildPin {
+        pin: Box<PlacedPinValue>,
         place: Place,
     },
     PinSet {
@@ -93,8 +93,8 @@ pub(crate) enum ScriptMidlineSource {
     Rail {
         row: String,
     },
-    ChildSite {
-        site: Box<PlacedSiteValue>,
+    ChildPin {
+        pin: Box<PlacedPinValue>,
     },
     PinSet {
         set: Pins,
@@ -181,9 +181,9 @@ impl ScriptLineCoord {
 pub(crate) enum TrackedDeclKind {
     Port {
         name: String,
-        named_sites: bool,
-        sites: Vec<(String, Vec<ScriptAccessLeaf>, Place)>,
-        optional_sites: Vec<String>,
+        named_pins: bool,
+        pins: Vec<(String, Vec<ScriptAccessLeaf>, Place)>,
+        optional_pins: Vec<String>,
     },
     Forward {
         instance: String,
@@ -209,14 +209,14 @@ pub(crate) enum TrackedDeclKind {
     },
     Continuable {
         port: String,
-        site: Option<String>,
+        pin_key: Option<String>,
         along: Option<ScriptAccessLeaf>,
         to: Option<String>,
     },
     Reaches {
         port: String,
         to: Vec<String>,
-        site: Option<String>,
+        pin_key: Option<String>,
         along: Option<ScriptAccessLeaf>,
     },
     ReachesGroup {
@@ -229,7 +229,7 @@ pub(crate) enum TrackedDeclKind {
 pub(crate) enum ScriptConnectKind {
     AllOf(Vec<String>),
     AnyOf(Vec<String>),
-    AllSites,
+    AllPins,
 }
 
 impl ScriptConnectKind {
@@ -243,7 +243,7 @@ impl ScriptConnectKind {
                 let items: Vec<String> = keys.iter().map(|s| format!("{s:?}")).collect();
                 format!("connect(port({port:?}), any_of = [{}])", items.join(", "))
             }
-            ScriptConnectKind::AllSites => format!("connect(port({port:?}), all_pins = True)"),
+            ScriptConnectKind::AllPins => format!("connect(port({port:?}), all_pins = True)"),
         }
     }
 }

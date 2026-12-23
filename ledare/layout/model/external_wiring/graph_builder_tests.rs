@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use geometry::Transform;
 use physical_interface_rust_proto::ledare::{ConnectForm, FinishingKind, InterfaceCheckStatus};
 
-use crate::testing::{ParentBuilder, mk_connect, mk_iface, mk_module, mk_port, mk_site, test_pdk};
+use crate::testing::{ParentBuilder, mk_connect, mk_iface, mk_module, mk_pin, mk_port, test_pdk};
 use crate::{ExternalWiringInput, PlacedChildInput, check_external_wiring};
 
 #[test]
@@ -21,7 +21,7 @@ fn via_pad_is_never_retried_as_same_layer_wire_unlike_genuine_wire_at_same_rect(
         vec![mk_port(
             "a",
             true,
-            vec![mk_site("", "m2", &[(0, 0, 300, 300)], false, vec![])],
+            vec![mk_pin("", "m2", &[(0, 0, 300, 300)], false, vec![])],
         )],
         vec![],
     );
@@ -29,7 +29,7 @@ fn via_pad_is_never_retried_as_same_layer_wire_unlike_genuine_wire_at_same_rect(
         vec![mk_port(
             "a",
             false,
-            vec![mk_site("", "m2", &[(200, 0, 600, 300)], false, vec![])],
+            vec![mk_pin("", "m2", &[(200, 0, 600, 300)], false, vec![])],
         )],
         vec![],
     );
@@ -92,7 +92,7 @@ fn direct_mating_seam_joins_different_instances_but_never_same_instance() {
         vec![mk_port(
             "p",
             true,
-            vec![mk_site("", "m2", &[(0, 0, 300, 300)], false, vec![])],
+            vec![mk_pin("", "m2", &[(0, 0, 300, 300)], false, vec![])],
         )],
         vec![],
     );
@@ -100,7 +100,7 @@ fn direct_mating_seam_joins_different_instances_but_never_same_instance() {
         vec![mk_port(
             "p",
             true,
-            vec![mk_site("", "m2", &[(300, 0, 600, 300)], false, vec![])],
+            vec![mk_pin("", "m2", &[(300, 0, 600, 300)], false, vec![])],
         )],
         vec![],
     );
@@ -139,12 +139,12 @@ fn direct_mating_seam_joins_different_instances_but_never_same_instance() {
             mk_port(
                 "out",
                 true,
-                vec![mk_site("", "m2", &[(0, 0, 300, 300)], false, vec![])],
+                vec![mk_pin("", "m2", &[(0, 0, 300, 300)], false, vec![])],
             ),
             mk_port(
                 "inn",
                 true,
-                vec![mk_site("", "m2", &[(300, 0, 600, 300)], false, vec![])],
+                vec![mk_pin("", "m2", &[(300, 0, 600, 300)], false, vec![])],
             ),
         ],
         vec![],
@@ -182,8 +182,8 @@ fn finishing_strips_end_pads_notch_fills_and_forwarded_copies_never_attach_or_br
             "vdd",
             false,
             vec![
-                mk_site("left", "m2", &[(0, 0, 200, 300)], false, vec![]),
-                mk_site("right", "m2", &[(400, 0, 600, 300)], false, vec![]),
+                mk_pin("left", "m2", &[(0, 0, 200, 300)], false, vec![]),
+                mk_pin("right", "m2", &[(400, 0, 600, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -196,7 +196,7 @@ fn finishing_strips_end_pads_notch_fills_and_forwarded_copies_never_attach_or_br
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m2", &[(0, 0, 200, 300)], false, vec![])],
+            vec![mk_pin("", "m2", &[(0, 0, 200, 300)], false, vec![])],
         )],
         vec![],
     );
@@ -287,7 +287,7 @@ fn finishing_strips_end_pads_notch_fills_and_forwarded_copies_never_attach_or_br
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m2", &[(0, 0, 600, 350)], false, vec![])],
+            vec![mk_pin("", "m2", &[(0, 0, 600, 350)], false, vec![])],
         )],
         vec![],
     );
@@ -324,8 +324,8 @@ fn corner_only_contact_does_not_bridge_parent_wires_while_positive_edge_overlap_
             "vdd",
             false,
             vec![
-                mk_site("left", "m4", &[(-4930, 1600, 0, 1880)], false, vec![]),
-                mk_site("right", "m4", &[(0, 1880, 4930, 2160)], false, vec![]),
+                mk_pin("left", "m4", &[(-4930, 1600, 0, 1880)], false, vec![]),
+                mk_pin("right", "m4", &[(0, 1880, 4930, 2160)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -338,7 +338,7 @@ fn corner_only_contact_does_not_bridge_parent_wires_while_positive_edge_overlap_
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m4", &[(-4930, 1600, 0, 1880)], false, vec![])],
+            vec![mk_pin("", "m4", &[(-4930, 1600, 0, 1880)], false, vec![])],
         )],
         vec![],
     );
@@ -444,7 +444,7 @@ fn horizontal_facing_end_mating_seam_and_corner_only_exclusion() {
         vec![mk_port(
             "y",
             true,
-            vec![mk_site("", "m3", &[(100, 500, 400, 1000)], false, vec![])],
+            vec![mk_pin("", "m3", &[(100, 500, 400, 1000)], false, vec![])],
         )],
         vec![],
     );
@@ -453,7 +453,7 @@ fn horizontal_facing_end_mating_seam_and_corner_only_exclusion() {
             vec![mk_port(
                 "a",
                 true,
-                vec![mk_site("", "m3", &[(x0, 0, x1, 500)], false, vec![])],
+                vec![mk_pin("", "m3", &[(x0, 0, x1, 500)], false, vec![])],
             )],
             vec![],
         )
@@ -502,7 +502,7 @@ fn horizontal_facing_end_mating_seam_and_corner_only_exclusion() {
         mid_entry
             .component_paths
             .iter()
-            .any(|p| p.nodes == vec!["site:X1.y@m3", "site:X2.a@m3"]),
+            .any(|p| p.nodes == vec!["pin:X1.y@m3", "pin:X2.a@m3"]),
         "expected direct seam edge path, got {:?}",
         mid_entry.component_paths
     );
@@ -563,7 +563,7 @@ fn horizontal_facing_end_mating_seam_and_corner_only_exclusion() {
 }
 
 #[test]
-fn flush_continuation_wire_attachment_connects_child_sites_at_half_width_threshold() {
+fn flush_continuation_wire_attachment_connects_child_pins_at_half_width_threshold() {
     let pdk = test_pdk(); // m1 min_width_nm = 200.
     let id_tf = Transform {
         x: 0,
@@ -579,7 +579,7 @@ fn flush_continuation_wire_attachment_connects_child_sites_at_half_width_thresho
         vec![mk_port(
             "vdd",
             true,
-            vec![mk_site("", "m1", &[(0, 0, 200, 400)], false, vec![])],
+            vec![mk_pin("", "m1", &[(0, 0, 200, 400)], false, vec![])],
         )],
         vec![],
     );
@@ -587,7 +587,7 @@ fn flush_continuation_wire_attachment_connects_child_sites_at_half_width_thresho
         vec![mk_port(
             "vdd",
             true,
-            vec![mk_site("", "m1", &[(800, 0, 1000, 400)], false, vec![])],
+            vec![mk_pin("", "m1", &[(800, 0, 1000, 400)], false, vec![])],
         )],
         vec![],
     );
@@ -599,7 +599,7 @@ fn flush_continuation_wire_attachment_connects_child_sites_at_half_width_thresho
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site(
+            vec![mk_pin(
                 "",
                 "m1",
                 &[(0, 0, 1000, 400)],
@@ -704,7 +704,7 @@ fn component_path_traverses_actual_contacting_strap_not_distant_column() {
         vec![mk_port(
             "vdd",
             true,
-            vec![mk_site(
+            vec![mk_pin(
                 "",
                 "m1",
                 &[(-2655, 1000, -1000, 1400)],
@@ -729,7 +729,7 @@ fn component_path_traverses_actual_contacting_strap_not_distant_column() {
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m1", &[(-6565, 0, -6165, 2400)], false, vec![])],
+            vec![mk_pin("", "m1", &[(-6565, 0, -6165, 2400)], false, vec![])],
         )],
         vec![],
     );
@@ -764,7 +764,7 @@ fn component_path_traverses_actual_contacting_strap_not_distant_column() {
         vec![
             "wire:vdd_col:m1".to_string(),
             "wire:vdd_strap_x1:m1".to_string(),
-            "site:X1.vdd@m1".to_string(),
+            "pin:X1.vdd@m1".to_string(),
         ],
         "path must traverse the horizontal strap rather than inventing a direct column-to-pin edge"
     );

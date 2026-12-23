@@ -1840,9 +1840,9 @@ impl<'t> Reader<'t> {
         let args = self.bind(call, "expose", &SIG)?;
         let (of, name) = self.crossing(args.positional[0], "expose")?;
         let access_arg = args.positional.get(1).copied();
-        let sites_arg = args.keyword("pins");
+        let pins_arg = args.keyword("pins");
         let optional_arg = args.keyword("optional_pins");
-        let body = match (access_arg, sites_arg) {
+        let body = match (access_arg, pins_arg) {
             (Some(_), Some(_)) => {
                 return self.fail(
                     args.range,
@@ -1864,12 +1864,12 @@ impl<'t> Reader<'t> {
                 }
                 PortBody::Single(self.access_expr(access_expr, "`expose`'s `access`")?)
             }
-            (None, Some(sites_expr)) => {
-                let (sites, sites_range) =
-                    self.literal_id_dict(sites_expr, "`expose`'s `pins`", true, |r, v| {
+            (None, Some(pins_expr)) => {
+                let (pins, pins_range) =
+                    self.literal_id_dict(pins_expr, "`expose`'s `pins`", true, |r, v| {
                         r.access_expr(v, "a pin in `expose`'s `pins`")
                     })?;
-                let (optional_sites, optional_range) = match optional_arg {
+                let (optional_pins, optional_range) = match optional_arg {
                     Some(opt) => {
                         let (list, range) =
                             self.id_string_list(opt, "`expose`'s `optional_pins`", false)?;
@@ -1877,10 +1877,10 @@ impl<'t> Reader<'t> {
                     }
                     None => (Vec::new(), None),
                 };
-                PortBody::Sites {
-                    sites,
-                    sites_range,
-                    optional_sites,
+                PortBody::Pins {
+                    pins,
+                    pins_range,
+                    optional_pins,
                     optional_range,
                 }
             }
@@ -1986,7 +1986,7 @@ impl<'t> Reader<'t> {
         Some((out, range))
     }
 
-    fn site_call(&mut self, call: &ExprCall, what: &str, require_key: bool) -> Option<PinEntry> {
+    fn pin_call(&mut self, call: &ExprCall, what: &str, require_key: bool) -> Option<PinEntry> {
         const KEYED: Sig = sig(&["port"], None, &[("key", true)], false);
         const SIG: Sig = sig(&["port"], None, &[("key", false)], false);
         if let Some(Py::StringLiteral(name)) = call.arguments.args.first() {
@@ -1996,21 +1996,21 @@ impl<'t> Reader<'t> {
         let what_port = format!("`pin`'s `port` in {what}");
         let (_, kind, device, terminal) =
             self.connection(args.positional[0], &what_port, &[Circuit::PartPort])?;
-        let site = match args.keyword("key") {
-            Some(key_expr) => Some(self.site_key(key_expr, &format!("`pin`'s `key` in {what}"))?),
+        let pin_key = match args.keyword("key") {
+            Some(key_expr) => Some(self.pin_key(key_expr, &format!("`pin`'s `key` in {what}"))?),
             None => None,
         };
         Some(PinEntry {
             device,
             terminal,
             kind,
-            site,
+            pin_key,
             range: args.range,
         })
     }
 
     /// The key of a pin, `what` of a call: a string that is an identifier.
-    fn site_key(&mut self, expr: &Py, what: &str) -> Option<Spanned<String>> {
+    fn pin_key(&mut self, expr: &Py, what: &str) -> Option<Spanned<String>> {
         let key = self.string(expr, what)?;
         if key.value.is_empty() || !file_format::is_identifier(&key.value) {
             return self.fail(
@@ -2073,8 +2073,8 @@ impl<'t> Reader<'t> {
                 })
             }
             Some("pin") => {
-                let pin = self.site_call(call, what, false)?;
-                Some(AccessExpr::Site {
+                let pin = self.pin_call(call, what, false)?;
+                Some(AccessExpr::Pin {
                     range: pin.range,
                     pin,
                 })
@@ -2284,8 +2284,8 @@ impl<'t> Reader<'t> {
         };
         match word(call) {
             Some("pin") => {
-                let pin = self.site_call(call, what, false)?;
-                Some(MidlineSource::Site {
+                let pin = self.pin_call(call, what, false)?;
+                Some(MidlineSource::Pin {
                     range: pin.range,
                     pin,
                 })
@@ -2485,7 +2485,7 @@ impl<'t> Reader<'t> {
                 );
                 let args = self.bind(call, "continuable", &SIG)?;
                 let (of, port) = self.crossing(args.positional[0], "continuable")?;
-                let site = match given(args.keyword("key")) {
+                let pin_key = match given(args.keyword("key")) {
                     Some(expr) => Some(self.string(expr, "`continuable`'s `key`")?),
                     None => None,
                 };
@@ -2509,7 +2509,7 @@ impl<'t> Reader<'t> {
                     kind: GuaranteeKind::Continuable {
                         of,
                         port,
-                        site,
+                        pin_key,
                         along,
                         to,
                     },
@@ -2552,7 +2552,7 @@ impl<'t> Reader<'t> {
                 }
                 let (of, port) = self.crossing(args.positional[0], "reaches")?;
                 let to = self.formula(to, "`reaches`'s `to`")?;
-                let site = match given(args.keyword("key")) {
+                let pin_key = match given(args.keyword("key")) {
                     Some(expr) => Some(self.string(expr, "`reaches`'s `key`")?),
                     None => None,
                 };
@@ -2576,7 +2576,7 @@ impl<'t> Reader<'t> {
                         of,
                         port,
                         to,
-                        site,
+                        pin_key,
                         along,
                     },
                     entry,
@@ -2623,15 +2623,15 @@ impl<'t> Reader<'t> {
             );
         }
         let kind = if let Some(e) = args.keyword("all_of") {
-            let (sites, range) = self.id_string_list(e, "`connect`'s `all_of`", true)?;
-            ConnectKind::AllOf { sites, range }
+            let (pins, range) = self.id_string_list(e, "`connect`'s `all_of`", true)?;
+            ConnectKind::AllOf { pins, range }
         } else if let Some(e) = args.keyword("any_of") {
-            let (sites, range) = self.id_string_list(e, "`connect`'s `any_of`", true)?;
-            ConnectKind::AnyOf { sites, range }
+            let (pins, range) = self.id_string_list(e, "`connect`'s `any_of`", true)?;
+            ConnectKind::AnyOf { pins, range }
         } else {
             let e = args.keyword("all_pins").expect("checked count == 1");
             match e {
-                Py::BooleanLiteral(b) if b.value => ConnectKind::AllSites {
+                Py::BooleanLiteral(b) if b.value => ConnectKind::AllPins {
                     range: span(b.range),
                 },
                 _ => {
@@ -3473,7 +3473,7 @@ impl<'t> Reader<'t> {
         let (kind, expr) = present[0];
         let keyword = kind.word();
         if kind == PinFilterKind::Key {
-            let key = self.site_key(expr, &format!("`key` of {what}"))?;
+            let key = self.pin_key(expr, &format!("`key` of {what}"))?;
             return Some(Some(PinFilter {
                 kind,
                 pins: Vec::new(),
@@ -3508,7 +3508,7 @@ impl<'t> Reader<'t> {
             let entry = if let Py::Call(call) = elt
                 && word(call) == Some("pin")
             {
-                match self.site_call(call, &format!("`{keyword}` of {what}"), true) {
+                match self.pin_call(call, &format!("`{keyword}` of {what}"), true) {
                     Some(pin) => pin,
                     None => {
                         failed = true;
@@ -3527,14 +3527,14 @@ impl<'t> Reader<'t> {
                     device,
                     terminal,
                     kind,
-                    site: None,
+                    pin_key: None,
                     range: pin.range,
                 }
             };
             let triple = (
                 entry.device.clone(),
                 entry.terminal.clone(),
-                entry.site.as_ref().map(|s| s.value.clone()),
+                entry.pin_key.as_ref().map(|s| s.value.clone()),
             );
             if !seen.insert(triple) {
                 self.error(

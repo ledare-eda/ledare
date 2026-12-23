@@ -1236,7 +1236,7 @@ pub fn left_open(open: &OpenChoices) -> String {
             "latch-up step choices",
         ),
         (
-            open.site_rects,
+            open.pin_rects,
             "pin rectangle choice",
             "pin rectangle choices",
         ),

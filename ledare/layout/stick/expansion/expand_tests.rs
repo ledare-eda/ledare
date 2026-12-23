@@ -845,7 +845,7 @@ fn origin_pin_populated_for_cell_and_passive_vias_and_empty_for_transistors_and_
 }
 
 #[test]
-fn distinct_site_filtered_straps_on_same_row_get_unique_names() {
+fn distinct_pin_filtered_straps_on_same_row_get_unique_names() {
     use buffa::MessageField;
     use cell_rust_proto::ledare::Rect as ProtoRect;
 
@@ -913,13 +913,13 @@ fn distinct_site_filtered_straps_on_same_row_get_unique_names() {
                 .clone();
             row.contacts
                 .retain(|c| !(c.device == device && c.terminal == "s"));
-            for (site_key, (x0, x1), optional) in [("left", left_x, false), ("bus", bus_x, true)] {
+            for (pin_key, (x0, x1), optional) in [("left", left_x, false), ("bus", bus_x, true)] {
                 let mut c = base.clone();
-                c.name = format!("pair.{device}.s.{site_key}");
-                c.site_key = site_key.into();
-                c.checked_site = true;
-                c.optional_site = optional;
-                c.site_region =
+                c.name = format!("pair.{device}.s.{pin_key}");
+                c.pin_key = pin_key.into();
+                c.checked_pin = true;
+                c.optional_pin = optional;
+                c.pin_region =
                     MessageField::some(physical_interface_rust_proto::ledare::CanonicalRegion {
                         slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
                             x0,

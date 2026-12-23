@@ -11,12 +11,12 @@ use geometry::Transform;
 use physical_interface_rust_proto::ledare::{ConnectForm, ForwardedCopy};
 
 use crate::testing::{
-    ParentBuilder, mk_connect, mk_iface, mk_module, mk_port, mk_site, rect_pb, reg, test_pdk,
+    ParentBuilder, mk_connect, mk_iface, mk_module, mk_pin, mk_port, rect_pb, reg, test_pdk,
 };
 use crate::{ExternalWiringInput, PlacedChildInput, check_external_wiring};
 
 #[test]
-fn export_union_rejects_unbridged_adjacent_sites_and_cross_layer_gap() {
+fn export_union_rejects_unbridged_adjacent_pins_and_cross_layer_gap() {
     let pdk = test_pdk();
     let id_tf = Transform::checked(0, 0, 0, false).unwrap();
 
@@ -26,8 +26,8 @@ fn export_union_rejects_unbridged_adjacent_sites_and_cross_layer_gap() {
             "p",
             true,
             vec![
-                mk_site("a", "m2", &[(0, 0, 300, 300)], false, vec![]),
-                mk_site("b", "m2", &[(300, 0, 600, 300)], false, vec![]),
+                mk_pin("a", "m2", &[(0, 0, 300, 300)], false, vec![]),
+                mk_pin("b", "m2", &[(300, 0, 600, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -40,7 +40,7 @@ fn export_union_rejects_unbridged_adjacent_sites_and_cross_layer_gap() {
         vec![mk_port(
             "p",
             false,
-            vec![mk_site(
+            vec![mk_pin(
                 "",
                 "m2",
                 &[(0, 0, 600, 300)],
@@ -113,8 +113,8 @@ fn export_union_rejects_unbridged_adjacent_sites_and_cross_layer_gap() {
             "p",
             true,
             vec![
-                mk_site("a", "m2", &[(0, 0, 260, 300)], false, vec![]),
-                mk_site("b", "m2", &[(340, 0, 600, 300)], false, vec![]),
+                mk_pin("a", "m2", &[(0, 0, 260, 300)], false, vec![]),
+                mk_pin("b", "m2", &[(340, 0, 600, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -158,34 +158,34 @@ fn export_union_rejects_unbridged_adjacent_sites_and_cross_layer_gap() {
 }
 
 #[test]
-fn private_pass_through_forwarded_copies_preserve_child_site_support_without_bridging() {
+fn private_pass_through_forwarded_copies_preserve_child_pin_support_without_bridging() {
     let pdk = test_pdk();
     let id_tf = Transform::checked(0, 0, 0, false).unwrap();
 
     // 1. Checked child `X1` placed inside a private subcell whose `pass_through`
     //    forwards `a`, `vdd`, `vss` into merged `DrawingBindings.forwarded_copies`
-    //    while parent's authored `contact_set` exports omit explicit `site.origins`.
+    //    while parent's authored `contact_set` exports omit explicit `pin.origins`.
     let child = mk_iface(
         vec![
             mk_port(
                 "a",
                 true,
-                vec![mk_site("", "m2", &[(0, 0, 200, 300)], false, vec![])],
+                vec![mk_pin("", "m2", &[(0, 0, 200, 300)], false, vec![])],
             ),
             mk_port(
                 "y",
                 true,
-                vec![mk_site("", "m2", &[(300, 0, 500, 300)], false, vec![])],
+                vec![mk_pin("", "m2", &[(300, 0, 500, 300)], false, vec![])],
             ),
             mk_port(
                 "vdd",
                 true,
-                vec![mk_site("", "m3", &[(0, 400, 500, 700)], false, vec![])],
+                vec![mk_pin("", "m3", &[(0, 400, 500, 700)], false, vec![])],
             ),
             mk_port(
                 "vss",
                 true,
-                vec![mk_site("", "m3", &[(0, -300, 500, 0)], false, vec![])],
+                vec![mk_pin("", "m3", &[(0, -300, 500, 0)], false, vec![])],
             ),
         ],
         vec![],
@@ -195,17 +195,17 @@ fn private_pass_through_forwarded_copies_preserve_child_site_support_without_bri
             mk_port(
                 "a",
                 false,
-                vec![mk_site("", "m2", &[(0, 0, 200, 300)], false, vec![])],
+                vec![mk_pin("", "m2", &[(0, 0, 200, 300)], false, vec![])],
             ),
             mk_port(
                 "vdd",
                 false,
-                vec![mk_site("", "m3", &[(0, 400, 500, 700)], false, vec![])],
+                vec![mk_pin("", "m3", &[(0, 400, 500, 700)], false, vec![])],
             ),
             mk_port(
                 "vss",
                 false,
-                vec![mk_site("", "m3", &[(0, -300, 500, 0)], false, vec![])],
+                vec![mk_pin("", "m3", &[(0, -300, 500, 0)], false, vec![])],
             ),
         ],
         vec![],
@@ -251,8 +251,8 @@ fn private_pass_through_forwarded_copies_preserve_child_site_support_without_bri
             "vdd",
             false,
             vec![
-                mk_site("left", "m3", &[(0, 400, 300, 700)], false, vec![]),
-                mk_site("right", "m3", &[(300, 400, 600, 700)], false, vec![]),
+                mk_pin("left", "m3", &[(0, 400, 300, 700)], false, vec![]),
+                mk_pin("right", "m3", &[(300, 400, 600, 700)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -265,7 +265,7 @@ fn private_pass_through_forwarded_copies_preserve_child_site_support_without_bri
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m3", &[(0, 400, 600, 700)], false, vec![])],
+            vec![mk_pin("", "m3", &[(0, 400, 600, 700)], false, vec![])],
         )],
         vec![],
     );
@@ -314,7 +314,7 @@ fn private_pass_through_forwarded_copies_preserve_child_site_support_without_bri
         vec![mk_port(
             "vdd",
             true,
-            vec![mk_site("", "m3", &[(0, 400, 300, 700)], false, vec![])],
+            vec![mk_pin("", "m3", &[(0, 400, 300, 700)], false, vec![])],
         )],
         vec![],
     );
@@ -378,7 +378,7 @@ fn mixed_explicit_and_forwarded_copy_union_resolves_together() {
         vec![mk_port(
             "vdd",
             true,
-            vec![mk_site("", "m1", &[(0, 0, 200, 400)], false, vec![])],
+            vec![mk_pin("", "m1", &[(0, 0, 200, 400)], false, vec![])],
         )],
         vec![],
     );
@@ -386,7 +386,7 @@ fn mixed_explicit_and_forwarded_copy_union_resolves_together() {
         vec![mk_port(
             "vdd",
             true,
-            vec![mk_site("", "m1", &[(800, 0, 1000, 400)], false, vec![])],
+            vec![mk_pin("", "m1", &[(800, 0, 1000, 400)], false, vec![])],
         )],
         vec![],
     );
@@ -396,16 +396,16 @@ fn mixed_explicit_and_forwarded_copy_union_resolves_together() {
     );
 
     // Parent exports union of private pass_through copy of X1.vdd (only in
-    // `forwarded_copies`, NOT in `site.origins`), an M1 bridge `[200, 800]`,
-    // and explicit direct child origin `X2.vdd` (in `site.origins`).
-    let mixed_site = mk_site(
+    // `forwarded_copies`, NOT in `pin.origins`), an M1 bridge `[200, 800]`,
+    // and explicit direct child origin `X2.vdd` (in `pin.origins`).
+    let mixed_pin = mk_pin(
         "",
         "m1",
         &[(0, 0, 1000, 400)],
         false,
         vec![("X2", "vdd", "")],
     );
-    let parent_iface = mk_iface(vec![mk_port("vdd", false, vec![mixed_site])], vec![]);
+    let parent_iface = mk_iface(vec![mk_port("vdd", false, vec![mixed_pin])], vec![]);
 
     let push_fc = |pb: &mut ParentBuilder| {
         pb.add_forwarded_copy("m1", "vdd", (0, 0, 200, 400));
@@ -413,9 +413,9 @@ fn mixed_explicit_and_forwarded_copy_union_resolves_together() {
             scope: "sub".to_string(),
             instance: "X1".to_string(),
             child_port: "vdd".to_string(),
-            child_site_key: String::new(),
+            child_pin_key: String::new(),
             parent_port: "vdd".to_string(),
-            parent_site_key: String::new(),
+            parent_pin_key: String::new(),
             layer: "m1".to_string(),
             rect: MessageField::some(rect_pb(0, 0, 200, 400)),
             region: MessageField::some(reg(&[(0, 0, 200, 400)]).to_proto()),

@@ -9,41 +9,41 @@ use geometry::Rect;
 use physical_interface::region::Region;
 use physical_interface_rust_proto::ledare::{
     ForwardedCopy, InterfaceCheckEntry, InterfaceCheckEntryKind, InterfaceCheckStatus,
-    InterfacePort, Site, SiteOrigin, SourceLocation,
+    InterfacePin, InterfacePort, PinOrigin, SourceLocation,
 };
 
 use crate::entries::{diagnostic, entry};
 use crate::layer_support::{component_group, contributing_component_indices};
 use crate::locations::LocationLookup;
-use crate::net_graph::{CompId, GraphNodeKind, NetGraph, PlacedSiteInfo};
+use crate::net_graph::{CompId, GraphNodeKind, NetGraph, PlacedPinInfo};
 use crate::rules::pi_rect_checked;
 
 /// Resolves a published parent port pin to the single external component that
-/// supports every point of its advertised region on `site.layer`.
+/// supports every point of its advertised region on `pin.layer`.
 ///
 /// Rejects:
 /// - unions or exports whose child-pin origins belong to different external
 ///   components (lacking a genuine external join),
 /// - exports whose advertised region spans multiple disconnected components,
-/// - exports leaving an uncovered gap on `site.layer` (an external bridge on
-///   another layer cannot fill a gap on `site.layer`).
-pub(super) fn resolve_public_site_support(
+/// - exports leaving an uncovered gap on `pin.layer` (an external bridge on
+///   another layer cannot fill a gap on `pin.layer`).
+pub(super) fn resolve_public_pin_support(
     port: &InterfacePort,
-    site: &Site,
+    pin: &InterfacePin,
     net_graph: &NetGraph,
     forwarded_copies: &[ForwardedCopy],
     locations: &LocationLookup<'_>,
 ) -> Result<(CompId, usize), Box<InterfaceCheckEntry>> {
-    let public = PublicSite::read(port, site, net_graph, locations)?;
+    let public = PublicPin::read(port, pin, net_graph, locations)?;
 
-    // Separate explicit direct-child `site.origins` from overlapping merged
+    // Separate explicit direct-child `pin.origins` from overlapping merged
     // `DrawingBindings.forwarded_copies` (e.g. a private subcell `pass_through`
     // combined in a union with a direct child pin or parent bridge) so single-
     // component coverage is tested BEFORE diagnosing disconnected operands, and
     // incidental overlap with an unselected forwarded copy does not trigger a
     // false `export_union`.
     let origins = public.explicit_origins()?;
-    let forwarded = public.forwarded_sites(forwarded_copies);
+    let forwarded = public.forwarded_pins(forwarded_copies);
     if let Some(origins) = origins {
         return public.resolve_from_origins(&origins, &forwarded);
     }
@@ -57,9 +57,9 @@ pub(super) fn resolve_public_site_support(
 
 /// A published pin with its region in cell 0's frame and what its diagnostics
 /// name.
-struct PublicSite<'a> {
+struct PublicPin<'a> {
     port: &'a InterfacePort,
-    site: &'a Site,
+    pin: &'a InterfacePin,
     region: Region,
     label: String,
     declaring_loc: Option<SourceLocation>,
@@ -88,45 +88,45 @@ struct ForwardedCompGroup {
     rects: Vec<Rect>,
 }
 
-type ForwardedSites = BTreeMap<CompId, ForwardedCompGroup>;
+type ForwardedPins = BTreeMap<CompId, ForwardedCompGroup>;
 
-impl<'a> PublicSite<'a> {
+impl<'a> PublicPin<'a> {
     fn read(
         port: &'a InterfacePort,
-        site: &'a Site,
+        pin: &'a InterfacePin,
         net_graph: &'a NetGraph,
         locations: &'a LocationLookup<'a>,
     ) -> Result<Self, Box<InterfaceCheckEntry>> {
-        let site_label = if site.key.is_empty() {
+        let pin_label = if pin.key.is_empty() {
             port.name.clone()
         } else {
-            format!("{}:{}", port.name, site.key)
+            format!("{}:{}", port.name, pin.key)
         };
         let mut public = Self {
             port,
-            site,
+            pin,
             region: Region::empty(),
-            label: site_label,
-            declaring_loc: locations.site_decl(&port.name, &site.key),
+            label: pin_label,
+            declaring_loc: locations.pin_decl(&port.name, &pin.key),
             net_graph,
             locations,
         };
-        let site_label = &public.label;
-        let Some(proto_reg) = site.region.as_option() else {
+        let pin_label = &public.label;
+        let Some(proto_reg) = pin.region.as_option() else {
             return Err(public.violation(
-                format!("published pin `{site_label}` has no canonical region"),
+                format!("published pin `{pin_label}` has no canonical region"),
                 "export_support",
                 None,
             ));
         };
-        let Ok(site_reg) = Region::from_proto_normalized(proto_reg) else {
+        let Ok(pin_reg) = Region::from_proto_normalized(proto_reg) else {
             return Err(public.violation(
-                format!("published pin `{site_label}` has an invalid canonical region"),
+                format!("published pin `{pin_label}` has an invalid canonical region"),
                 "export_support",
                 None,
             ));
         };
-        public.region = site_reg;
+        public.region = pin_reg;
         Ok(public)
     }
 
@@ -139,7 +139,7 @@ impl<'a> PublicSite<'a> {
         let resolved_using = using_loc.or_else(|| self.declaring_loc.clone());
         Box::new(InterfaceCheckEntry {
             port: self.port.name.clone(),
-            site_key: self.site.key.clone(),
+            pin_key: self.pin.key.clone(),
             diagnostics: vec![diagnostic(
                 msg,
                 rule,
@@ -147,10 +147,7 @@ impl<'a> PublicSite<'a> {
                 resolved_using,
             )],
             ..entry(
-                format!(
-                    "external_wiring:export:{}:{}",
-                    self.port.name, self.site.key
-                ),
+                format!("external_wiring:export:{}:{}", self.port.name, self.pin.key),
                 InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
                 InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED,
             )
@@ -169,7 +166,7 @@ impl<'a> PublicSite<'a> {
                 "published pin `{}` on `{}` combines child pin operands that lack a \
                  genuine external join ({})",
                 self.label,
-                self.site.layer,
+                self.pin.layer,
                 groups.join("; ")
             ),
             "export_union",
@@ -185,14 +182,14 @@ impl<'a> PublicSite<'a> {
         support: &Region,
         using_loc: Option<SourceLocation>,
     ) -> Box<InterfaceCheckEntry> {
-        let site_label = &self.label;
-        let layer = &self.site.layer;
+        let pin_label = &self.label;
+        let layer = &self.pin.layer;
         let other_comps =
             overlapping_other_components(self.net_graph, comp, layer, &self.region, support);
         if !other_comps.is_empty() {
             return self.violation(
                 format!(
-                    "published pin `{site_label}` on `{layer}` spans disconnected external \
+                    "published pin `{pin_label}` on `{layer}` spans disconnected external \
                      component(s) ({}) without a genuine external join",
                     other_comps.join(", ")
                 ),
@@ -202,7 +199,7 @@ impl<'a> PublicSite<'a> {
         }
         self.violation(
             format!(
-                "published pin `{site_label}` on `{layer}` leaves an uncovered gap not backed by \
+                "published pin `{pin_label}` on `{layer}` leaves an uncovered gap not backed by \
                  same-layer metal in component #{comp} (an external bridge on another layer \
                  cannot fill a gap on `{layer}`)"
             ),
@@ -213,15 +210,15 @@ impl<'a> PublicSite<'a> {
 
     /// Reads the pin's declared child operands, or `None` if it declares none.
     fn explicit_origins(&self) -> Result<Option<ExplicitOrigins>, Box<InterfaceCheckEntry>> {
-        let mut nodes: Vec<usize> = Vec::with_capacity(self.site.origins.len());
+        let mut nodes: Vec<usize> = Vec::with_capacity(self.pin.origins.len());
         let mut operands: Vec<String> = Vec::new();
         let mut instances: Vec<String> = Vec::new();
         let mut by_comp: BTreeMap<CompId, Vec<String>> = BTreeMap::new();
-        for origin in &self.site.origins {
-            let op_name = if origin.site_key.is_empty() {
+        for origin in &self.pin.origins {
+            let op_name = if origin.pin_key.is_empty() {
                 format!("{}.{}", origin.instance, origin.port)
             } else {
-                format!("{}.{}:{}", origin.instance, origin.port, origin.site_key)
+                format!("{}.{}:{}", origin.instance, origin.port, origin.pin_key)
             };
             let placed = self.placed_operand(&op_name, origin)?;
             if !nodes.contains(&placed.node_id) {
@@ -254,18 +251,18 @@ impl<'a> PublicSite<'a> {
     fn placed_operand(
         &self,
         op_name: &str,
-        origin: &SiteOrigin,
-    ) -> Result<&'a PlacedSiteInfo, Box<InterfaceCheckEntry>> {
-        let site_label = &self.label;
+        origin: &PinOrigin,
+    ) -> Result<&'a PlacedPinInfo, Box<InterfaceCheckEntry>> {
+        let pin_label = &self.label;
         let inst_loc = self.locations.instance_use(&origin.instance);
-        let Some(&site_idx) = self.net_graph.child_site_index.get(&(
+        let Some(&pin_idx) = self.net_graph.child_pin_index.get(&(
             origin.instance.clone(),
             origin.port.clone(),
-            origin.site_key.clone(),
+            origin.pin_key.clone(),
         )) else {
             return Err(self.violation(
                 format!(
-                    "published pin `{site_label}` references child pin operand `{op_name}` \
+                    "published pin `{pin_label}` references child pin operand `{op_name}` \
                      which is not present on net `{}`",
                     self.port.name
                 ),
@@ -273,13 +270,13 @@ impl<'a> PublicSite<'a> {
                 inst_loc,
             ));
         };
-        let placed = &self.net_graph.placed_sites[site_idx];
-        if placed.layer != self.site.layer {
+        let placed = &self.net_graph.placed_pins[pin_idx];
+        if placed.layer != self.pin.layer {
             return Err(self.violation(
                 format!(
-                    "published pin `{site_label}` on `{}` references child pin operand \
+                    "published pin `{pin_label}` on `{}` references child pin operand \
                      `{op_name}` on different layer `{}`",
-                    self.site.layer, placed.layer
+                    self.pin.layer, placed.layer
                 ),
                 "export_union",
                 inst_loc,
@@ -290,13 +287,13 @@ impl<'a> PublicSite<'a> {
 
     /// Collects the placed child pins whose forwarded copies overlap this
     /// pin, by component.
-    fn forwarded_sites(&self, forwarded_copies: &[ForwardedCopy]) -> ForwardedSites {
-        let mut fwd_by_comp = ForwardedSites::new();
+    fn forwarded_pins(&self, forwarded_copies: &[ForwardedCopy]) -> ForwardedPins {
+        let mut fwd_by_comp = ForwardedPins::new();
         for fc in forwarded_copies {
-            if fc.parent_port != self.port.name || fc.layer != self.site.layer {
+            if fc.parent_port != self.port.name || fc.layer != self.pin.layer {
                 continue;
             }
-            if !fc.parent_site_key.is_empty() && fc.parent_site_key != self.site.key {
+            if !fc.parent_pin_key.is_empty() && fc.parent_pin_key != self.pin.key {
                 continue;
             }
             let Some(fc_reg) = forwarded_copy_region(fc) else {
@@ -305,17 +302,17 @@ impl<'a> PublicSite<'a> {
             if !fc_reg.overlaps_interior(&self.region) {
                 continue;
             }
-            let Some(&site_idx) = self.net_graph.child_site_index.get(&(
+            let Some(&pin_idx) = self.net_graph.child_pin_index.get(&(
                 fc.instance.clone(),
                 fc.child_port.clone(),
-                fc.child_site_key.clone(),
+                fc.child_pin_key.clone(),
             )) else {
                 // Forwarded copy of a private subcell's own native metal (not a
                 // placed checked child): rely on parent-drawn metal for coverage.
                 continue;
             };
-            let placed = &self.net_graph.placed_sites[site_idx];
-            if placed.layer != self.site.layer {
+            let placed = &self.net_graph.placed_pins[pin_idx];
+            if placed.layer != self.pin.layer {
                 continue;
             }
             let clipped = fc_reg.intersect(&placed.region);
@@ -342,12 +339,12 @@ impl<'a> PublicSite<'a> {
         &self,
         comp: CompId,
         origin_nodes: &[usize],
-        fwd_by_comp: &ForwardedSites,
+        fwd_by_comp: &ForwardedPins,
     ) -> Region {
         let allowed_child_nodes: HashSet<usize> = origin_nodes.iter().copied().collect();
         let base_support = self.net_graph.support_region_for_component(
             comp,
-            &self.site.layer,
+            &self.pin.layer,
             &allowed_child_nodes,
         );
         match fwd_by_comp.get(&comp) {
@@ -364,14 +361,14 @@ impl<'a> PublicSite<'a> {
     fn resolve_from_origins(
         &self,
         origins: &ExplicitOrigins,
-        fwd_by_comp: &ForwardedSites,
+        fwd_by_comp: &ForwardedPins,
     ) -> Result<(CompId, usize), Box<InterfaceCheckEntry>> {
         let comp = origins.comp;
         let support = self.support_with_fwd(comp, &origins.nodes, fwd_by_comp);
         if support.contains_region(&self.region) {
             let rep_node = self
                 .net_graph
-                .representative_node_for_site(comp, &self.site.layer, &self.region, &origins.nodes)
+                .representative_node_for_pin(comp, &self.pin.layer, &self.region, &origins.nodes)
                 .unwrap_or(origins.nodes[0]);
             return Ok((comp, rep_node));
         }
@@ -417,7 +414,7 @@ impl<'a> PublicSite<'a> {
                 GraphNodeKind::ParentWire { layer: l, rect, .. }
                 | GraphNodeKind::ParentViaPad { layer: l, rect, .. }
                 | GraphNodeKind::ParentTerminal { layer: l, rect, .. }
-                    if l == &self.site.layer && self.region.overlaps_interior_rect(rect) =>
+                    if l == &self.pin.layer && self.region.overlaps_interior_rect(rect) =>
                 {
                     parent_candidate_comps.insert(cid);
                 }
@@ -425,7 +422,7 @@ impl<'a> PublicSite<'a> {
             }
         }
         for fin in &net_graph.finishing_shapes {
-            if fin.layer == self.site.layer
+            if fin.layer == self.pin.layer
                 && self.region.overlaps_interior_rect(&fin.rect)
                 && let Some(orig_idx) = fin.origin_shape_index
                 && let Some(orig_nodes) = net_graph.shape_to_nodes.get(&orig_idx)
@@ -444,7 +441,7 @@ impl<'a> PublicSite<'a> {
     /// Resolves a pin without declared operands that forwarded copies overlap.
     fn resolve_from_forwarded(
         &self,
-        fwd_by_comp: &ForwardedSites,
+        fwd_by_comp: &ForwardedPins,
         parent_candidate_comps: &BTreeSet<CompId>,
     ) -> Result<(CompId, usize), Box<InterfaceCheckEntry>> {
         let mut all_candidates: BTreeSet<CompId> = fwd_by_comp.keys().copied().collect();
@@ -458,12 +455,7 @@ impl<'a> PublicSite<'a> {
                     .unwrap_or(&[]);
                 let rep_node = self
                     .net_graph
-                    .representative_node_for_site(
-                        comp,
-                        &self.site.layer,
-                        &self.region,
-                        origin_nodes,
-                    )
+                    .representative_node_for_pin(comp, &self.pin.layer, &self.region, origin_nodes)
                     .or_else(|| origin_nodes.first().copied())
                     .unwrap_or(0);
                 return Ok((comp, rep_node));
@@ -476,7 +468,7 @@ impl<'a> PublicSite<'a> {
     /// `export_gap` strictly from components contributing non-redundant area.
     fn uncovered_forwarded(
         &self,
-        fwd_by_comp: &ForwardedSites,
+        fwd_by_comp: &ForwardedPins,
         all_candidates: &BTreeSet<CompId>,
     ) -> Box<InterfaceCheckEntry> {
         let mut comp_cov: Vec<(CompId, Region)> = Vec::new();
@@ -531,11 +523,11 @@ impl<'a> PublicSite<'a> {
         for &comp in parent_candidate_comps {
             let support =
                 self.net_graph
-                    .support_region_for_component(comp, &self.site.layer, &empty_allowed);
+                    .support_region_for_component(comp, &self.pin.layer, &empty_allowed);
             if support.contains_region(&self.region) {
                 let rep_node = self
                     .net_graph
-                    .representative_node_for_site(comp, &self.site.layer, &self.region, &[])
+                    .representative_node_for_pin(comp, &self.pin.layer, &self.region, &[])
                     .unwrap_or(0);
                 return Ok((comp, rep_node));
             }
@@ -553,8 +545,8 @@ impl<'a> PublicSite<'a> {
         &self,
         parent_cov: &[(CompId, Region, Region)],
     ) -> Box<InterfaceCheckEntry> {
-        let site_label = &self.label;
-        let layer = &self.site.layer;
+        let pin_label = &self.label;
+        let layer = &self.pin.layer;
         let sole_parent_support = if parent_cov.is_empty() {
             None
         } else {
@@ -573,7 +565,7 @@ impl<'a> PublicSite<'a> {
                     .collect();
                 return self.violation(
                     format!(
-                        "published pin `{site_label}` on `{layer}` spans multiple disconnected \
+                        "published pin `{pin_label}` on `{layer}` spans multiple disconnected \
                          parent components [{}] without an external join",
                         comp_list.join(", ")
                     ),
@@ -586,9 +578,9 @@ impl<'a> PublicSite<'a> {
         // Check if unreferenced child pins overlap uncovered area of the pin
         // (attempting to export or bridge child pins without a genuine parent
         // wire or declared origin).
-        let unref_sites: Vec<&PlacedSiteInfo> = self
+        let unref_pins: Vec<&PlacedPinInfo> = self
             .net_graph
-            .placed_sites
+            .placed_pins
             .iter()
             .filter(|ps| {
                 if ps.layer != *layer {
@@ -599,14 +591,14 @@ impl<'a> PublicSite<'a> {
                     && !sole_parent_support.is_some_and(|sup| sup.contains_region(&piece))
             })
             .collect();
-        if !unref_sites.is_empty() {
-            let names: Vec<String> = unref_sites.iter().map(|ps| ps.display_name()).collect();
+        if !unref_pins.is_empty() {
+            let names: Vec<String> = unref_pins.iter().map(|ps| ps.display_name()).collect();
             let using_loc = self
                 .locations
-                .first_instance_use(unref_sites.iter().map(|ps| &ps.instance));
+                .first_instance_use(unref_pins.iter().map(|ps| &ps.instance));
             return self.violation(
                 format!(
-                    "published pin `{site_label}` on `{layer}` is not wholly backed by one \
+                    "published pin `{pin_label}` on `{layer}` is not wholly backed by one \
                      external component (overlaps unbridged child pin(s) [{}])",
                     names.join(", ")
                 ),
@@ -617,7 +609,7 @@ impl<'a> PublicSite<'a> {
 
         self.violation(
             format!(
-                "published pin `{site_label}` on `{layer}` is not wholly backed by a single \
+                "published pin `{pin_label}` on `{layer}` is not wholly backed by a single \
                  external parent component on `{layer}`"
             ),
             "export_gap",
@@ -640,7 +632,7 @@ fn overlapping_other_components(
             continue;
         }
         match &node.kind {
-            GraphNodeKind::ChildSite {
+            GraphNodeKind::ChildPin {
                 layer: l,
                 region: sreg,
                 ..
@@ -684,5 +676,5 @@ fn forwarded_copy_region(fc: &ForwardedCopy) -> Option<Region> {
 }
 
 #[cfg(test)]
-#[path = "public_sites_tests.rs"]
+#[path = "public_pins_tests.rs"]
 mod tests;

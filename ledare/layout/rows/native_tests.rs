@@ -1479,16 +1479,16 @@ mod mirrored_cases {
                 scope: String::new(),
                 device: String::new(),
                 terminal: String::new(),
-                site_key: String::new(),
-                optional_site: false,
-                site_region: None,
-                site_orientation: physical_interface_rust_proto::ledare::Axis::AXIS_UNSPECIFIED,
-                site_designated_rect: None,
-                site_designated_orientation:
+                pin_key: String::new(),
+                optional_pin: false,
+                pin_region: None,
+                pin_orientation: physical_interface_rust_proto::ledare::Axis::AXIS_UNSPECIFIED,
+                pin_designated_rect: None,
+                pin_designated_orientation:
                     physical_interface_rust_proto::ledare::Axis::AXIS_UNSPECIFIED,
-                site_mating_ends: Vec::new(),
-                site_origins: Vec::new(),
-                checked_site: false,
+                pin_mating_ends: Vec::new(),
+                pin_origins: Vec::new(),
+                checked_pin: false,
             };
             let inputs = format!("(Contact({}),)", quoted(name));
             let obstacle = contact.obstacle();

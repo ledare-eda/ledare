@@ -468,19 +468,18 @@ fn port_decl(port: &PortDecl) -> P {
             vec![named(port.of.kind(), &port.name), access_expr(access)],
             Keywords::new().entry(&port.entry),
         ),
-        PortBody::Sites {
-            sites,
-            optional_sites,
+        PortBody::Pins {
+            pins,
+            optional_pins,
             ..
         } => {
             let dict = P::Dict(
-                sites
-                    .iter()
+                pins.iter()
                     .map(|(k, v)| (quote(&k.value), access_expr(v)))
                     .collect(),
             );
-            let optional = (!optional_sites.is_empty())
-                .then(|| list(optional_sites.iter().map(string).collect(), false));
+            let optional = (!optional_pins.is_empty())
+                .then(|| list(optional_pins.iter().map(string).collect(), false));
             call(
                 "expose",
                 vec![named(port.of.kind(), &port.name)],
@@ -493,12 +492,12 @@ fn port_decl(port: &PortDecl) -> P {
     }
 }
 
-fn site_entry(pin: &PinEntry) -> P {
+fn pin_entry(pin: &PinEntry) -> P {
     call(
         "pin",
         vec![P::Text(pin.kind.written(&pin.name()))],
         Keywords::new()
-            .p("key", pin.site.as_ref().map(string))
+            .p("key", pin.pin_key.as_ref().map(string))
             .done(),
     )
 }
@@ -519,7 +518,7 @@ fn access_expr(expr: &AccessExpr) -> P {
             vec![name(run), join_endpoint(first), join_endpoint(last)],
             Vec::new(),
         ),
-        AccessExpr::Site { pin, .. } => site_entry(pin),
+        AccessExpr::Pin { pin, .. } => pin_entry(pin),
         AccessExpr::ContactSet(set) => contact_set(set),
         AccessExpr::Union { items, .. } => {
             call("union", items.iter().map(access_expr).collect(), Vec::new())
@@ -549,7 +548,7 @@ fn join_endpoint(end: &JoinEndpoint) -> P {
 fn midline_source(source: &MidlineSource) -> P {
     match source {
         MidlineSource::Conductor(r) => name(r),
-        MidlineSource::Site { pin, .. } => site_entry(pin),
+        MidlineSource::Pin { pin, .. } => pin_entry(pin),
         MidlineSource::ContactSet(set) => contact_set(set),
     }
 }
@@ -596,13 +595,13 @@ fn guarantee_decl(g: &GuaranteeDecl) -> P {
         GuaranteeKind::Continuable {
             of,
             port,
-            site,
+            pin_key,
             along,
             to,
         } => {
             let mut kw = Keywords::new();
-            if let Some(site) = site {
-                kw = kw.p("key", Some(string(site)));
+            if let Some(key) = pin_key {
+                kw = kw.p("key", Some(string(key)));
             }
             if let Some(along) = along {
                 kw = kw.p("along", Some(access_expr(along)));
@@ -617,12 +616,12 @@ fn guarantee_decl(g: &GuaranteeDecl) -> P {
             of,
             port,
             to,
-            site,
+            pin_key,
             along,
         } => {
             let mut kw = Keywords::new().p("to", Some(f(to)));
-            if let Some(site) = site {
-                kw = kw.p("key", Some(string(site)));
+            if let Some(key) = pin_key {
+                kw = kw.p("key", Some(string(key)));
             }
             if let Some(along) = along {
                 kw = kw.p("along", Some(access_expr(along)));
@@ -639,15 +638,15 @@ fn guarantee_decl(g: &GuaranteeDecl) -> P {
 
 fn connect_decl(c: &ConnectDecl) -> P {
     let kw = match &c.kind {
-        ConnectKind::AllOf { sites, .. } => Keywords::new().p(
+        ConnectKind::AllOf { pins, .. } => Keywords::new().p(
             "all_of",
-            Some(list(sites.iter().map(string).collect(), false)),
+            Some(list(pins.iter().map(string).collect(), false)),
         ),
-        ConnectKind::AnyOf { sites, .. } => Keywords::new().p(
+        ConnectKind::AnyOf { pins, .. } => Keywords::new().p(
             "any_of",
-            Some(list(sites.iter().map(string).collect(), false)),
+            Some(list(pins.iter().map(string).collect(), false)),
         ),
-        ConnectKind::AllSites { .. } => {
+        ConnectKind::AllPins { .. } => {
             Keywords::new().p("all_pins", Some(P::Text("True".to_string())))
         }
     };
@@ -889,9 +888,9 @@ fn pin_filter(filter: &Option<PinFilter>) -> Option<(&'static str, P)> {
             filter
                 .sorted_pins()
                 .into_iter()
-                .map(|p| match &p.site {
+                .map(|p| match &p.pin_key {
                     None => P::Text(p.kind.written(&p.name())),
-                    Some(_) => site_entry(p),
+                    Some(_) => pin_entry(p),
                 })
                 .collect(),
             false,

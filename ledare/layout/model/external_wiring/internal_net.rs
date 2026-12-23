@@ -91,12 +91,12 @@ impl NetCheck<'_> {
             .or_else(|| main.anchor_loc.clone())
             .or_else(|| locations.interface_loc())
             .or_else(|| using_loc.clone());
-        let desc = if !main.connected_sites.is_empty() {
+        let desc = if !main.connected_pins.is_empty() {
             format!(
                 "internal net `{net}`: {} is not reached by main connected \
                  component [{}]; disconnected branch(es): [{}]",
                 ic.declaration,
-                main.connected_sites.join(", "),
+                main.connected_pins.join(", "),
                 choice_unfed.join(", "),
             )
         } else {
@@ -110,7 +110,7 @@ impl NetCheck<'_> {
         InterfaceCheckEntry {
             counterexample: MessageField::some(Counterexample {
                 description: desc.clone(),
-                connected_sites: main.connected_sites.clone(),
+                connected_pins: main.connected_pins.clone(),
                 unfed_branches: choice_unfed,
                 ..Default::default()
             }),
@@ -138,7 +138,7 @@ impl NetCheck<'_> {
         let net = self.net;
         let locations = &self.context.locations;
         let internal_choices = &self.internal.choices;
-        let connected_sites = main.connected_sites;
+        let connected_pins = main.connected_pins;
         let first_loc = internal_choices
             .iter()
             .filter(|ic| main.comp.is_none_or(|mc| !ic.components.contains(&mc)))
@@ -160,12 +160,12 @@ impl NetCheck<'_> {
             })
             .or_else(|| locations.interface_loc())
             .or_else(|| first_loc.clone());
-        let summary_msg = if !connected_sites.is_empty() {
+        let summary_msg = if !connected_pins.is_empty() {
             format!(
                 "internal net `{net}` has no single external wiring component \
                  reaching all required choices (connected group [{}]; unfed \
                  branch(es) [{}]): {}",
-                connected_sites.join(", "),
+                connected_pins.join(", "),
                 unfed.join(", "),
                 unsatisfied_branch_list.join("; ")
             )
@@ -179,7 +179,7 @@ impl NetCheck<'_> {
         InterfaceCheckEntry {
             counterexample: MessageField::some(Counterexample {
                 description: summary_msg.clone(),
-                connected_sites,
+                connected_pins,
                 unfed_branches: unfed,
                 ..Default::default()
             }),
@@ -317,7 +317,7 @@ impl NetCheck<'_> {
 struct MainGroup {
     comp: Option<CompId>,
     /// Labels of the pins and pieces in `comp`, sorted.
-    connected_sites: Vec<String>,
+    connected_pins: Vec<String>,
     /// Where the first choice that `comp` reaches is used.
     anchor_loc: Option<SourceLocation>,
 }
@@ -339,7 +339,7 @@ impl MainGroup {
             .collect();
         Self {
             comp: main_comp,
-            connected_sites: connected_set.into_iter().collect(),
+            connected_pins: connected_set.into_iter().collect(),
             anchor_loc: reached().find_map(|ic| locations.choice_use(ic)),
         }
     }

@@ -282,7 +282,7 @@ fn terminal_at(mut thing: &Thing) -> Option<&Terminal> {
 }
 
 fn terminal_region(t: &Terminal) -> Option<physical_interface::Region> {
-    if let Some(region) = &t.site_region {
+    if let Some(region) = &t.pin_region {
         return Some(region.clone());
     }
     if t.rect.x0 >= t.rect.x1 || t.rect.y0 >= t.rect.y1 {
@@ -311,7 +311,7 @@ fn terminals_match(
     four: i128,
     free: &[Axis],
 ) -> bool {
-    if a.site_region.is_some() || b.site_region.is_some() {
+    if a.pin_region.is_some() || b.pin_region.is_some() {
         if a.layer != b.layer {
             return false;
         }
@@ -395,7 +395,7 @@ fn check_images(
             continue;
         }
         if let (Some(ta), Some(tb)) = (terminal_at(p), terminal_at(q))
-            && (ta.site_region.is_some() || tb.site_region.is_some())
+            && (ta.pin_region.is_some() || tb.pin_region.is_some())
             && !terminals_match(ta, tb, transform, four, free)
         {
             return Err(call.fail(format!(
@@ -431,7 +431,7 @@ pub(crate) fn check_checked_images(
         + i128::from(b.rect.x0)
         + i128::from(b.rect.x1);
     let kind = transform.word();
-    if (a.site_region.is_some() || b.site_region.is_some())
+    if (a.pin_region.is_some() || b.pin_region.is_some())
         && !terminals_match(a, b, transform, four, free)
     {
         return Err(call.fail(format!(
@@ -447,7 +447,7 @@ pub(crate) fn check_checked_images(
         let (Some(x), Some(y)) = (terminal_of_thing(p), terminal_of_thing(q)) else {
             continue;
         };
-        if (x.site_region.is_some() || y.site_region.is_some())
+        if (x.pin_region.is_some() || y.pin_region.is_some())
             && !terminals_match(x, y, transform, four, free)
         {
             return Err(call.fail(format!(

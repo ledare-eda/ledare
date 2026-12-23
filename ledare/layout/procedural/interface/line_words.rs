@@ -20,7 +20,7 @@ use super::declared::{
     DeclValue, LineValue, RunAccessValue, ScriptLandmarkTarget, ScriptLine, ScriptLineCoord,
     ScriptMidlineSource, TrackedDecl, TrackedDeclKind,
 };
-use super::placed::PlacedSiteValue;
+use super::placed::PlacedPinValue;
 use crate::cells::{Cell, cell_of};
 use crate::handles::SegmentValue;
 use crate::host::Layout;
@@ -70,23 +70,23 @@ fn unpack_midline_source(
             row: row.name.clone(),
         });
     }
-    if let Some(site) = PlacedSiteValue::from_value(value) {
-        let has_valid_designated = site
-            .site_designated_rect
+    if let Some(pin) = PlacedPinValue::from_value(value) {
+        let has_valid_designated = pin
+            .pin_designated_rect
             .as_ref()
             .is_some_and(|r| r.x0 < r.x1 && r.y0 < r.y1);
-        if site.site_orientation == ProtoAxis::AXIS_UNSPECIFIED
-            || (!has_valid_designated && !site.is_rectangle)
+        if pin.pin_orientation == ProtoAxis::AXIS_UNSPECIFIED
+            || (!has_valid_designated && !pin.is_rectangle)
         {
             return Err(call.fail(format!(
-                "`midline` cannot derive a centreline from undirected or bent pin {site}: \
+                "`midline` cannot derive a centreline from undirected or bent pin {pin}: \
                  publish a named landmark on `{}` and reference it with \
                  `landmark_of(..., \"<landmark>\")`",
-                site.instance
+                pin.instance
             )));
         }
-        return Ok(ScriptMidlineSource::ChildSite {
-            site: Box::new(site.clone()),
+        return Ok(ScriptMidlineSource::ChildPin {
+            pin: Box::new(pin.clone()),
         });
     }
     if let Some(pin_set) = PinSetValue::from_value(value) {

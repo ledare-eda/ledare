@@ -252,10 +252,10 @@ fn align_anchor_of(
             instance: anchor.instance.clone(),
             landmark: anchor.landmark.clone(),
         }),
-        Some(message::align_anchor::Kind::SITE) => Ok(native::DeclaredAlignAnchor::Site {
+        Some(message::align_anchor::Kind::PIN) => Ok(native::DeclaredAlignAnchor::Pin {
             instance: anchor.instance.clone(),
             port: anchor.port.clone(),
-            site: anchor.site.clone(),
+            pin_key: anchor.pin_key.clone(),
         }),
         Some(message::align_anchor::Kind::MIDLINE_PAIR) => {
             let first = align_anchor_of(anchor.first.as_option())?;
@@ -335,7 +335,7 @@ fn pin_refs_of(list: &message::PinList) -> Vec<PinRef> {
             device: p.device.clone(),
             terminal: p.terminal.clone(),
             block: p.block,
-            site: (!p.site.is_empty()).then(|| p.site.clone()),
+            pin_key: (!p.pin_key.is_empty()).then(|| p.pin_key.clone()),
         })
         .collect()
 }
@@ -393,7 +393,7 @@ fn pin_list_message(pins: &[PinRef]) -> Box<message::PinList> {
                 device: pin.device.clone(),
                 terminal: pin.terminal.clone(),
                 block: pin.block,
-                site: pin.site.clone().unwrap_or_default(),
+                pin_key: pin.pin_key.clone().unwrap_or_default(),
                 ..Default::default()
             })
             .collect(),
@@ -1234,34 +1234,34 @@ fn contact_view(c: &native::Contact) -> view::Contact {
         scope: c.scope.clone(),
         device: c.device.clone(),
         terminal: c.terminal.clone(),
-        site_key: c.site_key.clone(),
-        optional_site: c.optional_site,
-        site_region: match &c.site_region {
-            Some(r) if c.checked_site => MessageField::some(r.to_proto()),
+        pin_key: c.pin_key.clone(),
+        optional_pin: c.optional_pin,
+        pin_region: match &c.pin_region {
+            Some(r) if c.checked_pin => MessageField::some(r.to_proto()),
             _ => MessageField::default(),
         },
-        site_orientation: EnumValue::from(if c.checked_site {
-            c.site_orientation
+        pin_orientation: EnumValue::from(if c.checked_pin {
+            c.pin_orientation
         } else {
             Axis::AXIS_UNSPECIFIED
         }),
-        checked_site: c.checked_site,
-        site_designated_rect: match c.site_designated_rect {
-            Some(r) if c.checked_site => rect_message(&r),
+        checked_pin: c.checked_pin,
+        pin_designated_rect: match c.pin_designated_rect {
+            Some(r) if c.checked_pin => rect_message(&r),
             _ => MessageField::default(),
         },
-        site_origins: if c.checked_site {
-            c.site_origins.clone()
+        pin_origins: if c.checked_pin {
+            c.pin_origins.clone()
         } else {
             Vec::new()
         },
-        site_designated_orientation: EnumValue::from(if c.checked_site {
-            c.site_designated_orientation
+        pin_designated_orientation: EnumValue::from(if c.checked_pin {
+            c.pin_designated_orientation
         } else {
             Axis::AXIS_UNSPECIFIED
         }),
-        site_mating_ends: if c.checked_site {
-            c.site_mating_ends.clone()
+        pin_mating_ends: if c.checked_pin {
+            c.pin_mating_ends.clone()
         } else {
             Vec::new()
         },
@@ -1366,9 +1366,9 @@ fn placed_message(p: &Placement) -> message::Placed {
                             .map(|p| view::PlacedPort {
                                 name: p.name.clone(),
                                 parent_net: p.net.clone(),
-                                single_unnamed_site: p.single_unnamed_site,
+                                single_unnamed_pin: p.single_unnamed_pin,
                                 contacts: p
-                                    .site_keys
+                                    .pin_keys
                                     .iter()
                                     .map(|key| {
                                         if key.is_empty() {

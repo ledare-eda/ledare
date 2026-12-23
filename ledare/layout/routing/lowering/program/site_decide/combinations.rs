@@ -188,9 +188,9 @@ impl<'a> SuperGraph<'a> {
                 g.add_edge(window.layer.clone(), p, l, None);
             }
         }
-        let pin_pieces = proofs::pin_pieces_with_sites(
+        let pin_pieces = proofs::pin_pieces_with_regions(
             &read.terminals,
-            Some(&read.pin_sites),
+            Some(&read.checked_pins),
             &read.base_shapes,
             &[],
         )

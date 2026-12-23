@@ -221,7 +221,7 @@ fn select_filters_by_structured_device_and_terminal() {
             device: dev.to_string(),
             terminal: term.to_string(),
             kind: reference_kinds::Kind::PartPort,
-            site: None,
+            pin_key: None,
             range: Span::default(),
         }],
         key: None,

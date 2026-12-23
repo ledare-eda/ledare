@@ -8,25 +8,25 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use geometry::Rect;
 use physical_interface::region::Region;
 
-use crate::net_graph::{CompId, GraphNode, GraphNodeKind, PlacedSiteInfo};
+use crate::net_graph::{CompId, GraphNode, GraphNodeKind, PlacedPinInfo};
 
 /// Component-grouped same-layer planar support on one `(net, layer)`.
 ///
 /// Shared by both deferred composite via-landing evaluation and unconditional
-/// `PrivateSite` connected-support validation so both enforce the exact same
+/// `PrivatePin` connected-support validation so both enforce the exact same
 /// single-component coverage predicate:
 ///
-/// `∃ verified component c: (child_sites[c] ∪ parent_metal[c]) ⊇ target`
+/// `∃ verified component c: (child_pins[c] ∪ parent_metal[c]) ⊇ target`
 ///
 /// Verified native via pads are retained separately and permitted only when
 /// `allow_via_pads` is true (pure parent/subcell private pins overlapping zero
 /// placed checked child pins).
 pub(super) struct ComponentLayerSupport {
     /// Combined planar support per verified component from `ParentWire`,
-    /// `ParentTerminal`, and `ChildSite` nodes only (never via pads).
+    /// `ParentTerminal`, and `ChildPin` nodes only (never via pads).
     region_by_comp: BTreeMap<CompId, Region>,
     /// Placed checked child pin indices belonging to each verified component.
-    child_sites_by_comp: BTreeMap<CompId, HashSet<usize>>,
+    child_pins_by_comp: BTreeMap<CompId, HashSet<usize>>,
     /// Eligible parent wire/terminal rectangles with `(comp_id, label, rect)`.
     parent_shapes: Vec<(CompId, String, Rect)>,
     /// Verified non-deferred parent via pads with `(comp_id, label, rect)`
@@ -34,25 +34,25 @@ pub(super) struct ComponentLayerSupport {
     /// a native MIM capacitor top-plate via landing pad).
     parent_via_pads: Vec<(CompId, String, Rect)>,
     /// Placed checked child pins with
-    /// `(comp_id, site_idx, instance, display_name, region)`.
-    child_sites: Vec<(CompId, usize, String, String, Region)>,
+    /// `(comp_id, pin_idx, instance, display_name, region)`.
+    child_pins: Vec<(CompId, usize, String, String, Region)>,
 }
 
 impl ComponentLayerSupport {
     /// Extracts eligible same-layer support (`ParentWire`, `ParentTerminal`,
-    /// placed `ChildSite`, and `ParentViaPad` nodes grouped by the external
+    /// placed `ChildPin`, and `ParentViaPad` nodes grouped by the external
     /// components `comp_of`, strictly excluding finishing shapes, forwarded
     /// copies, and the nodes that `comp_of` leaves out as failed or deferred
     /// vias) on `layer`.
     pub(super) fn on_layer(
         nodes: &[GraphNode],
-        placed_sites: &[PlacedSiteInfo],
+        placed_pins: &[PlacedPinInfo],
         comp_of: &[CompId],
         layer: &str,
     ) -> Option<Self> {
         let mut parent_shapes: Vec<(CompId, String, Rect)> = Vec::new();
         let mut parent_via_pads: Vec<(CompId, String, Rect)> = Vec::new();
-        let mut child_sites: Vec<(CompId, usize, String, String, Region)> = Vec::new();
+        let mut child_pins: Vec<(CompId, usize, String, String, Region)> = Vec::new();
 
         for (nid, node) in nodes.iter().enumerate() {
             let cid = comp_of[nid];
@@ -72,40 +72,40 @@ impl ComponentLayerSupport {
                 _ => {}
             }
         }
-        for (s_idx, site) in placed_sites.iter().enumerate() {
-            if site.layer != layer {
+        for (s_idx, pin) in placed_pins.iter().enumerate() {
+            if pin.layer != layer {
                 continue;
             }
-            let cid = comp_of[site.node_id];
+            let cid = comp_of[pin.node_id];
             if cid == usize::MAX {
                 continue;
             }
-            child_sites.push((
+            child_pins.push((
                 cid,
                 s_idx,
-                site.instance.clone(),
-                site.display_name(),
-                site.region.clone(),
+                pin.instance.clone(),
+                pin.display_name(),
+                pin.region.clone(),
             ));
         }
-        Self::from_parts(parent_shapes, parent_via_pads, child_sites)
+        Self::from_parts(parent_shapes, parent_via_pads, child_pins)
     }
 
     fn from_parts(
         parent_shapes: Vec<(CompId, String, Rect)>,
         parent_via_pads: Vec<(CompId, String, Rect)>,
-        child_sites: Vec<(CompId, usize, String, String, Region)>,
+        child_pins: Vec<(CompId, usize, String, String, Region)>,
     ) -> Option<Self> {
-        if parent_shapes.is_empty() && parent_via_pads.is_empty() && child_sites.is_empty() {
+        if parent_shapes.is_empty() && parent_via_pads.is_empty() && child_pins.is_empty() {
             return None;
         }
         let mut rects_by_comp: BTreeMap<CompId, Vec<Rect>> = BTreeMap::new();
-        let mut child_sites_by_comp: BTreeMap<CompId, HashSet<usize>> = BTreeMap::new();
+        let mut child_pins_by_comp: BTreeMap<CompId, HashSet<usize>> = BTreeMap::new();
         for &(cid, _, rect) in &parent_shapes {
             rects_by_comp.entry(cid).or_default().push(rect);
         }
-        for (cid, s_idx, _, _, reg) in &child_sites {
-            child_sites_by_comp.entry(*cid).or_default().insert(*s_idx);
+        for (cid, s_idx, _, _, reg) in &child_pins {
+            child_pins_by_comp.entry(*cid).or_default().insert(*s_idx);
             rects_by_comp
                 .entry(*cid)
                 .or_default()
@@ -120,21 +120,21 @@ impl ComponentLayerSupport {
             .collect();
         Some(Self {
             region_by_comp,
-            child_sites_by_comp,
+            child_pins_by_comp,
             parent_shapes,
             parent_via_pads,
-            child_sites,
+            child_pins,
         })
     }
 
-    pub(super) fn overlaps_child_site(&self, region: &Region) -> bool {
-        self.child_sites
+    pub(super) fn overlaps_child_pin(&self, region: &Region) -> bool {
+        self.child_pins
             .iter()
             .any(|(_, _, _, _, sreg)| sreg.overlaps_interior(region))
     }
 
     pub(super) fn overlaps_wire_or_child(&self, region: &Region) -> bool {
-        self.overlaps_child_site(region)
+        self.overlaps_child_pin(region)
             || self
                 .parent_shapes
                 .iter()
@@ -147,8 +147,8 @@ impl ComponentLayerSupport {
             .any(|(_, _, rect)| region.overlaps_interior_rect(rect))
     }
 
-    pub(super) fn child_sites_for_comp(&self, cid: CompId) -> HashSet<usize> {
-        self.child_sites_by_comp
+    pub(super) fn child_pins_for_comp(&self, cid: CompId) -> HashSet<usize> {
+        self.child_pins_by_comp
             .get(&cid)
             .cloned()
             .unwrap_or_default()
@@ -176,7 +176,7 @@ impl ComponentLayerSupport {
     }
 
     /// Returns a verified component `cid` whose combined same-layer support
-    /// `(child_sites[cid] ∪ parent_metal[cid])` (plus verified native via pads
+    /// `(child_pins[cid] ∪ parent_metal[cid])` (plus verified native via pads
     /// when `allow_via_pads` is true) completely contains `target`, uniformly
     /// handling pure parent metal, pure child pins, and mixed child+parent
     /// unions without rejecting incidental overlaps with unrelated components.
@@ -205,7 +205,7 @@ impl ComponentLayerSupport {
                 candidate_comps.insert(cid);
             }
         }
-        for (cid, _, _, _, sreg) in &self.child_sites {
+        for (cid, _, _, _, sreg) in &self.child_pins {
             if sreg.overlaps_interior(target) {
                 candidate_comps.insert(*cid);
             }
@@ -233,7 +233,7 @@ impl ComponentLayerSupport {
         }
 
         let mut overlapping_cids: BTreeSet<CompId> = BTreeSet::new();
-        for (cid, _, _, _, sreg) in &self.child_sites {
+        for (cid, _, _, _, sreg) in &self.child_pins {
             if sreg.overlaps_interior(target) {
                 overlapping_cids.insert(*cid);
             }
@@ -261,7 +261,7 @@ impl ComponentLayerSupport {
             }
             let mut child_labels: Vec<String> = Vec::new();
             let mut child_instances: Vec<String> = Vec::new();
-            for (s_cid, _, inst, display, sreg) in &self.child_sites {
+            for (s_cid, _, inst, display, sreg) in &self.child_pins {
                 if *s_cid == cid && sreg.overlaps_interior(target) {
                     if !child_labels.contains(display) {
                         child_labels.push(display.clone());

@@ -14,70 +14,70 @@ use physical_interface_rust_proto::ledare::{PhysicalInterface, requirement, requ
 
 use crate::children::ValidatedChild;
 
-/// One pin-level or requirement-origin violation `(entry_key, port, site_key, message)`.
-pub(super) type SiteViolation = (String, String, String, String);
+/// One pin-level or requirement-origin violation `(entry_key, port, pin_key, message)`.
+pub(super) type PinViolation = (String, String, String, String);
 
 /// Result of verifying drawn same-net, same-layer metal coverage for every pin.
-pub(super) struct SiteMetalCoverage {
-    pub(super) violations: Vec<SiteViolation>,
-    pub(super) support_by_site: HashMap<(String, String), Region>,
+pub(super) struct PinMetalCoverage {
+    pub(super) violations: Vec<PinViolation>,
+    pub(super) support_by_pin: HashMap<(String, String), Region>,
 }
 
 /// Verifies that every pin layer is a metal layer declared by the active PDK
-/// descriptor and that every `SiteOrigin` and child `RequirementOrigin`
+/// descriptor and that every `PinOrigin` and child `RequirementOrigin`
 /// references a real placed direct-child instance, port, and (for pins) pin
 /// key on that validated child's `PhysicalInterface`, and (when circuit
 /// instance connections are available) matches the destination parent port net.
-pub(super) fn validate_site_and_origin_references(
+pub(super) fn validate_pin_and_origin_references(
     iface: &PhysicalInterface,
     valid_metals: &BTreeSet<&str>,
     placed_scan: &PlacedChildInstances,
     bound_field_by_inst: &BTreeMap<&str, &str>,
     validated_children: &HashMap<&str, ValidatedChild>,
     inst_connections: Option<&HashMap<(&str, &str), &str>>,
-) -> Vec<SiteViolation> {
+) -> Vec<PinViolation> {
     let mut violations = Vec::new();
     for port in &iface.ports {
-        for site in &port.sites {
-            if !valid_metals.contains(site.layer.as_str()) {
+        for pin in &port.pins {
+            if !valid_metals.contains(pin.layer.as_str()) {
                 violations.push((
-                    format!("site:layer:{}:{}", port.name, site.key),
+                    format!("pin:layer:{}:{}", port.name, pin.key),
                     port.name.clone(),
-                    site.key.clone(),
+                    pin.key.clone(),
                     format!(
                         "pin `{}` on port `{}` names layer {:?}, which is not a routing metal \
                          layer declared by the PDK descriptor ({:?})",
-                        site.key, port.name, site.layer, valid_metals
+                        pin.key, port.name, pin.layer, valid_metals
                     ),
                 ));
             }
-            let parent_region = site
+            let parent_region = pin
                 .region
                 .as_option()
                 .and_then(|r| Region::from_proto_normalized(r).ok());
-            for origin in &site.origins {
+            for origin in &pin.origins {
                 let Some(&child_field) = bound_field_by_inst.get(origin.instance.as_str()) else {
                     violations.push((
-                        format!("site:origin:{}:{}", port.name, site.key),
+                        format!("pin:origin:{}:{}", port.name, pin.key),
                         port.name.clone(),
-                        site.key.clone(),
+                        pin.key.clone(),
                         format!(
                             "pin `{}` on port `{}` references origin instance `{}` which is not \
                              a placed direct-child instance",
-                            site.key, port.name, origin.instance
+                            pin.key, port.name, origin.instance
                         ),
                     ));
                     continue;
                 };
                 let Some(validated_child) = validated_children.get(child_field) else {
                     violations.push((
-                        format!("site:origin:{}:{}", port.name, site.key),
+                        format!("pin:origin:{}:{}", port.name, pin.key),
                         port.name.clone(),
-                        site.key.clone(),
+                        pin.key.clone(),
                         format!(
                             "pin `{}` on port `{}` references origin instance `{}` (child field \
                              `{child_field}`), whose validated child interface is unavailable",
-                            site.key, port.name, origin.instance
+                            pin.key, port.name, origin.instance
                         ),
                     ));
                     continue;
@@ -89,26 +89,26 @@ pub(super) fn validate_site_and_origin_references(
                     .find(|p| p.name == origin.port)
                 else {
                     violations.push((
-                        format!("site:origin:{}:{}", port.name, site.key),
+                        format!("pin:origin:{}:{}", port.name, pin.key),
                         port.name.clone(),
-                        site.key.clone(),
+                        pin.key.clone(),
                         format!(
                             "pin `{}` on port `{}` references unknown child port `{}` on \
                              instance `{}`",
-                            site.key, port.name, origin.port, origin.instance
+                            pin.key, port.name, origin.port, origin.instance
                         ),
                     ));
                     continue;
                 };
-                let Some(child_site) = child_port.sites.iter().find(|s| s.key == origin.site_key)
+                let Some(child_pin) = child_port.pins.iter().find(|s| s.key == origin.pin_key)
                 else {
                     violations.push((
-                        format!("site:origin:{}:{}", port.name, site.key),
+                        format!("pin:origin:{}:{}", port.name, pin.key),
                         port.name.clone(),
-                        site.key.clone(),
+                        pin.key.clone(),
                         format!(
                             "pin `{}` on port `{}` references unknown child pin `{}` on `{}.{}`",
-                            site.key, port.name, origin.site_key, origin.instance, origin.port
+                            pin.key, port.name, origin.pin_key, origin.instance, origin.port
                         ),
                     ));
                     continue;
@@ -121,47 +121,47 @@ pub(super) fn validate_site_and_origin_references(
                         Some(net) if net == port.name => {}
                         Some(net) => {
                             violations.push((
-                                format!("site:origin:{}:{}", port.name, site.key),
+                                format!("pin:origin:{}:{}", port.name, pin.key),
                                 port.name.clone(),
-                                site.key.clone(),
+                                pin.key.clone(),
                                 format!(
                                     "pin `{}` on port `{}` references origin `{}.{}`, which the \
                                      circuit connects to net `{net}` instead of `{}`",
-                                    site.key, port.name, origin.instance, origin.port, port.name
+                                    pin.key, port.name, origin.instance, origin.port, port.name
                                 ),
                             ));
                             continue;
                         }
                         None => {
                             violations.push((
-                                format!("site:origin:{}:{}", port.name, site.key),
+                                format!("pin:origin:{}:{}", port.name, pin.key),
                                 port.name.clone(),
-                                site.key.clone(),
+                                pin.key.clone(),
                                 format!(
                                     "pin `{}` on port `{}` references origin `{}.{}`, which is \
                                      not connected in the circuit top module",
-                                    site.key, port.name, origin.instance, origin.port
+                                    pin.key, port.name, origin.instance, origin.port
                                 ),
                             ));
                             continue;
                         }
                     }
                 }
-                if child_site.layer != site.layer {
+                if child_pin.layer != pin.layer {
                     violations.push((
-                        format!("site:origin:{}:{}", port.name, site.key),
+                        format!("pin:origin:{}:{}", port.name, pin.key),
                         port.name.clone(),
-                        site.key.clone(),
+                        pin.key.clone(),
                         format!(
                             "pin `{}` on port `{}` (layer {:?}) cites origin `{}.{}` pin `{}` \
                              on layer {:?}",
-                            site.key,
+                            pin.key,
                             port.name,
-                            site.layer,
+                            pin.layer,
                             origin.instance,
                             origin.port,
-                            origin.site_key,
-                            child_site.layer
+                            origin.pin_key,
+                            child_pin.layer
                         ),
                     ));
                     continue;
@@ -169,19 +169,19 @@ pub(super) fn validate_site_and_origin_references(
                 if let (Some(embedded), Some(parent_reg), Some(child_proto)) = (
                     placed_scan.instances.get(origin.instance.as_str()),
                     parent_region.as_ref(),
-                    child_site.region.as_option(),
+                    child_pin.region.as_option(),
                 ) && let Ok(child_reg) = Region::from_proto_normalized(child_proto)
                     && let Ok(transformed) = child_reg.transform(&embedded.transform)
                     && !parent_reg.contains_region(&transformed)
                 {
                     violations.push((
-                        format!("site:origin:{}:{}", port.name, site.key),
+                        format!("pin:origin:{}:{}", port.name, pin.key),
                         port.name.clone(),
-                        site.key.clone(),
+                        pin.key.clone(),
                         format!(
                             "pin `{}` on port `{}` region does not contain transformed origin \
                              `{}.{}` pin `{}`",
-                            site.key, port.name, origin.instance, origin.port, origin.site_key
+                            pin.key, port.name, origin.instance, origin.port, origin.pin_key
                         ),
                     ));
                 }
@@ -272,18 +272,18 @@ pub(super) fn validate_site_and_origin_references(
 /// Verifies that every declared pin's region is covered by actual same-net,
 /// same-layer drawn metal in `tree` (cell `0` and any private `subcell == true`
 /// subcells, plus validated direct-child pins referenced by `WholeForward` or
-/// `SiteOrigin` transformed into cell `0`'s frame).
+/// `PinOrigin` transformed into cell `0`'s frame).
 ///
-/// Returns `(violations, support_by_site)` where `support_by_site` holds the
-/// actual same-net, same-layer metal `Region` collected for each `(port, site_key)`.
-pub(super) fn validate_site_metal_coverage(
+/// Returns `(violations, support_by_pin)` where `support_by_pin` holds the
+/// actual same-net, same-layer metal `Region` collected for each `(port, pin_key)`.
+pub(super) fn validate_pin_metal_coverage(
     iface: &PhysicalInterface,
     tree: &Tree,
     placed_scan: &PlacedChildInstances,
     bound_field_by_inst: &BTreeMap<&str, &str>,
     validated_children: &HashMap<&str, ValidatedChild>,
     inst_connections: Option<&HashMap<(&str, &str), &str>>,
-) -> SiteMetalCoverage {
+) -> PinMetalCoverage {
     let mut own_metal_rects: HashMap<(&str, &str), Vec<Rect>> = HashMap::new();
     let identity = Transform {
         x: 0,
@@ -328,12 +328,12 @@ pub(super) fn validate_site_metal_coverage(
         }
     }
 
-    let add_child_site_rects = |inst_name: &str,
-                                child_port_name: &str,
-                                child_site_key: &str,
-                                expected_parent_net: &str,
-                                expected_layer: &str,
-                                out: &mut Vec<Rect>| {
+    let add_child_pin_rects = |inst_name: &str,
+                               child_port_name: &str,
+                               child_pin_key: &str,
+                               expected_parent_net: &str,
+                               expected_layer: &str,
+                               out: &mut Vec<Rect>| {
         if let Some(conns) = inst_connections
             && conns.get(&(inst_name, child_port_name)).copied() != Some(expected_parent_net)
         {
@@ -356,14 +356,14 @@ pub(super) fn validate_site_metal_coverage(
         else {
             return;
         };
-        let Some(child_site) = child_port
-            .sites
+        let Some(child_pin) = child_port
+            .pins
             .iter()
-            .find(|s| s.key == child_site_key && s.layer == expected_layer)
+            .find(|s| s.key == child_pin_key && s.layer == expected_layer)
         else {
             return;
         };
-        let Some(proto_region) = child_site.region.as_option() else {
+        let Some(proto_region) = child_pin.region.as_option() else {
             return;
         };
         let Ok(child_region) = Region::from_proto_normalized(proto_region) else {
@@ -375,39 +375,39 @@ pub(super) fn validate_site_metal_coverage(
     };
 
     let mut violations = Vec::new();
-    let mut support_by_site: HashMap<(String, String), Region> = HashMap::new();
+    let mut support_by_pin: HashMap<(String, String), Region> = HashMap::new();
     for port in &iface.ports {
-        for site in &port.sites {
-            let Some(proto_region) = site.region.as_option() else {
+        for pin in &port.pins {
+            let Some(proto_region) = pin.region.as_option() else {
                 continue;
             };
-            let Ok(site_region) = Region::from_proto_normalized(proto_region) else {
+            let Ok(pin_region) = Region::from_proto_normalized(proto_region) else {
                 continue;
             };
-            if site_region.is_empty() {
+            if pin_region.is_empty() {
                 continue;
             }
             let mut support_rects: Vec<Rect> = own_metal_rects
-                .get(&(port.name.as_str(), site.layer.as_str()))
+                .get(&(port.name.as_str(), pin.layer.as_str()))
                 .cloned()
                 .unwrap_or_default();
             if let Some(&(fwd_inst, fwd_port)) = whole_forward_by_port.get(port.name.as_str()) {
-                add_child_site_rects(
+                add_child_pin_rects(
                     fwd_inst,
                     fwd_port,
-                    site.key.as_str(),
+                    pin.key.as_str(),
                     port.name.as_str(),
-                    site.layer.as_str(),
+                    pin.layer.as_str(),
                     &mut support_rects,
                 );
             }
-            for origin in &site.origins {
-                add_child_site_rects(
+            for origin in &pin.origins {
+                add_child_pin_rects(
                     origin.instance.as_str(),
                     origin.port.as_str(),
-                    origin.site_key.as_str(),
+                    origin.pin_key.as_str(),
                     port.name.as_str(),
-                    site.layer.as_str(),
+                    pin.layer.as_str(),
                     &mut support_rects,
                 );
             }
@@ -416,23 +416,23 @@ pub(super) fn validate_site_metal_coverage(
             } else {
                 Region::from_rects(support_rects).unwrap_or_else(|_| Region::empty())
             };
-            if !support_region.contains_region(&site_region) {
+            if !support_region.contains_region(&pin_region) {
                 violations.push((
-                    format!("site:support:{}:{}", port.name, site.key),
+                    format!("pin:support:{}:{}", port.name, pin.key),
                     port.name.clone(),
-                    site.key.clone(),
+                    pin.key.clone(),
                     format!(
                         "pin `{}` on port `{}` (layer {:?}) is not covered by drawn same-net \
                          metal on that layer",
-                        site.key, port.name, site.layer
+                        pin.key, port.name, pin.layer
                     ),
                 ));
             }
-            support_by_site.insert((port.name.clone(), site.key.clone()), support_region);
+            support_by_pin.insert((port.name.clone(), pin.key.clone()), support_region);
         }
     }
-    SiteMetalCoverage {
+    PinMetalCoverage {
         violations,
-        support_by_site,
+        support_by_pin,
     }
 }

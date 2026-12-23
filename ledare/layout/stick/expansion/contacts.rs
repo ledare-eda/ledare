@@ -25,7 +25,7 @@ use cell_rust_proto::ledare::Rect;
 use placed_rust_proto::ledare::rows::{
     Contact, Object, PlacedInstance, Row, Rows, contact::Kind, object::Role,
 };
-use rows::declarations::{FilterScope, SiteCandidate, resolve_pin_site_filter};
+use rows::declarations::{FilterScope, PinCandidate, resolve_pin_filter};
 use stick_frontend::variant::{Half, Part, PinFilter};
 
 /// The placed rows, by name, the axis of each frame, and each row's
@@ -176,23 +176,23 @@ impl<'a> Placed<'a> {
         }
         // Fast path for legacy device/unchecked contacts with no pin-level
         // filtering and no checked optional pins: preserve exact behavior.
-        let has_checked = raw.iter().any(|c| c.checked_site);
-        if !has_checked && !pins.is_some_and(PinFilter::uses_sites) {
+        let has_checked = raw.iter().any(|c| c.checked_pin);
+        if !has_checked && !pins.is_some_and(PinFilter::uses_pins) {
             if let Some(f) = pins {
                 raw.retain(|c| f.matches(&c.device, &c.terminal));
             }
             return Ok(raw);
         }
-        let candidates: Vec<SiteCandidate<'_>> = raw
+        let candidates: Vec<PinCandidate<'_>> = raw
             .iter()
             .enumerate()
-            .map(|(index, c)| SiteCandidate {
+            .map(|(index, c)| PinCandidate {
                 index,
                 device: c.device.as_str(),
                 terminal: c.terminal.as_str(),
-                site_key: c.site_key.as_str(),
-                optional_site: c.optional_site,
-                checked_site: c.checked_site,
+                pin_key: c.pin_key.as_str(),
+                optional_pin: c.optional_pin,
+                checked_pin: c.checked_pin,
             })
             .collect();
         let scope = RowScope {
@@ -202,14 +202,13 @@ impl<'a> Placed<'a> {
             is_device_row,
         };
         let rows_filter = pins.map(PinFilter::to_rows);
-        let indices =
-            resolve_pin_site_filter(&candidates, net, rows_filter.as_ref(), &scope, false)?;
+        let indices = resolve_pin_filter(&candidates, net, rows_filter.as_ref(), &scope, false)?;
         Ok(indices.into_iter().map(|i| raw[i]).collect())
     }
 
     /// Number of default (non-optional) checked pins on `(device, terminal)`
     /// in `row` (and `half`, if given), or `0` if unchecked/device contacts.
-    pub fn default_site_count(
+    pub fn default_pin_count(
         &self,
         row: &Row,
         kinds: &[Kind],
@@ -223,8 +222,8 @@ impl<'a> Placed<'a> {
             .contacts
             .iter()
             .filter(|c| {
-                c.checked_site
-                    && !c.optional_site
+                c.checked_pin
+                    && !c.optional_pin
                     && c.device == device
                     && c.terminal == terminal
                     && c.kind.as_known().is_some_and(|k| kinds.contains(&k))
@@ -266,12 +265,12 @@ impl<'a> Placed<'a> {
 
     /// Select one placed contact for `pin(port("X1.vdd"))` or `pin(port("X1.vdd"), key = "key")`
     /// on `row`.
-    pub fn select_child_site(
+    pub fn select_child_pin(
         &self,
         row: &'a Row,
         device: &str,
         terminal: &str,
-        site_key: Option<&str>,
+        pin_key: Option<&str>,
         context: &str,
     ) -> Result<&'a Contact, String> {
         let matches: Vec<&'a Contact> = row
@@ -294,21 +293,21 @@ impl<'a> Placed<'a> {
             let keys: Vec<String> = matches
                 .iter()
                 .map(|c| {
-                    if c.site_key.is_empty() {
+                    if c.pin_key.is_empty() {
                         "<unnamed>".to_string()
                     } else {
-                        format!("{:?}", c.site_key)
+                        format!("{:?}", c.pin_key)
                     }
                 })
                 .collect();
             keys.join(", ")
         };
-        match site_key {
+        match pin_key {
             Some(key) => {
                 let exact: Vec<&'a Contact> = matches
                     .iter()
                     .copied()
-                    .filter(|c| c.site_key == key)
+                    .filter(|c| c.pin_key == key)
                     .collect();
                 match exact.as_slice() {
                     [only] => Ok(*only),
@@ -324,12 +323,12 @@ impl<'a> Placed<'a> {
                 }
             }
             None => match matches.as_slice() {
-                [only] if only.site_key.is_empty() || !only.checked_site => Ok(*only),
+                [only] if only.pin_key.is_empty() || !only.checked_pin => Ok(*only),
                 [only] => Err(format!(
                     "{context}: `pin(port(\"{device}.{terminal}\"))` expects an unnamed pin, but \
                      `{device}.{terminal}` has named pin {:?}: write \
                      `pin(port(\"{device}.{terminal}\"), key = {:?})`",
-                    only.site_key, only.site_key
+                    only.pin_key, only.pin_key
                 )),
                 _ => Err(format!(
                     "{context}: `pin(port(\"{device}.{terminal}\"))` is ambiguous across {} pins ({}); \
@@ -342,7 +341,7 @@ impl<'a> Placed<'a> {
     }
 }
 
-/// Scope context for [`resolve_pin_site_filter`] backed by a placed [`Row`].
+/// Scope context for [`resolve_pin_filter`] backed by a placed [`Row`].
 struct RowScope<'a> {
     row: &'a Row,
     half: Option<Half>,

@@ -105,27 +105,27 @@ impl<'a> LocationLookup<'a> {
             .or_else(|| self.interface_loc())
     }
 
-    pub(super) fn site_decl(&self, port: &str, site_key: &str) -> Option<SourceLocation> {
-        let key = if site_key.is_empty() {
+    pub(super) fn pin_decl(&self, port: &str, pin_key: &str) -> Option<SourceLocation> {
+        let key = if pin_key.is_empty() {
             port.to_string()
         } else {
-            format!("{port}:{site_key}")
+            format!("{port}:{pin_key}")
         };
         self.root("pin", &key)
             .or_else(|| self.port_decl(port))
             .or_else(|| self.interface_loc())
     }
 
-    pub(super) fn scoped_site_decl(
+    pub(super) fn scoped_pin_decl(
         &self,
         scope: &str,
         port: &str,
-        site_key: &str,
+        pin_key: &str,
     ) -> Option<SourceLocation> {
-        let key = if site_key.is_empty() {
+        let key = if pin_key.is_empty() {
             port.to_string()
         } else {
-            format!("{port}:{site_key}")
+            format!("{port}:{pin_key}")
         };
         self.by_scope_kind_handle
             .get(&(scope, "pin", key.as_str()))
@@ -137,7 +137,7 @@ impl<'a> LocationLookup<'a> {
             })
             .copied()
             .cloned()
-            .or_else(|| self.site_decl(port, site_key))
+            .or_else(|| self.pin_decl(port, pin_key))
     }
 
     pub(super) fn instance_use(&self, inst: &str) -> Option<SourceLocation> {

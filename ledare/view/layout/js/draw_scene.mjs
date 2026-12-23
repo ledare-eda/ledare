@@ -42,14 +42,14 @@ import { drawOverlays } from "./draw_overlays.mjs";
 import { drawRails } from "./draw_rails.mjs";
 import { drawInterface, syncDeclarationBanner } from "./draw_interface.mjs";
 import {
-  childSiteMetal,
+  childPinMetal,
   drawChildBoundariesBackdrop,
   drawChildBoundariesForeground,
 } from "./draw_children.mjs";
 import {
   distanceToSegment,
   isLayerVisible,
-  pointInSiteGeometry,
+  pointInPinGeometry,
   traceInterfaceLoops,
 } from "./interface_geom.mjs";
 import {
@@ -364,8 +364,8 @@ function drawSelectionSceneOverlays(view, focus) {
   if (isProp) {
     const loops = [];
     for (const ov of [
-      ...(res.rootSiteOverlays || []),
-      ...(res.childSiteOverlays || []),
+      ...(res.rootPinOverlays || []),
+      ...(res.childPinOverlays || []),
     ]) {
       if (!isLayerVisible(view.data, ov.layer)) continue;
       for (const ring of ov.loops || []) loops.push(ring);
@@ -546,7 +546,7 @@ function drawRoutingScene(view) {
   // layer by layer from the stack's bottom: a child's pin under the block's
   // shapes on its layer, and both under every higher layer's. The marks on
   // the pins, the vias and the rails are drawn over the whole.
-  const childMetal = childSiteMetal(view, hasActiveHighlight ? focus : null);
+  const childMetal = childPinMetal(view, hasActiveHighlight ? focus : null);
 
   if (!hasActiveHighlight) {
     for (let i = 0; i < data.layers.length; i++) {
@@ -733,9 +733,9 @@ function sameHitFocus(ht, focus) {
 // Whether the pointer is on the target, widened by `slack` device pixels, and
 // how far from it: `null` where it is not.
 function measureHit(view, ht, px, py, slack) {
-  if (ht.hitType === "site-loops") {
+  if (ht.hitType === "pin-loops") {
     const [wx, wy] = deviceToWorld(view, px, py);
-    if (pointInSiteGeometry(ht.loops, ht.hitRects, wx, wy)) return 0;
+    if (pointInPinGeometry(ht.loops, ht.hitRects, wx, wy)) return 0;
     if (slack > 0) {
       const d = slack / view.scale;
       for (const [ox, oy] of [
@@ -744,7 +744,7 @@ function measureHit(view, ht, px, py, slack) {
         [0, d],
         [0, -d],
       ]) {
-        if (pointInSiteGeometry(ht.loops, ht.hitRects, wx + ox, wy + oy)) {
+        if (pointInPinGeometry(ht.loops, ht.hitRects, wx + ox, wy + oy)) {
           return 0;
         }
       }
@@ -838,7 +838,7 @@ export function hitTest(view, px, py, held = null, { hover = false } = {}) {
     let owns = false;
     if (ht.ownerLoops || ht.ownerRects) {
       const [wx, wy] = deviceToWorld(view, px, py);
-      owns = pointInSiteGeometry(ht.ownerLoops, ht.ownerRects, wx, wy);
+      owns = pointInPinGeometry(ht.ownerLoops, ht.ownerRects, wx, wy);
     }
     const cand = { ht, dist, owns, held: isHeld };
     if (!best || betterHit(cand, best)) best = cand;

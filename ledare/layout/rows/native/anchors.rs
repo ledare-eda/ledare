@@ -7,7 +7,7 @@
 
 use ledare_literals::quoted;
 use physical_interface::{
-    format_quarter_nm, placed_site_effective_orientation, placed_site_strip_rect,
+    format_quarter_nm, placed_pin_effective_orientation, placed_pin_strip_rect,
     rect_midline_quarter_nm,
 };
 use physical_interface_rust_proto::ledare::Axis;
@@ -18,9 +18,7 @@ use super::{
     StatedGap, refused,
 };
 use crate::Error;
-use crate::declarations::{
-    FilterScope, Half, Pins, SiteCandidate, pins_repr, resolve_pin_site_filter,
-};
+use crate::declarations::{FilterScope, Half, PinCandidate, Pins, pins_repr, resolve_pin_filter};
 
 /// One resolved alignment anchor in a placed frame: its row name, its vertical
 /// coordinate in signed quarter-nm (`4 * y`), a rail's height, whether it is a
@@ -85,11 +83,11 @@ impl AnchorFrame<'_> {
             DeclaredAlignAnchor::Landmark { instance, landmark } => {
                 self.landmark(instance, landmark)
             }
-            DeclaredAlignAnchor::Site {
+            DeclaredAlignAnchor::Pin {
                 instance,
                 port,
-                site,
-            } => self.site(instance, port, site),
+                pin_key,
+            } => self.pin(instance, port, pin_key),
             DeclaredAlignAnchor::ContactSet { pins, parts } => self.contact_set(pins, parts),
             DeclaredAlignAnchor::MidlinePair(first, second) => self.midline_pair(first, second),
         }
@@ -361,9 +359,9 @@ impl AnchorFrame<'_> {
         ))
     }
 
-    /// The midline of the pin `site`, "" for a single unnamed one, of port
+    /// The midline of the pin of `pin_key`, "" for a single unnamed one, of port
     /// `port` of `instance`.
-    fn site(&self, instance: &str, port: &str, site: &str) -> Placing<ResolvedAnchor> {
+    fn pin(&self, instance: &str, port: &str, pin_key: &str) -> Placing<ResolvedAnchor> {
         let AnchorFrame {
             frame,
             native,
@@ -394,12 +392,12 @@ impl AnchorFrame<'_> {
                 quoted(port)
             ));
         }
-        let selected: &Contact = if site.is_empty() {
+        let selected: &Contact = if pin_key.is_empty() {
             if matching.len() != 1 {
                 let available: Vec<String> = matching
                     .iter()
-                    .filter(|c| !c.site_key.is_empty())
-                    .map(|c| quoted(&c.site_key))
+                    .filter(|c| !c.pin_key.is_empty())
+                    .map(|c| quoted(&c.pin_key))
                     .collect();
                 return refused(format!(
                     "{context}: instance {} port {} in frame {} has multiple pins ({}); name \
@@ -410,23 +408,23 @@ impl AnchorFrame<'_> {
                     available.join(", ")
                 ));
             }
-            if !matching[0].site_key.is_empty() {
+            if !matching[0].pin_key.is_empty() {
                 return refused(format!(
                     "{context}: `pin(port(\"{instance}.{port}\"))` expects an unnamed pin, but \
                      {instance}.{port} in frame {} has named pin {}: write \
                      `pin(port(\"{instance}.{port}\"), key = {})`",
                     quoted(&frame.name),
-                    quoted(&matching[0].site_key),
-                    quoted(&matching[0].site_key),
+                    quoted(&matching[0].pin_key),
+                    quoted(&matching[0].pin_key),
                 ));
             }
             matching[0]
         } else {
-            let Some(contact) = matching.iter().copied().find(|c| c.site_key == site) else {
+            let Some(contact) = matching.iter().copied().find(|c| c.pin_key == pin_key) else {
                 let available: Vec<String> = matching
                     .iter()
-                    .filter(|c| !c.site_key.is_empty())
-                    .map(|c| quoted(&c.site_key))
+                    .filter(|c| !c.pin_key.is_empty())
+                    .map(|c| quoted(&c.pin_key))
                     .collect();
                 let avail = if available.is_empty() {
                     "none (unnamed pin)".to_string()
@@ -439,17 +437,17 @@ impl AnchorFrame<'_> {
                     quoted(instance),
                     quoted(port),
                     quoted(&frame.name),
-                    quoted(site),
+                    quoted(pin_key),
                 ));
             };
             contact
         };
-        let detail = if site.is_empty() {
+        let detail = if pin_key.is_empty() {
             format!("midline({instance}.{port})")
         } else {
-            format!("midline(pin(port(\"{instance}.{port}\"), key = \"{site}\"))")
+            format!("midline(pin(port(\"{instance}.{port}\"), key = \"{pin_key}\"))")
         };
-        self.site_midline(&row.name, selected, &format!("{instance}.{port}"), detail)
+        self.pin_midline(&row.name, selected, &format!("{instance}.{port}"), detail)
     }
 
     /// The midline of the one pin that `pins`, narrowed by `parts`, selects.
@@ -488,18 +486,18 @@ impl AnchorFrame<'_> {
             Half::Right => cells.right.iter().flatten().map(String::as_str).collect(),
         };
         let in_half = |device: &str| half_devices.contains(&device);
-        let mut candidates: Vec<SiteCandidate<'_>> = Vec::new();
+        let mut candidates: Vec<PinCandidate<'_>> = Vec::new();
         for (idx, c) in row.contacts.iter().enumerate() {
             if !in_half(c.device.as_str()) || c.shape.net != pins.net {
                 continue;
             }
-            candidates.push(SiteCandidate {
+            candidates.push(PinCandidate {
                 index: idx,
                 device: c.device.as_str(),
                 terminal: c.terminal.as_str(),
-                site_key: c.site_key.as_str(),
-                optional_site: c.optional_site,
-                checked_site: c.checked_site,
+                pin_key: c.pin_key.as_str(),
+                optional_pin: c.optional_pin,
+                checked_pin: c.checked_pin,
             });
         }
         let scope = PlacedRowAlignScope {
@@ -508,7 +506,7 @@ impl AnchorFrame<'_> {
             contacts: &row.contacts,
         };
         let mut selected_indices =
-            resolve_pin_site_filter(&candidates, &pins.net, pins.filter.as_ref(), &scope, false)
+            resolve_pin_filter(&candidates, &pins.net, pins.filter.as_ref(), &scope, false)
                 .map_err(|msg| Error::Rows(format!("{context}: {msg}")))?;
         let set_repr = parts.iter().fold(pins_repr(pins), |acc, part| {
             if part.count == 1 {
@@ -534,10 +532,10 @@ impl AnchorFrame<'_> {
                     .iter()
                     .map(|&idx| {
                         let c = &row.contacts[idx];
-                        if c.site_key.is_empty() {
+                        if c.pin_key.is_empty() {
                             format!("{}.{}", c.device, c.terminal)
                         } else {
-                            quoted(&c.site_key)
+                            quoted(&c.pin_key)
                         }
                     })
                     .collect();
@@ -550,7 +548,7 @@ impl AnchorFrame<'_> {
                 ));
             }
         };
-        self.site_midline(
+        self.pin_midline(
             &row.name,
             selected,
             &format!("{}.{}", selected.device, selected.terminal),
@@ -692,46 +690,46 @@ impl AnchorFrame<'_> {
     /// Resolves a single placed checked-pin contact into a horizontal frame
     /// alignment anchor (`ResolvedAnchor`), honoring both `straight_orientation`
     /// and any `designated` conductor strip orientation via
-    /// [`placed_site_effective_orientation`].
-    fn site_midline(
+    /// [`placed_pin_effective_orientation`].
+    fn pin_midline(
         &self,
         row_name: &str,
         selected: &Contact,
-        site_label: &str,
+        pin_label: &str,
         detail: String,
     ) -> Placing<ResolvedAnchor> {
         let context = self.context;
-        let Some(region) = &selected.site_region else {
+        let Some(region) = &selected.pin_region else {
             return refused(format!(
-                "{context}: pin of {site_label} in frame {} has no checked physical \
+                "{context}: pin of {pin_label} in frame {} has no checked physical \
                  interface; publish a named landmark on the child block instead",
                 quoted(&self.frame.name),
             ));
         };
-        let effective_axis = placed_site_effective_orientation(
-            selected.site_orientation,
-            selected.site_designated_rect.is_some(),
-            selected.site_designated_orientation,
+        let effective_axis = placed_pin_effective_orientation(
+            selected.pin_orientation,
+            selected.pin_designated_rect.is_some(),
+            selected.pin_designated_orientation,
         );
         let Some(strip_rect) =
-            placed_site_strip_rect(effective_axis, selected.site_designated_rect, Some(region))
+            placed_pin_strip_rect(effective_axis, selected.pin_designated_rect, Some(region))
         else {
             return refused(format!(
-                "{context}: pin of {site_label} in frame {} is not a straight directed \
+                "{context}: pin of {pin_label} in frame {} is not a straight directed \
                  conductor; publish a named child landmark instead",
                 quoted(&self.frame.name),
             ));
         };
         if effective_axis != Axis::AXIS_HORIZONTAL {
             return refused(format!(
-                "{context}: pin of {site_label} in frame {} is vertical after placement \
+                "{context}: pin of {pin_label} in frame {} is vertical after placement \
                  and cannot align frames horizontally",
                 quoted(&self.frame.name),
             ));
         }
         let Some(quarter_y) = rect_midline_quarter_nm(strip_rect, Axis::AXIS_HORIZONTAL) else {
             return refused(format!(
-                "{context}: pin of {site_label} in frame {} is not a straight \
+                "{context}: pin of {pin_label} in frame {} is not a straight \
                  horizontal conductor",
                 quoted(&self.frame.name),
             ));

@@ -95,12 +95,12 @@ struct PlacedPin {
     /// Net name in the placing layout (same as `port` for a subcell, or the
     /// instance's connected outer net for a child block).
     outer_net: String,
-    /// Index of this pin in `Geometry.pins` when `site_key` is `None`.
+    /// Index of this pin in `Geometry.pins` when `pin_key` is `None`.
     pin_index: usize,
     /// Checked physical-interface pin key (`Some("")` for a single unnamed
     /// checked pin, `Some(key)` for a named pin, `None` for legacy
     /// `Geometry.pins` contacts).
-    site_key: Option<String>,
+    pin_key: Option<String>,
 }
 
 /// One drawing scope collected while walking a cell's tree for a net.
@@ -219,13 +219,13 @@ fn layer_multiset(items: &[NamedChoice]) -> Vec<&BTreeSet<String>> {
 /// Cached per-(cell, port) stated-choice profiles.
 struct NetProfiles {
     procedural: bool,
-    by_pin: HashMap<usize, PinProfile>,
-    by_site: HashMap<String, PinProfile>,
+    by_index: HashMap<usize, PinProfile>,
+    by_key: HashMap<String, PinProfile>,
 }
 
 impl NetProfiles {
     fn get(&self, pin_index: usize) -> PinProfile {
-        self.by_pin
+        self.by_index
             .get(&pin_index)
             .cloned()
             .unwrap_or_else(|| PinProfile {
@@ -234,9 +234,9 @@ impl NetProfiles {
             })
     }
 
-    fn get_site(&self, site_key: &str) -> PinProfile {
-        self.by_site
-            .get(site_key)
+    fn get_pin(&self, pin_key: &str) -> PinProfile {
+        self.by_key
+            .get(pin_key)
             .cloned()
             .unwrap_or_else(|| PinProfile {
                 procedural: self.procedural,
@@ -407,11 +407,11 @@ fn load_placed_pins<'a>(
                         .get(port.name.as_str())
                         .map(|n| (*n).to_string())
                         .unwrap_or_else(|| port.name.clone());
-                    for site in &port.sites {
-                        let contact_name = if site.key.is_empty() {
+                    for pin in &port.pins {
+                        let contact_name = if pin.key.is_empty() {
                             base.clone()
                         } else {
-                            format!("{base}.{}", site.key)
+                            format!("{base}.{}", pin.key)
                         };
                         pin_map.insert(
                             contact_name,
@@ -423,7 +423,7 @@ fn load_placed_pins<'a>(
                                 port: port.name.clone(),
                                 outer_net: outer_net.clone(),
                                 pin_index: 0,
-                                site_key: Some(site.key.clone()),
+                                pin_key: Some(pin.key.clone()),
                             },
                         );
                     }
@@ -459,7 +459,7 @@ fn load_placed_pins<'a>(
                         port: pin.net.clone(),
                         outer_net,
                         pin_index: k,
-                        site_key: None,
+                        pin_key: None,
                     },
                 );
             }
@@ -501,7 +501,7 @@ fn check_loaded(
             if a.cell == b.cell
                 && a.port == b.port
                 && a.pin_index == b.pin_index
-                && a.site_key == b.site_key
+                && a.pin_key == b.pin_key
             {
                 continue;
             }
@@ -539,8 +539,8 @@ fn cached_profile(
         let profiles = analyze_net(&cells[&pin.cell], &pin.port, tech, blocks, top_module)?;
         cache.insert(key.clone(), profiles);
     }
-    Ok(match &pin.site_key {
-        Some(site_key) => cache[&key].get_site(site_key),
+    Ok(match &pin.pin_key {
+        Some(pin_key) => cache[&key].get_pin(pin_key),
         None => cache[&key].get(pin.pin_index),
     })
 }
@@ -747,8 +747,8 @@ fn analyze_net(
     if !scopes.iter().any(scope_states_net) {
         return Ok(NetProfiles {
             procedural,
-            by_pin: HashMap::new(),
-            by_site: HashMap::new(),
+            by_index: HashMap::new(),
+            by_key: HashMap::new(),
         });
     }
     let (cut_shapes, cond_shapes): (Vec<&NetShape>, Vec<&NetShape>) =
@@ -795,7 +795,7 @@ fn analyze_net(
             sized_cut_set.insert((key.clone(), cut.layer.clone(), moved));
         }
     }
-    let mut by_pin: HashMap<usize, PinProfile> = HashMap::new();
+    let mut by_index: HashMap<usize, PinProfile> = HashMap::new();
     for (pin_idx, pin) in root_geo.pins.iter().enumerate() {
         if pin.net != port {
             continue;
@@ -829,14 +829,14 @@ fn analyze_net(
             &comp_cuts,
             procedural,
         )?;
-        by_pin.insert(pin_idx, profile);
+        by_index.insert(pin_idx, profile);
     }
-    let mut by_site: HashMap<String, PinProfile> = HashMap::new();
+    let mut by_key: HashMap<String, PinProfile> = HashMap::new();
     if let Some(iface) = cell.interface
         && let Some(iface_port) = iface.ports.iter().find(|p| p.name == port)
     {
-        for site in &iface_port.sites {
-            let rects: Vec<Rect> = site
+        for pin in &iface_port.pins {
+            let rects: Vec<Rect> = pin
                 .region
                 .as_option()
                 .and_then(|r| Region::from_proto_strict(r).ok())
@@ -844,12 +844,12 @@ fn analyze_net(
                 .unwrap_or_default();
             let mut roots: BTreeSet<usize> = BTreeSet::new();
             for rect in &rects {
-                roots.extend(comps.roots_overlapping(&site.layer, rect));
+                roots.extend(comps.roots_overlapping(&pin.layer, rect));
             }
             let mut touched_scopes: BTreeSet<ScopeKey> = BTreeSet::new();
-            for pin in &root_geo.pins {
-                if pin.net == port && pin.layer == site.layer {
-                    let pin_rect = cell_tree::rect(pin.rect.as_option());
+            for drawn in &root_geo.pins {
+                if drawn.net == port && drawn.layer == pin.layer {
+                    let pin_rect = cell_tree::rect(drawn.rect.as_option());
                     let touches = rects.iter().any(|r| {
                         r.x0 <= pin_rect.x1
                             && pin_rect.x0 <= r.x1
@@ -857,7 +857,7 @@ fn analyze_net(
                             && pin_rect.y0 <= r.y1
                     });
                     if touches {
-                        touched_scopes.insert((pin.scope.clone(), port.to_string()));
+                        touched_scopes.insert((drawn.scope.clone(), port.to_string()));
                     }
                 }
             }
@@ -889,13 +889,13 @@ fn analyze_net(
                 &comp_cuts,
                 procedural,
             )?;
-            by_site.insert(site.key.clone(), profile);
+            by_key.insert(pin.key.clone(), profile);
         }
     }
     Ok(NetProfiles {
         procedural,
-        by_pin,
-        by_site,
+        by_index,
+        by_key,
     })
 }
 

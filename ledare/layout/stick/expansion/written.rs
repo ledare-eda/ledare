@@ -116,8 +116,8 @@ impl Expander<'_> {
                     } else {
                         (b.of.band, a.of.band)
                     };
-                    let meet_uses_sites = a.pins.as_ref().is_some_and(PinFilter::uses_sites)
-                        || b.pins.as_ref().is_some_and(PinFilter::uses_sites);
+                    let meet_uses_pins = a.pins.as_ref().is_some_and(PinFilter::uses_pins)
+                        || b.pins.as_ref().is_some_and(PinFilter::uses_pins);
                     let mut sets = Vec::new();
                     for set in [a, b] {
                         let pins = self.pins(
@@ -147,16 +147,16 @@ impl Expander<'_> {
                             let is_checked = row.is_some_and(|r| {
                                 r.contacts.iter().any(|c| {
                                     c.name == *pin_name
-                                        && (c.checked_site
-                                            || c.site_region.is_set()
-                                            || !c.site_key.is_empty())
+                                        && (c.checked_pin
+                                            || c.pin_region.is_set()
+                                            || !c.pin_key.is_empty())
                                 })
                             });
-                            if let Some((prev_lo, prev_hi, earlier_text, prev_uses_sites)) =
+                            if let Some((prev_lo, prev_hi, earlier_text, prev_uses_pins)) =
                                 seen_met.get(pin_name)
                                 && ((*prev_lo, *prev_hi) == seam
-                                    || meet_uses_sites
-                                    || *prev_uses_sites
+                                    || meet_uses_pins
+                                    || *prev_uses_pins
                                     || is_checked)
                             {
                                 self.fail(
@@ -170,7 +170,7 @@ impl Expander<'_> {
                             } else {
                                 seen_met.insert(
                                     pin_name.clone(),
-                                    (seam.0, seam.1, text.clone(), meet_uses_sites),
+                                    (seam.0, seam.1, text.clone(), meet_uses_pins),
                                 );
                             }
                         }

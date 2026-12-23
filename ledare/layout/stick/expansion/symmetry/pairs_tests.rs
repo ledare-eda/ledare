@@ -325,7 +325,7 @@ fn symmetry_records_cell_pin_pairs_for_mirror_x_half_turn_and_within_only() {
 }
 
 #[test]
-fn symmetry_merges_unfiltered_default_and_filtered_optional_site_joins_in_either_order() {
+fn symmetry_merges_unfiltered_default_and_filtered_optional_pin_joins_in_either_order() {
     use buffa::MessageField;
     use cell_rust_proto::ledare::Rect as ProtoRect;
     use physical_interface_rust_proto::ledare::{CanonicalRegion, RegionSlab, YInterval};
@@ -413,12 +413,12 @@ fn symmetry_merges_unfiltered_default_and_filtered_optional_site_joins_in_either
             let y1 = base.shape.as_option().unwrap().rect.as_option().unwrap().y1;
             row.contacts
                 .retain(|c| !(c.device == device && c.terminal == "s"));
-            for (site_key, x0, x1, optional_site) in specs {
+            for (pin_key, x0, x1, optional_pin) in specs {
                 let mut c = base.clone();
-                c.name = format!("pair.{device}.s.{site_key}");
-                c.site_key = site_key.to_string();
-                c.optional_site = optional_site;
-                c.checked_site = true;
+                c.name = format!("pair.{device}.s.{pin_key}");
+                c.pin_key = pin_key.to_string();
+                c.optional_pin = optional_pin;
+                c.checked_pin = true;
                 if let Some(s) = c.shape.as_option_mut() {
                     s.layer = "m3".to_string();
                     s.rect = MessageField::some(ProtoRect {
@@ -429,7 +429,7 @@ fn symmetry_merges_unfiltered_default_and_filtered_optional_site_joins_in_either
                         ..Default::default()
                     });
                 }
-                c.site_region = MessageField::some(CanonicalRegion {
+                c.pin_region = MessageField::some(CanonicalRegion {
                     slabs: vec![RegionSlab {
                         x0,
                         x1,
@@ -489,7 +489,7 @@ fn symmetry_merges_unfiltered_default_and_filtered_optional_site_joins_in_either
 }
 
 #[test]
-fn stacked_checked_sites_reuse_one_to_one_cell_pin_matches_in_routing_correspondences() {
+fn stacked_checked_pins_reuse_one_to_one_cell_pin_matches_in_routing_correspondences() {
     use buffa::MessageField;
     use cell_rust_proto::ledare::Rect as ProtoRect;
     use physical_interface_rust_proto::ledare::{CanonicalRegion, RegionSlab, YInterval};
@@ -573,15 +573,14 @@ fn stacked_checked_sites_reuse_one_to_one_cell_pin_matches_in_routing_correspond
                 .clone();
             row.contacts
                 .retain(|c| !(c.device == device && c.terminal == "s"));
-            for (site_key, (y0, y1), optional) in
-                [("normal", normal_y, false), ("bus", bus_y, true)]
+            for (pin_key, (y0, y1), optional) in [("normal", normal_y, false), ("bus", bus_y, true)]
             {
                 let mut c = base.clone();
-                c.name = format!("{row_name}.{device}.s.{site_key}");
-                c.site_key = site_key.into();
-                c.checked_site = true;
-                c.optional_site = optional;
-                c.site_region = MessageField::some(CanonicalRegion {
+                c.name = format!("{row_name}.{device}.s.{pin_key}");
+                c.pin_key = pin_key.into();
+                c.checked_pin = true;
+                c.optional_pin = optional;
+                c.pin_region = MessageField::some(CanonicalRegion {
                     slabs: vec![RegionSlab {
                         x0: 200,
                         x1: 1000,
@@ -779,13 +778,13 @@ fn stacked_checked_sites_reuse_one_to_one_cell_pin_matches_in_routing_correspond
             .clone();
         row.contacts
             .retain(|c| !(c.device == device && c.terminal == "s"));
-        for (site_key, x0, x1, y0, y1, optional) in specs {
+        for (pin_key, x0, x1, y0, y1, optional) in specs {
             let mut c = base.clone();
-            c.name = format!("{row_name}.{device}.s.{site_key}");
-            c.site_key = site_key.into();
-            c.checked_site = true;
-            c.optional_site = optional;
-            c.site_region = MessageField::some(CanonicalRegion {
+            c.name = format!("{row_name}.{device}.s.{pin_key}");
+            c.pin_key = pin_key.into();
+            c.checked_pin = true;
+            c.optional_pin = optional;
+            c.pin_region = MessageField::some(CanonicalRegion {
                 slabs: vec![RegionSlab {
                     x0,
                     x1,
@@ -855,8 +854,8 @@ fn filtered_track_wires_reconcile_whole_row_and_cross_track_cell_pin_matches() {
 
     let run_case_result =
         |doc: &str,
-         top_sites: &[(&str, i64, i64, i64, i64, bool)],
-         bot_sites: &[(&str, i64, i64, i64, i64, bool)]| {
+         top_pins: &[(&str, i64, i64, i64, i64, bool)],
+         bot_pins: &[(&str, i64, i64, i64, i64, bool)]| {
             let document = read(doc, &schema).unwrap();
             let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
             let sw = switches(&document, &parameters, pdk.clone());
@@ -869,8 +868,7 @@ fn filtered_track_wires_reconcile_whole_row_and_cross_track_cell_pin_matches() {
                 &fixture_cells,
             )
             .unwrap();
-            for (row_name, device, specs) in
-                [("r_top", "XS", top_sites), ("r_bot", "XV", bot_sites)]
+            for (row_name, device, specs) in [("r_top", "XS", top_pins), ("r_bot", "XV", bot_pins)]
             {
                 let row = placed_rows
                     .rows
@@ -885,13 +883,13 @@ fn filtered_track_wires_reconcile_whole_row_and_cross_track_cell_pin_matches() {
                     .clone();
                 row.contacts
                     .retain(|c| !(c.device == device && c.terminal == "s"));
-                for &(site_key, x0, x1, y0, y1, optional) in specs {
+                for &(pin_key, x0, x1, y0, y1, optional) in specs {
                     let mut c = base.clone();
-                    c.name = format!("{row_name}.{device}.s.{site_key}");
-                    c.site_key = site_key.into();
-                    c.checked_site = true;
-                    c.optional_site = optional;
-                    c.site_region = MessageField::some(CanonicalRegion {
+                    c.name = format!("{row_name}.{device}.s.{pin_key}");
+                    c.pin_key = pin_key.into();
+                    c.checked_pin = true;
+                    c.optional_pin = optional;
+                    c.pin_region = MessageField::some(CanonicalRegion {
                         slabs: vec![RegionSlab {
                             x0,
                             x1,
@@ -920,9 +918,9 @@ fn filtered_track_wires_reconcile_whole_row_and_cross_track_cell_pin_matches() {
             crate::expand(&variant, &placed_rows, &facts).map_err(messages)
         };
     let run_case = |doc: &str,
-                    top_sites: &[(&str, i64, i64, i64, i64, bool)],
-                    bot_sites: &[(&str, i64, i64, i64, i64, bool)]| {
-        run_case_result(doc, top_sites, bot_sites)
+                    top_pins: &[(&str, i64, i64, i64, i64, bool)],
+                    bot_pins: &[(&str, i64, i64, i64, i64, bool)]| {
+        run_case_result(doc, top_pins, bot_pins)
             .unwrap_or_else(|e| panic!("expansion failed: {e:?}"))
     };
 

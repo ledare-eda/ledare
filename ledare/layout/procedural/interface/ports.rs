@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use expansion_rust_proto::ledare::stick::{
-    AuthoredConnect, AuthoredInterface, AuthoredPort, AuthoredSite, AuthoredSiteKeys,
+    AuthoredConnect, AuthoredInterface, AuthoredPin, AuthoredPinKeys, AuthoredPort,
     authored_connect,
 };
 use procedural_host::{Diagnostic, Place};
@@ -34,9 +34,9 @@ pub(super) struct ExplicitPort {
     /// What the script names it as ([`crossing_kind`]).
     kind: Kind,
     name: String,
-    named_sites: bool,
-    sites: Vec<(String, Vec<ScriptAccessLeaf>, Place)>,
-    optional_sites: Vec<String>,
+    named_pins: bool,
+    pins: Vec<(String, Vec<ScriptAccessLeaf>, Place)>,
+    optional_pins: Vec<String>,
     place: Place,
 }
 
@@ -78,15 +78,15 @@ pub(super) fn port_entries(
         match &decl.kind {
             TrackedDeclKind::Port {
                 name,
-                named_sites,
-                sites,
-                optional_sites,
+                named_pins,
+                pins,
+                optional_pins,
             } => entries.push(PortEntry::Explicit(ExplicitPort {
                 kind: crossing_kind(inputs),
                 name: name.clone(),
-                named_sites: *named_sites,
-                sites: sites.clone(),
-                optional_sites: optional_sites.clone(),
+                named_pins: *named_pins,
+                pins: pins.clone(),
+                optional_pins: optional_pins.clone(),
                 place: decl.place.clone(),
             })),
             TrackedDeclKind::Forward {
@@ -175,7 +175,7 @@ pub(super) fn check_ports(
             continue;
         };
         if is_subcell {
-            check_private_optional_sites(port, errors);
+            check_private_optional_pins(port, errors);
         } else {
             let connects = connects_by_port
                 .get(&port.name)
@@ -300,16 +300,16 @@ fn connects_by_port(
 
 /// Checks the optional pins of a private subcell's port, where its pins are
 /// named.
-fn check_private_optional_sites(port: &ExplicitPort, errors: &mut Vec<Diagnostic>) {
-    if !port.named_sites {
+fn check_private_optional_pins(port: &ExplicitPort, errors: &mut Vec<Diagnostic>) {
+    if !port.named_pins {
         return;
     }
-    let site_keys: Vec<String> = port.sites.iter().map(|(k, ..)| k.clone()).collect();
-    for (_, msg) in physical_interface::check_private_port_optional_sites(
+    let pin_keys: Vec<String> = port.pins.iter().map(|(k, ..)| k.clone()).collect();
+    for (_, msg) in physical_interface::check_private_port_optional_pins(
         &port.name,
         0usize,
-        &site_keys,
-        &port.optional_sites,
+        &pin_keys,
+        &port.optional_pins,
     ) {
         errors.push(Diagnostic::at(&port.place, msg));
     }
@@ -323,7 +323,7 @@ fn check_port_policy(
     connects: &[(ScriptConnectKind, Place)],
     errors: &mut Vec<Diagnostic>,
 ) {
-    let site_keys: Vec<String> = port.sites.iter().map(|(k, ..)| k.clone()).collect();
+    let pin_keys: Vec<String> = port.pins.iter().map(|(k, ..)| k.clone()).collect();
     let authored: Vec<physical_interface::AuthoredConnect<usize>> = connects
         .iter()
         .enumerate()
@@ -335,7 +335,7 @@ fn check_port_policy(
                 ScriptConnectKind::AnyOf(s) => {
                     physical_interface::AuthoredConnectKind::AnyOf(s.clone())
                 }
-                ScriptConnectKind::AllSites => physical_interface::AuthoredConnectKind::AllSites,
+                ScriptConnectKind::AllPins => physical_interface::AuthoredConnectKind::AllPins,
             },
             display: k.display_call(&port.name),
             location: format!("line {}", line_number(inputs, pl)),
@@ -345,8 +345,8 @@ fn check_port_policy(
     let input = physical_interface::AuthoredPortPolicyInput {
         port: &port.name,
         port_source: 0usize,
-        named_sites: if port.named_sites {
-            Some((site_keys.as_slice(), port.optional_sites.as_slice()))
+        named_pins: if port.named_pins {
+            Some((pin_keys.as_slice(), port.optional_pins.as_slice()))
         } else {
             None
         },
@@ -399,29 +399,29 @@ fn author_explicit_port(
     port: &ExplicitPort,
     errors: &mut Vec<Diagnostic>,
 ) -> AuthoredPort {
-    let opt_set: BTreeSet<&str> = port.optional_sites.iter().map(String::as_str).collect();
+    let opt_set: BTreeSet<&str> = port.optional_pins.iter().map(String::as_str).collect();
     let mut tracker = PortExportTracker::new(&port.name);
-    let mut authored_sites = Vec::with_capacity(port.sites.len());
-    for (key, leaves, site_place) in &port.sites {
+    let mut authored_pins = Vec::with_capacity(port.pins.len());
+    for (key, leaves, pin_place) in &port.pins {
         let mut proto_leaves = Vec::with_capacity(leaves.len());
         for leaf in leaves {
             if let Some(pl) = resolve_access_leaf(scope, recorder, leaf, &mut tracker, errors) {
                 proto_leaves.push(pl);
             }
         }
-        authored_sites.push(AuthoredSite {
+        authored_pins.push(AuthoredPin {
             key: key.clone(),
-            optional_site: opt_set.contains(key.as_str()),
+            optional_pin: opt_set.contains(key.as_str()),
             leaves: proto_leaves,
-            start: bound_u32(site_place.call.start),
-            end: bound_u32(site_place.call.end),
+            start: bound_u32(pin_place.call.start),
+            end: bound_u32(pin_place.call.end),
             ..Default::default()
         });
     }
     AuthoredPort {
         name: port.name.clone(),
-        named_sites: port.named_sites,
-        sites: authored_sites,
+        named_pins: port.named_pins,
+        pins: authored_pins,
         start: bound_u32(port.place.call.start),
         end: bound_u32(port.place.call.end),
         ..Default::default()
@@ -437,16 +437,16 @@ pub(super) fn author_connects(
     for &decl_id in &iface.requires_from_parent {
         let decl = &recorder.interface_decls[decl_id];
         if let TrackedDeclKind::Connect { port, kind } = &decl.kind {
-            let site_keys = |keys: &[String]| {
-                Box::new(AuthoredSiteKeys {
+            let pin_keys = |keys: &[String]| {
+                Box::new(AuthoredPinKeys {
                     keys: keys.to_vec(),
                     ..Default::default()
                 })
             };
             let proto_kind = match kind {
-                ScriptConnectKind::AllOf(keys) => authored_connect::Kind::AllOf(site_keys(keys)),
-                ScriptConnectKind::AnyOf(keys) => authored_connect::Kind::AnyOf(site_keys(keys)),
-                ScriptConnectKind::AllSites => authored_connect::Kind::AllSites(true),
+                ScriptConnectKind::AllOf(keys) => authored_connect::Kind::AllOf(pin_keys(keys)),
+                ScriptConnectKind::AnyOf(keys) => authored_connect::Kind::AnyOf(pin_keys(keys)),
+                ScriptConnectKind::AllPins => authored_connect::Kind::AllPins(true),
             };
             authored.connects.push(AuthoredConnect {
                 port: port.clone(),

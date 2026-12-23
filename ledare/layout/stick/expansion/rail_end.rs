@@ -729,8 +729,8 @@ impl Expander<'_> {
             }
         };
         authored.ports.iter().any(|port| {
-            port.sites.iter().any(|site| {
-                site.leaves.iter().any(|leaf| match &leaf.kind {
+            port.pins.iter().any(|pin| {
+                pin.leaves.iter().any(|leaf| match &leaf.kind {
                     Some(authored_access_leaf::Kind::Segments(segs)) => {
                         segs.segments.iter().any(|s| segment_match(s))
                     }
@@ -738,7 +738,7 @@ impl Expander<'_> {
                         rail.extra_segments.iter().any(|s| segment_match(s))
                     }
                     Some(authored_access_leaf::Kind::PinNode(node)) => node_match(node),
-                    Some(authored_access_leaf::Kind::ChildSite(_)) | None => false,
+                    Some(authored_access_leaf::Kind::ChildPin(_)) | None => false,
                 })
             })
         }) || authored

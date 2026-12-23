@@ -739,7 +739,7 @@ impl<'a> Expander<'a> {
                             t.set.clone(),
                             t.of,
                             t.filtered,
-                            t.contact.checked_site,
+                            t.contact.checked_pin,
                             t.continues,
                         ),
                     );

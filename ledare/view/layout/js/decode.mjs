@@ -292,10 +292,10 @@ export function decode(raw) {
     if (!scene || typeof scene !== "object") return;
     if (!isChildBoundary && scene.declarationOnly && !scene.hasGeometry) return;
     for (const port of scene.ports || []) {
-      for (const site of port.sites || []) {
-        markLayerName(site.layer);
-        if (site.designated) markLayerName(site.designated.layer);
-        for (const att of site.attachments || []) markAttachmentLayers(att);
+      for (const pin of port.pins || []) {
+        markLayerName(pin.layer);
+        if (pin.designated) markLayerName(pin.designated.layer);
+        for (const att of pin.attachments || []) markAttachmentLayers(att);
       }
       for (const row of port.policyRows || []) {
         for (const att of row.attachments || []) markAttachmentLayers(att);

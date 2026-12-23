@@ -1572,8 +1572,8 @@ fn rename(document: &mut Document, from: &str, to: &str) {
             if let PortEntry::Port(port) = entry {
                 match &mut port.body {
                     PortBody::Single(access) => rename_access(access, from, to),
-                    PortBody::Sites { sites, .. } => {
-                        for (_, access) in sites {
+                    PortBody::Pins { pins, .. } => {
+                        for (_, access) in pins {
                             rename_access(access, from, to);
                         }
                     }
@@ -1873,8 +1873,8 @@ fn merge(
                     PortBody::Single(access) => {
                         check_merge_access(access, upper, lower, &mut diagnostics);
                     }
-                    PortBody::Sites { sites, .. } => {
-                        for (_, access) in sites {
+                    PortBody::Pins { pins, .. } => {
+                        for (_, access) in pins {
                             check_merge_access(access, upper, lower, &mut diagnostics);
                         }
                     }
@@ -2091,8 +2091,8 @@ fn split(
                     PortBody::Single(access) => {
                         split_access(access, wires, order, new, name, new_label, &mut diagnostics);
                     }
-                    PortBody::Sites { sites, .. } => {
-                        for (_, access) in sites {
+                    PortBody::Pins { pins, .. } => {
+                        for (_, access) in pins {
                             split_access(
                                 access,
                                 wires,

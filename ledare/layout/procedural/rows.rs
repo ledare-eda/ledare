@@ -45,7 +45,7 @@ use procedural_host::{
 use reference_kinds::Kind as Reference;
 use rows::declarations::{
     self as declared, CapacitorUnits, Capacitors, CellRow, Diodes, FilterScope, Half, Item, LineUp,
-    Meet, Pins, Resistors, SiteCandidate, Taps, Transistors, resolve_pin_site_filter,
+    Meet, PinCandidate, Pins, Resistors, Taps, Transistors, resolve_pin_filter,
 };
 use rows::messages::{
     gap_message, image_message, line_up_message, meet_message, row_message, value_message,
@@ -458,7 +458,7 @@ impl FilterScope for ScriptRowScope<'_> {
 }
 
 /// Resolves the placed contacts of `set` in left-to-right order, returning the
-/// row and selected contacts (omitting `optional_site` contacts by default and
+/// row and selected contacts (omitting `optional_pin` contacts by default and
 /// applying any pin filter).
 pub(crate) fn resolve_pin_set_contacts<'a>(
     rows: &'a Rows,
@@ -517,16 +517,16 @@ fn resolve_set_contacts_with_declared<'a>(
         let w = window(c);
         i128::from(w.x0) + i128::from(w.x1)
     });
-    let candidates: Vec<SiteCandidate<'_>> = found
+    let candidates: Vec<PinCandidate<'_>> = found
         .iter()
         .enumerate()
-        .map(|(index, c)| SiteCandidate {
+        .map(|(index, c)| PinCandidate {
             index,
             device: c.device.as_str(),
             terminal: c.terminal.as_str(),
-            site_key: c.site_key.as_str(),
-            optional_site: c.optional_site,
-            checked_site: c.checked_site,
+            pin_key: c.pin_key.as_str(),
+            optional_pin: c.optional_pin,
+            checked_pin: c.checked_pin,
         })
         .collect();
     let scope = ScriptRowScope {
@@ -536,8 +536,7 @@ fn resolve_set_contacts_with_declared<'a>(
         module,
         contacts: &row.contacts,
     };
-    let selected =
-        resolve_pin_site_filter(&candidates, &set.net, set.filter.as_ref(), &scope, true)?;
+    let selected = resolve_pin_filter(&candidates, &set.net, set.filter.as_ref(), &scope, true)?;
     Ok(Some((
         row,
         selected.into_iter().map(|idx| found[idx]).collect(),
@@ -546,7 +545,7 @@ fn resolve_set_contacts_with_declared<'a>(
 
 /// The names of the pins of `set` as `rows` place them, left to right: of
 /// its row's cells, or of its half's, those on its net, the cells'
-/// terminals and rails, omitting `optional_site` contacts by default and
+/// terminals and rails, omitting `optional_pin` contacts by default and
 /// resolving any pin filter.
 fn set_pins(
     rows: &Rows,

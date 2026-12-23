@@ -19,7 +19,7 @@ use crate::choices::{
 };
 use crate::entries::{diagnostic, entry};
 use crate::net_graph::CompId;
-use crate::public_sites::resolve_public_site_support;
+use crate::public_pins::resolve_public_pin_support;
 use crate::{ExternalWiringResult, NetCheck};
 
 /// The component that supports each valid public pin, with a node of it that
@@ -34,10 +34,10 @@ impl NetCheck<'_> {
         result: &mut ExternalWiringResult,
     ) {
         self.record_can_leave_open(pub_port, result);
-        let (support, all_public_sites_ok) = self.support_public_sites(pub_port, result);
+        let (support, all_public_pins_ok) = self.support_public_pins(pub_port, result);
         let public_choices = self.public_choices(pub_port, &support);
         if self.internal.choices.is_empty() {
-            if all_public_sites_ok {
+            if all_public_pins_ok {
                 result.entries.push(self.net_entry(
                     format!("external_wiring:net:{}", self.net),
                     InterfaceCheckStatus::INTERFACE_CHECK_STATUS_PASSED,
@@ -78,32 +78,32 @@ impl NetCheck<'_> {
     /// component (rejecting unions without a genuine external join and
     /// rejecting gaps on the pin's declared layer). Also returns whether every
     /// pin has one.
-    fn support_public_sites(
+    fn support_public_pins(
         &self,
         pub_port: &InterfacePort,
         result: &mut ExternalWiringResult,
     ) -> (PublicSupport, bool) {
-        let mut public_site_support = PublicSupport::new();
-        let mut all_public_sites_ok = true;
-        for site in &pub_port.sites {
-            match resolve_public_site_support(
+        let mut public_pin_support = PublicSupport::new();
+        let mut all_public_pins_ok = true;
+        for pin in &pub_port.pins {
+            match resolve_public_pin_support(
                 pub_port,
-                site,
+                pin,
                 self.graph,
                 &self.context.input.drawing_bindings.forwarded_copies,
                 &self.context.locations,
             ) {
                 Ok((comp, rep_node)) => {
-                    public_site_support.insert(site.key.clone(), (comp, rep_node));
+                    public_pin_support.insert(pin.key.clone(), (comp, rep_node));
                 }
                 Err(violation_entry) => {
                     result.passed = false;
-                    all_public_sites_ok = false;
+                    all_public_pins_ok = false;
                     result.entries.push(*violation_entry);
                 }
             }
         }
-        (public_site_support, all_public_sites_ok)
+        (public_pin_support, all_public_pins_ok)
     }
 
     /// Reduces published requirements on `pub_port` into public choices.
@@ -112,7 +112,7 @@ impl NetCheck<'_> {
     fn public_choices(
         &self,
         pub_port: &InterfacePort,
-        public_site_support: &PublicSupport,
+        public_pin_support: &PublicSupport,
     ) -> Vec<PublicChoice> {
         let raw_public = reduce_parent_port_choices(
             pub_port,
@@ -122,21 +122,21 @@ impl NetCheck<'_> {
         let mut public_choices: Vec<PublicChoice> = Vec::with_capacity(raw_public.len());
         for (keys, decl, source_handle) in raw_public {
             let mut components = BTreeSet::new();
-            let mut sites = Vec::with_capacity(keys.len());
-            let mut all_sites_valid = !keys.is_empty();
+            let mut pins = Vec::with_capacity(keys.len());
+            let mut all_pins_valid = !keys.is_empty();
             for sk in keys {
-                if let Some(&(comp, rep_node)) = public_site_support.get(&sk) {
+                if let Some(&(comp, rep_node)) = public_pin_support.get(&sk) {
                     components.insert(comp);
-                    sites.push((sk, Some((comp, rep_node))));
+                    pins.push((sk, Some((comp, rep_node))));
                 } else {
-                    all_sites_valid = false;
-                    sites.push((sk, None));
+                    all_pins_valid = false;
+                    pins.push((sk, None));
                 }
             }
             public_choices.push(PublicChoice {
                 components,
-                sites,
-                all_sites_valid,
+                pins,
+                all_pins_valid,
                 declaration: decl,
                 source_handle,
             });
@@ -155,7 +155,7 @@ impl NetCheck<'_> {
         let pub_sets: Vec<BTreeSet<CompId>> = public_choices
             .iter()
             .map(|p| {
-                if p.all_sites_valid {
+                if p.all_pins_valid {
                     p.components.clone()
                 } else {
                     BTreeSet::new()
@@ -212,7 +212,7 @@ impl NetCheck<'_> {
     /// to a matching internal member in the same component.
     fn covering_paths(&self, pc: &PublicChoice, ic: &InternalChoice) -> Vec<ComponentPath> {
         let mut choice_paths: Vec<ComponentPath> = Vec::new();
-        for (_, sup) in &pc.sites {
+        for (_, sup) in &pc.pins {
             if let Some((p_comp, p_node)) = *sup
                 && let Some(i_node) = ic.node_in(p_comp)
                 && let Some(path) = self.graph.shortest_path(p_node, i_node)
@@ -296,8 +296,8 @@ fn build_counterexample(
     ic: &InternalChoice,
     public_choices: &[PublicChoice],
 ) -> Counterexample {
-    let mut connected_sites: Vec<String> = Vec::new();
-    let mut seen_sites: HashSet<String> = HashSet::new();
+    let mut connected_pins: Vec<String> = Vec::new();
+    let mut seen_pins: HashSet<String> = HashSet::new();
     let mut pub_decls: Vec<String> = Vec::new();
 
     for pc in public_choices {
@@ -308,7 +308,7 @@ fn build_counterexample(
         // pin (unable to guarantee reaching `ic`) or a valid pin whose
         // component is outside `ic.components`.
         if let Some((sk, _)) = pc
-            .sites
+            .pins
             .iter()
             .find(|(_, sup)| sup.is_none_or(|(comp, _)| !ic.components.contains(&comp)))
         {
@@ -317,8 +317,8 @@ fn build_counterexample(
             } else {
                 format!("{}:{sk}", port.name)
             };
-            if seen_sites.insert(formatted.clone()) {
-                connected_sites.push(formatted);
+            if seen_pins.insert(formatted.clone()) {
+                connected_pins.push(formatted);
             }
         }
     }
@@ -331,14 +331,14 @@ fn build_counterexample(
          requirements.",
         ic.declaration,
         port.name,
-        connected_sites.join(", "),
+        connected_pins.join(", "),
         pub_decls.join("; "),
         unfed_branches.join(", "),
     );
 
     Counterexample {
         description,
-        connected_sites,
+        connected_pins,
         unfed_branches,
         ..Default::default()
     }

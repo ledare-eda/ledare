@@ -13,8 +13,8 @@ use crate::proto_rect;
 fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches() {
     use cell_rust_proto::ledare::{Cell, Geometry, Library, Pin, Placement, Shape};
     use physical_interface_rust_proto::ledare::{
-        FinishingProvenance, ForwardedCopy, LayerOwnership, PlacedInstanceBinding, RunContribution,
-        SiteBacking, SitePoint, SourceHandle, SourceLocation, TerminalPiece,
+        FinishingProvenance, ForwardedCopy, InteriorPoint, LayerOwnership, PinBacking,
+        PlacedInstanceBinding, RunContribution, SourceHandle, SourceLocation, TerminalPiece,
     };
 
     let child_cell = Cell {
@@ -273,9 +273,9 @@ fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches(
             scope: "X1".to_string(),
             instance: "X1".to_string(),
             child_port: "a".to_string(),
-            child_site_key: String::new(),
+            child_pin_key: String::new(),
             parent_port: "a".to_string(),
-            parent_site_key: String::new(),
+            parent_pin_key: String::new(),
             layer: "m1".to_string(),
             rect: MessageField::some(proto_rect(Rect::new(1000, 0, 1200, 200))),
             pin_index: 1,
@@ -294,14 +294,14 @@ fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches(
             origin_contribution_id: "c0".to_string(),
             ..Default::default()
         }],
-        site_backings: vec![SiteBacking {
+        pin_backings: vec![PinBacking {
             port: "a".to_string(),
-            site_key: String::new(),
+            pin_key: String::new(),
             pin_indices: vec![0, 1],
             pin_shape_ordinals: vec![0, 1],
             shape_indices: vec![0, 1, 5],
             contribution_ids: vec!["c0".to_string(), "c1".to_string(), "c5".to_string()],
-            representative_points: vec![SitePoint {
+            representative_points: vec![InteriorPoint {
                 layer: "m1".to_string(),
                 x_nm: 200,
                 y_nm: 100,
@@ -357,9 +357,9 @@ fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches(
     let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
     assert!(err.to_string().contains("pin_index"), "{err}");
 
-    // 8. Unknown contribution_id in site_backings
+    // 8. Unknown contribution_id in pin_backings
     let mut bad = valid.clone();
-    bad.site_backings[0]
+    bad.pin_backings[0]
         .contribution_ids
         .push("missing".to_string());
     let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
@@ -398,17 +398,17 @@ fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches(
         "{err}"
     );
 
-    // 13. Multiple distinct child_site_keys partitioning one forwarded pin rect
+    // 13. Multiple distinct child_pin_keys partitioning one forwarded pin rect
     // (each contained within pin.rect) pass validation.
-    let mut multi_site = valid.clone();
-    multi_site.forwarded_copies = vec![
+    let mut multi_pin = valid.clone();
+    multi_pin.forwarded_copies = vec![
         ForwardedCopy {
             scope: "X1".to_string(),
             instance: "X1".to_string(),
             child_port: "a".to_string(),
-            child_site_key: "north".to_string(),
+            child_pin_key: "north".to_string(),
             parent_port: "a".to_string(),
-            parent_site_key: String::new(),
+            parent_pin_key: String::new(),
             layer: "m1".to_string(),
             rect: MessageField::some(proto_rect(Rect::new(1000, 100, 1200, 200))),
             pin_index: 1,
@@ -418,61 +418,61 @@ fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches(
             scope: "X1".to_string(),
             instance: "X1".to_string(),
             child_port: "a".to_string(),
-            child_site_key: "south".to_string(),
+            child_pin_key: "south".to_string(),
             parent_port: "a".to_string(),
-            parent_site_key: String::new(),
+            parent_pin_key: String::new(),
             layer: "m1".to_string(),
             rect: MessageField::some(proto_rect(Rect::new(1000, 0, 1200, 100))),
             pin_index: 1,
             ..Default::default()
         },
     ];
-    validate_drawing_bindings(&multi_site, &tree)
+    validate_drawing_bindings(&multi_pin, &tree)
         .expect("contained multi-pin forwarded copies must pass");
 
     // 14. ForwardedCopy rect extending outside the referenced pin rect is rejected.
-    let mut bad = multi_site.clone();
+    let mut bad = multi_pin.clone();
     bad.forwarded_copies[0].rect = MessageField::some(proto_rect(Rect::new(1000, 100, 1201, 200)));
     let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
     assert!(err.to_string().contains("not contained"), "{err}");
 
-    // 15. Duplicate (pin_index, instance, child_port, child_site_key) is rejected.
-    let mut bad = multi_site.clone();
-    bad.forwarded_copies[1].child_site_key = "north".to_string();
+    // 15. Duplicate (pin_index, instance, child_port, child_pin_key) is rejected.
+    let mut bad = multi_pin.clone();
+    bad.forwarded_copies[1].child_pin_key = "north".to_string();
     let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
     assert!(
         err.to_string().contains("duplicate forwarded copy"),
         "{err}"
     );
 
-    // 16. Duplicate (port, site_key) in site_backings is rejected.
+    // 16. Duplicate (port, pin_key) in pin_backings is rejected.
     let mut bad = valid.clone();
-    bad.site_backings.push(valid.site_backings[0].clone());
+    bad.pin_backings.push(valid.pin_backings[0].clone());
     let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
-    assert!(err.to_string().contains("duplicate site_backing"), "{err}");
+    assert!(err.to_string().contains("duplicate pin_backing"), "{err}");
 
-    // 17. Mixing empty site_key with multiple site_backings on one port is rejected.
+    // 17. Mixing empty pin_key with multiple pin_backings on one port is rejected.
     let mut bad = valid.clone();
-    let mut second = valid.site_backings[0].clone();
-    second.site_key = "pin_1".to_string();
-    bad.site_backings.push(second);
+    let mut second = valid.pin_backings[0].clone();
+    second.pin_key = "pin_1".to_string();
+    bad.pin_backings.push(second);
     let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
-    assert!(err.to_string().contains("empty site_key"), "{err}");
+    assert!(err.to_string().contains("empty pin_key"), "{err}");
 
     // Of several such ports, the first in the backings' order is named.
-    let backing = |(port, site_key): (&str, &str)| SiteBacking {
+    let backing = |(port, pin_key): (&str, &str)| PinBacking {
         port: port.to_string(),
-        site_key: site_key.to_string(),
+        pin_key: pin_key.to_string(),
         ..Default::default()
     };
-    bad.site_backings = ["d", "b", "e", "a", "c"]
+    bad.pin_backings = ["d", "b", "e", "a", "c"]
         .into_iter()
         .flat_map(|port| [(port, ""), (port, "pin_1")])
         .map(backing)
         .collect();
     let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
     assert!(
-        err.to_string().contains("site_backings for port \"d\""),
+        err.to_string().contains("pin_backings for port \"d\""),
         "{err}"
     );
 
@@ -531,46 +531,46 @@ fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches(
     let err = validate_drawing_bindings(&bad_noncanon, &tree).unwrap_err();
     assert!(err.to_string().contains("invalid region"), "{err}");
 
-    // 20. SiteBacking.region rejects representative points in an empty notch
+    // 20. PinBacking.region rejects representative points in an empty notch
     // outside the exact region even when inside the bounding box.
     let l_backing_region =
         Region::from_rects([Rect::new(0, 0, 100, 200), Rect::new(100, 0, 400, 60)]).unwrap();
     let mut with_backing_l = valid.clone();
-    with_backing_l.site_backings[0].layer = "m1".to_string();
-    with_backing_l.site_backings[0].region = MessageField::some(l_backing_region.to_proto());
-    with_backing_l.site_backings[0].representative_points = vec![SitePoint {
+    with_backing_l.pin_backings[0].layer = "m1".to_string();
+    with_backing_l.pin_backings[0].region = MessageField::some(l_backing_region.to_proto());
+    with_backing_l.pin_backings[0].representative_points = vec![InteriorPoint {
         layer: "m1".to_string(),
         x_nm: 50,
         y_nm: 100,
         ..Default::default()
     }];
     validate_drawing_bindings(&with_backing_l, &tree)
-        .expect("interior point inside L-shaped SiteBacking.region must pass");
+        .expect("interior point inside L-shaped PinBacking.region must pass");
 
     // Point (250, 150) lies inside bounding box (0,0)-(400,200) but in the empty notch.
     let mut bad_notch_pt = with_backing_l.clone();
-    bad_notch_pt.site_backings[0].representative_points[0].x_nm = 250;
-    bad_notch_pt.site_backings[0].representative_points[0].y_nm = 150;
+    bad_notch_pt.pin_backings[0].representative_points[0].x_nm = 250;
+    bad_notch_pt.pin_backings[0].representative_points[0].y_nm = 150;
     let err = validate_drawing_bindings(&bad_notch_pt, &tree).unwrap_err();
     assert!(
         err.to_string().contains("outside pin backing region"),
         "{err}"
     );
 
-    // Layer mismatch between representative point and SiteBacking.layer is rejected.
+    // Layer mismatch between representative point and PinBacking.layer is rejected.
     let mut bad_pt_layer = with_backing_l.clone();
-    bad_pt_layer.site_backings[0].representative_points[0].layer = "m2".to_string();
+    bad_pt_layer.pin_backings[0].representative_points[0].layer = "m2".to_string();
     let err = validate_drawing_bindings(&bad_pt_layer, &tree).unwrap_err();
     assert!(err.to_string().contains("pin backing layer"), "{err}");
 
     // Mismatched pin_shape_ordinals (length or per-port ordinal) is rejected.
     let mut bad_ord_len = valid.clone();
-    bad_ord_len.site_backings[0].pin_shape_ordinals = vec![0];
+    bad_ord_len.pin_backings[0].pin_shape_ordinals = vec![0];
     let err = validate_drawing_bindings(&bad_ord_len, &tree).unwrap_err();
     assert!(err.to_string().contains("pin_shape_ordinals"), "{err}");
 
     let mut bad_ord_val = valid.clone();
-    bad_ord_val.site_backings[0].pin_shape_ordinals = vec![1, 0];
+    bad_ord_val.pin_backings[0].pin_shape_ordinals = vec![1, 0];
     let err = validate_drawing_bindings(&bad_ord_val, &tree).unwrap_err();
     assert!(
         err.to_string().contains("expected per-port ordinal"),

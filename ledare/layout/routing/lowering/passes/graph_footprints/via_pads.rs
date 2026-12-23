@@ -25,7 +25,7 @@ use via_rows::OptionRows;
 
 use super::drawable::{pads_drawable_as, pads_held, regions_held};
 use super::pad_sets::{Padded, Pads, stands_at};
-use super::site_fit::{pad_box_on_layer, rect_bounds_for_footprint, round_out_region};
+use super::region_fit::{pad_box_on_layer, rect_bounds_for_footprint, round_out_region};
 use super::{Error, add, names, of};
 
 /// A via's pads as the rules draw them, of no known source
@@ -47,8 +47,8 @@ pub(super) struct ViaPads {
 }
 
 /// A pin that takes part in choosing the ways that a via's pads run
-/// (`participating_pins`): its metal, its site's maximal rectangles where its
-/// checked site isn't a rectangle (`cover`), and whether the via lands an
+/// (`participating_pins`): its metal, its pin's maximal rectangles where its
+/// checked pin isn't a rectangle (`cover`), and whether the via lands an
 /// access from it rather than standing at it (`of_access`).
 struct ParticipatingPin<'a> {
     pin: &'a Shape,
@@ -96,7 +96,7 @@ impl Drawing<'_> {
     /// orientation of its pads: evaluate each participating pin layer
     /// independently and take the Cartesian product of feasible orientations
     /// across layers (usually 1 or 2, at most 4 when two overlying checked
-    /// sites both admit two orientations).
+    /// pins both admit two orientations).
     fn orientations(&self, regions: &Ordered<String, Region>) -> Result<Vec<Vec<Shape>>, Error> {
         let regions = regions_held(self.n, regions)?;
         pads_held(self.tech, self.n, &regions, self.around)?;
@@ -139,9 +139,9 @@ impl Drawing<'_> {
     /// may run there, `pads` being drawn as its layers run and `turned` turning
     /// it on that layer. At a rectangular pin, as its layer runs where that
     /// fits, the turned pad being tried only where it doesn't; at a checked
-    /// site of another shape, each that fits, both only where their boxes
+    /// pin of another shape, each that fits, both only where their boxes
     /// differ. Where the turned pad alone fits an access's pin and its box
-    /// differs, both, as that pad may escape its site. As its layer runs where
+    /// differs, both, as that pad may escape its pin. As its layer runs where
     /// neither fits.
     fn turns_at(
         &self,
@@ -236,11 +236,11 @@ fn landed_layers(read: &Read, n: &Via, meeting: &[Segment], sized: Option<&Strin
 fn participating_pins<'a>(read: &'a Read, n: &Via) -> Vec<ParticipatingPin<'a>> {
     // Track participating pin constraints independently per conductor layer so
     // a via standing directly at an upper-layer terminal while also serving as
-    // an `access()` landing from a lower-layer checked site evaluates pad
+    // an `access()` landing from a lower-layer checked pin evaluates pad
     // orientations on both layers independently.
     let cover = |pin: &str| {
-        read.nonrectangular_site(pin)
-            .map(|site| site.region.maximal_rectangles())
+        read.nonrectangular_pin(pin)
+            .map(|checked| checked.region.maximal_rectangles())
     };
     let direct_pin =
         n.at.as_deref()
@@ -258,7 +258,7 @@ fn participating_pins<'a>(read: &'a Read, n: &Via) -> Vec<ParticipatingPin<'a>> 
     for acc in &read.graph.accesses {
         if acc.landing != n.name
             || Some(acc.pin.as_str()) == direct_pin
-            || !read.pin_sites.contains_key(acc.pin.as_str())
+            || !read.checked_pins.contains_key(acc.pin.as_str())
         {
             continue;
         }

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The native accesses: each landing within a child's checked site or clear
-//! of it (`access_landing_site_containment`), and what the accesses' bounds
+//! The native accesses: each landing within a child's checked pin or clear
+//! of it (`access_landing_pin_containment`), and what the accesses' bounds
 //! in their lanes read (`accesses_bounded`).
 
 use constraints::{Chooses, Constraints};
@@ -15,17 +15,17 @@ use placing::{Region, Wide};
 use reading::{Read, RowsHeld};
 use results::CutChoice;
 use shapes::Shape;
-use via_rows::{GuardedSiteChoice, OptionRows, Pick};
+use via_rows::{GuardedPinChoice, OptionRows, Pick};
 
 use super::pad_sets::Pads;
-use super::site_fit::{
+use super::region_fit::{
     Contact, encoded_key, max_diff_span, may_take, pad_box_on_layer, round_out_region,
 };
 use super::withins::AccessOrientEndWithins;
 use super::{Error, add};
 
-/// An `access()` landing via at a checked child site: `access` by its pin's
-/// `contact` there, on `side`, up or down, of the site, whose region spans
+/// An `access()` landing via at a checked child pin: `access` by its
+/// `contact` with that pin, on `side`, up or down, of it, whose region spans
 /// `bounds`; and what a choice of where it stands is called in a conflict,
 /// `reason` and `names`, with the least of its big coefficient (`base_big`).
 struct AccessLanding<'a> {
@@ -39,7 +39,7 @@ struct AccessLanding<'a> {
 }
 
 impl<'a> AccessLanding<'a> {
-    /// `access`'s landing, None where its pin stands at no checked site, or
+    /// `access`'s landing, None where its pin is no checked pin, or
     /// where it escapes neither up nor down.
     fn of(
         read: &'a Read,
@@ -47,18 +47,18 @@ impl<'a> AccessLanding<'a> {
         access: &'a graph_rust_proto::ledare::routing::NativeAccess,
         base_big: i128,
     ) -> Option<AccessLanding<'a>> {
-        let site = read.pin_sites.get(access.pin.as_str())?;
+        let checked = read.checked_pins.get(access.pin.as_str())?;
         let terminal = read.terminals.get(access.pin.as_str())?;
         let side = match access.side.as_known()? {
             side @ (AccessSide::UP | AccessSide::DOWN) => side,
             _ => return None,
         };
-        let bounds = site.region.bounds()?;
+        let bounds = checked.region.bounds()?;
         let contact = Contact::of(
             held_rows,
             &access.pin,
             &terminal.layer,
-            site,
+            checked,
             read.tech.grid(),
         );
         let v = &access.landing;
@@ -78,7 +78,7 @@ impl<'a> AccessLanding<'a> {
     }
 
     /// Whether the differences stated so far hold the landing's pad `vp`
-    /// strictly clear of the whole site on its side.
+    /// strictly clear of the whole pin on its side.
     fn is_already_clear<S: Solver + Clone>(
         &self,
         constraints: &mut Constraints<S>,
@@ -103,20 +103,20 @@ impl<'a> AccessLanding<'a> {
 
     /// Builds disjunctive containment-or-clearance options keeping the landing
     /// via's pad `vp` on the pin's layer either wholly inside one maximal
-    /// rectangle of the checked child site or strictly clear of the site on
+    /// rectangle of the checked child pin or strictly clear of the pin on
     /// `side` (zero interior overlap), so the via never partially overhangs a
-    /// checked child site boundary.
+    /// checked child pin boundary.
     fn options(&self, vp: Rect) -> Vec<Vec<Wide>> {
         let mut options = self.options_inside(vp);
         options.extend(self.options_clear(vp));
         options
     }
 
-    /// Landing pad wholly inside one maximal rectangle of the site.
+    /// Landing pad wholly inside one maximal rectangle of the pin.
     fn options_inside(&self, vp: Rect) -> Vec<Vec<Wide>> {
         let landing = &self.access.landing;
         let names: Vec<&str> = self.names.iter().map(String::as_str).collect();
-        let rects = self.contact.site.region.maximal_rectangles();
+        let rects = self.contact.checked.region.maximal_rectangles();
         rects
             .iter()
             .enumerate()
@@ -128,14 +128,14 @@ impl<'a> AccessLanding<'a> {
             .collect()
     }
 
-    /// Landing pad escaped strictly clear of `site.region` on `side`:
-    /// compute the exact maximal empty rectangles of `R^2 \ site.region`
+    /// Landing pad escaped strictly clear of the pin's region on `side`:
+    /// compute the exact maximal empty rectangles of `R^2 \ region`
     /// using a 1 nm sentinel box around `bounds` (edges touching the sentinel
     /// remain unbounded). This uniformly covers escaping strictly clear of
-    /// the entire site, stepped corners, C-shape cavities, and ring holes.
+    /// the entire pin, stepped corners, C-shape cavities, and ring holes.
     fn options_clear(&self, vp: Rect) -> Vec<Vec<Wide>> {
         let Contact {
-            site,
+            checked,
             frame,
             frame_at,
             row,
@@ -155,7 +155,7 @@ impl<'a> AccessLanding<'a> {
             bounds.y1.saturating_add(1),
         );
         let mut options: Vec<Vec<Wide>> = Vec::new();
-        for r in site.region.complement_in(&outer).maximal_rectangles() {
+        for r in checked.region.complement_in(&outer).maximal_rectangles() {
             let lo_x = (r.x0 > outer.x0).then_some(r.x0);
             let hi_x = (r.x1 < outer.x1).then_some(r.x1);
             let lo_y = (r.y0 > outer.y0).then_some(r.y0);
@@ -236,7 +236,7 @@ impl<'a> AccessLanding<'a> {
     /// each way's (`options`) with the rows that put its pad's edges there,
     /// `orient_rows`, where there are several ways, and those of its
     /// end-aligned withins, `end_rows`. None of a way without a pad on the
-    /// pin's layer, nor of one that is clear of the site already and has no
+    /// pin's layer, nor of one that is clear of the pin already and has no
     /// such rows; one that has them is pinned to its way even so.
     fn options_by_way<S: Solver + Clone>(
         &self,
@@ -288,7 +288,7 @@ impl<'a> AccessLanding<'a> {
                 .max(grid);
             constraints.one_of(
                 &self.choice_name(),
-                Chooses::SiteRect,
+                Chooses::PinRect,
                 options,
                 &self.reason,
                 &self.names,
@@ -312,7 +312,7 @@ impl<'a> AccessLanding<'a> {
         if let [only] = options.as_slice() {
             option_rows.of(&pick).extend(only.iter().cloned());
         } else if !options.is_empty() {
-            option_rows.site_choices.push(GuardedSiteChoice {
+            option_rows.pin_choices.push(GuardedPinChoice {
                 pick,
                 guard: None,
                 name: format!("{}.{k}", self.choice_name()),
@@ -325,18 +325,18 @@ impl<'a> AccessLanding<'a> {
 
     fn choice_name(&self) -> String {
         let key = encoded_key(&[&self.access.name, &self.access.landing]);
-        format!("access_site.{key}")
+        format!("access_pin.{key}")
     }
 }
 
-/// Constrains every `access()` landing via on a checked child site so its
-/// pin-layer pad either lands wholly inside a maximal rectangle of that site
-/// or escapes strictly clear of the site on `access.side`, preventing partial
-/// via-pad overhang against checked child site boundaries. For multi-orientation
+/// Constrains every `access()` landing via on a checked child pin so its
+/// pin-layer pad either lands wholly inside a maximal rectangle of that pin
+/// or escapes strictly clear of the pin on `access.side`, preventing partial
+/// via-pad overhang against checked child pin boundaries. For multi-orientation
 /// access landing vias, jointly binds the via's `$pad.*` orientation rows with
 /// its landing/escape position so every feasible pad orientation is considered
 /// and always pinned to one concrete orientation even when escaping clear.
-pub(super) fn access_landing_site_containment<S: Solver + Clone>(
+pub(super) fn access_landing_pin_containment<S: Solver + Clone>(
     read: &Read,
     held_rows: &RowsHeld,
     pad_sets: &Pads,
@@ -344,7 +344,7 @@ pub(super) fn access_landing_site_containment<S: Solver + Clone>(
     option_rows: &mut OptionRows,
     constraints: &mut Constraints<S>,
 ) -> Result<(), Error> {
-    if read.graph.accesses.is_empty() || read.pin_sites.is_empty() {
+    if read.graph.accesses.is_empty() || read.checked_pins.is_empty() {
         return Ok(());
     }
     let base_big = placing::big(&read.base_shapes);
@@ -400,7 +400,7 @@ pub(super) fn accesses_bounded<'a>(
         }
     }
     // Multi-orientation pad alternatives on nonrectangular access pins,
-    // matching `SiteWindow`'s grid-rounded `$pad.*` boxes so
+    // matching `RegionWindow`'s grid-rounded `$pad.*` boxes so
     // `access_lane` sees all orientations that the solver may pick at a pin.
     let grid = i128::from(read.tech.grid());
     let mut pin_orient_alts: Ordered<(String, Rect), Vec<Rect>> = Ordered::new();
@@ -409,7 +409,7 @@ pub(super) fn accesses_bounded<'a>(
         let Some(term) = read.terminals.get(pin.as_str()) else {
             continue;
         };
-        if read.nonrectangular_site(pin).is_none() {
+        if read.nonrectangular_pin(pin).is_none() {
             continue;
         }
         let fixed_rects: Vec<Rect> = pad_sets
@@ -499,7 +499,7 @@ pub(super) fn accesses_bounded<'a>(
         access_choice: access_choice.clone(),
         placed_shapes: &read.base_shapes,
         placed_terminals: read.terminals.clone(),
-        pin_sites: read.pin_sites.clone(),
+        checked_pins: read.checked_pins.clone(),
         pin_orient_alts,
         drawn_by_layer,
         spaced: &read.spaced,

@@ -1684,7 +1684,7 @@ fn an_accesss_landing_is_bounded_by_the_native_metal_in_its_lane() {
                 },
                 placed_shapes: placed,
                 placed_terminals: ordered(vec![("pa".to_string(), window.clone())]),
-                pin_sites: Ordered::new(),
+                checked_pins: Ordered::new(),
                 pin_orient_alts: Ordered::new(),
                 drawn_by_layer,
                 spaced: &spaced,
@@ -1817,7 +1817,7 @@ fn wide_lanes<'a>(
         access_choice: Ordered::new(),
         placed_shapes: placed,
         placed_terminals: ordered(vec![("pa".to_string(), window.clone())]),
-        pin_sites: Ordered::new(),
+        checked_pins: Ordered::new(),
         pin_orient_alts: Ordered::new(),
         drawn_by_layer: ordered(vec![("m1".to_string(), drawn.to_vec())]),
         spaced,
@@ -3540,7 +3540,7 @@ fn an_accesss_lane_and_its_landings_pad_hold_their_widths_in_64_bits() {
             access_choice: Ordered::new(),
             placed_shapes: &placed,
             placed_terminals: ordered(vec![("pa".to_string(), window.clone())]),
-            pin_sites: Ordered::new(),
+            checked_pins: Ordered::new(),
             pin_orient_alts: Ordered::new(),
             drawn_by_layer: ordered(vec![("m1".to_string(), vec![shape("m1", native, "q")])]),
             spaced: &spaced,
@@ -3630,7 +3630,7 @@ fn an_accesss_bounds_above_and_below_are_held_in_64_bits() {
             access_choice: Ordered::new(),
             placed_shapes: &placed,
             placed_terminals: ordered(vec![("pa".to_string(), window.clone())]),
-            pin_sites: Ordered::new(),
+            checked_pins: Ordered::new(),
             pin_orient_alts: Ordered::new(),
             drawn_by_layer: ordered(vec![("m1".to_string(), vec![obstacle.clone()])]),
             spaced: &spaced,
@@ -5040,7 +5040,7 @@ fn held_lanes<'a>(
             "pa".to_string(),
             shape("m1", (-1200, -800, -800, 1200), "x"),
         )]),
-        pin_sites: Ordered::new(),
+        checked_pins: Ordered::new(),
         pin_orient_alts: Ordered::new(),
         drawn_by_layer: ordered(vec![("m1".to_string(), vec![obstacle.clone()])]),
         spaced,
@@ -5598,7 +5598,7 @@ fn a_landing_on_its_via_s_top_stands_on_a_track_of_that_layer() {
 }
 
 #[test]
-fn correspondences_compare_exact_nonrectangular_site_regions() {
+fn correspondences_compare_exact_nonrectangular_pin_regions() {
     use graph::correspondence::Transform;
 
     let mut m = first("gf180mcuD");
@@ -5686,27 +5686,27 @@ fn correspondences_compare_exact_nonrectangular_site_regions() {
     ])
     .expect("l_right_missing");
 
-    let make_sites = |right: physical_interface::Region| {
-        let mut sites = Ordered::new();
-        sites.insert(
+    let make_checked = |right: physical_interface::Region| {
+        let mut checked = Ordered::new();
+        checked.insert(
             "pl".into(),
-            lowered_rows::SiteInfo {
+            lowered_rows::CheckedPin {
                 instance: "XL".into(),
                 port: "a".into(),
-                site_key: "u".into(),
+                pin_key: "u".into(),
                 region: u_left.clone(),
             },
         );
-        sites.insert(
+        checked.insert(
             "pr".into(),
-            lowered_rows::SiteInfo {
+            lowered_rows::CheckedPin {
                 instance: "XR".into(),
                 port: "b".into(),
-                site_key: "u".into(),
+                pin_key: "u".into(),
                 region: right,
             },
         );
-        sites
+        checked
     };
 
     let mut cs_ok = constraints(&[]);
@@ -5715,7 +5715,7 @@ fn correspondences_compare_exact_nonrectangular_site_regions() {
         &r.graph,
         &nodes,
         &terminals,
-        &make_sites(u_right_split),
+        &make_checked(u_right_split),
         &Ordered::new(),
         &Ordered::new(),
         &Ordered::new(),
@@ -5729,7 +5729,7 @@ fn correspondences_compare_exact_nonrectangular_site_regions() {
         &r.graph,
         &nodes,
         &terminals,
-        &make_sites(l_right_missing),
+        &make_checked(l_right_missing),
         &Ordered::new(),
         &Ordered::new(),
         &Ordered::new(),
@@ -5746,7 +5746,7 @@ fn correspondences_compare_exact_nonrectangular_site_regions() {
 fn nonrectangular_access_lanes_preserve_unobstructed_arms_around_cavity_obstacle() {
     for pdk in ["gf180mcuD", "sky130A"] {
         let tech = tech(pdk);
-        // Inverted-U m3 site: left leg [0, 440], right leg [1760, 2200],
+        // Inverted-U m3 pin: left leg [0, 440], right leg [1760, 2200],
         // top crossbar [0, 2200] × [1160, 1600].
         let u_region = physical_interface::Region::from_rects([
             Rect::new(0, 0, 440, 1600),
@@ -5781,13 +5781,13 @@ fn nonrectangular_access_lanes_preserve_unobstructed_arms_around_cavity_obstacle
         let nodes = nodes_of_graph(&graph);
         let spaced = Asked::default();
         let none = Ordered::new();
-        let mut pin_sites = Ordered::new();
-        pin_sites.insert(
+        let mut checked_pins = Ordered::new();
+        checked_pins.insert(
             "pa".to_string(),
-            lowered_rows::SiteInfo {
+            lowered_rows::CheckedPin {
                 instance: "XU".into(),
                 port: "a".into(),
-                site_key: "u".into(),
+                pin_key: "u".into(),
                 region: u_region.clone(),
             },
         );
@@ -5814,7 +5814,7 @@ fn nonrectangular_access_lanes_preserve_unobstructed_arms_around_cavity_obstacle
             access_choice: Ordered::new(),
             placed_shapes: &placed,
             placed_terminals: ordered(vec![("pa".to_string(), terminal.clone())]),
-            pin_sites: pin_sites.clone(),
+            checked_pins: checked_pins.clone(),
             pin_orient_alts: Ordered::new(),
             drawn_by_layer: ordered(vec![("m3".to_string(), drawn_ok)]),
             spaced: &spaced,
@@ -5865,7 +5865,7 @@ fn nonrectangular_access_lanes_preserve_unobstructed_arms_around_cavity_obstacle
             access_choice: Ordered::new(),
             placed_shapes: &placed,
             placed_terminals: ordered(vec![("pa".to_string(), terminal)]),
-            pin_sites,
+            checked_pins,
             pin_orient_alts: Ordered::new(),
             drawn_by_layer: ordered(vec![("m3".to_string(), drawn_blocked)]),
             spaced: &spaced,
@@ -5889,7 +5889,7 @@ fn nonrectangular_access_lanes_preserve_unobstructed_arms_around_cavity_obstacle
 fn nonrectangular_access_lanes_check_shared_terminal_pads_independently() {
     for pdk in ["gf180mcuD", "sky130A"] {
         let tech = tech(pdk);
-        // L-shaped m3 site with 700 nm arms:
+        // L-shaped m3 pin with 700 nm arms:
         // vertical arm [0, 700] × [0, 2000], horizontal arm [0, 2000] × [0, 700].
         // Orthogonal horizontal pad (920 × 300) fits only the horizontal arm,
         // vertical pad (300 × 920) fits only the vertical arm, and their
@@ -5925,13 +5925,13 @@ fn nonrectangular_access_lanes_check_shared_terminal_pads_independently() {
         let nodes = nodes_of_graph(&graph);
         let spaced = Asked::default();
         let none = Ordered::new();
-        let mut pin_sites = Ordered::new();
-        pin_sites.insert(
+        let mut checked_pins = Ordered::new();
+        checked_pins.insert(
             "pa".to_string(),
-            lowered_rows::SiteInfo {
+            lowered_rows::CheckedPin {
                 instance: "XL".into(),
                 port: "y".into(),
-                site_key: "l".into(),
+                pin_key: "l".into(),
                 region: l_region.clone(),
             },
         );
@@ -5960,7 +5960,7 @@ fn nonrectangular_access_lanes_check_shared_terminal_pads_independently() {
             access_choice: Ordered::new(),
             placed_shapes: &placed,
             placed_terminals: ordered(vec![("pa".to_string(), terminal)]),
-            pin_sites,
+            checked_pins,
             pin_orient_alts: Ordered::new(),
             drawn_by_layer: ordered(vec![("m3".to_string(), placed.clone())]),
             spaced: &spaced,
@@ -6013,13 +6013,13 @@ fn nonrectangular_access_lanes_check_shared_terminal_pads_independently() {
             .into_iter()
             .map(|r| Shape::new("m3", r, "sig"))
             .collect();
-        let mut narrow_sites = Ordered::new();
-        narrow_sites.insert(
+        let mut narrow_pins = Ordered::new();
+        narrow_pins.insert(
             "pa".to_string(),
-            lowered_rows::SiteInfo {
+            lowered_rows::CheckedPin {
                 instance: "XL".into(),
                 port: "y".into(),
-                site_key: "l".into(),
+                pin_key: "l".into(),
                 region: narrow_l,
             },
         );
@@ -6034,7 +6034,7 @@ fn nonrectangular_access_lanes_check_shared_terminal_pads_independently() {
                 "pa".to_string(),
                 shape("m3", (nb.x0, nb.y0, nb.x1, nb.y1), "sig"),
             )]),
-            pin_sites: narrow_sites,
+            checked_pins: narrow_pins,
             pin_orient_alts: Ordered::new(),
             drawn_by_layer: ordered(vec![("m3".to_string(), narrow_placed.clone())]),
             spaced: &spaced,

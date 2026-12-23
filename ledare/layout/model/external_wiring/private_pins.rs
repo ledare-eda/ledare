@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use physical_interface::region::Region;
 use physical_interface_rust_proto::ledare::{
-    InterfaceCheckEntry, InterfaceCheckEntryKind, InterfaceCheckStatus, PrivateSite, SourceLocation,
+    InterfaceCheckEntry, InterfaceCheckEntryKind, InterfaceCheckStatus, PrivatePin, SourceLocation,
 };
 
 use crate::entries::{diagnostic, entry};
@@ -28,7 +28,7 @@ pub(super) fn private_support_on(
     for &layer in layers {
         if let Some(support) = ComponentLayerSupport::on_layer(
             &net_graph.nodes,
-            &net_graph.placed_sites,
+            &net_graph.placed_pins,
             &net_graph.comp_of,
             layer,
         ) {
@@ -38,38 +38,38 @@ pub(super) fn private_support_on(
     per_layer
 }
 
-/// Validates that one flattened private subcell pin (`PrivateSite`) has its
+/// Validates that one flattened private subcell pin (`PrivatePin`) has its
 /// exact advertised region wholly backed on `ps.layer` by a single verified
 /// external component (using non-excluded parent wire/terminal metal and placed
 /// child pins in that single component, strictly excluding via pads, finishing
 /// strips, forwarded copies, and failed deferred vias).
-pub(super) fn validate_private_site_support(
-    ps: &PrivateSite,
+pub(super) fn validate_private_pin_support(
+    ps: &PrivatePin,
     private_support_by_net: &PrivateSupport,
     locations: &LocationLookup<'_>,
 ) -> Result<(), Box<InterfaceCheckEntry>> {
-    let site = CheckedPrivateSite {
+    let pin = CheckedPrivatePin {
         ps,
-        label: if ps.site_key.is_empty() {
+        label: if ps.pin_key.is_empty() {
             format!("{}.{}", ps.scope, ps.port)
         } else {
-            format!("{}.{}:{}", ps.scope, ps.port, ps.site_key)
+            format!("{}.{}:{}", ps.scope, ps.port, ps.pin_key)
         },
-        declaring_loc: locations.scoped_site_decl(&ps.scope, &ps.port, &ps.site_key),
+        declaring_loc: locations.scoped_pin_decl(&ps.scope, &ps.port, &ps.pin_key),
         locations,
     };
-    let ps_reg = site.region()?;
-    let (matched_net, layer_support) = site.matched_support(&ps_reg, private_support_by_net)?;
+    let ps_reg = pin.region()?;
+    let (matched_net, layer_support) = pin.matched_support(&ps_reg, private_support_by_net)?;
 
     // Verified native via pads (e.g. a MIM capacitor's native `capm_via` top
     // landing pad inside a pure device-level private subcell) are permitted
     // ONLY when the private pin overlaps zero placed checked child pins; via
     // pads are strictly excluded whenever any placed child pin participates.
-    let allow_native_via_pads = !layer_support.overlaps_child_site(&ps_reg);
+    let allow_native_via_pads = !layer_support.overlaps_child_pin(&ps_reg);
 
     // 1. Unified single-component coverage check: pass whenever ANY single
     //    verified component wholly covers `ps_reg` via
-    //    `(child_sites[c] ∪ parent_metal[c])` (pure parent metal, pure child
+    //    `(child_pins[c] ∪ parent_metal[c])` (pure parent metal, pure child
     //    pins, or mixed child+parent union), regardless of incidental overlap
     //    with unselected child pins or wires from unrelated components.
     if layer_support
@@ -84,18 +84,18 @@ pub(super) fn validate_private_site_support(
     //    same-layer gaps (`export_gap`) strictly from components contributing
     //    actual non-redundant area inside `ps_reg`.
     let diagnosis = layer_support.diagnose_uncovered(&ps_reg, allow_native_via_pads);
-    Err(site.uncovered(matched_net, diagnosis))
+    Err(pin.uncovered(matched_net, diagnosis))
 }
 
 /// A private pin with what its diagnostics name.
-struct CheckedPrivateSite<'a> {
-    ps: &'a PrivateSite,
+struct CheckedPrivatePin<'a> {
+    ps: &'a PrivatePin,
     label: String,
     declaring_loc: Option<SourceLocation>,
     locations: &'a LocationLookup<'a>,
 }
 
-impl CheckedPrivateSite<'_> {
+impl CheckedPrivatePin<'_> {
     fn violation(
         &self,
         msg: String,
@@ -107,7 +107,7 @@ impl CheckedPrivateSite<'_> {
         Box::new(InterfaceCheckEntry {
             occurrence_path: ps.scope.clone(),
             port: ps.port.clone(),
-            site_key: ps.site_key.clone(),
+            pin_key: ps.pin_key.clone(),
             diagnostics: vec![diagnostic(
                 msg,
                 rule,
@@ -116,8 +116,8 @@ impl CheckedPrivateSite<'_> {
             )],
             ..entry(
                 format!(
-                    "external_wiring:private_site:{}:{}:{}",
-                    ps.scope, ps.port, ps.site_key
+                    "external_wiring:private_pin:{}:{}:{}",
+                    ps.scope, ps.port, ps.pin_key
                 ),
                 InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
                 InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED,
@@ -126,24 +126,24 @@ impl CheckedPrivateSite<'_> {
     }
 
     fn region(&self) -> Result<Region, Box<InterfaceCheckEntry>> {
-        let site_label = &self.label;
+        let pin_label = &self.label;
         let Some(proto_reg) = self.ps.region.as_option() else {
             return Err(self.violation(
-                format!("private pin `{site_label}` has no canonical region"),
+                format!("private pin `{pin_label}` has no canonical region"),
                 "export_support",
                 None,
             ));
         };
         let Ok(ps_reg) = Region::from_proto_normalized(proto_reg) else {
             return Err(self.violation(
-                format!("private pin `{site_label}` has an invalid canonical region"),
+                format!("private pin `{pin_label}` has an invalid canonical region"),
                 "export_support",
                 None,
             ));
         };
         if ps_reg.is_empty() {
             return Err(self.violation(
-                format!("private pin `{site_label}` has an empty canonical region"),
+                format!("private pin `{pin_label}` has an empty canonical region"),
                 "export_support",
                 None,
             ));
@@ -161,7 +161,7 @@ impl CheckedPrivateSite<'_> {
         private_support_by_net: &'s PrivateSupport,
     ) -> Result<(&'s str, &'s ComponentLayerSupport), Box<InterfaceCheckEntry>> {
         let ps = self.ps;
-        let site_label = &self.label;
+        let pin_label = &self.label;
         let nets_where = |overlaps: fn(&ComponentLayerSupport, &Region) -> bool| {
             private_support_by_net
                 .iter()
@@ -180,7 +180,7 @@ impl CheckedPrivateSite<'_> {
             let net_names: Vec<&str> = overlapping_nets.iter().map(|&(n, _)| n).collect();
             return Err(self.violation(
                 format!(
-                    "private pin `{site_label}` on `{}` spans conductors across multiple distinct \
+                    "private pin `{pin_label}` on `{}` spans conductors across multiple distinct \
                      nets [{}] instead of one single external component",
                     ps.layer,
                     net_names.join(", ")
@@ -200,7 +200,7 @@ impl CheckedPrivateSite<'_> {
             .ok_or_else(|| {
                 self.violation(
                     format!(
-                        "private pin `{site_label}` on `{}` leaves an uncovered gap with no \
+                        "private pin `{pin_label}` on `{}` leaves an uncovered gap with no \
                          non-excluded same-layer supporting metal on `{}`",
                         ps.layer, ps.layer
                     ),
@@ -217,7 +217,7 @@ impl CheckedPrivateSite<'_> {
         diagnosis: UncoveredSupportDiagnosis,
     ) -> Box<InterfaceCheckEntry> {
         let ps = self.ps;
-        let site_label = &self.label;
+        let pin_label = &self.label;
         match diagnosis {
             UncoveredSupportDiagnosis::DisconnectedComponents {
                 components,
@@ -231,14 +231,14 @@ impl CheckedPrivateSite<'_> {
                     .collect();
                 let detail = if multiple_child_components {
                     format!(
-                        "private pin `{site_label}` on `{}` (net `{matched_net}`) combines child \
+                        "private pin `{pin_label}` on `{}` (net `{matched_net}`) combines child \
                          pin operands that lack a genuine external join ({})",
                         ps.layer,
                         groups.join("; ")
                     )
                 } else {
                     format!(
-                        "private pin `{site_label}` on `{}` (net `{matched_net}`) spans \
+                        "private pin `{pin_label}` on `{}` (net `{matched_net}`) spans \
                          disconnected external components ({}) without a genuine external join",
                         ps.layer,
                         groups.join("; ")
@@ -253,7 +253,7 @@ impl CheckedPrivateSite<'_> {
                 let first_child_use = self.locations.first_instance_use(&child_instances);
                 let detail = if let Some(comp) = sole_comp {
                     format!(
-                        "private pin `{site_label}` on `{}` (net `{matched_net}`) leaves an \
+                        "private pin `{pin_label}` on `{}` (net `{matched_net}`) leaves an \
                          uncovered gap not backed by non-excluded same-layer metal in component \
                          #{comp} (finishing strips, forwarded copies, via pads, and bridges on \
                          other layers cannot fill a gap on `{}`)",
@@ -261,7 +261,7 @@ impl CheckedPrivateSite<'_> {
                     )
                 } else {
                     format!(
-                        "private pin `{site_label}` on `{}` (net `{matched_net}`) leaves an \
+                        "private pin `{pin_label}` on `{}` (net `{matched_net}`) leaves an \
                          uncovered gap with no non-excluded same-layer supporting metal \
                          (finishing strips, forwarded copies, and via pads cannot support a \
                          private pin)",
@@ -275,5 +275,5 @@ impl CheckedPrivateSite<'_> {
 }
 
 #[cfg(test)]
-#[path = "private_sites_tests.rs"]
+#[path = "private_pins_tests.rs"]
 mod tests;

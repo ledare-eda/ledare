@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The window of a pin whose terminal is a child's checked site that isn't a
-//! rectangle (`SiteWindow`): each footprint that lands on it within one of
-//! the site's maximal rectangles, which the solve chooses with the via's cuts
+//! The window of a graph's pin that is a child's checked pin and not a
+//! rectangle (`RegionWindow`): each footprint that lands on it within one of
+//! the pin's maximal rectangles, which the solve chooses with the via's cuts
 //! and the way that its pads run.
 
 use std::collections::BTreeSet;
@@ -16,10 +16,10 @@ use proofs::um;
 use reading::{Read, RowsHeld};
 use results::{CutChoice, Way, way};
 use shapes::Shape;
-use via_rows::{GuardedSiteChoice, OptionRows, Pick};
+use via_rows::{GuardedPinChoice, OptionRows, Pick};
 
 use super::pad_sets::{Pads, Turning};
-use super::site_fit::{
+use super::region_fit::{
     Contact, PointBounds, bounding, encoded_key, max_diff_span, may_take, pad_box_on_layer,
     round_out_region,
 };
@@ -27,16 +27,16 @@ use super::withins::end_withins_by_way;
 use super::{Error, add};
 
 /// Maximum number of maximal rectangles permitted in a single nonrectangular
-/// site cover before refusing with an explicit budget-exhaustion diagnostic.
+/// pin cover before refusing with an explicit budget-exhaustion diagnostic.
 /// The cover is never truncated or relaxed to its bounding box.
-pub const MAX_SITE_MAXIMAL_RECTS: usize = 64;
+pub const MAX_PIN_MAXIMAL_RECTS: usize = 64;
 
-/// Maximum total number of site-rectangle choice options emitted across all
+/// Maximum total number of pin-rectangle choice options emitted across all
 /// footprints at a single nonrectangular contact before refusing with an
 /// explicit budget-exhaustion diagnostic.
-pub const MAX_SITE_CONTAINMENT_OPTIONS: usize = 256;
+pub const MAX_PIN_CONTAINMENT_OPTIONS: usize = 256;
 
-fn site_way_label(w: Way) -> &'static str {
+fn way_label(w: Way) -> &'static str {
     match w {
         Way::X => "two cuts along x",
         Way::Y => "two cuts along y",
@@ -44,8 +44,8 @@ fn site_way_label(w: Way) -> &'static str {
     }
 }
 
-fn site_budget_error(
-    site_desc: &str,
+fn budget_error(
+    pin_desc: &str,
     fp_width: i128,
     fp_height: i128,
     total_rects: usize,
@@ -54,7 +54,7 @@ fn site_budget_error(
     limit: usize,
 ) -> Error {
     Error::Budget(format!(
-        "{site_desc}: nonrectangular pin containment budget exhausted for {} um x {} um \
+        "{pin_desc}: nonrectangular pin containment budget exhausted for {} um x {} um \
          ({fp_width} x {fp_height} nm) footprint: {total_rects} maximal rectangles \
          ({surviving_or_total_options} options) exceeds {limit_kind} limit of {limit} \
          (cover is never truncated or relaxed to bounding box)",
@@ -89,7 +89,7 @@ struct TurningVia<'a> {
     first: Region,
 }
 
-/// How a via's pads may stand in the site: the rows of each way of theirs in
+/// How a via's pads may stand in the pin: the rows of each way of theirs in
 /// each maximal rectangle that holds them so (`options`), and those
 /// rectangles, each once (`rects`).
 #[derive(Default)]
@@ -98,13 +98,13 @@ struct Placements {
     options: Vec<Vec<Wide>>,
 }
 
-/// Exact nonrectangular site containment for the pin of `contact`, whose
-/// checked child site has a nonrectangular canonical region, `rects` its
-/// maximal rectangles. Constrains each required rectangular footprint at the
-/// pin separately (never collapsing distinct footprints into their bounding
-/// box) and lets the solver choose via construction, pad orientation, and
-/// landing rectangle jointly without enumerating static pairs.
-pub(super) struct SiteWindow<'a> {
+/// Exact containment in the checked child pin of `contact`, whose canonical
+/// region is nonrectangular, `rects` its maximal rectangles. Constrains each
+/// required rectangular footprint at the pin separately (never collapsing
+/// distinct footprints into their bounding box) and lets the solver choose via
+/// construction, pad orientation, and landing rectangle jointly without
+/// enumerating static pairs.
+pub(super) struct RegionWindow<'a> {
     read: &'a Read<'a>,
     held_rows: &'a RowsHeld<'a>,
     pad_sets: &'a Pads,
@@ -119,11 +119,11 @@ pub(super) struct SiteWindow<'a> {
     /// on the pin's layer.
     any_dynamic_on_layer: bool,
     /// The options of the choices stated so far at this contact, which
-    /// `MAX_SITE_CONTAINMENT_OPTIONS` bounds.
+    /// `MAX_PIN_CONTAINMENT_OPTIONS` bounds.
     total_options: usize,
 }
 
-impl<'a> SiteWindow<'a> {
+impl<'a> RegionWindow<'a> {
     pub(super) fn of(
         read: &'a Read<'a>,
         held_rows: &'a RowsHeld<'a>,
@@ -131,15 +131,15 @@ impl<'a> SiteWindow<'a> {
         dry: bool,
         name: &'a str,
         terminal: &'a Shape,
-        site: &'a lowered_rows::SiteInfo,
-    ) -> SiteWindow<'a> {
-        SiteWindow {
+        checked: &'a lowered_rows::CheckedPin,
+    ) -> RegionWindow<'a> {
+        RegionWindow {
             read,
             held_rows,
             pad_sets,
             dry,
-            contact: Contact::of(held_rows, name, &terminal.layer, site, read.tech.grid()),
-            rects: site.region.maximal_rectangles(),
+            contact: Contact::of(held_rows, name, &terminal.layer, checked, read.tech.grid()),
+            rects: checked.region.maximal_rectangles(),
             fixed: Vec::new(),
             any_dynamic_on_layer: false,
             total_options: 0,
@@ -167,7 +167,7 @@ impl<'a> SiteWindow<'a> {
     }
 
     /// The window stated: of each via that lands on the pin, what the solve
-    /// chooses of it with where it stands in the site, and then the fixed
+    /// chooses of it with where it stands in the pin, and then the fixed
     /// footprints. The end-aligned withins that the choices hold join
     /// `handled_withins`.
     pub(super) fn state<S: Solver + Clone>(
@@ -185,7 +185,7 @@ impl<'a> SiteWindow<'a> {
         }
         if self.fixed.is_empty() && !self.any_dynamic_on_layer {
             // Exported pin with no incident segment/via on its layer: still keep
-            // the contact point inside the exact nonrectangular site region.
+            // the contact point inside the exact nonrectangular pin region.
             self.fixed.push(Region {
                 x0: 0,
                 y0: 0,
@@ -199,7 +199,7 @@ impl<'a> SiteWindow<'a> {
         Ok(())
     }
 
-    /// Non-choice via `v` with multiple feasible pad orientations on this site:
+    /// Non-choice via `v` with multiple feasible pad orientations on this pin:
     /// select `(orientation, maximal_rect)` jointly via `Constraints::one_of`
     /// so both the single-cut pass and draw replay check cleanly with no
     /// transient auxiliary variables.
@@ -286,7 +286,7 @@ impl<'a> SiteWindow<'a> {
         }))
     }
 
-    /// How the pads of `via` may stand in the site where the solve takes
+    /// How the pads of `via` may stand in the pin where the solve takes
     /// option `k` of its cuts.
     fn placements(&self, via: &TurningVia, k: usize) -> Placements {
         let orients = &via.of.ways[k];
@@ -382,10 +382,10 @@ impl<'a> SiteWindow<'a> {
                 &outer,
                 "pin containment outer bounds",
             ));
-            option_rows.site_choices.push(GuardedSiteChoice {
+            option_rows.pin_choices.push(GuardedPinChoice {
                 pick,
                 guard: None,
-                name: format!("site_pad.{}.{k}", encoded_key(&[self.contact.pin, v])),
+                name: format!("pin_pad.{}.{k}", encoded_key(&[self.contact.pin, v])),
                 options,
                 reason: self.placement_reason(v),
                 names: vec![self.contact.pin.to_string(), v.to_string()],
@@ -393,14 +393,14 @@ impl<'a> SiteWindow<'a> {
         }
         // Each option that the solve may take gives a rectangle at least.
         if all_surviving_rects.is_empty() {
-            return self.state_site_bounds(constraints);
+            return self.state_pin_bounds(constraints);
         }
         self.state_outer(v, via.pad, &all_surviving_rects, constraints)?;
         Ok(())
     }
 
     /// The pads on the pin's layer of via `v`, of `choice`, each option's
-    /// running one way alone, within the site.
+    /// running one way alone, within the pin.
     fn choice_pads<S: Solver + Clone>(
         &mut self,
         v: &str,
@@ -456,7 +456,7 @@ impl<'a> SiteWindow<'a> {
             }
         }
         if usable_boxes.is_empty() {
-            return self.state_site_bounds(constraints);
+            return self.state_pin_bounds(constraints);
         }
         self.varying_pad(v, &usable_boxes, constraints)
     }
@@ -560,14 +560,14 @@ impl<'a> SiteWindow<'a> {
             );
             self.options_held(surviving.len(), sq)?;
             option_rows.of(&pick).extend(outer);
-            option_rows.site_choices.push(GuardedSiteChoice {
+            option_rows.pin_choices.push(GuardedPinChoice {
                 pick,
                 guard: None,
-                name: format!("site_within.{}.{k}", encoded_key(&[name, v])),
+                name: format!("pin_within.{}.{k}", encoded_key(&[name, v])),
                 options,
                 reason: format!(
                     "{}: {v} matched enclosure ({} um x {} um) within a maximal rectangle of the \
-                     site",
+                     pin",
                     self.contact.desc,
                     um(sq.width()),
                     um(sq.height()),
@@ -579,9 +579,9 @@ impl<'a> SiteWindow<'a> {
     }
 
     /// Constrains a single fixed footprint `fp` at the pin to lie inside at
-    /// least one maximal rectangle of the site. Emits 4 plain differences
+    /// least one maximal rectangle of the pin. Emits 4 plain differences
     /// when exactly one rectangle survives, or tight outer bounding differences
-    /// plus a `Constraints::one_of` (`Chooses::SiteRect`) choice when 2 or more
+    /// plus a `Constraints::one_of` (`Chooses::PinRect`) choice when 2 or more
     /// survive.
     fn fixed_footprint<S: Solver + Clone>(
         &mut self,
@@ -623,7 +623,7 @@ impl<'a> SiteWindow<'a> {
         let span = (max_hx - min_lx).max(max_hy - min_ly);
         let big = (span + 2 * grid).max(grid);
         let choice_name = format!(
-            "site_rect.{}.{}_{}_{}_{}",
+            "pin_rect.{}.{}_{}_{}_{}",
             encoded_key(&[name]),
             fp.x0,
             fp.y0,
@@ -638,7 +638,7 @@ impl<'a> SiteWindow<'a> {
         );
         constraints.one_of(
             &choice_name,
-            Chooses::SiteRect,
+            Chooses::PinRect,
             &options,
             &reason,
             &[name.to_string()],
@@ -663,7 +663,7 @@ impl<'a> SiteWindow<'a> {
             .collect()
     }
 
-    /// Whether a maximal rectangle of the site holds `fp` about the pin's
+    /// Whether a maximal rectangle of the pin holds `fp` about the pin's
     /// point.
     fn fits_somewhere(&self, fp: Region) -> bool {
         self.rects
@@ -671,36 +671,36 @@ impl<'a> SiteWindow<'a> {
             .any(|r| self.contact.fits(r, fp).is_some())
     }
 
-    /// Refused, for footprint `fp`, where the site has more than
-    /// `MAX_SITE_MAXIMAL_RECTS` maximal rectangles.
+    /// Refused, for footprint `fp`, where the pin has more than
+    /// `MAX_PIN_MAXIMAL_RECTS` maximal rectangles.
     fn cover_held(&self, fp: Region) -> Result<(), Error> {
-        if self.rects.len() > MAX_SITE_MAXIMAL_RECTS {
-            return Err(site_budget_error(
+        if self.rects.len() > MAX_PIN_MAXIMAL_RECTS {
+            return Err(budget_error(
                 &self.contact.desc,
                 fp.width(),
                 fp.height(),
                 self.rects.len(),
                 self.rects.len(),
                 "maximal-rectangle cover",
-                MAX_SITE_MAXIMAL_RECTS,
+                MAX_PIN_MAXIMAL_RECTS,
             ));
         }
         Ok(())
     }
 
     /// A choice of `more` options, for footprint `fp`, counted among the
-    /// contact's, refused where they then pass `MAX_SITE_CONTAINMENT_OPTIONS`.
+    /// contact's, refused where they then pass `MAX_PIN_CONTAINMENT_OPTIONS`.
     fn options_held(&mut self, more: usize, fp: Region) -> Result<(), Error> {
         self.total_options += more;
-        if self.total_options > MAX_SITE_CONTAINMENT_OPTIONS {
-            return Err(site_budget_error(
+        if self.total_options > MAX_PIN_CONTAINMENT_OPTIONS {
+            return Err(budget_error(
                 &self.contact.desc,
                 fp.width(),
                 fp.height(),
                 self.rects.len(),
                 self.total_options,
                 "pin-containment options",
-                MAX_SITE_CONTAINMENT_OPTIONS,
+                MAX_PIN_CONTAINMENT_OPTIONS,
             ));
         }
         Ok(())
@@ -745,13 +745,13 @@ impl<'a> SiteWindow<'a> {
     }
 
     /// Every option of a via's choice was dropped via `option_rows.drop`;
-    /// keep the pin's point anchored to the site's bounds during discovery
+    /// keep the pin's point anchored to its region's bounds during discovery
     /// before `choose_cuts` reports the refusal.
-    fn state_site_bounds<S: Solver + Clone>(
+    fn state_pin_bounds<S: Solver + Clone>(
         &self,
         constraints: &mut Constraints<S>,
     ) -> Result<(), Error> {
-        if let Some(b) = self.contact.site.region.bounds() {
+        if let Some(b) = self.contact.checked.region.bounds() {
             let bounds = (b.x0.into(), b.x1.into(), b.y0.into(), b.y1.into());
             let name = self.contact.pin;
             for d in self
@@ -783,7 +783,7 @@ impl<'a> SiteWindow<'a> {
         Ok(outer)
     }
 
-    /// One of `options` of via `v`'s pad within the site stated, as the solve
+    /// One of `options` of via `v`'s pad within the pin stated, as the solve
     /// chooses it; `span` how far apart two of them may hold it.
     fn state_one_of<S: Solver + Clone>(
         &self,
@@ -795,8 +795,8 @@ impl<'a> SiteWindow<'a> {
     ) -> Result<(), Error> {
         let (name, grid) = (self.contact.pin, self.contact.grid);
         constraints.one_of(
-            &format!("site_pad.{}", encoded_key(&[name, v])),
-            Chooses::SiteRect,
+            &format!("pin_pad.{}", encoded_key(&[name, v])),
+            Chooses::PinRect,
             options,
             reason,
             &[name.to_string(), v.to_string()],
@@ -817,5 +817,5 @@ impl<'a> SiteWindow<'a> {
 /// How option `k` of `choice` draws its cuts, as a dropped option's reason
 /// says it.
 fn option_label(choice: &CutChoice, k: usize) -> &'static str {
-    site_way_label(way(&choice.options[k]))
+    way_label(way(&choice.options[k]))
 }

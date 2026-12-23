@@ -66,7 +66,7 @@ fn room(bbox: Rect) -> Room {
         deck_plates: DeckPlates::default(),
         plate_metal: PlateMetal::default(),
         wide_metal: Default::default(),
-        checked_sites: Vec::new(),
+        checked_pins: Vec::new(),
     }
 }
 
@@ -5015,7 +5015,7 @@ fn sky() -> Tech {
 }
 
 #[test]
-fn nonrectangular_checked_site_blocks_overhanging_pads_and_notch_fills_both_pdks() {
+fn nonrectangular_checked_pin_blocks_overhanging_pads_and_notch_fills_both_pdks() {
     for (name, tech) in [("gf180mcuD", gf()), ("sky130A", sky())] {
         let grid = tech.grid();
         let snap = |v: i64| ((v + grid - 1) / grid) * grid;
@@ -5037,14 +5037,14 @@ fn nonrectangular_checked_site_blocks_overhanging_pads_and_notch_fills_both_pdks
         // Empty corner inside bounding box: (arm + 200, 2000] × (arm + 200, 2000].
         // Drawn wire `line` occupies [0, 2000] × [0, arm], leaving 200 nm of
         // uncovered pin metal above it inside the horizontal arm.
-        let site_arm = snap(arm + 200);
+        let pin_arm = snap(arm + 200);
         let l_region = physical_interface::Region::from_rects([
-            r(0, 0, 2000, site_arm),
-            r(0, 0, site_arm, 2000),
+            r(0, 0, 2000, pin_arm),
+            r(0, 0, pin_arm, 2000),
         ])
         .expect("valid L-shape");
         let l_room = Room {
-            checked_sites: vec![relaxed_room::CheckedSite {
+            checked_pins: vec![relaxed_room::CheckedPin {
                 layer: "m2".into(),
                 net: "a".into(),
                 region: l_region.clone(),
@@ -5053,9 +5053,9 @@ fn nonrectangular_checked_site_blocks_overhanging_pads_and_notch_fills_both_pdks
         };
 
         // 1. Cut in the horizontal arm whose candidate pad extends upward past
-        //    `site_arm` into the empty corner MUST be blocked by `CHECKED_SITE`,
+        //    `pin_arm` into the empty corner MUST be blocked by `CHECKED_PIN`,
         //    and `enclosure_findings` must report zero unexplained findings.
-        let cx = snap(site_arm + 400);
+        let cx = snap(pin_arm + 400);
         let cy = snap((arm - size) / 2);
         let cut = s("via2", cx, cy, cx + size, cy + size, "a");
         let line = s("m2", 0, 0, 2000, arm, "a");
@@ -5064,7 +5064,7 @@ fn nonrectangular_checked_site_blocks_overhanging_pads_and_notch_fills_both_pdks
             cx - enc.sides,
             cy - enc.sides,
             cx + size + enc.sides,
-            site_arm + 60,
+            pin_arm + 60,
             "a",
         );
         assert!(l_region.contains_rect(&cut.rect));
@@ -5091,7 +5091,7 @@ fn nonrectangular_checked_site_blocks_overhanging_pads_and_notch_fills_both_pdks
         .expect("blocked by the checked pin");
         assert_eq!(outcomes.len(), 1, "{name}: {outcomes:?}");
         assert!(outcomes[0].pad.is_none(), "{name}: pad must be withheld");
-        assert_eq!(outcomes[0].why, CHECKED_SITE, "{name}");
+        assert_eq!(outcomes[0].why, CHECKED_PIN, "{name}");
 
         // `enclosure_findings` independently skips the pad because it exits the
         // exact checked pin region.
@@ -5102,7 +5102,7 @@ fn nonrectangular_checked_site_blocks_overhanging_pads_and_notch_fills_both_pdks
             &l_room,
             &[own(cut.clone())],
             &obstacles,
-            &[(cut.clone(), "m2".into(), CHECKED_SITE.into())],
+            &[(cut.clone(), "m2".into(), CHECKED_PIN.into())],
             &[],
             &mut findings_given,
         )
@@ -5112,7 +5112,7 @@ fn nonrectangular_checked_site_blocks_overhanging_pads_and_notch_fills_both_pdks
             "{name}: blocked overhanging pad must not emit unexplained finding: {findings:?}"
         );
 
-        // 2. Candidate pad extending upward within `[0, site_arm]` stays strictly
+        // 2. Candidate pad extending upward within `[0, pin_arm]` stays strictly
         //    inside the exact L-shape (and extends beyond `line` so it isn't
         //    already covered) and IS drawn.
         let in_arm_pad = s(
@@ -5142,18 +5142,11 @@ fn nonrectangular_checked_site_blocks_overhanging_pads_and_notch_fills_both_pdks
             "{name}: pad inside exact L-shape must be drawn"
         );
 
-        // 3. `checked_site_blocks` directly blocks any notch fill overhanging the
+        // 3. `checked_pin_blocks` directly blocks any notch fill overhanging the
         //    empty corner of the L-shape while allowing fills strictly inside it.
-        let bad_fill = s(
-            "m2",
-            site_arm,
-            site_arm,
-            site_arm + 200,
-            site_arm + 200,
-            "a",
-        );
-        let good_fill = s("m2", 0, 0, site_arm, site_arm, "a");
-        assert!(checked_site_blocks(&l_room, &cut, &bad_fill), "{name}");
-        assert!(!checked_site_blocks(&l_room, &cut, &good_fill), "{name}");
+        let bad_fill = s("m2", pin_arm, pin_arm, pin_arm + 200, pin_arm + 200, "a");
+        let good_fill = s("m2", 0, 0, pin_arm, pin_arm, "a");
+        assert!(checked_pin_blocks(&l_room, &cut, &bad_fill), "{name}");
+        assert!(!checked_pin_blocks(&l_room, &cut, &good_fill), "{name}");
     }
 }

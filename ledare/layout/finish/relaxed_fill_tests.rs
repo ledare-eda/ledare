@@ -59,7 +59,7 @@ fn room(bbox: Rect) -> Room {
         deck_plates: DeckPlates::default(),
         plate_metal: PlateMetal::default(),
         wide_metal: Default::default(),
-        checked_sites: Vec::new(),
+        checked_pins: Vec::new(),
     }
 }
 

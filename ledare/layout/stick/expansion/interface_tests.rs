@@ -118,9 +118,8 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
         .iter()
         .find(|p| p.name == "outn")
         .expect("outn port");
-    assert_eq!(outn_port.sites.len(), 1);
-    let Some(authored_access_leaf::Kind::Segments(segs)) = &outn_port.sites[0].leaves[0].kind
-    else {
+    assert_eq!(outn_port.pins.len(), 1);
+    let Some(authored_access_leaf::Kind::Segments(segs)) = &outn_port.pins[0].leaves[0].kind else {
         panic!("expected Segments leaf");
     };
     assert_eq!(segs.segments.len(), 2);
@@ -423,7 +422,7 @@ fn run_at_end_multi_piece_rail_matches_whole_run_export() {
         .iter()
         .find(|p| p.name == "vss")
         .expect("vss port");
-    let leaf = &vss_port.sites[0].leaves[0];
+    let leaf = &vss_port.pins[0].leaves[0];
     let Some(expansion_rust_proto::ledare::stick::authored_access_leaf::Kind::Segments(segs)) =
         &leaf.kind
     else {
@@ -499,7 +498,7 @@ fn between_joins_resolves_both_joins_sharing_a_via() {
             .find(|p| p.name == "bias")
             .expect("bias port");
         let Some(expansion_rust_proto::ledare::stick::authored_access_leaf::Kind::Segments(segs)) =
-            &port.sites[0].leaves[0].kind
+            &port.pins[0].leaves[0].kind
         else {
             panic!("expected AuthoredSegments");
         };
@@ -784,12 +783,12 @@ fn shield_grounding_respects_inner_outer_part_selection_after_placement() {
                 .clone();
             row.contacts
                 .retain(|c| !(c.device == "XS" && c.terminal == "s"));
-            for (site_key, x0, x1) in [("left", -2200i64, -2000i64), ("right", -400i64, -200i64)] {
+            for (pin_key, x0, x1) in [("left", -2200i64, -2000i64), ("right", -400i64, -200i64)] {
                 let mut c = base.clone();
-                c.name = format!("supply.XS.s.{site_key}");
-                c.site_key = site_key.into();
-                c.checked_site = true;
-                c.site_region =
+                c.name = format!("supply.XS.s.{pin_key}");
+                c.pin_key = pin_key.into();
+                c.checked_pin = true;
+                c.pin_region =
                     MessageField::some(physical_interface_rust_proto::ledare::CanonicalRegion {
                         slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
                             x0,
@@ -1081,7 +1080,7 @@ layout(
 
     // 2. Synthesize placed rows for `w_row` (checked private subcell `wrap_sub`) and `r2` (`X2`),
     //    and verify expansion emits `AuthoredWholeForward` for `bias` (`X1.a`) and `vdd` (`X1.vdd`)
-    //    targeting placed contact on `wrap_sub`, plus exact-1-site `contact_set` for `vss`.
+    //    targeting placed contact on `wrap_sub`, plus exact-1-pin `contact_set` for `vss`.
     let mk_shape = |layer: &str, net: &str, x0: i64, y0: i64, x1: i64, y1: i64| {
         MessageField::some(cell_rust_proto::ledare::Shape {
             layer: layer.into(),
@@ -1116,12 +1115,12 @@ layout(
                     PlacedPort {
                         name: "bias".into(),
                         parent_net: "bias".into(),
-                        single_unnamed_site: true,
+                        single_unnamed_pin: true,
                         contacts: vec!["w_row.wrap_sub.bias".into()],
                         whole_forward: MessageField::some(WholeForwardRequirement {
                             instance: "X1".into(),
                             child_port: "a".into(),
-                            site_keys: vec![String::new()],
+                            pin_keys: vec![String::new()],
                             ..Default::default()
                         }),
                         ..Default::default()
@@ -1129,13 +1128,13 @@ layout(
                     PlacedPort {
                         name: "vdd".into(),
                         parent_net: "vdd".into(),
-                        single_unnamed_site: true,
+                        single_unnamed_pin: true,
                         contacts: vec!["w_row.wrap_sub.vdd".into()],
                         whole_forward: if vdd_whole_forward {
                             MessageField::some(WholeForwardRequirement {
                                 instance: "X1".into(),
                                 child_port: "vdd".into(),
-                                site_keys: vec![String::new()],
+                                pin_keys: vec![String::new()],
                                 ..Default::default()
                             })
                         } else {
@@ -1146,14 +1145,14 @@ layout(
                     PlacedPort {
                         name: "mid".into(),
                         parent_net: "mid".into(),
-                        single_unnamed_site: true,
+                        single_unnamed_pin: true,
                         contacts: vec!["w_row.wrap_sub.mid".into()],
                         ..Default::default()
                     },
                     PlacedPort {
                         name: "vss".into(),
                         parent_net: "vss".into(),
-                        single_unnamed_site: false,
+                        single_unnamed_pin: false,
                         contacts: vec![
                             "w_row.wrap_sub.vss.main".into(),
                             "w_row.wrap_sub.vss.aux".into(),
@@ -1169,8 +1168,8 @@ layout(
                     kind: EnumValue::from(ContactKind::TERMINAL),
                     device: "wrap_sub".into(),
                     terminal: "bias".into(),
-                    checked_site: true,
-                    site_region: MessageField::some(
+                    checked_pin: true,
+                    pin_region: MessageField::some(
                         physical_interface_rust_proto::ledare::CanonicalRegion {
                             slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
                                 x0: 0,
@@ -1195,8 +1194,8 @@ layout(
                     kind: EnumValue::from(ContactKind::TERMINAL),
                     device: "wrap_sub".into(),
                     terminal: "vdd".into(),
-                    checked_site: true,
-                    site_region: MessageField::some(
+                    checked_pin: true,
+                    pin_region: MessageField::some(
                         physical_interface_rust_proto::ledare::CanonicalRegion {
                             slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
                                 x0: 300,
@@ -1221,8 +1220,8 @@ layout(
                     kind: EnumValue::from(ContactKind::TERMINAL),
                     device: "wrap_sub".into(),
                     terminal: "mid".into(),
-                    checked_site: true,
-                    site_region: MessageField::some(
+                    checked_pin: true,
+                    pin_region: MessageField::some(
                         physical_interface_rust_proto::ledare::CanonicalRegion {
                             slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
                                 x0: 600,
@@ -1247,9 +1246,9 @@ layout(
                     kind: EnumValue::from(ContactKind::TERMINAL),
                     device: "wrap_sub".into(),
                     terminal: "vss".into(),
-                    site_key: "main".into(),
-                    checked_site: true,
-                    site_region: MessageField::some(
+                    pin_key: "main".into(),
+                    checked_pin: true,
+                    pin_region: MessageField::some(
                         physical_interface_rust_proto::ledare::CanonicalRegion {
                             slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
                                 x0: 900,
@@ -1274,10 +1273,10 @@ layout(
                     kind: EnumValue::from(ContactKind::TERMINAL),
                     device: "wrap_sub".into(),
                     terminal: "vss".into(),
-                    site_key: "aux".into(),
-                    optional_site: true,
-                    checked_site: true,
-                    site_region: MessageField::some(
+                    pin_key: "aux".into(),
+                    optional_pin: true,
+                    checked_pin: true,
+                    pin_region: MessageField::some(
                         physical_interface_rust_proto::ledare::CanonicalRegion {
                             slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
                                 x0: 1200,
@@ -1359,8 +1358,8 @@ layout(
         .expect("bias");
     let wf = bias_port.whole_forward.as_option().expect("whole_forward");
     assert_eq!((wf.instance.as_str(), wf.child_port.as_str()), ("X1", "a"));
-    let Some(authored_access_leaf::Kind::ChildSite(cs)) = &bias_port.sites[0].leaves[0].kind else {
-        panic!("expected ChildSite leaf");
+    let Some(authored_access_leaf::Kind::ChildPin(cs)) = &bias_port.pins[0].leaves[0].kind else {
+        panic!("expected ChildPin leaf");
     };
     assert_eq!(cs.instance, "wrap_sub");
     assert_eq!(cs.child_port, "bias");
@@ -1371,10 +1370,10 @@ layout(
         .iter()
         .find(|p| p.name == "vss")
         .expect("vss");
-    assert_eq!(vss_port.sites.len(), 1);
-    let Some(authored_access_leaf::Kind::ChildSite(vss_cs)) = &vss_port.sites[0].leaves[0].kind
+    assert_eq!(vss_port.pins.len(), 1);
+    let Some(authored_access_leaf::Kind::ChildPin(vss_cs)) = &vss_port.pins[0].leaves[0].kind
     else {
-        panic!("expected ChildSite leaf for vss");
+        panic!("expected ChildPin leaf for vss");
     };
     assert_eq!(vss_cs.contact, "w_row.wrap_sub.vss.main");
 
@@ -1445,8 +1444,7 @@ fn between_joins_on_a_diode_strap_takes_the_path_from_a_contact_to_a_gate_strap(
         .map(|(mut expanded, _)| {
             let authored = expanded.authored_interface.as_option().expect("authored");
             let port = authored.ports.iter().find(|p| p.name == "outn").unwrap();
-            let Some(authored_access_leaf::Kind::Segments(segments)) =
-                &port.sites[0].leaves[0].kind
+            let Some(authored_access_leaf::Kind::Segments(segments)) = &port.pins[0].leaves[0].kind
             else {
                 panic!("expected segments: {port:?}");
             };

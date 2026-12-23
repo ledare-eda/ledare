@@ -64,10 +64,10 @@ fn leaf_inverters_publish_checked_interfaces_landmarks_and_bound_line_position_o
             let port_names: Vec<&str> = iface.ports.iter().map(|p| p.name.as_str()).collect();
             assert_eq!(port_names, ["a", "y", "vdd", "vss"], "{block}/{pdk}");
             for p in &iface.ports {
-                assert!(p.single_unnamed_site, "{block}/{pdk} port {}", p.name);
-                assert_eq!(p.sites.len(), 1);
+                assert!(p.single_unnamed_pin, "{block}/{pdk} port {}", p.name);
+                assert_eq!(p.pins.len(), 1);
                 assert_eq!(
-                    p.sites[0].straight_orientation.as_known(),
+                    p.pins[0].straight_orientation.as_known(),
                     Some(Axis::AXIS_VERTICAL),
                     "{block}/{pdk} port {} column must preserve vertical orientation",
                     p.name
@@ -114,30 +114,30 @@ fn leaf_inverters_publish_checked_interfaces_landmarks_and_bound_line_position_o
 }
 
 #[test]
-fn multi_site_buffers_publish_sites_optional_sites_policies_and_child_origins_on_both_pdks() {
+fn multi_pin_buffers_publish_pins_optional_pins_policies_and_child_origins_on_both_pdks() {
     for pdk in ["gf180mcuD", "sky130A"] {
         for block in ["buf_stick", "buf_script"] {
             let (iface, _, _) = load_published(block, pdk);
             let port_names: Vec<&str> = iface.ports.iter().map(|p| p.name.as_str()).collect();
             assert_eq!(port_names, ["a", "y", "vdd", "vss"], "{block}/{pdk}");
 
-            // `a` and `y` copied from checked children X1.a / X2.y with exact SiteOrigins.
+            // `a` and `y` copied from checked children X1.a / X2.y with exact PinOrigins.
             let a_port = iface.ports.iter().find(|p| p.name == "a").unwrap();
-            assert_eq!(a_port.sites[0].origins.len(), 1);
-            assert_eq!(a_port.sites[0].origins[0].instance, "X1");
-            assert_eq!(a_port.sites[0].origins[0].port, "a");
+            assert_eq!(a_port.pins[0].origins.len(), 1);
+            assert_eq!(a_port.pins[0].origins[0].instance, "X1");
+            assert_eq!(a_port.pins[0].origins[0].port, "a");
 
             let y_port = iface.ports.iter().find(|p| p.name == "y").unwrap();
-            assert_eq!(y_port.sites[0].origins.len(), 1);
-            assert_eq!(y_port.sites[0].origins[0].instance, "X2");
-            assert_eq!(y_port.sites[0].origins[0].port, "y");
+            assert_eq!(y_port.pins[0].origins.len(), 1);
+            assert_eq!(y_port.pins[0].origins[0].instance, "X2");
+            assert_eq!(y_port.pins[0].origins[0].port, "y");
 
             // `vdd` has `left`, `right`, and optional `bus` (horizontal m4 track).
             let vdd = iface.ports.iter().find(|p| p.name == "vdd").unwrap();
             let mut vdd_keys: Vec<(&str, bool)> = vdd
-                .sites
+                .pins
                 .iter()
-                .map(|s| (s.key.as_str(), s.optional_site))
+                .map(|s| (s.key.as_str(), s.optional_pin))
                 .collect();
             vdd_keys.sort();
             assert_eq!(
@@ -145,15 +145,15 @@ fn multi_site_buffers_publish_sites_optional_sites_policies_and_child_origins_on
                 [("bus", true), ("left", false), ("right", false)],
                 "{block}/{pdk}"
             );
-            let bus_site = vdd.sites.iter().find(|s| s.key == "bus").unwrap();
+            let bus_pin = vdd.pins.iter().find(|s| s.key == "bus").unwrap();
             assert_eq!(
-                bus_site.straight_orientation.as_known(),
+                bus_pin.straight_orientation.as_known(),
                 Some(Axis::AXIS_HORIZONTAL)
             );
 
             // `vss` has `left`, `right` (both non-optional).
             let vss = iface.ports.iter().find(|p| p.name == "vss").unwrap();
-            let vss_keys: Vec<&str> = vss.sites.iter().map(|s| s.key.as_str()).collect();
+            let vss_keys: Vec<&str> = vss.pins.iter().map(|s| s.key.as_str()).collect();
             assert_eq!(vss_keys, ["left", "right"], "{block}/{pdk}");
 
             // Policies: `vdd` ALL_OF [left, right], `vss` ANY_OF [left, right].
@@ -166,7 +166,7 @@ fn multi_site_buffers_publish_sites_optional_sites_policies_and_child_origins_on
                 panic!("expected connect on vdd");
             };
             assert_eq!(c.form.as_known(), Some(ConnectForm::CONNECT_FORM_ALL_OF));
-            assert_eq!(c.site_keys, ["left", "right"]);
+            assert_eq!(c.pin_keys, ["left", "right"]);
 
             let vss_req = iface
                 .requirements
@@ -177,7 +177,7 @@ fn multi_site_buffers_publish_sites_optional_sites_policies_and_child_origins_on
                 panic!("expected connect on vss");
             };
             assert_eq!(c.form.as_known(), Some(ConnectForm::CONNECT_FORM_ANY_OF));
-            assert_eq!(c.site_keys, ["left", "right"]);
+            assert_eq!(c.pin_keys, ["left", "right"]);
 
             // Landmarks `rails_mid` (from child X1) and `vdd_bus` (horizontal).
             assert!(iface.landmarks.iter().any(|l| l.name == "rails_mid"));
@@ -187,7 +187,7 @@ fn multi_site_buffers_publish_sites_optional_sites_policies_and_child_origins_on
 }
 
 #[test]
-fn two_frame_parents_align_child_landmarks_filter_sites_and_export_unions_on_both_pdks() {
+fn two_frame_parents_align_child_landmarks_filter_pins_and_export_unions_on_both_pdks() {
     for pdk in ["gf180mcuD", "sky130A"] {
         for block in ["cmp_stick", "cmp_script"] {
             let (iface, _, _) = load_published(block, pdk);
@@ -204,10 +204,10 @@ fn two_frame_parents_align_child_landmarks_filter_sites_and_export_unions_on_bot
             };
             for pname in ["vdd", "vss"] {
                 let p = iface.ports.iter().find(|p| p.name == pname).unwrap();
-                assert_eq!(p.sites.len(), 1);
-                assert_eq!(p.sites[0].layer, expected_layer, "{block}/{pdk} {pname}");
+                assert_eq!(p.pins.len(), 1);
+                assert_eq!(p.pins[0].layer, expected_layer, "{block}/{pdk} {pname}");
                 assert_eq!(
-                    p.sites[0].straight_orientation.as_known(),
+                    p.pins[0].straight_orientation.as_known(),
                     Some(expected_axis),
                     "{block}/{pdk} {pname} must stay straight after union"
                 );
@@ -235,7 +235,7 @@ fn two_frame_parents_align_child_landmarks_filter_sites_and_export_unions_on_bot
 }
 
 #[test]
-fn three_stop_column_between_joins_and_whole_preserve_physical_pins_gds_labels_and_single_site() {
+fn three_stop_column_between_joins_and_whole_preserve_physical_pins_gds_labels_and_single_pin() {
     let y_pins_of = |block: &str, pdk: &str| -> Vec<(String, i64, i64, i64, i64)> {
         let lib: Library = read_proto(&format!(
             "{}_{}_CELLS",
@@ -358,17 +358,17 @@ fn three_stop_column_between_joins_and_whole_preserve_physical_pins_gds_labels_a
         );
         let (iface, _, _) = load_published("inv_three_stop_authored", pdk);
         let y_port = iface.ports.iter().find(|p| p.name == "y").expect("y port");
-        assert!(y_port.single_unnamed_site, "{pdk}: single unnamed pin");
+        assert!(y_port.single_unnamed_pin, "{pdk}: single unnamed pin");
         assert_eq!(
-            y_port.sites.len(),
+            y_port.pins.len(),
             1,
             "{pdk}: two pieces must form one public pin"
         );
         assert_eq!(
-            y_port.sites[0].layer, "m3",
+            y_port.pins[0].layer, "m3",
             "{pdk}: combined pin must lie on m3"
         );
-        let single_rect_of_site = |region: &physical_interface_rust_proto::ledare::CanonicalRegion| -> (i64, i64, i64, i64) {
+        let single_rect_of_pin = |region: &physical_interface_rust_proto::ledare::CanonicalRegion| -> (i64, i64, i64, i64) {
             assert_eq!(
                 region.slabs.len(),
                 1,
@@ -382,15 +382,15 @@ fn three_stop_column_between_joins_and_whole_preserve_physical_pins_gds_labels_a
             );
             (slab.x0, slab.y_intervals[0].y0, slab.x1, slab.y_intervals[0].y1)
         };
-        let between_site_rect =
-            single_rect_of_site(y_port.sites[0].region.as_option().expect("pin region"));
+        let between_pin_rect =
+            single_rect_of_pin(y_port.pins[0].region.as_option().expect("pin region"));
         assert_eq!(
-            between_site_rect,
+            between_pin_rect,
             (x0_a, y0_a, x1_a, y1_b),
             "{pdk}: published between_joins pin region must equal exact union of the 2 pin shapes"
         );
         assert_eq!(
-            y_port.sites[0].straight_orientation.as_known(),
+            y_port.pins[0].straight_orientation.as_known(),
             Some(Axis::AXIS_VERTICAL),
             "{pdk}: combined column pin must preserve vertical orientation"
         );
@@ -399,11 +399,11 @@ fn three_stop_column_between_joins_and_whole_preserve_physical_pins_gds_labels_a
             pdk.to_uppercase()
         ));
         let y_backings: Vec<_> = bindings
-            .site_backings
+            .pin_backings
             .iter()
             .filter(|sb| sb.port == "y")
             .collect();
-        assert_eq!(y_backings.len(), 1, "{pdk}: one SiteBacking for y");
+        assert_eq!(y_backings.len(), 1, "{pdk}: one PinBacking for y");
         assert_eq!(
             y_backings[0].pin_indices.len(),
             2,
@@ -453,22 +453,22 @@ fn three_stop_column_between_joins_and_whole_preserve_physical_pins_gds_labels_a
             .iter()
             .find(|p| p.name == "y")
             .expect("y port");
-        assert!(whole_y.single_unnamed_site);
-        assert_eq!(whole_y.sites.len(), 1);
-        assert_eq!(whole_y.sites[0].layer, "m3");
-        let whole_site_rect = single_rect_of_site(
-            whole_y.sites[0]
+        assert!(whole_y.single_unnamed_pin);
+        assert_eq!(whole_y.pins.len(), 1);
+        assert_eq!(whole_y.pins[0].layer, "m3");
+        let whole_pin_rect = single_rect_of_pin(
+            whole_y.pins[0]
                 .region
                 .as_option()
                 .expect("whole pin region"),
         );
         assert_eq!(
-            whole_site_rect,
+            whole_pin_rect,
             (wx0, wy0, wx1, wy1),
             "{pdk}: published whole-column pin region must equal exact single pin rectangle"
         );
         assert_eq!(
-            whole_site_rect, between_site_rect,
+            whole_pin_rect, between_pin_rect,
             "{pdk}: whole-column and between_joins public pins must expose the exact same region"
         );
     }
@@ -514,11 +514,11 @@ fn multi_piece_rail_run_at_end_and_shared_via_between_joins_publish_full_geometr
         let (ref pin_layer, px0, py0, px1, py1) = vdd_pins[0];
         assert_eq!(pin_layer, "m1", "{pdk}: vdd tap-rail extension must be m1");
         let vdd_port = iface.ports.iter().find(|p| p.name == "vdd").expect("vdd");
-        assert_eq!(vdd_port.sites.len(), 1);
-        let site = &vdd_port.sites[0];
-        assert_eq!(site.layer, "m1");
+        assert_eq!(vdd_port.pins.len(), 1);
+        let pin = &vdd_port.pins[0];
+        assert_eq!(pin.layer, "m1");
         let region = physical_interface::Region::from_proto_normalized(
-            site.region.as_option().expect("vdd pin region"),
+            pin.region.as_option().expect("vdd pin region"),
         )
         .expect("valid vdd region");
         let bounds = region.bounds().expect("non-empty bounds");
@@ -531,9 +531,9 @@ fn multi_piece_rail_run_at_end_and_shared_via_between_joins_publish_full_geometr
         // 2. `between_joins(w_input, a_pin, gate(nmos))` resolves the shared gate via
         //    even though `gate(pmos)` is the primary owner of the via stop.
         let a_port = iface.ports.iter().find(|p| p.name == "a").expect("a");
-        assert_eq!(a_port.sites.len(), 1);
+        assert_eq!(a_port.pins.len(), 1);
         assert_eq!(
-            a_port.sites[0].straight_orientation.as_known(),
+            a_port.pins[0].straight_orientation.as_known(),
             Some(Axis::AXIS_HORIZONTAL),
             "{pdk}: horizontal input subrun must preserve horizontal orientation"
         );
@@ -556,15 +556,15 @@ fn procedural_rail_export_ignores_colliding_m3_segment_name_on_both_pdks() {
             "{pdk}: physical vdd pin must stay on m1 rail, never redirected to m3 segment `vdd.rail.pin`"
         );
         let vdd_port = iface.ports.iter().find(|p| p.name == "vdd").expect("vdd");
-        assert_eq!(vdd_port.sites.len(), 1);
-        let site = &vdd_port.sites[0];
-        assert_eq!(site.layer, "m1");
+        assert_eq!(vdd_port.pins.len(), 1);
+        let pin = &vdd_port.pins[0];
+        assert_eq!(pin.layer, "m1");
         assert_eq!(
-            site.straight_orientation.as_known(),
+            pin.straight_orientation.as_known(),
             Some(Axis::AXIS_HORIZONTAL)
         );
         let region = physical_interface::Region::from_proto_normalized(
-            site.region.as_option().expect("vdd pin region"),
+            pin.region.as_option().expect("vdd pin region"),
         )
         .expect("valid vdd region");
         let bounds = region.bounds().expect("non-empty bounds");
@@ -585,10 +585,10 @@ fn straight_diode_strap_publishes_vertical_orientation_and_midline_position_on_b
             .iter()
             .find(|p| p.name == "ibias")
             .expect("ibias");
-        assert_eq!(ibias.sites.len(), 1);
-        assert_eq!(ibias.sites[0].layer, "m1");
+        assert_eq!(ibias.pins.len(), 1);
+        assert_eq!(ibias.pins[0].layer, "m1");
         assert_eq!(
-            ibias.sites[0].straight_orientation.as_known(),
+            ibias.pins[0].straight_orientation.as_known(),
             Some(Axis::AXIS_VERTICAL),
             "{pdk}: straight single-piece diode strap must preserve vertical orientation"
         );
@@ -625,7 +625,7 @@ fn private_subcell_mirror_y_axis_resolves_and_positions_from_twice_axis_y_on_bot
 }
 
 #[test]
-fn nested_private_subcells_whole_forwards_landmarks_and_exact_sites_on_both_pdks() {
+fn nested_private_subcells_whole_forwards_landmarks_and_exact_pins_on_both_pdks() {
     use physical_interface_rust_proto::ledare::requirement_origin;
 
     for pdk in ["gf180mcuD", "sky130A"] {
@@ -651,13 +651,13 @@ fn nested_private_subcells_whole_forwards_landmarks_and_exact_sites_on_both_pdks
             // 1. Multi-level whole-forward `XB1.vdd` survives across `inner` -> `mid` -> `outer`
             //    even when local wires tap `XB1.vdd` inside both `inner` and `outer`: ALL 3 pins
             //    (`left`, `right`, optional `bus`) are preserved with zero silent edge filtering
-            //    and direct-child SiteOrigin `XB1` (never leaking `inner` or `mid`).
+            //    and direct-child PinOrigin `XB1` (never leaking `inner` or `mid`).
             let vdd = iface.ports.iter().find(|p| p.name == "vdd").expect("vdd");
-            assert!(!vdd.single_unnamed_site, "{block}/{pdk}");
+            assert!(!vdd.single_unnamed_pin, "{block}/{pdk}");
             let vdd_keys: Vec<(&str, bool)> = vdd
-                .sites
+                .pins
                 .iter()
-                .map(|s| (s.key.as_str(), s.optional_site))
+                .map(|s| (s.key.as_str(), s.optional_pin))
                 .collect();
             let child_vdd = child_iface
                 .ports
@@ -665,29 +665,29 @@ fn nested_private_subcells_whole_forwards_landmarks_and_exact_sites_on_both_pdks
                 .find(|p| p.name == "vdd")
                 .expect("child vdd");
             let child_vdd_keys: Vec<(&str, bool)> = child_vdd
-                .sites
+                .pins
                 .iter()
-                .map(|s| (s.key.as_str(), s.optional_site))
+                .map(|s| (s.key.as_str(), s.optional_pin))
                 .collect();
             assert_eq!(
                 vdd_keys, child_vdd_keys,
                 "{block}/{pdk}: forwarded vdd pins must match child declaration order & optional flags"
             );
             assert_eq!(
-                vdd.sites.len(),
+                vdd.pins.len(),
                 3,
                 "{block}/{pdk}: no silent edge filtering on forwarded vdd pins"
             );
-            for site in &vdd.sites {
+            for pin in &vdd.pins {
                 assert_eq!(
-                    site.origins.len(),
+                    pin.origins.len(),
                     1,
                     "{block}/{pdk}: vdd pin {:?} origin count",
-                    site.key
+                    pin.key
                 );
-                assert_eq!(site.origins[0].instance, "XB1");
-                assert_eq!(site.origins[0].port, "vdd");
-                assert_eq!(site.origins[0].site_key, site.key);
+                assert_eq!(pin.origins[0].instance, "XB1");
+                assert_eq!(pin.origins[0].port, "vdd");
+                assert_eq!(pin.origins[0].pin_key, pin.key);
             }
 
             // 2. Whole-forward requirements emitted for `a_l` (`XB1.a`), `a_r` (`XB2.a`),
@@ -732,37 +732,37 @@ fn nested_private_subcells_whole_forwards_landmarks_and_exact_sites_on_both_pdks
             // 3. Rewritten `y_l` carries native m4 wire metal from `inner` with empty `origins`
             //    (never leaking private subcell names `inner` or `mid`).
             let yl = iface.ports.iter().find(|p| p.name == "y_l").expect("y_l");
-            assert!(yl.single_unnamed_site, "{block}/{pdk}");
-            assert_eq!(yl.sites.len(), 1);
-            assert_eq!(yl.sites[0].layer, "m4");
+            assert!(yl.single_unnamed_pin, "{block}/{pdk}");
+            assert_eq!(yl.pins.len(), 1);
+            assert_eq!(yl.pins[0].layer, "m4");
             assert!(
-                yl.sites[0].origins.is_empty(),
-                "{block}/{pdk}: private native metal must not emit private subcell SiteOrigin: {:?}",
-                yl.sites[0].origins
+                yl.pins[0].origins.is_empty(),
+                "{block}/{pdk}: private native metal must not emit private subcell PinOrigin: {:?}",
+                yl.pins[0].origins
             );
 
             // 4. Explicit multi-pin `vss` (`b1` selected via `contact_set(r_mid, net("vss"), key = "main")`,
-            //    `b2` from `XB2.vss` `"left"`) preserves direct-child `SiteOrigin`s across 2 private cuts
+            //    `b2` from `XB2.vss` `"left"`) preserves direct-child `PinOrigin`s across 2 private cuts
             //    and carries `connect(port("vss"), all_pins = True)`.
             let vss = iface.ports.iter().find(|p| p.name == "vss").expect("vss");
-            let vss_b1 = vss.sites.iter().find(|s| s.key == "b1").expect("vss.b1");
-            let vss_b2 = vss.sites.iter().find(|s| s.key == "b2").expect("vss.b2");
+            let vss_b1 = vss.pins.iter().find(|s| s.key == "b1").expect("vss.b1");
+            let vss_b2 = vss.pins.iter().find(|s| s.key == "b2").expect("vss.b2");
             assert_eq!(vss_b1.origins.len(), 1);
             assert_eq!(
                 (
                     vss_b1.origins[0].instance.as_str(),
                     vss_b1.origins[0].port.as_str(),
-                    vss_b1.origins[0].site_key.as_str()
+                    vss_b1.origins[0].pin_key.as_str()
                 ),
                 ("XB1", "vss", "left"),
-                "{block}/{pdk}: vss.b1 must preserve XB1.vss.left SiteOrigin through 2 private cuts"
+                "{block}/{pdk}: vss.b1 must preserve XB1.vss.left PinOrigin through 2 private cuts"
             );
             assert_eq!(vss_b2.origins.len(), 1);
             assert_eq!(
                 (
                     vss_b2.origins[0].instance.as_str(),
                     vss_b2.origins[0].port.as_str(),
-                    vss_b2.origins[0].site_key.as_str()
+                    vss_b2.origins[0].pin_key.as_str()
                 ),
                 ("XB2", "vss", "left")
             );
@@ -773,7 +773,7 @@ fn nested_private_subcells_whole_forwards_landmarks_and_exact_sites_on_both_pdks
                             &r.kind,
                             Some(requirement::Kind::Connect(c))
                                 if c.form.as_known() == Some(ConnectForm::CONNECT_FORM_ALL_OF)
-                                    && c.site_keys == vec!["b1", "b2"]
+                                    && c.pin_keys == vec!["b1", "b2"]
                         )
                 }),
                 "{block}/{pdk}: expected connect(vss, all_pins = True)"
@@ -822,7 +822,7 @@ fn nested_private_subcells_whole_forwards_landmarks_and_exact_sites_on_both_pdks
                 "{block}/{pdk}"
             );
             assert_eq!(
-                vdd_wf.resolved_connects[0].site_keys,
+                vdd_wf.resolved_connects[0].pin_keys,
                 vec!["left", "right"],
                 "{block}/{pdk}"
             );
@@ -841,7 +841,7 @@ fn nested_private_subcells_whole_forwards_landmarks_and_exact_sites_on_both_pdks
                     "{block}/{pdk}: expected resolved connect on {sig_port}"
                 );
                 assert_eq!(
-                    wf.resolved_connects[0].site_keys,
+                    wf.resolved_connects[0].pin_keys,
                     vec![""],
                     "{block}/{pdk}: {sig_port}"
                 );
@@ -870,7 +870,7 @@ fn nested_private_subcells_whole_forwards_landmarks_and_exact_sites_on_both_pdks
 }
 
 #[test]
-fn private_subcell_preserves_backing_pins_and_native_site_names() {
+fn private_subcell_preserves_backing_pins_and_native_pin_names() {
     for pdk in ["GF180MCUD", "SKY130A"] {
         let flat_cells: Library = read_proto(&format!("INV_THREE_STOP_AUTHORED_{pdk}_CELLS"));
         let priv_cells: Library = read_proto(&format!("INV_THREE_STOP_PRIVATE_{pdk}_CELLS"));
@@ -924,7 +924,7 @@ fn private_subcell_preserves_backing_pins_and_native_site_names() {
         );
         for fc in &a_fwds {
             assert_eq!(
-                fc.child_site_key, "access_a",
+                fc.child_pin_key, "access_a",
                 "{pdk}: native private pin key must survive flattening into ForwardedCopy: {fc:?}"
             );
         }
@@ -941,20 +941,20 @@ fn private_subcell_preserves_backing_pins_and_native_site_names() {
         );
         for fc in &y_fwds {
             assert_eq!(
-                fc.child_site_key, "",
+                fc.child_pin_key, "",
                 "{pdk}: single unnamed private y pin must not acquire synthetic pin_N origins: {fc:?}"
             );
         }
 
         let y_sb = priv_bindings
-            .site_backings
+            .pin_backings
             .iter()
             .find(|sb| sb.port == "y")
-            .expect("y site_backing");
+            .expect("y pin_backing");
         assert_eq!(
             y_sb.pin_indices.len(),
             2,
-            "{pdk}: y site_backing must reference both preserved physical y pins: {y_sb:?}"
+            "{pdk}: y pin_backing must reference both preserved physical y pins: {y_sb:?}"
         );
     }
 }
@@ -975,13 +975,13 @@ fn continuable_blocks_publish_and_preserve_strips_across_both_pdks() {
             .iter()
             .find(|p| p.name == port_name)
             .unwrap_or_else(|| panic!("missing port {port_name}"));
-        assert_eq!(p.sites.len(), 1);
-        let site = &p.sites[0];
-        let des = site
+        assert_eq!(p.pins.len(), 1);
+        let pin = &p.pins[0];
+        let des = pin
             .designated
             .as_option()
             .unwrap_or_else(|| panic!("port {port_name} missing DesignatedConductor"));
-        (site.layer.as_str(), des)
+        (pin.layer.as_str(), des)
     }
     let cont_ends = |des: &physical_interface_rust_proto::ledare::DesignatedConductor| {
         let mut ends: Vec<port::Edge> = des
@@ -1228,7 +1228,7 @@ fn mating_offers_reaches_group_checked_abutment_facing_meet_and_line_at_parity_o
             .iter()
             .find(|p| p.name == port_name)
             .unwrap_or_else(|| panic!("missing port {port_name}"));
-        let d = p.sites[0]
+        let d = p.pins[0]
             .designated
             .as_option()
             .unwrap_or_else(|| panic!("missing designated strip on {port_name}"));
@@ -1371,7 +1371,7 @@ fn mating_offers_reaches_group_checked_abutment_facing_meet_and_line_at_parity_o
             pdk.to_uppercase()
         ));
         assert_eq!(
-            bind_g.site_backings, bind_s.site_backings,
+            bind_g.pin_backings, bind_s.pin_backings,
             "{pdk}: extraction points and pin backings must remain identical"
         );
 
@@ -1430,20 +1430,20 @@ fn mating_offers_reaches_group_checked_abutment_facing_meet_and_line_at_parity_o
 fn forwarded_partial_column_abutment_and_reaches_along_rail_on_both_pdks() {
     use circuit_rust_proto::ledare::port;
 
-    fn site_of<'a>(
+    fn pin_of<'a>(
         iface: &'a PhysicalInterface,
         port_name: &str,
-    ) -> &'a physical_interface_rust_proto::ledare::Site {
+    ) -> &'a physical_interface_rust_proto::ledare::InterfacePin {
         let p = iface
             .ports
             .iter()
             .find(|p| p.name == port_name)
             .unwrap_or_else(|| panic!("missing port {port_name}"));
-        assert_eq!(p.sites.len(), 1, "expected single pin on {port_name}");
-        &p.sites[0]
+        assert_eq!(p.pins.len(), 1, "expected single pin on {port_name}");
+        &p.pins[0]
     }
     let mating_ends_of = |iface: &PhysicalInterface, port_name: &str| -> Vec<(port::Edge, bool)> {
-        let d = site_of(iface, port_name)
+        let d = pin_of(iface, port_name)
             .designated
             .as_option()
             .unwrap_or_else(|| panic!("missing designated strip on {port_name}"));
@@ -1464,7 +1464,7 @@ fn forwarded_partial_column_abutment_and_reaches_along_rail_on_both_pdks() {
         //    full-height backing M3 column).
         let (leaf, _, _) = load_published("mating_partial_leaf_stick", pdk);
         let leaf_out = leaf.outline.as_option().expect("leaf outline");
-        let leaf_a = site_of(&leaf, "a").designated.as_option().expect("leaf a");
+        let leaf_a = pin_of(&leaf, "a").designated.as_option().expect("leaf a");
         assert_eq!(leaf_a.y1, leaf_out.y1, "partial_leaf/{pdk}");
         assert!(
             leaf_a.y0 > leaf_out.y0,
@@ -1481,8 +1481,8 @@ fn forwarded_partial_column_abutment_and_reaches_along_rail_on_both_pdks() {
         ] {
             let (wrap, _, _) = load_published(wrapper_name, pdk);
             let wrap_out = wrap.outline.as_option().expect("wrapper outline");
-            let wrap_a_site = site_of(&wrap, "a");
-            let wrap_a_des = wrap_a_site
+            let wrap_a_pin = pin_of(&wrap, "a");
+            let wrap_a_des = wrap_a_pin
                 .designated
                 .as_option()
                 .expect("wrapper a designated");
@@ -1507,7 +1507,7 @@ fn forwarded_partial_column_abutment_and_reaches_along_rail_on_both_pdks() {
                 "{wrapper_name}/{pdk}: forwarded partial pin must stay strictly above bottom edge"
             );
             // Verify public pin region bounds match the partial designated strip (not full height).
-            let reg = wrap_a_site.region.as_option().expect("wrapper a region");
+            let reg = wrap_a_pin.region.as_option().expect("wrapper a region");
             let reg_y0 = reg
                 .slabs
                 .iter()
@@ -1555,7 +1555,7 @@ fn forwarded_partial_column_abutment_and_reaches_along_rail_on_both_pdks() {
         //    Procedural on both PDKs.
         let (ref_leaf, _, _) = load_published("mating_leaf_stick", pdk);
         let ref_vdd_w = {
-            let d = site_of(&ref_leaf, "vdd")
+            let d = pin_of(&ref_leaf, "vdd")
                 .designated
                 .as_option()
                 .expect("ref vdd");
@@ -1564,9 +1564,9 @@ fn forwarded_partial_column_abutment_and_reaches_along_rail_on_both_pdks() {
         for rail_ext_name in ["mating_rail_ext_stick", "mating_rail_ext_script"] {
             let (iface, _, _) = load_published(rail_ext_name, pdk);
             let out = iface.outline.as_option().expect("outline");
-            let vdd_site = site_of(&iface, "vdd");
-            assert_eq!(vdd_site.layer, "m1", "{rail_ext_name}/{pdk}");
-            let vdd_des = vdd_site.designated.as_option().expect("vdd designated");
+            let vdd_pin = pin_of(&iface, "vdd");
+            assert_eq!(vdd_pin.layer, "m1", "{rail_ext_name}/{pdk}");
+            let vdd_des = vdd_pin.designated.as_option().expect("vdd designated");
             assert_eq!(
                 vdd_des.orientation.as_known(),
                 Some(Axis::AXIS_HORIZONTAL),
@@ -1745,7 +1745,7 @@ fn external_wiring_end_to_end_passing_and_failing_dual_pdk_stick_and_script() {
             for (inst, sk) in [("XL", "left"), ("XR", "right")] {
                 let entry = covered_vdd
                     .iter()
-                    .find(|e| e.occurrence_path == inst && e.site_key == sk)
+                    .find(|e| e.occurrence_path == inst && e.pin_key == sk)
                     .unwrap_or_else(|| {
                         panic!(
                             "{block}/{pdk}: missing covered choice entry for {inst}.vdd:{sk} in \
@@ -2011,7 +2011,7 @@ fn external_wiring_integrates_mating_seams_continuations_and_private_subcells_on
                 mid_entry
                     .component_paths
                     .iter()
-                    .any(|p| p.nodes == vec!["site:X1.y@m3", "site:X2.a@m3"]),
+                    .any(|p| p.nodes == vec!["pin:X1.y@m3", "pin:X2.a@m3"]),
                 "{block}/{pdk}: expected direct mating seam path between X1.y and X2.a, got {:?}",
                 mid_entry.component_paths
             );
@@ -2108,7 +2108,7 @@ fn external_wiring_integrates_mating_seams_continuations_and_private_subcells_on
             script_vdd
                 .component_paths
                 .iter()
-                .any(|p| p.nodes == vec!["site:X1.vdd@m1", "wire:vdd_bridge:m1", "site:X2.vdd@m1"]),
+                .any(|p| p.nodes == vec!["pin:X1.vdd@m1", "wire:vdd_bridge:m1", "pin:X2.vdd@m1"]),
             "cont_parent_script/{pdk}: expected path through wire:vdd_bridge:m1, got {:?}",
             script_vdd.component_paths
         );
@@ -2120,8 +2120,8 @@ fn external_wiring_integrates_mating_seams_continuations_and_private_subcells_on
             .expect("turned_cont_stick vdd");
         assert!(
             turned_vdd.component_paths.iter().any(|p| {
-                p.nodes.first().map(String::as_str) == Some("site:X1.vdd@m1")
-                    && p.nodes.last().map(String::as_str) == Some("site:X2.vdd@m1")
+                p.nodes.first().map(String::as_str) == Some("pin:X1.vdd@m1")
+                    && p.nodes.last().map(String::as_str) == Some("pin:X2.vdd@m1")
                     && p.nodes.iter().any(|n| n.starts_with("wire:col_vdd/"))
             }),
             "turned_cont_stick/{pdk}: expected path through col_vdd continuation, got {:?}",
@@ -2200,7 +2200,7 @@ fn external_wiring_bridged_private_rail_cut_witness_and_nested_via_on_both_pdks(
         //    - gf180mcuD (x = 0): two horizontal cuts split 1 on X1 and 1 on X2.
         //    - sky130A (x = 260): pad overhangs X1 while both cuts lie strictly
         //      on X2, so X1 has zero cut attachment events and its component
-        //      path traverses `via_cut:v:via1 -> site:X2.vdd@m1 -> site:X1.vdd@m1`.
+        //      path traverses `via_cut:v:via1 -> pin:X2.vdd@m1 -> pin:X1.vdd@m1`.
         let (_, _, cut_rep) = load_published("cut_witness_script", pdk);
         assert!(
             cut_rep.checked && cut_rep.passed,
@@ -2253,7 +2253,7 @@ fn external_wiring_bridged_private_rail_cut_witness_and_nested_via_on_both_pdks(
             let x1_path = cut_vdd
                 .component_paths
                 .iter()
-                .find(|p| p.nodes.last().map(String::as_str) == Some("site:X1.vdd@m1"))
+                .find(|p| p.nodes.last().map(String::as_str) == Some("pin:X1.vdd@m1"))
                 .unwrap_or_else(|| {
                     panic!(
                         "cut_witness_script/sky130A: missing component path ending at X1.vdd: {:?}",
@@ -2264,8 +2264,8 @@ fn external_wiring_bridged_private_rail_cut_witness_and_nested_via_on_both_pdks(
             assert!(
                 len >= 3
                     && x1_path.nodes[len - 3] == "via_cut:v:via1"
-                    && x1_path.nodes[len - 2] == "site:X2.vdd@m1"
-                    && x1_path.nodes[len - 1] == "site:X1.vdd@m1",
+                    && x1_path.nodes[len - 2] == "pin:X2.vdd@m1"
+                    && x1_path.nodes[len - 1] == "pin:X1.vdd@m1",
                 "cut_witness_script/sky130A: path to X1 must traverse via_cut -> X2 -> X1, got {:?}",
                 x1_path.nodes
             );
@@ -2363,14 +2363,14 @@ fn external_wiring_private_union_terminal_locations_and_passing_choice_witnesses
             .entries
             .iter()
             .find(|e| {
-                e.key.starts_with("external_wiring:private_site:")
+                e.key.starts_with("external_wiring:private_pin:")
                     && e.port == "vdd"
                     && e.status.as_known()
                         == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
             })
             .unwrap_or_else(|| {
                 panic!(
-                    "private_union_single_landing_script/{pdk}: missing private_site violation in \
+                    "private_union_single_landing_script/{pdk}: missing private_pin violation in \
                      {:?}",
                     single_rep.entries
                 )
@@ -2660,18 +2660,18 @@ fn external_wiring_private_union_terminal_locations_and_passing_choice_witnesses
              (XL.y:left, MN.g, MP.g) and never duplicate XL.y:bus"
         );
         assert!(
-            int_fail_ce.connected_sites.iter().any(|s| s == "XL.y:left")
+            int_fail_ce.connected_pins.iter().any(|s| s == "XL.y:left")
                 && int_fail_ce
-                    .connected_sites
+                    .connected_pins
                     .iter()
                     .any(|s| s.contains("MP.g"))
                 && int_fail_ce
-                    .connected_sites
+                    .connected_pins
                     .iter()
                     .any(|s| s.contains("MN.g")),
-            "internal_choice_fail_script/{pdk}: connected_sites must include XL.y:left, MP.g, MN.g: \
+            "internal_choice_fail_script/{pdk}: connected_pins must include XL.y:left, MP.g, MN.g: \
              {:?}",
-            int_fail_ce.connected_sites
+            int_fail_ce.connected_pins
         );
 
         let int_fail_choices: Vec<_> = int_fail_rep
@@ -2755,7 +2755,7 @@ fn private_forward_incidental_clip_and_explicit_row_named_rows_regressions_on_bo
     use circuit_rust_proto::ledare::Package;
     use external_wiring::{ExternalWiringInput, PlacedChildInput, check_external_wiring};
     use pdk_rust_proto::ledare::Pdk;
-    use physical_interface_rust_proto::ledare::{ContributionKind, PrivateSite, RunContribution};
+    use physical_interface_rust_proto::ledare::{ContributionKind, PrivatePin, RunContribution};
 
     for pdk in ["gf180mcuD", "sky130A"] {
         // 1. Unchanged private forward of `buf_adj_any_script` where an outer M1
@@ -2803,25 +2803,25 @@ fn private_forward_incidental_clip_and_explicit_row_named_rows_regressions_on_bo
         }];
 
         let left_ps = clip_db
-            .private_sites
+            .private_pins
             .iter()
-            .find(|ps| ps.port == "vdd" && ps.site_key == "left" && ps.layer == "m1")
+            .find(|ps| ps.port == "vdd" && ps.pin_key == "left" && ps.layer == "m1")
             .unwrap_or_else(|| {
                 panic!(
                     "private_forward_clip_script/{pdk}: missing forwarded m1 left private pin \
                      in {:?}",
-                    clip_db.private_sites
+                    clip_db.private_pins
                 )
             });
         let right_ps = clip_db
-            .private_sites
+            .private_pins
             .iter()
-            .find(|ps| ps.port == "vdd" && ps.site_key == "right" && ps.layer == "m1")
+            .find(|ps| ps.port == "vdd" && ps.pin_key == "right" && ps.layer == "m1")
             .unwrap_or_else(|| {
                 panic!(
                     "private_forward_clip_script/{pdk}: missing forwarded m1 right private pin \
                      in {:?}",
-                    clip_db.private_sites
+                    clip_db.private_pins
                 )
             });
         let left_reg = physical_interface::Region::from_proto_normalized(
@@ -2915,7 +2915,7 @@ fn private_forward_incidental_clip_and_explicit_row_named_rows_regressions_on_bo
         // `export_union`.
         let mut db_unbridged_union = db_with_clip;
         db_unbridged_union
-            .private_sites
+            .private_pins
             .retain(|ps| !(ps.port == "vdd" && ps.layer == "m1"));
         let union_reg = physical_interface::Region::from_rects([geometry::Rect::new(
             left_bounds.x0.min(right_bounds.x0),
@@ -2924,10 +2924,10 @@ fn private_forward_incidental_clip_and_explicit_row_named_rows_regressions_on_bo
             left_bounds.y1.max(right_bounds.y1),
         )])
         .expect("union region");
-        db_unbridged_union.private_sites.push(PrivateSite {
+        db_unbridged_union.private_pins.push(PrivatePin {
             scope: left_ps.scope.clone(),
             port: "vdd".to_string(),
-            site_key: "merged".to_string(),
+            pin_key: "merged".to_string(),
             layer: "m1".to_string(),
             region: MessageField::some(union_reg.to_proto()),
             ..Default::default()
@@ -3111,14 +3111,14 @@ fn private_union_incidental_clip_regressions_on_both_pdks() {
             .iter()
             .find(|p| p.name == "vdd")
             .expect("buf_adj_any_script vdd port");
-        let placed_site_bounds = |key: &str| {
-            let site = x1_vdd
-                .sites
+        let placed_pin_bounds = |key: &str| {
+            let pin = x1_vdd
+                .pins
                 .iter()
                 .find(|s| s.key == key)
                 .unwrap_or_else(|| panic!("missing X1.vdd:{key}"));
             let local = physical_interface::Region::from_proto_normalized(
-                site.region.as_option().expect("pin region"),
+                pin.region.as_option().expect("pin region"),
             )
             .expect("normalized pin region");
             local
@@ -3127,17 +3127,17 @@ fn private_union_incidental_clip_regressions_on_both_pdks() {
                 .bounds()
                 .expect("pin bounds")
         };
-        let left_bounds = placed_site_bounds("left");
-        let right_bounds = placed_site_bounds("right");
+        let left_bounds = placed_pin_bounds("left");
+        let right_bounds = placed_pin_bounds("right");
 
         let inner_ps = union_db
-            .private_sites
+            .private_pins
             .iter()
             .find(|ps| ps.scope == "inner" && ps.port == "vdd" && ps.layer == "m1")
             .unwrap_or_else(|| {
                 panic!(
-                    "private_union_clip_script/{pdk}: missing inner.vdd M1 PrivateSite in {:?}",
-                    union_db.private_sites
+                    "private_union_clip_script/{pdk}: missing inner.vdd M1 PrivatePin in {:?}",
+                    union_db.private_pins
                 )
             });
         let inner_ps_reg = physical_interface::Region::from_proto_normalized(
@@ -3168,7 +3168,7 @@ fn private_union_incidental_clip_regressions_on_both_pdks() {
         // 2. Extend `inner/b` with an M1 arm joined across `X1.vdd:left` that
         //    incidentally clips unselected `X1.vdd:right` by exact sub-min-width
         //    dimensions (190x130 nm on gf180mcuD, 100x100 nm on sky130A), and
-        //    include that arm in `inner.vdd`'s `PrivateSite` (`union(left, run(b))`)
+        //    include that arm in `inner.vdd`'s `PrivatePin` (`union(left, run(b))`)
         //    and forwarded public `vdd` pin: MUST PASS cleanly on both PDKs!
         let clip_rect = cell_rust_proto::ledare::Rect {
             x0: b_rect.x0,
@@ -3201,7 +3201,7 @@ fn private_union_incidental_clip_regressions_on_both_pdks() {
             kind: EnumValue::Known(ContributionKind::CONTRIBUTION_WIRE),
             ..Default::default()
         });
-        for ps in &mut db_clip_union.private_sites {
+        for ps in &mut db_clip_union.private_pins {
             if ps.scope == "inner" && ps.port == "vdd" && ps.layer == "m1" {
                 ps.region = MessageField::some(extended_union_reg.to_proto());
             }
@@ -3209,9 +3209,9 @@ fn private_union_incidental_clip_regressions_on_both_pdks() {
         let mut iface_clip_union = union_iface.clone();
         for port in &mut iface_clip_union.ports {
             if port.name == "vdd" {
-                for site in &mut port.sites {
-                    if site.layer == "m1" {
-                        site.region = MessageField::some(extended_union_reg.to_proto());
+                for pin in &mut port.pins {
+                    if pin.layer == "m1" {
+                        pin.region = MessageField::some(extended_union_reg.to_proto());
                     }
                 }
             }
@@ -3260,7 +3260,7 @@ fn private_union_incidental_clip_regressions_on_both_pdks() {
             left_bounds.y1,
         ));
         let gap_reg = physical_interface::Region::from_rects(gap_rects).expect("gap region");
-        for ps in &mut db_clip_gap.private_sites {
+        for ps in &mut db_clip_gap.private_pins {
             if ps.scope == "inner" && ps.port == "vdd" && ps.layer == "m1" {
                 ps.region = MessageField::some(gap_reg.to_proto());
             }
@@ -3277,7 +3277,7 @@ fn private_union_incidental_clip_regressions_on_both_pdks() {
         assert!(!res_gap.passed);
         assert!(
             res_gap.entries.iter().any(|e| {
-                e.key.starts_with("external_wiring:private_site:inner:vdd:")
+                e.key.starts_with("external_wiring:private_pin:inner:vdd:")
                     && e.diagnostics.iter().any(|d| d.rule == "export_gap")
             }),
             "private_union_clip_script/{pdk}: uncovered gap with incidental clip must report \
@@ -3294,7 +3294,7 @@ fn private_union_incidental_clip_regressions_on_both_pdks() {
         unbridged_rects.push(right_bounds);
         let unbridged_reg =
             physical_interface::Region::from_rects(unbridged_rects).expect("unbridged region");
-        for ps in &mut db_unbridged.private_sites {
+        for ps in &mut db_unbridged.private_pins {
             if ps.scope == "inner" && ps.port == "vdd" && ps.layer == "m1" {
                 ps.region = MessageField::some(unbridged_reg.to_proto());
             }
@@ -3343,15 +3343,15 @@ fn load_top_geometry(block: &str, pdk: &str) -> cell_rust_proto::ledare::Geometr
         .unwrap_or_else(|| panic!("{block}/{pdk}: missing top cell geometry"))
 }
 
-fn site_region_of(iface: &PhysicalInterface, port_name: &str) -> physical_interface::Region {
+fn pin_region_of(iface: &PhysicalInterface, port_name: &str) -> physical_interface::Region {
     let port = iface
         .ports
         .iter()
         .find(|p| p.name == port_name)
         .unwrap_or_else(|| panic!("missing port {port_name}"));
-    assert_eq!(port.sites.len(), 1, "expected single pin for {port_name}");
+    assert_eq!(port.pins.len(), 1, "expected single pin for {port_name}");
     physical_interface::Region::from_proto_normalized(
-        port.sites[0].region.as_option().expect("pin region"),
+        port.pins[0].region.as_option().expect("pin region"),
     )
     .expect("valid canonical pin region")
 }
@@ -3382,11 +3382,11 @@ fn proto_to_rect(r: &cell_rust_proto::ledare::Rect) -> geometry::Rect {
 }
 
 #[test]
-fn nonrectangular_stick_and_procedural_parents_route_strictly_inside_exact_sites_on_both_pdks() {
+fn nonrectangular_stick_and_procedural_parents_route_strictly_inside_exact_pins_on_both_pdks() {
     for pdk in ["gf180mcuD", "sky130A"] {
         let (child_iface, _, _) = load_published("nonrect_child", pdk);
-        let child_a = site_region_of(&child_iface, "a");
-        let child_y = site_region_of(&child_iface, "y");
+        let child_a = pin_region_of(&child_iface, "a");
+        let child_y = pin_region_of(&child_iface, "y");
         assert!(
             !child_a.is_rectangle(),
             "{pdk}: child `a` must be nonrectangular (inverted-U)"
@@ -3410,11 +3410,11 @@ fn nonrectangular_stick_and_procedural_parents_route_strictly_inside_exact_sites
             let (parent_iface, _, _) = load_published(parent, pdk);
             // Re-exported nonrectangular pins remain nonrectangular.
             assert!(
-                !site_region_of(&parent_iface, "a").is_rectangle(),
+                !pin_region_of(&parent_iface, "a").is_rectangle(),
                 "{parent}/{pdk}: passed-through `a` must remain nonrectangular"
             );
             assert!(
-                !site_region_of(&parent_iface, "y").is_rectangle(),
+                !pin_region_of(&parent_iface, "y").is_rectangle(),
                 "{parent}/{pdk}: passed-through `y` must remain nonrectangular"
             );
 
@@ -3480,8 +3480,8 @@ fn nonrectangular_stick_and_procedural_parents_route_strictly_inside_exact_sites
 fn nonrectangular_mirrored_stick_parent_preserves_exact_region_symmetry_on_both_pdks() {
     for pdk in ["gf180mcuD", "sky130A"] {
         let (child_iface, _, _) = load_published("nonrect_child", pdk);
-        let child_a = site_region_of(&child_iface, "a");
-        let child_y = site_region_of(&child_iface, "y");
+        let child_a = pin_region_of(&child_iface, "a");
+        let child_y = pin_region_of(&child_iface, "y");
 
         let (_parent_iface, _, _) = load_published("nonrect_mirror_stick", pdk);
         let top = load_top_geometry("nonrect_mirror_stick", pdk);
@@ -3576,16 +3576,16 @@ fn nonrectangular_mirrored_stick_parent_preserves_exact_region_symmetry_on_both_
 fn nonrectangular_procedural_parent_access_routes_cleanly_on_both_pdks() {
     for pdk in ["gf180mcuD", "sky130A"] {
         let (child_iface, _, _) = load_published("nonrect_child", pdk);
-        let child_a = site_region_of(&child_iface, "a");
-        let child_y = site_region_of(&child_iface, "y");
+        let child_a = pin_region_of(&child_iface, "a");
+        let child_y = pin_region_of(&child_iface, "y");
 
         let (parent_iface, _, _) = load_published("nonrect_parent_access_script", pdk);
         assert!(
-            !site_region_of(&parent_iface, "a").is_rectangle(),
+            !pin_region_of(&parent_iface, "a").is_rectangle(),
             "{pdk}: passed-through `a` must remain nonrectangular"
         );
         assert!(
-            !site_region_of(&parent_iface, "y").is_rectangle(),
+            !pin_region_of(&parent_iface, "y").is_rectangle(),
             "{pdk}: passed-through `y` must remain nonrectangular"
         );
 
@@ -3633,11 +3633,11 @@ fn nonrectangular_inverted_u_downward_access_and_shared_terminal_pass_drc_lvs_on
     for pdk in ["gf180mcuD", "sky130A"] {
         // 1. Downward access() on inverted-U X2.a with foreign X2/y in cavity.
         let (child_iface, _, _) = load_published("nonrect_child", pdk);
-        let child_a = site_region_of(&child_iface, "a");
-        let child_y = site_region_of(&child_iface, "y");
+        let child_a = pin_region_of(&child_iface, "a");
+        let child_y = pin_region_of(&child_iface, "y");
         let (u_parent_iface, _, _) = load_published("nonrect_parent_inverted_u_access", pdk);
         assert!(
-            !site_region_of(&u_parent_iface, "a").is_rectangle(),
+            !pin_region_of(&u_parent_iface, "a").is_rectangle(),
             "{pdk}: passed-through `a` must remain nonrectangular"
         );
         let top_u = load_top_geometry("nonrect_parent_inverted_u_access", pdk);
@@ -3673,8 +3673,8 @@ fn nonrectangular_inverted_u_downward_access_and_shared_terminal_pass_drc_lvs_on
 
         // 2. Shared-terminal orthogonal `two_x` + `two_y` + downward access() on L-shaped X1.y.
         let (wide_child_iface, _, _) = load_published("nonrect_wide_l_child", pdk);
-        let wide_y = site_region_of(&wide_child_iface, "y");
-        let wide_a = site_region_of(&wide_child_iface, "a");
+        let wide_y = pin_region_of(&wide_child_iface, "y");
+        let wide_a = pin_region_of(&wide_child_iface, "a");
         let (_shared_iface, _, _) = load_published("nonrect_parent_shared_terminal_access", pdk);
         let top_shared = load_top_geometry("nonrect_parent_shared_terminal_access", pdk);
         let shared_x1_y = placed_region(&top_shared, "X1", &wide_y);
@@ -3731,8 +3731,8 @@ fn nonrectangular_access_rotated_pad_and_cut_clipping_pass_external_wiring_both_
             other => panic!("unexpected pdk {other}"),
         };
         let (child_iface, _, _) = load_published("nonrect_extended_l_child", pdk);
-        let child_y = site_region_of(&child_iface, "y");
-        let child_a = site_region_of(&child_iface, "a");
+        let child_y = pin_region_of(&child_iface, "y");
+        let child_a = pin_region_of(&child_iface, "a");
         assert!(
             !child_y.is_rectangle(),
             "{pdk}: extended-backing child `y` must publish a nonrectangular L-shaped pin"
@@ -3822,7 +3822,7 @@ fn sky130a_views_populate_child_boundaries_logical_attachments_alignment_and_sha
         .expect("y_col sharedSources");
     assert_eq!(y_shared.len(), 1, "y_col must resolve its shared source");
     assert_eq!(y_shared[0]["port"], "y");
-    assert_eq!(y_shared[0]["siteKey"], "");
+    assert_eq!(y_shared[0]["pinKey"], "");
     assert_eq!(y_shared[0]["handle"], "y_pin");
 
     // 2. Buffer view built directly by Bazel: populated `childBoundaries` for
@@ -3849,13 +3849,13 @@ fn sky130a_views_populate_child_boundaries_logical_attachments_alignment_and_sha
     let ox1 = x1_outline[2].as_f64().unwrap();
     let oy1 = x1_outline[3].as_f64().unwrap();
 
-    fn find_site<'a>(cb: &'a serde_json::Value, port: &str, key: &str) -> &'a serde_json::Value {
+    fn find_pin<'a>(cb: &'a serde_json::Value, port: &str, key: &str) -> &'a serde_json::Value {
         cb["ports"]
             .as_array()
             .unwrap()
             .iter()
             .find(|p| p["childPort"] == port)
-            .unwrap_or_else(|| panic!("missing port {port}"))["sites"]
+            .unwrap_or_else(|| panic!("missing port {port}"))["pins"]
             .as_array()
             .unwrap()
             .iter()
@@ -3865,15 +3865,15 @@ fn sky130a_views_populate_child_boundaries_logical_attachments_alignment_and_sha
 
     // Every pin of X1 stays inside X1's logical outline (specifically X1.y).
     for port in x1["ports"].as_array().unwrap() {
-        for site in port["sites"].as_array().unwrap() {
-            let b = site["lBox"].as_array().unwrap();
+        for pin in port["pins"].as_array().unwrap() {
+            let b = pin["lBox"].as_array().unwrap();
             assert!(
                 b[0].as_f64().unwrap() >= ox0 - 1e-6
                     && b[1].as_f64().unwrap() >= oy0 - 1e-6
                     && b[2].as_f64().unwrap() <= ox1 + 1e-6
                     && b[3].as_f64().unwrap() <= oy1 + 1e-6,
                 "X1.{} lBox {:?} must remain inside X1 lOutline {:?}",
-                site["displayName"],
+                pin["displayName"],
                 b,
                 x1_outline
             );
@@ -3882,7 +3882,7 @@ fn sky130a_views_populate_child_boundaries_logical_attachments_alignment_and_sha
 
     // X1.vdd logical pin span, parent `vdd` via, and attachment marker agree,
     // and its via cut count is deduplicated to 2.
-    let x1_vdd = find_site(x1, "vdd", "");
+    let x1_vdd = find_pin(x1, "vdd", "");
     let x1_vdd_atts = x1_vdd["attachments"].as_array().unwrap();
     assert_eq!(x1_vdd_atts.len(), 1);
     assert_eq!(x1_vdd_atts[0]["kind"], "via");
@@ -3916,14 +3916,14 @@ fn sky130a_views_populate_child_boundaries_logical_attachments_alignment_and_sha
 
     // Forwarded child pins without parent routing report zero attachments.
     assert!(
-        find_site(x1, "a", "")["attachments"]
+        find_pin(x1, "a", "")["attachments"]
             .as_array()
             .unwrap()
             .is_empty(),
         "forwarded X1.a must not invent a parent wire attachment"
     );
     assert!(
-        find_site(x2, "y", "")["attachments"]
+        find_pin(x2, "y", "")["attachments"]
             .as_array()
             .unwrap()
             .is_empty(),
@@ -3971,17 +3971,17 @@ fn sky130a_views_populate_child_boundaries_logical_attachments_alignment_and_sha
         .iter()
         .map(|m| m.as_array().expect("a scene rectangle"))
         .collect();
-    let mut sites_checked = 0;
+    let mut pins_checked = 0;
     for cb in cmp_children {
         let inst = cb["instance"].as_str().unwrap();
         for port in cb["ports"].as_array().unwrap() {
-            for site in port["sites"].as_array().unwrap() {
+            for pin in port["pins"].as_array().unwrap() {
                 // A pin of several slabs is several rectangles.
-                if site["pHitRects"].as_array().is_none_or(|r| r.len() != 1) {
+                if pin["pHitRects"].as_array().is_none_or(|r| r.len() != 1) {
                     continue;
                 }
-                let name = site["displayName"].as_str().unwrap();
-                let bounds = numbers(site["pBounds"].as_array().unwrap());
+                let name = pin["displayName"].as_str().unwrap();
+                let bounds = numbers(pin["pBounds"].as_array().unwrap());
                 let drawn: Vec<&Vec<serde_json::Value>> = cmp_rects
                     .iter()
                     .copied()
@@ -3999,31 +3999,31 @@ fn sky130a_views_populate_child_boundaries_logical_attachments_alignment_and_sha
                 );
                 assert_eq!(
                     numbers(&drawn[0][1..5]),
-                    numbers(site["lBox"].as_array().unwrap()),
+                    numbers(pin["lBox"].as_array().unwrap()),
                     "{inst}.{name} must be drawn at its solved Logical box"
                 );
-                sites_checked += 1;
+                pins_checked += 1;
             }
         }
     }
     assert!(
-        sites_checked >= 8,
-        "the comparator's children hold pins: {sites_checked}"
+        pins_checked >= 8,
+        "the comparator's children hold pins: {pins_checked}"
     );
 
     // 4. Unfed checked comparator view: ONLY `XL.vdd:right` and `XR.vdd:left`
     //    are marked violated, and parent `vdd` policy row carries the merged
     //    counterexample cleanly.
     let unfed = read_view_scene_json("CMP_STICK_UNFED_CHECKED_SKY130A_VIEW");
-    let mut violated_child_sites: Vec<String> = Vec::new();
+    let mut violated_child_pins: Vec<String> = Vec::new();
     for cb in unfed["childBoundaries"].as_array().unwrap() {
         let inst = cb["instance"].as_str().unwrap();
         for port in cb["ports"].as_array().unwrap() {
             let pname = port["childPort"].as_str().unwrap();
-            for site in port["sites"].as_array().unwrap() {
-                if site["status"] == "violated" {
-                    let sk = site["key"].as_str().unwrap();
-                    violated_child_sites.push(if sk.is_empty() {
+            for pin in port["pins"].as_array().unwrap() {
+                if pin["status"] == "violated" {
+                    let sk = pin["key"].as_str().unwrap();
+                    violated_child_pins.push(if sk.is_empty() {
                         format!("{inst}.{pname}")
                     } else {
                         format!("{inst}.{pname}:{sk}")
@@ -4032,9 +4032,9 @@ fn sky130a_views_populate_child_boundaries_logical_attachments_alignment_and_sha
             }
         }
     }
-    violated_child_sites.sort();
+    violated_child_pins.sort();
     assert_eq!(
-        violated_child_sites,
+        violated_child_pins,
         vec!["XL.vdd:right".to_owned(), "XR.vdd:left".to_owned()],
         "only the exact checker-violated child pins may be marked violated"
     );

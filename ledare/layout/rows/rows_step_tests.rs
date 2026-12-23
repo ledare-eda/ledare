@@ -317,8 +317,8 @@ fn schematic_bindings_resolve_identical_geometry_by_explicit_field_and_reject_wr
     use circuit_rust_proto::ledare::{Instance, Module, Netlist, Package, module};
     use declarations_rust_proto::ledare::procedural::{InstanceBinding, SchematicBindings};
     use physical_interface_rust_proto::ledare::{
-        CanonicalRegion, InterfaceIdentity, InterfacePort, PhysicalInterface, RegionSlab, Site,
-        YInterval,
+        CanonicalRegion, InterfaceIdentity, InterfacePin, InterfacePort, PhysicalInterface,
+        RegionSlab, YInterval,
     };
     use placement_rust_proto::ledare::rows::{
         Declarations, DeclaredFrame, DeclaredRow, Instances, declared_row,
@@ -388,7 +388,7 @@ fn schematic_bindings_resolve_identical_geometry_by_explicit_field_and_reject_wr
             ports: vec![InterfacePort {
                 name: "a".to_string(),
                 can_leave_open,
-                sites: vec![Site {
+                pins: vec![InterfacePin {
                     key: "a:0".to_string(),
                     layer: "m1".to_string(),
                     region: MessageField::some(CanonicalRegion {

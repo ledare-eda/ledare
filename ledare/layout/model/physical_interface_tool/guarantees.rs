@@ -29,7 +29,7 @@ pub(super) fn check_local_guarantees(
     iface: &PhysicalInterface,
     tree: &Tree,
     bounds: Rect,
-    support_by_site: &HashMap<(String, String), Region>,
+    support_by_pin: &HashMap<(String, String), Region>,
     pdk_rules: &PdkInterfaceRules,
     entries: &mut Vec<InterfaceCheckEntry>,
 ) -> bool {
@@ -162,13 +162,13 @@ pub(super) fn check_local_guarantees(
                 });
             }
             Some(guarantee::Kind::MatingOffer(offer)) => {
-                let found_site = iface
+                let found_pin = iface
                     .ports
                     .iter()
                     .find(|p| p.name == offer.port)
-                    .and_then(|p| p.sites.iter().find(|s| s.key == offer.site_key));
+                    .and_then(|p| p.pins.iter().find(|s| s.key == offer.pin_key));
                 let mut failure_reason: Option<String> = None;
-                let passed = match found_site {
+                let passed = match found_pin {
                     None => false,
                     Some(s) => match s.designated.as_option() {
                         None => false,
@@ -202,8 +202,8 @@ pub(super) fn check_local_guarantees(
                                 && d.y0 >= bounds.y0
                                 && d.y1 <= bounds.y1;
                             let metal_supported = within_bounds
-                                && support_by_site
-                                    .get(&(offer.port.clone(), offer.site_key.clone()))
+                                && support_by_pin
+                                    .get(&(offer.port.clone(), offer.pin_key.clone()))
                                     .is_some_and(|support| {
                                         support.contains_rect(&Rect::new(d.x0, d.y0, d.x1, d.y1))
                                     });
@@ -229,7 +229,7 @@ pub(super) fn check_local_guarantees(
                                          strip is {across} nm wide but only {depth} nm deep; \
                                          continuation anchoring requires full-width depth of at \
                                          least half its width",
-                                        offer.port, offer.site_key, s.layer
+                                        offer.port, offer.pin_key, s.layer
                                     ));
                                 } else if grid > 0
                                     && (i128::from(d.x0) % grid != 0
@@ -242,7 +242,7 @@ pub(super) fn check_local_guarantees(
                                         "continuable offer on port `{}` pin `{}` (layer {:?}) \
                                          has off-grid strip bounds [{}, {}, {}, {}] on a {grid} nm \
                                          grid",
-                                        offer.port, offer.site_key, s.layer, d.x0, d.y0, d.x1, d.y1
+                                        offer.port, offer.pin_key, s.layer, d.x0, d.y0, d.x1, d.y1
                                     ));
                                 } else if grid > 0 && across % (2 * grid) != 0 {
                                     ok = false;
@@ -251,7 +251,7 @@ pub(super) fn check_local_guarantees(
                                          strip is {across} nm wide on a {grid} nm grid (an odd \
                                          number of grid steps across); continuation centre \
                                          placement requires an even number of grid steps",
-                                        offer.port, offer.site_key, s.layer
+                                        offer.port, offer.pin_key, s.layer
                                     ));
                                 } else if let Some(&min_w) =
                                     pdk_rules.layer_min_widths.get(&s.layer)
@@ -263,7 +263,7 @@ pub(super) fn check_local_guarantees(
                                          strip is {across} nm wide, narrower than {layer} minimum \
                                          width {min_w} nm",
                                         offer.port,
-                                        offer.site_key,
+                                        offer.pin_key,
                                         s.layer,
                                         layer = s.layer
                                     ));
@@ -280,7 +280,7 @@ pub(super) fn check_local_guarantees(
                     key: format!(
                         "guarantee:mating_offer:{}:{}:{}",
                         offer.port,
-                        offer.site_key,
+                        offer.pin_key,
                         edge_key(offer.side)
                     ),
                     kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_GUARANTEE),
@@ -290,7 +290,7 @@ pub(super) fn check_local_guarantees(
                         InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED
                     }),
                     port: offer.port.clone(),
-                    site_key: offer.site_key.clone(),
+                    pin_key: offer.pin_key.clone(),
                     diagnostics: if passed {
                         vec![]
                     } else {
@@ -300,7 +300,7 @@ pub(super) fn check_local_guarantees(
                                     "mating offer on `{}` pin `{}` is not backed by drawn \
                                      same-net metal on a matching designated conductor end \
                                      reaching cell outline {bounds}",
-                                    offer.port, offer.site_key
+                                    offer.port, offer.pin_key
                                 )
                             }),
                             rule: "mating_offer".to_string(),

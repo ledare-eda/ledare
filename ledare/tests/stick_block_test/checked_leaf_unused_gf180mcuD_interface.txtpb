@@ -8,8 +8,8 @@ format_version: 1
 semantics_version: 1
 ports {
   name: "d"
-  single_unnamed_site: true
-  sites {
+  single_unnamed_pin: true
+  pins {
     layer: "m3"
     region {
       slabs {
@@ -23,8 +23,8 @@ ports {
 ports {
   name: "g"
   can_leave_open: true
-  single_unnamed_site: true
-  sites {
+  single_unnamed_pin: true
+  pins {
     layer: "m3"
     region {
       slabs {
@@ -37,8 +37,8 @@ ports {
 }
 ports {
   name: "s"
-  single_unnamed_site: true
-  sites {
+  single_unnamed_pin: true
+  pins {
     layer: "m3"
     region {
       slabs {

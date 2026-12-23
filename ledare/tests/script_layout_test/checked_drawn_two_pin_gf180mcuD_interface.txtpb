@@ -8,8 +8,8 @@ format_version: 1
 semantics_version: 1
 ports {
   name: "inp"
-  single_unnamed_site: true
-  sites {
+  single_unnamed_pin: true
+  pins {
     layer: "m3"
     region {
       slabs {
@@ -22,8 +22,8 @@ ports {
 }
 ports {
   name: "inn"
-  single_unnamed_site: true
-  sites {
+  single_unnamed_pin: true
+  pins {
     layer: "m3"
     region {
       slabs {
@@ -36,8 +36,8 @@ ports {
 }
 ports {
   name: "outp"
-  single_unnamed_site: true
-  sites {
+  single_unnamed_pin: true
+  pins {
     layer: "m3"
     region {
       slabs {
@@ -50,8 +50,8 @@ ports {
 }
 ports {
   name: "outn"
-  single_unnamed_site: true
-  sites {
+  single_unnamed_pin: true
+  pins {
     layer: "m3"
     region {
       slabs {
@@ -64,8 +64,8 @@ ports {
 }
 ports {
   name: "vss"
-  single_unnamed_site: false
-  sites {
+  single_unnamed_pin: false
+  pins {
     key: "north"
     layer: "m3"
     region {
@@ -76,7 +76,7 @@ ports {
       }
     }
   }
-  sites {
+  pins {
     key: "south"
     layer: "m3"
     region {
@@ -91,5 +91,5 @@ ports {
 requirements {
   port: "vss"
   origin { own {} }
-  connect { form: CONNECT_FORM_ALL_OF site_keys: "north" site_keys: "south" }
+  connect { form: CONNECT_FORM_ALL_OF pin_keys: "north" pin_keys: "south" }
 }

@@ -139,7 +139,7 @@ pub(super) fn discover_cond_offered<S: Solver + Clone>(
         spaced: &read.spaced,
         clustered: &orders.clustered,
         terminals: &read.terminals,
-        pin_sites: Some(&read.pin_sites),
+        checked_pins: Some(&read.checked_pins),
         continued: &read.continued,
         order_spaces: &found.order_spaces,
         runs: &read.runs,

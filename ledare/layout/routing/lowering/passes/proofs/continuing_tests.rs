@@ -259,8 +259,8 @@ fn explicit_pin_continuations_trace_before_straight_runs_and_anchor_both_ends() 
             shape: MessageField::some(proto_shape(layer, net, r.clone())),
             region: MessageField::some(r.clone()),
             kind: EnumValue::from(ProtoContactKind::TERMINAL),
-            checked_site: true,
-            site_region: MessageField::some(CanonicalRegion {
+            checked_pin: true,
+            pin_region: MessageField::some(CanonicalRegion {
                 slabs: vec![RegionSlab {
                     x0: strip.x0,
                     x1: strip.x1,
@@ -273,19 +273,19 @@ fn explicit_pin_continuations_trace_before_straight_runs_and_anchor_both_ends() 
                 }],
                 ..Default::default()
             }),
-            site_designated_rect: if ends.is_empty() {
+            pin_designated_rect: if ends.is_empty() {
                 MessageField::none()
             } else {
                 MessageField::some(r)
             },
-            site_designated_orientation: EnumValue::from(if ends.is_empty() {
+            pin_designated_orientation: EnumValue::from(if ends.is_empty() {
                 Axis::AXIS_UNSPECIFIED
             } else if upright {
                 Axis::AXIS_VERTICAL
             } else {
                 Axis::AXIS_HORIZONTAL
             }),
-            site_mating_ends: ends
+            pin_mating_ends: ends
                 .iter()
                 .map(|&side| MatingEnd {
                     side: EnumValue::from(side),

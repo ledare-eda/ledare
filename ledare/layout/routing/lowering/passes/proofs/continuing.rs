@@ -136,7 +136,7 @@ struct ResolvedOffer {
     layer: String,
     offered_ends: BTreeSet<EndSide>,
     offer_label: String,
-    checked_site: bool,
+    checked_pin: bool,
 }
 
 impl ResolvedOffer {
@@ -512,7 +512,7 @@ impl<'a> Given<'a> {
 
     /// Validate every requesting terminal (`Pin.continues == true`) and trace
     /// its straight path before `straight_runs` width grouping; and give each
-    /// checked site's terminal the strip as its metal, once every request is
+    /// checked pin's terminal the strip as its metal, once every request is
     /// read. Each request's origin by its pin, for the segments that are
     /// marked from there too.
     fn pins_continued(
@@ -533,7 +533,7 @@ impl<'a> Given<'a> {
                 continue;
             };
             let offer = self.offered(pin_name, pin, terminal)?;
-            if offer.checked_site {
+            if offer.checked_pin {
                 checked_strip_updates.push((pin_name.clone(), offer.strip));
             }
             let origin = self.pin_continued(terminals, pin_name, pin, offer, traced)?;
@@ -547,13 +547,13 @@ impl<'a> Given<'a> {
         Ok(origins)
     }
 
-    /// The strip that the source of `pin` offers to continue: a checked site's
+    /// The strip that the source of `pin` offers to continue: a checked pin's
     /// as its interface states it, or a rail's metal, by both of its ends;
-    /// refused where it offers none, or where the site's layer or net isn't
+    /// refused where it offers none, or where the pin's layer or net isn't
     /// the terminal's.
     fn offered(&self, pin_name: &str, pin: &Pin, terminal: &Shape) -> Result<ResolvedOffer, Error> {
         if let Some(&contact) = self.contacts.get(pin.source.as_str()) {
-            if contact.checked_site.is_some() {
+            if contact.checked_pin.is_some() {
                 let Some(offer) = contact.continuable.as_ref() else {
                     let label = if contact.name.is_empty() {
                         pin.source.clone()
@@ -579,7 +579,7 @@ impl<'a> Given<'a> {
                     layer: contact.shape.layer.clone(),
                     offered_ends: offer.ends.clone(),
                     offer_label: offer.label(&pin.source),
-                    checked_site: true,
+                    checked_pin: true,
                 })
             } else if let Some(&(rail, upright)) = self.rails.get(pin.source.as_str()) {
                 let offered_ends = if upright {
@@ -593,12 +593,12 @@ impl<'a> Given<'a> {
                     layer: rail.shape.layer.clone(),
                     offered_ends,
                     offer_label: pin.source.clone(),
-                    checked_site: false,
+                    checked_pin: false,
                 })
             } else {
                 Err(Error::Layout(format!(
                     "{pin_name}: requests a continuation of {}, which offers no continuation \
-                     (neither a checked `continuable(...)` site nor a rail)",
+                     (neither a checked `continuable(...)` pin nor a rail)",
                     pin.source
                 )))
             }
@@ -710,7 +710,7 @@ impl<'a> Given<'a> {
             return Err(Error::Layout(format!(
                 "{pin_name}: requests a continuation of {}, but has {} incident segments ({}); \
                  each requesting terminal must have a single outward segment (use two terminals \
-                 on the same site to continue in both directions)",
+                 on the same pin to continue in both directions)",
                 offer.offer_label,
                 incident.len(),
                 names_list.join(", ")

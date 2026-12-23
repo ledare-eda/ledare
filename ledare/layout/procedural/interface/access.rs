@@ -11,7 +11,7 @@ use std::sync::Arc;
 use buffa::EnumValue;
 use cell_rust_proto::ledare::Rect;
 use expansion_rust_proto::ledare::stick::{
-    AuthoredAccessLeaf, AuthoredChildSite, AuthoredRail, AuthoredSegments, authored_access_leaf,
+    AuthoredAccessLeaf, AuthoredChildPin, AuthoredRail, AuthoredSegments, authored_access_leaf,
 };
 use graph_rust_proto::ledare::routing::segment::Direction;
 use graph_rust_proto::ledare::routing::{Export, Node, node};
@@ -20,7 +20,7 @@ use procedural_host::{Diagnostic, Place};
 use rows::declarations::Pins;
 
 use super::declared::ScriptAccessLeaf;
-use super::placed::{PlacedSiteValue, site_value_from_contact};
+use super::placed::{PlacedPinValue, pin_value_from_contact};
 use super::{Scope, bound_u32};
 use crate::host::Inputs;
 use crate::recorder::Recorder;
@@ -46,7 +46,7 @@ pub(super) struct PortExportTracker {
     rails: BTreeMap<String, String>,
     pin_nodes: BTreeMap<String, String>,
     pin_sources: BTreeMap<String, String>,
-    child_sites: BTreeMap<String, String>,
+    child_pins: BTreeMap<String, String>,
     /// When true, resolve access leaves without claiming export uniqueness or
     /// emitting `Graph.exports` / synthetic rail pins (used for `along`
     /// references).
@@ -102,7 +102,7 @@ impl PortExportTracker {
 
     /// Claims the child's pin at `contact` under `label`, which an error on
     /// this claim writes as `shown`.
-    fn claim_child_site(
+    fn claim_child_pin(
         &mut self,
         contact: &str,
         label: &str,
@@ -113,7 +113,7 @@ impl PortExportTracker {
         if self.suppress_exports {
             return true;
         }
-        if let Some(first) = self.child_sites.get(contact) {
+        if let Some(first) = self.child_pins.get(contact) {
             errors.push(Diagnostic::at(
                 place,
                 format!(
@@ -123,7 +123,7 @@ impl PortExportTracker {
             ));
             return false;
         }
-        self.child_sites
+        self.child_pins
             .insert(contact.to_string(), label.to_string());
         true
     }
@@ -220,14 +220,14 @@ impl PortExportTracker {
     }
 }
 
-pub(super) fn resolve_pin_set_single_site(
+pub(super) fn resolve_pin_set_single_pin(
     inputs: &Inputs,
     recorder: &Recorder,
     set: &Pins,
     expected_net: Option<&str>,
     place: &Place,
     errors: &mut Vec<Diagnostic>,
-) -> Option<PlacedSiteValue> {
+) -> Option<PlacedPinValue> {
     if let Some(port_name) = expected_net
         && set.net != port_name
     {
@@ -270,17 +270,17 @@ pub(super) fn resolve_pin_set_single_site(
         return None;
     };
     match contacts.as_slice() {
-        [only] => Some(site_value_from_contact(row, only)),
+        [only] => Some(pin_value_from_contact(row, only)),
         [] => {
             let mut avail: Vec<String> = row
                 .contacts
                 .iter()
                 .filter(|c| c.shape.as_option().is_some_and(|s| s.net == set.net))
                 .map(|c| {
-                    if c.site_key.is_empty() {
+                    if c.pin_key.is_empty() {
                         c.name.clone()
                     } else {
-                        format!("{:?}", c.site_key)
+                        format!("{:?}", c.pin_key)
                     }
                 })
                 .collect();
@@ -305,10 +305,10 @@ pub(super) fn resolve_pin_set_single_site(
             let descs: Vec<String> = many
                 .iter()
                 .map(|c| {
-                    if c.site_key.is_empty() {
+                    if c.pin_key.is_empty() {
                         c.name.clone()
                     } else {
-                        format!("{:?}", c.site_key)
+                        format!("{:?}", c.pin_key)
                     }
                 })
                 .collect();
@@ -367,21 +367,21 @@ pub(super) fn resolve_access_leaf(
             errors,
         ),
         ScriptAccessLeaf::Rail { row, place } => rail_leaf(recorder, row, place, tracker, errors),
-        ScriptAccessLeaf::ChildSite { site, place } => {
-            if site.net != tracker.port {
+        ScriptAccessLeaf::ChildPin { pin, place } => {
+            if pin.net != tracker.port {
                 errors.push(Diagnostic::at(
                     place,
                     format!(
-                        "{site} connects to net {:?}, not port {:?}",
-                        site.net, tracker.port
+                        "{pin} connects to net {:?}, not port {:?}",
+                        pin.net, tracker.port
                     ),
                 ));
                 return None;
             }
-            child_site_leaf(site, place, tracker, errors)
+            child_pin_leaf(pin, place, tracker, errors)
         }
         ScriptAccessLeaf::PinSet { set, place } => {
-            let site = resolve_pin_set_single_site(
+            let pin = resolve_pin_set_single_pin(
                 scope.inputs,
                 recorder,
                 set,
@@ -389,7 +389,7 @@ pub(super) fn resolve_access_leaf(
                 place,
                 errors,
             )?;
-            child_site_leaf(&site, place, tracker, errors)
+            child_pin_leaf(&pin, place, tracker, errors)
         }
         ScriptAccessLeaf::PinNode { thing, place } => {
             pin_node_leaf(recorder, thing, place, tracker, errors)
@@ -447,28 +447,28 @@ fn segment_leaf(
 }
 
 /// The leaf of a placed child's pin on the tracker's port.
-fn child_site_leaf(
-    site: &PlacedSiteValue,
+fn child_pin_leaf(
+    pin: &PlacedPinValue,
     place: &Place,
     tracker: &mut PortExportTracker,
     errors: &mut Vec<Diagnostic>,
 ) -> Option<AuthoredAccessLeaf> {
-    let label = format!("{site}");
-    if !tracker.claim_child_site(&site.contact, &label, &label, place, errors) {
+    let label = format!("{pin}");
+    if !tracker.claim_child_pin(&pin.contact, &label, &label, place, errors) {
         return None;
     }
-    let child_site = AuthoredChildSite {
-        contact: site.contact.clone(),
-        row: site.row.clone(),
-        instance: site.instance.clone(),
-        child_port: site.port.clone(),
-        child_site_key: site.site_key.clone(),
+    let child_pin = AuthoredChildPin {
+        contact: pin.contact.clone(),
+        row: pin.row.clone(),
+        instance: pin.instance.clone(),
+        child_port: pin.port.clone(),
+        child_pin_key: pin.pin_key.clone(),
         ..Default::default()
     };
     Some(authored_leaf(
         label,
         place,
-        authored_access_leaf::Kind::ChildSite(Box::new(child_site)),
+        authored_access_leaf::Kind::ChildPin(Box::new(child_pin)),
     ))
 }
 
@@ -492,12 +492,12 @@ fn pin_node_leaf(
             ));
             return None;
         }
-        // Cell-pin route point: locate its placed contact so it copies cleanly as ChildSite.
+        // Cell-pin route point: locate its placed contact so it copies cleanly as ChildPin.
         if term.cell
-            && let Some(site) = placed_contact_site(recorder, &term.source)
+            && let Some(pin) = placed_contact_pin(recorder, &term.source)
         {
             let shown = format!("`{}`", thing.name);
-            if !tracker.claim_child_site(&site.contact, &thing.name, &shown, place, errors) {
+            if !tracker.claim_child_pin(&pin.contact, &thing.name, &shown, place, errors) {
                 return None;
             }
             if !tracker.suppress_exports {
@@ -506,7 +506,7 @@ fn pin_node_leaf(
             return Some(authored_leaf(
                 thing.name.clone(),
                 place,
-                authored_access_leaf::Kind::ChildSite(Box::new(site)),
+                authored_access_leaf::Kind::ChildPin(Box::new(pin)),
             ));
         }
         let shown = format!("route point `{}`", thing.name);
@@ -539,16 +539,16 @@ fn pin_node_leaf(
 
 /// The child's pin whose placed contact is called `contact`, if a row holds
 /// one.
-fn placed_contact_site(recorder: &Recorder, contact: &str) -> Option<AuthoredChildSite> {
+fn placed_contact_pin(recorder: &Recorder, contact: &str) -> Option<AuthoredChildPin> {
     let placed = recorder.placed.as_ref()?;
     placed.rows.rows.iter().find_map(|row| {
         let c = row.contacts.iter().find(|c| c.name == contact)?;
-        Some(AuthoredChildSite {
+        Some(AuthoredChildPin {
             contact: c.name.clone(),
             row: row.name.clone(),
             instance: c.device.clone(),
             child_port: c.terminal.clone(),
-            child_site_key: c.site_key.clone(),
+            child_pin_key: c.pin_key.clone(),
             ..Default::default()
         })
     })
@@ -813,9 +813,9 @@ fn make_rail_pin(recorder: &mut Recorder, rail: &RailPin, place: &Place) -> Stri
             layer: rail.layer.clone(),
             rect: rail.rect.clone(),
             cell: false,
-            site_key: String::new(),
-            optional_site: false,
-            site_region: None,
+            pin_key: String::new(),
+            optional_pin: false,
+            pin_region: None,
             continues: false,
         }),
     );

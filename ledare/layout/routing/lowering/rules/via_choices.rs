@@ -468,19 +468,19 @@ pub fn targets_from<'a>(
             .cloned()
             .unwrap_or_default();
         let k = (window.layer.clone(), anchor);
-        let site_region = native
+        let pin_region = native
             .and_then(|r| {
                 r.rows
                     .iter()
                     .flat_map(|row| &row.contacts)
                     .find(|c| c.name == pin.source)
             })
-            .and_then(|c| c.checked_site.as_ref())
+            .and_then(|c| c.checked_pin.as_ref())
             .filter(|s| !s.region.is_rectangle())
             .map(|s| &s.region);
         let mut touched: BTreeSet<String> = BTreeSet::new();
         for (i, shape) in by_row.get(&k).into_iter().flatten().enumerate() {
-            let overlaps = match site_region {
+            let overlaps = match pin_region {
                 Some(region) => region.overlaps_interior_rect(&shape.rect),
                 None => shape.rect.overlaps(&window.rect),
             };

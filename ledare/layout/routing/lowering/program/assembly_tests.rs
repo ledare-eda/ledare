@@ -2089,8 +2089,8 @@ fn explicit_continuations_solve_insets_coinciding_bridge_alignment_and_decoupled
             shape: MessageField::some(shape),
             region: MessageField::some(proto_rect(strip)),
             kind: EnumValue::from(ProtoContactKind::TERMINAL),
-            checked_site: true,
-            site_region: MessageField::some(CanonicalRegion {
+            checked_pin: true,
+            pin_region: MessageField::some(CanonicalRegion {
                 slabs: vec![RegionSlab {
                     x0: strip.x0,
                     x1: strip.x1,
@@ -2103,19 +2103,19 @@ fn explicit_continuations_solve_insets_coinciding_bridge_alignment_and_decoupled
                 }],
                 ..Default::default()
             }),
-            site_designated_rect: if ends.is_empty() {
+            pin_designated_rect: if ends.is_empty() {
                 MessageField::none()
             } else {
                 MessageField::some(proto_rect(strip))
             },
-            site_designated_orientation: EnumValue::from(if ends.is_empty() {
+            pin_designated_orientation: EnumValue::from(if ends.is_empty() {
                 Axis::AXIS_UNSPECIFIED
             } else if upright {
                 Axis::AXIS_VERTICAL
             } else {
                 Axis::AXIS_HORIZONTAL
             }),
-            site_mating_ends: ends
+            pin_mating_ends: ends
                 .iter()
                 .map(|&side| MatingEnd {
                     side: EnumValue::from(side),
@@ -2588,7 +2588,7 @@ fn explicit_continuations_solve_insets_coinciding_bridge_alignment_and_decoupled
     }
 
     // 4. Changing child width & removing offer under identical ordinary vs continued routes:
-    //    - Ordinary landing on continuable site stays identical whether offer is present or removed
+    //    - Ordinary landing on continuable pin stays identical whether offer is present or removed
     //      and does NOT force rail centering (pulled down to bottom edge!).
     //    - Continued route follows the child's width automatically when widened (500 -> 800 nm)
     //      and fails cleanly when the offer is removed!
@@ -2655,7 +2655,7 @@ fn explicit_continuations_solve_insets_coinciding_bridge_alignment_and_decoupled
     assert_ne!(
         point_of(&ord_with_offer, "v").1,
         500,
-        "ordinary landing on a 1000 nm continuable site must not be rail-centred (y = {})",
+        "ordinary landing on a 1000 nm continuable pin must not be rail-centred (y = {})",
         point_of(&ord_with_offer, "v").1
     );
 

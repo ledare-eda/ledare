@@ -13,7 +13,7 @@ use stick_frontend::variant::{Def, Half, Id, Part, Set, Symmetry};
 
 use super::Expander;
 use super::cell_pins::match_cell_pins;
-use super::sites::SymmetrySiteTable;
+use super::pins::SymmetryPinTable;
 use crate::contacts::{self, window};
 
 /// Failure when resolving an explicit `half_turn(about = ...)` contact set.
@@ -33,7 +33,7 @@ impl<'a> Expander<'a> {
         &mut self,
         s: &Symmetry,
         statement: &str,
-        site_table: &SymmetrySiteTable<'a>,
+        pin_table: &SymmetryPinTable<'a>,
     ) -> Option<(String, String)> {
         if let Some((x, y)) = &s.about {
             let centre = s.judged.centres.first()?;
@@ -119,8 +119,8 @@ impl<'a> Expander<'a> {
                         .copied()
                         .filter(|d| b_names.contains(d.name.as_str()))
                         .collect();
-                    let a_cands = site_table.candidates_for(&a_live);
-                    let b_cands = site_table.candidates_for(&b_live);
+                    let a_cands = pin_table.candidates_for(&a_live);
+                    let b_cands = pin_table.candidates_for(&b_live);
                     let matched = match_cell_pins(&a_cands, &b_cands, mirror, None, s.kind);
                     matched.paired.into_iter().find_map(|(p, q)| {
                         Some((
@@ -137,7 +137,7 @@ impl<'a> Expander<'a> {
                     let a_node = self.pin_nodes.get(&c.name)?;
                     b.iter().find_map(|d| {
                         let b_node = self.pin_nodes.get(&d.name)?;
-                        site_table
+                        pin_table
                             .contacts_mirror(c, d, mirror)
                             .then(|| (a_node.clone(), b_node.clone()))
                     })
@@ -321,7 +321,7 @@ impl<'a> Expander<'a> {
             .contacts
             .iter()
             .filter(|c| {
-                c.optional_site
+                c.optional_pin
                     && self.pin_nodes.contains_key(&c.name)
                     && c.kind.as_known().is_some_and(|k| kinds.contains(&k))
                     && contacts::net_of(c) == set.net

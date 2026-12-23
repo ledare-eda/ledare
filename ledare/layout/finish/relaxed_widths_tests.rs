@@ -167,7 +167,7 @@ fn room(bbox: Rect) -> Room {
         deck_plates: DeckPlates::default(),
         plate_metal: PlateMetal::default(),
         wide_metal: Default::default(),
-        checked_sites: Vec::new(),
+        checked_pins: Vec::new(),
     }
 }
 
@@ -2203,13 +2203,13 @@ fn lines_between_least_and_relaxed_width_widen_monotonically() {
 }
 
 #[test]
-fn nonrectangular_checked_site_keeps_widening_strips_inside_exact_region() {
+fn nonrectangular_checked_pin_keeps_widening_strips_inside_exact_region() {
     let tech = gf();
     // L-shaped checked m3 pin: vertical arm [0, 400] × [0, 2000],
     // horizontal arm [0, 2000] × [0, 400].
     let l_region = physical_interface::Region::from_rects([r(0, 0, 400, 2000), r(0, 0, 2000, 400)])
         .expect("valid L-shape");
-    let site = relaxed_room::CheckedSite {
+    let pin = relaxed_room::CheckedPin {
         layer: "m3".into(),
         net: "a".into(),
         region: l_region.clone(),
@@ -2222,7 +2222,7 @@ fn nonrectangular_checked_site_keeps_widening_strips_inside_exact_region() {
         vec![drawn("m3", 0, 800, 280, 1700, "a")],
         r(-2000, -2000, 4000, 4000),
     );
-    flush_scene.room.checked_sites.push(site.clone());
+    flush_scene.room.checked_pins.push(pin.clone());
     let found = flush_scene.widths(&tech);
     assert_eq!(found.widened.len(), 1, "{found:?}");
     for strip in &found.widened[0].strips {
@@ -2243,8 +2243,8 @@ fn nonrectangular_checked_site_keeps_widening_strips_inside_exact_region() {
     );
     tight_scene
         .room
-        .checked_sites
-        .push(relaxed_room::CheckedSite {
+        .checked_pins
+        .push(relaxed_room::CheckedPin {
             layer: "m3".into(),
             net: "a".into(),
             region: tight_l,

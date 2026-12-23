@@ -62,7 +62,7 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         self.assertTrue(db.terminal_pieces)
         self.assertTrue(db.layer_ownership)
         self.assertTrue(db.finishing_provenance)
-        self.assertTrue(db.site_backings)
+        self.assertTrue(db.pin_backings)
         self.assertTrue(any(o.is_via_cut for o in db.layer_ownership))
         self.assertTrue(any(o.is_via_pad for o in db.layer_ownership))
         self.assertTrue(
@@ -83,7 +83,7 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
             len({(i.x, i.y, i.rotation, i.mirror) for i in db.instances}),
             2,
         )
-        self.assertTrue(db.site_backings)
+        self.assertTrue(db.pin_backings)
         # `paired.stk.star` forwards each child's ground pin via `export("vss", pin)`.
         self.assertTrue(db.forwarded_copies)
         self.assertEqual({fc.instance for fc in db.forwarded_copies}, {"X1", "X2"})
@@ -96,11 +96,11 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
             ),
             "expected CONTRIBUTION_FORWARDED_COPY entries for forwarded vss pins",
         )
-        # Multi-pin `vss` preserves distinct per-pin `SiteBacking` entries
-        # (`pin_0`, `pin_1`) while single-pin `in`/`out` keep `site_key=""`.
-        backings_by_key = {(sb.port, sb.site_key): sb for sb in db.site_backings}
+        # Multi-pin `vss` preserves distinct per-pin `PinBacking` entries
+        # (`pin_0`, `pin_1`) while single-pin `in`/`out` keep `pin_key=""`.
+        backings_by_key = {(sb.port, sb.pin_key): sb for sb in db.pin_backings}
         self.assertEqual(
-            [(sb.port, sb.site_key) for sb in db.site_backings],
+            [(sb.port, sb.pin_key) for sb in db.pin_backings],
             [("in", ""), ("out", ""), ("vss", "pin_0"), ("vss", "pin_1")],
         )
         pin0 = backings_by_key[("vss", "pin_0")]
@@ -234,7 +234,7 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
                         f"{label} draw line must not read subcell bindings dir: {word}",
                     )
 
-    def test_l_shaped_forwarded_site_preserves_exact_region_and_interior_point(
+    def test_l_shaped_forwarded_pin_preserves_exact_region_and_interior_point(
         self,
     ) -> None:
         db_bytes = _read_rlocation("FORWARDED_L_BINDINGS")
@@ -245,8 +245,8 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
             _read_rlocation("FORWARDED_L_INTERFACE")
         )
         vss_port = next(p for p in iface.ports if p.name == "vss")
-        self.assertEqual(len(vss_port.sites), 1)
-        self.assertEqual(len(vss_port.sites[0].region.slabs), 2)
+        self.assertEqual(len(vss_port.pins), 1)
+        self.assertEqual(len(vss_port.pins[0].region.slabs), 2)
 
         db = physical_interface_pb2.DrawingBindings.FromString(db_bytes)
         vss_fwds = [fc for fc in db.forwarded_copies if fc.parent_port == "vss"]
@@ -260,7 +260,7 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
                 (bx0, by0, bx1, by1),
             )
 
-        vss_backings = [sb for sb in db.site_backings if sb.port == "vss"]
+        vss_backings = [sb for sb in db.pin_backings if sb.port == "vss"]
         self.assertEqual(len(vss_backings), 1)
         for sb in vss_backings:
             self.assertEqual(sb.layer, "m3")
@@ -285,7 +285,7 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         # backing must be rejected by `validate_drawing_bindings`.
         bad = physical_interface_pb2.DrawingBindings()
         bad.CopyFrom(db)
-        target_sb = next(sb for sb in bad.site_backings if sb.port == "vss")
+        target_sb = next(sb for sb in bad.pin_backings if sb.port == "vss")
         bx0, by0, bx1, by1 = _region_bounds(target_sb.region)
         target_sb.representative_points[0].x_nm = bx0 + (bx1 - bx0) // 2
         target_sb.representative_points[0].y_nm = by0 + (by1 - by0) // 2
@@ -294,7 +294,7 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
                 bad.SerializeToString(), cells_bytes
             )
 
-    def test_private_subcell_preserves_named_forwarded_sites_and_regions(
+    def test_private_subcell_preserves_named_forwarded_pins_and_regions(
         self,
     ) -> None:
         db_bytes = _read_rlocation("PAIRED_WRAPPED_BINDINGS")
@@ -304,12 +304,12 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         db = physical_interface_pb2.DrawingBindings.FromString(db_bytes)
         self.assertFalse(db.flattened_subcells)
 
-        vss_backings = [sb for sb in db.site_backings if sb.port == "vss"]
+        vss_backings = [sb for sb in db.pin_backings if sb.port == "vss"]
         self.assertEqual(
-            [sb.site_key for sb in vss_backings],
+            [sb.pin_key for sb in vss_backings],
             ["x1_north", "x1_south", "x2_north", "x2_south"],
         )
-        by_key = {sb.site_key: sb for sb in vss_backings}
+        by_key = {sb.pin_key: sb for sb in vss_backings}
         for key, sb in by_key.items():
             self.assertEqual(sb.layer, "m3")
             self.assertEqual(len(sb.region.slabs), 1)
@@ -338,7 +338,7 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         # Flattening the private subcell must preserve the direct schematic
         # child origins `(X1|X2, vss, north|south)` on `forwarded_copies`.
         vss_fwds = sorted(
-            (fc.instance, fc.child_port, fc.child_site_key)
+            (fc.instance, fc.child_port, fc.child_pin_key)
             for fc in db.forwarded_copies
             if fc.parent_port == "vss"
         )
@@ -352,15 +352,15 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
             ],
         )
 
-    def test_authored_pin_1_site_key_never_collides_with_unnamed_pin(self) -> None:
+    def test_authored_pin_1_pin_key_never_collides_with_unnamed_pin(self) -> None:
         db_bytes = _read_rlocation("STACKED_PIN1_BINDINGS")
         cells_bytes = _read_rlocation("STACKED_PIN1_CELLS")
         _physical_interface.validate_drawing_bindings(db_bytes, cells_bytes)
 
         db = physical_interface_pb2.DrawingBindings.FromString(db_bytes)
-        q_backings = [sb for sb in db.site_backings if sb.port == "q"]
+        q_backings = [sb for sb in db.pin_backings if sb.port == "q"]
         self.assertEqual(len(q_backings), 2)
-        by_key = {sb.site_key: sb for sb in q_backings}
+        by_key = {sb.pin_key: sb for sb in q_backings}
         self.assertIn("pin_1", by_key)
         self.assertEqual(list(by_key["pin_1"].pin_indices), [4])
         self.assertEqual(list(by_key["pin_1"].pin_shape_ordinals), [0])
@@ -394,9 +394,9 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         _physical_interface.validate_drawing_bindings(db_bytes, cells_bytes)
 
         db = physical_interface_pb2.DrawingBindings.FromString(db_bytes)
-        outn_backings = [sb for sb in db.site_backings if sb.port == "outn"]
+        outn_backings = [sb for sb in db.pin_backings if sb.port == "outn"]
         self.assertEqual(len(outn_backings), 1)
-        self.assertEqual(outn_backings[0].site_key, "")
+        self.assertEqual(outn_backings[0].pin_key, "")
         self.assertEqual(list(outn_backings[0].pin_shape_ordinals), [0])
         self.assertEqual(len(outn_backings[0].representative_points), 1)
         pt = outn_backings[0].representative_points[0]
@@ -442,7 +442,7 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         }
         self.assertGreaterEqual(len(pair_stack_names), 2)
 
-    def test_checked_leaves_bind_authored_l_and_named_sites_to_backings(
+    def test_checked_leaves_bind_authored_l_and_named_pins_to_backings(
         self,
     ) -> None:
         # Checked L-shaped leaf binds exact 2-slab L region and interior point
@@ -452,9 +452,9 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         _physical_interface.validate_drawing_bindings(l_db_bytes, l_cells_bytes)
 
         l_db = physical_interface_pb2.DrawingBindings.FromString(l_db_bytes)
-        l_vss = [sb for sb in l_db.site_backings if sb.port == "vss"]
+        l_vss = [sb for sb in l_db.pin_backings if sb.port == "vss"]
         self.assertEqual(len(l_vss), 1)
-        self.assertEqual(l_vss[0].site_key, "")
+        self.assertEqual(l_vss[0].pin_key, "")
         self.assertEqual(l_vss[0].layer, "m3")
         self.assertEqual(len(l_vss[0].region.slabs), 2)
         self.assertEqual(list(l_vss[0].pin_shape_ordinals), [0])
@@ -463,16 +463,16 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         self.assertNotEqual((l_pt.x_nm, l_pt.y_nm), (4055, 1842))
         self.assertTrue(_region_contains_point(l_vss[0].region, l_pt.x_nm, l_pt.y_nm))
 
-        # Checked two-pin leaf binds distinct `north` and `south` SiteBackings
+        # Checked two-pin leaf binds distinct `north` and `south` PinBackings
         # with exact regions and geometric interior representative points.
-        two_db_bytes = _read_rlocation("CHECKED_TWO_SITE_BINDINGS")
-        two_cells_bytes = _read_rlocation("CHECKED_TWO_SITE_CELLS")
+        two_db_bytes = _read_rlocation("CHECKED_TWO_PIN_BINDINGS")
+        two_cells_bytes = _read_rlocation("CHECKED_TWO_PIN_CELLS")
         _physical_interface.validate_drawing_bindings(two_db_bytes, two_cells_bytes)
 
         two_db = physical_interface_pb2.DrawingBindings.FromString(two_db_bytes)
-        two_vss = [sb for sb in two_db.site_backings if sb.port == "vss"]
-        self.assertEqual([sb.site_key for sb in two_vss], ["north", "south"])
-        by_key = {sb.site_key: sb for sb in two_vss}
+        two_vss = [sb for sb in two_db.pin_backings if sb.port == "vss"]
+        self.assertEqual([sb.pin_key for sb in two_vss], ["north", "south"])
+        by_key = {sb.pin_key: sb for sb in two_vss}
         for key, sb in by_key.items():
             self.assertEqual(sb.layer, "m3")
             self.assertEqual(list(sb.pin_indices), [4])
@@ -486,12 +486,12 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
             self.assertEqual((by0, by1), expected_y)
             self.assertEqual((bx0, bx1), (3915, 4195))
 
-    def test_site_backing_pin_shape_ordinals_join_actual_extraction_points(
+    def test_pin_backing_pin_shape_ordinals_join_actual_extraction_points(
         self,
     ) -> None:
         # `forwarded_l_child` places `checked_drawn_l` as `X1` and copies its
         # L-shaped `vss` pin without routing to it. `pin_shape_ordinals` on
-        # `checked_drawn_l`'s `SiteBacking` joins directly to `X1.vss`'s
+        # `checked_drawn_l`'s `PinBacking` joins directly to `X1.vss`'s
         # `Extraction.Pin.points[*].shape` without introducing an extraction
         # dependency into drawing or misrepresenting geometric representatives
         # as electrical extraction points.
@@ -506,7 +506,7 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         l_db = physical_interface_pb2.DrawingBindings.FromString(
             _read_rlocation("CHECKED_L_BINDINGS")
         )
-        l_vss_sb = next(sb for sb in l_db.site_backings if sb.port == "vss")
+        l_vss_sb = next(sb for sb in l_db.pin_backings if sb.port == "vss")
         self.assertEqual(list(l_vss_sb.pin_shape_ordinals), [0])
         # Actual Magic extraction points on X1.vss join via `pin_shape_ordinals`.
         matched_ext_pts = [
@@ -515,7 +515,7 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         self.assertEqual(len(matched_ext_pts), len(x1_vss.points))
         for ext_pt in matched_ext_pts:
             self.assertTrue(ext_pt.nodes)
-        # Geometric `SitePoint` carries no fabricated electrical weight field.
+        # Geometric `InteriorPoint` carries no fabricated electrical weight field.
         self.assertFalse(hasattr(l_vss_sb.representative_points[0], "weight"))
 
     def test_g13_widening_strips_preserve_originating_forwarded_conductor(

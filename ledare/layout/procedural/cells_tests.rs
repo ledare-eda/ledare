@@ -98,13 +98,13 @@ fn a_cells_pin_enters_the_graph_with_what_meets_it() {
     assert_eq!(authored.ports.len(), 1);
     assert_eq!(authored.ports[0].name, "vdd");
     let contacts: Vec<&str> = authored.ports[0]
-        .sites
+        .pins
         .iter()
         .flat_map(|s| s.leaves.iter())
         .filter_map(|l| match &l.kind {
-            Some(expansion_rust_proto::ledare::stick::authored_access_leaf::Kind::ChildSite(
-                cs,
-            )) => Some(cs.contact.as_str()),
+            Some(expansion_rust_proto::ledare::stick::authored_access_leaf::Kind::ChildPin(cs)) => {
+                Some(cs.contact.as_str())
+            }
             _ => None,
         })
         .collect();
@@ -135,12 +135,12 @@ fn exports_of_one_port_are_one_entry_in_their_order() {
         .iter()
         .map(|p| {
             let cs = p
-                .sites
+                .pins
                 .iter()
                 .flat_map(|s| s.leaves.iter())
                 .filter_map(|l| match &l.kind {
                     Some(
-                        expansion_rust_proto::ledare::stick::authored_access_leaf::Kind::ChildSite(
+                        expansion_rust_proto::ledare::stick::authored_access_leaf::Kind::ChildPin(
                             cs,
                         ),
                     ) => Some(cs.contact.clone()),
@@ -700,8 +700,8 @@ fn schematic_bindings_resolve_identical_geometry_by_field_and_reject_wrong_field
     use child_cells::{Child, ChildBinding, Children};
     use declarations_rust_proto::ledare::procedural::{InstanceBinding, SchematicBindings};
     use physical_interface_rust_proto::ledare::{
-        Axis, CanonicalRegion, DesignatedConductor, InterfaceIdentity, InterfacePort, MatingEnd,
-        PhysicalInterface, RegionSlab, Site, YInterval,
+        Axis, CanonicalRegion, DesignatedConductor, InterfaceIdentity, InterfacePin, InterfacePort,
+        MatingEnd, PhysicalInterface, RegionSlab, YInterval,
     };
 
     let text = program(DAC);
@@ -766,7 +766,7 @@ fn schematic_bindings_resolve_identical_geometry_by_field_and_reject_wrong_field
                 ..Default::default()
             }
         };
-        let mut ports_by_net: std::collections::BTreeMap<String, Vec<Site>> =
+        let mut ports_by_net: std::collections::BTreeMap<String, Vec<InterfacePin>> =
             std::collections::BTreeMap::new();
         for pin in &geom.pins {
             let Some(rect) = pin.rect.as_option() else {
@@ -806,9 +806,9 @@ fn schematic_bindings_resolve_identical_geometry_by_field_and_reject_wrong_field
             } else {
                 MessageField::none()
             };
-            let sites = ports_by_net.entry(pin.net.clone()).or_default();
-            let idx = sites.len();
-            sites.push(Site {
+            let pins = ports_by_net.entry(pin.net.clone()).or_default();
+            let idx = pins.len();
+            pins.push(InterfacePin {
                 key: format!("{}:{idx}", pin.net),
                 layer: pin.layer.clone(),
                 region: MessageField::some(CanonicalRegion {
@@ -830,10 +830,10 @@ fn schematic_bindings_resolve_identical_geometry_by_field_and_reject_wrong_field
         }
         let ports: Vec<InterfacePort> = ports_by_net
             .into_iter()
-            .map(|(net, sites)| InterfacePort {
+            .map(|(net, pins)| InterfacePort {
                 can_leave_open: can_leave_open && net == "vss",
                 name: net,
-                sites,
+                pins,
                 ..Default::default()
             })
             .collect();

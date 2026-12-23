@@ -340,18 +340,18 @@ fn contact(c: &Contact, pins: &Ordered<String, Shape>) -> Contact {
         no_cuts: c.no_cuts.clone(),
         ..Default::default()
     };
-    if c.checked_site {
+    if c.checked_pin {
         out.device = c.device.clone();
         out.terminal = c.terminal.clone();
-        out.site_key = c.site_key.clone();
-        out.optional_site = c.optional_site;
-        out.site_region = c.site_region.clone();
-        out.site_orientation = c.site_orientation;
-        out.checked_site = true;
-        out.site_designated_rect = c.site_designated_rect.clone();
-        out.site_origins = c.site_origins.clone();
-        out.site_designated_orientation = c.site_designated_orientation;
-        out.site_mating_ends = c.site_mating_ends.clone();
+        out.pin_key = c.pin_key.clone();
+        out.optional_pin = c.optional_pin;
+        out.pin_region = c.pin_region.clone();
+        out.pin_orientation = c.pin_orientation;
+        out.checked_pin = true;
+        out.pin_designated_rect = c.pin_designated_rect.clone();
+        out.pin_origins = c.pin_origins.clone();
+        out.pin_designated_orientation = c.pin_designated_orientation;
+        out.pin_mating_ends = c.pin_mating_ends.clone();
     }
     out
 }

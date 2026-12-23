@@ -109,7 +109,7 @@ impl Finishing<'_, '_> {
             })
             .collect();
         let checked_abutment = self.checked_eligible_abutment()?;
-        let checked_sites = self.nonrectangular_sites()?;
+        let checked_pins = self.nonrectangular_pins()?;
         Ok(Given {
             images,
             pad_images,
@@ -136,7 +136,7 @@ impl Finishing<'_, '_> {
                 keep_off,
                 least: self.least_rows(),
                 spaces: self.relaxations(Relaxed::AllowMinSpace),
-                checked_sites,
+                checked_pins,
             },
         })
     }
@@ -265,18 +265,18 @@ impl Finishing<'_, '_> {
     /// from spilling into the pin's notches/cavities). Rectangular checked pins
     /// already enforce required via-pad containment before finishing and
     /// retain standard G13 widening and relaxed enclosures.
-    fn nonrectangular_sites(&self) -> Result<Vec<relaxed_room::CheckedSite>, Stop> {
-        let mut sites: Vec<relaxed_room::CheckedSite> = Vec::new();
+    fn nonrectangular_pins(&self) -> Result<Vec<relaxed_room::CheckedPin>, Stop> {
+        let mut pins: Vec<relaxed_room::CheckedPin> = Vec::new();
         let view = crate::checks::RowsView::of(self)?;
         let Some(rows) = view.as_ref().and_then(|v| v.placed.rows.as_option()) else {
-            return Ok(sites);
+            return Ok(pins);
         };
         for contact in rows.rows.iter().flat_map(|row| &row.contacts) {
-            if !contact.checked_site {
+            if !contact.checked_pin {
                 continue;
             }
             let (Some(shape), Some(proto_region)) =
-                (contact.shape.as_option(), contact.site_region.as_option())
+                (contact.shape.as_option(), contact.pin_region.as_option())
             else {
                 continue;
             };
@@ -284,13 +284,13 @@ impl Finishing<'_, '_> {
                 && !region.is_empty()
                 && region.single_rect().is_none()
             {
-                sites.push(relaxed_room::CheckedSite {
+                pins.push(relaxed_room::CheckedPin {
                     layer: shape.layer.clone(),
                     net: shape.net.clone(),
                     region,
                 });
             }
         }
-        Ok(sites)
+        Ok(pins)
     }
 }

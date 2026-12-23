@@ -22,7 +22,7 @@ fn contact(name: &str, matched: bool) -> Contact {
         matched,
         upright: false,
         no_cuts: Vec::new(),
-        checked_site: None,
+        checked_pin: None,
         continuable: None,
     }
 }

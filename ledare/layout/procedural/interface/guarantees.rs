@@ -53,15 +53,15 @@ pub(super) fn author_guarantees(
             }
             TrackedDeclKind::Continuable {
                 port,
-                site,
+                pin_key,
                 along,
                 to,
             } => {
-                let offer = SiteOffer {
+                let offer = PinOffer {
                     offered: Offered::Continuable,
                     port,
                     kind: crossing_kind(scope.inputs),
-                    site: site.as_deref(),
+                    pin_key: pin_key.as_deref(),
                     along: along.as_ref(),
                     group: None,
                     place,
@@ -79,14 +79,14 @@ pub(super) fn author_guarantees(
             TrackedDeclKind::Reaches {
                 port,
                 to,
-                site,
+                pin_key,
                 along,
             } => {
-                let offer = SiteOffer {
+                let offer = PinOffer {
                     offered: Offered::Reaches,
                     port,
                     kind: crossing_kind(scope.inputs),
-                    site: site.as_deref(),
+                    pin_key: pin_key.as_deref(),
                     along: along.as_ref(),
                     group: None,
                     place,
@@ -110,11 +110,11 @@ pub(super) fn author_guarantees(
                     }
                 };
                 for member in members {
-                    let offer = SiteOffer {
+                    let offer = PinOffer {
                         offered: Offered::Reaches,
                         port: &member,
                         kind: Kind::OwnPort,
-                        site: None,
+                        pin_key: None,
                         along: None,
                         group: Some(group),
                         place,
@@ -180,15 +180,15 @@ impl SeenGuarantees {
         &mut self,
         inputs: &Inputs,
         port: &str,
-        site: &str,
+        pin_key: &str,
         place: &Place,
     ) -> Result<(), String> {
-        let key = (port.to_string(), site.to_string());
+        let key = (port.to_string(), pin_key.to_string());
         if let Some(first) = self.continuables.get(&key) {
             return Err(format!(
                 "duplicate active `continuable` guarantee on port {port:?}{} (first at line {}): \
                  one pin offers at most one continuable conductor",
-                site_desc(site),
+                pin_desc(pin_key),
                 line_number(inputs, first)
             ));
         }
@@ -201,19 +201,19 @@ impl SeenGuarantees {
     fn claim_reaches(
         &mut self,
         inputs: &Inputs,
-        (port, site): (&str, &str),
+        (port, pin_key): (&str, &str),
         to: &[String],
         label: &str,
         place: &Place,
     ) -> Vec<String> {
         let mut duplicates = Vec::new();
         for edge in to {
-            let key = (port.to_string(), site.to_string(), edge.clone());
+            let key = (port.to_string(), pin_key.to_string(), edge.clone());
             if let Some((first_place, first_label)) = self.reaches.get(&key) {
                 duplicates.push(format!(
                     "duplicate explicit mating offer on port {port:?}{} side {edge:?}: `{label}` \
                      conflicts with earlier `{first_label}` (at line {})",
-                    site_desc(site),
+                    pin_desc(pin_key),
                     line_number(inputs, first_place)
                 ));
             } else {
@@ -225,11 +225,11 @@ impl SeenGuarantees {
 }
 
 /// ` pin "<key>"`, or "" for the single unnamed pin.
-fn site_desc(site: &str) -> String {
-    if site.is_empty() {
+fn pin_desc(pin_key: &str) -> String {
+    if pin_key.is_empty() {
         String::new()
     } else {
-        format!(" pin {site:?}")
+        format!(" pin {pin_key:?}")
     }
 }
 
@@ -263,22 +263,22 @@ enum Offered {
 }
 
 /// A guarantee that offers something at one pin of a port.
-struct SiteOffer<'a> {
+struct PinOffer<'a> {
     offered: Offered,
     port: &'a str,
     /// What the script names `port` as ([`crossing_kind`]).
     kind: Kind,
     /// The pin that the script named.
-    site: Option<&'a str>,
+    pin_key: Option<&'a str>,
     along: Option<&'a ScriptAccessLeaf>,
     /// The group of a `reaches(port_group(...))` that `port` is a member of.
     group: Option<&'a str>,
     place: &'a Place,
 }
 
-impl SiteOffer<'_> {
-    /// The offer's call, bound to `site`, "" for the single unnamed one.
-    fn label(&self, site: &str) -> String {
+impl PinOffer<'_> {
+    /// The offer's call, bound to the pin of `pin_key`, "" for the single unnamed one.
+    fn label(&self, pin_key: &str) -> String {
         let port = self.port;
         let word = match self.offered {
             Offered::Continuable => "continuable",
@@ -286,14 +286,14 @@ impl SiteOffer<'_> {
         };
         match self.group {
             Some(group) => format!("reaches(port_group({group:?})) (member {port:?})"),
-            None if site.is_empty() => format!("{word}({})", self.kind.written(port)),
-            None => format!("{word}({}, key = {site:?})", self.kind.written(port)),
+            None if pin_key.is_empty() => format!("{word}({})", self.kind.written(port)),
+            None => format!("{word}({}, key = {pin_key:?})", self.kind.written(port)),
         }
     }
 
     /// The key of the pin that the offer binds to: the one that it names, or
     /// the port's only one.
-    fn bind_site(&self, authored: &AuthoredInterface) -> Result<String, String> {
+    fn bind_pin(&self, authored: &AuthoredInterface) -> Result<String, String> {
         let port = self.port;
         // How an error names the offer: a `continuable` by its word alone, and
         // so beside its port, and a `reaches` by its call, which has the port.
@@ -303,7 +303,7 @@ impl SiteOffer<'_> {
                 format!("`continuable` on port {port:?}"),
             ),
             Offered::Reaches => {
-                let call = format!("`{}`", self.label(self.site.unwrap_or_default()));
+                let call = format!("`{}`", self.label(self.pin_key.unwrap_or_default()));
                 (call.clone(), call)
             }
         };
@@ -313,17 +313,17 @@ impl SiteOffer<'_> {
             ));
         };
         let keys = || {
-            let keys: Vec<String> = ap.sites.iter().map(|s| format!("{:?}", s.key)).collect();
+            let keys: Vec<String> = ap.pins.iter().map(|s| format!("{:?}", s.key)).collect();
             keys.join(", ")
         };
-        if let Some(req) = self.site {
-            if !ap.named_sites {
+        if let Some(req) = self.pin_key {
+            if !ap.named_pins {
                 return Err(format!(
                     "{called_on_port} specifies `key = {req:?}`, but port {port:?} has a single \
                      unnamed pin: omit `key`"
                 ));
             }
-            if !ap.sites.iter().any(|s| s.key == *req) {
+            if !ap.pins.iter().any(|s| s.key == *req) {
                 return Err(format!(
                     "{called_on_port} references unknown pin {req:?} (available pins: {})",
                     keys()
@@ -331,16 +331,16 @@ impl SiteOffer<'_> {
             }
             return Ok(req.to_string());
         }
-        match (ap.sites.as_slice(), self.group) {
+        match (ap.pins.as_slice(), self.group) {
             ([only], _) => Ok(only.key.clone()),
             ([], _) => Err(format!(
                 "{called} on port {port:?} has no active pin to bind"
             )),
-            (sites, Some(group)) => Err(format!(
+            (pins, Some(group)) => Err(format!(
                 "`reaches(port_group({group:?}))` member {port:?} has {} pins ({}): a group \
                  requires exactly one pin on each member port; declare individual \
                  `reaches(port({port:?}), key = ..., to = ...)` guarantees instead",
-                sites.len(),
+                pins.len(),
                 keys()
             )),
             (_, None) => Err(format!(
@@ -371,19 +371,19 @@ impl SiteOffer<'_> {
 fn author_continuable(
     scope: Scope<'_>,
     recorder: &mut Recorder,
-    offer: &SiteOffer<'_>,
+    offer: &PinOffer<'_>,
     to: Option<&str>,
     seen: &mut SeenGuarantees,
     authored: &mut AuthoredInterface,
     errors: &mut Vec<Diagnostic>,
 ) {
     let place = offer.place;
-    let site = offer.bind_site(authored).and_then(|site| {
-        seen.claim_continuable(scope.inputs, offer.port, &site, place)
-            .map(|()| site)
+    let claimed = offer.bind_pin(authored).and_then(|pin_key| {
+        seen.claim_continuable(scope.inputs, offer.port, &pin_key, place)
+            .map(|()| pin_key)
     });
-    let site = match site {
-        Ok(site) => site,
+    let pin_key = match claimed {
+        Ok(pin_key) => pin_key,
         Err(message) => {
             errors.push(Diagnostic::at(place, message));
             return;
@@ -394,9 +394,9 @@ fn author_continuable(
     };
     authored.continuables.push(AuthoredContinuable {
         port: offer.port.to_string(),
-        label: offer.label(&site),
-        site_key: site,
-        site_explicit: offer.site.is_some(),
+        label: offer.label(&pin_key),
+        pin_key,
+        key_explicit: offer.pin_key.is_some(),
         to_edge: to.unwrap_or_default().to_string(),
         along: along.into(),
         start: bound_u32(place.call.start),
@@ -410,22 +410,22 @@ fn author_continuable(
 fn author_reaches(
     scope: Scope<'_>,
     recorder: &mut Recorder,
-    offer: &SiteOffer<'_>,
+    offer: &PinOffer<'_>,
     to: &[String],
     seen: &mut SeenGuarantees,
     authored: &mut AuthoredInterface,
     errors: &mut Vec<Diagnostic>,
 ) {
     let place = offer.place;
-    let site = match offer.bind_site(authored) {
-        Ok(site) => site,
+    let pin_key = match offer.bind_pin(authored) {
+        Ok(pin_key) => pin_key,
         Err(message) => {
             errors.push(Diagnostic::at(place, message));
             return;
         }
     };
-    let label = offer.label(&site);
-    let duplicates = seen.claim_reaches(scope.inputs, (offer.port, &site), to, &label, place);
+    let label = offer.label(&pin_key);
+    let duplicates = seen.claim_reaches(scope.inputs, (offer.port, &pin_key), to, &label, place);
     if !duplicates.is_empty() {
         errors.extend(duplicates.into_iter().map(|m| Diagnostic::at(place, m)));
         return;
@@ -435,8 +435,8 @@ fn author_reaches(
     };
     authored.reaches.push(AuthoredReaches {
         port: offer.port.to_string(),
-        site_key: site,
-        site_explicit: offer.site.is_some(),
+        pin_key,
+        key_explicit: offer.pin_key.is_some(),
         to_edges: to.to_vec(),
         along: along.into(),
         label,

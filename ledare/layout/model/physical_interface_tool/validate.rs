@@ -34,8 +34,8 @@ use crate::inputs::{
     Arguments, AuthoredInput, check_library_pdk, decoded, read_authored, read_bytes, read_tree,
     write_bytes,
 };
-use crate::sites::{
-    SiteMetalCoverage, validate_site_and_origin_references, validate_site_metal_coverage,
+use crate::pins::{
+    PinMetalCoverage, validate_pin_and_origin_references, validate_pin_metal_coverage,
 };
 use crate::whole_forwards::{resolve_whole_forward_connects, validate_whole_forwards};
 
@@ -196,7 +196,7 @@ pub(super) fn run_validate(args: &[String]) -> Result<(), String> {
     if let Some(bindings) = inputs.bindings.as_ref() {
         check_bindings(&block, bindings)?;
     }
-    check_published_sites(&block, &published)?;
+    check_published_pins(&block, &published)?;
 
     let bytes = canonical_bytes(&published).map_err(|e| e.to_string())?;
     let published_identity = expected_identity_of(&published).map_err(|e| e.to_string())?;
@@ -706,7 +706,7 @@ fn check_bindings(block: &Block<'_>, bindings: &SchematicBindings) -> Result<(),
 
 /// Checks the published whole forwards, pins and guarantees against the placed
 /// children and the drawn metal.
-fn check_published_sites(block: &Block<'_>, published: &PhysicalInterface) -> Result<(), String> {
+fn check_published_pins(block: &Block<'_>, published: &PhysicalInterface) -> Result<(), String> {
     let Block {
         inputs,
         placed,
@@ -726,7 +726,7 @@ fn check_published_sites(block: &Block<'_>, published: &PhysicalInterface) -> Re
         return Err(first_err);
     }
     let valid_metals: BTreeSet<&str> = inputs.pdk_rules.metals.iter().map(String::as_str).collect();
-    let ref_violations = validate_site_and_origin_references(
+    let ref_violations = validate_pin_and_origin_references(
         published,
         &valid_metals,
         placed,
@@ -737,10 +737,10 @@ fn check_published_sites(block: &Block<'_>, published: &PhysicalInterface) -> Re
     if let Some((_, _, _, first_err)) = ref_violations.into_iter().next() {
         return Err(first_err);
     }
-    let SiteMetalCoverage {
+    let PinMetalCoverage {
         violations: support_violations,
-        support_by_site,
-    } = validate_site_metal_coverage(
+        support_by_pin,
+    } = validate_pin_metal_coverage(
         published,
         &inputs.tree,
         placed,
@@ -756,7 +756,7 @@ fn check_published_sites(block: &Block<'_>, published: &PhysicalInterface) -> Re
         published,
         &inputs.tree,
         block.bounds,
-        &support_by_site,
+        &support_by_pin,
         &inputs.pdk_rules,
         &mut check_entries,
     ) {

@@ -38,17 +38,17 @@ use crate::rows::rect_value;
 /// `pin(port("X1.vdd"), key = "top")`, a reference used in `only` / `without` pin filters.
 #[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
-pub(crate) struct SiteRefValue {
+pub(crate) struct PinRefValue {
     pub device: String,
     pub terminal: String,
-    pub site: Option<String>,
+    pub pin_key: Option<String>,
 }
 
-starlark_simple_value!(SiteRefValue);
+starlark_simple_value!(PinRefValue);
 
-impl fmt::Display for SiteRefValue {
+impl fmt::Display for PinRefValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match &self.site {
+        match &self.pin_key {
             Some(key) => write!(
                 f,
                 "pin(port(\"{}.{}\"), key = {:?})",
@@ -60,53 +60,53 @@ impl fmt::Display for SiteRefValue {
 }
 
 #[starlark_value(type = "pin")]
-impl<'v> StarlarkValue<'v> for SiteRefValue {}
+impl<'v> StarlarkValue<'v> for PinRefValue {}
 
 /// Placed pin handle returned by `placed.cell(part("X")).port("p").pin([key])`
 /// or `.pins`, and of a subcell by `placed.cell(...).pin(net("n"))`.
 #[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
-pub(crate) struct PlacedSiteValue {
+pub(crate) struct PlacedPinValue {
     pub contact: String,
     pub row: String,
     pub instance: String,
     pub port: String,
-    pub site_key: String,
+    pub pin_key: String,
     pub net: String,
     pub layer: String,
     pub rect: Rect,
     pub optional: bool,
     pub is_rectangle: bool,
     pub has_continuable: bool,
-    pub site_orientation: ProtoAxis,
-    pub site_designated_orientation: ProtoAxis,
-    pub site_designated_rect: Option<Rect>,
+    pub pin_orientation: ProtoAxis,
+    pub pin_designated_orientation: ProtoAxis,
+    pub pin_designated_rect: Option<Rect>,
 }
 
-starlark_simple_value!(PlacedSiteValue);
+starlark_simple_value!(PlacedPinValue);
 
-impl fmt::Display for PlacedSiteValue {
+impl fmt::Display for PlacedPinValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.site_key.is_empty() {
+        if self.pin_key.is_empty() {
             write!(f, "<pin {}.{}>", self.instance, self.port)
         } else {
             write!(
                 f,
                 "<pin {}.{} {:?}>",
-                self.instance, self.port, self.site_key
+                self.instance, self.port, self.pin_key
             )
         }
     }
 }
 
 #[starlark_value(type = "placed_pin")]
-impl<'v> StarlarkValue<'v> for PlacedSiteValue {
+impl<'v> StarlarkValue<'v> for PlacedPinValue {
     fn get_attr(&self, attribute: &str, heap: Heap<'v>) -> Option<Value<'v>> {
         Some(match attribute {
             "name" => heap.alloc(self.contact.as_str()),
             "instance" => heap.alloc(self.instance.as_str()),
             "port" => heap.alloc(self.port.as_str()),
-            "key" => heap.alloc(self.site_key.as_str()),
+            "key" => heap.alloc(self.pin_key.as_str()),
             "net" => net_value(&self.net, heap),
             "layer" => heap.alloc(self.layer.as_str()),
             "rect" => rect_value(&self.rect, heap),
@@ -139,7 +139,7 @@ pub(crate) struct PlacedPortValue {
     pub instance: String,
     pub port: String,
     pub net: String,
-    pub sites: Vec<PlacedSiteValue>,
+    pub pins: Vec<PlacedPinValue>,
 }
 
 starlark_simple_value!(PlacedPortValue);
@@ -171,7 +171,7 @@ fn placed_port_methods(builder: &mut MethodsBuilder) {
 
     #[starlark(attribute)]
     fn pins<'v>(this: &PlacedPortValue, heap: Heap<'v>) -> starlark::Result<Value<'v>> {
-        let items: Vec<Value<'v>> = this.sites.iter().cloned().map(|s| heap.alloc(s)).collect();
+        let items: Vec<Value<'v>> = this.pins.iter().cloned().map(|s| heap.alloc(s)).collect();
         Ok(heap.alloc(AllocList(items)))
     }
 
@@ -207,29 +207,29 @@ impl PlacedPortValue {
         call: &Call,
         key: Option<Value<'_>>,
         written: &dyn Fn(Option<&str>) -> String,
-    ) -> starlark::Result<PlacedSiteValue> {
+    ) -> starlark::Result<PlacedPinValue> {
         let avail = || -> String {
-            let names: Vec<String> = (self.sites.iter())
+            let names: Vec<String> = (self.pins.iter())
                 .map(|s| {
-                    if s.site_key.is_empty() {
+                    if s.pin_key.is_empty() {
                         "<unnamed>".to_string()
                     } else {
-                        format!("{:?}", s.site_key)
+                        format!("{:?}", s.pin_key)
                     }
                 })
                 .collect();
             names.join(", ")
         };
         let Some(key) = key else {
-            return match self.sites.as_slice() {
-                [only] if only.site_key.is_empty() => Ok(only.clone()),
+            return match self.pins.as_slice() {
+                [only] if only.pin_key.is_empty() => Ok(only.clone()),
                 [only] => Err(call.fail(format!(
                     "{} expects an unnamed pin, but `{}.{}` has named pin {:?}: write {}",
                     written(None),
                     self.instance,
                     self.port,
-                    only.site_key,
-                    written(Some(&only.site_key)),
+                    only.pin_key,
+                    written(Some(&only.pin_key)),
                 ))),
                 [] => Err(call.fail(format!(
                     "`{}.{}` has no placed pins",
@@ -238,7 +238,7 @@ impl PlacedPortValue {
                 _ => Err(call.fail(format!(
                     "{} is ambiguous across {} pins ({}); pass a pin key explicitly",
                     written(None),
-                    self.sites.len(),
+                    self.pins.len(),
                     avail()
                 ))),
             };
@@ -251,7 +251,7 @@ impl PlacedPortValue {
                 written(Some(key))
             )));
         }
-        (self.sites.iter().find(|s| s.site_key == key).cloned()).ok_or_else(|| {
+        (self.pins.iter().find(|s| s.pin_key == key).cloned()).ok_or_else(|| {
             call.fail(format!(
                 "{} names unknown pin {key:?} (available pins: {})",
                 written(Some(key)),
@@ -401,11 +401,11 @@ impl<'v> StarlarkValue<'v> for PlacedRowsValue {
     }
 }
 
-pub(super) fn site_value_from_contact(row: &Row, c: &Contact) -> PlacedSiteValue {
+pub(super) fn pin_value_from_contact(row: &Row, c: &Contact) -> PlacedPinValue {
     let shape = c.shape.as_option().cloned().unwrap_or_default();
     let rect = shape.rect.as_option().cloned().unwrap_or_default();
-    let is_rectangle = if c.checked_site {
-        c.site_region
+    let is_rectangle = if c.checked_pin {
+        c.pin_region
             .as_option()
             .and_then(|r| physical_interface::Region::from_proto_normalized(r).ok())
             .map(|r| r.is_rectangle())
@@ -413,38 +413,38 @@ pub(super) fn site_value_from_contact(row: &Row, c: &Contact) -> PlacedSiteValue
     } else {
         true
     };
-    let site_designated_orientation = c
-        .site_designated_orientation
+    let pin_designated_orientation = c
+        .pin_designated_orientation
         .as_known()
         .unwrap_or(ProtoAxis::AXIS_UNSPECIFIED);
-    let has_continuable = if c.checked_site {
-        c.site_mating_ends.iter().any(|e| e.continuable)
+    let has_continuable = if c.checked_pin {
+        c.pin_mating_ends.iter().any(|e| e.continuable)
     } else {
         c.kind.as_known() == Some(ContactKind::RAIL)
     };
-    let site_designated_rect = c.site_designated_rect.as_option().cloned();
-    let site_orientation = physical_interface::placed_site_effective_orientation(
-        c.site_orientation
+    let pin_designated_rect = c.pin_designated_rect.as_option().cloned();
+    let pin_orientation = physical_interface::placed_pin_effective_orientation(
+        c.pin_orientation
             .as_known()
             .unwrap_or(ProtoAxis::AXIS_UNSPECIFIED),
-        site_designated_rect.is_some(),
-        site_designated_orientation,
+        pin_designated_rect.is_some(),
+        pin_designated_orientation,
     );
-    PlacedSiteValue {
+    PlacedPinValue {
         contact: c.name.clone(),
         row: row.name.clone(),
         instance: c.device.clone(),
         port: c.terminal.clone(),
-        site_key: c.site_key.clone(),
+        pin_key: c.pin_key.clone(),
         net: shape.net,
         layer: shape.layer,
         rect,
-        optional: c.optional_site,
+        optional: c.optional_pin,
         is_rectangle,
         has_continuable,
-        site_orientation,
-        site_designated_orientation,
-        site_designated_rect,
+        pin_orientation,
+        pin_designated_orientation,
+        pin_designated_rect,
     }
 }
 
@@ -458,17 +458,17 @@ fn build_placed_instance_value(
         Some(pi) => {
             let mut ports = Vec::with_capacity(pi.ports.len());
             for p in &pi.ports {
-                let sites: Vec<PlacedSiteValue> = p
+                let pins: Vec<PlacedPinValue> = p
                     .contacts
                     .iter()
                     .filter_map(|cname| row.contacts.iter().find(|c| c.name == *cname))
-                    .map(|c| site_value_from_contact(row, c))
+                    .map(|c| pin_value_from_contact(row, c))
                     .collect();
                 ports.push(PlacedPortValue {
                     instance: instance_name.to_string(),
                     port: p.name.clone(),
                     net: p.parent_net.clone(),
-                    sites,
+                    pins,
                 });
             }
             PlacedInstanceValue {
@@ -498,15 +498,15 @@ fn build_placed_instance_value(
                         .and_then(|c| c.shape.as_option())
                         .map(|s| s.net.clone())
                         .unwrap_or_default();
-                    let sites = cs
+                    let pins = cs
                         .into_iter()
-                        .map(|c| site_value_from_contact(row, c))
+                        .map(|c| pin_value_from_contact(row, c))
                         .collect();
                     PlacedPortValue {
                         instance: instance_name.to_string(),
                         port: port.to_string(),
                         net,
-                        sites,
+                        pins,
                     }
                 })
                 .collect();
@@ -540,8 +540,8 @@ fn placed_subcell_summary(rows: &Rows, row_name: &str, sub_name: &str) -> String
                     .contacts
                     .iter()
                     .filter_map(|cn| row.contacts.iter().find(|c| c.name == *cn))
-                    .filter(|c| !c.site_key.is_empty())
-                    .map(|c| format!("{:?}", c.site_key))
+                    .filter(|c| !c.pin_key.is_empty())
+                    .map(|c| format!("{:?}", c.pin_key))
                     .collect();
                 if keys.is_empty() {
                     format!("{:?}", p.name)
@@ -589,14 +589,14 @@ pub(crate) fn intervening_subcell_for_instance(
 
 /// Formatted list of explicit pin keys declared by private subcell `sub_name`
 /// on crossing net `net`, when available.
-pub(crate) fn subcell_site_keys_hint(inputs: &Inputs, sub_name: &str, net: &str) -> Option<String> {
+pub(crate) fn subcell_pin_keys_hint(inputs: &Inputs, sub_name: &str, net: &str) -> Option<String> {
     let iface = inputs.subcell(sub_name)?.interface.as_option()?;
     let port = iface.ports.iter().find(|p| p.name == net)?;
-    if port.single_unnamed_site {
+    if port.single_unnamed_pin {
         return Some("<single unnamed pin>".to_string());
     }
     let keys: Vec<String> = port
-        .sites
+        .pins
         .iter()
         .filter(|s| !s.key.is_empty())
         .map(|s| format!("{:?}", s.key))

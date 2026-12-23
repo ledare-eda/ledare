@@ -9,13 +9,13 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use geometry::Rect;
 use physical_interface::region::Region;
 use physical_interface_rust_proto::ledare::{
-    ContributionKind, InterfacePort, LayerOwnership, RunContribution, Site,
+    ContributionKind, InterfacePin, InterfacePort, LayerOwnership, RunContribution,
 };
 
 use crate::PlacedChildInput;
 use crate::choices::terminal_endpoints;
 use crate::context::WiringContext;
-use crate::net_graph::{GraphNode, GraphNodeKind, PlacedSiteInfo};
+use crate::net_graph::{GraphNode, GraphNodeKind, PlacedPinInfo};
 use crate::rules::pi_rect_checked;
 use crate::via_landings::ViaGroup;
 
@@ -33,11 +33,11 @@ pub(super) struct NetNodes {
     pub(super) wire_terminal_by_layer: BTreeMap<String, Vec<(usize, Rect)>>,
     /// Parent cuts for parent-to-parent cut connectivity.
     pub(super) parent_cuts: Vec<(usize, String, Rect)>,
-    pub(super) placed_sites: Vec<PlacedSiteInfo>,
-    /// Indices into `placed_sites` by `(instance, port, site_key)`.
-    pub(super) child_site_index: HashMap<(String, String, String), usize>,
-    /// Indices into `placed_sites` by layer.
-    pub(super) sites_by_layer: BTreeMap<String, Vec<usize>>,
+    pub(super) placed_pins: Vec<PlacedPinInfo>,
+    /// Indices into `placed_pins` by `(instance, port, pin_key)`.
+    pub(super) child_pin_index: HashMap<(String, String, String), usize>,
+    /// Indices into `placed_pins` by layer.
+    pub(super) pins_by_layer: BTreeMap<String, Vec<usize>>,
 }
 
 impl NetNodes {
@@ -49,7 +49,7 @@ impl NetNodes {
         let seen_contrib_shapes = found.add_contributions(net, context);
         found.add_uncovered_ownership(net, context, seen_contrib_shapes);
         found.add_terminal_pieces(net, context);
-        found.add_child_sites(net, context);
+        found.add_child_pins(net, context);
         found
     }
 
@@ -175,24 +175,29 @@ impl NetNodes {
         }
     }
 
-    /// Creates one node per placed checked child `(instance, port, site_key)`
+    /// Creates one node per placed checked child `(instance, port, pin_key)`
     /// connected to `net` (including optional pins; never adding internal
     /// edges between different ports or pins of the child).
-    fn add_child_sites(&mut self, net: &str, context: &WiringContext<'_>) {
+    fn add_child_pins(&mut self, net: &str, context: &WiringContext<'_>) {
         for child in context.children_by_inst.values() {
             for cport in &child.interface.ports {
                 if context.net_of_pin(child.instance, &cport.name) != Some(net) {
                     continue;
                 }
-                for site in &cport.sites {
-                    self.add_child_site(child, cport, site);
+                for pin in &cport.pins {
+                    self.add_child_pin(child, cport, pin);
                 }
             }
         }
     }
 
-    fn add_child_site(&mut self, child: &PlacedChildInput<'_>, cport: &InterfacePort, site: &Site) {
-        let Some(proto_reg) = site.region.as_option() else {
+    fn add_child_pin(
+        &mut self,
+        child: &PlacedChildInput<'_>,
+        cport: &InterfacePort,
+        pin: &InterfacePin,
+    ) {
+        let Some(proto_reg) = pin.region.as_option() else {
             return;
         };
         let Ok(local_reg) = Region::from_proto_normalized(proto_reg) else {
@@ -205,38 +210,35 @@ impl NetNodes {
             return;
         }
         let inst_name = child.instance;
-        let label = if site.key.is_empty() {
-            format!("site:{inst_name}.{}@{}", cport.name, site.layer)
+        let label = if pin.key.is_empty() {
+            format!("pin:{inst_name}.{}@{}", cport.name, pin.layer)
         } else {
-            format!(
-                "site:{inst_name}.{}:{}@{}",
-                cport.name, site.key, site.layer
-            )
+            format!("pin:{inst_name}.{}:{}@{}", cport.name, pin.key, pin.layer)
         };
         let nid = self.add_node(
             label,
-            GraphNodeKind::ChildSite {
-                layer: site.layer.clone(),
+            GraphNodeKind::ChildPin {
+                layer: pin.layer.clone(),
                 region: transformed_reg.clone(),
             },
         );
-        let site_idx = self.placed_sites.len();
-        self.placed_sites.push(PlacedSiteInfo {
+        let pin_idx = self.placed_pins.len();
+        self.placed_pins.push(PlacedPinInfo {
             node_id: nid,
             instance: inst_name.to_string(),
             port: cport.name.clone(),
-            site_key: site.key.clone(),
-            layer: site.layer.clone(),
+            pin_key: pin.key.clone(),
+            layer: pin.layer.clone(),
             region: transformed_reg,
         });
-        self.child_site_index.insert(
-            (inst_name.to_string(), cport.name.clone(), site.key.clone()),
-            site_idx,
+        self.child_pin_index.insert(
+            (inst_name.to_string(), cport.name.clone(), pin.key.clone()),
+            pin_idx,
         );
-        self.sites_by_layer
-            .entry(site.layer.clone())
+        self.pins_by_layer
+            .entry(pin.layer.clone())
             .or_default()
-            .push(site_idx);
+            .push(pin_idx);
     }
 
     fn add_via_cut(

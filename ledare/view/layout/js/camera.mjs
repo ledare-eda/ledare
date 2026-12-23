@@ -224,7 +224,7 @@ function interfaceBounds(view) {
   };
   if (iface.outline) includeRect(iface.outline);
   for (const p of iface.ports || []) {
-    for (const s of p.sites || []) {
+    for (const s of p.pins || []) {
       if (s.bounds) includeRect(s.bounds);
     }
   }

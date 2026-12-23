@@ -496,7 +496,7 @@ fn half_turn_stacked_pins_match_exact_written_about_and_list_unpaired() {
 }
 
 #[test]
-fn authored_child_site_exports_participate_in_unpaired_symmetry_checks() {
+fn authored_child_pin_exports_participate_in_unpaired_symmetry_checks() {
     // Equivalent to `cells_passed_within.stk`, written with explicit `interface` child-pin
     // exports instead of `pass_through`: `mirror_x` within [lone, other] must list the
     // unpaired child pins instead of failing with a fatal "mirror_x pairs no node" refusal.
@@ -553,7 +553,7 @@ fn authored_child_site_exports_participate_in_unpaired_symmetry_checks() {
 }
 
 #[test]
-fn authored_stacked_unpaired_sites_point_to_their_own_site_expressions() {
+fn authored_stacked_unpaired_pins_point_to_their_own_pin_expressions() {
     use buffa::MessageField;
     use cell_rust_proto::ledare::Rect as ProtoRect;
 
@@ -646,12 +646,12 @@ fn authored_stacked_unpaired_sites_point_to_their_own_site_expressions() {
             .clone();
         row.contacts
             .retain(|c| !(c.device == device && c.terminal == "s"));
-        for (site_key, dy) in [("north", 800i64), ("south", 0i64)] {
+        for (pin_key, dy) in [("north", 800i64), ("south", 0i64)] {
             let mut c = base.clone();
-            c.name = format!("{row_name}.{device}.s.{site_key}");
-            c.site_key = site_key.into();
-            c.checked_site = true;
-            c.site_region =
+            c.name = format!("{row_name}.{device}.s.{pin_key}");
+            c.pin_key = pin_key.into();
+            c.checked_pin = true;
+            c.pin_region =
                 MessageField::some(physical_interface_rust_proto::ledare::CanonicalRegion {
                     slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
                         x0: 1000,
@@ -719,7 +719,7 @@ fn authored_stacked_unpaired_sites_point_to_their_own_site_expressions() {
 }
 
 #[test]
-fn explicitly_exported_optional_sites_participate_in_symmetry_pairing_and_unpaired() {
+fn explicitly_exported_optional_pins_participate_in_symmetry_pairing_and_unpaired() {
     use buffa::MessageField;
     use cell_rust_proto::ledare::Rect as ProtoRect;
     use physical_interface_rust_proto::ledare::{CanonicalRegion, RegionSlab, YInterval};
@@ -810,16 +810,16 @@ fn explicitly_exported_optional_sites_participate_in_symmetry_pairing_and_unpair
                 .clone();
             row.contacts
                 .retain(|c| !(c.device == device && c.terminal == "s"));
-            for (site_key, x0, x1, optional) in [
+            for (pin_key, x0, x1, optional) in [
                 ("left", 100i64, 300i64, false),
                 ("bus", 600i64, 1400i64, true),
             ] {
                 let mut c = base.clone();
-                c.name = format!("{row_name}.{device}.s.{site_key}");
-                c.site_key = site_key.into();
-                c.checked_site = true;
-                c.optional_site = optional;
-                c.site_region = MessageField::some(CanonicalRegion {
+                c.name = format!("{row_name}.{device}.s.{pin_key}");
+                c.pin_key = pin_key.into();
+                c.checked_pin = true;
+                c.optional_pin = optional;
+                c.pin_region = MessageField::some(CanonicalRegion {
                     slabs: vec![RegionSlab {
                         x0,
                         x1,

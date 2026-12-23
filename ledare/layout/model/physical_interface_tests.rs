@@ -12,7 +12,7 @@ use geometry::Rect;
 use physical_interface_rust_proto::ledare::{
     CanonicalRegion, ChildInterfaceDigest, ChildRequirementOrigin, ContributionKind,
     DesignatedConductor, DrawingBindings, FinishingKind, Guarantee, MatingEnd,
-    MatingOfferGuarantee, RegionSlab, Requirement, RequirementOrigin, SiteOrigin,
+    MatingOfferGuarantee, PinOrigin, RegionSlab, Requirement, RequirementOrigin,
     YInterval as YIntervalPb,
 };
 
@@ -218,7 +218,7 @@ fn canonical_public_bytes_excludes_only_target_label_and_normalizes_regions() {
     let mut iface_b = make_checked_interface(&tree, "@@//pkg_b:inv_alias");
 
     // Split iface_b's pin region into two uncoalesced slabs (same coverage).
-    iface_b.ports[0].sites[0].region = MessageField::some(CanonicalRegion {
+    iface_b.ports[0].pins[0].region = MessageField::some(CanonicalRegion {
         slabs: vec![
             RegionSlab {
                 x0: 0,
@@ -274,10 +274,10 @@ fn canonical_public_bytes_excludes_only_target_label_and_normalizes_regions() {
 
     // Changing origins changes canonical_public_bytes.
     let mut origin_changed = iface_a.clone();
-    origin_changed.ports[0].sites[0].origins.push(SiteOrigin {
+    origin_changed.ports[0].pins[0].origins.push(PinOrigin {
         instance: "X1".to_string(),
         port: "y".to_string(),
-        site_key: "top".to_string(),
+        pin_key: "top".to_string(),
         ..Default::default()
     });
     assert_ne!(
@@ -483,14 +483,14 @@ fn project_external_gds_preserves_pins_and_is_refused_by_checked_gates() {
     );
     assert_eq!(iface.ports.len(), 2);
     assert_eq!(iface.ports[0].name, "vdd");
-    assert!(!iface.ports[0].single_unnamed_site);
-    assert_eq!(iface.ports[0].sites.len(), 2);
-    assert_eq!(iface.ports[0].sites[0].layer, "m3");
-    assert_eq!(iface.ports[0].sites[1].layer, "m2");
+    assert!(!iface.ports[0].single_unnamed_pin);
+    assert_eq!(iface.ports[0].pins.len(), 2);
+    assert_eq!(iface.ports[0].pins[0].layer, "m3");
+    assert_eq!(iface.ports[0].pins[1].layer, "m2");
     assert_eq!(iface.ports[1].name, "out");
-    assert!(iface.ports[1].single_unnamed_site);
-    assert_eq!(iface.ports[1].sites.len(), 1);
-    assert_eq!(iface.ports[1].sites[0].layer, "m2");
+    assert!(iface.ports[1].single_unnamed_pin);
+    assert_eq!(iface.ports[1].pins.len(), 1);
+    assert_eq!(iface.ports[1].pins[0].layer, "m2");
 
     // Report is unchecked and failed, and binds candidate_digest.
     assert!(!report.checked);
@@ -979,39 +979,39 @@ fn region_intersect_overlap_and_interior_point_on_l_and_u_shapes() {
 }
 
 #[test]
-fn site_representative_point_for_pin_and_authored_parent_forwarded_site_keys() {
+fn pin_representative_point_for_pin_and_authored_parent_forwarded_pin_keys() {
     use crate::drawing_bindings::{
-        bind_authored_sites_to_drawing_bindings, site_representative_point_for_pin,
+        bind_authored_pins_to_drawing_bindings, pin_representative_point_for_pin,
     };
     use buffa::Message;
     use cell_rust_proto::ledare::{Cell, Geometry, Library, Pin, Shape, cell};
     use cell_tree::Tree;
     use physical_interface_rust_proto::ledare::{
-        DrawingBindings, ForwardedCopy, InterfaceIdentity, InterfacePort, PhysicalInterface, Site,
-        SiteBacking, SiteOrigin, SitePoint,
+        DrawingBindings, ForwardedCopy, InterfaceIdentity, InterfacePin, InterfacePort,
+        InteriorPoint, PhysicalInterface, PinBacking, PinOrigin,
     };
 
     // 1. Wide L-shape with slab boundary at 4100 nm covers the full pin's
-    // midpoint (4055, 1842), so `site_representative_point_for_pin` preserves
+    // midpoint (4055, 1842), so `pin_representative_point_for_pin` preserves
     // (4055, 1842) rather than shifting to the largest slab's midpoint (4007, 1842).
     let full_pin = rect(3915, 40, 4195, 3645);
     let wide_l =
         Region::from_rects([rect(3915, 40, 4100, 3645), rect(4100, 40, 4195, 500)]).unwrap();
-    let wide_pt = site_representative_point_for_pin("m3", &wide_l, &full_pin).expect("wide L pt");
+    let wide_pt = pin_representative_point_for_pin("m3", &wide_l, &full_pin).expect("wide L pt");
     assert_eq!((wide_pt.x_nm, wide_pt.y_nm), (4055, 1842));
 
     // Narrow L-shape with slab boundary at 4000 nm leaves (4055, 1842) in the
-    // empty notch, so `site_representative_point_for_pin` falls back to interior (3957, 1842).
+    // empty notch, so `pin_representative_point_for_pin` falls back to interior (3957, 1842).
     let narrow_l =
         Region::from_rects([rect(3915, 40, 4000, 3645), rect(4000, 40, 4195, 500)]).unwrap();
     let narrow_pt =
-        site_representative_point_for_pin("m3", &narrow_l, &full_pin).expect("narrow L pt");
+        pin_representative_point_for_pin("m3", &narrow_l, &full_pin).expect("narrow L pt");
     assert_eq!((narrow_pt.x_nm, narrow_pt.y_nm), (3957, 1842));
     assert!(narrow_l.contains_point(narrow_pt.x_nm, narrow_pt.y_nm));
 
     // 2. Checked parent declaring `vss` pins `left` (origin X1.vss) and
-    // `right` (origin X2.vss) binds those authored `parent_site_key`s onto
-    // `forwarded_copies` as well as `site_backings`.
+    // `right` (origin X2.vss) binds those authored `parent_pin_key`s onto
+    // `forwarded_copies` as well as `pin_backings`.
     let r_left = rect(-4195, 200, -3915, 3805);
     let r_right = rect(3915, 200, 4195, 3805);
     let proto_r = |r: Rect| {
@@ -1084,9 +1084,9 @@ fn site_representative_point_for_pin_and_authored_parent_forwarded_site_keys() {
                 scope: "X1".to_string(),
                 instance: "X1".to_string(),
                 child_port: "vss".to_string(),
-                child_site_key: String::new(),
+                child_pin_key: String::new(),
                 parent_port: "vss".to_string(),
-                parent_site_key: String::new(),
+                parent_pin_key: String::new(),
                 layer: "m3".to_string(),
                 rect: proto_r(r_left),
                 region: MessageField::some(left_reg.to_proto()),
@@ -1097,9 +1097,9 @@ fn site_representative_point_for_pin_and_authored_parent_forwarded_site_keys() {
                 scope: "X2".to_string(),
                 instance: "X2".to_string(),
                 child_port: "vss".to_string(),
-                child_site_key: String::new(),
+                child_pin_key: String::new(),
                 parent_port: "vss".to_string(),
-                parent_site_key: String::new(),
+                parent_pin_key: String::new(),
                 layer: "m3".to_string(),
                 rect: proto_r(r_right),
                 region: MessageField::some(right_reg.to_proto()),
@@ -1107,16 +1107,16 @@ fn site_representative_point_for_pin_and_authored_parent_forwarded_site_keys() {
                 ..Default::default()
             },
         ],
-        site_backings: vec![
-            SiteBacking {
+        pin_backings: vec![
+            PinBacking {
                 port: "vss".to_string(),
-                site_key: "pin_0".to_string(),
+                pin_key: "pin_0".to_string(),
                 pin_indices: vec![0],
                 pin_shape_ordinals: vec![0],
                 shape_indices: vec![0],
                 layer: "m3".to_string(),
                 region: MessageField::some(left_reg.to_proto()),
-                representative_points: vec![SitePoint {
+                representative_points: vec![InteriorPoint {
                     layer: "m3".to_string(),
                     x_nm: -4055,
                     y_nm: 2002,
@@ -1124,15 +1124,15 @@ fn site_representative_point_for_pin_and_authored_parent_forwarded_site_keys() {
                 }],
                 ..Default::default()
             },
-            SiteBacking {
+            PinBacking {
                 port: "vss".to_string(),
-                site_key: "pin_1".to_string(),
+                pin_key: "pin_1".to_string(),
                 pin_indices: vec![1],
                 pin_shape_ordinals: vec![1],
                 shape_indices: vec![1],
                 layer: "m3".to_string(),
                 region: MessageField::some(right_reg.to_proto()),
-                representative_points: vec![SitePoint {
+                representative_points: vec![InteriorPoint {
                     layer: "m3".to_string(),
                     x_nm: 4055,
                     y_nm: 2002,
@@ -1147,27 +1147,27 @@ fn site_representative_point_for_pin_and_authored_parent_forwarded_site_keys() {
     let authored = PhysicalInterface {
         ports: vec![InterfacePort {
             name: "vss".to_string(),
-            sites: vec![
-                Site {
+            pins: vec![
+                InterfacePin {
                     key: "left".to_string(),
                     layer: "m3".to_string(),
                     region: MessageField::some(left_reg.to_proto()),
-                    origins: vec![SiteOrigin {
+                    origins: vec![PinOrigin {
                         instance: "X1".to_string(),
                         port: "vss".to_string(),
-                        site_key: String::new(),
+                        pin_key: String::new(),
                         ..Default::default()
                     }],
                     ..Default::default()
                 },
-                Site {
+                InterfacePin {
                     key: "right".to_string(),
                     layer: "m3".to_string(),
                     region: MessageField::some(right_reg.to_proto()),
-                    origins: vec![SiteOrigin {
+                    origins: vec![PinOrigin {
                         instance: "X2".to_string(),
                         port: "vss".to_string(),
-                        site_key: String::new(),
+                        pin_key: String::new(),
                         ..Default::default()
                     }],
                     ..Default::default()
@@ -1178,13 +1178,13 @@ fn site_representative_point_for_pin_and_authored_parent_forwarded_site_keys() {
         ..Default::default()
     };
 
-    let bound = bind_authored_sites_to_drawing_bindings(&raw_db, &authored, &tree);
+    let bound = bind_authored_pins_to_drawing_bindings(&raw_db, &authored, &tree);
     validate_drawing_bindings(&bound, &tree).expect("bound parent bindings must validate");
     assert_eq!(
         bound
-            .site_backings
+            .pin_backings
             .iter()
-            .map(|sb| sb.site_key.as_str())
+            .map(|sb| sb.pin_key.as_str())
             .collect::<Vec<_>>(),
         vec!["left", "right"]
     );
@@ -1192,7 +1192,7 @@ fn site_representative_point_for_pin_and_authored_parent_forwarded_site_keys() {
         bound
             .forwarded_copies
             .iter()
-            .map(|fc| (fc.instance.as_str(), fc.parent_site_key.as_str()))
+            .map(|fc| (fc.instance.as_str(), fc.parent_pin_key.as_str()))
             .collect::<Vec<_>>(),
         vec![("X1", "left"), ("X2", "right")]
     );
@@ -1445,13 +1445,13 @@ fn merge_and_validate_segment_handles_and_terminal_endpoints() {
 }
 
 #[test]
-fn forwarded_l_shaped_site_across_private_cut_merges_cleanly_in_all_eight_orientations() {
+fn forwarded_l_shaped_pin_across_private_cut_merges_cleanly_in_all_eight_orientations() {
     use crate::drawing_bindings::{
-        bind_authored_sites_to_drawing_bindings, merge_drawing_bindings, transform_site_point,
+        bind_authored_pins_to_drawing_bindings, merge_drawing_bindings, transform_interior_point,
     };
     use physical_interface_rust_proto::ledare::{
-        DrawingBindings, FlattenedSubcell, ForwardedCopy, InterfacePort, PhysicalInterface, Site,
-        SiteBacking, SitePoint,
+        DrawingBindings, FlattenedSubcell, ForwardedCopy, InterfacePin, InterfacePort,
+        InteriorPoint, PhysicalInterface, PinBacking,
     };
 
     // Exact L-shaped `d` pin on `checked_leaf` (`(400, 565)-(550, 1770)` and
@@ -1461,7 +1461,7 @@ fn forwarded_l_shaped_site_across_private_cut_merges_cleanly_in_all_eight_orient
     let slab_a = rect(400, 565, 550, 1770);
     let slab_b = rect(550, 565, 680, 915);
     let l_region = Region::from_rects([slab_a, slab_b]).unwrap();
-    let child_rep = SitePoint {
+    let child_rep = InteriorPoint {
         layer: "m3".into(),
         x_nm: 475,
         y_nm: 1167,
@@ -1476,9 +1476,9 @@ fn forwarded_l_shaped_site_across_private_cut_merges_cleanly_in_all_eight_orient
                 scope: "X1".into(),
                 instance: "X1".into(),
                 child_port: "d".into(),
-                child_site_key: String::new(),
+                child_pin_key: String::new(),
                 parent_port: "d".into(),
-                parent_site_key: String::new(),
+                parent_pin_key: String::new(),
                 layer: "m3".into(),
                 rect: proto_rect_of(slab_a.x0, slab_a.y0, slab_a.x1, slab_a.y1),
                 region: MessageField::some(Region::from_rects([slab_a]).unwrap().to_proto()),
@@ -1489,9 +1489,9 @@ fn forwarded_l_shaped_site_across_private_cut_merges_cleanly_in_all_eight_orient
                 scope: "X1".into(),
                 instance: "X1".into(),
                 child_port: "d".into(),
-                child_site_key: String::new(),
+                child_pin_key: String::new(),
                 parent_port: "d".into(),
-                parent_site_key: String::new(),
+                parent_pin_key: String::new(),
                 layer: "m3".into(),
                 rect: proto_rect_of(slab_b.x0, slab_b.y0, slab_b.x1, slab_b.y1),
                 region: MessageField::some(Region::from_rects([slab_b]).unwrap().to_proto()),
@@ -1499,9 +1499,9 @@ fn forwarded_l_shaped_site_across_private_cut_merges_cleanly_in_all_eight_orient
                 ..Default::default()
             },
         ],
-        site_backings: vec![SiteBacking {
+        pin_backings: vec![PinBacking {
             port: "d".into(),
-            site_key: String::new(),
+            pin_key: String::new(),
             pin_indices: vec![0, 1],
             pin_shape_ordinals: vec![0, 1],
             representative_points: vec![child_rep.clone()],
@@ -1543,9 +1543,9 @@ fn forwarded_l_shaped_site_across_private_cut_merges_cleanly_in_all_eight_orient
                 scope: "X1".into(),
                 instance: "cut".into(),
                 child_port: "d".into(),
-                child_site_key: String::new(),
+                child_pin_key: String::new(),
                 parent_port: "d".into(),
-                parent_site_key: String::new(),
+                parent_pin_key: String::new(),
                 layer: "m3".into(),
                 rect: proto_rect_of(r.x0, r.y0, r.x1, r.y1),
                 region: MessageField::some(Region::from_rects([*r]).unwrap().to_proto()),
@@ -1615,7 +1615,7 @@ fn forwarded_l_shaped_site_across_private_cut_merges_cleanly_in_all_eight_orient
             assert_eq!(fc.pin_index, idx as u32, "tf={tf:?}");
             assert_eq!(fc.instance, "X1", "tf={tf:?}");
             assert_eq!(fc.child_port, "d", "tf={tf:?}");
-            assert_eq!(fc.child_site_key, "", "tf={tf:?}");
+            assert_eq!(fc.child_pin_key, "", "tf={tf:?}");
             let fc_reg = Region::from_proto_strict(fc.region.as_option().unwrap()).unwrap();
             assert_eq!(fc_reg.single_rect(), Some(parent_slabs[idx]), "tf={tf:?}");
             union_region = union_region.union(&fc_reg);
@@ -1628,15 +1628,15 @@ fn forwarded_l_shaped_site_across_private_cut_merges_cleanly_in_all_eight_orient
             outline: proto_rect_of(-5000, -5000, 5000, 5000),
             ports: vec![InterfacePort {
                 name: "d".into(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m3".into(),
                     region: MessageField::some(parent_region.to_proto()),
-                    origins: vec![SiteOrigin {
+                    origins: vec![PinOrigin {
                         instance: "X1".into(),
                         port: "d".into(),
-                        site_key: String::new(),
+                        pin_key: String::new(),
                         ..Default::default()
                     }],
                     ..Default::default()
@@ -1645,7 +1645,7 @@ fn forwarded_l_shaped_site_across_private_cut_merges_cleanly_in_all_eight_orient
             }],
             ..Default::default()
         };
-        let bound = bind_authored_sites_to_drawing_bindings(&merged, &parent_iface, &tree);
+        let bound = bind_authored_pins_to_drawing_bindings(&merged, &parent_iface, &tree);
         validate_drawing_bindings(&bound, &tree)
             .unwrap_or_else(|e| panic!("tf={tf:?}: bound bindings failed validation: {e}"));
         assert_eq!(
@@ -1653,33 +1653,31 @@ fn forwarded_l_shaped_site_across_private_cut_merges_cleanly_in_all_eight_orient
             parent_slabs.len(),
             "tf={tf:?}"
         );
-        assert_eq!(bound.site_backings.len(), 1, "tf={tf:?}");
+        assert_eq!(bound.pin_backings.len(), 1, "tf={tf:?}");
         let sb_reg =
-            Region::from_proto_strict(bound.site_backings[0].region.as_option().unwrap()).unwrap();
+            Region::from_proto_strict(bound.pin_backings[0].region.as_option().unwrap()).unwrap();
         assert_eq!(sb_reg, parent_region, "tf={tf:?}");
-        let expected_rep = transform_site_point(&tf, &child_rep).unwrap();
+        let expected_rep = transform_interior_point(&tf, &child_rep).unwrap();
         assert!(
             merged
-                .site_backings
+                .pin_backings
                 .iter()
                 .flat_map(|sb| &sb.representative_points)
                 .any(|pt| pt.x_nm == expected_rep.x_nm && pt.y_nm == expected_rep.y_nm),
             "tf={tf:?}: expected transformed representative point {expected_rep:?} in {:?}",
-            merged.site_backings
+            merged.pin_backings
         );
     }
 }
 
 #[test]
-fn nested_checked_private_subcell_preserves_authored_site_keys_on_merge() {
-    use crate::drawing_bindings::{
-        bind_authored_sites_to_drawing_bindings, merge_drawing_bindings,
-    };
+fn nested_checked_private_subcell_preserves_authored_pin_keys_on_merge() {
+    use crate::drawing_bindings::{bind_authored_pins_to_drawing_bindings, merge_drawing_bindings};
     use cell_rust_proto::ledare::{Cell, Geometry, Library, Pin, Placement, Shape, cell};
     use cell_tree::Tree;
     use physical_interface_rust_proto::ledare::{
-        DrawingBindings, FlattenedSubcell, ForwardedCopy, InterfaceIdentity, InterfacePort,
-        PhysicalInterface, PlacedInstanceBinding, Site, SitePoint,
+        DrawingBindings, FlattenedSubcell, ForwardedCopy, InterfaceIdentity, InterfacePin,
+        InterfacePort, InteriorPoint, PhysicalInterface, PlacedInstanceBinding,
     };
 
     let pin_rect = Rect::new(0, 0, 200, 400);
@@ -1770,7 +1768,7 @@ fn nested_checked_private_subcell_preserves_authored_site_keys_on_merge() {
         outline: proto_rect_of(0, 0, 200, 400),
         ports: vec![InterfacePort {
             name: "a".into(),
-            sites: vec![Site {
+            pins: vec![InterfacePin {
                 key: "mid_access".into(),
                 layer: "m3".into(),
                 region: MessageField::some(Region::from_rects([pin_rect]).unwrap().to_proto()),
@@ -1780,13 +1778,13 @@ fn nested_checked_private_subcell_preserves_authored_site_keys_on_merge() {
         }],
         ..Default::default()
     };
-    let mid_bound = bind_authored_sites_to_drawing_bindings(&mid_raw_db, &mid_iface, &mid_tree);
+    let mid_bound = bind_authored_pins_to_drawing_bindings(&mid_raw_db, &mid_iface, &mid_tree);
     assert!(
-        mid_bound.authored_sites_bound,
-        "binding an unmerged checked private subcell must mark authored_sites_bound"
+        mid_bound.authored_pins_bound,
+        "binding an unmerged checked private subcell must mark authored_pins_bound"
     );
-    assert_eq!(mid_bound.site_backings.len(), 1);
-    assert_eq!(mid_bound.site_backings[0].site_key, "mid_access");
+    assert_eq!(mid_bound.pin_backings.len(), 1);
+    assert_eq!(mid_bound.pin_backings[0].pin_key, "mid_access");
 
     let outer_geom = Geometry {
         shapes: vec![Shape {
@@ -1821,9 +1819,9 @@ fn nested_checked_private_subcell_preserves_authored_site_keys_on_merge() {
             scope: "mid".into(),
             instance: "mid".into(),
             child_port: "a".into(),
-            child_site_key: String::new(),
+            child_pin_key: String::new(),
             parent_port: "a".into(),
-            parent_site_key: String::new(),
+            parent_pin_key: String::new(),
             layer: "m3".into(),
             rect: proto_rect_of(0, 0, 200, 400),
             region: MessageField::some(Region::from_rects([pin_rect]).unwrap().to_proto()),
@@ -1845,13 +1843,13 @@ fn nested_checked_private_subcell_preserves_authored_site_keys_on_merge() {
 
     assert_eq!(merged.forwarded_copies.len(), 1);
     assert_eq!(
-        merged.forwarded_copies[0].child_site_key, "mid_access",
+        merged.forwarded_copies[0].child_pin_key, "mid_access",
         "nested checked private subcell pin key must survive bottom-up flattening"
     );
     assert!(
-        merged.site_backings[0]
+        merged.pin_backings[0]
             .representative_points
-            .contains(&SitePoint {
+            .contains(&InteriorPoint {
                 layer: "m3".into(),
                 x_nm: 100,
                 y_nm: 200,
@@ -1895,8 +1893,8 @@ fn continuable_strip_validates_half_width_depth_threshold_and_pdk_rules() {
             outline: MessageField::some(proto_rect(outline)),
             ports: vec![InterfacePort {
                 name: "vdd".into(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m1".into(),
                     region: MessageField::some(region.to_proto()),
@@ -1922,7 +1920,7 @@ fn continuable_strip_validates_half_width_depth_threshold_and_pdk_rules() {
                 kind: Some(guarantee::Kind::MatingOffer(Box::new(
                     MatingOfferGuarantee {
                         port: "vdd".into(),
-                        site_key: String::new(),
+                        pin_key: String::new(),
                         side: EnumValue::from(end_side),
                         continuable,
                         ..Default::default()
@@ -2037,13 +2035,13 @@ fn validate_for_publication_accepts_passing_check_statuses_and_rejects_non_passi
 #[test]
 fn whole_forward_resolved_connects_validation_and_publication_gate() {
     use physical_interface_rust_proto::ledare::{
-        ConnectRequirement, SiteOrigin, WholeForwardRequirement,
+        ConnectRequirement, PinOrigin, WholeForwardRequirement,
     };
 
     let tree = make_drawn_tree("wrap", "gf180mcuD", 1000);
     let mut base = make_checked_interface(&tree, "@@//blocks/wrap:wrap");
     let pdk_digest = base.identity.as_option().unwrap().pdk_rules_digest.clone();
-    let make_origin_site = |key: &str, x0: i64, x1: i64, optional_site: bool| Site {
+    let make_origin_pin = |key: &str, x0: i64, x1: i64, optional_pin: bool| InterfacePin {
         key: key.to_string(),
         layer: "m1".to_string(),
         region: MessageField::some(
@@ -2051,11 +2049,11 @@ fn whole_forward_resolved_connects_validation_and_publication_gate() {
                 .unwrap()
                 .to_proto(),
         ),
-        optional_site,
-        origins: vec![SiteOrigin {
+        optional_pin,
+        origins: vec![PinOrigin {
             instance: "X1".to_string(),
             port: "y".to_string(),
-            site_key: key.to_string(),
+            pin_key: key.to_string(),
             ..Default::default()
         }],
         ..Default::default()
@@ -2064,10 +2062,10 @@ fn whole_forward_resolved_connects_validation_and_publication_gate() {
     base.guarantees.clear();
     base.ports = vec![InterfacePort {
         name: "y".to_string(),
-        sites: vec![
-            make_origin_site("left", 0, 200, false),
-            make_origin_site("right", 400, 600, false),
-            make_origin_site("opt", 700, 900, true),
+        pins: vec![
+            make_origin_pin("left", 0, 200, false),
+            make_origin_pin("right", 400, 600, false),
+            make_origin_pin("opt", 700, 900, true),
         ],
         ..Default::default()
     }];
@@ -2080,10 +2078,10 @@ fn whole_forward_resolved_connects_validation_and_publication_gate() {
             WholeForwardRequirement {
                 instance: "X1".to_string(),
                 child_port: "y".to_string(),
-                site_keys: vec!["left".to_string(), "right".to_string(), "opt".to_string()],
+                pin_keys: vec!["left".to_string(), "right".to_string(), "opt".to_string()],
                 resolved_connects: vec![ConnectRequirement {
                     form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
-                    site_keys: vec!["left".to_string(), "right".to_string()],
+                    pin_keys: vec!["left".to_string(), "right".to_string()],
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -2117,7 +2115,7 @@ fn whole_forward_resolved_connects_validation_and_publication_gate() {
             WholeForwardRequirement {
                 instance: "X1".to_string(),
                 child_port: "y".to_string(),
-                site_keys: vec!["left".to_string(), "right".to_string(), "opt".to_string()],
+                pin_keys: vec!["left".to_string(), "right".to_string(), "opt".to_string()],
                 ..Default::default()
             },
         ))),
@@ -2152,10 +2150,10 @@ fn whole_forward_resolved_connects_validation_and_publication_gate() {
     // uncovered, or listing redundant choices are all rejected by `validate_structure`.
     for (label, bad_connects) in [
         (
-            "optional_site",
+            "optional_pin",
             vec![ConnectRequirement {
                 form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
-                site_keys: vec!["left".to_string(), "opt".to_string()],
+                pin_keys: vec!["left".to_string(), "opt".to_string()],
                 ..Default::default()
             }],
         ),
@@ -2163,7 +2161,7 @@ fn whole_forward_resolved_connects_validation_and_publication_gate() {
             "uncovered_active",
             vec![ConnectRequirement {
                 form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
-                site_keys: vec!["left".to_string()],
+                pin_keys: vec!["left".to_string()],
                 ..Default::default()
             }],
         ),
@@ -2172,12 +2170,12 @@ fn whole_forward_resolved_connects_validation_and_publication_gate() {
             vec![
                 ConnectRequirement {
                     form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
-                    site_keys: vec!["left".to_string()],
+                    pin_keys: vec!["left".to_string()],
                     ..Default::default()
                 },
                 ConnectRequirement {
                     form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
-                    site_keys: vec!["left".to_string(), "right".to_string()],
+                    pin_keys: vec!["left".to_string(), "right".to_string()],
                     ..Default::default()
                 },
             ],
@@ -2190,7 +2188,7 @@ fn whole_forward_resolved_connects_validation_and_publication_gate() {
                 WholeForwardRequirement {
                     instance: "X1".to_string(),
                     child_port: "y".to_string(),
-                    site_keys: vec!["left".to_string(), "right".to_string(), "opt".to_string()],
+                    pin_keys: vec!["left".to_string(), "right".to_string(), "opt".to_string()],
                     resolved_connects: bad_connects,
                     ..Default::default()
                 },
@@ -2229,7 +2227,7 @@ fn validate_for_publication_accepts_net_and_per_choice_coverage_entries() {
                 port: "vdd".to_string(),
                 covering_requirements: vec!["port(\"vdd\")".to_string()],
                 component_paths: vec![ComponentPath {
-                    nodes: vec!["wire:bus:m4".to_string(), "site:XL.vdd:left@m3".to_string()],
+                    nodes: vec!["wire:bus:m4".to_string(), "pin:XL.vdd:left@m3".to_string()],
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -2245,7 +2243,7 @@ fn validate_for_publication_accepts_net_and_per_choice_coverage_entries() {
                 required_declaration: "XL.vdd requires any_of [\"left\", \"bus\"]".to_string(),
                 covering_requirements: vec!["port(\"vdd\")".to_string()],
                 component_paths: vec![ComponentPath {
-                    nodes: vec!["wire:bus:m4".to_string(), "site:XL.vdd:left@m3".to_string()],
+                    nodes: vec!["wire:bus:m4".to_string(), "pin:XL.vdd:left@m3".to_string()],
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -2261,7 +2259,7 @@ fn validate_for_publication_accepts_net_and_per_choice_coverage_entries() {
                 required_declaration: "XL.vdd requires any_of [\"left\", \"right\"]".to_string(),
                 covering_requirements: vec!["port(\"vdd\")".to_string()],
                 component_paths: vec![ComponentPath {
-                    nodes: vec!["wire:bus:m4".to_string(), "site:XL.vdd:left@m3".to_string()],
+                    nodes: vec!["wire:bus:m4".to_string(), "pin:XL.vdd:left@m3".to_string()],
                     ..Default::default()
                 }],
                 ..Default::default()

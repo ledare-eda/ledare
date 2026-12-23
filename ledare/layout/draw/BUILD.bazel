@@ -1342,7 +1342,7 @@ py_proto_library(
     deps = [":draw_placed_proto"],
 )
 
-# Post-lowering authored physical interface checker and emitter: assembles site
+# Post-lowering authored physical interface checker and emitter: assembles pin
 # regions from finished geometry, checks single-layer/net/edge-connectivity and
 # same-layer interior disjointness, evaluates landmarks and verifies `line_at`
 # in exact quarter-nm, and emits the resolved authored `PhysicalInterface`.
@@ -1355,7 +1355,7 @@ rust_library(
         "authored_interface/continuations.rs",
         "authored_interface/lines.rs",
         "authored_interface/offers.rs",
-        "authored_interface/sites.rs",
+        "authored_interface/pins.rs",
     ],
     crate_name = "draw_authored_interface",
     crate_root = "authored_interface.rs",

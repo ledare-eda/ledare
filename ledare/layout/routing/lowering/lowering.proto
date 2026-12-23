@@ -1349,7 +1349,7 @@ message OpenChoices {
   int64 frame_sides = 8;
   int64 same_metal = 9;
   int64 latch_up_steps = 10;
-  int64 site_rects = 11;
+  int64 pin_rects = 11;
 }
 
 // The pairs of one kind of item and another whose order a pass left open: the

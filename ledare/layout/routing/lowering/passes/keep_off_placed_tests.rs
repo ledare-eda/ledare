@@ -105,7 +105,7 @@ fn cell_rows(pins: &[Shape], groups: Vec<MatchedGroup>, channels: Vec<Rect>) -> 
             matched: false,
             upright: false,
             no_cuts: Vec::new(),
-            checked_site: None,
+            checked_pin: None,
             continuable: None,
         })
         .collect();

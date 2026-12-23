@@ -465,7 +465,7 @@ pub fn least_room<S: Solver + Clone>(
             let name = format!("access_lane.{}:{}", choice.access.len(), choice.access);
             if let Err(error) = freed.one_of(
                 &name,
-                constraints::Chooses::SiteRect,
+                constraints::Chooses::PinRect,
                 &options,
                 &reason,
                 &names,

@@ -39,13 +39,13 @@ mod guarantee_words;
 mod guarantees;
 mod line_words;
 mod lines;
+#[cfg(test)]
+mod pin_symmetry_tests;
 mod placed;
 mod port_words;
 mod ports;
 #[cfg(test)]
 mod private_subcell_tests;
-#[cfg(test)]
-mod site_symmetry_tests;
 #[cfg(test)]
 mod testing;
 
@@ -55,8 +55,8 @@ pub(crate) use declared::{
 };
 pub(crate) use finalize::finalize;
 pub(crate) use placed::{
-    PlacedRowsValue, PlacedSiteValue, SiteRefValue, intervening_subcell_for_instance,
-    subcell_landmarks_hint, subcell_site_keys_hint,
+    PinRefValue, PlacedPinValue, PlacedRowsValue, intervening_subcell_for_instance,
+    subcell_landmarks_hint, subcell_pin_keys_hint,
 };
 
 /// The words of physical interfaces, access expressions, pin references and

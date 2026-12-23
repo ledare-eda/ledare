@@ -41,7 +41,7 @@ use draw_inputs::{Inputs, Source};
 use draw_lowering::Said;
 use draw_rows::Drawing;
 use expansion_rust_proto::ledare::stick::{
-    AuthoredAccessLeaf, AuthoredChildSite, AuthoredInterface, AuthoredPort, AuthoredSite, Expanded,
+    AuthoredAccessLeaf, AuthoredChildPin, AuthoredInterface, AuthoredPin, AuthoredPort, Expanded,
     authored_access_leaf,
 };
 use geometry::Transform;
@@ -312,10 +312,10 @@ fn placed_parent_with_pass_through(
             ports: vec![
                 AuthoredPort {
                     name: "p".into(),
-                    sites: vec![AuthoredSite {
+                    pins: vec![AuthoredPin {
                         leaves: vec![AuthoredAccessLeaf {
-                            kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
-                                AuthoredChildSite {
+                            kind: Some(authored_access_leaf::Kind::ChildPin(Box::new(
+                                AuthoredChildPin {
                                     contact: "x1.X1.p".into(),
                                     ..Default::default()
                                 },
@@ -328,10 +328,10 @@ fn placed_parent_with_pass_through(
                 },
                 AuthoredPort {
                     name: "q".into(),
-                    sites: vec![AuthoredSite {
+                    pins: vec![AuthoredPin {
                         leaves: vec![AuthoredAccessLeaf {
-                            kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
-                                AuthoredChildSite {
+                            kind: Some(authored_access_leaf::Kind::ChildPin(Box::new(
+                                AuthoredChildPin {
                                     contact: "x1.X1.q".into(),
                                     ..Default::default()
                                 },
@@ -754,10 +754,10 @@ fn place_merged_ports_parent(
                 MessageField::some(AuthoredInterface {
                     ports: vec![AuthoredPort {
                         name: port.into(),
-                        sites: vec![AuthoredSite {
+                        pins: vec![AuthoredPin {
                             leaves: vec![AuthoredAccessLeaf {
-                                kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
-                                    AuthoredChildSite {
+                                kind: Some(authored_access_leaf::Kind::ChildPin(Box::new(
+                                    AuthoredChildPin {
                                         contact: format!("x1.X1.{port}"),
                                         ..Default::default()
                                     },

@@ -878,7 +878,7 @@ layout(
             }),
             ..Default::default()
         };
-        let make_site_contact =
+        let make_pin_contact =
             |row: &str, dev: &str, net: &str, key: &str, x0: i64, y0: i64, x1: i64, y1: i64| {
                 let name = if key.is_empty() {
                     format!("{row}.{dev}.{net}")
@@ -890,9 +890,9 @@ layout(
                     kind: EnumValue::from(ContactKind::TERMINAL),
                     device: dev.into(),
                     terminal: net.into(),
-                    site_key: key.into(),
-                    checked_site: true,
-                    site_region: MessageField::some(
+                    pin_key: key.into(),
+                    checked_pin: true,
+                    pin_region: MessageField::some(
                         physical_interface_rust_proto::ledare::CanonicalRegion {
                             slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
                                 x0,
@@ -924,12 +924,12 @@ layout(
                     PlacedPort {
                         name: "bias".into(),
                         parent_net: "bias".into(),
-                        single_unnamed_site: true,
+                        single_unnamed_pin: true,
                         contacts: vec!["r_a.cut_a.bias".into()],
                         whole_forward: MessageField::some(WholeForwardRequirement {
                             instance: "X1".into(),
                             child_port: "a".into(),
-                            site_keys: vec![String::new()],
+                            pin_keys: vec![String::new()],
                             ..Default::default()
                         }),
                         ..Default::default()
@@ -937,14 +937,14 @@ layout(
                     PlacedPort {
                         name: "mid".into(),
                         parent_net: "mid".into(),
-                        single_unnamed_site: true,
+                        single_unnamed_pin: true,
                         contacts: vec!["r_a.cut_a.mid".into()],
                         ..Default::default()
                     },
                     PlacedPort {
                         name: "vdd".into(),
                         parent_net: "vdd".into(),
-                        single_unnamed_site: false,
+                        single_unnamed_pin: false,
                         contacts: vec![
                             "r_a.cut_a.vdd.pos".into(),
                             "r_a.cut_a.vdd.mid".into(),
@@ -955,7 +955,7 @@ layout(
                     PlacedPort {
                         name: "vss".into(),
                         parent_net: "vss".into(),
-                        single_unnamed_site: true,
+                        single_unnamed_pin: true,
                         contacts: vec!["r_a.cut_a.vss".into()],
                         ..Default::default()
                     },
@@ -963,12 +963,12 @@ layout(
                 ..Default::default()
             }],
             contacts: vec![
-                make_site_contact("r_a", "cut_a", "bias", "", 100, 1000, 300, 1200),
-                make_site_contact("r_a", "cut_a", "mid", "", 400, 1000, 600, 1200),
-                make_site_contact("r_a", "cut_a", "vdd", "pos", 700, 1000, 900, 1200),
-                make_site_contact("r_a", "cut_a", "vdd", "mid", 1000, 1000, 1200, 1200),
-                make_site_contact("r_a", "cut_a", "vdd", "neg", 1300, 1000, 1500, 1200),
-                make_site_contact("r_a", "cut_a", "vss", "", 1600, 1000, 1800, 1200),
+                make_pin_contact("r_a", "cut_a", "bias", "", 100, 1000, 300, 1200),
+                make_pin_contact("r_a", "cut_a", "mid", "", 400, 1000, 600, 1200),
+                make_pin_contact("r_a", "cut_a", "vdd", "pos", 700, 1000, 900, 1200),
+                make_pin_contact("r_a", "cut_a", "vdd", "mid", 1000, 1000, 1200, 1200),
+                make_pin_contact("r_a", "cut_a", "vdd", "neg", 1300, 1000, 1500, 1200),
+                make_pin_contact("r_a", "cut_a", "vss", "", 1600, 1000, 1800, 1200),
             ],
             ..Default::default()
         });
@@ -982,7 +982,7 @@ layout(
                     PlacedPort {
                         name: "vdd".into(),
                         parent_net: "vdd".into(),
-                        single_unnamed_site: false,
+                        single_unnamed_pin: false,
                         contacts: vec![
                             "r_b.cut_b.vdd.pos".into(),
                             "r_b.cut_b.vdd.mid".into(),
@@ -993,7 +993,7 @@ layout(
                     PlacedPort {
                         name: "vss".into(),
                         parent_net: "vss".into(),
-                        single_unnamed_site: true,
+                        single_unnamed_pin: true,
                         contacts: vec!["r_b.cut_b.vss".into()],
                         ..Default::default()
                     },
@@ -1001,10 +1001,10 @@ layout(
                 ..Default::default()
             }],
             contacts: vec![
-                make_site_contact("r_b", "cut_b", "vdd", "pos", 700, 800, 900, 1000),
-                make_site_contact("r_b", "cut_b", "vdd", "mid", 1000, 800, 1200, 1000),
-                make_site_contact("r_b", "cut_b", "vdd", "neg", 1300, 800, 1500, 1000),
-                make_site_contact("r_b", "cut_b", "vss", "", 1600, 800, 1800, 1000),
+                make_pin_contact("r_b", "cut_b", "vdd", "pos", 700, 800, 900, 1000),
+                make_pin_contact("r_b", "cut_b", "vdd", "mid", 1000, 800, 1200, 1000),
+                make_pin_contact("r_b", "cut_b", "vdd", "neg", 1300, 800, 1500, 1000),
+                make_pin_contact("r_b", "cut_b", "vss", "", 1600, 800, 1800, 1000),
             ],
             ..Default::default()
         });

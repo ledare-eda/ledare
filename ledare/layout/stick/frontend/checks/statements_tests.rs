@@ -6,7 +6,7 @@
 use crate::tests::fixtures::{resolve_text, simple_facts};
 
 #[test]
-fn stick_frontend_allows_disjoint_private_site_meets_and_rejects_duplicate_meet() {
+fn stick_frontend_allows_disjoint_private_pin_meets_and_rejects_duplicate_meet() {
     let facts = simple_facts(
         &["vdd", "vss"],
         &[

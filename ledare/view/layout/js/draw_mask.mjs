@@ -284,8 +284,8 @@ export function drawMaskFocus(view, focus) {
     const r = view.ratio;
     const loops = [];
     for (const ov of [
-      ...(res.rootSiteOverlays || []),
-      ...(res.childSiteOverlays || []),
+      ...(res.rootPinOverlays || []),
+      ...(res.childPinOverlays || []),
     ]) {
       if (!isMaskLayerVisible(data, ov.layer)) continue;
       for (const ring of ov.loops || []) loops.push(ring);

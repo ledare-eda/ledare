@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The authored ports' pins (`assemble_site`): the metal that each access leaf
+//! The authored ports' pins (`assemble_pin`): the metal that each access leaf
 //! gives (`collect_leaf`), and its union on one layer, connected, with the
 //! straight conductor's way and the designated strip that it keeps; and the
 //! ports with their pins, no two pins' metal overlapping (`assemble_ports`).
@@ -10,13 +10,13 @@ use std::collections::{BTreeMap, HashMap};
 
 use buffa::{EnumValue, MessageField};
 use expansion_rust_proto::ledare::stick::{
-    AuthoredAccessLeaf, AuthoredChildSite, AuthoredInterface, AuthoredRail, AuthoredSegments,
-    AuthoredSite, authored_access_leaf,
+    AuthoredAccessLeaf, AuthoredChildPin, AuthoredInterface, AuthoredPin, AuthoredRail,
+    AuthoredSegments, authored_access_leaf,
 };
 use geometry::Rect;
 use graph_rust_proto::ledare::routing::node;
 use physical_interface::Region;
-use physical_interface_rust_proto::ledare::{Axis, DesignatedConductor, Site, SiteOrigin};
+use physical_interface_rust_proto::ledare::{Axis, DesignatedConductor, InterfacePin, PinOrigin};
 
 use super::context::EvalContext;
 use super::{is_horizontal, rect_of};
@@ -28,7 +28,7 @@ impl EvalContext<'_> {
     /// `seg_name` does not contribute to this pin.
     pub(super) fn segment_contribution_rect(
         &self,
-        assembly: &SiteAssembly,
+        assembly: &PinAssembly,
         seg_name: &str,
     ) -> Option<Rect> {
         for c in &assembly.contribs {
@@ -58,28 +58,28 @@ impl EvalContext<'_> {
         None
     }
 
-    pub(super) fn assemble_site(
+    pub(super) fn assemble_pin(
         &self,
         port_name: &str,
-        site: &AuthoredSite,
-    ) -> Result<SiteAssembly, String> {
-        let site_desc = if site.key.is_empty() {
+        pin: &AuthoredPin,
+    ) -> Result<PinAssembly, String> {
+        let pin_desc = if pin.key.is_empty() {
             format!("port `{port_name}`")
         } else {
-            format!("port `{port_name}` pin {:?}", site.key)
+            format!("port `{port_name}` pin {:?}", pin.key)
         };
-        if site.leaves.is_empty() {
-            return Err(format!("{site_desc}: has no contributing access leaves"));
+        if pin.leaves.is_empty() {
+            return Err(format!("{pin_desc}: has no contributing access leaves"));
         }
 
-        let mut contribs: Vec<LeafContribData> = Vec::with_capacity(site.leaves.len());
-        for leaf in &site.leaves {
+        let mut contribs: Vec<LeafContribData> = Vec::with_capacity(pin.leaves.len());
+        for leaf in &pin.leaves {
             let label = if leaf.label.is_empty() {
                 "access leaf".to_string()
             } else {
                 leaf.label.clone()
             };
-            let contrib = self.collect_leaf(port_name, &site_desc, &label, leaf)?;
+            let contrib = self.collect_leaf(port_name, &pin_desc, &label, leaf)?;
             contribs.push(contrib);
         }
 
@@ -88,7 +88,7 @@ impl EvalContext<'_> {
         for c in &contribs[1..] {
             if c.layer != layer {
                 return Err(format!(
-                    "{site_desc}: access contributions mix layers {:?} ({}) and {:?} ({}): one \
+                    "{pin_desc}: access contributions mix layers {:?} ({}) and {:?} ({}): one \
                      pin must lie on a single metal layer",
                     layer, contribs[0].label, c.layer, c.label
                 ));
@@ -101,9 +101,9 @@ impl EvalContext<'_> {
             all_rects.extend(c.rects.iter().copied());
         }
         let region = Region::from_rects(all_rects.iter().copied())
-            .map_err(|e| format!("{site_desc}: invalid or empty pin metal: {e}"))?;
+            .map_err(|e| format!("{pin_desc}: invalid or empty pin metal: {e}"))?;
         if region.is_empty() {
-            return Err(format!("{site_desc}: pin metal region is empty"));
+            return Err(format!("{pin_desc}: pin metal region is empty"));
         }
         if !region.is_connected() {
             let components = region.connected_components();
@@ -134,7 +134,7 @@ impl EvalContext<'_> {
                 })
                 .collect();
             return Err(format!(
-                "{site_desc}: selected metal on layer {layer:?} is disconnected into {} \
+                "{pin_desc}: selected metal on layer {layer:?} is disconnected into {} \
                  edge-connected components (corner-only touch does not connect): {}",
                 components.len(),
                 comp_descs.join("; ")
@@ -145,26 +145,24 @@ impl EvalContext<'_> {
         let straight_orientation = compute_straight_orientation(&region, &contribs);
 
         // 4. Collect deterministic deduplicated checked direct-child origins.
-        let mut origins: Vec<SiteOrigin> = Vec::new();
+        let mut origins: Vec<PinOrigin> = Vec::new();
         for c in &contribs {
             for orig in &c.origins {
                 if !origins.iter().any(|o| {
-                    o.instance == orig.instance
-                        && o.port == orig.port
-                        && o.site_key == orig.site_key
+                    o.instance == orig.instance && o.port == orig.port && o.pin_key == orig.pin_key
                 }) {
                     origins.push(orig.clone());
                 }
             }
         }
         origins.sort_by(|a, b| {
-            (&a.instance, &a.port, &a.site_key).cmp(&(&b.instance, &b.port, &b.site_key))
+            (&a.instance, &a.port, &a.pin_key).cmp(&(&b.instance, &b.port, &b.pin_key))
         });
 
         // 5. Preserve transformed designated conductor strip (without mating ends)
         //    when the pin copies a single checked child/subcell pin carrying one.
         let intact_forward_designated = if contribs.len() == 1
-            && matches!(contribs[0].identity, LeafIdentity::ChildSite { .. })
+            && matches!(contribs[0].identity, LeafIdentity::ChildPin { .. })
             && let Some((d_axis, d_rect)) = contribs[0].designated
             && region.contains_rect(&d_rect)
         {
@@ -186,18 +184,18 @@ impl EvalContext<'_> {
             MessageField::none()
         };
 
-        let emitted = Site {
-            key: site.key.clone(),
+        let emitted = InterfacePin {
+            key: pin.key.clone(),
             layer,
             region: MessageField::some(region.to_proto()),
             straight_orientation: EnumValue::from(straight_orientation),
-            optional_site: site.optional_site,
+            optional_pin: pin.optional_pin,
             origins,
             designated,
             ..Default::default()
         };
-        Ok(SiteAssembly {
-            site: emitted,
+        Ok(PinAssembly {
+            pin: emitted,
             region,
             contribs,
             intact_forward_designated,
@@ -207,19 +205,19 @@ impl EvalContext<'_> {
     fn collect_leaf(
         &self,
         port_name: &str,
-        site_desc: &str,
+        pin_desc: &str,
         label: &str,
         leaf: &AuthoredAccessLeaf,
     ) -> Result<LeafContribData, String> {
         let at = LeafAt {
             port: port_name,
-            site: site_desc,
+            pin: pin_desc,
             label,
         };
         match &leaf.kind {
             Some(authored_access_leaf::Kind::Segments(segs)) => self.segments_leaf(&at, segs),
             Some(authored_access_leaf::Kind::Rail(rail)) => self.rail_leaf(&at, rail),
-            Some(authored_access_leaf::Kind::ChildSite(cs)) => self.child_site_leaf(&at, cs),
+            Some(authored_access_leaf::Kind::ChildPin(cs)) => self.child_pin_leaf(&at, cs),
             Some(authored_access_leaf::Kind::PinNode(node_name)) => {
                 self.pin_node_leaf(&at, node_name)
             }
@@ -377,10 +375,10 @@ impl EvalContext<'_> {
     /// The metal of a placed child's pin: its exact region where the child's
     /// interface is checked, else its contact's rectangle; with where it came
     /// from and the strip that it designates.
-    fn child_site_leaf(
+    fn child_pin_leaf(
         &self,
         at: &LeafAt<'_>,
-        cs: &AuthoredChildSite,
+        cs: &AuthoredChildPin,
     ) -> Result<LeafContribData, String> {
         let port = at.port;
         let (row, contact) = self
@@ -399,8 +397,8 @@ impl EvalContext<'_> {
                 cs.instance, cs.child_port, shape.net
             ));
         }
-        let (rects, is_rectangle, bounds) = if contact.checked_site {
-            let proto_reg = contact.site_region.as_option().ok_or_else(|| {
+        let (rects, is_rectangle, bounds) = if contact.checked_pin {
+            let proto_reg = contact.pin_region.as_option().ok_or_else(|| {
                 format!(
                     "{at}: checked child contact `{}` has no canonical region",
                     cs.contact
@@ -418,7 +416,7 @@ impl EvalContext<'_> {
             (vec![r], true, r)
         };
         let orientation = contact
-            .site_orientation
+            .pin_orientation
             .as_known()
             .unwrap_or(Axis::AXIS_UNSPECIFIED);
         let is_subcell = self
@@ -426,23 +424,23 @@ impl EvalContext<'_> {
             .get(&(row.name.as_str(), cs.instance.as_str()))
             .copied()
             .unwrap_or(false);
-        let origins = if !contact.site_origins.is_empty() {
-            contact.site_origins.clone()
-        } else if contact.checked_site && !is_subcell {
-            vec![SiteOrigin {
+        let origins = if !contact.pin_origins.is_empty() {
+            contact.pin_origins.clone()
+        } else if contact.checked_pin && !is_subcell {
+            vec![PinOrigin {
                 instance: cs.instance.clone(),
                 port: cs.child_port.clone(),
-                site_key: contact.site_key.clone(),
+                pin_key: contact.pin_key.clone(),
                 ..Default::default()
             }]
         } else {
             Vec::new()
         };
-        let designated = if contact.checked_site
-            && let Some(dr) = rect_of(contact.site_designated_rect.as_option())
+        let designated = if contact.checked_pin
+            && let Some(dr) = rect_of(contact.pin_designated_rect.as_option())
         {
             let d_axis = contact
-                .site_designated_orientation
+                .pin_designated_orientation
                 .as_known()
                 .filter(|&a| a != Axis::AXIS_UNSPECIFIED)
                 .unwrap_or(orientation);
@@ -462,7 +460,7 @@ impl EvalContext<'_> {
             orientation,
             origins,
             designated,
-            identity: LeafIdentity::ChildSite {
+            identity: LeafIdentity::ChildPin {
                 contact: cs.contact.clone(),
                 instance,
                 designated,
@@ -530,13 +528,13 @@ impl EvalContext<'_> {
 /// leaf of, and its label.
 struct LeafAt<'a> {
     port: &'a str,
-    site: &'a str,
+    pin: &'a str,
     label: &'a str,
 }
 
 impl std::fmt::Display for LeafAt<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} ({})", self.site, self.label)
+        write!(f, "{} ({})", self.pin, self.label)
     }
 }
 
@@ -551,7 +549,7 @@ pub(super) enum LeafIdentity {
         extra_segments: Vec<String>,
         rect_by_segment: BTreeMap<String, Rect>,
     },
-    ChildSite {
+    ChildPin {
         contact: String,
         instance: String,
         designated: Option<(Axis, Rect)>,
@@ -565,8 +563,8 @@ pub(super) enum LeafIdentity {
     },
 }
 
-pub(super) struct SiteAssembly {
-    pub(super) site: Site,
+pub(super) struct PinAssembly {
+    pub(super) pin: InterfacePin,
     pub(super) region: Region,
     pub(super) contribs: Vec<LeafContribData>,
     pub(super) intact_forward_designated: Option<(Axis, Rect)>,
@@ -577,7 +575,7 @@ pub(super) struct LeafContribData {
     layer: String,
     pub(super) rects: Vec<Rect>,
     pub(super) orientation: Axis,
-    origins: Vec<SiteOrigin>,
+    origins: Vec<PinOrigin>,
     designated: Option<(Axis, Rect)>,
     pub(super) identity: LeafIdentity,
 }
@@ -618,9 +616,9 @@ fn compute_straight_orientation(region: &Region, contribs: &[LeafContribData]) -
 }
 
 /// A port's pins, and whether they are one without a name.
-pub(super) struct PortSites {
-    pub(super) single_unnamed_site: bool,
-    pub(super) sites: Vec<SiteAssembly>,
+pub(super) struct PortPins {
+    pub(super) single_unnamed_pin: bool,
+    pub(super) pins: Vec<PinAssembly>,
 }
 
 /// The child's port that a port of the interface forwards whole, by the
@@ -628,13 +626,13 @@ pub(super) struct PortSites {
 pub(super) struct WholeForward {
     pub(super) instance: String,
     pub(super) child_port: String,
-    pub(super) site_keys: Vec<String>,
+    pub(super) pin_keys: Vec<String>,
 }
 
 /// The interface's ports assembled: each one's pins, by its name, and what
 /// each whole-forwarded one forwards.
 pub(super) struct Ports {
-    pub(super) sites: BTreeMap<String, PortSites>,
+    pub(super) pins: BTreeMap<String, PortPins>,
     pub(super) forwards: HashMap<String, WholeForward>,
 }
 
@@ -646,36 +644,34 @@ pub(super) fn assemble_ports(
     authored: &AuthoredInterface,
 ) -> Result<Ports, String> {
     let mut ports = Ports {
-        sites: BTreeMap::new(),
+        pins: BTreeMap::new(),
         forwards: HashMap::new(),
     };
-    let mut sites_by_layer: HashMap<String, Vec<(String, String, Region)>> = HashMap::new();
+    let mut pins_by_layer: HashMap<String, Vec<(String, String, Region)>> = HashMap::new();
     for ap in &authored.ports {
-        let mut assemblies: Vec<SiteAssembly> = Vec::with_capacity(ap.sites.len());
-        for asite in &ap.sites {
-            let assembly = ctx.assemble_site(&ap.name, asite)?;
-            let same_layer = sites_by_layer
-                .entry(assembly.site.layer.clone())
-                .or_default();
+        let mut assemblies: Vec<PinAssembly> = Vec::with_capacity(ap.pins.len());
+        for apin in &ap.pins {
+            let assembly = ctx.assemble_pin(&ap.name, apin)?;
+            let same_layer = pins_by_layer.entry(assembly.pin.layer.clone()).or_default();
             for (prev_port, prev_key, prev_reg) in same_layer.iter() {
                 if prev_reg.overlaps_interior(&assembly.region) {
                     if *prev_port == ap.name {
                         return Err(format!(
                             "port `{}`: pins {:?} and {:?} have intersecting interiors on layer \
                              {:?}",
-                            ap.name, prev_key, assembly.site.key, assembly.site.layer
+                            ap.name, prev_key, assembly.pin.key, assembly.pin.layer
                         ));
                     }
                     return Err(format!(
                         "port `{prev_port}` pin {prev_key:?} and port `{}` pin {:?} have \
                          intersecting interiors on layer {:?}",
-                        ap.name, assembly.site.key, assembly.site.layer
+                        ap.name, assembly.pin.key, assembly.pin.layer
                     ));
                 }
             }
             same_layer.push((
                 ap.name.clone(),
-                assembly.site.key.clone(),
+                assembly.pin.key.clone(),
                 assembly.region.clone(),
             ));
             assemblies.push(assembly);
@@ -686,17 +682,17 @@ pub(super) fn assemble_ports(
                 WholeForward {
                     instance: wf.instance.clone(),
                     child_port: wf.child_port.clone(),
-                    site_keys: assemblies.iter().map(|a| a.site.key.clone()).collect(),
+                    pin_keys: assemblies.iter().map(|a| a.pin.key.clone()).collect(),
                 },
             );
         }
-        ports.sites.insert(
+        ports.pins.insert(
             ap.name.clone(),
-            PortSites {
-                single_unnamed_site: !ap.named_sites
+            PortPins {
+                single_unnamed_pin: !ap.named_pins
                     && assemblies.len() == 1
-                    && assemblies[0].site.key.is_empty(),
-                sites: assemblies,
+                    && assemblies[0].pin.key.is_empty(),
+                pins: assemblies,
             },
         );
     }

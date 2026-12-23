@@ -230,7 +230,7 @@ impl Expander<'_> {
         let words = &run.words;
         let top = self.metal(&run.layer);
         let same_layer = top.is_some() && top == self.metal(layer);
-        let legacy_rail = !t.contact.checked_site && t.contact.kind.as_known() == Some(Kind::RAIL);
+        let legacy_rail = !t.contact.checked_pin && t.contact.kind.as_known() == Some(Kind::RAIL);
         if !t.continues {
             return Ok(t.side.is_none()
                 && legacy_rail
@@ -238,7 +238,7 @@ impl Expander<'_> {
                 && rise.is_none()
                 && same_layer);
         }
-        let offer_upright = if t.contact.checked_site {
+        let offer_upright = if t.contact.checked_pin {
             let Some((_, upright)) = checked_continuable_strip(t.contact) else {
                 return Err(format!(
                     "{} requests `continues = True` on {contact}, which does not offer a \
@@ -334,7 +334,7 @@ impl Expander<'_> {
         self.flush_stations
             .insert(station.to_string(), t.contact.name.clone());
         let checked_offer = checked_continuable_strip(t.contact);
-        let (upright, checked_strip) = if t.contact.checked_site {
+        let (upright, checked_strip) = if t.contact.checked_pin {
             if t.continues {
                 match checked_offer {
                     Some((strip, true)) => (true, Some(strip)),

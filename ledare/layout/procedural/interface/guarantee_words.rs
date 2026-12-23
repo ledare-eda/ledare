@@ -135,7 +135,7 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "continuable", &keywords, &["key", "along", "to"])?;
         let port_name = crossing_of(&call, "continuable", port)?;
-        let site = match keywords.given("key") {
+        let pin_key = match keywords.given("key") {
             None => None,
             Some(val) => {
                 let key = str_of(&call, "key", val, "a non-empty pin key identifier, a str")?;
@@ -195,7 +195,7 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
             recorder.interface_decls.push(TrackedDecl {
                 kind: TrackedDeclKind::Continuable {
                     port: port_name,
-                    site,
+                    pin_key,
                     along,
                     to,
                 },
@@ -255,7 +255,7 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
                 word: "reaches",
             }));
         }
-        let site = match keywords.given("key") {
+        let pin_key = match keywords.given("key") {
             None => None,
             Some(val) => {
                 let key = str_of(&call, "key", val, "a non-empty pin key identifier, a str")?;
@@ -298,7 +298,7 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
                 kind: TrackedDeclKind::Reaches {
                     port: name,
                     to,
-                    site,
+                    pin_key,
                     along,
                 },
                 place: call.place,

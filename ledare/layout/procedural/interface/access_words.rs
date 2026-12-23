@@ -16,7 +16,7 @@ use starlark::values::dict::DictRef;
 use starlark::values::tuple::UnpackTuple;
 
 use super::declared::{RunAccessValue, ScriptAccessLeaf, UnionAccessValue};
-use super::placed::{PlacedSiteValue, SiteRefValue};
+use super::placed::{PinRefValue, PlacedPinValue};
 use crate::cells::part_and_pin;
 use crate::handles::{SegmentValue, TerminalValue, thing_of};
 use crate::host::Layout;
@@ -52,9 +52,9 @@ pub(super) fn unpack_access_leaves(
         });
         return Ok(());
     }
-    if let Some(site) = PlacedSiteValue::from_value(value) {
-        out.push(ScriptAccessLeaf::ChildSite {
-            site: Box::new(site.clone()),
+    if let Some(pin) = PlacedPinValue::from_value(value) {
+        out.push(ScriptAccessLeaf::ChildPin {
+            pin: Box::new(pin.clone()),
             place: call.place.clone(),
         });
         return Ok(());
@@ -134,7 +134,7 @@ pub(super) fn access_words(builder: &mut GlobalsBuilder) {
         }
         let name = name_of(&call, "`pin`'s `port`", port, Reference::PartPort)?;
         let (device, terminal) = part_and_pin(&name);
-        let site = match keywords.given("key") {
+        let pin_key = match keywords.given("key") {
             None => None,
             Some(value) => {
                 let key = str_of(&call, "key", value, "a non-empty pin identifier, a str")?;
@@ -146,10 +146,10 @@ pub(super) fn access_words(builder: &mut GlobalsBuilder) {
                 Some(key.to_string())
             }
         };
-        Ok(eval.heap().alloc(SiteRefValue {
+        Ok(eval.heap().alloc(PinRefValue {
             device,
             terminal,
-            site,
+            pin_key,
         }))
     }
 

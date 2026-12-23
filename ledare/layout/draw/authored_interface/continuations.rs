@@ -121,15 +121,15 @@ pub fn verify_drawn_continuations_inner<'a>(
             )
         })?;
         let layer = shape.layer.as_str();
-        let (strip, axis) = if contact.checked_site {
-            let strip = rect_of(contact.site_designated_rect.as_option()).ok_or_else(|| {
+        let (strip, axis) = if contact.checked_pin {
+            let strip = rect_of(contact.pin_designated_rect.as_option()).ok_or_else(|| {
                 format!(
                     "drawn continuation check: checked contact `{source_name}` for pin \
                      `{pin_name}` has no designated strip"
                 )
             })?;
             let axis = contact
-                .site_designated_orientation
+                .pin_designated_orientation
                 .as_known()
                 .unwrap_or(Axis::AXIS_UNSPECIFIED);
             (strip, axis)

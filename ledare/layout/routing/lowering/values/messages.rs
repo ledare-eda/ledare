@@ -2037,7 +2037,7 @@ fn open_choices_of(message: &lowering::OpenChoices, field: &str) -> Result<OpenC
         frame_sides: message.frame_sides,
         same_metal: message.same_metal,
         latch_up_steps: message.latch_up_steps,
-        site_rects: message.site_rects,
+        pin_rects: message.pin_rects,
     })
 }
 

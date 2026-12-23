@@ -268,7 +268,7 @@ message PlacedLandmark {
 message PlacedPort {
   string name = 1;
   string parent_net = 2;
-  bool single_unnamed_site = 3;
+  bool single_unnamed_pin = 3;
   // `Contact.name`s on the owning `Row` corresponding to this port's pins, in
   // authored pin order (including optional pins).
   repeated string contacts = 4;
@@ -349,34 +349,34 @@ message Contact {
   string terminal = 11;
   // Public pin key local to the port for a checked child pin; empty for an
   // unnamed sole pin or for legacy / device contacts.
-  string site_key = 12;
+  string pin_key = 12;
   // Whether this contact is optional extra access (`optional_pins`), excluded
   // from default bulk selections unless named explicitly.
-  bool optional_site = 13;
+  bool optional_pin = 13;
   // Exact canonical region of a checked child pin in placed coordinates
   // (`shape.rect` and `region` hold its tight bounding box). Unset for legacy
   // and device contacts.
-  ledare.CanonicalRegion site_region = 14;
+  ledare.CanonicalRegion pin_region = 14;
   // Transformed straight orientation of a directed checked child pin (used by
   // `midline`), or `AXIS_UNSPECIFIED` if undirected, bent, or legacy.
-  ledare.Axis site_orientation = 15;
+  ledare.Axis pin_orientation = 15;
   // True iff this contact was projected from a checked `PhysicalInterface`
   // pin (distinguishing a checked unnamed sole pin from a legacy pin).
-  bool checked_site = 16;
+  bool checked_pin = 16;
   // Transformed rectangle of a checked child pin's designated conductor strip
-  // in placed coordinates when `Site.designated` is set; unset otherwise.
-  ledare.Rect site_designated_rect = 17;
-  // Underlying direct schematic child `SiteOrigin`s carried by this placed
+  // in placed coordinates when `InterfacePin.designated` is set; unset otherwise.
+  ledare.Rect pin_designated_rect = 17;
+  // Underlying direct schematic child `PinOrigin`s carried by this placed
   // checked pin (for direct children, the child itself; for private subcells,
   // the transitive schematic child origins from the private interface, empty
   // when drawn natively inside the private subcell).
-  repeated ledare.SiteOrigin site_origins = 18;
+  repeated ledare.PinOrigin pin_origins = 18;
   // Transformed designated conductor orientation in placed coordinates when
-  // `site_designated_rect` is set; `AXIS_UNSPECIFIED` otherwise.
-  ledare.Axis site_designated_orientation = 19;
+  // `pin_designated_rect` is set; `AXIS_UNSPECIFIED` otherwise.
+  ledare.Axis pin_designated_orientation = 19;
   // Transformed mating and continuation ends of a checked child pin's
   // designated conductor strip in placed coordinates.
-  repeated ledare.MatingEnd site_mating_ends = 20;
+  repeated ledare.MatingEnd pin_mating_ends = 20;
 }
 
 // A cut that no via may draw at a contact (`Contact.no_cuts`), with why.

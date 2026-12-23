@@ -310,7 +310,7 @@ native_clippy(
 rust_library(
     name = "passes_rust",
     srcs = [
-        "nonrectangular_site_tests.rs",
+        "nonrectangular_pin_tests.rs",
         "passes.rs",
         "passes_tests.rs",
         "sites_tests.rs",

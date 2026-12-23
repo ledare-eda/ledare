@@ -352,7 +352,7 @@ fn landmark_line_at_and_legacy_mixing_static_checks() {
 }
 
 #[test]
-fn static_site_filter_checks_reject_empty_duplicate_and_mutually_exclusive() {
+fn static_pin_filter_checks_reject_empty_duplicate_and_mutually_exclusive() {
     let facts = simple_facts(&["out"], &[("X1", &[("out", "out")])]);
     let wrap = |filter: &str| {
         format!(
@@ -952,7 +952,7 @@ fn between_joins_equivalent_contact_selectors_produce_consistent_symmetry() {
             .collect(),
         },
     );
-    let site_filter_src = |right_filter: &str| {
+    let pin_filter_src = |right_filter: &str| {
         format!(
             r#"layout(
     interface = interface(
@@ -989,20 +989,20 @@ fn between_joins_equivalent_contact_selectors_produce_consistent_symmetry() {
 "#
         )
     };
-    let site_eq = resolve_text(
-        &site_filter_src(r#"only = [pin(port("XR.outp"), key = "left")]"#),
+    let pin_eq = resolve_text(
+        &pin_filter_src(r#"only = [pin(port("XR.outp"), key = "left")]"#),
         &cell_facts,
     )
     .expect("equivalent pin filter resolves");
     assert!(
-        site_eq.unpaired.is_empty(),
+        pin_eq.unpaired.is_empty(),
         "equivalent key vs keyed only filter must produce zero unpaired points: {:?}",
-        site_eq.unpaired
+        pin_eq.unpaired
     );
-    let site_diff = resolve_text(&site_filter_src(r#"key = "right""#), &cell_facts)
+    let pin_diff = resolve_text(&pin_filter_src(r#"key = "right""#), &cell_facts)
         .expect("mismatched pin filter resolves");
     assert!(
-        !site_diff.unpaired.is_empty(),
+        !pin_diff.unpaired.is_empty(),
         "disjoint pin key in between_joins must not match the wire join and must report unpaired pin end"
     );
 
@@ -1101,7 +1101,7 @@ fn between_joins_equivalent_contact_selectors_produce_consistent_symmetry() {
 }
 
 #[test]
-fn between_joins_rejects_repeated_identical_endpoints_and_child_site_grounds_shields() {
+fn between_joins_rejects_repeated_identical_endpoints_and_child_pin_grounds_shields() {
     use circuit_rust_proto::ledare::module;
 
     // 1. Repeated identical endpoints (`between_joins(w, a, a)`) are rejected statically.
@@ -1246,7 +1246,7 @@ fn between_joins_rejects_repeated_identical_endpoints_and_child_site_grounds_shi
 }
 
 #[test]
-fn shield_grounding_respects_contact_set_pin_and_site_selection() {
+fn shield_grounding_respects_contact_set_pin_and_pin_selection() {
     let mut facts = simple_facts(
         &["sig", "vss"],
         &[("X3", &[("vss", "vss")]), ("X4", &[("vss", "vss")])],
@@ -1325,7 +1325,7 @@ fn shield_grounding_respects_contact_set_pin_and_site_selection() {
     }
 
     // Distinct pin keys on the same pin must not ground one another.
-    let site_doc = |vss_export: &str| {
+    let pin_doc = |vss_export: &str| {
         format!(
             r#"layout(
     interface = interface(
@@ -1358,13 +1358,13 @@ fn shield_grounding_respects_contact_set_pin_and_site_selection() {
 "#
         )
     };
-    let site_mismatch = resolve_text(&site_doc(r#"pin(port("X3.vss"), key = "left")"#), &facts)
+    let pin_mismatch = resolve_text(&pin_doc(r#"pin(port("X3.vss"), key = "left")"#), &facts)
         .expect_err("disjoint pin key must not ground shield");
     assert!(
-        site_mismatch.iter().any(|m| m.contains("joins no rail")),
-        "{site_mismatch:?}"
+        pin_mismatch.iter().any(|m| m.contains("joins no rail")),
+        "{pin_mismatch:?}"
     );
-    resolve_text(&site_doc(r#"pin(port("X3.vss"), key = "right")"#), &facts)
+    resolve_text(&pin_doc(r#"pin(port("X3.vss"), key = "right")"#), &facts)
         .unwrap_or_else(|e| panic!("matching pin key must ground shield: {e:?}"));
 }
 

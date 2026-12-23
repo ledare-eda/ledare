@@ -1078,7 +1078,7 @@ pub(crate) fn cross_orbit_relations<S: Solver + Clone>(
                         &mini_graph,
                         &mini_nodes,
                         &read.terminals,
-                        &read.pin_sites,
+                        &read.checked_pins,
                         &held_rows.pin_rows,
                         &held_rows.pin_frames,
                         &held_rows.rows_at,

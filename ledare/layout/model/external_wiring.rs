@@ -12,7 +12,7 @@
 //! 1. Direct child interiors, forwarded pin copies, and finishing additions
 //!    (G13 widening strips, end-pad extensions, and notch fills) are excluded
 //!    from supplying attachments or linking components.
-//! 2. Each placed checked child `(occurrence, port, site_key)` is a single
+//! 2. Each placed checked child `(occurrence, port, pin_key)` is a single
 //!    graph node preserving continuity across its own exact canonical region,
 //!    with no edge added between distinct ports or distinct pins of the same
 //!    child merely because the child connects them internally.
@@ -52,7 +52,7 @@ use crate::context::WiringContext;
 use crate::entries::{diagnostic, entry};
 use crate::graph_builder::build_net_graph;
 use crate::net_graph::NetGraph;
-use crate::private_sites::{PrivateSupport, private_support_on, validate_private_site_support};
+use crate::private_pins::{PrivateSupport, private_support_on, validate_private_pin_support};
 
 #[path = "external_wiring/choices.rs"]
 mod choices;
@@ -74,10 +74,10 @@ mod locations;
 mod net_graph;
 #[path = "external_wiring/nodes.rs"]
 mod nodes;
-#[path = "external_wiring/private_sites.rs"]
-mod private_sites;
-#[path = "external_wiring/public_sites.rs"]
-mod public_sites;
+#[path = "external_wiring/private_pins.rs"]
+mod private_pins;
+#[path = "external_wiring/public_pins.rs"]
+mod public_pins;
 #[path = "external_wiring/rules.rs"]
 mod rules;
 #[cfg(test)]
@@ -148,7 +148,7 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
     //    public exports/unions, policy coverage, and derived `can_leave_open`.
     let private_layers: HashSet<&str> = input
         .drawing_bindings
-        .private_sites
+        .private_pins
         .iter()
         .map(|ps| ps.layer.as_str())
         .collect();
@@ -180,11 +180,11 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
     }
 
     // 3. Unconditionally validate connected support for every individual
-    //    `PrivateSite` across all flattened private subcells, even when no via
+    //    `PrivatePin` across all flattened private subcells, even when no via
     //    landing was deferred on that pin.
-    for ps in &input.drawing_bindings.private_sites {
+    for ps in &input.drawing_bindings.private_pins {
         if let Err(violation) =
-            validate_private_site_support(ps, &private_support_by_net, &context.locations)
+            validate_private_pin_support(ps, &private_support_by_net, &context.locations)
         {
             result.passed = false;
             result.entries.push(*violation);
@@ -304,7 +304,7 @@ impl NetCheck<'_> {
     ) -> InterfaceCheckEntry {
         InterfaceCheckEntry {
             occurrence_path: ic.occurrence_path.clone(),
-            site_key: ic.site_key.clone(),
+            pin_key: ic.pin_key.clone(),
             required_declaration: ic.declaration.clone(),
             ..self.net_entry(key, status)
         }

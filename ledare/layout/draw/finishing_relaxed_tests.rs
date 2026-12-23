@@ -655,7 +655,7 @@ fn room_on(space_nm: i64, shapes: &[Flat]) -> Result<Room, Stop> {
         keep_off: Vec::new(),
         least: tech::LeastRows::default(),
         spaces: Vec::new(),
-        checked_sites: Vec::new(),
+        checked_pins: Vec::new(),
     };
     finishing.room_of(&shared, r(-10_000, -10_000, 10_000, 10_000), shapes)
 }

@@ -33,7 +33,7 @@ use draw_inputs::{Inputs, Source};
 use draw_lowering::Said;
 use draw_rows::Drawing;
 use expansion_rust_proto::ledare::stick::{
-    AuthoredAccessLeaf, AuthoredChildSite, AuthoredInterface, AuthoredPort, AuthoredSite, Expanded,
+    AuthoredAccessLeaf, AuthoredChildPin, AuthoredInterface, AuthoredPin, AuthoredPort, Expanded,
     authored_access_leaf,
 };
 use geometry::{Rect, Transform};
@@ -488,14 +488,14 @@ fn pass_pins(drawing: &mut Drawing, inputs: &Inputs, rows: &Rows, ports: &[&str]
             !contacts.is_empty(),
             "{tag}: missing row contacts for port {port}"
         );
-        let sites = contacts
+        let pins = contacts
             .into_iter()
             .enumerate()
-            .map(|(i, contact)| AuthoredSite {
+            .map(|(i, contact)| AuthoredPin {
                 key: format!("s{i}"),
                 leaves: vec![AuthoredAccessLeaf {
-                    kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
-                        AuthoredChildSite {
+                    kind: Some(authored_access_leaf::Kind::ChildPin(Box::new(
+                        AuthoredChildPin {
                             contact,
                             ..Default::default()
                         },
@@ -507,7 +507,7 @@ fn pass_pins(drawing: &mut Drawing, inputs: &Inputs, rows: &Rows, ports: &[&str]
             .collect();
         authored_ports.push(AuthoredPort {
             name: port.into(),
-            sites,
+            pins,
             ..Default::default()
         });
     }

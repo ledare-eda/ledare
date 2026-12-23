@@ -13,9 +13,9 @@ use draw_authored_interface::{
     verify_drawn_continuations_inner,
 };
 use expansion_rust_proto::ledare::stick::{
-    AuthoredAccessLeaf, AuthoredChildSite, AuthoredConnect, AuthoredContinuable, AuthoredInterface,
+    AuthoredAccessLeaf, AuthoredChildPin, AuthoredConnect, AuthoredContinuable, AuthoredInterface,
     AuthoredLandmark, AuthoredLine, AuthoredLineAt, AuthoredLineMidpoint, AuthoredLineSource,
-    AuthoredPort, AuthoredSegments, AuthoredSite, AuthoredSiteKeys, authored_access_leaf,
+    AuthoredPin, AuthoredPinKeys, AuthoredPort, AuthoredSegments, authored_access_leaf,
     authored_connect, authored_line, authored_line_source,
 };
 use geometry::Rect;
@@ -155,7 +155,7 @@ fn region_invariants_reject_mixed_layers_disconnected_and_corner_touch() {
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "out".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 leaves: vec![
                     seg_leaf("left", &["s1"], Axis::AXIS_HORIZONTAL),
                     seg_leaf("right", &["s2"], Axis::AXIS_HORIZONTAL),
@@ -178,7 +178,7 @@ fn region_invariants_reject_mixed_layers_disconnected_and_corner_touch() {
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "out".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 leaves: vec![
                     seg_leaf("left_part", &["s1"], Axis::AXIS_HORIZONTAL),
                     seg_leaf("far_part", &["s3"], Axis::AXIS_HORIZONTAL),
@@ -203,7 +203,7 @@ fn region_invariants_reject_mixed_layers_disconnected_and_corner_touch() {
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "out".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 leaves: vec![
                     seg_leaf("a", &["s1"], Axis::AXIS_HORIZONTAL),
                     seg_leaf("b", &["s4"], Axis::AXIS_HORIZONTAL),
@@ -220,7 +220,7 @@ fn region_invariants_reject_mixed_layers_disconnected_and_corner_touch() {
 }
 
 #[test]
-fn overlapping_same_layer_site_interiors_rejected() {
+fn overlapping_same_layer_pin_interiors_rejected() {
     let module = module_with_ports(&["vdd"]);
     let outline = Rect::new(0, 0, 1000, 1000);
     let graph = Graph {
@@ -253,14 +253,14 @@ fn overlapping_same_layer_site_interiors_rejected() {
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "vdd".into(),
-            named_sites: true,
-            sites: vec![
-                AuthoredSite {
+            named_pins: true,
+            pins: vec![
+                AuthoredPin {
                     key: "left".into(),
                     leaves: vec![seg_leaf("s1", &["s1"], Axis::AXIS_HORIZONTAL)],
                     ..Default::default()
                 },
-                AuthoredSite {
+                AuthoredPin {
                     key: "right".into(),
                     leaves: vec![seg_leaf("s2", &["s2"], Axis::AXIS_HORIZONTAL)],
                     ..Default::default()
@@ -311,7 +311,7 @@ fn directed_vertical_column_preserves_axis_across_400_1000_1200_and_undirected_o
             explicit_interface: true,
             ports: vec![AuthoredPort {
                 name: "out".into(),
-                sites: vec![AuthoredSite {
+                pins: vec![AuthoredPin {
                     leaves: vec![seg_leaf("col", &["col"], Axis::AXIS_VERTICAL)],
                     ..Default::default()
                 }],
@@ -342,7 +342,7 @@ fn directed_vertical_column_preserves_axis_across_400_1000_1200_and_undirected_o
         .unwrap_or_else(|e| panic!("length {length} failed: {e}"))
         .expect("emitted interface");
         assert_eq!(
-            emitted.ports[0].sites[0].straight_orientation.as_known(),
+            emitted.ports[0].pins[0].straight_orientation.as_known(),
             Some(Axis::AXIS_VERTICAL),
             "length={length}"
         );
@@ -373,10 +373,10 @@ fn directed_vertical_column_preserves_axis_across_400_1000_1200_and_undirected_o
                     name: "r0.X1.out".into(),
                     device: "X1".into(),
                     terminal: "out".into(),
-                    site_key: "main".into(),
-                    checked_site: true,
-                    site_region: MessageField::some(reg.to_proto()),
-                    site_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
+                    pin_key: "main".into(),
+                    checked_pin: true,
+                    pin_region: MessageField::some(reg.to_proto()),
+                    pin_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
                     shape: MessageField::some(shape(
                         "m2", "out", bounds.x0, bounds.y0, bounds.x1, bounds.y1,
                     )),
@@ -386,22 +386,22 @@ fn directed_vertical_column_preserves_axis_across_400_1000_1200_and_undirected_o
             }],
             ..Default::default()
         };
-        let cs = AuthoredChildSite {
+        let cs = AuthoredChildPin {
             contact: "r0.X1.out".into(),
             row: "r0".into(),
             instance: "X1".into(),
             child_port: "out".into(),
-            child_site_key: "main".into(),
+            child_pin_key: "main".into(),
             ..Default::default()
         };
         let authored = AuthoredInterface {
             explicit_interface: true,
             ports: vec![AuthoredPort {
                 name: "out".into(),
-                sites: vec![AuthoredSite {
+                pins: vec![AuthoredPin {
                     leaves: vec![AuthoredAccessLeaf {
                         label: "pin(X1.out, key = main)".into(),
-                        kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(cs.clone()))),
+                        kind: Some(authored_access_leaf::Kind::ChildPin(Box::new(cs.clone()))),
                         ..Default::default()
                     }],
                     ..Default::default()
@@ -414,7 +414,7 @@ fn directed_vertical_column_preserves_axis_across_400_1000_1200_and_undirected_o
                     label: "midline(X1.out)".into(),
                     kind: Some(authored_line::Kind::Single(Box::new(AuthoredLineSource {
                         label: "X1.out".into(),
-                        kind: Some(authored_line_source::Kind::ChildSite(Box::new(cs))),
+                        kind: Some(authored_line_source::Kind::ChildPin(Box::new(cs))),
                         ..Default::default()
                     }))),
                     ..Default::default()
@@ -493,14 +493,14 @@ fn quarter_nm_landmarks_and_line_at_exact_checking_and_policy_emission() {
         ports: vec![
             AuthoredPort {
                 name: "vdd".into(),
-                named_sites: true,
-                sites: vec![
-                    AuthoredSite {
+                named_pins: true,
+                pins: vec![
+                    AuthoredPin {
                         key: "bot".into(),
                         leaves: vec![seg_leaf("w1", &["w1"], Axis::AXIS_HORIZONTAL)],
                         ..Default::default()
                     },
-                    AuthoredSite {
+                    AuthoredPin {
                         key: "top".into(),
                         leaves: vec![seg_leaf("w2", &["w2"], Axis::AXIS_HORIZONTAL)],
                         ..Default::default()
@@ -510,7 +510,7 @@ fn quarter_nm_landmarks_and_line_at_exact_checking_and_policy_emission() {
             },
             AuthoredPort {
                 name: "out".into(),
-                sites: vec![AuthoredSite {
+                pins: vec![AuthoredPin {
                     leaves: vec![seg_leaf("w3", &["w3"], Axis::AXIS_HORIZONTAL)],
                     ..Default::default()
                 }],
@@ -545,7 +545,7 @@ fn quarter_nm_landmarks_and_line_at_exact_checking_and_policy_emission() {
         }],
         connects: vec![AuthoredConnect {
             port: "vdd".into(),
-            kind: Some(authored_connect::Kind::AllOf(Box::new(AuthoredSiteKeys {
+            kind: Some(authored_connect::Kind::AllOf(Box::new(AuthoredPinKeys {
                 keys: vec!["bot".into(), "top".into()],
                 ..Default::default()
             }))),
@@ -580,7 +580,7 @@ fn quarter_nm_landmarks_and_line_at_exact_checking_and_policy_emission() {
         panic!("expected connect requirement");
     };
     assert_eq!(c.form.as_known(), Some(ConnectForm::CONNECT_FORM_ALL_OF));
-    assert_eq!(c.site_keys, vec!["bot", "top"]);
+    assert_eq!(c.pin_keys, vec!["bot", "top"]);
 
     // Now test a 0.25 nm mismatch: asking for y = 251 nm on quarter_mid (251.25 nm) must fail!
     authored.line_positions.push(AuthoredLineAt {
@@ -612,19 +612,19 @@ fn designated_conductor_strip_sets_midline_and_line_at_not_bounding_box() {
     let module = module_with_ports(&["vss"]);
     let outline = Rect::new(0, 0, 5000, 5000);
     let make_authored = |line_at: Option<(Axis, i64)>| {
-        let cs = AuthoredChildSite {
+        let cs = AuthoredChildPin {
             contact: "r0.X1.vss".into(),
             row: "r0".into(),
             instance: "X1".into(),
             child_port: "vss".into(),
-            child_site_key: String::new(),
+            child_pin_key: String::new(),
             ..Default::default()
         };
         let line = AuthoredLine {
             label: "midline(X1.vss)".into(),
             kind: Some(authored_line::Kind::Single(Box::new(AuthoredLineSource {
                 label: "X1.vss".into(),
-                kind: Some(authored_line_source::Kind::ChildSite(Box::new(cs.clone()))),
+                kind: Some(authored_line_source::Kind::ChildPin(Box::new(cs.clone()))),
                 ..Default::default()
             }))),
             ..Default::default()
@@ -644,10 +644,10 @@ fn designated_conductor_strip_sets_midline_and_line_at_not_bounding_box() {
             explicit_interface: true,
             ports: vec![AuthoredPort {
                 name: "vss".into(),
-                sites: vec![AuthoredSite {
+                pins: vec![AuthoredPin {
                     leaves: vec![AuthoredAccessLeaf {
                         label: "pin(X1.vss)".into(),
-                        kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(cs))),
+                        kind: Some(authored_access_leaf::Kind::ChildPin(Box::new(cs))),
                         ..Default::default()
                     }],
                     ..Default::default()
@@ -672,10 +672,10 @@ fn designated_conductor_strip_sets_midline_and_line_at_not_bounding_box() {
                     name: "r0.X1.vss".into(),
                     device: "X1".into(),
                     terminal: "vss".into(),
-                    checked_site: true,
-                    site_region: MessageField::some(region.to_proto()),
-                    site_orientation: EnumValue::from(axis),
-                    site_designated_rect: match designated {
+                    checked_pin: true,
+                    pin_region: MessageField::some(region.to_proto()),
+                    pin_orientation: EnumValue::from(axis),
+                    pin_designated_rect: match designated {
                         Some(r) => MessageField::some(ProtoRect {
                             x0: r.x0,
                             y0: r.y0,
@@ -810,7 +810,7 @@ fn designated_conductor_strip_sets_midline_and_line_at_not_bounding_box() {
         assert!(bad.contains(&bbox_nm.to_string()), "{label}: {bad}");
     }
 
-    // 3. Undesignated non-rectangular bend is rejected even if site_orientation is set.
+    // 3. Undesignated non-rectangular bend is rejected even if pin_orientation is set.
     let rows_undesignated = make_rows(&l_frac, Axis::AXIS_VERTICAL, None);
     let bend_err = check_and_emit_inner(
         &make_authored(None),
@@ -942,7 +942,7 @@ fn whole_rail_publication_excludes_unselected_same_run_segments_and_preserves_bo
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "vdd".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 leaves: vec![AuthoredAccessLeaf {
                     label: "vdd".into(),
                     kind: Some(authored_access_leaf::Kind::Rail(Box::new(AuthoredRail {
@@ -962,9 +962,9 @@ fn whole_rail_publication_excludes_unselected_same_run_segments_and_preserves_bo
     let emitted = check_and_emit_inner(&authored, &module, &graph, &drawn, &rows, outline)
         .expect("whole rail with selected continuations must emit")
         .expect("physical interface");
-    let site = &emitted.ports[0].sites[0];
+    let pin = &emitted.ports[0].pins[0];
     let reg =
-        Region::from_proto_strict(site.region.as_option().expect("region")).expect("valid region");
+        Region::from_proto_strict(pin.region.as_option().expect("region")).expect("valid region");
     assert_eq!(
         reg.single_rect(),
         Some(Rect::new(400, 0, 4000, 400)),
@@ -1022,7 +1022,7 @@ fn deep_acyclic_local_landmark_alias_chain_evaluates_without_stack_overflow() {
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "vdd".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 leaves: vec![seg_leaf("vdd_wire", &["vdd_wire"], Axis::AXIS_HORIZONTAL)],
                 ..Default::default()
             }],
@@ -1047,7 +1047,7 @@ fn private_subcell_interface_matches_part_ports_rejects_requires_and_preserves_d
     };
     use part_rust_proto::ledare::stick::Part;
     use physical_interface_rust_proto::ledare::{
-        DesignatedConductor, SiteOrigin, WholeForwardRequirement, requirement, requirement_origin,
+        DesignatedConductor, PinOrigin, WholeForwardRequirement, requirement, requirement_origin,
     };
     use placed_rust_proto::ledare::rows::{PlacedInstance, PlacedPort};
 
@@ -1061,8 +1061,8 @@ fn private_subcell_interface_matches_part_ports_rejects_requires_and_preserves_d
     let outline = Rect::new(0, 0, 5000, 4000);
 
     // Placed row inside a parent holding private subcell `inner` (is_subcell = true) whose
-    // `vss` contact carries direct-child SiteOrigin `XD.vss` and a designated vertical strip,
-    // plus native private metal `mid` (empty site_origins).
+    // `vss` contact carries direct-child PinOrigin `XD.vss` and a designated vertical strip,
+    // plus native private metal `mid` (empty pin_origins).
     let l_reg = Region::from_rects([
         Rect::new(100, 200, 300, 2000),
         Rect::new(300, 200, 700, 600),
@@ -1079,12 +1079,12 @@ fn private_subcell_interface_matches_part_ports_rejects_requires_and_preserves_d
                     PlacedPort {
                         name: "vss".into(),
                         parent_net: "vss".into(),
-                        single_unnamed_site: false,
+                        single_unnamed_pin: false,
                         contacts: vec!["s_row.inner.vss.main".into()],
                         whole_forward: MessageField::some(WholeForwardRequirement {
                             instance: "XD".into(),
                             child_port: "vss".into(),
-                            site_keys: vec!["main".into()],
+                            pin_keys: vec!["main".into()],
                             ..Default::default()
                         }),
                         ..Default::default()
@@ -1092,7 +1092,7 @@ fn private_subcell_interface_matches_part_ports_rejects_requires_and_preserves_d
                     PlacedPort {
                         name: "mid".into(),
                         parent_net: "mid".into(),
-                        single_unnamed_site: true,
+                        single_unnamed_pin: true,
                         contacts: vec!["s_row.inner.mid".into()],
                         ..Default::default()
                     },
@@ -1104,22 +1104,22 @@ fn private_subcell_interface_matches_part_ports_rejects_requires_and_preserves_d
                     name: "s_row.inner.vss.main".into(),
                     device: "inner".into(),
                     terminal: "vss".into(),
-                    site_key: "main".into(),
-                    checked_site: true,
-                    site_region: MessageField::some(l_reg.to_proto()),
-                    site_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
-                    site_designated_rect: MessageField::some(ProtoRect {
+                    pin_key: "main".into(),
+                    checked_pin: true,
+                    pin_region: MessageField::some(l_reg.to_proto()),
+                    pin_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
+                    pin_designated_rect: MessageField::some(ProtoRect {
                         x0: 100,
                         y0: 200,
                         x1: 300,
                         y1: 2000,
                         ..Default::default()
                     }),
-                    site_designated_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
-                    site_origins: vec![SiteOrigin {
+                    pin_designated_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                    pin_origins: vec![PinOrigin {
                         instance: "XD".into(),
                         port: "vss".into(),
-                        site_key: "main".into(),
+                        pin_key: "main".into(),
                         ..Default::default()
                     }],
                     shape: MessageField::some(shape("m3", "vss", 100, 200, 700, 2000)),
@@ -1129,14 +1129,14 @@ fn private_subcell_interface_matches_part_ports_rejects_requires_and_preserves_d
                     name: "s_row.inner.mid".into(),
                     device: "inner".into(),
                     terminal: "mid".into(),
-                    checked_site: true,
-                    site_region: MessageField::some(
+                    checked_pin: true,
+                    pin_region: MessageField::some(
                         Region::from_rects([Rect::new(1000, 100, 2000, 300)])
                             .unwrap()
                             .to_proto(),
                     ),
-                    site_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                    site_origins: vec![],
+                    pin_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                    pin_origins: vec![],
                     shape: MessageField::some(shape("m3", "mid", 1000, 100, 2000, 300)),
                     ..Default::default()
                 },
@@ -1151,23 +1151,23 @@ fn private_subcell_interface_matches_part_ports_rejects_requires_and_preserves_d
         ports: vec![
             AuthoredPort {
                 name: "vss".into(),
-                named_sites: true,
+                named_pins: true,
                 whole_forward: MessageField::some(AuthoredWholeForward {
                     instance: "XD".into(),
                     child_port: "vss".into(),
                     ..Default::default()
                 }),
-                sites: vec![AuthoredSite {
+                pins: vec![AuthoredPin {
                     key: "main".into(),
                     leaves: vec![AuthoredAccessLeaf {
                         label: "forward(port(\"XD.vss\"))".into(),
-                        kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
-                            AuthoredChildSite {
+                        kind: Some(authored_access_leaf::Kind::ChildPin(Box::new(
+                            AuthoredChildPin {
                                 contact: "s_row.inner.vss.main".into(),
                                 row: "s_row".into(),
                                 instance: "inner".into(),
                                 child_port: "vss".into(),
-                                child_site_key: "main".into(),
+                                child_pin_key: "main".into(),
                                 ..Default::default()
                             },
                         ))),
@@ -1179,18 +1179,18 @@ fn private_subcell_interface_matches_part_ports_rejects_requires_and_preserves_d
             },
             AuthoredPort {
                 name: "mid".into(),
-                named_sites: false,
-                sites: vec![AuthoredSite {
+                named_pins: false,
+                pins: vec![AuthoredPin {
                     key: String::new(),
                     leaves: vec![AuthoredAccessLeaf {
                         label: "contact_set(s_row, net(\"mid\"))".into(),
-                        kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
-                            AuthoredChildSite {
+                        kind: Some(authored_access_leaf::Kind::ChildPin(Box::new(
+                            AuthoredChildPin {
                                 contact: "s_row.inner.mid".into(),
                                 row: "s_row".into(),
                                 instance: "inner".into(),
                                 child_port: "mid".into(),
-                                child_site_key: String::new(),
+                                child_pin_key: String::new(),
                                 ..Default::default()
                             },
                         ))),
@@ -1205,7 +1205,7 @@ fn private_subcell_interface_matches_part_ports_rejects_requires_and_preserves_d
     };
 
     // 1. Private subcell emission matches `part.ports` (order: mid, vss), has empty port_groups,
-    //    preserves `XD.vss` direct-child SiteOrigin and designated strip (no mating_ends), drops
+    //    preserves `XD.vss` direct-child PinOrigin and designated strip (no mating_ends), drops
     //    private subcell name `inner` from `mid`'s origins, and emits WholeForwardRequirement.
     let emitted = draw_authored_interface::check_and_emit_with_part(
         &authored,
@@ -1224,29 +1224,29 @@ fn private_subcell_interface_matches_part_ports_rejects_requires_and_preserves_d
     assert_eq!(emitted_names, vec!["mid", "vss"]);
 
     let mid_port = &emitted.ports[0];
-    assert!(mid_port.single_unnamed_site);
+    assert!(mid_port.single_unnamed_pin);
     assert!(
-        mid_port.sites[0].origins.is_empty(),
-        "private native metal must not emit private subcell name as SiteOrigin: {:?}",
-        mid_port.sites[0].origins
+        mid_port.pins[0].origins.is_empty(),
+        "private native metal must not emit private subcell name as PinOrigin: {:?}",
+        mid_port.pins[0].origins
     );
 
     let vss_port = &emitted.ports[1];
-    assert!(!vss_port.single_unnamed_site);
-    assert_eq!(vss_port.sites.len(), 1);
-    assert_eq!(vss_port.sites[0].key, "main");
+    assert!(!vss_port.single_unnamed_pin);
+    assert_eq!(vss_port.pins.len(), 1);
+    assert_eq!(vss_port.pins[0].key, "main");
     assert_eq!(
-        vss_port.sites[0].origins,
-        vec![SiteOrigin {
+        vss_port.pins[0].origins,
+        vec![PinOrigin {
             instance: "XD".into(),
             port: "vss".into(),
-            site_key: "main".into(),
+            pin_key: "main".into(),
             ..Default::default()
         }],
-        "direct-child SiteOrigin must survive across private subcell without leaking subcell name"
+        "direct-child PinOrigin must survive across private subcell without leaking subcell name"
     );
     assert_eq!(
-        vss_port.sites[0].designated.as_option(),
+        vss_port.pins[0].designated.as_option(),
         Some(&DesignatedConductor {
             orientation: EnumValue::from(Axis::AXIS_VERTICAL),
             x0: 100,
@@ -1269,14 +1269,14 @@ fn private_subcell_interface_matches_part_ports_rejects_requires_and_preserves_d
     assert!(matches!(
         &req.kind,
         Some(requirement::Kind::WholeForward(wf))
-            if wf.instance == "XD" && wf.child_port == "vss" && wf.site_keys == vec!["main"]
+            if wf.instance == "XD" && wf.child_port == "vss" && wf.pin_keys == vec!["main"]
     ));
 
     // 2. Private subcell rejects `requires_from_parent`.
     let mut with_connect = authored.clone();
     with_connect.connects.push(AuthoredConnect {
         port: "mid".into(),
-        kind: Some(authored_connect::Kind::AllSites(true)),
+        kind: Some(authored_connect::Kind::AllPins(true)),
         ..Default::default()
     });
     let err = draw_authored_interface::check_and_emit_with_part(
@@ -1296,7 +1296,7 @@ fn private_subcell_interface_matches_part_ports_rejects_requires_and_preserves_d
     let mut block_connect_on_fwd = authored.clone();
     block_connect_on_fwd.connects.push(AuthoredConnect {
         port: "vss".into(),
-        kind: Some(authored_connect::Kind::AllSites(true)),
+        kind: Some(authored_connect::Kind::AllPins(true)),
         ..Default::default()
     });
     let err = draw_authored_interface::check_and_emit_with_part(
@@ -1323,15 +1323,15 @@ fn whole_forward_preserves_unspecified_straight_orientation_with_designated_cond
         authored_line_source,
     };
     use physical_interface_rust_proto::ledare::{
-        DesignatedConductor, SiteOrigin, WholeForwardRequirement,
+        DesignatedConductor, PinOrigin, WholeForwardRequirement,
     };
     use placed_rust_proto::ledare::rows::{PlacedInstance, PlacedPort};
 
     // Child rectangular pin with `straight_orientation = AXIS_UNSPECIFIED` and
     // a designated conductor covering the entire rectangle: forwarding through
     // a private cut both unrotated (AXIS_VERTICAL) and quarter-turned
-    // (AXIS_HORIZONTAL) must keep `Site.straight_orientation == AXIS_UNSPECIFIED`
-    // while transforming `Site.designated.orientation` independently and still
+    // (AXIS_HORIZONTAL) must keep `InterfacePin.straight_orientation == AXIS_UNSPECIFIED`
+    // while transforming `InterfacePin.designated.orientation` independently and still
     // resolving `midline(...)` from the designated strip.
     let cases = [
         (
@@ -1348,7 +1348,7 @@ fn whole_forward_preserves_unspecified_straight_orientation_with_designated_cond
         ),
     ];
 
-    for (label, site_rect, expected_des_axis, expected_mid_qnm) in cases {
+    for (label, pin_rect, expected_des_axis, expected_mid_qnm) in cases {
         let module = module_with_ports(&["d"]);
         let outline = Rect::new(0, 0, 2000, 2000);
         let rows = Rows {
@@ -1361,12 +1361,12 @@ fn whole_forward_preserves_unspecified_straight_orientation_with_designated_cond
                     ports: vec![PlacedPort {
                         name: "d".into(),
                         parent_net: "d".into(),
-                        single_unnamed_site: true,
+                        single_unnamed_pin: true,
                         contacts: vec!["cut_row.cut.d".into()],
                         whole_forward: MessageField::some(WholeForwardRequirement {
                             instance: "X1".into(),
                             child_port: "d".into(),
-                            site_keys: vec![String::new()],
+                            pin_keys: vec![String::new()],
                             ..Default::default()
                         }),
                         ..Default::default()
@@ -1377,33 +1377,33 @@ fn whole_forward_preserves_unspecified_straight_orientation_with_designated_cond
                     name: "cut_row.cut.d".into(),
                     device: "cut".into(),
                     terminal: "d".into(),
-                    site_key: String::new(),
-                    checked_site: true,
-                    site_region: MessageField::some(
-                        Region::from_rects([site_rect]).unwrap().to_proto(),
+                    pin_key: String::new(),
+                    checked_pin: true,
+                    pin_region: MessageField::some(
+                        Region::from_rects([pin_rect]).unwrap().to_proto(),
                     ),
-                    site_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
-                    site_designated_rect: MessageField::some(ProtoRect {
-                        x0: site_rect.x0,
-                        y0: site_rect.y0,
-                        x1: site_rect.x1,
-                        y1: site_rect.y1,
+                    pin_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
+                    pin_designated_rect: MessageField::some(ProtoRect {
+                        x0: pin_rect.x0,
+                        y0: pin_rect.y0,
+                        x1: pin_rect.x1,
+                        y1: pin_rect.y1,
                         ..Default::default()
                     }),
-                    site_designated_orientation: EnumValue::from(expected_des_axis),
-                    site_origins: vec![SiteOrigin {
+                    pin_designated_orientation: EnumValue::from(expected_des_axis),
+                    pin_origins: vec![PinOrigin {
                         instance: "X1".into(),
                         port: "d".into(),
-                        site_key: String::new(),
+                        pin_key: String::new(),
                         ..Default::default()
                     }],
                     shape: MessageField::some(shape(
                         "m3",
                         "d",
-                        site_rect.x0,
-                        site_rect.y0,
-                        site_rect.x1,
-                        site_rect.y1,
+                        pin_rect.x0,
+                        pin_rect.y0,
+                        pin_rect.x1,
+                        pin_rect.y1,
                     )),
                     ..Default::default()
                 }],
@@ -1415,23 +1415,23 @@ fn whole_forward_preserves_unspecified_straight_orientation_with_designated_cond
             explicit_interface: true,
             ports: vec![AuthoredPort {
                 name: "d".into(),
-                named_sites: false,
+                named_pins: false,
                 whole_forward: MessageField::some(AuthoredWholeForward {
                     instance: "X1".into(),
                     child_port: "d".into(),
                     ..Default::default()
                 }),
-                sites: vec![AuthoredSite {
+                pins: vec![AuthoredPin {
                     key: String::new(),
                     leaves: vec![AuthoredAccessLeaf {
                         label: "forward(port(\"X1.d\"))".into(),
-                        kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
-                            AuthoredChildSite {
+                        kind: Some(authored_access_leaf::Kind::ChildPin(Box::new(
+                            AuthoredChildPin {
                                 contact: "cut_row.cut.d".into(),
                                 row: "cut_row".into(),
                                 instance: "cut".into(),
                                 child_port: "d".into(),
-                                child_site_key: String::new(),
+                                child_pin_key: String::new(),
                                 ..Default::default()
                             },
                         ))),
@@ -1448,13 +1448,13 @@ fn whole_forward_preserves_unspecified_straight_orientation_with_designated_cond
                     axis: EnumValue::from(expected_des_axis),
                     kind: Some(authored_line::Kind::Single(Box::new(AuthoredLineSource {
                         label: "contact_set(cut_row, net(\"d\"))".into(),
-                        kind: Some(authored_line_source::Kind::ChildSite(Box::new(
-                            AuthoredChildSite {
+                        kind: Some(authored_line_source::Kind::ChildPin(Box::new(
+                            AuthoredChildPin {
                                 contact: "cut_row.cut.d".into(),
                                 row: "cut_row".into(),
                                 instance: "cut".into(),
                                 child_port: "d".into(),
-                                child_site_key: String::new(),
+                                child_pin_key: String::new(),
                                 ..Default::default()
                             },
                         ))),
@@ -1477,21 +1477,21 @@ fn whole_forward_preserves_unspecified_straight_orientation_with_designated_cond
         )
         .unwrap_or_else(|e| panic!("{label}: emission failed: {e}"))
         .expect("emitted PhysicalInterface");
-        let site = &emitted.ports[0].sites[0];
+        let pin = &emitted.ports[0].pins[0];
         assert_eq!(
-            site.straight_orientation.as_known(),
+            pin.straight_orientation.as_known(),
             Some(Axis::AXIS_UNSPECIFIED),
             "{label}: straight_orientation must remain AXIS_UNSPECIFIED and not be promoted from \
              designated.orientation"
         );
         assert_eq!(
-            site.designated.as_option(),
+            pin.designated.as_option(),
             Some(&DesignatedConductor {
                 orientation: EnumValue::from(expected_des_axis),
-                x0: site_rect.x0,
-                y0: site_rect.y0,
-                x1: site_rect.x1,
-                y1: site_rect.y1,
+                x0: pin_rect.x0,
+                y0: pin_rect.y0,
+                x1: pin_rect.x1,
+                y1: pin_rect.y1,
                 mating_ends: vec![],
                 ..Default::default()
             }),
@@ -1522,14 +1522,14 @@ fn rules_5nm() -> OfferRules {
 
 fn continuable_decl(
     port: &str,
-    site_key: &str,
+    pin_key: &str,
     to_edge: &str,
     along: Option<AuthoredAccessLeaf>,
 ) -> AuthoredContinuable {
     AuthoredContinuable {
         port: port.into(),
-        site_key: site_key.into(),
-        site_explicit: !site_key.is_empty(),
+        pin_key: pin_key.into(),
+        key_explicit: !pin_key.is_empty(),
         to_edge: to_edge.into(),
         along: along.map_or_else(MessageField::none, MessageField::some),
         label: format!("continuable({port:?})"),
@@ -1550,7 +1550,7 @@ fn continuable_offer_checks_grid_parity_depth_threshold_and_edge_coverage() {
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "vdd".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 leaves: vec![seg_leaf("s", &["s0"], Axis::AXIS_HORIZONTAL)],
                 ..Default::default()
             }],
@@ -1610,7 +1610,7 @@ fn continuable_offer_checks_grid_parity_depth_threshold_and_edge_coverage() {
     )
     .expect("260 nm on 5 nm grid must pass")
     .expect("emitted");
-    let desig = emitted.ports[0].sites[0]
+    let desig = emitted.ports[0].pins[0]
         .designated
         .as_option()
         .expect("designated strip");
@@ -1716,7 +1716,7 @@ fn continuable_offer_checks_grid_parity_depth_threshold_and_edge_coverage() {
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "vdd".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 leaves: vec![seg_leaf("c", &["c0"], Axis::AXIS_VERTICAL)],
                 ..Default::default()
             }],
@@ -1746,7 +1746,7 @@ fn continuable_offer_checks_grid_parity_depth_threshold_and_edge_coverage() {
     )
     .expect("one-ended vertical column must pass")
     .expect("emitted");
-    let dv = emitted_v.ports[0].sites[0]
+    let dv = emitted_v.ports[0].pins[0]
         .designated
         .as_option()
         .expect("designated");
@@ -1773,12 +1773,12 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
                 name: "r0.XC.vdd".into(),
                 device: "XC".into(),
                 terminal: "vdd".into(),
-                checked_site: true,
+                checked_pin: true,
                 shape: MessageField::some(shape("m1", "vdd", 0, 0, 1500, 1000)),
-                site_region: MessageField::some(child_reg.to_proto()),
-                site_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                site_designated_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                site_designated_rect: MessageField::some(ProtoRect {
+                pin_region: MessageField::some(child_reg.to_proto()),
+                pin_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                pin_designated_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                pin_designated_rect: MessageField::some(ProtoRect {
                     x0: 0,
                     y0: 0,
                     x1: 1500,
@@ -1793,8 +1793,8 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
     };
     let child_leaf = AuthoredAccessLeaf {
         label: "pin(port(\"XC.vdd\"))".into(),
-        kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
-            AuthoredChildSite {
+        kind: Some(authored_access_leaf::Kind::ChildPin(Box::new(
+            AuthoredChildPin {
                 contact: "r0.XC.vdd".into(),
                 row: "r0".into(),
                 instance: "XC".into(),
@@ -1917,7 +1917,7 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
             explicit_interface: true,
             ports: vec![AuthoredPort {
                 name: "vdd".into(),
-                sites: vec![AuthoredSite {
+                pins: vec![AuthoredPin {
                     leaves: vec![child_leaf.clone(), ext1_leaf.clone(), ext2_leaf.clone()],
                     ..Default::default()
                 }],
@@ -1938,7 +1938,7 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
         )
         .expect("both `along` choices must succeed")
         .expect("emitted");
-        let d = emitted.ports[0].sites[0]
+        let d = emitted.ports[0].pins[0]
             .designated
             .as_option()
             .expect("designated");
@@ -1959,12 +1959,12 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
                 name: "r0.XC.vdd".into(),
                 device: "XC".into(),
                 terminal: "vdd".into(),
-                checked_site: true,
+                checked_pin: true,
                 shape: MessageField::some(shape("m1", "vdd", 0, 0, 1400, 1000)),
-                site_region: MessageField::some(narrow_child_reg.to_proto()),
-                site_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                site_designated_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                site_designated_rect: MessageField::some(ProtoRect {
+                pin_region: MessageField::some(narrow_child_reg.to_proto()),
+                pin_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                pin_designated_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                pin_designated_rect: MessageField::some(ProtoRect {
                     x0: 0,
                     y0: 0,
                     x1: 1400,
@@ -2007,7 +2007,7 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
     let outer_leaf = seg_leaf("outer", &["outer"], Axis::AXIS_HORIZONTAL);
     let narrow_ports = vec![AuthoredPort {
         name: "vdd".into(),
-        sites: vec![AuthoredSite {
+        pins: vec![AuthoredPin {
             leaves: vec![child_leaf.clone(), neck_leaf, outer_leaf.clone()],
             ..Default::default()
         }],
@@ -2077,7 +2077,7 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "vdd".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 leaves: vec![main_leaf.clone(), branch_leaf],
                 ..Default::default()
             }],
@@ -2118,7 +2118,7 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
         )
         .expect("branch case must succeed")
         .expect("emitted");
-        let d = emitted.ports[0].sites[0]
+        let d = emitted.ports[0].pins[0]
             .designated
             .as_option()
             .expect("designated");
@@ -2169,20 +2169,20 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
                 device: "XC".into(),
                 terminal: "vdd".into(),
                 shape: MessageField::some(shape("m1", "vdd", 400, 0, 1400, 500)),
-                checked_site: true,
-                site_region: MessageField::some(
+                checked_pin: true,
+                pin_region: MessageField::some(
                     Region::from_rects([Rect::new(400, 0, 1400, 500)])
                         .unwrap()
                         .to_proto(),
                 ),
-                site_designated_rect: MessageField::some(ProtoRect {
+                pin_designated_rect: MessageField::some(ProtoRect {
                     x0: 400,
                     y0: 0,
                     x1: 1400,
                     y1: 500,
                     ..Default::default()
                 }),
-                site_designated_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                pin_designated_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
                 ..Default::default()
             }],
             ..Default::default()
@@ -2193,7 +2193,7 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "vdd".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 leaves: vec![wire_leaf.clone(), child_leaf.clone()],
                 ..Default::default()
             }],
@@ -2238,7 +2238,7 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
         )
         .unwrap_or_else(|e| panic!("{desc} must succeed: {e}"))
         .expect("emitted");
-        let bd = bridged_out.ports[0].sites[0]
+        let bd = bridged_out.ports[0].pins[0]
             .designated
             .as_option()
             .expect("designated");
@@ -2255,8 +2255,8 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
                 device: "XC".into(),
                 terminal: "vdd".into(),
                 shape: MessageField::some(shape("m1", "vdd", 400, 0, 1400, 400)),
-                checked_site: true,
-                site_region: MessageField::some(
+                checked_pin: true,
+                pin_region: MessageField::some(
                     Region::from_rects([Rect::new(400, 0, 1400, 400)])
                         .unwrap()
                         .to_proto(),
@@ -2310,14 +2310,14 @@ fn continuable_ambiguous_square_offset_runs_and_intact_forwarded_l() {
                 name: "r0.X.vdd".into(),
                 device: "X".into(),
                 terminal: "vdd".into(),
-                checked_site: true,
+                checked_pin: true,
                 shape: MessageField::some(shape("m1", "vdd", 0, 0, 1000, 1000)),
-                site_region: MessageField::some(
+                pin_region: MessageField::some(
                     Region::from_rects([Rect::new(0, 0, 1000, 1000)])
                         .unwrap()
                         .to_proto(),
                 ),
-                site_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
+                pin_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
                 ..Default::default()
             }],
             ..Default::default()
@@ -2328,11 +2328,11 @@ fn continuable_ambiguous_square_offset_runs_and_intact_forwarded_l() {
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "vdd".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 leaves: vec![AuthoredAccessLeaf {
                     label: "pin(port(\"X.vdd\"))".into(),
-                    kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
-                        AuthoredChildSite {
+                    kind: Some(authored_access_leaf::Kind::ChildPin(Box::new(
+                        AuthoredChildPin {
                             contact: "r0.X.vdd".into(),
                             row: "r0".into(),
                             instance: "X".into(),
@@ -2393,7 +2393,7 @@ fn continuable_ambiguous_square_offset_runs_and_intact_forwarded_l() {
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "vdd".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 leaves: vec![
                     seg_leaf("r1", &["r1"], Axis::AXIS_HORIZONTAL),
                     seg_leaf("r2", &["r2"], Axis::AXIS_HORIZONTAL),
@@ -2432,12 +2432,12 @@ fn continuable_ambiguous_square_offset_runs_and_intact_forwarded_l() {
                 name: "r0.XL.vdd".into(),
                 device: "XL".into(),
                 terminal: "vdd".into(),
-                checked_site: true,
+                checked_pin: true,
                 shape: MessageField::some(shape("m1", "vdd", 0, 0, 1000, 900)),
-                site_region: MessageField::some(l_reg.to_proto()),
-                site_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
-                site_designated_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                site_designated_rect: MessageField::some(ProtoRect {
+                pin_region: MessageField::some(l_reg.to_proto()),
+                pin_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
+                pin_designated_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                pin_designated_rect: MessageField::some(ProtoRect {
                     x0: 0,
                     y0: 0,
                     x1: 1000,
@@ -2452,8 +2452,8 @@ fn continuable_ambiguous_square_offset_runs_and_intact_forwarded_l() {
     };
     let xl_leaf = AuthoredAccessLeaf {
         label: "pin(port(\"XL.vdd\"))".into(),
-        kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
-            AuthoredChildSite {
+        kind: Some(authored_access_leaf::Kind::ChildPin(Box::new(
+            AuthoredChildPin {
                 contact: "r0.XL.vdd".into(),
                 row: "r0".into(),
                 instance: "XL".into(),
@@ -2467,7 +2467,7 @@ fn continuable_ambiguous_square_offset_runs_and_intact_forwarded_l() {
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "vdd".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 leaves: vec![xl_leaf.clone()],
                 ..Default::default()
             }],
@@ -2489,7 +2489,7 @@ fn continuable_ambiguous_square_offset_runs_and_intact_forwarded_l() {
     )
     .expect("intact forwarded L reaching outline must succeed")
     .expect("emitted");
-    let d_before = ok_before.ports[0].sites[0]
+    let d_before = ok_before.ports[0].pins[0]
         .designated
         .as_option()
         .expect("designated");
@@ -2533,7 +2533,7 @@ fn continuable_ambiguous_square_offset_runs_and_intact_forwarded_l() {
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "vdd".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 leaves: vec![
                     xl_leaf.clone(),
                     seg_leaf("ext", &["ext"], Axis::AXIS_HORIZONTAL),
@@ -2557,7 +2557,7 @@ fn continuable_ambiguous_square_offset_runs_and_intact_forwarded_l() {
     )
     .expect("restored L with union + extension + along = pin(...) must succeed")
     .expect("emitted");
-    let d_restored = ok_restored.ports[0].sites[0]
+    let d_restored = ok_restored.ports[0].pins[0]
         .designated
         .as_option()
         .expect("designated");
@@ -2578,22 +2578,22 @@ fn drawn_continuation_verification_checks_run_width_independently_of_pad_widenin
                 name: "r0.X1.vdd".into(),
                 device: "X1".into(),
                 terminal: "vdd".into(),
-                checked_site: true,
+                checked_pin: true,
                 shape: MessageField::some(shape("m1", "vdd", 0, 100, 1000, 600)),
-                site_region: MessageField::some(
+                pin_region: MessageField::some(
                     Region::from_rects([Rect::new(0, 100, 1000, 600)])
                         .unwrap()
                         .to_proto(),
                 ),
-                site_designated_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                site_designated_rect: MessageField::some(ProtoRect {
+                pin_designated_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                pin_designated_rect: MessageField::some(ProtoRect {
                     x0: 0,
                     y0: 100,
                     x1: 1000,
                     y1: 600,
                     ..Default::default()
                 }),
-                site_mating_ends: vec![MatingEnd {
+                pin_mating_ends: vec![MatingEnd {
                     side: EnumValue::from(port::Edge::RIGHT),
                     continuable: true,
                     ..Default::default()
@@ -2766,7 +2766,7 @@ fn continuable_along_rail_matches_exported_rail_extension_segments() {
     //    extension's geometry via the shared `resolve_along_contribution` helper.
     let ext_port = AuthoredPort {
         name: "vdd".into(),
-        sites: vec![AuthoredSite {
+        pins: vec![AuthoredPin {
             leaves: vec![seg_leaf(
                 "run_at_end(vdd, left)",
                 &["vdd_to_l"],
@@ -2799,7 +2799,7 @@ fn continuable_along_rail_matches_exported_rail_extension_segments() {
     )
     .expect("continuable along = rail must match exported rail extension segment")
     .expect("emitted");
-    let des = emitted.ports[0].sites[0]
+    let des = emitted.ports[0].pins[0]
         .designated
         .as_option()
         .expect("designated");
@@ -2836,7 +2836,7 @@ fn continuable_along_rail_matches_exported_rail_extension_segments() {
     )
     .expect("reaches along = rail must match exported rail extension segment")
     .expect("emitted");
-    let des_r = emitted_reaches.ports[0].sites[0]
+    let des_r = emitted_reaches.ports[0].pins[0]
         .designated
         .as_option()
         .expect("designated");
@@ -2854,7 +2854,7 @@ fn continuable_along_rail_matches_exported_rail_extension_segments() {
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "vdd".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 leaves: vec![seg_leaf("other_m1", &["other_m1"], Axis::AXIS_HORIZONTAL)],
                 ..Default::default()
             }],
@@ -2918,22 +2918,22 @@ fn drawn_continuation_verification_traces_across_via_aliased_junction() {
                 name: "r0.X1.vdd".into(),
                 device: "X1".into(),
                 terminal: "vdd".into(),
-                checked_site: true,
+                checked_pin: true,
                 shape: MessageField::some(shape("m1", "vdd", 0, 100, 1000, 600)),
-                site_region: MessageField::some(
+                pin_region: MessageField::some(
                     Region::from_rects([Rect::new(0, 100, 1000, 600)])
                         .unwrap()
                         .to_proto(),
                 ),
-                site_designated_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                site_designated_rect: MessageField::some(ProtoRect {
+                pin_designated_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                pin_designated_rect: MessageField::some(ProtoRect {
                     x0: 0,
                     y0: 100,
                     x1: 1000,
                     y1: 600,
                     ..Default::default()
                 }),
-                site_mating_ends: vec![MatingEnd {
+                pin_mating_ends: vec![MatingEnd {
                     side: EnumValue::from(port::Edge::RIGHT),
                     continuable: true,
                     ..Default::default()
@@ -3196,7 +3196,7 @@ fn continuable_along_rail_rejects_unrelated_collinear_segment_past_stopping_term
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "vss".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 leaves: vec![AuthoredAccessLeaf {
                     label: "ord_right".into(),
                     kind: Some(authored_access_leaf::Kind::Segments(Box::new(
@@ -3335,7 +3335,7 @@ fn continuable_along_rejects_disjoint_run_contribution_bridged_by_another_source
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "vss".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 leaves: vec![
                     AuthoredAccessLeaf {
                         label: "bridge".into(),
@@ -3477,7 +3477,7 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "a".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 key: String::new(),
                 leaves: vec![seg_leaf("col_s", &["col_s"], Axis::AXIS_VERTICAL)],
                 ..Default::default()
@@ -3504,7 +3504,7 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
     )
     .expect("plain reaches must pass without router-support depth/even-grid restrictions")
     .expect("interface");
-    let des = pi.ports[0].sites[0]
+    let des = pi.ports[0].pins[0]
         .designated
         .as_option()
         .expect("designated");
@@ -3545,7 +3545,7 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "a".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 key: String::new(),
                 leaves: vec![seg_leaf("w_h", &["w_h"], Axis::AXIS_HORIZONTAL)],
                 ..Default::default()
@@ -3597,7 +3597,7 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
     };
     let u_port = AuthoredPort {
         name: "vref".into(),
-        sites: vec![AuthoredSite {
+        pins: vec![AuthoredPin {
             key: String::new(),
             leaves: vec![
                 seg_leaf("left_arm", &["left_arm"], Axis::AXIS_VERTICAL),
@@ -3656,7 +3656,7 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
     )
     .expect("agreed continuable + reaches on left_arm + via-pad-immune line_at must pass")
     .expect("interface");
-    let des_u = pi_u.ports[0].sites[0]
+    let des_u = pi_u.ports[0].pins[0]
         .designated
         .as_option()
         .expect("designated");
@@ -3777,7 +3777,7 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
         "{err}"
     );
 
-    // 4. Intact forwarded child pin preserves `Site.designated` strip with cleared `mating_ends`
+    // 4. Intact forwarded child pin preserves `InterfacePin.designated` strip with cleared `mating_ends`
     //    and lets the wrapper re-offer the opposite end along the same strip.
     let child_strip = Rect::new(200, 0, 500, 2000);
     let child_u_reg = Region::from_rects([
@@ -3794,17 +3794,17 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
                 device: "X1".into(),
                 terminal: "vref".into(),
                 shape: MessageField::some(shape("m2", "vref", 200, 0, 1500, 2000)),
-                checked_site: true,
-                site_region: MessageField::some(child_u_reg.to_proto()),
-                site_designated_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
-                site_designated_rect: MessageField::some(ProtoRect {
+                checked_pin: true,
+                pin_region: MessageField::some(child_u_reg.to_proto()),
+                pin_designated_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                pin_designated_rect: MessageField::some(ProtoRect {
                     x0: child_strip.x0,
                     y0: child_strip.y0,
                     x1: child_strip.x1,
                     y1: child_strip.y1,
                     ..Default::default()
                 }),
-                site_mating_ends: vec![MatingEnd {
+                pin_mating_ends: vec![MatingEnd {
                     side: EnumValue::from(port::Edge::TOP),
                     continuable: false,
                     ..Default::default()
@@ -3817,8 +3817,8 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
     };
     let child_leaf = AuthoredAccessLeaf {
         label: "pin(port(\"X1.vref\"))".into(),
-        kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
-            AuthoredChildSite {
+        kind: Some(authored_access_leaf::Kind::ChildPin(Box::new(
+            AuthoredChildPin {
                 contact: "r0.X1.vref".into(),
                 row: "r0".into(),
                 instance: "X1".into(),
@@ -3833,7 +3833,7 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "vref".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 key: String::new(),
                 leaves: vec![child_leaf.clone()],
                 ..Default::default()
@@ -3852,7 +3852,7 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
     )
     .expect("forwarded U-pin wrapper must pass")
     .expect("interface");
-    let w_des = pi_w.ports[0].sites[0]
+    let w_des = pi_w.ports[0].pins[0]
         .designated
         .as_option()
         .expect("designated strip preserved through intact forward");
@@ -3883,7 +3883,7 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
     )
     .expect("wrapper re-offering bottom end along forwarded designated strip must pass")
     .expect("interface");
-    let w2_des = pi_w2.ports[0].sites[0]
+    let w2_des = pi_w2.ports[0].pins[0]
         .designated
         .as_option()
         .expect("designated");
@@ -3913,15 +3913,15 @@ fn checked_abutment_policy_records_in_span_forwarded_instances_only() {
                     device: "X1".into(),
                     terminal: "a".into(),
                     shape: MessageField::some(shape("m3", "a", 200, 1200, 500, 2000)),
-                    checked_site: true,
-                    site_region: MessageField::some(
+                    checked_pin: true,
+                    pin_region: MessageField::some(
                         Region::from_rects([Rect::new(200, 1200, 500, 2000)])
                             .unwrap()
                             .to_proto(),
                     ),
-                    site_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
-                    site_designated_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
-                    site_designated_rect: MessageField::some(ProtoRect {
+                    pin_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                    pin_designated_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                    pin_designated_rect: MessageField::some(ProtoRect {
                         x0: 200,
                         y0: 1200,
                         x1: 500,
@@ -3935,15 +3935,15 @@ fn checked_abutment_policy_records_in_span_forwarded_instances_only() {
                     device: "X2".into(),
                     terminal: "a".into(),
                     shape: MessageField::some(shape("m3", "a", 1200, 1200, 1500, 2000)),
-                    checked_site: true,
-                    site_region: MessageField::some(
+                    checked_pin: true,
+                    pin_region: MessageField::some(
                         Region::from_rects([Rect::new(1200, 1200, 1500, 2000)])
                             .unwrap()
                             .to_proto(),
                     ),
-                    site_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
-                    site_designated_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
-                    site_designated_rect: MessageField::some(ProtoRect {
+                    pin_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                    pin_designated_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                    pin_designated_rect: MessageField::some(ProtoRect {
                         x0: 1200,
                         y0: 1200,
                         x1: 1500,
@@ -3967,8 +3967,8 @@ fn checked_abutment_policy_records_in_span_forwarded_instances_only() {
     };
     let x1_leaf = AuthoredAccessLeaf {
         label: "pin(port(\"X1.a\"))".into(),
-        kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
-            AuthoredChildSite {
+        kind: Some(authored_access_leaf::Kind::ChildPin(Box::new(
+            AuthoredChildPin {
                 contact: "r0.X1.a".into(),
                 row: "r0".into(),
                 instance: "X1".into(),
@@ -3980,8 +3980,8 @@ fn checked_abutment_policy_records_in_span_forwarded_instances_only() {
     };
     let x2_leaf = AuthoredAccessLeaf {
         label: "pin(port(\"X2.a\"))".into(),
-        kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
-            AuthoredChildSite {
+        kind: Some(authored_access_leaf::Kind::ChildPin(Box::new(
+            AuthoredChildPin {
                 contact: "r0.X2.a".into(),
                 row: "r0".into(),
                 instance: "X2".into(),
@@ -3995,7 +3995,7 @@ fn checked_abutment_policy_records_in_span_forwarded_instances_only() {
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "a".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 leaves: vec![
                     x1_leaf.clone(),
                     seg_leaf("bridge", &["bridge"], Axis::AXIS_HORIZONTAL),
@@ -4049,10 +4049,10 @@ fn checked_abutment_policy_excludes_continuations_of_forwarded_and_exported_sour
                     device: "X1".into(),
                     terminal: "vdd".into(),
                     shape: MessageField::some(shape("m1", "vdd", 400, 1500, 1600, 1800)),
-                    checked_site: true,
-                    site_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                    site_designated_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                    site_designated_rect: MessageField::some(ProtoRect {
+                    checked_pin: true,
+                    pin_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                    pin_designated_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                    pin_designated_rect: MessageField::some(ProtoRect {
                         x0: 400,
                         y0: 1500,
                         x1: 1600,
@@ -4141,11 +4141,11 @@ fn checked_abutment_policy_excludes_continuations_of_forwarded_and_exported_sour
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "vdd".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 leaves: vec![AuthoredAccessLeaf {
                     label: "pin(port(\"X1.vdd\"))".into(),
-                    kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
-                        AuthoredChildSite {
+                    kind: Some(authored_access_leaf::Kind::ChildPin(Box::new(
+                        AuthoredChildPin {
                             contact: "body.X1.vdd".into(),
                             row: "body".into(),
                             instance: "X1".into(),
@@ -4202,7 +4202,7 @@ fn checked_abutment_policy_excludes_continuations_of_forwarded_and_exported_sour
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "vdd".into(),
-            sites: vec![AuthoredSite {
+            pins: vec![AuthoredPin {
                 leaves: vec![AuthoredAccessLeaf {
                     label: "terminal(\"vss.rail\")".into(),
                     kind: Some(authored_access_leaf::Kind::PinNode("vss.rail".into())),

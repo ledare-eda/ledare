@@ -61,7 +61,7 @@
 //! ([`Expander::correspond`]). The rest is by its question:
 //!
 //! - [`images`]: when are two contacts each other's images?
-//! - [`sites`]: which contacts are placed on a band, and which are exported?
+//! - [`pins`]: which contacts are placed on a band, and which are exported?
 //! - [`cell_pins`] and, over a whole statement, [`cell_matches`]: which pins of
 //!   two rows of cells pair, and which have no image?
 //! - [`pairs`]: which nodes, heads and pins does a statement pair?
@@ -107,14 +107,14 @@ mod image_heights;
 mod images;
 #[path = "symmetry/pairs.rs"]
 mod pairs;
-#[path = "symmetry/sites.rs"]
-mod sites;
+#[path = "symmetry/pins.rs"]
+mod pins;
 
 use fill::marks_fill;
 pub(super) use fill::top_to_bottom;
 use images::{Mirror, contact_region};
 use pairs::{Missed, Paired};
-use sites::SymmetrySiteTable;
+use pins::SymmetryPinTable;
 
 /// What a join made of a point of the symmetry statements: of each contact
 /// or gate strap of a set, left to right as placed, what it made there
@@ -137,7 +137,7 @@ pub(super) struct Made {
 pub(super) struct Landed {
     pub node: Option<String>,
     pub window: Rect,
-    pub site_region: Option<physical_interface::Region>,
+    pub pin_region: Option<physical_interface::Region>,
     pub layer: String,
     pub contact: String,
     pub site: Option<SiteEnd>,
@@ -148,7 +148,7 @@ pub(super) fn landed(node: Option<String>, contact: &Contact) -> Landed {
     Landed {
         node,
         window: window(contact),
-        site_region: contact_region(contact),
+        pin_region: contact_region(contact),
         layer: contacts::layer_of(contact).to_string(),
         contact: contact.name.clone(),
         site: None,
@@ -160,7 +160,7 @@ pub(super) fn nowhere(node: String) -> Landed {
     Landed {
         node: Some(node),
         window: Rect::default(),
-        site_region: None,
+        pin_region: None,
         layer: String::new(),
         contact: String::new(),
         site: None,
@@ -275,7 +275,7 @@ impl<'a> Expander<'a> {
     }
 
     /// Each statement's correspondence, in the order of the text.
-    pub(super) fn correspond(&mut self, site_table: &SymmetrySiteTable<'a>) {
+    pub(super) fn correspond(&mut self, pin_table: &SymmetryPinTable<'a>) {
         let variant = self.variant;
         let several = variant.frames.len() > 1;
         // Whether a gate join states the cuts of the heads that it lands on.
@@ -309,14 +309,14 @@ impl<'a> Expander<'a> {
                 let centre = written
                     .as_ref()
                     .map(|(a, b)| window(a).x0 + window(a).x1 + window(b).x0 + window(b).x1);
-                self.over_images(s, centre, site_table);
+                self.over_images(s, centre, pin_table);
                 let Paired {
                     pairs,
                     heads,
                     cell_pins,
                     links,
                     missed,
-                } = self.pairs(s, centre, &name, site_table);
+                } = self.pairs(s, centre, &name, pin_table);
                 // The heads that it pairs, where a join states a head's cuts,
                 // which the drawing step compares (draw/lowering.rs,
                 // `heads_paired`), written before anything below can pass the
@@ -394,7 +394,7 @@ impl<'a> Expander<'a> {
                     continue;
                 }
                 let before = self.diagnostics.len();
-                let found = self.about(s, &name, site_table).or_else(|| {
+                let found = self.about(s, &name, pin_table).or_else(|| {
                     (s.kind == SymmetryKind::MirrorY && s.judged.free)
                         .then(|| self.free_mirror_y_about(frame))
                         .flatten()
@@ -476,12 +476,7 @@ impl<'a> Expander<'a> {
     /// `centred_on` with `only`/`without` — stands over contacts at each other's
     /// mirror places, as many as each other, as the rows place them: refused
     /// at the image's `centred_on` otherwise (stick_format.md, "Symmetry").
-    fn over_images(
-        &mut self,
-        s: &Symmetry,
-        centre: Option<i64>,
-        site_table: &SymmetrySiteTable<'a>,
-    ) {
+    fn over_images(&mut self, s: &Symmetry, centre: Option<i64>, pin_table: &SymmetryPinTable<'a>) {
         let variant = self.variant;
         for &(a, b) in &s.columns {
             let (x, y) = (&variant.column(a).centred_on, &variant.column(b).centred_on);
@@ -522,7 +517,7 @@ impl<'a> Expander<'a> {
                 level: s.kind == SymmetryKind::MirrorX,
             };
             let images = found
-                .is_some_and(|(p, q)| site_table.contacts_have_bijective_images(&p, &q, mirror));
+                .is_some_and(|(p, q)| pin_table.contacts_have_bijective_images(&p, &q, mirror));
             if !images {
                 let statement = if centre.is_some() {
                     "half_turn, whose centre its `about` gives".to_string()

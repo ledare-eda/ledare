@@ -14,7 +14,7 @@ use declarations_rust_proto::ledare::procedural::SchematicBindings;
 use external_wiring::{ExternalWiringInput, PlacedChildInput, check_external_wiring};
 use geometry::Rect;
 use pdk_rust_proto::ledare::Pdk;
-use physical_interface::drawing_bindings::bind_authored_sites_to_drawing_bindings;
+use physical_interface::drawing_bindings::bind_authored_pins_to_drawing_bindings;
 use physical_interface::{
     FORMAT_VERSION, PdkInterfaceRules, PlacedChildInstances, SEMANTICS_VERSION, interface_digest,
     normalize, placed_child_instances, project_external_gds, proto_rect, sha256_hex,
@@ -39,9 +39,8 @@ use crate::inputs::{
     Arguments, AuthoredInput, check_library_pdk, decoded, read_authored, read_bytes, read_tree,
     write_bytes,
 };
-use crate::sites::{
-    SiteMetalCoverage, SiteViolation, validate_site_and_origin_references,
-    validate_site_metal_coverage,
+use crate::pins::{
+    PinMetalCoverage, PinViolation, validate_pin_and_origin_references, validate_pin_metal_coverage,
 };
 use crate::whole_forwards::{resolve_whole_forward_connects, validate_whole_forwards};
 
@@ -385,10 +384,10 @@ fn checked_candidate(
     let sound = findings.ok;
 
     check_child_references(&mut candidate, structure_ok, block, findings);
-    let SiteMetalCoverage {
+    let PinMetalCoverage {
         violations: support_violations,
-        support_by_site,
-    } = validate_site_metal_coverage(
+        support_by_pin,
+    } = validate_pin_metal_coverage(
         &candidate,
         &inputs.tree,
         &parent.placed,
@@ -396,13 +395,13 @@ fn checked_candidate(
         &children.validated,
         Some(&parent.circuit.connections),
     );
-    violate_sites(findings, "site_metal_support", support_violations);
+    violate_pins(findings, "pin_metal_support", support_violations);
     findings.check(|entries| {
         check_local_guarantees(
             &candidate,
             &inputs.tree,
             parent.bounds,
-            &support_by_site,
+            &support_by_pin,
             &inputs.pdk_rules,
             entries,
         )
@@ -509,7 +508,7 @@ fn check_child_references(
         resolve_whole_forward_connects(candidate, &children.field_by_instance, &children.validated);
     }
     let valid_metals: BTreeSet<&str> = inputs.pdk_rules.metals.iter().map(String::as_str).collect();
-    let ref_violations = validate_site_and_origin_references(
+    let ref_violations = validate_pin_and_origin_references(
         candidate,
         &valid_metals,
         &parent.placed,
@@ -517,12 +516,12 @@ fn check_child_references(
         &children.validated,
         Some(&parent.circuit.connections),
     );
-    violate_sites(findings, "reference", ref_violations);
+    violate_pins(findings, "reference", ref_violations);
 }
 
 /// Fails the report with an entry for each of `violations`, by the rule `rule`.
-fn violate_sites(findings: &mut Findings, rule: &str, violations: Vec<SiteViolation>) {
-    for (key, port, site_key, msg) in violations {
+fn violate_pins(findings: &mut Findings, rule: &str, violations: Vec<PinViolation>) {
+    for (key, port, pin_key, msg) in violations {
         let mut entry = violated_entry(
             key,
             InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
@@ -530,7 +529,7 @@ fn violate_sites(findings: &mut Findings, rule: &str, violations: Vec<SiteViolat
             msg,
         );
         entry.port = port;
-        entry.site_key = site_key;
+        entry.pin_key = pin_key;
         findings.violate(entry);
     }
 }
@@ -657,7 +656,7 @@ fn write_bound_drawing_bindings(
         return write_bytes(bound_path, &raw_db.bytes);
     };
     let bound_db = if inputs.checked {
-        bind_authored_sites_to_drawing_bindings(valid, candidate, &inputs.tree)
+        bind_authored_pins_to_drawing_bindings(valid, candidate, &inputs.tree)
     } else {
         valid.clone()
     };

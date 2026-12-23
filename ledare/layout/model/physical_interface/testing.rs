@@ -11,9 +11,9 @@ use circuit_rust_proto::ledare::port;
 use geometry::{Rect, Transform};
 use physical_interface_rust_proto::ledare::{
     AbutmentGuarantee, Axis, ConnectForm, ConnectRequirement, DesignatedConductor, Guarantee,
-    InterfaceIdentity, InterfacePort, Landmark, MatingEnd, MatingOfferGuarantee, PhysicalInterface,
-    PortGroup, PublishedPositionGuarantee, Requirement, RequirementOrigin, Site, guarantee,
-    requirement, requirement_origin,
+    InterfaceIdentity, InterfacePin, InterfacePort, Landmark, MatingEnd, MatingOfferGuarantee,
+    PhysicalInterface, PortGroup, PublishedPositionGuarantee, Requirement, RequirementOrigin,
+    guarantee, requirement, requirement_origin,
 };
 
 use crate::{
@@ -116,8 +116,8 @@ pub(crate) fn make_checked_interface(tree: &Tree, target_label: &str) -> Physica
             name: "y".to_string(),
             group: "sig".to_string(),
             can_leave_open: false,
-            single_unnamed_site: false,
-            sites: vec![Site {
+            single_unnamed_pin: false,
+            pins: vec![InterfacePin {
                 key: "top".to_string(),
                 layer: "m1".to_string(),
                 region: MessageField::some(reg.to_proto()),
@@ -135,7 +135,7 @@ pub(crate) fn make_checked_interface(tree: &Tree, target_label: &str) -> Physica
                     }],
                     ..Default::default()
                 }),
-                optional_site: false,
+                optional_pin: false,
                 origins: vec![],
                 ..Default::default()
             }],
@@ -167,7 +167,7 @@ pub(crate) fn make_checked_interface(tree: &Tree, target_label: &str) -> Physica
                 kind: Some(guarantee::Kind::MatingOffer(Box::new(
                     MatingOfferGuarantee {
                         port: "y".to_string(),
-                        site_key: "top".to_string(),
+                        pin_key: "top".to_string(),
                         side: EnumValue::from(port::Edge::TOP),
                         continuable: true,
                         ..Default::default()
@@ -184,7 +184,7 @@ pub(crate) fn make_checked_interface(tree: &Tree, target_label: &str) -> Physica
             }),
             kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
                 form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
-                site_keys: vec!["top".to_string()],
+                pin_keys: vec!["top".to_string()],
                 ..Default::default()
             }))),
             ..Default::default()

@@ -541,15 +541,15 @@ impl<'a> Checker<'a> {
     /// the contacts that its `centred_on` names of a set in them.
     fn over_in_brackets(&mut self, run: &Run, k: usize, column: Id, over: &ContactSet) {
         let in_brackets = &run.items[k];
-        let has_site_filter = over.pins.as_ref().is_some_and(PinFilter::uses_sites)
+        let has_pin_filter = over.pins.as_ref().is_some_and(PinFilter::uses_pins)
             || run
                 .items
                 .iter()
                 .flat_map(|item| item.contacts_of(over))
-                .any(|set| set.pins.is_some_and(PinFilter::uses_sites));
+                .any(|set| set.pins.is_some_and(PinFilter::uses_pins));
         let has_filter =
             over.pins.is_some() || in_brackets.contacts_of(over).any(|set| set.pins.is_some());
-        if has_site_filter {
+        if has_pin_filter {
             // Pin-level filters (`key` or keyed
             // `pin(...)` entries) depend on placed child pin membership and
             // are checked during expansion once the full `centred_on` contact set is

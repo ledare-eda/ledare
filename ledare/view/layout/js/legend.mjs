@@ -7,15 +7,15 @@
 import {
   isAttachmentCutVisible,
   isLayerVisible,
-  resolveSiteLayerStyle,
+  resolvePinLayerStyle,
 } from "./interface_geom.mjs";
 import { interfaceDrawsAttachments } from "./interface_model.mjs";
 
 // Whether a drawn pin's attachment is drawn: its pad or seam on a shown
 // layer, or a cut of its on one.
-function attachmentShown(data, site, att) {
+function attachmentShown(data, pin, att) {
   return (
-    isLayerVisible(data, att.layer || site.layer) ||
+    isLayerVisible(data, att.layer || pin.layer) ||
     (att.cutRects || []).some((cr, ci) =>
       isAttachmentCutVisible(data, att, cr, ci),
     )
@@ -61,12 +61,10 @@ export function routingLegendKeys(data) {
   if ((data.axes || []).length > 0) keys.add("sym");
   for (const cb of data.childBoundaries || []) {
     for (const cp of cb.ports || []) {
-      for (const site of cp.sites || []) {
-        if (!resolveSiteLayerStyle(data, site.layer).visible) continue;
+      for (const pin of cp.pins || []) {
+        if (!resolvePinLayerStyle(data, pin.layer).visible) continue;
         if (
-          (site.attachments || []).some((att) =>
-            attachmentShown(data, site, att),
-          )
+          (pin.attachments || []).some((att) => attachmentShown(data, pin, att))
         ) {
           keys.add("attach");
         }
@@ -98,21 +96,21 @@ export function interfaceLegendKeys(data) {
     }
   }
   for (const port of iface.ports || []) {
-    for (const site of port.sites || []) {
-      if ((site._loops || []).length === 0) continue;
-      if (!resolveSiteLayerStyle(data, site.layer).visible) continue;
-      if (site.optionalSite) keys.add("opt");
-      if (site.status === "violated") keys.add("viol");
+    for (const pin of port.pins || []) {
+      if ((pin._loops || []).length === 0) continue;
+      if (!resolvePinLayerStyle(data, pin.layer).visible) continue;
+      if (pin.optionalPin) keys.add("opt");
+      if (pin.status === "violated") keys.add("viol");
       if (
         interfaceDrawsAttachments(iface) &&
-        (site.attachments || []).some((att) => attachmentShown(data, site, att))
+        (pin.attachments || []).some((att) => attachmentShown(data, pin, att))
       ) {
         keys.add("attach");
       }
-      if (iface.outline && (site.incidentalEdgeSides || []).length > 0) {
+      if (iface.outline && (pin.incidentalEdgeSides || []).length > 0) {
         keys.add("incidental");
       }
-      for (const end of site.designated?.matingEnds || []) {
+      for (const end of pin.designated?.matingEnds || []) {
         if (!Array.isArray(end.endSegment)) continue;
         keys.add(end.continuable ? "cont" : "offer");
         if (end.status === "violated") keys.add("viol");

@@ -114,7 +114,7 @@ fn instances_decl(frame_rows: &[(&str, &[&str])]) -> Declarations {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn site_feature(
+fn pin_feature(
     port: &str,
     rect_nm: [i64; 4],
     attached_contacts: &[&str],
@@ -124,9 +124,9 @@ fn site_feature(
     spans_y: bool,
 ) -> ChildFeatureInput {
     ChildFeatureInput {
-        id: format!("site:{port}:"),
+        id: format!("pin:{port}:"),
         port: port.to_owned(),
-        site_key: String::new(),
+        pin_key: String::new(),
         landmark: String::new(),
         rect_nm,
         landmark_qnm: None,
@@ -146,7 +146,7 @@ fn h_landmark(name: &str, outline: [i64; 4], y_nm: i64) -> ChildFeatureInput {
     ChildFeatureInput {
         id: format!("lm:{name}"),
         port: String::new(),
-        site_key: String::new(),
+        pin_key: String::new(),
         landmark: name.to_owned(),
         rect_nm: [outline[0], y_nm, outline[2], y_nm],
         landmark_qnm: Some(y_nm * 4),
@@ -166,7 +166,7 @@ fn v_landmark(name: &str, outline: [i64; 4], x_nm: i64) -> ChildFeatureInput {
     ChildFeatureInput {
         id: format!("lm:{name}"),
         port: String::new(),
-        site_key: String::new(),
+        pin_key: String::new(),
         landmark: name.to_owned(),
         rect_nm: [x_nm, outline[1], x_nm, outline[3]],
         landmark_qnm: Some(x_nm * 4),
@@ -313,7 +313,7 @@ fn expanded_row_maps_horizontal_landmarks_and_unattached_partial_y_across_siblin
             row: "stages".to_owned(),
             outline_nm: x1_out,
             features: vec![
-                site_feature(
+                pin_feature(
                     "a",
                     [-3900, 0, -3620, 7440],
                     &["stages.X1.a"],
@@ -322,7 +322,7 @@ fn expanded_row_maps_horizontal_landmarks_and_unattached_partial_y_across_siblin
                     false,
                     true,
                 ),
-                site_feature(
+                pin_feature(
                     "vdd",
                     [-2985, 0, -2705, 7440],
                     &["stages.X1.vdd"],
@@ -331,7 +331,7 @@ fn expanded_row_maps_horizontal_landmarks_and_unattached_partial_y_across_siblin
                     false,
                     true,
                 ),
-                site_feature(
+                pin_feature(
                     "y",
                     [-1850, 1240, -1570, 7440],
                     &["stages.X1.y"],
@@ -340,7 +340,7 @@ fn expanded_row_maps_horizontal_landmarks_and_unattached_partial_y_across_siblin
                     false,
                     false,
                 ),
-                site_feature(
+                pin_feature(
                     "vss",
                     [-935, 0, -655, 7440],
                     &["stages.X1.vss"],
@@ -361,7 +361,7 @@ fn expanded_row_maps_horizontal_landmarks_and_unattached_partial_y_across_siblin
             row: "stages".to_owned(),
             outline_nm: x2_out,
             features: vec![
-                site_feature(
+                pin_feature(
                     "a",
                     [465, 0, 745, 7440],
                     &["stages.X2.a"],
@@ -370,7 +370,7 @@ fn expanded_row_maps_horizontal_landmarks_and_unattached_partial_y_across_siblin
                     false,
                     true,
                 ),
-                site_feature(
+                pin_feature(
                     "vdd",
                     [1380, 0, 1660, 7440],
                     &["stages.X2.vdd"],
@@ -379,7 +379,7 @@ fn expanded_row_maps_horizontal_landmarks_and_unattached_partial_y_across_siblin
                     false,
                     true,
                 ),
-                site_feature(
+                pin_feature(
                     "y",
                     [2515, 1240, 2795, 7440],
                     &["stages.X2.y"],
@@ -388,7 +388,7 @@ fn expanded_row_maps_horizontal_landmarks_and_unattached_partial_y_across_siblin
                     false,
                     false,
                 ),
-                site_feature(
+                pin_feature(
                     "vss",
                     [3430, 0, 3710, 7440],
                     &["stages.X2.vss"],
@@ -432,8 +432,8 @@ fn expanded_row_maps_horizontal_landmarks_and_unattached_partial_y_across_siblin
     let vss_y = x1.h_landmark_ly["vss_rail"];
     let mid_y = x1.h_landmark_ly["rails_mid"];
     let vdd_y = x1.h_landmark_ly["vdd_rail"];
-    let x1_y_box = x1.feature_l_box["site:y:"];
-    let x2_y_box = x2.feature_l_box["site:y:"];
+    let x1_y_box = x1.feature_l_box["pin:y:"];
+    let x2_y_box = x2.feature_l_box["pin:y:"];
 
     assert!(
         y0 < vss_y && vss_y < x1_y_box[1] && x1_y_box[1] < mid_y && mid_y < vdd_y && vdd_y < y1,
@@ -481,7 +481,7 @@ fn expanded_row_maps_horizontal_landmarks_and_unattached_partial_y_across_siblin
 }
 
 #[test]
-fn expanded_row_aligns_horizontal_landmark_to_attached_horizontal_rail_site() {
+fn expanded_row_aligns_horizontal_landmark_to_attached_horizontal_rail_pin() {
     // Child `X1` has attached horizontal rail pins `vss` (`200..480`) and
     // `vdd` (`6960..7240`), while sibling `X2` has the same rails unattached.
     let x1_out = [0, 0, 2000, 7440];
@@ -546,7 +546,7 @@ fn expanded_row_aligns_horizontal_landmark_to_attached_horizontal_rail_site() {
             row: "stages".to_owned(),
             outline_nm: x1_out,
             features: vec![
-                site_feature(
+                pin_feature(
                     "vdd",
                     [0, 6960, 2000, 7240],
                     &["stages.X1.vdd"],
@@ -555,7 +555,7 @@ fn expanded_row_aligns_horizontal_landmark_to_attached_horizontal_rail_site() {
                     true,
                     false,
                 ),
-                site_feature(
+                pin_feature(
                     "vss",
                     [0, 200, 2000, 480],
                     &["stages.X1.vss"],
@@ -575,7 +575,7 @@ fn expanded_row_aligns_horizontal_landmark_to_attached_horizontal_rail_site() {
             row: "stages".to_owned(),
             outline_nm: x2_out,
             features: vec![
-                site_feature(
+                pin_feature(
                     "vdd",
                     [2000, 6960, 4000, 7240],
                     &[],
@@ -584,7 +584,7 @@ fn expanded_row_aligns_horizontal_landmark_to_attached_horizontal_rail_site() {
                     true,
                     false,
                 ),
-                site_feature(
+                pin_feature(
                     "vss",
                     [2000, 200, 4000, 480],
                     &[],
@@ -606,16 +606,16 @@ fn expanded_row_aligns_horizontal_landmark_to_attached_horizontal_rail_site() {
     let x1 = &layout.children["X1"];
     let x2 = &layout.children["X2"];
 
-    let vss_box = x1.feature_l_box["site:vss:"];
-    let vdd_box = x1.feature_l_box["site:vdd:"];
+    let vss_box = x1.feature_l_box["pin:vss:"];
+    let vdd_box = x1.feature_l_box["pin:vdd:"];
     let vss_lm = x1.h_landmark_ly["vss_rail"];
     let mid_lm = x1.h_landmark_ly["rails_mid"];
     let vdd_lm = x1.h_landmark_ly["vdd_rail"];
     assert!(vss_lm >= vss_box[1] && vss_lm <= vss_box[3]);
     assert!((vdd_lm - (vdd_box[1] + vdd_box[3]) * 0.5).abs() < 1e-6);
     assert!(vss_lm < mid_lm && mid_lm < vdd_lm);
-    assert!((x2.feature_l_box["site:vdd:"][1] - vdd_box[1]).abs() < 1e-6);
-    assert!((x2.feature_l_box["site:vdd:"][3] - vdd_box[3]).abs() < 1e-6);
+    assert!((x2.feature_l_box["pin:vdd:"][1] - vdd_box[1]).abs() < 1e-6);
+    assert!((x2.feature_l_box["pin:vdd:"][3] - vdd_box[3]).abs() < 1e-6);
 }
 
 #[test]
@@ -698,7 +698,7 @@ fn promised_cross_row_vertical_and_horizontal_landmarks_stay_exact() {
             row: "r_bot".to_owned(),
             outline_nm: bot_out,
             features: vec![
-                site_feature(
+                pin_feature(
                     "p1",
                     [450, 100, 550, 200],
                     &["r_bot.X_bot.p1"],
@@ -716,7 +716,7 @@ fn promised_cross_row_vertical_and_horizontal_landmarks_stay_exact() {
             row: "r_top".to_owned(),
             outline_nm: top_out,
             features: vec![
-                site_feature(
+                pin_feature(
                     "p1",
                     [450, 1100, 550, 1200],
                     &["r_top.X_top.p1"],
@@ -725,7 +725,7 @@ fn promised_cross_row_vertical_and_horizontal_landmarks_stay_exact() {
                     false,
                     false,
                 ),
-                site_feature(
+                pin_feature(
                     "p2",
                     [450, 1350, 550, 1450],
                     &["r_top.X_top.p2"],
@@ -835,7 +835,7 @@ fn promised_cross_row_vertical_and_horizontal_landmarks_stay_exact() {
             row: "left_buf".to_owned(),
             outline_nm: xl_out,
             features: vec![
-                site_feature(
+                pin_feature(
                     "vss",
                     [300, 0, 500, 7440],
                     &["left_buf.XL.vss"],
@@ -952,7 +952,7 @@ fn flipped_and_rotated_children_preserve_strict_monotonicity() {
             row: "stages".to_owned(),
             outline_nm: x1_out,
             features: vec![
-                site_feature(
+                pin_feature(
                     "vss",
                     [-3710, 0, -3430, 7440],
                     &["stages.X1.vss"],
@@ -961,7 +961,7 @@ fn flipped_and_rotated_children_preserve_strict_monotonicity() {
                     false,
                     true,
                 ),
-                site_feature(
+                pin_feature(
                     "y",
                     [-2795, 0, -2515, 6200],
                     &["stages.X1.y"],
@@ -970,7 +970,7 @@ fn flipped_and_rotated_children_preserve_strict_monotonicity() {
                     false,
                     false,
                 ),
-                site_feature(
+                pin_feature(
                     "vdd",
                     [-1660, 0, -1380, 7440],
                     &["stages.X1.vdd"],
@@ -979,7 +979,7 @@ fn flipped_and_rotated_children_preserve_strict_monotonicity() {
                     false,
                     true,
                 ),
-                site_feature(
+                pin_feature(
                     "a",
                     [-745, 0, -465, 7440],
                     &["stages.X1.a"],
@@ -1000,7 +1000,7 @@ fn flipped_and_rotated_children_preserve_strict_monotonicity() {
             row: "stages".to_owned(),
             outline_nm: x2_out,
             features: vec![
-                site_feature(
+                pin_feature(
                     "vss",
                     [655, 0, 935, 7440],
                     &["stages.X2.vss"],
@@ -1009,7 +1009,7 @@ fn flipped_and_rotated_children_preserve_strict_monotonicity() {
                     false,
                     true,
                 ),
-                site_feature(
+                pin_feature(
                     "y",
                     [1570, 0, 1850, 6200],
                     &["stages.X2.y"],
@@ -1018,7 +1018,7 @@ fn flipped_and_rotated_children_preserve_strict_monotonicity() {
                     false,
                     false,
                 ),
-                site_feature(
+                pin_feature(
                     "vdd",
                     [2705, 0, 2985, 7440],
                     &["stages.X2.vdd"],
@@ -1027,7 +1027,7 @@ fn flipped_and_rotated_children_preserve_strict_monotonicity() {
                     false,
                     true,
                 ),
-                site_feature(
+                pin_feature(
                     "a",
                     [3620, 0, 3900, 7440],
                     &["stages.X2.a"],
@@ -1055,8 +1055,8 @@ fn flipped_and_rotated_children_preserve_strict_monotonicity() {
     let vdd_y = x1.h_landmark_ly["vdd_rail"];
     let mid_y = x1.h_landmark_ly["rails_mid"];
     let vss_y = x1.h_landmark_ly["vss_rail"];
-    let x1_y = x1.feature_l_box["site:y:"];
-    let x2_y = x2.feature_l_box["site:y:"];
+    let x1_y = x1.feature_l_box["pin:y:"];
+    let x2_y = x2.feature_l_box["pin:y:"];
 
     // Flipped Y order: bottom < vdd_rail < rails_mid < y_top < vss_rail < top.
     assert!(
@@ -1071,6 +1071,6 @@ fn flipped_and_rotated_children_preserve_strict_monotonicity() {
     assert!((x2.v_landmark_lx["y_col"] - (x2_y[0] + x2_y[2]) * 0.5).abs() < 1e-6);
     assert!(
         x1.v_landmark_lx["y_col"]
-            < (x1.feature_l_box["site:vdd:"][0] + x1.feature_l_box["site:vdd:"][2]) * 0.5
+            < (x1.feature_l_box["pin:vdd:"][0] + x1.feature_l_box["pin:vdd:"][2]) * 0.5
     );
 }

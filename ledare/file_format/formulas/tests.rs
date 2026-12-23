@@ -815,7 +815,7 @@ fn what_is_no_reference_is_refused_with_what_to_write() {
             "`v` takes a net or a terminal, not a list: write `net(\"tail\")` or `term(\"M1.d\")`",
         ),
         (
-            "site(\"a\")",
+            "rail(\"a\")",
             "`v` takes a net or a terminal, not another call: write `net(\"tail\")` or \
              `term(\"M1.d\")`",
         ),

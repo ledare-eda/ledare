@@ -13,8 +13,8 @@ use child_cells::{Child, ChildBinding, Children};
 use declarations_rust_proto::ledare::procedural::{InstanceBinding, SchematicBindings};
 use physical_interface_rust_proto::ledare::{
     Axis, CanonicalRegion, ConnectForm, ConnectRequirement, DesignatedConductor, InterfaceIdentity,
-    InterfacePort, Landmark, MatingEnd, PhysicalInterface, RegionSlab, Requirement,
-    RequirementOrigin, Site, YInterval, requirement, requirement_origin,
+    InterfacePin, InterfacePort, Landmark, MatingEnd, PhysicalInterface, RegionSlab, Requirement,
+    RequirementOrigin, YInterval, requirement, requirement_origin,
 };
 
 use crate::run;
@@ -106,14 +106,14 @@ fn checked_dac_inputs_on_full(
     for (net, pins) in pins_by_net(&latch_lib) {
         let (layer, r) = &pins[0];
         if net != "vdd" {
-            latch_ports.push(unnamed_site_port(net, layer, r));
+            latch_ports.push(unnamed_pin_port(net, layer, r));
         } else if let Some(key) = sole_named_vdd_key {
-            let sites = vec![site(key, layer, rect_region(r))];
-            latch_ports.push(named_sites_port(net, sites));
+            let pins = vec![pin(key, layer, rect_region(r))];
+            latch_ports.push(named_pins_port(net, pins));
         } else {
             latch_requirements.push(connect_left_and_right(&net));
-            let sites = split_vdd_sites(layer, r, nonrect_vdd, designate_nonrect_strip);
-            latch_ports.push(named_sites_port(net, sites));
+            let pins = split_vdd_pins(layer, r, nonrect_vdd, designate_nonrect_strip);
+            latch_ports.push(named_pins_port(net, pins));
         }
     }
     let latch = PhysicalInterface {
@@ -126,7 +126,7 @@ fn checked_dac_inputs_on_full(
     let half = PhysicalInterface {
         outline: MessageField::some(drawn_bounds(&half_lib)),
         landmarks: landmark(800),
-        ports: unnamed_site_ports(&half_lib),
+        ports: unnamed_pin_ports(&half_lib),
         ..Default::default()
     };
     base.with_bindings(dac_bindings("dac", "half_primary"))
@@ -139,7 +139,7 @@ fn checked_dac_inputs_on_full(
 /// The comparator's `vdd` in three pins side by side, the optional `probe`
 /// between `left` and `right`. Where `nonrect` is set, `left` is an L, its
 /// upright designated where `designate` is.
-fn split_vdd_sites(layer: &str, r: &ProtoRect, nonrect: bool, designate: bool) -> Vec<Site> {
+fn split_vdd_pins(layer: &str, r: &ProtoRect, nonrect: bool, designate: bool) -> Vec<InterfacePin> {
     let mid_x = (r.x0 + r.x1) / 2;
     let left = if nonrect {
         // Explicit L-shaped nonrectangular region (2 slabs of different y spans).
@@ -156,10 +156,10 @@ fn split_vdd_sites(layer: &str, r: &ProtoRect, nonrect: bool, designate: bool) -
             }],
             ..Default::default()
         });
-        Site {
+        InterfacePin {
             straight_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
             designated: designated.into(),
-            ..site(
+            ..pin(
                 "left",
                 layer,
                 region(&[
@@ -169,14 +169,14 @@ fn split_vdd_sites(layer: &str, r: &ProtoRect, nonrect: bool, designate: bool) -
             )
         }
     } else {
-        site("left", layer, region(&[(r.x0, r.y0, mid_x - 20, r.y1)]))
+        pin("left", layer, region(&[(r.x0, r.y0, mid_x - 20, r.y1)]))
     };
     vec![
         left,
-        site("right", layer, region(&[(mid_x + 20, r.y0, r.x1, r.y1)])),
-        Site {
-            optional_site: true,
-            ..site(
+        pin("right", layer, region(&[(mid_x + 20, r.y0, r.x1, r.y1)])),
+        InterfacePin {
+            optional_pin: true,
+            ..pin(
                 "probe",
                 layer,
                 region(&[(mid_x - 10, r.y0, mid_x + 10, r.y1)]),
@@ -229,21 +229,21 @@ pub(super) fn grouped_checked_inputs(text: &str) -> crate::Inputs {
         .map(|(net, pins)| {
             let (layer, r) = &pins[0];
             if net != "vdd" {
-                return unnamed_site_port(net, layer, r);
+                return unnamed_pin_port(net, layer, r);
             }
             let mid = (r.x0 + r.x1) / 2;
-            let sites = vec![
-                site("left", layer, region(&[(r.x0, r.y0, mid - 20, r.y1)])),
-                site("right", layer, region(&[(mid + 20, r.y0, r.x1, r.y1)])),
+            let pins = vec![
+                pin("left", layer, region(&[(r.x0, r.y0, mid - 20, r.y1)])),
+                pin("right", layer, region(&[(mid + 20, r.y0, r.x1, r.y1)])),
             ];
-            named_sites_port(net, sites)
+            named_pins_port(net, pins)
         })
         .collect();
     let latch = PhysicalInterface {
         requirements: vec![connect_left_and_right("vdd")],
         ..with_landmark(&latch_lib, latch_ports)
     };
-    let half = with_landmark(&half_lib, unnamed_site_ports(&half_lib));
+    let half = with_landmark(&half_lib, unnamed_pin_ports(&half_lib));
     base.with_bindings(dac_bindings("", "half"))
         .with_children(Children::new([
             checked_child(
@@ -392,8 +392,8 @@ fn rect_region(r: &ProtoRect) -> CanonicalRegion {
 }
 
 /// A horizontal pin, `key` "" for a port's single unnamed one.
-pub(super) fn site(key: &str, layer: &str, region: CanonicalRegion) -> Site {
-    Site {
+pub(super) fn pin(key: &str, layer: &str, region: CanonicalRegion) -> InterfacePin {
+    InterfacePin {
         key: key.into(),
         layer: layer.into(),
         region: MessageField::some(region),
@@ -402,32 +402,32 @@ pub(super) fn site(key: &str, layer: &str, region: CanonicalRegion) -> Site {
     }
 }
 
-pub(super) fn named_sites_port(net: String, sites: Vec<Site>) -> InterfacePort {
+pub(super) fn named_pins_port(net: String, pins: Vec<InterfacePin>) -> InterfacePort {
     InterfacePort {
         name: net,
-        single_unnamed_site: false,
-        sites,
+        single_unnamed_pin: false,
+        pins,
         ..Default::default()
     }
 }
 
 /// The port `net` whose single unnamed pin is `r`.
-pub(super) fn unnamed_site_port(net: String, layer: &str, r: &ProtoRect) -> InterfacePort {
+pub(super) fn unnamed_pin_port(net: String, layer: &str, r: &ProtoRect) -> InterfacePort {
     InterfacePort {
         name: net,
-        single_unnamed_site: true,
-        sites: vec![site("", layer, rect_region(r))],
+        single_unnamed_pin: true,
+        pins: vec![pin("", layer, rect_region(r))],
         ..Default::default()
     }
 }
 
 /// A port for each net of the top cell of `lib`, on the net's first pin.
-pub(super) fn unnamed_site_ports(lib: &Library) -> Vec<InterfacePort> {
+pub(super) fn unnamed_pin_ports(lib: &Library) -> Vec<InterfacePort> {
     pins_by_net(lib)
         .into_iter()
         .map(|(net, pins)| {
             let (layer, r) = &pins[0];
-            unnamed_site_port(net, layer, r)
+            unnamed_pin_port(net, layer, r)
         })
         .collect()
 }
@@ -443,7 +443,7 @@ pub(super) fn connect_left_and_right(port: &str) -> Requirement {
         }),
         kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
             form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
-            site_keys: vec!["left".into(), "right".into()],
+            pin_keys: vec!["left".into(), "right".into()],
             ..Default::default()
         }))),
         ..Default::default()

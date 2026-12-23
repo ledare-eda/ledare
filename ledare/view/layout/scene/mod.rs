@@ -20,16 +20,16 @@ mod types;
 
 pub use child_boundary::{
     ChildAbuttingEdge, ChildBoundaryScene, ChildDesignatedStrip, ChildLandmarkItem,
-    ChildLineAtTick, ChildMatingEndItem, ChildPortItem, ChildSiteAttachment, ChildSiteItem,
+    ChildLineAtTick, ChildMatingEndItem, ChildPinAttachment, ChildPinItem, ChildPortItem,
     ContinuedRouteItem, ContinuedRoutePiece, PhysicalDetailIndicator,
 };
 pub use interface::{
     AbuttingEdgeItem, AttachmentEventItem, CounterexampleItem, DesignatedStripItem, FeedPolicyRow,
     InspectorFields, InterfaceBuildOptions, InterfaceDiagnosticItem, InterfaceGuaranteeItem,
-    InterfaceLandmarkItem, InterfacePortGroupItem, InterfacePortItem, InterfaceScene,
-    InterfaceSiteItem, InternalNetCheckItem, LineAtTickItem, MatingEndMarkItem,
-    MeasuredWitnessItem, MissingFeedItem, SelectionIdentity, SharedSourceLink, SideChoiceCoverage,
-    SideCoverageItem, SiteOriginItem, build_interface_scene, hit_test_loops, hit_test_site,
+    InterfaceLandmarkItem, InterfacePinItem, InterfacePortGroupItem, InterfacePortItem,
+    InterfaceScene, InternalNetCheckItem, LineAtTickItem, MatingEndMarkItem, MeasuredWitnessItem,
+    MissingFeedItem, PinOriginItem, SelectionIdentity, SharedSourceLink, SideChoiceCoverage,
+    SideCoverageItem, build_interface_scene, hit_test_loops, hit_test_pin,
 };
 pub use mask::{MaskInputs, build_mask_scene};
 pub use types::{
@@ -201,7 +201,7 @@ impl<'a> SceneInput<'a> {
         }
         if let Some(iface) = inputs.physical_interface {
             for p in &iface.ports {
-                for s in &p.sites {
+                for s in &p.pins {
                     if !s.layer.is_empty() {
                         used_layers.insert(s.layer.clone());
                     }
@@ -211,7 +211,7 @@ impl<'a> SceneInput<'a> {
         if let Some(child_map) = inputs.child_interfaces {
             for ci in child_map.values() {
                 for p in &ci.ports {
-                    for s in &p.sites {
+                    for s in &p.pins {
                         if !s.layer.is_empty() {
                             used_layers.insert(s.layer.clone());
                         }
@@ -590,7 +590,7 @@ pub fn build_interface_only_scene(inputs: &InterfaceOnlyInputs<'_>) -> Result<Sc
     });
     let mut used_layers: BTreeSet<String> = BTreeSet::new();
     for p in &iface_scene.ports {
-        for s in &p.sites {
+        for s in &p.pins {
             if !s.layer.is_empty() {
                 used_layers.insert(s.layer.clone());
             }

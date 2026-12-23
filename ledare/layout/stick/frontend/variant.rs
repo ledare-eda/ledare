@@ -180,9 +180,9 @@ impl Variant {
         for port in &iface.ports {
             match &port.body {
                 PortBody::Single(expr) => collect(expr, id, &mut out),
-                PortBody::Sites { sites, .. } => {
-                    for site in sites {
-                        collect(&site.access, id, &mut out);
+                PortBody::Pins { pins, .. } => {
+                    for pin in pins {
+                        collect(&pin.access, id, &mut out);
                     }
                 }
                 PortBody::Forward { .. } => {}
@@ -453,7 +453,7 @@ impl Variant {
                             (
                                 p.device.as_str(),
                                 p.terminal.as_str(),
-                                p.site.as_ref().map(|s| s.value.as_str()),
+                                p.pin_key.as_ref().map(|s| s.value.as_str()),
                             )
                         })
                         .collect();
@@ -464,7 +464,7 @@ impl Variant {
                             (
                                 p.device.as_str(),
                                 p.terminal.as_str(),
-                                p.site.as_ref().map(|s| s.value.as_str()),
+                                p.pin_key.as_ref().map(|s| s.value.as_str()),
                             )
                         })
                         .collect();
@@ -731,7 +731,7 @@ impl Variant {
             #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
             enum AlignSourceKey {
                 Rail(Id),
-                Site(String, String, String),
+                Pin(String, String, String),
                 ContactSet(
                     Id,
                     Option<Half>,
@@ -745,7 +745,7 @@ impl Variant {
                 Rail(Id),
                 AxisRow(Id),
                 LandmarkOfInstance(String, String),
-                Site(String, String, String),
+                Pin(String, String, String),
                 ContactSet(
                     Id,
                     Option<Half>,
@@ -775,12 +775,12 @@ impl Variant {
                         Def::Rail(_) => Some((self.thing(*id).frame?, AlignSourceKey::Rail(*id))),
                         _ => None,
                     },
-                    MidlineSource::Site { pin, .. } => Some((
+                    MidlineSource::Pin { pin, .. } => Some((
                         instance_frame(&pin.device)?,
-                        AlignSourceKey::Site(
+                        AlignSourceKey::Pin(
                             pin.device.clone(),
                             pin.terminal.clone(),
-                            pin.site
+                            pin.pin_key
                                 .as_ref()
                                 .map(|s| s.value.clone())
                                 .unwrap_or_default(),
@@ -835,7 +835,7 @@ impl Variant {
             let single_anchor = |key: AlignSourceKey| -> AlignAnchorKey {
                 match key {
                     AlignSourceKey::Rail(id) => AlignAnchorKey::Rail(id),
-                    AlignSourceKey::Site(d, t, s) => AlignAnchorKey::Site(d, t, s),
+                    AlignSourceKey::Pin(d, t, s) => AlignAnchorKey::Pin(d, t, s),
                     AlignSourceKey::ContactSet(b, h, n, f, p) => {
                         AlignAnchorKey::ContactSet(b, h, n, f, p)
                     }
@@ -2632,7 +2632,7 @@ impl PortDecl {
     /// for duplicate-destination and requirement diagnostics.
     pub fn source_desc(&self) -> String {
         match &self.body {
-            PortBody::Single(_) | PortBody::Sites { .. } => {
+            PortBody::Single(_) | PortBody::Pins { .. } => {
                 format!("`expose({}, ...)`", self.of.written(&self.name))
             }
             PortBody::Forward {
@@ -2658,11 +2658,11 @@ pub enum PortBody {
     Single(AccessExpr),
     /// Named pins table (`expose(port("vdd"), pins = {...},
     /// optional_pins = [...])`).
-    Sites {
+    Pins {
         /// Declared pins in authored order.
-        sites: Vec<SiteDecl>,
+        pins: Vec<PinDecl>,
         /// Pin keys marked optional in authored order.
-        optional_sites: Vec<String>,
+        optional_pins: Vec<String>,
         /// Source span of the `pins` dictionary.
         range: Span,
     },
@@ -2680,7 +2680,7 @@ pub enum PortBody {
 
 /// One resolved named pin of a multi-pin or named single-pin port.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SiteDecl {
+pub struct PinDecl {
     /// Public pin key.
     pub key: String,
     /// Resolved access expression for this pin.
@@ -2731,7 +2731,7 @@ pub enum AccessExpr {
         range: Span,
     },
     /// Selected direct child pin (`pin(port("X1.vdd")[, key = "k"])`).
-    Site {
+    Pin {
         /// Child instance pin and optional pin key.
         pin: PinEntry,
         /// Call span.
@@ -2756,7 +2756,7 @@ impl AccessExpr {
             | AccessExpr::EdgePart { range, .. }
             | AccessExpr::RunAtEnd { range, .. }
             | AccessExpr::BetweenJoins { range, .. }
-            | AccessExpr::Site { range, .. }
+            | AccessExpr::Pin { range, .. }
             | AccessExpr::Union { range, .. } => *range,
             AccessExpr::ContactSet(set) => set.range,
         }
@@ -2821,7 +2821,7 @@ pub enum MidlineSource {
     /// Resolved local wire, column, rail, or straight strap.
     Conductor(Id, Span),
     /// Direct child pin (`pin(port("X1.y")[, key = "k"])`).
-    Site {
+    Pin {
         /// Child instance pin and optional pin key.
         pin: PinEntry,
         /// Call span.
@@ -2835,7 +2835,7 @@ impl MidlineSource {
     /// Source span of this midline source.
     pub fn range(&self) -> Span {
         match self {
-            MidlineSource::Conductor(_, range) | MidlineSource::Site { range, .. } => *range,
+            MidlineSource::Conductor(_, range) | MidlineSource::Pin { range, .. } => *range,
             MidlineSource::ContactSet(set) => set.range,
         }
     }
@@ -2947,7 +2947,7 @@ pub enum GuaranteeKind {
         /// The block's port, or the net that leaves a subcell.
         port: String,
         /// Optional local pin key (`None` when omitted).
-        site: Option<String>,
+        pin_key: Option<String>,
         /// Optional explicit straight source designating the strip.
         along: Option<Box<AccessExpr>>,
         /// Optional promised local outline edge (`None` promises both opposite edges).
@@ -2963,7 +2963,7 @@ pub enum GuaranteeKind {
         /// Required local outline edges (non-empty, deduplicated).
         to: Vec<Edge>,
         /// Optional local pin key (`None` when omitted).
-        site: Option<String>,
+        pin_key: Option<String>,
         /// Optional explicit straight source designating the strip.
         along: Option<Box<AccessExpr>>,
         /// Originating local schematic port group name when expanded from one of a port group.
@@ -2990,30 +2990,30 @@ pub enum ConnectKind {
     /// At least one listed pin must be connected.
     AnyOf(Vec<String>),
     /// Every pin of the port must be connected.
-    AllSites,
+    AllPins,
 }
 
 impl ConnectDecl {
     /// Human-readable form of this `connect(...)` declaration for diagnostics.
     pub fn display_call(&self) -> String {
         match &self.kind {
-            ConnectKind::AllOf(sites) => {
-                let items: Vec<String> = sites.iter().map(|s| format!("{s:?}")).collect();
+            ConnectKind::AllOf(pins) => {
+                let items: Vec<String> = pins.iter().map(|s| format!("{s:?}")).collect();
                 format!(
                     "connect(port({:?}), all_of = [{}])",
                     self.port,
                     items.join(", ")
                 )
             }
-            ConnectKind::AnyOf(sites) => {
-                let items: Vec<String> = sites.iter().map(|s| format!("{s:?}")).collect();
+            ConnectKind::AnyOf(pins) => {
+                let items: Vec<String> = pins.iter().map(|s| format!("{s:?}")).collect();
                 format!(
                     "connect(port({:?}), any_of = [{}])",
                     self.port,
                     items.join(", ")
                 )
             }
-            ConnectKind::AllSites => format!("connect(port({:?}), all_pins = True)", self.port),
+            ConnectKind::AllPins => format!("connect(port({:?}), all_pins = True)", self.port),
         }
     }
 }

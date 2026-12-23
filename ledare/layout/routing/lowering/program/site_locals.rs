@@ -1233,7 +1233,7 @@ pub(crate) fn local<S: Solver + Clone>(
             spaced: &read.spaced,
             clustered: &clustered,
             terminals: &read.terminals,
-            pin_sites: Some(&read.pin_sites),
+            checked_pins: Some(&read.checked_pins),
             continued: &read.continued,
             order_spaces: &asm.order_spaces,
             runs: &read.runs,
@@ -1393,13 +1393,13 @@ pub(crate) fn local<S: Solver + Clone>(
             guarded_barred.push((guard.clone(), pick.clone(), why.clone()));
         }
     }
-    for sc in &asm.option_rows.site_choices {
+    for sc in &asm.option_rows.pin_choices {
         if ours(&sc.pick) {
-            option_rows.site_choices.push(sc.clone());
+            option_rows.pin_choices.push(sc.clone());
         } else if sc.names.iter().any(|n| private.contains(n)) {
             let mut guarded_sc = sc.clone();
             guarded_sc.guard = Some(guard.clone());
-            option_rows.site_choices.push(guarded_sc);
+            option_rows.pin_choices.push(guarded_sc);
         }
     }
     let mut edge_vars = Ordered::new();

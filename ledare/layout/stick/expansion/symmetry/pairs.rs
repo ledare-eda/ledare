@@ -12,7 +12,7 @@ use stick_frontend::variant::{Def, Edge, Id, Line, Place, Point, Set, Symmetry, 
 
 use super::cell_matches::{CellMatches, Lone, Settled};
 use super::images::{Mirror, image_window, images};
-use super::sites::SymmetrySiteTable;
+use super::pins::SymmetryPinTable;
 use super::{Expander, Landed, Made, Mapped};
 use crate::contacts::window;
 
@@ -180,10 +180,10 @@ impl<'s> Matched<'s> {
     fn at_mirror_places(&self, p: &Landed, q: &Landed) -> bool {
         images(
             &p.window,
-            p.site_region.as_ref(),
+            p.pin_region.as_ref(),
             &p.layer,
             &q.window,
-            q.site_region.as_ref(),
+            q.pin_region.as_ref(),
             &q.layer,
             self.mirror,
         )
@@ -225,16 +225,16 @@ impl<'a> Expander<'a> {
         s: &Symmetry,
         centre: Option<i64>,
         name: &str,
-        site_table: &SymmetrySiteTable<'a>,
+        pin_table: &SymmetryPinTable<'a>,
     ) -> Paired {
-        let matches = CellMatches::of(self, s, centre, site_table);
+        let matches = CellMatches::of(self, s, centre, pin_table);
         let mut found = Pairing::default();
         for (index, (a, b)) in s.judged.images.iter().enumerate() {
             match (&a.place, &b.place) {
                 (Place::Set(set), Place::Set(other)) => {
                     let mirror = self.set_mirror(s, centre, set);
                     if set.gate && other.gate {
-                        self.pair_heads(set, other, mirror, site_table, &mut found.heads);
+                        self.pair_heads(set, other, mirror, pin_table, &mut found.heads);
                     }
                     let settled = matches.entry(index);
                     if let Some(settled) = &settled {
@@ -307,14 +307,14 @@ impl<'a> Expander<'a> {
         set: &Set,
         other: &Set,
         mirror: Mirror,
-        site_table: &SymmetrySiteTable<'a>,
+        pin_table: &SymmetryPinTable<'a>,
         heads: &mut Once,
     ) {
         let theirs = self.contacts_of(other);
         for p in self.contacts_of(set) {
             let image = theirs
                 .iter()
-                .find(|q| site_table.contacts_mirror(p, q, mirror));
+                .find(|q| pin_table.contacts_mirror(p, q, mirror));
             if let Some(q) = image {
                 heads.push(&p.name, &q.name);
             }

@@ -23,7 +23,7 @@
 //! `via_pads`), what the rules can draw of them (`drawable`) and the rooms
 //! of its end pads (`end_rooms`); the segments and their straight runs
 //! (`wires`); what each pin holds within it (`pin_windows`), at a child's
-//! checked site that isn't a rectangle too (`site_windows`, `site_fit`), and
+//! checked pin that isn't a rectangle too (`region_windows`, `region_fit`), and
 //! an access's landing at one (`accesses`); the cell's edges
 //! (`cell_edges`); the copper groups (`copper_groups`); the withins and the
 //! distances (`withins`); the exported pins' lengths (`pin_lengths`); and
@@ -47,10 +47,10 @@ mod pad_sets;
 mod pin_lengths;
 #[path = "graph_footprints/pin_windows.rs"]
 mod pin_windows;
-#[path = "graph_footprints/site_fit.rs"]
-mod site_fit;
-#[path = "graph_footprints/site_windows.rs"]
-mod site_windows;
+#[path = "graph_footprints/region_fit.rs"]
+mod region_fit;
+#[path = "graph_footprints/region_windows.rs"]
+mod region_windows;
 #[path = "graph_footprints/via_pads.rs"]
 mod via_pads;
 #[path = "graph_footprints/wires.rs"]
@@ -77,7 +77,7 @@ use results::{AccessBound, Clusters, CutChoice};
 use shapes::Shape;
 use via_rows::OptionRows;
 
-use accesses::{access_landing_site_containment, accesses_bounded};
+use accesses::{access_landing_pin_containment, accesses_bounded};
 use cell_edges::{cell_edges, overhang_edges};
 use copper_groups::copper_groups;
 use end_rooms::{crossed_stacks, end_rooms};
@@ -91,7 +91,7 @@ use withins::{collect_access_orient_end_withins, distances, withins};
 
 pub use drawable::natural_single_cuts;
 pub use pad_sets::Pads;
-pub use site_windows::{MAX_SITE_CONTAINMENT_OPTIONS, MAX_SITE_MAXIMAL_RECTS};
+pub use region_windows::{MAX_PIN_CONTAINMENT_OPTIONS, MAX_PIN_MAXIMAL_RECTS};
 
 /// Why the graph's relations can't be assembled: the lowering's refusal,
 /// in its own words (`LayoutError`); an UnspecifiedGeometry; a containment
@@ -522,7 +522,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         read.request.placed.grid_axis.as_ref(),
         tech.grid(),
     )?;
-    access_landing_site_containment(
+    access_landing_pin_containment(
         read,
         held_rows,
         &pad_sets,
@@ -537,28 +537,28 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
     // what a landing is joined to by its net alone.
     let every_access: BTreeSet<String> =
         read.graph.accesses.iter().map(|a| a.name.clone()).collect();
-    let joints = proofs::native_joints_with_sites(
+    let joints = proofs::native_joints_with_regions(
         tech,
         &read.graph,
         &read.terminals,
-        &read.pin_sites,
+        &read.checked_pins,
         &footprints,
         &read.base_shapes,
         &read.site_accesses,
     )?;
-    let own_joints = proofs::native_joints_with_sites(
+    let own_joints = proofs::native_joints_with_regions(
         tech,
         &read.graph,
         &read.terminals,
-        &read.pin_sites,
+        &read.checked_pins,
         &footprints,
         &read.base_shapes,
         &every_access,
     )?;
-    let object_joints = proofs::object_joints_with_sites(
+    let object_joints = proofs::object_joints_with_regions(
         &read.graph,
         &read.terminals,
-        Some(&read.pin_sites),
+        Some(&read.checked_pins),
         &read.base_shapes,
         &read.objects,
     );

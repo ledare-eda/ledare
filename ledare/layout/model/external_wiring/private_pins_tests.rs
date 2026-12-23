@@ -8,16 +8,16 @@ use std::collections::BTreeSet;
 use buffa::MessageField;
 use geometry::Transform;
 use physical_interface_rust_proto::ledare::{
-    ConnectForm, DrawingBindings, FinishingKind, ForwardedCopy, InterfaceCheckStatus, PrivateSite,
+    ConnectForm, DrawingBindings, FinishingKind, ForwardedCopy, InterfaceCheckStatus, PrivatePin,
 };
 
 use crate::testing::{
-    ParentBuilder, mk_connect, mk_iface, mk_module, mk_port, mk_site, rect_pb, reg, test_pdk,
+    ParentBuilder, mk_connect, mk_iface, mk_module, mk_pin, mk_port, rect_pb, reg, test_pdk,
 };
 use crate::{ExternalWiringInput, PlacedChildInput, check_external_wiring};
 
 #[test]
-fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
+fn private_pin_support_is_validated_unconditionally_without_deferred_vias() {
     use physical_interface_rust_proto::ledare::{SourceHandle, SourceLocation};
 
     let pdk = test_pdk(); // m1 min_width_nm = 200, via1 enc sides=20 ends=50.
@@ -30,8 +30,8 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
             "vdd",
             false,
             vec![
-                mk_site("left", "m1", &[(-600, 0, 0, 300)], false, vec![]),
-                mk_site("right", "m1", &[(0, 0, 600, 300)], false, vec![]),
+                mk_pin("left", "m1", &[(-600, 0, 0, 300)], false, vec![]),
+                mk_pin("right", "m1", &[(0, 0, 600, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -45,7 +45,7 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m2", &[(-550, 50, -250, 250)], false, vec![])],
+            vec![mk_pin("", "m2", &[(-550, 50, -250, 250)], false, vec![])],
         )],
         vec![],
     );
@@ -68,10 +68,10 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
     pb_single.add_scoped_via_cut("outer", "outer/v", "via1", "vdd", (-450, 100, -350, 200));
     pb_single.add_scoped_via_pad("outer", "outer/v", "m2", "vdd", (-500, 50, -300, 250));
     let (tree_single, mut db_single) = pb_single.finish();
-    db_single.private_sites.push(PrivateSite {
+    db_single.private_pins.push(PrivatePin {
         scope: "outer/inner".to_string(),
         port: "vdd".to_string(),
-        site_key: String::new(),
+        pin_key: String::new(),
         layer: "m1".to_string(),
         region: MessageField::some(reg(&[(-600, 0, 600, 300)]).to_proto()),
         ..Default::default()
@@ -119,10 +119,10 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
     let ps_entry = res_single
         .entries
         .iter()
-        .find(|e| e.key == "external_wiring:private_site:outer/inner:vdd:")
+        .find(|e| e.key == "external_wiring:private_pin:outer/inner:vdd:")
         .unwrap_or_else(|| {
             panic!(
-                "missing private_site violation entry in {:?}",
+                "missing private_pin violation entry in {:?}",
                 res_single.entries
             )
         });
@@ -155,10 +155,10 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
     let mut pb_wire = ParentBuilder::default();
     pb_wire.add_wire("m1", "vdd", (-800, 0, -200, 300));
     let (tree_wire, mut db_wire) = pb_wire.finish();
-    db_wire.private_sites.push(PrivateSite {
+    db_wire.private_pins.push(PrivatePin {
         scope: "inner".to_string(),
         port: "vdd".to_string(),
-        site_key: String::new(),
+        pin_key: String::new(),
         layer: "m1".to_string(),
         region: MessageField::some(reg(&[(-600, 0, 600, 300)]).to_proto()),
         ..Default::default()
@@ -167,7 +167,7 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m1", &[(-800, 0, -200, 300)], false, vec![])],
+            vec![mk_pin("", "m1", &[(-800, 0, -200, 300)], false, vec![])],
         )],
         vec![],
     );
@@ -203,8 +203,8 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
             "vdd",
             false,
             vec![
-                mk_site("left", "m1", &[(-600, 0, -100, 300)], false, vec![]),
-                mk_site("right", "m1", &[(100, 0, 600, 300)], false, vec![]),
+                mk_pin("left", "m1", &[(-600, 0, -100, 300)], false, vec![]),
+                mk_pin("right", "m1", &[(100, 0, 600, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -245,10 +245,10 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
             _ => {}
         }
         let (tree_gap, mut db_gap) = pb_gap.finish();
-        db_gap.private_sites.push(PrivateSite {
+        db_gap.private_pins.push(PrivatePin {
             scope: "inner".to_string(),
             port: "vdd".to_string(),
-            site_key: String::new(),
+            pin_key: String::new(),
             layer: "m1".to_string(),
             region: MessageField::some(reg(&[(-600, 0, 600, 300)]).to_proto()),
             ..Default::default()
@@ -285,7 +285,7 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
     //     unbridged union fails (`export_union`), while M2-bridged continuous
     //     union passes cleanly.
     let mut db_renamed_bad = db_single.clone();
-    db_renamed_bad.private_sites[0].port = "local_rail".to_string();
+    db_renamed_bad.private_pins[0].port = "local_rail".to_string();
     let res_ren_bad = check_external_wiring(&ExternalWiringInput {
         candidate: &parent_m2,
         tree: &tree_single,
@@ -320,10 +320,10 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
     pb_ren_ok.add_via_pad("v2", "m2", "vdd", (350, 50, 550, 250));
     pb_ren_ok.add_wire("m2", "vdd", (-550, 50, 550, 250));
     let (tree_ren_ok, mut db_ren_ok) = pb_ren_ok.finish();
-    db_ren_ok.private_sites.push(PrivateSite {
+    db_ren_ok.private_pins.push(PrivatePin {
         scope: "inner".to_string(),
         port: "local_rail".to_string(),
-        site_key: String::new(),
+        pin_key: String::new(),
         layer: "m1".to_string(),
         region: MessageField::some(reg(&[(-600, 0, 600, 300)]).to_proto()),
         ..Default::default()
@@ -355,12 +355,12 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
             mk_port(
                 "vdd",
                 true,
-                vec![mk_site("", "m1", &[(0, 0, 600, 300)], false, vec![])],
+                vec![mk_pin("", "m1", &[(0, 0, 600, 300)], false, vec![])],
             ),
             mk_port(
                 "out",
                 true,
-                vec![mk_site("", "m2", &[(0, 400, 300, 700)], false, vec![])],
+                vec![mk_pin("", "m2", &[(0, 400, 300, 700)], false, vec![])],
             ),
         ],
         vec![],
@@ -373,18 +373,18 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
     pb_leaf.add_via_cut("native_cap_via", "via1", "out", (100, 500, 200, 600));
     pb_leaf.add_via_pad("native_cap_via", "m2", "out", (0, 400, 300, 700));
     let (tree_leaf, mut db_leaf) = pb_leaf.finish();
-    db_leaf.private_sites.push(PrivateSite {
+    db_leaf.private_pins.push(PrivatePin {
         scope: "core".to_string(),
         port: "vdd".to_string(),
-        site_key: String::new(),
+        pin_key: String::new(),
         layer: "m1".to_string(),
         region: MessageField::some(reg(&[(0, 0, 600, 300)]).to_proto()),
         ..Default::default()
     });
-    db_leaf.private_sites.push(PrivateSite {
+    db_leaf.private_pins.push(PrivatePin {
         scope: "core".to_string(),
         port: "out".to_string(),
-        site_key: String::new(),
+        pin_key: String::new(),
         layer: "m2".to_string(),
         region: MessageField::some(reg(&[(0, 400, 300, 700)]).to_proto()),
         ..Default::default()
@@ -406,8 +406,8 @@ fn private_site_support_is_validated_unconditionally_without_deferred_vias() {
 }
 
 #[test]
-fn private_site_support_ignores_incidental_overlapping_parent_wire_and_rejects_unbridged_union() {
-    use physical_interface_rust_proto::ledare::PrivateSite;
+fn private_pin_support_ignores_incidental_overlapping_parent_wire_and_rejects_unbridged_union() {
+    use physical_interface_rust_proto::ledare::PrivatePin;
 
     let pdk = test_pdk(); // m1 min_width_nm = 200.
     let id_tf = Transform::checked(0, 0, 0, false).unwrap();
@@ -417,8 +417,8 @@ fn private_site_support_ignores_incidental_overlapping_parent_wire_and_rejects_u
             "vdd",
             false,
             vec![
-                mk_site("left", "m1", &[(-600, 0, 0, 300)], false, vec![]),
-                mk_site("right", "m1", &[(0, 0, 600, 300)], false, vec![]),
+                mk_pin("left", "m1", &[(-600, 0, 0, 300)], false, vec![]),
+                mk_pin("right", "m1", &[(0, 0, 600, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -432,7 +432,7 @@ fn private_site_support_ignores_incidental_overlapping_parent_wire_and_rejects_u
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m1", &[(-600, 200, 50, 500)], false, vec![])],
+            vec![mk_pin("", "m1", &[(-600, 200, 50, 500)], false, vec![])],
         )],
         vec![],
     );
@@ -449,18 +449,18 @@ fn private_site_support_ignores_incidental_overlapping_parent_wire_and_rejects_u
     //     supported by its own child component even though the parent wire
     //     feeding `left` incidentally clips `right` by 50x100 nm -> PASSES.
     let (tree_fwd, mut db_fwd) = build_clipping_parent();
-    db_fwd.private_sites.push(PrivateSite {
+    db_fwd.private_pins.push(PrivatePin {
         scope: "inner".to_string(),
         port: "vdd".to_string(),
-        site_key: "left".to_string(),
+        pin_key: "left".to_string(),
         layer: "m1".to_string(),
         region: MessageField::some(reg(&[(-600, 0, 0, 300)]).to_proto()),
         ..Default::default()
     });
-    db_fwd.private_sites.push(PrivateSite {
+    db_fwd.private_pins.push(PrivatePin {
         scope: "inner".to_string(),
         port: "vdd".to_string(),
-        site_key: "right".to_string(),
+        pin_key: "right".to_string(),
         layer: "m1".to_string(),
         region: MessageField::some(reg(&[(0, 0, 600, 300)]).to_proto()),
         ..Default::default()
@@ -488,10 +488,10 @@ fn private_site_support_ignores_incidental_overlapping_parent_wire_and_rejects_u
     // (b) Pure parent-wire private pin wholly backed by the clipping wire
     //     itself (which incidentally clips `X1.vdd:right` by 50x100 nm) -> PASSES.
     let (tree_pw, mut db_pw) = build_clipping_parent();
-    db_pw.private_sites.push(PrivateSite {
+    db_pw.private_pins.push(PrivatePin {
         scope: "inner".to_string(),
         port: "vdd".to_string(),
-        site_key: String::new(),
+        pin_key: String::new(),
         layer: "m1".to_string(),
         region: MessageField::some(reg(&[(-600, 200, 50, 500)]).to_proto()),
         ..Default::default()
@@ -519,10 +519,10 @@ fn private_site_support_ignores_incidental_overlapping_parent_wire_and_rejects_u
     // (c) Genuine disconnected private union across `left` and `right` MUST
     //     still fail with `export_union`.
     let (tree_union, mut db_union) = build_clipping_parent();
-    db_union.private_sites.push(PrivateSite {
+    db_union.private_pins.push(PrivatePin {
         scope: "inner".to_string(),
         port: "vdd".to_string(),
-        site_key: String::new(),
+        pin_key: String::new(),
         layer: "m1".to_string(),
         region: MessageField::some(reg(&[(-600, 0, 600, 300)]).to_proto()),
         ..Default::default()
@@ -561,10 +561,10 @@ fn private_site_support_ignores_incidental_overlapping_parent_wire_and_rejects_u
     let mut pb_unatt = ParentBuilder::default();
     pb_unatt.add_wire("m1", "vdd", (-600, 200, 50, 500));
     let (tree_unatt, mut db_unatt) = pb_unatt.finish();
-    db_unatt.private_sites.push(PrivateSite {
+    db_unatt.private_pins.push(PrivatePin {
         scope: "inner".to_string(),
         port: "vdd".to_string(),
-        site_key: "right_plus_wire".to_string(),
+        pin_key: "right_plus_wire".to_string(),
         layer: "m1".to_string(),
         region: MessageField::some(reg(&[(0, 0, 600, 300), (0, 200, 50, 500)]).to_proto()),
         ..Default::default()
@@ -601,10 +601,10 @@ fn private_site_support_ignores_incidental_overlapping_parent_wire_and_rejects_u
     //     incidentally clipped by `w` inside `right` MUST fail with `export_gap`
     //     (not falsely blaming `w` for `export_union`).
     let (tree_gap, mut db_gap) = build_clipping_parent();
-    db_gap.private_sites.push(PrivateSite {
+    db_gap.private_pins.push(PrivatePin {
         scope: "inner".to_string(),
         port: "vdd".to_string(),
-        site_key: "right_gap".to_string(),
+        pin_key: "right_gap".to_string(),
         layer: "m1".to_string(),
         region: MessageField::some(reg(&[(0, 0, 800, 300)]).to_proto()),
         ..Default::default()
@@ -635,8 +635,8 @@ fn private_site_support_ignores_incidental_overlapping_parent_wire_and_rejects_u
 }
 
 #[test]
-fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselected_child_site() {
-    use physical_interface_rust_proto::ledare::PrivateSite;
+fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselected_child_pin() {
+    use physical_interface_rust_proto::ledare::PrivatePin;
 
     let pdk = test_pdk(); // m1 min_width_nm = 200, via1 enc sides=20 ends=50.
     let id_tf = Transform::checked(0, 0, 0, false).unwrap();
@@ -647,8 +647,8 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
                 "vdd",
                 false,
                 vec![
-                    mk_site("left", "m1", &[(-600, 0, 0, 300)], false, vec![]),
-                    mk_site("right", "m1", &[(0, 0, 600, 300)], false, vec![]),
+                    mk_pin("left", "m1", &[(-600, 0, 0, 300)], false, vec![]),
+                    mk_pin("right", "m1", &[(0, 0, 600, 300)], false, vec![]),
                 ],
             )],
             vec![mk_connect("vdd", form, &["left", "right"])],
@@ -666,7 +666,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m1", &[(-400, 170, 190, 500)], false, vec![])],
+            vec![mk_pin("", "m1", &[(-400, 170, 190, 500)], false, vec![])],
         )],
         vec![],
     );
@@ -678,10 +678,10 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
     };
 
     let (tree_union_ok, mut db_union_ok) = build_joined_clip();
-    db_union_ok.private_sites.push(PrivateSite {
+    db_union_ok.private_pins.push(PrivatePin {
         scope: "inner".to_string(),
         port: "vdd".to_string(),
-        site_key: String::new(),
+        pin_key: String::new(),
         layer: "m1".to_string(),
         region: MessageField::some(reg(&[(-600, 0, 0, 300), (-400, 170, 190, 500)]).to_proto()),
         ..Default::default()
@@ -710,10 +710,10 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
     //     empty uncovered gap `(-800, 0, -600, 300)`: MUST fail with
     //     `export_gap` (NOT false `export_union` blaming clipped `right`).
     let (tree_union_gap, mut db_union_gap) = build_joined_clip();
-    db_union_gap.private_sites.push(PrivateSite {
+    db_union_gap.private_pins.push(PrivatePin {
         scope: "inner".to_string(),
         port: "vdd".to_string(),
-        site_key: String::new(),
+        pin_key: String::new(),
         layer: "m1".to_string(),
         region: MessageField::some(reg(&[(-800, 0, 0, 300), (-400, 170, 190, 500)]).to_proto()),
         ..Default::default()
@@ -747,10 +747,10 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
     //     NO single verified component covers the whole union) MUST STILL FAIL
     //     with `export_union` naming both `X1.vdd:left` and `X1.vdd:right`.
     let (tree_unbridged, mut db_unbridged) = build_joined_clip();
-    db_unbridged.private_sites.push(PrivateSite {
+    db_unbridged.private_pins.push(PrivatePin {
         scope: "inner".to_string(),
         port: "vdd".to_string(),
-        site_key: String::new(),
+        pin_key: String::new(),
         layer: "m1".to_string(),
         region: MessageField::some(reg(&[(-600, 0, 600, 300), (-400, 170, 190, 500)]).to_proto()),
         ..Default::default()
@@ -797,11 +797,11 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m2", &[(-100, 110, 140, 250)], false, vec![])],
+            vec![mk_pin("", "m2", &[(-100, 110, 140, 250)], false, vec![])],
         )],
         vec![],
     );
-    let build_deferred_clip = |include_right_in_private_site: bool| {
+    let build_deferred_clip = |include_right_in_private_pin: bool| {
         let mut pb = ParentBuilder::default();
         let wb = pb.add_wire("m1", "vdd", (0, 110, 190, 500));
         pb.db.run_contributions[wb as usize].run_id = "b".to_string();
@@ -821,15 +821,15 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
         pb.add_via_cut("v", "via1", "vdd", (-30, 130, 70, 230));
         pb.add_via_pad("v", "m2", "vdd", (-80, 110, 120, 250));
         let (tree, mut db) = pb.finish();
-        let ps_region = if include_right_in_private_site {
+        let ps_region = if include_right_in_private_pin {
             reg(&[(-600, 0, 600, 300), (0, 110, 190, 500)])
         } else {
             reg(&[(-600, 0, 0, 300), (0, 110, 190, 500)])
         };
-        db.private_sites.push(PrivateSite {
+        db.private_pins.push(PrivatePin {
             scope: "inner".to_string(),
             port: "vdd".to_string(),
-            site_key: String::new(),
+            pin_key: String::new(),
             layer: "m1".to_string(),
             region: MessageField::some(ps_region.to_proto()),
             ..Default::default()
@@ -891,7 +891,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
     assert!(
         res_def_all.entries.iter().any(|e| {
             e.key.starts_with("external_wiring:coverage:vdd:")
-                && e.site_key == "right"
+                && e.pin_key == "right"
                 && e.status.as_known()
                     == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
         }),
@@ -899,7 +899,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
         res_def_all.entries
     );
 
-    // (e) If the `PrivateSite` ITSELF is an invalid disconnected union
+    // (e) If the `PrivatePin` ITSELF is an invalid disconnected union
     //     (`left ∪ b ∪ right`), the deferred via MUST STILL BE REJECTED with
     //     `via_landing` alongside the private pin's `export_union`.
     let (tree_def_bad_ps, db_def_bad_ps) = build_deferred_clip(true);
@@ -922,7 +922,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
             .entries
             .iter()
             .any(|e| e.key == "external_wiring:via_landing:vdd:m1:v"),
-        "deferred via must not qualify on an invalid disconnected PrivateSite: {:?}",
+        "deferred via must not qualify on an invalid disconnected PrivatePin: {:?}",
         res_def_bad_ps.entries
     );
     assert!(
@@ -931,7 +931,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
             .iter()
             .flat_map(|e| e.diagnostics.iter())
             .any(|d| d.rule == "export_union"),
-        "invalid PrivateSite must still report export_union: {:?}",
+        "invalid PrivatePin must still report export_union: {:?}",
         res_def_bad_ps.entries
     );
 
@@ -951,7 +951,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m2", &[(-320, 110, 140, 250)], false, vec![])],
+            vec![mk_pin("", "m2", &[(-320, 110, 140, 250)], false, vec![])],
         )],
         vec![],
     );
@@ -1005,9 +1005,9 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
                 scope: "inner".to_string(),
                 instance: "X1".to_string(),
                 child_port: "vdd".to_string(),
-                child_site_key: key.to_string(),
+                child_pin_key: key.to_string(),
                 parent_port: "vdd".to_string(),
-                parent_site_key: String::new(),
+                parent_pin_key: String::new(),
                 layer: "m1".to_string(),
                 rect: MessageField::some(rect_pb(r.0, r.1, r.2, r.3)),
                 region: MessageField::some(reg(&[r]).to_proto()),
@@ -1019,7 +1019,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site(
+            vec![mk_pin(
                 "",
                 "m1",
                 &[(-600, 0, 0, 300), (-400, 170, 190, 500)],
@@ -1054,7 +1054,7 @@ fn private_union_and_deferred_via_landing_allow_incidental_overlap_with_unselect
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site(
+            vec![mk_pin(
                 "",
                 "m1",
                 &[(-800, 0, 0, 300), (-400, 170, 190, 500)],

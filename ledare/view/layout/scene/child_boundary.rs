@@ -23,8 +23,8 @@ use graph_rust_proto::ledare::routing::{Graph, Node, Pin, Segment, node, segment
 use lowering_rust_proto::ledare::lowering::Drawn;
 use physical_interface_rust_proto::ledare::{
     Axis, ContributionKind, DrawingBindings, InterfaceCheckEntry, InterfaceCheckStatus,
-    InterfacePort, Landmark, LayerOwnership, PhysicalInterface, PlacedInstanceBinding, Requirement,
-    Site, guarantee,
+    InterfacePin, InterfacePort, Landmark, LayerOwnership, PhysicalInterface,
+    PlacedInstanceBinding, Requirement, guarantee,
 };
 use placed_rust_proto::ledare::rows::{Row, Rows};
 use placement_rust_proto::ledare::rows::{AlignAnchor, Declarations, align_anchor};
@@ -32,13 +32,13 @@ use serde::{Deserialize, Serialize};
 
 use super::interface::{
     FeedPolicyRow, InspectorFields, InterfacePortGroupItem, MissingFeedItem, MissingFeedsByPort,
-    RowOrigin, RowSummary, SelectionIdentity, SiteOriginItem, authored_policy_rows, axis_name,
-    build_port_groups, edge_name, edge_outward_dir, format_origins, format_site_display,
+    PinOriginItem, RowOrigin, RowSummary, SelectionIdentity, authored_policy_rows, axis_name,
+    build_port_groups, edge_name, edge_outward_dir, format_origins, format_pin_display,
     guarantee_status, incidental_edges_for_rects, interior_anchor, landmark_line_in_outline,
     landmark_tick_point, line_at_key, mating_offer_key, mating_rule, outline_edge_line,
-    rect_i64_to_f64, rects_bounds_i64, region_loops_f64, requirements_by_port, site_access_role,
-    site_rule, status_name, strip_end_segment, strip_width_nm, transform_axis, transform_edge,
-    transform_landmark_qnm, transform_region_rects,
+    pin_access_role, pin_rule, rect_i64_to_f64, rects_bounds_i64, region_loops_f64,
+    requirements_by_port, status_name, strip_end_segment, strip_width_nm, transform_axis,
+    transform_edge, transform_landmark_qnm, transform_region_rects,
 };
 use super::mask::CellTransform;
 use super::mask::passives::is_cut_layer;
@@ -58,8 +58,8 @@ pub(crate) struct ResolvedChildPlacement<'a> {
     pub(crate) prop_xf: CellTransform,
     pub(crate) prop_outline_nm: [i64; 4],
     pub(crate) parent_net_by_port: BTreeMap<String, String>,
-    pub(crate) feature_ids_by_site: BTreeMap<(String, String), Vec<String>>,
-    pub(crate) matched_contacts_by_site: BTreeMap<(String, String), Vec<String>>,
+    pub(crate) feature_ids_by_pin: BTreeMap<(String, String), Vec<String>>,
+    pub(crate) matched_contacts_by_pin: BTreeMap<(String, String), Vec<String>>,
 }
 
 impl ResolvedChildPlacement<'_> {
@@ -70,7 +70,7 @@ impl ResolvedChildPlacement<'_> {
         if !contact.device.is_empty() {
             return contact.device == self.instance;
         }
-        self.matched_contacts_by_site
+        self.matched_contacts_by_pin
             .values()
             .any(|names| names.contains(&contact.name))
     }
@@ -151,7 +151,7 @@ pub struct ChildDesignatedStrip {
 /// unoccupied pin metal.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ChildSiteAttachment {
+pub struct ChildPinAttachment {
     pub kind: String,
     pub layer: String,
     pub parent_net: String,
@@ -167,11 +167,11 @@ pub struct ChildSiteAttachment {
 /// One placed child pin in Logical and Proportional coordinates.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ChildSiteItem {
+pub struct ChildPinItem {
     pub key: String,
     pub display_name: String,
     pub layer: String,
-    pub optional_site: bool,
+    pub optional_pin: bool,
     pub access_role: String,
     pub straight_orientation: String,
     pub selection_key: SelectionIdentity,
@@ -183,8 +183,8 @@ pub struct ChildSiteItem {
     pub l_anchor: [f64; 2],
     pub designated: Option<ChildDesignatedStrip>,
     pub incidental_edge_sides: Vec<String>,
-    pub origins: Vec<SiteOriginItem>,
-    pub attachments: Vec<ChildSiteAttachment>,
+    pub origins: Vec<PinOriginItem>,
+    pub attachments: Vec<ChildPinAttachment>,
     /// True when the pin exposes accessible metal beyond actual parent
     /// attachments (drawn visibly without suggesting a via fits there).
     pub unoccupied_metal_present: bool,
@@ -207,10 +207,10 @@ pub struct ChildPortItem {
     pub parent_net_index: Option<usize>,
     pub group: String,
     pub can_leave_open: bool,
-    pub single_unnamed_site: bool,
+    pub single_unnamed_pin: bool,
     pub selection_key: SelectionIdentity,
     pub obligation_status: String,
-    pub sites: Vec<ChildSiteItem>,
+    pub pins: Vec<ChildPinItem>,
     pub policy_rows: Vec<FeedPolicyRow>,
     pub inspector: InspectorFields,
 }
@@ -232,7 +232,7 @@ pub struct ContinuedRoutePiece {
 pub struct ContinuedRouteItem {
     pub instance: String,
     pub child_port: String,
-    pub site_key: String,
+    pub pin_key: String,
     pub side: String,
     pub layer: String,
     pub parent_net: String,
@@ -544,31 +544,31 @@ fn place_child<'a>(
     // Match contacts on the child's row to child pins and build logical
     // ChildFeatureInputs.
     let mut features: Vec<ChildFeatureInput> = Vec::new();
-    let mut feature_ids_by_site: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
-    let mut matched_contacts_by_site: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    let mut feature_ids_by_pin: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    let mut matched_contacts_by_pin: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
     for port in &child_iface.ports {
-        for site in &port.sites {
-            let Some(reg) = site.region.as_option() else {
+        for pin in &port.pins {
+            let Some(reg) = pin.region.as_option() else {
                 continue;
             };
             let t_rects = transform_region_rects(reg, initial_xf);
             let Some(bounds) = rects_bounds_i64(&t_rects) else {
                 continue;
             };
-            let matched_contacts = match_site_contacts(
+            let matched_contacts = match_pin_contacts(
                 inst,
                 port,
-                site,
+                pin,
                 &t_rects,
                 row_contacts,
                 parent_net_by_port.get(&port.name).map(String::as_str),
             );
-            let site_id = (port.name.clone(), site.key.clone());
-            feature_ids_by_site.insert(site_id.clone(), vec![site_feature_id(port, site)]);
-            matched_contacts_by_site.insert(site_id, matched_contacts.clone());
-            features.push(site_feature(
+            let pin_id = (port.name.clone(), pin.key.clone());
+            feature_ids_by_pin.insert(pin_id.clone(), vec![pin_feature_id(port, pin)]);
+            matched_contacts_by_pin.insert(pin_id, matched_contacts.clone());
+            features.push(pin_feature(
                 port,
-                site,
+                pin,
                 bounds,
                 matched_contacts,
                 initial_xf,
@@ -590,22 +590,22 @@ fn place_child<'a>(
         prop_xf,
         prop_outline_nm: prop_xf.rect_i64(raw_outline),
         parent_net_by_port,
-        feature_ids_by_site,
-        matched_contacts_by_site,
+        feature_ids_by_pin,
+        matched_contacts_by_pin,
     };
     (resolved, initial_outline_nm, features)
 }
 
 /// The id by which the logical placement knows a child's pin.
-fn site_feature_id(port: &InterfacePort, site: &Site) -> String {
-    format!("site:{}:{}", port.name, site.key)
+fn pin_feature_id(port: &InterfacePort, pin: &InterfacePin) -> String {
+    format!("pin:{}:{}", port.name, pin.key)
 }
 
 /// A child's pin for the logical placement, placed by `xf` with the bounding
 /// box `bounds` in a child of outline `outline`.
-fn site_feature(
+fn pin_feature(
     port: &InterfacePort,
-    site: &Site,
+    pin: &InterfacePin,
     bounds: [i64; 4],
     attached_contacts: Vec<String>,
     xf: CellTransform,
@@ -613,7 +613,7 @@ fn site_feature(
 ) -> ChildFeatureInput {
     // Detect opposite-end through-runs (e.g., left+right or bottom+top
     // mating ends on one strip) so Logical preserves full through-run extent.
-    let ends: Vec<port::Edge> = site
+    let ends: Vec<port::Edge> = pin
         .designated
         .as_option()
         .iter()
@@ -626,9 +626,9 @@ fn site_feature(
     let on_bottom = bounds[1] <= outline[1] + 1 || ends.contains(&port::Edge::BOTTOM);
     let on_top = bounds[3] >= outline[3] - 1 || ends.contains(&port::Edge::TOP);
     ChildFeatureInput {
-        id: site_feature_id(port, site),
+        id: pin_feature_id(port, pin),
         port: port.name.clone(),
-        site_key: site.key.clone(),
+        pin_key: pin.key.clone(),
         landmark: String::new(),
         rect_nm: bounds,
         landmark_qnm: None,
@@ -662,7 +662,7 @@ fn landmark_feature(
     Some(ChildFeatureInput {
         id: format!("lm:{}", lm.name),
         port: String::new(),
-        site_key: String::new(),
+        pin_key: String::new(),
         landmark: lm.name.clone(),
         rect_nm,
         landmark_qnm: Some(t_qnm),
@@ -752,8 +752,8 @@ struct BoundPort<'a> {
 
 /// One of a child's pins in the parent's coordinates, physical (`p_`) and
 /// logical (`l_`).
-struct PlacedSite<'a> {
-    site: &'a Site,
+struct PlacedPin<'a> {
+    pin: &'a InterfacePin,
     rects: Vec<[i64; 4]>,
     p_bounds: Option<[f64; 4]>,
     l_box: [f64; 4],
@@ -762,23 +762,23 @@ struct PlacedSite<'a> {
     contacts: &'a [String],
 }
 
-impl<'a> PlacedSite<'a> {
-    fn new(child: &PlacedChild<'a>, port: &InterfacePort, site: &'a Site) -> Self {
+impl<'a> PlacedPin<'a> {
+    fn new(child: &PlacedChild<'a>, port: &InterfacePort, pin: &'a InterfacePin) -> Self {
         let placement = child.placement;
-        let rects = site
+        let rects = pin
             .region
             .as_option()
             .map(|reg| transform_region_rects(reg, placement.prop_xf))
             .unwrap_or_default();
         let p_bounds = rects_bounds_i64(&rects).map(rect_i64_to_f64);
-        let site_id = (port.name.clone(), site.key.clone());
+        let pin_id = (port.name.clone(), pin.key.clone());
         // Retrieve solved Logical box from LogicalChildLayout.
         let fid = placement
-            .feature_ids_by_site
-            .get(&site_id)
+            .feature_ids_by_pin
+            .get(&pin_id)
             .and_then(|v| v.first())
             .cloned()
-            .unwrap_or_else(|| site_feature_id(port, site));
+            .unwrap_or_else(|| pin_feature_id(port, pin));
         let l_box = child
             .l_child
             .and_then(|c| c.feature_l_box.get(&fid).copied())
@@ -788,14 +788,14 @@ impl<'a> PlacedSite<'a> {
                 })
             });
         Self {
-            site,
+            pin,
             rects,
             p_bounds,
             l_box,
             l_anchor: [(l_box[0] + l_box[2]) * 0.5, (l_box[1] + l_box[3]) * 0.5],
             contacts: placement
-                .matched_contacts_by_site
-                .get(&site_id)
+                .matched_contacts_by_pin
+                .get(&pin_id)
                 .map(Vec::as_slice)
                 .unwrap_or(&[]),
         }
@@ -1172,12 +1172,12 @@ fn build_child_port<'a>(
         obligation_status,
     };
 
-    let sites: Vec<ChildSiteItem> = port
-        .sites
+    let pins: Vec<ChildPinItem> = port
+        .pins
         .iter()
-        .map(|site| build_child_site(child, &bound, site, marks))
+        .map(|pin| build_child_pin(child, &bound, pin, marks))
         .collect();
-    let missing_feeds = child_port_missing_feeds(inst, &bound, &policy_rows, &sites);
+    let missing_feeds = child_port_missing_feeds(inst, &bound, &policy_rows, &pins);
 
     let BoundPort {
         parent_net,
@@ -1201,10 +1201,10 @@ fn build_child_port<'a>(
         parent_net,
         group: port.group.clone(),
         can_leave_open: port.can_leave_open,
-        single_unnamed_site: port.single_unnamed_site,
+        single_unnamed_pin: port.single_unnamed_pin,
         selection_key: SelectionIdentity::port(inst, &port.name),
         obligation_status: obligation_status.clone(),
-        sites,
+        pins,
         policy_rows,
         inspector: InspectorFields {
             rule: "child_port".to_owned(),
@@ -1225,7 +1225,7 @@ fn child_port_missing_feeds(
     inst: &str,
     bound: &BoundPort<'_>,
     policy_rows: &[FeedPolicyRow],
-    sites: &[ChildSiteItem],
+    pins: &[ChildPinItem],
 ) -> Vec<MissingFeedItem> {
     if bound.obligation_status != "violated" {
         return Vec::new();
@@ -1236,42 +1236,42 @@ fn child_port_missing_feeds(
         .find(|r| r.status == "violated")
         .map(|r| r.inspector.detail.clone())
         .unwrap_or_else(|| format!("{inst}.{port} violated"));
-    let mut site_keys: Vec<&str> = sites
+    let mut pin_keys: Vec<&str> = pins
         .iter()
         .filter(|s| s.status == "violated")
         .map(|s| s.key.as_str())
         .collect();
-    if site_keys.is_empty() {
-        let unfed = sites
+    if pin_keys.is_empty() {
+        let unfed = pins
             .iter()
-            .find(|s| !s.optional_site && s.attachments.is_empty())
-            .or_else(|| sites.first());
-        site_keys.push(unfed.map_or("", |s| s.key.as_str()));
+            .find(|s| !s.optional_pin && s.attachments.is_empty())
+            .or_else(|| pins.first());
+        pin_keys.push(unfed.map_or("", |s| s.key.as_str()));
     }
-    site_keys
+    pin_keys
         .into_iter()
-        .map(|site_key| MissingFeedItem {
+        .map(|pin_key| MissingFeedItem {
             instance: inst.to_owned(),
             port: port.clone(),
-            site_key: site_key.to_owned(),
+            pin_key: pin_key.to_owned(),
             detail: detail.clone(),
-            selection_key: SelectionIdentity::site(inst, port, site_key),
+            selection_key: SelectionIdentity::pin(inst, port, pin_key),
         })
         .collect()
 }
 
-fn build_child_site<'a>(
+fn build_child_pin<'a>(
     child: &PlacedChild<'a>,
     bound: &BoundPort<'_>,
-    site: &'a Site,
+    pin: &'a InterfacePin,
     marks: &mut BoundaryMarks,
-) -> ChildSiteItem {
+) -> ChildPinItem {
     let inst = child.inst;
     let port = bound.port;
     let xf = child.placement.prop_xf;
-    let placed = PlacedSite::new(child, port, site);
-    let display_name = format_site_display(&port.name, &site.key);
-    let selection_key = SelectionIdentity::site(inst, &port.name, &site.key);
+    let placed = PlacedPin::new(child, port, pin);
+    let display_name = format_pin_display(&port.name, &pin.key);
+    let selection_key = SelectionIdentity::pin(inst, &port.name, &pin.key);
     let p_loops = region_loops_f64(&placed.rects);
 
     // Flag nonrectangular cavity/notch geometry (e.g. U-shape or
@@ -1291,9 +1291,9 @@ fn build_child_site<'a>(
         });
     }
 
-    let attachments = collect_site_attachments(child, bound, &placed);
+    let attachments = collect_pin_attachments(child, bound, &placed);
     let (designated, offered_edges) = build_child_strip(child, bound, &placed, marks);
-    let origins = child_site_origins(inst, site);
+    let origins = child_pin_origins(inst, pin);
 
     // Label text distinguishing child-local pin name from parent net name,
     // plus automatic leader/inspector deconfliction when labels compete.
@@ -1304,16 +1304,16 @@ fn build_child_site<'a>(
     };
     let (label_placement, leader_l) = marks.place_label(placed.l_anchor);
 
-    let status = child_site_status(child, bound, site, !attachments.is_empty());
-    let detail = child_site_detail(inst, bound, site, &attachments, &origins);
-    ChildSiteItem {
-        key: site.key.clone(),
+    let status = child_pin_status(child, bound, pin, !attachments.is_empty());
+    let detail = child_pin_detail(inst, bound, pin, &attachments, &origins);
+    ChildPinItem {
+        key: pin.key.clone(),
         display_name,
-        layer: site.layer.clone(),
-        optional_site: site.optional_site,
-        access_role: site_access_role(site).to_owned(),
+        layer: pin.layer.clone(),
+        optional_pin: pin.optional_pin,
+        access_role: pin_access_role(pin).to_owned(),
         straight_orientation: axis_name(transform_axis(
-            site.straight_orientation
+            pin.straight_orientation
                 .as_known()
                 .unwrap_or(Axis::AXIS_UNSPECIFIED),
             xf.rotation,
@@ -1333,7 +1333,7 @@ fn build_child_site<'a>(
             &offered_edges,
         ),
         origins,
-        unoccupied_metal_present: site_has_unoccupied_metal(&placed.rects, &attachments),
+        unoccupied_metal_present: pin_has_unoccupied_metal(&placed.rects, &attachments),
         attachments,
         label_text,
         label_placement: label_placement.to_owned(),
@@ -1341,7 +1341,7 @@ fn build_child_site<'a>(
         leader_l,
         status: status.clone(),
         inspector: InspectorFields {
-            rule: site_rule(site).to_owned(),
+            rule: pin_rule(pin).to_owned(),
             source: String::new(),
             owner: inst.to_owned(),
             units: "nm".to_owned(),
@@ -1353,8 +1353,8 @@ fn build_child_site<'a>(
 
 /// The pins of a child's own children that one of its pins is of, each under
 /// its path from the parent.
-fn child_site_origins(inst: &str, site: &Site) -> Vec<SiteOriginItem> {
-    site.origins
+fn child_pin_origins(inst: &str, pin: &InterfacePin) -> Vec<PinOriginItem> {
+    pin.origins
         .iter()
         .map(|o| {
             let nested_occ = if o.instance.is_empty() {
@@ -1362,11 +1362,11 @@ fn child_site_origins(inst: &str, site: &Site) -> Vec<SiteOriginItem> {
             } else {
                 format!("{inst}/{}", o.instance)
             };
-            SiteOriginItem {
+            PinOriginItem {
                 instance: o.instance.clone(),
                 port: o.port.clone(),
-                site_key: o.site_key.clone(),
-                selection_key: SelectionIdentity::site(&nested_occ, &o.port, &o.site_key),
+                pin_key: o.pin_key.clone(),
+                selection_key: SelectionIdentity::pin(&nested_occ, &o.port, &o.pin_key),
             }
         })
         .collect()
@@ -1374,19 +1374,19 @@ fn child_site_origins(inst: &str, site: &Site) -> Vec<SiteOriginItem> {
 
 /// The status of one pin of a child's port: its own violation, else its
 /// port's, which under a violated port is what the pin itself shows.
-fn child_site_status(
+fn child_pin_status(
     child: &PlacedChild<'_>,
     bound: &BoundPort<'_>,
-    site: &Site,
+    pin: &InterfacePin,
     has_attachments: bool,
 ) -> String {
     let violated = bound.entries.iter().any(|e| {
-        entry_violates_child_site(
+        entry_violates_child_pin(
             e,
             child.inst,
             &bound.port.name,
-            site,
-            bound.port.single_unnamed_site,
+            pin,
+            bound.port.single_unnamed_pin,
             has_attachments,
         )
     });
@@ -1403,24 +1403,24 @@ fn child_site_status(
     }
 }
 
-fn child_site_detail(
+fn child_pin_detail(
     inst: &str,
     bound: &BoundPort<'_>,
-    site: &Site,
-    attachments: &[ChildSiteAttachment],
-    origins: &[SiteOriginItem],
+    pin: &InterfacePin,
+    attachments: &[ChildPinAttachment],
+    origins: &[PinOriginItem],
 ) -> String {
     let mut parts = vec![format!(
         "Child pin `{inst}.{}` on `{}`",
-        format_site_display(&bound.port.name, &site.key),
-        site.layer
+        format_pin_display(&bound.port.name, &pin.key),
+        pin.layer
     )];
     if bound.parent_net.is_empty() {
         parts.push("unconnected".to_owned());
     } else {
         parts.push(format!("parent net `{}`", bound.parent_net));
     }
-    if site.optional_site {
+    if pin.optional_pin {
         parts.push("extra access".to_owned());
     }
     if attachments.is_empty() {
@@ -1444,13 +1444,13 @@ fn child_site_detail(
 fn build_child_strip(
     child: &PlacedChild<'_>,
     bound: &BoundPort<'_>,
-    placed: &PlacedSite<'_>,
+    placed: &PlacedPin<'_>,
     marks: &mut BoundaryMarks,
 ) -> (Option<ChildDesignatedStrip>, BTreeSet<i32>) {
-    let site = placed.site;
+    let pin = placed.pin;
     let xf = child.placement.prop_xf;
     let mut offered_edges: BTreeSet<i32> = BTreeSet::new();
-    let Some(d) = site
+    let Some(d) = pin
         .designated
         .as_option()
         .filter(|d| d.x0 < d.x1 && d.y0 < d.y1)
@@ -1487,13 +1487,13 @@ fn build_child_strip(
             || parent_uses_mating_end(
                 strip_end_segment(strip, edge),
                 placed_end.out_dir,
-                &site.layer,
+                &pin.layer,
                 &bound.parent_net,
                 child.parent_shapes,
             );
         marks.continued_routes.extend(continued);
 
-        let key = mating_offer_key(&bound.port.name, &site.key, orig_ename);
+        let key = mating_offer_key(&bound.port.name, &pin.key, orig_ename);
         let status = guarantee_status(bound.entries.iter().copied().find(|e| e.key == key));
         let rule = mating_rule(end.continuable);
         mating_ends.push(ChildMatingEndItem {
@@ -1516,15 +1516,15 @@ fn build_child_strip(
                     "{} {rule} end on `{}.{}` ({side}, {}, {width_nm} nm).",
                     if used_by_parent { "Used" } else { "Offered" },
                     child.inst,
-                    format_site_display(&bound.port.name, &site.key),
-                    site.layer,
+                    format_pin_display(&bound.port.name, &pin.key),
+                    pin.layer,
                 ),
             },
         });
     }
     let designated = ChildDesignatedStrip {
         orientation: axis_name(orientation).to_owned(),
-        layer: site.layer.clone(),
+        layer: pin.layer.clone(),
         p_rect: rect_i64_to_f64(strip),
         width_nm,
         mating_ends,
@@ -1649,10 +1649,10 @@ fn align_xf_to_box(
     }
 }
 
-fn match_site_contacts(
+fn match_pin_contacts(
     inst_name: &str,
     port: &InterfacePort,
-    site: &Site,
+    pin: &InterfacePin,
     t_rects: &[[i64; 4]],
     contacts: &[placed_rust_proto::ledare::rows::Contact],
     parent_net: Option<&str>,
@@ -1660,20 +1660,20 @@ fn match_site_contacts(
     let mut matched = Vec::new();
     for c in contacts {
         let same_inst_port = c.device == inst_name && c.terminal == port.name;
-        let same_site = same_inst_port
-            && (c.site_key == site.key
-                || (port.single_unnamed_site && c.site_key.is_empty())
-                || (site.key.is_empty() && c.site_key.is_empty()));
-        if same_site {
+        let same_pin = same_inst_port
+            && (c.pin_key == pin.key
+                || (port.single_unnamed_pin && c.pin_key.is_empty())
+                || (pin.key.is_empty() && c.pin_key.is_empty()));
+        if same_pin {
             matched.push(c.name.clone());
             continue;
         }
         // Fallback for contacts carrying legacy `<row>.<inst>.<port>` naming
-        // without `site_key`: match by exact geometric overlap on the pin's layer.
+        // without `pin_key`: match by exact geometric overlap on the pin's layer.
         if (same_inst_port || c.name.contains(&format!(".{inst_name}.{}", port.name)))
-            && c.site_key.is_empty()
+            && c.pin_key.is_empty()
             && let Some(sh) = c.shape.as_option()
-            && sh.layer == site.layer
+            && sh.layer == pin.layer
             && parent_net.is_none_or(|pn| sh.net == pn)
             && let Some(r) = sh.rect.as_option()
         {
@@ -1755,9 +1755,9 @@ fn collect_promised_axes(
         for m in &decl.meets {
             if let (Some(ka), Some(kb)) = (
                 m.a.as_option()
-                    .and_then(|ps| single_pinset_site_key(ps, rows)),
+                    .and_then(|ps| single_pinset_pin_key(ps, rows)),
                 m.b.as_option()
-                    .and_then(|ps| single_pinset_site_key(ps, rows)),
+                    .and_then(|ps| single_pinset_pin_key(ps, rows)),
             ) && ka != kb
             {
                 out.push(PromisedAxisCoincidence {
@@ -1771,9 +1771,9 @@ fn collect_promised_axes(
         for lu in &decl.line_ups {
             if let (Some(ka), Some(kb)) = (
                 lu.a.as_option()
-                    .and_then(|ps| single_pinset_site_key(ps, rows)),
+                    .and_then(|ps| single_pinset_pin_key(ps, rows)),
                 lu.b.as_option()
-                    .and_then(|ps| single_pinset_site_key(ps, rows)),
+                    .and_then(|ps| single_pinset_pin_key(ps, rows)),
             ) && ka != kb
             {
                 out.push(PromisedAxisCoincidence {
@@ -1802,9 +1802,9 @@ fn authored_source_key(src: &AuthoredLineSource) -> Option<String> {
         Some(authored_line_source::Kind::ChildLandmark(cl)) => {
             Some(format!("child.{}:lm:{}", cl.instance, cl.landmark))
         }
-        Some(authored_line_source::Kind::ChildSite(cs)) => Some(format!(
-            "child.{}:site:{}:{}",
-            cs.instance, cs.child_port, cs.child_site_key
+        Some(authored_line_source::Kind::ChildPin(cs)) => Some(format!(
+            "child.{}:pin:{}:{}",
+            cs.instance, cs.child_port, cs.child_pin_key
         )),
         _ => None,
     }
@@ -1815,15 +1815,15 @@ fn align_anchor_key(anchor: &AlignAnchor) -> Option<String> {
         Some(align_anchor::Kind::LANDMARK) if !anchor.instance.is_empty() => {
             Some(format!("child.{}:lm:{}", anchor.instance, anchor.landmark))
         }
-        Some(align_anchor::Kind::SITE) if !anchor.instance.is_empty() => Some(format!(
-            "child.{}:site:{}:{}",
-            anchor.instance, anchor.port, anchor.site
+        Some(align_anchor::Kind::PIN) if !anchor.instance.is_empty() => Some(format!(
+            "child.{}:pin:{}:{}",
+            anchor.instance, anchor.port, anchor.pin_key
         )),
         _ => None,
     }
 }
 
-fn single_pinset_site_key(
+fn single_pinset_pin_key(
     ps: &placement_rust_proto::ledare::rows::PinSet,
     rows: &Rows,
 ) -> Option<String> {
@@ -1832,7 +1832,10 @@ fn single_pinset_site_key(
     {
         let p = &list.pins[0];
         if !p.device.is_empty() && !p.terminal.is_empty() {
-            return Some(format!("child.{}:site:{}:{}", p.device, p.terminal, p.site));
+            return Some(format!(
+                "child.{}:pin:{}:{}",
+                p.device, p.terminal, p.pin_key
+            ));
         }
     }
     // Single-contact match in `ps.row` on `ps.net`.
@@ -1849,8 +1852,8 @@ fn single_pinset_site_key(
         if matching.len() == 1 {
             let c = matching[0];
             return Some(format!(
-                "child.{}:site:{}:{}",
-                c.device, c.terminal, c.site_key
+                "child.{}:pin:{}:{}",
+                c.device, c.terminal, c.pin_key
             ));
         }
     }
@@ -2055,11 +2058,11 @@ fn collect_parent_shapes<'a>(
     out
 }
 
-fn format_child_site_branch(inst: &str, child_port: &str, site_key: &str) -> String {
-    if site_key.is_empty() {
+fn format_child_pin_branch(inst: &str, child_port: &str, pin_key: &str) -> String {
+    if pin_key.is_empty() {
         format!("{inst}.{child_port}")
     } else {
-        format!("{inst}.{child_port}:{site_key}")
+        format!("{inst}.{child_port}:{pin_key}")
     }
 }
 
@@ -2071,43 +2074,43 @@ fn branch_matches_child_port(branch: &str, inst: &str, child_port: &str) -> bool
             .is_some_and(|rest| rest.starts_with(':'))
 }
 
-fn entry_violates_child_site(
+fn entry_violates_child_pin(
     entry: &InterfaceCheckEntry,
     inst: &str,
     child_port: &str,
-    site: &Site,
-    single_unnamed_site: bool,
+    pin: &InterfacePin,
+    single_unnamed_pin: bool,
     has_attachments: bool,
 ) -> bool {
     if entry.status.as_known() != Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED) {
         return false;
     }
-    let site_branch = format_child_site_branch(inst, child_port, &site.key);
+    let pin_branch = format_child_pin_branch(inst, child_port, &pin.key);
     let ce = entry.counterexample.as_option();
     if entry.occurrence_path == inst {
-        if !entry.site_key.is_empty() {
-            return entry.site_key == site.key;
+        if !entry.pin_key.is_empty() {
+            return entry.pin_key == pin.key;
         }
         if let Some(c) = ce
             && !c.unfed_branches.is_empty()
         {
-            return c.unfed_branches.iter().any(|b| b == &site_branch);
+            return c.unfed_branches.iter().any(|b| b == &pin_branch);
         }
         if entry.key == format!("external_wiring:open_pin:{inst}:{child_port}") {
-            return !site.optional_site;
+            return !pin.optional_pin;
         }
-        return single_unnamed_site || (!site.optional_site && !has_attachments);
+        return single_unnamed_pin || (!pin.optional_pin && !has_attachments);
     }
     if entry.occurrence_path.is_empty() {
         if let Some(c) = ce
             && !c.unfed_branches.is_empty()
         {
-            return c.unfed_branches.iter().any(|b| b == &site_branch);
+            return c.unfed_branches.iter().any(|b| b == &pin_branch);
         }
-        if !entry.site_key.is_empty() {
+        if !entry.pin_key.is_empty() {
             return false;
         }
-        return !site.optional_site && (single_unnamed_site || !has_attachments);
+        return !pin.optional_pin && (single_unnamed_pin || !has_attachments);
     }
     false
 }
@@ -2218,7 +2221,7 @@ fn build_child_policy_rows(
         .into_iter()
         .map(|row| {
             let summary =
-                summarize_child_row(inst, cport, &row.site_keys, occ_entries, report_checked);
+                summarize_child_row(inst, cport, &row.pin_keys, occ_entries, report_checked);
             let status = &summary.status;
             let first = summary.diagnostics.first();
             let source = first
@@ -2246,25 +2249,25 @@ fn build_child_policy_rows(
 }
 
 /// The parent-context status of one requirement row of a child's port, on the
-/// pins `site_keys`, and what the report's entries say of it.
+/// pins `pin_keys`, and what the report's entries say of it.
 fn summarize_child_row(
     inst: &str,
     cport: &InterfacePort,
-    site_keys: &[String],
+    pin_keys: &[String],
     occ_entries: &[&InterfaceCheckEntry],
     report_checked: bool,
 ) -> RowSummary {
-    let key_set: BTreeSet<&str> = site_keys.iter().map(String::as_str).collect();
-    let row_branches: BTreeSet<String> = site_keys
+    let key_set: BTreeSet<&str> = pin_keys.iter().map(String::as_str).collect();
+    let row_branches: BTreeSet<String> = pin_keys
         .iter()
-        .map(|k| format_child_site_branch(inst, &cport.name, k))
+        .map(|k| format_child_pin_branch(inst, &cport.name, k))
         .collect();
     let mut summary = RowSummary::default();
     let mut best_status: Option<InterfaceCheckStatus> = None;
 
     for e in occ_entries {
-        let matches_site = if !e.site_key.is_empty() {
-            e.occurrence_path == inst && key_set.contains(e.site_key.as_str())
+        let matches_pin = if !e.pin_key.is_empty() {
+            e.occurrence_path == inst && key_set.contains(e.pin_key.as_str())
         } else if let Some(c) = e.counterexample.as_option()
             && !c.unfed_branches.is_empty()
         {
@@ -2272,7 +2275,7 @@ fn summarize_child_row(
         } else {
             true
         };
-        if !matches_site {
+        if !matches_pin {
             continue;
         }
         if let Some(st) = e.status.as_known() {
@@ -2291,7 +2294,7 @@ fn summarize_child_row(
         summary.add_entry(e, |ev| {
             ev.instance == inst
                 && ev.port == cport.name
-                && (key_set.is_empty() || key_set.contains(ev.site_key.as_str()))
+                && (key_set.is_empty() || key_set.contains(ev.pin_key.as_str()))
         });
     }
 
@@ -2348,16 +2351,16 @@ fn derive_child_obligation_status(
 
 /// The parent's via metal on a pin of the parent's net: the pads on the
 /// pin's layer, and the cuts, each with its layer.
-struct SiteVias<'a> {
+struct PinVias<'a> {
     pads: Vec<[f64; 4]>,
     /// Only the cuts that land on the pin's own layer attach to it: a `via1`
     /// cut under an `m3` pin joins `m1` to `m2`, whatever it overlaps.
     cuts: Vec<([f64; 4], &'a str)>,
 }
 
-impl<'a> SiteVias<'a> {
-    fn collect(child: &PlacedChild<'a>, parent_net: &str, placed: &PlacedSite<'_>) -> Self {
-        let layer = &placed.site.layer;
+impl<'a> PinVias<'a> {
+    fn collect(child: &PlacedChild<'a>, parent_net: &str, placed: &PlacedPin<'_>) -> Self {
+        let layer = &placed.pin.layer;
         let mut vias = Self {
             pads: Vec::new(),
             cuts: Vec::new(),
@@ -2418,34 +2421,33 @@ impl<'a> SiteVias<'a> {
 /// Collects actual parent attachments (pads, cuts, wire touches)
 /// separately from unoccupied pin metal, placing each
 /// attachment's logical marker at its actual via/wire anchor.
-fn collect_site_attachments(
+fn collect_pin_attachments(
     child: &PlacedChild<'_>,
     bound: &BoundPort<'_>,
-    placed: &PlacedSite<'_>,
-) -> Vec<ChildSiteAttachment> {
-    let vias = SiteVias::collect(child, &bound.parent_net, placed);
-    let reported = reported_site_attachments(child, bound, placed, &vias);
+    placed: &PlacedPin<'_>,
+) -> Vec<ChildPinAttachment> {
+    let vias = PinVias::collect(child, &bound.parent_net, placed);
+    let reported = reported_pin_attachments(child, bound, placed, &vias);
     if !reported.is_empty() || child.report_checked() || bound.parent_net.is_empty() {
         return reported;
     }
-    inferred_site_attachment(child, &bound.parent_net, placed, &vias)
+    inferred_pin_attachment(child, &bound.parent_net, placed, &vias)
         .into_iter()
         .collect()
 }
 
 /// Authoritative attachment events from InterfaceReport (deduplicated
 /// across multiple entries sharing the same net attachment list).
-fn reported_site_attachments(
+fn reported_pin_attachments(
     child: &PlacedChild<'_>,
     bound: &BoundPort<'_>,
-    placed: &PlacedSite<'_>,
-    vias: &SiteVias<'_>,
-) -> Vec<ChildSiteAttachment> {
-    let mut out: Vec<ChildSiteAttachment> = Vec::new();
+    placed: &PlacedPin<'_>,
+    vias: &PinVias<'_>,
+) -> Vec<ChildPinAttachment> {
+    let mut out: Vec<ChildPinAttachment> = Vec::new();
     let mut seen_events: BTreeSet<(&str, &str, [i64; 4], u32)> = BTreeSet::new();
     for ev in bound.entries.iter().flat_map(|e| &e.attachment_events) {
-        if ev.instance != child.inst || ev.port != bound.port.name || ev.site_key != placed.site.key
-        {
+        if ev.instance != child.inst || ev.port != bound.port.name || ev.pin_key != placed.pin.key {
             continue;
         }
         let rect_i = ev
@@ -2468,7 +2470,7 @@ fn reported_site_attachments(
         // overlap it. A via beside a join is its own event, so the
         // join takes neither its pads nor its cuts.
         let landing = (ev.cut_count > 0).then(|| vias.at(p_rect));
-        out.push(ChildSiteAttachment {
+        out.push(ChildPinAttachment {
             kind: if landing.is_some() {
                 "via"
             } else {
@@ -2480,13 +2482,10 @@ fn reported_site_attachments(
             p_rect,
             l_point: attachment_logical_point(child.scene, placed, p_rect),
             cut_count: ev.cut_count,
-            cut_rects: landing
-                .as_ref()
-                .map(SiteVias::cut_rects)
-                .unwrap_or_default(),
+            cut_rects: landing.as_ref().map(PinVias::cut_rects).unwrap_or_default(),
             cut_layers: landing
                 .as_ref()
-                .map(SiteVias::cut_layers)
+                .map(PinVias::cut_layers)
                 .unwrap_or_default(),
             pad_rects: landing.map(|vias| vias.pads).unwrap_or_default(),
         });
@@ -2500,13 +2499,13 @@ fn reported_site_attachments(
 /// report the checker's events are the pin's attachments, and a pin
 /// with none has none: a landing that the checker rejected (`via_landing`)
 /// still overlaps the pin.
-fn inferred_site_attachment(
+fn inferred_pin_attachment(
     child: &PlacedChild<'_>,
     parent_net: &str,
-    placed: &PlacedSite<'_>,
-    vias: &SiteVias<'_>,
-) -> Option<ChildSiteAttachment> {
-    let layer = &placed.site.layer;
+    placed: &PlacedPin<'_>,
+    vias: &PinVias<'_>,
+) -> Option<ChildPinAttachment> {
+    let layer = &placed.pin.layer;
     let via_metal = vias.pads.iter().chain(vias.cuts.iter().map(|(r, _)| r));
     let via_box = via_metal.copied().reduce(|a, r| {
         [
@@ -2531,7 +2530,7 @@ fn inferred_site_attachment(
         })?;
         ("wire_touch", rect_i64_to_f64(wire.rect))
     };
-    Some(ChildSiteAttachment {
+    Some(ChildPinAttachment {
         kind: kind.to_owned(),
         layer: layer.clone(),
         parent_net: parent_net.to_owned(),
@@ -2547,10 +2546,10 @@ fn inferred_site_attachment(
 /// Where the attachment that lands on `p_rect` of a pin stands in Logical.
 fn attachment_logical_point(
     scene: &SceneInput<'_>,
-    placed: &PlacedSite<'_>,
+    placed: &PlacedPin<'_>,
     p_rect: [f64; 4],
 ) -> [f64; 2] {
-    let &PlacedSite {
+    let &PlacedPin {
         p_bounds,
         l_box,
         l_anchor,
@@ -2667,12 +2666,12 @@ fn attachment_logical_point(
     l_anchor
 }
 
-fn site_has_unoccupied_metal(t_rects: &[[i64; 4]], attachments: &[ChildSiteAttachment]) -> bool {
-    let site_area: i128 = t_rects
+fn pin_has_unoccupied_metal(t_rects: &[[i64; 4]], attachments: &[ChildPinAttachment]) -> bool {
+    let pin_area: i128 = t_rects
         .iter()
         .map(|&[x0, y0, x1, y1]| i128::from((x1 - x0).max(0)) * i128::from((y1 - y0).max(0)))
         .sum();
-    if site_area <= 0 {
+    if pin_area <= 0 {
         return false;
     }
     if attachments.is_empty() {
@@ -2682,7 +2681,7 @@ fn site_has_unoccupied_metal(t_rects: &[[i64; 4]], attachments: &[ChildSiteAttac
         .iter()
         .map(|a| ((a.p_rect[2] - a.p_rect[0]).max(0.0)) * ((a.p_rect[3] - a.p_rect[1]).max(0.0)))
         .sum();
-    att_area < (site_area as f64) * 0.95
+    att_area < (pin_area as f64) * 0.95
 }
 
 fn parent_uses_mating_end(
@@ -2752,17 +2751,17 @@ fn shape_extends_from_end(rect: [i64; 4], end_seg: [i64; 4], out_dir: [i8; 2]) -
 fn trace_continued_route(
     child: &PlacedChild<'_>,
     bound: &BoundPort<'_>,
-    placed: &PlacedSite<'_>,
+    placed: &PlacedPin<'_>,
     end: &PlacedEnd,
 ) -> Option<ContinuedRouteItem> {
     let inst = child.inst;
     let child_port = &bound.port.name;
     let parent_net = &bound.parent_net;
-    let Site {
-        key: site_key,
+    let InterfacePin {
+        key: pin_key,
         layer,
         ..
-    } = placed.site;
+    } = placed.pin;
     let &PlacedEnd {
         side,
         out_dir,
@@ -2842,13 +2841,13 @@ fn trace_continued_route(
         })
         .collect();
 
-    let site_disp = format_site_display(child_port, site_key);
-    let width_source = format!("{inst}.{site_disp} continuable {side} ({layer}, {width_nm} nm)");
-    let key = format!("continued:{inst}:{child_port}:{site_key}:{side}");
+    let pin_disp = format_pin_display(child_port, pin_key);
+    let width_source = format!("{inst}.{pin_disp} continuable {side} ({layer}, {width_nm} nm)");
+    let key = format!("continued:{inst}:{child_port}:{pin_key}:{side}");
     Some(ContinuedRouteItem {
         instance: inst.to_owned(),
         child_port: child_port.clone(),
-        site_key: site_key.clone(),
+        pin_key: pin_key.clone(),
         side: side.to_owned(),
         layer: layer.clone(),
         parent_net: parent_net.clone(),
@@ -2890,18 +2889,18 @@ struct ContinuationStart<'a> {
 fn continuation_start<'a>(
     child: &PlacedChild<'a>,
     bound: &BoundPort<'_>,
-    placed: &PlacedSite<'_>,
+    placed: &PlacedPin<'_>,
     expected_dir: segment::Direction,
     end_edge: [i64; 4],
 ) -> Option<ContinuationStart<'a>> {
     let graph: &'a Graph = child.scene.graph;
     let prop_points = &child.scene.prop_points;
     let matched_contacts = placed.contacts;
-    let Site {
-        key: site_key,
+    let InterfacePin {
+        key: pin_key,
         layer,
         ..
-    } = placed.site;
+    } = placed.pin;
     let pins = || {
         graph.nodes.iter().filter_map(|n| match &n.kind {
             Some(node::Kind::Pin(p)) => Some(&**p),
@@ -2910,17 +2909,17 @@ fn continuation_start<'a>(
     };
     // The pin's own row contacts name the graph's pins on it. Without them,
     // one is the pin's by its source's `<row>.<inst>.<port>` naming.
-    let mut on_site: Vec<&Pin> = pins()
+    let mut on_pin: Vec<&Pin> = pins()
         .filter(|p| matched_contacts.iter().any(|c| c == &p.source))
         .collect();
-    if on_site.is_empty() {
+    if on_pin.is_empty() {
         let port_suffix = format!(".{}.{}", child.inst, bound.port.name);
-        on_site = pins()
+        on_pin = pins()
             .filter(|p| {
                 p.source.contains(&port_suffix)
-                    && (site_key.is_empty()
-                        || p.source.contains(site_key)
-                        || p.name.contains(site_key))
+                    && (pin_key.is_empty()
+                        || p.source.contains(pin_key)
+                        || p.name.contains(pin_key))
             })
             .collect();
     }
@@ -2944,7 +2943,7 @@ fn continuation_start<'a>(
             (x - end_mid[0]).hypot(y - end_mid[1])
         })
     };
-    on_site
+    on_pin
         .into_iter()
         .filter_map(|pin| {
             Some(ContinuationStart {

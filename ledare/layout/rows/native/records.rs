@@ -95,15 +95,15 @@ fn plain_contact(name: String, shape: Shape, region: Rect, kind: &'static str) -
         scope: String::new(),
         device: String::new(),
         terminal: String::new(),
-        site_key: String::new(),
-        optional_site: false,
-        site_region: None,
-        site_orientation: Axis::AXIS_UNSPECIFIED,
-        site_designated_rect: None,
-        site_designated_orientation: Axis::AXIS_UNSPECIFIED,
-        site_mating_ends: Vec::new(),
-        site_origins: Vec::new(),
-        checked_site: false,
+        pin_key: String::new(),
+        optional_pin: false,
+        pin_region: None,
+        pin_orientation: Axis::AXIS_UNSPECIFIED,
+        pin_designated_rect: None,
+        pin_designated_orientation: Axis::AXIS_UNSPECIFIED,
+        pin_mating_ends: Vec::new(),
+        pin_origins: Vec::new(),
+        checked_pin: false,
     }
 }
 
@@ -360,11 +360,11 @@ fn instance_row(
     for cell in &drawn.cells {
         for (k, pin) in cell.pins.iter().enumerate() {
             let base = format!("{name}.{}.{}", cell.instance, pin.port);
-            let key = if pin.checked_site {
-                if pin.site_key.is_empty() {
+            let key = if pin.checked_pin {
+                if pin.pin_key.is_empty() {
                     base
                 } else {
-                    format!("{base}.{}", pin.site_key)
+                    format!("{base}.{}", pin.pin_key)
                 }
             } else {
                 let of_port: Vec<usize> = (0..cell.pins.len())
@@ -392,15 +392,15 @@ fn instance_row(
                 scope: pin.scope.clone(),
                 device: cell.instance.clone(),
                 terminal: pin.port.clone(),
-                site_key: pin.site_key.clone(),
-                optional_site: pin.optional_site,
-                site_region: pin.site_region.clone(),
-                site_orientation: pin.site_orientation,
-                site_designated_rect: pin.site_designated_rect,
-                site_designated_orientation: pin.site_designated_orientation,
-                site_mating_ends: pin.site_mating_ends.clone(),
-                site_origins: pin.site_origins.clone(),
-                checked_site: pin.checked_site,
+                pin_key: pin.pin_key.clone(),
+                optional_pin: pin.optional_pin,
+                pin_region: pin.pin_region.clone(),
+                pin_orientation: pin.pin_orientation,
+                pin_designated_rect: pin.pin_designated_rect,
+                pin_designated_orientation: pin.pin_designated_orientation,
+                pin_mating_ends: pin.pin_mating_ends.clone(),
+                pin_origins: pin.pin_origins.clone(),
+                checked_pin: pin.checked_pin,
             });
         }
     }

@@ -9,14 +9,14 @@ use cell_rust_proto::ledare::{Library, Rect as ProtoRect, cell};
 use expansion_rust_proto::ledare::stick::authored_access_leaf;
 use part_rust_proto::ledare::stick::Part;
 use physical_interface_rust_proto::ledare::{
-    Axis, CanonicalRegion, DesignatedConductor, InterfacePort, Landmark, PhysicalInterface,
-    RegionSlab, Requirement, Site, WholeForwardRequirement, YInterval, requirement,
+    Axis, CanonicalRegion, DesignatedConductor, InterfacePin, InterfacePort, Landmark,
+    PhysicalInterface, RegionSlab, Requirement, WholeForwardRequirement, YInterval, requirement,
 };
 use placement_rust_proto::ledare::rows::Subcell;
 
 use super::testing::{
-    err_text, grouped_checked_inputs, named_sites_port, pins_by_net, region, site, top_geometry,
-    unnamed_site_port,
+    err_text, grouped_checked_inputs, named_pins_port, pin, pins_by_net, region, top_geometry,
+    unnamed_pin_port,
 };
 use crate::run;
 use crate::testing::dac_inputs;
@@ -34,7 +34,7 @@ def layout():
     arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])
     placed = place_rows([sub_row, arrays])
     s = placed.cell(subcell(sub))
-    # Bulk contacts skips optional_site \"right\", leaving 1 contact.
+    # Bulk contacts skips optional_pin \"right\", leaving 1 contact.
     bulk = contacts(sub_row, net(\"vdd\"))
     if len(bulk) != 1:
         fail(\"expected 1 default pin, got \" + str(len(bulk)))
@@ -89,16 +89,16 @@ fn latch_subcell(name: &str) -> Subcell {
     let vss_forward = WholeForwardRequirement {
         instance: "XC".into(),
         child_port: "vss".into(),
-        site_keys: vec![String::new()],
+        pin_keys: vec![String::new()],
         ..Default::default()
     };
     let left = region(&[(vdd_r.x0, vdd_r.y0, mid_vdd - 20, vdd_r.y1)]);
     let right = region(&[(mid_vdd + 20, vdd_r.y0, vdd_r.x1, vdd_r.y1)]);
-    let vdd_sites = vec![
-        site("left", vdd_layer, left),
-        Site {
-            optional_site: true,
-            ..site("right", vdd_layer, right)
+    let vdd_pins = vec![
+        pin("left", vdd_layer, left),
+        InterfacePin {
+            optional_pin: true,
+            ..pin("right", vdd_layer, right)
         },
     ];
     let iface = PhysicalInterface {
@@ -112,8 +112,8 @@ fn latch_subcell(name: &str) -> Subcell {
         }],
         outline: MessageField::some(outline),
         ports: vec![
-            named_sites_port("vdd".into(), vdd_sites),
-            unnamed_site_port("vss".into(), vss_layer, vss_r),
+            named_pins_port("vdd".into(), vdd_pins),
+            unnamed_pin_port("vss".into(), vss_layer, vss_r),
         ],
         requirements: vec![Requirement {
             port: "vss".into(),
@@ -162,8 +162,8 @@ fn private_subcell_is_reached_by_its_handle_and_forwarded_through() {
         (wf.instance.as_str(), wf.child_port.as_str()),
         ("XC", "vss")
     );
-    let Some(authored_access_leaf::Kind::ChildSite(vss_cs)) = &vss_p.sites[0].leaves[0].kind else {
-        panic!("expected ChildSite");
+    let Some(authored_access_leaf::Kind::ChildPin(vss_cs)) = &vss_p.pins[0].leaves[0].kind else {
+        panic!("expected ChildPin");
     };
     assert_eq!(vss_cs.instance, "sub");
     assert_eq!(authored.landmarks.len(), 3);
@@ -416,7 +416,7 @@ def layout():
 }
 
 #[test]
-fn private_subcell_rejects_a_port_whose_every_site_is_optional() {
+fn private_subcell_rejects_a_port_whose_every_pin_is_optional() {
     let priv_all_opt_src = "\
 def sub():
     vdd_r = rail(\"vdd\", net(\"vdd\"))
@@ -517,8 +517,8 @@ fn mixed_row_preserves_direct_schematic_instance_lookup_alongside_private_subcel
         ports: vec![
             InterfacePort {
                 name: "vdd".into(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: vdd_layer,
                     region: MessageField::some(rect_reg(vdd_r.x0, vdd_r.y0, vdd_r.x1, vdd_r.y1)),
@@ -529,8 +529,8 @@ fn mixed_row_preserves_direct_schematic_instance_lookup_alongside_private_subcel
             },
             InterfacePort {
                 name: "vss".into(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: vss_layer,
                     region: MessageField::some(rect_reg(vss_r.x0, vss_r.y0, vss_r.x1, vss_r.y1)),
@@ -611,7 +611,7 @@ def layout():
 }
 
 #[test]
-fn procedural_align_private_contact_set_honors_optional_sites_and_key() {
+fn procedural_align_private_contact_set_honors_optional_pins_and_key() {
     let base_for_sub = dac_inputs("def layout():\n    pass\n");
     let latch_lib = base_for_sub.cells()[0].clone();
     let sub_geom = latch_lib
@@ -679,9 +679,9 @@ fn procedural_align_private_contact_set_honors_optional_sites_and_key() {
         ports: vec![
             InterfacePort {
                 name: "vdd".into(),
-                single_unnamed_site: false,
-                sites: vec![
-                    Site {
+                single_unnamed_pin: false,
+                pins: vec![
+                    InterfacePin {
                         key: "bus".into(),
                         layer: vdd_layer.clone(),
                         region: MessageField::some(rect_reg(
@@ -691,10 +691,10 @@ fn procedural_align_private_contact_set_honors_optional_sites_and_key() {
                             vdd_r.y1,
                         )),
                         straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                        optional_site: false,
+                        optional_pin: false,
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "left".into(),
                         layer: vdd_layer.clone(),
                         region: MessageField::some(rect_reg(
@@ -704,10 +704,10 @@ fn procedural_align_private_contact_set_honors_optional_sites_and_key() {
                             vdd_r.y1,
                         )),
                         straight_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
-                        optional_site: true,
+                        optional_pin: true,
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "right".into(),
                         layer: vdd_layer,
                         region: MessageField::some(rect_reg(
@@ -717,7 +717,7 @@ fn procedural_align_private_contact_set_honors_optional_sites_and_key() {
                             vdd_r.y1,
                         )),
                         straight_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
-                        optional_site: true,
+                        optional_pin: true,
                         ..Default::default()
                     },
                 ],
@@ -725,9 +725,9 @@ fn procedural_align_private_contact_set_honors_optional_sites_and_key() {
             },
             InterfacePort {
                 name: "vss".into(),
-                single_unnamed_site: false,
-                sites: vec![
-                    Site {
+                single_unnamed_pin: false,
+                pins: vec![
+                    InterfacePin {
                         key: "main".into(),
                         layer: vss_layer.clone(),
                         region: MessageField::some(rect_reg(
@@ -737,10 +737,10 @@ fn procedural_align_private_contact_set_honors_optional_sites_and_key() {
                             vss_r.y1,
                         )),
                         straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                        optional_site: false,
+                        optional_pin: false,
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "aux".into(),
                         layer: vss_layer.clone(),
                         region: MessageField::some(rect_reg(
@@ -750,10 +750,10 @@ fn procedural_align_private_contact_set_honors_optional_sites_and_key() {
                             vss_r.y1,
                         )),
                         straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                        optional_site: false,
+                        optional_pin: false,
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "probe".into(),
                         layer: vss_layer,
                         region: MessageField::some(rect_reg(
@@ -763,7 +763,7 @@ fn procedural_align_private_contact_set_honors_optional_sites_and_key() {
                             vss_r.y1,
                         )),
                         straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                        optional_site: true,
+                        optional_pin: true,
                         ..Default::default()
                     },
                 ],
@@ -824,7 +824,7 @@ def layout():
 }
 
 #[test]
-fn procedural_disjoint_private_site_meets_succeed_and_overlapping_site_meets_fail() {
+fn procedural_disjoint_private_pin_meets_succeed_and_overlapping_pin_meets_fail() {
     use cell_rust_proto::ledare::{Cell, Geometry, Pin, Shape};
     use circuit_rust_proto::ledare::port;
     let pdk_name = "sky130A".to_string();
@@ -857,8 +857,8 @@ fn procedural_disjoint_private_site_meets_succeed_and_overlapping_site_meets_fai
             pin_rects.insert(1, ("mid", mid_r));
         }
         let mut shapes = Vec::new();
+        let mut drawn_pins = Vec::new();
         let mut pins = Vec::new();
-        let mut sites = Vec::new();
         for (key, (x0, y0, x1, y1)) in pin_rects {
             shapes.push(Shape {
                 layer: "m3".into(),
@@ -866,13 +866,13 @@ fn procedural_disjoint_private_site_meets_succeed_and_overlapping_site_meets_fai
                 rect: MessageField::some(rect_msg(x0, y0, x1, y1)),
                 ..Default::default()
             });
-            pins.push(Pin {
+            drawn_pins.push(Pin {
                 layer: "m3".into(),
                 net: "vss".into(),
                 rect: MessageField::some(rect_msg(x0, y0, x1, y1)),
                 ..Default::default()
             });
-            sites.push(Site {
+            pins.push(InterfacePin {
                 key: key.into(),
                 layer: "m3".into(),
                 region: MessageField::some(rect_reg(x0, y0, x1, y1)),
@@ -906,7 +906,7 @@ fn procedural_disjoint_private_site_meets_succeed_and_overlapping_site_meets_fai
                 name: name.into(),
                 body: Some(cell::Body::Geometry(Box::new(Geometry {
                     shapes,
-                    pins,
+                    pins: drawn_pins,
                     abutting: vec![
                         EnumValue::from(port::Edge::TOP),
                         EnumValue::from(port::Edge::BOTTOM),
@@ -923,8 +923,8 @@ fn procedural_disjoint_private_site_meets_succeed_and_overlapping_site_meets_fai
             outline: MessageField::some(rect_msg(200, 0, 2800, 1200)),
             ports: vec![InterfacePort {
                 name: "vss".into(),
-                single_unnamed_site: false,
-                sites,
+                single_unnamed_pin: false,
+                pins,
                 ..Default::default()
             }],
             ..Default::default()
@@ -997,7 +997,7 @@ def layout():
 }
 
 #[test]
-fn procedural_private_subcell_accepts_keyword_identifier_site_key() {
+fn procedural_private_subcell_accepts_keyword_identifier_pin_key() {
     // A Stick-authored pin key such as `"in"` (a Python keyword, valid identifier)
     // forwarded through a private subcell must be accessible via
     // `placed.cell(subcell(inner)).pin(net("vdd"), key = "in")`, `key = "in"`,
@@ -1068,9 +1068,9 @@ fn procedural_private_subcell_accepts_keyword_identifier_site_key() {
         ports: vec![
             InterfacePort {
                 name: "vdd".into(),
-                single_unnamed_site: false,
-                sites: vec![
-                    Site {
+                single_unnamed_pin: false,
+                pins: vec![
+                    InterfacePin {
                         key: "in".into(),
                         layer: vdd_layer.clone(),
                         region: MessageField::some(rect_reg(
@@ -1080,10 +1080,10 @@ fn procedural_private_subcell_accepts_keyword_identifier_site_key() {
                             vdd_r.y1,
                         )),
                         straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                        optional_site: false,
+                        optional_pin: false,
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "aux".into(),
                         layer: vdd_layer,
                         region: MessageField::some(rect_reg(
@@ -1093,7 +1093,7 @@ fn procedural_private_subcell_accepts_keyword_identifier_site_key() {
                             vdd_r.y1,
                         )),
                         straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                        optional_site: false,
+                        optional_pin: false,
                         ..Default::default()
                     },
                 ],
@@ -1101,8 +1101,8 @@ fn procedural_private_subcell_accepts_keyword_identifier_site_key() {
             },
             InterfacePort {
                 name: "vss".into(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: vss_layer,
                     region: MessageField::some(rect_reg(vss_r.x0, vss_r.y0, vss_r.x1, vss_r.y1)),
@@ -1118,7 +1118,7 @@ fn procedural_private_subcell_accepts_keyword_identifier_site_key() {
                 WholeForwardRequirement {
                     instance: "XC".into(),
                     child_port: "vdd".into(),
-                    site_keys: vec!["in".into(), "aux".into()],
+                    pin_keys: vec!["in".into(), "aux".into()],
                     ..Default::default()
                 },
             ))),
@@ -1175,6 +1175,6 @@ def layout():
         .authored_interface
         .as_option()
         .expect("authored_interface");
-    assert_eq!(iface.ports[0].sites[0].key, "in");
-    assert_eq!(iface.ports[0].sites[1].key, "aux");
+    assert_eq!(iface.ports[0].pins[0].key, "in");
+    assert_eq!(iface.ports[0].pins[1].key, "aux");
 }

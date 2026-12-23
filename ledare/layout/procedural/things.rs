@@ -247,12 +247,12 @@ pub(crate) struct Terminal {
     /// `interface(...)` forwards as a block port pin.
     pub cell: bool,
     /// Named pin key on a checked child port (empty when unnamed or legacy).
-    pub site_key: String,
+    pub pin_key: String,
     /// Whether this contact comes from an `optional_pins` entry on a checked child.
-    pub optional_site: bool,
+    pub optional_pin: bool,
     /// Exact canonical pin region in parent coordinates when this route point
     /// comes from a checked child access pin.
-    pub site_region: Option<physical_interface::Region>,
+    pub pin_region: Option<physical_interface::Region>,
     /// True when this route point explicitly requests a continuation (`continues = True`).
     pub continues: bool,
 }
@@ -757,8 +757,8 @@ impl Routing {
                     ..Default::default()
                 }))));
                 let mut origin = origin;
-                origin.site_key = t.site_key.clone();
-                origin.optional_site = t.optional_site;
+                origin.pin_key = t.pin_key.clone();
+                origin.optional_pin = t.optional_pin;
                 self.nodes.push(origin);
             }
             Kind::Junction { layer, reaching } => {

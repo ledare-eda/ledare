@@ -58,10 +58,10 @@ fn pins_text(pins: Option<&PinSet>) -> String {
                 .map(|p| {
                     let pin = Circuit::connection(p.block)
                         .written(&format!("{}.{}", p.device, p.terminal));
-                    if p.site.is_empty() {
+                    if p.pin_key.is_empty() {
                         pin
                     } else {
-                        format!("pin({pin}, key = {:?})", p.site)
+                        format!("pin({pin}, key = {:?})", p.pin_key)
                     }
                 })
                 .collect();

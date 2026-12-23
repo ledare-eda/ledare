@@ -157,13 +157,13 @@ export function normalizeInterfaceScene(raw) {
   if (!raw || typeof raw !== "object") return null;
   const ports = (raw.ports || []).map((port) => ({
     ...port,
-    sites: (port.sites || []).map((site) => ({
-      ...site,
-      _loops: normalizeLoops(site.loops),
-      hitRects: site.hitRects || [],
-      incidentalEdgeSides: site.incidentalEdgeSides || [],
-      origins: site.origins || [],
-      attachments: site.attachments || [],
+    pins: (port.pins || []).map((pin) => ({
+      ...pin,
+      _loops: normalizeLoops(pin.loops),
+      hitRects: pin.hitRects || [],
+      incidentalEdgeSides: pin.incidentalEdgeSides || [],
+      origins: pin.origins || [],
+      attachments: pin.attachments || [],
     })),
     sideCoverage: port.sideCoverage || [],
     policyRows: port.policyRows || [],
@@ -204,16 +204,16 @@ export function normalizeChildBoundaries(rawList) {
       portGroups: cb.portGroups || [],
       ports: (cb.ports || []).map((port) => ({
         ...port,
-        sites: (port.sites || []).map((site) => {
-          const pLoops = normalizeLoops(site.pLoops);
+        pins: (port.pins || []).map((pin) => {
+          const pLoops = normalizeLoops(pin.pLoops);
           return {
-            ...site,
+            ...pin,
             _pLoops: pLoops,
-            _pBounds: site.pBounds || loopsWorldBounds(pLoops),
-            pHitRects: site.pHitRects || [],
-            incidentalEdgeSides: site.incidentalEdgeSides || [],
-            origins: site.origins || [],
-            attachments: site.attachments || [],
+            _pBounds: pin.pBounds || loopsWorldBounds(pLoops),
+            pHitRects: pin.pHitRects || [],
+            incidentalEdgeSides: pin.incidentalEdgeSides || [],
+            origins: pin.origins || [],
+            attachments: pin.attachments || [],
           };
         }),
         policyRows: port.policyRows || [],
@@ -284,23 +284,23 @@ function registerRootPort(index, occ, port, portIndex) {
     netIndex,
   });
 
-  (port.sites || []).forEach((site, siteIndex) => {
-    const siteSel = site.selectionKey || {
+  (port.pins || []).forEach((pin, pinIndex) => {
+    const pinSel = pin.selectionKey || {
       occurrencePath: occ,
       resourceKind: "pin",
-      publicKey: site.key ? `${port.name}:${site.key}` : port.name,
+      publicKey: pin.key ? `${port.name}:${pin.key}` : port.name,
     };
     register(index, {
-      sel: siteSel,
+      sel: pinSel,
       scope: "root",
       itemType: "pin",
       portIndex,
-      siteIndex,
+      pinIndex,
       port,
-      site,
+      pin,
       netIndex,
     });
-    const ends = site.designated?.matingEnds || [];
+    const ends = pin.designated?.matingEnds || [];
     ends.forEach((end, endIndex) => {
       if (!end.selectionKey) return;
       register(index, {
@@ -308,10 +308,10 @@ function registerRootPort(index, occ, port, portIndex) {
         scope: "root",
         itemType: "mating_end",
         portIndex,
-        siteIndex,
+        pinIndex,
         endIndex,
         port,
-        site,
+        pin,
         end,
         netIndex,
       });
@@ -505,26 +505,26 @@ function registerChildPort(index, child, port, portIndex) {
     deviceIndex,
   });
 
-  (port.sites || []).forEach((site, siteIndex) => {
-    const siteSel = site.selectionKey || {
+  (port.pins || []).forEach((pin, pinIndex) => {
+    const pinSel = pin.selectionKey || {
       occurrencePath: inst,
       resourceKind: "pin",
-      publicKey: site.key ? `${port.childPort}:${site.key}` : port.childPort,
+      publicKey: pin.key ? `${port.childPort}:${pin.key}` : port.childPort,
     };
     register(index, {
-      sel: siteSel,
+      sel: pinSel,
       scope: "child",
-      itemType: "child_site",
+      itemType: "child_pin",
       childIndex,
       portIndex,
-      siteIndex,
+      pinIndex,
       cb,
       port,
-      site,
+      pin,
       netIndex,
       deviceIndex,
     });
-    const ends = site.designated?.matingEnds || [];
+    const ends = pin.designated?.matingEnds || [];
     ends.forEach((end, endIndex) => {
       if (!end.selectionKey) return;
       register(index, {
@@ -533,11 +533,11 @@ function registerChildPort(index, child, port, portIndex) {
         itemType: "child_mating_end",
         childIndex,
         portIndex,
-        siteIndex,
+        pinIndex,
         endIndex,
         cb,
         port,
-        site,
+        pin,
         end,
         netIndex,
         deviceIndex,
@@ -671,7 +671,7 @@ function registerChildBoundary(index, cb, childIndex) {
     const rSel = route.selectionKey || {
       occurrencePath: inst,
       resourceKind: "continued_route",
-      publicKey: `continued:${inst}:${route.childPort}:${route.siteKey}:${route.side}`,
+      publicKey: `continued:${inst}:${route.childPort}:${route.pinKey}:${route.side}`,
     };
     register(index, {
       sel: rSel,

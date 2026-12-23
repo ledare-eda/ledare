@@ -160,7 +160,7 @@ impl EndSide {
     }
 }
 
-/// Checked continuation offer carried by a placed child site (`Contact.continuable`).
+/// Checked continuation offer carried by a placed child pin (`Contact.continuable`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContinuableOffer {
     /// Designated straight conductor strip in placed layout coordinates.
@@ -173,55 +173,55 @@ pub struct ContinuableOffer {
     pub device: String,
     /// Child port name (`Contact.terminal`), for diagnostics.
     pub terminal: String,
-    /// Child site key (`Contact.site_key`), empty for an unnamed sole site.
-    pub site_key: String,
+    /// Child pin key (`Contact.pin_key`), empty for an unnamed sole pin.
+    pub pin_key: String,
 }
 
 impl ContinuableOffer {
-    /// Human-readable label naming the child port and optional site key.
+    /// Human-readable label naming the child port and optional pin key.
     pub fn label(&self, contact_name: &str) -> String {
         if self.device.is_empty() || self.terminal.is_empty() {
             return quoted(contact_name);
         }
-        if self.site_key.is_empty() {
+        if self.pin_key.is_empty() {
             format!("{}.{}", self.device, self.terminal)
         } else {
             format!(
                 "{}.{} pin {}",
                 self.device,
                 self.terminal,
-                quoted(&self.site_key)
+                quoted(&self.pin_key)
             )
         }
     }
 }
 
-/// Exact placed site metadata and canonical region for a checked child site
-/// contact (`Contact::checked_site`).
+/// Exact placed pin metadata and canonical region for a checked child pin
+/// contact (`Contact::checked_pin`).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SiteInfo {
+pub struct CheckedPin {
     pub instance: String,
     pub port: String,
-    pub site_key: String,
+    pub pin_key: String,
     pub region: physical_interface::Region,
 }
 
-impl SiteInfo {
+impl CheckedPin {
     /// The pin as a routing diagnostic names it: its instance, port, key, the
     /// name `pin_name` of the graph's pin that stands at it, and its layer.
     pub fn describe(&self, pin_name: &str, layer: &str) -> String {
         if !self.instance.is_empty() || !self.port.is_empty() {
-            let site_part = if self.site_key.is_empty() {
+            let pin_part = if self.pin_key.is_empty() {
                 "its unnamed pin".to_string()
             } else {
-                format!("its pin {}", quoted(&self.site_key))
+                format!("its pin {}", quoted(&self.pin_key))
             };
             format!(
-                "instance {} port {} ({site_part}, at {pin_name}) on {layer}",
+                "instance {} port {} ({pin_part}, at {pin_name}) on {layer}",
                 self.instance, self.port
             )
-        } else if !self.site_key.is_empty() {
-            format!("{pin_name} (pin {}) on {layer}", quoted(&self.site_key))
+        } else if !self.pin_key.is_empty() {
+            format!("{pin_name} (pin {}) on {layer}", quoted(&self.pin_key))
         } else {
             format!("pin {pin_name} on {layer}")
         }
@@ -237,7 +237,7 @@ impl SiteInfo {
 /// metal of its layer joined to it, each with why (placed.proto's
 /// `Contact.no_cuts`, a cell's pin's), which the reading refuses
 /// (`proofs::no_cuts_checked`), whether it is projected from a checked
-/// physical interface (`checked_site`), and any checked continuation offer
+/// physical interface (`checked_pin`), and any checked continuation offer
 /// carried by its designated strip (`continuable`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Contact {
@@ -249,7 +249,7 @@ pub struct Contact {
     pub matched: bool,
     pub upright: bool,
     pub no_cuts: Vec<(String, String)>,
-    pub checked_site: Option<SiteInfo>,
+    pub checked_pin: Option<CheckedPin>,
     pub continuable: Option<ContinuableOffer>,
 }
 

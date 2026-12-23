@@ -29,7 +29,7 @@ use graph_rust_proto::ledare::routing::{
 };
 use layout_view::scene::{
     ChildBoundaryScene, Inputs, InterfaceBuildOptions, InterfaceScene, SelectionIdentity,
-    build as build_scene, build_interface_scene, hit_test_loops, hit_test_site,
+    build as build_scene, build_interface_scene, hit_test_loops, hit_test_pin,
 };
 use lowering_rust_proto::ledare::lowering::{Drawn, DrawnPoint, Owned};
 use physical_interface_rust_proto::ledare::{
@@ -37,10 +37,11 @@ use physical_interface_rust_proto::ledare::{
     ComponentPath, ConnectForm, ConnectRequirement, ContributionKind, Counterexample,
     DesignatedConductor, DrawingBindings, ForwardedCopy, Guarantee, InterfaceCheckEntry,
     InterfaceCheckEntryKind, InterfaceCheckStatus, InterfaceDiagnostic, InterfaceIdentity,
-    InterfacePort, InterfaceReport, Landmark, LayerOwnership, MatingEnd, MeasuredWitness,
-    PhysicalInterface, PlacedInstanceBinding, PortGroup, PublishedPositionGuarantee, RegionSlab,
-    Requirement, RequirementOrigin, RunContribution, Site, SiteBacking, SiteOrigin, SourceHandle,
-    SourceLocation, WholeForwardRequirement, YInterval, guarantee, requirement, requirement_origin,
+    InterfacePin, InterfacePort, InterfaceReport, Landmark, LayerOwnership, MatingEnd,
+    MeasuredWitness, PhysicalInterface, PinBacking, PinOrigin, PlacedInstanceBinding, PortGroup,
+    PublishedPositionGuarantee, RegionSlab, Requirement, RequirementOrigin, RunContribution,
+    SourceHandle, SourceLocation, WholeForwardRequirement, YInterval, guarantee, requirement,
+    requirement_origin,
 };
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows, contact};
 use placement_rust_proto::ledare::rows::{
@@ -179,7 +180,7 @@ fn pin_contact(
     name: &str,
     device: &str,
     terminal: &str,
-    site_key: &str,
+    pin_key: &str,
     net: &str,
     layer: &str,
     r: [i64; 4],
@@ -189,7 +190,7 @@ fn pin_contact(
         kind: EnumValue::from(contact::Kind::TERMINAL),
         device: device.to_owned(),
         terminal: terminal.to_owned(),
-        site_key: site_key.to_owned(),
+        pin_key: pin_key.to_owned(),
         shape: MessageField::some(Shape {
             layer: layer.to_owned(),
             net: net.to_owned(),
@@ -501,8 +502,8 @@ fn shared_source_highlighting_strictly_from_drawing_bindings() {
         ports: vec![
             InterfacePort {
                 name: "vdd".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m2".to_owned(),
                     region: MessageField::some(rect_region(0, 800, 1000, 1000)),
@@ -512,8 +513,8 @@ fn shared_source_highlighting_strictly_from_drawing_bindings() {
             },
             InterfacePort {
                 name: "out".to_owned(),
-                single_unnamed_site: false,
-                sites: vec![Site {
+                single_unnamed_pin: false,
+                pins: vec![InterfacePin {
                     key: "bar".to_owned(),
                     layer: "m2".to_owned(),
                     region: MessageField::some(rect_region(0, 400, 1000, 600)),
@@ -547,7 +548,7 @@ fn shared_source_highlighting_strictly_from_drawing_bindings() {
     );
     assert_ne!(
         without_bindings.landmarks[0].selection_key,
-        without_bindings.ports[0].sites[0].selection_key
+        without_bindings.ports[0].pins[0].selection_key
     );
     assert_eq!(
         without_bindings.landmarks[0].selection_key.resource_kind,
@@ -558,7 +559,7 @@ fn shared_source_highlighting_strictly_from_drawing_bindings() {
         "port"
     );
     assert_eq!(
-        without_bindings.ports[0].sites[0]
+        without_bindings.ports[0].pins[0]
             .selection_key
             .resource_kind,
         "pin"
@@ -588,9 +589,9 @@ fn shared_source_highlighting_strictly_from_drawing_bindings() {
             kind: EnumValue::from(ContributionKind::CONTRIBUTION_WIRE),
             ..Default::default()
         }],
-        site_backings: vec![SiteBacking {
+        pin_backings: vec![PinBacking {
             port: "out".to_owned(),
-            site_key: "bar".to_owned(),
+            pin_key: "bar".to_owned(),
             contribution_ids: vec!["c_out_0".to_owned()],
             shape_indices: vec![7],
             ..Default::default()
@@ -614,10 +615,10 @@ fn shared_source_highlighting_strictly_from_drawing_bindings() {
     // Bound landmark `bus_axis` highlights `out:bar` with its source location!
     assert_eq!(with_bindings.landmarks[1].shared_sources.len(), 1);
     assert_eq!(with_bindings.landmarks[1].shared_sources[0].port, "out");
-    assert_eq!(with_bindings.landmarks[1].shared_sources[0].site_key, "bar");
+    assert_eq!(with_bindings.landmarks[1].shared_sources[0].pin_key, "bar");
     assert_eq!(
         with_bindings.landmarks[1].shared_sources[0].selection_key,
-        SelectionIdentity::site("", "out", "bar")
+        SelectionIdentity::pin("", "out", "bar")
     );
     assert_eq!(with_bindings.landmarks[1].inspector.source, "demo.stk:18");
 }
@@ -636,8 +637,8 @@ fn inverted_u_exact_outline_suppresses_seams_and_excludes_cavity_hit() {
         ports: vec![
             InterfacePort {
                 name: "tail".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m3".to_owned(),
                     region: MessageField::some(inverted_u_region()),
@@ -647,8 +648,8 @@ fn inverted_u_exact_outline_suppresses_seams_and_excludes_cavity_hit() {
             },
             InterfacePort {
                 name: "ring".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m2".to_owned(),
                     region: MessageField::some(hollow_frame_region()),
@@ -673,38 +674,38 @@ fn inverted_u_exact_outline_suppresses_seams_and_excludes_cavity_hit() {
     });
 
     // OTA inverted-U: single seam-free 8-vertex orthogonal loop.
-    let u_site = &scene.ports[0].sites[0];
+    let u_pin = &scene.ports[0].pins[0];
     assert_eq!(
-        u_site.loops.len(),
+        u_pin.loops.len(),
         1,
         "inverted-U must merge into one seam-free loop"
     );
     assert_eq!(
-        u_site.loops[0].len(),
+        u_pin.loops[0].len(),
         8,
         "inverted-U orthogonal polygon has exactly 8 vertices (no internal seams)"
     );
     // Selecting either arm or the crossbar hits the unified U pin; empty centre does NOT!
-    assert!(hit_test_site(u_site, 100.0, 400.0), "left arm inside U");
-    assert!(hit_test_site(u_site, 900.0, 400.0), "right arm inside U");
-    assert!(hit_test_site(u_site, 500.0, 900.0), "crossbar inside U");
+    assert!(hit_test_pin(u_pin, 100.0, 400.0), "left arm inside U");
+    assert!(hit_test_pin(u_pin, 900.0, 400.0), "right arm inside U");
+    assert!(hit_test_pin(u_pin, 500.0, 900.0), "crossbar inside U");
     assert!(
-        !hit_test_site(u_site, 500.0, 400.0),
+        !hit_test_pin(u_pin, 500.0, 400.0),
         "empty centre cavity of U must be OUTSIDE hit region"
     );
     // Exact loop hit-test agrees with slab hit-test.
-    assert!(hit_test_loops(&u_site.loops, 100.0, 400.0));
-    assert!(hit_test_loops(&u_site.loops, 900.0, 400.0));
-    assert!(hit_test_loops(&u_site.loops, 500.0, 900.0));
-    assert!(!hit_test_loops(&u_site.loops, 500.0, 400.0));
+    assert!(hit_test_loops(&u_pin.loops, 100.0, 400.0));
+    assert!(hit_test_loops(&u_pin.loops, 900.0, 400.0));
+    assert!(hit_test_loops(&u_pin.loops, 500.0, 900.0));
+    assert!(!hit_test_loops(&u_pin.loops, 500.0, 400.0));
 
     // Hollow frame: 2 loops (outer CCW + inner CW hole), centre hole outside hit region.
-    let frame_site = &scene.ports[1].sites[0];
-    assert_eq!(frame_site.loops.len(), 2, "hollow frame has outer + hole");
-    assert!(hit_test_site(frame_site, 100.0, 500.0), "metal left bar");
-    assert!(hit_test_site(frame_site, 500.0, 900.0), "metal top bar");
+    let frame_pin = &scene.ports[1].pins[0];
+    assert_eq!(frame_pin.loops.len(), 2, "hollow frame has outer + hole");
+    assert!(hit_test_pin(frame_pin, 100.0, 500.0), "metal left bar");
+    assert!(hit_test_pin(frame_pin, 500.0, 900.0), "metal top bar");
     assert!(
-        !hit_test_site(frame_site, 500.0, 500.0),
+        !hit_test_pin(frame_pin, 500.0, 500.0),
         "central hole must be OUTSIDE hit region"
     );
 }
@@ -724,8 +725,8 @@ fn mating_continuable_incidental_and_derived_side_coverage() {
             // `any_of(left, right)` offered on opposite sides + optional extra pin on top.
             InterfacePort {
                 name: "p_any".to_owned(),
-                sites: vec![
-                    Site {
+                pins: vec![
+                    InterfacePin {
                         key: "left".to_owned(),
                         layer: "m2".to_owned(),
                         region: MessageField::some(rect_region(0, 400, 300, 600)),
@@ -744,7 +745,7 @@ fn mating_continuable_incidental_and_derived_side_coverage() {
                         }),
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "right".to_owned(),
                         layer: "m2".to_owned(),
                         region: MessageField::some(rect_region(700, 400, 1000, 600)),
@@ -763,10 +764,10 @@ fn mating_continuable_incidental_and_derived_side_coverage() {
                         }),
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "extra".to_owned(),
                         layer: "m3".to_owned(),
-                        optional_site: true,
+                        optional_pin: true,
                         region: MessageField::some(rect_region(400, 700, 600, 1000)),
                         designated: MessageField::some(DesignatedConductor {
                             orientation: EnumValue::from(Axis::AXIS_VERTICAL),
@@ -789,8 +790,8 @@ fn mating_continuable_incidental_and_derived_side_coverage() {
             // `all_of(left, right)` on opposite sides, plus incidental bottom touch.
             InterfacePort {
                 name: "p_all".to_owned(),
-                sites: vec![
-                    Site {
+                pins: vec![
+                    InterfacePin {
                         key: "left".to_owned(),
                         layer: "m2".to_owned(),
                         // Touches bottom y=0 incidentally without offering BOTTOM.
@@ -810,7 +811,7 @@ fn mating_continuable_incidental_and_derived_side_coverage() {
                         }),
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "right".to_owned(),
                         layer: "m2".to_owned(),
                         region: MessageField::some(rect_region(800, 100, 1000, 300)),
@@ -835,8 +836,8 @@ fn mating_continuable_incidental_and_derived_side_coverage() {
             // Implicit sole pin offered on BOTTOM.
             InterfacePort {
                 name: "p_sole".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m1".to_owned(),
                     region: MessageField::some(rect_region(400, 0, 600, 200)),
@@ -867,7 +868,7 @@ fn mating_continuable_incidental_and_derived_side_coverage() {
                 }),
                 kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
                     form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
-                    site_keys: vec!["left".to_owned(), "right".to_owned()],
+                    pin_keys: vec!["left".to_owned(), "right".to_owned()],
                     ..Default::default()
                 }))),
                 ..Default::default()
@@ -880,7 +881,7 @@ fn mating_continuable_incidental_and_derived_side_coverage() {
                 }),
                 kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
                     form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
-                    site_keys: vec!["left".to_owned(), "right".to_owned()],
+                    pin_keys: vec!["left".to_owned(), "right".to_owned()],
                     ..Default::default()
                 }))),
                 ..Default::default()
@@ -903,7 +904,7 @@ fn mating_continuable_incidental_and_derived_side_coverage() {
 
     // Check continuable vs reaches marks & optional pin labeling.
     let p_any = &scene.ports[0];
-    let left_strip = p_any.sites[0]
+    let left_strip = p_any.pins[0]
         .designated
         .as_ref()
         .expect("left designated strip");
@@ -914,15 +915,15 @@ fn mating_continuable_incidental_and_derived_side_coverage() {
     assert_eq!(left_strip.mating_ends[0].outward_direction, [-1, 0]);
     assert_eq!(left_strip.mating_ends[0].side, "left");
 
-    let right_strip = p_any.sites[1]
+    let right_strip = p_any.pins[1]
         .designated
         .as_ref()
         .expect("right designated strip");
     assert!(!right_strip.mating_ends[0].continuable);
     assert_eq!(right_strip.mating_ends[0].outward_direction, [1, 0]);
 
-    assert!(p_any.sites[2].optional_site);
-    assert_eq!(p_any.sites[2].access_role, "extra_access");
+    assert!(p_any.pins[2].optional_pin);
+    assert_eq!(p_any.pins[2].access_role, "extra_access");
 
     // Derived side coverage for `p_any`: LEFT and RIGHT cover all; TOP does NOT (optional excluded).
     fn cov<'a>(
@@ -937,7 +938,7 @@ fn mating_continuable_incidental_and_derived_side_coverage() {
     assert!(cov(p_any, "left").covers_all);
     assert!(cov(p_any, "right").covers_all);
     assert!(!cov(p_any, "top").covers_all);
-    assert!(cov(p_any, "top").offered_sites.is_empty());
+    assert!(cov(p_any, "top").offered_pins.is_empty());
     assert!(!cov(p_any, "top").missing_choices.is_empty());
     assert!(!cov(p_any, "bottom").covers_all);
 
@@ -948,7 +949,7 @@ fn mating_continuable_incidental_and_derived_side_coverage() {
     assert!(!cov(p_all, "right").covers_all);
     assert_eq!(cov(p_all, "right").missing_choices, vec!["p_all.left"]);
     // Incidental edge metal on bottom is distinguished from offered mating ends.
-    assert_eq!(p_all.sites[0].incidental_edge_sides, vec!["bottom"]);
+    assert_eq!(p_all.pins[0].incidental_edge_sides, vec!["bottom"]);
     assert_eq!(p_all.policy_rows[0].form, "all_pins");
 
     // Implicit sole pin offered on BOTTOM.
@@ -986,15 +987,15 @@ fn port_groups_repeated_connect_rows_statuses_counterexample_and_whole_forward()
             InterfacePort {
                 name: "in_p".to_owned(),
                 group: "inputs".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m2".to_owned(),
                     region: MessageField::some(rect_region(0, 100, 200, 300)),
-                    origins: vec![SiteOrigin {
+                    origins: vec![PinOrigin {
                         instance: "X_in".to_owned(),
                         port: "p".to_owned(),
-                        site_key: "gate".to_owned(),
+                        pin_key: "gate".to_owned(),
                         ..Default::default()
                     }],
                     ..Default::default()
@@ -1004,9 +1005,9 @@ fn port_groups_repeated_connect_rows_statuses_counterexample_and_whole_forward()
             InterfacePort {
                 name: "in_n".to_owned(),
                 group: "inputs".to_owned(),
-                single_unnamed_site: true,
+                single_unnamed_pin: true,
                 can_leave_open: true,
-                sites: vec![Site {
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m2".to_owned(),
                     region: MessageField::some(rect_region(1800, 100, 2000, 300)),
@@ -1017,26 +1018,26 @@ fn port_groups_repeated_connect_rows_statuses_counterexample_and_whole_forward()
             InterfacePort {
                 name: "vbias".to_owned(),
                 group: "bias".to_owned(),
-                sites: vec![
-                    Site {
+                pins: vec![
+                    InterfacePin {
                         key: "b".to_owned(),
                         layer: "m2".to_owned(),
                         region: MessageField::some(rect_region(100, 700, 300, 900)),
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "a".to_owned(),
                         layer: "m2".to_owned(),
                         region: MessageField::some(rect_region(400, 700, 600, 900)),
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "c".to_owned(),
                         layer: "m2".to_owned(),
                         region: MessageField::some(rect_region(800, 700, 1000, 900)),
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "d".to_owned(),
                         layer: "m2".to_owned(),
                         region: MessageField::some(rect_region(1100, 700, 1300, 900)),
@@ -1048,9 +1049,9 @@ fn port_groups_repeated_connect_rows_statuses_counterexample_and_whole_forward()
             InterfacePort {
                 name: "aux".to_owned(),
                 group: "bias".to_owned(),
-                single_unnamed_site: true,
+                single_unnamed_pin: true,
                 can_leave_open: true,
-                sites: vec![Site {
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m2".to_owned(),
                     region: MessageField::some(rect_region(1500, 700, 1700, 900)),
@@ -1076,7 +1077,7 @@ fn port_groups_repeated_connect_rows_statuses_counterexample_and_whole_forward()
                     WholeForwardRequirement {
                         instance: "X_in".to_owned(),
                         child_port: "p".to_owned(),
-                        site_keys: vec![String::new()],
+                        pin_keys: vec![String::new()],
                         ..Default::default()
                     },
                 ))),
@@ -1091,7 +1092,7 @@ fn port_groups_repeated_connect_rows_statuses_counterexample_and_whole_forward()
                 }),
                 kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
                     form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
-                    site_keys: vec!["b".to_owned(), "a".to_owned()],
+                    pin_keys: vec!["b".to_owned(), "a".to_owned()],
                     ..Default::default()
                 }))),
                 ..Default::default()
@@ -1105,7 +1106,7 @@ fn port_groups_repeated_connect_rows_statuses_counterexample_and_whole_forward()
                 }),
                 kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
                     form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
-                    site_keys: vec!["c".to_owned(), "d".to_owned()],
+                    pin_keys: vec!["c".to_owned(), "d".to_owned()],
                     ..Default::default()
                 }))),
                 ..Default::default()
@@ -1150,7 +1151,7 @@ fn port_groups_repeated_connect_rows_statuses_counterexample_and_whole_forward()
                 attachment_events: vec![AttachmentEvent {
                     instance: "M1".to_owned(),
                     port: "g".to_owned(),
-                    site_key: "a".to_owned(),
+                    pin_key: "a".to_owned(),
                     layer: "m2".to_owned(),
                     rect: MessageField::some(rect(420, 720, 580, 880)),
                     cut_count: 2,
@@ -1164,10 +1165,10 @@ fn port_groups_repeated_connect_rows_statuses_counterexample_and_whole_forward()
                 kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT),
                 status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
                 port: "vbias".to_owned(),
-                site_key: "c".to_owned(),
+                pin_key: "c".to_owned(),
                 counterexample: MessageField::some(Counterexample {
                     description: "Connecting only d leaves branch X_bias.c unfed".to_owned(),
-                    connected_sites: vec!["vbias:d".to_owned()],
+                    connected_pins: vec!["vbias:d".to_owned()],
                     unfed_branches: vec!["X_bias.c".to_owned()],
                     ..Default::default()
                 }),
@@ -1225,10 +1226,10 @@ fn port_groups_repeated_connect_rows_statuses_counterexample_and_whole_forward()
     assert_eq!(in_p.policy_rows[0].origin_instance, "X_in");
     assert_eq!(in_p.policy_rows[0].origin_port, "p");
     assert_eq!(in_p.policy_rows[0].status, "open_obligation");
-    assert_eq!(in_p.sites[0].origins.len(), 1);
+    assert_eq!(in_p.pins[0].origins.len(), 1);
     assert_eq!(
-        in_p.sites[0].origins[0].selection_key,
-        SelectionIdentity::site("X_in", "p", "gate")
+        in_p.pins[0].origins[0].selection_key,
+        SelectionIdentity::pin("X_in", "p", "gate")
     );
 
     // `in_n` carries `can_leave_open` witness detail & deliberately_unused status.
@@ -1247,7 +1248,7 @@ fn port_groups_repeated_connect_rows_statuses_counterexample_and_whole_forward()
     let row0 = &vbias.policy_rows[0];
     assert_eq!(row0.label, "one of b, a");
     assert_eq!(
-        row0.site_keys,
+        row0.pin_keys,
         vec!["b", "a"],
         "display preserves authored order"
     );
@@ -1269,7 +1270,7 @@ fn port_groups_repeated_connect_rows_statuses_counterexample_and_whole_forward()
         .counterexample
         .as_ref()
         .expect("violated row carries counterexample");
-    assert_eq!(ce.connected_sites, vec!["vbias:d"]);
+    assert_eq!(ce.connected_pins, vec!["vbias:d"]);
     assert_eq!(ce.unfed_branches, vec!["X_bias.c"]);
     assert_eq!(row1.inspector.status, "violated");
     assert!(!row1.inspector.detail.is_empty());
@@ -1299,8 +1300,8 @@ fn private_subcell_cut_omits_obligations_and_links_enclosing_check() {
         }],
         ports: vec![InterfacePort {
             name: "a".to_owned(),
-            single_unnamed_site: true,
-            sites: vec![Site {
+            single_unnamed_pin: true,
+            pins: vec![InterfacePin {
                 key: String::new(),
                 layer: "m1".to_owned(),
                 region: MessageField::some(rect_region(0, 100, 600, 300)),
@@ -1312,7 +1313,7 @@ fn private_subcell_cut_omits_obligations_and_links_enclosing_check() {
             port: "a".to_owned(),
             kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
                 form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
-                site_keys: vec![String::new()],
+                pin_keys: vec![String::new()],
                 ..Default::default()
             }))),
             ..Default::default()
@@ -1417,8 +1418,8 @@ fn failed_drawing_declaration_only_fallback_invents_no_geometry() {
         }],
         ports: vec![InterfacePort {
             name: "out".to_owned(),
-            single_unnamed_site: true,
-            sites: vec![Site {
+            single_unnamed_pin: true,
+            pins: vec![InterfacePin {
                 key: String::new(),
                 layer: "m2".to_owned(),
                 ..Default::default()
@@ -1449,11 +1450,11 @@ fn failed_drawing_declaration_only_fallback_invents_no_geometry() {
     );
     assert_eq!(decl_only.ports.len(), 1);
     assert!(
-        decl_only.ports[0].sites[0].loops.is_empty(),
+        decl_only.ports[0].pins[0].loops.is_empty(),
         "no invented loops"
     );
     assert!(
-        decl_only.ports[0].sites[0].bounds.is_none(),
+        decl_only.ports[0].pins[0].bounds.is_none(),
         "no invented bounds"
     );
 
@@ -1595,8 +1596,8 @@ fn child_boundary_proportional_and_logical_from_interface_alone() {
         ports: vec![
             InterfacePort {
                 name: "in_p".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m2".to_owned(),
                     region: MessageField::some(inverted_u_region()),
@@ -1606,8 +1607,8 @@ fn child_boundary_proportional_and_logical_from_interface_alone() {
             },
             InterfacePort {
                 name: "out_p".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m2".to_owned(),
                     region: MessageField::some(rect_region(700, 400, 1000, 600)),
@@ -1855,24 +1856,24 @@ fn child_boundary_proportional_and_logical_from_interface_alone() {
         .find(|p| p.child_port == "in_p")
         .expect("in_p port");
     assert_eq!(in_port.parent_net, "sig_in");
-    let in_site = &in_port.sites[0];
-    assert_eq!(in_site.label_text, "in_p (sig_in)");
-    assert_eq!(in_site.p_loops.len(), 1);
-    assert_eq!(in_site.p_loops[0].len(), 8);
-    assert!(hit_test_loops(&in_site.p_loops, 1100.0, 400.0));
-    assert!(!hit_test_loops(&in_site.p_loops, 1500.0, 400.0));
-    assert_eq!(in_site.attachments.len(), 1);
-    assert_eq!(in_site.attachments[0].kind, "via");
-    assert_eq!(in_site.attachments[0].cut_count, 2);
-    assert_eq!(in_site.attachments[0].pad_rects.len(), 1);
-    assert_eq!(in_site.attachments[0].cut_rects.len(), 2);
+    let in_pin = &in_port.pins[0];
+    assert_eq!(in_pin.label_text, "in_p (sig_in)");
+    assert_eq!(in_pin.p_loops.len(), 1);
+    assert_eq!(in_pin.p_loops[0].len(), 8);
+    assert!(hit_test_loops(&in_pin.p_loops, 1100.0, 400.0));
+    assert!(!hit_test_loops(&in_pin.p_loops, 1500.0, 400.0));
+    assert_eq!(in_pin.attachments.len(), 1);
+    assert_eq!(in_pin.attachments[0].kind, "via");
+    assert_eq!(in_pin.attachments[0].cut_count, 2);
+    assert_eq!(in_pin.attachments[0].pad_rects.len(), 1);
+    assert_eq!(in_pin.attachments[0].cut_rects.len(), 2);
     assert!(
-        in_site.unoccupied_metal_present,
+        in_pin.unoccupied_metal_present,
         "unoccupied metal remains distinct from actual attachment"
     );
 
     // 4. Shared attachment coordinate in Logical: parent via `v_in` and its
-    //    vertical escape wire from `p_in` align directly inside `in_site.l_box`!
+    //    vertical escape wire from `p_in` align directly inside `in_pin.l_box`!
     let v_in_ent = scene
         .entities
         .iter()
@@ -1884,11 +1885,11 @@ fn child_boundary_proportional_and_logical_from_interface_alone() {
         .find(|v| v.entity == v_in_ent)
         .expect("v_in via glyph");
     assert!(
-        v_in_glyph.lx >= in_site.l_box[0] - 1e-6 && v_in_glyph.lx <= in_site.l_box[2] + 1e-6,
+        v_in_glyph.lx >= in_pin.l_box[0] - 1e-6 && v_in_glyph.lx <= in_pin.l_box[2] + 1e-6,
         "attached wire/via X {} must lie inside child pin logical X [{}, {}]",
         v_in_glyph.lx,
-        in_site.l_box[0],
-        in_site.l_box[2]
+        in_pin.l_box[0],
+        in_pin.l_box[2]
     );
     let m3_layer = scene.palette.by_name.get("m3").copied();
     let wire_rect = scene
@@ -1907,12 +1908,12 @@ fn child_boundary_proportional_and_logical_from_interface_alone() {
             wire_rect.l[1]
         };
     assert!(
-        pin_end_ly >= in_site.l_box[1] - 4.0 && pin_end_ly <= in_site.l_box[3] + 4.0,
+        pin_end_ly >= in_pin.l_box[1] - 4.0 && pin_end_ly <= in_pin.l_box[3] + 4.0,
         "vertical wire pin endpoint Y {pin_end_ly} (rect {:?}, via Y {}) must meet child pin logical Y [{}, {}]",
         wire_rect.l,
         v_in_glyph.ly,
-        in_site.l_box[1],
-        in_site.l_box[3]
+        in_pin.l_box[1],
+        in_pin.l_box[3]
     );
 
     // 5. Continued route traced on `out_p` up to stopping terminal `v_stop` with width source!
@@ -1921,7 +1922,7 @@ fn child_boundary_proportional_and_logical_from_interface_alone() {
         .iter()
         .find(|p| p.child_port == "out_p")
         .expect("out_p port");
-    assert!(out_port.sites[0].designated.as_ref().unwrap().mating_ends[0].used_by_parent);
+    assert!(out_port.pins[0].designated.as_ref().unwrap().mating_ends[0].used_by_parent);
     assert_eq!(cb.continued_routes.len(), 1);
     let cont = &cb.continued_routes[0];
     assert_eq!(cont.child_port, "out_p");
@@ -1954,8 +1955,8 @@ fn off_centre_child_stays_off_centre_in_symmetric_parent() {
         }],
         ports: vec![InterfacePort {
             name: "a".to_owned(),
-            single_unnamed_site: true,
-            sites: vec![Site {
+            single_unnamed_pin: true,
+            pins: vec![InterfacePin {
                 key: String::new(),
                 layer: "m2".to_owned(),
                 region: MessageField::some(rect_region(400, 200, 600, 400)),
@@ -2080,8 +2081,8 @@ fn reflected_bank_preserves_port_group_order_and_selection_identity() {
             InterfacePort {
                 name: "b0".to_owned(),
                 group: "bits".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m2".to_owned(),
                     region: MessageField::some(rect_region(0, 200, 200, 400)),
@@ -2105,8 +2106,8 @@ fn reflected_bank_preserves_port_group_order_and_selection_identity() {
             InterfacePort {
                 name: "b1".to_owned(),
                 group: "bits".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m2".to_owned(),
                     region: MessageField::some(rect_region(800, 200, 1000, 400)),
@@ -2166,14 +2167,14 @@ fn reflected_bank_preserves_port_group_order_and_selection_identity() {
     assert_eq!(b0.child_port, "b0");
     assert_eq!(b1.child_port, "b1");
     assert!(
-        b0.sites[0].p_bounds.unwrap()[0] > b1.sites[0].p_bounds.unwrap()[0],
+        b0.pins[0].p_bounds.unwrap()[0] > b1.pins[0].p_bounds.unwrap()[0],
         "mirroring puts b0 physically to the right of b1"
     );
     // Stable selection keys survive reflection!
     assert_eq!(b0.selection_key, SelectionIdentity::port("X_mir", "b0"));
     assert_eq!(
-        b0.sites[0].selection_key,
-        SelectionIdentity::site("X_mir", "b0", "")
+        b0.pins[0].selection_key,
+        SelectionIdentity::pin("X_mir", "b0", "")
     );
     // Physical abutting edge moved from left -> right, but selection key stays "abut:left"!
     assert_eq!(cb.abutting_edges[0].edge, "right");
@@ -2182,7 +2183,7 @@ fn reflected_bank_preserves_port_group_order_and_selection_identity() {
         SelectionIdentity::guarantee("X_mir", "abut:left")
     );
     // Physical mating end moved from left -> right, but selection key stays "...:left"!
-    let m_end = &b0.sites[0].designated.as_ref().unwrap().mating_ends[0];
+    let m_end = &b0.pins[0].designated.as_ref().unwrap().mating_ends[0];
     assert_eq!(m_end.side, "right");
     assert_eq!(m_end.outward_direction, [1, 0]);
     assert_eq!(
@@ -2200,8 +2201,8 @@ fn sites_on_opposite_ends_of_one_run_span_logical_outline() {
         outline: MessageField::some(rect(0, 0, 1000, 600)),
         ports: vec![InterfacePort {
             name: "bus".to_owned(),
-            single_unnamed_site: true,
-            sites: vec![Site {
+            single_unnamed_pin: true,
+            pins: vec![InterfacePin {
                 key: String::new(),
                 layer: "m3".to_owned(),
                 region: MessageField::some(rect_region(0, 250, 1000, 350)),
@@ -2261,10 +2262,10 @@ fn sites_on_opposite_ends_of_one_run_span_logical_outline() {
     );
 
     let cb = &scene.child_boundaries[0];
-    let bus_site = &cb.ports[0].sites[0];
+    let bus_pin = &cb.ports[0].pins[0];
     assert!(
-        (bus_site.l_box[0] - cb.l_outline[0]).abs() < 1e-6
-            && (bus_site.l_box[2] - cb.l_outline[2]).abs() < 1e-6,
+        (bus_pin.l_box[0] - cb.l_outline[0]).abs() < 1e-6
+            && (bus_pin.l_box[2] - cb.l_outline[2]).abs() < 1e-6,
         "through-run with opposite left+right ends must span child Logical outline X"
     );
 }
@@ -2281,8 +2282,8 @@ fn two_aliases_on_single_wire_distinct_identities_and_label_deconfliction() {
             .into_iter()
             .map(|name| InterfacePort {
                 name: name.to_owned(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m2".to_owned(),
                     region: MessageField::some(rect_region(300, 200, 500, 400)),
@@ -2386,13 +2387,13 @@ fn two_aliases_on_single_wire_distinct_identities_and_label_deconfliction() {
     assert_ne!(cb.ports[0].selection_key, cb.ports[1].selection_key);
     assert_eq!(cb.ports[0].parent_net, "shared_w");
     assert_eq!(cb.ports[1].parent_net, "shared_w");
-    assert_eq!(cb.ports[0].sites[0].label_text, "a (shared_w)");
-    assert_eq!(cb.ports[1].sites[0].label_text, "b (shared_w)");
+    assert_eq!(cb.ports[0].pins[0].label_text, "a (shared_w)");
+    assert_eq!(cb.ports[1].pins[0].label_text, "b (shared_w)");
     // Competing labels on the same anchor cleanly escalate: inline -> leader -> inspector!
-    assert_eq!(cb.ports[0].sites[0].label_placement, "inline");
-    assert_eq!(cb.ports[1].sites[0].label_placement, "leader");
-    assert!(cb.ports[1].sites[0].leader_l.is_some());
-    assert_eq!(cb.ports[2].sites[0].label_placement, "inspector");
+    assert_eq!(cb.ports[0].pins[0].label_placement, "inline");
+    assert_eq!(cb.ports[1].pins[0].label_placement, "leader");
+    assert!(cb.ports[1].pins[0].leader_l.is_some());
+    assert_eq!(cb.ports[2].pins[0].label_placement, "inspector");
 }
 
 #[test]
@@ -2404,8 +2405,8 @@ fn hard_promised_axis_coincidence_vs_separable_incidental_equality() {
     let make_child = |name: &str, with_incidental_pair: bool| {
         let mut ports = vec![InterfacePort {
             name: "p1".to_owned(),
-            single_unnamed_site: true,
-            sites: vec![Site {
+            single_unnamed_pin: true,
+            pins: vec![InterfacePin {
                 key: String::new(),
                 layer: "m2".to_owned(),
                 region: MessageField::some(rect_region(450, 100, 550, 200)),
@@ -2416,8 +2417,8 @@ fn hard_promised_axis_coincidence_vs_separable_incidental_equality() {
         if with_incidental_pair {
             ports.push(InterfacePort {
                 name: "p2".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m2".to_owned(),
                     region: MessageField::some(rect_region(450, 350, 550, 450)),
@@ -2604,8 +2605,8 @@ fn hard_promised_axis_coincidence_vs_separable_incidental_equality() {
     );
 
     // Incidental equal X between `X_top.p1` and `X_top.p2` separates cleanly without conflict!
-    let p1_lx = top.ports[0].sites[0].l_anchor[0];
-    let p2_lx = top.ports[1].sites[0].l_anchor[0];
+    let p1_lx = top.ports[0].pins[0].l_anchor[0];
+    let p2_lx = top.ports[1].pins[0].l_anchor[0];
     assert!(
         p2_lx > p1_lx + 1.0,
         "incidental equal X ({p1_lx} vs {p2_lx}) must be allowed to separate cleanly"
@@ -2637,8 +2638,8 @@ fn json_serialization_roundtrip_and_mask_only_unchanged() {
         ports: vec![InterfacePort {
             name: "sig_in".to_owned(),
             group: "io".to_owned(),
-            single_unnamed_site: true,
-            sites: vec![Site {
+            single_unnamed_pin: true,
+            pins: vec![InterfacePin {
                 key: String::new(),
                 layer: "m2".to_owned(),
                 region: MessageField::some(inverted_u_region()),
@@ -2656,8 +2657,8 @@ fn json_serialization_roundtrip_and_mask_only_unchanged() {
         outline: MessageField::some(rect(0, 0, 600, 400)),
         ports: vec![InterfacePort {
             name: "a".to_owned(),
-            single_unnamed_site: true,
-            sites: vec![Site {
+            single_unnamed_pin: true,
+            pins: vec![InterfacePin {
                 key: String::new(),
                 layer: "m2".to_owned(),
                 region: MessageField::some(rect_region(100, 100, 300, 300)),
@@ -2760,8 +2761,8 @@ fn full_render_all_with_interface_bindings_report_and_child_interfaces() {
         }],
         ports: vec![InterfacePort {
             name: "in_a".to_owned(),
-            single_unnamed_site: true,
-            sites: vec![Site {
+            single_unnamed_pin: true,
+            pins: vec![InterfacePin {
                 key: String::new(),
                 layer: "m2".to_owned(),
                 region: MessageField::some(rect_region(0, 300, 1000, 500)),
@@ -2789,9 +2790,9 @@ fn full_render_all_with_interface_bindings_report_and_child_interfaces() {
             kind: EnumValue::from(ContributionKind::CONTRIBUTION_WIRE),
             ..Default::default()
         }],
-        site_backings: vec![SiteBacking {
+        pin_backings: vec![PinBacking {
             port: "in_a".to_owned(),
-            site_key: String::new(),
+            pin_key: String::new(),
             contribution_ids: vec!["rc_0".to_owned()],
             ..Default::default()
         }],
@@ -2812,8 +2813,8 @@ fn full_render_all_with_interface_bindings_report_and_child_interfaces() {
         outline: MessageField::some(rect(0, 0, 400, 400)),
         ports: vec![InterfacePort {
             name: "x".to_owned(),
-            single_unnamed_site: true,
-            sites: vec![Site {
+            single_unnamed_pin: true,
+            pins: vec![InterfacePin {
                 key: String::new(),
                 layer: "m2".to_owned(),
                 region: MessageField::some(rect_region(100, 100, 300, 300)),
@@ -2932,7 +2933,7 @@ fn full_render_all_with_interface_bindings_report_and_child_interfaces() {
 }
 
 #[test]
-fn through_site_bounds_child_outline_and_attachment_logical_point() {
+fn through_pin_bounds_child_outline_and_attachment_logical_point() {
     // Child has a full-height vertical through-pin `vdd` (bottom+top mating
     // ends -> `spans_y = true`) and a shorter non-spanning pin `y`. Both
     // attach to parent horizontal tracks routed below the child's initial row.
@@ -2944,8 +2945,8 @@ fn through_site_bounds_child_outline_and_attachment_logical_point() {
         ports: vec![
             InterfacePort {
                 name: "vdd".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m3".to_owned(),
                     region: MessageField::some(rect_region(300, 0, 500, 4000)),
@@ -2975,8 +2976,8 @@ fn through_site_bounds_child_outline_and_attachment_logical_point() {
             },
             InterfacePort {
                 name: "y".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m3".to_owned(),
                     region: MessageField::some(rect_region(1200, 1000, 1400, 4000)),
@@ -3230,30 +3231,30 @@ fn through_site_bounds_child_outline_and_attachment_logical_point() {
     .expect("scene builds");
 
     let cb = &scene.child_boundaries[0];
-    let vdd_site = &cb
+    let vdd_pin = &cb
         .ports
         .iter()
         .find(|p| p.child_port == "vdd")
         .unwrap()
-        .sites[0];
-    let y_site = &cb.ports.iter().find(|p| p.child_port == "y").unwrap().sites[0];
+        .pins[0];
+    let y_pin = &cb.ports.iter().find(|p| p.child_port == "y").unwrap().pins[0];
 
     // Both pins stay strictly inside the child's finalized logical outline, and
     // the through-pin `vdd` spans the outline's full height while containing its via.
-    for site in [vdd_site, y_site] {
+    for pin in [vdd_pin, y_pin] {
         assert!(
-            site.l_box[0] >= cb.l_outline[0] - 1e-6
-                && site.l_box[1] >= cb.l_outline[1] - 1e-6
-                && site.l_box[2] <= cb.l_outline[2] + 1e-6
-                && site.l_box[3] <= cb.l_outline[3] + 1e-6,
+            pin.l_box[0] >= cb.l_outline[0] - 1e-6
+                && pin.l_box[1] >= cb.l_outline[1] - 1e-6
+                && pin.l_box[2] <= cb.l_outline[2] + 1e-6
+                && pin.l_box[3] <= cb.l_outline[3] + 1e-6,
             "pin {} l_box {:?} must stay inside child l_outline {:?}",
-            site.display_name,
-            site.l_box,
+            pin.display_name,
+            pin.l_box,
             cb.l_outline
         );
     }
-    assert!((vdd_site.l_box[1] - cb.l_outline[1]).abs() < 1e-6);
-    assert!((vdd_site.l_box[3] - cb.l_outline[3]).abs() < 1e-6);
+    assert!((vdd_pin.l_box[1] - cb.l_outline[1]).abs() < 1e-6);
+    assert!((vdd_pin.l_box[3] - cb.l_outline[3]).abs() < 1e-6);
 
     // Attachment logical marker agrees with the parent via node's logical
     // coordinates instead of being pinned to the pin centre.
@@ -3263,8 +3264,8 @@ fn through_site_bounds_child_outline_and_attachment_logical_point() {
         .position(|e| e.name == "v_vdd")
         .unwrap();
     let v_vdd = scene.vias.iter().find(|v| v.entity == v_vdd_ent).unwrap();
-    assert_eq!(vdd_site.attachments.len(), 1);
-    let att_pt = vdd_site.attachments[0].l_point;
+    assert_eq!(vdd_pin.attachments.len(), 1);
+    let att_pt = vdd_pin.attachments[0].l_point;
     assert!(
         (att_pt[0] - v_vdd.lx).abs() < 1e-6 && (att_pt[1] - v_vdd.ly).abs() < 1e-6,
         "vdd attachment l_point {att_pt:?} must match parent via ({}, {})",
@@ -3272,9 +3273,9 @@ fn through_site_bounds_child_outline_and_attachment_logical_point() {
         v_vdd.ly
     );
     assert!(
-        v_vdd.ly >= vdd_site.l_box[1] - 1e-6 && v_vdd.ly <= vdd_site.l_box[3] + 1e-6,
+        v_vdd.ly >= vdd_pin.l_box[1] - 1e-6 && v_vdd.ly <= vdd_pin.l_box[3] + 1e-6,
         "vdd through-pin l_box {:?} must cover via ly {}",
-        vdd_site.l_box,
+        vdd_pin.l_box,
         v_vdd.ly
     );
 }
@@ -3289,8 +3290,8 @@ fn deduplicates_via_cuts_and_excludes_forwarded_copy_attachments() {
         ports: vec![
             InterfacePort {
                 name: "vdd".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m3".to_owned(),
                     region: MessageField::some(rect_region(200, 0, 600, 3000)),
@@ -3300,8 +3301,8 @@ fn deduplicates_via_cuts_and_excludes_forwarded_copy_attachments() {
             },
             InterfacePort {
                 name: "a".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m3".to_owned(),
                     region: MessageField::some(rect_region(1200, 0, 1600, 3000)),
@@ -3429,7 +3430,7 @@ fn deduplicates_via_cuts_and_excludes_forwarded_copy_attachments() {
             attachment_events: vec![AttachmentEvent {
                 instance: "X1".to_owned(),
                 port: "vdd".to_owned(),
-                site_key: String::new(),
+                pin_key: String::new(),
                 layer: "m3".to_owned(),
                 rect: MessageField::some(rect(240, 1000, 560, 1600)),
                 cut_count: 2,
@@ -3518,7 +3519,7 @@ fn deduplicates_via_cuts_and_excludes_forwarded_copy_attachments() {
         .iter()
         .find(|p| p.child_port == "vdd")
         .unwrap()
-        .sites[0];
+        .pins[0];
     assert_eq!(vdd.attachments.len(), 1);
     assert_eq!(vdd.attachments[0].kind, "via");
     assert_eq!(
@@ -3529,7 +3530,7 @@ fn deduplicates_via_cuts_and_excludes_forwarded_copy_attachments() {
     assert_eq!(vdd.attachments[0].cut_layers, ["via3", "via3"]);
     assert_eq!(vdd.attachments[0].pad_rects.len(), 1);
 
-    let a = &cb.ports.iter().find(|p| p.child_port == "a").unwrap().sites[0];
+    let a = &cb.ports.iter().find(|p| p.child_port == "a").unwrap().pins[0];
     assert!(
         a.attachments.is_empty(),
         "forwarded copy without parent routing must not create a wire_touch attachment: {:?}",
@@ -3538,7 +3539,7 @@ fn deduplicates_via_cuts_and_excludes_forwarded_copy_attachments() {
 }
 
 #[test]
-fn checker_faithful_child_site_and_parent_policy_failure_attribution() {
+fn checker_faithful_child_pin_and_parent_policy_failure_attribution() {
     let buf_iface = PhysicalInterface {
         format_version: 1,
         semantics_version: 1,
@@ -3546,23 +3547,23 @@ fn checker_faithful_child_site_and_parent_policy_failure_attribution() {
         outline: MessageField::some(rect(0, 0, 2000, 2000)),
         ports: vec![InterfacePort {
             name: "vdd".to_owned(),
-            sites: vec![
-                Site {
+            pins: vec![
+                InterfacePin {
                     key: "left".to_owned(),
                     layer: "m3".to_owned(),
                     region: MessageField::some(rect_region(100, 0, 300, 2000)),
                     ..Default::default()
                 },
-                Site {
+                InterfacePin {
                     key: "right".to_owned(),
                     layer: "m3".to_owned(),
                     region: MessageField::some(rect_region(1700, 0, 1900, 2000)),
                     ..Default::default()
                 },
-                Site {
+                InterfacePin {
                     key: "bus".to_owned(),
                     layer: "m4".to_owned(),
-                    optional_site: true,
+                    optional_pin: true,
                     region: MessageField::some(rect_region(100, 800, 1900, 1000)),
                     ..Default::default()
                 },
@@ -3573,7 +3574,7 @@ fn checker_faithful_child_site_and_parent_policy_failure_attribution() {
             port: "vdd".to_owned(),
             kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
                 form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
-                site_keys: vec!["left".to_owned(), "right".to_owned()],
+                pin_keys: vec!["left".to_owned(), "right".to_owned()],
                 ..Default::default()
             }))),
             ..Default::default()
@@ -3590,14 +3591,14 @@ fn checker_faithful_child_site_and_parent_policy_failure_attribution() {
         outline: MessageField::some(rect(0, 0, 5000, 2000)),
         ports: vec![InterfacePort {
             name: "vdd".to_owned(),
-            sites: vec![
-                Site {
+            pins: vec![
+                InterfacePin {
                     key: "top_rail".to_owned(),
                     layer: "m4".to_owned(),
                     region: MessageField::some(rect_region(0, 1800, 5000, 2000)),
                     ..Default::default()
                 },
-                Site {
+                InterfacePin {
                     key: "aux".to_owned(),
                     layer: "m4".to_owned(),
                     region: MessageField::some(rect_region(0, 0, 5000, 200)),
@@ -3611,7 +3612,7 @@ fn checker_faithful_child_site_and_parent_policy_failure_attribution() {
                 port: "vdd".to_owned(),
                 kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
                     form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
-                    site_keys: vec!["top_rail".to_owned()],
+                    pin_keys: vec!["top_rail".to_owned()],
                     ..Default::default()
                 }))),
                 ..Default::default()
@@ -3620,7 +3621,7 @@ fn checker_faithful_child_site_and_parent_policy_failure_attribution() {
                 port: "vdd".to_owned(),
                 kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
                     form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
-                    site_keys: vec!["aux".to_owned()],
+                    pin_keys: vec!["aux".to_owned()],
                     ..Default::default()
                 }))),
                 ..Default::default()
@@ -3633,7 +3634,7 @@ fn checker_faithful_child_site_and_parent_policy_failure_attribution() {
         AttachmentEvent {
             instance: "XL".to_owned(),
             port: "vdd".to_owned(),
-            site_key: "left".to_owned(),
+            pin_key: "left".to_owned(),
             layer: "m3".to_owned(),
             rect: MessageField::some(rect(120, 900, 280, 1100)),
             cut_count: 2,
@@ -3643,7 +3644,7 @@ fn checker_faithful_child_site_and_parent_policy_failure_attribution() {
         AttachmentEvent {
             instance: "XR".to_owned(),
             port: "vdd".to_owned(),
-            site_key: "right".to_owned(),
+            pin_key: "right".to_owned(),
             layer: "m3".to_owned(),
             rect: MessageField::some(rect(4720, 900, 4880, 1100)),
             cut_count: 2,
@@ -3661,11 +3662,11 @@ fn checker_faithful_child_site_and_parent_policy_failure_attribution() {
                 status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
                 occurrence_path: "XL".to_owned(),
                 port: "vdd".to_owned(),
-                site_key: "right".to_owned(),
+                pin_key: "right".to_owned(),
                 attachment_events: shared_atts.clone(),
                 counterexample: MessageField::some(Counterexample {
                     description: "XL.vdd:right unfed".to_owned(),
-                    connected_sites: vec!["vdd:top_rail".to_owned()],
+                    connected_pins: vec!["vdd:top_rail".to_owned()],
                     unfed_branches: vec!["XL.vdd:right".to_owned()],
                     ..Default::default()
                 }),
@@ -3677,11 +3678,11 @@ fn checker_faithful_child_site_and_parent_policy_failure_attribution() {
                 status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
                 occurrence_path: "XR".to_owned(),
                 port: "vdd".to_owned(),
-                site_key: "left".to_owned(),
+                pin_key: "left".to_owned(),
                 attachment_events: shared_atts,
                 counterexample: MessageField::some(Counterexample {
                     description: "XR.vdd:left unfed".to_owned(),
-                    connected_sites: vec!["vdd:top_rail".to_owned()],
+                    connected_pins: vec!["vdd:top_rail".to_owned()],
                     unfed_branches: vec!["XR.vdd:left".to_owned()],
                     ..Default::default()
                 }),
@@ -3755,7 +3756,7 @@ fn checker_faithful_child_site_and_parent_policy_failure_attribution() {
     let mut violated: Vec<String> = Vec::new();
     for cb in &scene.child_boundaries {
         let p = &cb.ports[0];
-        for s in &p.sites {
+        for s in &p.pins {
             if s.status == "violated" {
                 violated.push(format!("{}.{}:{}", cb.instance, p.child_port, s.key));
             }
@@ -3768,7 +3769,7 @@ fn checker_faithful_child_site_and_parent_policy_failure_attribution() {
                     "report attachments must deduplicate"
                 );
             }
-            if s.optional_site {
+            if s.optional_pin {
                 assert_ne!(
                     s.status, "violated",
                     "optional bus pin must not be violated"
@@ -3786,20 +3787,20 @@ fn checker_faithful_child_site_and_parent_policy_failure_attribution() {
     let top_rail_row = parent_vdd
         .policy_rows
         .iter()
-        .find(|r| r.site_keys == vec!["top_rail"])
+        .find(|r| r.pin_keys == vec!["top_rail"])
         .expect("top_rail row");
     assert_eq!(top_rail_row.status, "violated");
     let ce = top_rail_row
         .counterexample
         .as_ref()
         .expect("top_rail row carries merged counterexample");
-    assert_eq!(ce.connected_sites, vec!["vdd:top_rail"]);
+    assert_eq!(ce.connected_pins, vec!["vdd:top_rail"]);
     assert_eq!(ce.unfed_branches, vec!["XL.vdd:right", "XR.vdd:left"]);
 
     let aux_row = parent_vdd
         .policy_rows
         .iter()
-        .find(|r| r.site_keys == vec!["aux"])
+        .find(|r| r.pin_keys == vec!["aux"])
         .expect("aux row");
     assert_ne!(
         aux_row.status, "violated",
@@ -3822,8 +3823,8 @@ fn horizontal_alignment_promise_aligns_multi_frame_landmarks() {
         }],
         ports: vec![InterfacePort {
             name: "vdd".to_owned(),
-            single_unnamed_site: true,
-            sites: vec![Site {
+            single_unnamed_pin: true,
+            pins: vec![InterfacePin {
                 key: String::new(),
                 layer: "m3".to_owned(),
                 region: MessageField::some(rect_region(200, 0, 400, 2000)),
@@ -3996,7 +3997,7 @@ fn horizontal_alignment_promise_aligns_multi_frame_landmarks() {
 }
 
 #[test]
-fn inverted_u_child_site_logical_morph_preserves_cavity() {
+fn inverted_u_child_pin_logical_morph_preserves_cavity() {
     let child_iface = PhysicalInterface {
         format_version: 1,
         semantics_version: 1,
@@ -4004,8 +4005,8 @@ fn inverted_u_child_site_logical_morph_preserves_cavity() {
         outline: MessageField::some(rect(0, 0, 1000, 1000)),
         ports: vec![InterfacePort {
             name: "u_pin".to_owned(),
-            single_unnamed_site: true,
-            sites: vec![Site {
+            single_unnamed_pin: true,
+            pins: vec![InterfacePin {
                 key: String::new(),
                 layer: "m2".to_owned(),
                 region: MessageField::some(inverted_u_region()),
@@ -4107,28 +4108,28 @@ fn inverted_u_child_site_logical_morph_preserves_cavity() {
     })
     .expect("scene builds");
 
-    let site = &scene.child_boundaries[0].ports[0].sites[0];
+    let pin = &scene.child_boundaries[0].ports[0].pins[0];
     let m2_layer = *scene
         .palette
         .by_name
         .get("m2")
         .expect("m2 layer in palette");
-    let site_morphs: Vec<&layout_view::scene::MorphRect> = scene
+    let pin_morphs: Vec<&layout_view::scene::MorphRect> = scene
         .morph_rects
         .iter()
         .filter(|r| r.layer == m2_layer)
         .collect();
     assert!(
-        site_morphs.len() >= 3,
+        pin_morphs.len() >= 3,
         "inverted-U pin must emit its individual slabs, got {}",
-        site_morphs.len()
+        pin_morphs.len()
     );
 
-    let [lx0, ly0, lx1, ly1] = site.l_box;
+    let [lx0, ly0, lx1, ly1] = pin.l_box;
     let w = lx1 - lx0;
     let h = ly1 - ly0;
     let point_covered = |x: f64, y: f64| {
-        site_morphs
+        pin_morphs
             .iter()
             .any(|r| x >= r.l[0] && x <= r.l[2] && y >= r.l[1] && y <= r.l[3])
     };
@@ -4137,7 +4138,7 @@ fn inverted_u_child_site_logical_morph_preserves_cavity() {
     assert!(
         !point_covered(lx0 + 0.5 * w, ly0 + 0.4 * h),
         "logical morph rectangles must not fill the inverted-U centre cavity: {:?}",
-        site_morphs.iter().map(|r| r.l).collect::<Vec<_>>()
+        pin_morphs.iter().map(|r| r.l).collect::<Vec<_>>()
     );
     // Both vertical legs and the top bridge ARE covered in Logical space.
     assert!(
@@ -4178,8 +4179,8 @@ fn shared_source_resolves_real_authored_interface_and_drawing_bindings() {
         ports: vec![
             InterfacePort {
                 name: "y".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m3".to_owned(),
                     region: MessageField::some(rect_region(-100, 0, 100, 2000)),
@@ -4189,8 +4190,8 @@ fn shared_source_resolves_real_authored_interface_and_drawing_bindings() {
             },
             InterfacePort {
                 name: "vdd".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m3".to_owned(),
                     region: MessageField::some(rect_region(-400, 0, -200, 2000)),
@@ -4241,7 +4242,7 @@ fn shared_source_resolves_real_authored_interface_and_drawing_bindings() {
     };
 
     // Real Ledare DrawingBindings has NO synthetic `kind == "landmark"` SourceHandle;
-    // it carries run_contributions (with segment_handles) and site_backings.
+    // it carries run_contributions (with segment_handles) and pin_backings.
     let bindings = DrawingBindings {
         format_version: 1,
         run_contributions: vec![
@@ -4268,17 +4269,17 @@ fn shared_source_resolves_real_authored_interface_and_drawing_bindings() {
                 ..Default::default()
             },
         ],
-        site_backings: vec![
-            SiteBacking {
+        pin_backings: vec![
+            PinBacking {
                 port: "y".to_owned(),
-                site_key: String::new(),
+                pin_key: String::new(),
                 shape_indices: vec![130],
                 contribution_ids: vec!["c:45".to_owned()],
                 ..Default::default()
             },
-            SiteBacking {
+            PinBacking {
                 port: "vdd".to_owned(),
-                site_key: String::new(),
+                pin_key: String::new(),
                 shape_indices: vec![111],
                 contribution_ids: vec!["c:38".to_owned()],
                 ..Default::default()
@@ -4321,11 +4322,11 @@ fn shared_source_resolves_real_authored_interface_and_drawing_bindings() {
         .unwrap();
     assert_eq!(y_col.shared_sources.len(), 1);
     assert_eq!(y_col.shared_sources[0].port, "y");
-    assert_eq!(y_col.shared_sources[0].site_key, "");
+    assert_eq!(y_col.shared_sources[0].pin_key, "");
     assert_eq!(y_col.shared_sources[0].handle, "y_pin");
     assert_eq!(
         y_col.shared_sources[0].selection_key,
-        SelectionIdentity::site("", "y", "")
+        SelectionIdentity::pin("", "y", "")
     );
     let vdd_rail = with_bindings
         .landmarks
@@ -4336,7 +4337,7 @@ fn shared_source_resolves_real_authored_interface_and_drawing_bindings() {
 }
 
 #[test]
-fn root_site_attachments_bind_by_site_origin_and_exclude_unrelated_children() {
+fn root_pin_attachments_bind_by_pin_origin_and_exclude_unrelated_children() {
     // Models an abutted two-inverter buffer (`buf_adj_stick` pattern):
     // - `vss` exports ONLY `X1.vss` (unnamed pin), while the report records
     //   parent attachments on BOTH `X1.vss` and `X2.vss`.
@@ -4353,15 +4354,15 @@ fn root_site_attachments_bind_by_site_origin_and_exclude_unrelated_children() {
         ports: vec![
             InterfacePort {
                 name: "vss".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m1".to_owned(),
                     region: MessageField::some(rect_region(-2000, 0, 0, 320)),
-                    origins: vec![SiteOrigin {
+                    origins: vec![PinOrigin {
                         instance: "X1".to_owned(),
                         port: "vss".to_owned(),
-                        site_key: String::new(),
+                        pin_key: String::new(),
                         ..Default::default()
                     }],
                     ..Default::default()
@@ -4370,35 +4371,35 @@ fn root_site_attachments_bind_by_site_origin_and_exclude_unrelated_children() {
             },
             InterfacePort {
                 name: "vdd".to_owned(),
-                sites: vec![
-                    Site {
+                pins: vec![
+                    InterfacePin {
                         key: "left".to_owned(),
                         layer: "m1".to_owned(),
                         region: MessageField::some(rect_region(-2000, 6120, 0, 6440)),
-                        origins: vec![SiteOrigin {
+                        origins: vec![PinOrigin {
                             instance: "X1".to_owned(),
                             port: "vdd".to_owned(),
-                            site_key: String::new(),
+                            pin_key: String::new(),
                             ..Default::default()
                         }],
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "right".to_owned(),
                         layer: "m1".to_owned(),
                         region: MessageField::some(rect_region(0, 6120, 2000, 6440)),
-                        origins: vec![SiteOrigin {
+                        origins: vec![PinOrigin {
                             instance: "X2".to_owned(),
                             port: "vdd".to_owned(),
-                            site_key: String::new(),
+                            pin_key: String::new(),
                             ..Default::default()
                         }],
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "bus".to_owned(),
                         layer: "m4".to_owned(),
-                        optional_site: true,
+                        optional_pin: true,
                         region: MessageField::some(rect_region(-2000, 5000, 2000, 5400)),
                         ..Default::default()
                     },
@@ -4407,15 +4408,15 @@ fn root_site_attachments_bind_by_site_origin_and_exclude_unrelated_children() {
             },
             InterfacePort {
                 name: "clipped".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m1".to_owned(),
                     region: MessageField::some(rect_region(-2000, 1000, -1000, 1400)),
-                    origins: vec![SiteOrigin {
+                    origins: vec![PinOrigin {
                         instance: "X1".to_owned(),
                         port: "aux".to_owned(),
-                        site_key: String::new(),
+                        pin_key: String::new(),
                         ..Default::default()
                     }],
                     ..Default::default()
@@ -4444,7 +4445,7 @@ fn root_site_attachments_bind_by_site_origin_and_exclude_unrelated_children() {
                     AttachmentEvent {
                         instance: "X1".to_owned(),
                         port: "vss".to_owned(),
-                        site_key: String::new(),
+                        pin_key: String::new(),
                         layer: "m1".to_owned(),
                         rect: MessageField::some(rect(-1400, 40, -1000, 280)),
                         cut_count: 2,
@@ -4454,7 +4455,7 @@ fn root_site_attachments_bind_by_site_origin_and_exclude_unrelated_children() {
                     AttachmentEvent {
                         instance: "X2".to_owned(),
                         port: "vss".to_owned(),
-                        site_key: String::new(),
+                        pin_key: String::new(),
                         layer: "m1".to_owned(),
                         rect: MessageField::some(rect(1000, 40, 1400, 280)),
                         cut_count: 2,
@@ -4475,7 +4476,7 @@ fn root_site_attachments_bind_by_site_origin_and_exclude_unrelated_children() {
                     AttachmentEvent {
                         instance: "X1".to_owned(),
                         port: "vdd".to_owned(),
-                        site_key: String::new(),
+                        pin_key: String::new(),
                         layer: "m1".to_owned(),
                         rect: MessageField::some(rect(0, 6120, 0, 6440)),
                         cut_count: 0,
@@ -4485,7 +4486,7 @@ fn root_site_attachments_bind_by_site_origin_and_exclude_unrelated_children() {
                     AttachmentEvent {
                         instance: "X2".to_owned(),
                         port: "vdd".to_owned(),
-                        site_key: String::new(),
+                        pin_key: String::new(),
                         layer: "m1".to_owned(),
                         rect: MessageField::some(rect(0, 6120, 0, 6440)),
                         cut_count: 0,
@@ -4505,7 +4506,7 @@ fn root_site_attachments_bind_by_site_origin_and_exclude_unrelated_children() {
                 attachment_events: vec![AttachmentEvent {
                     instance: "X1".to_owned(),
                     port: "aux".to_owned(),
-                    site_key: String::new(),
+                    pin_key: String::new(),
                     layer: "m1".to_owned(),
                     rect: MessageField::some(rect(-600, 1080, -300, 1320)),
                     cut_count: 1,
@@ -4531,20 +4532,17 @@ fn root_site_attachments_bind_by_site_origin_and_exclude_unrelated_children() {
     });
 
     // `vss` exports only `X1.vss`: must receive ONLY X1's attachment, never X2's.
-    let vss_site = &scene.ports.iter().find(|p| p.name == "vss").unwrap().sites[0];
-    assert_eq!(vss_site.attachments.len(), 1);
-    assert_eq!(vss_site.attachments[0].instance, "X1");
-    assert_eq!(
-        vss_site.attachments[0].rect,
-        [-1400.0, 40.0, -1000.0, 280.0]
-    );
+    let vss_pin = &scene.ports.iter().find(|p| p.name == "vss").unwrap().pins[0];
+    assert_eq!(vss_pin.attachments.len(), 1);
+    assert_eq!(vss_pin.attachments[0].instance, "X1");
+    assert_eq!(vss_pin.attachments[0].rect, [-1400.0, 40.0, -1000.0, 280.0]);
 
     // `vdd:left` and `vdd:right` bind their own child-origin mating seams; `vdd:bus`
     // (own metal, no child origin) receives no child attachments.
     let vdd_port = scene.ports.iter().find(|p| p.name == "vdd").unwrap();
-    let vdd_left = vdd_port.sites.iter().find(|s| s.key == "left").unwrap();
-    let vdd_right = vdd_port.sites.iter().find(|s| s.key == "right").unwrap();
-    let vdd_bus = vdd_port.sites.iter().find(|s| s.key == "bus").unwrap();
+    let vdd_left = vdd_port.pins.iter().find(|s| s.key == "left").unwrap();
+    let vdd_right = vdd_port.pins.iter().find(|s| s.key == "right").unwrap();
+    let vdd_bus = vdd_port.pins.iter().find(|s| s.key == "bus").unwrap();
     assert_eq!(vdd_left.attachments.len(), 1);
     assert_eq!(vdd_left.attachments[0].instance, "X1");
     assert_eq!(vdd_left.attachments[0].rect, [0.0, 6120.0, 0.0, 6440.0]);
@@ -4557,20 +4555,20 @@ fn root_site_attachments_bind_by_site_origin_and_exclude_unrelated_children() {
     );
 
     // Clipped forwarded pin excludes an attachment outside its exported geometry.
-    let clipped_site = &scene
+    let clipped_pin = &scene
         .ports
         .iter()
         .find(|p| p.name == "clipped")
         .unwrap()
-        .sites[0];
+        .pins[0];
     assert!(
-        clipped_site.attachments.is_empty(),
+        clipped_pin.attachments.is_empty(),
         "attachment outside clipped exported region must be excluded"
     );
 }
 
 #[test]
-fn report_only_mode_does_not_fabricate_public_ports_or_sites_from_internal_or_child_entries() {
+fn report_only_mode_does_not_fabricate_public_ports_or_pins_from_internal_or_child_entries() {
     // 1. Report containing an internal-net check (`mid`) alongside ordinary
     //    root wiring entries and a guarantee (like `buf_stick` report-only).
     let internal_report = InterfaceReport {
@@ -4661,7 +4659,7 @@ fn report_only_mode_does_not_fabricate_public_ports_or_sites_from_internal_or_ch
                 status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
                 occurrence_path: "XL".to_owned(),
                 port: "VDD".to_owned(),
-                site_key: "right".to_owned(),
+                pin_key: "right".to_owned(),
                 diagnostics: vec![InterfaceDiagnostic {
                     rule: "child_interface".to_owned(),
                     message: "XL.VDD:right left unfed".to_owned(),
@@ -4675,7 +4673,7 @@ fn report_only_mode_does_not_fabricate_public_ports_or_sites_from_internal_or_ch
                 status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
                 occurrence_path: "XR".to_owned(),
                 port: "VDD".to_owned(),
-                site_key: "left".to_owned(),
+                pin_key: "left".to_owned(),
                 diagnostics: vec![InterfaceDiagnostic {
                     rule: "connect_coverage".to_owned(),
                     message: "XR.VDD:left left unfed".to_owned(),
@@ -4708,10 +4706,10 @@ fn report_only_mode_does_not_fabricate_public_ports_or_sites_from_internal_or_ch
     assert_eq!(child_scene.diagnostics.len(), 2);
     assert_eq!(child_scene.diagnostics[0].occurrence_path, "XL");
     assert_eq!(child_scene.diagnostics[0].port, "VDD");
-    assert_eq!(child_scene.diagnostics[0].site_key, "right");
+    assert_eq!(child_scene.diagnostics[0].pin_key, "right");
     assert_eq!(child_scene.diagnostics[1].occurrence_path, "XR");
     assert_eq!(child_scene.diagnostics[1].port, "VDD");
-    assert_eq!(child_scene.diagnostics[1].site_key, "left");
+    assert_eq!(child_scene.diagnostics[1].pin_key, "left");
 
     // End-to-end report-only render produces valid JSON with empty `ports` and
     // intact diagnostics.
@@ -4743,14 +4741,14 @@ fn report_only_mode_does_not_fabricate_public_ports_or_sites_from_internal_or_ch
 // =============================================================================
 
 #[test]
-fn child_drawn_from_its_interface_draws_each_site_once_beside_a_legacy_cell() {
+fn child_drawn_from_its_interface_draws_each_pin_once_beside_a_legacy_cell() {
     // Row `cells` places `XC`, whose interface is supplied, beside `XU`, whose
     // is not. `XC` has a vertical pin on `m3` from its bottom edge to its top
     // (`a`), a horizontal one on `m4` from its left edge to its right
     // (`vdd.bus`), and a vertical one on `m3` over part of its height (`y`),
     // whose contact names no `device` (legacy `<row>.<inst>.<port>` naming).
     // Row `caps` is no row of cells; its contact names a device.
-    let site = |key: &str, layer: &str, r: [i64; 4]| Site {
+    let pin = |key: &str, layer: &str, r: [i64; 4]| InterfacePin {
         key: key.to_owned(),
         layer: layer.to_owned(),
         region: MessageField::some(rect_region(r[0], r[1], r[2], r[3])),
@@ -4769,19 +4767,19 @@ fn child_drawn_from_its_interface_draws_each_site_once_beside_a_legacy_cell() {
         ports: vec![
             InterfacePort {
                 name: "a".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![site("", "m3", A)],
+                single_unnamed_pin: true,
+                pins: vec![pin("", "m3", A)],
                 ..Default::default()
             },
             InterfacePort {
                 name: "vdd".to_owned(),
-                sites: vec![site("bus", "m4", BUS)],
+                pins: vec![pin("bus", "m4", BUS)],
                 ..Default::default()
             },
             InterfacePort {
                 name: "y".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![site("", "m3", Y)],
+                single_unnamed_pin: true,
+                pins: vec![pin("", "m3", Y)],
                 ..Default::default()
             },
         ],
@@ -4906,7 +4904,7 @@ fn child_drawn_from_its_interface_draws_each_site_once_beside_a_legacy_cell() {
     };
 
     let scene = build_scene(&Inputs {
-        title: "child_sites_once",
+        title: "child_pins_once",
         pdk_name: "demo",
         expanded: &expanded,
         rows_initial: &rows,
@@ -4953,12 +4951,12 @@ fn child_drawn_from_its_interface_draws_each_site_once_beside_a_legacy_cell() {
     // Each of XC's pins is one rectangle, XC's own, at the pin's solved
     // Logical box: its contact adds no second one at the row's mapping.
     for (port, layer_name, r) in [("a", "m3", A), ("vdd", "m4", BUS), ("y", "m3", Y)] {
-        let site_l_box = boundary
+        let pin_l_box = boundary
             .ports
             .iter()
             .find(|p| p.child_port == port)
             .expect("child port in scene")
-            .sites[0]
+            .pins[0]
             .l_box;
         let drawn = pads(layer_name, r);
         assert_eq!(
@@ -4968,10 +4966,7 @@ fn child_drawn_from_its_interface_draws_each_site_once_beside_a_legacy_cell() {
             drawn.iter().map(|m| (m.l, m.device)).collect::<Vec<_>>()
         );
         assert_eq!(drawn[0].device, Some(xc), "XC.{port} is XC's");
-        assert_eq!(
-            drawn[0].l, site_l_box,
-            "XC.{port} at its solved Logical box"
-        );
+        assert_eq!(drawn[0].l, pin_l_box, "XC.{port} at its solved Logical box");
     }
     let inside_xc = |p: [f64; 2]| p[0] >= 0.0 && p[0] <= 1000.0 && p[1] >= 0.0 && p[1] <= 1000.0;
     for m in &scene.morph_rects {
@@ -5099,7 +5094,7 @@ fn build_bound_child_scene(
 
 /// A child interface of one port, `vdd`, whose unnamed pin is a strip on
 /// `layer`.
-fn single_site_interface(top_cell: &str, layer: &str) -> PhysicalInterface {
+fn single_pin_interface(top_cell: &str, layer: &str) -> PhysicalInterface {
     PhysicalInterface {
         format_version: 1,
         semantics_version: 1,
@@ -5111,8 +5106,8 @@ fn single_site_interface(top_cell: &str, layer: &str) -> PhysicalInterface {
         outline: MessageField::some(rect(0, 0, 2000, 3000)),
         ports: vec![InterfacePort {
             name: "vdd".to_owned(),
-            single_unnamed_site: true,
-            sites: vec![Site {
+            single_unnamed_pin: true,
+            pins: vec![InterfacePin {
                 key: String::new(),
                 layer: layer.to_owned(),
                 region: MessageField::some(rect_region(200, 0, 600, 3000)),
@@ -5169,62 +5164,62 @@ fn bindings_with_cuts(cuts: &[(&str, u32, [i64; 4])]) -> DrawingBindings {
     }
 }
 
-fn vdd_site(scene: &layout_view::scene::Scene) -> &layout_view::scene::ChildSiteItem {
+fn vdd_pin(scene: &layout_view::scene::Scene) -> &layout_view::scene::ChildPinItem {
     &scene.child_boundaries[0]
         .ports
         .iter()
         .find(|p| p.child_port == "vdd")
         .expect("the child's vdd port")
-        .sites[0]
+        .pins[0]
 }
 
 #[test]
-fn cut_between_lower_layers_attaches_nothing_to_a_site_above_them() {
+fn cut_between_lower_layers_attaches_nothing_to_a_pin_above_them() {
     // A `via1` cut of the pin's net lies under the child's `m3` pin. It
     // joins `m1` to `m2`, so nothing attaches to the pin.
     let mut child_interfaces = BTreeMap::new();
-    child_interfaces.insert("inv".to_owned(), single_site_interface("inv", "m3"));
+    child_interfaces.insert("inv".to_owned(), single_pin_interface("inv", "m3"));
     let bindings = bindings_with_cuts(&[("via1", 11, [320, 1100, 480, 1260])]);
 
     let scene =
         build_bound_child_scene("X1", &child_interfaces, &bindings, None, &[("vdd", "vdd")]);
-    let site = vdd_site(&scene);
-    assert_eq!(site.layer, "m3");
+    let pin = vdd_pin(&scene);
+    assert_eq!(pin.layer, "m3");
     assert!(
-        site.attachments.is_empty(),
+        pin.attachments.is_empty(),
         "a via1 cut is no attachment on m3: {:?}",
-        site.attachments
+        pin.attachments
     );
 
     // The same cut does attach to a pin on a layer that it joins.
     let mut on_m2 = BTreeMap::new();
-    on_m2.insert("inv".to_owned(), single_site_interface("inv", "m2"));
+    on_m2.insert("inv".to_owned(), single_pin_interface("inv", "m2"));
     let scene = build_bound_child_scene("X1", &on_m2, &bindings, None, &[("vdd", "vdd")]);
-    let site = vdd_site(&scene);
-    assert_eq!(site.attachments.len(), 1);
-    assert_eq!(site.attachments[0].kind, "via");
-    assert_eq!(site.attachments[0].cut_count, 1);
-    assert_eq!(site.attachments[0].cut_layers, ["via1"]);
+    let pin = vdd_pin(&scene);
+    assert_eq!(pin.attachments.len(), 1);
+    assert_eq!(pin.attachments[0].kind, "via");
+    assert_eq!(pin.attachments[0].cut_count, 1);
+    assert_eq!(pin.attachments[0].cut_layers, ["via1"]);
 }
 
 #[test]
-fn coincident_cuts_attach_only_the_one_that_lands_on_the_site_layer() {
+fn coincident_cuts_attach_only_the_one_that_lands_on_the_pin_layer() {
     // A stacked via from `m1` to `m3` has a `via1` cut and a `via2` cut at the
     // same coordinates. Only `via2` lands on the `m3` pin.
     const CUT: [i64; 4] = [320, 1100, 480, 1260];
     let mut child_interfaces = BTreeMap::new();
-    child_interfaces.insert("inv".to_owned(), single_site_interface("inv", "m3"));
+    child_interfaces.insert("inv".to_owned(), single_pin_interface("inv", "m3"));
     let bindings = bindings_with_cuts(&[("via1", 11, CUT), ("via2", 12, CUT)]);
     let cut_f = [320.0, 1100.0, 480.0, 1260.0];
 
     // Drawn shapes alone.
     let scene =
         build_bound_child_scene("X1", &child_interfaces, &bindings, None, &[("vdd", "vdd")]);
-    let site = vdd_site(&scene);
-    assert_eq!(site.attachments.len(), 1);
-    assert_eq!(site.attachments[0].cut_count, 1);
-    assert_eq!(site.attachments[0].cut_rects, [cut_f]);
-    assert_eq!(site.attachments[0].cut_layers, ["via2"]);
+    let pin = vdd_pin(&scene);
+    assert_eq!(pin.attachments.len(), 1);
+    assert_eq!(pin.attachments[0].cut_count, 1);
+    assert_eq!(pin.attachments[0].cut_rects, [cut_f]);
+    assert_eq!(pin.attachments[0].cut_layers, ["via2"]);
 
     // With the checker's report, whose count of one cut stands.
     let report = InterfaceReport {
@@ -5257,20 +5252,17 @@ fn coincident_cuts_attach_only_the_one_that_lands_on_the_site_layer() {
         Some(&report),
         &[("vdd", "vdd")],
     );
-    let site = vdd_site(&scene);
-    assert_eq!(site.attachments.len(), 1);
-    assert_eq!(site.attachments[0].kind, "via");
-    assert_eq!(
-        site.attachments[0].cut_count, 1,
-        "the report's count stands"
-    );
-    assert_eq!(site.attachments[0].cut_rects, [cut_f]);
-    assert_eq!(site.attachments[0].cut_layers, ["via2"]);
+    let pin = vdd_pin(&scene);
+    assert_eq!(pin.attachments.len(), 1);
+    assert_eq!(pin.attachments[0].kind, "via");
+    assert_eq!(pin.attachments[0].cut_count, 1, "the report's count stands");
+    assert_eq!(pin.attachments[0].cut_rects, [cut_f]);
+    assert_eq!(pin.attachments[0].cut_layers, ["via2"]);
 
     // Each cut rectangle's layer is serialized beside it.
     let json = layout_view::json::json(&scene, None, None);
     let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
-    let att = &parsed["childBoundaries"][0]["ports"][0]["sites"][0]["attachments"][0];
+    let att = &parsed["childBoundaries"][0]["ports"][0]["pins"][0]["attachments"][0];
     assert_eq!(att["cutCount"], 1);
     assert_eq!(att["cutLayers"], serde_json::json!(["via2"]));
     assert_eq!(att["cutRects"].as_array().unwrap().len(), 1);
@@ -5283,7 +5275,7 @@ fn report_wire_join_takes_no_cuts_from_a_via_that_overlaps_it() {
     // cuts sum to the report's one.
     const CUT: [i64; 4] = [320, 1100, 480, 1260];
     let mut child_interfaces = BTreeMap::new();
-    child_interfaces.insert("inv".to_owned(), single_site_interface("inv", "m3"));
+    child_interfaces.insert("inv".to_owned(), single_pin_interface("inv", "m3"));
     let bindings = bindings_with_cuts(&[("via2", 12, CUT)]);
     let event = |r: [i64; 4], cut_count: u32| AttachmentEvent {
         instance: "X1".to_owned(),
@@ -5316,8 +5308,8 @@ fn report_wire_join_takes_no_cuts_from_a_via_that_overlaps_it() {
         Some(&report),
         &[("vdd", "vdd")],
     );
-    let site = vdd_site(&scene);
-    let summary: Vec<(&str, u32, usize)> = site
+    let pin = vdd_pin(&scene);
+    let summary: Vec<(&str, u32, usize)> = pin
         .attachments
         .iter()
         .map(|a| (a.kind.as_str(), a.cut_count, a.cut_rects.len()))
@@ -5330,8 +5322,8 @@ fn child_interface_resolves_by_bound_field_before_instance_name() {
     // Instance `x1` is bound to child field `buf`. Another child's field is
     // named `x1`, and its interface is not this instance's.
     let mut child_interfaces = BTreeMap::new();
-    child_interfaces.insert("buf".to_owned(), single_site_interface("buf_cell", "m3"));
-    child_interfaces.insert("x1".to_owned(), single_site_interface("other_cell", "m1"));
+    child_interfaces.insert("buf".to_owned(), single_pin_interface("buf_cell", "m3"));
+    child_interfaces.insert("x1".to_owned(), single_pin_interface("other_cell", "m1"));
     let bindings = DrawingBindings {
         format_version: 1,
         instances: vec![PlacedInstanceBinding {
@@ -5350,7 +5342,7 @@ fn child_interface_resolves_by_bound_field_before_instance_name() {
     assert_eq!(cb.instance, "x1");
     assert_eq!(cb.top_cell, "buf_cell");
     assert_eq!(cb.target_label, "@@//blocks/buf_cell:buf_cell");
-    assert_eq!(vdd_site(&scene).layer, "m3");
+    assert_eq!(vdd_pin(&scene).layer, "m3");
 
     // With no binding, the instance's own name still finds its interface.
     let unbound = DrawingBindings {
@@ -5400,11 +5392,11 @@ fn child_interface_resolves_by_bound_field_before_instance_name() {
 }
 
 #[test]
-fn site_sources_resolve_by_port_and_site_handles() {
-    // A draw records a pin's authored span under `port:site`, or under the
+fn pin_sources_resolve_by_port_and_pin_handles() {
+    // A draw records a pin's authored span under `port:pin`, or under the
     // bare port for its single unnamed pin, and a forwarded port's under the
     // kind `forward`.
-    let site = |key: &str, x0: i64| Site {
+    let pin = |key: &str, x0: i64| InterfacePin {
         key: key.to_owned(),
         layer: "m2".to_owned(),
         region: MessageField::some(rect_region(x0, 0, x0 + 200, 1000)),
@@ -5418,26 +5410,26 @@ fn site_sources_resolve_by_port_and_site_handles() {
         ports: vec![
             InterfacePort {
                 name: "vdd".to_owned(),
-                sites: vec![site("left", 0), site("right", 400)],
+                pins: vec![pin("left", 0), pin("right", 400)],
                 ..Default::default()
             },
             InterfacePort {
                 name: "inp".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![site("", 800)],
+                single_unnamed_pin: true,
+                pins: vec![pin("", 800)],
                 ..Default::default()
             },
             // A port whose name is another port's pin key.
             InterfacePort {
                 name: "left".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![site("", 1200)],
+                single_unnamed_pin: true,
+                pins: vec![pin("", 1200)],
                 ..Default::default()
             },
             InterfacePort {
                 name: "bias".to_owned(),
-                single_unnamed_site: true,
-                sites: vec![site("", 1600)],
+                single_unnamed_pin: true,
+                pins: vec![pin("", 1600)],
                 ..Default::default()
             },
         ],
@@ -5478,9 +5470,9 @@ fn site_sources_resolve_by_port_and_site_handles() {
         pdk_fallback: "demo",
     });
     let port = |name: &str| scene.ports.iter().find(|p| p.name == name).unwrap();
-    let site_source = |name: &str, key: &str| {
+    let pin_source = |name: &str, key: &str| {
         port(name)
-            .sites
+            .pins
             .iter()
             .find(|s| s.key == key)
             .unwrap()
@@ -5488,11 +5480,11 @@ fn site_sources_resolve_by_port_and_site_handles() {
             .source
             .as_str()
     };
-    assert_eq!(site_source("vdd", "left"), "ota.stk:11");
-    assert_eq!(site_source("inp", ""), "ota.stk:13");
-    assert_eq!(site_source("left", ""), "ota.stk:15");
+    assert_eq!(pin_source("vdd", "left"), "ota.stk:11");
+    assert_eq!(pin_source("inp", ""), "ota.stk:13");
+    assert_eq!(pin_source("left", ""), "ota.stk:15");
     // `vdd:right` has no span of its own, and takes none from port `left`.
-    assert_eq!(site_source("vdd", "right"), "");
+    assert_eq!(pin_source("vdd", "right"), "");
     assert_eq!(port("vdd").inspector.source, "ota.stk:10");
     assert_eq!(port("bias").inspector.source, "ota.stk:16");
 }
@@ -5524,13 +5516,13 @@ fn vdd_event(r: [i64; 4], cut_count: u32) -> AttachmentEvent {
 }
 
 #[test]
-fn checked_report_that_rejects_a_landing_attaches_nothing_to_its_site() {
+fn checked_report_that_rejects_a_landing_attaches_nothing_to_its_pin() {
     // A `via2` cut of the pin's net straddles the right edge of the child's
     // `m3` pin (x 200..600). The checker rejects the landing, so its report
     // holds a `via_landing` violation and no attachment event for the pin.
     const CUT: [i64; 4] = [520, 1100, 680, 1260];
     let mut child_interfaces = BTreeMap::new();
-    child_interfaces.insert("inv".to_owned(), single_site_interface("inv", "m3"));
+    child_interfaces.insert("inv".to_owned(), single_pin_interface("inv", "m3"));
     let bindings = bindings_with_cuts(&[("via2", 12, CUT)]);
     let report = |checked: bool| InterfaceReport {
         checked,
@@ -5573,17 +5565,17 @@ fn checked_report_that_rejects_a_landing_attaches_nothing_to_its_site() {
         Some(&checked),
         &[("vdd", "vdd")],
     );
-    let site = vdd_site(&scene);
+    let pin = vdd_pin(&scene);
     assert!(
-        site.attachments.is_empty(),
+        pin.attachments.is_empty(),
         "the checker accepted no attachment on the pin: {:?}",
-        site.attachments
+        pin.attachments
     );
-    assert_eq!(site.status, "violated");
+    assert_eq!(pin.status, "violated");
     let json = layout_view::json::json(&scene, None, None);
     let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
     assert_eq!(
-        parsed["childBoundaries"][0]["ports"][0]["sites"][0]["attachments"],
+        parsed["childBoundaries"][0]["ports"][0]["pins"][0]["attachments"],
         serde_json::json!([])
     );
 
@@ -5599,16 +5591,16 @@ fn checked_report_that_rejects_a_landing_attaches_nothing_to_its_site() {
             report,
             &[("vdd", "vdd")],
         );
-        let site = vdd_site(&scene);
+        let pin = vdd_pin(&scene);
         assert_eq!(
-            site.attachments.len(),
+            pin.attachments.len(),
             1,
             "inferred without a checked report (report: {})",
             report.is_some()
         );
-        assert_eq!(site.attachments[0].kind, "via");
-        assert_eq!(site.attachments[0].cut_count, 1);
-        assert_eq!(site.attachments[0].cut_layers, ["via2"]);
+        assert_eq!(pin.attachments[0].kind, "via");
+        assert_eq!(pin.attachments[0].cut_count, 1);
+        assert_eq!(pin.attachments[0].cut_layers, ["via2"]);
     }
 }
 
@@ -5622,7 +5614,7 @@ fn report_join_beside_a_via_takes_neither_its_pad_nor_its_cut() {
     const PAD: [i64; 4] = [280, 1060, 520, 1300];
     const CUT: [i64; 4] = [320, 1100, 480, 1260];
     let mut child_interfaces = BTreeMap::new();
-    child_interfaces.insert("inv".to_owned(), single_site_interface("inv", "m3"));
+    child_interfaces.insert("inv".to_owned(), single_pin_interface("inv", "m3"));
     let mut bindings = bindings_with_cuts(&[("via2", 12, CUT)]);
     let (pad_contribution, pad_ownership) = vdd_pad("m3", 13, PAD);
     bindings.run_contributions.push(pad_contribution);
@@ -5649,12 +5641,12 @@ fn report_join_beside_a_via_takes_neither_its_pad_nor_its_cut() {
         Some(&report),
         &[("vdd", "vdd")],
     );
-    let site = vdd_site(&scene);
-    assert_eq!(site.attachments.len(), 2, "{:?}", site.attachments);
+    let pin = vdd_pin(&scene);
+    assert_eq!(pin.attachments.len(), 2, "{:?}", pin.attachments);
     let pad_f = [280.0, 1060.0, 520.0, 1300.0];
     let cut_f = [320.0, 1100.0, 480.0, 1260.0];
 
-    let join = &site.attachments[0];
+    let join = &pin.attachments[0];
     assert_eq!(join.kind, "wire_touch");
     assert_eq!(join.cut_count, 0);
     assert_eq!(join.p_rect, [200.0, 1200.0, 600.0, 1400.0]);
@@ -5662,7 +5654,7 @@ fn report_join_beside_a_via_takes_neither_its_pad_nor_its_cut() {
     assert!(join.cut_rects.is_empty(), "{:?}", join.cut_rects);
     assert!(join.cut_layers.is_empty(), "{:?}", join.cut_layers);
 
-    let landing = &site.attachments[1];
+    let landing = &pin.attachments[1];
     assert_eq!(landing.kind, "via");
     assert_eq!(landing.cut_count, 1);
     assert_eq!(landing.p_rect, pad_f);
@@ -5673,7 +5665,7 @@ fn report_join_beside_a_via_takes_neither_its_pad_nor_its_cut() {
     // The pad is serialized once, on the landing.
     let json = layout_view::json::json(&scene, None, None);
     let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
-    let atts = &parsed["childBoundaries"][0]["ports"][0]["sites"][0]["attachments"];
+    let atts = &parsed["childBoundaries"][0]["ports"][0]["pins"][0]["attachments"];
     assert_eq!(atts[0]["padRects"], serde_json::json!([]));
     assert_eq!(atts[0]["cutRects"], serde_json::json!([]));
     assert_eq!(atts[1]["padRects"].as_array().unwrap().len(), 1);
@@ -5696,8 +5688,8 @@ fn build_rail_child_scene(
         outline: MessageField::some(rect(0, 0, 1000, 1000)),
         ports: vec![InterfacePort {
             name: "vss".to_owned(),
-            single_unnamed_site: true,
-            sites: vec![Site {
+            single_unnamed_pin: true,
+            pins: vec![InterfacePin {
                 key: String::new(),
                 layer: "m1".to_owned(),
                 region: MessageField::some(rect_region(0, 400, 1000, 600)),
@@ -5819,7 +5811,7 @@ const LEFT_END: &str = "run/r0.X1.vss.left_end";
 const RIGHT_END: &str = "run/r0.X1.vss.right_end";
 
 #[test]
-fn site_continued_at_both_ends_traces_each_end_from_its_own_pin() {
+fn pin_continued_at_both_ends_traces_each_end_from_its_own_pin() {
     // The rail's run has a pin at each end, of one source, and each asks for
     // a continuation: the left end's route runs left to via `v_left`, where
     // the run ends, and the right end's runs right to via `v_right`.
@@ -5896,7 +5888,7 @@ fn site_continued_at_both_ends_traces_each_end_from_its_own_pin() {
     );
 
     // Both ends are in the parent's use.
-    let ends = &cb.ports[0].sites[0]
+    let ends = &cb.ports[0].pins[0]
         .designated
         .as_ref()
         .expect("the designated strip")
@@ -5906,7 +5898,7 @@ fn site_continued_at_both_ends_traces_each_end_from_its_own_pin() {
 }
 
 #[test]
-fn wire_that_leaves_a_site_without_asking_continues_nothing() {
+fn wire_that_leaves_a_pin_without_asking_continues_nothing() {
     // The same wires leave both ends of the rail, drawn as wide as the rail
     // and in line with it, but neither pin asks for a continuation
     // (`Pin.continues`) and neither segment continues a rail
@@ -5954,7 +5946,7 @@ fn wire_that_leaves_a_site_without_asking_continues_nothing() {
     assert_eq!(cb.continued_routes, Vec::new());
 
     // The ends are still the parent's to use: its wires stand on them.
-    let ends = &cb.ports[0].sites[0]
+    let ends = &cb.ports[0].pins[0]
         .designated
         .as_ref()
         .expect("the designated strip")
@@ -6131,8 +6123,8 @@ fn rail_continuation_ends_where_its_marked_segments_do() {
 fn build_swapped_pair_scene(entry: InterfaceCheckEntry) -> layout_view::scene::Scene {
     let output = |name: &str, x0: i64| InterfacePort {
         name: name.to_owned(),
-        single_unnamed_site: true,
-        sites: vec![Site {
+        single_unnamed_pin: true,
+        pins: vec![InterfacePin {
             key: String::new(),
             layer: "m2".to_owned(),
             region: MessageField::some(rect_region(x0, 800, x0 + 200, 1000)),
@@ -6258,14 +6250,14 @@ fn failure_on_a_parent_net_marks_the_child_port_bound_to_it_not_the_one_named_li
         let outn = port("outn");
         assert_eq!(outn.parent_net, "outp", "{case}");
         assert_eq!(outn.obligation_status, "violated", "{case}");
-        assert_eq!(outn.sites[0].status, "violated", "{case}");
+        assert_eq!(outn.pins[0].status, "violated", "{case}");
         assert_eq!(outn.policy_rows.len(), 1, "{case}");
         assert_eq!(outn.policy_rows[0].status, "violated", "{case}");
 
         let outp = port("outp");
         assert_eq!(outp.parent_net, "outn", "{case}");
         assert_eq!(outp.obligation_status, "satisfied_locally", "{case}");
-        assert_eq!(outp.sites[0].status, "satisfied_locally", "{case}");
+        assert_eq!(outp.pins[0].status, "satisfied_locally", "{case}");
         assert_eq!(outp.policy_rows.len(), 1, "{case}");
         assert_eq!(outp.policy_rows[0].status, "satisfied_locally", "{case}");
         assert_eq!(outp.policy_rows[0].counterexample, None, "{case}");
@@ -6311,8 +6303,8 @@ fn child_local_occurrence_entry_does_not_taint_same_named_parent_port() {
         outline: MessageField::some(rect(0, 0, 1000, 1000)),
         ports: vec![InterfacePort {
             name: "outp".to_owned(),
-            single_unnamed_site: true,
-            sites: vec![Site {
+            single_unnamed_pin: true,
+            pins: vec![InterfacePin {
                 key: String::new(),
                 layer: "m3".to_owned(),
                 region: MessageField::some(rect_region(100, 0, 300, 1000)),

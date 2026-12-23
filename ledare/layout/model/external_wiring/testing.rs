@@ -15,8 +15,8 @@ use pdk_rust_proto::ledare::{Cut, Layer, LayoutRules, Pdk, Rule};
 use physical_interface::region::Region;
 use physical_interface_rust_proto::ledare::{
     ConnectForm, ConnectRequirement, ContributionKind, DrawingBindings, FinishingKind,
-    FinishingProvenance, ForwardedCopy, InterfacePort, LayerOwnership, PhysicalInterface,
-    Requirement, RequirementOrigin, RunContribution, Site, SiteOrigin, TerminalPiece,
+    FinishingProvenance, ForwardedCopy, InterfacePin, InterfacePort, LayerOwnership,
+    PhysicalInterface, PinOrigin, Requirement, RequirementOrigin, RunContribution, TerminalPiece,
     WholeForwardRequirement, requirement, requirement_origin,
 };
 
@@ -160,24 +160,24 @@ pub(super) fn mk_shape(
     }
 }
 
-pub(super) fn mk_site(
+pub(super) fn mk_pin(
     key: &str,
     layer: &str,
     rects: &[(i64, i64, i64, i64)],
-    optional_site: bool,
+    optional_pin: bool,
     origins: Vec<(&str, &str, &str)>,
-) -> Site {
-    Site {
+) -> InterfacePin {
+    InterfacePin {
         key: key.to_string(),
         layer: layer.to_string(),
         region: MessageField::some(reg(rects).to_proto()),
-        optional_site,
+        optional_pin,
         origins: origins
             .into_iter()
-            .map(|(inst, port, sk)| SiteOrigin {
+            .map(|(inst, port, sk)| PinOrigin {
                 instance: inst.to_string(),
                 port: port.to_string(),
-                site_key: sk.to_string(),
+                pin_key: sk.to_string(),
                 ..Default::default()
             })
             .collect(),
@@ -185,13 +185,13 @@ pub(super) fn mk_site(
     }
 }
 
-pub(super) fn mk_port(name: &str, can_leave_open: bool, sites: Vec<Site>) -> InterfacePort {
-    let single_unnamed_site = sites.len() == 1 && sites[0].key.is_empty();
+pub(super) fn mk_port(name: &str, can_leave_open: bool, pins: Vec<InterfacePin>) -> InterfacePort {
+    let single_unnamed_pin = pins.len() == 1 && pins[0].key.is_empty();
     InterfacePort {
         name: name.to_string(),
         can_leave_open,
-        single_unnamed_site,
-        sites,
+        single_unnamed_pin,
+        pins,
         ..Default::default()
     }
 }
@@ -205,7 +205,7 @@ pub(super) fn mk_connect(port: &str, form: ConnectForm, keys: &[&str]) -> Requir
         }),
         kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
             form: EnumValue::from(form),
-            site_keys: keys.iter().map(|s| (*s).to_string()).collect(),
+            pin_keys: keys.iter().map(|s| (*s).to_string()).collect(),
             ..Default::default()
         }))),
         ..Default::default()
@@ -234,7 +234,7 @@ pub(super) fn mk_whole_forward(
             WholeForwardRequirement {
                 instance: inst.to_string(),
                 child_port: child_port.to_string(),
-                site_keys: keys.iter().map(|s| (*s).to_string()).collect(),
+                pin_keys: keys.iter().map(|s| (*s).to_string()).collect(),
                 ..Default::default()
             },
         ))),
@@ -482,16 +482,16 @@ impl ParentBuilder {
         layer: &str,
         r: (i64, i64, i64, i64),
     ) -> u32 {
-        let (instance, child_port, child_site_key) = origin;
-        let (parent_port, parent_site_key) = parent;
+        let (instance, child_port, child_pin_key) = origin;
+        let (parent_port, parent_pin_key) = parent;
         let idx = self.add_forwarded_copy(layer, parent_port, r);
         let pin_idx = self.db.forwarded_copies.len() as u32;
         self.db.forwarded_copies.push(ForwardedCopy {
             instance: instance.to_string(),
             child_port: child_port.to_string(),
-            child_site_key: child_site_key.to_string(),
+            child_pin_key: child_pin_key.to_string(),
             parent_port: parent_port.to_string(),
-            parent_site_key: parent_site_key.to_string(),
+            parent_pin_key: parent_pin_key.to_string(),
             layer: layer.to_string(),
             rect: MessageField::some(rect_pb(r.0, r.1, r.2, r.3)),
             pin_index: pin_idx,

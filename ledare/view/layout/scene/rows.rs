@@ -1298,8 +1298,8 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
                                 .parent_net_by_port
                                 .get(&cport.name)
                                 .and_then(|n| net_index.get(n).copied());
-                            for site in &cport.sites {
-                                let Some(reg) = site.region.as_option() else {
+                            for pin in &cport.pins {
+                                let Some(reg) = pin.region.as_option() else {
                                     continue;
                                 };
                                 let t_rects = transform_region_rects(reg, rc_iface.prop_xf);
@@ -1307,15 +1307,15 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
                                     continue;
                                 }
                                 let fid = rc_iface
-                                    .feature_ids_by_site
-                                    .get(&(cport.name.clone(), site.key.clone()))
+                                    .feature_ids_by_pin
+                                    .get(&(cport.name.clone(), pin.key.clone()))
                                     .and_then(|v| v.first())
                                     .cloned()
-                                    .unwrap_or_else(|| format!("site:{}:{}", cport.name, site.key));
-                                let l_site = l_child
+                                    .unwrap_or_else(|| format!("pin:{}:{}", cport.name, pin.key));
+                                let l_pin = l_child
                                     .and_then(|c| c.feature_l_box.get(&fid).copied())
                                     .unwrap_or(l_out);
-                                let li = layer_idx(&site.layer);
+                                let li = layer_idx(&pin.layer);
                                 let grp = pnet.map_or_else(
                                     || {
                                         let g = next_group;
@@ -1324,15 +1324,15 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
                                     },
                                     |n| 10_000 + n,
                                 );
-                                let p_site_bounds = rects_bounds_i64(&t_rects).map(rect_i64_to_f64);
+                                let p_pin_bounds = rects_bounds_i64(&t_rects).map(rect_i64_to_f64);
                                 let multi_slab = t_rects.len() > 1;
                                 for sr in t_rects {
                                     let pr = rect_i64_to_f64(sr);
-                                    let lr = match p_site_bounds {
+                                    let lr = match p_pin_bounds {
                                         Some(pb) if multi_slab => {
-                                            map_rect_between_outlines(pr, pb, l_site)
+                                            map_rect_between_outlines(pr, pb, l_pin)
                                         }
-                                        _ => l_site,
+                                        _ => l_pin,
                                     };
                                     morph_rects.push(MorphRect {
                                         layer: li,
@@ -1342,7 +1342,7 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
                                         device: di,
                                         entity: Some(ent_idx),
                                         group: grp,
-                                        gds_key: gds_key(&site.layer),
+                                        gds_key: gds_key(&pin.layer),
                                     });
                                 }
                             }
