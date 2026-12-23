@@ -10,7 +10,8 @@
 use reference_kinds::Kind;
 
 use crate::diagnostic::{Diagnostic, File};
-use crate::model::{References, WiringAblation, measure, monte_carlo, query, simulated};
+use crate::model::{NetGroup, References, WiringAblation, measure, monte_carlo, query, simulated};
+use crate::references::{held, written};
 use crate::tests::{BENCH, SPEC, replaced, schema};
 use crate::{Inside, Sources, check_look, format, print_look, read_bench, read_look, read_spec};
 
@@ -1135,6 +1136,168 @@ fn a_wiring_ablation_wraps_an_instance_and_prints_its_largest() {
     assert!(planned.measures.iter().all(|m| m.monte_carlo.is_unset()));
     assert_eq!(print_look(&read), look);
     assert_eq!(checked(look, EXTRACTED).0, Vec::<String>::new());
+}
+
+#[test]
+fn a_wiring_ablations_groups_print_before_its_largest() {
+    let look = r#"look(
+    queries = {
+        "slow": query(
+            simulate = [
+                wiring_ablation(
+                    bench().levels,
+                    together = {
+                        "slices": [net("DUT/mid[0]"), net("DUT/X1/mid"), port("DUT.outp")],
+                        "DAC": [part("DUT/XD")],
+                    },
+                    largest = 40,
+                ),
+                few := wiring_ablation(bench().levels, together = {"_all": [part("DUT/XD")]}),
+            ],
+        ),
+    },
+)
+"#;
+    let read = read_look(look).expect("the look reads");
+    let Some(query::Source::Simulate(planned)) = &read.queries[0].source else {
+        panic!("slow simulates");
+    };
+    let groups: Vec<(&str, Vec<String>)> = (planned.measures[0].wiring_ablation.together.iter())
+        .map(|group| (&*group.name, group.nets.iter().map(written).collect()))
+        .collect();
+    let slices = [
+        "net(\"DUT/mid[0]\")",
+        "net(\"DUT/X1/mid\")",
+        "port(\"DUT.outp\")",
+    ];
+    assert_eq!(
+        groups,
+        [
+            ("slices", slices.map(String::from).to_vec()),
+            ("DAC", vec!["part(\"DUT/XD\")".to_string()]),
+        ]
+    );
+    assert_eq!(print_look(&read), look);
+    let other_way = look.replace(
+        "together = {\"_all\": [part(\"DUT/XD\")]}",
+        "largest = 3, together = {\"_all\": [part(\"DUT/X\")]}",
+    );
+    let read = read_look(&other_way).expect("in either order");
+    let printed = print_look(&read);
+    let place = |of: &str| printed.find(of).expect(of);
+    assert!(place("DUT/X\"") < place("largest = 3"), "{printed}");
+    assert_eq!(checked(look, EXTRACTED).0, Vec::<String>::new());
+}
+
+/// Each refusal of a wiring ablation's `together` that the file alone shows, as a
+/// file and, where a model can hold it, as a model.
+#[test]
+fn a_wiring_ablations_groups_are_refused_where_they_name_no_nets() {
+    let of = |together: &str| {
+        of_one(&format!(
+            "query(simulate = [wiring_ablation(bench().offset, together = {together})])"
+        ))
+    };
+    let lists = "slices lists the nets that count as one, at least one, as [net(\"DUT/mid0\"), port(\"DUT.outp\"), part(\"DUT/XD\")]";
+    let takes = "each of slices takes a net, a port of a part or a part";
+    let form =
+        "a name is a letter or an underscore, then letters, digits and underscores, as \"slices\"";
+    let nets = r#"[net("DUT/a")]"#;
+    for (together, at, refusal) in [
+        (
+            "{}".to_string(),
+            "{}",
+            "together names one group of nets or more, as {\"slices\": [net(\"DUT/mid0\"), net(\"DUT/mid1\")]}: leave it out to name none".to_string(),
+        ),
+        (
+            nets.to_string(),
+            "[net(",
+            "together is a dict, {\"name\": ...}".to_string(),
+        ),
+        ("{\"slices\": []}".to_string(), "[]", lists.to_string()),
+        (
+            "{\"slices\": net(\"DUT/a\")}".to_string(),
+            "net(",
+            lists.to_string(),
+        ),
+        (
+            format!("{{\"slices\": {nets}, \"slices\": {nets}}}"),
+            "\"slices\": [net(\"DUT/a\")]}",
+            "together has slices twice".to_string(),
+        ),
+        (
+            format!("{{\"a+b\": {nets}}}"),
+            "\"a+b",
+            format!("\"a+b\" is no name of together: {form}"),
+        ),
+        (
+            format!("{{\"\": {nets}}}"),
+            "\"\"",
+            format!("\"\" is no name of together: {form}"),
+        ),
+        (
+            "{\"slices\": [net(\"DUT/a\"), net(\"DUT/b\"), net(\"DUT/a\")]}".to_string(),
+            "net(\"DUT/a\")]",
+            "slices has net(\"DUT/a\") twice".to_string(),
+        ),
+        (
+            "{\"slices\": [\"DUT/a\"]}".to_string(),
+            "\"DUT/a",
+            format!("{takes}, not a string: write `net(\"DUT/a\")` or `part(\"DUT/a\")`"),
+        ),
+        (
+            "{\"slices\": [term(\"DUT/M1.d\")]}".to_string(),
+            "term(",
+            format!("{takes}, and `term(\"DUT/M1.d\")` is a terminal"),
+        ),
+        (
+            "{\"slices\": [port(\"outp\")]}".to_string(),
+            "port(",
+            format!("{takes}, and `port(\"outp\")` is a port of the block"),
+        ),
+        (
+            "{\"slices\": [extracted_net(\"DUT/a.t1\")]}".to_string(),
+            "extracted_net(",
+            format!("{takes}, and `extracted_net(\"DUT/a.t1\")` is an extracted net"),
+        ),
+    ] {
+        let text = of(&together);
+        assert_eq!(
+            read_refusals(&text),
+            [format!("look:3:{}: {refusal}", column(&text, at))],
+            "{text}"
+        );
+    }
+    // The same of a model.
+    let of_model = |change: &dyn Fn(&mut Vec<NetGroup>)| -> Vec<String> {
+        let mut model =
+            read_look(&of("{\"slices\": [net(\"DUT/a\"), net(\"DUT/b\")]}")).expect("it reads");
+        let Some(query::Source::Simulate(planned)) = &mut model.queries[0].source else {
+            panic!("q simulates");
+        };
+        let ablation = planned.measures[0].wiring_ablation.get_or_insert_default();
+        change(&mut ablation.together);
+        (crate::structure::look(&model).iter())
+            .map(|found| found.message.clone())
+            .collect()
+    };
+    assert_eq!(of_model(&|groups| groups[0].nets.clear()), [lists]);
+    assert_eq!(
+        of_model(&|groups| groups.push(groups[0].clone())),
+        ["together has slices twice"]
+    );
+    assert_eq!(
+        of_model(&|groups| groups[0].name = "a|b".to_string()),
+        [format!("\"a|b\" is no name of together: {form}")]
+    );
+    assert_eq!(
+        of_model(&|groups| groups[0].nets[1] = groups[0].nets[0].clone()),
+        ["slices has net(\"DUT/a\") twice"]
+    );
+    assert_eq!(
+        of_model(&|groups| groups[0].nets[0].kind = held(Kind::Terminal)),
+        [format!("{takes}, and `term(\"DUT/a\")` is a terminal")]
+    );
 }
 
 #[test]

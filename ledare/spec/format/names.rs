@@ -35,6 +35,9 @@ pub enum Key {
     /// matched to: any string that a map's key can be, as `currents["VDD"]`
     /// or `coupling["inp"]` reads one, but empty or of control characters.
     Map,
+    /// A group of nets, which counts as a net and is named as a circuit's
+    /// parts and nets are (`circuit_names::is_name`).
+    Group,
 }
 
 /// Whether `name` is a name of the format's: a lower-case letter, then
@@ -131,6 +134,7 @@ pub fn refusal(name: &str, what: &str, key: Key, quoted: bool) -> Option<String>
         Key::Name => is_name(name),
         Key::Element => is_element_name(name),
         Key::Map => !name.is_empty() && !name.chars().any(char::is_control),
+        Key::Group => circuit_names::is_name(name),
     };
     if !valid {
         let form = match key {
@@ -141,6 +145,9 @@ pub fn refusal(name: &str, what: &str, key: Key, quoted: bool) -> Option<String>
                 "an element's name in the drawing: an upper-case letter, then upper-case letters and digits, as \"VDD\""
             }
             Key::Map => "a map's key, a string of no control character, as \"outp\" or \"VDD\"",
+            Key::Group => {
+                "a letter or an underscore, then letters, digits and underscores, as \"slices\""
+            }
         };
         return Some(format!("{shown} is no name of {what}: a name is {form}"));
     }

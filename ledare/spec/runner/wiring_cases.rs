@@ -14,6 +14,8 @@
 //!   (`flat_mirror`), as taking the wiring off one of the two alone measures the
 //!   imbalance that this makes. Where the pairs contradict each other no net has
 //!   an image ([`Measured::one_sided`]).
+//! - **A group of nets that the look names is one side,** by its name
+//!   (wiring_groups.rs).
 //! - **Every capacitor is in one class,** the pair of the sides that it is
 //!   between, so that the classes are all of the capacitance.
 //! - **Their order** is of falling capacitance and then of names, so that the
@@ -31,17 +33,23 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use buffa_descriptor::DescriptorPool;
 use circuit_references::{INSIDE, MEMBERS};
 use circuit_rust_proto::ledare::cards::card::Element;
-use circuit_rust_proto::ledare::{Instance, Module, Netlist, Package, module};
-use flat_mirror::{FlatMirror, Pairs, flat_mirror};
+use circuit_rust_proto::ledare::{Instance, Module, Netlist, module};
+use flat_mirror::FlatMirror;
 use reference_kinds::Kind;
 use spec_format::MeasurementType;
-use spec_format::model::{Bench, element};
+use spec_format::model::{self, Bench, element};
+use spec_look_paths::schematic_of;
 use spec_lowered::{Ablated, Lowered, Refusal};
 use spec_runner::BlockUnderTest;
 use spec_runner::compile::wiring_ablation::Pair;
 use spec_runner::compile::{Fixture, WiringAblation};
 use spec_runner::conditions::NO_WIRING;
 use spec_runner::plan::{inside, resolved_terminal};
+
+#[path = "wiring_groups.rs"]
+mod groups;
+
+use groups::Named;
 
 /// The most cases of a measure at a condition that no `largest` bounds.
 pub const MOST: usize = 200;
@@ -59,7 +67,7 @@ pub struct Given<'a> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Case {
     /// What its simulation leaves out; none of all of the wiring, whose request
-    /// is then the check's.
+    /// is then that of the same query without the word.
     pub ablation: Option<WiringAblation>,
     /// The capacitance that it leaves out, in farads; none of one that leaves
     /// out no capacitor.
@@ -126,18 +134,31 @@ pub fn cases(lowered: &Lowered, bench: &Bench, given: &Given) -> Result<Cases, V
     };
     let wiring = Wiring::of(given.block)
         .map_err(|why| vec![(first.at, format!("the block's extracted wiring: {why}"))])?;
+    let measured = |ablated: &Ablated| -> Result<Measured, Vec<Refusal>> {
+        let (test, measure) = (&ablated.test, &ablated.measure);
+        let refused = |why| vec![(ablated.at, format!("query {test}'s {measure}: {why}"))];
+        if wiring.is_none() && ablated.together.is_empty() {
+            return Ok(Measured::whole());
+        }
+        let (instance, dut) = placed(ablated, bench).map_err(refused)?;
+        let Some(wiring) = &wiring else {
+            // Before layout, its groups are refused as they would be after it.
+            let schematic = (schematic_of(given.block))
+                .ok_or_else(|| refused("the block has no schematic".to_string()))?;
+            let named = Named::of(schematic).map_err(refused)?;
+            named.groups(&ablated.together, dut)?;
+            return Ok(Measured::whole());
+        };
+        let groups = wiring.named.groups(&ablated.together, dut)?;
+        (wiring.measured(ablated, instance, dut, &groups, given)).map_err(refused)
+    };
     let mut refusals = Vec::new();
     for ablated in &lowered.ablated {
-        let measured = match &wiring {
-            Some(wiring) => wiring.measured(ablated, bench, given),
-            None => Ok(Measured::whole()),
-        };
-        let (test, measure) = (&ablated.test, &ablated.measure);
-        match measured {
+        match measured(ablated) {
             Ok(measured) => {
-                found.insert((test.clone(), measure.clone()), measured);
+                found.insert((ablated.test.clone(), ablated.measure.clone()), measured);
             }
-            Err(why) => refusals.push((ablated.at, format!("query {test}'s {measure}: {why}"))),
+            Err(refused) => refusals.extend(refused),
         }
     }
     if refusals.is_empty() {
@@ -147,8 +168,26 @@ pub fn cases(lowered: &Lowered, bench: &Bench, given: &Given) -> Result<Cases, V
     }
 }
 
-/// A net, or a net and its mirror image: its name, `outn+outp`, of the names
-/// that sign-off gives them, and their flat names.
+/// The instance of `bench` that `ablated` measures, and the name by which its
+/// fixture places the block under test.
+fn placed<'b>(
+    ablated: &Ablated,
+    bench: &'b Bench,
+) -> Result<(&'b model::Instance, &'b str), String> {
+    let instance = (bench.measurements.iter())
+        .find(|instance| instance.name == ablated.instance)
+        .ok_or_else(|| format!("the bench has no measurement {}", ablated.instance))?;
+    let dut = (bench.fixtures.iter())
+        .filter(|fixture| fixture.name == instance.fixture.fixture.name)
+        .flat_map(|fixture| &fixture.elements)
+        .find(|element| matches!(element.kind, Some(element::Kind::Dut(_))))
+        .ok_or("its fixture places no block under test")?;
+    Ok((instance, &dut.name))
+}
+
+/// What the classes are between: a net, or a net and its mirror image, by the
+/// names that sign-off gives them, `outn+outp`, or a group of nets, by its name;
+/// and their flat names.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Side {
     name: String,
@@ -165,12 +204,14 @@ impl Side {
 /// The wiring of a block extracted from its layout.
 struct Wiring<'a> {
     dut: &'a Fixture,
-    /// Each net of its schematic, by its flat name, and its side.
+    named: Named<'a>,
+    /// Each net of its schematic, by its flat name, and its side where no group has
+    /// it.
     sides: BTreeMap<String, Side>,
     /// The nets that have resistance.
     resistive: BTreeSet<String>,
-    /// Each class of capacitance, the largest first, and its farads.
-    classes: Vec<([Side; 2], f64)>,
+    /// Each capacitor, in the netlist's order: its nets and its farads.
+    capacitors: Vec<([String; 2], f64)>,
     /// The nets inside that no device is on, as sign-off names them. A case that
     /// takes out their capacitors takes them off the circuit, so that nothing
     /// can read them there.
@@ -178,8 +219,10 @@ struct Wiring<'a> {
     /// The ports of placed blocks on such nets, `X1.out`, as a path inside the
     /// block names each.
     bare_ports: BTreeSet<String>,
-    one_sided: Option<String>,
 }
+
+/// A class of capacitance, the two sides that it is between, and its farads.
+type Class<'s> = ([&'s Side; 2], f64);
 
 impl<'a> Wiring<'a> {
     /// That of `block`; none of a block that isn't extracted from its layout.
@@ -200,27 +243,28 @@ impl<'a> Wiring<'a> {
             .and_then(|annotated| annotated.schematic.as_option())
             .ok_or("it comes without its schematic, which names its nets")?;
         let wires = rc_reduction::wiring::wires(schematic, module)?;
-        let (mirror, one_sided) = mirror_of(schematic)?;
+        let named = Named::of(schematic)?;
+        let mirror = &named.mirror;
         let sides: BTreeMap<String, Side> = (wires.keys())
             .map(|net| {
                 // An image that the wiring doesn't have, the compile program
                 // refuses.
                 let image = Some(mirror.net(net)).filter(|image| wires.contains_key(*image));
-                (net.clone(), side(net, image, &mirror))
+                (net.clone(), side(net, image, mirror))
             })
             .collect();
         let net_of: HashMap<&str, &str> = (wires.iter())
             .flat_map(|(net, nodes)| nodes.iter().map(|node| (node.as_str(), net.as_str())))
             .collect();
-        let mut classes: BTreeMap<[&Side; 2], f64> = BTreeMap::new();
+        let mut capacitors = Vec::new();
         let mut held: BTreeSet<&str> = module.ports.iter().map(|port| &*port.name).collect();
         for card in &cards.cards {
             match &card.element {
                 Some(Element::Capacitor(capacitor)) => {
-                    let mut pair = [0, 1].map(|end| &sides[net_of[&*capacitor.nets[end]]]);
-                    pair.sort();
-                    *classes.entry(pair).or_default() += circuit_cards::number(&capacitor.value, 0)
+                    let nets = [0, 1].map(|end| net_of[&*capacitor.nets[end]].to_string());
+                    let farads = circuit_cards::number(&capacitor.value, 0)
                         .map_err(|error| error.to_string())?;
+                    capacitors.push((nets, farads));
                 }
                 Some(Element::Device(device)) => {
                     held.extend(device.nets.iter().map(|node| net_of[&**node]));
@@ -228,11 +272,6 @@ impl<'a> Wiring<'a> {
                 Some(Element::Resistor(_)) | None => {}
             }
         }
-        let mut classes: Vec<([Side; 2], f64)> = (classes.into_iter())
-            .map(|(pair, farads)| (pair.map(Side::clone), farads))
-            .collect();
-        // Stable, so that those of one size stay in the order of their names.
-        classes.sort_by(|(_, a), (_, b)| b.total_cmp(a));
         // A port is read at the nodes that the extraction found it at.
         let bare_ports = (dut.annotated.iter())
             .filter(|annotated| annotated.module == module.name)
@@ -255,29 +294,39 @@ impl<'a> Wiring<'a> {
                 .collect(),
             bare_ports,
             sides,
-            classes,
-            one_sided,
+            capacitors,
+            named,
         }))
     }
 
-    /// The cases of `ablated`; or why it can't be planned.
+    /// The classes of capacitance between `sides`, each net's, the largest first.
+    fn classes<'s>(&self, sides: &BTreeMap<&str, &'s Side>) -> Vec<Class<'s>> {
+        let mut classes: BTreeMap<[&Side; 2], f64> = BTreeMap::new();
+        for (nets, farads) in &self.capacitors {
+            let mut pair = [0, 1].map(|end| sides[&*nets[end]]);
+            pair.sort();
+            *classes.entry(pair).or_default() += farads;
+        }
+        let mut classes: Vec<Class> = classes.into_iter().collect();
+        // Stable, so that those of one size stay in the order of their names.
+        classes.sort_by(|(_, a), (_, b)| b.total_cmp(a));
+        classes
+    }
+
+    /// The cases of `ablated`, which measures `instance`, whose fixture places the
+    /// block as `dut`, each net of `groups` with its group; or why it can't be
+    /// planned.
     fn measured(
         &self,
         ablated: &Ablated,
-        bench: &Bench,
+        instance: &model::Instance,
+        dut: &str,
+        groups: &BTreeMap<String, Side>,
         given: &Given,
     ) -> Result<Measured, String> {
-        let instance = (bench.measurements.iter())
-            .find(|instance| instance.name == ablated.instance)
-            .ok_or_else(|| format!("the bench has no measurement {}", ablated.instance))?;
         let measurement = (given.types.iter())
             .find(|measurement| measurement.name == instance.r#type.name)
             .ok_or_else(|| format!("the bench has no type {}", instance.r#type.name))?;
-        let placed = (bench.fixtures.iter())
-            .filter(|fixture| fixture.name == instance.fixture.fixture.name)
-            .flat_map(|fixture| &fixture.elements)
-            .find(|element| matches!(element.kind, Some(element::Kind::Dut(_))))
-            .ok_or("its fixture places no block under test")?;
         let bound = inside(given.pool, instance, measurement)?;
         let probed = (bound.probes.iter()).map(|probe| (probe.kind, &probe.path));
         let read = (ablated.nets.iter()).map(|path| (Kind::Net, path));
@@ -297,36 +346,46 @@ impl<'a> Wiring<'a> {
         }
         let mut broken = BTreeSet::new();
         if !bound.terminals.is_empty() {
-            let testbench = testbench(self.dut, &placed.name);
+            let testbench = testbench(self.dut, dut);
             for terminal in &bound.terminals {
                 if let Some((_, net)) = resolved_terminal(&testbench, terminal)? {
                     broken.insert(net);
                 }
             }
         }
-        let every: BTreeSet<&Side> = self.sides.values().collect();
+        let sides: BTreeMap<&str, &Side> = (self.sides.iter())
+            .map(|(net, side)| (&**net, groups.get(net).unwrap_or(side)))
+            .collect();
+        let every: BTreeSet<&Side> = sides.values().copied().collect();
         let (kept, joined): (Vec<&Side>, Vec<&Side>) = (every.into_iter())
             .filter(|side| side.is_among(&self.resistive))
             .partition(|side| side.is_among(&broken));
-        let cases = self.cases(&placed.name, &joined, ablated.largest);
+        let classes = self.classes(&sides);
+        let cases = self.cases(dut, &classes, &joined, ablated.largest);
         if ablated.largest.is_none() && cases.len() > MOST {
             return Err(format!(
-                "its wiring makes {} cases at each condition, {} of them classes of capacitance, more than {MOST}: state largest = 40, which keeps the 40 classes of most capacitance and takes the others out together, as C rest",
+                "its wiring makes {} cases at each condition, {} of them classes of capacitance, more than {MOST}: state largest = 40, which keeps the 40 classes of most capacitance and takes the others out together, as C rest, or name nets that matter together as one, as together = {{\"slices\": [net(\"{dut}/mid0\"), net(\"{dut}/mid1\")]}}",
                 cases.len(),
-                self.classes.len(),
+                classes.len(),
             ));
         }
         Ok(Measured {
             cases,
-            one_sided: self.one_sided.clone(),
+            one_sided: self.named.one_sided.clone(),
             kept: kept.iter().map(|side| side.name.clone()).collect(),
         })
     }
 
     /// The cases of a measure whose testbench places the block as `instance`:
-    /// the `largest` classes of capacitance a case each, or all where none, and
-    /// each of `joined`, which can go without its resistance.
-    fn cases(&self, instance: &str, joined: &[&Side], largest: Option<usize>) -> Vec<Case> {
+    /// the `largest` of `classes` a case each, or all where none, and each of
+    /// `joined`, which can go without its resistance.
+    fn cases(
+        &self,
+        instance: &str,
+        classes: &[Class],
+        joined: &[&Side],
+        largest: Option<usize>,
+    ) -> Vec<Case> {
         let mut found = Measured::whole().cases;
         let mut add = |case: String, capacitance: Vec<Pair>, resistance: Vec<String>, farads| {
             // The compile program refuses a case that leaves nothing out.
@@ -344,7 +403,7 @@ impl<'a> Wiring<'a> {
             }
         };
         let every: Vec<String> = self.sides.keys().cloned().collect();
-        let everything = if self.classes.is_empty() {
+        let everything = if classes.is_empty() {
             Vec::new()
         } else {
             vec![Pair {
@@ -356,14 +415,14 @@ impl<'a> Wiring<'a> {
         let resistance: Vec<String> = (joined.iter())
             .flat_map(|side| side.nets.iter().cloned())
             .collect();
-        let sum = |classes: &[([Side; 2], f64)]| classes.iter().map(|(_, farads)| farads).sum();
-        let total: f64 = sum(&self.classes);
+        let sum = |classes: &[Class]| classes.iter().map(|(_, farads)| farads).sum();
+        let total: f64 = sum(classes);
         let no_wiring = NO_WIRING.to_string();
         add(no_wiring, everything.clone(), resistance.clone(), total);
         add("C".to_string(), everything, Vec::new(), total);
         add("R".to_string(), Vec::new(), resistance, 0.0);
-        let apart = largest.map_or(self.classes.len(), |most| most.min(self.classes.len()));
-        let (apart, rest) = self.classes.split_at(apart);
+        let apart = largest.map_or(classes.len(), |most| most.min(classes.len()));
+        let (apart, rest) = classes.split_at(apart);
         for (pair, farads) in apart {
             let [a, b] = pair;
             let name = format!("C {}|{}", a.name, b.name);
@@ -380,7 +439,7 @@ impl<'a> Wiring<'a> {
 }
 
 /// The capacitors between the two sides of a class.
-fn between([a, b]: &[Side; 2]) -> Pair {
+fn between([a, b]: &[&Side; 2]) -> Pair {
     Pair {
         a: a.nets.clone(),
         b: b.nets.clone(),
@@ -397,23 +456,6 @@ fn side(net: &str, image: Option<&str>, mirror: &FlatMirror) -> Side {
         name: (named.keys().map(String::as_str).collect::<Vec<_>>()).join(&MEMBERS.to_string()),
         nets: named.into_values().collect(),
     }
-}
-
-/// The mirror images of `schematic`'s nets and their names; and where its pairs
-/// contradict each other, each net its own image, and why.
-fn mirror_of(schematic: &Package) -> Result<(FlatMirror, Option<String>), String> {
-    let contradiction = match flat_mirror(schematic, Pairs::All) {
-        Ok(found) => return Ok((found, None)),
-        Err(refused) => refused.words,
-    };
-    let mut unpaired = schematic.clone();
-    for module in &mut unpaired.modules {
-        if let Some(module::Body::Netlist(netlist)) = &mut module.body {
-            netlist.intents.clear();
-        }
-    }
-    let found = flat_mirror(&unpaired, Pairs::All).map_err(|refused| refused.words)?;
-    Ok((found, Some(contradiction)))
 }
 
 /// A testbench of `dut` alone, placed as `instance`, in which the walk of a

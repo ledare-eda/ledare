@@ -17,5 +17,14 @@ look(
                 simulations are delay's but for the others'.
             """,
         ),
+        "grouped": query(
+            simulate = [
+                delays := wiring_ablation(
+                    bench().propagation_delay,
+                    together = {"supplies": [port("DUT.vdd"), port("DUT.vss")]},
+                ),
+            ],
+            doc = "The same with the two supplies as one net.",
+        ),
     },
 )

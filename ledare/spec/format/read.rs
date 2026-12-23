@@ -60,8 +60,8 @@ mod look_read;
 
 pub use look_read::read_look;
 pub(crate) use look_read::{
-    MASKED, ONE_POPULATION, UNLABELLED, WITHOUT_NONE, mask_listed_refusal, named_refusal,
-    simulated_name,
+    GROUPED, MASKED, ONE_POPULATION, UNLABELLED, WITHOUT_NONE, group_list, mask_listed_refusal,
+    named_refusal, simulated_name,
 };
 
 /// The largest file that reading takes, in bytes, as it is written, which

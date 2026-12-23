@@ -7348,7 +7348,10 @@ simulation's condition can leave out part of one extracted block's wiring, ...".
   pool planned,** and refuse one that differs, naming both
   (`calls::Call::another_case`), as nothing else would show that a figure stands
   under another case's name.
-- **`all wiring` states no ablation,** so that its request is the check's.
+- **`all wiring` states no ablation,** so that its request is that of the same
+  query without the word. That is the check's where the pool's block is. A look
+  whose loop breaks aren't the spec's has another block where a `pex` reduces
+  the wiring.
 - **A net and its mirror image are left out together,** by the symmetric and the
   mirrored pairs of the block and of each block placed in it, at any depth. A
   placed block that is its own mirror image pairs its inner nets by its own
@@ -7360,6 +7363,23 @@ simulation's condition can leave out part of one extracted block's wiring, ...".
   count, as an amplifier may declare no other and its inner nets would come
   apart into one-sided classes. Where the pairs contradict each other each net
   is alone, and the listing says why.
+- **A group that the look names counts as one net,** by its name,
+  `together = {"slices": [net("DUT/mid0"), net("DUT/mid1")]}`, in every class,
+  as `C slices|vdd`, and as `R slices` (wiring_groups.rs). `net(...)` and
+  `port(...)` list a net, `port("DUT/X1.p")` the one that the block around X1
+  has there, and `part("DUT/XD")` every net inside a placed block that no port
+  carries out. The author says what belongs together, which no rule here finds:
+  a parent's nets on an amplifier's inputs have no image where only the
+  amplifier's own pairs swap them, and are apart without a group.
+- **A group is found of the schematic alone,** so that `<name>_check` refuses,
+  each at its place, what the pool's planning would after layout: a net without
+  its mirror image, which would take out one side of a pair; a net listed twice,
+  in one group or two; a group with a net's name, whose cases would read as the
+  net's; a `part` that is a device or has no net of its own; what isn't inside
+  the block or isn't in its schematic. A net on a port is written as the port
+  (`port("DUT.outp")`), as a column's is. A group's name has the form of a
+  net's, a letter or an underscore and then letters, digits and underscores, so
+  that no name of a class reads two ways.
 - **A class's name is of the names that sign-off gives nets,** `XC/tail`, and
   its message of their flat ones. The condition carries the name (`case`), so
   that whatever describes a condition, in any round, names the case.
@@ -7371,11 +7391,14 @@ simulation's condition can leave out part of one extracted block's wiring, ...".
   `R a`, which the listing says. The break finds its cut in the net's
   resistance, and the image's taken out alone would be an imbalance that the
   case makes. So `R` takes out exactly what the cases `R a` do, as `C` does what
-  the classes do. The break's terminals are those that the planner resolves
-  (`plan::inside`, `plan::resolved_terminal`). `spec_runner breaks`, which finds
-  such nets before a `pex` reduces the wiring, makes no cases.
+  the classes do. A group with such a net keeps the resistance of all its nets,
+  by the same reason, so that naming one takes less out in `R` and `no wiring`.
+  The break's terminals are those that the planner resolves (`plan::inside`,
+  `plan::resolved_terminal`). `spec_runner breaks`, which finds such nets before
+  a `pex` reduces the wiring, makes no cases.
 - **More than 200 cases without `largest` are refused,** with their number, as a
-  layout has them and no author wrote them. With `largest` nothing is.
+  layout has them and no author wrote them. The refusal names both ways to have
+  fewer, `largest` and a group. With `largest` nothing is.
 - **No case is one that a compile program refuses,** which would end the stage
   for all: one that leaves nothing out isn't made, so that a wiring of
   capacitance alone has no `R`; and a query that reads a net on which no device
@@ -7404,7 +7427,9 @@ one side at a time, which measures an imbalance, with nothing to say so); the
 order by names alone (`largest` would move each case, and who reads the listing
 looks for the largest); a failure's case read off the message (a flat name
 doesn't give its path back, as a net may be named `X1.out`); a query of a net
-without a device let through (one refused case fails the pool's whole stage).
+without a device let through (one refused case fails the pool's whole stage); a
+group that lacks an image completed with it (the listing would say `slices` of
+nets that the look doesn't list).
 
 **A look's wiring ablation writes each figure's table as text, one small file
 beside the Arrow tables, and its calls' cases into two columns of `calls.arrow`
@@ -7444,8 +7469,9 @@ attribute, target or Python to ask for it.
 - **An infinite figure is a figure,** as a decision that is never made. Beside a
   finite `all wiring` its difference is infinite, so that it is the largest
   effect of its kind. Where `all wiring` is infinite, a finite figure is the
-  finding: its difference is infinite and it comes first, and one that stays
-  infinite has none, which the table says. A NaN is no figure.
+  finding: its difference is infinite and it comes first, the figure farthest
+  from the infinity before the others, and one that stays infinite has no
+  difference, which the table says. A NaN is no figure.
 - **What there is no number for is said, not left blank:** `unset` where the
   type left the figure unset or its list is shorter, and `true` or `false` of a
   boolean. A case that couldn't be measured is under a line of its own, with its

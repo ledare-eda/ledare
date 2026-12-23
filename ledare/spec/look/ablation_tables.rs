@@ -79,9 +79,12 @@ fn texts(
             of_call.or_default().insert(element);
         }
     }
+    let measured = calls.iter().filter(|call| call.error().is_none()).count();
     let long: HashMap<&str, (usize, usize)> = (lists.into_iter())
         .filter_map(|(list, calls)| {
-            let counts = || calls.values().map(HashSet::len);
+            // A call that was measured and isn't among them has an empty one.
+            let empty = (calls.len() < measured).then_some(0);
+            let counts = || calls.values().map(HashSet::len).chain(empty);
             let (least, most) = (counts().min()?, counts().max()?);
             (most > MOST_ELEMENTS).then_some((list, (least, most)))
         })
@@ -253,7 +256,13 @@ fn table(calls: &[&CallRow], found: &HashMap<&str, &FigureRow>) -> Result<String
     for kind in KINDS {
         let mut classes = classes(&cases, kind);
         let size = |k: usize| effects[k].map_or(-1.0, f64::abs);
-        classes.sort_by(|a, b| size(*b).total_cmp(&size(*a)));
+        // From an infinite figure every change is infinite, and the strongest is
+        // to the figure farthest from it.
+        let far = |k: usize| match (all_wiring, values[k]) {
+            (Some(whole), Some(value)) if whole.is_infinite() => -value * whole.signum(),
+            _ => 0.0,
+        };
+        classes.sort_by(|a, b| (size(*b).total_cmp(&size(*a))).then(far(*b).total_cmp(&far(*a))));
         let classes = classes.into_iter().filter(|k| measured[*k]);
         let of_kind = shown_case(kind).into_iter().chain(classes);
         parts.extend(of_kind.map(|k| line(&cells[k])));
@@ -262,11 +271,18 @@ fn table(calls: &[&CallRow], found: &HashMap<&str, &FigureRow>) -> Result<String
         let differences = match all_wiring {
             _ if !numbered => String::new(),
             None => ", which has no figure, so that there are no changes".to_string(),
-            Some(whole) if whole.is_infinite() => format!(
-                ", whose figure is {}: a change of {} makes it finite, and no change leaves it {0}",
-                number(whole),
-                difference(-whole)
-            ),
+            Some(whole) if whole.is_infinite() => {
+                let (side, first) = if whole > 0.0 {
+                    ("below", "lowest")
+                } else {
+                    ("above", "highest")
+                };
+                format!(
+                    ", whose figure is {0}: a change of {1} takes it {side} {0}, the {first} first, and no change leaves it {0}",
+                    number(whole),
+                    difference(-whole)
+                )
+            }
             Some(_) => String::new(),
         };
         out.push_str(&format!("taken out of all wiring{differences}:\n{parts}"));

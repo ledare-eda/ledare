@@ -20,7 +20,7 @@ PLAN = ""
 # The buffer's nets, its input, its first stage's output and its own.
 NETS = ["a", "mid", "vdd", "vss", "y"]
 
-QUERIES = ["delay", "fewer"]
+QUERIES = ["delay", "fewer", "grouped"]
 
 FEMTO = {"fF": 1.0, "aF": 1e-3, "zF": 1e-6}
 
@@ -63,6 +63,11 @@ def effects(query: str, field: str) -> dict[str, float]:
     }
 
 
+def rounding(printed: str) -> float:
+    """The most that `printed`, a number, is from what it was rounded from."""
+    return 0.501 * 10.0 ** -len(printed.partition(".")[2])
+
+
 # A case's row of a figure's text: its name, what it takes out, its figure and
 # the figure's difference from all of the wiring's.
 ROW = re.compile(
@@ -93,6 +98,32 @@ class WiringTest(unittest.TestCase):
             names[:6] + ["C rest"] + names[4 + len(classes) :],
         )
 
+    def test_a_group_is_one_net_of_the_classes(self) -> None:
+        apart, grouped = dict(cases("delay")), dict(cases("grouped"))
+        group = {"vdd": "supplies", "vss": "supplies"}
+        expected: dict[str, float] = {}
+        for name, size in apart.items():
+            if "|" in name and size is not None:
+                nets = [
+                    group.get(net, net) for net in name.removeprefix("C ").split("|")
+                ]
+                joined = f"C {'|'.join(sorted(nets))}"
+                expected[joined] = expected.get(joined, 0.0) + size
+        classes = {name: size for name, size in grouped.items() if "|" in name}
+        self.assertEqual(classes.keys(), expected.keys())
+        for name, size in classes.items():
+            self.assertAlmostEqual(size or 0.0, expected[name], delta=0.02, msg=name)
+        self.assertEqual(
+            [name for name in grouped if name not in classes],
+            ["all wiring", "no wiring", "C", "R", "R a", "R mid", "R supplies", "R y"],
+        )
+        # What they take out together is the same, and between the two supplies too.
+        for field in ("rising", "falling"):
+            alone, of_group = effects("delay", field), effects("grouped", field)
+            for name in ("no wiring", "C", "R"):
+                self.assertEqual(of_group[name], alone[name], name)
+            self.assertEqual(of_group["C supplies|supplies"], alone["C vdd|vss"])
+
     def test_a_call_says_what_it_goes_without_and_all_wiring_is_the_checks(
         self,
     ) -> None:
@@ -116,7 +147,7 @@ class WiringTest(unittest.TestCase):
         self.assertEqual(
             checked,
             [
-                "delay/0/delays/0, fewer/0/delays/0: in the block's check's first round too"
+                "delay/0/delays/0, fewer/0/delays/0, grouped/0/delays/0: in the block's check's first round too"
             ],
         )
 
@@ -184,11 +215,13 @@ class WiringTest(unittest.TestCase):
                 names.append(name)
                 whole = self.figure(query, field)
                 self.assertAlmostEqual(
-                    float(value), (whole + found[name]) * 1e12, delta=0.006
+                    float(value), (whole + found[name]) * 1e12, delta=rounding(value)
                 )
                 if name != "all wiring":
                     self.assertAlmostEqual(
-                        float(difference), found[name] * 1e12, delta=0.006
+                        float(difference),
+                        found[name] * 1e12,
+                        delta=rounding(difference),
                     )
                 self.assertEqual(
                     float(size) * FEMTO[prefixed] if size else None, sizes[name]
@@ -206,11 +239,13 @@ class WiringTest(unittest.TestCase):
             )
             assert sums is not None, last
             for kind, (parts, whole) in zip(
-                "CR", itertools.batched(map(float, sums.groups()), 2), strict=True
+                "CR", itertools.batched(sums.groups(), 2), strict=True
             ):
-                self.assertAlmostEqual(whole, found[kind] * 1e12, delta=0.006)
                 each = sum(e for name, e in found.items() if name[:2] == f"{kind} ")
-                self.assertAlmostEqual(parts, each * 1e12, delta=0.006)
+                for printed, effect in ((whole, found[kind]), (parts, each)):
+                    self.assertAlmostEqual(
+                        float(printed), effect * 1e12, delta=rounding(printed)
+                    )
 
     def figure(self, query: str, field: str) -> float:
         """The delay `field` of `query` with all of the wiring, in s."""
