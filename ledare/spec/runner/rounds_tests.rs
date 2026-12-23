@@ -22,7 +22,10 @@ use stages_testing::{Failing, Plot, Pool, Session};
 use crate::compile;
 use crate::lookup::fixture_view;
 use crate::protocol::{self, request::Call, response::Outcome};
-use crate::rounds::{EXCEEDED, First, advances, collected, extractions, gathered};
+use crate::rounds::{
+    EXCEEDED, First, Phase, advances, collected, describe_compile_condition, extractions,
+    format_call_error, gathered,
+};
 
 fn kind(name: &str, search: bool) -> MeasurementType {
     MeasurementType {
@@ -376,7 +379,7 @@ fn a_calls_saves_stand_beside_its_simulations_probes() {
         )
         .err(),
         Some(vec![
-            "t/0/a/0: its type's simulation states saves, which are a look's alone: a type saves what it reads by its probes".to_string()
+            "test t, measure a [t/0/a/0] (tt), plan (stage 1): its type's simulation states saves, which are a look's alone: a type saves what it reads by its probes".to_string()
         ])
     );
 }
@@ -478,7 +481,7 @@ fn a_calls_meters_stand_beside_its_simulations_probes_in_every_stage() {
         )
         .err(),
         Some(vec![
-            "t/0/a/0: its type's simulation states meters, which are a look's alone: a type reads what its simulation saves".to_string()
+            "test t, measure a [t/0/a/0] (tt), plan (stage 1): its type's simulation states meters, which are a look's alone: a type reads what its simulation saves".to_string()
         ])
     );
 }
@@ -655,9 +658,9 @@ fn a_round_refuses_what_plan_stage_refuses() {
     assert_eq!(
         errors,
         [
-            "t/0/s/0: scan planned no state, which a search's first stage gives".to_string(),
-            "t/1/a/0: it raised".to_string(),
-            "t/0/a/0: a measurement step must request simulations".to_string(),
+            "test t, measure s [t/0/s/0] (tt), plan (stage 1): scan planned no state, which a search's first stage gives".to_string(),
+            "test t, measure a [t/1/a/0] (ss), plan (stage 1): it raised".to_string(),
+            "test t, measure a [t/0/a/0] (tt), plan (stage 1): a measurement step must request simulations".to_string(),
         ]
     );
 }
@@ -777,9 +780,9 @@ fn a_rounds_simulations_carry_their_types_names() {
     assert_eq!(
         gathered(None, &first, &types(), &refused, &BTreeSet::new(), false, 0).err(),
         Some(vec![
-            "t/0/a/0: expected either no names or one entry per simulation, got 2 for 1 simulations"
+            "test t, measure a [t/0/a/0] (tt), plan (stage 1): expected either no names or one entry per simulation, got 2 for 1 simulations"
                 .to_string(),
-            "t/0/s/0: two simulations of a stage are named 'fine scan'".to_string(),
+            "test t, measure s [t/0/s/0] (tt), plan (stage 1): two simulations of a stage are named 'fine scan'".to_string(),
         ])
     );
 }
@@ -844,7 +847,10 @@ fn a_search_advances_until_it_is_done_and_no_further_than_its_stages() {
             2
         )
         .err(),
-        Some(vec!["t/0/s/0 exceeded its 2 stage budget".to_string()])
+        Some(vec![
+            "test t, measure s [t/0/s/0] (tt), advance from stage 2: exceeded its 2 stage budget"
+                .to_string()
+        ])
     );
     // Done, with its state, in the last round.
     let done = BTreeMap::from([(
@@ -1742,5 +1748,460 @@ fn a_failed_seed_between_two_good_ones_fails_its_own_call_alone() {
     assert_eq!(
         refused.responses[0].outcome,
         Some(Outcome::Error(format!("session k0_0: {ABORTED}")))
+    );
+}
+
+fn quantity(value: f64, unit: &str) -> quantity_rust_proto::ledare::Quantity {
+    quantity_rust_proto::ledare::Quantity {
+        value: Some(value),
+        unit: Some(unit.to_string()),
+        ..Default::default()
+    }
+}
+
+/// A measurement type that raises during planning or advancing reports one
+/// message naming its test, measure, sample, condition values and stage, with
+/// the exception as the headline and the Python traceback indented below.
+#[test]
+fn a_planning_or_advancing_error_names_test_condition_measure_sample_and_stage() {
+    let mut first = first_of(
+        &bench_fixture,
+        &[("threshold/7/probe_m/0", "fs")],
+        &[("threshold/13/thresh/0", "fs")],
+    );
+    let strongarm_condition = compile::Condition {
+        corner: "fs".to_string(),
+        passive_corner: "tt".to_string(),
+        temperature: MessageField::some(quantity(125.0, "degC")),
+        supply_scale: MessageField::some(quantity(1.0, "1")),
+        supply_class: "core".to_string(),
+        swept: vec![compile::Swept {
+            name: "common_mode".to_string(),
+            quantity: MessageField::some(quantity(0.8, "1")),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    first.compile_inputs.get_mut("probe").unwrap().calls[0].condition =
+        MessageField::some(strongarm_condition.clone());
+    first.compile_inputs.get_mut("scan").unwrap().calls[0].condition =
+        MessageField::some(strongarm_condition);
+
+    let mut three_stage = kind("scan", true);
+    three_stage.max_stages = 3;
+    let types = vec![kind("probe", false), three_stage];
+
+    // Stage 1: plan raises a Python traceback.
+    let plan_tb = "\
+Traceback (most recent call last):
+  File \"_main/ledare/spec/measurements/program.py\", line 285, in _respond
+    plan = measurement_type.plan(parameters, fixture)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File \"_main/blocks/example/m.py\", line 28, in plan
+    raise ValueError(\"voltage 2.64 V is too high to plan\")
+ValueError: voltage 2.64 V is too high to plan
+";
+    let round0_failing = BTreeMap::from([
+        (
+            "threshold/7/probe_m/0".to_string(),
+            protocol::Response {
+                outcome: Some(Outcome::Error(plan_tb.to_string())),
+                ..Default::default()
+            },
+        ),
+        (
+            "threshold/13/thresh/0".to_string(),
+            planned(vec![simulation("s1")], Some("test.State")),
+        ),
+    ]);
+    let errors = gathered(
+        None,
+        &first,
+        &types,
+        &round0_failing,
+        &BTreeSet::new(),
+        false,
+        0,
+    )
+    .expect_err("plan failure refused");
+    assert_eq!(
+        errors,
+        vec![
+            "\
+test threshold, measure probe_m [threshold/7/probe_m/0] (fs, 125 °C, supply 1x, common_mode=0.8), plan (stage 1): ValueError: voltage 2.64 V is too high to plan
+  Traceback (most recent call last):
+    File \"_main/ledare/spec/measurements/program.py\", line 285, in _respond
+      plan = measurement_type.plan(parameters, fixture)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File \"_main/blocks/example/m.py\", line 28, in plan
+      raise ValueError(\"voltage 2.64 V is too high to plan\")
+  ValueError: voltage 2.64 V is too high to plan"
+                .to_string()
+        ]
+    );
+
+    // Succeed round 0, then fail round 1 (advance from stage 1).
+    let round0_ok = BTreeMap::from([
+        (
+            "threshold/7/probe_m/0".to_string(),
+            planned(vec![simulation("a")], None),
+        ),
+        (
+            "threshold/13/thresh/0".to_string(),
+            planned(vec![simulation("s1")], Some("test.State")),
+        ),
+    ]);
+    let r0 =
+        gathered(None, &first, &types, &round0_ok, &BTreeSet::new(), false, 0).expect("round 0 ok");
+    let advance_tb = "\
+Traceback (most recent call last):
+  File \"_main/ledare/spec/measurements/program.py\", line 299, in _respond
+    step = measurement_type.advance(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File \"_main/blocks/strongarm/measurements/decision_threshold.py\", line 210, in advance
+    raise ValueError(
+ValueError: threshold scan has no resolved negative-to-positive transition
+";
+    let round1_failing = BTreeMap::from([(
+        "threshold/13/thresh/0".to_string(),
+        protocol::Response {
+            outcome: Some(Outcome::Error(advance_tb.to_string())),
+            ..Default::default()
+        },
+    )]);
+    let errors = gathered(
+        Some(&r0.plan),
+        &first,
+        &types,
+        &round1_failing,
+        &BTreeSet::new(),
+        false,
+        1,
+    )
+    .expect_err("advance from stage 1 refused");
+    assert_eq!(
+        errors,
+        vec![
+            "\
+test threshold, measure thresh [threshold/13/thresh/0] (fs, 125 °C, supply 1x, common_mode=0.8), advance from stage 1: ValueError: threshold scan has no resolved negative-to-positive transition
+  Traceback (most recent call last):
+    File \"_main/ledare/spec/measurements/program.py\", line 299, in _respond
+      step = measurement_type.advance(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+    File \"_main/blocks/strongarm/measurements/decision_threshold.py\", line 210, in advance
+      raise ValueError(
+  ValueError: threshold scan has no resolved negative-to-positive transition"
+                .to_string()
+        ]
+    );
+
+    // Advance stage 1 into stage 2, then fail on advance from stage 2 (both
+    // with an error outcome and with an invalid empty-plans step).
+    let round1_ok = BTreeMap::from([(
+        "threshold/13/thresh/0".to_string(),
+        planned(vec![simulation("s2")], Some("test.State2")),
+    )]);
+    let r1 = gathered(
+        Some(&r0.plan),
+        &first,
+        &types,
+        &round1_ok,
+        &BTreeSet::new(),
+        false,
+        1,
+    )
+    .expect("round 1 ok");
+    let round2_empty = BTreeMap::from([(
+        "threshold/13/thresh/0".to_string(),
+        planned(Vec::new(), Some("test.State3")),
+    )]);
+    let errors = gathered(
+        Some(&r1.plan),
+        &first,
+        &types,
+        &round2_empty,
+        &BTreeSet::new(),
+        false,
+        2,
+    )
+    .expect_err("empty step in advance from stage 2 refused");
+    assert_eq!(
+        errors,
+        vec![
+            "test threshold, measure thresh [threshold/13/thresh/0] (fs, 125 °C, supply 1x, common_mode=0.8), advance from stage 2: a measurement step must request simulations"
+                .to_string()
+        ]
+    );
+
+    // Missing response and missing outcome also carry test, condition and stage.
+    let missing = gathered(
+        Some(&r1.plan),
+        &first,
+        &types,
+        &BTreeMap::new(),
+        &BTreeSet::new(),
+        false,
+        2,
+    )
+    .expect_err("missing response refused");
+    assert_eq!(
+        missing,
+        vec![
+            "test threshold, measure thresh [threshold/13/thresh/0] (fs, 125 °C, supply 1x, common_mode=0.8), advance from stage 2: no response"
+                .to_string()
+        ]
+    );
+    let no_outcome = BTreeMap::from([(
+        "threshold/13/thresh/0".to_string(),
+        protocol::Response::default(),
+    )]);
+    let missing_outcome = gathered(
+        Some(&r1.plan),
+        &first,
+        &types,
+        &no_outcome,
+        &BTreeSet::new(),
+        false,
+        2,
+    )
+    .expect_err("empty outcome refused");
+    assert_eq!(
+        missing_outcome,
+        vec![
+            "test threshold, measure thresh [threshold/13/thresh/0] (fs, 125 °C, supply 1x, common_mode=0.8), advance from stage 2: advance gave no next stage or end"
+                .to_string()
+        ]
+    );
+}
+
+/// `describe_compile_condition` and `format_call_error` render every condition
+/// field from `CompileInputs`: corners, non-typical passives, temperature,
+/// supply scale and non-core class, swept axes, Monte Carlo seeds, mismatch
+/// masks, gradients, and fallbacks for empty conditions or custom ids.
+#[test]
+fn condition_formatting_covers_passive_corner_supply_swept_samples_masks_and_gradients() {
+    let full = compile::Condition {
+        corner: "ss".to_string(),
+        passive_corner: "hh".to_string(),
+        temperature: MessageField::some(quantity(-40.0, "degC")),
+        supply_scale: MessageField::some(quantity(1.95 / 1.8, "1")),
+        supply_class: "core".to_string(),
+        swept: vec![
+            compile::Swept {
+                name: "common_mode".to_string(),
+                quantity: MessageField::some(quantity(0.8, "1")),
+                ..Default::default()
+            },
+            compile::Swept {
+                name: "iin".to_string(),
+                quantity: MessageField::some(quantity(20e-6, "A")),
+                ..Default::default()
+            },
+        ],
+        sample: 5,
+        mismatch: true,
+        process: false,
+        mismatch_mask: MessageField::some(compile::MismatchMask {
+            kind: Some(compile::mismatch_mask::Kind::Only(Box::new(
+                compile::PathList {
+                    paths: vec!["DUT/M1".to_string(), "DUT/M2".to_string()],
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    assert_eq!(
+        describe_compile_condition(&full),
+        "ss, passives hh, -40 °C, supply 1.083x, common_mode=0.8, iin=2e-05 A, mismatch sample 5, only [DUT/M1, DUT/M2]"
+    );
+
+    let io_and_threshold_gradient = compile::Condition {
+        corner: "tt".to_string(),
+        passive_corner: "tt".to_string(),
+        temperature: MessageField::some(quantity(300.0, "K")),
+        supply_scale: MessageField::some(quantity(0.9, "1")),
+        supply_class: "io".to_string(),
+        gradient: MessageField::some(compile::Gradient {
+            polarity: "nmos".to_string(),
+            dx: 1.0,
+            dy: 0.0,
+            size: Some(compile::gradient::Size::Threshold(Box::new(quantity(
+                10.0, "V/m",
+            )))),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    // `degC` is a dimension apart from `K` in Ledare's unit system, so a
+    // Kelvin quantity falls back to its written unit rather than converting.
+    assert_eq!(
+        describe_compile_condition(&io_and_threshold_gradient),
+        "tt, 300 K, io supply 0.9x, NMOS threshold gradient 10 V/m along (1, 0)"
+    );
+
+    let process_and_current_gradient = compile::Condition {
+        corner: "ff".to_string(),
+        temperature: MessageField::some(quantity(27.0, "degC")),
+        supply_scale: MessageField::some(quantity(1.1, "1")),
+        sample: 2,
+        mismatch: true,
+        process: true,
+        mismatch_mask: MessageField::some(compile::MismatchMask {
+            kind: Some(compile::mismatch_mask::Kind::Without(Box::new(
+                compile::PathList {
+                    paths: vec!["DUT/X1".to_string()],
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }),
+        gradient: MessageField::some(compile::Gradient {
+            polarity: "pmos".to_string(),
+            dx: 0.0,
+            dy: 1.0,
+            size: Some(compile::gradient::Size::CurrentFactor(Box::new(quantity(
+                -10.0, "1/m",
+            )))),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    assert_eq!(
+        describe_compile_condition(&process_and_current_gradient),
+        "ff, 27 °C, supply 1.1x, mismatch and process sample 2, without [DUT/X1], PMOS current factor gradient -10 /m along (0, 1)"
+    );
+
+    let no_mismatch = compile::Condition {
+        corner: "tt".to_string(),
+        sample: 1,
+        mismatch: false,
+        process: true,
+        mismatch_mask: MessageField::some(compile::MismatchMask {
+            kind: Some(compile::mismatch_mask::Kind::None(true)),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    assert_eq!(
+        describe_compile_condition(&no_mismatch),
+        "tt, process sample 1, no mismatch"
+    );
+
+    // Empty condition omits parentheses; non-4-part id stays verbatim.
+    assert_eq!(
+        format_call_error(
+            "search",
+            Some(&compile::Condition::default()),
+            Phase::Plan,
+            "bad setup"
+        ),
+        "search, plan (stage 1): bad setup"
+    );
+    assert_eq!(
+        format_call_error("offset/0/vos/4", None, Phase::Advance { stage: 2 }, "boom"),
+        "test offset, measure vos [offset/0/vos/4], advance from stage 2: boom"
+    );
+}
+
+/// Headline extraction keeps the traceback out of the headline for multi-line
+/// exception messages, chained tracebacks, Python 3.11+ `ExceptionGroup`s, and
+/// plain multi-line errors, while keeping the full details indented below.
+#[test]
+fn traceback_headline_handles_multiline_chained_exception_group_and_plain_errors() {
+    let cond = compile::Condition {
+        corner: "fs".to_string(),
+        temperature: MessageField::some(quantity(125.0, "degC")),
+        supply_scale: MessageField::some(quantity(1.0, "1")),
+        ..Default::default()
+    };
+
+    // Multi-line exception message takes the exception's first line, not its tail.
+    let multiline_tb = "\
+Traceback (most recent call last):
+  File \"m.py\", line 10, in advance
+    raise ValueError(\"threshold scan failed\\ndetail line 1\\ndetail line 2\")
+ValueError: threshold scan failed
+detail line 1
+detail line 2
+";
+    let formatted = format_call_error(
+        "offset/0/thresh/0",
+        Some(&cond),
+        Phase::Advance { stage: 1 },
+        multiline_tb,
+    );
+    assert_eq!(
+        formatted.lines().next(),
+        Some(
+            "test offset, measure thresh [offset/0/thresh/0] (fs, 125 °C, supply 1x), advance from stage 1: ValueError: threshold scan failed"
+        )
+    );
+    assert!(formatted.contains("\n  Traceback (most recent call last):"));
+    assert!(formatted.contains("\n  detail line 2"));
+
+    // Chained traceback takes the outer exception as headline and preserves
+    // both tracebacks without trailing spaces on blank lines.
+    let chained_tb = "\
+Traceback (most recent call last):
+  File \"m.py\", line 5, in helper
+    1 / 0
+ZeroDivisionError: division by zero
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File \"m.py\", line 12, in advance
+    raise RuntimeError(\"outer failure\") from exc
+RuntimeError: outer failure
+";
+    let formatted = format_call_error(
+        "offset/0/thresh/0",
+        Some(&cond),
+        Phase::Advance { stage: 2 },
+        chained_tb,
+    );
+    assert_eq!(
+        formatted.lines().next(),
+        Some(
+            "test offset, measure thresh [offset/0/thresh/0] (fs, 125 °C, supply 1x), advance from stage 2: RuntimeError: outer failure"
+        )
+    );
+    assert!(formatted.contains("\n\n  The above exception was the direct cause"));
+    assert!(formatted.contains("\n  ZeroDivisionError: division by zero"));
+
+    // Python 3.11+ ExceptionGroup with a nested sub-exception traceback takes
+    // the outer ExceptionGroup line, not the nested sub-exception.
+    let group_tb = concat!(
+        "  + Exception Group Traceback (most recent call last):\n",
+        "  |   File \"m.py\", line 10, in plan\n",
+        "  |     raise ExceptionGroup(\"two failures\", [exc1, exc2])\n",
+        "  | ExceptionGroup: two failures (2 sub-exceptions)\n",
+        "  +-+---------------- 1 ----------------\n",
+        "    | Traceback (most recent call last):\n",
+        "    |   File \"m.py\", line 3, in helper\n",
+        "    |     raise ValueError(\"first\")\n",
+        "    | ValueError: first\n",
+        "    +---------------- 2 ----------------\n",
+        "    | KeyError: 'second'\n",
+        "    +------------------------------------\n",
+    );
+    let formatted = format_call_error("offset/0/thresh/0", Some(&cond), Phase::Plan, group_tb);
+    assert_eq!(
+        formatted.lines().next(),
+        Some(
+            "test offset, measure thresh [offset/0/thresh/0] (fs, 125 °C, supply 1x), plan (stage 1): ExceptionGroup: two failures (2 sub-exceptions)"
+        )
+    );
+    assert!(formatted.contains("\n    + Exception Group Traceback (most recent call last):"));
+    assert!(formatted.contains("\n      | KeyError: 'second'"));
+
+    // Plain multi-line non-traceback error puts first line in headline and
+    // indents the remaining lines below without duplicating the first line.
+    let plain_multi = "circuit failed to compile\nnode out is floating\n";
+    assert_eq!(
+        format_call_error("offset/0/thresh/0", Some(&cond), Phase::Plan, plain_multi),
+        "test offset, measure thresh [offset/0/thresh/0] (fs, 125 °C, supply 1x), plan (stage 1): circuit failed to compile\n  node out is floating"
     );
 }

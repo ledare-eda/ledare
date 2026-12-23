@@ -172,37 +172,38 @@ def calls(
     return planned
 
 
-def answered_alone(
+def _answered_alone(
     made: Made,
     planned_calls: PlannedCalls,
     pdk: pdk_lib.Pdk,
     *,
     timeout: int = 3600,
-) -> dict[str, protocol_pb2.Response]:
-    """The response to each request of `planned_calls`, one type's calls
-    (`calls`), on `pdk`, by its id: its result, extracted by a fresh
-    instance of `made` from its plan's simulations, which another planned,
-    and of a search, from its last stage's, each stage after its plan's
-    planned by an advance of the stage before, from its results and its
-    state, by a fresh instance too, at the plan's condition, until an
-    advance ends it, as the runner advances it; each stage's simulations
-    compiled and solved by the PDK's two programs with the models of the
-    sets that its sessions take, and held, as the pool holds them, to what
-    their sessions' read-backs found of what their netlists state, of every
-    seed that a session simulated (`sessions.simulated`); or the error that
-    its plan, an advance or its extraction gives. Each stage's results name
-    their plots, as a spec check's do, and its advance or extraction reads
-    the vectors that they name of memory (`_plots.MemoryPlots`), held of the
-    sessions' files before they were removed: a stage's until its advance,
-    and each call's last stage's until the extractions. So a script or a
-    test runs a bench's instance as a spec's test calls it, or with its
-    parameters changed, without the spec's expectations or a pool's other
-    calls. Raises kernel.SimulationError where a simulation doesn't compile
-    or a session fails, and readback.ReadbackError where a session's
-    read-backs found what its netlist states otherwise, or read nothing
-    back."""
+) -> tuple[dict[str, protocol_pb2.Response], set[str]]:
+    """Answers `planned_calls` in process and returns `(answered, formatted)`,
+    where `formatted` holds the ids whose `Response.error` already carries the
+    runner's planning/advancing error context."""
     requests = planned_calls.requests
     compile_inputs = planned_calls.compile_inputs
+    conditions = {
+        call.id: call.condition.SerializeToString(deterministic=True)
+        for call in compile_inputs.calls
+        if call.HasField("condition")
+    }
+    formatted: set[str] = set()
+
+    def _format_error(
+        response: protocol_pb2.Response, advance_stage: int | None
+    ) -> protocol_pb2.Response:
+        formatted.add(response.id)
+        return protocol_pb2.Response(
+            id=response.id,
+            error=_runner.format_call_error(
+                response.id,
+                conditions.get(response.id),
+                advance_stage,
+                response.error,
+            ),
+        )
 
     def _compile(
         batch: protocol_pb2.Requests, plots: _plots.MemoryPlots | None = None
@@ -211,7 +212,12 @@ def answered_alone(
             compile_inputs, program.respond(made(), batch, plots), pdk=pdk
         )
 
-    planned = _compile(requests).responses
+    planned = [
+        _format_error(response, None)
+        if response.WhichOneof("outcome") == "error"
+        else response
+        for response in _compile(requests).responses
+    ]
     answered = {response.id: response for response in planned}
     by_id = {request.id: request for request in requests.requests}
 
@@ -272,7 +278,7 @@ def answered_alone(
             elif response.WhichOneof("outcome") == "done":
                 state = response.done
         if response.WhichOneof("outcome") == "error":
-            answered[request.id] = response
+            answered[request.id] = _format_error(response, stage)
             continue
         extractions.append(
             protocol_pb2.Request(
@@ -293,6 +299,39 @@ def answered_alone(
             _plots.MemoryPlots.joined(held),
         ).responses
         answered.update({response.id: response for response in extracted})
+    return answered, formatted
+
+
+def answered_alone(
+    made: Made,
+    planned_calls: PlannedCalls,
+    pdk: pdk_lib.Pdk,
+    *,
+    timeout: int = 3600,
+) -> dict[str, protocol_pb2.Response]:
+    """The response to each request of `planned_calls`, one type's calls
+    (`calls`), on `pdk`, by its id: its result, extracted by a fresh
+    instance of `made` from its plan's simulations, which another planned,
+    and of a search, from its last stage's, each stage after its plan's
+    planned by an advance of the stage before, from its results and its
+    state, by a fresh instance too, at the plan's condition, until an
+    advance ends it, as the runner advances it; each stage's simulations
+    compiled and solved by the PDK's two programs with the models of the
+    sets that its sessions take, and held, as the pool holds them, to what
+    their sessions' read-backs found of what their netlists state, of every
+    seed that a session simulated (`sessions.simulated`); or the error that
+    its plan, an advance or its extraction gives. Each stage's results name
+    their plots, as a spec check's do, and its advance or extraction reads
+    the vectors that they name of memory (`_plots.MemoryPlots`), held of the
+    sessions' files before they were removed: a stage's until its advance,
+    and each call's last stage's until the extractions. So a script or a
+    test runs a bench's instance as a spec's test calls it, or with its
+    parameters changed, without the spec's expectations or a pool's other
+    calls. Raises kernel.SimulationError where a simulation doesn't compile
+    or a session fails, and readback.ReadbackError where a session's
+    read-backs found what its netlist states otherwise, or read nothing
+    back."""
+    answered, _ = _answered_alone(made, planned_calls, pdk, timeout=timeout)
     return answered
 
 
@@ -420,7 +459,10 @@ def measured(
     the type whose class is `made`, on `pdk`, run alone, a search through its
     advances, each session at most `timeout` seconds (`answered_alone`);
     raises ValueError with the error that its type gives instead."""
-    (response,) = answered_alone(made, planned_calls, pdk, timeout=timeout).values()
+    answered, formatted = _answered_alone(made, planned_calls, pdk, timeout=timeout)
+    (response,) = answered.values()
     if response.WhichOneof("outcome") != "result":
+        if response.id in formatted:
+            raise ValueError(response.error)
         raise ValueError(f"{response.id}: {response.error}")
     return unpack(response.result, kind)

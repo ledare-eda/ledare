@@ -9632,6 +9632,29 @@ for planning); compiling or copying a round in the runner (the compile program's
 bytes are in every solver action's key, and the simulator's deck would be the
 framework's).
 
+**An error that a measurement type's plan or advance answers with, and
+`gathered`'s own refusal of one, is one message naming the test, the measure,
+the condition by its values, the stage and the call's id, with the exception's
+last line as its headline and any traceback indented below
+(`rounds::format_call_error`), in the pool's runner (`gathered`) and the
+in-process one (`data_run.py`, through `ledare.spec._runner`).** A type's
+program sees only the call's id, so an error used to name the condition by its
+index alone and no stage, and finding the failing corner took a probe. The
+runner holds each call's `compile::Condition` and knows its stage, so it words
+them: the corner, a passive corner other than the typical one, the temperature,
+the supply as a scale, the swept axes, a Monte Carlo sample numbered as the
+reports and `conditions.py` number it, the mismatch mask and a gradient. The id
+stays in the message as the key of the call in the plan's and the calls' files.
+The planner's own refusals of a call (`plan.rs`), a planned simulation that
+doesn't compile in the pool, and a result that can't be read back still name the
+call by its id alone. *Rejected:* the conditions sent to the types, so that
+`program.py` words them (a type would see what it mustn't depend on, and every
+call's cache key would change); the PDK in `CompileInputs`, so that the supply
+is in volts (the coupling that `pdk_packages.md` step 6 removed, and a new
+`First::identity()`); wording them in Python too (the traceback's parsing and
+the condition's words twice); an error channel of its own beside the existing
+ones (one message serves the command's output and `data_run`'s `ValueError`).
+
 **A spec check's extractions, a search's advances and a spec view's show calls
 name each analysis's plot in the pool's results, and each series its vector
 there, holding no value; the actions that answer them take the results'

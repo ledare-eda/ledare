@@ -1526,4 +1526,208 @@ look(
         );
         let _ = std::fs::remove_dir_all(&written.dir);
     }
+
+    /// `spec_runner gather` reports both first-stage `plan` errors and
+    /// later-stage `advance` errors as one message naming the test, measure,
+    /// sample, condition values and stage, with the exception as headline and
+    /// the traceback indented below.
+    #[test]
+    fn gather_command_reports_condition_and_stage_for_planning_and_advancing_errors() {
+        let dir = std::env::temp_dir().join(format!(
+            "ledare_spec_runner_gather_errors_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+
+        let runfiles = runfiles::Runfiles::create().expect("runfiles");
+        let desc_path = runfiles
+            .rlocation(std::env::var("RUNNER_TEST_DESCRIPTORS").expect("descriptors env"))
+            .expect("descriptors file");
+        let descriptors_bytes = std::fs::read(desc_path).expect("read descriptors");
+
+        // A search type of at most 2 stages (`search = true`, `max_stages = 2`).
+        let search_desc = {
+            let mut fields = UnknownFields::new();
+            fields.push(UnknownField {
+                number: 2,
+                data: UnknownFieldData::LengthDelimited(
+                    b"ledare.runner_test.ProbeParameters".to_vec(),
+                ),
+            });
+            fields.push(UnknownField {
+                number: 3,
+                data: UnknownFieldData::LengthDelimited(b"ledare.runner_test.ProbeResult".to_vec()),
+            });
+            fields.push(UnknownField {
+                number: 4,
+                data: UnknownFieldData::LengthDelimited(descriptors_bytes),
+            });
+            fields.push(UnknownField {
+                number: 5,
+                data: UnknownFieldData::Varint(1),
+            });
+            fields.push(UnknownField {
+                number: 6,
+                data: UnknownFieldData::Varint(2),
+            });
+            encode_unknown(fields)
+        };
+        let type_path = dir.join("scan.description.binpb");
+        std::fs::write(&type_path, search_desc).expect("type");
+
+        let id = "threshold/1/thresh/0";
+        let first_req = protocol::Requests {
+            requests: vec![protocol::Request {
+                id: id.to_string(),
+                fixture: "bench".to_string(),
+                call: Some(protocol::request::Call::Plan(Box::default())),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let first_inputs = protocol::CompileInputs {
+            fixtures: BTreeMap::from([("bench".to_string(), compile::Fixture::default())]),
+            calls: vec![protocol::CompileCall {
+                id: id.to_string(),
+                fixture: "bench".to_string(),
+                condition: MessageField::some(compile::Condition {
+                    corner: "fs".to_string(),
+                    passive_corner: "tt".to_string(),
+                    temperature: MessageField::some(Quantity {
+                        value: Some(125.0),
+                        unit: Some("degC".to_string()),
+                        ..Default::default()
+                    }),
+                    supply_scale: MessageField::some(Quantity {
+                        value: Some(0.9),
+                        unit: Some("1".to_string()),
+                        ..Default::default()
+                    }),
+                    supply_class: "core".to_string(),
+                    swept: vec![compile::Swept {
+                        name: "common_mode".to_string(),
+                        quantity: MessageField::some(Quantity {
+                            value: Some(0.8),
+                            unit: Some("1".to_string()),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let first_path = dir.join("first.binpb");
+        let inputs_path = dir.join("inputs.binpb");
+        std::fs::write(&first_path, first_req.encode_to_vec()).expect("first");
+        std::fs::write(&inputs_path, first_inputs.encode_to_vec()).expect("inputs");
+
+        let gather_args =
+            |responses: &std::path::Path, previous: Option<&std::path::Path>, stage: u32| {
+                let mut args = vec![
+                    "gather".to_string(),
+                    format!("--first=scan={}", first_path.display()),
+                    format!("--first-inputs=scan={}", inputs_path.display()),
+                    format!("--type=scan={}", type_path.display()),
+                    format!("--responses=scan={}", responses.display()),
+                    format!(
+                        "--simulation-plan-out={}",
+                        dir.join(format!("plan_{stage}.binpb")).display()
+                    ),
+                    format!(
+                        "--simulation-simulations-out={}",
+                        dir.join(format!("sims_{stage}.binpb")).display()
+                    ),
+                    format!("--simulation-stage={stage}"),
+                ];
+                if let Some(prev) = previous {
+                    args.push(format!("--simulation-previous={}", prev.display()));
+                }
+                args
+            };
+
+        // Round 0: plan raises.
+        let plan_err_path = dir.join("plan_err.binpb");
+        let plan_err = protocol::Responses {
+            responses: vec![protocol::Response {
+                id: id.to_string(),
+                outcome: Some(protocol::response::Outcome::Error(
+                    "Traceback (most recent call last):\n  File \"m.py\", line 8, in plan\n    raise ValueError(\"bad plan\")\nValueError: bad plan\n"
+                        .to_string(),
+                )),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        std::fs::write(&plan_err_path, plan_err.encode_to_vec()).expect("plan_err");
+        let errors = run(&gather_args(&plan_err_path, None, 0)).expect_err("plan error");
+        assert_eq!(errors.len(), 1);
+        assert_eq!(
+            errors[0].lines().next(),
+            Some(
+                "test threshold, measure thresh [threshold/1/thresh/0] (fs, 125 °C, supply 0.9x, common_mode=0.8), plan (stage 1): ValueError: bad plan"
+            )
+        );
+        assert!(errors[0].contains("\n  Traceback (most recent call last):"));
+
+        // Succeed round 0, then fail round 1 (advance from stage 1).
+        let plan_ok_path = dir.join("plan_ok.binpb");
+        let plan_ok = protocol::Responses {
+            responses: vec![protocol::Response {
+                id: id.to_string(),
+                outcome: Some(protocol::response::Outcome::Planned(Box::new(
+                    protocol::Planned {
+                        plans: vec![compile::Simulation {
+                            analyses: vec![compile::Analysis {
+                                kind: Some(compile::analysis::Kind::Op(Box::default())),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }],
+                        state: MessageField::some(
+                            preparation_rust_proto::ledare::spec::WorkflowState {
+                                type_name: "test.State".to_string(),
+                                ..Default::default()
+                            },
+                        ),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        std::fs::write(&plan_ok_path, plan_ok.encode_to_vec()).expect("plan_ok");
+        run(&gather_args(&plan_ok_path, None, 0)).expect("round 0 gathers");
+
+        let adv_err_path = dir.join("adv_err.binpb");
+        let adv_err = protocol::Responses {
+            responses: vec![protocol::Response {
+                id: id.to_string(),
+                outcome: Some(protocol::response::Outcome::Error(
+                    "Traceback (most recent call last):\n  File \"m.py\", line 20, in advance\n    raise ValueError(\"threshold scan has no resolved negative-to-positive transition\")\nValueError: threshold scan has no resolved negative-to-positive transition\n"
+                        .to_string(),
+                )),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        std::fs::write(&adv_err_path, adv_err.encode_to_vec()).expect("adv_err");
+        let prev_plan = dir.join("plan_0.binpb");
+        let errors =
+            run(&gather_args(&adv_err_path, Some(&prev_plan), 1)).expect_err("advance error");
+        assert_eq!(errors.len(), 1);
+        assert_eq!(
+            errors[0].lines().next(),
+            Some(
+                "test threshold, measure thresh [threshold/1/thresh/0] (fs, 125 °C, supply 0.9x, common_mode=0.8), advance from stage 1: ValueError: threshold scan has no resolved negative-to-positive transition"
+            )
+        );
+        assert!(errors[0].contains("\n  Traceback (most recent call last):"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
