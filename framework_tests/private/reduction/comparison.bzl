@@ -6,7 +6,6 @@
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//ledare/spec:simulation.bzl", "SimulationsInfo")
-load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:pdks.bzl", "pdk_estimate", "pdk_target")
 
 visibility("//framework_tests/private/reduction/...")
@@ -43,34 +42,26 @@ _ESTIMATES = {
     "sky130A": [],
 }
 
-def comparison_test(name, size, block = None, srcs = None, pools = None, extra_deps = [], crate_root = None, stages = 1):
+def comparison_test(name, size, block = None, srcs = None, pools = None, extra_deps = [], crate_root = None):
     """Run one private solver experiment on the selected PDKs.
 
     Args:
       name: The test and the default stem of its Rust source.
-      block: Block name, optionally prefixed by its package and a colon.
+      block: A target of `blocks/` that //framework_tests/private/full_wiring has.
       size: Bazel test size for both PDKs together.
       srcs: Override the default Rust source.
       pools: Use a map from PDK to simulation pool instead of a named block.
       crate_root: Required for multiple source files.
       extra_deps: Additional Rust dependencies of this experiment.
-      stages: The named block's `simulation_stages`.
     """
     if bool(block) == bool(pools):
         fail("Give a block or a map of simulation pools")
     if block:
         # The block with all of its wiring, whatever `pex` it states.
-        pools = {}
-        for pdk in _PDKS:
-            full = "%s_full_%s" % (name, pdk)
-            ledare_sweep(
-                name = full,
-                block = "//blocks/" + block,
-                pdk = pdk,
-                simulation_stages = stages,
-                variants = {"base": json.encode({})},
-            )
-            pools[pdk] = ":%s_base_%s_postlayout_simulations" % (full, pdk)
+        pools = {
+            pdk: "//framework_tests/private/full_wiring:%s_%s_base_%s_postlayout_simulations" % (block, pdk, pdk)
+            for pdk in _PDKS
+        }
     for pdk, pool in pools.items():
         _first_stage(
             name = name + "_stage_" + pdk,

@@ -27,20 +27,16 @@ _PDKS = [
     "sky130A",
 ]
 
-# The switch at its own parameters, as the block is but for its wiring: all of
-# it, and reduced.
+# The switch at its own parameters, as the block is but for its wiring. The tests
+# compare it with the switch of //framework_tests/private/full_wiring.
 [
     ledare_sweep(
-        name = name + pdk,
+        name = "switch_" + pdk,
         block = "//blocks/power_switch",
         pdk = pdk,
-        pex = pex,
+        pex = "reduced",
         variants = {"base": json.encode({})},
     )
-    for name, pex in [
-        ("switch_full_", "full"),
-        ("switch_", "reduced"),
-    ]
     for pdk in _PDKS
 ]
 
@@ -73,14 +69,14 @@ ledare_sweep(
         size = "small",
         srcs = ["pex_test.py"],
         args = [
-            "$(rlocationpath :switch_full_%s_base_%s_postlayout_report)" % (pdk, pdk),
+            "$(rlocationpath //framework_tests/private/full_wiring:power_switch_%s_base_%s_postlayout_report)" % (pdk, pdk),
             "$(rlocationpath :switch_%s_base_%s_postlayout_report)" % (pdk, pdk),
             "$(rlocationpath :switch_%s_extracted)" % pdk,
         ],
         data = [
             ":switch_%s_extracted" % pdk,
             ":switch_%s_base_%s_postlayout_report" % (pdk, pdk),
-            ":switch_full_%s_base_%s_postlayout_report" % (pdk, pdk),
+            "//framework_tests/private/full_wiring:power_switch_%s_base_%s_postlayout_report" % (pdk, pdk),
         ],
         main = "pex_test.py",
         python_version = PYTHON_VERSION,
@@ -100,12 +96,12 @@ py_test(
     size = "small",
     srcs = ["capacitance_test.py"],
     args = [
-        "$(rlocationpath :switch_full_sky130A_base_sky130A_postlayout_report)",
+        "$(rlocationpath //framework_tests/private/full_wiring:power_switch_sky130A_base_sky130A_postlayout_report)",
         "$(rlocationpath :switch_capacitance_base_sky130A_postlayout_report)",
     ],
     data = [
         ":switch_capacitance_base_sky130A_postlayout_report",
-        ":switch_full_sky130A_base_sky130A_postlayout_report",
+        "//framework_tests/private/full_wiring:power_switch_sky130A_base_sky130A_postlayout_report",
     ],
     python_version = PYTHON_VERSION,
     deps = [

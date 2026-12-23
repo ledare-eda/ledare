@@ -19,7 +19,6 @@ load("//ledare:verification_test.bzl", "block_process_data_test", "checked_gradi
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
 load("//ledare/spec/dut/places:cells_file_testing.bzl", "cells_file", "circuit_file")
-load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
@@ -4437,32 +4436,17 @@ _VIEWED_POOLS = {
 ]
 
 # Of all of its wiring, as the block's own `pex` joins each wire's nodes.
-ledare_sweep(
-    name = "fd_ota_full",
-    block = "//blocks/fd_ota",
-    pdk = "gf180mcuD",
-    variants = {"base": json.encode({})},
-)
-
 pool_first_requests(
     name = "fd_ota_postlayout_first_gf180mcuD",
     testonly = True,
-    pool = ":fd_ota_full_base_gf180mcuD_postlayout_simulations",
+    pool = "//framework_tests/private/full_wiring:fd_ota_gf180mcuD_base_gf180mcuD_postlayout_simulations",
 )
 
 # And the StrongARM's, whose fingers readings_test reads apart.
-ledare_sweep(
-    name = "strongarm_full",
-    block = "//blocks/strongarm",
-    pdk = "sky130A",
-    simulation_stages = 4,
-    variants = {"base": json.encode({})},
-)
-
 pool_first_requests(
     name = "strongarm_postlayout_first_sky130A",
     testonly = True,
-    pool = ":strongarm_full_base_sky130A_postlayout_simulations",
+    pool = "//framework_tests/private/full_wiring:strongarm_sky130A_base_sky130A_postlayout_simulations",
 )
 
 # Each PDK's files that the ngspice simulator's two programs read, by the

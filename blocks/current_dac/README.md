@@ -683,12 +683,14 @@ selected area and gradient measurements; the rows engine's alternatives that
 they compared have no parameters now (Layout). The sweep files and the sweep
 went at proposals/done/bazel_sweeps.md's step 3; git keeps them, and the figures
 here are of their runs. A `ledare_sweep` of the same variants checks them again
-([Sweeps](../../docs/sweeps.md)). Run the entire selected design's electrical
-and physical acceptance with `bazel test //blocks/current_dac/...`. Build the
-manual `current_dac_<pdk>_render` targets to inspect the layouts, and
-`current_dac_<pdk>_stick` to read the diagram's declarations and expansion on
-each PDK. Experimental netlist perturbations are diagnostic circuit copies; the
-untouched extracted netlists are the physical acceptance.
+([Sweeps](../../docs/sweeps.md)). Run the selected design's checks with
+`bazel test //blocks/current_dac/...`. Its simulations after layout have reduced
+wiring ([Extracted wiring](../README.md#extracted-wiring)). For its electrical
+acceptance, check a `ledare_sweep` of it that states no `pex`, which has all of
+the wiring. Build the manual `current_dac_<pdk>_render` targets to inspect the
+layouts, and `current_dac_<pdk>_stick` to read the diagram's declarations and
+expansion on each PDK. Experimental netlist perturbations are diagnostic circuit
+copies; the full extraction is the physical acceptance.
 
 The retained characterization tool reads a physical sweep's record and its
 baseline variant's parameters, GDS and extraction, which the record doesn't

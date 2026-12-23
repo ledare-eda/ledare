@@ -16,7 +16,6 @@ comparison_test(
     name = "transient_test",
     size = "small",
     block = "strongarm",
-    stages = 4,
 )
 
 license_check(name = "license_query")

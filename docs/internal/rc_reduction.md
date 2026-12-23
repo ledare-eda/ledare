@@ -251,8 +251,8 @@ above on random circuits (`wiring/random_tests.rs`). The manual targets in
 [`framework_tests/private/reduction`](../../framework_tests/private/reduction)
 compare against full extractions of real blocks:
 
-- `survey`: the methods that `--method` names on the first fixtures of the block
-  library, and that a renamed input gives a renamed model;
+- `survey`: the methods that `--method` names on the full extractions of the
+  block library, and that a renamed input gives a renamed model;
 - `boundary`, `transient`, `switch`, `buck`, `amplifier` and `array`: circuits
   where an error would change a decision;
 - `replay`: a block's own spec on both circuits, measurement by measurement.

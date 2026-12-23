@@ -72,11 +72,11 @@ layout simulate less than all of the extracted wiring
 Don't copy that into a block for a chip, which states no `pex` and so has all of
 its wiring.
 
-| Blocks | What their simulations after layout have |
+| Blocks | Their `pex` |
 | -- | -- |
-| `inverter`, `inverter_x3`, `buffer`, `ota`, `mirror_bank` | All of the wiring |
-| `power_switch`, `buck_stage`, `current_dac`, `strongarm`, `strongarm_four_tracks`, `resistor_preamp` | Wiring reduced aggressively, as their specs rest on its resistance |
-| The others with a spec | The wiring's capacitance alone |
+| `inverter`, `inverter_x3`, `buffer`, `ota`, `mirror_bank` | `"full"`, all of the wiring |
+| `power_switch`, `buck_stage`, `current_dac`, `strongarm`, `strongarm_four_tracks`, `resistor_preamp` | `"aggressively_reduced"`, as their specs rest on the wiring's resistance |
+| The others with a spec | `"capacitance_only"` |
 
 The two levels are named in [pdks.bzl](pdks.bzl). The figures after layout in
 the blocks' READMEs are of the whole extraction, unless they say otherwise, so
