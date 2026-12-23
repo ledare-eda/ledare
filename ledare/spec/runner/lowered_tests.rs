@@ -162,6 +162,61 @@ look(
 }
 
 #[test]
+fn a_wiring_ablation_is_a_measure_of_no_population_beside_its_test() {
+    let bench = read_bench(
+        r#"follower = fixture(ground = net("vss"), elements = {"DUT": dut(at = (0, 0))})
+
+bench(measurements = {"offset": reading(follower)})
+"#,
+    )
+    .expect("the bench reads");
+    let found = lowered(
+        &read(
+            r#"
+tail = v(net("DUT/tail"))
+
+look(
+    queries = {
+        "slow": query(
+            simulate = [
+                wiring_ablation(bench().offset),
+                hot := wiring_ablation(altered(bench().offset, at = pvt(temperature = 125)), largest = 40),
+                whole := bench().offset,
+            ],
+            columns = [twice := 2 * tail, v(net("out")), v(term("DUT/M1.d"))],
+            keep_bias_point = True,
+        ),
+    },
+)
+"#,
+        ),
+        &bench,
+    )
+    .expect("lowered");
+    let measures: Vec<(&str, bool)> = (found.spec.tests[0].measures.iter())
+        .map(|measure| (measure.name.as_str(), measure.population.is_none()))
+        .collect();
+    assert_eq!(measures, [("offset", true), ("hot", true), ("whole", true)]);
+    let ablated: Vec<(&str, &str, &str, Option<usize>)> = (found.ablated.iter())
+        .map(|found| {
+            let (measure, instance) = (found.measure.as_str(), found.instance.as_str());
+            (found.test.as_str(), measure, instance, found.largest)
+        })
+        .collect();
+    assert_eq!(
+        ablated,
+        [
+            ("slow", "offset", "offset", None),
+            ("slow", "hot", "slow.hot", Some(40)),
+        ]
+    );
+    // The net inside that a column reads, through a formula, of the bias
+    // point too, which saves none.
+    assert!(found.ablated.iter().all(|found| found.nets == ["DUT/tail"]));
+    assert!(found.saves.is_empty());
+}
+
+#[test]
 fn a_querys_seeds_are_the_samples_that_its_test_plans() {
     let look = read(
         r#"

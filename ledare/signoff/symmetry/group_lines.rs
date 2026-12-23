@@ -226,7 +226,7 @@ fn pdk_of_aliases(aliases: &[String]) -> Result<Pdk, String> {
 fn mirrored(circuit: &str) -> Result<Vec<String>, String> {
     let package: Package = decoded(circuit)?;
     let mut lines = Vec::new();
-    match compare::flat_mirror(&package, true) {
+    match compare::flat_mirror(&package, compare::Pairs::SymmetricAndTopMirrored) {
         Ok(found) => {
             let mut nets: Vec<_> = found.nets.iter().collect();
             nets.sort();

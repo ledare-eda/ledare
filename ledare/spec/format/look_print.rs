@@ -180,7 +180,19 @@ fn simulated(planned: &Simulated) -> P {
                     .done(),
             )
         }
-        None => inner,
+        None => match planned.wiring_ablation.as_option() {
+            Some(ablation) => call(
+                "wiring_ablation",
+                vec![inner],
+                Keywords::new()
+                    .some(
+                        "largest",
+                        (ablation.largest > 0).then(|| P::Text(ablation.largest.to_string())),
+                    )
+                    .done(),
+            ),
+            None => inner,
+        },
     };
     if planned.name.is_empty() {
         value

@@ -332,6 +332,9 @@ impl Walk<'_> {
                                 None => {}
                             }
                         }
+                        if let Some(ablation) = measure.wiring_ablation.as_option_mut() {
+                            unplace(&mut ablation.place);
+                        }
                     }
                 }
                 None => {}

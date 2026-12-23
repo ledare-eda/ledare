@@ -21,8 +21,7 @@ use std::rc::Rc;
 
 use circuit::devices;
 use circuit::electrical::{self, Comparison as Kind};
-use circuit::modules::Modules;
-use circuit::symmetry::{self, Failure, Map};
+use circuit::symmetry;
 use circuit_rust_proto::ledare::{Intent, Module, Package, intent, module::Body};
 
 use crate::Raised;
@@ -30,7 +29,9 @@ use crate::allocation::{self, Owner, Sizing, Transistors, Unowned};
 use crate::cards::Card;
 use crate::networks;
 use crate::parasitics;
-use net_names::{self as names, Card as _, LEVELS};
+use net_names::{self as names, Card as _};
+
+pub use flat_mirror::{FlatMirror, Pairs, failed, flat_mirror};
 
 #[cfg(test)]
 #[path = "compare_tests.rs"]
@@ -107,79 +108,15 @@ pub struct Comparison {
     pub coupling_placements: Vec<CouplingPlacement>,
 }
 
-/// The mirror images of the nets and devices of a flat netlist, by their
-/// flat names, and the nets that have none (`FlatMirror`); and the name of
-/// each, by its flat name, as the sign-off table's places and the
-/// quantities' words name it (`SymmetryMismatch.nets`): of the top module
-/// its own, of a placed block by its instances' path, "X1/mid" for
-/// "XX1.mid", a net by the outermost module that has it.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct FlatMirror {
-    pub nets: HashMap<String, String>,
-    pub devices: HashMap<String, String>,
-    pub unmirrored: BTreeSet<String>,
-    pub net_names: HashMap<String, String>,
-    pub device_names: HashMap<String, String>,
-}
-
-impl FlatMirror {
-    /// The mirror image of `net`, itself where the map has none.
-    pub fn net<'a>(&'a self, net: &'a str) -> &'a str {
-        self.nets.get(net).map_or(net, String::as_str)
-    }
-
-    /// The mirror image of `device`, itself where the map has none.
-    pub fn device<'a>(&'a self, device: &'a str) -> &'a str {
-        self.devices.get(device).map_or(device, String::as_str)
-    }
-
-    /// Net or node `net` of the flat netlist as a place names it: a net of
-    /// the circuit by its path, any other node, as a substrate's "0", by
-    /// its own name.
-    pub fn net_name(&self, net: &str) -> String {
-        self.net_names
-            .get(net)
-            .map_or_else(|| net.to_string(), String::clone)
-    }
-
-    /// Device `device` of the flat netlist as a place names it: by its path
-    /// in the schematic, "X1/X3/M1a" of "XX1.XX3.M1a".
-    pub fn device_name(&self, device: &str) -> String {
-        self.device_names
-            .get(device)
-            .map_or_else(|| device.to_string(), String::clone)
-    }
-
-    /// What a resistance between terminals of `devices` on `net` is of: the
-    /// net, and the devices each once, in order, a pin's none, those that
-    /// a terminal joins by "+", "R1a+R1b", each, by their names as a place
-    /// names them.
-    fn resistance_of(&self, net: &str, devices: [&str; 2]) -> Of {
-        let mut named: Vec<String> = Vec::new();
-        for device in devices.iter().filter(|d| **d != "pin") {
-            for one in device.split('+') {
-                let name = self
-                    .device_names
-                    .get(one)
-                    .map_or_else(|| one.to_string(), String::clone);
-                if !named.contains(&name) {
-                    named.push(name);
-                }
-            }
-        }
-        Of {
-            nets: vec![self.net_name(net)],
-            devices: named,
-        }
-    }
-
-    /// What a coupling-placement diagnostic on `net` coupled to `other` at
-    /// `device` is of: both nets and the terminal's device(s), as places name
-    /// them.
-    fn coupling_placement_of(&self, net: &str, other: &str, device: &str) -> Of {
-        let mut named: Vec<String> = Vec::new();
+/// What a resistance between terminals of `devices` on `net` is of: the
+/// net, and the devices each once, in order, a pin's none, those that
+/// a terminal joins by "+", "R1a+R1b", each, by their names as a place
+/// names them.
+fn resistance_of(names: &FlatMirror, net: &str, devices: [&str; 2]) -> Of {
+    let mut named: Vec<String> = Vec::new();
+    for device in devices.iter().filter(|d| **d != "pin") {
         for one in device.split('+') {
-            let name = self
+            let name = names
                 .device_names
                 .get(one)
                 .map_or_else(|| one.to_string(), String::clone);
@@ -187,29 +124,30 @@ impl FlatMirror {
                 named.push(name);
             }
         }
-        Of {
-            nets: vec![self.net_name(net), self.net_name(other)],
-            devices: named,
-        }
+    }
+    Of {
+        nets: vec![names.net_name(net)],
+        devices: named,
     }
 }
 
-/// The symmetry's failure as the Python raised it: a `SymmetryError` in its
-/// words; a lookup's `KeyError` in the words of Python's, the key's repr,
-/// which the library writes after what it looked up ("part 'M3'", "module
-/// 'leaf'", "terminal 'b'"); and an input's `ValueError`, which a validated
-/// circuit never gives, in the library's words.
-pub fn failed(failure: Failure) -> Raised {
-    match failure {
-        Failure::Symmetry(words) => Raised::new("ledare.circuit.symmetry.SymmetryError", words),
-        Failure::Missing(missing) => {
-            let words = ["part ", "module ", "terminal "]
-                .iter()
-                .find_map(|what| missing.0.strip_prefix(what))
-                .unwrap_or(&missing.0);
-            Raised::new("KeyError", words)
+/// What a coupling-placement diagnostic on `net` coupled to `other` at
+/// `device` is of: both nets and the terminal's device(s), as places name
+/// them.
+fn coupling_placement_of(names: &FlatMirror, net: &str, other: &str, device: &str) -> Of {
+    let mut named: Vec<String> = Vec::new();
+    for one in device.split('+') {
+        let name = names
+            .device_names
+            .get(one)
+            .map_or_else(|| one.to_string(), String::clone);
+        if !named.contains(&name) {
+            named.push(name);
         }
-        Failure::Unsupported(unsupported) => Raised::new("ValueError", unsupported.0),
+    }
+    Of {
+        nets: vec![names.net_name(net), names.net_name(other)],
+        devices: named,
     }
 }
 
@@ -232,115 +170,6 @@ pub fn intents(module: &Module) -> &[Intent] {
     }
 }
 
-/// A module of the walk of `flat_mirror`: its name, the prefixes of its
-/// flat names and of their mirror images', whether it is its own mirror
-/// image, and how deep it is.
-struct Frame {
-    name: String,
-    path: String,
-    instances: Vec<String>,
-    mirror_path: String,
-    own: bool,
-    level: usize,
-}
-
-/// The mirror image of each net and each device of the flat netlist of
-/// `package`'s top module: with `mirrored`, its
-/// mirrored pairs are pairs too, so that some of its nets may have none;
-/// without, the mirrored parts are their own mirror images. Inside an
-/// instance that is its own mirror image, nets and devices map by its
-/// module's symmetry; inside one of a pair, to the same in the other. The
-/// walk is the Python's, depth first in the instances' order, on a stack of
-/// its own, refused `LEVELS` deep as the names' walk is. It names each net
-/// and device as a place names it too (`net_names`, `device_names`), a net
-/// of a placed block that a port carries out by its parent's.
-pub fn flat_mirror(package: &Package, mirrored: bool) -> Result<FlatMirror, Raised> {
-    let modules = Modules::of(package);
-    let mut found = FlatMirror::default();
-    let mut stack = vec![Frame {
-        name: package.top.clone(),
-        path: String::new(),
-        instances: Vec::new(),
-        mirror_path: String::new(),
-        own: true,
-        level: 0,
-    }];
-    while let Some(frame) = stack.pop() {
-        if frame.level >= LEVELS {
-            return Err(Raised::new(
-                "RecursionError",
-                "maximum recursion depth exceeded",
-            ));
-        }
-        let module = modules
-            .get(&frame.name)
-            .ok_or_else(|| Raised::new("KeyError", ledare_literals::quoted(&frame.name)))?;
-        let top = frame.name == package.top;
-        let (local_nets, local_parts): (Map, Map) = if top && mirrored {
-            let nets = symmetry::partial(&modules, &frame.name).map_err(failed)?;
-            let mut parts = symmetry::pairs(module).map_err(failed)?;
-            parts.extend(symmetry::mirrored(module).map_err(failed)?);
-            (nets, parts)
-        } else if frame.own {
-            let nets = symmetry::mirror(&modules, &frame.name).map_err(failed)?;
-            (nets, symmetry::pairs(module).map_err(failed)?)
-        } else {
-            (Map::new(), Map::new())
-        };
-        let ports: HashSet<&str> = if top {
-            HashSet::new()
-        } else {
-            module.ports.iter().map(|p| p.name.as_str()).collect()
-        };
-        let Some(Body::Netlist(netlist)) = &module.body else {
-            continue;
-        };
-        for net in &netlist.nets {
-            if !ports.contains(net.as_str()) {
-                found.net_names.insert(
-                    format!("{}{net}", frame.path),
-                    signoff_items::device(&frame.instances, net),
-                );
-            }
-            if top && !local_nets.contains_key(net) {
-                found.unmirrored.insert(net.clone());
-            } else if !ports.contains(net.as_str()) {
-                let image = local_nets.get(net).unwrap_or(net);
-                found.nets.insert(
-                    format!("{}{net}", frame.path),
-                    format!("{}{image}", frame.mirror_path),
-                );
-            }
-        }
-        for device in &netlist.devices {
-            let image = local_parts.get(&device.name).unwrap_or(&device.name);
-            found.device_names.insert(
-                format!("{}{}", frame.path, device.name),
-                signoff_items::device(&frame.instances, &device.name),
-            );
-            found.devices.insert(
-                format!("{}{}", frame.path, device.name),
-                format!("{}{image}", frame.mirror_path),
-            );
-        }
-        // Pushed last first, so that they are walked in their order.
-        for instance in netlist.instances.iter().rev() {
-            let other = local_parts.get(&instance.name).unwrap_or(&instance.name);
-            let mut instances = frame.instances.clone();
-            instances.push(instance.name.clone());
-            stack.push(Frame {
-                name: instance.module.clone(),
-                path: format!("{}{}", frame.path, names::inside(&instance.name, "")),
-                instances,
-                mirror_path: format!("{}{}", frame.mirror_path, names::inside(other, "")),
-                own: frame.own && *other == instance.name,
-                level: frame.level + 1,
-            });
-        }
-    }
-    Ok(found)
-}
-
 /// The mirror images of the symmetric and the mirrored pairs, and, where
 /// they give some net none and the top module has symmetric pairs, those of
 /// the symmetric pairs alone (`_mirrors`).
@@ -351,11 +180,11 @@ pub struct Mirrors {
 
 impl Mirrors {
     pub fn of(package: &Package) -> Result<Mirrors, Raised> {
-        let flat = flat_mirror(package, true)?;
+        let flat = flat_mirror(package, Pairs::SymmetricAndTopMirrored)?;
         let symmetric = if !flat.unmirrored.is_empty()
             && !symmetry::pairs(top(package)?).map_err(failed)?.is_empty()
         {
-            Some(flat_mirror(package, false)?)
+            Some(flat_mirror(package, Pairs::Symmetric)?)
         } else {
             None
         };
@@ -1014,8 +843,8 @@ pub fn compare(
         };
         // What each is of, the image of the devices that its key names, as
         // its words name them.
-        let of = Rc::new(mirrored.resistance_of(net, [a.0, b.0]));
-        let mirror_of = Rc::new(mirrored.resistance_of(image_net, [ma.0, mb.0]));
+        let of = Rc::new(resistance_of(mirrored, net, [a.0, b.0]));
+        let mirror_of = Rc::new(resistance_of(mirrored, image_net, [ma.0, mb.0]));
         if values.len() != others.len() {
             found.compared += 1;
             found.mismatches.push(Mismatch {
@@ -1253,9 +1082,13 @@ fn coupling_placements(
             terminal(names, image_shown, image_members)
         )
         .into();
-        let of = Rc::new(mirrored.coupling_placement_of(net, other, dev));
-        let mirror_of =
-            Rc::new(mirrored.coupling_placement_of(image_key.0, image_key.1, stored_dev));
+        let of = Rc::new(coupling_placement_of(mirrored, net, other, dev));
+        let mirror_of = Rc::new(coupling_placement_of(
+            mirrored,
+            image_key.0,
+            image_key.1,
+            stored_dev,
+        ));
         found.push(CouplingPlacement {
             quantity,
             mirror,

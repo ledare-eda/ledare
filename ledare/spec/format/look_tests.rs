@@ -10,7 +10,7 @@
 use reference_kinds::Kind;
 
 use crate::diagnostic::{Diagnostic, File};
-use crate::model::{References, measure, monte_carlo, query, simulated};
+use crate::model::{References, WiringAblation, measure, monte_carlo, query, simulated};
 use crate::tests::{BENCH, SPEC, replaced, schema};
 use crate::{Inside, Sources, check_look, format, print_look, read_bench, read_look, read_spec};
 
@@ -1098,6 +1098,156 @@ fn a_spec_refuses_a_populations_mask_in_words_that_point_to_a_look() {
             .collect();
         assert_eq!(refusals, [crate::names::masked_in_a_spec(word)]);
     }
+}
+
+/// A target that plans the look's own pool after layout.
+const EXTRACTED: Sources = Sources {
+    postlayout: true,
+    ..PLANS
+};
+
+#[test]
+fn a_wiring_ablation_wraps_an_instance_and_prints_its_largest() {
+    let look = r#"look(
+    queries = {
+        "slow": query(
+            simulate = [
+                wiring_ablation(bench().levels),
+                fewer := wiring_ablation(bench().levels, largest = 40),
+                low := wiring_ablation(altered(bench().swing, span = q("0.2 V")), largest = 1),
+                inputs := wiring_ablation(operating_point(bench().buffer, voltages = [net("inp")])),
+                bench().offset,
+            ],
+            conditions = corners("ss"),
+            columns = [v(net("inp"))],
+        ),
+    },
+)
+"#;
+    let read = read_look(look).expect("the look reads");
+    let Some(query::Source::Simulate(planned)) = &read.queries[0].source else {
+        panic!("slow simulates");
+    };
+    let largest: Vec<Option<u32>> = (planned.measures.iter())
+        .map(|found| found.wiring_ablation.as_option().map(|found| found.largest))
+        .collect();
+    assert_eq!(largest, [Some(0), Some(40), Some(1), Some(0), None]);
+    assert!(planned.measures.iter().all(|m| m.monte_carlo.is_unset()));
+    assert_eq!(print_look(&read), look);
+    assert_eq!(checked(look, EXTRACTED).0, Vec::<String>::new());
+}
+
+#[test]
+fn a_wiring_ablation_is_refused_where_its_form_or_what_it_wraps_is_none() {
+    let of = |measure: &str| of_one(&format!("query(simulate = [cycles := {measure}])"));
+    let one = "a measure of simulate is one population, monte_carlo(..., samples = 30) or wiring_ablation(...), of no other";
+    let largest = "largest is a whole number of classes of capacitance, at least 1, as 40";
+    for (measure, at, refusal) in [
+        (
+            "wiring_ablation(monte_carlo(bench().offset, samples = 30))",
+            "monte_carlo",
+            one,
+        ),
+        (
+            "monte_carlo(wiring_ablation(bench().offset), samples = 30)",
+            "wiring_ablation",
+            one,
+        ),
+        (
+            "wiring_ablation(wiring_ablation(bench().offset))",
+            "wiring_ablation(bench",
+            one,
+        ),
+        (
+            "wiring_ablation(gradients(bench().offset))",
+            "gradients",
+            "simulate plans Monte Carlo samples, and no gradients' cases, which the drawn layout's fingers shift: a query of the test that measures them reads them",
+        ),
+        (
+            "wiring_ablation(bench().offset, largest = 0)",
+            "0)",
+            largest,
+        ),
+        (
+            "wiring_ablation(bench().offset, largest = 2.5)",
+            "2.5",
+            largest,
+        ),
+    ] {
+        let text = of(measure);
+        assert_eq!(
+            read_refusals(&text),
+            [format!("look:3:{}: {refusal}", column(&text, at))],
+            "{text}"
+        );
+    }
+    // Both populations, which no file could write, as the structure holds a
+    // model.
+    let mut model = read_look(&of("monte_carlo(bench().offset, samples = 30)")).expect("it reads");
+    let Some(query::Source::Simulate(planned)) = &mut model.queries[0].source else {
+        panic!("q simulates");
+    };
+    planned.measures[0].wiring_ablation = WiringAblation::default().into();
+    let refusals: Vec<String> = (crate::structure::look(&model).iter())
+        .map(|found| found.message.clone())
+        .collect();
+    assert_eq!(refusals, [one]);
+}
+
+#[test]
+fn a_query_of_a_wiring_ablation_reads_the_extracted_circuit_and_no_node_of_its_wiring() {
+    let ablated = "query(simulate = [wiring_ablation(bench().levels)]";
+    assert_eq!(
+        one(&format!("{ablated})"), PLANS),
+        [
+            "look:3:9: query q takes out parts of the extracted circuit's wiring, which the target doesn't read: set postlayout = True"
+        ]
+    );
+    // A net of the schematic and a terminal are there in every case.
+    let reads = "columns = [v(net(\"DUT/tail\")), v(term(\"DUT/M1.d\"))]";
+    assert_eq!(
+        one(&format!("{ablated}, {reads})"), EXTRACTED),
+        Vec::<String>::new()
+    );
+    let node = "columns = [v(extracted_net(\"DUT/tail.t1\"))]";
+    assert_eq!(
+        one(
+            &format!("query(simulate = [bench().levels], {node})"),
+            EXTRACTED
+        ),
+        Vec::<String>::new()
+    );
+    let refused = one(&format!("{ablated}, {node})"), EXTRACTED);
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(
+        refused[0].contains(
+            "v(extracted_net(\"DUT/tail.t1\")) names a node of the wiring, which some cases of wiring_ablation(...) don't have"
+        ),
+        "{refused:?}"
+    );
+    let seeded = one(
+        "query(simulate = [wiring_ablation(bench().levels), monte_carlo(bench().offset, samples = 30)], seeds = [3])",
+        EXTRACTED,
+    );
+    assert_eq!(seeded.len(), 1, "{seeded:?}");
+    assert!(
+        seeded[0].contains(
+            "query q plans a wiring ablation, whose cases are no Monte Carlo samples, which seeds keeps"
+        ),
+        "{seeded:?}"
+    );
+}
+
+#[test]
+fn a_spec_refuses_a_wiring_ablation_in_words_that_point_to_a_look() {
+    let spec = replaced(
+        SPEC,
+        "monte_carlo(bench().offset, samples = 30)",
+        "wiring_ablation(bench().offset)",
+    );
+    let errors = read_spec(&spec).expect_err("a spec refuses it");
+    let messages: Vec<&str> = errors.iter().map(|error| error.message.as_str()).collect();
+    assert_eq!(messages, [crate::names::ABLATED_IN_A_SPEC]);
 }
 
 /// A spec's test whose `expect` reads `value`, and a bench's element whose

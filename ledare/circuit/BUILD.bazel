@@ -182,6 +182,43 @@ rust_test(
     edition = RUST_EDITION,
 )
 
+# The mirror image of each net and device of a flat netlist by its schematic's
+# pairs (flat_mirror.rs), which the symmetry check and the cases of a look's
+# `wiring_ablation(...)` read. Apart from `circuit_rust`, as it names nets by
+# `net_names`, which reads that crate.
+rust_library(
+    name = "flat_mirror_rust",
+    srcs = [
+        "flat_mirror.rs",
+        "flat_mirror_tests.rs",
+    ],
+    crate_name = "flat_mirror",
+    crate_root = "flat_mirror.rs",
+    edition = RUST_EDITION,
+    visibility = [
+        "//ledare/signoff/symmetry:__pkg__",
+        "//ledare/spec/runner:__pkg__",
+    ],
+    deps = [
+        ":circuit_rust",
+        ":circuit_rust_proto",
+        ":net_names_rust",
+        ":references_rust",
+        "//ledare:literals_rust",
+    ],
+)
+
+# Milliseconds.
+rust_test(
+    name = "flat_mirror_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":flat_mirror_rust",
+    edition = RUST_EDITION,
+)
+
 # Extracted wiring capacitance by unordered pair of resolved nets
 # (capacitances.rs), as ledare/layout/parasitics.py's `capacitances` computes
 # it: shared by sign-off's symmetry check and the block under test. A crate of

@@ -60,7 +60,8 @@ mod look_read;
 
 pub use look_read::read_look;
 pub(crate) use look_read::{
-    MASKED, UNLABELLED, WITHOUT_NONE, mask_listed_refusal, named_refusal, simulated_name,
+    MASKED, ONE_POPULATION, UNLABELLED, WITHOUT_NONE, mask_listed_refusal, named_refusal,
+    simulated_name,
 };
 
 /// The largest file that reading takes, in bytes, as it is written, which
@@ -2937,6 +2938,9 @@ impl<'t> Reader<'t> {
 
     fn measure(&mut self, name: String, range: TextRange, expr: &Py) -> Option<Measure> {
         let (instance, population) = match expr {
+            Py::Call(call) if word_of(call) == Some("wiring_ablation") => {
+                return self.fail(call.func.range(), names::ABLATED_IN_A_SPEC);
+            }
             Py::Call(_) => {
                 let (call, word) = self.call_of(
                     expr,

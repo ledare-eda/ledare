@@ -20,7 +20,7 @@ use crate::diagnostic::{Diagnostic, File};
 use crate::expression;
 use crate::model::{
     Altered, Binding, Column, Conditions, Expression, Look, MonteCarlo, Query, Reference,
-    References, Seeds, Simulate, Simulated, Window, monte_carlo, query, simulated,
+    References, Seeds, Simulate, Simulated, Window, WiringAblation, monte_carlo, query, simulated,
 };
 use crate::names::{self, Key};
 use crate::print;
@@ -60,6 +60,9 @@ pub(crate) const BOTH_MASKS: &str = "monte_carlo states only or without, not bot
 
 /// `without = []`, in its words.
 pub(crate) const WITHOUT_NONE: &str = "without = [] leaves out no device, as leaving it out does: leave it out, or write only = [] for samples in which no device draws";
+
+/// Two populations of one measure, in their words.
+pub(crate) const ONE_POPULATION: &str = "a measure of simulate is one population, monte_carlo(..., samples = 30) or wiring_ablation(...), of no other";
 
 /// What `only` and `without` list: the devices themselves, and the instances
 /// that hold them, by their paths.
@@ -577,15 +580,16 @@ impl Reader<'_> {
 
     /// A measure of a query that simulates, labelled `label` where it is,
     /// at `range`, of `expr`: `bench().<name>`, `altered(...)` or an
-    /// instance written whole, each alone or as `monte_carlo(..., samples
-    /// = n)`.
+    /// instance written whole, each alone, as `monte_carlo(..., samples
+    /// = n)` or as `wiring_ablation(...)`.
     fn simulated(
         &mut self,
         label: Option<(String, TextRange)>,
         range: TextRange,
         expr: &Py,
     ) -> Option<Simulated> {
-        let forms = "a measure of simulate is bench().<instance>, altered(bench().<instance>, ...) or an instance written whole, each alone or as monte_carlo(..., samples = 30)";
+        let forms = "a measure of simulate is bench().<instance>, altered(bench().<instance>, ...) or an instance written whole, each alone, as monte_carlo(..., samples = 30) or as wiring_ablation(...)";
+        let mut ablation = None;
         let (inner, population) = match expr {
             Py::Call(call) if word_of(call) == Some("monte_carlo") => {
                 let bound = self.bind(
@@ -643,6 +647,19 @@ impl Reader<'_> {
                 };
                 (bound.positional[0], Some(population))
             }
+            Py::Call(call) if word_of(call) == Some("wiring_ablation") => {
+                let bound = self.bind(call, &signature(1, 1, &[("largest", false)]))?;
+                let largest = match bound.keyword("largest") {
+                    Some(given) => self.largest(given)?,
+                    None => 0,
+                };
+                ablation = Some(WiringAblation {
+                    place: self.place(call.range()).into(),
+                    largest,
+                    ..Default::default()
+                });
+                (bound.positional[0], None)
+            }
             other => (other, None),
         };
         let labelled = |reader: &mut Self, what: &str| -> Option<()> {
@@ -659,12 +676,17 @@ impl Reader<'_> {
                 labelled(self, "altered(...)")?;
                 simulated::Measure::Altered(Box::new(self.altered(call)?))
             }
-            Py::Call(call) if matches!(word_of(call), Some("monte_carlo" | "gradients")) => {
+            Py::Call(call)
+                if matches!(
+                    word_of(call),
+                    Some("monte_carlo" | "gradients" | "wiring_ablation")
+                ) =>
+            {
                 let word = word_of(call).expect("a word");
                 let why = if word == "gradients" {
                     "simulate plans Monte Carlo samples, and no gradients' cases, which the drawn layout's fingers shift: a query of the test that measures them reads them"
                 } else {
-                    "a measure of simulate is one population, monte_carlo(..., samples = 30), of no other"
+                    ONE_POPULATION
                 };
                 return self.fail(call.func.range(), why);
             }
@@ -691,8 +713,35 @@ impl Reader<'_> {
             place: place.into(),
             measure: Some(measure),
             monte_carlo: population.into(),
+            wiring_ablation: ablation.into(),
             ..Default::default()
         })
+    }
+
+    /// A wiring ablation's `largest`, `expr`: a whole number of classes, one
+    /// or more.
+    fn largest(&mut self, expr: &Py) -> Option<u32> {
+        let found = match expr {
+            Py::NumberLiteral(number) => match &number.value {
+                Number::Int(int) => int
+                    .as_u64()
+                    .and_then(|count| u32::try_from(count).ok())
+                    .filter(|count| *count > 0),
+                _ => None,
+            },
+            _ => None,
+        };
+        if found.is_none() {
+            let what = "largest is a whole number of classes of capacitance, at least 1, as 40";
+            return self.fail(
+                expr.range(),
+                match expr {
+                    Py::Name(name) => names::not_written(what, &name.id),
+                    _ => what.to_string(),
+                },
+            );
+        }
+        found
     }
 
     /// `altered(bench().<name>, testbench(...), keyword = ..., at = pvt(...))`:

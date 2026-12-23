@@ -27,15 +27,21 @@
 //! case kept. Each call has its condition as written and as simulated,
 //! which differ where its instance states `at = pvt(...)`, and of a
 //! population that says which devices draw mismatch (`only`, `without`),
-//! each sample's mask, as the planner gives it (`Mask::of`).
+//! each sample's mask, as the planner gives it (`Mask::of`). A wiring
+//! ablation's population is its cases, as the planner has them
+//! (`spec_wiring_cases`).
 
 use pdk_rust_proto::ledare::Pdk;
-use spec_fixtures::conditions::{Condition, Mask, gradients, monte_carlo, overridden, supply_cap};
+use spec_fixtures::conditions::{
+    Condition, Mask, ablated, ablation_words, gradients, monte_carlo, overridden, supply_cap,
+};
 use spec_fixtures::load::Loaded;
 use spec_format::model::{Bench, Look, Query, Spec, Test, measure, query};
 use spec_format::{At, Formulas};
 use spec_lowered::refused_seeds;
+use spec_runner::compile;
 use spec_runner::plan::{effective_samples, effective_test};
+use spec_wiring_cases::{Cases, Measured, case_name};
 
 use crate::{Fault, Pool, selected};
 
@@ -50,7 +56,7 @@ pub struct Call {
     /// Its measure, by its label.
     pub measure: String,
     /// Its place in its measure's population: a sample's, from 0, or a
-    /// gradient's case's; 0 of no population.
+    /// gradient's case's or a wiring ablation's; 0 of no population.
     pub sample: usize,
     /// Its condition as the spec writes it.
     pub written: Condition,
@@ -60,6 +66,28 @@ pub struct Call {
     /// Its Monte Carlo sample, from 1; none of a call of no population and
     /// of a gradient's case.
     pub seed: Option<u32>,
+}
+
+impl Call {
+    /// Why `planned`, the condition of a simulation that its pool planned of it,
+    /// is of another case of its wiring ablation, naming both; none where it is
+    /// of the same. It is asked wherever the case stands beside what was
+    /// simulated, as nothing else would show a figure under another's name.
+    pub fn another_case(&self, planned: &compile::Condition) -> Option<String> {
+        let (own, planned) = (
+            self.simulated.ablation.as_ref(),
+            planned.wiring_ablation.as_option(),
+        );
+        if own == planned {
+            return None;
+        }
+        let (own, planned) = (case_name(own), case_name(planned));
+        let nets = if own == planned { " of other nets" } else { "" };
+        Some(format!(
+            "call {} is of the case {own}, and its pool planned it as {planned}{nets}, whose figures it would show",
+            self.id
+        ))
+    }
 }
 
 /// A query and the calls that it exports: a test's query, of the spec's
@@ -74,6 +102,9 @@ pub struct Chosen<'l> {
     /// Whether its calls are of the look's own pool, of a query that
     /// simulates.
     pub own: bool,
+    /// Each of its measures that is a wiring ablation, by its label, with its
+    /// cases, each by its place, which its calls have (`Call::sample`).
+    pub ablated: Vec<(&'l str, &'l Measured)>,
     pub calls: Vec<Call>,
 }
 
@@ -87,6 +118,7 @@ pub struct Own<'l> {
     pub formulas: &'l Formulas,
     pub bench: &'l Bench,
     pub file: &'l str,
+    pub cases: &'l Cases,
 }
 
 /// The spec and the bench that a look's test's queries read, and its
@@ -213,6 +245,13 @@ fn calls_of<'l>(
     for (asked, test, own, chosen_conditions) in asked {
         let seeds: Option<&[u32]> = asked.seeds.as_option().map(|seeds| seeds.values.as_slice());
         let mut calls = Vec::new();
+        let cases: Vec<(&str, &Measured)> = (test.measures.iter())
+            .filter(|_| own)
+            .filter_map(|found| {
+                let cases = (read.own.cases).get(&(test.name.clone(), found.name.clone()))?;
+                Some((found.name.as_str(), cases))
+            })
+            .collect();
         for (index, written) in &chosen_conditions {
             let index = *index;
             for found in &test.measures {
@@ -237,7 +276,10 @@ fn calls_of<'l>(
                         monte_carlo(written, samples, Mask::of(population).as_ref())
                     }
                     Some(measure::Population::Gradients(_)) => gradients(written),
-                    None => vec![written.clone()],
+                    None => match cases.iter().find(|(measure, _)| *measure == found.name) {
+                        Some((_, found)) => ablated(written, &found.ablations()),
+                        None => vec![written.clone()],
+                    },
                 };
                 for (sample, at) in population.iter().enumerate() {
                     let seed = (at.sample > 0).then_some(at.sample);
@@ -299,6 +341,7 @@ fn calls_of<'l>(
             query: asked,
             test,
             own,
+            ablated: cases,
             calls,
         });
     }
@@ -307,7 +350,8 @@ fn calls_of<'l>(
 
 /// `condition` as a line says it: its corner, its passive corner, its
 /// temperature, its supply, each axis of the block's own, its gradient, its
-/// sample and which devices it draws mismatch on, where its mask says.
+/// sample and which devices it draws mismatch on, where its mask says, and
+/// what a wiring ablation leaves out.
 pub fn shown(condition: &Condition) -> String {
     let mut parts = vec![
         format!("corner {}", condition.corner),
@@ -331,6 +375,9 @@ pub fn shown(condition: &Condition) -> String {
         }
         Some(Mask::None) => parts.push("mismatch of no device".to_string()),
         None => {}
+    }
+    if let Some(ablation) = &condition.ablation {
+        parts.push(ablation_words(ablation));
     }
     parts.join(", ")
 }

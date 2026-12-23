@@ -134,7 +134,7 @@ use buffa::Message;
 use dut_rust_proto::ledare::dut::{BrokenNet, BrokenNets};
 use preparation_rust_proto::ledare::spec::Preparation;
 use simulations_rust_proto::ledare::sim::StageSimulations;
-use spec_format::model::query;
+use spec_format::model::{Bench, query};
 use spec_format::{At, Diagnostic, File, MeasurementType, Sources, check_look, read_look};
 use spec_look_paths::{schematic_of, walked};
 use spec_lowered::Lowered;
@@ -146,6 +146,7 @@ use spec_runner::protocol;
 use spec_runner::report::{Shard, report};
 use spec_runner::rounds::{First, advances, collected, extractions, gathered};
 use spec_runner::stages::Stages;
+use spec_wiring_cases::{Cases, Given, cases};
 
 /// A command's flags, each `--<name>=<value>` or a switch `--<name>`, in
 /// their order.
@@ -327,13 +328,17 @@ fn selected(loaded: &mut Loaded, flags: &Flags) -> Result<(), String> {
 /// own: which pools the look's target states are its own check's to hold
 /// (`<name>_check`), but whether it reads an extracted circuit, by
 /// `postlayout` or `spliced`, the target says, as the block under test here
-/// may be the schematic of a look after layout.
+/// may be the schematic of a look after layout. Beside the tests, the bench
+/// that they read, with the instances that the look alters or writes whole,
+/// and, where it `ablates`, the cases of each wiring ablation of the block under
+/// test (`spec_wiring_cases`), else none.
 fn lowered_look(
     loaded: &Loaded,
     path: &str,
     postlayout: bool,
     spliced: bool,
-) -> Result<Lowered, Vec<String>> {
+    ablates: bool,
+) -> Result<(Lowered, Bench, Cases), Vec<String>> {
     let one = |why: String| vec![why];
     let look_text = text(path).map_err(one)?;
     let bench_text = text(&loaded.bench_file).map_err(one)?;
@@ -386,7 +391,18 @@ fn lowered_look(
     if !walk.faults.is_empty() {
         return Err(refusals(walk.faults));
     }
-    spec_lowered::lowered(&look, &loaded.bench).map_err(refusals)
+    let found = spec_lowered::lowered(&look, &loaded.bench).map_err(refusals)?;
+    let bench = found.bench(&loaded.bench);
+    if !ablates {
+        return Ok((found, bench, Cases::new()));
+    }
+    let given = Given {
+        block: &loaded.block,
+        types: &loaded.types,
+        pool: &loaded.pool,
+    };
+    let cases = cases(&found, &bench, &given).map_err(refusals)?;
+    Ok((found, bench, cases))
 }
 
 /// The kinds of simulation that the target's checks leave out.
@@ -432,7 +448,7 @@ const PLANNED_SWITCHES: [&str; 3] = [DEFER_LAYOUT, LOOK_POSTLAYOUT, LOOK_SPLICED
 /// extracted from its layout, which a reduction of its wiring keeps whole.
 fn breaks_command(flags: &Flags) -> Result<(), Vec<String>> {
     let one = |why: String| vec![why];
-    let found = checked_plan(flags, broken_nets)?;
+    let found = checked_plan(flags, false, broken_nets)?;
     let nets = found
         .into_iter()
         .flat_map(|(module, nets)| {
@@ -477,7 +493,7 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
             "--checked marks the plan of a spec that measures nothing: give it where no --type is, and only there".to_string(),
         ));
     }
-    for (name, planned_type) in checked_plan(flags, plan_kept)? {
+    for (name, planned_type) in checked_plan(flags, true, plan_kept)? {
         let requests = calls_bytes(&name, &planned_type.requests).map_err(one)?;
         write(&requested[&name], &requests).map_err(one)?;
         let compile_inputs = encoded(
@@ -494,9 +510,12 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
 }
 
 /// What `made` makes of the check that `flags` name, read and checked, of
-/// the spec's tests or of a look's queries (`plan`, `breaks`).
+/// the spec's tests or of a look's queries (`plan`, `breaks`), each wiring
+/// ablation in all its cases where `ablates`, else in one, which has the loop
+/// breaks of them all.
 fn checked_plan<T>(
     flags: &Flags,
+    ablates: bool,
     made: impl FnOnce(&Check, &Own) -> Result<T, Vec<String>>,
 ) -> Result<T, Vec<String>> {
     let one = |why: String| vec![why];
@@ -526,6 +545,7 @@ fn checked_plan<T>(
                 path,
                 flags.switch(LOOK_POSTLAYOUT),
                 flags.switch(LOOK_SPLICED),
+                ablates,
             )?;
             Some((found, path))
         }
@@ -549,19 +569,20 @@ fn checked_plan<T>(
     // call saving the nets, metering the terminals and reading the voltages
     // at the pins that its query's columns read, and each measure
     // of an instance that the look alters or writes whole of the bench held
-    // in memory beside the bench's own.
-    let held;
+    // in memory beside the bench's own; and the cases of each wiring ablation.
     let (bench, spec, spec_file, own) = match &lowered {
-        Some((found, path)) => {
-            held = found.bench(&loaded.bench);
+        Some(((found, held, cases), path)) => {
             let own = Own {
                 seeds: found.seeds.clone(),
                 saves: found.saves.clone(),
                 meters: found.meters.clone(),
                 readings: found.readings.clone(),
                 owned: found.owned.clone(),
+                ablated: (cases.iter())
+                    .map(|(measure, found)| (measure.clone(), found.ablations()))
+                    .collect(),
             };
-            (&held, &found.spec, *path, own)
+            (held, &found.spec, *path, own)
         }
         None => (
             &loaded.bench,

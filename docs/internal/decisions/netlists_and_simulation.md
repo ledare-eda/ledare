@@ -550,10 +550,18 @@ that it holds alone, and takes it out in both of the compiler's entries):
   `"capacitance_only"`'s join gives the whole extraction back where a net inside
   would go, which here would read as wiring without an effect.
 - It refuses an instance that the testbench doesn't have or that is no such
-  block, a net that the schematic doesn't have, an ablation that takes nothing
-  out, a pair without nets on one side, a net twice in one list, and a pair
-  twice, either way round. It accepts a pair without a capacitor between its
-  nets and a net that is one node already, as no effect is then the answer.
+  block, a net that the schematic doesn't have, an ablation that states nothing
+  to take out, a pair without nets on one side, a net twice in one list, and a
+  pair twice, either way round. It accepts a pair without a capacitor between
+  its nets and a net that is one node already, as no effect is then the answer.
+- A net that the simulation's loop break cuts isn't one to make one node: with
+  every terminal of the net on that node no cut parts the broken one from the
+  rest, so that the break is refused, in its own words, as if a dummy shared the
+  finger's diffusion. Whoever states an ablation leaves such a net out of it.
+
+It carries a name for a person, `case`, by which a failure and a listing say
+what the simulation went without, as its nets' flat names aren't those that
+sign-off gives them; no compile program reads it, and it is in no request.
 
 Unset, as every check has it, it changes no request, session digest or report.
 How the ngspice simulator takes it out is its own

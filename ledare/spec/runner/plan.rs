@@ -31,8 +31,8 @@ use spec_report_rust_proto::ledare::spec_report::Netlist;
 use crate::BlockUnderTest;
 use crate::compile;
 use crate::conditions::{
-    Condition, Mask, SupplyCap, gradients, has_duplicate_authored, monte_carlo, overridden,
-    resolve, supply_cap,
+    Condition, Mask, SupplyCap, ablated, gradients, has_duplicate_authored, monte_carlo,
+    overridden, resolve, supply_cap,
 };
 use crate::groups;
 use crate::hooks::fixture_of;
@@ -506,6 +506,11 @@ pub struct Own {
     /// formulas, the look's, at the call's condition, where the rest reads
     /// the bench's.
     pub owned: BTreeMap<String, Owned>,
+    /// Of each measure that is a wiring ablation, by its test's name and its
+    /// own, what each of its cases leaves out of the block's wiring, none of
+    /// the case of all of it: its population at each condition, each by its
+    /// place, which its call's id keeps (`spec_wiring_cases`).
+    pub ablated: BTreeMap<(String, String), Vec<Option<compile::WiringAblation>>>,
 }
 
 /// As [`plan`], of a pool of a look's own, its tests what `own` says of
@@ -685,14 +690,16 @@ impl Planner<'_> {
             ));
             return;
         };
-        let population = match &found.population {
-            Some(measure::Population::MonteCarlo(population)) => monte_carlo(
+        let cases = (self.own.ablated).get(&(test.name.clone(), found.name.clone()));
+        let population = match (&found.population, cases) {
+            (Some(measure::Population::MonteCarlo(population)), _) => monte_carlo(
                 condition,
                 mc_samples.unwrap_or(population.samples),
                 Mask::of(population).as_ref(),
             ),
-            Some(measure::Population::Gradients(_)) => gradients(condition),
-            None => vec![condition.clone()],
+            (Some(measure::Population::Gradients(_)), _) => gradients(condition),
+            (None, Some(cases)) => ablated(condition, cases),
+            (None, None) => vec![condition.clone()],
         };
         // Each sample that the test keeps, by its place in the population:
         // of a test that `kept` names, a call of no population, which has
@@ -803,11 +810,11 @@ impl Planner<'_> {
             .as_option()
             .map(|package| package.top.clone())
             .ok_or("a fixture without its testbench")?;
-        let Bound {
-            parameters,
+        let parameters = parameters(check, instance, measurement, fixture, &bench_scope, owner)?;
+        let Inside {
             probes: call_probes,
             terminals,
-        } = parameters(check, instance, measurement, fixture, &bench_scope, owner)?;
+        } = inside(&check.pool, instance, measurement)?;
         // A terminal's own walk, before any type runs, through the
         // schematic of an extracted block (ledare/sim/compile/terminal.rs).
         for terminal in &terminals {
@@ -925,9 +932,9 @@ impl Planner<'_> {
 
 /// A path that a `ledare.Probe` role binds, and whether the file says that it
 /// names a net or a pin.
-struct Probed {
-    kind: Kind,
-    path: String,
+pub struct Probed {
+    pub kind: Kind,
+    pub path: String,
 }
 
 impl Probed {
@@ -945,13 +952,49 @@ impl Probed {
     }
 }
 
-/// An instance's parameters as [`parameters`] binds them: its message, and
-/// the paths that its `ledare.Probe` and its `ledare.Terminal` roles bind,
-/// each in argument order.
-struct Bound {
-    parameters: protocol::Packed,
-    probes: Vec<Probed>,
-    terminals: Vec<String>,
+/// The paths inside the block under test that an instance binds to its type's
+/// roles, each in argument order: where a voltage is read (`ledare.Probe`), and
+/// where a loop breaks (`ledare.Terminal`).
+pub struct Inside {
+    pub probes: Vec<Probed>,
+    pub terminals: Vec<String>,
+}
+
+/// The paths that `instance`, of `measurement`, whose parameters' descriptors
+/// `pool` holds, binds inside the block under test.
+pub fn inside(
+    pool: &DescriptorPool,
+    instance: &Instance,
+    measurement: &MeasurementType,
+) -> Result<Inside, String> {
+    let descriptor = pool
+        .message_by_name(&measurement.parameters)
+        .ok_or_else(|| format!("the descriptors have no {}", measurement.parameters))?;
+    let mut found = Inside {
+        probes: Vec::new(),
+        terminals: Vec::new(),
+    };
+    for given in &instance.arguments {
+        let names = match &given.value {
+            Some(argument::Value::Reference(one)) => std::slice::from_ref(&**one),
+            Some(argument::Value::References(many)) => &many.names,
+            _ => continue,
+        };
+        let Some(FieldType::Role { role, .. }) = descriptor
+            .field_by_name(&given.name)
+            .map(|field| field_type(pool, field))
+        else {
+            continue;
+        };
+        for name in names {
+            match role.binds {
+                Binds::Probe => found.probes.push(Probed::of(name)?),
+                Binds::Terminal => found.terminals.push(name.name.clone()),
+                Binds::Net | Binds::Element(_) => {}
+            }
+        }
+    }
+    Ok(found)
 }
 
 /// That `path`, a terminal that a look meters, names one of `fixture`'s by
@@ -981,7 +1024,7 @@ fn resolved_meter(fixture: &compile::Fixture, path: &str) -> Result<(), String> 
 /// which is the call's error, before any type runs. Gives the extracted
 /// module and the net that the cut is of; nothing for a device of a
 /// schematic, whose break needs no cut.
-fn resolved_terminal(
+pub fn resolved_terminal(
     fixture: &compile::Fixture,
     path: &str,
 ) -> Result<Option<(String, String)>, String> {
@@ -1032,8 +1075,7 @@ fn resolved_terminal(
 /// `instance`'s parameters, a message of `measurement`'s parameters
 /// type, each argument evaluated in `scope`, of the bench's file, or where
 /// a look writes it, of `owner`, in its scope, of the look's, and each role
-/// bound to what its argument names of `fixture`, together with every bound
-/// `ledare.Probe` and `ledare.Terminal` path in argument order.
+/// bound to what its argument names of `fixture`.
 fn parameters(
     check: &Check,
     instance: &Instance,
@@ -1041,13 +1083,11 @@ fn parameters(
     fixture: &Fixture,
     bench_scope: &Scope,
     owner: Option<Owner>,
-) -> Result<Bound, String> {
+) -> Result<protocol::Packed, String> {
     let pool = &check.pool;
     let mut message = DynamicMessage::new_by_name(pool.clone(), &measurement.parameters)
         .ok_or_else(|| format!("the descriptors have no {}", measurement.parameters))?;
     let descriptor = pool.message(message.message_index());
-    let mut probes = Vec::new();
-    let mut terminals = Vec::new();
     for given in &instance.arguments {
         let name = &given.name;
         let (scope, file) = match owner {
@@ -1061,11 +1101,6 @@ fn parameters(
             (FieldType::Role { role, repeated }, Some(argument::Value::Reference(one)))
                 if !repeated =>
             {
-                match role.binds {
-                    Binds::Probe => probes.push(Probed::of(one)?),
-                    Binds::Terminal => terminals.push(one.name.clone()),
-                    Binds::Net | Binds::Element(_) => {}
-                }
                 bound(check, fixture, role.binds, role.message, name, &one.name)?
             }
             (FieldType::Role { role, repeated }, Some(argument::Value::References(many)))
@@ -1073,11 +1108,6 @@ fn parameters(
             {
                 let mut roles = Vec::new();
                 for one in &many.names {
-                    match role.binds {
-                        Binds::Probe => probes.push(Probed::of(one)?),
-                        Binds::Terminal => terminals.push(one.name.clone()),
-                        Binds::Net | Binds::Element(_) => {}
-                    }
                     roles.push(bound(
                         check,
                         fixture,
@@ -1163,14 +1193,10 @@ fn parameters(
             .try_set(field, value)
             .map_err(|error| format!("{name}: {error}"))?;
     }
-    Ok(Bound {
-        parameters: protocol::Packed {
-            type_name: measurement.parameters.clone(),
-            payload: message.encode_to_vec(),
-            ..Default::default()
-        },
-        probes,
-        terminals,
+    Ok(protocol::Packed {
+        type_name: measurement.parameters.clone(),
+        payload: message.encode_to_vec(),
+        ..Default::default()
     })
 }
 

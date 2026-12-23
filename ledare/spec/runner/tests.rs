@@ -3114,6 +3114,86 @@ fn a_masked_populations_samples_carry_its_mask_to_the_compiler() {
     }
 }
 
+/// A look's wiring ablation, as `spec_wiring_cases` makes its cases: a call of
+/// each at each condition, by its place, all of the wiring with a condition that
+/// states none, and an instance's own condition with its case.
+#[test]
+fn a_wiring_ablation_plans_each_of_its_cases_at_each_condition() {
+    let types = [probe(false)];
+    let pool = pool();
+    let messages = messages(&pool);
+    let bench = read_bench(BENCH).expect("the bench reads");
+    let spec = read_spec(&spec_text(
+        r#""ablated": test(
+            conditions = corners("tt", "ff"),
+            measures = [m := bench().gain, nominal := bench().nominal_gain, whole := bench().gain],
+            expect = [at_least(m.gain, q("1 V/V"), label = "gain")],
+        ),"#,
+    ))
+    .expect("the spec reads");
+    let ablation = compile::WiringAblation {
+        instance: "DUT".to_string(),
+        resistance: vec!["out".to_string()],
+        case: "R out".to_string(),
+        ..Default::default()
+    };
+    let of = |measure: &str| ("ablated".to_string(), measure.to_string());
+    let cases = vec![None, Some(ablation.clone())];
+    let block = block();
+    let planned = plan_kept(
+        &Check {
+            bench: &bench,
+            spec: &spec,
+            bench_file: "test.bench",
+            spec_file: "test.look",
+            pool,
+            types: &types,
+            block: &block,
+            messages: &messages,
+            stages: 1,
+            unsimulated: &[],
+            defers_layout: false,
+        },
+        &Own {
+            ablated: BTreeMap::from([(of("m"), cases.clone()), (of("nominal"), cases)]),
+            ..Own::default()
+        },
+    )
+    .expect("plans");
+    let calls = &planned["probe"].compile_inputs.calls;
+    let found: Vec<(&str, &str, Option<&compile::WiringAblation>)> = (calls.iter())
+        .map(|call| {
+            let condition = &call.condition;
+            let left_out = condition.wiring_ablation.as_option();
+            (call.id.as_str(), condition.corner.as_str(), left_out)
+        })
+        .collect();
+    let out = Some(&ablation);
+    assert_eq!(
+        found,
+        [
+            ("ablated/0/m/0", "tt", None),
+            ("ablated/0/m/1", "tt", out),
+            ("ablated/0/nominal/0", "ss", None),
+            ("ablated/0/nominal/1", "ss", out),
+            ("ablated/0/whole/0", "tt", None),
+            ("ablated/1/m/0", "ff", None),
+            ("ablated/1/m/1", "ff", out),
+            ("ablated/1/nominal/0", "ss", None),
+            ("ablated/1/nominal/1", "ss", out),
+            ("ablated/1/whole/0", "ff", None),
+        ]
+    );
+    // All of the wiring is planned as a measure of no ablation is, and each
+    // condition crosses back whole.
+    assert_eq!(calls[0].condition, calls[4].condition);
+    let pdk = block.pdk.as_option().expect("a PDK");
+    for call in calls {
+        let (back, _) = crate::hooks::condition_of(&call.condition, pdk).expect("it reads back");
+        assert_eq!(back.proto(), *call.condition, "{}", call.id);
+    }
+}
+
 #[test]
 fn a_search_of_which_a_test_keeps_no_sample_needs_no_stages() {
     // Of two populations of a search, the seeds that a test keeps

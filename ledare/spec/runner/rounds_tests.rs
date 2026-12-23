@@ -486,6 +486,66 @@ fn a_calls_meters_stand_beside_its_simulations_probes_in_every_stage() {
     );
 }
 
+/// A case of a look's wiring ablation, of a call's condition, is each of its
+/// simulations', a search's later stage's too, and a later stage's failure names
+/// it.
+#[test]
+fn a_calls_wiring_ablation_is_its_simulations_in_every_stage() {
+    let ablation = compile::WiringAblation {
+        instance: "DUT".to_string(),
+        resistance: vec!["XC.outn".to_string(), "XC.outp".to_string()],
+        case: "R XC/outn+XC/outp".to_string(),
+        ..Default::default()
+    };
+    let mut first = first();
+    (first.compile_inputs.get_mut("scan"))
+        .expect("the scan's inputs")
+        .calls[0]
+        .condition
+        .get_or_insert_default()
+        .wiring_ablation = MessageField::some(ablation.clone());
+    let gather = |previous, responses: &BTreeMap<_, _>, stage| {
+        let none = BTreeSet::new();
+        gathered(previous, &first, &types(), responses, &none, false, stage)
+    };
+    let left_out = |found: &[simulations_rust_proto::ledare::sim::StageSimulation]| {
+        (found.iter())
+            .map(|found| {
+                let condition = &found.condition;
+                (
+                    found.invocation.clone(),
+                    condition.wiring_ablation.as_option().cloned(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let round = gather(None, &responses(), 0).expect("a round");
+    let scan = ("t/0/s/0".to_string(), Some(ablation));
+    assert_eq!(
+        left_out(&round.simulations.simulations),
+        [
+            ("t/0/a/0".to_string(), None),
+            scan.clone(),
+            scan.clone(),
+            ("t/1/a/0".to_string(), None),
+        ]
+    );
+    let of_scan = |response| BTreeMap::from([("t/0/s/0".to_string(), response)]);
+    let next = of_scan(planned(vec![simulation("s3")], Some("test.State2")));
+    let second = gather(Some(&round.plan), &next, 1).expect("a round");
+    assert_eq!(left_out(&second.simulations.simulations), [scan]);
+    let failed = of_scan(protocol::Response {
+        outcome: Some(Outcome::Error("no crossing".to_string())),
+        ..Default::default()
+    });
+    assert_eq!(
+        gather(Some(&round.plan), &failed, 1).err(),
+        Some(vec![
+            "test t, measure s [t/0/s/0] (tt, without R XC/outn+XC/outp), advance from stage 1: no crossing".to_string()
+        ])
+    );
+}
+
 #[test]
 fn the_first_rounds_plan_is_plan_stage_s() {
     let first = first();
