@@ -414,6 +414,36 @@ fn a_report_records_each_tests_measurements_at_its_conditions_in_its_names_order
 }
 
 #[test]
+fn a_report_records_what_run_only_narrows_its_check_to() {
+    let pool = pool();
+    let marked = TESTS.replace(r#""slopes": test("#, r#""slopes": test(run_only = True, "#);
+    // Every shard's report names the marks whole, the kept test's
+    // measurements alone among its cases.
+    for shard in [Shard::WHOLE, Shard { index: 1, count: 2 }] {
+        let found = shard_report(
+            &marked,
+            &extracted(&pool, &gains()),
+            &reported(),
+            &Preparation::default(),
+            no_stages(),
+            shard,
+        )
+        .expect("a report");
+        let narrowed = found.run_only.as_option().expect("narrowed");
+        assert_eq!(narrowed.kept, ["test_slopes"]);
+        assert_eq!(narrowed.left_out, ["test_response", "test_mismatch"]);
+        assert!(
+            found.measurements.iter().all(|m| m.test == "test_slopes"),
+            "{:?}",
+            found.measurements
+        );
+    }
+    // A spec that marks none narrows nothing.
+    let whole = simple_report(TESTS, &extracted(&pool, &gains()));
+    assert!(!whole.run_only.is_set());
+}
+
+#[test]
 fn each_records_a_maps_figures_apart_in_its_keys_order() {
     // As spec.py's `each` records a mapping that a Python spec sorted:
     // each key's figure a measurement of its own, labelled by its key.

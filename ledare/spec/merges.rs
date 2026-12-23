@@ -134,7 +134,8 @@ fn shards_of(report: &SpecReport) -> Vec<(Key<'_>, Shard<'_>)> {
 /// typed unit's kind converted into it, as a whole run's summary converts
 /// them (`summaries::label_units`). An error where a check's shards have different LVS
 /// reports, or leave different tests to the check after layout
-/// (`left_to_layout`, which each names whole), or where `combined` can't
+/// (`left_to_layout`, which each names whole), or that `run_only` narrows
+/// differently (which each names whole too), or where `combined` can't
 /// give a label's worst of all.
 pub fn merge(reports: &[SpecReport]) -> Result<Vec<SpecReport>, Error> {
     let checks = summaries::grouped(reports.iter().map(|report| {
@@ -212,6 +213,13 @@ pub fn merge(reports: &[SpecReport]) -> Result<Vec<SpecReport>, Error> {
             if target.postlayout_subsets != report.postlayout_subsets {
                 return Err(Error(
                     "cannot combine shards with different post-layout subsets".to_owned(),
+                ));
+            }
+            // Every shard names what the spec's `run_only` marks narrowed
+            // the check to, which the merge takes once.
+            if target.run_only != report.run_only {
+                return Err(Error(
+                    "cannot combine shards that run_only narrows differently".to_owned(),
                 ));
             }
             target

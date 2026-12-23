@@ -802,11 +802,16 @@ fn scales(values: &[f64]) -> String {
 /// instances without a scale; then of each that the block declines or
 /// scales, that nothing rests on it or that its scale is the estimate's
 /// own; and of each mismatch's estimate that the block declines or
-/// overrides, that nothing rests on it or that its figure is the
+/// overrides, that nothing rests on it, but of a check whose tests the
+/// spec's `run_only` marks leave some out, or that its figure is the
 /// estimate's own.
 pub fn estimate_problems(report: &SpecReport) -> Vec<String> {
     let mut found = Vec::new();
     let pdk = &report.pdk;
+    let narrowed = report
+        .run_only
+        .as_option()
+        .is_some_and(|narrowed| !narrowed.left_out.is_empty());
     for stressed in &report.stressed {
         // Python's `own_scale or 1.0`: a scale of either zero is none.
         let given = if stressed.declined {
@@ -944,7 +949,9 @@ pub fn estimate_problems(report: &SpecReport) -> Vec<String> {
         } else {
             continue;
         };
-        if chosen.tests.is_empty() {
+        // Of a check that the spec's `run_only` marks narrow, the tests that
+        // rest on it may be those that they leave out, so it can't say.
+        if chosen.tests.is_empty() && !narrowed {
             found.push(format!(
                 "{taken}, but nothing in the block rests on it on {pdk}: no Monte Carlo test's \
                  samples have a unit of `{}` ({}); remove it",
@@ -1011,6 +1018,90 @@ pub fn describe_left_to_layout(report: &SpecReport) -> Vec<String> {
             )
         })
         .collect()
+}
+
+/// What the spec's `run_only` marks narrowed `report`'s check to, as the
+/// spec test prints it and the sign-off table says it, or None where the
+/// spec marks none: "run_only narrows the check to test_rate and
+/// test_rungs, 2 of its 5 tests; test_lead, test_levels and test_start
+/// aren't run".
+pub fn describe_run_only(report: &SpecReport) -> Option<String> {
+    let narrowed = report.run_only.as_option()?;
+    let kept = listed(&narrowed.kept).unwrap_or_else(|_| "no test".to_owned());
+    let all = narrowed.kept.len() + narrowed.left_out.len();
+    Some(match listed(&narrowed.left_out) {
+        Ok(left_out) => format!(
+            "run_only narrows the check to {kept}, {} of its {all} tests; {left_out} {} run",
+            narrowed.kept.len(),
+            if narrowed.left_out.len() == 1 {
+                "isn't"
+            } else {
+                "aren't"
+            }
+        ),
+        // Marks of every test leave none out, but still mark a reading.
+        Err(_) if all == 1 => format!("run_only marks the check's one test, {kept}"),
+        Err(_) => format!("run_only marks all {all} of the check's tests, {kept}"),
+    })
+}
+
+/// The spec test's last line of a check that the spec's `run_only` marks
+/// narrow, which fails it whatever the marked tests found, or None where
+/// the spec marks none: how many of the check's tests ran, the marked tests
+/// that a check before layout leaves out, as they need the drawn layout
+/// (`left_to_layout`), and whether those that ran `passed`, of them only
+/// those that the test's `--test` selects where it selects any; then that
+/// the check fails until the marks are removed, so that no reading is taken
+/// for the whole spec's verdict. `report` is the check's whole, before the
+/// test selects any of it.
+pub fn run_only_verdict(report: &SpecReport, passed: bool, selected: &[String]) -> Option<String> {
+    let narrowed = report.run_only.as_option()?;
+    let all = narrowed.kept.len() + narrowed.left_out.len();
+    let (waiting, ran): (Vec<&String>, Vec<&String>) = narrowed
+        .kept
+        .iter()
+        .partition(|test| report.left_to_layout.iter().any(|left| &left.test == *test));
+    let mut said = match (
+        ran.len(),
+        narrowed.left_out.is_empty() && waiting.is_empty(),
+    ) {
+        (1, true) => "the check's one test ran".to_owned(),
+        (count, true) => format!("all {count} of the check's tests ran"),
+        (0, false) if all == 1 => "the check's one test didn't run".to_owned(),
+        (0, false) => format!("none of the check's {all} tests ran"),
+        (count, false) => format!("{count} of the check's {all} tests ran"),
+    };
+    let judged: Vec<&String> = ran
+        .iter()
+        .copied()
+        .filter(|test| selected.is_empty() || selected.contains(test))
+        .collect();
+    if let Ok(names) = listed(&judged) {
+        let found = match (judged.len(), passed) {
+            (1, true) => "it passes",
+            (1, false) => "it fails, as above",
+            (_, true) => "they pass",
+            (_, false) => "they fail, as above",
+        };
+        if judged.len() < ran.len() {
+            said.push_str(&format!(", and of them --test judges {names}: {found}"));
+        } else {
+            said.push_str(&format!(", and {found}"));
+        }
+    }
+    // In the words that every reader shares, which promise no check after
+    // layout, as a target without a layout has none
+    // (`describe_left_to_layout`).
+    if let Ok(names) = listed(&waiting) {
+        said.push_str(&format!(
+            "; {names} {} the drawn layout, which a check before layout doesn't read",
+            if waiting.len() == 1 { "needs" } else { "need" }
+        ));
+    }
+    Some(format!(
+        "Narrowed by run_only: {said}; the check fails while the spec marks run_only: remove it \
+         to check the whole spec"
+    ))
 }
 
 /// The words for a reduction to `level`, or None of the full extraction.
@@ -1253,7 +1344,9 @@ fn evaluated(summary: &ExpectationSummary) -> &'static str {
 /// unlisted, as an item, what fails of Ledare's estimates
 /// (`estimate_problems`), and a listed expectation that meets its limit at
 /// every condition, or that the spec doesn't have. With `tests`, the
-/// methods that the test selects, only their entries are judged.
+/// methods that the test selects, only their entries are judged, and of a
+/// check that the spec's `run_only` marks narrow, none of a test that they
+/// leave out.
 pub fn problems(
     report: &SpecReport,
     listed: &Listed,
@@ -1302,8 +1395,15 @@ pub fn problems(
     for summary in &report.expectations {
         summaries.insert((&summary.test, &summary.label), summary);
     }
+    // A test that the spec's `run_only` marks leave out has no summary of
+    // the check's, so its entries are neither met nor stale.
+    let left_out = report
+        .run_only
+        .as_option()
+        .map(|narrowed| narrowed.left_out.as_slice())
+        .unwrap_or_default();
     for (test, label) in listed.keys() {
-        if !tests.is_empty() && !tests.contains(test) {
+        if (!tests.is_empty() && !tests.contains(test)) || left_out.contains(test) {
             continue;
         }
         let lists = format!(
@@ -1341,8 +1441,9 @@ pub fn problems(
 
 /// The lines that the spec test prints of `report`, each as it is made,
 /// to `out`, so that a line made before one that fails is printed: its
-/// block, PDK and module, and whether after layout; what it simulates of the
-/// extracted wiring, where that is reduced (`describe_pex`); the cap on its
+/// block, PDK and module, and whether after layout; what the spec's
+/// `run_only` marks narrow it to (`describe_run_only`); what it simulates of
+/// the extracted wiring, where that is reduced (`describe_pex`); the cap on its
 /// supplies, the mismatches and the stress of Ledare's choosing that it
 /// rests on; each expectation's worst, with its limit and margin, and why
 /// the target accepts its shortfall, where `listed` says; each test that it
@@ -1363,6 +1464,9 @@ pub fn print_summary(
         "Spec report for {} on {} ({}), {when}:",
         report.block, report.pdk, report.module
     ));
+    if let Some(narrowed) = describe_run_only(report) {
+        out(format!("  {narrowed}"));
+    }
     if !report.child_forms.is_empty() {
         for line in &report.resting {
             out(format!("  {line}"));

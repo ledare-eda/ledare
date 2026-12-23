@@ -117,6 +117,36 @@ fn chosen_with(
 }
 
 #[test]
+fn a_query_of_a_test_that_run_only_leaves_out_says_so() {
+    let marked = SPEC.replace("\"plain\": test(", "\"plain\": test(run_only = True, ");
+    assert_ne!(marked, SPEC, "the spec has a test plain");
+    let spec = read_spec(&marked).expect("the spec reads");
+    let formulas = Formulas::of(&spec.formulas, "spec").expect("its formulas");
+    let faults = |test: &str| {
+        let look = read_look(&format!(
+            "look(queries = {{\"q\": query(test = \"{test}\")}})\n"
+        ))
+        .expect("the look reads");
+        messages(chosen(
+            &look,
+            &spec,
+            &formulas,
+            "spec",
+            &pdk(),
+            false,
+            &Pool::default(),
+        ))
+    };
+    assert_eq!(faults("plain"), Vec::<String>::new());
+    assert_eq!(
+        faults("corners"),
+        [
+            "query q reads test corners, which the block's checks don't run while its spec marks other tests run_only: mark it run_only too, or remove run_only"
+        ]
+    );
+}
+
+#[test]
 fn a_tests_query_chooses_among_the_calls_that_its_conditions_resolve_to() {
     assert_eq!(
         chosen_of("corners", "corners(\"ss\") * temperatures(125)"),

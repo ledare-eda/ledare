@@ -27,7 +27,8 @@ use pool_reading::estimate_firmness;
 use python_format::{format_g, format_general};
 use reading::merges::merge;
 use reading::words::{
-    Fault, Listed as Known, UNSIMULATED, describe_unsimulated, merged_supply_cap, problems, resting,
+    Fault, Listed as Known, UNSIMULATED, describe_run_only, describe_unsimulated,
+    merged_supply_cap, problems, resting,
 };
 use reports::summaries::summarize;
 use signoff_table_rust_proto::ledare::signoff::table::{
@@ -138,7 +139,8 @@ pub fn known(listed: &Listed) -> Result<Known, String> {
 
 /// The spec's line (`spec_line`), of its reports before layout, `before`,
 /// and after it, `after`, each a check's shards, read after layout only of
-/// a block with a layout: Not OK where a check fails, or where the block
+/// a block with a layout: Not OK where a check fails, where the spec's
+/// `run_only` marks narrow one, or where the block
 /// lists a shortfall after layout; Unchecked where its spec checks leave
 /// tests out (`unsimulated`), which its result says, with why and that it
 /// marks the block unfinished; else OK. Refused where table.py raises.
@@ -181,6 +183,11 @@ pub fn spec_line(
             && report.left_to_layout.is_empty()
         {
             found.push("the reports record no evaluation".to_string());
+        }
+        // A check that the spec's `run_only` marks narrow judged part of the
+        // spec, a reading's, which no table rates met.
+        if let Some(narrowed) = describe_run_only(&report) {
+            found.push(narrowed);
         }
         found_problems.extend(found.iter().map(|problem| format!("{when}, {problem}")));
         runs.push(report);

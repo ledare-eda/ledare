@@ -36,7 +36,10 @@ which a target that draws no layout lacks.
 `--test`, which can be repeated (`bazel test ...
 --test_arg=--test=test_offset`), judges only those of the spec's methods,
 and the target's entries of them, from reports that hold all of them, and
-the check's own errors (`reports.CHECKS`) whichever it selects.
+the check's own errors (`reports.CHECKS`) whichever it selects. A check
+that the spec's `run_only` marks narrow (`SpecReport.run_only`) fails
+whatever its marked tests found, after its verdict of them, so that a
+reading is never taken for the whole spec's.
 
 The words in which the test and the tables describe a report, and the merge
 of a check's shards, are the expectation core's, in Rust (ledare/spec/words.rs,
@@ -453,6 +456,7 @@ def main(argv: Sequence[str]) -> int:
         )
         return 1
     (report,) = checks
+    whole = report
     if args.test:
         known = (
             {m.test for m in report.measurements}
@@ -461,11 +465,22 @@ def main(argv: Sequence[str]) -> int:
         )
         unknown = sorted(set(args.test) - known)
         if unknown:
-            print(
-                f"the reports have no test {', '.join(unknown)}; they have "
-                f"{', '.join(sorted(known))}",
-                file=sys.stderr,
-            )
+            # A test that the spec's `run_only` marks leave out, which the
+            # check didn't run.
+            marked_out = [test for test in unknown if test in report.run_only.left_out]
+            if marked_out:
+                print(
+                    f"the reports have no test {', '.join(marked_out)}, as the spec "
+                    "marks other tests run_only: mark it too, or remove run_only",
+                    file=sys.stderr,
+                )
+            rest = [test for test in unknown if test not in marked_out]
+            if rest:
+                print(
+                    f"the reports have no test {', '.join(rest)}; they have "
+                    f"{', '.join(sorted(known))}",
+                    file=sys.stderr,
+                )
             return 1
         report = select(report, args.test)
     # Its shards' summaries, in order.
@@ -485,8 +500,16 @@ def main(argv: Sequence[str]) -> int:
         print(f"\n{len(found)} failure(s):")
         for failure in found:
             print(failure)
+    # A check that the spec's `run_only` marks narrow fails after its
+    # verdict of the marked tests that ran, of those that `--test` selects,
+    # so that a reading is never taken for the whole spec's.
+    narrowed = _reading.run_only_verdict(
+        whole.SerializeToString(), not found, list(args.test)
+    )
+    if narrowed is not None:
+        print(f"\n{narrowed}")
         return 1
-    return 0
+    return 1 if found else 0
 
 
 if __name__ == "__main__":

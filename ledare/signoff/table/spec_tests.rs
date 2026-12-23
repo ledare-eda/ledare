@@ -160,6 +160,37 @@ fn a_block_without_a_layout() {
     assert!(line.joined && line.resting.is_empty() && line.items.is_empty());
 }
 
+/// A check that the spec's `run_only` marks narrow, a reading's, is Not OK
+/// whatever its marked tests found, saying what the marks left out, of
+/// either check.
+#[test]
+fn a_check_that_run_only_narrows_is_not_ok() {
+    for narrowed_after in [false, true] {
+        let (mut before, mut after) = reports();
+        let narrowed = if narrowed_after {
+            &mut after
+        } else {
+            &mut before
+        };
+        narrowed[0].run_only = buffa::MessageField::some(spec_report_rust_proto::ledare::RunOnly {
+            kept: vec!["test_delay".to_string()],
+            left_out: vec!["test_area".to_string()],
+            ..Default::default()
+        });
+        let line = spec_line(&before, &after, &none(), true).unwrap();
+        assert_eq!(line.rating.as_known(), Some(Rating::NOT_OK));
+        let when = if narrowed_after { "after" } else { "before" };
+        assert!(
+            line.result.contains(&format!(
+                "{when} layout, run_only narrows the check to test_delay, 1 of its 2 tests; \
+                 test_area isn't run"
+            )),
+            "{}",
+            line.result
+        );
+    }
+}
+
 /// `test_area`, which the check before layout leaves out, as it needs the
 /// drawn layout.
 fn left_area() -> spec_report_rust_proto::ledare::LeftToLayout {

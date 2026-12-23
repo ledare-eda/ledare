@@ -927,7 +927,8 @@ fn branches(expanded: &Expanded) -> Vec<Vec<Axis>> {
 
 /// Of `spec`'s tests, by name, why `pool` runs none of each that it leaves
 /// out, as a fault of a query of it ends: one that its tests don't name;
-/// one that measures a simulation that its unsimulated leaves out; one that
+/// one that the spec's `run_only` marks leave out; one that measures a
+/// simulation that its unsimulated leaves out; one that
 /// needs the drawn layout, which a pool before layout leaves to the block's
 /// check after layout, of a block with a layout (`spec_runner::plan::checked`,
 /// on the tests that the pool's tests name, as the runner selects them); or
@@ -980,6 +981,14 @@ fn left_out(spec: &Spec, pool: &Pool) -> Result<HashMap<String, String>, String>
             } else {
                 format!("which no check of the block runs, as {why}, and it has no layout to draw")
             }
+        } else if tests
+            .run_only
+            .as_ref()
+            .is_some_and(|narrowed| narrowed.left_out.iter().any(|found| found.name == name))
+        {
+            "which the block's checks don't run while its spec marks other tests run_only: \
+             mark it run_only too, or remove run_only"
+                .to_string()
         } else if !tests.run.iter().any(|found| found.name == name) {
             let mut kinds: Vec<&str> = test
                 .measures

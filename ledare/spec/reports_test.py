@@ -227,6 +227,61 @@ class SpecTestTest(unittest.TestCase):
         selected = reading.select(report, ["test_threshold"])
         self.assertEqual(list(selected.left_to_layout), [])
 
+    def test_a_check_that_run_only_narrows_fails_after_its_verdict(self) -> None:
+        """A check that the spec's `run_only` marks narrow fails whatever its
+        marked tests found, saying so first and last, so that a reading is
+        never taken for the whole spec's verdict."""
+        report = _passing()
+        report.run_only.kept.append("test_threshold")
+        report.run_only.left_out.append("test_area")
+        code, printed = _test(*_written(report))
+        self.assertEqual(code, 1, printed)
+        lines = printed.splitlines()
+        self.assertEqual(
+            lines[1],
+            "  run_only narrows the check to test_threshold, 1 of its 2 tests; "
+            "test_area isn't run",
+        )
+        self.assertIn("PASS test_threshold/threshold", printed)
+        self.assertNotIn("failure(s)", printed)
+        self.assertEqual(
+            lines[-1],
+            "Narrowed by run_only: 1 of the check's 2 tests ran, and it passes; the "
+            "check fails while the spec marks run_only: remove it to check the "
+            "whole spec",
+        )
+        # A test that the marks leave out, which `--test` names, isn't run.
+        (path,) = _written(report)
+        code, printed = _test(path, "--test=test_area")
+        self.assertEqual(code, 1, printed)
+        self.assertIn(
+            "the reports have no test test_area, as the spec marks other tests "
+            "run_only: mark it too, or remove run_only",
+            printed,
+        )
+        code, printed = _test(path, "--test=test_threshold")
+        self.assertEqual(code, 1, printed)
+        self.assertTrue(
+            printed.splitlines()[-1].startswith(
+                "Narrowed by run_only: 1 of the check's 2 tests ran, and it passes;"
+            ),
+            printed,
+        )
+        # Of marked tests that fail, their failures, then the same last line.
+        failing = _failing()
+        for shard in failing:
+            shard.run_only.kept.append("test_threshold")
+        code, printed = _test(*_written(*failing))
+        self.assertEqual(code, 1, printed)
+        self.assertIn("3 failure(s):", printed)
+        self.assertTrue(
+            printed.splitlines()[-1].startswith(
+                "Narrowed by run_only: the check's one test ran, and it fails, as "
+                "above;"
+            ),
+            printed,
+        )
+
     def test_reports_of_two_checks_are_refused(self) -> None:
         other = _passing()
         other.pdk = "gf180mcuD"

@@ -3207,7 +3207,10 @@ bazel test //blocks/inverter:inverter_sky130A --test_arg=--test=test_static_leve
 
 The `--test` argument can be repeated, each a test as a report names it,
 `test_<name>`. It selects from the reports, which hold every test, so a cold run
-still prepares the shared simulation pool and checks every test.
+still prepares the shared simulation pool and checks every test. To simulate
+only a few tests, mark them `run_only = True` in the spec for the reading
+([bench_format.md](bench_format.md#a-spec)): the check then plans those alone,
+and fails until the marks are removed.
 
 Symmetry calibration also uses declared solver actions, through voltage,
 held-device and mismatch stages. Standalone sweep binaries execute the same

@@ -980,6 +980,22 @@ spec(
     (omitted conditions shown calmly as `"not run after layout"`), and sweep
     tables (keyed footnote marks on affected post-layout cells and
     `"Worst value over checked conditions"` in the legend).
+- `run_only = True` marks a test for a reading: while any test of the spec is
+  marked, both of its checks, before and after layout, plan, simulate and report
+  the marked tests alone. Use it to ask a few tests a quick question, after a
+  redraw say, without cutting the spec by hand. The formatter prints the mark
+  first in its test, beside the test's name. A marked test keeps all its
+  measures and expectations, and its calls are named as the whole spec's are, so
+  that its transients' and DC sweeps' sessions are the whole check's and come
+  from the cache when the marks are gone
+  ([simulations.md](simulations.md#bazel-ownership-and-caching)). A narrowed
+  check never passes: its test prints the marked tests' verdict, then fails,
+  saying how many of the check's tests ran, and the sign-off table rates its
+  Spec line Not OK. A project's lint (`ledare_lint` with its `spec` checker,
+  which `bazel build --config=lint //...` builds) refuses a marked test, so that
+  no commit keeps the mark; the formatter's check accepts it, as the formatter
+  wrote it. A check whose target's `unsimulated` leaves out every marked test is
+  refused, as it would run none.
 - Its conditions and its expressions read the spec's formulas (Formulas).
 - Its expectations are `at_least(value, limit, ...)`, `at_most`,
   `between(value, low, high, ...)`, `within(value, target, <band> = ..., ...)`
@@ -1925,7 +1941,11 @@ requirements or types, and prints it: in a Ledare checkout (or a project
 configured with `ledare_format` from `@ledare//ledare/format:defs.bzl`),
 `bazel run //:format` formats every `.bench` and `.spec` file with `spec_fmt`,
 and `bazel run //:format.check` checks them; both take paths after `--`. A file
-whose shape doesn't read is left as it is, and its diagnostics fail both.
+whose shape doesn't read is left as it is, and its diagnostics fail both. A
+project's lint (`ledare_lint`, which `bazel build --config=lint //...` builds)
+checks each file so too, and refuses besides a spec's test marked
+`run_only = True`, a reading's mark that no commit keeps; the formatter prints
+the mark, and its check accepts it.
 
 - The [file comment](#file-comments) first, with its lines unwrapped.
 

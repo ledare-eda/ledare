@@ -669,6 +669,64 @@ fn problems_take_the_targets_entries_after_layout() {
 }
 
 #[test]
+fn run_only_leaves_the_entries_of_the_tests_that_it_leaves_out_unjudged() {
+    // After layout, of a check that the marks narrow to test_gain and
+    // test_offset, an entry of test_slew, which they leave out, has no
+    // summary, which is neither met nor stale; an entry that names no test
+    // is stale still.
+    let mut narrowed = report(Netlist::EXTRACTED);
+    narrowed.errors.clear();
+    narrowed.measurements.retain(|m| m.passed);
+    narrowed.expectations[1].failures = 0;
+    narrowed.expectations[1].passed = true;
+    narrowed.run_only = MessageField::some(spec_report_rust_proto::ledare::RunOnly {
+        kept: vec!["test_gain".to_owned(), "test_offset".to_owned()],
+        left_out: vec!["test_slew".to_owned()],
+        ..Default::default()
+    });
+    let entries = listed(&[(("test_slew", "slew"), "why"), (("test_z", "z"), "why")]);
+    assert_eq!(
+        problems(&narrowed, &entries, &[]),
+        Ok(vec![
+            "the target's exceptions file lists z: z for postlayout, which names no expectation of the \
+             spec's after layout: they are gain: gain, offset: offset"
+                .to_owned()
+        ])
+    );
+}
+
+#[test]
+fn a_narrowed_check_can_say_nothing_of_a_declined_mismatch_estimates_tests() {
+    let declined = ChosenMismatch {
+        estimate: "estimated_resistor_mismatch".to_owned(),
+        declined: true,
+        device_class: "poly_high".to_owned(),
+        cell: "ppolyf_u_1k".to_owned(),
+        ..Default::default()
+    };
+    let mut whole = report(Netlist::SCHEMATIC);
+    whole.chosen = vec![declined];
+    let unused = "its exceptions file declines estimated_resistor_mismatch (estimate_decline), \
+                  but nothing in the block rests on it on sky130A: no Monte Carlo test's samples \
+                  have a unit of `poly_high` (ppolyf_u_1k); remove it";
+    assert_eq!(estimate_problems(&whole), [unused]);
+    // The tests that rest on it may be those that the marks leave out.
+    let mut narrowed = whole.clone();
+    narrowed.run_only = MessageField::some(spec_report_rust_proto::ledare::RunOnly {
+        kept: vec!["test_gain".to_owned()],
+        left_out: vec!["test_offset".to_owned()],
+        ..Default::default()
+    });
+    assert_eq!(estimate_problems(&narrowed), Vec::<String>::new());
+    // Marks of every test leave none out, so it says so still.
+    narrowed.run_only = MessageField::some(spec_report_rust_proto::ledare::RunOnly {
+        kept: vec!["test_gain".to_owned(), "test_offset".to_owned()],
+        ..Default::default()
+    });
+    assert_eq!(estimate_problems(&narrowed), [unused]);
+}
+
+#[test]
 fn the_summary_is_printed_line_by_line() {
     let mut lines = Vec::new();
     let entries = listed(&[(("test_offset", "offset"), "")]);
@@ -891,6 +949,143 @@ fn a_test_that_needs_the_drawn_layout_is_a_line_of_its_own() {
     // It fails nothing.
     before.measurements.retain(|m| m.passed);
     assert_eq!(problems(&before, &Listed::new(), &[]), Ok(Vec::new()));
+}
+
+#[test]
+fn a_check_that_run_only_narrows_says_so_first_and_last() {
+    let mut narrowed = report(Netlist::EXTRACTED);
+    assert_eq!(describe_run_only(&narrowed), None);
+    assert_eq!(run_only_verdict(&narrowed, true, &[]), None);
+    narrowed.run_only = MessageField::some(spec_report_rust_proto::ledare::RunOnly {
+        kept: vec!["test_rate".to_owned(), "test_rungs".to_owned()],
+        left_out: vec![
+            "test_lead".to_owned(),
+            "test_levels".to_owned(),
+            "test_start".to_owned(),
+        ],
+        ..Default::default()
+    });
+    assert_eq!(
+        describe_run_only(&narrowed).as_deref(),
+        Some(
+            "run_only narrows the check to test_rate and test_rungs, 2 of its 5 tests; \
+             test_lead, test_levels and test_start aren't run"
+        )
+    );
+    // The spec test's summary says it under its heading.
+    let mut lines = Vec::new();
+    let printed = print_summary(&narrowed, &Listed::new(), &HashMap::new(), &mut |line| {
+        lines.push(line)
+    });
+    assert_eq!(printed, Ok(()));
+    assert_eq!(
+        lines[1],
+        "  run_only narrows the check to test_rate and test_rungs, 2 of its 5 tests; test_lead, \
+         test_levels and test_start aren't run"
+    );
+    // And its last line, which fails it whatever the marked tests found.
+    assert_eq!(
+        run_only_verdict(&narrowed, true, &[]).as_deref(),
+        Some(
+            "Narrowed by run_only: 2 of the check's 5 tests ran, and they pass; the check fails \
+             while the spec marks run_only: remove it to check the whole spec"
+        )
+    );
+    assert!(
+        run_only_verdict(&narrowed, false, &[])
+            .is_some_and(|verdict| verdict.contains("and they fail, as above;"))
+    );
+    // Marks that leave nothing out still mark a reading.
+    narrowed.run_only = MessageField::some(spec_report_rust_proto::ledare::RunOnly {
+        kept: vec!["test_rate".to_owned()],
+        ..Default::default()
+    });
+    assert_eq!(
+        describe_run_only(&narrowed).as_deref(),
+        Some("run_only marks the check's one test, test_rate")
+    );
+    assert!(
+        run_only_verdict(&narrowed, false, &[]).is_some_and(|verdict| verdict.starts_with(
+            "Narrowed by run_only: the check's one test ran, and it fails, as above;"
+        ))
+    );
+    narrowed.run_only = MessageField::some(spec_report_rust_proto::ledare::RunOnly {
+        kept: vec!["test_rate".to_owned(), "test_rungs".to_owned()],
+        ..Default::default()
+    });
+    assert_eq!(
+        describe_run_only(&narrowed).as_deref(),
+        Some("run_only marks all 2 of the check's tests, test_rate and test_rungs")
+    );
+    // Of `--test`'s selection, its verdict of those that it judges.
+    assert_eq!(
+        run_only_verdict(&narrowed, true, &["test_rate".to_owned()]).as_deref(),
+        Some(
+            "Narrowed by run_only: all 2 of the check's tests ran, and of them --test judges \
+             test_rate: it passes; the check fails while the spec marks run_only: remove it to \
+             check the whole spec"
+        )
+    );
+}
+
+#[test]
+fn a_narrowed_checks_last_line_counts_no_test_that_needs_the_drawn_layout_before_layout() {
+    let mut before = report(Netlist::SCHEMATIC);
+    before.left_to_layout = vec![LeftToLayout {
+        test: "test_area".to_owned(),
+        labels: vec!["area".to_owned()],
+        why: "it reads the drawn cell's size, layout().area or layout().width".to_owned(),
+        ..Default::default()
+    }];
+    // Of a marked test that waits, nothing ran, and nothing passes.
+    before.run_only = MessageField::some(spec_report_rust_proto::ledare::RunOnly {
+        kept: vec!["test_area".to_owned()],
+        left_out: vec!["test_gain".to_owned(), "test_offset".to_owned()],
+        ..Default::default()
+    });
+    assert_eq!(
+        run_only_verdict(&before, true, &[]).as_deref(),
+        Some(
+            "Narrowed by run_only: none of the check's 3 tests ran; test_area needs the drawn \
+             layout, which a check before layout doesn't read; the check fails while the spec \
+             marks run_only: remove it to check the whole spec"
+        )
+    );
+    // Of one that ran beside it, that one alone.
+    before.run_only = MessageField::some(spec_report_rust_proto::ledare::RunOnly {
+        kept: vec!["test_gain".to_owned(), "test_area".to_owned()],
+        left_out: vec!["test_offset".to_owned()],
+        ..Default::default()
+    });
+    assert_eq!(
+        run_only_verdict(&before, false, &[]).as_deref(),
+        Some(
+            "Narrowed by run_only: 1 of the check's 3 tests ran, and it fails, as above; \
+             test_area needs the drawn layout, which a check before layout doesn't read; the \
+             check fails while the spec marks run_only: remove it to check the whole spec"
+        )
+    );
+    // Of every test marked, one waiting, not all of them ran.
+    before.run_only = MessageField::some(spec_report_rust_proto::ledare::RunOnly {
+        kept: vec!["test_gain".to_owned(), "test_area".to_owned()],
+        ..Default::default()
+    });
+    assert!(
+        run_only_verdict(&before, true, &[]).is_some_and(|verdict| verdict.starts_with(
+            "Narrowed by run_only: 1 of the check's 2 tests ran, and it passes; test_area \
+             needs the drawn layout, which a check before layout doesn't read;"
+        ))
+    ); // Of a spec whose one test is marked and needs the drawn layout.
+    before.run_only = MessageField::some(spec_report_rust_proto::ledare::RunOnly {
+        kept: vec!["test_area".to_owned()],
+        ..Default::default()
+    });
+    assert!(
+        run_only_verdict(&before, true, &[]).is_some_and(|verdict| verdict.starts_with(
+            "Narrowed by run_only: the check's one test didn't run; test_area needs the drawn \
+             layout,"
+        ))
+    );
 }
 
 fn left_out(pairs: &[(&str, &str)]) -> Vec<(String, String)> {

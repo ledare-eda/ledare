@@ -616,6 +616,30 @@ fn shards_of_different_postlayout_subsets_are_refused() {
 }
 
 #[test]
+fn shards_that_run_only_narrows_differently_are_refused() {
+    use spec_report_rust_proto::ledare::RunOnly;
+
+    let mut first = shard(vec![gain("ss", 1.0, None)]);
+    let mut second = shard(vec![gain("tt", 2.0, None)]);
+    let narrowed = RunOnly {
+        kept: vec!["test_gain".to_owned()],
+        left_out: vec!["test_area".to_owned()],
+        ..Default::default()
+    };
+    first.run_only = buffa::MessageField::some(narrowed.clone());
+    second.run_only = buffa::MessageField::some(narrowed.clone());
+    let merged = merged_one(&[first.clone(), second.clone()]);
+    assert_eq!(merged.run_only.as_option(), Some(&narrowed));
+
+    let mut whole = second;
+    whole.run_only = buffa::MessageField::none();
+    assert_eq!(
+        merge(&[first, whole]).unwrap_err().to_string(),
+        "cannot combine shards that run_only narrows differently"
+    );
+}
+
+#[test]
 fn shards_of_different_extracted_wiring_are_refused() {
     use spec_report_rust_proto::ledare::{Pex, pex::Level};
 

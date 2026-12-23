@@ -411,6 +411,9 @@ impl Walk<'_> {
                 }
                 self.reason(&mut after.why);
             }
+            if let Some(marked) = test.run_only.as_option_mut() {
+                unplace(&mut marked.place);
+            }
             for expected in &mut test.expectations {
                 unplace(&mut expected.place);
                 self.reference(&mut expected.holds);

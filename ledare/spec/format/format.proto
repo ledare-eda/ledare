@@ -574,6 +574,18 @@ message Test {
   // `after_layout = after_layout(conditions = ..., samples = ...,
   // pdks = [...], why = "...")`.
   AfterLayout after_layout = 9;
+  // Where set, `run_only = True`: a reading's mark, which no commit keeps.
+  // While any test of the spec is marked, its checks run only the marked
+  // tests, and the check's test fails, after its verdict of them
+  // (decisions/specs.md, "The tests that a spec marks `run_only` are all
+  // that its checks run, ...").
+  RunOnly run_only = 10;
+}
+
+// A test's mark that its spec's checks run it, and only the tests so
+// marked: `run_only = True`.
+message RunOnly {
+  Place place = 1;
 }
 
 // What a test narrows after layout (on an EXTRACTED netlist):

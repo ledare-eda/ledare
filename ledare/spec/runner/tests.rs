@@ -3173,6 +3173,115 @@ fn a_check_that_defers_the_layout_plans_no_call_of_the_tests_that_need_it() {
     assert!(ids.iter().all(|id| !id.starts_with("slopes/")), "{ids:?}");
 }
 
+/// The tests' spec with each of `marked` marked `run_only`.
+fn marked(marked: &[&str]) -> Spec {
+    let mut text = TESTS.to_string();
+    for name in marked {
+        let test = format!("\"{name}\": test(");
+        assert!(text.contains(&test), "{name} is a test");
+        text = text.replace(&test, &format!("{test}run_only = True, "));
+    }
+    spec(&text)
+}
+
+#[test]
+fn run_only_keeps_the_marked_tests_alone() {
+    let names = |tests: &[&spec_format::model::Test]| -> Vec<String> {
+        tests.iter().map(|t| t.name.clone()).collect()
+    };
+    let strings = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    // A spec that marks none runs every test, and says nothing of run_only.
+    let unmarked = spec(TESTS);
+    let found = checked(&unmarked, &[], false).expect("no error");
+    assert!(found.run_only.is_none());
+    assert_eq!(found.run.len(), 5);
+    // After layout, the marked tests alone, the rest left out.
+    let spec = marked(&["open", "area"]);
+    let found = checked(&spec, &[], false).expect("no error");
+    assert_eq!(names(&found.run), strings(&["open", "area"]));
+    assert!(found.left_to_layout.is_empty());
+    let narrowed = found.run_only.expect("narrowed");
+    assert_eq!(names(&narrowed.kept), strings(&["open", "area"]));
+    assert_eq!(
+        names(&narrowed.left_out),
+        strings(&["response", "mismatch", "slopes"])
+    );
+    // Before layout, a marked test that needs the drawn layout waits for
+    // the check after layout, and is kept; the unmarked one that does is
+    // left out, and waits for nothing.
+    let found = checked(&spec, &[], true).expect("no error");
+    assert_eq!(names(&found.run), strings(&["open"]));
+    let waiting: Vec<String> = found
+        .left_to_layout
+        .iter()
+        .map(|(t, _)| t.name.clone())
+        .collect();
+    assert_eq!(waiting, strings(&["area"]));
+    let narrowed = found.run_only.expect("narrowed");
+    assert_eq!(names(&narrowed.kept), strings(&["open", "area"]));
+    // A test that `unsimulated` leaves out is neither kept nor left out by
+    // the marks: the check would run it in no case.
+    let spec = marked(&["open", "mismatch"]);
+    let found = checked(&spec, &["monte_carlo".to_string()], false).expect("no error");
+    let narrowed = found.run_only.expect("narrowed");
+    assert_eq!(names(&narrowed.kept), strings(&["open"]));
+    assert_eq!(
+        names(&narrowed.left_out),
+        strings(&["response", "slopes", "area"])
+    );
+    // Marks that `unsimulated` leaves nothing of are refused.
+    let spec = marked(&["mismatch"]);
+    assert_eq!(
+        checked(&spec, &["monte_carlo".to_string()], false).map(|found| found.run.len()),
+        Err(
+            "run_only marks mismatch, which unsimulated leaves out, so the check would run no test"
+                .to_string()
+        )
+    );
+}
+
+#[test]
+fn run_only_plans_the_calls_of_the_marked_tests_alone() {
+    let types = [probe(false)];
+    let pool = pool();
+    let messages = messages(&pool);
+    let bench = bench();
+    let spec = marked(&["open", "mismatch"]);
+    let block = block();
+    let found = plan(&Check {
+        bench: &bench,
+        spec: &spec,
+        bench_file: "test.bench",
+        spec_file: "test.spec",
+        pool,
+        types: &types,
+        block: &block,
+        messages: &messages,
+        stages: 1,
+        unsimulated: &[],
+        defers_layout: false,
+    })
+    .expect("a plan");
+    let ids: Vec<&str> = found["probe"]
+        .requests
+        .requests
+        .iter()
+        .map(|r| r.id.as_str())
+        .collect();
+    // The open fixture and three samples, in the spec's order, each as the
+    // whole spec's plan names it, so that its sessions are the whole
+    // check's.
+    assert_eq!(
+        ids,
+        [
+            "open/0/open/0",
+            "mismatch/0/gains/0",
+            "mismatch/0/gains/1",
+            "mismatch/0/gains/2"
+        ]
+    );
+}
+
 #[test]
 fn unsimulated_kinds_leave_their_tests_out() {
     let spec = spec(TESTS);

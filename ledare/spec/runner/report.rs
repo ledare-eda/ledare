@@ -28,7 +28,8 @@ use spec_format::axes::{self, TestAxes};
 use spec_format::model::{Expectation, Spec, Test};
 use spec_format::{Formulas, TypedLimits};
 use spec_report_rust_proto::ledare::{
-    CappedTest, ChosenMismatch, LeftToLayout, PostlayoutSubset, SampleSubset, SpecReport, TestError,
+    CappedTest, ChosenMismatch, LeftToLayout, PostlayoutSubset, RunOnly, SampleSubset, SpecReport,
+    TestError,
 };
 
 use crate::BlockUnderTest;
@@ -238,7 +239,26 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
     let Tests {
         run: mut tests,
         left_to_layout,
+        run_only,
     } = checked(check.spec, check.unsimulated, check.defers_layout)?;
+    // Each shard's report names what the spec's `run_only` marks narrowed
+    // the check to, which a merge of its shards takes from the first and
+    // the check's test fails on.
+    report.run_only = run_only
+        .map(|narrowed| {
+            let named = |tests: &[&Test]| -> Vec<String> {
+                tests
+                    .iter()
+                    .map(|test| format!("test_{}", test.name))
+                    .collect()
+            };
+            RunOnly {
+                kept: named(&narrowed.kept),
+                left_out: named(&narrowed.left_out),
+                ..Default::default()
+            }
+        })
+        .into();
     // Each shard's report names every test left to the check after layout,
     // which a merge of its shards takes from the first.
     report.left_to_layout = left_to_layout
