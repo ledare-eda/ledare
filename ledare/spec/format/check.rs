@@ -5382,6 +5382,53 @@ impl Checker<'_> {
                 }
             }
         }
+        // A reading's conditions, which the checks intersect with the test's,
+        // so that an axis of the block's own that the test doesn't sweep
+        // could keep none of them.
+        if let Some(marked) = test.run_only.as_option()
+            && !marked.conditions.is_empty()
+        {
+            let marked_written = marked
+                .conditions
+                .iter()
+                .chain(marked.added.iter().flat_map(|added| &added.axes));
+            for condition in marked_written {
+                self.axis(file, condition);
+            }
+            let marked_expanded = self
+                .formulas
+                .get(&file)
+                .map(|facts| facts.formulas.conditions(&marked.conditions, &marked.added));
+            match &marked_expanded {
+                Some(Err(Some((place, why)))) => self.error(file, *place, why.clone()),
+                Some(Ok(marked_expanded)) => {
+                    // Its own refusals of a name assigned twice, then each
+                    // name of the block's own that it assigns and no product
+                    // of the test's does, as a look's `where` is held: one
+                    // that some of the test's products sweep chooses among
+                    // those.
+                    self.swept_once(&test.name, marked_expanded);
+                    let marked_axes = TestAxes::of(marked_expanded);
+                    if let Some(test_axes) = &test_axes {
+                        for axis_name in marked_axes.assigned.keys() {
+                            if !test_axes.assigned.contains_key(axis_name) {
+                                self.error(
+                                    file,
+                                    at(&marked.place),
+                                    format!(
+                                        "test {}'s run_only sweeps {}, which its conditions \
+                                         don't sweep",
+                                        test.name,
+                                        crate::print::quote(axis_name)
+                                    ),
+                                );
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
         let derived_names: Vec<&str> = test.derived.iter().map(|d| d.name.as_str()).collect();
         let mut derived_facts: Vec<DerivedKind> = Vec::with_capacity(test.derived.len());
         let read_derived: RefCell<BTreeSet<usize>> = RefCell::new(BTreeSet::new());

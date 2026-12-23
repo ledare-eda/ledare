@@ -1548,11 +1548,15 @@ fn test(test: &Test) -> P {
             false,
         )
     });
-    // A reading's mark first, where it is seen beside the test's name.
-    let run_only = test
-        .run_only
-        .as_option()
-        .map(|_| P::Text("True".to_string()));
+    // A reading's mark first, where it is seen beside the test's name: its
+    // conditions, as a test's own are printed, or `True`.
+    let run_only =
+        test.run_only
+            .as_option()
+            .map(|marked| match sum(&marked.conditions, &marked.added) {
+                Some(x) => P::Expression(x, (*marked.conditions[0].place).clone()),
+                None => P::Text("True".to_string()),
+            });
     broken(
         "test",
         Vec::new(),

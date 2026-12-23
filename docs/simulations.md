@@ -762,12 +762,14 @@ every test, so a cold run still prepares the entire pool and checks every test.
 There are no per-test measurement batches or inline worker settings.
 
 To simulate only a few tests, for a reading after a redraw say, mark them
-`run_only = True` in the spec ([bench_format.md](bench_format.md#a-spec)). Both
+`run_only = True` in the spec ([bench_format.md](bench_format.md#a-spec)), or
+`run_only = <conditions>` to run them at some of their conditions alone. Both
 checks then plan, simulate and report the marked tests alone, each call named as
-the whole spec names it, so that a transient's or a DC sweep's session is the
-whole check's request, and comes from the disk or remote cache when the marks
-are gone. Operating points and AC analyses share sessions by their stage's
-members, so the marked tests' sessions of those are their own, and run again in
-the whole check. A narrowed check fails its test after its verdict of the marked
-tests, and a project's `ledare_lint` refuses the marks where it lists the `spec`
-checker, so that no commit keeps them.
+the whole spec names it, its condition by its index among all of the test's, so
+that a transient's or a DC sweep's session is the whole check's request, and
+comes from the disk or remote cache when the marks are gone. Operating points
+and AC analyses share sessions by their stage's members, so the marked tests'
+sessions of those are their own, and run again in the whole check. A narrowed
+check fails its test after its verdict of the marked tests, and a project's
+`ledare_lint` refuses the marks where it lists the `spec` checker, so that no
+commit keeps them.

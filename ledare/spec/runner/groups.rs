@@ -378,6 +378,43 @@ pub fn whole_after_layout(
     formulas: &Formulas,
     subset: &[usize],
 ) -> Vec<String> {
+    whole(test, points, formulas, subset, |run, of, key| {
+        format!(
+            "after_layout runs {run} of the {of} conditions of its group at {key} and not the rest, and a reduction over conditions after layout covers the points that it covers before layout: narrow after layout by whole groups, the axes that it keeps, or give the reduction a test of its own"
+        )
+    })
+}
+
+/// That `test`'s `run_only` mark, the conditions that the check runs by
+/// their indices in `points` (`run`), runs each group of each of its
+/// reductions over conditions whole or not at all: so that a reading's
+/// figure under a label reduces the points that the whole check's does at
+/// each group that it runs, the mark dropping whole groups alone; each
+/// refusal in words.
+pub fn whole_marked(
+    test: &Test,
+    points: &Points,
+    formulas: &Formulas,
+    run: &[usize],
+) -> Vec<String> {
+    whole(test, points, formulas, run, |run, of, key| {
+        format!(
+            "run_only runs {run} of the {of} conditions of its group at {key} and not the rest, and a reduction over conditions reduces each group whole: mark it by whole groups, the axes that it keeps"
+        )
+    })
+}
+
+/// Each refusal of a group of a reduction over conditions of `test` that
+/// `subset` runs part of, its conditions by their indices in `points`, in
+/// the words of `said`, of the conditions run, of the group's, and of the
+/// group's key: one a reduction, of its first such group.
+fn whole(
+    test: &Test,
+    points: &Points,
+    formulas: &Formulas,
+    subset: &[usize],
+    said: impl Fn(usize, usize, String) -> String,
+) -> Vec<String> {
     let mut errors = Vec::new();
     for (what, over, per) in reductions(test) {
         let over = axes::names(over, formulas);
@@ -393,9 +430,8 @@ pub fn whole_after_layout(
             let run = conditions.iter().filter(|c| subset.contains(c)).count();
             if run > 0 && run < conditions.len() {
                 errors.push(format!(
-                    "{what}: after_layout runs {run} of the {} conditions of its group at {} and not the rest, and a reduction over conditions after layout covers the points that it covers before layout: narrow after layout by whole groups, the axes that it keeps, or give the reduction a test of its own",
-                    conditions.len(),
-                    words(&group.key)
+                    "{what}: {}",
+                    said(run, conditions.len(), words(&group.key))
                 ));
                 break;
             }

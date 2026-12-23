@@ -357,6 +357,7 @@ rust_library(
         "hooks_tests.rs",
         "lib.rs",
         "limit_units.rs",
+        "matching.rs",
         "plan.rs",
         "readback.rs",
         "readback_tests.rs",

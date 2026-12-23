@@ -138,32 +138,58 @@ share sessions by their stage's members
 testbenches' own sources' DC values ..."), so a narrowed check's sessions of
 those are its own. Marks that `unsimulated` leaves none of are refused, as the
 check would run nothing; a sweep's `tests` select before the marks, so marks of
-none of them narrow nothing. The report records what the marks narrowed the
-check to, `SpecReport.run_only`, the kept tests and those left out, every shard
-whole, which the merge holds alike; the field changed spec_report.proto, which
-every planning and report action imports, so they all reran once, which the user
-accepted (where `unsimulated`'s reports name no test, above, saving that rerun
-cost almost no code, as its reasons reach the readers apart anyway). The check's
-test (ledare/spec/reading.py) says the narrowing under its heading, prints the
-marked tests' verdict, then fails, its last line saying how many of the check's
-tests ran, which marked tests need the drawn layout, which a check before layout
-doesn't read (the words that every reader shares, which promise no check after
-layout, as a target without a layout has none), whether those that ran pass, of
-them those that its `--test` selects, and that the check fails while the spec
-marks `run_only`: the larger risk is an agent that reads PASSED as the suite's
-verdict, which a stray commit is not. A narrowed check judges no entry of the
-exceptions file of a test that the marks leave out, which has no summary of its,
-nor says that a declined or overridden mismatch estimate rests on nothing, as
-the tests that rest on it may be those left out: either would fail the marked
-tests' verdict on what wasn't run. The sign-off table rates the Spec line Not
-OK, saying the same of each narrowed check. The lint refuses each mark where it
-stands (`spec_format::run_only_marks`, `spec_fmt --lint`, which `ledare_lint`'s
-`spec` checker runs, so that every project that lists `spec`, the template's
-among them, has it without an edit); the formatter prints the mark first in its
-test, beside the test's name, and its check accepts it, so that `format.check`
-never fails what `format` wrote. Ledare's own lint has no `ledare_lint`, and its
-merge train runs `bazel test //...`, where a committed mark fails the block's
-checks' tests. *Rejected:*
+none of them narrow nothing. A mark may state conditions in place of `True`, a
+sum of products as a test's own are,
+`run_only = corners("tt") * temperatures(27)`: `plan::effective_test`, which the
+planning, the reports, a look and the verification view share, keeps of the
+conditions that the check runs, after `after_layout`'s where it narrows them,
+each that agrees with a condition of a branch of the mark's on every axis that
+the branch names, as a look's `where` chooses (`spec_runner::matching`, which
+both read; the runner's crate, not the fixtures', which the sign-off programs
+link), each by its index among all of the test's, so that its calls are the
+whole check's. So `corners("tt")` keeps every condition at tt, and one formula
+bound at the top, which the reporter's readings wanted of every kept test, marks
+several tests, each keeping what it has of it; a branch that keeps none of a
+test's is no error, a mark that keeps none of them is, on the check where it
+keeps none, and a reduction over conditions runs each of its groups whole or not
+at all, as `after_layout`'s subset does (`groups::whole_marked`). A look's
+`where` of a condition that a mark leaves out says so, and of one that
+`after_layout` leaves out names what `after_layout` keeps
+(`EffectiveTest.unmarked_run_indices`). The verification view doesn't tell a
+mark's omissions apart: where after layout `after_layout` narrows a test, it
+marks each condition that the check didn't run "not run after layout", those
+that a mark left out among them, and where it doesn't, a condition that a mark
+left out has no result. The report records what the marks narrowed the check to,
+`SpecReport.run_only`, the kept tests and those left out, and of each kept test
+that ran, how many of the conditions that it would run but for its mark's it
+ran, every shard whole, which the merge holds alike; `postlayout_subsets` stays
+`after_layout`'s own, which the spec test says that it narrows a test to where a
+mark narrows it further, with no count of what it left unchecked; the field
+changed spec_report.proto, which every planning and report action imports, so
+they all reran once, which the user accepted (where `unsimulated`'s reports name
+no test, above, saving that rerun cost almost no code, as its reasons reach the
+readers apart anyway). The check's test (ledare/spec/reading.py) says the
+narrowing under its heading, prints the marked tests' verdict, then fails, its
+last line saying how many of the check's tests ran, which marked tests need the
+drawn layout, which a check before layout doesn't read (the words that every
+reader shares, which promise no check after layout, as a target without a layout
+has none), whether those that ran pass, of them those that its `--test` selects,
+and that the check fails while the spec marks `run_only`: the larger risk is an
+agent that reads PASSED as the suite's verdict, which a stray commit is not. A
+narrowed check judges no entry of the exceptions file of a test that the marks
+leave out, which has no summary of its, nor says that a declined or overridden
+mismatch estimate rests on nothing, as the tests that rest on it may be those
+left out: either would fail the marked tests' verdict on what wasn't run. The
+sign-off table rates the Spec line Not OK, saying the same of each narrowed
+check, and each guideline line that a spec's limit holds (spec_held.rs) that it
+would rate OK, Unchecked, saying so. The lint refuses each mark where it stands
+(`spec_format::run_only_marks`, `spec_fmt --lint`, which `ledare_lint`'s `spec`
+checker runs, so that every project that lists `spec`, the template's among
+them, has it without an edit); the formatter prints the mark first in its test,
+beside the test's name, and its check accepts it, so that `format.check` never
+fails what `format` wrote. Ledare's own lint has no `ledare_lint`, and its merge
+train runs `bazel test //...`, where a committed mark fails the block's checks'
+tests. *Rejected:*
 
 - `--test` reaching the pool's planning by a Starlark flag on the block's own
   check (its reports at the full check's paths, which a table rendered from the
@@ -192,7 +218,16 @@ checks' tests. *Rejected:*
   test, where the report says what it ran);
 - a mark of expectations inside a test, its measures following from what they
   read (the reporter cut two tests so, but whole tests answer in minutes too,
-  and a test can be split): left until it costs again.
+  and a test can be split): left until it costs again;
+- a mark's conditions held to be the test's own, as `after_layout`'s are (one
+  formula couldn't mark tests of different conditions; the user chose the
+  intersection);
+- a mark's conditions matched whole, `Condition` by `Condition` (a branch that
+  names the corner alone would choose only the nominal temperature and supply,
+  where a look's `where` of the same text chooses every condition at its
+  corner);
+- a branch that keeps none of a test's conditions refused, as a look's `where`
+  refuses one (a formula shared by tests of other conditions would be refused).
 
 ## Quantities and units
 
@@ -7501,9 +7536,10 @@ stages and results, and runs no planner, as Ledare's non-test code names no
 PDK's (pdks_and_tools.md, "Ledare's non-test code names no PDK or PDK package,
 ..."); the electromigration pool extracts nothing, so it is read without
 extractions (pool.rs). `where` is matched as a test's query's is, each condition
-of each branch on the axes that the branch names (activities.rs, by the crate's
-`branches` and `agrees`), against the use's conditions as written, so a branch
-is resolved without the cap that a PDK's sign-off voltage limits put on a test's
+of each branch on the axes that the branch names (activities.rs, by the runner's
+`spec_runner::matching::{branches, agrees}`, which a `run_only` mark's
+conditions share), against the use's conditions as written, so a branch is
+resolved without the cap that a PDK's sign-off voltage limits put on a test's
 supplies, which the use's conditions don't take; a condition that matches no
 call is refused, naming the use's values on the branch's axes, and so is an
 activity that the pool plans at no condition. The use's conditions are the

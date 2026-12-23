@@ -991,14 +991,25 @@ spec(
   marked, both of its checks, before and after layout, plan, simulate and report
   the marked tests alone. Use it to ask a few tests a quick question, after a
   redraw say, without cutting the spec by hand. The formatter prints the mark
-  first in its test, beside the test's name. A marked test keeps all its
-  measures and expectations, and its calls are named as the whole spec's are, so
-  that its transients' and DC sweeps' sessions are the whole check's and come
-  from the cache when the marks are gone
-  ([simulations.md](simulations.md#bazel-ownership-and-caching)). A narrowed
-  check never passes: its test prints the marked tests' verdict, then fails,
-  saying how many of the check's tests ran, and the sign-off table rates its
-  Spec line Not OK. A project's lint (`ledare_lint` with its `spec` checker,
+  first in its test, beside the test's name. In place of `True`, the mark may
+  state conditions, as `conditions` does, a product or a sum of products or a
+  formula's name: `run_only = corners("tt") * temperatures(27)`. The checks then
+  run the test at those of the conditions that they would run it at that the
+  mark chooses, as a look's `where` chooses: each condition that agrees with one
+  of a product's on the axes that the product names, so that `corners("tt")`
+  keeps every condition at tt, whatever its temperature and supply. One formula
+  bound at the top can mark several tests,
+  `reading = corners("ff") * supplies(1.1) + corners("ss") * supplies(0.9)`,
+  each test keeping what it has of it; a mark that keeps none of a test's
+  conditions is refused, as the test would run nothing. A reduction over
+  conditions (`over`, `per`) runs each of its groups whole or not at all, as
+  `after_layout` does. A marked test keeps all its measures and expectations,
+  and its calls are named as the whole spec's are, so that its transients' and
+  DC sweeps' sessions are the whole check's and come from the cache when the
+  marks are gone ([simulations.md](simulations.md#bazel-ownership-and-caching)).
+  A narrowed check never passes: its test prints the marked tests' verdict, then
+  fails, saying how many of the check's tests ran, and the sign-off table rates
+  its Spec line Not OK. A project's lint (`ledare_lint` with its `spec` checker,
   which `bazel build --config=lint //...` builds) refuses a marked test, so that
   no commit keeps the mark; the formatter's check accepts it, as the formatter
   wrote it. A check whose target's `unsimulated` leaves out every marked test is
