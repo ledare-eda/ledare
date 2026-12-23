@@ -5121,6 +5121,22 @@ further than the layout does, and the user named the margin first, as the
 simpler, which the renders bore out); every row's label inside the drawing (over
 the rows, as the core's were); hiding labels by their spread places (above).
 
+**No name and no label of Logical or Proportional stands over the drawing at
+rest but a subcell's own: every frame's tracks are named in the left margin, as
+its rows are in the right.** The user's decision of 2026-12-23, from the
+top-to-bottom FD OTA at a chat's width: the tracks of every frame but the first
+were named on their wires, 5 px apart, the gaps between frames were written
+between them, and both ran into each other. The left margin spreads the names of
+all the tracks as it did the first frame's, and what has no room runs out of the
+view at the bottom until it is zoomed in. A dotted leader goes from the name to
+the track's own frame, or to its wire where that starts left of it, without the
+halo of the rows' leaders, as dozens would hide the frames that they cross. A
+gap between two frames is in the Stmts tab, which shows it on the drawing when
+it is chosen, and the box around a row and its own tracks has no caption, as the
+row's name stands beside it. A subcell keeps its name, by which it is hovered.
+*Rejected:* a name left out where it has no room and gap labels moved to another
+line, from a mock (names over the drawing still).
+
 **The layout view draws where a free item may stand, as far as its nearest
 limits say, with no edge that means nothing: free in one direction, a strip from
 one limit to the other as wide as the item, capped at each limit; free in both,
@@ -5171,17 +5187,17 @@ order. The line stands beside the items and its ticks reach to them, longer
 where an item stands in another column; the hovered item's tick is white,
 thicker, and passes the line. The list's other items light as an order-only
 limit does (`EntityItem.listed`), but for a mirror mate, which stays blue, and
-no header of theirs is kept on the screen for it. They are drawn over the names
-of tracks that stand inside the diagram. Where the nearest limit is the item's
-neighbour in the list, or the track or column that holds the neighbour, the line
-stands for it and its arrow and label go; Mask, which shows no single via, draws
-no line, keeps the arrow and lights what it points at. The inspector says it in
-words, "2 of 5 in `top_to_bottom(...)`", with the item picked out. The line
-takes the side and the distance where it hides the least, vias most, then
-columns or tracks that it would run along or its ticks cross, a lit one above
-all (js/draw_lists.mjs, `hides`), and off the names that stand docked at the
-canvas's edge, and the labels that stay are placed clear of it, of its ticks and
-of the list's items. An item in several lists draws a line for each, side by
+no header of theirs is kept on the screen for it. They are drawn over the
+leaders of rows and tracks that cross them. Where the nearest limit is the
+item's neighbour in the list, or the track or column that holds the neighbour,
+the line stands for it and its arrow and label go; Mask, which shows no single
+via, draws no line, keeps the arrow and lights what it points at. The inspector
+says it in words, "2 of 5 in `top_to_bottom(...)`", with the item picked out.
+The line takes the side and the distance where it hides the least, vias most,
+then columns or tracks that it would run along or its ticks cross, a lit one
+above all (js/draw_lists.mjs, `hides`), and off the names that stand docked at
+the canvas's edge, and the labels that stay are placed clear of it, of its ticks
+and of the list's items. An item in several lists draws a line for each, side by
 side. The expansion records the lists beside the graph
 (`Expanded.ordered_lists`), as the graph's orders are of two items each and
 leave out what others give. An item is where the graph or the rows hold it: a
@@ -5339,22 +5355,22 @@ against an end.
 
 Frames that nothing relates stay as each one's own stack stands them, from the
 bottom, and so do those of a related group whose constraints all hold there
-already: 57 of the 63 views kept every coordinate. In Logical the frames' names
-stand together under the lowest frame, on as many lines as they need, as a frame
-can end beside the middle of another, where its name would lie over the wiring.
-Tests: random orders, where a conflict is reported exactly where they make a
-cycle; framework_tests/private/layout_view_regions_test.py holds on every
-block's view that the view counts no order that it doesn't hold, and from the
-page's own places that each column's joins keep their order and that no two
-nets' wires lie on each other. Left as they are: a frame's own track that lands
-on a pin of the same frame may stand off it, as the frame's stack draws its
-tracks beside its rows; and a free track's nearest limits are still those of its
-own frame. *Rejected:* each frame moved whole, as centred on the tallest (it
-can't stand a line between two of another frame); each line at its lowest place
-(the room would all lie at the top); each line midway between its lowest and its
-highest place with no gap held (it parted tracks from their rows where nothing
-needed it); the lowered heights as they are (Logical shows what the inputs give,
-before the lowering chooses).
+already: 57 of the 63 views kept every coordinate. The frames' names stand
+together under the drawing, on as many lines as they need, as a frame can end
+beside the middle of another, where its name would lie over the wiring. Tests:
+random orders, where a conflict is reported exactly where they make a cycle;
+framework_tests/private/layout_view_regions_test.py holds on every block's view
+that the view counts no order that it doesn't hold, and from the page's own
+places that each column's joins keep their order and that no two nets' wires lie
+on each other. Left as they are: a frame's own track that lands on a pin of the
+same frame may stand off it, as the frame's stack draws its tracks beside its
+rows; and a free track's nearest limits are still those of its own frame.
+*Rejected:* each frame moved whole, as centred on the tallest (it can't stand a
+line between two of another frame); each line at its lowest place (the room
+would all lie at the top); each line midway between its lowest and its highest
+place with no gap held (it parted tracks from their rows where nothing needed
+it); the lowered heights as they are (Logical shows what the inputs give, before
+the lowering chooses).
 
 **A host page drives the layout view's focus through
 `root._layoutView.focus(spec)`, embedding the layout fragment as the

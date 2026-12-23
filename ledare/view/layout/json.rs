@@ -134,7 +134,7 @@ struct ScenePayload<'a> {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     child_boundaries: Vec<ChildBoundaryScene>,
     frames: Vec<FrameOut<'a>>,
-    row_groups: Vec<RowGroupOut<'a>>,
+    row_groups: Vec<RowGroupOut>,
     axes: Vec<AxisOut>,
     col_headers: Vec<ColHeaderOut<'a>>,
     track_headers: Vec<TrackHeaderOut<'a>>,
@@ -185,16 +185,14 @@ impl<'a> From<&'a FrameBox> for FrameOut<'a> {
 }
 
 #[derive(Serialize)]
-struct RowGroupOut<'a> {
-    label: &'a str,
+struct RowGroupOut {
     l: [f64; 4],
     p: [f64; 4],
 }
 
-impl<'a> From<&'a RowGroupItem> for RowGroupOut<'a> {
-    fn from(rg: &'a RowGroupItem) -> Self {
+impl From<&RowGroupItem> for RowGroupOut {
+    fn from(rg: &RowGroupItem) -> Self {
         Self {
-            label: &rg.label,
             l: finite_rect(rg.l),
             p: finite_rect(rg.p),
         }
@@ -257,7 +255,6 @@ struct TrackHeaderOut<'a> {
     entity: usize,
     name: &'a str,
     pin: bool,
-    margin: bool,
     lx: f64,
     ly: f64,
     px: f64,
@@ -273,7 +270,6 @@ impl<'a> From<&'a TrackHeaderItem> for TrackHeaderOut<'a> {
             entity: tr.entity,
             name: &tr.name,
             pin: tr.pin,
-            margin: tr.margin,
             lx: finite(tr.lx),
             ly: finite(tr.ly),
             px: finite(tr.px),
@@ -321,7 +317,6 @@ struct GapLabelOut<'a> {
     l_text: &'a str,
     p_text: &'a str,
     exact: bool,
-    vert: bool,
     lx: f64,
     ly: f64,
     px: f64,
@@ -334,7 +329,6 @@ impl<'a> From<&'a GapLabelItem> for GapLabelOut<'a> {
             l_text: &g.l_text,
             p_text: &g.p_text,
             exact: g.exact,
-            vert: g.vertical,
             lx: finite(g.lx),
             ly: finite(g.ly),
             px: finite(g.px),

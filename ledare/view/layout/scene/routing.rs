@@ -60,16 +60,12 @@ pub(super) fn build(
         gap_labels,
         vias,
         next_group,
-        multi_frame,
-        first_frame_key,
-        frames,
         frame_p_by_key,
         frame_l_by_key,
         cell_p,
         cell_l,
         ..
     } = geom;
-    let multi_frame = *multi_frame;
     let cell_p = *cell_p;
     let cell_l = *cell_l;
     // -------------------------------------------------------------------------
@@ -229,14 +225,12 @@ pub(super) fn build(
             overlays: Vec::new(),
         });
 
-        let on_left_margin = !multi_frame || lt.frame == *first_frame_key;
         let frame_l_box = frame_l_by_key.get(&lt.frame).copied().unwrap_or(cell_l);
         let frame_p_box = frame_p_by_key.get(&lt.frame).copied().unwrap_or(cell_p);
         track_headers.push(TrackHeaderItem {
             entity: ent_idx,
             name: lt.display.clone(),
             pin: lt.exported,
-            margin: on_left_margin,
             lx: lt.x0,
             ly: lt.y,
             px: px0,
@@ -251,7 +245,7 @@ pub(super) fn build(
         }
     }
 
-    // Row-owned track territory boxes (`{row} + own tracks`).
+    // Boxes around each row and its own tracks.
     let mut row_groups: Vec<RowGroupItem> = Vec::new();
     for rg in &logical.row_groups {
         let mut pb = prop_row_by_name
@@ -270,7 +264,6 @@ pub(super) fn build(
             }
         }
         row_groups.push(RowGroupItem {
-            label: format!("{} + own tracks", rg.row),
             l: rg.l,
             p: [pb[0] - 140.0, pb[1] - 120.0, pb[2] + 140.0, pb[3] + 120.0],
         });
@@ -868,7 +861,7 @@ pub(super) fn build(
     }
 
     // -------------------------------------------------------------------------
-    // 4b. Row Gap & Inter-Frame Gap Annotations (`gap_labels`)
+    // 4b. Row Gap Annotations (`gap_labels`)
     // -------------------------------------------------------------------------
     let drawn_row_gaps: BTreeMap<
         (String, String),
@@ -932,54 +925,10 @@ pub(super) fn build(
                 l_text,
                 p_text,
                 exact,
-                vertical: true,
                 lx: frame_l_box[2],
                 ly,
                 px: frame_p_box[2],
                 py,
-            });
-        }
-    }
-
-    if multi_frame {
-        let fg_map: BTreeMap<(&str, &str), &lowering_rust_proto::ledare::lowering::FrameGapTaken> =
-            inputs
-                .drawn
-                .and_then(|d| d.choices.as_option())
-                .map(|ch| {
-                    ch.frame_gaps
-                        .iter()
-                        .map(|fg| ((fg.left.as_str(), fg.right.as_str()), fg))
-                        .collect()
-                })
-                .unwrap_or_default();
-        for pair in frames.windows(2) {
-            let (fl, fr) = (&pair[0], &pair[1]);
-            let fg = fg_map.get(&(fl.name.as_str(), fr.name.as_str())).copied();
-            let (l_text, exact) = match fg
-                .and_then(|g| g.stated.as_option())
-                .and_then(|s| s.gap.as_ref())
-            {
-                Some(gap::Gap::Nm(nm)) => (format!("↔ {:.2} µm (exact)", *nm as f64 * 1e-3), true),
-                Some(gap::Gap::AtLeast(nm)) if *nm > 0 => {
-                    (format!("↔ ≥{:.2} µm", *nm as f64 * 1e-3), false)
-                }
-                _ => ("↔ auto".to_owned(), false),
-            };
-            let p_text = if let Some(g) = fg {
-                format!("↔ {:.2} µm", g.nm as f64 * 1e-3)
-            } else {
-                format!("↔ {:.2} µm", (fr.p[0] - fl.p[2]).max(0.0) * 1e-3)
-            };
-            gap_labels.push(GapLabelItem {
-                l_text,
-                p_text,
-                exact,
-                vertical: false,
-                lx: (fl.l[2] + fr.l[0]) * 0.5,
-                ly: fl.l[3].min(fr.l[3]) + 10.0,
-                px: (fl.p[2] + fr.p[0]) * 0.5,
-                py: fl.p[3].min(fr.p[3]) + 320.0,
             });
         }
     }

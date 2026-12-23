@@ -35,8 +35,6 @@ pub(super) struct SceneGeom {
     pub(super) gap_labels: Vec<GapLabelItem>,
     pub(super) vias: Vec<ViaGlyphItem>,
     pub(super) next_group: usize,
-    pub(super) multi_frame: bool,
-    pub(super) first_frame_key: String,
     pub(super) frames: Vec<FrameBox>,
     pub(super) frame_p_by_key: BTreeMap<String, [f64; 4]>,
     pub(super) frame_l_by_key: BTreeMap<String, [f64; 4]>,
@@ -81,13 +79,6 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
     let gap_labels: Vec<GapLabelItem> = Vec::new();
     let vias: Vec<ViaGlyphItem> = Vec::new();
     let mut next_group = 1usize;
-
-    let multi_frame = logical.frames.len() > 1;
-    let first_frame_key = logical
-        .frames
-        .first()
-        .map(|f| f.name.clone())
-        .unwrap_or_default();
 
     let mut frames: Vec<FrameBox> = Vec::new();
     let mut frame_p_by_key: BTreeMap<String, [f64; 4]> = BTreeMap::new();
@@ -1612,8 +1603,6 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
         gap_labels,
         vias,
         next_group,
-        multi_frame,
-        first_frame_key,
         frames,
         frame_p_by_key,
         frame_l_by_key,

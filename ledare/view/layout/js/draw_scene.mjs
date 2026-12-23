@@ -128,13 +128,12 @@ export function drawShapeEmphasis(
   return drawn;
 }
 
-// The names of frames that stand side by side. In Logical, where one frame can
-// stand beside the middle of another, they stand together under the lowest of
-// them, clear of the wiring; in Proportional each stands under its own.
-function drawFrameNames(view, boxes) {
+// The names of frames that stand side by side. As one frame can stand beside the
+// middle of another, and wires under them all, they stand together under the
+// cell's `bottom`.
+function drawFrameNames(view, boxes, bottom) {
   const ctx = view.context;
   const r = view.ratio;
-  const t = view.modeT;
   const named = boxes.filter((b) => b.name);
   if (named.length === 0) return;
   ctx.setLineDash([]);
@@ -142,7 +141,7 @@ function drawFrameNames(view, boxes) {
   ctx.font = `600 ${9 * r}px ${MONO}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  const lowest = Math.max(...boxes.map((b) => b.bottom));
+  const lowest = Math.max(bottom, ...boxes.map((b) => b.bottom));
   const texts = named.map((b) => `frame: ${b.name}`);
   const lines = staggeredLines(
     named.map((b, i) => {
@@ -152,8 +151,7 @@ function drawFrameNames(view, boxes) {
     6 * r,
   );
   named.forEach((b, i) => {
-    const together = lowest + 11 * r * lines[i];
-    ctx.fillText(texts[i], b.x, lerp(together, b.bottom, t) + 6 * r);
+    ctx.fillText(texts[i], b.x, lowest + (11 * lines[i] + 6) * r);
   });
 }
 
@@ -194,11 +192,11 @@ export function drawBackdrop(view) {
       ctx.strokeRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
       boxes.push({ name: f.name, x: (fx0 + fx1) * 0.5, bottom: fy1 });
     }
-    drawFrameNames(view, boxes);
+    drawFrameNames(view, boxes, cy1);
   }
 
-  // 3. Row-owned track territory boxes (`{row} + own tracks`), fading softly
-  //    in Proportional mode (`1 - 0.65 * w`).
+  // 3. Boxes around each row and its own tracks, fading softly in
+  //    Proportional mode (`1 - 0.65 * w`).
   const groupAlpha = Math.max(0.25, 1 - 0.65 * visualFromModeT(view, t));
   for (const rg of view.data.rowGroups) {
     const [gx0, gy1] = worldToDevice(
@@ -217,12 +215,6 @@ export function drawBackdrop(view) {
     ctx.lineWidth = 0.9 * r;
     ctx.setLineDash([3 * r, 3 * r]);
     ctx.strokeRect(gx0, gy0, gx1 - gx0, gy1 - gy0);
-    ctx.setLineDash([]);
-    ctx.fillStyle = `rgba(105, 115, 132, ${groupAlpha.toFixed(2)})`;
-    ctx.font = `${8 * r}px ${MONO}`;
-    ctx.textAlign = "left";
-    ctx.textBaseline = "top";
-    ctx.fillText(rg.label, gx0 + 4 * r, gy0 + 2 * r);
   }
 
   // 4. Always-visible faint dash-dot symmetry axis line(s).
@@ -738,8 +730,8 @@ function drawRoutingScene(view) {
   drawChildBoundariesForeground(view, focus);
   drawVias(view, focus);
   drawRails(view, focus);
-  // An ordered list's items over the tracks' names, some of which stand inside
-  // the diagram.
+  // An ordered list's items over the leaders of rows and tracks, which cross the
+  // frames beside theirs.
   if (focus.kind === "entity" && data.entities[focus.index]?.listed.length) {
     drawVias(view, focus, { lit: true });
   }

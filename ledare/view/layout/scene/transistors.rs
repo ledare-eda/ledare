@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use cell_rust_proto::ledare::Geometry;
+use cell_rust_proto::ledare::{Geometry, TransistorRow};
 use circuit_rust_proto::ledare::{Module, device, module};
 use placed_rust_proto::ledare::rows::Rows;
 use placement_rust_proto::ledare::rows::{Declarations, declared_row};
@@ -53,6 +53,20 @@ pub(super) fn row_badge(
     }
 }
 
+/// The cell's record of the transistor row that stands in `p_env`. A row of
+/// another frame can stand at the same height, so it is found by both axes.
+fn recorded_row(top_geom: Option<&Geometry>, p_env: [f64; 4]) -> Option<&TransistorRow> {
+    const SLACK: f64 = 500.0;
+    top_geom?.transistor_rows.iter().find(|tr| {
+        tr.active.as_option().is_some_and(|a| {
+            a.x0 as f64 >= p_env[0] - SLACK
+                && a.y0 as f64 >= p_env[1] - SLACK
+                && a.x1 as f64 <= p_env[2] + SLACK
+                && a.y1 as f64 <= p_env[3] + SLACK
+        })
+    })
+}
+
 /// Groups `morph_rects` by `(layer, group, net, device, entity)` when
 /// `split_by_entity` is true (so hovering a column/track lifts that exact
 /// entity), or by `(layer, group, net, device)` when false (so connected
@@ -86,14 +100,7 @@ pub(super) fn emit_transistor_row(
         finger_plan_for_row(rname, p_env, declarations, top_module, top_geom);
     let nf = fingers.len().max(2);
 
-    let p_active = top_geom
-        .and_then(|g| {
-            g.transistor_rows.iter().find(|tr| {
-                tr.active.as_option().is_some_and(|a| {
-                    (a.y0 as f64) >= p_env[1] - 500.0 && (a.y1 as f64) <= p_env[3] + 500.0
-                })
-            })
-        })
+    let p_active = recorded_row(top_geom, p_env)
         .and_then(|tr| tr.active.as_option())
         .map(|a| [a.x0 as f64, a.y0 as f64, a.x1 as f64, a.y1 as f64])
         .unwrap_or([
@@ -386,13 +393,7 @@ pub(super) fn finger_plan_for_row(
     top_module: Option<&Module>,
     top_geom: Option<&Geometry>,
 ) -> Vec<(Option<String>, bool)> {
-    if let Some(g) = top_geom
-        && let Some(tr) = g.transistor_rows.iter().find(|tr| {
-            tr.active.as_option().is_some_and(|a| {
-                (a.y0 as f64) >= p_env[1] - 500.0 && (a.y1 as f64) <= p_env[3] + 500.0
-            })
-        })
-    {
+    if let Some(tr) = recorded_row(top_geom, p_env) {
         let mut seq = Vec::new();
         for _ in 0..tr.dummies.max(0) {
             seq.push((None, true));
@@ -588,5 +589,41 @@ pub(super) fn row_kind_name(kind: RowKind) -> &'static str {
         RowKind::CapacitorUnits => "capacitor units",
         RowKind::Instances => "child cells row",
         RowKind::Unknown => "row",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::{Geometry, Rect, RowGroup, TransistorRow};
+
+    use super::finger_plan_for_row;
+
+    #[test]
+    fn a_row_takes_its_own_frames_record_where_two_stand_at_one_height() {
+        let row = |device: &str, x0: i64| TransistorRow {
+            active: MessageField::some(Rect {
+                x0,
+                y0: 100,
+                x1: x0 + 1000,
+                y1: 900,
+                ..Default::default()
+            }),
+            groups: vec![RowGroup {
+                device: device.to_owned(),
+                fingers: 1,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let geometry = Geometry {
+            transistor_rows: vec![row("M1", 0), row("M2", 5000)],
+            ..Default::default()
+        };
+        for (device, x0) in [("M1", 0.0), ("M2", 5000.0)] {
+            let env = [x0 - 100.0, 0.0, x0 + 1100.0, 1000.0];
+            let plan = finger_plan_for_row("row", env, None, None, Some(&geometry));
+            assert_eq!(plan, [(Some(device.to_owned()), false)]);
+        }
     }
 }
