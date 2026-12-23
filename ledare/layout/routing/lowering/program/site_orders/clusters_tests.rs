@@ -527,9 +527,9 @@ fn cross_clusters_selects_single_cut_bridging_two_orbit_blocks() {
 }
 
 /// `cross_clusters` among `base_footprints` and `locals`, all live, where a
-/// block of 3 by 4 cuts, `w`, one of 1 by 3, `m`, and a single cut, `s`, are
-/// pinned nearer each other than the array's space: 15 cuts, which make no
-/// array of 16, but with `s`.
+/// block of 3 by 4 cuts, `w`, one of 1 by 3, `m`, and two single cuts, `s` and
+/// `u`, are pinned, `m` nearer each of the others than the array's space: `w`
+/// and `m` have 15 cuts, which make no array of 16, but with `s` or `u`.
 fn cross_clusters_of_pinned_blocks(
     base_footprints: &[Footprint],
     locals: &[Local<metric::Native>],
@@ -539,7 +539,8 @@ fn cross_clusters_of_pinned_blocks(
     Ordering,
 ) {
     // `w` stands at x in [0, 1300] and y in [0, 1820], `m` 300 nm right of it
-    // up to y = 1300, and `s` 300 nm above `m`.
+    // up to y = 1300, `s` 300 nm above `m`, as near `w`, and `u` 300 nm right
+    // of `m`, out of the reach of `w`.
     let mut constraints = Constraints::new(
         5,
         &[
@@ -549,6 +550,8 @@ fn cross_clusters_of_pinned_blocks(
             ("m.y", 0),
             ("s.x", 1600),
             ("s.y", 1600),
+            ("u.x", 2160),
+            ("u.y", 0),
         ],
         metric::Native,
     );
@@ -595,9 +598,9 @@ fn pairs_where(found: &CrossClusters, taken: &[usize]) -> Vec<Vec<String>> {
 
 #[test]
 fn cross_clusters_holds_a_near_complete_cluster_only_where_its_neighbour_is_drawn() {
-    // `m` is one site's alternative, and `s` one of another's, whose sibling
-    // `t` draws nothing here: `m` and `s` together are refused, and `m` with
-    // `t` is not.
+    // `m` is one site's alternative, and `s` one of another's, whose siblings
+    // are `t`, which draws nothing here, and `u`: `m` is refused with `s` and
+    // with `u`, and is not with `t`.
     let locals = [
         minimal_local(
             0,
@@ -616,6 +619,14 @@ fn cross_clusters_holds_a_near_complete_cluster_only_where_its_neighbour_is_draw
             grid_cuts("s", "s.x", "s.y", 1, 1),
         ),
         minimal_local(1, "$alt.t", "s1", "none", "t", Vec::new()),
+        minimal_local(
+            1,
+            "$alt.u",
+            "s1",
+            "further",
+            "u",
+            grid_cuts("u", "u.x", "u.y", 1, 1),
+        ),
     ];
     let base = grid_cuts("w", "w.x", "w.y", 3, 4);
     let (found, constraints, ordering) = cross_clusters_of_pinned_blocks(&base, &locals);
@@ -625,18 +636,19 @@ fn cross_clusters_holds_a_near_complete_cluster_only_where_its_neighbour_is_draw
         pairs_where(&found, &[0, 1]),
         [["m", "s"], ["m", "w"], ["s", "w"]]
     );
-    // The rows that keep a binary at 0 keep that of both alternatives there.
-    let both = ordering
-        .boths
-        .get(&("$alt.m".to_string(), "$alt.s".to_string()))
-        .expect("a binary of both");
+    assert_eq!(pairs_where(&found, &[0, 3]), [["m", "u"], ["m", "w"]]);
+    // The rows that keep a binary at 0 keep that of two alternatives there.
+    let both = |other: &str| {
+        let key = ("$alt.m".to_string(), other.to_string());
+        ordering.boths.get(&key).expect("a binary of both").clone()
+    };
     let refused: BTreeSet<_> = constraints
         .sums()
         .iter()
         .filter(|r| r.terms.len() == 1 && r.upper == Some(0))
         .map(|r| r.terms[0].0.clone())
         .collect();
-    assert_eq!(refused, BTreeSet::from([both.clone()]));
+    assert_eq!(refused, BTreeSet::from([both("$alt.s"), both("$alt.u")]));
 }
 
 #[test]
