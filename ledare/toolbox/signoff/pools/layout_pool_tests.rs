@@ -190,7 +190,7 @@ fn a_pool_publishes_its_entries_in_its_first_round_alone() {
     assert_eq!(
         em_plan::Electromigration {
             hooks: None,
-            dut: &mirror(),
+            dut: (&mirror()).into(),
             metering: Metering::All,
         }
         .published(&Pooled::apart(Vec::new())),
@@ -580,7 +580,7 @@ fn first_stage(catalog: &Pooled, hooks: Fixed) -> Result<Stage, Fault> {
     let dut = mirror();
     let measured = Electromigration {
         hooks: Some(Box::new(hooks)),
-        dut: &dut,
+        dut: (&dut).into(),
         metering: Metering::All,
     };
     plan_stage(
@@ -961,7 +961,7 @@ fn a_plan_of_another_catalog_is_refused_at_every_stage() {
     let identity = given.identity(Kind::ELECTROMIGRATION, &pooled);
     let measured = Electromigration {
         hooks: Some(Box::new(hooks)),
-        dut: &dut,
+        dut: (&dut).into(),
         metering: Metering::All,
     };
     let catalog = Catalog::new(&pooled, &measured, DcTerminalsState::FULL_NAME);

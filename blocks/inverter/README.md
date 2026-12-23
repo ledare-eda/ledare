@@ -333,6 +333,12 @@ and m4, which the cell then left open to its parent. The
 The SKY130 current ratios, voltage excursions and duration fractions below are
 historical measurements at 500 MHz (2 ns), not results at the revised rate.
 
+Sign-off simulates the block's extraction since 2026-12
+([decisions/signoff.md](../../docs/internal/decisions/signoff.md#the-electromigration-test),
+"Sign-off simulates the netlist that a target's spec check simulates after
+layout ..."). Its figures here are of that where they say "after layout", and of
+the schematic elsewhere.
+
 The electromigration test (`:inverter_<pdk>_electromigration`) holds the
 layout's wires and cuts to the PDK's limits over the inverter's activity
 (`cycling`), at every corner and 0.9, 1.0 and 1.1 of the supply (1.083 on
@@ -354,7 +360,9 @@ the others, the buffer that places it among them, stay at 90 °C
 9). Its transient runs two periods, the first from the initial operating point,
 the input low, as at each period's end, and measures the second.
 
-It carries little: at worst 0.075 of its limit on gf180mcuD, the sources' `m1`
+It carries little: after layout at worst 0.08 of its limit on gf180mcuD, 0.051
+mA/µm in the same wires as below, and 0.21 on sky130A, 0.48 mA/µm RMS. On the
+schematic it was at worst 0.075 of its limit on gf180mcuD, the sources' `m1`
 straps to the supplies' rails, 0.050 mA/µm on average at ff and 1.1 of the
 supply; and 0.23 on sky130A at 125 °C, the same wires' RMS, 0.52 mA/µm at ff
 (0.086 of the 90 °C limits), its contacts 0.04 of `licon`'s figure there, 0.18
@@ -423,11 +431,18 @@ the supply, forward-biases it by 0.102 V, 1.02 of 0.1 V, within the transient's
 tolerance, so it meets the figure and nothing is listed for it. On gf180mcuD,
 `y` kicked to 3.74 V forward-biases it by 0.107 V, 0.356 of 0.3 V, Ledare's
 rough estimate of a junction's forward bias, which GF180MCU gives no figure of,
-so nothing is listed for it. Against the estimate's earlier 0.1 V, SKY130's
-range for its core PMOS, it met the figure only within the transient's tolerance
-at those nodes, 7.4 mV, one of the reasons the estimate became 0.3 V on
-2026-12-05. The test's pool simulates 15 transients a PDK, 8.4 s of CPU each on
-sky130A before Commit 69ae9a662 and 0.27 s on gf180mcuD.
+so nothing is listed for it. After layout, 8 items are over their DC figures on
+gf180mcuD, the worst MN's V_GS at 3.76 V, 1.04 of 3.63 V, past it for 1.4 % of a
+period, and 10 on sky130A, the worst MN's V_GB at 2.080 V, 1.07 of 1.95 V, all
+within the block's own figure. The longest is MP's V_GB on sky130A, past 1.95 V
+for 5.0 % of a period: its n-well reaches `vdd`'s pin through the well's
+resistance, which the extraction gives, and settles slowly after an edge. MP's
+drain junction is forward-biased by at most 0.092 V on gf180mcuD and 0.083 V on
+sky130A. Against the estimate's earlier 0.1 V, SKY130's range for its core PMOS,
+it met the figure only within the transient's tolerance at those nodes, 7.4 mV,
+one of the reasons the estimate became 0.3 V on 2026-12-05. The test's pool
+simulates 15 transients a PDK, 8.4 s of CPU each on sky130A before Commit
+69ae9a662 and 0.27 s on gf180mcuD.
 
 ## Sign-off
 

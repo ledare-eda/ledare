@@ -197,7 +197,8 @@ impl<'a> Measuring<'a> {
     }
 }
 
-/// The diode `flat`'s anode less its cathode where that is highest, at
+/// The diode of the units `units`, its anode less its cathode where that is
+/// highest, of any of them, at
 /// `states` and then over `periods`, each period's waveforms fetched by
 /// `fetch` where they aren't held, the earliest where several are as high
 /// (diode_bias.py's `_worst`). `named` names it in an error. Each reading
@@ -205,7 +206,7 @@ impl<'a> Measuring<'a> {
 /// measured, and what measuring one raised is raised once every reading
 /// is found (`Measuring`).
 pub fn worst<E>(
-    flat: &str,
+    units: &[String],
     named: &str,
     states: &Dict<At, Voltages>,
     periods: &Dict<At, VoltageWaveforms>,
@@ -220,8 +221,9 @@ pub fn worst<E>(
     };
     let missing =
         |at: &At| Fault::<E>::Reported(format!("{} gives no voltages of {named}", at.describe()));
-    for (at, volts) in states.iter() {
-        let terminals = volts.get(flat).ok_or_else(|| missing(at))?;
+    let each = |at| units.iter().map(move |unit| (at, unit));
+    for ((at, volts), unit) in states.iter().flat_map(each) {
+        let terminals = volts.get(unit).ok_or_else(|| missing(at))?;
         let anode = terminals.get("a").ok_or_else(|| Raised::key("a"))?;
         let cathode = terminals.get("c").ok_or_else(|| Raised::key("c"))?;
         measuring.measure(
@@ -232,11 +234,11 @@ pub fn worst<E>(
             STATIC_RELTOL,
         );
     }
-    for (at, period) in periods.iter() {
-        let held = period
-            .volts
-            .get(&flat.to_string())
-            .ok_or_else(|| missing(at))?;
+    for ((at, period), unit) in periods
+        .iter()
+        .flat_map(|read| units.iter().map(move |unit| (read, unit)))
+    {
+        let held = period.volts.get(unit).ok_or_else(|| missing(at))?;
         let times = Some(&period.times[..]);
         match held {
             Source::Owned(terminals) => {
@@ -290,7 +292,7 @@ pub fn findings<E>(
         let class = diode.device_class.clone();
         let (junction_class, polarity) = signoff_voltages::junction(pdk, &class)?;
         let key = signoff_voltages::junction_key(&junction_class, polarity);
-        let worst = worst(&placed.flat, &named, states, periods, fetch)?;
+        let worst = worst(&placed.units, &named, states, periods, fetch)?;
         let mut finding = DiodeFinding {
             item: named,
             device_class: class,
@@ -478,7 +480,8 @@ where
     signoff_readings::pool_part(&part)?;
     let read = signoff_readings::voltages(part)?;
     let dut = (late.dut)()?;
-    let devices = signoff_voltages::placed(&dut)?;
+    let devices =
+        signoff_voltages::with_units(signoff_voltages::placed(&dut)?, read.names().iter());
     let found = findings(pdk, &devices, limits, &read.states, &read.periods, &fetch)?;
     report.findings.extend(found);
     let fills = filled.map_or(&[][..], |f| &f.fills[..]);

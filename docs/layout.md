@@ -3018,6 +3018,15 @@ reads them; a group listed alone that the test compares fails it as stale. A
 block whose spec declares no DC state names `drops` in its exceptions file's
 `unchecked`, as the drops have nothing to read.
 
+The checks below that read currents and voltages read them of one set of
+simulations, of the netlist extracted from the layout, with as much of its
+wiring as the block's
+[`pex`](writing_a_block.md#how-much-of-the-wiring-a-simulation-has) says. So the
+wiring's capacitance, which can multiply a small transistor's current as it
+switches, and its voltage drops count, and an edit of the layout runs them
+again. A device is held by its worst finger, under its name in the schematic; a
+current is its fingers' together.
+
 The electromigration check, `<block>_<pdk>_electromigration_report.binpb`
 (`ledare/signoff/electromigration`), also reads the cells that the layout action
 drew: it splits each net's current, at the DC states and over the periods of the
@@ -3035,11 +3044,11 @@ one lists its net and layer for the check in its exceptions file
 to its limit that it accepts (`at_most`; see
 [writing_a_block.md](writing_a_block.md#build)). The voltage check,
 `<block>_<pdk>_voltages_report.binpb`
-(`ledare/toolbox/signoff/voltages/voltages.rs`), reads none of the layout but
-its circuit: the voltages across each device's terminals at the DC states, from
-the electromigration check's simulations, and the use's highest supply against
-each class of its devices, held to the PDK's figures. So does the resistor
-current check, `<block>_<pdk>_resistor_currents_report.binpb`
+(`ledare/toolbox/signoff/voltages/voltages.rs`), reads none of the cells: the
+voltages across each device's terminals at the DC states, from the
+electromigration check's simulations, and the use's highest supply against each
+class of its devices, held to the PDK's figures. So does the resistor current
+check, `<block>_<pdk>_resistor_currents_report.binpb`
 (`ledare/toolbox/signoff/resistor_currents/resistor_currents.rs`): each
 resistor's current per µm of its width at the DC states; and its guideline's,
 `<block>_<pdk>_preferred_resistor_currents_report.binpb`, the same currents
@@ -3051,15 +3060,15 @@ each net's network as the electromigration check meshes metal; and its
 guideline's, `<block>_<pdk>_narrow_poly_report.binpb`, each run of poly whose DC
 drop is critical against a width below which it is narrow. The hot carrier
 check, `<block>_<pdk>_hot_carriers_report.binpb`
-(`ledare/toolbox/signoff/hot_carriers/hot_carriers.rs`), reads the circuit
-alone: each MOSFET at its class's least length, its channel's current and its
+(`ledare/toolbox/signoff/hot_carriers/hot_carriers.rs`), reads none of the cells
+either: each MOSFET at its class's least length, its channel's current and its
 terminals' voltages at the DC states and over the activities' periods (the
 electromigration pool's activity transients save each metered MOSFET's static
 drain current), a guideline (GF180MCU's 14.1.4.1 a, b and e, at Ledare's rough
 estimates), b of the devices that the block states aging-critical. The diode
 bias check, `<block>_<pdk>_diode_bias_report.binpb`
-(`ledare/toolbox/signoff/diode_bias/diode_bias.rs`), reads the circuit alone:
-each diode's anode less its cathode at the DC states and over the activities'
+(`ledare/toolbox/signoff/diode_bias/diode_bias.rs`), reads none either: each
+diode's anode less its cathode at the DC states and over the activities'
 periods, against the forward bias that the voltage check allows its junction, a
 rule. The high-voltage wells' check,
 `<block>_<pdk>_high_voltage_wells_report.binpb`

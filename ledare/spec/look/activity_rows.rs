@@ -3,11 +3,12 @@
 
 //! An activity's query's rows (proposals/done/looks.md, step 7; "The tables"), of
 //! the electromigration pool, which simulates each activity once at each
-//! condition of the block's use, of the schematic-level circuit:
+//! condition of the block's use, of the netlist that the pool simulates:
 //!
 //! - **A row of `calls.arrow` for each condition that it exports**, keyed by
 //!   the query and `<activity>/<index>`, of pool `electromigration` and
-//!   netlist `schematic`, whatever the target's `postlayout`; its condition
+//!   netlist the one that the pool simulates, `extracted` of a block with a
+//!   layout, whatever the target's `postlayout`; its condition
 //!   as the use writes it, and as its stored entry simulated it, which
 //!   differ in their passive corner where the entry stands for several
 //!   conditions that differ only in it. It has no figures: what sign-off
@@ -101,7 +102,7 @@ pub(super) fn rows<'c>(
                 call.stored, call.id
             ))]);
         };
-        let mut row = CallRow::of_activity(name, call);
+        let mut row = CallRow::of_activity(name, call, entries.extracted);
         row.failed = call_failure(stored, &invocation.history)
             .map_err(|why| vec![fault(format!("call {}: {why}", call.id))])?;
         calls.push(row);

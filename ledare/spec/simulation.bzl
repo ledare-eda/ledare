@@ -2396,6 +2396,25 @@ def _unlisted_layout_pool(ctx, schedule, of):
 # ledare/toolbox/signoff/pools/layout_pool.rs).
 _ELECTROMIGRATION_SCHEDULE = simulation_schedule(stages = 2)
 
+def extracted_block_files(label, postlayout, circuit):
+    """The block under test that the electromigration check's pool simulates.
+
+    Args:
+      label: The target that reads it, for a failure.
+      postlayout: The pool of the block's spec's check after layout, or None of
+        a block without a spec or without a layout, and of a fixture.
+      circuit: Whether the target is planned from a circuit alone.
+
+    Returns:
+      The planner's and the readings' program's flag and file, none where the
+      schematic is simulated.
+    """
+    if not postlayout:
+        return []
+    if circuit:
+        fail("%s: a target without a layout has no extraction to simulate" % label)
+    return [("--block-under-test", postlayout[RunnerPoolInfo].block_under_test)]
+
 def _electromigration_simulations_impl(ctx):
     return _layout_pool(ctx, _ELECTROMIGRATION_SCHEDULE, "--answers", "the electromigration check", "electromigration")
 
@@ -2450,7 +2469,7 @@ def _layout_pool(ctx, schedule, answers_flag, of, kind):
         # (ledare/pool_answers.bzl).
         files = signoff_pdk_files(planned.pdk_info) + planned.files + [
             (answers_flag, answers_file),
-        ],
+        ] + extracted_block_files(ctx.label, ctx.attr.postlayout, ctx.attr.circuit),
         schedule = schedule,
         of = of,
         pdk_info = planned.pdk_info,
@@ -2476,6 +2495,11 @@ _LAYOUT_POOL_ATTRS = dict(POOL_ATTRS, **dict(_PLANNED_ATTRS, **{
     # `layout = False`): the pool is planned from the circuit, which is the
     # schematic's either way (`drawn_or_circuit`).
     "circuit": attr.label(providers = [LedareCircuitInfo]),
+    # The pool of the block's spec's check after layout, whose block under test
+    # this one simulates: the extraction, with the wiring that the block's
+    # `pex` states. None of a target without a layout, whose schematic is
+    # simulated, and of a fixture.
+    "postlayout": attr.label(providers = [RunnerPoolInfo]),
 }))
 
 # A round of the electromigration test's pool but the last.
@@ -2492,9 +2516,10 @@ _electromigration_round = rule(
 # bench of each a condition, planned by the check's planner on the layout's
 # process from the block's parameters and requirements there, which it
 # reads from the block's LedareBlockInfo, and from the layout's circuit,
-# which it reads from the layout's LedareLayoutInfo: the currents are the
-# circuit's and the use's, not the drawn cells', so a layout that draws the
-# same circuit otherwise simulates nothing again. It plans none where the
+# which it reads from the layout's LedareLayoutInfo. The devices that it
+# simulates are the extraction's, of the block under test of the spec's check
+# after layout (`postlayout`), so an edit of the layout that changes its
+# extraction simulates it again. It plans none where the
 # check simulates nothing (a block whose spec declares no DC state and no
 # activity) or fails before simulating (a PDK without limits, a use that
 # states no lifetime). The pool's own target is its last round

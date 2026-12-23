@@ -2427,16 +2427,21 @@ netlist unchanged. The eleventh was the OTA's and the double tail's layouts
 taking checked physical interfaces (PR #582), which changed the GDS SHA-256 and
 the order of the ports in their `symmetry` readings and no resistor or
 capacitor. The tests compare these bytes on x86 alone, so runs on other machines
-passed over the last three, whose hashes were recorded again together. Such
-files' hashes are recorded again, on x86, of what the programs then write, and
-each says so beside it, with the change that moved it (python_baselines.proto's
-`Readings.rerecorded`, the comment of fixture_pools_test.py's `_DIODE_BOTH`, and
-the comment of captured_test.py's `_RECORDED`); the files that the change
-doesn't reach keep the Python's hashes, and the parsed recordings that it
-reaches are recorded again by their packages' recorders, on x86 too. *Rejected:*
-dropping the moved files from the tests (nothing would then hold them on x86,
-where a change of a byte that nothing meant shows); a tolerance on x86 in place
-of the bytes (the bytes are what the hashes hold).
+passed over the last three, whose hashes were recorded again together. The
+twelfth was sign-off simulating the extraction in place of the schematic (PR
+#680; signoff.md, "Sign-off simulates the netlist that a target's spec check
+simulates after layout ..."), which moved all 44 files of the electromigration
+pools of the OTA, the voltage divider and the double tail, and none of the
+CDAC's, whose pools simulate nothing. Such files' hashes are recorded again, on
+x86, of what the programs then write, and each says so beside it, with the
+change that moved it (python_baselines.proto's `Readings.rerecorded`, the
+comment of fixture_pools_test.py's `_DIODE_BOTH`, and the comment of
+captured_test.py's `_RECORDED`); the files that the change doesn't reach keep
+the Python's hashes, and the parsed recordings that it reaches are recorded
+again by their packages' recorders, on x86 too. *Rejected:* dropping the moved
+files from the tests (nothing would then hold them on x86, where a change of a
+byte that nothing meant shows); a tolerance on x86 in place of the bytes (the
+bytes are what the hashes hold).
 
 ## Test sizes
 

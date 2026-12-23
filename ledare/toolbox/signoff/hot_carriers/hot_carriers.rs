@@ -1332,7 +1332,10 @@ pub fn device_findings<E>(
             }
             let squares_of = squares(mosfet)?;
             let mut device = device_header(&devices[k], &item, mosfet, squares_of);
-            let read = periods(&devices[k].flat, &item, readings, states)?;
+            let mut read = Vec::new();
+            for unit in &devices[k].units {
+                read.extend(periods(unit, &item, readings, states)?);
+            }
             let (forward, reverse) = both_frontiers_of(&read, readings.plots)?;
             device.forward = forward;
             device.reverse = reverse;
@@ -1356,7 +1359,8 @@ pub fn device_findings<E>(
     struct Pending<'a, 'm> {
         device: HotCarrierDevice,
         mosfet: &'m Mosfet,
-        stored: Vec<StoredLine<'a>>,
+        /// Of each of its units, its channel over each period.
+        stored: Vec<Vec<StoredLine<'a>>>,
         forward: Frontier<'a>,
         reverse: Frontier<'a>,
     }
@@ -1384,34 +1388,41 @@ pub fn device_findings<E>(
                 break;
             }
         };
-        let read = match periods(&devices[k].flat, &item, readings, states) {
-            Ok(v) => v,
-            Err(err) => {
-                deferred_error = Some(err);
-                break;
-            }
-        };
         let mut forward = Frontier::default();
         let mut reverse = Frontier::default();
-        let mut stored = Vec::with_capacity(readings.channels.len());
-        let mut held_error = None;
-        for entry in read {
-            match entry {
-                Read::Held(period) => {
-                    if let Some(n) = one_dimensional(&period) {
-                        line_points_both(&period, n, &mut forward, &mut reverse);
-                    } else if let Err(err) = array_points(&period, 1.0, &mut forward)
-                        .and_then(|()| array_points(&period, -1.0, &mut reverse))
-                    {
-                        held_error = Some(err);
-                        break;
-                    }
+        let mut stored = Vec::with_capacity(devices[k].units.len());
+        let mut held_error: Option<Fault<E>> = None;
+        for unit in &devices[k].units {
+            let read = match periods(unit, &item, readings, states) {
+                Ok(v) => v,
+                Err(err) => {
+                    held_error = Some(err);
+                    break;
                 }
-                Read::Stored(line) => stored.push(line),
+            };
+            let mut lines = Vec::with_capacity(readings.channels.len());
+            for entry in read {
+                match entry {
+                    Read::Held(period) => {
+                        if let Some(n) = one_dimensional(&period) {
+                            line_points_both(&period, n, &mut forward, &mut reverse);
+                        } else if let Err(err) = array_points(&period, 1.0, &mut forward)
+                            .and_then(|()| array_points(&period, -1.0, &mut reverse))
+                        {
+                            held_error = Some(err.into());
+                            break;
+                        }
+                    }
+                    Read::Stored(line) => lines.push(line),
+                }
             }
+            if held_error.is_some() {
+                break;
+            }
+            stored.push(lines);
         }
         if let Some(err) = held_error {
-            deferred_error = Some(err.into());
+            deferred_error = Some(err);
             break;
         }
         let device = device_header(&devices[k], &item, mosfet, squares_of);
@@ -1424,20 +1435,26 @@ pub fn device_findings<E>(
         });
     }
 
+    // Each unit of each device, the device's place and its own, in order.
+    let units: Vec<(usize, usize)> = pending
+        .iter()
+        .enumerate()
+        .flat_map(|(at, device)| (0..device.stored.len()).map(move |unit| (at, unit)))
+        .collect();
     let mut active_len = pending.len();
     let mut first_device_error: Option<(usize, Raised)> = None;
     if active_len > 0 {
-        let period_count = pending[0].stored.len();
-        let mut triples = Vec::with_capacity(active_len);
+        let period_count = pending[0].stored[0].len();
+        let mut triples = Vec::with_capacity(units.len());
         for p in 0..period_count {
             if active_len == 0 {
                 break;
             }
-            let at = pending[0].stored[p].at;
-            let stored = pending[0].stored[p].stored;
+            let at = pending[0].stored[0][p].at;
+            let stored = pending[0].stored[0][p].stored;
             triples.clear();
-            for dev in &pending[..active_len] {
-                triples.push(line_terminals(&dev.stored[p]));
+            for &(dev, unit) in units.iter().take_while(|(dev, _)| *dev < active_len) {
+                triples.push(line_terminals(&pending[dev].stored[unit][p]));
             }
             let step_result: Result<(), Raised> = (|| {
                 let period = readings.plots.period(stored)?;
@@ -1445,7 +1462,7 @@ pub fn device_findings<E>(
                 if let Some((bad_idx, err)) = period.stream_channels_prefix::<Raised>(
                     &triples,
                     |idx, times, current, drain, source| {
-                        let dev = &mut pending[idx];
+                        let dev = &mut pending[units[idx].0];
                         feed_stored_batch_both(
                             at,
                             start,
@@ -1460,10 +1477,10 @@ pub fn device_findings<E>(
                     },
                 )? {
                     // Preserve strict device-order error precedence: record
-                    // `bad_idx`'s failure and keep only strictly earlier
-                    // devices `0..bad_idx` active in later periods.
-                    first_device_error = Some((bad_idx, err));
-                    active_len = bad_idx;
+                    // the failure of `bad_idx`'s device and keep only strictly earlier
+                    // devices active in later periods.
+                    active_len = units[bad_idx].0;
+                    first_device_error = Some((active_len, err));
                 }
                 Ok(())
             })();
@@ -1472,7 +1489,7 @@ pub fn device_findings<E>(
             // active, and the immediately following period reads the exact
             // same file.
             let keep_for_next = step_result.is_ok() && active_len > 0 && p + 1 < period_count && {
-                let next = pending[0].stored[p + 1].stored;
+                let next = pending[0].stored[0][p + 1].stored;
                 (next.results, next.session.as_str(), next.plot.as_str())
                     == (
                         stored.results,
@@ -1782,6 +1799,17 @@ where
         fetch: &fetch,
         plots,
     };
+    let names = volts.names();
+    let channel_names = channels.iter().next().map(|(_, found)| {
+        let names = found.amperes.iter().map(|(name, _)| name.clone());
+        names.collect::<Vec<String>>()
+    });
+    let named_by = if names.is_empty() {
+        channel_names.unwrap_or_default()
+    } else {
+        names
+    };
+    let devices = signoff_devices::with_units(devices, named_by.iter());
     let (mut found, longer) = device_findings(pdk, limits, &devices, &hot, &report.states, &named)?;
     for device in &mut found {
         if device.instance.is_empty() {

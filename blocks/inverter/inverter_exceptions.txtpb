@@ -9,12 +9,13 @@
 target: "inverter"
 
 # The logic blocks' own figure for the transients of their core devices on each
-# PDK, in place of the figures that hold them at DC, each the blocks' measured
-# worst rounded up with a margin, as each reason says: on gf180mcuD 1.040 of the
-# figure (inverter_x3's `MN: V_GS`) and 2.7 % of a 5 ns period past it (the
-# inverter's and the buffer's `V_GD`), on sky130A 1.085 (the buffer's
-# `X1/MN: V_GS`) and 3.5 % of a 2 ns period (the inverter's and the buffer's
-# `V_GD`), with their inputs from copies of the gate that they drive. The
+# PDK, in place of the figures that hold them at DC. After layout, with their
+# inputs from copies of the gate that they drive, the blocks' worst peak is
+# 1.044 of the DC figure on gf180mcuD (inverter_x3's `MP: V_GB`) and 1.073 on
+# sky130A (its `MN: V_GB`). Their longest within the figure are 3.2 % of a 5 ns
+# period (the buffer's `X2/MN: V_GD`) and 5.0 % of a 3 ns one (the inverter's
+# `MP: V_GB`). A PMOS's `V_GB` lasts longer in the buffer and inverter_x3, up to
+# 14 %, which each lists in its exceptions file: its n-well settles slowly. The
 # forward bias isn't a quantity that it holds: each block lists the node that
 # puts it past its figure in its exceptions file.
 transient_figure {
@@ -22,9 +23,10 @@ transient_figure {
   device_class: "core"
   peak: 1.05
   duty: 0.05
-  why: "1.05 of GF180MCU's 3.63 V DC maximum for at most 5 % of each period is "
-       "the logic blocks' measured worst rounded up with a margin: 1.04 of it, "
-       "past it for at most 2.7 % of a period, at 1.1 of the supply alone, "
+  why: "1.05 of GF180MCU's 3.63 V DC maximum for at most 5 % of each period "
+       "covers what the logic blocks' transients measure after layout, 1.04 of "
+       "it, past it for at most 3.2 % of a period, but a PMOS's gate-to-body "
+       "voltage where its n-well settles slowly, which a block lists: at 1.1 of the supply alone, "
        "where the supply is the maximum itself, and at most 3.44 V at 3.3 V, "
        "with their inputs driven from copies of the gate that they drive; it "
        "is the block's judgment, not GF's figure, and no lifetime was "
@@ -44,10 +46,11 @@ transient_figure {
   duty: 0.05
   why: "1.10 of the 1.95 V where SKY130's models of its 1.8 V devices are "
        "valid, and of Ledare's rough estimate of their gate-to-body voltage at "
-       "the same figure, for at most 5 % of each period is the logic blocks' "
-       "measured worst rounded up with a margin: 1.085 of it, past it for at "
-       "most 3.5 % of a period, at 1.083 of the supply, and at 1.8 V at most "
-       "1.009 of it for 0.41 % of a period, with their inputs driven from "
+       "the same figure, for at most 5 % of each period covers what the "
+       "logic blocks' transients measure after layout, 1.073 of it, past it "
+       "for at most 2.8 % of a period, and the inverter's PMOS's gate-to-body "
+       "voltage for 5.0 %, but that voltage where the n-well settles more "
+       "slowly, which a block lists: at 1.083 of the supply, with their inputs driven from "
        "copies of the gate that they drive; it is the block's judgment, not "
        "SkyWater's figure, and no lifetime was computed: the models are used "
        "up to a tenth past their validated range, for at most a twentieth of "

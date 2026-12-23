@@ -17,8 +17,8 @@ look(
             ],
             doc = """
                 The laid-out transmission gate switching at ff and the highest supply, reading its
-                metered electromigration pool: the three terminal currents on internal net enb
-                cancel at every time point.
+                metered electromigration pool: the three terminal currents on internal net enb,
+                whose sum is what charges its wiring.
             """,
         ),
         "balance": query(

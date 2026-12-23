@@ -68,18 +68,20 @@ def _judged(
     return written, problems, printed
 
 
-# The voltage test's words of an overshoot by lx of a MOSFET's voltage, which
-# the block lists and these cases don't.
-_OVERSHOOT = "which lx puts there by overshoot, which known_violations doesn't list on "
+# The voltage test's words of an overshoot of a MOSFET's voltage, by lx or by
+# vss's wiring, which the block lists and these cases don't.
+_OVERSHOOT = (
+    r"which (lx|vss) puts there by overshoot, which known_violations doesn't list on "
+)
 
 
 def _junctions(test: unittest.TestCase, problems: list[str]) -> list[str]:
     """Of the voltage test's `problems`, those of a junction's forward bias,
-    each other held to be one of lx's overshoots, so that a problem of
+    each other held to be one of the block's overshoots, so that a problem of
     holding the report, which the program prints with them, fails `test`."""
     for problem in problems:
         if "forward V_" not in problem:
-            test.assertIn(_OVERSHOOT, problem)
+            test.assertRegex(problem, _OVERSHOOT)
     return [p for p in problems if "forward V_" in p]
 
 

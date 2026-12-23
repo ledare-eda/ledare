@@ -23,7 +23,7 @@ use pdk_rust_proto::ledare::voltage_figures;
 use python_format::{format_g, format_general, format_percent, signed, splitlines};
 use spec_report_rust_proto::ledare::spec_report::Netlist;
 use spec_report_rust_proto::ledare::{
-    ChildForm, ChosenMismatch, ExpectationSummary, RunOnly, SpecReport, SupplyCap, TestError,
+    ChildForm, ChosenMismatch, ExpectationSummary, Pex, RunOnly, SpecReport, SupplyCap, TestError,
     child_form, pex,
 };
 
@@ -1195,7 +1195,12 @@ fn reduction(level: buffa::EnumValue<pex::Level>) -> Option<&'static str> {
 /// whole extraction, or None where they had all of it: "extracted wiring
 /// reduced, from 176 nodes to 35".
 pub fn reduced_wiring(report: &SpecReport) -> Option<String> {
-    let pex = report.pex.as_option()?;
+    simulated_wiring(report.pex.as_option()?)
+}
+
+/// The extracted wiring that simulations had by `pex`, as [`reduced_wiring`]
+/// says it.
+pub fn simulated_wiring(pex: &Pex) -> Option<String> {
     let used = reduction(pex.used)?;
     Some(format!(
         "extracted wiring {used}, from {} nodes to {}",

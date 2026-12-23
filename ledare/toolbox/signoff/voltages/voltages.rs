@@ -42,7 +42,9 @@ pub use signoff_devices::series;
 
 use series::Series;
 
-pub use signoff_devices::{Placed, STATIC_RELTOL, TRANSIENT_RELTOL, Terminals, VNTOL, placed};
+pub use signoff_devices::{
+    Placed, STATIC_RELTOL, TRANSIENT_RELTOL, Terminals, VNTOL, placed, with_units,
+};
 
 /// The hazard, its field of `HazardAnswers`.
 pub const HAZARD: &str = "voltages";
@@ -995,8 +997,11 @@ pub fn findings<E>(
         let mut worst: Dict<&'static str, (f64, f64, At, f64)> = Dict::new();
         let mut beyond: HashMap<&'static str, f64> = HashMap::new();
         let mut past: HashMap<&'static str, (f64, f64, At)> = HashMap::new();
-        for (at, reading) in readings.iter() {
-            let held = reading.volts.get(&device.flat).ok_or_else(|| {
+        for ((at, reading), unit) in readings
+            .iter()
+            .flat_map(|read| device.units.iter().map(move |unit| (read, unit)))
+        {
+            let held = reading.volts.get(unit).ok_or_else(|| {
                 Fault::Voltages(format!(
                     "{} gives no voltages of {named}'s terminals",
                     at.describe()
@@ -1247,6 +1252,7 @@ where
     let all: Vec<&Device> = devices.iter().map(|d| &d.device).collect();
     let found = supply_findings(own, &all, supply_v, source).map_err(Fault::lift)?;
     let (readings, fetch) = read()?;
+    let devices = &with_units(devices.to_vec(), readings.names().iter())[..];
     Ok(Measured {
         supplies: found,
         terminals: if readings.states.is_empty() {

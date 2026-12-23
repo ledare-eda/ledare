@@ -253,10 +253,10 @@ A sweep takes besides:
   under it that the sweep's estimates failed to build, with why (the record's
   `estimates_error`).
 - `pex`: how much of the extracted wiring the variants' simulations after layout
-  have, `"reduced"`, `"aggressively_reduced"` or `"capacitance_only"`, to
-  explore sizes faster; by default all of it, `"full"`. The table says below it
-  what each variant's values rest on. Confirm the variants that matter in a
-  sweep without it. See
+  have, the sign-off checks' among them, `"reduced"`, `"aggressively_reduced"`
+  or `"capacitance_only"`, to explore sizes faster; by default all of it,
+  `"full"`. The table says below it what each variant's values rest on. Confirm
+  the variants that matter in a sweep without it. See
   [How much of the wiring a simulation has](writing_a_block.md#how-much-of-the-wiring-a-simulation-has).
 - `pex_overrides`: with `layout = False`, the blocks below the swept one whose
   extractions its simulations have, each with a level of `pex`, as a variant

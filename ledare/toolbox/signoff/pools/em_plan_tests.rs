@@ -30,14 +30,16 @@ use signoff_measure::extract::{
     Analysis, Terminals, channels_of, metered_currents, metered_currents_with_mode,
     metered_voltages, period,
 };
+use signoff_measure::extracted::Extraction;
 use signoff_measure::hooks::{condition_proto, conditions_of};
-use signoff_measure::transform::{Metering, held_devices};
+use signoff_measure::transform::{Metering, Under, flat_devices, held_devices, metered_with_mode};
 use signoff_prepared::{
     Fault, Measurement, Next, Simulation, Stage, Start, data_of, last_stage, plan_stage,
 };
 use signoff_readings::{Class, Failure, Raised};
 use spec_decode::stages::Stages;
 use spec_fixtures::compile;
+use spec_report_rust_proto::ledare::{Pex, pex::Level};
 
 use entries_rust_proto::ledare::ElectromigrationEntries;
 use entries_rust_proto::ledare::electromigration_entries::{self as published, path};
@@ -52,8 +54,8 @@ use crate::pools_testing::{
     Fixed, Scratch, compiled, gf180_config_without, gf180_facts, given, runfile_path,
 };
 use crate::testing::{
-    analysis, bench, dc, fed, ground, inout, instance, mirror, module, nested, package, port,
-    pulsed, unit, vsource,
+    analysis, bench, dc, divided, drawn, fed, ground, inout, instance, mirror, module, nested,
+    package, port, pulsed, unit, vsource,
 };
 
 /// The solver that the one analysis of `simulation`, a transient, names.
@@ -116,9 +118,9 @@ fn a_metered_transient_is_its_periods_on_sparse() {
         };
         let metered = metered_transient(&period, &dut, &condition).expect("the copy");
         assert_eq!(metered.plan.analyses, std::slice::from_ref(&expected));
-        let copy = metered.fixture.testbench.as_option().expect("the copy");
-        let kept = kept_channels(copy);
-        assert_eq!(metered.plan.kept, kept);
+        let copy = metered_with_mode(&pulsing(), &dut, Metering::All).expect("the copy");
+        assert_eq!(metered.fixture.testbench.as_option(), Some(&copy.package));
+        assert_eq!(metered.plan.kept, kept_channels(&copy.mosfets));
         assert!(!metered.plan.kept.is_empty());
     }
 
@@ -325,7 +327,7 @@ fn the_first_stage_plans_each_state_and_activity() {
     let dut = mirror();
     let pool = Electromigration {
         hooks: Some(Box::new(Fixed::of(&["rest"], &["cycling"]))),
-        dut: &dut,
+        dut: (&dut).into(),
         metering: Metering::All,
     };
     let entries = catalog(pool.hooks.as_deref(), &at);
@@ -399,7 +401,7 @@ fn a_dc_states_stages_hold_its_devices_then_read_them() {
     let dut = &mirror();
     let pool = Electromigration {
         hooks: Some(Box::new(Fixed::of(&["rest"], &[]))),
-        dut,
+        dut: dut.into(),
         metering: Metering::All,
     };
     let at = planned_at(1);
@@ -532,7 +534,7 @@ fn the_pools_catalog_of_the_stages() {
     let dut = mirror();
     let pool = Electromigration {
         hooks: Some(Box::new(Fixed::of(&["rest"], &["cycling"]))),
-        dut: &dut,
+        dut: (&dut).into(),
         metering: Metering::All,
     };
     let at = planned_at(1);
@@ -574,7 +576,7 @@ fn a_later_stage_advances_the_dc_state() {
     let dut = mirror();
     let pool = Electromigration {
         hooks: Some(Box::new(Fixed::of(&["rest"], &["cycling"]))),
-        dut: &dut,
+        dut: (&dut).into(),
         metering: Metering::All,
     };
     let at = planned_at(1);
@@ -658,7 +660,7 @@ fn an_entry_without_hooks_is_refused() {
     let dut = mirror();
     let pool = Electromigration {
         hooks: None,
-        dut: &dut,
+        dut: (&dut).into(),
         metering: Metering::All,
     };
     let entry = Entry {
@@ -1288,8 +1290,13 @@ fn physics_a_stored_transient_reads_as_the_whole() {
     assert!(part[0] < start, "{}", part[0]);
     assert!(!all.contains(&start) && !part.contains(&start));
     for (name, read) in [
-        ("currents", metered_currents as Read),
-        ("voltages", metered_voltages),
+        (
+            "currents",
+            (|bench, dut, result| metered_currents(bench, dut, result)) as Read,
+        ),
+        ("voltages", |bench, dut, result| {
+            metered_voltages(bench, dut, result)
+        }),
     ] {
         let [a, b] = [whole, kept].map(|result| {
             let series = read(&bench, &dut, result).expect("the series");
@@ -1435,7 +1442,7 @@ fn a_stored_entry_publishes_the_conditions_that_it_stands_for() {
     }
     let measured = Electromigration {
         hooks: Some(Box::new(hooks.clone())),
-        dut: &dut,
+        dut: (&dut).into(),
         metering: Metering::All,
     };
     let bytes = measured.published(&pooled).expect("the bytes");
@@ -1527,7 +1534,7 @@ fn each_published_path_is_bound_in_the_stages_index() {
     assert_eq!(paths, expected);
     let measured = Electromigration {
         hooks: Some(Box::new(hooks)),
-        dut: &dut,
+        dut: (&dut).into(),
         metering: Metering::All,
     };
     let stage = plan_stage(
@@ -1560,6 +1567,9 @@ fn each_published_path_is_bound_in_the_stages_index() {
             path::Vector::Source(name) => {
                 assert!(bound(&bindings.sources, name), "{path}: {name}")
             }
+            path::Vector::Sources(_) | path::Vector::Mean(_) => {
+                panic!("{path}: an extraction's")
+            }
         }
     }
 }
@@ -1590,6 +1600,9 @@ fn physics_each_published_path_names_its_vector_in_the_stored_plot() {
     let mut read = 0;
     for (path, vector) in published_paths(&found) {
         match vector {
+            path::Vector::Sources(_) | path::Vector::Mean(_) => {
+                panic!("{path}: an extraction's")
+            }
             path::Vector::Source(name) => {
                 let (device, terminal) =
                     path["DUT/X1/".len()..].split_once('.').expect("a terminal");
@@ -1853,4 +1866,99 @@ fn physics_circuit_only_transient_matches_metered_voltages_channels_and_resistor
     );
     let cm_ch = channels_of(&mixed_bench, &mixed, cm_plot, 1e-9, 2e-9).expect("mixed ch");
     assert_eq!(cm_ch.channels.len(), 2);
+}
+
+/// The drawn block of testing.rs, its extraction and hooks of an activity whose
+/// bench places it.
+fn drawn_hooks() -> (Fixed, Package, Extraction) {
+    let dut = divided();
+    let placed = flat_devices(&dut).expect("the block's devices");
+    let mut extracted = Extraction::of(&drawn(), &dut, &placed).expect("the extraction");
+    extracted.pex = Some(Pex {
+        used: Level::REDUCED.into(),
+        extracted_nodes: 9,
+        simulated_nodes: 7,
+        ..Default::default()
+    });
+    let hooks = Fixed {
+        bench: bench(
+            "divided_bench",
+            &dut,
+            &["gnd", "in"],
+            vec![instance("DUT", "divided", &[("iin", "in"), ("vss", "gnd")])],
+            vec![vsource("VIN", "in", "gnd", dc(3.3))],
+        ),
+        ..Fixed::of(&["rest"], &["cycling"])
+    };
+    (hooks, dut, extracted)
+}
+
+/// A pool of an extraction groups the passive corners that its schematic's
+/// would, though its testbenches are of cards: of a block with a resistor of
+/// the PDK's, three entries of the five; and it publishes that it simulates the
+/// extraction, how far its wiring is reduced, and each path by its units'
+/// vectors, which the stage's index binds.
+#[test]
+fn an_extractions_pool_groups_and_publishes_its_units() {
+    let (hooks, dut, extracted) = drawn_hooks();
+    let under = Under {
+        circuit: &dut,
+        extracted: Some(&extracted),
+    };
+    let at = use_at(&hooks);
+    let pooled = super::pooled(Some(&hooks), under, &at, &gf180_facts());
+    let schematic = super::pooled(Some(&hooks), &dut, &at, &gf180_facts());
+    assert_eq!((pooled.logical.len(), pooled.stored.len()), (50, 30));
+    assert_eq!(pooled.stored, schematic.stored);
+    let found = entries_of(Some(&hooks), under, &pooled).expect("the entries");
+    assert!(found.extracted);
+    assert_eq!(found.pex.as_option(), extracted.pex.as_ref());
+    let measured = Electromigration {
+        hooks: Some(Box::new(hooks.clone())),
+        dut: under,
+        metering: Metering::All,
+    };
+    let stage = plan_stage(
+        &Catalog::new(&pooled, &measured, DcTerminalsState::FULL_NAME),
+        "pool",
+        &[],
+        None,
+        &no_stages(),
+        2,
+        0,
+    )
+    .expect("the stage");
+    let output = compiled(&stage.simulations, gf180_config_without(&[]), gf180_facts())
+        .expect("the stage compiled");
+    // The first activity's, after the DC state's.
+    let stored = &found.stored[0];
+    let position: usize = stored.id["bench/".len()..].parse().expect("its position");
+    let located = &output.compiled.simulations[position];
+    let bindings = &output.compiled.bindings[located.bindings as usize];
+    let bound = |of: &[index_rust_proto::ledare::sim::Bound], name: &str| {
+        of.iter().any(|found| found.name == [name.to_string()])
+    };
+    let (mut sums, mut means) = (0, 0);
+    for found in &stored.paths {
+        match found.vector.as_ref().expect("its vector") {
+            path::Vector::Net(net) => assert!(bound(&bindings.nets, net), "{net}"),
+            path::Vector::Sources(each) => {
+                sums += 1;
+                for source in &each.sources {
+                    assert!(bound(&bindings.sources, source), "{source}");
+                }
+            }
+            path::Vector::Mean(each) => {
+                means += 1;
+                for term in &each.terms {
+                    assert!(bound(&bindings.nets, &term.net), "{}", term.net);
+                }
+            }
+            path::Vector::Source(_) | path::Vector::Reading(_) => {
+                panic!("{}: a schematic's", found.path)
+            }
+        }
+    }
+    // M1's four terminals and R1's three; and all of them but the bodies.
+    assert_eq!((sums, means), (7, 5));
 }

@@ -225,8 +225,8 @@ guideline_decline {
   item { name: "M11: V_DS" at_most: 1.53 }
   item { name: "M3: V_DS" at_most: 2.02 }
   item { name: "M4: V_DS" at_most: 2.02 }
-  item { name: "M5: V_DS" at_most: 2.0 }
-  item { name: "M6: V_DS" at_most: 2.0 }
+  item { name: "M5: V_DS" at_most: 2.02 }
+  item { name: "M6: V_DS" at_most: 2.02 }
   item { name: "M7: V_DS" at_most: 1.59 }
   item { name: "M8: V_DS" at_most: 1.59 }
   item { name: "M9: V_DS" at_most: 1.81 }
@@ -254,8 +254,8 @@ guideline_decline {
        "tail and 2 um switches, 4 x 0.15 um decided in 554 ps where 2 x 0.3 "
        "um, of the same area, took 601 ps\"; not yet weighed against "
        "hot-carrier aging (G21's estimate, 2026-11-05)"
-  item { name: "M1: V_DS" at_most: 1.82 }
-  item { name: "M2: V_DS" at_most: 1.82 }
+  item { name: "M1: V_DS" at_most: 1.84 }
+  item { name: "M2: V_DS" at_most: 1.84 }
 }
 
 guideline_decline {

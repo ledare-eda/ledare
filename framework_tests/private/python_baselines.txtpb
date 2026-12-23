@@ -23,44 +23,44 @@ pools {
   readings {
     of: "diode_bias"
     target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
-    sha256: "5c5b317b6936365902afa872eba06930ed0bac273cc54763917bfc0e795f92ba"
-    size: 33814
-    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 4.18e-08 V (1.95e-08 rel) and currents within 6.76e-16 A (2.26e-11 rel) of main."
+    sha256: "a6803429fc775423de3126fd8ae4df26b5261f118d75867d940da992c672c301"
+    size: 118864
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "electromigration"
     target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
-    sha256: "33ac6309bd6b23e13c1c040de8143eaf18ed0755da352ef91b1e15f24df211bb"
+    sha256: "638f51fb0d3a20ca977816422fc9c231c620fb33922e5f0367fbdb1643fb6bf3"
     size: 33381
-    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 4.18e-08 V (1.95e-08 rel) and currents within 6.76e-16 A (2.26e-11 rel) of main."
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "hot_carriers"
     target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
-    sha256: "4a88e50acc34814cb11aa7b4dd728ced6752ea5ff96cdd397f5a1ab6c2e840f5"
-    size: 61048
-    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 4.18e-08 V (1.95e-08 rel) and currents within 6.76e-16 A (2.26e-11 rel) of main."
+    sha256: "5a45481b0bc437fad966e1a457b80b1a933039b31e6f0758649a73aa2d1fbf25"
+    size: 231148
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "narrow_poly"
     target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
-    sha256: "0c8e8a60dcf5249426e565e4fb6a7c43d59117180a3645a434b994f0537a9e81"
+    sha256: "d6157716923b56d9cd22e66da6ca2ed73c1043291ee266d5b5a5433d5296e5f6"
     size: 33204
-    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 4.18e-08 V (1.95e-08 rel) and currents within 6.76e-16 A (2.26e-11 rel) of main."
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "poly_currents"
     target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
-    sha256: "0c8e8a60dcf5249426e565e4fb6a7c43d59117180a3645a434b994f0537a9e81"
+    sha256: "d6157716923b56d9cd22e66da6ca2ed73c1043291ee266d5b5a5433d5296e5f6"
     size: 33204
-    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 4.18e-08 V (1.95e-08 rel) and currents within 6.76e-16 A (2.26e-11 rel) of main."
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "resistor_currents"
     target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
-    sha256: "dc7a8ec7c90b1ba325b11f464e82c37ab76830f6a7b275bed727e064c644455c"
+    sha256: "00568f46baf1b440cc4e6e41347806ef62902825b5b177e3f1e481a5a82ab487"
     size: 33814
-    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 4.18e-08 V (1.95e-08 rel) and currents within 6.76e-16 A (2.26e-11 rel) of main."
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "symmetry"
@@ -72,9 +72,9 @@ pools {
   readings {
     of: "voltages"
     target: "//blocks/ota:ota_gf180mcuD_electromigration_readings"
-    sha256: "5c5b317b6936365902afa872eba06930ed0bac273cc54763917bfc0e795f92ba"
-    size: 33814
-    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 4.18e-08 V (1.95e-08 rel) and currents within 6.76e-16 A (2.26e-11 rel) of main."
+    sha256: "a6803429fc775423de3126fd8ae4df26b5261f118d75867d940da992c672c301"
+    size: 118864
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
 }
 pools {
@@ -83,58 +83,58 @@ pools {
   readings {
     of: "diode_bias"
     target: "//blocks/ota:ota_sky130A_electromigration_readings"
-    sha256: "e74bb0b1621de288a726f3205c70e808767dcb6d20c7a2694b455d217082dc50"
-    size: 33798
-    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 1.56e-06 V (1.79e-06 rel) and currents within 8.61e-12 A (4.17e-05 rel) of main."
+    sha256: "9740810fbf9d1a256e50c13caea4ed3665a6b01554b5f901d385917ded18561c"
+    size: 118848
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "electromigration"
     target: "//blocks/ota:ota_sky130A_electromigration_readings"
-    sha256: "00920bbcc404348b105f8d4521855ad2b5d7895f7ae8637da91c91a17d06023b"
+    sha256: "561cfa9b7fc15942007f937823847c4dd47bf8ccc8d487f32ea0cf91c1644ff1"
     size: 33281
-    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 1.56e-06 V (1.79e-06 rel) and currents within 8.61e-12 A (4.17e-05 rel) of main."
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "high_voltage_wells"
     target: "//blocks/ota:ota_sky130A_electromigration_readings"
-    sha256: "e74bb0b1621de288a726f3205c70e808767dcb6d20c7a2694b455d217082dc50"
-    size: 33798
-    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 1.56e-06 V (1.79e-06 rel) and currents within 8.61e-12 A (4.17e-05 rel) of main."
+    sha256: "9740810fbf9d1a256e50c13caea4ed3665a6b01554b5f901d385917ded18561c"
+    size: 118848
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "hot_carriers"
     target: "//blocks/ota:ota_sky130A_electromigration_readings"
-    sha256: "e6d7cdf6ec122a2521b1234787a6e365b302372807e70c366869e52fbd4c16eb"
-    size: 60982
-    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 1.56e-06 V (1.79e-06 rel) and currents within 8.61e-12 A (4.17e-05 rel) of main."
+    sha256: "2fa17f1c47ba6ff9f9de2cadffc7712f121cac86501518d7368b7fbea97c25a3"
+    size: 231082
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "narrow_poly"
     target: "//blocks/ota:ota_sky130A_electromigration_readings"
-    sha256: "836ae6098fb9b48f79180cde4be693e3f5a3e61ce11e355924b454f8ef4ed3fa"
+    sha256: "5594e91e0eab3bff12fd8a55a2f6a22a6c36c9b3027e19d1a940139984e2f77d"
     size: 33104
-    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 1.56e-06 V (1.79e-06 rel) and currents within 8.61e-12 A (4.17e-05 rel) of main."
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "poly_currents"
     target: "//blocks/ota:ota_sky130A_electromigration_readings"
-    sha256: "836ae6098fb9b48f79180cde4be693e3f5a3e61ce11e355924b454f8ef4ed3fa"
+    sha256: "5594e91e0eab3bff12fd8a55a2f6a22a6c36c9b3027e19d1a940139984e2f77d"
     size: 33104
-    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 1.56e-06 V (1.79e-06 rel) and currents within 8.61e-12 A (4.17e-05 rel) of main."
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "preferred_resistor_currents"
     target: "//blocks/ota:ota_sky130A_electromigration_readings"
-    sha256: "a467b44f8e3f4c6398badad2b827812d097c0bd1e7b3504bf06d48bfc0f5460c"
+    sha256: "232b0156650bb72c92143a86e28661cbadb0f076928ce5e54349deffdc031e46"
     size: 33798
-    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 1.56e-06 V (1.79e-06 rel) and currents within 8.61e-12 A (4.17e-05 rel) of main."
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "resistor_currents"
     target: "//blocks/ota:ota_sky130A_electromigration_readings"
-    sha256: "a467b44f8e3f4c6398badad2b827812d097c0bd1e7b3504bf06d48bfc0f5460c"
+    sha256: "232b0156650bb72c92143a86e28661cbadb0f076928ce5e54349deffdc031e46"
     size: 33798
-    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 1.56e-06 V (1.79e-06 rel) and currents within 8.61e-12 A (4.17e-05 rel) of main."
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "symmetry"
@@ -146,9 +146,9 @@ pools {
   readings {
     of: "voltages"
     target: "//blocks/ota:ota_sky130A_electromigration_readings"
-    sha256: "e74bb0b1621de288a726f3205c70e808767dcb6d20c7a2694b455d217082dc50"
-    size: 33798
-    rerecorded: "DC KLU residual refinement and KCL checking moved it (docs/internal/decisions/netlists_and_simulation.md, \"Every deck enables DC KLU residual refinement ...\"): recorded again on x86_64 in pull request #108, with underlying pool OP voltages within 1.56e-06 V (1.79e-06 rel) and currents within 8.61e-12 A (4.17e-05 rel) of main."
+    sha256: "9740810fbf9d1a256e50c13caea4ed3665a6b01554b5f901d385917ded18561c"
+    size: 118848
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
 }
 pools {
@@ -157,38 +157,44 @@ pools {
   readings {
     of: "diode_bias"
     target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_electromigration_readings"
-    sha256: "3e89172c6a16148425f1b3b8f922d88165d43c6fdf394bd424b816bcd4315695"
-    size: 20402
+    sha256: "0e0b8162997b0bb0b245eed2b1d4912969fcb3e37987dd79f7a16be68aee350f"
+    size: 21077
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "electromigration"
     target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_electromigration_readings"
-    sha256: "402946f6a667bad7638a212ff4db10bfa30e9679e645404f47a5c612783b7820"
+    sha256: "1a3ea0161264f15367db8f1593c75a3202b907a80c59fd33fc73442d74dc5065"
     size: 20076
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "hot_carriers"
     target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_electromigration_readings"
-    sha256: "fb3954ccafffe92ad40a1246fe98d3d346d134a4c53adee22f819ee5e4b63ff9"
-    size: 34511
+    sha256: "5894b14cbd38410db22d05352e04876ff44943c1e4baaefc70d0f00e75b1dc26"
+    size: 35861
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "narrow_poly"
     target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_electromigration_readings"
-    sha256: "402946f6a667bad7638a212ff4db10bfa30e9679e645404f47a5c612783b7820"
+    sha256: "1a3ea0161264f15367db8f1593c75a3202b907a80c59fd33fc73442d74dc5065"
     size: 20076
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "poly_currents"
     target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_electromigration_readings"
-    sha256: "402946f6a667bad7638a212ff4db10bfa30e9679e645404f47a5c612783b7820"
+    sha256: "1a3ea0161264f15367db8f1593c75a3202b907a80c59fd33fc73442d74dc5065"
     size: 20076
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "resistor_currents"
     target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_electromigration_readings"
-    sha256: "e58e19f2d093ba538d8ec90cedc756e376f15fffbc8cc8dec23a0613332653c5"
+    sha256: "bc56d0a0e49134069dac2e3b1804457185d395406f5fa5094d02788dd5659237"
     size: 20402
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "symmetry"
@@ -200,8 +206,9 @@ pools {
   readings {
     of: "voltages"
     target: "//blocks/voltage_divider:voltage_divider_gf180mcuD_electromigration_readings"
-    sha256: "3e89172c6a16148425f1b3b8f922d88165d43c6fdf394bd424b816bcd4315695"
-    size: 20402
+    sha256: "0e0b8162997b0bb0b245eed2b1d4912969fcb3e37987dd79f7a16be68aee350f"
+    size: 21077
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
 }
 pools {
@@ -210,50 +217,58 @@ pools {
   readings {
     of: "diode_bias"
     target: "//blocks/voltage_divider:voltage_divider_sky130A_electromigration_readings"
-    sha256: "be60774c498875b00bd1d588d045fc3ac8c94497cbf7ddb2c5893264e180aed6"
-    size: 20362
+    sha256: "054de398ba4d23389cea8a81aaa8ce40371b872a066e83a06ce7ef42988ca733"
+    size: 21037
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "electromigration"
     target: "//blocks/voltage_divider:voltage_divider_sky130A_electromigration_readings"
-    sha256: "620d64a9a4f6f5767773317f6a4b8b1d29d88dac176f2b49ddc7ea651e1a0e83"
+    sha256: "1f86b26071d3b3634bbb687bed91c2cf08596efea1f0dd1998d2f9d36d632cb6"
     size: 19976
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "high_voltage_wells"
     target: "//blocks/voltage_divider:voltage_divider_sky130A_electromigration_readings"
-    sha256: "be60774c498875b00bd1d588d045fc3ac8c94497cbf7ddb2c5893264e180aed6"
-    size: 20362
+    sha256: "054de398ba4d23389cea8a81aaa8ce40371b872a066e83a06ce7ef42988ca733"
+    size: 21037
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "hot_carriers"
     target: "//blocks/voltage_divider:voltage_divider_sky130A_electromigration_readings"
-    sha256: "f8274a3b726241a66770db71e4ad35322d16e3b059193373ae20cdbee5756cec"
-    size: 34421
+    sha256: "2901824719efd681c79ca3539e7be7856b9d9213893daf7d0298622cde3d440d"
+    size: 35771
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "narrow_poly"
     target: "//blocks/voltage_divider:voltage_divider_sky130A_electromigration_readings"
-    sha256: "620d64a9a4f6f5767773317f6a4b8b1d29d88dac176f2b49ddc7ea651e1a0e83"
+    sha256: "1f86b26071d3b3634bbb687bed91c2cf08596efea1f0dd1998d2f9d36d632cb6"
     size: 19976
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "poly_currents"
     target: "//blocks/voltage_divider:voltage_divider_sky130A_electromigration_readings"
-    sha256: "620d64a9a4f6f5767773317f6a4b8b1d29d88dac176f2b49ddc7ea651e1a0e83"
+    sha256: "1f86b26071d3b3634bbb687bed91c2cf08596efea1f0dd1998d2f9d36d632cb6"
     size: 19976
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "preferred_resistor_currents"
     target: "//blocks/voltage_divider:voltage_divider_sky130A_electromigration_readings"
-    sha256: "bb37637b9ee3afa3d0842080efe29c6f420227917193638e352a671271fd4dae"
+    sha256: "9fce951622ad4c82fa3961bffcfe2bba64f6b73ec4d6f57d207b3bb648015cf7"
     size: 20362
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "resistor_currents"
     target: "//blocks/voltage_divider:voltage_divider_sky130A_electromigration_readings"
-    sha256: "bb37637b9ee3afa3d0842080efe29c6f420227917193638e352a671271fd4dae"
+    sha256: "9fce951622ad4c82fa3961bffcfe2bba64f6b73ec4d6f57d207b3bb648015cf7"
     size: 20362
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "symmetry"
@@ -265,8 +280,9 @@ pools {
   readings {
     of: "voltages"
     target: "//blocks/voltage_divider:voltage_divider_sky130A_electromigration_readings"
-    sha256: "be60774c498875b00bd1d588d045fc3ac8c94497cbf7ddb2c5893264e180aed6"
-    size: 20362
+    sha256: "054de398ba4d23389cea8a81aaa8ce40371b872a066e83a06ce7ef42988ca733"
+    size: 21037
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
 }
 pools {
@@ -403,23 +419,23 @@ pools {
   readings {
     of: "diode_bias"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "bf2e65d05c802e0cd3e660803ac8cee9928df1f9378bdee85f8478f3d57334df"
-    size: 92717368
-    rerecorded: "Every transient's `option trtol=1` moved it (ledare/toolbox/ngspice/docs/decisions.md, \"A transient's step control holds its estimate ...\"): recorded again on x86_64 of the file that the build of commit 7184238e9 wrote, in which 390 of its 450 activity periods take 420 to 424 time points in place of 419 and the other 60 take 419 at other times, each series' mean over its period moving by about 5.9e-05 of its old peak and its peak by about 6.2e-03, its DC states the same. Before that: The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 4.18e-07 of their series' largest of main's, its other bytes the same."
+    sha256: "cce8af99413e3f3b6c54debc888d87cdfb44f5e16db494d44869057efd220fc9"
+    size: 195306488
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "electromigration"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "50ad407f7be5dcd0578bc1e878ff3f5760b26d6e56b2ed245e974deee12d3f55"
-    size: 92715862
-    rerecorded: "Every transient's `option trtol=1` moved it (ledare/toolbox/ngspice/docs/decisions.md, \"A transient's step control holds its estimate ...\"): recorded again on x86_64 of the file that the build of commit 7184238e9 wrote, in which 390 of its 450 activity periods take 420 to 424 time points in place of 419 and the other 60 take 419 at other times, each series' mean over its period moving by about 1.5e-04 of its old peak and its peak by about 0.19 (a gate's switching spike, sampled at new times), its DC states the same. Before that: The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.36e-06 of their series' largest of main's, its other bytes the same."
+    sha256: "63203645240294c8602cdef63be95eba79eaee22384a895d081b8adfe107ba0d"
+    size: 92344982
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "hot_carriers"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "3113a06fba49ae045b220e436195d31f6301dd1a7d258b765a048259e60b60e0"
-    size: 69946171
-    rerecorded: "Every transient's `option trtol=1` moved it (ledare/toolbox/ngspice/docs/decisions.md, \"A transient's step control holds its estimate ...\"): recorded again on x86_64 of the file that the build of commit 7184238e9 wrote, in which 390 of its 450 activity periods take 420 to 424 time points in place of 419 and the other 60 take 419 at other times, each series' mean over its period moving by about 6.4e-05 of its old peak and its peak by about 2.3e-02, its DC states the same. Before that: The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 1.35e-06 of their series' largest of main's, its other bytes the same."
+    sha256: "087c9ea47455bf6e2710de6d9626d300048ff5cf823855d1bcb83661060b5d4b"
+    size: 137832941
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "narrow_poly"
@@ -436,9 +452,9 @@ pools {
   readings {
     of: "resistor_currents"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "04daa34202eae02e949c535379460a8cef1be8124dfd1af17d4de7c79124e83f"
-    size: 92717368
-    rerecorded: "Every transient's `option trtol=1` moved it (ledare/toolbox/ngspice/docs/decisions.md, \"A transient's step control holds its estimate ...\"): recorded again on x86_64 of the file that the build of commit 7184238e9 wrote, in which 390 of its 450 activity periods take 420 to 424 time points in place of 419 and the other 60 take 419 at other times, each series' mean over its period moving by about 1.5e-04 of its old peak and its peak by about 0.19 (a gate's switching spike, sampled at new times), its DC states the same. Before that: The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.36e-06 of their series' largest of main's, its other bytes the same."
+    sha256: "a6117740f630fb2aa8e4b919b35d20f5b22d81005b1653b5d2e0f9301db33688"
+    size: 92346488
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "symmetry"
@@ -450,9 +466,9 @@ pools {
   readings {
     of: "voltages"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "bf2e65d05c802e0cd3e660803ac8cee9928df1f9378bdee85f8478f3d57334df"
-    size: 92717368
-    rerecorded: "Every transient's `option trtol=1` moved it (ledare/toolbox/ngspice/docs/decisions.md, \"A transient's step control holds its estimate ...\"): recorded again on x86_64 of the file that the build of commit 7184238e9 wrote, in which 390 of its 450 activity periods take 420 to 424 time points in place of 419 and the other 60 take 419 at other times, each series' mean over its period moving by about 5.9e-05 of its old peak and its peak by about 6.2e-03, its DC states the same. Before that: The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 4.18e-07 of their series' largest of main's, its other bytes the same."
+    sha256: "cce8af99413e3f3b6c54debc888d87cdfb44f5e16db494d44869057efd220fc9"
+    size: 195306488
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
 }
 pools {
@@ -461,30 +477,30 @@ pools {
   readings {
     of: "diode_bias"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "9f9a02a55952805007ce8b914e5c6cf64b2564353ba3350402f8d183b2e2d8dd"
-    size: 92346348
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 3.37e-06 of their series' largest of main's, its other bytes the same."
+    sha256: "126119d83ef6a1bff05078860a4a93a0274b2b242edafeb9e0b79203a65c1b0d"
+    size: 231638448
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "electromigration"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "3411984e93cc79bf715861375fca13c71812977b53ac297b0cd51ba3abd04bb7"
+    sha256: "ed30da48c0f12bc05a93f2d797ae525a168b64d5047d061f85b7f03d66a54ad8"
     size: 92344632
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.01e-05 of their series' largest of main's, its other bytes the same."
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "high_voltage_wells"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "9f9a02a55952805007ce8b914e5c6cf64b2564353ba3350402f8d183b2e2d8dd"
-    size: 92346348
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 3.37e-06 of their series' largest of main's, its other bytes the same."
+    sha256: "126119d83ef6a1bff05078860a4a93a0274b2b242edafeb9e0b79203a65c1b0d"
+    size: 231638448
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "hot_carriers"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "cbff76c34ac5fef9f4d300f3b8b0b7d6aaf519a8d9535a64fc28eb48b0256de9"
-    size: 69666351
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 1.64e-05 of their series' largest of main's, its other bytes the same."
+    sha256: "1e3840b3c41becefe1b12f62276d49c7213ad33b9eb1ccf7fe838bd979e5d6d0"
+    size: 165092901
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "narrow_poly"
@@ -501,16 +517,16 @@ pools {
   readings {
     of: "preferred_resistor_currents"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "1590385f7a68af08d7db2877d89a87387e0721275ac6c0dc5783a5277d5948a9"
+    sha256: "60419856b0fa2461b6fbd7a2463fab2d5cbf96e687a96af922a09554531366ce"
     size: 92346348
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.01e-05 of their series' largest of main's, its other bytes the same."
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "resistor_currents"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "1590385f7a68af08d7db2877d89a87387e0721275ac6c0dc5783a5277d5948a9"
+    sha256: "60419856b0fa2461b6fbd7a2463fab2d5cbf96e687a96af922a09554531366ce"
     size: 92346348
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.01e-05 of their series' largest of main's, its other bytes the same."
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
   readings {
     of: "symmetry"
@@ -522,8 +538,8 @@ pools {
   readings {
     of: "voltages"
     target: "//blocks/double_tail:double_tail_sky130A_electromigration_readings"
-    sha256: "9f9a02a55952805007ce8b914e5c6cf64b2564353ba3350402f8d183b2e2d8dd"
-    size: 92346348
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 3.37e-06 of their series' largest of main's, its other bytes the same."
+    sha256: "126119d83ef6a1bff05078860a4a93a0274b2b242edafeb9e0b79203a65c1b0d"
+    size: 231638448
+    rerecorded: "Sign-off simulates the extraction in place of the schematic (docs/internal/decisions/signoff.md, \"Sign-off simulates the netlist that a target's spec check simulates after layout ...\"): recorded again on x86_64 in pull request #680, merged with main e90226cd4, the voltages of each finger or card and the currents summed over a device's."
   }
 }

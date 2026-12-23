@@ -1271,6 +1271,7 @@ fn found_as(device: Device, made: &Made, placing: &Placing<'_>) -> (Vec<HotCarri
         placing.flat.to_string()
     };
     let placed = Placed {
+        units: vec![flat.clone()],
         flat,
         instances: placing.instances.iter().map(|i| i.to_string()).collect(),
         device,
@@ -1662,6 +1663,7 @@ fn a_childs_statement_is_its_own_where_it_is_placed() {
 /// `inverter`).
 fn inverter() -> Vec<Placed> {
     let placed = |name: &str, polarity: Polarity, cell: &str, width_nm: i64, rail: &str| Placed {
+        units: vec![name.to_string()],
         flat: name.to_string(),
         instances: Vec::new(),
         device: Device {
@@ -1975,3 +1977,31 @@ fn child_holder_local_device_and_aging_critical_origin() {
 
 #[path = "hot_carriers_stored_tests.rs"]
 mod stored;
+
+/// A device of an extraction is held by its worst finger, each against one
+/// finger's floor, under its own name.
+#[test]
+fn a_device_of_several_fingers_is_held_by_its_worst() {
+    let units = ["M1#X0", "M1#X1"].map(str::to_string);
+    let placed = Placed {
+        units: vec!["M1".to_string()],
+        flat: "M1".to_string(),
+        instances: Vec::new(),
+        device: m1(Polarity::NMOS, 280, 2),
+        nets: Dict::new(),
+        local_nets: Dict::new(),
+    };
+    let devices = signoff_devices::with_units(vec![placed], units.iter());
+    let made = period_of(&[
+        ("M1#X0", &[5e-5, 0.0], &[2.0, 0.0]),
+        ("M1#X1", &[4e-5, 0.0], &[3.0, 0.0]),
+    ]);
+    let device = one(findings("gf180mcuD", &devices, &made, &[], &[]));
+    assert_eq!(device.device, "M1");
+    // Of one of its fingers of 0.5 um.
+    almost_equal(device.floor_ua, 100e-3 * 500.0 / 280.0);
+    let drain = &*device.drain;
+    assert_eq!((drain.item.as_str(), drain.over), ("M1: V_DS", true));
+    almost_equal(drain.value, 3.0);
+    almost_equal(drain.current_ua, 40.0);
+}

@@ -638,19 +638,22 @@ SKY130's limits at 90 °C:
 | The terminals' `m1` |  | 0.361 mA per µm, 0.13 | 0.361 mA per µm, 0.13 | 2.8 mA per µm |
 | The resistors' heads' contacts, `licon` |  | 0.135 mA, 0.48 | 0.135 mA, 0.48 | 0.28 mA a contact, Ledare's rough estimate |
 
-The worst wire or cut is each output's strap, at 0.85, steered, then the
-landings' `via1`s on the loads' terminals at 0.70, where the picture's two
-landings a terminal held them at 0.37 and 0.34, and `vss`'s single `via1` on the
-base tap's rail at 0.62, the picture's worst (`vss` keeps single cuts, which the
-diagram states, `single_cuts([net("vss")])`: two make the cell 0.48 µm taller;
-"Layout"). `vdd`'s straps' `via2` is one cut at 0.48: 0.78 µm, the least width
-that holds an array of four, made the picture's cell 0.86 µm wider, 664.93 µm²,
-with two strips a load (decisions/blocks.md, "The resistor-load preamplifier's
-loads are left on `m2` by one landing on each terminal, ..."). `li`, which the
-LEF doesn't limit, is reported with its worst values. The resistors' heads'
-contacts, licons on poly, carry 0.135 mA a cut, steered, 0.48 of `licon`'s
-figure at 90 °C, 0.28 mA, Ledare's rough estimate of it, GF180MCU's COMP
-contact's at 110 °C, its coolest column at or above 90 °C
+These are of the schematic. After layout, which the check simulates since
+2026-12, the loads carry 0.434 mA at most, at fs, passives `ll` and 1.083 of the
+supply, and the worst are each output's strap at 0.91, 2.55 mA per µm, and the
+`via1`s at 0.75. On the schematic the worst wire or cut was each output's strap,
+at 0.85, steered, then the landings' `via1`s on the loads' terminals at 0.70,
+where the picture's two landings a terminal held them at 0.37 and 0.34, and
+`vss`'s single `via1` on the base tap's rail at 0.62, the picture's worst (`vss`
+keeps single cuts, which the diagram states, `single_cuts([net("vss")])`: two
+make the cell 0.48 µm taller; "Layout"). `vdd`'s straps' `via2` is one cut at
+0.48: 0.78 µm, the least width that holds an array of four, made the picture's
+cell 0.86 µm wider, 664.93 µm², with two strips a load (decisions/blocks.md,
+"The resistor-load preamplifier's loads are left on `m2` by one landing on each
+terminal, ..."). `li`, which the LEF doesn't limit, is reported with its worst
+values. The resistors' heads' contacts, licons on poly, carry 0.135 mA a cut,
+steered, 0.48 of `licon`'s figure at 90 °C, 0.28 mA, Ledare's rough estimate of
+it, GF180MCU's COMP contact's at 110 °C, its coolest column at or above 90 °C
 (pdks/sky130A/sky130A_estimates.txtpb), where two strips a load put 0.203 mA
 through each; GF180MCU holds its contact on poly lower, 0.21 mA at 110 °C,
 against which they would be at 0.64. With two strips a load, after layout,
@@ -667,32 +670,34 @@ The resistor current check (`:resistor_preamp_sky130A_resistor_currents`) holds
 each load's current per µm of its width to SKY130's 500 µA, the range where
 `res_high_po`'s models are valid, at the DC states that the spec declares, every
 MOSFET corner with every passive corner and the use's supplies. With the
-selected sizes, a steered load carries about 385 µA per µm, 0.77 of that limit.
-The following comparison records the earlier 5.38 µm choice. Steered, one load
-then carried the whole tail, 405 µA at most, at fs with the loads' low
-resistances and 1.083 of the supply: with two strips of 3.4 µm, 0.70 µm of
-width, that was 579 µA per µm, 1.16 of the figure. Three strips of 5.38 µm keep
-the loads' resistance, 2.19 kΩ by the descriptor's sheet and end resistances,
-and carry 386 µA per µm, 0.77 of it. Against two strips, the extracted bandwidth
-falls from 792.1 to 779.4 MHz at its worst condition, still 6.5 % above its
-limit, the gain rises from 13.67 to 13.70 dB, the random offset's 95 % bound
-falls from 13.87 to 12.90 mV, as the loads' area grows, the recovery falls from
-14.73 to 14.10 mV, and the cell is 1.98 µm taller, 653.34 µm² rather than
-625.98.
+selected sizes, a steered load carries at most 414 µA per µm, 0.83 of that
+limit, after layout, which the check simulates since 2026-12, and about 385,
+0.77, on the schematic, whose tail draws less. The following comparison records
+the earlier 5.38 µm choice. Steered, one load then carried the whole tail, 405
+µA at most, at fs with the loads' low resistances and 1.083 of the supply: with
+two strips of 3.4 µm, 0.70 µm of width, that was 579 µA per µm, 1.16 of the
+figure. Three strips of 5.38 µm keep the loads' resistance, 2.19 kΩ by the
+descriptor's sheet and end resistances, and carry 386 µA per µm, 0.77 of it.
+Against two strips, the extracted bandwidth falls from 792.1 to 779.4 MHz at its
+worst condition, still 6.5 % above its limit, the gain rises from 13.67 to 13.70
+dB, the random offset's 95 % bound falls from 13.87 to 12.90 mV, as the loads'
+area grows, the recovery falls from 14.73 to 14.10 mV, and the cell is 1.98 µm
+taller, 653.34 µm² rather than 625.98.
 
 Beside that figure, SKY130 prefers at most 100 µA per µm, a guideline, which a
 test of its own holds (`:resistor_preamp_sky130A_preferred_resistor_currents`):
-the loads carry 3.85 of it, steered, within the unchanged 3.9 listing. The
-earlier twelve-strip comparison used 23.18 µm strips to preserve the former 2.19
-kΩ at 96 µA per µm. The layout draws three; that comparison estimated that
+the loads carry 4.13 of it, steered, after layout, and 3.85 on the schematic.
+The earlier twelve-strip comparison used 23.18 µm strips to preserve the former
+2.19 kΩ at 96 µA per µm. The layout draws three; that comparison estimated that
 twelve strips' capacitance would take the schematic's bandwidth from 980 to 786
 MHz, where layout has taken the three strips' 980 to 779: about 625 MHz after
 layout, an estimate, as no layout of them could be drawn to extract, below the
 732.1 MHz that the use then required. This estimate does not establish whether
 twelve strips would pass today's 488.075 MHz limit: no such layout was extracted
 or qualified, and this relaxation changes no load geometry or current listing.
-`BUILD.bazel` retains the two loads' listing for `preferred_resistor_currents`,
-at most 3.9 of it, with that reason, as the user decided
+`resistor_preamp_exceptions.txtpb` lists the two loads for
+`preferred_resistor_currents`, with that reason, as the user decided, at most
+4.2 of it, where it was 3.9 while the check simulated the schematic
 ([proposals/done/signoff.md](../../docs/proposals/done/signoff.md), decision 17;
 [decisions/blocks.md](../../docs/internal/decisions/blocks.md), "The
 resistor-load preamplifier lists its loads for SKY130's preferred 100 µA per µm

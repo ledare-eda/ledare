@@ -12,7 +12,10 @@
 //! (`DcTerminalsState`); and each activity's transient, of a copy of its
 //! testbench with each device's terminals through a 0 V source (or only PDK
 //! resistors' terminals under `--circuit-only`), in one
-//! (`catalog`, `Electromigration`). The conditions that differ only in a
+//! (`catalog`, `Electromigration`). Of a block with a layout, given the block
+//! under test of its spec's check after layout (`--block-under-test`), it
+//! simulates the extraction, each unit of a device, a finger or a card, in the
+//! device's place (`Under`). The conditions that differ only in a
 //! passive corner that changes nothing share one stored entry, which alone
 //! is planned (`pooled`). Every stage's plan, the last's too, is bound to
 //! the pool's identity (identity.proto's `PoolIdentity`), of its logical
@@ -31,7 +34,7 @@
 //!         [--simulation-stages=<n>] [--simulation-final]
 
 use buffa::{EnumValue, MessageField, MessageName};
-use circuit_rust_proto::ledare::Package;
+use circuit::devices::PassiveKinds;
 use dc_terminals_rust_proto::ledare::DcTerminalsState;
 use dc_terminals_rust_proto::ledare::dc_terminals_state::{TerminalCurrents, TerminalVolts};
 use entries_rust_proto::ledare::ElectromigrationEntries;
@@ -46,15 +49,15 @@ use tech::Tech;
 use upb_maps::{delimited, double, map, varint};
 
 use crate::layout_pool::{
-    self, Entry, Given, Measure, Measuring, Planning, Pooled, entries, main_of, planned, stored_id,
-    value_error_class,
+    self, Entry, Given, Measure, Measuring, Planning, Pooled, entries, main_of, passive_kinds_of,
+    planned, stored_id, value_error_class,
 };
 use signoff_measure::extract::{Analysis, read_currents, read_voltages};
 use signoff_measure::hooks::{HooksSource, condition_proto, conditions_of};
 use signoff_measure::identity::pool_identity::Kind;
 use signoff_measure::transform::{
-    MeteredVector, Metering, current_probes, held_devices, metered_paths_with_mode,
-    metered_with_mode,
+    MeteredVector, Metering, Under, annotated_cards, current_probes, held_devices,
+    metered_paths_with_mode, metered_with_mode, passive_kinds,
 };
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 
@@ -129,9 +132,9 @@ pub fn catalog(hooks: Option<&dyn HooksSource>, conditions: &[Condition]) -> Vec
 /// where every check passes, none where one fails, which grouping never
 /// reports. The planner and the pool's readings both make it so, and the
 /// pool's identity binds it.
-pub fn pooled(
+pub fn pooled<'a>(
     hooks: Option<&dyn HooksSource>,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     conditions: &[Condition],
     facts: &SimulatorFacts,
 ) -> Pooled {
@@ -140,20 +143,23 @@ pub fn pooled(
 
 /// Like [`pooled`], planning stage 0 with `mode` so circuit-only pools avoid
 /// building unneeded 0 V meters during passive-kind inspection.
-pub fn pooled_with_mode(
+pub fn pooled_with_mode<'a>(
     hooks: Option<&dyn HooksSource>,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     conditions: &[Condition],
     facts: &SimulatorFacts,
     mode: Metering,
 ) -> Pooled {
+    let dut = dut.into();
     layout_pool::pooled(
         catalog(hooks, conditions),
         |entry| {
             let hooks = hooks.ok_or_else(|| no_spec(entry))?;
             let (Start::Once(simulations) | Start::Step { simulations, .. }) =
                 start_with_mode(hooks, dut, entry, mode)?;
-            Ok(simulations)
+            Ok(passive_kinds_of(&simulations, |bench| {
+                passive_kinds(bench, dut)
+            }))
         },
         facts,
     )
@@ -235,9 +241,9 @@ fn transient(period: &Period, sparse: bool) -> compile::Analysis {
 /// simulated by the period's transient, on SPARSE (`transient`), at
 /// `condition`, keeping each metered MOSFET's static drain current too
 /// (`kept_channels`) so hot-carrier and electromigration share one transient.
-pub fn metered_transient(
+pub fn metered_transient<'a>(
     period: &Period,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     condition: &Condition,
 ) -> Result<Simulation, Fault> {
     metered_transient_with_mode(period, dut, condition, Metering::All)
@@ -245,12 +251,13 @@ pub fn metered_transient(
 
 /// Like [`metered_transient`], metering only devices selected by `mode` and
 /// selecting SPARSE only when at least one 0 V meter source was inserted.
-pub fn metered_transient_with_mode(
+pub fn metered_transient_with_mode<'a>(
     period: &Period,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     condition: &Condition,
     mode: Metering,
 ) -> Result<Simulation, Fault> {
+    let dut = dut.into();
     let testbench = period
         .fixture
         .testbench
@@ -258,11 +265,13 @@ pub fn metered_transient_with_mode(
         .cloned()
         .unwrap_or_default();
     let metered = metered_with_mode(&testbench, dut, mode)?;
-    let kept = kept_channels(&metered.package);
+    let kept = kept_channels(&metered.mosfets);
+    let mut annotated = period.fixture.annotated.clone();
+    annotated.extend(annotated_cards(&metered.package, dut));
     Ok(Simulation {
         fixture: compile::Fixture {
             testbench: MessageField::some(metered.package),
-            annotated: period.fixture.annotated.clone(),
+            annotated,
             ..Default::default()
         },
         condition: condition_proto(condition),
@@ -277,27 +286,14 @@ pub fn metered_transient_with_mode(
 }
 
 /// The static drain current of each MOSFET that `metered`'s copy places of
-/// the block, `METERED<k>`, by its name, in its order, which the hot carrier
-/// check reads (`channel_vector` in ledare/signoff/measure/extract.rs).
-pub fn kept_channels(copy: &Package) -> Vec<Kept> {
-    let Some(top) = copy.modules.iter().find(|module| module.name == copy.top) else {
-        return Vec::new();
-    };
-    let Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) = &top.body else {
-        return Vec::new();
-    };
-    netlist
-        .devices
+/// the block, by its paths in it, `mosfets`, `METERED<k>`, or its card's in it
+/// of an extraction's unit, in its order, which the hot carrier check reads
+/// (`channel_vector` in ledare/signoff/measure/extract.rs).
+pub fn kept_channels(mosfets: &[Vec<String>]) -> Vec<Kept> {
+    mosfets
         .iter()
-        .filter(|device| device.name.starts_with("METERED"))
-        .filter(|device| {
-            matches!(
-                device.kind,
-                Some(circuit_rust_proto::ledare::device::Kind::Mosfet(_))
-            )
-        })
         .map(|device| Kept {
-            device: vec![device.name.clone()],
+            device: device.clone(),
             quantity: CHANNEL_CURRENT.to_string(),
             ..Default::default()
         })
@@ -406,22 +402,42 @@ pub(crate) fn held<'h>(
 /// inside the block probed, the first of its two stages; an activity's
 /// transient of its metered testbench (simulation.py's `_DcTerminals` and
 /// `_ActivityTerminals`).
-pub fn start(hooks: &dyn HooksSource, dut: &Package, entry: &Entry) -> Result<Start, Fault> {
+pub fn start<'a>(
+    hooks: &dyn HooksSource,
+    dut: impl Into<Under<'a>>,
+    entry: &Entry,
+) -> Result<Start, Fault> {
     start_with_mode(hooks, dut, entry, Metering::All)
 }
 
 /// Like [`start`], building activity transients with `mode`.
-pub fn start_with_mode(
+pub fn start_with_mode<'a>(
     hooks: &dyn HooksSource,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     entry: &Entry,
     mode: Metering,
 ) -> Result<Start, Fault> {
+    let dut = dut.into();
     match &entry.measure {
         Measure::Terminals(state) => {
             let bench = hooks.dc_state(state, &condition_proto(&entry.condition))?;
             let testbench = bench.testbench.as_option().cloned().unwrap_or_default();
-            let probes = current_probes(&testbench, dut)?;
+            // An extraction's nodes are the nets of a testbench that places its
+            // units, as an activity's does, unmetered.
+            let (bench, probes) = if dut.extracted.is_some() {
+                let laid = metered_with_mode(&testbench, dut, Metering::None)?;
+                let mut annotated = bench.annotated.clone();
+                annotated.extend(annotated_cards(&laid.package, dut));
+                let fixture = compile::Fixture {
+                    testbench: MessageField::some(laid.package),
+                    annotated,
+                    ..Default::default()
+                };
+                (fixture, Vec::new())
+            } else {
+                let probes = current_probes(&testbench, dut)?;
+                (bench, probes)
+            };
             Ok(Start::Step {
                 simulations: vec![operating_point(bench, &entry.condition, probes)],
                 state: state_bytes(&DcTerminalsState::default()),
@@ -464,9 +480,9 @@ fn published_condition(condition: &Condition) -> published::Condition {
 /// testbench that its first stage meters (`start`). A DC state's entries it
 /// leaves out. Of the first round, whose every stored entry `start` built,
 /// so that it fails nowhere that the stage didn't.
-pub fn entries_of(
+pub fn entries_of<'a>(
     hooks: Option<&dyn HooksSource>,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     pooled: &Pooled,
 ) -> Result<ElectromigrationEntries, Fault> {
     entries_of_with_mode(hooks, dut, pooled, Metering::All)
@@ -474,13 +490,18 @@ pub fn entries_of(
 
 /// Like [`entries_of`], publishing `Source` paths only for devices metered
 /// under `mode`.
-pub fn entries_of_with_mode(
+pub fn entries_of_with_mode<'a>(
     hooks: Option<&dyn HooksSource>,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     pooled: &Pooled,
     mode: Metering,
 ) -> Result<ElectromigrationEntries, Fault> {
-    let mut found = ElectromigrationEntries::default();
+    let dut = dut.into();
+    let mut found = ElectromigrationEntries {
+        extracted: dut.extracted.is_some(),
+        pex: dut.extracted.and_then(|found| found.pex.clone()).into(),
+        ..Default::default()
+    };
     for (index, entry) in pooled.logical.iter().enumerate() {
         let Measure::Period(name) = &entry.measure else {
             continue;
@@ -519,6 +540,23 @@ pub fn entries_of_with_mode(
                 vector: Some(match found.vector {
                     MeteredVector::Net(net) => path::Vector::Net(net),
                     MeteredVector::Source(source) => path::Vector::Source(source),
+                    MeteredVector::Sources(sources) => {
+                        path::Vector::Sources(Box::new(published::Sources {
+                            sources,
+                            ..Default::default()
+                        }))
+                    }
+                    MeteredVector::Mean(terms) => path::Vector::Mean(Box::new(published::Mean {
+                        terms: terms
+                            .into_iter()
+                            .map(|(net, weight)| published::mean::Term {
+                                net,
+                                weight,
+                                ..Default::default()
+                            })
+                            .collect(),
+                        ..Default::default()
+                    })),
                     MeteredVector::Reading(net) => path::Vector::Reading(net),
                 }),
                 ..Default::default()
@@ -541,13 +579,17 @@ pub fn entries_of_with_mode(
 /// and `_ActivityTerminals`).
 pub struct Electromigration<'g> {
     pub hooks: Option<Box<dyn HooksSource + 'g>>,
-    pub dut: &'g Package,
+    pub dut: Under<'g>,
     pub metering: Metering,
 }
 
 impl Measuring for Electromigration<'_> {
     fn prepare(&self, entry: &Entry) -> Result<Start, Fault> {
         start_with_mode(held(&self.hooks, entry)?, self.dut, entry, self.metering)
+    }
+
+    fn passives(&self, simulations: &[Simulation]) -> PassiveKinds {
+        passive_kinds_of(simulations, |bench| passive_kinds(bench, self.dut))
     }
 
     fn advance(
@@ -568,8 +610,10 @@ impl Measuring for Electromigration<'_> {
         match phase {
             0 => {
                 let held = held_devices(&testbench, self.dut, first(&data)?)?;
+                let annotated = annotated_cards(&held, self.dut);
                 let fixture = compile::Fixture {
                     testbench: MessageField::some(held),
+                    annotated,
                     ..Default::default()
                 };
                 let next = DcTerminalsState {
@@ -640,13 +684,13 @@ pub unsafe fn main(argv: &[String]) -> std::process::ExitCode {
                     };
                     let measured = Electromigration {
                         hooks: given.boxed_hooks()?,
-                        dut: &given.circuit,
+                        dut: given.under(),
                         metering,
                     };
                     let found = conditions(given, measured.hooks.as_deref(), || Ok(tech))?;
                     let catalog = pooled_with_mode(
                         measured.hooks.as_deref(),
-                        &given.circuit,
+                        given.under(),
                         &found,
                         &given.facts,
                         metering,

@@ -872,10 +872,10 @@ double tail for checked examples.
 
 ### How much of the wiring a simulation has
 
-The spec check after layout simulates the netlist extracted from the layout,
-where a wire can be hundreds of resistors and capacitors. `pex`, of a
-`ledare_block`, a `ledare_variant` or a `ledare_sweep`, states how much of that
-wiring its simulations have:
+The spec check after layout and the sign-off checks, such as the voltages',
+simulate the netlist extracted from the layout, where a wire can be hundreds of
+resistors and capacitors. `pex`, of a `ledare_block`, a `ledare_variant` or a
+`ledare_sweep`, states how much of that wiring its simulations have:
 
 | `pex` | What the simulations after layout have |
 | -- | -- |
@@ -928,13 +928,13 @@ What a level leaves as it is:
   whole.
 - DRC, LVS, the symmetry check, and a spec's `layout().area`, `layout().width`
   and `layout().coupling` read the full extraction or the layout.
-- The spec check before layout and the sign-off checks' simulations, such as
-  electromigration's, have the schematic, with no wiring at any level.
+- The spec check before layout has the schematic, with no wiring at any level.
 
 A target that states a level is signed off with it. Its report records the level
 and how much smaller the netlist was, and what is made of the report says so:
 the spec test, the sign-off table after the rating of the spec and of each
-guideline that a limit of the spec holds, a sweep's table below it, a
+guideline that a limit of the spec holds, and for the checks that read
+sign-off's simulations once above its lines, a sweep's table below it, a
 datasheet's column heading, and a look's tables. A variant doesn't take its
 block's level: it states its own, or has the full extraction.
 

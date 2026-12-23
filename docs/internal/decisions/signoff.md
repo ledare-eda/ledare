@@ -1271,7 +1271,9 @@ test that fails if it stops being true:
 
 - **The decks.** Grouping inspects which PDK passive kinds stage 0's packages
   place (`pdk_passive_kinds` in `ledare/circuit/devices.rs`, treating any module
-  of SPICE cards as placing both resistors and capacitors):
+  of SPICE cards as placing both resistors and capacitors, but the modules of an
+  extraction under test, which place the kinds of the schematic's devices that
+  their cards are units of: `passive_kinds`, transform.rs):
 
   - When stage 0 places no PDK passive (`PassiveKinds::NONE`), all five passive
     corners simulate at the typical passive corner (`tt`) and share one stored
@@ -1281,10 +1283,11 @@ test that fails if it stops being true:
     (`resistor_only_groups` or `capacitor_only_groups`, computed from
     `LibSection.only_for` by `ngspice_simulator_facts`) compile to identical
     decks (ledare/toolbox/ngspice/docs/decisions.md, "A circuit without the
-    PDK's resistors or capacitors ...") and share one stored entry (collapsing 5
-    to 3 passive corners on GF180MCU, while SKY130 leaves all 5 distinct).
-  - When stage 0 places both resistors and capacitors, or any module of SPICE
-    cards, every passive corner stays its own stored entry.
+    PDK's resistors or capacitors ..."), an extraction's but for library
+    sections that none of its cards uses, and share one stored entry (collapsing
+    5 to 3 passive corners on GF180MCU, while SKY130 leaves all 5 distinct).
+  - When stage 0 places both resistors and capacitors, or any other module of
+    SPICE cards, every passive corner stays its own stored entry.
 
   A DC state's second stage, which can't be built before the first's results,
   places copies of the block's devices held by ideal sources alone
@@ -7266,39 +7269,38 @@ reads the cells and the circuit that the layout action drew (LedareLayoutInfo),
 and each DC state's and each activity's device currents (specs.md, "Hooks, DC
 states and activities") from a pool of its own,
 `name_<pdk>_electromigration_simulations` (`electromigration_simulations` in
-ledare/spec/simulation.bzl), which its program plans from the circuit and the
-use, not the drawn cells, as the currents are theirs, so that a layout that
-draws the same circuit otherwise simulates nothing again: a DC state in two
-stages, the operating point with the schematic under test, then each device held
-at its terminals' voltages (ledare/signoff/measure/transform.rs), and an
-activity in one, its transient (below), as cached actions keyed by their
-requests. Rules write the action's arguments and the test's from LedareBlockInfo
-and LedareLayoutInfo, as the symmetry check's. It isn't a case of the spec: it
-changes nothing that a spec measures, and its shortfall isn't one of
-`postlayout`. It simulates each state at the use's junction temperature and each
-supply that the use states, at every combination of a MOSFET corner and a
-passive corner (specs.md, "A use states where its chip runs for its lifetime,
-..."; pdks_and_tools.md, "Corners vary MOSFETs only; ..."):
-`corners() * passive_corners()`, the typical ones first, a bench of the pool
-each for the DC states and one for the activities (`conditions_of`, `catalog`).
-The use's supplies are simulated as it states them, never capped as a test's are
-(`use_supplies`; specs.md, "A supply that a test states is capped at the highest
-that the PDK's voltage figures allow, ..."). It takes, wire by wire, the worst
-of every state and activity at every condition, as wear follows the largest
-current that a block sustains, which the corners and the supply move, and not
-alike for every net: the MOSFET corners a transistor's, the passive corners a
-resistor's, the voltage divider's 1.24 times as much at low resistances
-(proposals/done/electromigration.md, steps 3 and 8). A circuit without the PDK's
-resistors and capacitors is simulated once for its five passive corners, and one
-with only one passive kind simulates once per equivalence group where the PDK
-tags passive sections by kind (5 to 3 on GF180MCU;
-ledare/toolbox/ngspice/docs/decisions.md, "A circuit without the PDK's resistors
-or capacitors ..."), at a DC state or over an activity, which its pool plans and
-reads as one stored entry per group, each condition's reading sharing it ("A
-sign-off pool of a check of a layout plans, simulates and reads one stored entry
-..."), and a state at a condition whose currents into a net's metal repeat an
-earlier one's, as at every passive corner of such a block, is solved once, and
-the earlier one named. Its ElectromigrationReport
+ledare/spec/simulation.bzl), which its program plans from the circuit, its
+extraction ("Sign-off simulates the netlist that a target's spec check simulates
+after layout ...", below) and the use: a DC state in two stages, the operating
+point with the block under test, then each device held at its terminals'
+voltages (ledare/signoff/measure/transform.rs), and an activity in one, its
+transient (below), as cached actions keyed by their requests. Rules write the
+action's arguments and the test's from LedareBlockInfo and LedareLayoutInfo, as
+the symmetry check's. It isn't a case of the spec: it changes nothing that a
+spec measures, and its shortfall isn't one of `postlayout`. It simulates each
+state at the use's junction temperature and each supply that the use states, at
+every combination of a MOSFET corner and a passive corner (specs.md, "A use
+states where its chip runs for its lifetime, ..."; pdks_and_tools.md, "Corners
+vary MOSFETs only; ..."): `corners() * passive_corners()`, the typical ones
+first, a bench of the pool each for the DC states and one for the activities
+(`conditions_of`, `catalog`). The use's supplies are simulated as it states
+them, never capped as a test's are (`use_supplies`; specs.md, "A supply that a
+test states is capped at the highest that the PDK's voltage figures allow,
+..."). It takes, wire by wire, the worst of every state and activity at every
+condition, as wear follows the largest current that a block sustains, which the
+corners and the supply move, and not alike for every net: the MOSFET corners a
+transistor's, the passive corners a resistor's, the voltage divider's 1.24 times
+as much at low resistances (proposals/done/electromigration.md, steps 3 and 8).
+A circuit without the PDK's resistors and capacitors is simulated once for its
+five passive corners, and one with only one passive kind simulates once per
+equivalence group where the PDK tags passive sections by kind (5 to 3 on
+GF180MCU; ledare/toolbox/ngspice/docs/decisions.md, "A circuit without the PDK's
+resistors or capacitors ..."), at a DC state or over an activity, which its pool
+plans and reads as one stored entry per group, each condition's reading sharing
+it ("A sign-off pool of a check of a layout plans, simulates and reads one
+stored entry ..."), and a state at a condition whose currents into a net's metal
+repeat an earlier one's, as at every passive corner of such a block, is solved
+once, and the earlier one named. Its ElectromigrationReport
 (signoff/electromigration/electromigration_report.proto) has, for each net that
 carries current, 1 pA or more (less is leakage), its largest current; for each
 layer of its metal, its worst cross-section against the limit, with its length
@@ -7341,6 +7343,68 @@ the PDK, and SKY130's "hh" and "hl" differ in its metals' resistances, though
 not in its poly resistors'); one bench whose measurements take the corner and
 the supply as arguments (a bench is at one condition, whose PDK's models
 simulate it).
+
+**Sign-off simulates the netlist that a target's spec check simulates after
+layout, its extraction with the wiring that its `pex` states, and reports what
+it finds by the schematic's devices.** The checks that read the electromigration
+check's pool, the wires, the voltages, the hot carriers, the diode bias, the
+resistors' currents, the poly and the high-voltage wells, judged the schematic's
+currents and voltages until 2026-12. The wiring's capacitance is most of the
+load of a small transistor that switches: the StrongARM's latch carries 57 %
+more RMS current with it on gf180mcuD, and a charge pump's 67 %, one transistor
+of it 11 µA in place of 0.5; and the voltage of a device moves with the drops
+and the coupling around it, by up to 0.25 V in the pump. So a check of the
+schematic passed wires and devices that it should have measured further.
+
+- **The netlist.** The pool's planner is given the block under test that the
+  spec's pool after layout planned, `RunnerPoolInfo.block_under_test`, already
+  reduced (specs.md, "`pex` states how much ..."), so one extraction and one
+  reduction serve both, and a layout that fails LVS is simulated by neither. A
+  target without a layout or without a spec has none, and keeps its schematic
+  ("A layout-less target's circuit-only electromigration pool ..."). An edit of
+  the layout runs the pool again, which it didn't: the price of measuring what
+  was drawn. The pools' simulations take as long as the schematic's for the
+  logic blocks, up to twice as long for the comparators (21 s of CPU against 10
+  for the StrongARM on gf180mcuD), and 17 times for the buck stage on sky130A,
+  whose devices have some 650 fingers: 445 s against 26.
+- **Units.** A card of a PDK's cell that the extraction gives a device of the
+  schematic, a finger or a unit of a passive, by its place or its pool
+  (`Annotated.places`, `Annotated.pools`), is a unit of the device
+  (signoff/measure/extracted.rs). The metered testbench places each apart, in a
+  module of its own card, with its terminals through 0 V sources, and the rest,
+  the wiring and the dummies, as one instance whose every node that a unit, a
+  port or the schematic names is a port. A dummy is simulated and not checked.
+- **Voltages are each unit's**, `M5#X12` in the pool's readings, and a check
+  holds a device by its worst unit, under its name in the schematic, so an
+  exceptions file names what it named; the current at which the hot carrier
+  check counts a device as conducting is then one finger's. **Currents are the
+  units' sum**, which the check of the wires spreads over a device's fingers as
+  it did.
+- **The current that charges a net's wiring** enters or leaves along the wire,
+  at no device's terminal, and the check of the wires holds that a net's
+  currents sum to nought. What enters the block at the net's port, metered, less
+  what enters the units on the net is that current, and it is shared among the
+  units' pins by the wiring's capacitance nearest each, by resistance
+  (`Extraction.wires`, `wired_current`). It is added for the wires alone: the
+  poly is held at the DC states, where nothing charges, and a resistor's current
+  is its own.
+- **The passive corners** are grouped by the kinds of the devices that the cards
+  are units of (`transform::passive_kinds`), as a module of cards alone would be
+  taken for one with both kinds, and a block without a passive would be
+  simulated five times.
+- **The table says it once**, above its lines (`WIRING_INTRO`), where the spec's
+  line says that a `pex` reduced the wiring: the netlist is one for every line
+  that reads a simulation.
+- **What still reads the full extraction or the cells** does so at every `pex`:
+  the symmetry check, whose extraction is its own, DRC and LVS.
+
+*Rejected:* the full extraction whatever `pex` says (a target's owner chose what
+its simulations rest on, and the table says it); each finger's current against
+its own wire (the check's mesh knows a device's terminal by its contacts, not a
+card's; it can follow); the units' voltages named in findings, `M5#X12: V_GS`
+(an exceptions file would name an extraction's cards, which a redraw renames);
+KLU for the metered transient (measured on extractions too: the same results,
+and no reliable gain).
 
 **Of tied places, the first is named, apart from what is judged: figures within
 1e-6 of each other are tied, so that no solver's last bits name a place, a
@@ -8902,18 +8966,17 @@ solely for the cooler lifetime check):
   on `gf180mcuD` all four `hot_carriers` items (`X1/MN`, `X1/MP`, `X2/MN`,
   `X2/MP`) stay below the inverters' own figures and inherit (removing the
   entire `gf180mcuD` `hot_carriers` entry from `buffer_exceptions.txtpb`); on
-  `sky130A` `X1/MP`, `X2/MN`, and `X2/MP` inherit while `X1/MN: V_DS` measures
-  2.0593 V (2.1121×) versus `inverter`'s 2.0510 V (2.1036×) and `voltages`'s
-  `mid: PMOS forward bias` (`X1/MP: forward V_DB`) measures 0.1099 V (past
-  0.193% of period) versus `inverter`'s 0.1016 V (no `past`), so both
-  strictly-worse findings stay parent-owned in `buffer_exceptions.txtpb`.
-  *Rejected:* putting pool inheritance inside `answers_reading::inheritance`
-  (would pull `:configs_rust` into `reading_program_rust`, breaking
-  `reading_signoff_crates_test`); matching `voltages` transients on peak alone
-  (misses a larger fraction of a period past the DC figure); inheriting unstated
-  forward-biased junctions or `diode_bias` shortfalls (neither can be accepted
-  by a listing); removing `--listed-child` from `children.py` (still needed for
-  the cooler lifetime exemption on `electromigration_opt_out.binpb`).
+  `sky130A` `X2/MP` inherits, while the other three conduct at slightly more
+  than alone, `X1/MN: V_DS` at 2.032 V versus `inverter`'s 2.030 V, and so stay
+  parent-owned in `buffer_exceptions.txtpb`, as does `voltages`'s `V_GB` of
+  `X1/MP`, past its figure for longer than alone. *Rejected:* putting pool
+  inheritance inside `answers_reading::inheritance` (would pull `:configs_rust`
+  into `reading_program_rust`, breaking `reading_signoff_crates_test`); matching
+  `voltages` transients on peak alone (misses a larger fraction of a period past
+  the DC figure); inheriting unstated forward-biased junctions or `diode_bias`
+  shortfalls (neither can be accepted by a listing); removing `--listed-child`
+  from `children.py` (still needed for the cooler lifetime exemption on
+  `electromigration_opt_out.binpb`).
 
 **Pool checks show the difference that prevented inheritance or exceeded an
 exception's bound.** The failure names the component and compares parent and
@@ -9093,27 +9156,24 @@ items as it does a DC state's, an item held by its worst at either (`judged`),
 and where it fails, prints what the target would list to accept every item as a
 `known_violation` entry (and any existing items needing higher bounds
 separately), ready to paste into its exceptions file (`to_list`; "A switching
-block lists each node that its activities kick past a rail, ..."). The
-schematic's voltages, not the layout's: at DC the wiring, passive too, moves a
-node only by its drop, within the supplies' bound; in a transient the schematic
-has its devices' capacitances and its capacitors but not the wiring's, which
-waits for a block whose wiring couples a node near a figure
+block lists each node that its activities kick past a rail, ..."). The voltages
+of a target with a layout are its extraction's, a device's the worst of its
+units' ("Sign-off simulates the netlist that a target's spec check simulates
+after layout ..."); they were the schematic's until 2026-12
 (proposals/done/signoff.md, "The schematic's voltages, not the layout's").
 *Rejected:* simulations of its own (each DC state simulated twice, its requests
 the pool's but for what it saves); the check in the electromigration check's
 action (one program for two checks, an edit of either rerunning both, and a
-report with another check's items); the extracted layout's voltages (simulations
-of their own for every layout and a sweep's every variant, as their results
-would depend on the layout); the signed ranges that SKY130 states (a switch
-whose gate is below its source, or a MOSFET whose drain and source swap, is
-outside "0 to 1.95 V", where its models still hold: proposals/done/signoff.md);
-part 1 alone (it can't bound the forward bias, nor a bench that drives an input
-beyond the supplies); ngspice's own check and CVC (proposals/done/signoff.md,
-"Safe operating voltages"); an activity's first periods, from the initial
-operating point, held too (they start from a state that the use never holds,
-which the electromigration check leaves out for the same reason; "A switching
-block's wires are held over the period that each activity's transient ends with,
-...").
+report with another check's items); the signed ranges that SKY130 states (a
+switch whose gate is below its source, or a MOSFET whose drain and source swap,
+is outside "0 to 1.95 V", where its models still hold:
+proposals/done/signoff.md); part 1 alone (it can't bound the forward bias, nor a
+bench that drives an input beyond the supplies); ngspice's own check and CVC
+(proposals/done/signoff.md, "Safe operating voltages"); an activity's first
+periods, from the initial operating point, held too (they start from a state
+that the use never holds, which the electromigration check leaves out for the
+same reason; "A switching block's wires are held over the period that each
+activity's transient ends with, ...").
 
 **A block's statements of its forward-biased junctions are held to the voltage
 check's simulations, on a PDK that marks such a diffusion: a stated junction
@@ -9795,11 +9855,16 @@ wells' rule is a well layer, a voltage, a marker, ...") and the pool's results:
   error. The check reads no tap, and asks the PDK for no layer: it counts
   Ledare's n-wells by Ledare's own n-well layer, the same on every PDK (its
   `NWELL`), whatever the PDK answers;
-- a net's voltage is any of its devices' terminals' at a DC state, as the pool
-  holds each device at its terminals' voltages, or over an activity's period, as
-  its activity benches keep them, and its highest over the conditions at the
-  rule's supply, every MOSFET corner with every passive corner, is held to the
-  rule's within the tolerance of the analysis that gave it;
+- a net's voltage is its devices' terminals' at a DC state, as the pool holds
+  each device at its terminals' voltages, or over an activity's period, as its
+  activity benches keep them. An extraction's differ along the net, and the rule
+  asks which supply's domain the well is in, which a voltage of one point that a
+  current or a fast edge lifts doesn't change: so it is the lowest of them, and
+  over a period a port's net is read at the block's port. On sky130A the ringing
+  of a 1.8 V supply's far end was above 1.8 V. A net's highest over the
+  conditions at the rule's supply, every MOSFET corner with every passive
+  corner, is held to the rule's within the tolerance of the analysis that gave
+  it;
 - a net above it falls short where a well on it isn't covered by the marker's
   shapes.
 
