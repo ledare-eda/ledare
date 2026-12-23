@@ -107,7 +107,8 @@ top_to_bottom(a, c),  # what can be held
 
 **Why no split lists.** Without this rule, `top_to_bottom(a, b)` and
 `top_to_bottom(b, c)` would bring back the search for matching names. With it,
-two lists that share an item either branch or hold under different conditions.
+two lists that share an item either branch, run in different directions or hold
+under different conditions.
 
 It is closer to a lint rule than to a rule about meaning, but Stick has such
 rules already, such as writing a wire's columns in the order of `columns`. It
@@ -117,23 +118,39 @@ step at the end of a list extends the list.
 **How a list is held.** On each layer, each item is ordered against the next one
 in the list that has metal there. For two neighbours that is the order that
 `left_of` or `above` gives today. For two items further apart it is a new order,
-and it is needed only where one of them, or one between them, is long in the
-list's direction: a column up and down, a track or a wire across. Then `a` can
-be before `b` on m2 and `b` before `c` on m3, which says nothing of `a` and `c`
-on m4. Where none is long, each stands at one place, so the steps between
-already put the two in order and nothing is added. No list in the blocks needs
-such an extra order today.
+and it is left out where the steps between already put the two in order.
 
-The expansion must check that the steps between were really stated before it
-relies on them. It once took a pair for implied by an order that nothing had
-stated, and the lowering drew the pair reversed
+They do if every item from the one to the other stands at one place: all of its
+metal that the list orders is at one coordinate in the list's direction. A via
+stands at one place. So does a wire up and down, or a column left to right.
+These don't:
+
+- a column up and down, or a wire across, which is long
+- a track of several wires up and down, as each wire has a height of its own
+- a column left to right that a cell's rail pin parts into runs
+- a stepped stack of vias, where the list orders its lower via too.
+
+```python
+# a: a via on m2 and m3.  c: a via on m3 and m4.
+# b: a track with one wire on m2 and another on m4, neither with metal on m3.
+top_to_bottom(a, b, c),
+```
+
+Here `a` is held above the m2 wire, and `c` below the m4 wire. Nothing holds the
+two wires at one height, so the steps alone would let `c` stand above `a`. The
+list therefore orders `a` against `c` on m3. No list in the blocks needs such an
+extra order today, as all are of vias.
+
+The expansion must judge this by the metal that it made and the orders that it
+stated, not by the kind of item. It once took a pair for implied by an order
+that nothing had stated, and the lowering drew the pair reversed
 ([routing.md](../internal/decisions/routing.md#stick-diagrams)).
 
 **The two rules shouldn't trap an author.** A joined list has the same
 neighbours as its two parts, so if both parts are accepted, the whole is too. It
-adds an order only on a layer that the shared item lacks, and only where an item
-is long. An author who doesn't want that order names the `layers` of each list,
-and lists with different `layers` stay apart.
+adds an order only on a layer that the shared item lacks, and only where the
+steps between don't settle it. An author who doesn't want that order names the
+`layers` of each list, and lists with different `layers` stay apart.
 
 ### Scripts
 
@@ -339,8 +356,8 @@ With lists, **hovering any item draws its whole list on the canvas:**
   may stand. Where the nearest limit is the item's neighbour in the list, the
   list's arrow takes the place of the limit's.
 - **An item in several lists** shows each of them. That happens where the order
-  branches, where the lists differ in `when` or `layers`, and for a column that
-  is also ordered against contacts.
+  branches, where the lists differ in direction, `when` or `layers`, and for a
+  column that is also ordered against contacts.
 - **It works where the hover does:** in Logical and Proportional, and pinned by
   a click. Mask and Interface don't show a single via or column.
 
@@ -378,16 +395,19 @@ change with step 4.
 ## Acceptance
 
 - **Step 1:** each list expands to the orders that its pairs did, and in the
-  blocks to no others, so no drawing changes. Refused, each at its place: one
-  item, an item twice, a contact set in a list of three, two neighbours that
-  nothing holds in order, and a list that continues another. Accepted: a branch,
-  two lists that share an item under different `when` or `layers`, two vias of
-  one column where one lands on a pin, and a stepped via stack against a wire on
-  its lower metal. Two tracks whose stacks step across one m1 wire, one from
-  above and one from below, draw the same from a joined list as from its two
-  parts. A fixture has a long item in the middle. Every order in the blocks'
-  diagrams holds something today. At least two of Ledare's own tests accept an
-  order that holds nothing, and change.
+  blocks to no others, so no drawing changes.
+  - Refused, each at its place: one item, an item twice, a contact set in a list
+    of three, two neighbours that nothing holds in order, and a list that
+    continues another.
+  - Accepted: a branch, two lists that share an item in different directions or
+    under different `when` or `layers`, two vias of one column where one lands
+    on a pin, and a stepped via stack against a wire on its lower metal.
+  - Two tracks whose stacks step across one m1 wire, one from above and one from
+    below, draw the same from a joined list as from its two parts.
+  - The outer order is stated with a column in the middle of a `top_to_bottom`
+    list, and with the track of two wires above.
+  - Every order in the blocks' diagrams holds something today. At least two of
+    Ledare's own tests accept an order that holds nothing, and change.
 - **Step 2:** hovering each item of a list draws the same list with the same
   numbers in Logical and Proportional. An item in no list hovers as today. Try
   two lists that share an item, and a diagram with subcells.
@@ -395,15 +415,17 @@ change with step 4.
   cover each form on a wire and a strap, with contacts, gate vias, parts, a row
   of cells, a mirrored half, two groups in one `in_order` and a group of which
   one contact is eligible. The tests of `mirror_y` and `keep_clear` that rest on
-  a wire's order today still pass, and formatting a diagram changes neither.
+  a wire's order today still pass, and formatting a diagram changes neither. New
+  tests put an open column on a wire that `shield` reads and on one with an
+  exported pin.
 
 ## Open questions
 
-1. **Is one leftover case acceptable?** If `b` is long and `a` and `c` have no
-   layer in common, a list can hold both steps and still let `c` stand before
-   `a`. The two can't touch, so no layout goes wrong, but the list reads as if
-   it held them. I propose to accept this. The case is rare, and refusing it
-   needs a rule about long items that is hard to explain.
+1. **Is one leftover case acceptable?** If `b` doesn't stand at one place, and
+   `a` and `c` have no layer in common, a list can hold both steps and still let
+   `c` stand before `a`. The two can't touch, so no layout goes wrong, but the
+   list reads as if it held them. I propose to accept this. The case is rare,
+   and refusing it needs a rule about such items that is hard to explain.
 2. **How do facing joins pair when a column is open?** Contacts of two rows that
    face each other may share a via, unless a column is written between them. An
    open column is written nowhere in particular. 24 wires have contacts of two
@@ -423,8 +445,9 @@ change with step 4.
   the contacts and stands away from the wire that it is about.
 - **Keeping `left_of` with a list form of `above` alone.** `left_of` is clear as
   it is, but the two would then look like different kinds of statement.
-- **Ordering a list's neighbours alone.** A long item in the middle would leave
-  the ones around it unordered on the layers that it lacks.
+- **Ordering a list's neighbours alone.** An item in the middle that doesn't
+  stand at one place would leave the ones around it unordered on the layers that
+  it lacks.
 - **Stating every pair of a list.** Where a step between already orders two
   items, a direct order adds nothing but the space that the two nets need, up
   and down or across, even where the two stand clear of each other the other
