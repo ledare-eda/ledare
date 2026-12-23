@@ -1793,7 +1793,7 @@ pub fn simulation_of(message: &compile::Simulation) -> Result<Simulation, String
             ));
         }
     }
-    // Its readings, each once, of a terminal or a pin, which no probe or
+    // Its readings, each once, of a terminal or a port, which no probe or
     // look's save names, as one text names one place.
     let mut read = HashSet::new();
     for reading in &message.readings {

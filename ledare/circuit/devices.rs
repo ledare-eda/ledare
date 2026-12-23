@@ -106,7 +106,7 @@ impl Kind {
 /// Rust reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Facts {
-    /// Its terminals' field names, in SPICE pin order.
+    /// Its terminals' field names, in the order of its SPICE card.
     pub terminals: &'static [&'static str],
     /// The terminals that are the same either way round, or `None`.
     pub ends: Option<(&'static str, &'static str)>,
@@ -214,7 +214,7 @@ pub(crate) fn nets_mut(kind: &mut device::Kind) -> Vec<&mut String> {
     }
 }
 
-/// The device's (terminal, net) pairs, in SPICE pin order. Fails with
+/// The device's (terminal, net) pairs, in the order of its SPICE card. Fails with
 /// [`Unsupported`] for a device of no kind, as Python's `kind` raises.
 pub fn terminals(device: &Device) -> Result<Vec<(&'static str, &str)>, Unsupported> {
     let Some(value) = &device.kind else {
@@ -234,7 +234,7 @@ pub fn terminals(device: &Device) -> Result<Vec<(&'static str, &str)>, Unsupport
 /// The device `name` of `kind`, each of its terminals on its net of `nets`,
 /// by the terminal's name, as parts.py's `device(name, nets)` makes it; a
 /// net that `kind` holds already is replaced. Fails with [`Missing`] for a
-/// terminal that `nets` lacks, the first in SPICE pin order, as the Python
+/// terminal that `nets` lacks, the first in the order of its SPICE card, as the Python
 /// raises a `KeyError`.
 pub fn placed(
     name: &str,

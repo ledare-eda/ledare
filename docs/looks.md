@@ -512,35 +512,35 @@ look(
   as `<name>_check` shows of the schematic. `v(term("DUT/M1.d"))` is the voltage
   at the same terminal ([Columns](#columns)).
 
-- **A meter is a source of 0 V in the testbench.** The deck moves each pin that
-  makes up the terminal onto a node of its own and joins it to the node that it
-  was on through the source, whose current is the current into the pin. The
-  column is the sum of the terminal's meters' currents, complex in an AC
-  analysis. Its sign is the current into the terminal, as an activity's query
+- **A meter is a source of 0 V in the testbench.** The deck moves each pin of a
+  card that makes up the terminal onto a node of its own and joins it to the
+  node that it was on through the source, whose current is the current into the
+  pin. The column is the sum of the terminal's meters' currents, complex in an
+  AC analysis. Its sign is the current into the terminal, as an activity's query
   reads it: the current into an NMOS's drain is positive while it conducts.
 
-- **Before layout a device is one pin of each terminal**, its fingers and units
-  with it. **After layout a MOSFET's terminal is every finger's** that the
-  extracted block's places name: a gate and a body by their place in the
-  finger's card, a drain and a source by the net that the finger's channel pin
-  is on, as an extraction swaps some fingers' drain and source. The build of the
-  look's pool fails, naming the path and the reason, of a device that no place
-  names, of a finger that two places name, of a finger whose pins don't match
-  the device's nets, and of the drain or the source of a device whose drain and
-  source share a net, which no finger's pins tell apart; its gate and body are
-  metered as any device's. That the places name every finger of a device is
-  checked where they are made from the block's extraction; the build meters the
-  fingers that they name. **After layout a PDK resistor's or capacitor's
-  terminal is every card's** of its key: of a device that its key's cell, size
-  and nets give alone, each card of the key; of devices that share their key, as
-  passives in parallel do, the cards whose places, the strips and plates of the
-  drawn cells that hold them, give them to it. A resistor's end is taken by the
-  net that the card's end is on, either way round, its body and a capacitor's
-  plate by their place in the card. The build fails, naming the path and the
-  reason, of either end of a resistor whose two ends share a net, which no
-  card's pins tell apart (its body is metered as any resistor's), of a device of
-  a shared key of which a card stands in no strip or plate of theirs, naming the
-  card, and of a device whose cards aren't its units.
+- **Before layout a device has one meter of each terminal**, for its fingers and
+  units together. **After layout a MOSFET's terminal is every finger's** that
+  the extracted block's places name: a gate and a body by their place in the
+  finger's card, a drain and a source by the net that the end of the finger's
+  channel is on, as an extraction swaps some fingers' drain and source. The
+  build of the look's pool fails, naming the path and the reason, of a device
+  that no place names, of a finger that two places name, of a finger whose nets
+  don't match the device's, and of the drain or the source of a device whose
+  drain and source share a net, which no finger's nets tell apart; its gate and
+  body are metered as any device's. That the places name every finger of a
+  device is checked where they are made from the block's extraction; the build
+  meters the fingers that they name. **After layout a PDK resistor's or
+  capacitor's terminal is every card's** of its key: of a device that its key's
+  cell, size and nets give alone, each card of the key; of devices that share
+  their key, as passives in parallel do, the cards whose places, the strips and
+  plates of the drawn cells that hold them, give them to it. A resistor's end is
+  taken by the net that the card's end is on, either way round, its body and a
+  capacitor's plate by their place in the card. The build fails, naming the path
+  and the reason, of either end of a resistor whose two ends share a net, which
+  no card's nets tell apart (its body is metered as any resistor's), of a device
+  of a shared key of which a card stands in no strip or plate of theirs, naming
+  the card, and of a device whose cards aren't its units.
 
 - **Each of the query's calls' simulations meters it**, in every stage of a
   search, beside the type's probes, so the type reads what it reads without the
@@ -572,19 +572,19 @@ look(
   meters none gives the check's figures to the bit.
 
 - **A probe or a saved net that a meter carries up keeps its name.** A meter
-  carries the node that a pin was on up to the testbench, through ports of the
-  modules on its way: `v(net("DUT/tail"))` above is the tail that M1's source
-  sits on. The type's probe of such a node, and the look's save of it, read it
-  there under their own names.
+  carries the node that a terminal was on up to the testbench, through ports of
+  the modules on its way: `v(net("DUT/tail"))` above is the tail that M1's
+  source sits on. The type's probe of such a node, and the look's save of it,
+  read it there under their own names.
 
 - **A query of the look's own of the bias point refuses a terminal's current**,
   as it plans no meter: a meter can carry an internal node of the block, the one
-  that its pin was on, up to the testbench, out of the block's nets by which a
-  query of the bias point finds its terms, so the capture of a metered deck
-  could lack them. A pin on a port of the block carries nothing up, as the
-  port's net is the testbench's already. An activity's query of the bias point
-  reads the meters' currents that its pool publishes. A noise analysis's plots
-  have no table, as of any term ([Which plots](#which-plots)).
+  that its terminal was on, up to the testbench, out of the block's nets by
+  which a query of the bias point finds its terms, so the capture of a metered
+  deck could lack them. A terminal on a port of the block carries nothing up, as
+  the port's net is the testbench's already. An activity's query of the bias
+  point reads the meters' currents that its pool publishes. A noise analysis's
+  plots have no table, as of any term ([Which plots](#which-plots)).
 
 ### An instance of the look's own
 
@@ -1124,14 +1124,14 @@ look(
   `v(extracted_net("DUT/XX1.mid"))`, is read only where a binding names it so,
   as a type's probe or a look's save of it. Otherwise it is refused when the
   tables are written. The refusal names the nested path to write, `DUT/X1/mid`,
-  where that path is a net of the schematic, not a terminal or a pin, that the
+  where that path is a net of the schematic, not a terminal or a port, that the
   capture binds. Where the capture's plot is stored, the plot must also hold
   that net's vector. Where none is, as where the operating point wasn't found,
   the binding alone is enough, and the nested path then reads the placeholder's
   NaN. A term of the schematic that the capture doesn't hold is refused when the
   tables are written, by its name; `<name>_check` can't prove it.
-- **It holds no terminal's or pin's voltage**, `v(term("DUT/M1.g"))`: its nets
-  are each at its named node, and no unit's or pin's, so `<name>_check` refuses
+- **It holds no terminal's or port's voltage**, `v(term("DUT/M1.g"))`: its nets
+  are each at its named node, and no unit's or port's, so `<name>_check` refuses
   one, saying to read the net that it is on by its name, or the query's
   analyses. An activity's capture reads it at its net
   ([A query of an activity](#a-query-of-an-activity)).
@@ -1226,15 +1226,15 @@ stages, is known only once it runs: the tables have each stage's plots.
 nothing. It checks the file's structure and formulas; each name, of a test, an
 activity, a measure, a seed and a simulation ([Names](#names)); each axis that
 `where` names, and of a test's query that each of its conditions matches a call
-that the pool runs; each term, a net or a source of the fixture, or a net or a
-pin inside the block that its schematic has; and, against the first planning
-round of the block's spec pool before layout, and of a query that simulates
-against its own pool's on the schematic, that each call's simulations save each
-term inside the block, by the type's probe or the look's save, and that the
-window is of each transient's or AC analysis's axis; of a query of the bias
-point, neither, as it reads the capture. Of a look that plans a pool, that round
-runs the pool's planning, so that a measure that it can't plan, as a search of
-too few stages, fails the check.
+that the pool runs; each term, a net or a source of the fixture, or a net, a
+terminal or a port inside the block that its schematic has; and, against the
+first planning round of the block's spec pool before layout, and of a query that
+simulates against its own pool's on the schematic, that each call's simulations
+save each term inside the block, by the type's probe or the look's save, and
+that the window is of each transient's or AC analysis's axis; of a query of the
+bias point, neither, as it reads the capture. Of a look that plans a pool, that
+round runs the pool's planning, so that a measure that it can't plan, as a
+search of too few stages, fails the check.
 
 It plans neither round where the round would draw a layout: of a variant with
 `pex_overrides`, whose block under test has the extracted netlist of a block

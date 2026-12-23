@@ -286,8 +286,8 @@ fn a_wire_pin_must_exist_on_its_element() {
             "wire(net(\"ibias\"), [term(\"IBIAS.x\"), port(\"DUT.ibias\")]),",
         ),
         [
-            "mirror_bank.bench:16:9: pin `n` of `IBIAS` is on no net: connect it with a wire, a label, or a port flag",
-            "mirror_bank.bench:30:9: wire for net `ibias` names `IBIAS.x`, but `IBIAS` has no pin `x` (its pins are `p`, `n`)",
+            "mirror_bank.bench:16:9: connection `n` of `IBIAS` is on no net: connect it with a wire, a label, or a port flag",
+            "mirror_bank.bench:30:9: wire for net `ibias` names `IBIAS.x`, but `IBIAS` has no connection `x` (its connections are `p`, `n`)",
         ]
     );
 }

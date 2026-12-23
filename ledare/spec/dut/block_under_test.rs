@@ -636,7 +636,7 @@ fn build(args: &Args) -> Result<BlockUnderTest, Error> {
 
     // Of an extracted block, every PDK passive and diode of its schematic by
     // its key, with the cards of its key, and where each placed block's pin
-    // is in its netlist, which a reading of a terminal or a pin takes
+    // is in its netlist, which a reading of a terminal or a port takes
     // (proposals/done/names_and_terminals.md, "Whose card a passive's is" and
     // "An instance's port"); none of a block that has none, whose annotations
     // are as they were.

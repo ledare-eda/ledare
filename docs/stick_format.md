@@ -1018,10 +1018,10 @@ switch's column O lands among its row's `vvdd` contacts rather than on the last
 (its README), nor one of a subcell's several pins of a net, nor one shape of a
 cell port that exports several shapes. On a row of schematic instances
 (`cells(...)` with a pattern) or a passive row, however, `contacts(...)` and
-`contact_set(...)` can narrow by schematic pin with `only = [...]` or
-`without = [...]` (see [Wires and joins](#wires-and-joins)). A script takes
-contacts by their place in `contacts(row, net)`'s list, or by name with
-`route_point(name, source = ...)`
+`contact_set(...)` can narrow by the ports or terminals that the schematic
+names, with `only = [...]` or `without = [...]` (see
+[Wires and joins](#wires-and-joins)). A script takes contacts by their place in
+`contacts(row, net)`'s list, or by name with `route_point(name, source = ...)`
 ([procedural_layouts.md](procedural_layouts.md#rows-of-cells)).
 
 ```
@@ -1164,10 +1164,10 @@ length swapped: the cell records the turn, LVS compares the capacitor with its
 width and length swapped, as Magic reads them, and the extraction that
 post-layout simulation reads gives it back the schematic's. A terminal is named
 by its net: `contacts(chain)` in a strap on `out` names every terminal of `out`
-in the row; `only = [...]` or `without = [...]` narrows it by schematic pin
-(such as `[term("R1.b")]` or `[term("C1.a")]`, never a resistor's or diode's
-body rail; on `capacitor_units`, `term("C1.a")` or `term("C1.b")` matches every
-unit of `C1` in the row or named half).
+in the row; `only = [...]` or `without = [...]` narrows it by the terminals that
+the schematic names (such as `[term("R1.b")]` or `[term("C1.a")]`, never a
+resistor's or diode's body rail; on `capacitor_units`, `term("C1.a")` or
+`term("C1.b")` matches every unit of `C1` in the row or named half).
 
 A row of resistors brings its own tap, below it (`tap = "down"`) or above it
 (`tap = "up"`), whose metal 1 rail is the units' body. `tap` must be written, as
@@ -1878,11 +1878,11 @@ On a row of schematic instances (`cells(...)` with a pattern, not a subcell's
 row) or a passive row (`resistors`, `capacitors`, `capacitor_units`, `diodes`),
 `contacts(...)` (on a wire or a strap, never a rail) and `contact_set(...)`
 accept either `only = [...]` or `without = [...]`: a non-empty list of distinct
-schematic pins on that net (such as `only = [port("X3.y")]` or
-`without = [port("X3.y")]`). A wire or strap may take a subset of a row's pins
-on a net, or split the net's pins across disjoint `contacts(...)` joins — for
-example, `contacts(cells, without = [port("X3.y")])` beside
-`contacts(cells, only = [port("X3.y")], cuts = "one")` — so `cuts` or
+ports, or of a passive row's terminals, on that net (such as
+`only = [port("X3.y")]` or `without = [port("X3.y")]`). A wire or strap may take
+a subset of a row's pins on a net, or split the net's pins across disjoint
+`contacts(...)` joins — for example, `contacts(cells, without = [port("X3.y")])`
+beside `contacts(cells, only = [port("X3.y")], cuts = "one")` — so `cuts` or
 `no_end_pads(at = [...])` applies to the selected pins alone while connectivity
 stays with `finish` and LVS. Joins of one wire or strap that narrow pins with
 `only` or `without` must name disjoint pins, and a wire may not mix
@@ -3810,12 +3810,13 @@ schematic; a row of cells that calls a subcell places no instance.
   device whose terminal of that kind (a source or drain, a gate or a passive
   unit's end) is on that net, a row with dummies has gate straps on its bulk's
   net too, and a row of cells, or a half of one, has an instance that the
-  schematic joins to that net, and no gate straps; `only`/`without` names pins
-  of a row of schematic instances or a passive row (never a transistor row or a
-  subcell's row), each device in the row or named half, each terminal a real
-  non-body port or terminal on that net, `without` leaving at least one pin,
-  filtered joins on one wire or strap disjoint and unmixed with `inner`/`outer`,
-  and `centred_on` naming only pins taken by joins in the column's brackets.
+  schematic joins to that net, and no gate straps; `only`/`without` names ports
+  of a row of schematic instances or terminals of a passive row (never a
+  transistor row or a subcell's row), each device in the row or named half, each
+  terminal a real non-body port or terminal on that net, `without` leaving at
+  least one pin, filtered joins on one wire or strap disjoint and unmixed with
+  `inner`/`outer`, and `centred_on` naming only pins taken by joins in the
+  column's brackets.
 - **Counts:** the counted references (see
   [Counted references](#counted-references)).
 - **Order:** the order of a wire's or strap's joins; the columns in a wire's

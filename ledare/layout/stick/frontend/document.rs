@@ -1213,7 +1213,7 @@ pub struct PinFilter {
 }
 
 impl PinFilter {
-    /// Whether a legacy/device contact's `(device, terminal)` passes a whole-pin
+    /// Whether a legacy/device contact's `(device, terminal)` passes a whole-port
     /// filter (`Only`/`Without` without pin keys).
     pub fn matches(&self, device: &str, terminal: &str) -> bool {
         let listed = self
@@ -1267,7 +1267,7 @@ impl PinFilter {
             .collect()
     }
 
-    /// Sorted `(device, terminal)` pairs for whole-pin filters.
+    /// Sorted `(device, terminal)` pairs for whole-port filters.
     pub fn sorted_pairs(&self) -> Vec<(&str, &str)> {
         self.sorted_pins()
             .into_iter()

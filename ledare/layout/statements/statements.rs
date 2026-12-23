@@ -2890,8 +2890,8 @@ pub fn generated_problem(
 /// refused in one wording, ...").
 ///
 /// A net is named by its one name (decisions/schematics.md, "A net's name
-/// is an identifier or the pin that names it, ..."): another pin on it, a
-/// device's terminal or an instance's port by a pin's form (`M3.s`), is
+/// is an identifier or the connection that names it, ..."): another pin on it, a
+/// device's terminal or an instance's port by a connection's form (`M3.s`), is
 /// refused with the name to write, "'M3.s' is on the net 'M1.d'; write
 /// 'M1.d'".
 pub fn net_problem(module: &Module, name: &str, net: &str) -> Option<String> {
@@ -2917,9 +2917,9 @@ pub fn net_problem(module: &Module, name: &str, net: &str) -> Option<String> {
     Some(format!("{name} has no net {}", quoted(net)))
 }
 
-/// The net of `netlist`'s pin that `written` names by a pin's form, a
+/// The net of `netlist`'s pin that `written` names by a connection's form, a
 /// part and its pin (`circuit_references`): a device's terminal, `M3.s`,
-/// or an instance's port, `X1.out`; None where it is of no pin's form or
+/// or an instance's port, `X1.out`; None where it is of no connection's form or
 /// names no pin of the module.
 fn pin_net<'a>(netlist: &'a Netlist, written: &str) -> Option<&'a str> {
     let Ok(circuit_references::Leaf::Pin(named)) = circuit_references::Leaf::parse(written) else {

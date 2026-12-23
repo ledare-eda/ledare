@@ -482,7 +482,7 @@ fn contact_terminals<'v>(
                 format!(" (available pin keys on {net:?}: {})", site_keys.join(", "))
             };
             return Err(call.fail(format!(
-                "`{}` places private subcell `{}`: `{keyword}` filters schematic instance pins, \
+                "`{}` places private subcell `{}`: `{keyword}` filters schematic instances' ports, \
                  not a subcell's row; choose one of its pins by `key` on `{}` \
                  instead{site_hint}",
                 placed.name,

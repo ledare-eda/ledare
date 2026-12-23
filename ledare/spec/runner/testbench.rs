@@ -142,7 +142,7 @@ pub fn built(
                 .get(&(element.name.clone(), pin.to_string()))
                 .ok_or_else(|| {
                     format!(
-                        "{file}: pin {pin} of {}'s {} is not connected",
+                        "{file}: connection {pin} of {}'s {} is not connected",
                         name, element.name
                     )
                 })?;

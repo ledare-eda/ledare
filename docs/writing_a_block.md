@@ -345,25 +345,25 @@ description
   sizes and the grid.
 - Other blocks are parts too: `instance(child("first"), at = (10, 9))` places
   the circuit of the child that the BUILD names for that field, and `wires` and
-  `labels` connect its ports by their pins, such as `port("X1.a")` and
-  `port("X1.y")` ([Blocks of blocks](#blocks-of-blocks)).
+  `labels` connect its ports, such as `port("X1.a")` and `port("X1.y")`
+  ([Blocks of blocks](#blocks-of-blocks)).
 - Use a drawing when its arrangement and wires help a reader follow the
   topology. For structure that follows from parameters (arrays, chains), or
-  wiring that only connects pins to named nets where a picture adds no topology,
-  write the schematic as a script, `<block>.schi.star`
+  wiring that only connects parts to named nets where a picture adds no
+  topology, write the schematic as a script, `<block>.schi.star`
   ([schematic_scripts.md](schematic_scripts.md)), as
   [blocks/voltage_divider](../blocks/voltage_divider) does, and
   [blocks/cdac](../blocks/cdac), whose ports follow from its bits. A block's
   code builds no schematic in Python otherwise, with a `Generator` of its own,
   which is Ledare's, for blocks' generator files and its tests.
-- A net that is no port is on two pins at least, and a port on one: the build
-  refuses a net on one pin, naming the module's nearest net, as a mistyped name
-  is a second net. A script leaves a pin open on purpose with `no_connect()` in
-  its net's place: `outn = no_connect()` among the pins of an instance `XC` puts
-  its pin `outn` on a net of its own, `XC.outn`, and
+- A net that is no port joins two connections at least, and a port one: the
+  build refuses a net that joins one, naming the module's nearest net, as a
+  mistyped name is a second net. A script leaves a connection open on purpose
+  with `no_connect()` in its net's place: `outn = no_connect()` among the ports
+  of an instance `XC` puts its port `outn` on a net of its own, `XC.outn`, and
   `outn = no_connect("spare")` on the net `spare`; a drawing can't, so a
-  schematic that must is a script. A port that no pin is on says so, as the
-  capacitor array's substrate: `ground("vss", no_connect = True)`. Neither
+  schematic that must is a script. A port that joins no connection says so, as
+  the capacitor array's substrate: `ground("vss", no_connect = True)`. Neither
   changes the circuit. A bench's netlist isn't held to it.
 - No two of a module's nets, and no two of its parts, differ only in case, as
   `en` and `eN` do: SPICE reads them as one, so the schematic's build refuses
@@ -373,7 +373,7 @@ description
   `xx1` pass): the extraction names its devices `X0`, `X1`, ..., and the nodes
   of a net `x2`, `x2.t0`, ..., which ngspice would read as nodes inside the
   device `X2`. The schematic's build refuses them where they are written. A part
-  named `X1` is fine, but a net named after its pin, `X1.outn`, isn't.
+  named `X1` is fine, but a net named after its port, `X1.outn`, isn't.
 - A schematic is pure by construction: a file is data, and a script calls only
   what its host gives it, so the build caches the circuit that it makes.
 - Declare schematic requirements in the file's `intents`, a list of the
@@ -2902,7 +2902,7 @@ The report names the instance whose cell holds the wire.
 
 The schematic places the children that its BUILD's `children` names, each the
 built circuit of the child for its field, `instance(child("first"), at = ...)`,
-and connects their pins with `wires` and `labels`
+and connects their ports with `wires` and `labels`
 ([blocks/buffer/buffer.schi](../blocks/buffer/buffer.schi);
 [schematic_format.md, Parts](schematic_format.md#parts)):
 

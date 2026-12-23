@@ -164,16 +164,16 @@ fn required_named(
     named(call, &format!("`{keyword}`"), value, kind)
 }
 
-/// The pin `pin` of the part `part`, on `value`: a net, or `no_connect()`'s
-/// value, which puts it on a net of its own, by the name that it gives or
-/// `<part>.<pin>`.
+/// The connection `pin` of the part `part`, on `value`: a net, or
+/// `no_connect()`'s value, which puts it on a net of its own, by the name that
+/// it gives or `<part>.<pin>`.
 fn pin(call: &Call, part: &Name, pin: &str, value: Value) -> starlark::Result<proto::Pin> {
     if let Some(open) = NoConnectValue::from_value(value) {
         return Ok(schematic_words::open_pin(part, pin, open.name.clone()));
     }
     if ReferenceValue::from_value(value).is_none() && value.unpack_str().is_none() {
         return Err(call.fail(format!(
-            "`{pin}` is {}: a pin is on a net, `net(\"...\")`, or `no_connect()` where it is \
+            "`{pin}` is {}: a connection is on a net, `net(\"...\")`, or `no_connect()` where it is \
              left open",
             described(value)
         )));
@@ -244,8 +244,8 @@ fn mosfet_size(call: &Call, value: Value, wanted: &str) -> starlark::Result<Mosf
     .map_err(|unset| call.fail(unset.to_string()))
 }
 
-/// Records the device that `word` states, named `name`, of the class
-/// `class`, with its pins and sizes by keyword.
+/// Records the device that `word` states, named `name`, of the class `class`,
+/// with its connections and sizes by keyword.
 fn device_word<'v>(
     word: &DeviceWord,
     name: Value<'v>,
@@ -279,7 +279,7 @@ fn device_word<'v>(
             format!(", or {}", listed(&by_size))
         };
         return Err(call.fail(format!(
-            "`{}` takes no `{unknown}`: its pins are {}, and its size {}{or}",
+            "`{}` takes no `{unknown}`: its terminals are {}, and its size {}{or}",
             word.word,
             listed(word.pins),
             listed(&sizes),
@@ -532,7 +532,7 @@ fn words(builder: &mut GlobalsBuilder) {
         }))
     }
 
-    /// The module's ports, in the order of its SPICE pins; called once.
+    /// The module's ports, in its order; called once.
     fn ports<'v>(
         #[starlark(require = pos)] ports: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -873,8 +873,8 @@ fn words(builder: &mut GlobalsBuilder) {
         Ok(NoneType)
     }
 
-    /// A pin left open, on a net of its own: `name`, or its part's and its
-    /// pin's.
+    /// A connection left open, on a net of its own: `name`, or its part's and
+    /// its connection's.
     fn no_connect<'v>(
         #[starlark(require = pos)] name: Option<Value<'v>>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -1374,7 +1374,8 @@ fn reference_words(builder: &mut GlobalsBuilder) {
         reference_word(eval, Kind::Terminal, Reach::Local, name, kwargs)
     }
 
-    /// No word of the host's: refused with those that a pin is called by.
+    /// No word of the host's: refused with those that a connection is called
+    /// by.
     fn pin<'v>(
         #[starlark(require = pos)] name: Value<'v>,
         #[starlark(require = pos)] direction: Option<Value<'v>>,

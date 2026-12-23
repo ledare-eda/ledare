@@ -278,7 +278,7 @@ A fixture is a testbench, drawn on `.schi`'s schematic grid with wires and
 labels ([schematic_format.md](schematic_format.md),
 [schematic_symbols.md](schematic_symbols.md)). Every element takes `at = (x, y)`
 on the schematic grid (with optional `flip = True|False` and
-`turn = 0|90|180|270`), and the fixture connects pins with `wires = [...]` and
+`turn = 0|90|180|270`), and the fixture connects them with `wires = [...]` and
 `labels = [...]`:
 
 ```python
@@ -327,15 +327,16 @@ follower = fixture(
   of those (`at = port("DUT.vdd")`) or a grid point (`at = (32, 12)`), with
   optional `side = "top"`, `"bottom"`, `"left"` or `"right"` for non-ground
   labels. Because fixtures have no ports of their own and no variants,
-  `port("out")` and `when` are refused. Single-pin labeled nets are allowed
-  (testbenches may leave an unused output labeled for probing), and labels on
-  the fixture's `ground` net draw as the ground symbol and take no `side`.
+  `port("out")` and `when` are refused. Labeled nets that join one connection
+  are allowed (testbenches may leave an unused output labeled for probing), and
+  labels on the fixture's `ground` net draw as the ground symbol and take no
+  `side`.
 - **Symbols and displayed values:** `dut()` draws with the block's declared
   `Symbol` (or Ledare's default port box when the block has no schematic
-  symbol); `driver(...)` draws as a triangle of its gate's pins, its inputs down
-  the left, named where there are several, `y` (right), `vdd` (top) and `vss`
-  (bottom), 6×6 of a gate of one or two inputs and two steps taller for each
-  further one, its `4×` off the rows of the inputs' names; and `vsource`,
+  symbol); `driver(...)` draws as a triangle with its gate's ports, its inputs
+  down the left, named where there are several, `y` (right), `vdd` (top) and
+  `vss` (bottom), 6×6 of a gate of one or two inputs and two steps taller for
+  each further one, its `4×` off the rows of the inputs' names; and `vsource`,
   `isource`, `resistor`, `capacitor`, `inductor`, `switch`, `vcvs` and `vccs`
   draw with Ledare's built-in ideal symbols
   ([schematic_symbols.md](schematic_symbols.md#built-in-device-symbols)).
@@ -443,28 +444,27 @@ follower = fixture(
 #### Elements, ground and parameters
 
 - Each element has one entry in `elements`: `dut()`, the block under test, once,
-  whose pins are its ports;
-  `vsource(dc, ac = ..., ac_phase = ..., transient = ...)` and `isource(...)`,
-  pins `p` and `n`, in V and A, the AC drive's phase an angle, `q("180 deg")`,
-  beside its magnitude alone, and a waveform in a transient their fixture's
-  ([below](#a-sources-waveform)); `resistor`, `capacitor` and `inductor`, pins
-  `a` and `b`, in ohm, F and H; and `driver(dut())`, the chain of four copies of
-  the block under test, a logic gate, or of a child of it,
-  `driver(dut(), child = part("X1"))`, that drives a logic block's input in its
-  activity, a module of its own that the runner builds. Its pins are its gate's
-  ports, an inverter's `a`, `y`, `vdd` and `vss`: the first copy's input and the
-  last one's output `y`. A gate of several inputs names the one that its copies
-  chain, `driver(dut(), input = "a")`, each copy's `y` driving the next one's
-  `a`; each other input is every copy's, a pin of the driver that the fixture
-  holds as it holds the block's, on one net:
+  with its ports; `vsource(dc, ac = ..., ac_phase = ..., transient = ...)` and
+  `isource(...)`, terminals `p` and `n`, in V and A, the AC drive's phase an
+  angle, `q("180 deg")`, beside its magnitude alone, and a waveform in a
+  transient their fixture's ([below](#a-sources-waveform)); `resistor`,
+  `capacitor` and `inductor`, terminals `a` and `b`, in ohm, F and H; and
+  `driver(dut())`, the chain of four copies of the block under test, a logic
+  gate, or of a child of it, `driver(dut(), child = part("X1"))`, that drives a
+  logic block's input in its activity, a module of its own that the runner
+  builds. Its ports are its gate's, an inverter's `a`, `y`, `vdd` and `vss`: the
+  first copy's input and the last one's output `y`. A gate of several inputs
+  names the one that its copies chain, `driver(dut(), input = "a")`, each copy's
+  `y` driving the next one's `a`; each other input is every copy's, a port of
+  the driver that the fixture holds as it holds the block's, on one net:
   `wire(net("held"), [term("VHELD.p"), port("XDRIVER.b")])` and
   `label(net("held"), at = port("DUT.b"))`. A gate's ports are its inputs, an
   output `y`, a supply `vdd` and a ground `vss`. The entries' order is the
   netlist's.
 
 - `switch(on = ..., off = ..., threshold = ..., width = ...)` is a
-  voltage-controlled switch, pins `a` and `b`, the ends of its resistance, and
-  `cp` and `cn`, its control: its resistance from `a` to `b` is `on` where
+  voltage-controlled switch, terminals `a` and `b`, the ends of its resistance,
+  and `cp` and `cn`, its control: its resistance from `a` to `b` is `on` where
   `v(cp, cn)` is at least `threshold + width / 2`, `off` where it is at most
   `threshold - width / 2`, and between them its logarithm goes from `off`'s to
   `on`'s as `3 s^2 - 2 s^3`, with `s = 1/2 + (v(cp, cn) - threshold) / width`.
@@ -522,12 +522,12 @@ follower = fixture(
   `|threshold|`, and `v(a, b)` by up to four of the greater of `|v(a)|` and
   `|v(b)|`, either way, an extremum inside those intervals included. Its current
   has `v(a, b)`'s sign and lies between `off`'s and `on`'s. A band of nanovolts
-  beside pins at volts, or pins that stand at many times the voltage across the
-  switch, is held to no more than those last places. The bound is measured where
-  sources hold every pin of the switch. A control that the circuit makes, as a
-  comparator's pair reading the block's output, is solved only to Newton's
-  tolerances, which can leave it further out than four last places, and near a
-  narrow band's edge its transconductance moves with it.
+  beside terminals at volts, or terminals that stand at many times the voltage
+  across the switch, is held to no more than those last places. The bound is
+  measured where sources hold every terminal of the switch. A control that the
+  circuit makes, as a comparator's pair reading the block's output, is solved
+  only to Newton's tolerances, which can leave it further out than four last
+  places, and near a narrow band's edge its transconductance moves with it.
 
   Its band must be wide enough that four last places of its control move its
   current by less than the tolerance of its deck's operating points: at least
@@ -541,10 +541,10 @@ follower = fixture(
   switch and the band that it needs.
 
 - `vcvs(gain)` and `vccs(transconductance)` are the linear controlled sources,
-  pins `p` and `n`, their output, and `cp` and `cn`, their control: a `vcvs`
-  holds `v(p, n)` at its gain, in V/V, times `v(cp, cn)`, `vcvs(q("1 V/V"))`,
-  and a `vccs` drives a current from `p` through it to `n` of its
-  transconductance, in S, times `v(cp, cn)`, `vccs(q("1 mS"))`.
+  terminals `p` and `n`, their output, and `cp` and `cn`, their control: a
+  `vcvs` holds `v(p, n)` at its gain, in V/V, times `v(cp, cn)`,
+  `vcvs(q("1 V/V"))`, and a `vccs` drives a current from `p` through it to `n`
+  of its transconductance, in S, times `v(cp, cn)`, `vccs(q("1 mS"))`.
 
 - `ground` is a net of the fixture, the circuit's ground.
 
@@ -804,11 +804,11 @@ plates = sources_for(
 call's effective fixture (in `.bench` files and in `.look` inline or
 `altered(...)` calls alike) that the group exists on the block under test, that
 the source list has the same length with no repeated sources, that the group's
-DUT pins land on distinct nets in the fixture, and that at each position `i` the
-chosen source terminal (`S_i.p` or `S_i.n`) shares the resolved fixture net of
-`DUT.<member_i>` (so renamed fixture nets work, while swapped sources or a stale
-variant fail at the call). At runtime a valid `sources_for(...)` lowers to the
-same ordered source list as an explicit list and implies no output-vector
+ports of the DUT land on distinct nets in the fixture, and that at each position
+`i` the chosen source terminal (`S_i.p` or `S_i.n`) shares the resolved fixture
+net of `DUT.<member_i>` (so renamed fixture nets work, while swapped sources or
+a stale variant fail at the call). At runtime a valid `sources_for(...)` lowers
+to the same ordered source list as an explicit list and implies no output-vector
 convention. Keep an explicit source list when sources share a DUT net or connect
 through intervening passives such as series drive resistors. In `bench_view`, a
 `sources_for(...)` role displays its group name, member count, and checked
@@ -838,16 +838,16 @@ amplifier's common-mode loop at its sense pair's gate:
 
 ### A terminal's or a port's voltage
 
-A probe of a pin reads the voltage where it is named: a device's terminal,
-`term("DUT/M1.g")`, or an instance's port, `port("DUT/X1.out")`, at any depth,
-`port("DUT/X1/X3.out")`. Before layout it is the net that the terminal or the
-pin is on, through a port to the parent's net, so `DUT/M1.g` reads `inp` where
-M1's gate is on the port `inp`. After layout it is the mean of the voltages
-where the extraction puts it:
+A probe of a terminal or a port reads the voltage where it is named: a device's
+terminal, `term("DUT/M1.g")`, or an instance's port, `port("DUT/X1.out")`, at
+any depth, `port("DUT/X1/X3.out")`. Before layout it is the net that the
+terminal or the port is on, through a port to the parent's net, so `DUT/M1.g`
+reads `inp` where M1's gate is on the port `inp`. After layout it is the mean of
+the voltages where the extraction puts it:
 
-- a MOSFET's `d`, `g` or `s`: the mean of its fingers' pins, a gate always its
-  own, and of both channel pins of each finger where its drain and its source
-  are on one net;
+- a MOSFET's `d`, `g` or `s`: the mean of its fingers' terminals, a gate always
+  its own, and of both channel terminals of each finger where its drain and its
+  source are on one net;
 - a PDK resistor's or capacitor's `a` or `b`: the mean of its units' ends, a
   resistor's end by its net either way round and both ends of each unit where
   its two ends are on one net, a capacitor's plate by its place in the card. The
@@ -870,8 +870,8 @@ where the extraction puts it:
 A node on the fixture's ground reads 0 V and keeps its weight. A body, a
 MOSFET's `b`, a resistor's `body` and a diode's other side, is refused: the
 substrate or a well, which devices share. The runner refuses what it can't read
-before any type runs. Where the schematic has a net named after a pin, `M1.d`,
-the path reads the terminal, so `net("DUT/M1.d")` is refused with
+before any type runs. Where the schematic has a net named after a terminal,
+`M1.d`, the path reads the terminal, so `net("DUT/M1.d")` is refused with
 `term("DUT/M1.d")` to write: to read such a net as a net, give it a name of its
 own ([writing_a_block.md](writing_a_block.md)). The figure keeps its name before
 layout and after, `M1.g`.
@@ -882,8 +882,8 @@ verification view adds the mean as a curve of its own beside its nodes' curves,
 titled with its label and its mean in words, `v(DUT/M1.g), mean of 2 fingers`,
 and captioned with the ground's share where some of its weight is on the
 fixture's ground. A reading that no role of the line names is offered under
-"Read at a terminal or a pin". The views light the probe at the net that the
-terminal or the pin is on, before layout, as they light a net's probe.
+"Read at a terminal or a port". The views light the probe at the net that the
+terminal or the port is on, before layout, as they light a net's probe.
 
 ## A spec
 

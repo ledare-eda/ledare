@@ -18,7 +18,7 @@ use schematic_geometry::symbol_proto::Symbol;
 use crate::recorder::{Gave, Part, Recorder};
 use crate::symbol;
 
-/// A pin on a net: its part, and the pin itself.
+/// A connection on a net: its part, and the connection itself.
 struct OnNet<'a> {
     part: &'a Part,
     pin: &'a str,
@@ -32,8 +32,8 @@ impl OnNet<'_> {
     }
 }
 
-/// The pins `pins`, and the verb that agrees with them: "`b` of `R1` is",
-/// "`b` of `R1` and `a` of `R2` are".
+/// The connections `pins`, and the verb that agrees with them: "`b` of `R1`
+/// is", "`b` of `R1` and `a` of `R2` are".
 fn pins_are(pins: &[&OnNet]) -> String {
     let named: Vec<String> = pins.iter().map(|pin| pin.named()).collect();
     match named.split_last() {
@@ -129,7 +129,8 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
         fail(&given.place, message);
     }
     let port_names: BTreeSet<&str> = ports.iter().map(|port| port.port.name.as_str()).collect();
-    // Each net with the pins on it, in the order of the pins' parts.
+    // Each net with the connections on it, in the order of the connections'
+    // parts.
     let mut order: BTreeMap<&str, usize> = BTreeMap::new();
     let mut nets: Vec<(&str, Vec<OnNet>)> = Vec::new();
     for part in &recorder.parts {
@@ -145,7 +146,7 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
             });
         }
     }
-    // The nets that a pin left open isn't on, which a mistyped name may
+    // The nets that a connection left open isn't on, which a mistyped name may
     // have meant.
     let connected: BTreeSet<&str> = nets
         .iter()
@@ -187,8 +188,8 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
             fail(
                 &pins[0].part.place,
                 format!(
-                    "the net `{net}` is on one pin, {}, and a net that is no port is on two pins \
-                     at least{near}. A pin left open is `no_connect()`.",
+                    "the net `{net}` joins one connection, {}, and a net that is no port joins two connections \
+                     at least{near}. A connection left open is `no_connect()`.",
                     pins[0].named()
                 ),
             );
@@ -212,7 +213,7 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
             fail(
                 &port.place,
                 format!(
-                    "the port `{name}` is on no pin: a port that nothing in the module connects \
+                    "the port `{name}` joins no connection: a port that nothing in the module connects \
                      is `no_connect = True`"
                 ),
             );
@@ -235,7 +236,7 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
             let first = pins
                 .iter()
                 .min_by_key(|pin| pin.part.place.call.start)
-                .expect("a net is on a pin");
+                .expect("a net is on a connection");
             nets_stated.push((
                 &first.part.place,
                 net,
@@ -252,17 +253,18 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
             fail(place, format!("{described} {why}; rename it"));
         }
     }
-    // A net's name of a dot is a pin's, the first of the net's pins in
-    // alphabetical order, as a drawing's is (decisions/schematics.md, "A
-    // net's name is an identifier or the pin that names it, ..."), where the
-    // text first states the net. A port's name has no dot.
+    // A net's name of a dot is a connection's, the first of the net's
+    // connections in alphabetical order, as a drawing's is
+    // (decisions/schematics.md, "A net's name is an identifier or the
+    // connection that names it, ..."), where the text first states the net. A
+    // port's name has no dot.
     for (net, pins) in &nets {
         let on = pins.iter().map(|on| (on.part.name.as_str(), on.pin));
         if let Some(problem) = schematic_words::dotted_net_problem(net, on) {
             let first = pins
                 .iter()
                 .min_by_key(|pin| pin.part.place.call.start)
-                .expect("a net is on a pin");
+                .expect("a net is on a connection");
             fail(&first.part.place, problem);
         }
     }
@@ -327,7 +329,7 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
             if module_nets.contains(name) {
                 continue;
             }
-            // A net is asked for by its one name: another pin on it is
+            // A net is asked for by its one name: another connection on it is
             // refused with the name to write.
             let message = match schematic_words::pin_on_net(name, module_pins.iter().copied()) {
                 Some(net) => format!(

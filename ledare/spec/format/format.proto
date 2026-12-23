@@ -199,9 +199,9 @@ message Fixture {
   // Every element of the fixture, in the netlist's order.
   repeated Element elements = 6;
   string doc = 7;
-  // Wires connecting element pins, grid points, and orthogonal tracks.
+  // Wires connecting elements' terminals and ports, grid points, and orthogonal tracks.
   repeated Wire wires = 8;
-  // Net labels at element pins or grid points.
+  // Net labels at elements' terminals and ports, or grid points.
   repeated Label labels = 9;
 }
 
@@ -282,7 +282,7 @@ message Element {
   string name = 1;
   Place place = 2;
   oneof kind {
-    // The block under test, whose pins are its ports.
+    // The block under test, with its ports.
     Dut dut = 3;
     // Pins p and n.
     Source voltage_source = 4;
@@ -292,7 +292,7 @@ message Element {
     Passive resistor = 6;
     Passive capacitor = 7;
     Passive inductor = 8;
-    // Its gate's pins, an inverter's a, y, vdd and vss: a chain of copies
+    // Its gate's ports, an inverter's a, y, vdd and vss: a chain of copies
     // of a logic gate, the first taking its input and the last driving y,
     // which drives a logic block's input in its activity, `driver(dut())`,
     // of a child of it, `driver(dut(), child = part("X1"))`, and through one input
@@ -326,7 +326,7 @@ message Dut {
 // The gate whose copies drive: the block under test, `dut()`, or a child
 // of it, `child = part("X1")`; and, of a gate of several
 // inputs, the input that its copies chain, `input = "a"`, each copy's
-// output driving the next one's. The driver's pins are the gate's ports,
+// output driving the next one's. The driver's ports are the gate's,
 // so that its fixture holds the gate's other inputs as it holds the
 // block's.
 message Driver {
@@ -968,7 +968,7 @@ message Altered {
 // evaluated row by row (proposals/done/looks.md, step 13). A bare term names one
 // vector and is named by it: `v(net("outp"))`, a net's voltage,
 // `v(net("DUT/tail"))`, a net's inside the block by its path,
-// `v(term("DUT/M1.d"))`, the voltage at a pin inside it, `i(source("VDD"))`, a
+// `v(term("DUT/M1.d"))`, the voltage at a terminal inside it, `i(source("VDD"))`, a
 // voltage source's current, and `i(term("DUT/M1.d"))`, the current into a
 // device's terminal. A computed one is labelled with its name,
 // `vod := v(net("outp")) - v(net("outn"))`.

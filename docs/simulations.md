@@ -185,7 +185,7 @@ after a transient that a look meters
   of real vectors: what the deck's analyses save, the testbench's nets but its
   ground, its voltage sources' currents, `i(VDD)`, a look's meters' among them
   ([looks.md](looks.md#a-devices-terminal-current)), the probed nets, the nodes
-  that a reading of a terminal or a pin reads
+  that a reading of a terminal or a port reads
   ([bench_format.md](bench_format.md#a-terminals-or-a-ports-voltage)), and the
   nets that a look saves
   ([looks.md](looks.md#a-net-that-the-type-doesnt-probe)); and the voltage of
@@ -200,7 +200,7 @@ after a transient that a look meters
   the views read either by the schematic's path, through the compile program's
   binding of the one to the other. These saves of every net never take a piece
   of wire between nets (`mid.t3`); the nodes that a reading of a terminal or a
-  pin reads, above, may be such pieces. A net whose name as the deck saves it,
+  port reads, above, may be such pieces. A net whose name as the deck saves it,
   `v(xDUT.xX1.n1)`, is longer than 500 characters is left out, as ngspice aborts
   on saving one of 515 or more.
 - `<s>_devices.show`: UTF-8 text, ngspice's `show` of every MOSFET, diode,

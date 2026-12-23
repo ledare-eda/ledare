@@ -27,7 +27,7 @@ pub(crate) enum SymbolSpec {
         box_min: sg::GridPoint,
         /// Bottom-right corner of the symbol's grid box.
         box_max: sg::GridPoint,
-        /// Declared pins in the `pins` dict's order.
+        /// Declared connections in the `pins` dict's order.
         pins: Vec<sg::SymbolPinSpec>,
         /// SVG subset artwork text.
         art: String,

@@ -319,9 +319,9 @@ pub fn published<'e>(entry: &'e published::Stored, term: &Term) -> Option<Publis
 /// Why `entry` publishes nothing of `term`, as the tables refuse it.
 pub fn unpublished(entry: &published::Stored, term: &Term) -> String {
     let kind = if term.word == CURRENT {
-        "the current into each metered device's terminal, the device by its path and the terminal as a pin is written, as i(term(\"DUT/M1.d\")) (every device for a laid-out block, or PDK resistors alone for a layout-less target's circuit-only pool; query the test's measure with simulate for unmetered devices)"
+        "the current into each metered device's terminal, the device by its path and the terminal as a reference is written, as i(term(\"DUT/M1.d\")) (every device for a laid-out block, or PDK resistors alone for a layout-less target's circuit-only pool; query the test's measure with simulate for unmetered devices)"
     } else if term.kind.is_connection() {
-        "the voltage at each terminal of each device of the block but a body, as v(term(\"DUT/M1.g\")), and at each pin of each instance inside it that is on a net, as v(port(\"DUT/X1.out\")), each the net that it is on"
+        "the voltage at each terminal of each device of the block but a body, as v(term(\"DUT/M1.g\")), and at each port of each instance inside it that is on a net, as v(port(\"DUT/X1.out\")), each the net that it is on"
     } else {
         "a net that the block's devices connect, by the path of the module that holds it, as v(net(\"DUT/X1/mid\")), where a port of an instance inside the block is the net that it is on"
     };

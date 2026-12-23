@@ -963,7 +963,7 @@ fn a_term_that_the_capture_lacks_is_refused_by_its_name() {
     let refused = capture_of("bias_terminal", true, &["v(term(\"DUT/M1.g\"))"]).unwrap_err();
     assert_eq!(
         refused,
-        "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/M1.g), the voltage at a device's terminal or an instance's port: it holds the block's nets, each at its named node, and no unit's or pin's"
+        "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/M1.g), the voltage at a device's terminal or an instance's port: it holds the block's nets, each at its named node, and no unit's or port's"
     );
 }
 

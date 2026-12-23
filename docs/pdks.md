@@ -792,21 +792,22 @@ Two more of its fields place what a reading after layout reads
 ([A terminal's or a port's voltage](bench_format.md#a-terminals-or-a-ports-voltage)),
 and neither is in the netlist's text:
 
-- **`Extraction.pins`**: each pin of each block that the layout places, at any
-  depth, by its instance's path, `X1/X3`, and its port's name, with its points.
-  Of each of the pin's shapes, in the order of the block's cell, there is a
-  point in each tile of the shape's conductor that the shape covers, at the
-  point of the tile nearest the shape's lower left corner (Ledare's Magic
-  records them by `extresist point`). A shape that no tile of its net's network
-  covers has one point, at its lower left corner, which reads the net's one node
-  where the net is one node in the netlist and is unbound otherwise. A point
-  carries its shape's index, its place in nm in the top cell's frame, and either
-  the netlist's nodes of the pin's net that it reads, each with a weight, the
-  weights at least 0 and summing to 1, or why it is unbound. A reading of an
-  instance's port takes the mean over its points, each of equal weight, so a
-  tool that writes another number of points of a shape than its tiles can read
-  another voltage. A reading of a pin that the extraction records no point of,
-  or of a point that reads no node, is refused, naming the pin.
+- **`Extraction.pins`**: the pins of each port of each block that the layout
+  places, at any depth, by its instance's path, `X1/X3`, and the port's name,
+  with its points. Of each of the pins' shapes, in the order of the block's
+  cell, there is a point in each tile of the shape's conductor that the shape
+  covers, at the point of the tile nearest the shape's lower left corner
+  (Ledare's Magic records them by `extresist point`). A shape that no tile of
+  its net's network covers has one point, at its lower left corner, which reads
+  the net's one node where the net is one node in the netlist and is unbound
+  otherwise. A point carries its shape's index, its place in nm in the top
+  cell's frame, and either the netlist's nodes of the port's net that it reads,
+  each with a weight, the weights at least 0 and summing to 1, or why it is
+  unbound. A reading of an instance's port takes the mean over its points, each
+  of equal weight, so a tool that writes another number of points of a shape
+  than its tiles can read another voltage. A reading of a port that the
+  extraction records no point of, or of a point that reads no node, is refused,
+  naming the port.
 - **`Extraction.passives`**: a point of a PDK resistor's or capacitor's card, by
   the card's name, in nm in the top cell's frame, which the strip or the plate
   that the drawn cell records of each device holds. Passives whose cards fall in

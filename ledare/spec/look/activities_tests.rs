@@ -100,7 +100,7 @@ fn net(path: &str, net: &str) -> Path {
     }
 }
 
-/// The voltage at a terminal or a pin of `path`, of the net `net` that it is
+/// The voltage at a terminal or a port of `path`, of the net `net` that it is
 /// on.
 fn reading(path: &str, net: &str) -> Path {
     Path {
@@ -256,7 +256,7 @@ fn a_term_inside_the_block_is_what_its_stored_entry_publishes_of_its_path() {
     );
     assert_eq!(
         unpublished(entry, &term("v", Kind::Terminal, "DUT/M1.b")),
-        "activity swing's stored entry bench/0 publishes no v(DUT/M1.b): of a path inside the block, the electromigration pool publishes the voltage at each terminal of each device of the block but a body, as v(term(\"DUT/M1.g\")), and at each pin of each instance inside it that is on a net, as v(port(\"DUT/X1.out\")), each the net that it is on"
+        "activity swing's stored entry bench/0 publishes no v(DUT/M1.b): of a path inside the block, the electromigration pool publishes the voltage at each terminal of each device of the block but a body, as v(term(\"DUT/M1.g\")), and at each port of each instance inside it that is on a net, as v(port(\"DUT/X1.out\")), each the net that it is on"
     );
     assert_eq!(
         published(entry, &term("i", Kind::Terminal, "DUT/M1.d")),
@@ -272,7 +272,7 @@ fn a_term_inside_the_block_is_what_its_stored_entry_publishes_of_its_path() {
     );
     assert_eq!(
         unpublished(entry, &term("i", Kind::Terminal, "DUT/tail")),
-        "activity swing's stored entry bench/0 publishes no i(DUT/tail): of a path inside the block, the electromigration pool publishes the current into each metered device's terminal, the device by its path and the terminal as a pin is written, as i(term(\"DUT/M1.d\")) (every device for a laid-out block, or PDK resistors alone for a layout-less target's circuit-only pool; query the test's measure with simulate for unmetered devices)"
+        "activity swing's stored entry bench/0 publishes no i(DUT/tail): of a path inside the block, the electromigration pool publishes the current into each metered device's terminal, the device by its path and the terminal as a reference is written, as i(term(\"DUT/M1.d\")) (every device for a laid-out block, or PDK resistors alone for a layout-less target's circuit-only pool; query the test's measure with simulate for unmetered devices)"
     );
     assert_eq!(published(entry, &term("v", Kind::Net, "DUT/far")), None);
     assert_eq!(

@@ -338,7 +338,7 @@ fn data_json(view: &BenchView, id: &str, saved_curves: bool) -> String {
                 json_string(&role.binds),
                 names.join(",")
             );
-            // Of a probe of a terminal or a pin, the net that each name is
+            // Of a probe of a terminal or a port, the net that each name is
             // on (`Role.on`).
             if !role.on.is_empty() {
                 let on: Vec<String> = role.on.iter().map(|n| json_string(n)).collect();

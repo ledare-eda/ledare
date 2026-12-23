@@ -223,7 +223,7 @@ fn parasitic_item(item: &str) -> Option<Option<String>> {
     let problem = match parsed {
         Ok(_) => None,
         Err(ParasiticError::NotNet(text)) => Some(format!("{text} is no net")),
-        Err(ParasiticError::NotPin(text)) => Some(format!("{text} is no device's pin")),
+        Err(ParasiticError::NotPin(text)) => Some(format!("{text} is no device's terminal")),
         Err(ParasiticError::InvalidReference(refusal)) => Some(refusal),
         Err(ParasiticError::MissingNetAndTerminals) => {
             Some("it names no net and terminals".to_string())

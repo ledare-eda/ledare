@@ -240,7 +240,7 @@ class SchematicViewTest(unittest.TestCase):
             "nmos",
             "core",
             "latch.schi:",
-            "Pins",
+            "Terminals",
             "inp",
             "Intents",
             "precise",

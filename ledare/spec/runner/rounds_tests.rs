@@ -207,7 +207,7 @@ fn responses() -> BTreeMap<String, protocol::Response> {
     ])
 }
 
-/// A look's readings of a voltage at a terminal or a pin, of a call's
+/// A look's readings of a voltage at a terminal or a port, of a call's
 /// compile inputs, stand beside each of its simulations' readings, in every
 /// stage (proposals/done/names_and_terminals.md, step 5, "In a look"): each
 /// that its type doesn't read, once, in their order; and a call of none gathers

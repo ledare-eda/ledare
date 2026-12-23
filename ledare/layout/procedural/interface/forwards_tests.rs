@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Unit tests of the whole-pin forwards of a direct child's pins: `forward(...)`,
+//! Unit tests of the whole-port forwards of a direct child's pins: `forward(...)`,
 //! and `forward_group(...)` with and without `without`.
 
 use super::super::testing::{err_text, grouped_checked_inputs};

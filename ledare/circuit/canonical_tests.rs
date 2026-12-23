@@ -236,7 +236,7 @@ fn orders_that_carry_no_meaning_are_sorted() {
         panic!("two modules: {canonical:?}");
     };
     assert_eq!((cell.name.as_str(), child.name.as_str()), ("cell", "child"));
-    // A module's ports keep their order, the SPICE pin order.
+    // A module's ports keep their order, its `.subckt` card's.
     let ports: Vec<&str> = child.ports.iter().map(|port| port.name.as_str()).collect();
     assert_eq!(ports, ["q", "p"]);
     let netlist = netlist_of(cell);

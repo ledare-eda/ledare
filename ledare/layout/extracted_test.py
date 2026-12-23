@@ -107,7 +107,7 @@ class ExtractedTest(unittest.TestCase):
     def test_ports_follow_the_schematic_order(self) -> None:
         made = extracted.of_extraction(self.schematic, self.extraction, self.lvs)
         block = made.block
-        self.assertEqual(block.pins, ("y", "a", "vdd", "vss"))
+        self.assertEqual(block.connections, ("y", "a", "vdd", "vss"))
         self.assertEqual(block.module.ports, self.schematic.module.ports)
         self.assertIs(block.schematic, self.schematic)
         self.assertIs(made.extraction, self.extraction)
@@ -185,7 +185,7 @@ class ExtractedTest(unittest.TestCase):
         block = self._block()
         unchanged = extracted.diagnostic(block, "unchanged", lambda cards: cards)
         self.assertEqual(unchanged.name, f"{block.name}_diagnostic_unchanged")
-        self.assertEqual(unchanged.pins, self.schematic.pins)
+        self.assertEqual(unchanged.connections, self.schematic.connections)
         self.assertIs(unchanged.schematic, self.schematic)
         self.assertEqual(unchanged.module.cards, block.module.cards)
 

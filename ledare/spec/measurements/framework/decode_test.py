@@ -486,7 +486,7 @@ class DecoderParityTest(unittest.TestCase):
                 self._holds_each_analysis(analyses, decoded_results, waveforms)
 
     def test_a_reading_is_read_by_each_reader(self) -> None:
-        """A probe of a pin's form, X1's R1's `b`, read as a reading
+        """A probe of a connection's form, X1's R1's `b`, read as a reading
         (`Simulation.readings`; proposals/done/names_and_terminals.md, step 5):
         before layout the net that it is on, whose vector each reader, of
         memory and of the files, holds and gives to the bit, as one node of

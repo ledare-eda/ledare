@@ -769,7 +769,7 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
                             structure.error(
                                 &pin.place,
                                 format!(
-                                    "wire step pin reference \"{}.{}\" needs non-empty element (without `.`) and pin names",
+                                    "wire step reference \"{}.{}\" needs non-empty element (without `.`) and connection names",
                                     pin.part, pin.pin
                                 ),
                             );
@@ -818,7 +818,7 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
                         structure.error(
                             &pin.place,
                             format!(
-                                "label pin reference \"{}.{}\" needs non-empty element (without `.`) and pin names",
+                                "label reference \"{}.{}\" needs non-empty element (without `.`) and connection names",
                                 pin.part, pin.pin
                             ),
                         );

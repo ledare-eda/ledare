@@ -127,7 +127,7 @@ class DacComparatorPortGroupsTest(unittest.TestCase):
                         [p.name for p in built.port_group("negative")], expected_neg
                     )
                     self.assertEqual(
-                        built.pins,
+                        built.connections,
                         (
                             "topp",
                             "topn",
@@ -174,7 +174,7 @@ class DacComparatorPortGroupsTest(unittest.TestCase):
         changed = _dac_comparator_with(_custom_dac_generator(extra_group=True))(
             params, pdk
         )
-        self.assertEqual(base.pins, changed.pins)
+        self.assertEqual(base.connections, changed.connections)
         self.assertNotEqual(base.name, changed.name)
 
 

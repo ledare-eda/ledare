@@ -208,16 +208,16 @@ chain(100)
 every_failure_in_order.schi.star:6:10: `symmetric` names `R9`, which is no part of the module
 intents([symmetric(part("R1"), part("R9"))])
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-every_failure_in_order.schi.star:8:43: the port `vdd` is on no pin: a port that nothing in the module connects is `no_connect = True`
+every_failure_in_order.schi.star:8:43: the port `vdd` joins no connection: a port that nothing in the module connects is `no_connect = True`
 ports([inp("a"), out("b"), ground("vss"), supply("vdd")])
                                           ^^^^^^^^^^^^^
 every_failure_in_order.schi.star:9:9: the port `spare` is in no `ports([...])`: a port's word states nothing until `ports` takes its value
 spare = out("spare")
         ^^^^^^^^^^^^
-every_failure_in_order.schi.star:11:1: the net `bb` is on one pin, `b` of `R1`, and a net that is no port is on two pins at least; the nearest of the module's nets is `b`. A pin left open is `no_connect()`.
+every_failure_in_order.schi.star:11:1: the net `bb` joins one connection, `b` of `R1`, and a net that is no port joins two connections at least; the nearest of the module's nets is `b`. A connection left open is `no_connect()`.
 resistor("R1", "poly_high", a = net("a"), b = net("bb"), body = net("vss"), l = 2000)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-every_failure_in_order.schi.star:12:1: the net `vs` is on one pin, `body` of `R2`, and a net that is no port is on two pins at least; the nearest of the module's nets is `vss`. A pin left open is `no_connect()`.
+every_failure_in_order.schi.star:12:1: the net `vs` joins one connection, `body` of `R2`, and a net that is no port joins two connections at least; the nearest of the module's nets is `vss`. A connection left open is `no_connect()`.
 resistor("R2", "poly_high", a = net("a"), b = net("b"), body = net("vs"), l = 2000)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -415,7 +415,7 @@ resistor("R1", "poly_high", a = net("a"), b = net("b"), body = net("vss"), l = 1
                                                                                                       ^^^^
 
 == keyword_not_taken.schi.star
-keyword_not_taken.schi.star:7:1: `capacitor` takes no `c`: its pins are `a` and `b`, and its size `w`, `l` and `multiplier`
+keyword_not_taken.schi.star:7:1: `capacitor` takes no `c`: its terminals are `a` and `b`, and its size `w`, `l` and `multiplier`
 capacitor("C1", "mim", a = net("a"), b = net("b"), c = "a", w = 5000, l = 5000)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -493,7 +493,7 @@ resistor("R1", "poly_high", a = net("a"), b = net("b"), body = net("b-1"), l = 2
                                                                ^^^^^^^^^^
 
 == net_on_one_pin.schi.star
-net_on_one_pin.schi.star:10:5: the net `tpo` is on one pin, `a` of `C3`, and a net that is no port is on two pins at least; the nearest of the module's nets is `top`. A pin left open is `no_connect()`.
+net_on_one_pin.schi.star:10:5: the net `tpo` joins one connection, `a` of `C3`, and a net that is no port joins two connections at least; the nearest of the module's nets is `top`. A connection left open is `no_connect()`.
     capacitor("C%d" % k, "mim", a = net("top" if k != 3 else "tpo"), b = net("b%d" % k), w = 5000, l = 5000)
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 net_on_one_pin.schi.star:15:1: called here
@@ -501,7 +501,7 @@ bit(3)
 ^^^^^^
 
 == net_on_one_pin_far.schi.star
-net_on_one_pin_far.schi.star:8:1: the net `substrate` is on one pin, `body` of `R1`, and a net that is no port is on two pins at least. A pin left open is `no_connect()`.
+net_on_one_pin_far.schi.star:8:1: the net `substrate` joins one connection, `body` of `R1`, and a net that is no port joins two connections at least. A connection left open is `no_connect()`.
 resistor("R1", "poly_high", a = net("a"), b = net("b"), body = net("substrate"), l = 2000)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -537,7 +537,7 @@ nmos("M1", "core", d = net("b"), g = net("a"), s = net("vss"), w = 1000, l = 180
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == pin_not_a_net.schi.star
-pin_not_a_net.schi.star:9:1: `b` is None: a pin is on a net, `net("...")`, or `no_connect()` where it is left open
+pin_not_a_net.schi.star:9:1: `b` is None: a connection is on a net, `net("...")`, or `no_connect()` where it is left open
 nmos("M1", "core", d = nets.get("d"), g = nets.get("g"), s = net("vss"), b = nets.get("b"), w = 1000, l = 180)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -560,7 +560,7 @@ ports([inp("a"), out("b"), ground("vss", no_connect = True)])
                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == port_on_no_pin.schi.star
-port_on_no_pin.schi.star:6:28: the port `vss` is on no pin: a port that nothing in the module connects is `no_connect = True`
+port_on_no_pin.schi.star:6:28: the port `vss` joins no connection: a port that nothing in the module connects is `no_connect = True`
 ports([inp("a"), out("b"), ground("vss")])
                            ^^^^^^^^^^^^^
 

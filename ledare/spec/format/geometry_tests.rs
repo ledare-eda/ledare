@@ -375,7 +375,7 @@ fn checker_validates_geometry_connectivity_and_spice_ground() {
     let mut bench = read_bench(&pinless_wire).expect("reads");
     let errs = render_errors(&pinless_wire, check_bench(&bench, &schema));
     assert!(
-        errs.iter().any(|e| e.contains("on no element pin")),
+        errs.iter().any(|e| e.contains("joining no element")),
         "{errs:?}"
     );
     let errs = render_errors(
@@ -383,7 +383,7 @@ fn checker_validates_geometry_connectivity_and_spice_ground() {
         resolve_geometry_fixture(&bench.fixtures[0], &ports, &|_| None, true).unwrap_err(),
     );
     assert!(
-        errs.iter().any(|e| e.contains("on no element pin")),
+        errs.iter().any(|e| e.contains("joining no element")),
         "{errs:?}"
     );
     let errs = render_errors(
@@ -391,7 +391,7 @@ fn checker_validates_geometry_connectivity_and_spice_ground() {
         strip_fixture_geometry(&mut bench.fixtures[0]).unwrap_err(),
     );
     assert!(
-        errs.iter().any(|e| e.contains("on no element pin")),
+        errs.iter().any(|e| e.contains("joining no element")),
         "{errs:?}"
     );
 
@@ -407,7 +407,7 @@ fn checker_validates_geometry_connectivity_and_spice_ground() {
         fixture_scene(&bench.fixtures[0], "loop.bench", &pkg, None).unwrap_err(),
     );
     assert!(
-        errs.iter().any(|e| e.contains("on no element pin")),
+        errs.iter().any(|e| e.contains("joining no element")),
         "{errs:?}"
     );
 
@@ -419,7 +419,7 @@ fn checker_validates_geometry_connectivity_and_spice_ground() {
     let bench = read_bench(&wire_only_gnd).expect("reads");
     let errs = render_errors(&wire_only_gnd, check_bench(&bench, &schema));
     assert!(
-        errs.iter().any(|e| e.contains("on no element pin")),
+        errs.iter().any(|e| e.contains("joining no element")),
         "{errs:?}"
     );
     assert!(

@@ -284,7 +284,7 @@ fn connects_by_port(
                 &decl.place,
                 format!(
                     "`connect(port({port:?}), ...)` cannot attach a local requirement to forwarded port \
-                     {port:?} ({}): whole-pin forwards inherit the child's connection \
+                     {port:?} ({}): whole-port forwards inherit the child's connection \
                      requirements unchanged",
                     first.desc
                 ),

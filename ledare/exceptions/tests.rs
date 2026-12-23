@@ -2401,7 +2401,7 @@ fn symmetry_parasitics_are_read_as_references() {
         ),
         (
             "resistance on vss between M1 and the pin",
-            "M1 is no device's pin",
+            "M1 is no device's terminal",
         ),
         ("capacitance between M1+M2 and vss", "M1+M2 is no net"),
         (

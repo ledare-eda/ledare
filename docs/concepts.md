@@ -92,12 +92,12 @@ elaborated circuit: typed devices and modules with stable content hashes. See
 
 A schematic may also publish named ordered collections of related ports with
 `port_group(...)`, such as a DAC's bottom plates or a mirror bank's outputs.
-Membership is stored on each port (`Port.group`) without changing flat SPICE pin
-order or adding bus syntax; every member keeps its own scalar pin, net and
-electrical meaning. Parent schematics (`child(...).port_group(...)`), procedural
-layouts (`port_group(...)` and `instance(...).port_group(...)`), bench source
-bindings (`sources_for(...)`), and the schematic, layout and bench viewers all
-read that single declaration.
+Membership is stored on each port (`Port.group`) without changing the module's
+port order or adding bus syntax; every member keeps its own net and electrical
+meaning. Parent schematics (`child(...).port_group(...)`), procedural layouts
+(`port_group(...)` and `instance(...).port_group(...)`), bench source bindings
+(`sources_for(...)`), and the schematic, layout and bench viewers all read that
+single declaration.
 
 ### Symmetry and matching
 
@@ -136,10 +136,11 @@ schematics, layouts, benches, specs, looks, exceptions files and reports.
 seen from inside the block and from outside, with one word: `port("out")` is the
 block's own, and `port("X1.out")` that of an instance of it, as the dot says. A
 transistor, a resistor, a capacitor, a diode and a bench's source are devices,
-`term("M1.d")`, `term("VDD.p")`. The block under test and a bench's driver are
-blocks, `port("DUT.inp")`, and so is a block that only wraps a device. Where
-either may stand, as at a wire's end, the word that isn't the part's is refused
-with the one to write.
+`term("M1.d")`, `term("VDD.p")`. A part's ports or terminals are its
+connections. The block under test and a bench's driver are blocks,
+`port("DUT.inp")`, and so is a block that only wraps a device. Where either may
+stand, as at a wire's end, the word that isn't the part's is refused with the
+one to write.
 
 **A port is what you connect to. A pin is where you connect to it.** A pin is a
 piece of a port's metal that a layout offers its parent, and a port has one or

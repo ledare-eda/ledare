@@ -121,7 +121,7 @@ block under test, where it breaks the loop.
   `result.v(probed.net, inside=probed.inside)`, as the simulator walks to it,
   and gives by its path inside its instance, `probed.name`, `tail` of `DUT/tail`
   and `X1/mid` of `DUT/X1/mid`, beside the nets' figures of its kind. A probe of
-  a terminal or a pin, `fixture.readings`, is read so with no code of the
+  a terminal or a port, `fixture.readings`, is read so with no code of the
   type's: the framework carries it among the simulation's readings
   (`Simulation.readings`), and `result.v` gives the weighted sum of the nodes
   that it reads. A terminal is where a simulation breaks a loop (below). Never
@@ -792,9 +792,9 @@ response = testing.call(
 ```
 
 The testbench decides what a probe's path names. `DUT/mid` is a net. Where R1 is
-a device or an instance of the block's schematic and `b` its terminal or pin,
-`DUT/R1.b` is the voltage at that pin, which `testing.call` resolves as a
-reading, so its synthetic values go in `readings=`, not in `probes=`.
+a device or an instance of the block's schematic and `b` its terminal or port,
+`DUT/R1.b` is the voltage there, which `testing.call` resolves as a reading, so
+its synthetic values go in `readings=`, not in `probes=`.
 
 A synthetic plot names its vectors as a solve program names a simulated one, by
 Ledare's labels (version 3 of the Arrow plot format): the plot is named by its

@@ -247,7 +247,7 @@ impl<'a> Checker<'a> {
     }
 
     /// Check an explicit `interface = interface(...)` declaration: active port
-    /// coverage, whole-pin/group forwards, access expressions, landmark
+    /// coverage, whole-port/group forwards, access expressions, landmark
     /// acyclicity, guarantees, optional_pins, and multi-pin connection
     /// policies.
     pub(super) fn check_interface(&mut self) {
@@ -892,7 +892,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Validates that a whole-pin forward (`forward` or `forward_group` member)
+    /// Validates that a whole-port forward (`forward` or `forward_group` member)
     /// finds its schematic instance either in an immediate `cells` row or
     /// through an unbroken chain of whole forwards across every intervening
     /// private subcell cut.

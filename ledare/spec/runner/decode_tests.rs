@@ -348,8 +348,8 @@ fn probes_inside_a_module_of_an_extractions_cards() {
     let view = fixture_view(&fixture, &probes).expect("view");
     assert_eq!(view.probes.len(), 4);
     assert!(view.probes.iter().all(|probe| !probe.reading));
-    let unread =
-        reading_probe(&fixture, "DUT/X1/R1.b", |_| Ok(None)).expect_err("a pin of no schematic");
+    let unread = reading_probe(&fixture, "DUT/X1/R1.b", |_| Ok(None))
+        .expect_err("a connection of no schematic");
     assert!(
         unread.contains("is a module of cards without its schematic"),
         "{unread}"
@@ -421,7 +421,7 @@ fn fixture_view_exposes_nets_ground_voltage_sources_and_sorted_probes() {
     assert_eq!(incremental, view);
 }
 
-/// A probe of a pin's form, as an author writes one, names a device's
+/// A probe of a connection's form, as an author writes one, names a device's
 /// terminal or an instance's port, whose voltage a type's simulations read
 /// where it is named: the view marks it a reading, its instances and its
 /// leaf whole, and refuses what the reading's walk refuses, before any type

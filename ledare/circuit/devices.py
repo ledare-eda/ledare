@@ -38,7 +38,7 @@ Kind = Literal[
 class Facts:
     """What a kind of device is."""
 
-    # Its terminals' field names, in SPICE pin order.
+    # Its terminals' field names, in the order of a SPICE card's nodes.
     terminals: tuple[str, ...]
     # The terminals that are the same either way round, or None.
     ends: tuple[str, str] | None
@@ -243,7 +243,7 @@ def is_ideal(device: circuit_pb2.Device) -> bool:
 
 
 def terminals(device: circuit_pb2.Device) -> list[tuple[str, str]]:
-    """Returns (terminal name, net) pairs, in SPICE pin order."""
+    """Returns (terminal name, net) pairs, in the order of a SPICE card's nodes."""
     device_kind = kind(device)
     message = getattr(device, device_kind)
     return [(name, getattr(message, name)) for name in KINDS[device_kind].terminals]

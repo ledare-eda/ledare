@@ -1757,7 +1757,7 @@ ext2spice -o resistors.spice resistors
         )
         spice = extraction_testing.text(post_layout.extraction)
         dut = post_layout.block
-        self.assertEqual(sorted(dut.pins), ["a", "vss", "y"])
+        self.assertEqual(sorted(dut.connections), ["a", "vss", "y"])
         flat = _capacitances(spice)
         self.assertGreater(sum(flat.values()), 1.0)
         # The flat copy that the extraction named its nets of, with every

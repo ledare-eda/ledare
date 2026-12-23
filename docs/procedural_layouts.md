@@ -505,9 +505,9 @@ Every `layout()`, and every subcell that exports, returns its
 ([stick_format.md, What a layout offers and asks](stick_format.md#what-a-layout-offers-and-asks)):
 `expose(port("out"), access)` gives one port its metal, a segment, a route
 point, a placed pin, `run(...)` or `union(...)` of several;
-`forward(port("X1.vdd"))` hands on a child's pin as the port of its net; and
-`forward_group(part("X1"), "supply", without = [...])` each pin of a child's
-port group.
+`forward(port("X1.vdd"))` hands on a child's port, with its pins, as the port of
+its net; and `forward_group(part("X1"), "supply", without = [...])` each port of
+a child's port group.
 
 A placed cell is looked up by its part or its subcell's call in the value that
 `place_rows` gives. An instance's pins are its ports':

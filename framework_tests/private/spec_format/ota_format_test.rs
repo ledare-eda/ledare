@@ -374,8 +374,8 @@ fn wrong_variants_are_refused_at_their_places() {
             "\"CF\": capacitor(q(\"1 F\"), at = (18, 30)),",
             "\"CF\": capacitor(q(\"1 F\"), at = (18, 30)),\n        \"RX\": resistor(q(\"1 ohm\"), at = (32, 30)),",
             &[
-                "ota.bench:16:9: pin `a` of `RX` is on no net: connect it with a wire, a label, or a port flag",
-                "ota.bench:16:9: pin `b` of `RX` is on no net: connect it with a wire, a label, or a port flag",
+                "ota.bench:16:9: connection `a` of `RX` is on no net: connect it with a wire, a label, or a port flag",
+                "ota.bench:16:9: connection `b` of `RX` is on no net: connect it with a wire, a label, or a port flag",
             ],
         ),
         (
@@ -429,8 +429,8 @@ fn wrong_variants_are_refused_at_their_places() {
             "wire(net(\"inp\"), [term(\"VIN.p\"), port(\"DUT.inp\")]),",
             "wire(net(\"inp\"), [term(\"VIN.x\"), port(\"DUT.inp\")]),",
             &[
-                "ota.bench:12:9: pin `p` of `VIN` is on no net: connect it with a wire, a label, or a port flag",
-                "ota.bench:18:9: wire for net `inp` names `VIN.x`, but `VIN` has no pin `x` (its pins are `p`, `n`)",
+                "ota.bench:12:9: connection `p` of `VIN` is on no net: connect it with a wire, a label, or a port flag",
+                "ota.bench:18:9: wire for net `inp` names `VIN.x`, but `VIN` has no connection `x` (its connections are `p`, `n`)",
             ],
         ),
         (

@@ -972,7 +972,7 @@ message Role {
   // block's own views name it, a port's `a` or a net inside its instances
   // `XBUF.mid` (proposals/done/names_and_terminals.md, step 5), by which the
   // views light and read it as they do a net's probe; empty of a probe of a
-  // net, and none where no probe names a terminal or a pin.
+  // net, and none where no probe names a terminal or a port.
   repeated string on = 4;
   // When the role was authored via `sources_for(group, [...], terminal = ...)`,
   // the group name, checked terminal, and ordered member correspondence.

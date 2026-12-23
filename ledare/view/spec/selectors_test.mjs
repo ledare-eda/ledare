@@ -142,7 +142,7 @@ test("what a fixture's view selects lights the roles that bind it", async () => 
   );
 });
 
-test("a probe lights by the block's net that it names, and a probe of a terminal or a pin by the net that it is on", async () => {
+test("a probe lights by the block's net that it names, and a probe of a terminal or a port by the net that it is on", async () => {
   // A probe of a net inside a child's instance, `DUT/XBUF/mid`, lights where
   // the block's views select the net `XBUF.mid`; a probe of a device's
   // terminal, `DUT/M1.g`, where they select the net that it is on (`on`,

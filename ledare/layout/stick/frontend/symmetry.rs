@@ -593,7 +593,7 @@ fn column_pin_ends(p: &mut Points, id: Id, frame: usize) {
 /// Resolved `(device, terminal)` identities carried by `(of, net, gate)` on
 /// `of.band`, narrowed by non-pin `PinFilter`s where present.
 /// Resolves the `(device, terminal)` pairs of a contact or gate set on `of`
-/// carrying `net`, applying any whole-pin `only`/`without` filter.
+/// carrying `net`, applying any whole-port `only`/`without` filter.
 pub(crate) fn resolved_contact_devices(
     v: &Variant,
     facts: &Facts,

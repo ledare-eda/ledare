@@ -13716,12 +13716,13 @@ drawn before it", a port that the schematic hasn't, and the nets of a drawn
 schematic's intents, which the schematic's own checks read. Python's
 `MatchedNets`, the routing inspection's, still finds such a net no distinct
 counterpart: it is no front end's, and Python reaches `net_problem` through no
-binding. A net that the schematic has, asked for by another pin on it, a
-device's terminal or an instance's port by a pin's form, is refused in the words
-of a net's one name, "'M3.s' is on the net 'M1.d'; write 'M1.d'" (schematics.md,
-"A net's name is an identifier or the pin that names it, ..."), at the same
-steps, `net_problem` finding the pin among the module's devices and instances.
-Tests: the statements' `a_net_is_the_blocks_or_none`,
+binding. A net that the schematic has, asked for by another connection on it, a
+device's terminal or an instance's port by a connection's form, is refused in
+the words of a net's one name, "'M3.s' is on the net 'M1.d'; write 'M1.d'"
+(schematics.md, "A net's name is an identifier or the connection that names it,
+..."), at the same steps, `net_problem` finding the connection among the
+module's devices and instances. Tests: the statements'
+`a_net_is_the_blocks_or_none`,
 `a_net_asked_for_by_another_pin_on_it_is_told_the_name_to_write`,
 `a_statements_nets_are_each_refused_in_a_nets_words` and
 `a_shield_and_the_net_that_it_shields_are_the_schematics`, and the statements'

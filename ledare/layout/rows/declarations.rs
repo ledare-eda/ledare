@@ -431,7 +431,7 @@ impl PinFilter {
         }
     }
 
-    /// Whether a legacy/unchecked `(device, terminal)` pair matches a whole-pin
+    /// Whether a legacy/unchecked `(device, terminal)` pair matches a whole-port
     /// filter (`Only`/`Without` without pin keys). Prefer
     /// [`resolve_pin_site_filter`] wherever placed pin metadata is available.
     pub fn matches(&self, device: &str, terminal: &str) -> bool {
@@ -633,7 +633,7 @@ impl FilteredSites<'_> {
         let (candidates, keyword) = (self.candidates, self.keyword);
         if list.is_empty() {
             return Err(format!(
-                "{keyword} names no pin: give one or more as `port(\"X1.y\")` or `term(\"R1.a\")`"
+                "{keyword} names nothing: give one or more as `port(\"X1.y\")` or `term(\"R1.a\")`"
             ));
         }
         let mut seen_refs: BTreeSet<(&str, &str, Option<&str>)> = BTreeSet::new();
@@ -676,7 +676,7 @@ impl FilteredSites<'_> {
         let (net, keyword, scope) = (self.net, self.keyword, self.scope);
         if pin_ref.device.is_empty() || pin_ref.terminal.is_empty() {
             return Err(format!(
-                "{keyword} names {}: a pin is its part, a dot and its name, `port(\"X1.y\")` or `term(\"R1.a\")`",
+                "{keyword} names {}: a port or a terminal is its part, a dot and its name, `port(\"X1.y\")` or `term(\"R1.a\")`",
                 pin_ref.code()
             ));
         }
@@ -706,7 +706,7 @@ impl FilteredSites<'_> {
         let matching_nets = scope.pin_nets(&pin_ref.device, &pin_ref.terminal);
         if matching_nets.is_empty() {
             return Err(format!(
-                "{keyword} names {}, but {} has no pin {}",
+                "{keyword} names {}, but {} has no port or terminal {}",
                 pin_ref.code(),
                 pin_ref.device,
                 quoted(&pin_ref.terminal)

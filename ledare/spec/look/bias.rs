@@ -146,7 +146,7 @@ impl Reading<'_> {
             // (proposals/done/names_and_terminals.md, "In a look").
             (VOLTAGE, true) if term.kind.is_connection() => {
                 return Err(format!(
-                    "{}'s capture holds no {}, the voltage at a device's terminal or an instance's port: it holds the block's nets, each at its named node, and no unit's or pin's",
+                    "{}'s capture holds no {}, the voltage at a device's terminal or an instance's port: it holds the block's nets, each at its named node, and no unit's or port's",
                     self.named(),
                     term.column()
                 ));

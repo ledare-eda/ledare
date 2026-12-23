@@ -313,7 +313,8 @@ class DoubleTailProceduralLayoutTest(unittest.TestCase):
                 p.ClearField("dummy_switches")
                 layout = _Files.layout.draw(p, pdk_testing.load(pdk_name))
                 self.assertEqual(
-                    {pin.net for pin in layout.cell.pins}, set(layout.schematic.pins)
+                    {pin.net for pin in layout.cell.pins},
+                    set(layout.schematic.connections),
                 )
 
 

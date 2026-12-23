@@ -511,7 +511,7 @@ look(
 /// (proposals/done/names_and_terminals.md, "In a look"): sorted, each once,
 /// whatever the columns' order, apart from the nets that it saves, the
 /// schematic's and an extracted circuit's, `v(extracted_net("DUT/XX1.mid"))`,
-/// though that has a pin's form; none of the bias point's, which the look's
+/// though that has a connection's form; none of the bias point's, which the look's
 /// check refuses, and none of a test's query, which plans nothing.
 #[test]
 fn a_column_reads_the_voltages_at_the_pins_that_it_names() {

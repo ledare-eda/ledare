@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The device words: each device's kind, its pins and its sizes; a device
-//! made from its sizes as a call gives them; and a `ledare.MosfetSize` as
-//! the four sizes of a MOSFET.
+//! The device words: each device's kind, its connections and its sizes; a
+//! device made from its sizes as a call gives them; and a `ledare.MosfetSize`
+//! as the four sizes of a MOSFET.
 
 use std::fmt;
 
@@ -80,8 +80,8 @@ const fn size(size: Size, default: SizeDefault) -> SizeKeyword {
     SizeKeyword { size, default }
 }
 
-/// A device's word: its kind, its pins and its sizes, in their order. Each
-/// takes the device's class by position, the PDK's by the name that its
+/// A device's word: its kind, its connections and its sizes, in their order.
+/// Each takes the device's class by position, the PDK's by the name that its
 /// descriptor gives it, after the part's name where a call names its part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeviceWord {
@@ -89,7 +89,7 @@ pub struct DeviceWord {
     pub word: &'static str,
     /// The device's kind, which the word states.
     pub kind: device::Kind,
-    /// Its pins, in the order that the declarations hold them.
+    /// Its connections, in the order that the declarations hold them.
     pub pins: &'static [&'static str],
     /// Its sizes by keyword, in their order.
     pub sizes: &'static [SizeKeyword],
@@ -275,12 +275,11 @@ impl DeviceWord {
         DEVICE_WORDS.iter().find(|device| device.word == word)
     }
 
-    /// The device that it states, of the class `class`, with `pins`, each
-    /// of its pins in its order, and `sizes` as the call gives them: each
-    /// of its sizes that the call leaves out is its default, a resistor's
-    /// width unset for its class's own, and a size that it doesn't take
-    /// stays unset. Refuses a size that it requires, left out, and a count
-    /// beyond 32 bits.
+    /// The device that it states, of the class `class`, with `pins`, each of
+    /// its connections in its order, and `sizes` as the call gives them: each
+    /// of its sizes that the call leaves out is its default, a resistor's width
+    /// unset for its class's own, and a size that it doesn't take stays unset.
+    /// Refuses a size that it requires, left out, and a count beyond 32 bits.
     pub fn device(
         &self,
         class: String,

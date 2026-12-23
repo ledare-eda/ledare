@@ -1168,8 +1168,8 @@ fn main() {
     assert_eq!(fails.status.code(), Some(1), "{out}");
     assert!(
         out.starts_with(
-            "blocks/x/x.schi.star:10:5: the net `tpo` is on one pin, `a` of `C3`, and a net that is no \
-             port is on two pins at least; the nearest of the module's nets is `top`. A pin left \
+            "blocks/x/x.schi.star:10:5: the net `tpo` joins one connection, `a` of `C3`, and a net that is no \
+             port joins two connections at least; the nearest of the module's nets is `top`. A connection left \
              open is `no_connect()`.\n"
         ),
         "{out}"

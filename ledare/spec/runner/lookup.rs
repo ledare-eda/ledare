@@ -288,7 +288,7 @@ where
         });
         let found = match found {
             Ok(found) => found,
-            // Of a pin's form inside an instance that names neither, what the
+            // Of a connection's form inside an instance that names neither, what the
             // reading's walk says, which knows the part.
             Err(_)
                 if !Reference::split(probe).path.is_empty()
