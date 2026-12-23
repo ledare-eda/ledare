@@ -1302,6 +1302,65 @@ mod tests {
         place(&expanded, &rows, None)
     }
 
+    /// Rows `upper`, `tie` and `lower` with track `t_top` above them and
+    /// `t_bottom` below, as a diagram's expansion orders them: each track
+    /// against its nearest row alone.
+    #[test]
+    fn a_row_under_another_row_stands_below_the_track_above_them() {
+        let rows = stack(&[("upper", ""), ("tie", ""), ("lower", "")], &[], &[]);
+        let mut graph = Graph::default();
+        let mut tracks = Vec::new();
+        for (label, via) in [("t_top", "a"), ("t_bottom", "b")] {
+            graph.nodes.push(Node {
+                kind: Some(node::Kind::Via(Box::new(Via {
+                    name: via.to_owned(),
+                    bottom: "m1".to_owned(),
+                    top: "m2".to_owned(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            });
+            tracks.push(TrackIndex {
+                label: label.to_owned(),
+                wires: vec![WireIndex {
+                    name: format!("{label}.w"),
+                    net: via.to_owned(),
+                    layer: "m2".to_owned(),
+                    stops: vec![via.to_owned()],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+        }
+        for items in [["a", "row.upper"], ["row.lower", "b"]] {
+            graph.orders.push(SpatialOrder {
+                name: items.join("/"),
+                direction: EnumValue::from(spatial_order::Direction::TOP_TO_BOTTOM),
+                items: items.iter().map(|&i| i.to_owned()).collect(),
+                ..Default::default()
+            });
+        }
+        let expanded = Expanded {
+            graph: MessageField::some(graph),
+            frames: vec![FrameIndex {
+                tracks,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let out = place(&expanded, &rows, None);
+        let height = |name: &str| match out.rows.get(name) {
+            Some(row) => f64::midpoint(row.y0, row.y1),
+            None => out.tracks[name].y,
+        };
+        let lines = ["t_top", "upper", "tie", "lower", "t_bottom"];
+        assert!(
+            lines.windows(2).all(|w| height(w[0]) > height(w[1])),
+            "{:?}",
+            lines.map(|l| (l, height(l)))
+        );
+    }
+
     #[test]
     fn a_rows_edge_at_a_pinned_gap_is_a_hard_limit() {
         let out = between_two_rows(Some(gap::Gap::Nm(800)));

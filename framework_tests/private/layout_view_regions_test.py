@@ -10,6 +10,7 @@ whose placement holds the orders, a row's contacts in their order, and stands
 a mirror pair mirrored about its axis, or reports the inputs that can't hold
 together (docs/internal/decisions/layout_library.md, "The layout view draws where a free
 item may stand ..." and "The Logical placement across is solved exactly ...").
+A frame's rows stand in Logical in the order in which they are placed.
 """
 
 import json
@@ -127,6 +128,31 @@ class LayoutViewRegionsTest(unittest.TestCase):
             text = Path(_resolve(summary)).read_text(encoding="utf-8")
             with self.subTest(view=Path(summary).name):
                 self.assertNotIn("Order Conflicts", text)
+
+    def test_rows_stand_in_logical_in_the_order_in_which_they_are_placed(self) -> None:
+        # Two rows of one frame, which stand one over the other, as two rows of
+        # frames side by side don't.
+        pairs = 0
+        for view in self.views:
+            scene = _scene(view)
+            entities, headers = scene["entities"], scene["rowHeaders"]
+            assert isinstance(entities, list)
+            assert isinstance(headers, list)
+            rows = sorted(
+                (entities[h["entity"]] for h in headers), key=lambda r: -r["pBox"][3]
+            )
+            for i, upper in enumerate(rows):
+                up, ul = upper["pBox"], upper["lBox"]
+                for lower in rows[i + 1 :]:
+                    lp, ll = lower["pBox"], lower["lBox"]
+                    if up[0] >= lp[2] or lp[0] >= up[2] or up[1] < lp[3]:
+                        continue
+                    pairs += 1
+                    with self.subTest(
+                        view=Path(view).name, upper=upper["name"], lower=lower["name"]
+                    ):
+                        self.assertGreaterEqual(ul[1], ll[3])
+        self.assertGreater(pairs, 500)
 
     def test_a_rows_contacts_keep_their_order_and_their_rows_mapping(self) -> None:
         # Each transistor row's adjacent contacts at distinct places stand in
