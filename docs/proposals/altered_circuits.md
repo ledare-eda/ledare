@@ -390,12 +390,11 @@ purity stands.
 ## Which wiring makes the difference
 
 A figure that falls short after layout raises the question which of the wiring
-does it. An edit for each class of the wiring would answer it, and the classes
-are the same for every block, so Ledare should find and run them. That is a
-population of a look, `wiring_ablation(...)`, with
-[a proposal of its own](wiring_ablation.md), which is being built first. It
-needs nothing of this one, as the compile program can leave a class out by a
-mask on the condition.
+does it. A look answers that without an edit, by a population that Ledare makes
+of the wiring's parts, `wiring_ablation(...)`
+([looks.md](../looks.md#which-wiring-changes-a-figure)). It needed nothing of
+this proposal, as the compile program leaves a part out by a message on the
+condition.
 
 What stays an edit is a question that isn't of classes, such as some devices'
 bodies tied to the port:
