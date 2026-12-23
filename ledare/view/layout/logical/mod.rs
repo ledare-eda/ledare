@@ -1231,7 +1231,9 @@ mod tests {
     use buffa::{EnumValue, MessageField};
     use cell_rust_proto::ledare::Rect;
     use expansion_rust_proto::ledare::stick::{Expanded, FrameIndex, TrackIndex, WireIndex};
-    use graph_rust_proto::ledare::routing::{Graph, Node, SpatialOrder, Via, node, spatial_order};
+    use graph_rust_proto::ledare::routing::{
+        Graph, Node, Segment, SpatialOrder, Via, node, segment, spatial_order,
+    };
     use placed_rust_proto::ledare::rows::{Align, Gap, Row, Rows, align, gap};
 
     use super::{BoundKind, GapMode, LogicalLayout, RowPlace, place, row_gaps, row_places};
@@ -1359,6 +1361,146 @@ mod tests {
             "{:?}",
             lines.map(|l| (l, height(l)))
         );
+    }
+
+    /// A script's view, which has no index of tracks: `rows`, each its name, its
+    /// frame, its left end and its bottom, 1000 nm wide and 1200 nm high, and
+    /// horizontal wires `lanes`, each from via `<lane>0` to `<lane>1`, with
+    /// `orders` from the top down.
+    fn script(
+        rows: &[(&str, &str, i64, i64)],
+        lanes: &[&str],
+        orders: &[[&str; 2]],
+    ) -> LogicalLayout {
+        let mut placed = Rows::default();
+        for &(name, frame, x0, y0) in rows {
+            placed.rows.push(Row {
+                name: name.to_owned(),
+                frame: frame.to_owned(),
+                envelope: MessageField::some(Rect {
+                    x0,
+                    y0,
+                    x1: x0 + 1000,
+                    y1: y0 + 1200,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            });
+            match placed.frames.iter_mut().find(|f| f.name == frame) {
+                Some(f) => f.rows.push(name.to_owned()),
+                None => placed.frames.push(placed_rust_proto::ledare::rows::Frame {
+                    name: frame.to_owned(),
+                    rows: vec![name.to_owned()],
+                    ..Default::default()
+                }),
+            }
+        }
+        let mut graph = Graph::default();
+        for &lane in lanes {
+            for end in ["0", "1"] {
+                graph.nodes.push(Node {
+                    kind: Some(node::Kind::Via(Box::new(Via {
+                        name: format!("{lane}{end}"),
+                        bottom: "m1".to_owned(),
+                        top: "m2".to_owned(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                });
+            }
+            graph.segments.push(Segment {
+                name: lane.to_owned(),
+                start: format!("{lane}0"),
+                end: format!("{lane}1"),
+                layer: "m2".to_owned(),
+                direction: EnumValue::from(segment::Direction::RIGHT),
+                ..Default::default()
+            });
+        }
+        for items in orders {
+            graph.orders.push(SpatialOrder {
+                name: items.join("/"),
+                direction: EnumValue::from(spatial_order::Direction::TOP_TO_BOTTOM),
+                items: items.iter().map(|&i| i.to_owned()).collect(),
+                ..Default::default()
+            });
+        }
+        let expanded = Expanded {
+            graph: MessageField::some(graph),
+            ..Default::default()
+        };
+        place(&expanded, &placed, None)
+    }
+
+    /// The height in Logical of row `name`, or of the lane that node `<name>0`
+    /// is on.
+    fn height(out: &LogicalLayout, name: &str) -> f64 {
+        match out.rows.get(name) {
+            Some(row) => f64::midpoint(row.y0, row.y1),
+            None => out.nodes[&format!("{name}0")].1,
+        }
+    }
+
+    fn assert_from_the_top_down(out: &LogicalLayout, lines: &[&str]) {
+        let heights: Vec<f64> = lines.iter().map(|l| height(out, l)).collect();
+        assert!(
+            heights.windows(2).all(|w| w[0] > w[1]),
+            "{lines:?}: {heights:?}"
+        );
+    }
+
+    /// Nothing says on which side of `rail` lane `p` stands, so it stands by the
+    /// row that it is ordered against, and above lane `q`, which it is above too.
+    #[test]
+    fn a_scripts_lane_with_no_row_above_it_stands_right_over_the_row_below_it() {
+        let rows = [
+            ("rail", "", 0, 4000),
+            ("pair", "", 0, 2000),
+            ("load", "", 0, 0),
+        ];
+        let out = script(&rows, &["p"], &[["p", "row.pair"]]);
+        assert_from_the_top_down(&out, &["rail", "p", "pair", "load"]);
+        let out = script(
+            &rows,
+            &["p", "q"],
+            &[
+                ["p", "row.load"],
+                ["p", "q"],
+                ["row.rail", "q"],
+                ["q", "row.pair"],
+            ],
+        );
+        assert_from_the_top_down(&out, &["rail", "p", "q", "pair", "load"]);
+    }
+
+    #[test]
+    fn a_script_stacks_each_of_its_frames_apart() {
+        let out = script(
+            &[
+                ("a_top", "a", 0, 2000),
+                ("a_bottom", "a", 0, 0),
+                ("b_top", "b", 5000, 2000),
+                ("b_bottom", "b", 5000, 0),
+            ],
+            &["p", "q"],
+            &[
+                ["row.a_top", "p"],
+                ["p", "row.a_bottom"],
+                ["row.b_top", "q"],
+                ["q", "row.b_bottom"],
+            ],
+        );
+        assert_from_the_top_down(&out, &["a_top", "p", "a_bottom"]);
+        assert_from_the_top_down(&out, &["b_top", "q", "b_bottom"]);
+        let frames: Vec<(&str, usize)> = out
+            .frames
+            .iter()
+            .map(|f| (f.name.as_str(), f.rows_top_down.len()))
+            .collect();
+        assert_eq!(frames, [("a", 2), ("b", 2)]);
+        let lane_frames: std::collections::BTreeSet<&str> =
+            out.tracks.values().map(|t| t.frame.as_str()).collect();
+        assert_eq!(lane_frames.into_iter().collect::<Vec<_>>(), ["a", "b"]);
     }
 
     #[test]
