@@ -49,10 +49,12 @@ enum Gave {
     Text(&'static str),
     /// A quantity that its type left unset.
     Unset,
+    /// No row of the field, as of a shorter list.
+    Nothing,
     /// Nothing, as the call was refused with these words.
     Refused(&'static str),
 }
-use Gave::{Boolean, Is, Number, Refused, Text, Unset};
+use Gave::{Boolean, Is, Nothing, Number, Refused, Text, Unset};
 
 fn picoseconds(values: [f64; 8]) -> [Gave; 8] {
     values.map(|value| Is(value * 1e-12, "s"))
@@ -87,6 +89,7 @@ fn files(
                     Boolean(value) => ("boolean", Some(f64::from(u8::from(value))), None, None),
                     Text(text) => ("string", None, None, Some(text)),
                     Unset => ("quantity", None, None, None),
+                    Nothing => continue,
                     Refused(why) => {
                         error = Some(why.to_string());
                         continue;
@@ -286,6 +289,7 @@ the classes of C have no sum, as C vdd|vss is infinite
 fn a_finite_figure_is_the_finding_where_all_wiring_is_infinite() {
     let mut gave = [Is(f64::INFINITY, "s"); 8];
     gave[1] = Is(1.157e-9, "s");
+    gave[4] = Is(1.923e-9, "s");
     gave[5] = Is(1.814e-9, "s");
     assert_eq!(
         rows(gave),
@@ -293,15 +297,30 @@ fn a_finite_figure_is_the_finding_where_all_wiring_is_infinite() {
   case                    takes out     figure   change
   no wiring                  8.6 fF   1.157 ns     -inf
   all wiring                            inf ns
-taken out of all wiring, whose figure is inf: a change of -inf makes it finite, and no change leaves it inf:
+taken out of all wiring, whose figure is inf: a change of -inf takes it below inf, the lowest first, and no change leaves it inf:
   C                          8.6 fF     inf ns
   C outn+outp|outn+outp     2.51 fF   1.814 ns     -inf
-  C vdd|vss                 6.09 fF     inf ns
+  C vdd|vss                 6.09 fF   1.923 ns     -inf
   R                                     inf ns
   R clk                                 inf ns
   R outn+outp                           inf ns
 the classes have no sum, as all wiring is infinite
 "
+    );
+    // A level of 0, of which the highest are the farthest from it.
+    let mut gave = [Is(f64::NEG_INFINITY, "dB"); 8];
+    gave[4] = Is(-3.0, "dB");
+    gave[5] = Is(2.0, "dB");
+    let found = rows(gave);
+    let (_, found) = found.split_once("whose figure is ").expect("the heading");
+    let lines: Vec<&str> = found.lines().collect();
+    assert_eq!(
+        lines[0],
+        "-inf: a change of +inf takes it above -inf, the highest first, and no change leaves it -inf:"
+    );
+    assert!(
+        lines[2].starts_with("  C outn+outp|outn+outp") && lines[3].starts_with("  C vdd|vss"),
+        "{found}"
     );
 }
 
@@ -357,6 +376,30 @@ fn a_list_of_more_than_a_hundred_elements_has_one_file() {
     };
     assert_eq!(found["time.txt"], said("time"));
     assert_eq!(found["traces.1.points.txt"], said("traces[1].points"));
+}
+
+#[test]
+fn a_long_lists_count_is_of_each_case_that_was_measured() {
+    // One whose list has no element has a figure beside it, and one that was refused
+    // none.
+    let counted = |last: Gave| {
+        let fields: Vec<String> = (0..150).map(|at| format!("time[{at}]")).collect();
+        let mut some = picoseconds(SLOW);
+        some[7] = last;
+        let mut figures = vec![("delay", vec![picoseconds(SLOW)])];
+        if let Refused(_) = last {
+            figures = vec![("delay", vec![some])];
+        }
+        figures.extend(fields.iter().map(|field| (&**field, vec![some])));
+        let found = files(&[], &cases(), &figures);
+        found["time.txt"]
+            .lines()
+            .nth(1)
+            .expect("its count")
+            .to_string()
+    };
+    assert!(counted(Nothing).starts_with("0 to 150 elements, "));
+    assert!(counted(Refused("no decision")).starts_with("150 elements, "));
 }
 
 #[test]

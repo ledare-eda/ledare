@@ -86,7 +86,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use spec_format::columns::{computed, value_formulas, vectors};
 use spec_format::model::{
-    Bench, Instance, Look, Measure, Query, Reference, Seeds, Spec, Test, measure, query, simulated,
+    Bench, Instance, Look, Measure, NetGroup, Query, Reference, Seeds, Spec, Test, measure, query,
+    simulated,
 };
 use spec_format::{At, CURRENT, Owned, VOLTAGE, Vector, altered, look_tree};
 
@@ -142,6 +143,8 @@ pub struct Ablated {
     /// The classes of most capacitance that are a case each; none where every
     /// class is.
     pub largest: Option<usize>,
+    /// Its groups of nets that count as one.
+    pub together: Vec<NetGroup>,
     /// The nets inside the block under test that its query's columns read, of
     /// its analyses' plots or of its bias point, each path once, sorted.
     pub nets: Vec<String>,
@@ -386,6 +389,7 @@ pub fn lowered(look: &Look, bench: &Bench) -> Result<Lowered, Vec<Refusal>> {
                     measure: name.to_string(),
                     instance: instance.name.clone(),
                     largest: (ablation.largest > 0).then_some(ablation.largest as usize),
+                    together: ablation.together.clone(),
                     nets: inside(look, asked, is_net),
                     connections: read(look, asked),
                     at: At::of(&ablation.place),

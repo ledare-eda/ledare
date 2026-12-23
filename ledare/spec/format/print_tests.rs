@@ -31,8 +31,8 @@ use crate::model::{
     source, tolerance, wire_step,
 };
 use crate::model::{
-    Altered, Column, Look, Query, Seeds, Simulate, Simulated, Window, WiringAblation, monte_carlo,
-    query, simulated,
+    Altered, Column, Look, NetGroup, Query, Seeds, Simulate, Simulated, Window, WiringAblation,
+    monte_carlo, query, simulated,
 };
 use crate::print::{float, quote};
 use crate::{
@@ -2320,6 +2320,26 @@ impl Maker {
         })
     }
 
+    /// A wiring ablation's groups, at most two, each of one or two references.
+    fn together(&mut self) -> Vec<NetGroup> {
+        let mut names = Vec::new();
+        (0..self.below(3))
+            .map(|_| {
+                let first = self.referred(Kind::Net, "DUT/mid");
+                let mut nets = vec![first];
+                if self.chance(50) {
+                    nets.push(self.referred(Kind::Part, "DUT/XD"));
+                }
+                NetGroup {
+                    name: self.name(&mut names, &[]),
+                    place: self.place(),
+                    nets,
+                    ..Default::default()
+                }
+            })
+            .collect()
+    }
+
     fn simulated(&mut self, labels: &mut Vec<String>) -> Simulated {
         let kind = self.below(3);
         let name = if (kind > 0 && !self.chance(2)) || self.chance(20) {
@@ -2379,10 +2399,11 @@ impl Maker {
             MessageField::none()
         };
         // One population, but now and then two, which the structure refuses.
-        let wiring_ablation = if self.chance(if monte_carlo.is_set() { 2 } else { 20 }) {
+        let wiring_ablation = if self.chance(if monte_carlo.is_set() { 2 } else { 40 }) {
             WiringAblation {
                 place: self.place(),
                 largest: self.below(60) as u32,
+                together: self.together(),
                 ..Default::default()
             }
             .into()

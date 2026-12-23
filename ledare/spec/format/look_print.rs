@@ -18,8 +18,10 @@ use super::{
 };
 use crate::diagnostic::File;
 use crate::model::{
-    Altered, Conditions, Look, Place, Query, References, Simulated, monte_carlo, query, simulated,
+    Altered, Conditions, Look, NetGroup, Place, Query, References, Simulated, monte_carlo, query,
+    simulated,
 };
+use crate::references::written;
 use crate::walk;
 
 /// The canonical text of `look`: its file comment, its formulas, one to a
@@ -185,6 +187,7 @@ fn simulated(planned: &Simulated) -> P {
                 "wiring_ablation",
                 vec![inner],
                 Keywords::new()
+                    .some("together", together(&ablation.together))
                     .some(
                         "largest",
                         (ablation.largest > 0).then(|| P::Text(ablation.largest.to_string())),
@@ -199,6 +202,18 @@ fn simulated(planned: &Simulated) -> P {
     } else {
         P::Label(planned.name.clone(), Box::new(value))
     }
+}
+
+/// A wiring ablation's `groups`, `{"slices": [net("DUT/mid0"), ...]}`; none of
+/// none.
+fn together(groups: &[NetGroup]) -> Option<P> {
+    let entries = (groups.iter())
+        .map(|group| {
+            let nets = group.nets.iter().map(|net| P::Text(written(net)));
+            (quote(&group.name), list(nets.collect(), false))
+        })
+        .collect();
+    (!groups.is_empty()).then(|| dict(entries, false))
 }
 
 /// `altered(bench().<name>, testbench(...), keyword = ..., at = pvt(...))`:

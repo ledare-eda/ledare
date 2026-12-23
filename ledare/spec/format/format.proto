@@ -961,6 +961,19 @@ message WiringAblation {
   // one case together, `C rest`; 0 where it isn't stated, and then every
   // class is a case.
   uint32 largest = 2;
+  // Its groups, `together = {"slices": [net("DUT/mid0"), net("DUT/mid1")]}`,
+  // in the file's order.
+  repeated NetGroup together = 3;
+}
+
+// Nets that count as one in a wiring ablation's cases, `C slices|vdd`.
+message NetGroup {
+  string name = 1;
+  Place place = 2;
+  // One or more, each once: `net("DUT/mid0")` and `port("DUT.outp")` a net,
+  // and `part("DUT/XD")` every net inside a placed block that no port of it
+  // is on.
+  repeated Reference nets = 3;
 }
 
 // An instance of the bench with some parameters replaced,

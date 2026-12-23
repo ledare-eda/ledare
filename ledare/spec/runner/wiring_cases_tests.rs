@@ -6,9 +6,11 @@
 
 use buffa::{Message, MessageField};
 use circuit_rust_proto::ledare::{
-    Connection, Device, Intent, MirroredPair, Mosfet, Port, SymmetryPair, device, intent,
+    Connection, Device, Intent, MirroredPair, Mosfet, Package, Port, SymmetryPair, device, intent,
 };
 use dut_rust_proto::ledare::dut::BlockUnderTest;
+use spec_format::model::{NetGroup, Reference};
+use spec_format::references::held;
 use spec_format::{FileDescriptorSet, read_bench, read_look};
 use spec_runner::compile::{Annotated, NodeWeight, PinPoint, Place, PlacedPin, Places};
 
@@ -187,13 +189,24 @@ fn symmetrical() -> Vec<Intent> {
 }
 
 /// The cases of `block` of the look's one measure, `wiring_ablation(...)` of a
-/// probe with `argument`, `largest` and `columns` as the look writes them.
+/// probe with `argument`, `keywords` and `columns` as the look writes them.
 fn measured_with(
     block: &BlockUnderTest,
     argument: &str,
-    largest: &str,
+    keywords: &str,
     columns: &str,
 ) -> Result<Measured, String> {
+    cases_with(block, argument, keywords, columns)
+        .map_err(|refused| refused.into_iter().map(|(_, why)| why).collect())
+}
+
+/// As [`measured_with`], with each refusal's place.
+fn cases_with(
+    block: &BlockUnderTest,
+    argument: &str,
+    keywords: &str,
+    columns: &str,
+) -> Result<Measured, Vec<Refusal>> {
     let bench = read_bench(&format!(
         r#"
 follower = fixture(ground = net("vss"), elements = {{"DUT": dut(at = (16, 10))}})
@@ -203,7 +216,7 @@ bench(measurements = {{"gain": probe(follower, output = net("outp"){argument})}}
     ))
     .expect("the bench reads");
     let look = read_look(&format!(
-        r#"look(queries = {{"q": query(simulate = [wiring_ablation(bench().gain{largest})]{columns})}})"#
+        r#"look(queries = {{"q": query(simulate = [wiring_ablation(bench().gain{keywords})]{columns})}})"#
     ))
     .expect("the look reads");
     let runfiles = runfiles::Runfiles::create().expect("runfiles");
@@ -226,16 +239,15 @@ bench(measurements = {{"gain": probe(follower, output = net("outp"){argument})}}
         pool: &pool,
     };
     let lowered = spec_lowered::lowered(&look, &bench).expect("lowered");
-    let mut found = cases(&lowered, &lowered.bench(&bench), &given)
-        .map_err(|refused| refused.into_iter().map(|(_, why)| why).collect::<String>())?;
+    let mut found = cases(&lowered, &lowered.bench(&bench), &given)?;
     assert_eq!(found.len(), 1);
     Ok(found
         .remove(&("q".to_string(), "gain".to_string()))
         .expect("the measure's"))
 }
 
-fn measured(block: &BlockUnderTest, largest: &str) -> Measured {
-    measured_with(block, "", largest, "").expect("cases")
+fn measured(block: &BlockUnderTest, keywords: &str) -> Measured {
+    measured_with(block, "", keywords, "").expect("cases")
 }
 
 /// Each case's name, with its capacitance in fF.
@@ -515,6 +527,350 @@ fn largest_makes_the_other_classes_one_case() {
     assert_eq!(measured(&block, ", largest = 1000"), every);
 }
 
+/// The block's one schematic, extracted with all of its wiring.
+fn wired() -> BlockUnderTest {
+    extracted(
+        schematic(symmetrical()),
+        &[DEVICES, RESISTORS, CAPACITORS].concat(),
+    )
+}
+
+/// `block` as `<name>_check` reads it, its schematic alone.
+fn drawn(mut block: BlockUnderTest) -> BlockUnderTest {
+    let dut = block.dut.get_or_insert_default();
+    let schematic = std::mem::take(&mut dut.annotated)[0].schematic.clone();
+    dut.testbench = schematic;
+    block
+}
+
+#[test]
+fn a_group_of_nets_is_one_net_of_the_classes() {
+    let block = wired();
+    // A net, the nets on ports of the block and of a placed one, which is on `outp`,
+    // and those inside placed blocks.
+    let groups = r#", together = {
+        "rails": [port("DUT.vss"), net("DUT/tail")],
+        "outs": [port("DUT/X1.p"), port("DUT.outn")],
+        "halves": [part("DUT/X1"), part("DUT/X2")],
+    }"#;
+    let found = measured(&block, groups);
+    assert_eq!(
+        named(&found),
+        [
+            ("all wiring", None),
+            ("no wiring", Some(17.0)),
+            ("C", Some(17.0)),
+            ("R", None),
+            ("C inn+inp|outs", Some(6.0)),
+            ("C outs|rails", Some(4.0)),
+            ("C rails|rails", Some(4.0)),
+            ("C halves|rails", Some(1.5)),
+            ("C outs|outs", Some(1.0)),
+            ("C halves|halves", Some(0.5)),
+            ("R inn+inp", None),
+            ("R outs", None),
+        ]
+    );
+    // By their flat names in what each leaves out.
+    let inner = vec!["XX1.mid", "XX2.mid"];
+    assert_eq!(
+        pairs(case(&found, "C halves|rails")),
+        [(inner, vec!["tail", "vss"])]
+    );
+    assert_eq!(case(&found, "R outs").resistance, ["outn", "outp"]);
+    // Every part of the wiring is as without the groups.
+    let without = measured(&block, "");
+    for name in ["C", "no wiring"] {
+        assert_eq!(
+            case(&found, name).capacitance,
+            case(&without, name).capacitance
+        );
+        assert_eq!(
+            case(&found, name).resistance,
+            case(&without, name).resistance
+        );
+    }
+    let fewer = measured(&block, &format!("{groups}, largest = 1"));
+    assert_eq!(named(&fewer)[5], ("C rest", Some(11.0)));
+    // Before layout there is one case, as without them.
+    assert_eq!(measured(&drawn(block), groups), Measured::whole());
+}
+
+#[test]
+fn a_group_joins_two_nets_that_the_pairs_give_no_image() {
+    // The inputs of a placed amplifier, whose own mirrored pair swaps them, on two
+    // nets that nothing in the block around it pairs.
+    let nets = ["a", "b", "o"];
+    let mut package = amplifiers(&["o", "vss"], &[("X1", nets)], Vec::new());
+    netlist(&mut package.modules[0]).nets = strings(&["o", "vss", "a", "b"]);
+    let cards = amplifier_cards("X1", nets) + "C1 a vss 4f\nC2 b vss 3f\n";
+    let block = extracted(package, &cards);
+    assert_eq!(
+        named(&measured(&block, ""))[4..6],
+        [("C a|vss", Some(4.0)), ("C b|vss", Some(3.0))]
+    );
+    for inputs in [
+        r#"net("DUT/a"), net("DUT/b")"#,
+        r#"port("DUT/X1.inp"), port("DUT/X1.inn")"#,
+    ] {
+        let found = measured(&block, &format!(r#", together = {{"inputs": [{inputs}]}}"#));
+        assert_eq!(named(&found)[4], ("C inputs|vss", Some(7.0)));
+        assert_eq!(
+            pairs(case(&found, "C inputs|vss")),
+            [(vec!["a", "b"], vec!["vss"])]
+        );
+    }
+}
+
+#[test]
+fn a_group_of_a_net_that_a_loop_break_cuts_keeps_its_resistance() {
+    let cards = [DEVICES, RESISTORS, CAPACITORS, "R5 tail tail.t1 5\n"].concat();
+    let block = extracted(schematic(symmetrical()), &cards);
+    let gate = ", terminals = [term(\"DUT/M1.g\")]";
+    let whole = measured_with(&block, gate, "", "").expect("cases");
+    assert_eq!(whole.kept, ["inn+inp"]);
+    assert_eq!(case(&whole, "R").resistance, ["outn", "outp", "tail"]);
+    let group = r#", together = {"stage": [port("DUT.inp"), port("DUT.inn"), net("DUT/tail")]}"#;
+    let found = measured_with(&block, gate, group, "").expect("cases");
+    // The tail's too, so that all resistance is still what its cases take out.
+    assert_eq!(found.kept, ["stage"]);
+    for name in ["R", "no wiring", "R outn+outp"] {
+        assert_eq!(case(&found, name).resistance, ["outn", "outp"], "{name}");
+    }
+    assert!(found.cases.iter().all(|case| case.name() != "R stage"));
+}
+
+#[test]
+fn a_group_that_cant_be_one_side_is_refused_at_its_place() {
+    let block = wired();
+    let one =
+        "taking the wiring off one of the two alone would measure the imbalance that this makes";
+    let outside =
+        "is of nothing inside DUT, the fixture's block under test, as net(\"DUT/tail\") is";
+    for (together, refusals) in [
+        (
+            r#"{"a": [port("DUT.outp")]}"#,
+            vec![(
+                "port(",
+                format!("a has port(\"DUT.outp\") without its mirror image, and {one}: add port(\"DUT.outn\") to it"),
+            )],
+        ),
+        (
+            r#"{"a": [part("DUT/X1"), net("DUT/tail")]}"#,
+            vec![(
+                "part(",
+                format!("a has part(\"DUT/X1\") without its mirror image, and {one}: add part(\"DUT/X2\") to it"),
+            )],
+        ),
+        (
+            r#"{"a": [net("DUT/X1/mid")]}"#,
+            vec![(
+                "net(",
+                format!("a has net(\"DUT/X1/mid\") without its mirror image, and {one}: add net(\"DUT/X2/mid\") to it"),
+            )],
+        ),
+        (
+            r#"{"a": [port("DUT.inp")], "b": [port("DUT.inn")]}"#,
+            vec![
+                (
+                    "port(\"DUT.inp",
+                    format!("a has port(\"DUT.inp\") without its mirror image, and {one}: add port(\"DUT.inn\") of b to it"),
+                ),
+                (
+                    "port(\"DUT.inn",
+                    format!("b has port(\"DUT.inn\") without its mirror image, and {one}: add port(\"DUT.inp\") of a to it"),
+                ),
+            ],
+        ),
+        (
+            r#"{"a": [net("DUT/X1/mid"), net("DUT/X2/mid")], "b": [part("DUT/X1")]}"#,
+            vec![(
+                "part(",
+                "the net X1/mid is in a by net(\"DUT/X1/mid\") and in b by part(\"DUT/X1\"), and counts once: leave one out".to_string(),
+            )],
+        ),
+        (
+            r#"{"a": [port("DUT.vss"), port("DUT/X2.vss")]}"#,
+            vec![(
+                "port(\"DUT/X2",
+                "the net vss is in a by port(\"DUT.vss\") and in a by port(\"DUT/X2.vss\"), and counts once: leave one out".to_string(),
+            )],
+        ),
+        (
+            r#"{"tail": [port("DUT.vss")]}"#,
+            vec![(
+                "\"tail\"",
+                "tail is a net of the block, whose cases a group of its name would hide: name the group otherwise".to_string(),
+            )],
+        ),
+        (
+            r#"{"a": [part("DUT/M1")], "b": [part("DUT/X9")], "c": [part("DUT/X9/X1")]}"#,
+            vec![
+                (
+                    "part(\"DUT/M1",
+                    "part(\"DUT/M1\") is a device, which has no net inside: name the nets that it is on, as net(\"DUT/tail\")".to_string(),
+                ),
+                (
+                    "part(\"DUT/X9\"",
+                    "part(\"DUT/X9\") names no part of the block's schematic: those there are X1 and X2".to_string(),
+                ),
+                (
+                    "part(\"DUT/X9/X1",
+                    "part(\"DUT/X9/X1\") names no part of the block's schematic".to_string(),
+                ),
+            ],
+        ),
+        (
+            r#"{"a": [net("DUT/no"), port("DUT.no"), port("DUT/X1.no"), port("DUT/M1.g")]}"#,
+            vec![
+                (
+                    "net(",
+                    "net(\"DUT/no\") names no net of the block's schematic: those there are tail and shield".to_string(),
+                ),
+                (
+                    "port(\"DUT.no",
+                    "port(\"DUT.no\") names no port of the block's schematic: those there are inp, inn, outp, outn and vss".to_string(),
+                ),
+                (
+                    "port(\"DUT/X1",
+                    "port(\"DUT/X1.no\") names no port of the block's schematic: those there are p and vss".to_string(),
+                ),
+                (
+                    "port(\"DUT/M1",
+                    "port(\"DUT/M1.g\") names no port of the block's schematic".to_string(),
+                ),
+            ],
+        ),
+        (
+            r#"{"a": [net("DUT/outp"), net("DUT/X1/p")]}"#,
+            vec![
+                (
+                    "net(\"DUT/outp",
+                    "net(\"DUT/outp\") is of a port: write port(\"DUT.outp\")".to_string(),
+                ),
+                (
+                    "net(\"DUT/X1",
+                    "net(\"DUT/X1/p\") is of a port: write port(\"DUT/X1.p\")".to_string(),
+                ),
+            ],
+        ),
+        (
+            r#"{"a": [net("tail"), port("DRV.y"), part("DUT"), net("DRV/tail")]}"#,
+            vec![
+                ("net(\"tail", format!("net(\"tail\") {outside}")),
+                ("port(", format!("port(\"DRV.y\") {outside}")),
+                ("part(", format!("part(\"DUT\") {outside}")),
+                ("net(\"DRV", format!("net(\"DRV/tail\") {outside}")),
+            ],
+        ),
+    ] {
+        let line = format!(
+            r#"look(queries = {{"q": query(simulate = [wiring_ablation(bench().gain, together = {together})])}})"#
+        );
+        let expected: Vec<(usize, String)> = (refusals.into_iter())
+            .map(|(at, why)| {
+                let from = line.find("together").expect("the groups");
+                (from + line[from..].find(at).expect("the place") + 1, why)
+            })
+            .collect();
+        let keywords = format!(", together = {together}");
+        // As its check refuses it of the schematic.
+        for block in [&block, &drawn(block.clone())] {
+            let found: Vec<(usize, String)> = (cases_with(block, "", &keywords, ""))
+                .expect_err(together)
+                .into_iter()
+                .map(|(at, why)| (at.expect("a place").column as usize, why))
+                .collect();
+            assert_eq!(found, expected);
+        }
+    }
+}
+
+#[test]
+fn a_groups_paths_reach_blocks_inside_blocks() {
+    // The block of the other tests as Y1 of another, whose port o its outp is on.
+    let mut package = schematic(symmetrical());
+    let mut outer = circuit("outer", &["o", "vss"], &["i", "n", "q"], Vec::new());
+    netlist(&mut outer).instances = vec![Instance {
+        name: "Y1".into(),
+        module: "top".into(),
+        connections: [
+            ("inp", "i"),
+            ("inn", "n"),
+            ("outp", "o"),
+            ("outn", "q"),
+            ("vss", "vss"),
+        ]
+        .map(|(port, net)| Connection {
+            port: port.into(),
+            net: net.into(),
+            ..Default::default()
+        })
+        .into(),
+        ..Default::default()
+    }];
+    package.top = "outer".into();
+    package.modules.push(outer);
+    let nets = |listed: &[(Kind, &str)]| {
+        let group = NetGroup {
+            name: "a".into(),
+            nets: (listed.iter())
+                .map(|(kind, name)| Reference {
+                    name: (*name).into(),
+                    kind: held(*kind),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let named = Named::of(&package).expect("its names");
+        (named.groups(&[group], "DUT"))
+            .map(|found| found.into_keys().collect::<Vec<_>>())
+            .map_err(|refused| refused.into_iter().map(|(_, why)| why).collect::<Vec<_>>())
+    };
+    // Each port's net is the outermost block's that has it.
+    assert_eq!(
+        nets(&[
+            (Kind::PartPort, "DUT/Y1/X1.p"),
+            (Kind::PartPort, "DUT/Y1/X2.p"),
+            (Kind::Net, "DUT/Y1/tail"),
+        ]),
+        Ok(strings(&["XY1.tail", "o", "q"]))
+    );
+    // And a part has those of the blocks in it, whose images are in it too.
+    assert_eq!(
+        nets(&[(Kind::Part, "DUT/Y1")]),
+        Ok(strings(&[
+            "XY1.XX1.mid",
+            "XY1.XX2.mid",
+            "XY1.shield",
+            "XY1.tail"
+        ]))
+    );
+    let half = nets(&[(Kind::Part, "DUT/Y1/X2")]).expect_err("its image");
+    assert!(
+        half[0].ends_with(": add part(\"DUT/Y1/X1\") to it"),
+        "{half:?}"
+    );
+}
+
+#[test]
+fn a_part_without_a_net_of_its_own_is_refused() {
+    let mut package = schematic(Vec::new());
+    netlist(&mut package.modules[1]).nets = strings(&["p", "vss"]);
+    let block = extracted(
+        package,
+        &joined()
+            .replace("XX1.mid", "outp")
+            .replace("XX2.mid", "outn"),
+    );
+    let refused = measured_with(&block, "", r#", together = {"a": [part("DUT/X1")]}"#, "");
+    assert_eq!(
+        refused,
+        Err("part(\"DUT/X1\") has no net of its own: name those that its ports are on, as port(\"DUT/X1.p\")".to_string())
+    );
+}
+
 #[test]
 fn a_case_that_leaves_nothing_out_is_none() {
     let devices = DEVICES.replace(".t1", "");
@@ -561,7 +917,7 @@ fn more_cases_than_the_limit_are_refused_unless_largest_bounds_them() {
     assert_eq!(measured(&block(20), "").cases.len(), 193);
     assert_eq!(
         measured_with(&block(21), "", "", "").expect_err("refused"),
-        "query q's gain: its wiring makes 213 cases at each condition, 210 of them classes of capacitance, more than 200: state largest = 40, which keeps the 40 classes of most capacitance and takes the others out together, as C rest"
+        "query q's gain: its wiring makes 213 cases at each condition, 210 of them classes of capacitance, more than 200: state largest = 40, which keeps the 40 classes of most capacitance and takes the others out together, as C rest, or name nets that matter together as one, as together = {\"slices\": [net(\"DUT/mid0\"), net(\"DUT/mid1\")]}"
     );
     assert_eq!(measured(&block(21), ", largest = 205").cases.len(), 209);
 }

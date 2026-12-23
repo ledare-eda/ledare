@@ -4,8 +4,8 @@
 //! The cases that a look's `wiring_ablation(...)` makes of real blocks'
 //! extractions on gf180mcuD (`spec_wiring_cases`; decisions/specs.md, "A look's
 //! wiring ablation is a population of the wiring's parts, ..."): those that this
-//! file finds of the names of the cards' nodes and of the images that it states,
-//! each class of the capacitance that the cards have between its nets, and none
+//! file finds of the names of the cards' nodes and of the images and the groups
+//! that it states, each class of the capacitance that the cards have between its nets, and none
 //! that the ngspice compile program refuses.
 //!
 //! Its arguments: `<block>=<path>` of each block under test, and of
@@ -29,8 +29,16 @@ use sim_compile::adapt::extract_fixture;
 use spec_format::{MeasurementType, read_bench, read_look};
 use spec_wiring_cases::{Case, Given, Measured, cases};
 
-/// The cases of `block` of a measure that reads nothing inside it.
-fn measured(block: &BlockUnderTest) -> Measured {
+/// A group of nets: its name, what the look lists, and the nets that these are,
+/// each by its path or, of all inside a placed block, by the block's and a slash.
+type Group<'a> = (&'a str, &'a str, &'a [&'a str]);
+
+/// A block by its name, the nets that are each other's mirror images, and groups of
+/// some.
+type Cased<'a> = (&'a str, BlockUnderTest, &'a [[&'a str; 2]], &'a [Group<'a>]);
+
+/// The cases of `block` of a measure that reads nothing inside it, with `groups`.
+fn measured(block: &BlockUnderTest, groups: &[Group]) -> Measured {
     let bench = read_bench(
         r#"placed = fixture(ground = net("vss"), elements = {"DUT": dut(at = (0, 0))})
 
@@ -38,9 +46,18 @@ bench(measurements = {"m": reading(placed)})
 "#,
     )
     .expect("a bench");
-    let look =
-        read_look(r#"look(queries = {"q": query(simulate = [wiring_ablation(bench().m)])})"#)
-            .expect("a look");
+    let listed: Vec<String> = (groups.iter())
+        .map(|(name, listed, _)| format!(r#""{name}": [{listed}]"#))
+        .collect();
+    let together = if groups.is_empty() {
+        String::new()
+    } else {
+        format!(", together = {{{}}}", listed.join(", "))
+    };
+    let look = read_look(&format!(
+        r#"look(queries = {{"q": query(simulate = [wiring_ablation(bench().m{together})])}})"#
+    ))
+    .expect("a look");
     let descriptors = FileDescriptorSet {
         file: vec![FileDescriptorProto {
             name: Some("reading.proto".into()),
@@ -148,11 +165,25 @@ fn net(node: &str) -> String {
 }
 
 /// Holds `found` to the cases of `block`'s cards by the names of their nodes, of
-/// which `images` are each other's mirror images: the references, each class with
-/// its capacitance, and each net with resistance.
-fn holds_the_cases(name: &str, block: &BlockUnderTest, images: &[[&str; 2]], found: &Measured) {
+/// which `images` are each other's mirror images and `groups` one net each: the
+/// references, each class with its capacitance, and each net with resistance.
+fn holds_the_cases(
+    name: &str,
+    block: &BlockUnderTest,
+    images: &[[&str; 2]],
+    groups: &[Group],
+    found: &Measured,
+) {
     let side = |node: &str| -> String {
         let net = net(node);
+        let of = |group: &&Group| {
+            let has =
+                |given: &&str| *given == net || given.ends_with('/') && net.starts_with(given);
+            group.2.iter().any(has)
+        };
+        if let Some((group, ..)) = groups.iter().find(of) {
+            return group.to_string();
+        }
         (images.iter())
             .find(|pair| pair.contains(&net.as_str()))
             .map_or(net, |pair| pair.join("+"))
@@ -213,19 +244,32 @@ fn main() {
     // Each block's images, by its schematic's pairs: the current DAC and the CDAC
     // have none, and dac_comparator those of its two arrays, XP and XN, and of
     // the pairs inside its comparator.
-    let blocks: [(&str, BlockUnderTest, &[[&str; 2]]); 5] = [
+    let blocks: [Cased; 5] = [
         (
             "strongarm",
             block("strongarm"),
             &[["M1.d", "M10.d"], ["inn", "inp"], ["outn", "outp"]],
+            &[
+                (
+                    "supplies",
+                    r#"port("DUT.vdd"), port("DUT.vss")"#,
+                    &["vdd", "vss"],
+                ),
+                (
+                    "inner",
+                    r#"net("DUT/M1.d"), net("DUT/M10.d"), net("DUT/tail")"#,
+                    &["M1.d", "M10.d", "tail"],
+                ),
+            ],
         ),
         (
             "folded_cascode",
             block("folded_cascode"),
             &[["f1", "f2"], ["inn", "inp"], ["p1", "p2"]],
+            &[],
         ),
-        ("current_dac", block("current_dac"), &[]),
-        ("cdac", block("cdac"), &[]),
+        ("current_dac", block("current_dac"), &[], &[]),
+        ("cdac", block("cdac"), &[], &[]),
         (
             "dac_comparator",
             dac_comparator,
@@ -240,13 +284,28 @@ fn main() {
                 ["outn", "outp"],
                 ["topn", "topp"],
             ],
+            // A net on a port of an array, and all inside the comparator.
+            &[
+                (
+                    "tops",
+                    r#"port("DUT/XC.inp"), port("DUT/XC.inn")"#,
+                    &["topn", "topp"],
+                ),
+                ("comparator", r#"part("DUT/XC")"#, &["XC/"]),
+            ],
         ),
     ];
-    for (name, block, images) in blocks {
-        let found = measured(&block);
+    for (name, block, images, groups) in blocks {
+        let found = measured(&block, &[]);
         assert_eq!(found.one_sided, None, "{name}");
-        holds_the_cases(name, &block, images, &found);
+        holds_the_cases(name, &block, images, &[], &found);
         holds_that_each_case_compiles(name, &block, &found);
+        if !groups.is_empty() {
+            let grouped = measured(&block, groups);
+            holds_the_cases(name, &block, images, groups, &grouped);
+            holds_that_each_case_compiles(name, &block, &grouped);
+            assert!(grouped.cases.len() < found.cases.len(), "{name}");
+        }
         if name == "dac_comparator" {
             // A net inside its comparator, by its path.
             let inside = |case: &Case| case.name() == "R XC/M1.d+XC/M10.d";
