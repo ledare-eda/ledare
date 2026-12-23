@@ -329,8 +329,7 @@ pub struct ColHeaderItem {
     pub layer: Option<usize>,
 }
 
-/// Track margin label (outer left margin for frame 0; halo-stroked inline for
-/// interior frames).
+/// Track label in the left margin.
 #[derive(Debug, Clone)]
 pub struct TrackHeaderItem {
     pub entity: usize,

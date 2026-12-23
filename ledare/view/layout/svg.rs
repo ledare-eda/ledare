@@ -151,7 +151,7 @@ pub fn render(
                 (y1 - y0).max(0.0)
             );
         }
-        frame_names(scene, use_prop, cy1, to_svg, &mut out);
+        frame_names(scene, use_prop, [cx1, cy1], to_svg, &mut out);
     }
     for ax in &scene.axes {
         let a = if use_prop { ax.p } else { ax.l };
@@ -325,11 +325,12 @@ fn escape_xml(s: &str) -> String {
     out
 }
 /// The names of frames that stand side by side, as js/draw_scene.mjs draws them:
-/// together under the cell's `bottom`, on as many lines as they need.
+/// together under the cell's `bottom`, on as many lines as they need, and left of
+/// its `right`.
 fn frame_names(
     scene: &Scene,
     use_prop: bool,
-    bottom: f64,
+    [right, bottom]: [f64; 2],
     to_svg: impl Fn(f64, f64) -> (f64, f64),
     out: &mut String,
 ) {
@@ -346,7 +347,9 @@ fn frame_names(
     let mut ends: Vec<f64> = Vec::new();
     for (x, _, name) in named {
         // A character of a 9 px monospaced font is about 5.4 px wide.
-        let end = x + 5.4 * format!("frame: {name}").chars().count() as f64 + 6.0;
+        let wide = 5.4 * format!("frame: {name}").chars().count() as f64;
+        let x = x.min(right - wide);
+        let end = x + wide + 6.0;
         let line = ends.iter().position(|&end| end <= x);
         let line = line.unwrap_or_else(|| {
             ends.push(0.0);

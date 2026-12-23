@@ -5129,13 +5129,15 @@ were named on their wires, 5 px apart, the gaps between frames were written
 between them, and both ran into each other. The left margin spreads the names of
 all the tracks as it did the first frame's, and what has no room runs out of the
 view at the bottom until it is zoomed in. A dotted leader goes from the name to
-the track's own frame, or to its wire where that starts left of it, without the
-halo of the rows' leaders, as dozens would hide the frames that they cross. A
-gap between two frames is in the Stmts tab, which shows it on the drawing when
-it is chosen, and the box around a row and its own tracks has no caption, as the
-row's name stands beside it. A subcell keeps its name, by which it is hovered.
-*Rejected:* a name left out where it has no room and gap labels moved to another
-line, from a mock (names over the drawing still).
+the track's own frame, or to its wire where that starts left of it or in the
+leftmost frame, without the halo of the rows' leaders, as dozens would hide the
+frames that they cross. Lit, it goes to the wire and stays dotted, as it lies
+along the wire and would read as more of it. A gap between two frames is in the
+Stmts tab, which shows it on the drawing when it is chosen, and the box around a
+row and its own tracks has no caption, as the row's name stands beside it. A
+subcell keeps its name, by which it is hovered. *Rejected:* a name left out
+where it has no room and gap labels moved to another line, from a mock (names
+over the drawing still).
 
 **The layout view draws where a free item may stand, as far as its nearest
 limits say, with no edge that means nothing: free in one direction, a strip from

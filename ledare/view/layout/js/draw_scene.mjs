@@ -864,8 +864,7 @@ function betterHit(a, b) {
 }
 
 // Hit-tests explicit screen-space targets only: vias / free ends / edge pins
-// inside the diagram, plus margin headers (or docked edge icons) and
-// interior-frame header pills. Rows, columns, and tracks are not hoverable
+// inside the diagram, plus margin headers (or docked edge icons). Rows, columns, and tracks are not hoverable
 // across their in-diagram geometry, and neither is what a placed child draws
 // across it: its pins' metal, their mating ends and seams, its landmarks'
 // lines, its abutting edges and its continued routes, nor what Interface mode

@@ -24,9 +24,12 @@ import {
 } from "./labels.mjs";
 import { drawOverlayTag } from "./draw_overlays.mjs";
 
-// The leader from an inner frame's row to its label in the right margin,
-// which crosses the frames to its right: over a dark halo, so that it reads
-// over their layers, and the idle line lighter than a plain leader's.
+// The leader from an inner frame's row or track to its label in the margin,
+// which crosses the frames between: a row's over a dark halo, so that it reads
+// over their layers, and the idle line lighter than a plain leader's. There can
+// be dozens of tracks, whose halos would hide the frames, so that theirs has one
+// only where it is lit. It is dotted there too, as it lies along the track's
+// wire and would read as more of it.
 function strokeFrameLeader(
   ctx,
   rel,
@@ -34,7 +37,7 @@ function strokeFrameLeader(
   r,
   hiCol,
   points,
-  { halo = true } = {},
+  { track = false } = {},
 ) {
   const trace = () => {
     ctx.beginPath();
@@ -42,7 +45,7 @@ function strokeFrameLeader(
     for (const [x, y] of points.slice(1)) ctx.lineTo(x, y);
   };
   ctx.save();
-  if (halo || rel) {
+  if (!track || rel) {
     ctx.strokeStyle = "rgba(6, 7, 9, 0.8)";
     ctx.lineWidth = 3 * r;
     ctx.setLineDash([]);
@@ -50,7 +53,8 @@ function strokeFrameLeader(
     ctx.stroke();
   }
   strokeRailLeader(ctx, rel, hasFocus, r, 0.9, hiCol);
-  if (!rel) ctx.strokeStyle = "rgba(148, 163, 184, 0.9)";
+  if (!rel) ctx.strokeStyle = `rgba(148, 163, 184, ${hasFocus ? 0.4 : 0.9})`;
+  if (track) ctx.setLineDash([1.5 * r, 2.5 * r]);
   trace();
   ctx.stroke();
   ctx.restore();
@@ -333,7 +337,7 @@ export function drawRails(view, focus) {
   if (tracks.length > 0) {
     // A track that starts at the leftmost frame is led to from its wire, where
     // its label isn't beside it; any other from its own frame's edge, or from its
-    // wire where that starts left of it.
+    // wire where that starts left of it or the track is lit.
     const frameLeft = (tr) =>
       worldToDevice(view, lerp(tr.frameLx, tr.framePx, t), 0)[0];
     const firstFrameLeftPx = Math.min(...tracks.map(frameLeft));
@@ -351,9 +355,6 @@ export function drawRails(view, focus) {
     const naturalTrackX = cellLeftPx - 9 * r;
     const trackDocked = naturalTrackX < 16 * r;
 
-    // There can be dozens, whose halos would hide the frames that they cross.
-    const faint = { halo: false };
-
     for (let i = 0; i < tracks.length; i++) {
       const tr = tracks[i];
       const tyTrue = trueYs[i];
@@ -366,16 +367,19 @@ export function drawRails(view, focus) {
       const wireLeftPx = wireLeft(tr);
       const leadX = Math.min(frameLeft(tr), wireLeftPx) - 2 * r;
       const inner = leadX > firstFrameLeftPx + 12 * r;
+      const leadTo = rel ? wireLeftPx - 3 * r : leadX;
 
       if (trackDocked) {
         if (tyDraw < topSafeY || tyDraw > ch - 8 * r) continue;
         if (inner && leadX > 23 * r) {
           const points = [
-            [Math.min(cw, leadX), tyTrue],
+            [Math.min(cw, leadTo), tyTrue],
             [26 * r, tyTrue],
             [17 * r, tyDraw],
           ];
-          strokeFrameLeader(ctx, rel, hasFocus, r, hiCol, points, faint);
+          strokeFrameLeader(ctx, rel, hasFocus, r, hiCol, points, {
+            track: true,
+          });
         } else if (keepOffscreen && wireLeftPx > 17 * r) {
           // Draw white/yellow/blue leader line from docked tick to wire start
           // when focused/mate/order-only limit (matching unzoomed tracklead!).
@@ -435,11 +439,13 @@ export function drawRails(view, focus) {
       const shifted = Math.abs(tyDraw - tyTrue) > 1.5 * r;
       if (inner) {
         const points = [
-          [leadX, tyTrue],
+          [leadTo, tyTrue],
           [cellLeftPx, tyTrue],
           [naturalTrackX + 3 * r, tyDraw],
         ];
-        strokeFrameLeader(ctx, rel, hasFocus, r, hiCol, points, faint);
+        strokeFrameLeader(ctx, rel, hasFocus, r, hiCol, points, {
+          track: true,
+        });
       } else if (shifted || visT > 0.02 || active) {
         ctx.save();
         strokeRailLeader(

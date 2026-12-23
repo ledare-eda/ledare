@@ -1781,26 +1781,70 @@ test("every frame's tracks are named in the left margin, and no name stands in t
   }
 });
 
-test("a docked track of an inner frame is led to from its frame's edge, focused or not", async () => {
-  const { scene, inner } = twoFrames();
-  const { root } = await mountFixture(1000, 600, scene);
-  const api = root._layoutView;
-  const v = api.view;
-  // Zoom in right of the frames' boundary (x = 0), which stays in view.
-  api.zoom(6, 5 * v.scale + v.x, v.y - 40 * v.scale);
-  assert.ok(-100 * v.scale + v.x < 0, "the margin is docked");
-  const edge = v.x - 2 * v.ratio;
-  assert.ok(edge > 30 * v.ratio, "the frame's edge is in view");
-  const y = v.y - 40 * v.scale;
-  const rec = recordCanvas(root);
-  for (const focus of [null, { kind: "entity", index: inner }]) {
-    rec.clear();
-    api.pin(focus);
-    assert.ok(
-      rec.moves.some(
-        (p) => Math.abs(p[0] - edge) < 0.5 && Math.abs(p[1] - y) < 0.5,
-      ),
-    );
+test("an inner frame's track is led to from its frame's edge, and lit from its wire, dotted", async () => {
+  // `t_in`'s wire starts at 20, right of its frame's edge at 0, and in the second
+  // case at -30, left of it.
+  for (const start of [20, -30]) {
+    const { scene, inner } = twoFrames();
+    Object.assign(scene.trackHeaders[1], { lx: start, px: start * 30 });
+    const { root } = await mountFixture(1000, 600, scene);
+    const api = root._layoutView;
+    const v = api.view;
+    const ctx = v.canvas.getContext("2d");
+    let strokes = [];
+    let from = null;
+    let dash = [];
+    const wrap = (name, note) => {
+      const own = ctx[name].bind(ctx);
+      ctx[name] = (...args) => {
+        note(...args);
+        return own(...args);
+      };
+    };
+    wrap("beginPath", () => {
+      from = null;
+    });
+    wrap("moveTo", (...at) => {
+      from ??= at;
+    });
+    wrap("setLineDash", (d) => {
+      dash = d;
+    });
+    wrap("stroke", () => {
+      const color = String(ctx.strokeStyle).toLowerCase();
+      if (from) strokes.push({ from, color, dotted: dash.length > 0 });
+    });
+    const r = v.ratio;
+    // At the fitted zoom, and docked, zoomed in about the frames' boundary.
+    for (const zoom of [1, 6]) {
+      api.zoom(zoom, -5 * v.scale + v.x, v.y - 40 * v.scale);
+      assert.equal(-100 * v.scale + v.x < 0, zoom === 6);
+      const y = v.y - 40 * v.scale;
+      const x = (at) => at * v.scale + v.x;
+      const leaders = (focus) => {
+        strokes = [];
+        api.pin(focus);
+        return strokes.filter((s) => Math.abs(s.from[1] - y) < 0.5);
+      };
+      const near = (s, at) => Math.abs(s.from[0] - at) < 0.5;
+      const idle = leaders(null);
+      // One faint dotted line and no halo.
+      assert.equal(idle.length, 1, `${start} ${zoom}`);
+      assert.ok(idle[0].dotted);
+      assert.ok(near(idle[0], x(Math.min(0, start)) - 2 * r));
+      for (const [focus, color] of [
+        [{ kind: "entity", index: inner }, "#ffffff"],
+        [{ kind: "net", index: 0 }, GOLD],
+      ]) {
+        const lit = leaders(focus).filter((s) => near(s, x(start) - 3 * r));
+        assert.equal(lit.length, 2, `${start} ${zoom} ${color}`);
+        assert.equal(lit[0].dotted, false);
+        assert.deepEqual([lit[1].color, lit[1].dotted], [color, true]);
+      }
+      // Dimmed where something else is in focus.
+      const [dim] = leaders({ kind: "entity", index: 0 });
+      assert.notEqual(dim.color, idle[0].color);
+    }
   }
 });
 
