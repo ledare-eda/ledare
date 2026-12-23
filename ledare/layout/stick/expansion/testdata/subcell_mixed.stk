@@ -16,10 +16,10 @@ def held():
     return layout(
         interface = interface(
             exports = [
-                expose(net("bias"), sites = {"xk": site(port("XK.p")), "xv": site(port("XV.o"))}),
-                expose(net("mid"), site(port("XV.h"))),
-                expose(net("tail"), site(port("XV.d"))),
-                expose(net("vss"), site(port("XV.s"))),
+                expose(net("bias"), pins = {"xk": pin(port("XK.p")), "xv": pin(port("XV.o"))}),
+                expose(net("mid"), pin(port("XV.h"))),
+                expose(net("tail"), pin(port("XV.d"))),
+                expose(net("vss"), pin(port("XV.s"))),
             ],
         ),
         frames = [

@@ -37,10 +37,10 @@ def layout():
     # Every pin of the cells', forwarded; of `q`, only `upper`'s pins,
     # which reach the top edge.
     x1 = placed.cell(part("X1"))
-    outn_site = x1.port("outn").sites[0]
-    outp_site = x1.port("outp").sites[0]
-    q_left_key = outn_site.site_key or "p0"
-    q_right_key = outp_site.site_key or "p1"
+    outn_pin = x1.port("outn").pins[0]
+    outp_pin = x1.port("outp").pins[0]
+    q_left_key = outn_pin.key or "p0"
+    q_right_key = outp_pin.key or "p1"
     if q_right_key == q_left_key:
         q_right_key = q_right_key + "_0"
 
@@ -48,7 +48,7 @@ def layout():
     reqs = []
     for signal in ["g1", "g2", "q", "vss"]:
         if signal == "q":
-            ports.append(expose(port("q"), sites = {q_left_key: outn_site, q_right_key: outp_site}))
+            ports.append(expose(port("q"), pins = {q_left_key: outn_pin, q_right_key: outp_pin}))
             reqs.append(connect(port("q"), any_of = [q_left_key, q_right_key]))
             continue
         pins = []
@@ -58,6 +58,6 @@ def layout():
             ports.append(expose(port(signal), pins[0]))
         else:
             keys = ["p%d" % i for i in range(len(pins))]
-            ports.append(expose(port(signal), sites = {keys[i]: pins[i] for i in range(len(pins))}))
+            ports.append(expose(port(signal), pins = {keys[i]: pins[i] for i in range(len(pins))}))
             reqs.append(connect(port(signal), any_of = keys))
     return interface(exports = ports, requires_from_parent = reqs)

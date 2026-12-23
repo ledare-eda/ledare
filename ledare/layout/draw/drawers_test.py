@@ -2927,12 +2927,12 @@ def _expansion_drawn(
 _DAC = """layout(
     interface = interface(
         exports = [
-            expose(port("topp"), site(port("XC.inp"))),
-            expose(port("topn"), site(port("XC.inn"))),
-            expose(port("vdd"), site(port("XC.vdd"))),
-            expose(port("vss"), site(port("XC.vss"))),
-            expose(port("vss_XP"), site(port("XP.vss"))),
-            expose(port("vss_XN"), site(port("XN.vss"))),
+            expose(port("topp"), pin(port("XC.inp"))),
+            expose(port("topn"), pin(port("XC.inn"))),
+            expose(port("vdd"), pin(port("XC.vdd"))),
+            expose(port("vss"), pin(port("XC.vss"))),
+            expose(port("vss_XP"), pin(port("XP.vss"))),
+            expose(port("vss_XN"), pin(port("XN.vss"))),
         ],
     ),
     frames = [
@@ -2957,10 +2957,10 @@ _DAC = """layout(
 _DAC_SHARED_VSS = """layout(
     interface = interface(
         exports = [
-            expose(port("topp"), site(port("XC.inp"))),
-            expose(port("topn"), site(port("XC.inn"))),
-            expose(port("vdd"), site(port("XC.vdd"))),
-            expose(port("vss"), site(port("XC.vss"))),
+            expose(port("topp"), pin(port("XC.inp"))),
+            expose(port("topn"), pin(port("XC.inn"))),
+            expose(port("vdd"), pin(port("XC.vdd"))),
+            expose(port("vss"), pin(port("XC.vss"))),
         ],
     ),
     frames = [

@@ -82,7 +82,7 @@ before this one places it (see "Cells that abut their neighbours" in
   and ±2.32 µm, they would be 5.68 and 4.31 µm apart.
 - The comparator's rails go on across the arrays' tops, `m1` as tall as its
   rails, to this cell's edges. The block's checked interface exports each supply
-  as one continuous rail site joining the left run, the comparator's rail site
+  as one continuous rail pin joining the left run, the comparator's rail pin
   (`XC.vdd` / `XC.vss`), and the right run, with a `continuable` guarantee so a
   parent can either land on the rail or continue it straight out of the cell's
   edges. Each array's ground, its `vss` column on `m2` at the cell's outer edge

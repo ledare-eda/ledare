@@ -11,7 +11,7 @@
 import { loopsWorldBounds, normalizeLoops } from "./interface_geom.mjs";
 
 // Canonical string key for a `SelectionIdentity` (`occurrencePath`,
-// `resourceKind`, `publicKey`). Landmarks, ports, sites, requirements, and
+// `resourceKind`, `publicKey`). Landmarks, ports, pins, requirements, and
 // guarantees stay strictly distinct even when sharing names.
 export function selectionKeyId(sel) {
   if (!sel || typeof sel !== "object") return "";
@@ -137,9 +137,9 @@ export function interfaceVerdictBadge(verdict) {
 const POLICY_FORM_TABLE = {
   all_of: { badge: "all_of", label: "all_of" },
   any_of: { badge: "any_of", label: "any_of" },
-  all_sites: { badge: "all_sites", label: "all_sites" },
+  all_pins: { badge: "all_pins", label: "all_pins" },
   whole_forward: { badge: "whole_fwd", label: "whole_forward" },
-  implicit_sole: { badge: "sole", label: "sole site" },
+  implicit_sole: { badge: "sole", label: "sole pin" },
 };
 
 export function policyFormMeta(form) {
@@ -152,7 +152,7 @@ export function policyFormMeta(form) {
 }
 
 // Normalizes `raw.interface` in place / shallow copy, precomputing flat rings
-// `_loops` for every site while leaving raw fields untouched.
+// `_loops` for every pin while leaving raw fields untouched.
 export function normalizeInterfaceScene(raw) {
   if (!raw || typeof raw !== "object") return null;
   const ports = (raw.ports || []).map((port) => ({
@@ -191,7 +191,7 @@ export function normalizeInterfaceScene(raw) {
 }
 
 // Normalizes `raw.childBoundaries`, precomputing flat `_pLoops` and their
-// bounds `_pBounds` for every site and stable `selectionKey` on detail
+// bounds `_pBounds` for every pin and stable `selectionKey` on detail
 // indicators.
 export function normalizeChildBoundaries(rawList) {
   if (!Array.isArray(rawList) || rawList.length === 0) return [];
@@ -265,7 +265,7 @@ function register(index, entry) {
   }
 }
 
-// Registers a port of the root interface, then its sites, each before its
+// Registers a port of the root interface, then its pins, each before its
 // mating ends, then its feed policy rows.
 function registerRootPort(index, occ, port, portIndex) {
   index.rootPortByName.set(port.name, portIndex);
@@ -287,13 +287,13 @@ function registerRootPort(index, occ, port, portIndex) {
   (port.sites || []).forEach((site, siteIndex) => {
     const siteSel = site.selectionKey || {
       occurrencePath: occ,
-      resourceKind: "site",
+      resourceKind: "pin",
       publicKey: site.key ? `${port.name}:${site.key}` : port.name,
     };
     register(index, {
       sel: siteSel,
       scope: "root",
-      itemType: "site",
+      itemType: "pin",
       portIndex,
       siteIndex,
       port,
@@ -482,7 +482,7 @@ function registerRootInterface(index, iface) {
   registerRootChecks(index, occ, iface);
 }
 
-// Registers a port of the placed child at `childIndex`, then its sites, each
+// Registers a port of the placed child at `childIndex`, then its pins, each
 // before its mating ends, then its feed policy rows.
 function registerChildPort(index, child, port, portIndex) {
   const { cb, childIndex, deviceIndex } = child;
@@ -508,7 +508,7 @@ function registerChildPort(index, child, port, portIndex) {
   (port.sites || []).forEach((site, siteIndex) => {
     const siteSel = site.selectionKey || {
       occurrencePath: inst,
-      resourceKind: "site",
+      resourceKind: "pin",
       publicKey: site.key ? `${port.childPort}:${site.key}` : port.childPort,
     };
     register(index, {
@@ -770,11 +770,11 @@ export function focusToSelectionIdentity(focus, data) {
   return null;
 }
 
-// Whether the Interface scene draws its sites' attachments. A block's own
+// Whether the Interface scene draws its pins' attachments. A block's own
 // interface is what it offers its parent, and the attachments recorded on its
-// sites are its own wiring onto the children whose sites it forwards: they
+// pins are its own wiring onto the children whose pins it forwards: they
 // are drawn on those children, where the wiring is drawn too (Logical,
-// Proportional), and listed in the site's inspector. A private subcell's cut
+// Proportional), and listed in the pin's inspector. A private subcell's cut
 // is a placed boundary, and its attachments are its parent's onto it.
 export function interfaceDrawsAttachments(iface) {
   return Boolean(iface && iface.isPrivateSubcell);

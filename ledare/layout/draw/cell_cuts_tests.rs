@@ -1624,7 +1624,7 @@ fn checked_named_sites_are_compared_by_site_key_for_single_cuts() {
     };
 
     let tech = sky130_tech();
-    // Build two checked child blocks whose `vss` port exposes two named sites:
+    // Build two checked child blocks whose `vss` port exposes two named pins:
     // `"left"` (x = 0..400) and `"right"` (x = 1000..1400). `blk_a` states
     // `single_cuts([net("vss")])`, while `blk_b` does not.
     let make_checked_geo = |stated: bool| {
@@ -1735,7 +1735,7 @@ fn checked_named_sites_are_compared_by_site_key_for_single_cuts() {
     let pairings = pairing("mirror_y", &[("r_top.XL.vss.left", "r_bot.XR.vss.left")]);
     let Failure::Refused(msg) =
         check_loaded("top", "", &pairings, &cells, &pins, &tech, &package, &top)
-            .expect_err("unequal single_cuts across named checked sites must be refused")
+            .expect_err("unequal single_cuts across named checked pins must be refused")
     else {
         panic!("expected Failure::Refused");
     };
@@ -1743,7 +1743,7 @@ fn checked_named_sites_are_compared_by_site_key_for_single_cuts() {
     assert!(msg.contains("r_bot.XR.vss.left"), "got: {msg}");
     assert!(msg.contains("single_cuts"), "got: {msg}");
 
-    // Matching single_cuts on both checked named sites passes.
+    // Matching single_cuts on both checked named pins passes.
     let tree_b_stated = tree_of(vec![cell_of("blk_b", make_checked_geo(true))]);
     cells.insert(
         CellKey::Child(1),
@@ -1754,5 +1754,5 @@ fn checked_named_sites_are_compared_by_site_key_for_single_cuts() {
         ),
     );
     check_loaded("top", "", &pairings, &cells, &pins, &tech, &package, &top)
-        .expect("matching single_cuts across named checked sites must pass");
+        .expect("matching single_cuts across named checked pins must pass");
 }

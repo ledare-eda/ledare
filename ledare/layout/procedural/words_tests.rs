@@ -74,7 +74,7 @@ const WORDS: [&str; 78] = [
     "abut",
     "order",
     "side",
-    "site",
+    "pin",
     "run",
     "union",
     "expose",

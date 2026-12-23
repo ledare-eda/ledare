@@ -10,7 +10,7 @@
 layout(
     interface = interface(
         exports = [
-            expose(port("vss"), sites = {"left": vss_left, "right": vss_col}),
+            expose(port("vss"), pins = {"left": vss_left, "right": vss_col}),
             expose(port("out1"), edge_part(out1_col, "top")),
             expose(port("g"), edge_part(g_col, "top")),
             expose(port("out2"), edge_part(out2_col, "top")),

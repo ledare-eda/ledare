@@ -149,7 +149,7 @@ class LayoutViewBlocksTest(unittest.TestCase):
         self.assertEqual(t_vdd["source"], "layout:66")
 
     def test_dac_comparator_rails_continue_from_both_ends(self) -> None:
-        # The comparator's `vdd` and `vss` rail sites continue at both ends.
+        # The comparator's `vdd` and `vss` rail pins continue at both ends.
         # Each end's route leaves its own pin of the run and runs on as the
         # lowering continues it, to the frame's boundary: `vdd` in one piece,
         # and `vss` in two, past the via of the column that joins its run on

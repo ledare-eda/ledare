@@ -469,7 +469,7 @@ pub(super) fn solve(
         // Identify vertical landmarks participating in hard parent-promised
         // axis coincidences up front: only those landmarks enter `order::place`
         // directly; free vertical landmarks are mapped afterward through each
-        // child's finalized site-anchored `PiecewiseMonotoneMap`.
+        // child's finalized pin-anchored `PiecewiseMonotoneMap`.
         for ch in *children {
             for p in &ch.promised_axes {
                 if p.axis == "vertical" {
@@ -1122,10 +1122,10 @@ pub(super) fn assign_nodes_and_contacts(
     // B. Build one shared finalized `PiecewiseMonotoneMap` per row (reconciling
     //    cross-row horizontal `promised_axes` when needed) so aligned siblings
     //    share consistent vertical landmark and unattached partial-Y extents.
-    // C. Finalize every child's site boxes, horizontal landmarks (via the
+    // C. Finalize every child's pin boxes, horizontal landmarks (via the
     //    row's Y map), and vertical landmarks (preserving solved LP coordinates
     //    for promised landmarks while mapping free landmarks via the child's
-    //    finalized site-anchored X map).
+    //    finalized pin-anchored X map).
     // D. Record any unpreserved geometric relations against the finalized boxes
     //    and landmark coordinates.
     struct SiteDraft<'a> {
@@ -1446,7 +1446,7 @@ pub(super) fn assign_nodes_and_contacts(
         }
     }
 
-    // Stage C: finalize every child's outline, site boxes, and horizontal &
+    // Stage C: finalize every child's outline, pin boxes, and horizontal &
     // vertical landmarks through the finalized piecewise-monotone maps.
     struct FinalizedChild<'a> {
         child: &'a super::ChildPlacementInput,
@@ -1509,8 +1509,8 @@ pub(super) fn assign_nodes_and_contacts(
             site_features.push((f, lbox));
         }
 
-        // Expand logical child outline to enclose every finalized site box and
-        // any promised vertical landmarks, then re-sync full-span through-sites.
+        // Expand logical child outline to enclose every finalized pin box and
+        // any promised vertical landmarks, then re-sync full-span through-pins.
         for (_, lbox) in &site_features {
             l_outline[0] = l_outline[0].min(lbox[0]);
             l_outline[1] = l_outline[1].min(lbox[1]);
@@ -1548,7 +1548,7 @@ pub(super) fn assign_nodes_and_contacts(
         }
 
         // Build per-child finalized X interpolator anchored at `p_outline`
-        // left/right, finalized non-spanning site X centers, and any solved
+        // left/right, finalized non-spanning pin X centers, and any solved
         // promised vertical landmarks.
         let outline_w_nm = (ch.outline_nm[2] - ch.outline_nm[0]).max(1);
         for (f, lbox) in &site_features {

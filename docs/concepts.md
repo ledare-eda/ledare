@@ -59,7 +59,7 @@ A different size or use is a declared variant. The parent's spec also checks the
 assembled circuit as a whole.
 
 Each child draws its own layout and publishes a checked physical interface
-(`interface(...)`) independently of its parent, declaring its exported sites,
+(`interface(...)`) independently of its parent, declaring its exported pins,
 landmarks, abutment and continuation offers, and parent connection requirements.
 The parent places and connects those cells against their published interfaces. A
 block without a spec, or that lists a shortfall that a foundry or its use would
@@ -140,6 +140,15 @@ transistor, a resistor, a capacitor, a diode and a bench's source are devices,
 blocks, `port("DUT.inp")`, and so is a block that only wraps a device. Where
 either may stand, as at a wire's end, the word that isn't the part's is refused
 with the one to write.
+
+**A port is what you connect to. A pin is where you connect to it.** A pin is a
+piece of a port's metal that a layout offers its parent, and a port has one or
+several: `expose(port("vdd"), pins = {"left": a, "right": b})` gives the block's
+port `vdd` two, and its parent lands on one of them with
+`pin(port("X1.vdd"), key = "left")`. So pins belong to a port, never to a part:
+"the pins of X1's port `vdd`", not "X1's pins". A subcell has no schematic and
+so no ports, and its pins are of the block's nets,
+`expose(net("tail"), access)`.
 
 A net has one name: an identifier, or the terminal or port that names it, the
 first of those on it in alphabetical order (`M1.d`). Where a net is asked for,

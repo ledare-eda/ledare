@@ -551,11 +551,11 @@ pub struct EligibleEnd {
     /// Pre-finishing rectangles belonging to this eligible conductor on
     /// `(layer, net)`.
     pub contributors: Vec<Rect>,
-    /// Placed child or private-subcell instance names whose forwarded sites
+    /// Placed child or private-subcell instance names whose forwarded pins
     /// contribute to this eligible end. During finishing, pre-finishing shapes
     /// flattened from these instances that stay within `strip`'s transverse
     /// span and edge-connect to `contributors` are recovered as backing
-    /// conductor rectangles without enlarging any public access site.
+    /// conductor rectangles without enlarging any public access pin.
     pub forwarded_instances: Vec<String>,
 }
 
@@ -577,9 +577,9 @@ impl EligibleEnd {
     /// candidates) to `self.strip` or existing in-span `self.contributors`.
     ///
     /// Shared across unexported local meeting wires (recovering the native tap
-    /// rail behind continuation segments) and forwarded child/subcell sites
-    /// (recovering full backing conductors behind partial exported access sites
-    /// such as `edge_part(...)` without enlarging the public site geometry).
+    /// rail behind continuation segments) and forwarded child/subcell pins
+    /// (recovering full backing conductors behind partial exported access pins
+    /// such as `edge_part(...)` without enlarging the public pin geometry).
     pub fn collect_in_span_contributors(
         &mut self,
         side: Side,
@@ -747,8 +747,8 @@ impl CheckedAbutment {
     }
 }
 
-/// A placed checked child access site whose exact rectilinear region bounds
-/// any finished pad or notch fill added at a cut landing on that site.
+/// A placed checked child access pin whose exact rectilinear region bounds
+/// any finished pad or notch fill added at a cut landing on that pin.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CheckedSite {
     pub layer: String,
@@ -1705,7 +1705,7 @@ fn blocker_in(
             }
         }
         if inside_site && !kept_in_site {
-            return Ok("checked child access site boundary".into());
+            return Ok("the edge of a checked child's pin".into());
         }
     }
     let (width, height) = enlarged.spans();

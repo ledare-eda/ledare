@@ -16,10 +16,10 @@ def core():
     ports = []
     for signal in ["inp", "inn"]:
         pins = gate(pair, net(signal))
-        ports.append(expose(net(signal), sites = {"p%d" % k: contact for k, contact in enumerate(pins)}) if len(pins) > 1 else expose(net(signal), pins[0]))
+        ports.append(expose(net(signal), pins = {"p%d" % k: contact for k, contact in enumerate(pins)}) if len(pins) > 1 else expose(net(signal), pins[0]))
     for signal in ["outn", "outp", "tail"]:
         pins = contacts(pair, net(signal))
-        ports.append(expose(net(signal), sites = {"p%d" % k: contact for k, contact in enumerate(pins)}) if len(pins) > 1 else expose(net(signal), pins[0]))
+        ports.append(expose(net(signal), pins = {"p%d" % k: contact for k, contact in enumerate(pins)}) if len(pins) > 1 else expose(net(signal), pins[0]))
     ports.append(expose(net("vss"), route_point("ground_pin", source = "ground.rail")))
     return interface(exports = ports)
 

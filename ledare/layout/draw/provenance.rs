@@ -184,7 +184,7 @@ pub enum RowShapeKind {
     ViaPad,
 }
 
-/// One resolved child site attribution produced when forwarding a child or
+/// One resolved child pin attribution produced when forwarding a child or
 /// subcell pin in `pass_pin`, carrying its exact clipped region (and bounding
 /// box) and transformed geometric representative points in parent coordinates.
 #[derive(Clone, Debug)]
@@ -199,7 +199,7 @@ pub struct ForwardedSite {
 /// Resolved attribution for a copied child/subcell pin in `pass_pin`: zero or
 /// more site-attributed [`ForwardedSite`] slices, plus any transformed
 /// geometric representative points preserved for an unattributed copied pin (a
-/// physical pin copied from a checked child outside every declared site) so
+/// drawn pin copied from a checked child outside every declared pin) so
 /// 1 nm parity is kept across rotations and mirrors even when no
 /// `ForwardedCopy` is emitted.
 #[derive(Clone, Debug, Default)]
@@ -421,7 +421,7 @@ impl DrawingProvenance {
                     } else {
                         (ap.start, ap.end)
                     };
-                    push_authored(site_handle, "site", start, end);
+                    push_authored(site_handle, "pin", start, end);
                 }
             }
             let active_site_keys_by_port: HashMap<&str, Vec<String>> = authored
@@ -718,7 +718,7 @@ impl DrawingProvenance {
     }
 
     /// Records a forwarded child pin copy (`pass_pin`) with its exact pushed
-    /// `shape_index`, `pin_index`, resolved site attributions, and transformed
+    /// `shape_index`, `pin_index`, resolved pin attributions, and transformed
     /// extraction points.
     #[allow(clippy::too_many_arguments)]
     pub fn record_forwarded_copy(
@@ -748,8 +748,8 @@ impl DrawingProvenance {
     }
 
     /// Like [`Self::record_forwarded_copy`], also preserving transformed
-    /// geometric representative points when `sites` is empty (a physical pin
-    /// copied from a checked child outside every declared site).
+    /// geometric representative points when `sites` is empty (a drawn pin
+    /// copied from a checked child outside every declared pin).
     #[allow(clippy::too_many_arguments)]
     pub fn record_forwarded_pin(
         &mut self,

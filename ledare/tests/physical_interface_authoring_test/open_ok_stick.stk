@@ -4,9 +4,9 @@
 layout(
     interface = interface(
         exports = [
-            expose(port("a"), site(port("X1.a"))),
-            expose(port("vdd"), site(port("X1.vdd"))),
-            expose(port("vss"), site(port("X1.vss"))),
+            expose(port("a"), pin(port("X1.a"))),
+            expose(port("vdd"), pin(port("X1.vdd"))),
+            expose(port("vss"), pin(port("X1.vss"))),
         ],
     ),
     frames = [

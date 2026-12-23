@@ -3,8 +3,8 @@
 
 """
     Two-level nested private subcell Stick fixture exercising multi-level whole forwards, explicit
-    private multi-site ports with optional sites, private landmarks, local wiring tapping a
-    forwarded pin, and exact-site forwarding without silent edge filtering.
+    private multi-pin ports with optional pins, private landmarks, local wiring tapping a forwarded
+    pin, and exact-pin forwarding without silent edge filtering.
 """
 
 vdd_left_cuts = {"gf180mcuD": None, "sky130A": "one"}[pdk()]
@@ -20,11 +20,11 @@ def leaf_cut():
                 forward(port("XB1.vdd")),
                 expose(
                     net("vss"),
-                    sites = {
-                        "left": site(port("XB1.vss"), key = "left"),
-                        "right": site(port("XB1.vss"), key = "right"),
+                    pins = {
+                        "left": pin(port("XB1.vss"), key = "left"),
+                        "right": pin(port("XB1.vss"), key = "right"),
                     },
-                    optional_sites = ["right"],
+                    optional_pins = ["right"],
                 ),
             ],
             landmarks = {"inner_mid": landmark_of(part("XB1"), "rails_mid")},
@@ -73,11 +73,11 @@ def mid_cut():
                 forward(port("XB1.vdd")),
                 expose(
                     net("vss"),
-                    sites = {
+                    pins = {
                         "main": contact_set(r_in, net("vss"), key = "left"),
                         "extra": contact_set(r_in, net("vss"), key = "right"),
                     },
-                    optional_sites = ["extra"],
+                    optional_pins = ["extra"],
                 ),
             ],
             landmarks = {"mid_rails": landmark_of(r_in, "inner_mid")},
@@ -112,9 +112,9 @@ layout(
             forward(port("XB1.vdd")),
             expose(
                 port("vss"),
-                sites = {
+                pins = {
                     "b1": contact_set(r_mid, net("vss"), key = "main"),
-                    "b2": site(port("XB2.vss"), key = "left"),
+                    "b2": pin(port("XB2.vss"), key = "left"),
                 },
             ),
         ],
@@ -123,7 +123,7 @@ layout(
             "right_mid": landmark_of(part("XB2"), "rails_mid"),
         },
         requires_from_parent = [
-            connect(port("vss"), all_sites = True),
+            connect(port("vss"), all_pins = True),
         ],
     ),
     frames = [
@@ -186,7 +186,7 @@ layout(
                             wire(
                                 net("vss"),
                                 v_vss_r := via(vss_col),
-                                contacts(r_xb2, only = [site(port("XB2.vss"), key = "right")]),
+                                contacts(r_xb2, only = [pin(port("XB2.vss"), key = "right")]),
                                 layer = "m4",
                                 to = "right",
                             ),

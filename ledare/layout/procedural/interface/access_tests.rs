@@ -114,7 +114,7 @@ fn duplicate_and_overlapping_union_operands_are_rejected() {
     let graph = out.expanded.graph.as_option().expect("graph");
     assert_eq!(graph.exports.len(), 2);
 
-    // Repeated segment, run+member, member+run, rail+extension, rail+route point, and overlapping sites fail.
+    // Repeated segment, run+member, member+run, rail+extension, rail+route point, and overlapping pins fail.
     for (label, extra_decl, iface_body) in [
         (
             "repeated segment",
@@ -147,9 +147,9 @@ fn duplicate_and_overlapping_union_operands_are_rejected() {
             "exports = [expose(port(\"vdd\"), union(vdd_rail, vdd_t))]",
         ),
         (
-            "overlapping named sites",
+            "overlapping named pins",
             "",
-            "exports = [expose(port(\"vdd\"), sites = {\"a\": y_mid, \"b\": run(y_top)})], requires_from_parent = [connect(port(\"vdd\"), all_sites = True)]",
+            "exports = [expose(port(\"vdd\"), pins = {\"a\": y_mid, \"b\": run(y_top)})], requires_from_parent = [connect(port(\"vdd\"), all_pins = True)]",
         ),
     ] {
         let src = make_src(extra_decl, iface_body);
@@ -160,18 +160,18 @@ fn duplicate_and_overlapping_union_operands_are_rejected() {
         );
     }
 
-    // Repeated child site in union is also rejected.
+    // Repeated child pin in union is also rejected.
     let dup_site = program(
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          xc = placed.cell(part(\"XC\"))\n\
-         return interface(exports = [expose(port(\"vdd\"), union(xc.port(\"vdd\").site(\"left\"), xc.port(\"vdd\").site(\"left\")))])\n",
+         return interface(exports = [expose(port(\"vdd\"), union(xc.port(\"vdd\").pin(\"left\"), xc.port(\"vdd\").pin(\"left\")))])\n",
     );
     let err = err_text(&dup_site, &checked_dac_inputs(&dup_site, false));
     assert!(
         err.contains("more than once"),
-        "duplicate child site must fail:\n{err}"
+        "duplicate child pin must fail:\n{err}"
     );
 
     // Chained `continues` segment with implicit width followed by a segment with
@@ -232,7 +232,7 @@ fn tap_rail_via_aliased_continuation_tail_tracks_extra_segments_and_contributes(
          tail = segment(\"vss_tail\", lift, boundary(\"west\", layer = \"m1\", side = \"left\"), layer = \"m1\", direction = \"left\")\n\
          return interface(\n\
              exports = [\n\
-                 expose(port(\"vdd\"), xc.port(\"vdd\").site(\"right\")),\n\
+                 expose(port(\"vdd\"), xc.port(\"vdd\").pin(\"right\")),\n\
                  expose(port(\"vss\"), rvss),\n\
              ],\n\
              guarantees = [\n\
@@ -284,8 +284,8 @@ fn procedural_run_separates_uncontinued_segment_from_continued_bridge_at_ordinar
              arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
              placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
              xc = placed.cell(part(\"XC\"))\n\
-             s_left = xc.port(\"vdd\").site(\"left\")\n\
-             s_right = xc.port(\"vdd\").site(\"right\")\n\
+             s_left = xc.port(\"vdd\").pin(\"left\")\n\
+             s_right = xc.port(\"vdd\").pin(\"right\")\n\
              t_cont = route_point(\"t_cont\", source = s_left, continues = True)\n\
              t_ord = route_point(\"t_ord\", source = s_right)\n\
              bridge = segment(\"vdd_bridge\", t_cont, t_ord, layer = \"m1\", direction = \"up\")\n\
@@ -293,7 +293,7 @@ fn procedural_run_separates_uncontinued_segment_from_continued_bridge_at_ordinar
              return interface(\n\
                  exports = [\n\
                      expose(port(\"vdd\"), union(s_left, s_right, tail, run(bridge))),\n\
-                     expose(port(\"vss\"), xc.port(\"vss\").site()),\n\
+                     expose(port(\"vss\"), xc.port(\"vss\").pin()),\n\
                  ],\n\
              )\n"
         ))

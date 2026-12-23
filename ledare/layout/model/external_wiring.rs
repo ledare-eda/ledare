@@ -14,17 +14,17 @@
 //!    from supplying attachments or linking components.
 //! 2. Each placed checked child `(occurrence, port, site_key)` is a single
 //!    graph node preserving continuity across its own exact canonical region,
-//!    with no edge added between distinct sites or distinct pins of the same
+//!    with no edge added between distinct ports or distinct pins of the same
 //!    child merely because the child connects them internally.
 //! 3. Attachments occur only through layer-wise parent via landings wholly
-//!    enclosed within one site (never retrying a via pad as a same-layer wire),
+//!    enclosed within one pin (never retrying a via pad as a same-layer wire),
 //!    same-layer parent wires or terminals sharing a continuous cross-section
-//!    at least `min_width_nm` long, or direct mating seams between sites of
+//!    at least `min_width_nm` long, or direct mating seams between pins of
 //!    different instances sharing a continuous cross-section at least
 //!    `min_width_nm` long.
-//! 4. Every published parent site (including unions of child sites) must be
+//! 4. Every published parent pin (including unions of child pins) must be
 //!    wholly covered on its declared layer by one external component without
-//!    manufacturing a bridge across disconnected child sites or leaving a gap.
+//!    manufacturing a bridge across disconnected child pins or leaving a gap.
 //! 5. Internal nets require one common component across all internal choices
 //!    plus a second distinct logical endpoint whenever a connected child pin is
 //!    present. Exported nets require every internal choice `I` to contain some
@@ -181,7 +181,7 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
 
     // 3. Unconditionally validate connected support for every individual
     //    `PrivateSite` across all flattened private subcells, even when no via
-    //    landing was deferred on that site.
+    //    landing was deferred on that pin.
     for ps in &input.drawing_bindings.private_sites {
         if let Err(violation) =
             validate_private_site_support(ps, &private_support_by_net, &context.locations)

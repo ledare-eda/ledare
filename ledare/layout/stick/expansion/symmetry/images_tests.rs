@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Tests of when two sites are each other's images by their canonical
-//! regions, and of a checked site without a valid one.
+//! Tests of when two pins are each other's images by their canonical
+//! regions, and of a checked pin without a valid one.
 
 use std::sync::Arc;
 
@@ -186,10 +186,10 @@ fn nonrectangular_sites_require_exact_region_reflection_under_symmetry() {
             expose(port("outn"), p_outn),
             expose(port("outp"), p_outp),
             expose(port("vdd"), p_vdd),
-            expose(port("vss"), sites = {"top_vss": site(port("XS.s")), "bot_vss": site(port("XV.s"))}),
+            expose(port("vss"), pins = {"top_vss": pin(port("XS.s")), "bot_vss": pin(port("XV.s"))}),
         ],
         requires_from_parent = [
-            connect(port("vss"), all_sites = True),
+            connect(port("vss"), all_pins = True),
         ],
     ),
     frames = [
@@ -292,7 +292,7 @@ fn nonrectangular_sites_require_exact_region_reflection_under_symmetry() {
     };
 
     // 1. Two upright L-shapes (both horizontal arms at the bottom) are NOT vertical mirror images:
-    //    `mirror_y` must not pair them and must list both as unpaired at their `site(...)` spans.
+    //    `mirror_y` must not pair them and must list both as unpaired at their `pin(...)` spans.
     let mut upright_rows = base_rows.clone();
     set_l_site(&mut upright_rows, "XS", 4000, false);
     set_l_site(&mut upright_rows, "XV", 1000, false);
@@ -318,18 +318,18 @@ fn nonrectangular_sites_require_exact_region_reflection_under_symmetry() {
         "both upright L-shapes must be reported unpaired: {:?}",
         exp_upright.unpaired
     );
-    let xs_span_start = doc.find(r#"site(port("XS.s"))"#).expect("XS span") as u32;
-    let xv_span_start = doc.find(r#"site(port("XV.s"))"#).expect("XV span") as u32;
+    let xs_span_start = doc.find(r#"pin(port("XS.s"))"#).expect("XS span") as u32;
+    let xv_span_start = doc.find(r#"pin(port("XV.s"))"#).expect("XV span") as u32;
     for u in &exp_upright.unpaired {
         if u.contact.contains("XS") {
             assert_eq!(
                 u.start, xs_span_start,
-                "XS unpaired span must point to site(port(\"XS.s\"))"
+                "XS unpaired span must point to pin(port(\"XS.s\"))"
             );
         } else {
             assert_eq!(
                 u.start, xv_span_start,
-                "XV unpaired span must point to site(port(\"XV.s\"))"
+                "XV unpaired span must point to pin(port(\"XV.s\"))"
             );
         }
     }
@@ -401,15 +401,11 @@ fn checked_site_without_valid_site_region_refused_in_symmetry_expansion() {
     .unwrap();
 
     for (label, bad_region, expected) in [
-        (
-            "missing",
-            MessageField::none(),
-            "missing its canonical site_region",
-        ),
+        ("missing", MessageField::none(), "has no canonical region"),
         (
             "empty",
             MessageField::some(CanonicalRegion::default()),
-            "empty canonical site_region",
+            "an empty canonical region",
         ),
         (
             "malformed",
@@ -426,7 +422,7 @@ fn checked_site_without_valid_site_region_refused_in_symmetry_expansion() {
                 }],
                 ..Default::default()
             }),
-            "malformed canonical site_region",
+            "a malformed canonical region",
         ),
     ] {
         let mut rows = base_rows.clone();
@@ -441,7 +437,7 @@ fn checked_site_without_valid_site_region_refused_in_symmetry_expansion() {
         let errs = crate::expand_freeing(&variant, &rows, &facts, &crate::Free::Nothing)
             .map_err(messages)
             .expect_err(&format!(
-                "{label}: checked site must refuse invalid site_region"
+                "{label}: checked pin must refuse an invalid region"
             ));
         assert!(
             errs.iter().any(|e| e.contains(expected)),

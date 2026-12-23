@@ -286,7 +286,7 @@ def layout():
     # The tracks in the channel above the slices: outp's and ibias's left to
     # their columns, outn's and vss's right to theirs. Each slice exports its
     # full-height ibias column so the block can land on it above and forward
-    # it as an ibias access site at the bottom edge.
+    # it as an ibias access pin at the bottom edge.
     upper = contacts(bits_row, net("ibias"))
     outp_turn, outp_track = _track(reference, bits_row, "outp", contacts(bits_row, net("outp")), "left")
     outn_turn, outn_track = _track(reference, bits_row, "outn", contacts(bits_row, net("outn")), "right")
@@ -339,13 +339,13 @@ def layout():
             expose(port("vss"), vss),
             expose(
                 port("ibias"),
-                sites = {
-                    "bit%d" % i: placed.cell(bit_cells[i]).site(net("ibias"))
+                pins = {
+                    "bit%d" % i: placed.cell(bit_cells[i]).pin(net("ibias"))
                     for i in range(bits)
                 },
             ),
         ] + [
-            expose(port(signal), placed.cell(bit_cells[i]).site(net(signal)))
+            expose(port(signal), placed.cell(bit_cells[i]).pin(net(signal)))
             for i in range(bits)
             for signal in (LETTERS[i], LETTERS[i] + "n")
         ],

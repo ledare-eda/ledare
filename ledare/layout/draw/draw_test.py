@@ -1756,15 +1756,15 @@ def _drawn_parameters(pdk: pdk_lib.Pdk) -> DrawnParameters:
 _DAC = """layout(
     interface = interface(
         exports = [
-            expose(port("topp"), sites = {"xc": site(port("XC.inp")), "xp": site(port("XP.top"))}),
-            expose(port("topn"), sites = {"xc": site(port("XC.inn")), "xn": site(port("XN.top"))}),
-            expose(port("vdd"), site(port("XC.vdd"))),
-            expose(port("vss"), sites = {"xc": site(port("XC.vss")), "xp": site(port("XP.vss")), "xn": site(port("XN.vss"))}),
+            expose(port("topp"), pins = {"xc": pin(port("XC.inp")), "xp": pin(port("XP.top"))}),
+            expose(port("topn"), pins = {"xc": pin(port("XC.inn")), "xn": pin(port("XN.top"))}),
+            expose(port("vdd"), pin(port("XC.vdd"))),
+            expose(port("vss"), pins = {"xc": pin(port("XC.vss")), "xp": pin(port("XP.vss")), "xn": pin(port("XN.vss"))}),
         ],
         requires_from_parent = [
-            connect(port("topp"), all_sites = True),
-            connect(port("topn"), all_sites = True),
-            connect(port("vss"), all_sites = True),
+            connect(port("topp"), all_pins = True),
+            connect(port("topn"), all_pins = True),
+            connect(port("vss"), all_pins = True),
         ],
     ),
     frames = [
@@ -4288,7 +4288,7 @@ class LoweringTest(_Expected):
                 self.assertEqual([f for f in rust if rust[f] is not None], [])
 
     def test_a_pass_through_of_no_contact_is_refused_alike(self) -> None:
-        # The DAC's forwarded site of a contact that no row has: refused after
+        # The DAC's forwarded pin of a contact that no row has: refused after
         # the drawing's banner in `NativeRows.contact`'s words, alike.
         argv, _ = self.dac_line()
 

@@ -750,7 +750,7 @@ pub(crate) fn bounds_by_option<S: Solver + Clone>(
     for choice in &fixed_found.choices {
         let options: Vec<Vec<Wide>> = choice.options.iter().map(|o| o.edges.clone()).collect();
         let reason = format!(
-            "{}: escape lane on a maximal rectangle of its nonrectangular site",
+            "{}: escape lane on a maximal rectangle of its nonrectangular pin",
             choice.access
         );
         let names = vec![
@@ -815,7 +815,7 @@ pub(crate) fn bounds_by_option<S: Solver + Clone>(
                     ),
                     options: choice.options.iter().map(|o| o.edges.clone()).collect(),
                     reason: format!(
-                        "{}: escape lane on a maximal rectangle of its nonrectangular site",
+                        "{}: escape lane on a maximal rectangle of its nonrectangular pin",
                         choice.access
                     ),
                     names: vec![

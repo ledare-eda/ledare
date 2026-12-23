@@ -36,7 +36,7 @@ pub(super) struct WiringContext<'a> {
     /// `(instance, child_port) -> can_leave_open` of the placed checked children.
     pub(super) child_can_leave_open: HashMap<(String, String), bool>,
     /// Finishing shape indices of cell 0, which never join anything. Those that
-    /// [`Self::finishing_on`] gives can still support a public site.
+    /// [`Self::finishing_on`] gives can still support a public pin.
     pub(super) excluded_finishing_shapes: HashSet<u32>,
     /// Shapes whose only contributions are forwarded copies.
     pub(super) pure_forwarded_copy_shapes: HashSet<u32>,

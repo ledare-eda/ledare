@@ -23,7 +23,7 @@ def stage_one():
                 expose(net("inn2"), w_inn2),
                 expose(net("outn2"), w_outn2),
                 expose(net("outp2"), w_outp2),
-                expose(net("vss"), sites = {"left": vl, "right": vr}),
+                expose(net("vss"), pins = {"left": vl, "right": vr}),
             ],
         ),
         frames = [
@@ -106,7 +106,7 @@ def stage_two():
                 expose(net("inn4"), w_inn4),
                 expose(net("outn4"), w_outn4),
                 expose(net("outp4"), w_outp4),
-                expose(net("vss"), sites = {"left": vl, "right": vr}),
+                expose(net("vss"), pins = {"left": vl, "right": vr}),
             ],
         ),
         frames = [

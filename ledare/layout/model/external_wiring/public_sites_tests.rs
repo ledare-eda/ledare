@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Published sites that are unions of child sites, forwarded copies and parent
+//! Published pins that are unions of child pins, forwarded copies and parent
 //! metal.
 
 use std::collections::BTreeSet;
@@ -20,7 +20,7 @@ fn export_union_rejects_unbridged_adjacent_sites_and_cross_layer_gap() {
     let pdk = test_pdk();
     let id_tf = Transform::checked(0, 0, 0, false).unwrap();
 
-    // Two adjacent sites of ONE child forming a rectangle [0, 600]x[0, 300] on m2.
+    // Two adjacent pins of ONE child forming a rectangle [0, 600]x[0, 300] on m2.
     let child_adj = mk_iface(
         vec![mk_port(
             "p",
@@ -69,7 +69,7 @@ fn export_union_rejects_unbridged_adjacent_sites_and_cross_layer_gap() {
     });
     assert!(
         !res.passed,
-        "unbridged union across two child sites must fail"
+        "unbridged union across two child pins must fail"
     );
     assert!(res.entries.iter().any(|e| {
         e.diagnostics.iter().any(|d| {
@@ -147,7 +147,7 @@ fn export_union_rejects_unbridged_adjacent_sites_and_cross_layer_gap() {
     });
     assert!(
         !res_gap.passed,
-        "m3 bridge cannot fill a gap in an advertised m2 site"
+        "m3 bridge cannot fill a gap in an advertised m2 pin"
     );
     assert!(
         res_gap
@@ -244,8 +244,8 @@ fn private_pass_through_forwarded_copies_preserve_child_site_support_without_bri
         res.entries
     );
 
-    // 2. Forwarded copies must NEVER bridge two disconnected child sites into
-    //    one published union site without a genuine external parent join.
+    // 2. Forwarded copies must NEVER bridge two disconnected child pins into
+    //    one published union pin without a genuine external parent join.
     let child_dual = mk_iface(
         vec![mk_port(
             "vdd",
@@ -300,7 +300,7 @@ fn private_pass_through_forwarded_copies_preserve_child_site_support_without_bri
     });
     assert!(
         !res_unbr.passed,
-        "forwarded copies across two unbridged child sites must still fail export_union"
+        "forwarded copies across two unbridged child pins must still fail export_union"
     );
     assert!(res_unbr.entries.iter().any(|e| {
         e.diagnostics
@@ -343,7 +343,7 @@ fn private_pass_through_forwarded_copies_preserve_child_site_support_without_bri
 
     let mut pb_ext_bad = ParentBuilder::default();
     pb_ext_bad.add_forwarded_copy_origin(("X1", "vdd", ""), ("vdd", ""), "m3", (0, 400, 300, 700));
-    // Corner-only wire at `(300, 700)` cannot join the forwarded child site.
+    // Corner-only wire at `(300, 700)` cannot join the forwarded child pin.
     pb_ext_bad.add_wire("m3", "vdd", (300, 700, 600, 1000));
     let (tree_ext_bad, db_ext_bad) = pb_ext_bad.finish();
     let res_ext_bad = check_external_wiring(&ExternalWiringInput {

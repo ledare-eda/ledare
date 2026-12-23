@@ -24,7 +24,7 @@ mod _physical_interface {
     }
 
     /// Canonical deterministic public bytes of a serialized `PhysicalInterface`,
-    /// after normalizing all site regions and excluding ONLY `identity.target_label`.
+    /// after normalizing all pin regions and excluding ONLY `identity.target_label`.
     #[pyfunction]
     fn canonical_public_bytes<'py>(
         py: Python<'py>,

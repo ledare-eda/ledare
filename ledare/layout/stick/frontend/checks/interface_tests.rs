@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Tests of `interface(...)`'s own checks: that every port of the block or
-//! the cut is declared, the policies of its sites, its forwards through
+//! the cut is declared, the policies of its pins, its forwards through
 //! private subcells, and its guarantees.
 
 use crate::tests::fixtures::{
@@ -146,7 +146,7 @@ fn multi_site_diagram(sites_block: &str, optional: &str, requires_block: &str) -
     let opt_line = if optional.is_empty() {
         String::new()
     } else {
-        format!("                optional_sites = {optional},\n")
+        format!("                optional_pins = {optional},\n")
     };
     format!(
         r#"layout(
@@ -168,7 +168,7 @@ fn multi_site_diagram(sites_block: &str, optional: &str, requires_block: &str) -
         exports = [
             expose(
                 port("vdd"),
-                sites = {{
+                pins = {{
 {sites_block}                }},
 {opt_line}            ),
         ],
@@ -185,9 +185,9 @@ fn static_policy_checks_accept_valid_forms_and_reject_invalid_ones() {
     let facts = simple_facts(&["vdd"], &[]);
     let three_sites = "                    \"a\": c1,\n                    \"b\": c2,\n                    \"c\": c3,\n";
 
-    // 1. Valid: `all_sites = True`, `all_of`, `any_of`, overlapping non-contained `(a,b)` + `(b,c)`.
+    // 1. Valid: `all_pins = True`, `all_of`, `any_of`, overlapping non-contained `(a,b)` + `(b,c)`.
     for valid_req in [
-        "            connect(port(\"vdd\"), all_sites = True),\n",
+        "            connect(port(\"vdd\"), all_pins = True),\n",
         "            connect(port(\"vdd\"), all_of = [\"a\", \"b\", \"c\"]),\n",
         "            connect(port(\"vdd\"), any_of = [\"a\", \"b\", \"c\"]),\n",
         "            connect(port(\"vdd\"), any_of = [\"a\", \"b\"]),\n            connect(port(\"vdd\"), any_of = [\"b\", \"c\"]),\n",
@@ -197,35 +197,35 @@ fn static_policy_checks_accept_valid_forms_and_reject_invalid_ones() {
             .unwrap_or_else(|e| panic!("expected valid for {valid_req}: {e:?}"));
     }
 
-    // 2. Valid single-site: omitted connect, explicit `all_sites = True`, or singleton naming sole site.
+    // 2. Valid single-pin: omitted connect, explicit `all_pins = True`, or singleton naming sole pin.
     let one_site = "                    \"only_s\": c1,\n";
     for valid_single in [
         "",
-        "            connect(port(\"vdd\"), all_sites = True),\n",
+        "            connect(port(\"vdd\"), all_pins = True),\n",
         "            connect(port(\"vdd\"), all_of = [\"only_s\"]),\n",
         "            connect(port(\"vdd\"), any_of = [\"only_s\"]),\n",
     ] {
         let txt = multi_site_diagram(one_site, "", valid_single);
         resolve_text(&txt, &facts)
-            .unwrap_or_else(|e| panic!("expected valid single-site {valid_single}: {e:?}"));
+            .unwrap_or_else(|e| panic!("expected valid single-pin {valid_single}: {e:?}"));
     }
 
-    // 3. Missing policy on multi-site port: shows BOTH `all_sites = True` AND `any_of`.
+    // 3. Missing policy on multi-pin port: shows BOTH `all_pins = True` AND `any_of`.
     let missing_txt = multi_site_diagram(three_sites, "", "");
     let errs = resolve_text(&missing_txt, &facts).expect_err("missing policy must fail");
     let joined = errs.join("\n");
     assert!(
-        joined.contains("all_sites = True") && joined.contains("any_of = [\"a\", \"b\", \"c\"]"),
+        joined.contains("all_pins = True") && joined.contains("any_of = [\"a\", \"b\", \"c\"]"),
         "{joined}"
     );
 
-    // 4. Uncovered sites: shows existing active declarations alongside uncovered sites.
+    // 4. Uncovered pins: shows existing active declarations alongside uncovered pins.
     let uncovered_txt = multi_site_diagram(
         three_sites,
         "",
         "            connect(port(\"vdd\"), all_of = [\"a\"]),\n",
     );
-    let errs = resolve_text(&uncovered_txt, &facts).expect_err("uncovered sites must fail");
+    let errs = resolve_text(&uncovered_txt, &facts).expect_err("uncovered pins must fail");
     let joined = errs.join("\n");
     assert!(
         joined.contains("b") && joined.contains("c") && joined.contains("all_of"),
@@ -241,7 +241,7 @@ fn static_policy_checks_accept_valid_forms_and_reject_invalid_ones() {
     let errs = resolve_text(&opt_only, &facts).expect_err("all optional must fail");
     assert!(errs.join("\n").contains("optional"), "{errs:?}");
 
-    // 6. Optional site named in `connect` rejected.
+    // 6. Optional pin named in `connect` rejected.
     let opt_in_conn = multi_site_diagram(
         three_sites,
         "[\"c\"]",
@@ -336,7 +336,7 @@ fn forward_forward_group_and_private_subcell_interface_static_checks_and_formatt
 
     // 1. Canonical formatter round-trips `forward(...)` and `forward_group(..., without = [...])`,
     //    and two nested private cuts (`outer -> mid_sub -> inner_sub`) with whole forwards,
-    //    explicit `optional_sites`, `key`, and `landmark_of(row, ...)` resolve cleanly.
+    //    explicit `optional_pins`, `key`, and `landmark_of(row, ...)` resolve cleanly.
     let nested_ok = r#"def inner_sub():
     return layout(
         interface = interface(
@@ -345,7 +345,7 @@ fn forward_forward_group_and_private_subcell_interface_static_checks_and_formatt
                 expose(net("out_b2"), b2_col),
                 expose(net("internal_mid"), mid_col),
                 forward(port("XD.vdd")),
-                expose(net("vss"), sites = {"main": vss_col, "aux": vss_aux}, optional_sites = ["aux"]),
+                expose(net("vss"), pins = {"main": vss_col, "aux": vss_aux}, optional_pins = ["aux"]),
             ],
             landmarks = {"mid_line": midline(mid_col)},
         ),
@@ -484,22 +484,22 @@ layout(
     // 2. Private subcell rejects `requires_from_parent`.
     let bad_priv_req = nested_ok.replace(
         "landmarks = {\"mid_line\": midline(mid_col)},",
-        "landmarks = {\"mid_line\": midline(mid_col)},\n            requires_from_parent = [connect(port(\"vss\"), all_sites = True)],",
+        "landmarks = {\"mid_line\": midline(mid_col)},\n            requires_from_parent = [connect(port(\"vss\"), all_pins = True)],",
     );
     let err = resolve_text(&bad_priv_req, &facts)
         .expect_err("private subcell requires_from_parent must fail")
         .join("\n");
     assert!(err.contains("requires_from_parent"), "{err}");
 
-    // 3. Private subcell rejects marking every site optional.
+    // 3. Private subcell rejects marking every pin optional.
     let bad_all_opt = nested_ok.replace(
-        "optional_sites = [\"aux\"]",
-        "optional_sites = [\"main\", \"aux\"]",
+        "optional_pins = [\"aux\"]",
+        "optional_pins = [\"main\", \"aux\"]",
     );
     let err = resolve_text(&bad_all_opt, &facts)
         .expect_err("all-optional private port must fail")
         .join("\n");
-    assert!(err.contains("every site as optional"), "{err}");
+    assert!(err.contains("every pin as optional"), "{err}");
 
     // 4. Broken forward chain: `forward_group(part("XD"), "bits")` without excluding rewritten `b2`
     //    fails naming intervening private subcell `inner_sub`, its explicit `expose(net("out_b2"), ...)`,
@@ -519,7 +519,7 @@ layout(
     );
 
     // 5. Broken forward chain on single `forward(port("XD.vss"))` fails naming intervening `inner_sub`,
-    //    site keys `"main"`, `"aux"`, and suggesting `contact_set`.
+    //    pin keys `"main"`, `"aux"`, and suggesting `contact_set`.
     let broken_single = nested_ok.replace(
         "expose(net(\"vss\"), contact_set(r_in, net(\"vss\"), key = \"main\")),",
         "forward(port(\"XD.vss\")),",
@@ -535,14 +535,14 @@ layout(
         "{err}"
     );
 
-    // 6. Reaching through private subcell with `site(port("XD.vdd"))` or `landmark_of(part("XD"), ...)` is rejected
+    // 6. Reaching through private subcell with `pin(port("XD.vdd"))` or `landmark_of(part("XD"), ...)` is rejected
     //    naming intervening private subcell and row.
     let reach_site = nested_ok.replace(
         "forward(port(\"XD.vdd\")),\n                expose(net(\"vss\"), contact_set(r_in, net(\"vss\"), key = \"main\")),",
-        "expose(net(\"vdd\"), site(port(\"XD.vdd\"))),\n                expose(net(\"vss\"), contact_set(r_in, net(\"vss\"), key = \"main\")),",
+        "expose(net(\"vdd\"), pin(port(\"XD.vdd\"))),\n                expose(net(\"vss\"), contact_set(r_in, net(\"vss\"), key = \"main\")),",
     );
     let err = resolve_text(&reach_site, &facts)
-        .expect_err("site() reaching through private subcell must fail")
+        .expect_err("pin() reaching through private subcell must fail")
         .join("\n");
     assert!(
         err.contains("cannot reach through private subcell `inner_sub`") && err.contains("`r_in`"),
@@ -605,7 +605,7 @@ layout(
     // 9. Attaching local `connect(...)` to a forwarded port at block scope is rejected.
     let bad_connect = nested_ok.replace(
         "landmarks = {\"top_ref\": landmark_of(r_mid, \"mid_ref\")},",
-        "landmarks = {\"top_ref\": landmark_of(r_mid, \"mid_ref\")},\n        requires_from_parent = [connect(port(\"vdd\"), all_sites = True)],",
+        "landmarks = {\"top_ref\": landmark_of(r_mid, \"mid_ref\")},\n        requires_from_parent = [connect(port(\"vdd\"), all_pins = True)],",
     );
     let err = resolve_text(&bad_connect, &facts)
         .expect_err("connect on forwarded port must fail")
@@ -651,7 +651,7 @@ fn continuable_and_contacts_continues_parse_roundtrip_and_static_checks() {
         ],
     );
 
-    // 1. Valid `continuable(...)` (sole-site omission, named site, optional site, `along`, `to`,
+    // 1. Valid `continuable(...)` (sole-pin omission, named pin, optional pin, `along`, `to`,
     //    `when = False` suppression) and `contacts(..., continues = True)` round-trip cleanly.
     let valid = r#"never = False
 
@@ -659,7 +659,7 @@ layout(
     interface = interface(
         exports = [
             expose(port("a"), col_a),
-            expose(port("y"), sites = {"main": col_y, "opt": col_y_opt}, optional_sites = ["opt"]),
+            expose(port("y"), pins = {"main": col_y, "opt": col_y_opt}, optional_pins = ["opt"]),
             expose(port("vdd"), w_vdd),
             expose(port("vss"), w_vss),
         ],
@@ -720,7 +720,7 @@ layout(
     assert_eq!(print(&doc2), printed);
     resolve_text(valid, &facts).unwrap_or_else(|e| panic!("valid continuable must resolve: {e:?}"));
 
-    // 2. Reject duplicate active `continuable` on same site (even on different axes).
+    // 2. Reject duplicate active `continuable` on same pin (even on different axes).
     let dup = valid.replace("never = False\n\n", "").replace(
         "continuable(port(\"vdd\"), to = \"left\", when = never),",
         "continuable(port(\"vdd\"), to = \"top\"),",
@@ -733,19 +733,19 @@ layout(
         "{err}"
     );
 
-    // 3. Reject omitted `site` on multi-site port and unknown `site` key.
+    // 3. Reject omitted `key` on multi-pin port and unknown `key`.
     let omit_multi = valid.replace(
         "continuable(port(\"y\"), key = \"opt\", along = col_y_opt, to = \"bottom\"),",
         "continuable(port(\"y\"), along = col_y_opt, to = \"bottom\"),",
     );
     let err = resolve_text(&omit_multi, &facts)
-        .expect_err("omitting site on multi-site port must fail")
+        .expect_err("omitting pin on multi-pin port must fail")
         .join("\n");
-    assert!(err.contains("multi-site") || err.contains("site"), "{err}");
+    assert!(err.contains("multi-pin") || err.contains("pin"), "{err}");
 
     let bad_site = valid.replace("key = \"opt\"", "key = \"ghost\"");
     let err = resolve_text(&bad_site, &facts)
-        .expect_err("unknown site key must fail")
+        .expect_err("unknown pin key must fail")
         .join("\n");
     assert!(err.contains("ghost"), "{err}");
 
@@ -824,7 +824,7 @@ fn reaches_reaches_group_abut_and_line_at_static_checks() {
         port_indices: vec![0, 1],
     });
 
-    // 1. Valid `reaches` (single edge, list of edges, `site`, `along`, `when = False`),
+    // 1. Valid `reaches` (single edge, list of edges, `key`, `along`, `when = False`),
     //    `reaches_group`, and optional `line_at(x = None)` / `line_at(x = 0)` round-trip cleanly.
     let valid = r#"never = False
 unset = None
@@ -834,7 +834,7 @@ layout(
         exports = [
             expose(port("b0"), col_b0),
             expose(port("b1"), col_b1),
-            expose(port("y"), sites = {"main": col_y, "aux": col_y_aux}),
+            expose(port("y"), pins = {"main": col_y, "aux": col_y_aux}),
             expose(port("vdd"), w_vdd),
             expose(port("vss"), w_vss),
         ],
@@ -843,7 +843,7 @@ layout(
             "b1_x": midline(col_b1),
         },
         requires_from_parent = [
-            connect(port("y"), all_sites = True),
+            connect(port("y"), all_pins = True),
         ],
         guarantees = [
             abut("top", "bottom", "left", "right"),
@@ -939,7 +939,7 @@ layout(
         .collect();
     assert_eq!(active_line_ats, vec![0]);
 
-    // 2. Duplicate explicit `reaches` vs `reaches_group` on same `(port, site, side)` fails
+    // 2. Duplicate explicit `reaches` vs `reaches_group` on same `(port, pin, side)` fails
     //    naming BOTH declarations!
     let dup_group = valid.replace(
         "reaches(port(\"b0\"), to = \"bottom\", when = never),",
@@ -978,7 +978,7 @@ layout(
         "union in reaches along must fail at read"
     );
 
-    // 4. `reaches_group` member with multiple sites fails naming BOTH group and member!
+    // 4. `reaches_group` member with multiple pins fails naming BOTH group and member!
     let mut multi_facts = facts.clone();
     multi_facts.port_groups.push(PortGroupFacts {
         name: "bad_group".into(),
@@ -989,7 +989,7 @@ layout(
         "reaches(port_group(\"bad_group\"), to = \"bottom\"),",
     );
     let err = resolve_text(&multi_member, &multi_facts)
-        .expect_err("reaches_group on multi-site member must fail")
+        .expect_err("reaches_group on multi-pin member must fail")
         .join("\n");
     assert!(
         err.contains("reaches(port_group(\"bad_group\"))") && err.contains("\"y\""),

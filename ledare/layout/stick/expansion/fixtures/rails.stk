@@ -6,9 +6,9 @@ layout(
         exports = [
             expose(
                 port("vss"),
-                sites = {"col": edge_part(far, "bottom"), "rail": edge_part(ground, "left")},
+                pins = {"col": edge_part(far, "bottom"), "rail": edge_part(ground, "left")},
             ),
-            expose(port("vdd"), sites = {"col": vdd_col, "rail": run_at_end(top, "right")}),
+            expose(port("vdd"), pins = {"col": vdd_col, "rail": run_at_end(top, "right")}),
         ],
         requires_from_parent = [
             connect(port("vss"), any_of = ["col", "rail"]),

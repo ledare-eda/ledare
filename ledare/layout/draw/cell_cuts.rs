@@ -97,8 +97,8 @@ struct PlacedPin {
     outer_net: String,
     /// Index of this pin in `Geometry.pins` when `site_key` is `None`.
     pin_index: usize,
-    /// Checked physical-interface site key (`Some("")` for a single unnamed
-    /// checked site, `Some(key)` for a named site, `None` for legacy
+    /// Checked physical-interface pin key (`Some("")` for a single unnamed
+    /// checked pin, `Some(key)` for a named pin, `None` for legacy
     /// `Geometry.pins` contacts).
     site_key: Option<String>,
 }

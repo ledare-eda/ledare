@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Checked two-frame comparator-style procedural layout using landmark alignment,
-site filters, placed instance selectors, and unions."""
+pin filters, placed instance selectors, and unions."""
 
 def layout():
     """Draw the two-frame aligned parent and return its checked physical interface.
@@ -22,7 +22,7 @@ def layout():
     xl = placed.cell(part("XL"))
     xr = placed.cell(part("XR"))
 
-    # Feed both required `vdd` sites on each child by their keys, and leave the
+    # Feed both required `vdd` pins on each child by their keys, and leave the
     # optional `bus`.
     [vdd_ll_c] = contacts(left_buf, net("vdd"), key = "left")
     [vdd_lr_c] = contacts(left_buf, net("vdd"), key = "right")
@@ -38,9 +38,9 @@ def layout():
     vdd_r_span = segment("s_vdd_rs", a_vdd_rl.landing, a_vdd_rr.landing, layer = "m4", direction = "right")
     vdd_right = segment("s_vdd_r", a_vdd_rr.landing, boundary("b_vdd_r", layer = "m4", side = "right"), layer = "m4", direction = "right")
 
-    # Select vss sites explicitly via `site(...)` in `only`.
-    [vss_l_c] = contacts(left_buf, net("vss"), only = [site(port("XL.vss"), key = "left")])
-    [vss_r_c] = contacts(right_buf, net("vss"), only = [site(port("XR.vss"), key = "right")])
+    # Select vss pins explicitly via `pin(...)` in `only`.
+    [vss_l_c] = contacts(left_buf, net("vss"), only = [pin(port("XL.vss"), key = "left")])
+    [vss_r_c] = contacts(right_buf, net("vss"), only = [pin(port("XR.vss"), key = "right")])
     a_vss_l = access("a_vss_l", vss_l_c, layer = "m4", side = "down")
     a_vss_r = access("a_vss_r", vss_r_c, layer = "m4", side = "down")
     segment("s_vss_l", boundary("b_vss_l", layer = "m4", side = "left"), a_vss_l.landing, layer = "m4", direction = "right")
@@ -51,10 +51,10 @@ def layout():
 
     return interface(
         exports = [
-            expose(port("al"), xl.port("a").site()),
-            expose(port("ar"), xr.port("a").site()),
-            expose(port("yl"), xl.port("y").site()),
-            expose(port("yr"), xr.port("y").site()),
+            expose(port("al"), xl.port("a").pin()),
+            expose(port("ar"), xr.port("a").pin()),
+            expose(port("yl"), xl.port("y").pin()),
+            expose(port("yr"), xr.port("y").pin()),
             expose(port("vdd"), union(vdd_left, vdd_l_span, vdd_mid, vdd_r_span, vdd_right)),
             expose(port("vss"), run(vss_mid)),
         ],

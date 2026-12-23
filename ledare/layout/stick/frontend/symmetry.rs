@@ -591,7 +591,7 @@ fn column_pin_ends(p: &mut Points, id: Id, frame: usize) {
 }
 
 /// Resolved `(device, terminal)` identities carried by `(of, net, gate)` on
-/// `of.band`, narrowed by non-site `PinFilter`s where present.
+/// `of.band`, narrowed by non-pin `PinFilter`s where present.
 /// Resolves the `(device, terminal)` pairs of a contact or gate set on `of`
 /// carrying `net`, applying any whole-pin `only`/`without` filter.
 pub(crate) fn resolved_contact_devices(
@@ -682,7 +682,7 @@ pub(crate) fn resolved_contact_devices(
     out
 }
 
-/// Site-level selection of one `PinFilter` on a specific `(device, terminal)`,
+/// Pin-level selection of one `PinFilter` on a specific `(device, terminal)`,
 /// ignoring source spans.
 pub(crate) enum SiteSelection<'a> {
     All,

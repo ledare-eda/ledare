@@ -321,7 +321,7 @@ impl PinPart {
 /// (`declarations.proto`'s `AlignAnchor`): a frame's top row's top, its
 /// bottom row's bottom, the horizontal axis (or rail middle) of one named row,
 /// a placed child's transformed horizontal landmark, a straight horizontal
-/// placed site midline, or the midpoint of two parallel horizontal conductors
+/// placed pin midline, or the midpoint of two parallel horizontal conductors
 /// in one frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DeclaredAlignAnchor {
@@ -519,14 +519,14 @@ pub struct Contact {
     /// a tap or body rail.
     pub device: String,
     pub terminal: String,
-    /// Site key on a checked child block interface (`""` for single unnamed
-    /// site or legacy/device contacts).
+    /// Pin key on a checked child block interface (`""` for single unnamed
+    /// pin or legacy/device contacts).
     pub site_key: String,
-    /// Whether this contact is an optional site on a checked child interface.
+    /// Whether this contact is an optional pin on a checked child interface.
     pub optional_site: bool,
-    /// Exact canonical region in layout coordinates for a checked child site.
+    /// Exact canonical region in layout coordinates for a checked child pin.
     pub site_region: Option<Region>,
-    /// Transformed straight-conductor orientation for a checked child site.
+    /// Transformed straight-conductor orientation for a checked child pin.
     pub site_orientation: Axis,
     /// Transformed designated-conductor strip rectangle in layout coordinates
     /// when `Site.designated` is set.
@@ -537,7 +537,7 @@ pub struct Contact {
     /// Transformed mating and continuation ends of `Site.designated` in layout
     /// coordinates.
     pub site_mating_ends: Vec<MatingEnd>,
-    /// Direct schematic child `SiteOrigin`s carried by this placed site.
+    /// Direct schematic child `SiteOrigin`s carried by this placed pin.
     pub site_origins: Vec<SiteOrigin>,
     /// True iff this contact was projected from a checked `PhysicalInterface`.
     pub checked_site: bool,

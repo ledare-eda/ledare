@@ -221,7 +221,7 @@ impl Expander<'_> {
     /// Whether `run` continues the rail pin that `t` is, a column rising from
     /// it as `rise` says; or why it doesn't as `t`'s join asks. Explicit
     /// `continues = True` validates against checked `continuable` offers (or
-    /// legacy rail pins); checked sites never auto-continue without
+    /// legacy rail pins); checked pins never auto-continue without
     /// `continues = True`, while unmigrated legacy horizontal rail pins
     /// preserve existing automatic continuation until retirement.
     fn continued(&self, run: &Run, t: &Taken, rise: Option<&Rise>) -> Result<bool, String> {

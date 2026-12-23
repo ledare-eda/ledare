@@ -65,7 +65,7 @@ pub(crate) struct ResolvedChildPlacement<'a> {
 impl ResolvedChildPlacement<'_> {
     /// Whether a row's contact is one of this child's: its pin by the
     /// contact's `device`, or a contact without one (legacy
-    /// `<row>.<inst>.<port>` naming) that matched one of its sites.
+    /// `<row>.<inst>.<port>` naming) that matched one of its pins.
     pub(crate) fn owns_contact(&self, contact: &placed_rust_proto::ledare::rows::Contact) -> bool {
         if !contact.device.is_empty() {
             return contact.device == self.instance;
@@ -120,7 +120,7 @@ pub struct ChildLandmarkItem {
     pub inspector: InspectorFields,
 }
 
-/// Transformed mating or continuable end mark on a placed child site.
+/// Transformed mating or continuable end mark on a placed child pin.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChildMatingEndItem {
@@ -136,7 +136,7 @@ pub struct ChildMatingEndItem {
     pub inspector: InspectorFields,
 }
 
-/// Transformed designated conductor strip on a placed child site.
+/// Transformed designated conductor strip on a placed child pin.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChildDesignatedStrip {
@@ -147,8 +147,8 @@ pub struct ChildDesignatedStrip {
     pub mating_ends: Vec<ChildMatingEndItem>,
 }
 
-/// Actual parent attachment onto a placed child site, shown separately from
-/// unoccupied site metal.
+/// Actual parent attachment onto a placed child pin, shown separately from
+/// unoccupied pin metal.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChildSiteAttachment {
@@ -164,7 +164,7 @@ pub struct ChildSiteAttachment {
     pub cut_layers: Vec<String>,
 }
 
-/// One placed child site in Logical and Proportional coordinates.
+/// One placed child pin in Logical and Proportional coordinates.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChildSiteItem {
@@ -185,7 +185,7 @@ pub struct ChildSiteItem {
     pub incidental_edge_sides: Vec<String>,
     pub origins: Vec<SiteOriginItem>,
     pub attachments: Vec<ChildSiteAttachment>,
-    /// True when the site exposes accessible metal beyond actual parent
+    /// True when the pin exposes accessible metal beyond actual parent
     /// attachments (drawn visibly without suggesting a via fits there).
     pub unoccupied_metal_present: bool,
     pub label_text: String,
@@ -507,7 +507,7 @@ pub(crate) fn prepare_child_placements<'a>(
 }
 
 /// Places one child: what the proportional scene draws it from, and its
-/// outline and its sites' and landmarks' features as the rows were placed
+/// outline and its pins' and landmarks' features as the rows were placed
 /// first, which the logical placement reads.
 fn place_child<'a>(
     records: &PlacementRecords<'_>,
@@ -541,7 +541,7 @@ fn place_child<'a>(
         .get(row.as_str())
         .map_or(&[][..], |r| r.contacts.as_slice());
 
-    // Match contacts on the child's row to child sites and build logical
+    // Match contacts on the child's row to child pins and build logical
     // ChildFeatureInputs.
     let mut features: Vec<ChildFeatureInput> = Vec::new();
     let mut feature_ids_by_site: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
@@ -596,12 +596,12 @@ fn place_child<'a>(
     (resolved, initial_outline_nm, features)
 }
 
-/// The id by which the logical placement knows a child's site.
+/// The id by which the logical placement knows a child's pin.
 fn site_feature_id(port: &InterfacePort, site: &Site) -> String {
     format!("site:{}:{}", port.name, site.key)
 }
 
-/// A child's site for the logical placement, placed by `xf` with the bounding
+/// A child's pin for the logical placement, placed by `xf` with the bounding
 /// box `bounds` in a child of outline `outline`.
 fn site_feature(
     port: &InterfacePort,
@@ -750,7 +750,7 @@ struct BoundPort<'a> {
     obligation_status: String,
 }
 
-/// One of a child's sites in the parent's coordinates, physical (`p_`) and
+/// One of a child's pins in the parent's coordinates, physical (`p_`) and
 /// logical (`l_`).
 struct PlacedSite<'a> {
     site: &'a Site,
@@ -758,7 +758,7 @@ struct PlacedSite<'a> {
     p_bounds: Option<[f64; 4]>,
     l_box: [f64; 4],
     l_anchor: [f64; 2],
-    /// The parent row's contacts that are on the site.
+    /// The parent row's contacts that are on the pin.
     contacts: &'a [String],
 }
 
@@ -802,8 +802,8 @@ impl<'a> PlacedSite<'a> {
     }
 }
 
-/// What a child's sites add to its boundary beside themselves, in the order of
-/// the sites.
+/// What a child's pins add to its boundary beside themselves, in the order of
+/// the pins.
 struct BoundaryMarks {
     continued_routes: Vec<ContinuedRouteItem>,
     detail_indicators: Vec<PhysicalDetailIndicator>,
@@ -1110,7 +1110,7 @@ fn middle_of(r: [f64; 4]) -> [f64; 2] {
     [(r[0] + r[2]) * 0.5, (r[1] + r[3]) * 0.5]
 }
 
-/// Builds child ports & sites in schematic / authored order (stable under
+/// Builds child ports & pins in schematic / authored order (stable under
 /// reflection & rotation!), and the feeds that each port misses.
 fn build_child_ports<'a>(
     child: &PlacedChild<'a>,
@@ -1219,8 +1219,8 @@ fn build_child_port<'a>(
 }
 
 /// The feeds that a child's port misses where its obligation is violated: its
-/// violated sites', or where none is, the first required site's without an
-/// attachment, or where each has one, its first site's.
+/// violated pins', or where none is, the first required pin's without an
+/// attachment, or where each has one, its first pin's.
 fn child_port_missing_feeds(
     inst: &str,
     bound: &BoundPort<'_>,
@@ -1283,7 +1283,7 @@ fn build_child_site<'a>(
         marks.detail_indicators.push(PhysicalDetailIndicator {
             kind: "cavity_geometry".to_owned(),
             label: format!(
-                "Site `{inst}.{display_name}` has nonrectangular cavity/notch geometry; inspect at physical scale."
+                "Pin `{inst}.{display_name}` has nonrectangular cavity/notch geometry; inspect at physical scale."
             ),
             p_box,
             l_anchor: placed.l_anchor,
@@ -1351,7 +1351,7 @@ fn build_child_site<'a>(
     }
 }
 
-/// The sites of a child's own children that one of its sites is of, each under
+/// The pins of a child's own children that one of its pins is of, each under
 /// its path from the parent.
 fn child_site_origins(inst: &str, site: &Site) -> Vec<SiteOriginItem> {
     site.origins
@@ -1372,8 +1372,8 @@ fn child_site_origins(inst: &str, site: &Site) -> Vec<SiteOriginItem> {
         .collect()
 }
 
-/// The status of one site of a child's port: its own violation, else its
-/// port's, which under a violated port is what the site itself shows.
+/// The status of one pin of a child's port: its own violation, else its
+/// port's, which under a violated port is what the pin itself shows.
 fn child_site_status(
     child: &PlacedChild<'_>,
     bound: &BoundPort<'_>,
@@ -1411,7 +1411,7 @@ fn child_site_detail(
     origins: &[SiteOriginItem],
 ) -> String {
     let mut parts = vec![format!(
-        "Child site `{inst}.{}` on `{}`",
+        "Child pin `{inst}.{}` on `{}`",
         format_site_display(&bound.port.name, &site.key),
         site.layer
     )];
@@ -1438,7 +1438,7 @@ fn child_site_detail(
     parts.join("; ")
 }
 
-/// Transforms a site's designated conductor strip & mating/continuable ends,
+/// Transforms a pin's designated conductor strip & mating/continuable ends,
 /// and traces continued routes on continuable ends. Gives with the strip the
 /// edges of the placed child that it offers an end on.
 fn build_child_strip(
@@ -1669,7 +1669,7 @@ fn match_site_contacts(
             continue;
         }
         // Fallback for contacts carrying legacy `<row>.<inst>.<port>` naming
-        // without `site_key`: match by exact geometric overlap on the site's layer.
+        // without `site_key`: match by exact geometric overlap on the pin's layer.
         if (same_inst_port || c.name.contains(&format!(".{inst_name}.{}", port.name)))
             && c.site_key.is_empty()
             && let Some(sh) = c.shape.as_option()
@@ -1735,7 +1735,7 @@ fn collect_promised_axes(
         }
     }
 
-    // 2. `Declarations.align_links` referencing child landmarks or sites.
+    // 2. `Declarations.align_links` referencing child landmarks or pins.
     if let Some(decl) = declarations {
         for link in &decl.align_links {
             if let (Some(a), Some(b)) = (
@@ -1751,7 +1751,7 @@ fn collect_promised_axes(
                 });
             }
         }
-        // 3. `Declarations.meets` & `Declarations.line_ups` pairing single child sites.
+        // 3. `Declarations.meets` & `Declarations.line_ups` pairing single child pins.
         for m in &decl.meets {
             if let (Some(ka), Some(kb)) = (
                 m.a.as_option()
@@ -1878,7 +1878,7 @@ fn collect_parent_shapes<'a>(
     if let Some(db) = bindings {
         // Deduplicate by physical shape identity across `run_contributions` and
         // `layer_ownership`, excluding finishing additions and shapes whose only
-        // contribution is a forwarded child site copy.
+        // contribution is a forwarded child pin copy.
         let mut excluded_finishing: BTreeSet<PhysicalShapeKey<'a>> = BTreeSet::new();
         for fp in &db.finishing_provenance {
             if let Some(r) = fp.rect.as_option() {
@@ -2246,7 +2246,7 @@ fn build_child_policy_rows(
 }
 
 /// The parent-context status of one requirement row of a child's port, on the
-/// sites `site_keys`, and what the report's entries say of it.
+/// pins `site_keys`, and what the report's entries say of it.
 fn summarize_child_row(
     inst: &str,
     cport: &InterfacePort,
@@ -2346,12 +2346,12 @@ fn derive_child_obligation_status(
     }
 }
 
-/// The parent's via metal on a site of the parent's net: the pads on the
-/// site's layer, and the cuts, each with its layer.
+/// The parent's via metal on a pin of the parent's net: the pads on the
+/// pin's layer, and the cuts, each with its layer.
 struct SiteVias<'a> {
     pads: Vec<[f64; 4]>,
-    /// Only the cuts that land on the site's own layer attach to it: a `via1`
-    /// cut under an `m3` site joins `m1` to `m2`, whatever it overlaps.
+    /// Only the cuts that land on the pin's own layer attach to it: a `via1`
+    /// cut under an `m3` pin joins `m1` to `m2`, whatever it overlaps.
     cuts: Vec<([f64; 4], &'a str)>,
 }
 
@@ -2416,7 +2416,7 @@ impl<'a> SiteVias<'a> {
 }
 
 /// Collects actual parent attachments (pads, cuts, wire touches)
-/// separately from unoccupied site metal, placing each
+/// separately from unoccupied pin metal, placing each
 /// attachment's logical marker at its actual via/wire anchor.
 fn collect_site_attachments(
     child: &PlacedChild<'_>,
@@ -2497,9 +2497,9 @@ fn reported_site_attachments(
 /// Fallback without a checked InterfaceReport (none, or an unchecked
 /// legacy or external-GDS projection): infer actual parent via pads/cuts
 /// or touching parent wires from Drawn / DrawingBindings. Under a checked
-/// report the checker's events are the site's attachments, and a site
+/// report the checker's events are the pin's attachments, and a pin
 /// with none has none: a landing that the checker rejected (`via_landing`)
-/// still overlaps the site.
+/// still overlaps the pin.
 fn inferred_site_attachment(
     child: &PlacedChild<'_>,
     parent_net: &str,
@@ -2544,7 +2544,7 @@ fn inferred_site_attachment(
     })
 }
 
-/// Where the attachment that lands on `p_rect` of a site stands in Logical.
+/// Where the attachment that lands on `p_rect` of a pin stands in Logical.
 fn attachment_logical_point(
     scene: &SceneInput<'_>,
     placed: &PlacedSite<'_>,
@@ -2562,7 +2562,7 @@ fn attachment_logical_point(
     let p_mid = [(p_rect[0] + p_rect[2]) * 0.5, (p_rect[1] + p_rect[3]) * 0.5];
 
     // 1. Prefer the exact solved logical coordinate of a parent graph pin/via
-    //    node matched to this site whose proportional point lands on `p_rect`.
+    //    node matched to this pin whose proportional point lands on `p_rect`.
     if !matched_contacts.is_empty() {
         let mut pin_node_names: BTreeSet<&str> = BTreeSet::new();
         for n in &graph.nodes {
@@ -2634,7 +2634,7 @@ fn attachment_logical_point(
         }
     }
 
-    // 2. Geometric fallback: intersect/touch `p_rect` with the site's physical
+    // 2. Geometric fallback: intersect/touch `p_rect` with the pin's physical
     //    metal slabs and map the contact midpoint proportionally into `l_box`.
     if has_rect && let Some(pb) = p_bounds {
         let mut ix0 = f64::INFINITY;
@@ -2739,8 +2739,8 @@ fn shape_extends_from_end(rect: [i64; 4], end_seg: [i64; 4], out_dir: [i8; 2]) -
     }
 }
 
-/// The route that continues a site's `side` end, as the lowering continues it
-/// (`proofs::continuing`): none unless a pin of the site asks for one, by
+/// The route that continues a pin's `side` end, as the lowering continues it
+/// (`proofs::continuing`): none unless a pin of the graph at it asks, by
 /// `Pin.continues` or by a `Segment.continues` segment that starts at it.
 ///
 /// A continuation that `Pin.continues` asks for runs on, straight and on its
@@ -2870,22 +2870,22 @@ fn trace_continued_route(
     })
 }
 
-/// Where the route that continues a site's end starts: a pin of the site and
-/// the segment that leaves it.
+/// Where the route that continues a pin's end starts: a pin of the
+/// graph at it and the segment that leaves it.
 struct ContinuationStart<'a> {
     pin: &'a Pin,
     first: &'a Segment,
 }
 
-/// The start of the route that continues a site's end: of the pins on the
-/// site, one that asks for a continuation and that a segment of `layer`
+/// The start of the route that continues a pin's end: of the graph's pins on
+/// it, one that asks for a continuation and that a segment of `layer`
 /// leaves towards `expected_dir`, and of several, the one nearest the end.
 ///
-/// A pin asks for a continuation by `Pin.continues`, of the segment that
+/// One asks for a continuation by `Pin.continues`, of the segment that
 /// leaves it, or by a `Segment.continues` segment that starts at it. A wire
-/// that leaves a site's pin otherwise continues nothing.
+/// that leaves a pin of the graph otherwise continues nothing.
 ///
-/// A site continued at both ends has a pin at each (`<run>/<contact>.left_end`
+/// A pin continued at both ends has one of the graph at each (`<run>/<contact>.left_end`
 /// and `.right_end`, of one source), and each end's route leaves its own.
 fn continuation_start<'a>(
     child: &PlacedChild<'a>,
@@ -2908,8 +2908,8 @@ fn continuation_start<'a>(
             _ => None,
         })
     };
-    // The site's own row contacts name its pins. Without them, a pin is the
-    // site's by its source's `<row>.<inst>.<port>` naming.
+    // The pin's own row contacts name the graph's pins on it. Without them,
+    // one is the pin's by its source's `<row>.<inst>.<port>` naming.
     let mut on_site: Vec<&Pin> = pins()
         .filter(|p| matched_contacts.iter().any(|c| c == &p.source))
         .collect();
@@ -2955,8 +2955,8 @@ fn continuation_start<'a>(
         .min_by(|a, b| distance_to_end(a.pin).total_cmp(&distance_to_end(b.pin)))
 }
 
-/// The segments of the route that continues a site's end from `start`, in
-/// order from the site, and what stops it.
+/// The segments of the route that continues a pin's end from `start`, in
+/// order from the pin, and what stops it.
 ///
 /// `prop_pins` holds each pin's terminal by its source, whose layer tells a
 /// pin on the route's layer, which stops it, from one of another layer,

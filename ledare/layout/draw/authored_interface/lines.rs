@@ -212,7 +212,7 @@ impl EvalContext<'_> {
                     contact.site_region.as_option(),
                 ) else {
                     return Err(format!(
-                        "{label}: site `{}.{}` is undirected or bent and cannot define a \
+                        "{label}: pin `{}.{}` is undirected or bent and cannot define a \
                          midline; publish a named child landmark and reference it with \
                          `landmark_of(part({:?}), \"<landmark>\")`",
                         cs.instance, cs.child_port, cs.instance

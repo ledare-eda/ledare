@@ -400,8 +400,8 @@ impl<'a> Checker<'a> {
         let has_filter =
             over.pins.is_some() || in_brackets.contacts_of(over).any(|set| set.pins.is_some());
         if has_site_filter {
-            // Site-level filters (`key` or keyed
-            // `site(...)` entries) depend on placed child site membership and
+            // Pin-level filters (`key` or keyed
+            // `pin(...)` entries) depend on placed child pin membership and
             // are checked during expansion once the full `centred_on` contact set is
             // resolved.
         } else if has_filter && over.parts.is_empty() && self.filterable_row(over.of.band) {

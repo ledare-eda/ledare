@@ -275,7 +275,7 @@ export function drawMaskFocus(view, focus) {
   strokeMaskItems(view, mateItems, "#93c5fd", 1.6, null);
   strokeMaskItems(view, hiItems, focusColor(focus), 1.5, null);
 
-  // 4. For a `"selection"` focus, draw exact seam-free site union loops,
+  // 4. For a `"selection"` focus, draw exact seam-free pin union loops,
   //    landmarks, and attachment boxes over the Mask shapes with a dark halo,
   //    strictly respecting Mask layer visibility.
   if (focus.kind === "selection") {

@@ -48,7 +48,7 @@ def half():
         direction = "up",
     )
     [_, second] = contacts(m, net("d"))
-    ports.append(expose(net("d"), sites = {"col": column, "pad": second}))
+    ports.append(expose(net("d"), pins = {"col": column, "pad": second}))
     return interface(exports = ports)
 
 def layout():

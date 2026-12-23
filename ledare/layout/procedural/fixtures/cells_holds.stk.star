@@ -30,9 +30,9 @@ def layout():
     left_to_right(support(pins[0]), column, own = True)
     return interface(
         exports = [
-            expose(port("vdd"), sites = {"cell": pins[0], "column": run(column)}),
+            expose(port("vdd"), pins = {"cell": pins[0], "column": run(column)}),
         ],
         requires_from_parent = [
-            connect(port("vdd"), all_sites = True),
+            connect(port("vdd"), all_pins = True),
         ],
     )

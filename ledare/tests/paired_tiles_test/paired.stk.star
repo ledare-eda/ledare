@@ -91,7 +91,7 @@ def tile(g):
             expose(net("bp"), run(side.counterpart(bn[-1]))),
             expose(
                 net("top"),
-                sites = {
+                pins = {
                     "left": run(top[-1]),
                     "right": run(side.counterpart(top[-1])),
                 },
@@ -121,7 +121,7 @@ def _join(rows, named):
         if len(pins[0]) == 1:
             ports.append(expose(named(signal), pins[0][0]))
         else:
-            ports.append(expose(named(signal), sites = {"left": pins[0][0], "right": pins[0][1]}))
+            ports.append(expose(named(signal), pins = {"left": pins[0][0], "right": pins[0][1]}))
     return ports
 
 def tiles():
@@ -147,7 +147,7 @@ def layout():
         ports = [
             expose(port("bn"), contacts(col, net("bn"))[0]),
             expose(port("bp"), contacts(col, net("bp"))[0]),
-            expose(port("top"), sites = {"left": col_top[0], "right": col_top[1]}),
+            expose(port("top"), pins = {"left": col_top[0], "right": col_top[1]}),
         ]
     else:
         rows = [cell("t%d" % g, subcell(tile, g)) for g in range(2)]

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Tests of straps that continue the checked sites of a row of cells
+//! Tests of straps that continue the checked pins of a row of cells
 //! (`continues = True`): their ends' pins, their exports, and the refusals.
 
 use std::sync::Arc;
@@ -174,9 +174,9 @@ fn checked_upright_continuable_strap_emits_both_end_pins_and_refuses_perpendicul
         ]
     );
 
-    // 2. Without `continues = True`, a checked continuable site MUST NOT auto-continue!
+    // 2. Without `continues = True`, a checked continuable pin MUST NOT auto-continue!
     let plain_checked = flush_two_way.replace(", continues = True", "");
-    let exp_plain = expand_checked(&plain_checked).expect("plain landing on checked site expands");
+    let exp_plain = expand_checked(&plain_checked).expect("plain landing on checked pin expands");
     closed(&exp_plain);
     let g_plain = exp_plain.graph.as_option().unwrap();
     assert!(
@@ -184,11 +184,11 @@ fn checked_upright_continuable_strap_emits_both_end_pins_and_refuses_perpendicul
             &n.kind,
             Some(graph_rust_proto::ledare::routing::node::Kind::Pin(p)) if p.continues
         )),
-        "checked site without continues = True must not emit Pin.continues"
+        "checked pin without continues = True must not emit Pin.continues"
     );
     assert!(
         g_plain.segments.iter().all(|s| !s.continues),
-        "checked site without continues = True must not emit Segment.continues"
+        "checked pin without continues = True must not emit Segment.continues"
     );
 
     // 3. A perpendicular track at the same station obstructs upright departure and is refused!
@@ -693,7 +693,7 @@ fn single_join_multi_contact_continued_strap_expands_while_lone_contact_refuses(
                     c.region = MessageField::some(rect.clone());
                     c.kind = EnumValue::from(ContactKind::TERMINAL);
                     c.checked_site = true;
-                    // Give each site an L-shaped nonrectangular region with the horizontal
+                    // Give each pin an L-shaped nonrectangular region with the horizontal
                     // strip as its checked designated strip, verifying `lone_pin` passes
                     // `continues = true` through `self.take`.
                     let mid_x = rect.x0 + (rect.x1 - rect.x0) / 2;
@@ -746,7 +746,7 @@ fn single_join_multi_contact_continued_strap_expands_while_lone_contact_refuses(
     // form a valid multi-contact continued horizontal strap, not a lone-terminal strap.
     let exp = run_strap_case(
         "cells(\"XS XV\")",
-        "union(site(port(\"XS.s\")), s, site(port(\"XV.s\")))",
+        "union(pin(port(\"XS.s\")), s, pin(port(\"XV.s\")))",
     )
     .unwrap_or_else(|e| panic!("multi-contact continued strap must expand: {e:?}"));
     let graph = exp.graph.as_option().unwrap();
@@ -861,7 +861,7 @@ fn vertical_continued_strap_pairs_branched_sites_by_designated_strip() {
             .unwrap();
 
     // Give each row two aligned, disjoint vertical m3 continuation strips (`left` at x=200..600,
-    // `right` at x=1400..1800), with `r_bot`'s `left` site carrying an L-shaped horizontal branch
+    // `right` at x=1400..1800), with `r_bot`'s `left` pin carrying an L-shaped horizontal branch
     // extending underneath `right` (x=200..1600), so its whole-site bounding box overlaps `right`.
     for (row_name, device, y0, y1, branched_left) in [
         ("r_top", "XS", 2000, 3000, false),

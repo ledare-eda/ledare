@@ -619,7 +619,7 @@ fn check_site_backings(
         if count > 1 && has_empty_key {
             return Err(InterfaceError::Malformed(format!(
                 "site_backings for port {port:?}: cannot combine an empty site_key with multiple \
-                 site backings ({count})"
+                 pin backings ({count})"
             )));
         }
     }
@@ -638,7 +638,7 @@ fn pin_ordinals(geom: &Geometry) -> Vec<u32> {
     pin_ordinals
 }
 
-/// Checks that the pins behind a site are its port's, each once and with its
+/// Checks that the drawn pins behind a pin are its port's, each once and with its
 /// ordinal.
 fn check_backing_pins(
     backing: &SiteBacking,
@@ -690,7 +690,7 @@ fn check_backing_pins(
     Ok(())
 }
 
-/// Checks that the shapes and contributions behind a site are on its port's net.
+/// Checks that the shapes and contributions behind a pin are on its port's net.
 fn check_backing_metal(
     backing: &SiteBacking,
     geom: &Geometry,
@@ -727,7 +727,7 @@ fn check_backing_metal(
     Ok(())
 }
 
-/// Checks that a site's representative points are on its layer and in its
+/// Checks that a pin's representative points are on its layer and in its
 /// region.
 fn check_backing_points(backing: &SiteBacking, ctx: &str) -> Result<(), InterfaceError> {
     let backing_region = if let Some(proto_reg) = backing.region.as_option() {
@@ -743,7 +743,7 @@ fn check_backing_points(backing: &SiteBacking, ctx: &str) -> Result<(), Interfac
         }
         if !backing.layer.is_empty() && pt.layer != backing.layer {
             return Err(InterfaceError::Malformed(format!(
-                "{ctx}: representative_points[{j}] layer {:?} does not match site backing \
+                "{ctx}: representative_points[{j}] layer {:?} does not match pin backing \
                  layer {:?}",
                 pt.layer, backing.layer
             )));
@@ -752,7 +752,7 @@ fn check_backing_points(backing: &SiteBacking, ctx: &str) -> Result<(), Interfac
             && !region.contains_point(pt.x_nm, pt.y_nm)
         {
             return Err(InterfaceError::Malformed(format!(
-                "{ctx}: representative_points[{j}] ({}, {}) lies outside site backing region",
+                "{ctx}: representative_points[{j}] ({}, {}) lies outside pin backing region",
                 pt.x_nm, pt.y_nm
             )));
         }

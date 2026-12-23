@@ -60,7 +60,7 @@ def layout():
     )
     return interface(
         exports = [
-            expose(port("s"), sites = {"left": outer_left, "right": outer_right}),
+            expose(port("s"), pins = {"left": outer_left, "right": outer_right}),
             expose(port("d"), _joined(stages, "d")),
             expose(port("g"), _joined(stages, "g")),
         ],

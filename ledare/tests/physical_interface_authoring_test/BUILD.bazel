@@ -178,7 +178,7 @@ _INV_PARAMETERS = {
     "sky130A": "parameters/sky130A.txtpb",
 }
 
-# Stick hierarchy: leaf inverter -> multi-site buffer -> two-frame aligned parent.
+# Stick hierarchy: leaf inverter -> multi-pin buffer -> two-frame aligned parent.
 ledare_block(
     name = "inv_stick",
     exceptions = ":authoring_exceptions",
@@ -223,7 +223,7 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
-# Procedural script hierarchy: leaf inverter -> multi-site buffer -> two-frame aligned parent.
+# Procedural script hierarchy: leaf inverter -> multi-pin buffer -> two-frame aligned parent.
 ledare_block(
     name = "inv_script",
     exceptions = ":authoring_exceptions",
@@ -270,7 +270,7 @@ ledare_block(
 
 # Three-stop column fixtures exercising `between_joins(y_pin, t_y_pmos, t_y_nmos)`
 # and whole-column `expose(port("y"), y_pin)` for physical pin records, GDS labels, and
-# single-site backings.
+# single-pin backings.
 ledare_block(
     name = "inv_three_stop_authored",
     exceptions = ":authoring_exceptions",
@@ -715,8 +715,8 @@ ledare_block(
 )
 
 # Dual-PDK Stick + script fixtures exercising derived `can_leave_open`,
-# `no_connect()` pass/refusal, direct mating seams, unfed required sites with
-# flat child connectivity, and unbridged unions across adjacent child sites.
+# `no_connect()` pass/refusal, direct mating seams, unfed required pins with
+# flat child connectivity, and unbridged unions across adjacent child pins.
 ledare_block(
     name = "out_dual_stick",
     children = {"inv": ":inv_stick"},

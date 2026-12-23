@@ -5031,12 +5031,12 @@ fn nonrectangular_checked_site_blocks_overhanging_pads_and_notch_fills_both_pdks
         let width = tech.width("m2").expect("m2 width");
         let arm = snap((size + 2 * enc.sides).max(width));
 
-        // L-shaped checked site on m2:
+        // L-shaped checked pin on m2:
         //   horizontal bottom arm: [0, 2000] × [0, arm + 200]
         //   vertical left arm:     [0, arm + 200] × [0, 2000]
         // Empty corner inside bounding box: (arm + 200, 2000] × (arm + 200, 2000].
         // Drawn wire `line` occupies [0, 2000] × [0, arm], leaving 200 nm of
-        // uncovered site metal above it inside the horizontal arm.
+        // uncovered pin metal above it inside the horizontal arm.
         let site_arm = snap(arm + 200);
         let l_region = physical_interface::Region::from_rects([
             r(0, 0, 2000, site_arm),
@@ -5088,13 +5088,13 @@ fn nonrectangular_checked_site_blocks_overhanging_pads_and_notch_fills_both_pdks
             &options(&images, &[]),
             &mut given,
         )
-        .expect("blocked by checked site");
+        .expect("blocked by the checked pin");
         assert_eq!(outcomes.len(), 1, "{name}: {outcomes:?}");
         assert!(outcomes[0].pad.is_none(), "{name}: pad must be withheld");
         assert_eq!(outcomes[0].why, CHECKED_SITE, "{name}");
 
         // `enclosure_findings` independently skips the pad because it exits the
-        // exact checked site region.
+        // exact checked pin region.
         let mut findings_given = GivenCut(vec![(cut.rect, line.clone(), overhanging_pad)]);
         let findings = enclosure_findings(
             &tech,

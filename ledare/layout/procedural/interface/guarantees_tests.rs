@@ -48,14 +48,14 @@ fn procedural_continuable_and_terminal_continues_semantics_and_diagnostics() {
     let err = err_text(&bad_union, &checked_dac_inputs(&bad_union, false));
     assert!(err.contains("cannot be a `union(...)`"), "{err}");
 
-    // Checked DAC inputs with L-shaped continuable `vdd` site `"left"` on `XC` plus
+    // Checked DAC inputs with L-shaped continuable `vdd` pin `"left"` on `XC` plus
     // tap rail `rvss` extended via `route_point(..., source = "vss.rail", continues = True)`:
-    // - `route_point(..., source = s_left, continues = True)` succeeds on the L site
+    // - `route_point(..., source = s_left, continues = True)` succeeds on the L pin
     // - `route_point(..., source = "vss.rail", continues = True)` collects `extra_segments` on `rvss`
-    // - `route_point(..., source = s_left, continues = False)` still refuses the non-rectangular L site
+    // - `route_point(..., source = s_left, continues = False)` still refuses the non-rectangular L pin
     let cont_l_src = program(&format!(
         "{dac_rows}\
-         s_left = xc.port(\"vdd\").site(\"left\")\n\
+         s_left = xc.port(\"vdd\").pin(\"left\")\n\
          t_top = route_point(\"vdd_top\", source = s_left, continues = True)\n\
          north = boundary(\"north\", layer = \"m1\", side = \"top\")\n\
          ext = segment(\"ext\", t_top, north, layer = \"m1\", direction = \"up\")\n\
@@ -74,7 +74,7 @@ fn procedural_continuable_and_terminal_continues_semantics_and_diagnostics() {
          )\n"
     ));
     let out = run(&checked_dac_inputs_with_options(&cont_l_src, true, true)).unwrap_or_else(|e| {
-        panic!("route_point(..., continues = True) on L site & tap rail must succeed: {e:?}")
+        panic!("route_point(..., continues = True) on L pin & tap rail must succeed: {e:?}")
     });
     let graph = out.expanded.graph.as_option().expect("graph");
     assert!(
@@ -119,16 +119,14 @@ fn procedural_continuable_and_terminal_continues_semantics_and_diagnostics() {
     assert_eq!(authored.continuables[1].port, "vss");
     assert_eq!(authored.continuables[1].to_edge, "right");
 
-    // Ordinary landing (`continues = False`) on the non-rectangular L site now succeeds
+    // Ordinary landing (`continues = False`) on the non-rectangular L pin now succeeds
     // and emits a Pin with `continues = false`.
     let ord_l_src = cont_l_src.replace(
         "source = s_left, continues = True",
         "source = s_left, continues = False",
     );
-    let ord_out =
-        run(&checked_dac_inputs_with_options(&ord_l_src, true, true)).unwrap_or_else(|e| {
-            panic!("ordinary landing on nonrectangular L site must succeed: {e:?}")
-        });
+    let ord_out = run(&checked_dac_inputs_with_options(&ord_l_src, true, true))
+        .unwrap_or_else(|e| panic!("ordinary landing on nonrectangular L pin must succeed: {e:?}"));
     let ord_graph = ord_out.expanded.graph.as_option().expect("graph");
     assert!(
         ord_graph.nodes.iter().any(|n| matches!(
@@ -139,10 +137,10 @@ fn procedural_continuable_and_terminal_continues_semantics_and_diagnostics() {
         "expected Pin `vdd_top` with continues = false"
     );
 
-    // `continues = True` on a site WITHOUT a continuable offer (`XC.vss`) must fail!
+    // `continues = True` on a pin WITHOUT a continuable offer (`XC.vss`) must fail!
     let no_offer_src = program(&format!(
         "{dac_rows}\
-         s_vss = xc.port(\"vss\").site()\n\
+         s_vss = xc.port(\"vss\").pin()\n\
          route_point(\"xc_vss_r\", source = s_vss, continues = True)\n"
     ));
     let err = err_text(
@@ -154,7 +152,7 @@ fn procedural_continuable_and_terminal_continues_semantics_and_diagnostics() {
         "{err}"
     );
 
-    // Duplicate active `continuable` on the same site must fail!
+    // Duplicate active `continuable` on the same pin must fail!
     let dup_cont_src = cont_l_src.replace(
         "continuable(port(\"vdd\"), along = s_left, to = \"top\"),",
         "continuable(port(\"vdd\"), along = s_left, to = \"top\"), continuable(port(\"vdd\"), along = ext, to = \"bottom\"),",
@@ -194,7 +192,7 @@ fn procedural_reaches_abut_segment_alias_and_line_at_parity() {
         "{dac_rows}\
          abut(\"top\")\n\
          return interface(\n\
-             exports = [expose(port(\"vdd\"), xc.port(\"vdd\").site(\"left\")), expose(port(\"vss\"), rvss)],\n\
+             exports = [expose(port(\"vdd\"), xc.port(\"vdd\").pin(\"left\")), expose(port(\"vss\"), rvss)],\n\
          )\n"
     ));
     let err = err_text(
@@ -226,7 +224,7 @@ fn procedural_reaches_abut_segment_alias_and_line_at_parity() {
 
     let valid_src = program(&format!(
         "{dac_rows}\
-         s_left = xc.port(\"vdd\").site(\"left\")\n\
+         s_left = xc.port(\"vdd\").pin(\"left\")\n\
          b1 = boundary(\"b1\", layer = \"m2\", side = \"left\")\n\
          j1 = junction(\"j1\", layer = \"m2\")\n\
          b2 = boundary(\"b2\", layer = \"m2\", side = \"right\")\n\
@@ -365,15 +363,15 @@ fn procedural_reaches_abut_segment_alias_and_line_at_parity() {
         "{err}"
     );
 
-    // 4. A group with a multi-site member fails naming the group and the member.
+    // 4. A group with a multi-pin member fails naming the group and the member.
     let multi_member = valid_src
         .replace(
             "expose(port(\"vdd\"), union(seg_b, seg_a)),",
-            "expose(port(\"vdd\"), sites = {\"a\": seg_b, \"b\": seg_a}),",
+            "expose(port(\"vdd\"), pins = {\"a\": seg_b, \"b\": seg_a}),",
         )
         .replace(
             "guarantees = [",
-            "requires_from_parent = [connect(port(\"vdd\"), all_sites = True)],\n        guarantees = [",
+            "requires_from_parent = [connect(port(\"vdd\"), all_pins = True)],\n        guarantees = [",
         );
     let err = err_text(&multi_member, &make_grouped_inputs(&multi_member));
     assert!(
@@ -394,10 +392,10 @@ def sub():
     xc = placed.cell(part(\"XC\"))
 {before}    return interface(
         exports = [
-            expose(net(\"vdd\"), xc.port(\"vdd\").site(\"left\")),
+            expose(net(\"vdd\"), xc.port(\"vdd\").pin(\"left\")),
             expose(net(\"vss\"), rvss),
-            expose(net(\"topp\"), xc.port(\"inp\").site()),
-            expose(net(\"topn\"), xc.port(\"inn\").site()),
+            expose(net(\"topp\"), xc.port(\"inp\").pin()),
+            expose(net(\"topn\"), xc.port(\"inn\").pin()),
         ],
 {more}    )
 

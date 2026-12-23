@@ -109,7 +109,7 @@ fn tile(
         ""
     };
     let mut ports = vec![
-        "                expose(net(\"top\"), sites = {\"l\": top_left, \"r\": top_right}),\n"
+        "                expose(net(\"top\"), pins = {\"l\": top_left, \"r\": top_right}),\n"
             .to_string(),
     ];
     for net in feet {
@@ -255,9 +255,9 @@ fn a_tiles_part_counts_its_units_of_a_capacitor_that_it_draws_in_part() {
         ],
         interface = interface(
             exports = [
-                expose(net(\"top\"), sites = {\"u\": contact_set(upper, net(\"top\")), \"l\": contact_set(lower, net(\"top\"))}),
-                expose(net(\"bn\"), sites = {\"u\": contact_set(upper, net(\"bn\")), \"l\": contact_set(lower, net(\"bn\"))}),
-                expose(net(\"bp\"), sites = {\"u\": contact_set(upper, net(\"bp\")), \"l\": contact_set(lower, net(\"bp\"))}),
+                expose(net(\"top\"), pins = {\"u\": contact_set(upper, net(\"top\")), \"l\": contact_set(lower, net(\"top\"))}),
+                expose(net(\"bn\"), pins = {\"u\": contact_set(upper, net(\"bn\")), \"l\": contact_set(lower, net(\"bn\"))}),
+                expose(net(\"bp\"), pins = {\"u\": contact_set(upper, net(\"bp\")), \"l\": contact_set(lower, net(\"bp\"))}),
             ],
         ),
     )
@@ -575,7 +575,7 @@ fn a_net_inside_a_capacitor_drawn_in_part_crosses_each_tiles_cut_and_not_its_pla
         ],
         interface = interface(
             exports = [
-                expose(net(\"top\"), sites = {\"u\": contact_set(upper, net(\"top\")), \"l\": contact_set(lower, net(\"top\"))}),
+                expose(net(\"top\"), pins = {\"u\": contact_set(upper, net(\"top\")), \"l\": contact_set(lower, net(\"top\"))}),
             ],
         ),
     )

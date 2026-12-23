@@ -428,7 +428,7 @@ fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches(
         },
     ];
     validate_drawing_bindings(&multi_site, &tree)
-        .expect("contained multi-site forwarded copies must pass");
+        .expect("contained multi-pin forwarded copies must pass");
 
     // 14. ForwardedCopy rect extending outside the referenced pin rect is rejected.
     let mut bad = multi_site.clone();
@@ -553,7 +553,7 @@ fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches(
     bad_notch_pt.site_backings[0].representative_points[0].y_nm = 150;
     let err = validate_drawing_bindings(&bad_notch_pt, &tree).unwrap_err();
     assert!(
-        err.to_string().contains("outside site backing region"),
+        err.to_string().contains("outside pin backing region"),
         "{err}"
     );
 
@@ -561,7 +561,7 @@ fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches(
     let mut bad_pt_layer = with_backing_l.clone();
     bad_pt_layer.site_backings[0].representative_points[0].layer = "m2".to_string();
     let err = validate_drawing_bindings(&bad_pt_layer, &tree).unwrap_err();
-    assert!(err.to_string().contains("site backing layer"), "{err}");
+    assert!(err.to_string().contains("pin backing layer"), "{err}");
 
     // Mismatched pin_shape_ordinals (length or per-port ordinal) is rejected.
     let mut bad_ord_len = valid.clone();

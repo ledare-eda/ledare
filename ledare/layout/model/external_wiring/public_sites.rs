@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Which component backs each site that the parent publishes.
+//! Which component backs each pin that the parent publishes.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -18,11 +18,11 @@ use crate::locations::LocationLookup;
 use crate::net_graph::{CompId, GraphNodeKind, NetGraph, PlacedSiteInfo};
 use crate::rules::pi_rect_checked;
 
-/// Resolves a published parent port site to the single external component that
+/// Resolves a published parent port pin to the single external component that
 /// supports every point of its advertised region on `site.layer`.
 ///
 /// Rejects:
-/// - unions or exports whose child-site origins belong to different external
+/// - unions or exports whose child-pin origins belong to different external
 ///   components (lacking a genuine external join),
 /// - exports whose advertised region spans multiple disconnected components,
 /// - exports leaving an uncovered gap on `site.layer` (an external bridge on
@@ -38,7 +38,7 @@ pub(super) fn resolve_public_site_support(
 
     // Separate explicit direct-child `site.origins` from overlapping merged
     // `DrawingBindings.forwarded_copies` (e.g. a private subcell `pass_through`
-    // combined in a union with a direct child site or parent bridge) so single-
+    // combined in a union with a direct child pin or parent bridge) so single-
     // component coverage is tested BEFORE diagnosing disconnected operands, and
     // incidental overlap with an unselected forwarded copy does not trigger a
     // false `export_union`.
@@ -55,7 +55,7 @@ pub(super) fn resolve_public_site_support(
     }
 }
 
-/// A published site with its region in cell 0's frame and what its diagnostics
+/// A published pin with its region in cell 0's frame and what its diagnostics
 /// name.
 struct PublicSite<'a> {
     port: &'a InterfacePort,
@@ -67,7 +67,7 @@ struct PublicSite<'a> {
     locations: &'a LocationLookup<'a>,
 }
 
-/// The direct child sites that a published site declares as its operands, all
+/// The direct child pins that a published pin declares as its operands, all
 /// in one external component.
 struct ExplicitOrigins {
     comp: CompId,
@@ -78,8 +78,8 @@ struct ExplicitOrigins {
     instances: Vec<String>,
 }
 
-/// The child sites of one component that forwarded copies show inside a
-/// published site.
+/// The child pins of one component that forwarded copies show inside a
+/// published pin.
 #[derive(Default)]
 struct ForwardedCompGroup {
     nodes: Vec<usize>,
@@ -114,14 +114,14 @@ impl<'a> PublicSite<'a> {
         let site_label = &public.label;
         let Some(proto_reg) = site.region.as_option() else {
             return Err(public.violation(
-                format!("published site `{site_label}` has no canonical region"),
+                format!("published pin `{site_label}` has no canonical region"),
                 "export_support",
                 None,
             ));
         };
         let Ok(site_reg) = Region::from_proto_normalized(proto_reg) else {
             return Err(public.violation(
-                format!("published site `{site_label}` has an invalid canonical region"),
+                format!("published pin `{site_label}` has an invalid canonical region"),
                 "export_support",
                 None,
             ));
@@ -157,7 +157,7 @@ impl<'a> PublicSite<'a> {
         })
     }
 
-    /// The violation of a site whose operands, listed by component in `groups`,
+    /// The violation of a pin whose operands, listed by component in `groups`,
     /// no external wiring joins.
     fn unjoined_operands(
         &self,
@@ -166,7 +166,7 @@ impl<'a> PublicSite<'a> {
     ) -> Box<InterfaceCheckEntry> {
         self.violation(
             format!(
-                "published site `{}` on `{}` combines child site operands that lack a \
+                "published pin `{}` on `{}` combines child pin operands that lack a \
                  genuine external join ({})",
                 self.label,
                 self.site.layer,
@@ -177,7 +177,7 @@ impl<'a> PublicSite<'a> {
         )
     }
 
-    /// The violation of a site that `support`, from component `comp`, covers
+    /// The violation of a pin that `support`, from component `comp`, covers
     /// only in part: another component has metal in the rest, or it is a gap.
     fn partly_supported(
         &self,
@@ -192,7 +192,7 @@ impl<'a> PublicSite<'a> {
         if !other_comps.is_empty() {
             return self.violation(
                 format!(
-                    "published site `{site_label}` on `{layer}` spans disconnected external \
+                    "published pin `{site_label}` on `{layer}` spans disconnected external \
                      component(s) ({}) without a genuine external join",
                     other_comps.join(", ")
                 ),
@@ -202,7 +202,7 @@ impl<'a> PublicSite<'a> {
         }
         self.violation(
             format!(
-                "published site `{site_label}` on `{layer}` leaves an uncovered gap not backed by \
+                "published pin `{site_label}` on `{layer}` leaves an uncovered gap not backed by \
                  same-layer metal in component #{comp} (an external bridge on another layer \
                  cannot fill a gap on `{layer}`)"
             ),
@@ -211,7 +211,7 @@ impl<'a> PublicSite<'a> {
         )
     }
 
-    /// Reads the site's declared child operands, or `None` if it declares none.
+    /// Reads the pin's declared child operands, or `None` if it declares none.
     fn explicit_origins(&self) -> Result<Option<ExplicitOrigins>, Box<InterfaceCheckEntry>> {
         let mut nodes: Vec<usize> = Vec::with_capacity(self.site.origins.len());
         let mut operands: Vec<String> = Vec::new();
@@ -250,7 +250,7 @@ impl<'a> PublicSite<'a> {
         }))
     }
 
-    /// The placed child site that a declared operand names.
+    /// The placed child pin that a declared operand names.
     fn placed_operand(
         &self,
         op_name: &str,
@@ -265,7 +265,7 @@ impl<'a> PublicSite<'a> {
         )) else {
             return Err(self.violation(
                 format!(
-                    "published site `{site_label}` references child site operand `{op_name}` \
+                    "published pin `{site_label}` references child pin operand `{op_name}` \
                      which is not present on net `{}`",
                     self.port.name
                 ),
@@ -277,7 +277,7 @@ impl<'a> PublicSite<'a> {
         if placed.layer != self.site.layer {
             return Err(self.violation(
                 format!(
-                    "published site `{site_label}` on `{}` references child site operand \
+                    "published pin `{site_label}` on `{}` references child pin operand \
                      `{op_name}` on different layer `{}`",
                     self.site.layer, placed.layer
                 ),
@@ -288,8 +288,8 @@ impl<'a> PublicSite<'a> {
         Ok(placed)
     }
 
-    /// Collects the placed child sites whose forwarded copies overlap this
-    /// site, by component.
+    /// Collects the placed child pins whose forwarded copies overlap this
+    /// pin, by component.
     fn forwarded_sites(&self, forwarded_copies: &[ForwardedCopy]) -> ForwardedSites {
         let mut fwd_by_comp = ForwardedSites::new();
         for fc in forwarded_copies {
@@ -336,8 +336,8 @@ impl<'a> PublicSite<'a> {
         fwd_by_comp
     }
 
-    /// The support of component `comp` on the site's layer, from its parent
-    /// metal, its child sites among `origin_nodes` and its forwarded copies.
+    /// The support of component `comp` on the pin's layer, from its parent
+    /// metal, its child pins among `origin_nodes` and its forwarded copies.
     fn support_with_fwd(
         &self,
         comp: CompId,
@@ -360,7 +360,7 @@ impl<'a> PublicSite<'a> {
         }
     }
 
-    /// Resolves a site with declared child operands to their component.
+    /// Resolves a pin with declared child operands to their component.
     fn resolve_from_origins(
         &self,
         origins: &ExplicitOrigins,
@@ -378,7 +378,7 @@ impl<'a> PublicSite<'a> {
 
         let first_origin_use = self.locations.first_instance_use(&origins.instances);
         // If another forwarded-copy component contributes uncovered area inside
-        // the site, report both the explicit operand(s) and the uncovered
+        // the pin, report both the explicit operand(s) and the uncovered
         // forwarded operand(s) as `export_union`.
         let mut unbridged_groups: BTreeMap<CompId, &[String]> = BTreeMap::new();
         unbridged_groups.insert(comp, &origins.operands);
@@ -403,7 +403,7 @@ impl<'a> PublicSite<'a> {
         Err(self.partly_supported(comp, &support, first_origin_use))
     }
 
-    /// Collects every parent-conductor/finishing component overlapping the site
+    /// Collects every parent-conductor/finishing component overlapping the pin
     /// on its layer.
     fn parent_components(&self) -> BTreeSet<CompId> {
         let net_graph = self.net_graph;
@@ -441,7 +441,7 @@ impl<'a> PublicSite<'a> {
         parent_candidate_comps
     }
 
-    /// Resolves a site without declared operands that forwarded copies overlap.
+    /// Resolves a pin without declared operands that forwarded copies overlap.
     fn resolve_from_forwarded(
         &self,
         fwd_by_comp: &ForwardedSites,
@@ -472,7 +472,7 @@ impl<'a> PublicSite<'a> {
         Err(self.uncovered_forwarded(fwd_by_comp, &all_candidates))
     }
 
-    /// No single component covers the site: diagnoses `export_union` vs
+    /// No single component covers the pin: diagnoses `export_union` vs
     /// `export_gap` strictly from components contributing non-redundant area.
     fn uncovered_forwarded(
         &self,
@@ -520,7 +520,7 @@ impl<'a> PublicSite<'a> {
         self.unjoined_operands(&groups, first_use)
     }
 
-    /// Resolves a parent-drawn site (no declared or forwarded child site
+    /// Resolves a parent-drawn pin (no declared or forwarded child pin
     /// origins).
     fn resolve_from_parent_metal(
         &self,
@@ -547,8 +547,8 @@ impl<'a> PublicSite<'a> {
         Err(self.uncovered_parent_metal(&parent_cov))
     }
 
-    /// The violation of a parent-drawn site that no component of `parent_cov`
-    /// covers, each with its support and the part of the site in it.
+    /// The violation of a parent-drawn pin that no component of `parent_cov`
+    /// covers, each with its support and the part of the pin in it.
     fn uncovered_parent_metal(
         &self,
         parent_cov: &[(CompId, Region, Region)],
@@ -573,7 +573,7 @@ impl<'a> PublicSite<'a> {
                     .collect();
                 return self.violation(
                     format!(
-                        "published site `{site_label}` on `{layer}` spans multiple disconnected \
+                        "published pin `{site_label}` on `{layer}` spans multiple disconnected \
                          parent components [{}] without an external join",
                         comp_list.join(", ")
                     ),
@@ -583,8 +583,8 @@ impl<'a> PublicSite<'a> {
             }
         };
 
-        // Check if unreferenced child sites overlap uncovered area of the site
-        // (attempting to export or bridge child sites without a genuine parent
+        // Check if unreferenced child pins overlap uncovered area of the pin
+        // (attempting to export or bridge child pins without a genuine parent
         // wire or declared origin).
         let unref_sites: Vec<&PlacedSiteInfo> = self
             .net_graph
@@ -606,8 +606,8 @@ impl<'a> PublicSite<'a> {
                 .first_instance_use(unref_sites.iter().map(|ps| &ps.instance));
             return self.violation(
                 format!(
-                    "published site `{site_label}` on `{layer}` is not wholly backed by one \
-                     external component (overlaps unbridged child site(s) [{}])",
+                    "published pin `{site_label}` on `{layer}` is not wholly backed by one \
+                     external component (overlaps unbridged child pin(s) [{}])",
                     names.join(", ")
                 ),
                 "export_support",
@@ -617,7 +617,7 @@ impl<'a> PublicSite<'a> {
 
         self.violation(
             format!(
-                "published site `{site_label}` on `{layer}` is not wholly backed by a single \
+                "published pin `{site_label}` on `{layer}` is not wholly backed by a single \
                  external parent component on `{layer}`"
             ),
             "export_gap",

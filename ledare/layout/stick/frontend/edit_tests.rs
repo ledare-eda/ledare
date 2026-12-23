@@ -43,14 +43,14 @@ const REFERENCES: &str = "layout(
         exports = [
             expose(
                 port(\"vss\"),
-                sites = {
+                pins = {
                     \"a\": between_joins(a, t2, bottom),
                     \"b\": between_joins(b, t1, bottom),
                 },
             ),
         ],
         requires_from_parent = [
-            connect(port(\"vss\"), all_sites = True),
+            connect(port(\"vss\"), all_pins = True),
         ],
     ),
 )
@@ -157,7 +157,7 @@ fn a_split_undoes_a_merge_and_a_move_back_undoes_a_move() {
     // both tracks.
     let text = REFERENCES
         .replace(
-            "    interface = interface(\n        exports = [\n            expose(\n                port(\"vss\"),\n                sites = {\n                    \"a\": between_joins(a, t2, bottom),\n                    \"b\": between_joins(b, t1, bottom),\n                },\n            ),\n        ],\n        requires_from_parent = [\n            connect(port(\"vss\"), all_sites = True),\n        ],\n    ),\n",
+            "    interface = interface(\n        exports = [\n            expose(\n                port(\"vss\"),\n                pins = {\n                    \"a\": between_joins(a, t2, bottom),\n                    \"b\": between_joins(b, t1, bottom),\n                },\n            ),\n        ],\n        requires_from_parent = [\n            connect(port(\"vss\"), all_pins = True),\n        ],\n    ),\n",
             "",
         )
         .replace("                mirror_y(about = t2),\n", "")

@@ -16,7 +16,7 @@ def lower():
         if len(pins) == 1:
             ports.append(expose(net(signal), pins[0]))
         else:
-            ports.append(expose(net(signal), sites = {"p%d" % k: contact for k, contact in enumerate(pins)}))
+            ports.append(expose(net(signal), pins = {"p%d" % k: contact for k, contact in enumerate(pins)}))
     return interface(exports = ports)
 
 def tail():
@@ -27,8 +27,8 @@ def tail():
     tail_pins = contacts(tail_row, net("tail"))
     return interface(
         exports = [
-            expose(net("bias"), sites = {"p%d" % k: contact for k, contact in enumerate(bias_pins)}) if len(bias_pins) > 1 else expose(net("bias"), bias_pins[0]),
-            expose(net("tail"), sites = {"p%d" % k: contact for k, contact in enumerate(tail_pins)}) if len(tail_pins) > 1 else expose(net("tail"), tail_pins[0]),
+            expose(net("bias"), pins = {"p%d" % k: contact for k, contact in enumerate(bias_pins)}) if len(bias_pins) > 1 else expose(net("bias"), bias_pins[0]),
+            expose(net("tail"), pins = {"p%d" % k: contact for k, contact in enumerate(tail_pins)}) if len(tail_pins) > 1 else expose(net("tail"), tail_pins[0]),
             expose(net("vss"), route_point("ground_pin", source = "ground.rail")),
         ],
     )

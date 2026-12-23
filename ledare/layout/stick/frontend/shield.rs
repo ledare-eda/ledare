@@ -409,8 +409,8 @@ fn between(
 enum Node {
     Thing(Id),
     Set(Of, bool),
-    /// One `(row, device, terminal, site_key)` contact site on a `cells` row,
-    /// where `""` represents unnamed or unmentioned sites of that pin.
+    /// One `(row, device, terminal, site_key)` pin on a `cells` row,
+    /// where `""` represents unnamed or unmentioned pins of that port.
     CellPinSite(Id, String, String, String),
 }
 
@@ -439,9 +439,9 @@ fn sets(ix: &Index, of: Of, gate: bool) -> Vec<Node> {
     nodes
 }
 
-/// Collects every explicitly named site key mentioned on `by` for each
+/// Collects every explicitly named pin key mentioned on `by` for each
 /// `(cells_row, device, terminal)` in `v`, always including `""` for unnamed
-/// or unmentioned sites.
+/// or unmentioned pins.
 fn collect_cell_site_keys(
     v: &Variant,
     facts: &Facts,
@@ -617,7 +617,7 @@ fn collect_cell_site_keys(
 }
 
 /// Resolves a contact set on `by` into graph nodes, narrowing `cells` rows by
-/// exact `(device, terminal, site)` selection and non-cell rows by half when a
+/// exact `(device, terminal, pin)` selection and non-cell rows by half when a
 /// pin filter targets one half alone.
 fn contact_nodes(
     ix: &Index,

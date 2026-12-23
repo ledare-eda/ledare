@@ -30,7 +30,7 @@ pub(super) enum GraphNodeKind {
     ChildSite { layer: String, region: Region },
 }
 
-/// One placed checked child site transformed into cell 0's frame.
+/// One placed checked child pin transformed into cell 0's frame.
 #[derive(Clone, Debug)]
 pub(super) struct PlacedSiteInfo {
     pub(super) node_id: usize,
@@ -50,7 +50,7 @@ impl PlacedSiteInfo {
         }
     }
 
-    /// The event of metal on `parent_net` attaching to this site at `rect`,
+    /// The event of metal on `parent_net` attaching to this pin at `rect`,
     /// through `cut_count` cuts.
     pub(super) fn attachment(
         &self,
@@ -71,7 +71,7 @@ impl PlacedSiteInfo {
     }
 }
 
-/// One finishing shape retained strictly for single-component public-site
+/// One finishing shape retained strictly for single-component public-pin
 /// support coverage (never for attachments or bridging components).
 #[derive(Clone, Debug)]
 pub(super) struct FinishingShapeInfo {
@@ -86,7 +86,7 @@ pub(super) struct FinishingShapeInfo {
 /// Rejected via stacks (any via failing `via_landing`) have all incident edges
 /// removed from `adj` and `comp_of[nid] == usize::MAX` so failed cuts/pads
 /// never supply connectivity to policy coverage, `can_leave_open`, internal-net
-/// checks, private-site support, or witness path reconstruction.
+/// checks, private-pin support, or witness path reconstruction.
 pub(super) struct NetGraph {
     pub(super) nodes: Vec<GraphNode>,
     pub(super) adj: Vec<Vec<usize>>,
@@ -149,7 +149,7 @@ impl NetGraph {
     /// Computes the same-layer planar support region of component `comp` on
     /// `layer`, including parent non-excluded conductor shapes in `comp`,
     /// finishing shapes originating from parent shapes in `comp`, and the exact
-    /// transformed regions of explicitly allowed child sites in `comp`.
+    /// transformed regions of explicitly allowed child pins in `comp`.
     pub(super) fn support_region_for_component(
         &self,
         comp: CompId,
@@ -192,7 +192,7 @@ impl NetGraph {
     }
 
     /// Picks a deterministic representative node in component `comp` on `layer`
-    /// that intersects `region` (preferring an explicit child site origin when
+    /// that intersects `region` (preferring an explicit child pin origin when
     /// present, otherwise a parent conductor overlapping `region`).
     pub(super) fn representative_node_for_site(
         &self,

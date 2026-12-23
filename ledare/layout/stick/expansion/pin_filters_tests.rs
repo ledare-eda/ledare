@@ -533,16 +533,16 @@ fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_si
         crate::expand(&variant, &rows, &facts).map_err(messages)
     };
 
-    // Naming both default sites satisfies unfiltered `centred_on`.
+    // Naming both default pins satisfies unfiltered `centred_on`.
     run_case(
-        r#"[contacts(stage, only = [site(port("XS.s"), key = "left"), site(port("XS.s"), key = "right")]), vss_col]"#,
+        r#"[contacts(stage, only = [pin(port("XS.s"), key = "left"), pin(port("XS.s"), key = "right")]), vss_col]"#,
     )
-    .unwrap_or_else(|e| panic!("naming all default sites must pass: {e:?}"));
+    .unwrap_or_else(|e| panic!("naming all default pins must pass: {e:?}"));
 
-    // Dropping one default site via keyed `without` must be refused by unfiltered `centred_on`.
+    // Dropping one default pin via keyed `without` must be refused by unfiltered `centred_on`.
     let errs =
-        run_case(r#"[contacts(stage, without = [site(port("XS.s"), key = "right")]), vss_col]"#)
-            .expect_err("dropping a default site from brackets under unfiltered over must fail");
+        run_case(r#"[contacts(stage, without = [pin(port("XS.s"), key = "right")]), vss_col]"#)
+            .expect_err("dropping a default pin from brackets under unfiltered over must fail");
     assert!(
         errs.iter()
             .any(|e| e.contains("stage.XS.s.right") && e.contains("don't take")),
@@ -550,11 +550,11 @@ fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_si
     );
 
     // An optional-site join outside the brackets on the same run must not cause
-    // frontend checks to reject an unfiltered `centred_on` whose default sites are all
+    // frontend checks to reject an unfiltered `centred_on` whose default pins are all
     // inside the brackets.
     run_case(r#"[contacts(stage), vss_col], contacts(stage, key = "bus")"#).unwrap_or_else(|e| {
         panic!(
-            "unfiltered default contacts inside brackets + optional site outside must pass: \
+            "unfiltered default contacts inside brackets + optional pin outside must pass: \
                  {e:?}"
         )
     });

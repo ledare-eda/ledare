@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Building one net's external wiring graph from the parent's drawing bindings
-//! and the sites of its placed children.
+//! and the pins of its placed children.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -22,10 +22,10 @@ use crate::via_landings::{CompositeLandingSurface, LayerSurfaces, land_vias};
 /// Builds the external wiring graph for a single net `net`:
 /// - Parent non-excluded wires, terminals, via pads, and cuts (excluding
 ///   forwarded copies and finishing shapes).
-/// - One node per placed checked child site on `net` (no internal child edges).
+/// - One node per placed checked child pin on `net` (no internal child edges).
 /// - Parent-to-parent connectivity (same-layer touching + cut overlap).
 /// - Attachment edges: layer-wise via landings, same-layer wire/terminal joins
-///   (`>= min_width_nm`), and direct mating seams between sites of different
+///   (`>= min_width_nm`), and direct mating seams between pins of different
 ///   instances (`>= min_width_nm`).
 pub(super) fn build_net_graph(net: &str, context: &WiringContext<'_>) -> NetGraph {
     let nodes = NetNodes::collect(net, context);
@@ -143,7 +143,7 @@ fn wire_terminal_pieces(items: &[(usize, Rect)]) -> Vec<WireTerminalPiece> {
     pieces
 }
 
-/// The same-layer attachments of a net's child sites, layer by layer.
+/// The same-layer attachments of a net's child pins, layer by layer.
 struct SiteJoins<'a> {
     net: &'a str,
     rules: &'a WiringRules,
@@ -155,9 +155,9 @@ struct SiteJoins<'a> {
 impl SiteJoins<'_> {
     /// Same-layer parent wire/terminal attachments (continuous shared
     /// cross-section >= min_width_nm; strictly excludes via pads, forwarded
-    /// copies, and finishing additions) and direct mating seams between sites
+    /// copies, and finishing additions) and direct mating seams between pins
     /// of DIFFERENT child instances. Returns the metal of the layer that vias
-    /// may land on besides a single site.
+    /// may land on besides a single pin.
     fn join_layer(&mut self, layer: &str, site_indices: &[usize]) -> LayerSurfaces {
         // Parent wire/terminal union regions (excluding via pads, forwarded
         // copies, and finishing shapes) for both same-layer wire attachment
@@ -181,8 +181,8 @@ impl SiteJoins<'_> {
         }
     }
 
-    /// Attaches each site to the wire pieces that it joins. Returns the joins
-    /// as edges between the wire pieces, numbered first, and the sites after
+    /// Attaches each pin to the wire pieces that it joins. Returns the joins
+    /// as edges between the wire pieces, numbered first, and the pins after
     /// them.
     fn attach_sites_to_wires(
         &mut self,
@@ -217,7 +217,7 @@ impl SiteJoins<'_> {
         wire_site_adj
     }
 
-    /// Direct mating seams between sites of DIFFERENT child instances on the
+    /// Direct mating seams between pins of DIFFERENT child instances on the
     /// same net and layer.
     fn join_mating_sites(&mut self, layer: &str, site_indices: &[usize]) {
         let min_w = self.rules.min_width_nm(layer);
@@ -242,8 +242,8 @@ impl SiteJoins<'_> {
         }
     }
 
-    /// Composite wire+site surfaces formed by genuine wire-to-site joins
-    /// (requires at least one wire piece and at least one child site).
+    /// Composite wire+pin surfaces formed by genuine wire-to-pin joins
+    /// (requires at least one wire piece and at least one child pin).
     fn wire_site_surfaces(
         &self,
         site_indices: &[usize],

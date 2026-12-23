@@ -6,7 +6,7 @@ layout(
         exports = [
             expose(
                 port("bias"),
-                sites = {
+                pins = {
                     "zero": zero,
                     "narrow": narrow,
                     "off_grid": off_grid,
@@ -18,7 +18,7 @@ layout(
             ),
         ],
         requires_from_parent = [
-            connect(port("bias"), all_sites = True),
+            connect(port("bias"), all_pins = True),
         ],
     ),
     frames = [

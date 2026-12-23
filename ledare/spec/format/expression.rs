@@ -1053,13 +1053,7 @@ impl Converter<'_> {
             (Shape::Reference(kind, name), _) => (kind, name),
             (Shape::Malformed(kind), _) => return self.fail(argument.range(), malformed(kind)),
             (Shape::Pin(name), _) => {
-                let why = match name {
-                    Py::StringLiteral(literal) => {
-                        wanted.refusal(Given::Pin(literal.value.to_str()))
-                    }
-                    _ => "`pin` is no kind of reference".to_string(),
-                };
-                return self.fail(argument.range(), why);
+                return self.fail(argument.range(), wanted.refusal(Given::Pin(name)));
             }
             (Shape::Str, Py::StringLiteral(literal)) => {
                 let why = wanted.refusal(Given::Str(literal.value.to_str()));

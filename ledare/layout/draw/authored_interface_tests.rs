@@ -354,7 +354,7 @@ fn directed_vertical_column_preserves_axis_across_400_1000_1200_and_undirected_o
         assert_eq!(emitted.landmarks[0].coordinate_quarter_nm, 2000);
     }
 
-    // 2. Undirected square child site (`AXIS_UNSPECIFIED`) and U-bend child site
+    // 2. Undirected square child pin (`AXIS_UNSPECIFIED`) and U-bend child pin
     //    must BOTH be refused by `midline(...)` suggesting a named child landmark!
     let sq_region = Region::from_rects([Rect::new(0, 0, 1000, 1000)]).unwrap();
     let u_region = Region::from_rects([
@@ -400,7 +400,7 @@ fn directed_vertical_column_preserves_axis_across_400_1000_1200_and_undirected_o
                 name: "out".into(),
                 sites: vec![AuthoredSite {
                     leaves: vec![AuthoredAccessLeaf {
-                        label: "site(X1.out, key = main)".into(),
+                        label: "pin(X1.out, key = main)".into(),
                         kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(cs.clone()))),
                         ..Default::default()
                     }],
@@ -646,7 +646,7 @@ fn designated_conductor_strip_sets_midline_and_line_at_not_bounding_box() {
                 name: "vss".into(),
                 sites: vec![AuthoredSite {
                     leaves: vec![AuthoredAccessLeaf {
-                        label: "site(X1.vss)".into(),
+                        label: "pin(X1.vss)".into(),
                         kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(cs))),
                         ..Default::default()
                     }],
@@ -968,7 +968,7 @@ fn whole_rail_publication_excludes_unselected_same_run_segments_and_preserves_bo
     assert_eq!(
         reg.single_rect(),
         Some(Rect::new(400, 0, 4000, 400)),
-        "published rail site must exclude unselected `vdd_to_l` ([0, 400)) while retaining right \
+        "published rail pin must exclude unselected `vdd_to_l` ([0, 400)) while retaining right \
          boundary cap to x=4000"
     );
 }
@@ -1327,7 +1327,7 @@ fn whole_forward_preserves_unspecified_straight_orientation_with_designated_cond
     };
     use placed_rust_proto::ledare::rows::{PlacedInstance, PlacedPort};
 
-    // Child rectangular site with `straight_orientation = AXIS_UNSPECIFIED` and
+    // Child rectangular pin with `straight_orientation = AXIS_UNSPECIFIED` and
     // a designated conductor covering the entire rectangle: forwarding through
     // a private cut both unrotated (AXIS_VERTICAL) and quarter-turned
     // (AXIS_HORIZONTAL) must keep `Site.straight_orientation == AXIS_UNSPECIFIED`
@@ -1762,7 +1762,7 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
 
     // 1. 1000 nm wide horizontal strip: 1500 nm child strip [0, 1500] joined to
     //    300 nm outer extension [1500, 1800] (split into two pieces at a via at x = 1650).
-    //    Selecting EITHER the outer piece OR the child site with `along` gives
+    //    Selecting EITHER the outer piece OR the child pin with `along` gives
     //    identical maximal strip [0, 1800] x [0, 1000] (depth 1800 nm)!
     let outline = Rect::new(0, 0, 1800, 1000);
     let child_reg = Region::from_rects([Rect::new(0, 0, 1500, 1000)]).unwrap();
@@ -1792,7 +1792,7 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
         ..Default::default()
     };
     let child_leaf = AuthoredAccessLeaf {
-        label: "site(port(\"XC.vdd\"))".into(),
+        label: "pin(port(\"XC.vdd\"))".into(),
         kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
             AuthoredChildSite {
                 contact: "r0.XC.vdd".into(),
@@ -2220,7 +2220,7 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
     );
 
     // Selecting one continuous piece (`w_left`) or `child_leaf` or omitting `along` extends
-    // continuously through the site's metal to (0, 0)-(1800, 500).
+    // continuously through the pin's metal to (0, 0)-(1800, 500).
     for (desc, along) in [
         ("single piece w_left", Some(left_leaf.clone())),
         ("child strip XC.vdd", Some(child_leaf.clone())),
@@ -2245,7 +2245,7 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
         assert_eq!((bd.x0, bd.y0, bd.x1, bd.y1), (0, 0, 1800, 500), "{desc}");
     }
 
-    // Connected site with a middle narrowing (400 nm instead of 500 nm) fails both disjoint
+    // Connected pin with a middle narrowing (400 nm instead of 500 nm) fails both disjoint
     // `along = wire_leaf` and single-piece `along = w_left` (stops before right edge)!
     let notched_rows = Rows {
         rows: vec![Row {
@@ -2330,7 +2330,7 @@ fn continuable_ambiguous_square_offset_runs_and_intact_forwarded_l() {
             name: "vdd".into(),
             sites: vec![AuthoredSite {
                 leaves: vec![AuthoredAccessLeaf {
-                    label: "site(port(\"X.vdd\"))".into(),
+                    label: "pin(port(\"X.vdd\"))".into(),
                     kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
                         AuthoredChildSite {
                             contact: "r0.X.vdd".into(),
@@ -2422,7 +2422,7 @@ fn continuable_ambiguous_square_offset_runs_and_intact_forwarded_l() {
     //    Child L = [0, 1000] x [0, 400] (long horizontal arm) U [0, 200] x [400, 900] (short vertical stub).
     //    - Before burying: intact forward at wrapper outline [0, 1000] x [0, 1000] can offer `to = "right"`.
     //    - After burying right end (wrapper outline [0, 1400] x [0, 1000]): offering `to = "right"` fails!
-    //    - Restoring with union + real extension [1000, 1400] x [0, 400] + `along = site(port("XL.vdd"))` succeeds!
+    //    - Restoring with union + real extension [1000, 1400] x [0, 400] + `along = pin(port("XL.vdd"))` succeeds!
     let l_reg =
         Region::from_rects([Rect::new(0, 0, 1000, 400), Rect::new(0, 400, 200, 900)]).unwrap();
     let l_rows = Rows {
@@ -2451,7 +2451,7 @@ fn continuable_ambiguous_square_offset_runs_and_intact_forwarded_l() {
         ..Default::default()
     };
     let xl_leaf = AuthoredAccessLeaf {
-        label: "site(port(\"XL.vdd\"))".into(),
+        label: "pin(port(\"XL.vdd\"))".into(),
         kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
             AuthoredChildSite {
                 contact: "r0.XL.vdd".into(),
@@ -2515,7 +2515,7 @@ fn continuable_ambiguous_square_offset_runs_and_intact_forwarded_l() {
         "{err_buried}"
     );
 
-    // Restoring with union + real extension + `along = site(port("XL.vdd"))`: succeeds with depth 1400!
+    // Restoring with union + real extension + `along = pin(port("XL.vdd"))`: succeeds with depth 1400!
     let ext_graph = Graph {
         segments: vec![seg_decl("ext", "m1", Direction::RIGHT)],
         ..Default::default()
@@ -2555,7 +2555,7 @@ fn continuable_ambiguous_square_offset_runs_and_intact_forwarded_l() {
         Rect::new(0, 0, 1400, 1000),
         Some(&rules),
     )
-    .expect("restored L with union + extension + along = site(...) must succeed")
+    .expect("restored L with union + extension + along = pin(...) must succeed")
     .expect("emitted");
     let d_restored = ok_restored.ports[0].sites[0]
         .designated
@@ -3249,7 +3249,7 @@ fn continuable_along_rejects_disjoint_run_contribution_bridged_by_another_source
     // run across x = 0..5000, y = 0..500, while tap rail `rr` occupies the middle
     // span x = 1000..3600, y = 0..500. Exporting `union(bridge, rr, ordinary)`
     // leaves a gap between `bridge` ([0, 1000]) and `ordinary` ([3600, 5000]) in
-    // `run(bridge)`'s own contribution, even though `rr` fills the gap in the site.
+    // `run(bridge)`'s own contribution, even though `rr` fills the gap in the pin.
     let outline = Rect::new(0, 0, 5000, 2000);
     let graph = Graph {
         segments: vec![
@@ -3412,7 +3412,7 @@ fn continuable_along_rejects_disjoint_run_contribution_bridged_by_another_source
     );
 
     // Selecting a single continuous piece `along = ordinary` succeeds and extends
-    // continuously through the site's full rectangle to the right edge.
+    // continuously through the pin's full rectangle to the right edge.
     let single_piece_along = AuthoredAccessLeaf {
         label: "ordinary".into(),
         kind: Some(authored_access_leaf::Kind::Segments(Box::new(
@@ -3436,7 +3436,7 @@ fn continuable_along_rejects_disjoint_run_contribution_bridged_by_another_source
     .expect("single continuous along piece must publish")
     .expect("physical interface");
 
-    // Omitting `along` also succeeds because the site's own union is one collinear strip.
+    // Omitting `along` also succeeds because the pin's own union is one collinear strip.
     check_and_emit_inner(
         &make_authored(None),
         &module,
@@ -3575,8 +3575,8 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
 
     // 2. Single-designation reconciliation:
     //    - `reaches` + `continuable` on the SAME vertical strip merge cleanly (`continuable = true`).
-    //    - Conflicting designations on two arms of a U-shaped site fail naming BOTH declarations.
-    //    - Duplicate explicit `reaches` on the same `(port, site, side)` fail naming BOTH declarations.
+    //    - Conflicting designations on two arms of a U-shaped pin fail naming BOTH declarations.
+    //    - Duplicate explicit `reaches` on the same `(port, pin, side)` fail naming BOTH declarations.
     let graph_u = Graph {
         segments: vec![
             seg_decl("left_arm", "m2", Direction::UP),
@@ -3697,7 +3697,7 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
         "{err}"
     );
 
-    // Duplicate explicit `reaches` on same `(port, site, side)` fails naming BOTH!
+    // Duplicate explicit `reaches` on same `(port, pin, side)` fails naming BOTH!
     let mut dup_r = agreed.clone();
     dup_r.continuables.clear();
     dup_r.reaches.push(AuthoredReaches {
@@ -3777,7 +3777,7 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
         "{err}"
     );
 
-    // 4. Intact forwarded child site preserves `Site.designated` strip with cleared `mating_ends`
+    // 4. Intact forwarded child pin preserves `Site.designated` strip with cleared `mating_ends`
     //    and lets the wrapper re-offer the opposite end along the same strip.
     let child_strip = Rect::new(200, 0, 500, 2000);
     let child_u_reg = Region::from_rects([
@@ -3816,7 +3816,7 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
         ..Default::default()
     };
     let child_leaf = AuthoredAccessLeaf {
-        label: "site(port(\"X1.vref\"))".into(),
+        label: "pin(port(\"X1.vref\"))".into(),
         kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
             AuthoredChildSite {
                 contact: "r0.X1.vref".into(),
@@ -3850,7 +3850,7 @@ fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnost
         &fwd_rows,
         outline,
     )
-    .expect("forwarded U-site wrapper must pass")
+    .expect("forwarded U-pin wrapper must pass")
     .expect("interface");
     let w_des = pi_w.ports[0].sites[0]
         .designated
@@ -3901,9 +3901,9 @@ fn checked_abutment_policy_records_in_span_forwarded_instances_only() {
     use geometry::Side;
 
     let outline = Rect::new(0, 0, 2000, 2000);
-    // Partial top column site from X1 at x = [200, 500], y = [1200, 2000], plus
+    // Partial top column pin from X1 at x = [200, 500], y = [1200, 2000], plus
     // a second child X2 at x = [1200, 1500], y = [1200, 2000] in a bridged union
-    // where only X1 is offered via `along = site(port("X1.a"))`.
+    // where only X1 is offered via `along = pin(port("X1.a"))`.
     let rows = Rows {
         rows: vec![Row {
             name: "r0".into(),
@@ -3966,7 +3966,7 @@ fn checked_abutment_policy_records_in_span_forwarded_instances_only() {
         ..Default::default()
     };
     let x1_leaf = AuthoredAccessLeaf {
-        label: "site(port(\"X1.a\"))".into(),
+        label: "pin(port(\"X1.a\"))".into(),
         kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
             AuthoredChildSite {
                 contact: "r0.X1.a".into(),
@@ -3979,7 +3979,7 @@ fn checked_abutment_policy_records_in_span_forwarded_instances_only() {
         ..Default::default()
     };
     let x2_leaf = AuthoredAccessLeaf {
-        label: "site(port(\"X2.a\"))".into(),
+        label: "pin(port(\"X2.a\"))".into(),
         kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
             AuthoredChildSite {
                 contact: "r0.X2.a".into(),
@@ -4009,7 +4009,7 @@ fn checked_abutment_policy_records_in_span_forwarded_instances_only() {
             port: "a".into(),
             to_edges: vec!["top".into()],
             along: MessageField::some(x1_leaf),
-            label: "reaches(port(\"a\"), to = \"top\", along = site(port(\"X1.a\")))".into(),
+            label: "reaches(port(\"a\"), to = \"top\", along = pin(port(\"X1.a\")))".into(),
             ..Default::default()
         }],
         ..Default::default()
@@ -4038,7 +4038,7 @@ fn checked_abutment_policy_excludes_continuations_of_forwarded_and_exported_sour
     use lowering_rust_proto::ledare::lowering::ToEdge;
 
     let outline = Rect::new(0, 0, 2000, 2000);
-    // Row `body` places child site `body.X1.vdd` (forwarded as `vdd`) and tap
+    // Row `body` places child pin `body.X1.vdd` (forwarded as `vdd`) and tap
     // row `vss` places unexported local tap rail `vss.rail` (not exported).
     let rows = Rows {
         rows: vec![
@@ -4143,7 +4143,7 @@ fn checked_abutment_policy_excludes_continuations_of_forwarded_and_exported_sour
             name: "vdd".into(),
             sites: vec![AuthoredSite {
                 leaves: vec![AuthoredAccessLeaf {
-                    label: "site(port(\"X1.vdd\"))".into(),
+                    label: "pin(port(\"X1.vdd\"))".into(),
                     kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
                         AuthoredChildSite {
                             contact: "body.X1.vdd".into(),
@@ -4173,7 +4173,7 @@ fn checked_abutment_policy_excludes_continuations_of_forwarded_and_exported_sour
         left_ends.len(),
         1,
         "only the genuinely unexported tap-rail continuation (vss_l) may be exempted, not the \
-         unoffered continuation of forwarded site body.X1.vdd: {left_ends:?}"
+         unoffered continuation of forwarded pin body.X1.vdd: {left_ends:?}"
     );
     assert_eq!(left_ends[0].net, "vss");
     assert_eq!(left_ends[0].strip, Rect::new(0, 200, 400, 500));

@@ -34,8 +34,8 @@ use crate::union;
 /// Mask, reflection, drill-down, and return.
 ///
 /// Landmarks (`resource_kind = "landmark"`) stay distinct from ports (`"port"`)
-/// and sites (`"site"`) of the same name. Requirements are keyed by form and
-/// sorted site keys while their display list preserves authored order.
+/// and pins (`"pin"`) of the same name. Requirements are keyed by form and
+/// sorted pin keys while their display list preserves authored order.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SelectionIdentity {
@@ -71,7 +71,7 @@ impl SelectionIdentity {
         } else {
             format!("{port}:{site_key}")
         };
-        Self::new(occurrence_path, "site", key)
+        Self::new(occurrence_path, "pin", key)
     }
 
     #[must_use]
@@ -147,7 +147,7 @@ pub struct MeasuredWitnessItem {
     pub detail: String,
 }
 
-/// Actual parent attachment event recorded on a site.
+/// Actual parent attachment event recorded on a pin.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AttachmentEventItem {
@@ -185,7 +185,7 @@ pub struct AbuttingEdgeItem {
     pub inspector: InspectorFields,
 }
 
-/// Shared-source highlight linking a landmark to a port site strictly from
+/// Shared-source highlight linking a landmark to a port pin strictly from
 /// `DrawingBindings` provenance (never inferred from matching names).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -255,7 +255,7 @@ pub struct DesignatedStripItem {
     pub mating_ends: Vec<MatingEndMarkItem>,
 }
 
-/// Direct child site origin contributing to a forwarded or unioned site.
+/// Direct child pin origin contributing to a forwarded or unioned pin.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SiteOriginItem {
@@ -265,7 +265,7 @@ pub struct SiteOriginItem {
     pub selection_key: SelectionIdentity,
 }
 
-/// One physical access site belonging to an [`InterfacePortItem`].
+/// One physical access pin belonging to an [`InterfacePortItem`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InterfaceSiteItem {
@@ -282,11 +282,11 @@ pub struct InterfaceSiteItem {
     /// Exact canonical slab rectangles in nm for region queries / hit testing.
     pub hit_rects: Vec<[f64; 4]>,
     pub bounds: Option<[f64; 4]>,
-    /// Interior representative anchor point guaranteed inside the site metal
+    /// Interior representative anchor point guaranteed inside the pin metal
     /// (never inside an empty cavity or notch).
     pub anchor: Option<[f64; 2]>,
     pub designated: Option<DesignatedStripItem>,
-    /// Outline edges touched by site metal without an offered mating end.
+    /// Outline edges touched by pin metal without an offered mating end.
     pub incidental_edge_sides: Vec<String>,
     pub origins: Vec<SiteOriginItem>,
     pub attachments: Vec<AttachmentEventItem>,
@@ -305,7 +305,7 @@ pub struct SideChoiceCoverage {
 }
 
 /// Derived side-coverage summary for one side (`left`, `right`, `top`, `bottom`)
-/// of an [`InterfacePortItem`]. Optional sites contribute to no choice.
+/// of an [`InterfacePortItem`]. Optional pins contribute to no choice.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SideCoverageItem {
@@ -324,7 +324,7 @@ pub struct FeedPolicyRow {
     pub form: String,
     pub label: String,
     pub requirement_kind_note: String,
-    /// Site keys in exact authored display order (`selection_key` sorts them).
+    /// Pin keys in exact authored display order (`selection_key` sorts them).
     pub site_keys: Vec<String>,
     pub origin_kind: String,
     pub origin_instance: String,
@@ -648,14 +648,14 @@ pub fn build_interface_scene(opts: &InterfaceBuildOptions<'_>) -> InterfaceScene
     }
 }
 
-/// A block's guarantees, and what its edges, landmarks and sites take of them.
+/// A block's guarantees, and what its edges, landmarks and pins take of them.
 #[derive(Default)]
 struct GuaranteeIndex<'a> {
     items: Vec<InterfaceGuaranteeItem>,
     abutting_edges: Vec<AbuttingEdgeItem>,
     /// The axis and the coordinate in nm of each landmark's `line_at`.
     line_at_by_landmark: BTreeMap<&'a str, (Axis, i64)>,
-    /// The port, site key and side of each mating offer.
+    /// The port, pin key and side of each mating offer.
     mating_offers: BTreeSet<(&'a str, &'a str, i32)>,
 }
 
@@ -795,7 +795,7 @@ pub(super) fn line_at_key(landmark: &str) -> String {
     format!("guarantee:line_at:{landmark}")
 }
 
-/// The report's key of a site's mating offer on its side `side`.
+/// The report's key of a pin's mating offer on its side `side`.
 pub(super) fn mating_offer_key(port: &str, site_key: &str, side: &str) -> String {
     format!("guarantee:mating_offer:{port}:{site_key}:{side}")
 }
@@ -959,7 +959,7 @@ fn build_port(
     let is_private_subcell = ctx.opts.is_private_subcell;
     let port_entries = port_report_entries(ctx, p);
 
-    // Build sites in authored order.
+    // Build pins in authored order.
     let mut sites: Vec<InterfaceSiteItem> = Vec::with_capacity(p.sites.len());
     let mut offered_sides_by_site: BTreeMap<&str, BTreeSet<i32>> = BTreeMap::new();
     for s in &p.sites {
@@ -968,7 +968,7 @@ fn build_port(
         offered_sides_by_site.insert(s.key.as_str(), offered);
     }
 
-    // Derived side coverage for this port (excluding optional sites from all
+    // Derived side coverage for this port (excluding optional pins from all
     // feed choices).
     let side_coverage = if is_private_subcell {
         derive_side_coverage_private(p, &offered_sides_by_site)
@@ -996,20 +996,20 @@ fn build_port(
         .unwrap_or_default();
     let detail = if is_private_subcell {
         format!(
-            "Private subcell cut port `{}` ({} site(s)); block obligations checked on enclosing block.",
+            "Private subcell cut port `{}` ({} pin(s)); block obligations checked on enclosing block.",
             p.name,
             p.sites.len()
         )
     } else if !p.can_leave_open && !can_leave_open_detail.is_empty() {
         format!(
-            "Port `{}` ({} site(s), cannot leave open: {}).",
+            "Port `{}` ({} pin(s), cannot leave open: {}).",
             p.name,
             p.sites.len(),
             can_leave_open_detail
         )
     } else {
         format!(
-            "Port `{}` ({} site(s), can_leave_open={}).",
+            "Port `{}` ({} pin(s), can_leave_open={}).",
             p.name,
             p.sites.len(),
             p.can_leave_open
@@ -1143,7 +1143,7 @@ fn port_missing_feeds(
         .collect()
 }
 
-/// Builds one site of port `p`, and the sides that it offers a mating end on.
+/// Builds one pin of port `p`, and the sides that it offers a mating end on.
 fn build_site(
     ctx: &InterfaceContext<'_>,
     guarantees: &GuaranteeIndex<'_>,
@@ -1182,7 +1182,7 @@ fn build_site(
             }),
     );
 
-    // Incidental edge metal: outline edges touched by site metal without
+    // Incidental edge metal: outline edges touched by pin metal without
     // an offered mating end on that edge.
     let incidental_edge_sides = ctx
         .outline
@@ -1233,7 +1233,7 @@ fn build_site(
         status: status.clone(),
         inspector: InspectorFields {
             rule: site_rule(s).to_owned(),
-            source: ctx.handle_source("site", &site_source_handle(&p.name, &s.key)),
+            source: ctx.handle_source("pin", &site_source_handle(&p.name, &s.key)),
             owner: ctx.owner_label.clone(),
             units: "nm".to_owned(),
             status,
@@ -1243,7 +1243,7 @@ fn build_site(
     (item, offered)
 }
 
-/// Whether a site is one that the parent must reach or an extra one.
+/// Whether a pin is one that the parent must reach or an extra one.
 pub(super) fn site_access_role(s: &Site) -> &'static str {
     if s.optional_site {
         "extra_access"
@@ -1252,12 +1252,12 @@ pub(super) fn site_access_role(s: &Site) -> &'static str {
     }
 }
 
-/// The rule that the inspector names for a site.
+/// The rule that the inspector names for a pin.
 pub(super) fn site_rule(s: &Site) -> &'static str {
     if s.optional_site {
         "optional_site"
     } else {
-        "site"
+        "pin"
     }
 }
 
@@ -1268,13 +1268,13 @@ fn site_detail(
     incidental_edge_sides: &[String],
 ) -> String {
     let mut parts = vec![format!(
-        "Site `{}` on `{}` ({})",
+        "Pin `{}` on `{}` ({})",
         format_site_display(&p.name, &s.key),
         s.layer,
         if s.optional_site {
             "extra access"
         } else {
-            "access site"
+            "access pin"
         }
     )];
     if !origins.is_empty() {
@@ -1289,7 +1289,7 @@ fn site_detail(
     parts.join("; ")
 }
 
-/// The child sites that a site is of, as the inspector lists them.
+/// The child pins that a pin is of, as the inspector lists them.
 pub(super) fn format_origins(origins: &[SiteOriginItem]) -> String {
     let labels: Vec<String> = origins
         .iter()
@@ -1298,9 +1298,9 @@ pub(super) fn format_origins(origins: &[SiteOriginItem]) -> String {
     format!("origins: {}", labels.join(", "))
 }
 
-/// The attachment events that belong to an exported site, each once: by direct
+/// The attachment events that belong to an exported pin, each once: by direct
 /// occurrence identity or explicit `SiteOrigin` ownership (never matching
-/// unrelated child instances by port+site spelling).
+/// unrelated child instances by port+pin spelling).
 fn site_attachments(
     ctx: &InterfaceContext<'_>,
     p: &InterfacePort,
@@ -1330,7 +1330,7 @@ pub(super) fn strip_width_nm(strip: [i64; 4], orientation: Axis) -> i64 {
     }
 }
 
-/// A site's designated conductor strip and its mating and continuable ends,
+/// A pin's designated conductor strip and its mating and continuable ends,
 /// or none where it has no strip or no geometry is shown.
 fn build_designated_strip(
     ctx: &InterfaceContext<'_>,
@@ -1435,7 +1435,7 @@ pub(super) fn build_port_groups(
 
 /// Fallback when no [`PhysicalInterface`] is available and only an
 /// [`InterfaceReport`] was supplied: preserves contract status, guarantees,
-/// internal-net checks, and diagnostics without fabricating public port or site
+/// internal-net checks, and diagnostics without fabricating public port or pin
 /// declarations or fake geometry.
 fn build_report_only_scene(opts: &InterfaceBuildOptions<'_>) -> InterfaceScene {
     let occ = opts.occurrence_path;
@@ -1537,7 +1537,7 @@ fn build_report_only_scene(opts: &InterfaceBuildOptions<'_>) -> InterfaceScene {
 }
 
 /// Collects formatted diagnostics and internal-net wiring checks from report
-/// entries without fabricating public ports or sites.
+/// entries without fabricating public ports or pins.
 fn collect_report_diagnostics_and_internal_checks(
     entries: &[InterfaceCheckEntry],
     owner_label: &str,
@@ -1577,10 +1577,10 @@ fn collect_report_diagnostics_and_internal_checks(
     (diagnostics, internal_checks)
 }
 
-/// Returns `true` when `ev` belongs to the exported site `(occ, port, site)`:
-/// either directly on occurrence `occ`, or (for a root site where `occ` is
-/// empty) on a direct child site recorded in `site.origins` whose layer and
-/// geometry match the exported site's region.
+/// Returns `true` when `ev` belongs to the exported pin `(occ, port, pin)`:
+/// either directly on occurrence `occ`, or (for a root pin where `occ` is
+/// empty) on a direct child pin recorded in `site.origins` whose layer and
+/// geometry match the exported pin's region.
 fn attachment_matches_site(
     ev: &AttachmentEvent,
     occ: &str,
@@ -1607,9 +1607,9 @@ fn attachment_matches_site(
         return false;
     }
 
-    // For root sites in parent coordinates, verify non-empty attachment geometry
+    // For root pins in parent coordinates, verify non-empty attachment geometry
     // (including 1D direct mating seams) actually touches or overlaps the
-    // exported site's slabs so clipped sites never display external pads.
+    // exported pin's slabs so clipped pins never display external pads.
     if occ.is_empty()
         && !site_rects.is_empty()
         && let Some(r) = ev.rect.as_option()
@@ -1692,7 +1692,7 @@ pub fn region_loops_f64(rects: &[[i64; 4]]) -> Vec<Vec<(f64, f64)>> {
 /// Canvas 2D's `nonzero` fill semantics.
 ///
 /// Points on any boundary edge count as inside; points inside a hole or notch
-/// (such as the empty centre of an inverted-U site) return `false`.
+/// (such as the empty centre of an inverted-U pin) return `false`.
 #[must_use]
 pub fn hit_test_loops(loops: &[Vec<(f64, f64)>], px: f64, py: f64) -> bool {
     const EPS: f64 = 1e-6;
@@ -1737,7 +1737,7 @@ fn cross_z(x0: f64, y0: f64, x1: f64, y1: f64, px: f64, py: f64) -> f64 {
     (x1 - x0) * (py - y0) - (px - x0) * (y1 - y0)
 }
 
-/// Convenience helper: hit-tests `(px, py)` against a site's exact union loops.
+/// Convenience helper: hit-tests `(px, py)` against a pin's exact union loops.
 #[must_use]
 pub fn hit_test_site(site: &InterfaceSiteItem, px: f64, py: f64) -> bool {
     hit_test_loops(&site.loops, px, py)
@@ -1988,7 +1988,7 @@ pub(crate) fn incidental_edges_for_rects(
 // Shared-Source Provenance (Strictly from DrawingBindings)
 // =============================================================================
 
-/// Resolves which `(port, site_key)` sites share a drawing source with landmark
+/// Resolves which `(port, site_key)` pins share a drawing source with landmark
 /// `landmark_name` strictly from [`DrawingBindings`] (joined with authored
 /// landmark line sources when available).
 ///
@@ -2121,9 +2121,9 @@ fn resolve_landmark_shared_sources(
         }
     }
 
-    // Also match explicit site/port SourceHandles sharing the exact same `along_handle`.
+    // Also match explicit pin/port SourceHandles sharing the exact same `along_handle`.
     for sh in &db.source_handles {
-        if (sh.kind == "site" || sh.kind == "port")
+        if (sh.kind == "pin" || sh.kind == "port")
             && !sh.along_handle.is_empty()
             && lm_along.contains(sh.along_handle.as_str())
         {
@@ -2349,8 +2349,8 @@ fn collect_authored_source_bindings(
 // Derived Side Coverage & Feed Policy Rows
 // =============================================================================
 
-/// Expands a port's feed requirements into required choices (`Vec<(label, sites)>`),
-/// excluding optional sites from every choice.
+/// Expands a port's feed requirements into required choices (`Vec<(label, pins)>`),
+/// excluding optional pins from every choice.
 fn required_feed_choices(
     port: &InterfacePort,
     reqs: &[&Requirement],
@@ -2413,7 +2413,7 @@ fn required_feed_choices(
     }
 
     if !has_explicit {
-        // Implicit sole site (or every non-optional site for legacy/unchecked multi-site ports).
+        // Implicit sole pin (or every non-optional pin for legacy/unchecked multi-pin ports).
         for k in required_sites {
             let label = if k.is_empty() {
                 port.name.clone()
@@ -2427,8 +2427,8 @@ fn required_feed_choices(
 }
 
 /// Derives per-side feed coverage for a block port:
-/// expands `all_of` / `all_sites` to singleton choices, keeps `any_of` as one
-/// choice, includes implicit sole site, and excludes optional sites.
+/// expands `all_of` / `all_pins` to singleton choices, keeps `any_of` as one
+/// choice, includes implicit sole pin, and excludes optional pins.
 fn derive_side_coverage(
     port: &InterfacePort,
     reqs: &[&Requirement],
@@ -2493,7 +2493,7 @@ fn derive_side_coverage(
 }
 
 /// For a private subcell cut (which has no block obligations), reports which
-/// non-optional cut sites are offered on each side without inventing policy.
+/// non-optional cut pins are offered on each side without inventing policy.
 fn derive_side_coverage_private(
     port: &InterfacePort,
     offered_by_site: &BTreeMap<&str, BTreeSet<i32>>,
@@ -2640,7 +2640,7 @@ impl AuthoredPolicyRow {
 
 /// The feed policy rows that port `port` of the interface at `occ` is authored
 /// with: one for each requirement, or without any, one for the port's only
-/// non-optional site. `connect_origin` says where a row that is no whole
+/// non-optional pin. `connect_origin` says where a row that is no whole
 /// forward is from, given its requirement, if it has one.
 pub(super) fn authored_policy_rows(
     occ: &str,
@@ -2664,9 +2664,9 @@ pub(super) fn authored_policy_rows(
             ),
             form: "implicit_sole",
             label: if sole.key.is_empty() {
-                "sole site".to_owned()
+                "sole pin".to_owned()
             } else {
-                format!("sole site {}", sole.key)
+                format!("sole pin {}", sole.key)
             },
             site_keys,
             origin: connect_origin(None),
@@ -2711,7 +2711,7 @@ pub(super) fn authored_policy_rows(
 }
 
 /// The form of a `connect` by which a selection names it, the one that is
-/// shown, which tells `all_sites` from another `all_of`, and its label.
+/// shown, which tells `all_pins` from another `all_of`, and its label.
 fn connect_form(
     c: &ConnectRequirement,
     required_site_keys: &BTreeSet<&str>,
@@ -2722,7 +2722,7 @@ fn connect_form(
         Some(ConnectForm::CONNECT_FORM_ALL_OF) => {
             let key_set: BTreeSet<&str> = c.site_keys.iter().map(String::as_str).collect();
             if !required_site_keys.is_empty() && key_set == *required_site_keys {
-                ("all_of", "all_sites", format!("all sites ({listed})"))
+                ("all_of", "all_pins", format!("all pins ({listed})"))
             } else {
                 ("all_of", "all_of", format!("all of {listed}"))
             }
@@ -2760,7 +2760,7 @@ fn build_feed_policy_rows(
             let detail = first_diag_message(&summary.diagnostics).unwrap_or_else(|| {
                 match row.form {
                     "implicit_sole" => format!(
-                        "Implicit sole-site authored physical requirement on `{}` ({status}).",
+                        "Implicit sole-pin authored physical requirement on `{}` ({status}).",
                         port.name
                     ),
                     "whole_forward" => format!(
@@ -2781,8 +2781,8 @@ fn build_feed_policy_rows(
 
 /// Matches report entries that apply specifically to one [`FeedPolicyRow`]
 /// (supporting independent statuses for repeated `connect` rows under one port
-/// and preserving coverage failure linkage when child site keys differ from
-/// the parent's public site keys), falling back to port-wide entries when no
+/// and preserving coverage failure linkage when child pin keys differ from
+/// the parent's public pin keys), falling back to port-wide entries when no
 /// row-specific entries exist.
 fn match_entries_for_row<'a>(
     port: &InterfacePort,
@@ -2819,11 +2819,11 @@ fn match_entries_for_row<'a>(
         return exact;
     }
 
-    // Site-specific entries (e.g., `external_wiring:coverage:<port>:<idx>`):
-    // match parent-level site keys, counterexample `connected_sites` naming one
-    // of this row's public sites (even when `e.site_key` carries a child site
+    // Pin-specific entries (e.g., `external_wiring:coverage:<port>:<idx>`):
+    // match parent-level pin keys, counterexample `connected_sites` naming one
+    // of this row's public pins (even when `e.site_key` carries a child pin
     // key under `e.occurrence_path`), parent-level `unfed_branches`, or child
-    // origin `(occurrence_path, site_key)` backing one of this row's sites.
+    // origin `(occurrence_path, site_key)` backing one of this row's pins.
     let site_specific: Vec<&'a InterfaceCheckEntry> = port_entries
         .iter()
         .copied()
@@ -3128,8 +3128,8 @@ pub(crate) fn format_site_display(port: &str, site_key: &str) -> String {
     }
 }
 
-/// The handle under which `DrawingBindings` records a site's authored span:
-/// `port:site`, or the bare port for its single unnamed site.
+/// The handle under which `DrawingBindings` records a pin's authored span:
+/// `port:site`, or the bare port for its single unnamed pin.
 fn site_source_handle(port: &str, site_key: &str) -> String {
     if site_key.is_empty() {
         port.to_owned()

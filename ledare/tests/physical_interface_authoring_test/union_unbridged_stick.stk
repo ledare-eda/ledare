@@ -2,20 +2,20 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """
-    Deliberately exports `union(site(port("X1.vdd"), key = "left"), site(port("X1.vdd"), key =
-    "right"))` on two adjacent M1 sites of one child instance without any external parent join.
+    Deliberately exports `union(pin(port("X1.vdd"), key = "left"), pin(port("X1.vdd"), key =
+    "right"))` on two adjacent M1 pins of one child instance without any external parent join.
 """
 
 layout(
     interface = interface(
         exports = [
-            expose(port("a"), site(port("X1.a"))),
-            expose(port("y"), site(port("X1.y"))),
+            expose(port("a"), pin(port("X1.a"))),
+            expose(port("y"), pin(port("X1.y"))),
             expose(
                 port("vdd"),
-                union(site(port("X1.vdd"), key = "left"), site(port("X1.vdd"), key = "right")),
+                union(pin(port("X1.vdd"), key = "left"), pin(port("X1.vdd"), key = "right")),
             ),
-            expose(port("vss"), site(port("X1.vss"))),
+            expose(port("vss"), pin(port("X1.vss"))),
         ],
     ),
     frames = [

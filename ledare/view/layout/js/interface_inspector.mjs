@@ -74,7 +74,7 @@ function witnessLine(w) {
   return `${w.label}: actual ${w.actual} ${w.unit} vs requested ${w.requested} ${w.unit}`;
 }
 
-// `.key` after a port's name, for a site that has a key, or nothing.
+// `.key` after a port's name, for a pin that has a key, or nothing.
 function siteSuffix(siteKey) {
   return siteKey ? `.${siteKey}` : "";
 }
@@ -108,7 +108,7 @@ function policyFields(data, entry, portName) {
   if (port.canLeaveOpen) tags.push("can_leave_open");
 
   const leftItems = [
-    `Sites (authored order): ${(row.siteKeys || []).map((k) => `\`${k || portName}\``).join(", ") || "none"}`,
+    `Pins (authored order): ${(row.siteKeys || []).map((k) => `\`${k || portName}\``).join(", ") || "none"}`,
   ];
   if (row.originKind === "child" && row.originInstance) {
     leftItems.push(
@@ -135,7 +135,7 @@ function policyFields(data, entry, portName) {
     rightItems.push(`Counterexample: ${ce.description}`);
     if ((ce.connectedSites || []).length > 0) {
       rightItems.push(
-        `Permitted hookup sites: ${ce.connectedSites.map((s) => `\`${s}\``).join(", ")}`,
+        `Permitted hookup pins: ${ce.connectedSites.map((s) => `\`${s}\``).join(", ")}`,
       );
     }
     if ((ce.unfedBranches || []).length > 0) {
@@ -254,7 +254,7 @@ function inspectPort(data, entry) {
   for (const site of port.sites || []) {
     const role = site.optionalSite ? "optional extra access" : "required";
     leftItems.push(
-      `Site \`${site.displayName || site.key || port.name}\` on \`${site.layer || "?"}\` (${role})`,
+      `Pin \`${site.displayName || site.key || port.name}\` on \`${site.layer || "?"}\` (${role})`,
     );
   }
   for (const sc of port.sideCoverage || []) {
@@ -293,20 +293,20 @@ function inspectPort(data, entry) {
     desc: port.inspector?.detail || "",
     cols: columnsUnlessEmpty(
       {
-        leftTitle: "Sites & side coverage",
+        leftTitle: "Pins & side coverage",
         rightTitle: "Feed policies & obligations",
         heldBy: leftItems,
         leftOpen: rightItems,
       },
-      "No sites.",
+      "No pins.",
       "No explicit policy rows.",
     ),
   };
 }
 
-// What a site of the block's own offers and where it is from: its designated
+// What a pin of the block's own offers and where it is from: its designated
 // strip and that one's mating ends, its incidental edge metal, the child
-// sites that it forwards, the landmarks drawn from its source, and its port's
+// pins that it forwards, the landmarks drawn from its source, and its port's
 // side coverage.
 function siteOfferLines(data, port, site) {
   const lines = [];
@@ -349,8 +349,8 @@ function siteOfferLines(data, port, site) {
   return lines;
 }
 
-// What lands on a site of the block's own, and what a check says of it. The
-// site lists the placed child sites that its wiring lands on, which the
+// What lands on a pin of the block's own, and what a check says of it. The
+// pin lists the placed child pins that its wiring lands on, which the
 // canvas draws on the children alone.
 function siteAccessLines(data, entry) {
   const site = entry.site;
@@ -371,14 +371,14 @@ function siteAccessLines(data, entry) {
   if (lines.length === 0) {
     lines.push(
       site.optionalSite
-        ? "Optional extra access site (omitted from bulk selection)."
+        ? "Optional extra access pin (omitted from bulk selection)."
         : "No parent attachment recorded on this standalone boundary.",
     );
   }
   return lines;
 }
 
-// A site of the block's own, or a mating end of one (`entry.end`).
+// A pin of the block's own, or a mating end of one (`entry.end`).
 function inspectSite(data, entry) {
   const { port, site, end } = entry;
   const fields = end ? end.inspector : site.inspector;
@@ -393,7 +393,7 @@ function inspectSite(data, entry) {
   return {
     title: end
       ? `${end.continuable ? "Continuable" : "Mating"} end ${site.displayName || port.name} (${end.side})`
-      : `Site ${site.displayName || port.name}`,
+      : `Pin ${site.displayName || port.name}`,
     tags,
     netChips: netChipFor(data, entry.netIndex),
     loc: fields?.source || "",
@@ -401,7 +401,7 @@ function inspectSite(data, entry) {
     cols: {
       leftTitle: "Geometry, offers & origins",
       rightTitle: "Attachments & access",
-      heldBy: offers.length > 0 ? offers : ["Exact metal access site."],
+      heldBy: offers.length > 0 ? offers : ["Exact metal access pin."],
       leftOpen: siteAccessLines(data, entry),
     },
   };
@@ -441,7 +441,7 @@ function inspectLandmark(data, entry) {
       `Shared drawing source with \`${ss.port}${siteSuffix(ss.siteKey)}\` via \`${ss.handle}\``,
   );
   if (rightItems.length === 0) {
-    rightItems.push("No shared drawing source binding with any port site.");
+    rightItems.push("No shared drawing source binding with any port pin.");
   }
   for (const d of tick?.diagnostics || []) {
     rightItems.push(`Diagnostic: ${d.message}`);
@@ -643,15 +643,15 @@ function inspectChildPort(data, entry) {
     netChips: netChipFor(data, entry.netIndex),
     desc: cp.inspector?.detail || "",
     cols: {
-      leftTitle: "Child sites",
+      leftTitle: "Child pins",
       rightTitle: "Integration obligations",
-      heldBy: leftItems.length > 0 ? leftItems : ["No sites."],
+      heldBy: leftItems.length > 0 ? leftItems : ["No pins."],
       leftOpen: rightItems.length > 0 ? rightItems : ["No policy rows."],
     },
   };
 }
 
-// A placed child's site, or a mating end of one (`entry.end`).
+// A placed child's pin, or a mating end of one (`entry.end`).
 function inspectChildSite(data, entry) {
   const { cb, port: cp, site: cs, end } = entry;
   const fields = end ? end.inspector : cs.inspector;
@@ -665,11 +665,11 @@ function inspectChildSite(data, entry) {
     (att) => `Attachment: ${formatAttachmentLine(att)}`,
   );
   if (leftItems.length === 0) {
-    leftItems.push("No parent attachment on this site.");
+    leftItems.push("No parent attachment on this pin.");
   }
   if (cs.unoccupiedMetalPresent) {
     leftItems.push(
-      "Unoccupied site metal visible (does not imply a legal via fits).",
+      "Unoccupied pin metal visible (does not imply a legal via fits).",
     );
   }
 
@@ -687,7 +687,7 @@ function inspectChildSite(data, entry) {
   return {
     title: end
       ? `Child ${end.continuable ? "continuable" : "mating"} ${cb.instance}.${cs.displayName || cp.childPort} (${end.side})`
-      : `Child site ${cb.instance}.${cs.displayName || cp.childPort}`,
+      : `Child pin ${cb.instance}.${cs.displayName || cp.childPort}`,
     tags,
     netChips: netChipFor(data, entry.netIndex),
     desc: fields?.detail || "",
@@ -777,7 +777,7 @@ const ENTRY_INSPECTORS = {
   contract_summary: inspectContract,
   port_group: inspectPortGroup,
   port: inspectPort,
-  site: inspectSite,
+  pin: inspectSite,
   mating_end: inspectSite,
   policy: inspectPolicy,
   landmark: inspectLandmark,

@@ -6,7 +6,7 @@
 // cross-view resolution, the order of hit targets under the pointer, the
 // sidebar's tree rows, Interface mode's labels (where they stand under a
 // focus and what the pointer hovers), the zoom limit that the physical
-// frame's modes share, a focus resolved once a frame, a child site's target
+// frame's modes share, a focus resolved once a frame, a child pin's target
 // through the morph, an attachment cut's named layer, and the child port that
 // a diagnostic on a parent net selects (no jsdom needed).
 
@@ -178,7 +178,7 @@ test("pointInLoops excludes U-shape cavity, L-shape notch, and hollow-frame hole
   assert.equal(distanceToSegment(5, 3, 0, 0, 10, 0), 3);
 });
 
-test("SelectionIdentity keeps same-named landmarks, ports, sites, and repeated policies distinct", () => {
+test("SelectionIdentity keeps same-named landmarks, ports, pins, and repeated policies distinct", () => {
   const lmSel = {
     occurrencePath: "",
     resourceKind: "landmark",
@@ -191,7 +191,7 @@ test("SelectionIdentity keeps same-named landmarks, ports, sites, and repeated p
   };
   const siteSel = {
     occurrencePath: "",
-    resourceKind: "site",
+    resourceKind: "pin",
     publicKey: "signal",
   };
   assert.equal(sameSelectionKey(lmSel, portSel), false);
@@ -271,7 +271,7 @@ test("SelectionIdentity keeps same-named landmarks, ports, sites, and repeated p
               straightOrientation: "horizontal",
               selectionKey: {
                 occurrencePath: "",
-                resourceKind: "site",
+                resourceKind: "pin",
                 publicKey: "signal:a",
               },
               loops: [
@@ -291,7 +291,7 @@ test("SelectionIdentity keeps same-named landmarks, ports, sites, and repeated p
               attachments: [],
               status: "passed",
               inspector: {
-                rule: "site",
+                rule: "pin",
                 source: "",
                 owner: "block",
                 units: "nm",
@@ -308,7 +308,7 @@ test("SelectionIdentity keeps same-named landmarks, ports, sites, and repeated p
               straightOrientation: "horizontal",
               selectionKey: {
                 occurrencePath: "",
-                resourceKind: "site",
+                resourceKind: "pin",
                 publicKey: "signal:b",
               },
               loops: [
@@ -328,7 +328,7 @@ test("SelectionIdentity keeps same-named landmarks, ports, sites, and repeated p
               attachments: [],
               status: "violated",
               inspector: {
-                rule: "site",
+                rule: "pin",
                 source: "",
                 owner: "block",
                 units: "nm",
@@ -423,7 +423,7 @@ test("SelectionIdentity keeps same-named landmarks, ports, sites, and repeated p
   assert.equal(lmResolved.rootSiteLoops.length, 0);
   assert.equal(lmResolved.highlightLinesP.length, 1);
 
-  // Policy row 1 selects only site `a`; policy row 2 selects only site `b`.
+  // Policy row 1 selects only pin `a`; policy row 2 selects only pin `b`.
   const row1 = resolveSelectionFocus(
     makeSelectionFocus({
       occurrencePath: "",
@@ -436,7 +436,7 @@ test("SelectionIdentity keeps same-named landmarks, ports, sites, and repeated p
     row1.selIds.has(
       selectionKeyId({
         occurrencePath: "",
-        resourceKind: "site",
+        resourceKind: "pin",
         publicKey: "signal:a",
       }),
     ),
@@ -446,7 +446,7 @@ test("SelectionIdentity keeps same-named landmarks, ports, sites, and repeated p
     row1.selIds.has(
       selectionKeyId({
         occurrencePath: "",
-        resourceKind: "site",
+        resourceKind: "pin",
         publicKey: "signal:b",
       }),
     ),
@@ -556,7 +556,7 @@ test("edgeTouchIntervals derives exact merged metal spans on outline edges witho
   ]);
 });
 
-test("resolveSelectionFocus preserves forwarded-site and own-metal identity in Logical mode", () => {
+test("resolveSelectionFocus preserves forwarded-pin and own-metal identity in Logical mode", () => {
   const data = decode({
     title: "buf_stick",
     pdk: "sky130A",
@@ -620,7 +620,7 @@ test("resolveSelectionFocus preserves forwarded-site and own-metal identity in L
               straightOrientation: "horizontal",
               selectionKey: {
                 occurrencePath: "",
-                resourceKind: "site",
+                resourceKind: "pin",
                 publicKey: "vdd:left",
               },
               loops: [
@@ -643,7 +643,7 @@ test("resolveSelectionFocus preserves forwarded-site and own-metal identity in L
                   siteKey: "",
                   selectionKey: {
                     occurrencePath: "X1",
-                    resourceKind: "site",
+                    resourceKind: "pin",
                     publicKey: "vdd",
                   },
                 },
@@ -651,7 +651,7 @@ test("resolveSelectionFocus preserves forwarded-site and own-metal identity in L
               attachments: [],
               status: "passed",
               inspector: {
-                rule: "site",
+                rule: "pin",
                 source: "",
                 owner: "buf",
                 units: "nm",
@@ -668,7 +668,7 @@ test("resolveSelectionFocus preserves forwarded-site and own-metal identity in L
               straightOrientation: "horizontal",
               selectionKey: {
                 occurrencePath: "",
-                resourceKind: "site",
+                resourceKind: "pin",
                 publicKey: "vdd:right",
               },
               loops: [
@@ -691,7 +691,7 @@ test("resolveSelectionFocus preserves forwarded-site and own-metal identity in L
                   siteKey: "",
                   selectionKey: {
                     occurrencePath: "X2",
-                    resourceKind: "site",
+                    resourceKind: "pin",
                     publicKey: "vdd",
                   },
                 },
@@ -699,7 +699,7 @@ test("resolveSelectionFocus preserves forwarded-site and own-metal identity in L
               attachments: [],
               status: "passed",
               inspector: {
-                rule: "site",
+                rule: "pin",
                 source: "",
                 owner: "buf",
                 units: "nm",
@@ -716,7 +716,7 @@ test("resolveSelectionFocus preserves forwarded-site and own-metal identity in L
               straightOrientation: "horizontal",
               selectionKey: {
                 occurrencePath: "",
-                resourceKind: "site",
+                resourceKind: "pin",
                 publicKey: "vdd:bus",
               },
               loops: [
@@ -808,7 +808,7 @@ test("resolveSelectionFocus preserves forwarded-site and own-metal identity in L
                 straightOrientation: "horizontal",
                 selectionKey: {
                   occurrencePath: "X1",
-                  resourceKind: "site",
+                  resourceKind: "pin",
                   publicKey: "vdd",
                 },
                 pLoops: [
@@ -835,7 +835,7 @@ test("resolveSelectionFocus preserves forwarded-site and own-metal identity in L
                 leaderL: null,
                 status: "passed",
                 inspector: {
-                  rule: "site",
+                  rule: "pin",
                   source: "",
                   owner: "X1",
                   units: "nm",
@@ -910,7 +910,7 @@ test("resolveSelectionFocus preserves forwarded-site and own-metal identity in L
                 straightOrientation: "horizontal",
                 selectionKey: {
                   occurrencePath: "X2",
-                  resourceKind: "site",
+                  resourceKind: "pin",
                   publicKey: "vdd",
                 },
                 pLoops: [
@@ -937,7 +937,7 @@ test("resolveSelectionFocus preserves forwarded-site and own-metal identity in L
                 leaderL: null,
                 status: "passed",
                 inspector: {
-                  rule: "site",
+                  rule: "pin",
                   source: "",
                   owner: "X2",
                   units: "nm",
@@ -974,19 +974,19 @@ test("resolveSelectionFocus preserves forwarded-site and own-metal identity in L
 
   const x1Id = selectionKeyId({
     occurrencePath: "X1",
-    resourceKind: "site",
+    resourceKind: "pin",
     publicKey: "vdd",
   });
   const x2Id = selectionKeyId({
     occurrencePath: "X2",
-    resourceKind: "site",
+    resourceKind: "pin",
     publicKey: "vdd",
   });
 
   const resLeft = resolveSelectionFocus(
     makeSelectionFocus({
       occurrencePath: "",
-      resourceKind: "site",
+      resourceKind: "pin",
       publicKey: "vdd:left",
     }),
     data,
@@ -994,7 +994,7 @@ test("resolveSelectionFocus preserves forwarded-site and own-metal identity in L
   const resRight = resolveSelectionFocus(
     makeSelectionFocus({
       occurrencePath: "",
-      resourceKind: "site",
+      resourceKind: "pin",
       publicKey: "vdd:right",
     }),
     data,
@@ -1002,7 +1002,7 @@ test("resolveSelectionFocus preserves forwarded-site and own-metal identity in L
   const resBus = resolveSelectionFocus(
     makeSelectionFocus({
       occurrencePath: "",
-      resourceKind: "site",
+      resourceKind: "pin",
       publicKey: "vdd:bus",
     }),
     data,
@@ -1112,7 +1112,7 @@ test("classifyRectOrSeam and resolveSelectionFocus accept vertical and horizonta
                 straightOrientation: "horizontal",
                 selectionKey: {
                   occurrencePath: "X1",
-                  resourceKind: "site",
+                  resourceKind: "pin",
                   publicKey: "vdd:east",
                 },
                 pLoops: [
@@ -1150,7 +1150,7 @@ test("classifyRectOrSeam and resolveSelectionFocus accept vertical and horizonta
                 leaderL: null,
                 status: "passed",
                 inspector: {
-                  rule: "site",
+                  rule: "pin",
                   source: "",
                   owner: "X1",
                   units: "nm",
@@ -1167,7 +1167,7 @@ test("classifyRectOrSeam and resolveSelectionFocus accept vertical and horizonta
                 straightOrientation: "vertical",
                 selectionKey: {
                   occurrencePath: "X1",
-                  resourceKind: "site",
+                  resourceKind: "pin",
                   publicKey: "vdd:south",
                 },
                 pLoops: [
@@ -1205,7 +1205,7 @@ test("classifyRectOrSeam and resolveSelectionFocus accept vertical and horizonta
                 leaderL: null,
                 status: "passed",
                 inspector: {
-                  rule: "site",
+                  rule: "pin",
                   source: "",
                   owner: "X1",
                   units: "nm",
@@ -1243,7 +1243,7 @@ test("classifyRectOrSeam and resolveSelectionFocus accept vertical and horizonta
   const vRes = resolveSelectionFocus(
     makeSelectionFocus({
       occurrencePath: "X1",
-      resourceKind: "site",
+      resourceKind: "pin",
       publicKey: "vdd:east",
     }),
     data,
@@ -1255,7 +1255,7 @@ test("classifyRectOrSeam and resolveSelectionFocus accept vertical and horizonta
   const hRes = resolveSelectionFocus(
     makeSelectionFocus({
       occurrencePath: "X1",
-      resourceKind: "site",
+      resourceKind: "pin",
       publicKey: "vdd:south",
     }),
     data,
@@ -1409,7 +1409,7 @@ test("shared layer-visibility helpers respect cut layers and Mask layer toggles"
 test("hitTest orders the targets under the pointer the same whichever the scene drew last, and holds the hovered one a little beyond its edge", () => {
   const sel = (publicKey) => ({
     occurrencePath: "",
-    resourceKind: "site",
+    resourceKind: "pin",
     publicKey,
   });
   const loopsOf = ([x0, y0, x1, y1]) =>
@@ -1432,7 +1432,7 @@ test("hitTest orders the targets under the pointer the same whichever the scene 
     area: (rect[2] - rect[0]) * (rect[3] - rect[1]),
     rank,
   });
-  // A seam's marker, one target for each of the two sites that mate at it.
+  // A seam's marker, one target for each of the two pins that mate at it.
   const seam = (key, ownerRect) => ({
     kind: "selection",
     sel: sel(key),
@@ -1471,11 +1471,11 @@ test("hitTest orders the targets under the pointer the same whichever the scene 
       const hit = hitTest(view, px, py, held);
       return hit ? hit.sel.publicKey : null;
     };
-    // On the seam's marker: the site whose own metal is under the pointer.
+    // On the seam's marker: the pin whose own metal is under the pointer.
     assert.equal(at(97, 50), "left");
     assert.equal(at(103, 50), "right");
-    assert.equal(at(92, 50), "left", "past the marker, the site itself");
-    // Where sites overlap: the smaller, then the one on the later layer.
+    assert.equal(at(92, 50), "left", "past the marker, the pin itself");
+    // Where pins overlap: the smaller, then the one on the later layer.
     assert.equal(at(65, 50), "dot");
     assert.equal(at(40, 50), "strip");
     assert.equal(at(40, 20), "strip");
@@ -1485,14 +1485,14 @@ test("hitTest orders the targets under the pointer the same whichever the scene 
     assert.equal(at(93, 50), "left");
     assert.equal(at(93, 50, focusOf("right")), "right", "the marker is held");
     assert.equal(at(90, 50, focusOf("right")), "left");
-    assert.equal(at(72, 50, focusOf("dot")), "dot", "the site is held");
+    assert.equal(at(72, 50, focusOf("dot")), "dot", "the pin is held");
     assert.equal(at(74, 50, focusOf("dot")), "left");
     // Holding one target never hides a better one under the pointer.
     assert.equal(at(65, 50, focusOf("left")), "dot");
     assert.equal(at(103, 50, focusOf("left")), "right");
   }
 
-  // A routing item's box outranks a site under it, and of two boxes at one
+  // A routing item's box outranks a pin under it, and of two boxes at one
   // priority the nearer centre is hit, as before.
   const boxes = [
     { kind: "entity", index: 3, x0: 10, y0: 40, x1: 30, y1: 60, priority: 10 },
@@ -1520,12 +1520,12 @@ test("hitTest leaves a click-only target to a click: the pointer hovers nothing 
     id: selectionKeyId(sel(resourceKind, publicKey)),
     ...fields,
   });
-  // A placed child as the routing scene hits it, one pixel a unit: a site's
+  // A placed child as the routing scene hits it, one pixel a unit: a pin's
   // metal and a landmark's line through it, which a click alone reaches; the
-  // child's name on the site's corner and a via on the site, which the
+  // child's name on the pin's corner and a via on the pin, which the
   // pointer hovers though the name's priority is the lowest of all.
   const targets = [
-    selection("site", "vdd:bus", {
+    selection("pin", "vdd:bus", {
       x0: 0,
       y0: 40,
       x1: 200,
@@ -1564,17 +1564,17 @@ test("hitTest leaves a click-only target to a click: the pointer hovers nothing 
       name(hitTest(view, px, py, held, { hover: true }));
     const pins = (px, py, held = null) => name(hitTest(view, px, py, held));
 
-    // On the site's metal, and on a line: no hover, and a click pins it.
+    // On the pin's metal, and on a line: no hover, and a click pins it.
     assert.equal(hovers(60, 50), null);
     assert.equal(pins(60, 50), "vdd:bus");
     assert.equal(hovers(60, 82), null);
     assert.equal(pins(60, 82), "rails_mid");
-    // Where a line crosses the site, the click pins the site.
+    // Where a line crosses the pin, the click pins the pin.
     assert.equal(hovers(150, 50), null);
     assert.equal(pins(150, 50), "vdd:bus");
     assert.equal(pins(150, 20), "y_col");
     // Where the pointer hovers something, the click pins that: the via over
-    // the site, and the child's name too, whose priority is under the site's.
+    // the pin, and the child's name too, whose priority is under the pin's.
     assert.equal(hovers(97, 50), "via");
     assert.equal(pins(97, 50), "via");
     assert.equal(hovers(20, 43), "XL");
@@ -1584,15 +1584,15 @@ test("hitTest leaves a click-only target to a click: the pointer hovers nothing 
     assert.equal(hovers(60, 20), null);
     assert.equal(pins(60, 20), null);
 
-    // The hovered via holds three pixels beyond its edge, where the site's
+    // The hovered via holds three pixels beyond its edge, where the pin's
     // metal lies: the click pins the via that the pointer still shows.
     const via = { kind: "entity", index: 3 };
     assert.equal(hovers(106, 50, via), "via");
     assert.equal(pins(106, 50, via), "via");
     assert.equal(hovers(108, 50, via), null);
     assert.equal(pins(108, 50, via), "vdd:bus");
-    // A pinned site is no hover's target: the pointer holds nothing on it.
-    const site = makeSelectionFocus(sel("site", "vdd:bus"));
+    // A pinned pin is no hover's target: the pointer holds nothing on it.
+    const site = makeSelectionFocus(sel("pin", "vdd:bus"));
     assert.equal(hovers(60, 50, site), null);
     assert.equal(pins(60, 62, site), "vdd:bus", "held beyond its edge");
   }
@@ -1845,7 +1845,7 @@ test("sidebar lists are trees of ports and placed children, without a row for th
             key,
             displayName: `vdd.${key}`,
             layer: "m1",
-            selectionKey: sel("", "site", `vdd:${key}`),
+            selectionKey: sel("", "pin", `vdd:${key}`),
             loops: [
               [
                 [0, 0],
@@ -1861,9 +1861,9 @@ test("sidebar lists are trees of ports and placed children, without a row for th
           })),
           policyRows: [
             {
-              selectionKey: sel("", "requirement", "vdd:all_sites:0"),
-              form: "all_sites",
-              label: "all sites",
+              selectionKey: sel("", "requirement", "vdd:all_pins:0"),
+              form: "all_pins",
+              label: "all pins",
               siteKeys: ["left", "right"],
               status: "passed",
             },
@@ -1897,7 +1897,7 @@ test("sidebar lists are trees of ports and placed children, without a row for th
                 key: "",
                 displayName: "a",
                 layer: "m1",
-                selectionKey: sel("X1", "site", "a"),
+                selectionKey: sel("X1", "pin", "a"),
                 pLoops: [
                   [
                     [0, 0],
@@ -1921,7 +1921,7 @@ test("sidebar lists are trees of ports and placed children, without a row for th
               key,
               displayName: `b.${key}`,
               layer: "m1",
-              selectionKey: sel("X1", "site", `b:${key}`),
+              selectionKey: sel("X1", "pin", `b:${key}`),
               lBox: [1, 1, 2, 9],
               status: "satisfied_locally",
             })),
@@ -1936,14 +1936,14 @@ test("sidebar lists are trees of ports and placed children, without a row for th
       .filter((it) => !it.sectionHeading)
       .map((it) => `${it.depth} ${it.isGroup ? "+" : "-"} ${it.mainText}`);
 
-  // Ports: a port with sites or policies is their parent; one without is a
+  // Ports: a port with pins or policies is their parent; one without is a
   // leaf at its depth.
   const ports = buildInterfacePortListItems(view, {});
   assert.deepEqual(shape(ports), [
     "0 + vdd",
-    "1 - site left",
-    "1 - site right",
-    "1 - all sites",
+    "1 - pin left",
+    "1 - pin right",
+    "1 - all pins",
     "0 - bare",
   ]);
   assert.ok(
@@ -1959,8 +1959,8 @@ test("sidebar lists are trees of ports and placed children, without a row for th
   assert.deepEqual(shape(folded), ["0 + vdd", "0 - bare"]);
   assert.equal(folded[0].collapsed, true);
 
-  // Iface: landmarks at the top level, then Cell -> Port -> Site. A port
-  // with one plain site is one row with it.
+  // Iface: landmarks at the top level, then Cell -> Port -> Pin. A port
+  // with one plain pin is one row with it.
   const iface = buildInterfaceTabItems(view, {});
   assert.deepEqual(shape(iface), [
     "0 - mid",
@@ -1997,10 +1997,10 @@ test("sidebar lists are trees of ports and placed children, without a row for th
   for (const frame of ["logical", "morph", "physical", "mask"]) {
     assert.equal(selectionShowsIn(data, contract, frame), false, frame);
   }
-  // A placed child's site is drawn by the routing scene at both of its ends
+  // A placed child's pin is drawn by the routing scene at both of its ends
   // and between them; a root landmark by the physical end alone.
   const childSite = resolveSelectionFocus(
-    makeSelectionFocus(sel("X1", "site", "a")),
+    makeSelectionFocus(sel("X1", "pin", "a")),
     data,
   );
   for (const frame of ["logical", "morph", "physical"]) {
@@ -2183,7 +2183,7 @@ test("the legend has an attachment entry where the mode's scene draws attachment
                 key: "",
                 displayName: "vss",
                 layer: "m1",
-                selectionKey: sel("", "site", "vss"),
+                selectionKey: sel("", "pin", "vss"),
                 loops: [ring],
                 hitRects: [[0, 0, 100, 400]],
                 bounds: [0, 0, 100, 400],
@@ -2228,7 +2228,7 @@ test("the legend has an attachment entry where the mode's scene draws attachment
                   key: "",
                   displayName: "vss",
                   layer: "m1",
-                  selectionKey: sel("X1", "site", "vss"),
+                  selectionKey: sel("X1", "pin", "vss"),
                   pLoops: [ring],
                   lBox: [1, 1, 2, 9],
                   status: "satisfied_locally",
@@ -2268,7 +2268,7 @@ test("the legend has an attachment entry where the mode's scene draws attachment
   );
 
   // The entry goes with what is drawn: not with the attachment's layer
-  // hidden, nor with its site's.
+  // hidden, nor with its pin's.
   const layer = (name) => block.layers.find((l) => l.name === name);
   layer("m2").visible = false;
   assert.equal(routingLegendKeys(block).has("attach"), false);
@@ -2322,7 +2322,7 @@ test("metal is ordered from the stack's bottom to its top, whatever the order in
   assert.equal(layerStackRank(data, "met3"), 1);
 
   // An inverter's ports as its schematic lists them: `a` and `y` on m3,
-  // `vdd` on m1, `vss` on m3. The m1 rail is drawn first, and the m3 sites
+  // `vdd` on m1, `vss` on m3. The m1 rail is drawn first, and the m3 pins
   // over it in their own order.
   const sites = [
     { port: "a", layer: "m3" },
@@ -2392,11 +2392,11 @@ const ifaceSel = (resourceKind, publicKey) => ({
   publicKey,
 });
 
-// A site that is a rectangle of metal, named at its middle.
+// A pin that is a rectangle of metal, named at its middle.
 function rectSite(publicKey, displayName, rect, fields = {}) {
   const [x0, y0, x1, y1] = rect;
   return {
-    selectionKey: ifaceSel("site", publicKey),
+    selectionKey: ifaceSel("pin", publicKey),
     displayName,
     layer: "m1",
     loops: [
@@ -2483,7 +2483,7 @@ const centre = ([x0, y0, x1, y1]) => [(x0 + x1) / 2, (y0 + y1) / 2];
 
 // Two columns side by side, as `miller_ota`'s `vss.left` and `vdd.left` are:
 // their names do not fit next to each other, so one of them is set off its
-// anchor. With them a site that reaches the right edge, an abutting edge, and
+// anchor. With them a pin that reaches the right edge, an abutting edge, and
 // a landmark with a `line_at` tick.
 function twoColumnInterface() {
   return interfaceView(
@@ -2543,7 +2543,7 @@ function twoColumnInterface() {
   );
 }
 
-test("Interface's labels stand where they stand at rest whichever site, landmark or edge is hovered or pinned", () => {
+test("Interface's labels stand where they stand at rest whichever pin, landmark or edge is hovered or pinned", () => {
   const { view, texts, draw, pills } = twoColumnInterface();
   draw();
   const rest = pills();
@@ -2554,24 +2554,24 @@ test("Interface's labels stand where they stand at rest whichever site, landmark
       "abutting_edge top",
       "landmark mid",
       "line_at mid",
-      "site out",
-      "site vdd:left",
-      "site vss:left",
+      "pin out",
+      "pin vdd:left",
+      "pin vss:left",
     ],
     "every label of the scene is a hover target",
   );
   // The two columns' names collide at their anchors, 40 px apart: the first
   // keeps its anchor and the second is set a row above it.
-  const [vssX, vssY] = centre(rest.get("site vss:left"));
-  const [vddX, vddY] = centre(rest.get("site vdd:left"));
+  const [vssX, vssY] = centre(rest.get("pin vss:left"));
+  const [vddX, vddY] = centre(rest.get("pin vdd:left"));
   assert.deepEqual([vssX, vssY], [85, 300]);
   assert.equal(vddX, 125);
   assert.ok(vddY < vssY - 13.5, `vdd.left is a row above: ${vddY}`);
 
   const focuses = [
-    ifaceSel("site", "vss:left"),
-    ifaceSel("site", "vdd:left"),
-    ifaceSel("site", "out"),
+    ifaceSel("pin", "vss:left"),
+    ifaceSel("pin", "vdd:left"),
+    ifaceSel("pin", "out"),
     ifaceSel("mating_end", "out:right"),
     ifaceSel("landmark", "mid"),
     ifaceSel("line_at", "mid"),
@@ -2612,9 +2612,9 @@ test("Interface's pointer hovers labels alone: metal, lines and mating ends are 
 
   // What is drawn across the scene: no hover, and a click pins it.
   for (const [what, point, expected] of [
-    ["vss.left's metal", at(350, 4500), "site vss:left"],
-    ["vdd.left's metal", at(750, 500), "site vdd:left"],
-    ["out's metal", at(6000, 1200), "site out"],
+    ["vss.left's metal", at(350, 4500), "pin vss:left"],
+    ["vdd.left's metal", at(750, 500), "pin vdd:left"],
+    ["out's metal", at(6000, 1200), "pin out"],
     ["out's mating end", at(8000, 1200), "mating_end out:right"],
     ["the landmark's line", at(6000, 3000), "landmark mid"],
     ["the abutting edge", [450, 50 - 4.5], "abutting_edge top"],
@@ -2646,9 +2646,9 @@ test("Interface's pointer hovers labels alone: metal, lines and mating ends are 
   assert.equal(key(pins(...at(4000, 3000))), "line_at mid");
   // The labels' boxes are the pills that are drawn: each holds its text.
   for (const [text, name] of [
-    ["vss.left", "site vss:left"],
-    ["vdd.left", "site vdd:left"],
-    ["out", "site out"],
+    ["vss.left", "pin vss:left"],
+    ["vdd.left", "pin vdd:left"],
+    ["out", "pin out"],
     ["abut", "abutting_edge top"],
     ["◇ mid", "landmark mid"],
     ["line_at 3000 nm", "line_at mid"],
@@ -2666,11 +2666,11 @@ test("Interface's pointer hovers labels alone: metal, lines and mating ends are 
 
   // Under a hovered label the scene is the same to the pointer: the metal
   // beside it still hovers nothing, and the label holds.
-  view.hover = hovers(...centre(labels.get("site vss:left")));
+  view.hover = hovers(...centre(labels.get("pin vss:left")));
   draw();
   assert.equal(
-    key(hovers(...centre(labels.get("site vss:left")))),
-    "site vss:left",
+    key(hovers(...centre(labels.get("pin vss:left")))),
+    "pin vss:left",
   );
   assert.equal(key(hovers(...at(350, 4500))), null);
   // An abutting edge's label stays, dimmed, under another's focus.
@@ -2679,7 +2679,7 @@ test("Interface's pointer hovers labels alone: metal, lines and mating ends are 
   assert.equal(key(hovers(abut.x, abut.y)), "abutting_edge top");
 });
 
-test("Interface keeps every site's label under a focus, dimmed and hovered, in a block of more than twelve sites", () => {
+test("Interface keeps every pin's label under a focus, dimmed and hovered, in a block of more than twelve pins", () => {
   const names = Array.from(
     { length: 14 },
     (_, i) => `p${String(i).padStart(2, "0")}`,
@@ -2690,7 +2690,7 @@ test("Interface keeps every site's label under a focus, dimmed and hovered, in a
       sites: [rectSite(name, name, [200 + i * 550, 0, 500 + i * 550, 5000])],
     })),
   );
-  // The sites' labels in the order drawn, each with its opacity.
+  // The pins' labels in the order drawn, each with its opacity.
   const drawnLabels = () =>
     texts.filter((t) => names.includes(t.text)).map((t) => [t.text, t.alpha]);
   draw();
@@ -2702,7 +2702,7 @@ test("Interface keeps every site's label under a focus, dimmed and hovered, in a
   );
 
   for (const pinned of [false, true]) {
-    const focus = makeSelectionFocus(ifaceSel("site", "p05"));
+    const focus = makeSelectionFocus(ifaceSel("pin", "p05"));
     view.hover = pinned ? null : focus;
     view.pinned = pinned ? focus : null;
     draw();
@@ -2713,7 +2713,7 @@ test("Interface keeps every site's label under a focus, dimmed and hovered, in a
       ["p05", 1],
     ]);
     for (const name of names) {
-      const hit = hovers(...centre(rest.get(`site ${name}`)));
+      const hit = hovers(...centre(rest.get(`pin ${name}`)));
       assert.equal(hit?.sel.publicKey, name, `${name}'s label is hovered`);
     }
   }
@@ -2783,12 +2783,12 @@ function sidebarView(ports, childPorts = [], fields = {}) {
   };
 }
 
-// A site of a port for the lists: on m3, with `key` as its name.
+// A pin of a port for the lists: on m3, with `key` as its name.
 const listSite = (port, key, fields = {}) => ({
   key,
   displayName: key ? `${port}.${key}` : port,
   layer: "m3",
-  selectionKey: ifaceSel("site", key ? `${port}:${key}` : port),
+  selectionKey: ifaceSel("pin", key ? `${port}:${key}` : port),
   status: "passed",
   ...fields,
 });
@@ -2819,18 +2819,18 @@ const listRows = (items) =>
         .join(" "),
     );
 
-test("a port's rows leave out what its own row says: a passing `implicit_sole` row, a policy row's badge that is its port's, and the count of the sites listed under it", () => {
+test("a port's rows leave out what its own row says: a passing `implicit_sole` row, a policy row's badge that is its port's, and the count of the pins listed under it", () => {
   const forwarded = "covered_by_public_requirement";
   const view = sidebarView(
     [
-      // One site named apart from its port, so the port stays a parent: its
+      // One pin named apart from its port, so the port stays a parent: its
       // `implicit_sole` row is left out.
       {
         name: "ibias",
         status: forwarded,
         sites: [listSite("ibias", "core")],
         policyRows: [
-          policyRow("ibias", "implicit_sole", "sole site", forwarded),
+          policyRow("ibias", "implicit_sole", "sole pin", forwarded),
         ],
       },
       // The same, failing: the row is listed, with its badge.
@@ -2838,9 +2838,7 @@ test("a port's rows leave out what its own row says: a passing `implicit_sole` r
         name: "bad",
         status: "violated",
         sites: [listSite("bad", "core", { status: "violated" })],
-        policyRows: [
-          policyRow("bad", "implicit_sole", "sole site", "violated"),
-        ],
+        policyRows: [policyRow("bad", "implicit_sole", "sole pin", "violated")],
       },
       // The same, with unfed branches, and with a status that is not its
       // port's: listed.
@@ -2849,7 +2847,7 @@ test("a port's rows leave out what its own row says: a passing `implicit_sole` r
         status: forwarded,
         sites: [listSite("unfed", "core")],
         policyRows: [
-          policyRow("unfed", "implicit_sole", "sole site", forwarded, {
+          policyRow("unfed", "implicit_sole", "sole pin", forwarded, {
             counterexample: { unfedBranches: ["wing"] },
           }),
         ],
@@ -2859,10 +2857,10 @@ test("a port's rows leave out what its own row says: a passing `implicit_sole` r
         status: forwarded,
         sites: [listSite("mixed", "core")],
         policyRows: [
-          policyRow("mixed", "implicit_sole", "sole site", "satisfied_locally"),
+          policyRow("mixed", "implicit_sole", "sole pin", "satisfied_locally"),
         ],
       },
-      // Three sites and two policies: the row whose status is the port's has
+      // Three pins and two policies: the row whose status is the port's has
       // no badge, and the one that differs keeps its own.
       {
         name: "vdd",
@@ -2890,8 +2888,8 @@ test("a port's rows leave out what its own row says: a passing `implicit_sole` r
         policyRows: [
           policyRow("vss", "any_of", "one of left, right", "violated"),
           {
-            ...policyRow("vss", "all_sites", "all sites", "satisfied_locally"),
-            selectionKey: ifaceSel("requirement", "vss:all_sites:1"),
+            ...policyRow("vss", "all_pins", "all pins", "satisfied_locally"),
+            selectionKey: ifaceSel("requirement", "vss:all_pins:1"),
           },
         ],
       },
@@ -2912,7 +2910,7 @@ test("a port's rows leave out what its own row says: a passing `implicit_sole` r
         })),
         policyRows: [
           { form: "any_of", label: "one of l, r", status: "satisfied_locally" },
-          { form: "all_sites", label: "all sites", status: "violated" },
+          { form: "all_pins", label: "all pins", status: "violated" },
         ],
       },
       {
@@ -2928,7 +2926,7 @@ test("a port's rows leave out what its own row says: a passing `implicit_sole` r
         policyRows: [
           {
             form: "implicit_sole",
-            label: "sole site",
+            label: "sole pin",
             status: "satisfied_locally",
           },
         ],
@@ -2937,29 +2935,29 @@ test("a port's rows leave out what its own row says: a passing `implicit_sole` r
   );
   assert.deepEqual(listRows(buildInterfacePortListItems(view, {})), [
     "0 + ibias <FWD>",
-    "1 - [m3] site core",
+    "1 - [m3] pin core",
     "0 + bad <FAIL>",
-    "1 - [m3] site core <FAIL>",
-    "1 - [sole] sole site <FAIL>",
+    "1 - [m3] pin core <FAIL>",
+    "1 - [sole] sole pin <FAIL>",
     "0 + unfed <FWD>",
-    "1 - [m3] site core",
-    "1 - [sole] sole site (unfed: wing)",
+    "1 - [m3] pin core",
+    "1 - [sole] sole pin (unfed: wing)",
     "0 + mixed <FWD>",
-    "1 - [m3] site core",
-    "1 - [sole] sole site <LOCAL>",
+    "1 - [m3] pin core",
+    "1 - [sole] sole pin <LOCAL>",
     "0 + vdd <FWD>",
-    "1 - [m3] site left",
-    "1 - [m3] site right",
-    "1 - [m3] site second",
+    "1 - [m3] pin left",
+    "1 - [m3] pin right",
+    "1 - [m3] pin second",
     "1 - [any_of] one of left, right, second",
     "1 - [all_of] left and right <LOCAL>",
     "0 + vss <FAIL>",
-    "1 - [m3] site left",
-    "1 - [m3] site right",
+    "1 - [m3] pin left",
+    "1 - [m3] pin right",
     "1 - [any_of] one of left, right <FAIL>",
-    "1 - [all_sites] all sites <LOCAL>",
+    "1 - [all_pins] all pins <LOCAL>",
   ]);
-  // Folded, a port says how many sites it has; unfolded, its rows say it.
+  // Folded, a port says how many pins it has; unfolded, its rows say it.
   assert.deepEqual(
     listRows(
       buildInterfacePortListItems(view, {
@@ -2967,7 +2965,7 @@ test("a port's rows leave out what its own row says: a passing `implicit_sole` r
         "port:ibias": true,
       }),
     ).filter((row) => /ibias|vdd/.test(row)),
-    ["0 + ibias <FWD>", "0 + vdd (3 sites) <FWD>"],
+    ["0 + ibias <FWD>", "0 + vdd (3 pins) <FWD>"],
   );
   // The rows that the list leaves out are still selections of the scene.
   const hidden = ifaceSel("requirement", "ibias:implicit_sole:0");
@@ -2982,26 +2980,26 @@ test("a port's rows leave out what its own row says: a passing `implicit_sole` r
     "2 - [m1] in.l",
     "2 - [m1] in.r",
     "2 - [any_of] one of l, r",
-    "2 - [all_sites] all sites <FAIL>",
+    "2 - [all_pins] all pins <FAIL>",
     "1 + [PORT] one → x <LOCAL>",
     "2 - [m1] one.core",
   ]);
   assert.deepEqual(child({ "child:X1:port:in": true }).slice(0, 2), [
-    "1 + [PORT] in → x (2s) <LOCAL>",
+    "1 + [PORT] in → x (2 pins) <LOCAL>",
     "1 + [PORT] one → x <LOCAL>",
   ]);
   assert.deepEqual(
     buildInterfaceTabItems(view, {})
       .filter((it) => it.sel?.resourceKind === "requirement")
       .map((it) => it.sel.publicKey),
-    ["in:any_of:0", "in:all_sites:1"],
+    ["in:any_of:0", "in:all_pins:1"],
   );
 });
 
-test("a port with one plain site is one row with it, without a chevron; a port with more to say stays a parent", () => {
+test("a port with one plain pin is one row with it, without a chevron; a port with more to say stays a parent", () => {
   const view = sidebarView(
     [
-      // Contracted: one required site with no name of its own.
+      // Contracted: one required pin with no name of its own.
       {
         name: "out",
         status: "covered_by_public_requirement",
@@ -3014,7 +3012,7 @@ test("a port with one plain site is one row with it, without a chevron; a port w
           policyRow(
             "out",
             "implicit_sole",
-            "sole site",
+            "sole pin",
             "covered_by_public_requirement",
           ),
         ],
@@ -3029,9 +3027,9 @@ test("a port with one plain site is one row with it, without a chevron; a port w
           }),
         ],
       },
-      // Parents: two sites, an optional site, a site with a name of its own,
+      // Parents: two pins, an optional pin, a pin with a name of its own,
       // a policy row that is listed, a port that must be bridged, unfed
-      // branches, and a site that fails under a port that does not.
+      // branches, and a pin that fails under a port that does not.
       {
         name: "two",
         sites: [listSite("two", "a"), listSite("two", "b")],
@@ -3045,7 +3043,7 @@ test("a port with one plain site is one row with it, without a chevron; a port w
         name: "ruled",
         sites: [listSite("ruled", "")],
         policyRows: [
-          policyRow("ruled", "all_sites", "all sites", "satisfied_locally"),
+          policyRow("ruled", "all_pins", "all pins", "satisfied_locally"),
         ],
       },
       { name: "bridge", canLeaveOpen: false, sites: [listSite("bridge", "")] },
@@ -3058,7 +3056,7 @@ test("a port with one plain site is one row with it, without a chevron; a port w
         name: "siteFails",
         sites: [listSite("siteFails", "", { status: "violated" })],
       },
-      // A port that fails with its site is one row, which says so.
+      // A port that fails with its pin is one row, which says so.
       {
         name: "fails",
         status: "violated",
@@ -3080,7 +3078,7 @@ test("a port with one plain site is one row with it, without a chevron; a port w
         policyRows: [
           {
             form: "implicit_sole",
-            label: "sole site",
+            label: "sole pin",
             status: "satisfied_locally",
           },
         ],
@@ -3125,34 +3123,34 @@ test("a port with one plain site is one row with it, without a chevron; a port w
     "0 - [m3] out (reaches) <FWD>",
     "0 - [m1] clk (cont · 3 cuts) <PASS>",
     "0 + two <PASS>",
-    "1 - [m3] site a",
-    "1 - [m3] site b",
+    "1 - [m3] pin a",
+    "1 - [m3] pin b",
     "0 + opt <PASS>",
-    "1 - [m3] site opt (optional · extra) <OPT>",
+    "1 - [m3] pin opt (optional · extra) <OPT>",
     "0 + named <PASS>",
-    "1 - [m3] site core",
+    "1 - [m3] pin core",
     "0 + ruled <PASS>",
-    "1 - [m3] site ruled",
-    "1 - [all_sites] all sites <LOCAL>",
+    "1 - [m3] pin ruled",
+    "1 - [all_pins] all pins <LOCAL>",
     "0 + [MUST BRIDGE] bridge <PASS>",
-    "1 - [m3] site bridge",
+    "1 - [m3] pin bridge",
     "0 + branch (1 unfed) <PASS>",
-    "1 - [m3] site branch",
+    "1 - [m3] pin branch",
     "0 + siteFails <PASS>",
-    "1 - [m3] site siteFails <FAIL>",
+    "1 - [m3] pin siteFails <FAIL>",
     "0 - [m3] fails <FAIL>",
   ]);
-  // The one row is the port's, and stands for its site too.
+  // The one row is the port's, and stands for its pin too.
   const out = ports[0];
   assert.deepEqual(out.sel, ifaceSel("port", "out"));
   assert.equal(out.groupKey, "");
-  assert.deepEqual(out.altIds, [selectionKeyId(ifaceSel("site", "out"))]);
+  assert.deepEqual(out.altIds, [selectionKeyId(ifaceSel("pin", "out"))]);
   assert.deepEqual(ports[2].altIds, [], "a parent stands for itself alone");
   assert.ok(
     ports.every((it) => it.tree),
     "every row keeps the chevron's column",
   );
-  // A private cut's one row says so beside what its site says.
+  // A private cut's one row says so beside what its pin says.
   const cut = sidebarView(
     [
       {
@@ -3167,7 +3165,7 @@ test("a port with one plain site is one row with it, without a chevron; a port w
     "0 - [m3] out (private cut · incidental) <PASS>",
   ]);
 
-  // A placed child's ports alike: the site's layer stands where `PORT` did.
+  // A placed child's ports alike: the pin's layer stands where `PORT` did.
   const iface = buildInterfaceTabItems(view, {});
   assert.deepEqual(listRows(iface).slice(1), [
     "1 - [m1] a → x (1 att) <LOCAL>",
@@ -3183,11 +3181,11 @@ test("a port with one plain site is one row with it, without a chevron; a port w
   assert.deepEqual(a.altIds, [
     selectionKeyId({
       occurrencePath: "X1",
-      resourceKind: "site",
+      resourceKind: "pin",
       publicKey: "a",
     }),
   ]);
-  // The site that the row stands for is the one that the scene indexes.
+  // The pin that the row stands for is the one that the scene indexes.
   assert.ok(view.data.ifaceIndex.byId.has(a.altIds[0]));
 });
 
@@ -3469,7 +3467,7 @@ test("a frame resolves a focus once, however many shapes ask what it lights", ()
   const relations = (focus, scene = data) =>
     shapes.map((item) => shapeRelation(item, focus, scene));
 
-  // A pinned port: resolving it scans the scene's shapes for its site's
+  // A pinned port: resolving it scans the scene's shapes for its pin's
   // backing metal.
   const vdd = makeSelectionFocus(ifaceSel("port", "vdd"));
   const lit = relations(vdd);
@@ -3497,7 +3495,7 @@ test("a frame resolves a focus once, however many shapes ask what it lights", ()
   assert.equal(counter.scans, 4);
 });
 
-test("a child site's cavity is no part of its target at any step of the morph to Proportional", () => {
+test("a child pin's cavity is no part of its target at any step of the morph to Proportional", () => {
   // An inverted U of 1000 by 1000: two arms of 200 and a bar of 200 across
   // their tops, about a cavity that is open below.
   const arms = [
@@ -3507,7 +3505,7 @@ test("a child site's cavity is no part of its target at any step of the morph to
   ];
   const siteSel = {
     occurrencePath: "XP",
-    resourceKind: "site",
+    resourceKind: "pin",
     publicKey: "top:u",
   };
   const data = decode({
@@ -3588,7 +3586,7 @@ test("a child site's cavity is no part of its target at any step of the morph to
     hitTargets: [],
   };
   const site = data.childBoundaries[0].ports[0].sites[0];
-  // What a click hits at the place that the site's own point (sx, sy), given
+  // What a click hits at the place that the pin's own point (sx, sy), given
   // in Proportional, is carried to at `modeT`.
   const clickAt = (modeT, sx, sy) => {
     view.modeT = modeT;
@@ -3616,7 +3614,7 @@ test("a child site's cavity is no part of its target at any step of the morph to
     }
     assert.equal(clickAt(modeT, 1100, 400), null, `beside it at ${modeT}`);
   }
-  // In Logical the site is drawn as its solved box, all of which is metal.
+  // In Logical the pin is drawn as its solved box, all of which is metal.
   assert.deepEqual(clickAt(0, 500, 400)?.sel, siteSel);
 });
 
@@ -3726,10 +3724,10 @@ test("a cut layer that only an attachment's cut is on is in use", () => {
     },
   ];
   const holders = {
-    "a placed child's site": (attachment) => ({
+    "a placed child's pin": (attachment) => ({
       childBoundaries: childBoundary(attachment),
     }),
-    "the block's own site": (attachment) => ({
+    "the block's own pin": (attachment) => ({
       interface: {
         hasGeometry: true,
         ports: [
@@ -3834,7 +3832,7 @@ function swappedPairScene(diagnostics, childPorts = {}) {
         key: "",
         displayName: childPort,
         layer: "m1",
-        selectionKey: sel("XC", "site", childPort),
+        selectionKey: sel("XC", "pin", childPort),
         pLoops: [
           [
             [x0, 800],
@@ -3930,16 +3928,16 @@ test("a diagnostic of a choice on a parent net selects the child port bound to t
       data,
     );
     assert.equal(res.active, true, where);
-    // XC.outn and its site, on the parent's `outp`.
+    // XC.outn and its pin, on the parent's `outp`.
     assert.ok(res.selIds.has(id("XC", "port", "outn")), where);
-    assert.ok(res.selIds.has(id("XC", "site", "outn")), where);
+    assert.ok(res.selIds.has(id("XC", "pin", "outn")), where);
     assert.deepEqual(res.netIndices, [0], where);
     assert.equal(res.childSiteLoops.length, 1, where);
-    // The ring is decoded flat: its first corner is XC.outn's site's.
+    // The ring is decoded flat: its first corner is XC.outn's pin's.
     assert.deepEqual(res.childSiteLoops[0].slice(0, 2), [700, 800], where);
     // Never XC.outp, which is on the parent's `outn`.
     assert.equal(res.selIds.has(id("XC", "port", "outp")), false, where);
-    assert.equal(res.selIds.has(id("XC", "site", "outp")), false, where);
+    assert.equal(res.selIds.has(id("XC", "pin", "outp")), false, where);
     // The choice's count is no index of the parent port's policy rows.
     for (const net of ["outp", "outn"]) {
       for (const [i, form] of ["any_of", "all_of"].entries()) {
@@ -3954,7 +3952,7 @@ test("a diagnostic of a choice on a parent net selects the child port bound to t
   }
 });
 
-test("a diagnostic of a choice names its child port by its site and its unfed branch where two are bound to one net", () => {
+test("a diagnostic of a choice names its child port by its pin and its unfed branch where two are bound to one net", () => {
   const id = (occurrencePath, resourceKind, publicKey) =>
     selectionKeyId({ occurrencePath, resourceKind, publicKey });
   const sel = (resourceKind, publicKey) => ({
@@ -3966,7 +3964,7 @@ test("a diagnostic of a choice names its child port by its site and its unfed br
     key,
     displayName: `${port}.${key}`,
     layer: "m1",
-    selectionKey: sel("site", `${port}:${key}`),
+    selectionKey: sel("pin", `${port}:${key}`),
     lBox: [1, 1, 2, 9],
     status: "satisfied_locally",
   });
@@ -3990,7 +3988,7 @@ test("a diagnostic of a choice names its child port by its site and its unfed br
       data,
     );
 
-  // Both of XC's outputs are on the parent's `outp`. The diagnostic's site
+  // Both of XC's outputs are on the parent's `outp`. The diagnostic's pin
   // is `outn`'s alone.
   const bySite = resolve(
     swappedPairScene([diag({ siteKey: "tap" })], {
@@ -3998,12 +3996,12 @@ test("a diagnostic of a choice names its child port by its site and its unfed br
       outn: { sites: [site("outn", "tap")] },
     }),
   );
-  assert.ok(bySite.selIds.has(id("XC", "site", "outn:tap")));
+  assert.ok(bySite.selIds.has(id("XC", "pin", "outn:tap")));
   assert.equal(bySite.selIds.has(id("XC", "port", "outp")), false);
-  assert.equal(bySite.selIds.has(id("XC", "site", "outp")), false);
+  assert.equal(bySite.selIds.has(id("XC", "pin", "outp")), false);
   assert.deepEqual(bySite.netIndices, [0]);
 
-  // Without a site, the failure is the port's that the parent leaves a
+  // Without a pin, the failure is the port's that the parent leaves a
   // branch of unfed.
   const byBranch = resolve(
     swappedPairScene([diag({})], {
@@ -4014,7 +4012,7 @@ test("a diagnostic of a choice names its child port by its site and its unfed br
           {
             selectionKey: sel("requirement", "outn:implicit_sole:"),
             form: "implicit_sole",
-            label: "sole site",
+            label: "sole pin",
             siteKeys: [""],
             status: "violated",
             counterexample: {

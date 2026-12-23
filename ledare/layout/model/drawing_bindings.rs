@@ -83,7 +83,7 @@ pub fn region_site_point(layer: &str, region: &Region) -> Option<SitePoint> {
 /// `site_region` carved from an underlying pin rectangle `pin_rect`: preserves
 /// the pin's geometric midpoint whenever `site_region` covers it, and falls
 /// back to [`region_site_point`] only when the pin midpoint lies outside (such
-/// as in an L/U notch or sub-site split).
+/// as in an L/U notch or sub-pin split).
 pub fn site_representative_point_for_pin(
     layer: &str,
     site_region: &Region,
@@ -239,9 +239,9 @@ pub fn transform_site_point(tf: &Transform, pt: &SitePoint) -> Option<SitePoint>
 /// parent_site_key)` while preserving first-seen order.
 ///
 /// Whenever orthogonal rotations (such as 90°/270° or mirror+quarter-turn)
-/// change a nonrectangular site's canonical slab subdivision so one parent pin
+/// change a nonrectangular pin's canonical slab subdivision so one parent pin
 /// slab overlaps multiple forwarded subcell slabs of the same logical child
-/// site, merging them unions their exact canonical `Region`s and recomputes
+/// pin, merging them unions their exact canonical `Region`s and recomputes
 /// `rect = region.bounds()`, emitting a single canonical record per logical
 /// `(pin_index, origin)`.
 fn canonicalize_forwarded_copies(entries: Vec<ForwardedCopy>) -> Vec<ForwardedCopy> {
@@ -344,10 +344,10 @@ struct PinInfo {
 ///   collision-free suffixing).
 /// - Pass 2 allocates unnamed slices (`""` when the port has one sole unnamed
 ///   slice, otherwise `pin_{pin_order}` with collision-free `_<k>` suffixing so
-///   an authored site named `pin_1` never collides with an unnamed pin).
+///   an authored pin named `pin_1` never collides with an unnamed pin).
 /// - Exact canonical `Region`s are recorded on every `SiteBacking` and used
 ///   (`overlaps_interior_rect`) for shape and contribution matching so shapes
-///   in the empty notch of an L/U-shaped site are never attributed to it.
+///   in the empty notch of an L/U-shaped pin are never attributed to it.
 pub fn build_site_backings(
     cell: &Geometry,
     forwarded_copies: &[ForwardedCopy],
@@ -667,7 +667,7 @@ fn build_site_backings_from_pins(
 
 /// Transforms and merges one already-resolved flattened subcell's
 /// `DrawingBindings` into `target`, expanding any caller `ForwardedCopy`
-/// placeholders referencing `flat.instance` to preserve named forwarded sites,
+/// placeholders referencing `flat.instance` to preserve named forwarded pins,
 /// exact clipped nonrectangular regions, and exact transformed geometric
 /// representative points.
 pub fn merge_flattened_subcell(
@@ -835,7 +835,7 @@ pub fn merge_flattened_subcell(
     }
 
     // Expand caller `ForwardedCopy` placeholders targeting `flat.instance`
-    // so schematic child origins, named sites, clipped regions, and
+    // so schematic child origins, named pins, clipped regions, and
     // transformed extraction points survive private subcell boundaries.
     let sub_unattributed: HashSet<u32> = sub_bindings
         .unattributed_copied_pins
@@ -853,7 +853,7 @@ pub fn merge_flattened_subcell(
             && sub_unattributed.contains(&target_pin_idx)
         {
             // This parent pin copied a subcell pin that was itself copied from
-            // a checked child outside every declared site. Propagate its
+            // a checked child outside every declared pin. Propagate its
             // unattributed status by pin index and preserve its transformed
             // geometric representative point (for 1 nm parity under
             // rotation/mirroring) without fabricating a subcell-owned
@@ -921,9 +921,9 @@ pub fn merge_flattened_subcell(
         //
         // Group all intersecting `sub_bindings.forwarded_copies` by logical
         // child origin `(instance, child_port, child_site_key)` first: under a
-        // 90°/270° rotation (or mirror+quarter-turn), a nonrectangular site's
+        // 90°/270° rotation (or mirror+quarter-turn), a nonrectangular pin's
         // vertical slab subdivision changes so one parent pin slab can overlap
-        // multiple subcell pin slabs belonging to the same logical child site.
+        // multiple subcell pin slabs belonging to the same logical child pin.
         // Unioning their clipped local sub-regions before transforming and
         // gathering representative points emits one canonical `ForwardedCopy`
         // per logical `(pin_index, origin)`.
@@ -1076,7 +1076,7 @@ pub fn merge_flattened_subcell(
                 }
                 let parent_region = local_clipped
                     .transform(&tf)
-                    .map_err(|e| format!("transforming clipped subcell site for {path}: {e}"))?;
+                    .map_err(|e| format!("transforming clipped subcell pin for {path}: {e}"))?;
                 let Some(parent_bounds) = parent_region.bounds() else {
                     continue;
                 };
@@ -1179,8 +1179,8 @@ pub fn merge_flattened_subcell(
     target.unattributed_copied_pins.sort_unstable();
     target.unattributed_copied_pins.dedup();
 
-    // Preserve transformed private subcell site regions so external wiring can
-    // recognize legal via landings inside composite private sites while still
+    // Preserve transformed private subcell pin regions so external wiring can
+    // recognize legal via landings inside composite private pins while still
     // verifying genuine same-layer support and underlying child obligations.
     for sb in &sub_bindings.site_backings {
         if sb.port.is_empty() || sb.layer.is_empty() {
@@ -1197,7 +1197,7 @@ pub fn merge_flattened_subcell(
         }
         let moved_reg = reg
             .transform(&tf)
-            .map_err(|e| format!("transforming private site region for subcell {path}: {e}"))?;
+            .map_err(|e| format!("transforming private pin region for subcell {path}: {e}"))?;
         if !moved_reg.is_empty() {
             target.private_sites.push(PrivateSite {
                 scope: path.to_string(),
@@ -1223,7 +1223,7 @@ pub fn merge_flattened_subcell(
             continue;
         }
         let moved_reg = reg.transform(&tf).map_err(|e| {
-            format!("transforming nested private site region for subcell {path}: {e}")
+            format!("transforming nested private pin region for subcell {path}: {e}")
         })?;
         if !moved_reg.is_empty() {
             target.private_sites.push(PrivateSite {
@@ -1449,7 +1449,7 @@ where
 /// Preserves authored `site_backings` on a checked nested private subcell when
 /// its own flattened child subcells are merged bottom-up, refreshing
 /// `shape_indices` and `contribution_ids` against the merged run contributions
-/// while keeping the subcell's authored site keys, regions, and pin indices.
+/// while keeping the subcell's authored pin keys, regions, and pin indices.
 fn refresh_authored_site_backings(
     authored: &[SiteBacking],
     merged_run_contributions: &[RunContribution],
@@ -1589,17 +1589,17 @@ fn backfill_finishing_origins(merged: &mut DrawingBindings) {
     }
 }
 
-/// Binds each authored port's declared sites from a resolved checked
+/// Binds each authored port's declared pins from a resolved checked
 /// [`PhysicalInterface`] onto `raw_db.site_backings` during post-draw
 /// interface emission, without modifying drawn cell pins or electrical
 /// extraction semantics.
 ///
-/// Each valid authored site receives its exact canonical `Region`, `layer`,
+/// Each valid authored pin receives its exact canonical `Region`, `layer`,
 /// authored `site_key`, overlapping `pin_indices`, corresponding per-port
 /// `pin_shape_ordinals`, `shape_indices`, `contribution_ids`, and geometric
 /// interior `representative_points` (computed per backing pin via
 /// [`originating_site_point`] and falling back to [`region_site_point`] for
-/// pinless sites). Ports with malformed or unnormalized authored declarations
+/// pinless pins). Ports with malformed or unnormalized authored declarations
 /// retain their raw `SiteBacking`s so inspection remains valid even on failing
 /// interface checks.
 pub fn bind_authored_sites_to_drawing_bindings(
@@ -1818,9 +1818,9 @@ pub fn bind_authored_sites_to_drawing_bindings(
             .then_with(|| a.site_key.cmp(&b.site_key))
     });
 
-    // Bind explicit authored `parent_site_key`s (and exact clipped site
+    // Bind explicit authored `parent_site_key`s (and exact clipped pin
     // regions) onto `forwarded_copies` so forwarded provenance agrees with the
-    // checked parent's declared site names.
+    // checked parent's declared pin names.
     let mut bound_forwarded: Vec<ForwardedCopy> = Vec::with_capacity(raw_db.forwarded_copies.len());
     for fwd in &raw_db.forwarded_copies {
         let Some(port_sites) = authored_sites_by_port.get(fwd.parent_port.as_str()) else {
@@ -1858,8 +1858,8 @@ pub fn bind_authored_sites_to_drawing_bindings(
             }
         }
         if matched.is_empty() {
-            // Checked port has valid authored sites, none of which intersect
-            // this copied slice; drop the site attribution rather than
+            // Checked port has valid authored pins, none of which intersect
+            // this copied slice; drop the pin attribution rather than
             // retaining an unattributed `parent_site_key = ""`. The physical
             // copy remains recorded in `run_contributions` and
             // `layer_ownership`.

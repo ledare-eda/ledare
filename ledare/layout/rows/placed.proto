@@ -269,8 +269,8 @@ message PlacedPort {
   string name = 1;
   string parent_net = 2;
   bool single_unnamed_site = 3;
-  // `Contact.name`s on the owning `Row` corresponding to this port's sites, in
-  // authored site order (including optional sites).
+  // `Contact.name`s on the owning `Row` corresponding to this port's pins, in
+  // authored pin order (including optional pins).
   repeated string contacts = 4;
   // Set when this port carries an unbroken whole-forward chain (`forward(...)`
   // or `forward_group(...)`) from a direct schematic child instance of the
@@ -347,34 +347,34 @@ message Contact {
   // "" of a transistor contact or a tap or body rail.
   string device = 10;
   string terminal = 11;
-  // Public site key local to the port for a checked child site; empty for an
-  // unnamed sole site or for legacy / device contacts.
+  // Public pin key local to the port for a checked child pin; empty for an
+  // unnamed sole pin or for legacy / device contacts.
   string site_key = 12;
-  // Whether this contact is optional extra access (`optional_sites`), excluded
+  // Whether this contact is optional extra access (`optional_pins`), excluded
   // from default bulk selections unless named explicitly.
   bool optional_site = 13;
-  // Exact canonical region of a checked child site in placed coordinates
+  // Exact canonical region of a checked child pin in placed coordinates
   // (`shape.rect` and `region` hold its tight bounding box). Unset for legacy
   // and device contacts.
   ledare.CanonicalRegion site_region = 14;
-  // Transformed straight orientation of a directed checked child site (used by
+  // Transformed straight orientation of a directed checked child pin (used by
   // `midline`), or `AXIS_UNSPECIFIED` if undirected, bent, or legacy.
   ledare.Axis site_orientation = 15;
   // True iff this contact was projected from a checked `PhysicalInterface`
-  // site (distinguishing a checked unnamed sole site from a legacy pin).
+  // pin (distinguishing a checked unnamed sole pin from a legacy pin).
   bool checked_site = 16;
-  // Transformed rectangle of a checked child site's designated conductor strip
+  // Transformed rectangle of a checked child pin's designated conductor strip
   // in placed coordinates when `Site.designated` is set; unset otherwise.
   ledare.Rect site_designated_rect = 17;
   // Underlying direct schematic child `SiteOrigin`s carried by this placed
-  // checked site (for direct children, the child itself; for private subcells,
+  // checked pin (for direct children, the child itself; for private subcells,
   // the transitive schematic child origins from the private interface, empty
   // when drawn natively inside the private subcell).
   repeated ledare.SiteOrigin site_origins = 18;
   // Transformed designated conductor orientation in placed coordinates when
   // `site_designated_rect` is set; `AXIS_UNSPECIFIED` otherwise.
   ledare.Axis site_designated_orientation = 19;
-  // Transformed mating and continuation ends of a checked child site's
+  // Transformed mating and continuation ends of a checked child pin's
   // designated conductor strip in placed coordinates.
   repeated ledare.MatingEnd site_mating_ends = 20;
 }

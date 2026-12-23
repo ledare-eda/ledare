@@ -10,7 +10,7 @@ use crate::testing::program;
 
 #[test]
 fn forward_group_forwards_each_member_whole() {
-    // Valid `forward_group("XC", "supply")` + local wire tapping forwarded site.
+    // Valid `forward_group("XC", "supply")` + local wire tapping forwarded pin.
     let fwd_ok = program(
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
@@ -78,11 +78,11 @@ fn port_that_a_forward_group_and_a_port_give_is_rejected_naming_both() {
     for (label, list_str) in [
         (
             "group then port",
-            "forward_group(part(\"XC\"), \"supply\"), expose(port(\"vdd\"), placed.cell(part(\"XC\")).port(\"vdd\").site(\"left\"))",
+            "forward_group(part(\"XC\"), \"supply\"), expose(port(\"vdd\"), placed.cell(part(\"XC\")).port(\"vdd\").pin(\"left\"))",
         ),
         (
             "port then group",
-            "expose(port(\"vdd\"), placed.cell(part(\"XC\")).port(\"vdd\").site(\"left\")), forward_group(part(\"XC\"), \"supply\")",
+            "expose(port(\"vdd\"), placed.cell(part(\"XC\")).port(\"vdd\").pin(\"left\")), forward_group(part(\"XC\"), \"supply\")",
         ),
     ] {
         let src = program(&format!(
@@ -110,7 +110,7 @@ fn connect_on_a_forwarded_port_is_rejected() {
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          return interface(\n\
          \x20\x20\x20\x20exports = [forward(port(\"XC.vdd\"))],\n\
-         \x20\x20\x20\x20requires_from_parent = [connect(port(\"vdd\"), all_sites = True)],\n\
+         \x20\x20\x20\x20requires_from_parent = [connect(port(\"vdd\"), all_pins = True)],\n\
          )\n",
     );
     let err = err_text(&bad_conn, &grouped_checked_inputs(&bad_conn));

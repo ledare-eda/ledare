@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Unit tests of `correspondence(...)` and `image(...)` between checked access
-//! sites, whose exact shapes must be each other's images.
+//! pins, whose exact shapes must be each other's images.
 
 use buffa::{EnumValue, Message, MessageField};
 use cell_rust_proto::ledare::Rect as ProtoRect;
@@ -19,66 +19,65 @@ use crate::testing::{dac_inputs, program};
 #[test]
 fn procedural_correspondence_and_image_reject_unequal_checked_site_dimensions() {
     // `XP` and `XN` are identical mirrored DAC halves, while `XC` (comparator)
-    // has distinct checked site geometry on the same layer: pairing `XC.vss`
+    // has distinct checked pin geometry on the same layer: pairing `XC.vss`
     // with `XP.vss` under `half_turn` must be rejected by BOTH `correspondence`
     // and `image`, while pairing `XP.vss` with `XN.vss` succeeds.
     let bad_corr = program(
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
-         a = route_point(\"ta\", source = placed.cell(part(\"XC\")).port(\"vss\").site())\n\
-         b = route_point(\"tb\", source = placed.cell(part(\"XP\")).port(\"vss\").site())\n\
+         a = route_point(\"ta\", source = placed.cell(part(\"XC\")).port(\"vss\").pin())\n\
+         b = route_point(\"tb\", source = placed.cell(part(\"XP\")).port(\"vss\").pin())\n\
          correspondence(\"rot\", [(a, b)], kind = \"half_turn\", about = (a, b))\n",
     );
     let err = err_text(&bad_corr, &checked_dac_inputs(&bad_corr, false));
     assert!(
         err.contains("aren't each other's images"),
-        "correspondence(half_turn) must reject unequal checked site dimensions:\n{err}"
+        "correspondence(half_turn) must reject unequal checked pin dimensions:\n{err}"
     );
 
     let ok_corr = program(
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
-         a = route_point(\"ta\", source = placed.cell(part(\"XP\")).port(\"vss\").site())\n\
-         b = route_point(\"tb\", source = placed.cell(part(\"XN\")).port(\"vss\").site())\n\
+         a = route_point(\"ta\", source = placed.cell(part(\"XP\")).port(\"vss\").pin())\n\
+         b = route_point(\"tb\", source = placed.cell(part(\"XN\")).port(\"vss\").pin())\n\
          va = via(\"va\", bottom = \"m1\", top = \"m2\", at = a)\n\
          vb = via(\"vb\", bottom = \"m1\", top = \"m2\", at = b)\n\
          correspondence(\"rot\", [(a, b), (va, vb)], kind = \"half_turn\", about = (a, b))\n",
     );
-    run(&checked_dac_inputs(&ok_corr, false)).unwrap_or_else(|e| {
-        panic!("equal checked site dimensions must pass correspondence: {e:?}")
-    });
+    run(&checked_dac_inputs(&ok_corr, false))
+        .unwrap_or_else(|e| panic!("equal checked pin dimensions must pass correspondence: {e:?}"));
 
     let bad_img = program(
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
-         a = route_point(\"ta\", source = placed.cell(part(\"XC\")).port(\"vss\").site())\n\
-         b = route_point(\"tb\", source = placed.cell(part(\"XP\")).port(\"vss\").site())\n\
+         a = route_point(\"ta\", source = placed.cell(part(\"XC\")).port(\"vss\").pin())\n\
+         b = route_point(\"tb\", source = placed.cell(part(\"XP\")).port(\"vss\").pin())\n\
          va = via(\"va\", bottom = \"m1\", top = \"m2\", at = a)\n\
          image(\"rot\", [a, va], kind = \"half_turn\", attach = {a: b}, about = (a, b))\n",
     );
     let err = err_text(&bad_img, &checked_dac_inputs(&bad_img, false));
     assert!(
         err.contains("aren't each other's images"),
-        "image(half_turn) must reject unequal checked site dimensions:\n{err}"
+        "image(half_turn) must reject unequal checked pin dimensions:\n{err}"
     );
 
     let ok_img = program(
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
-         a = route_point(\"ta\", source = placed.cell(part(\"XP\")).port(\"vss\").site())\n\
-         b = route_point(\"tb\", source = placed.cell(part(\"XN\")).port(\"vss\").site())\n\
+         a = route_point(\"ta\", source = placed.cell(part(\"XP\")).port(\"vss\").pin())\n\
+         b = route_point(\"tb\", source = placed.cell(part(\"XN\")).port(\"vss\").pin())\n\
          va = via(\"va\", bottom = \"m1\", top = \"m2\", at = a)\n\
          image(\"rot\", [a, va], kind = \"half_turn\", attach = {a: b}, about = (a, b))\n",
     );
     run(&checked_dac_inputs(&ok_img, false))
-        .unwrap_or_else(|e| panic!("equal checked site dimensions must pass image: {e:?}"));
+        .unwrap_or_else(|e| panic!("equal checked pin dimensions must pass image: {e:?}"));
 }
 
-/// The DAC's inputs of `src`, its comparator's `vdd` in two sites, each an
+/// The DAC's inputs of `src`, its comparator's `vdd` in two pins, each an
 /// upside-down U: `right` in the slabs of `left`, or its crossbar in two
 /// slabs, or without its far leg.
 fn build_u_inputs(src: &str, right_missing_leg: bool, right_split_crossbar: bool) -> crate::Inputs {
@@ -156,8 +155,8 @@ fn nonrectangular_u_shape_symmetry_accepts_split_crossbar_and_rejects_missing_le
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
-         tl = route_point(\"tl\", source = placed.cell(part(\"XC\")).port(\"vdd\").site(\"left\"))\n\
-         tr = route_point(\"tr\", source = placed.cell(part(\"XC\")).port(\"vdd\").site(\"right\"))\n\
+         tl = route_point(\"tl\", source = placed.cell(part(\"XC\")).port(\"vdd\").pin(\"left\"))\n\
+         tr = route_point(\"tr\", source = placed.cell(part(\"XC\")).port(\"vdd\").pin(\"right\"))\n\
          vl = via(\"vl\", bottom = \"m1\", top = \"m2\", at = tl)\n\
          vr = via(\"vr\", bottom = \"m1\", top = \"m2\", at = tr)\n\
          correspondence(\"u_sym\", [(tl, tr), (vl, vr)], kind = \"mirror_x\", about = (tl, tr))\n",
@@ -175,8 +174,8 @@ fn nonrectangular_u_shape_symmetry_accepts_split_crossbar_and_rejects_missing_le
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
-         tl = route_point(\"tl\", source = placed.cell(part(\"XC\")).port(\"vdd\").site(\"left\"))\n\
-         tr = route_point(\"tr\", source = placed.cell(part(\"XC\")).port(\"vdd\").site(\"right\"))\n\
+         tl = route_point(\"tl\", source = placed.cell(part(\"XC\")).port(\"vdd\").pin(\"left\"))\n\
+         tr = route_point(\"tr\", source = placed.cell(part(\"XC\")).port(\"vdd\").pin(\"right\"))\n\
          vl = via(\"vl\", bottom = \"m1\", top = \"m2\", at = tl)\n\
          image(\"u_img\", [vl], kind = \"mirror_x\", attach = {tl: tr}, about = (tl, tr))\n",
     );
@@ -184,7 +183,7 @@ fn nonrectangular_u_shape_symmetry_accepts_split_crossbar_and_rejects_missing_le
         .unwrap_or_else(|e| panic!("split-crossbar U image must pass: {e:?}"));
     let img_err = err_text(&img_src, &build_u_inputs(&img_src, true, false));
     assert!(
-        img_err.contains("aren't each other's images") && img_err.contains("checked access sites"),
+        img_err.contains("aren't each other's images") && img_err.contains("checked access pins"),
         "missing-leg L-shape with identical bbox must be rejected by image:\n{img_err}"
     );
 }

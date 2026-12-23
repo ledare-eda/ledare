@@ -366,7 +366,7 @@ pub struct NodeAnalysis {
     pub left_open: Vec<String>,
 }
 
-/// One placed child boundary feature (site support or landmark) participating
+/// One placed child boundary feature (a pin's metal or landmark) participating
 /// in the parent's logical X and Y solvers.
 #[derive(Debug, Clone)]
 pub struct ChildFeatureInput {

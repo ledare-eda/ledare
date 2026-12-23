@@ -383,16 +383,16 @@ message Origin {
   // suggestion with `only = [...]` when rooms sharing one join choose
   // different `cuts`.
   string pin = 7;
-  // Site key of a checked child contact selected by this join (empty for a
-  // single unnamed site or legacy/device contact).
+  // Pin key of a checked child contact selected by this join (empty for a
+  // single unnamed pin or legacy/device contact).
   string site_key = 8;
-  // Whether this contact is an optional site on a checked child interface.
+  // Whether this contact is an optional pin on a checked child interface.
   bool optional_site = 9;
-  // Total number of default (non-optional) sites on `pin` in the row or half
+  // Total number of default (non-optional) pins of the port `pin` in the row or half
   // for a checked child contact (`0` for legacy/device contacts). Used by
   // `draw/choices.rs` to collapse a suggestion to a bare pin string iff every
-  // default site of that pin belongs to the room without reintroducing excluded
-  // sites.
+  // default pin of that port belongs to the room without reintroducing excluded
+  // pins.
   uint32 pin_default_sites = 10;
   // Of the support of a row of transistors' contact or gate strap, that
   // contact, by its name in the placed rows (`Contact.name`), and whether it
@@ -412,7 +412,7 @@ message Caller {
 
 // Authored physical interface specification emitted by Stick expansion or a
 // procedural layout script, consumed by `draw` after lowering and finishing
-// to assemble exact site regions, evaluate landmarks, check `line_at`, and
+// to assemble exact pin regions, evaluate landmarks, check `line_at`, and
 // emit the resolved `ledare.PhysicalInterface`.
 message AuthoredInterface {
   // Declared ports in authored order.
@@ -454,10 +454,10 @@ message AuthoredWholeForward {
 // One declared port inside `AuthoredInterface`.
 message AuthoredPort {
   string name = 1;
-  // True when authored with `sites = {...}` (or forwarded from a named-sites
-  // child port); false for a single unnamed site.
+  // True when authored with `pins = {...}` (or forwarded from a named-pins
+  // child port); false for a single unnamed pin.
   bool named_sites = 2;
-  // Sites in authored order (one entry with empty `key` when `!named_sites`).
+  // Pins in authored order (one entry with empty `key` when `!named_sites`).
   repeated AuthoredSite sites = 3;
   uint32 start = 4;
   uint32 end = 5;
@@ -465,12 +465,12 @@ message AuthoredPort {
   AuthoredWholeForward whole_forward = 6;
 }
 
-// One site of an `AuthoredPort`.
+// One pin of an `AuthoredPort`.
 message AuthoredSite {
-  // Public site key (empty string for a single unnamed site).
+  // Public pin key (empty string for a single unnamed pin).
   string key = 1;
   bool optional_site = 2;
-  // Flattened contributing leaves of this site's access expression.
+  // Flattened contributing leaves of this pin's access expression.
   repeated AuthoredAccessLeaf leaves = 3;
   uint32 start = 4;
   uint32 end = 5;
@@ -488,7 +488,7 @@ message AuthoredAccessLeaf {
     AuthoredSegments segments = 4;
     // Native tap rail row (including optional beyond-end continuation segments).
     AuthoredRail rail = 5;
-    // Direct child placed contact/site, copied into cell 0 with its exact
+    // Direct child placed contact or pin, copied into cell 0 with its exact
     // transformed `CanonicalRegion`.
     AuthoredChildSite child_site = 6;
     // Graph pin node (for example, a lone terminal strap).
@@ -516,7 +516,7 @@ message AuthoredRail {
   repeated string extra_segments = 2;
 }
 
-// Placed child site selected as an access leaf or midline source.
+// Placed child pin selected as an access leaf or midline source.
 message AuthoredChildSite {
   // Placed contact name (`Contact.name`) in `Rows`.
   string contact = 1;
@@ -526,7 +526,7 @@ message AuthoredChildSite {
   string instance = 3;
   // Child port name (`Contact.terminal`).
   string child_port = 4;
-  // Child site key (`Contact.site_key`, empty if unnamed).
+  // Child pin key (`Contact.site_key`, empty if unnamed).
   string child_site_key = 5;
 }
 
@@ -570,8 +570,8 @@ message AuthoredLineSource {
     string rail_row = 3;
     // Placed child landmark (`landmark_of(instance, landmark)`).
     AuthoredChildLandmark child_landmark = 4;
-    // Placed child site (`midline(site(...))`), requiring a directed straight
-    // site.
+    // Placed child pin (`midline(pin(...))`), requiring a directed straight
+    // pin.
     AuthoredChildSite child_site = 5;
   }
 }
@@ -607,7 +607,7 @@ message AuthoredLineAt {
   uint32 end = 8;
 }
 
-// Site key list payload for `AuthoredConnect`.
+// Pin key list payload for `AuthoredConnect`.
 message AuthoredSiteKeys {
   repeated string keys = 1;
 }
@@ -628,15 +628,15 @@ message AuthoredConnect {
 message AuthoredContinuable {
   // Public port name on this block or private subcell.
   string port = 1;
-  // Resolved site key local to `port` (empty string for a single unnamed site).
+  // Resolved pin key local to `port` (empty string for a single unnamed pin).
   string site_key = 2;
-  // True when the author supplied `site = ...` explicitly.
+  // True when the author supplied `key = ...` explicitly.
   bool site_explicit = 3;
   // Optional promised local outline edge ("left", "right", "top", or "bottom");
   // empty when omitted (promising both opposite edges along the strip axis).
   string to_edge = 4;
   // Optional explicit straight source (`along = ...`) contributing to this
-  // site. Unset when `along` was omitted.
+  // pin. Unset when `along` was omitted.
   AuthoredAccessLeaf along = 5;
   // Human-readable description of this declaration for diagnostics.
   string label = 6;
@@ -649,15 +649,15 @@ message AuthoredContinuable {
 message AuthoredReaches {
   // Public port name on this block or private subcell.
   string port = 1;
-  // Resolved site key local to `port` (empty string for a single unnamed site).
+  // Resolved pin key local to `port` (empty string for a single unnamed pin).
   string site_key = 2;
-  // True when the author supplied `site = ...` explicitly.
+  // True when the author supplied `key = ...` explicitly.
   bool site_explicit = 3;
   // Promised local outline edges ("left", "right", "top", or "bottom"),
   // non-empty and deduplicated.
   repeated string to_edges = 4;
   // Optional explicit straight source (`along = ...`) contributing to this
-  // site. Unset when `along` was omitted.
+  // pin. Unset when `along` was omitted.
   AuthoredAccessLeaf along = 5;
   // Human-readable description of this declaration for diagnostics.
   string label = 6;

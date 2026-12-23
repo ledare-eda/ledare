@@ -12,6 +12,8 @@ def exposes():
                 forward("XP.top"),
                 forward(part("XP")),
                 forward(port("XP")),
+                forward(pin(port("XP.top"))),
+                expose(net("vss"), pin("XP.top")),
                 forward_group("XP", "bottoms"),
                 forward_group(port_group("bottoms"), "bottoms"),
             ],
@@ -57,7 +59,7 @@ def promises():
                 continuable("vss"),
                 continuable(port("vss")),
             ],
-            requires_from_parent = [connect("vss", all_sites = True)],
+            requires_from_parent = [connect("vss", all_pins = True)],
         ),
         frames = [
             frame(

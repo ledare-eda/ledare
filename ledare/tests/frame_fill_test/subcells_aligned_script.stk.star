@@ -170,7 +170,7 @@ def _quad(m1, m2, m3, m4, g1l, g1r, d1l, d1r, g2l, g2r, d2l, d2r, inner_gap):
         exports = [
             expose(
                 net("vss"),
-                sites = {
+                pins = {
                     "left": run(vl_hi),
                     "right": run(right_half.counterpart(vl_hi)),
                 },

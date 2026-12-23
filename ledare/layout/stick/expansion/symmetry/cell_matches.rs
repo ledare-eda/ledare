@@ -35,7 +35,7 @@ pub(super) struct Lone {
 ///
 /// 1. When a cell-set pair has filtered track joins and no unfiltered
 ///    join, the unrouted whole-row entry must not pull in unreferenced
-///    default sites (only unrouted explicitly authored exports
+///    default pins (only unrouted explicitly authored exports
 ///    participate).
 /// 2. Across all entries of the statement, every cell pin may hold at most one
 ///    symmetry partner and cannot be simultaneously paired and unpaired.
@@ -442,7 +442,7 @@ impl<'m, 'a: 'm> Matcher<'m, 'a> {
     }
 
     /// Every pin of `cells`' row that may pair: its contacts and the optional
-    /// sites that `interface(...)` exports.
+    /// pins that `interface(...)` exports.
     fn row_contacts(&self, cells: CellSet<'m>) -> Vec<&'m Contact> {
         self.expander
             .contacts_for_cell_pin_match(cells.set, self.site_table)

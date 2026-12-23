@@ -21,8 +21,8 @@ use circuit_references::Leaf;
 use circuit_rust_proto::ledare::module::Body;
 use circuit_rust_proto::ledare::{Module, Netlist, Package, Port, port};
 use procedural_host::{
-    Call, Circuit, Field, Host, Record, ReferenceValue, nearest, no_keywords, pin_refused,
-    record_value, reference_of, references_of, spelled, str_of,
+    Call, Circuit, Field, Host, Record, ReferenceValue, nearest, no_keywords, record_value,
+    reference_of, references_of, spelled, str_of,
 };
 use reference_kinds::{Kind, Reach, Reference, Wanted};
 use starlark::environment::GlobalsBuilder;
@@ -410,16 +410,6 @@ pub(crate) fn reference_words(builder: &mut GlobalsBuilder) {
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
         looked_up(eval, Kind::Part, Reach::Inside, name, kwargs)
-    }
-
-    /// No word of the host's: refused with those that a pin is called by.
-    fn pin<'v>(
-        #[starlark(require = pos)] name: Value<'v>,
-        #[starlark(kwargs)] kwargs: DictRef<'v>,
-        eval: &mut Evaluator<'v, '_, '_>,
-    ) -> starlark::Result<Value<'v>> {
-        let _ = kwargs;
-        Err(pin_refused(&Call::new(eval), name))
     }
 
     /// A port: of an instance of the block's schematic, `"X1.y"`, or the

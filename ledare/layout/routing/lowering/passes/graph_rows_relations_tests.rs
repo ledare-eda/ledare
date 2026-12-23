@@ -5737,7 +5737,7 @@ fn correspondences_compare_exact_nonrectangular_site_regions() {
     )
     .expect_err("missing-leg L with identical bbox must be refused");
     assert!(
-        matches!(err, Error::Layout(ref msg) if msg.contains("exact site regions")),
+        matches!(err, Error::Layout(ref msg) if msg.contains("exact pin regions")),
         "unexpected error: {err:?}"
     );
 }

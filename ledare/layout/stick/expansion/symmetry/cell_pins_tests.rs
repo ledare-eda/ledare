@@ -497,17 +497,17 @@ fn half_turn_stacked_pins_match_exact_written_about_and_list_unpaired() {
 
 #[test]
 fn authored_child_site_exports_participate_in_unpaired_symmetry_checks() {
-    // Equivalent to `cells_passed_within.stk`, written with explicit `interface` child-site
+    // Equivalent to `cells_passed_within.stk`, written with explicit `interface` child-pin
     // exports instead of `pass_through`: `mirror_x` within [lone, other] must list the
     // unpaired child pins instead of failing with a fatal "mirror_x pairs no node" refusal.
     let doc = r#"layout(
     interface = interface(
         exports = [
-            expose(port("inp"), site(port("X7.p"))),
-            expose(port("inn"), site(port("X7.q"))),
-            expose(port("outp"), site(port("X9.l"))),
-            expose(port("outn"), site(port("X9.r"))),
-            expose(port("bias"), site(port("XT.c"))),
+            expose(port("inp"), pin(port("X7.p"))),
+            expose(port("inn"), pin(port("X7.q"))),
+            expose(port("outp"), pin(port("X9.l"))),
+            expose(port("outn"), pin(port("X9.r"))),
+            expose(port("bias"), pin(port("XT.c"))),
             expose(port("mid"), p_mid),
             expose(port("vdd"), p_vdd),
             expose(port("vss"), p_vss),
@@ -536,12 +536,12 @@ fn authored_child_site_exports_participate_in_unpaired_symmetry_checks() {
 "#;
     let out = expanded(doc).unwrap_or_else(|e| {
         panic!(
-            "authored child-site exports must list unpaired pins, not refuse idle mirror_x: {e:?}"
+            "authored child-pin exports must list unpaired pins, not refuse idle mirror_x: {e:?}"
         )
     });
     assert!(
         !out.unpaired.is_empty(),
-        "expected unpaired child-site pins listed for mirror_x, got empty"
+        "expected unpaired child pins listed for mirror_x, got empty"
     );
     assert!(
         out.unpaired
@@ -572,16 +572,16 @@ fn authored_stacked_unpaired_sites_point_to_their_own_site_expressions() {
             expose(port("vdd"), p_vdd),
             expose(
                 port("vss"),
-                sites = {
-                    "xs_n": site(port("XS.s"), key = "north"),
-                    "xs_s": site(port("XS.s"), key = "south"),
-                    "xv_n": site(port("XV.s"), key = "north"),
-                    "xv_s": site(port("XV.s"), key = "south"),
+                pins = {
+                    "xs_n": pin(port("XS.s"), key = "north"),
+                    "xs_s": pin(port("XS.s"), key = "south"),
+                    "xv_n": pin(port("XV.s"), key = "north"),
+                    "xv_s": pin(port("XV.s"), key = "south"),
                 },
             ),
         ],
         requires_from_parent = [
-            connect(port("vss"), all_sites = True),
+            connect(port("vss"), all_pins = True),
         ],
     ),
     frames = [
@@ -631,7 +631,7 @@ fn authored_stacked_unpaired_sites_point_to_their_own_site_expressions() {
     )
     .unwrap();
 
-    // Give both XS and XV two vertically stacked vss sites ("north" and "south") sharing x = 1000..1200.
+    // Give both XS and XV two vertically stacked vss pins ("north" and "south") sharing x = 1000..1200.
     for (row_name, device, y_base) in [("r_top", "XS", 4000i64), ("r_bot", "XV", 1000i64)] {
         let row = rows
             .rows
@@ -680,19 +680,19 @@ fn authored_stacked_unpaired_sites_point_to_their_own_site_expressions() {
 
     let exp = crate::expand_freeing(&variant, &rows, &facts, &crate::Free::Nothing)
         .map_err(messages)
-        .expect("stacked two-site mirror_y expands and lists four unpaired sites");
+        .expect("stacked two-pin mirror_y expands and lists four unpaired pins");
     let mirror_pos = doc.find("mirror_y()").expect("mirror_y span") as u32;
     assert_eq!(
         exp.unpaired.len(),
         4,
-        "expected 4 unpaired sites: {:?}",
+        "expected 4 unpaired pins: {:?}",
         exp.unpaired
     );
     for (contact_suffix, snippet) in [
-        ("XS.s.north", r#"site(port("XS.s"), key = "north")"#),
-        ("XS.s.south", r#"site(port("XS.s"), key = "south")"#),
-        ("XV.s.north", r#"site(port("XV.s"), key = "north")"#),
-        ("XV.s.south", r#"site(port("XV.s"), key = "south")"#),
+        ("XS.s.north", r#"pin(port("XS.s"), key = "north")"#),
+        ("XS.s.south", r#"pin(port("XS.s"), key = "south")"#),
+        ("XV.s.north", r#"pin(port("XV.s"), key = "north")"#),
+        ("XV.s.south", r#"pin(port("XV.s"), key = "south")"#),
     ] {
         let u = exp
             .unpaired
@@ -794,8 +794,8 @@ fn explicitly_exported_optional_sites_participate_in_symmetry_pairing_and_unpair
         )
         .unwrap();
 
-        // Give both XS and XV a default `left` site (x = 100..300) AND an optional
-        // `bus` site (x = 600..1400) whose vertical positions reflect under mirror_y.
+        // Give both XS and XV a default `left` pin (x = 100..300) AND an optional
+        // `bus` pin (x = 600..1400) whose vertical positions reflect under mirror_y.
         for (row_name, device, y_base) in [("r_top", "XS", 4000i64), ("r_bot", "XV", 1000i64)] {
             let row = rows
                 .rows
@@ -849,10 +849,10 @@ fn explicitly_exported_optional_sites_participate_in_symmetry_pairing_and_unpair
             .expect("expansion succeeds")
     };
 
-    // 1. Exporting BOTH optional `bus` sites pairs them in `cell_pin_pairs` with zero unpaired.
+    // 1. Exporting BOTH optional `bus` pins pairs them in `cell_pin_pairs` with zero unpaired.
     let both_doc = make_doc(
-        r#"expose(port("vss"), sites = {"top_bus": site(port("XS.s"), key = "bus"), "bot_bus": site(port("XV.s"), key = "bus")}),"#,
-        r#"requires_from_parent = [connect(port("vss"), all_sites = True)],"#,
+        r#"expose(port("vss"), pins = {"top_bus": pin(port("XS.s"), key = "bus"), "bot_bus": pin(port("XV.s"), key = "bus")}),"#,
+        r#"requires_from_parent = [connect(port("vss"), all_pins = True)],"#,
     );
     let exp_both = run_case(&both_doc);
     assert!(
@@ -862,19 +862,19 @@ fn explicitly_exported_optional_sites_participate_in_symmetry_pairing_and_unpair
                     || (p.first == "r_bot.XV.s.bus" && p.second == "r_top.XS.s.bus")
             })
         }),
-        "explicitly exported optional `bus` sites must appear in cell_pin_pairs: {:?}",
+        "explicitly exported optional `bus` pins must appear in cell_pin_pairs: {:?}",
         exp_both.cell_pin_pairs
     );
     assert!(
         exp_both.unpaired.is_empty(),
-        "mirrored optional `bus` sites must have zero unpaired: {:?}",
+        "mirrored optional `bus` pins must have zero unpaired: {:?}",
         exp_both.unpaired
     );
 
     // 2. Exporting ONLY `XS.s.bus` (without exporting or wiring `XV.s.bus`) must report
     //    `r_top.XS.s.bus` as unpaired rather than suppressing it via unused optional `XV.s.bus`.
     let one_doc = make_doc(
-        r#"expose(port("vss"), site(port("XS.s"), key = "bus")),"#,
+        r#"expose(port("vss"), pin(port("XS.s"), key = "bus")),"#,
         "",
     );
     let exp_one = run_case(&one_doc);
@@ -883,7 +883,7 @@ fn explicitly_exported_optional_sites_participate_in_symmetry_pairing_and_unpair
             .unpaired
             .iter()
             .any(|u| u.contact == "r_top.XS.s.bus"),
-        "sole exported optional `bus` site must be reported unpaired: {:?}",
+        "sole exported optional `bus` pin must be reported unpaired: {:?}",
         exp_one.unpaired
     );
 }
@@ -908,7 +908,7 @@ fn stacked_contact_set_part_exports_report_each_parts_own_span() {
             expose(port("vdd"), p_vdd),
             expose(
                 port("vss"),
-                sites = {
+                pins = {
                     "top_in": inner(contact_set(left(r_top), net("vss"))),
                     "top_out": outer(contact_set(left(r_top), net("vss"))),
                     "bot_in": inner(contact_set(left(r_bot), net("vss"))),
@@ -917,7 +917,7 @@ fn stacked_contact_set_part_exports_report_each_parts_own_span() {
             ),
         ],
         requires_from_parent = [
-            connect(port("vss"), all_sites = True),
+            connect(port("vss"), all_pins = True),
         ],
     ),
     frames = [

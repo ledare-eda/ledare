@@ -4,10 +4,10 @@
 layout(
     interface = interface(
         exports = [
-            expose(port("vss"), sites = {"l": l, "m": m}),
+            expose(port("vss"), pins = {"l": l, "m": m}),
         ],
         requires_from_parent = [
-            connect(port("vss"), all_sites = True),
+            connect(port("vss"), all_pins = True),
         ],
     ),
     frames = [

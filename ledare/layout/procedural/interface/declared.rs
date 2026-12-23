@@ -243,7 +243,7 @@ impl ScriptConnectKind {
                 let items: Vec<String> = keys.iter().map(|s| format!("{s:?}")).collect();
                 format!("connect(port({port:?}), any_of = [{}])", items.join(", "))
             }
-            ScriptConnectKind::AllSites => format!("connect(port({port:?}), all_sites = True)"),
+            ScriptConnectKind::AllSites => format!("connect(port({port:?}), all_pins = True)"),
         }
     }
 }

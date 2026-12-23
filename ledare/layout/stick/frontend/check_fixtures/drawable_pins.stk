@@ -6,11 +6,11 @@ layout(
         exports = [
             expose(
                 port("tail"),
-                sites = {"flat": flat, "self": between_joins(self_pin, t_tail, t_tail)},
+                pins = {"flat": flat, "self": between_joins(self_pin, t_tail, t_tail)},
             ),
             expose(
                 port("vss"),
-                sites = {
+                pins = {
                     "g": between_joins(ground, x, y),
                     "b": between_joins(bottom, z, w),
                     "f": between_joins(floor, z, v),
@@ -18,8 +18,8 @@ layout(
             ),
         ],
         requires_from_parent = [
-            connect(port("tail"), all_sites = True),
-            connect(port("vss"), all_sites = True),
+            connect(port("tail"), all_pins = True),
+            connect(port("vss"), all_pins = True),
         ],
     ),
     frames = [

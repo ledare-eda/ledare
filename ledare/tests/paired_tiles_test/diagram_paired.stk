@@ -107,21 +107,21 @@ layout(
         exports = [
             expose(
                 port("bn"),
-                sites = {
+                pins = {
                     "upper": contact_set(upper, net("bn")),
                     "lower": contact_set(lower, net("bn")),
                 },
             ),
             expose(
                 port("bp"),
-                sites = {
+                pins = {
                     "upper": contact_set(upper, net("bp")),
                     "lower": contact_set(lower, net("bp")),
                 },
             ),
             expose(
                 port("top"),
-                sites = {
+                pins = {
                     "upper": contact_set(upper, net("top")),
                     "lower": contact_set(lower, net("top")),
                 },

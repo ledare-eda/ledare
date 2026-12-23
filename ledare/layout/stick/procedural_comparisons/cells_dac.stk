@@ -6,14 +6,14 @@ layout(
         exports = [
             expose(
                 port("topn"),
-                sites = {
+                pins = {
                     "array": contact_set(right(arrays), net("topn")),
                     "comparator": contact_set(comparator, net("topn")),
                 },
             ),
             expose(
                 port("topp"),
-                sites = {
+                pins = {
                     "array": contact_set(left(arrays), net("topp")),
                     "comparator": contact_set(comparator, net("topp")),
                 },
@@ -21,7 +21,7 @@ layout(
             expose(port("vdd"), contact_set(comparator, net("vdd"))),
             expose(
                 port("vss"),
-                sites = {
+                pins = {
                     "comparator": contact_set(comparator, net("vss")),
                     "left": contact_set(left(arrays), net("vss")),
                     "right": contact_set(right(arrays), net("vss")),
@@ -31,7 +31,7 @@ layout(
         requires_from_parent = [
             connect(port("topn"), any_of = ["comparator", "array"]),
             connect(port("topp"), any_of = ["comparator", "array"]),
-            connect(port("vss"), all_sites = True),
+            connect(port("vss"), all_pins = True),
         ],
     ),
     frames = [

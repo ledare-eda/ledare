@@ -352,8 +352,8 @@ pub enum Half {
 }
 
 /// One terminal of a device or port of an instance, optionally naming one
-/// site on a checked child block (declarations.proto's `PinRef`): `device`
-/// (such as `"X3"`), `terminal` (such as `"y"`), and optional `site` key (such
+/// pin on a checked child block (declarations.proto's `PinRef`): `device`
+/// (such as `"X3"`), `terminal` (such as `"y"`), and optional `site`, the pin's key (such
 /// as `"top"`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PinRef {
@@ -365,7 +365,7 @@ pub struct PinRef {
 }
 
 impl PinRef {
-    /// Constructs a port of an instance without a site key.
+    /// Constructs a port of an instance without a pin key.
     pub fn bare(device: impl Into<String>, terminal: impl Into<String>) -> Self {
         Self {
             device: device.into(),
@@ -375,7 +375,7 @@ impl PinRef {
         }
     }
 
-    /// Constructs a keyed site, `site(port("instance.port"), key = "key")`.
+    /// Constructs a keyed pin, `pin(port("instance.port"), key = "key")`.
     pub fn keyed(
         device: impl Into<String>,
         terminal: impl Into<String>,
@@ -395,25 +395,25 @@ impl PinRef {
     }
 
     /// The reference that writes it in a filter list: `port("X3.y")` of an
-    /// instance, `term("R1.a")` of a device, or `site(port("X3.y"), key =
-    /// "top")` for a keyed site.
+    /// instance, `term("R1.a")` of a device, or `pin(port("X3.y"), key =
+    /// "top")` for a keyed pin.
     pub fn code(&self) -> String {
         let word = if self.block { "port" } else { "term" };
         let pin = format!("{word}({})", quote(&self.pin_written()));
         match &self.site {
             None => pin,
-            Some(key) => format!("site({pin}, key = {})", quote(key)),
+            Some(key) => format!("pin({pin}, key = {})", quote(key)),
         }
     }
 }
 
-/// Which pins or sites of a row or half on a net a `contact_set` or `contacts`
+/// Which pins of a row or half on a net a `contact_set` or `contacts`
 /// selects (declarations.proto's `PinSet.filter`):
-/// - `Only(pins)`: union of listed bare pins (each denoting its default
-///   non-optional sites) and keyed `site(pin, key = key)` selectors.
-/// - `Without(pins)`: default non-optional sites minus the listed selectors.
-/// - `Key(key)`: the site of that key, optional or not, on every participating
-///   pin of this net in the row/half.
+/// - `Only(pins)`: union of the listed ports' pins (a bare port denoting its default
+///   non-optional pins) and of the keyed `pin(port, key = key)`.
+/// - `Without(pins)`: default non-optional pins minus the listed selectors.
+/// - `Key(key)`: the pin of that key, optional or not, of every port on this
+///   net in the row/half.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PinFilter {
     Only(Vec<PinRef>),
@@ -432,8 +432,8 @@ impl PinFilter {
     }
 
     /// Whether a legacy/unchecked `(device, terminal)` pair matches a whole-pin
-    /// filter (`Only`/`Without` without site keys). Prefer
-    /// [`resolve_pin_site_filter`] wherever placed site metadata is available.
+    /// filter (`Only`/`Without` without pin keys). Prefer
+    /// [`resolve_pin_site_filter`] wherever placed pin metadata is available.
     pub fn matches(&self, device: &str, terminal: &str) -> bool {
         let has = |pins: &[PinRef]| {
             pins.iter()
@@ -481,10 +481,10 @@ pub struct SiteCandidate<'a> {
     pub device: &'a str,
     /// Port or terminal name (e.g. `"vdd"`, `"a"`).
     pub terminal: &'a str,
-    /// Site key on a checked child interface (`""` for single unnamed site or
+    /// Pin key on a checked child interface (`""` for single unnamed pin or
     /// non-checked/device contact).
     pub site_key: &'a str,
-    /// Whether this contact is an optional site (excluded from default sets).
+    /// Whether this contact is an optional pin (excluded from default sets).
     pub optional_site: bool,
     /// Whether this contact was projected from a checked `PhysicalInterface`.
     pub checked_site: bool,
@@ -507,17 +507,17 @@ pub trait FilterScope {
 }
 
 /// Resolves an optional [`PinFilter`] over the placed `candidates` on `net` in
-/// physical order, enforcing every pin- and site-filter rule:
+/// physical order, enforcing every rule of the filter:
 /// - Default set omits `optional_site` contacts.
 /// - Bare `PinRef` denotes its pin's part of the default set.
-/// - Keyed `site(pin, key = key)` resolves against all sites (including optional),
+/// - Keyed `pin(port, key = key)` resolves against all pins (including optional),
 ///   rejecting stale keys even in `without`.
-/// - `key` takes the site of that key on every participating pin on `net`
-///   (including pins tied together), rejecting device rows, unnamed sites, or
+/// - `key` takes the pin of that key on every participating pin on `net`
+///   (including pins tied together), rejecting device rows, unnamed pins, or
 ///   missing keys with occurrence, local port, and available names.
-/// - Rejects optional sites in `without`.
+/// - Rejects optional pins in `without`.
 /// - Rejects duplicate or overlapping selections within the filter (allowing a
-///   bare pin alongside one of its optional sites in `only`).
+///   bare pin alongside one of its optional pins in `only`).
 ///
 /// Returns the selected candidate `index` values in physical order, or an error
 /// message. When `allow_empty_unfiltered` is true and `filter` is `None`, an
@@ -575,7 +575,7 @@ impl FilteredSites<'_> {
             .collect()
     }
 
-    /// Those of `positions` whose site is `key`.
+    /// Those of `positions` whose pin is `key`.
     fn keyed(&self, positions: &[usize], key: &str) -> Vec<usize> {
         positions
             .iter()
@@ -584,7 +584,7 @@ impl FilteredSites<'_> {
             .collect()
     }
 
-    /// The named sites of pin `terminal` of `device`, in words.
+    /// The named pins of port `terminal` of `device`, in words.
     fn available(&self, device: &str, terminal: &str) -> String {
         let names: Vec<String> = self
             .candidates
@@ -593,7 +593,7 @@ impl FilteredSites<'_> {
             .map(|c| quote(c.site_key))
             .collect();
         if names.is_empty() {
-            "none (unnamed site)".to_string()
+            "none (unnamed pin)".to_string()
         } else {
             names.join(", ")
         }
@@ -627,7 +627,8 @@ impl FilteredSites<'_> {
         Ok(result)
     }
 
-    /// The positions that `list` names, pins and sites of them, each once.
+    /// The positions of the pins that `list` names, by their ports or their
+    /// keys, each once.
     fn of_pins(&self, list: &[PinRef]) -> Result<BTreeSet<usize>, String> {
         let (candidates, keyword) = (self.candidates, self.keyword);
         if list.is_empty() {
@@ -722,7 +723,7 @@ impl FilteredSites<'_> {
         Ok(())
     }
 
-    /// The default sites of `pin_ref`, a bare pin at `pin_positions`.
+    /// The default pins of `pin_ref`, a bare port at `pin_positions`.
     fn default_sites(
         &self,
         pin_ref: &PinRef,
@@ -736,7 +737,7 @@ impl FilteredSites<'_> {
             .collect();
         if non_opt.is_empty() {
             return Err(format!(
-                "{keyword} names {}, which has no default (non-optional) sites on \
+                "{keyword} names {}, which has no default (non-optional) pins on \
                  net {}",
                 pin_ref.code(),
                 quoted(net)
@@ -745,7 +746,7 @@ impl FilteredSites<'_> {
         Ok(non_opt)
     }
 
-    /// The site `key` that `pin_ref`, a pin at `pin_positions`, names, an
+    /// The pin `key` that `pin_ref`, a pin at `pin_positions`, names, an
     /// optional one too.
     fn named_site(
         &self,
@@ -756,14 +757,14 @@ impl FilteredSites<'_> {
         let (candidates, keyword, scope) = (self.candidates, self.keyword, self.scope);
         if key.is_empty() {
             return Err(format!(
-                "{keyword} names {} with an empty site key",
+                "{keyword} names {} with an empty pin key",
                 pin_ref.code()
             ));
         }
         if scope.is_device_row() {
             return Err(format!(
                 "{keyword} names {}, but {} is a device row and schematic device \
-                 terminals have no named sites",
+                 terminals have no named pins",
                 pin_ref.code(),
                 scope.scope_name()
             ));
@@ -774,7 +775,7 @@ impl FilteredSites<'_> {
         {
             return Err(format!(
                 "{keyword} names {}, but instance {} port {} has no checked \
-                 physical interface with named sites",
+                 physical interface with named pins",
                 pin_ref.code(),
                 pin_ref.device,
                 quoted(&pin_ref.terminal)
@@ -786,7 +787,7 @@ impl FilteredSites<'_> {
         {
             return Err(format!(
                 "{keyword} names {}, but instance {} port {} exposes a single \
-                 unnamed site (available sites: none)",
+                 unnamed pin (available pins: none)",
                 pin_ref.code(),
                 pin_ref.device,
                 quoted(&pin_ref.terminal)
@@ -795,8 +796,8 @@ impl FilteredSites<'_> {
         let matched = self.keyed(pin_positions, key);
         if matched.is_empty() {
             return Err(format!(
-                "{keyword} names {}, but instance {} port {} has no site {} \
-                 (available sites: {})",
+                "{keyword} names {}, but instance {} port {} has no pin {} \
+                 (available pins: {})",
                 pin_ref.code(),
                 pin_ref.device,
                 quoted(&pin_ref.terminal),
@@ -806,8 +807,8 @@ impl FilteredSites<'_> {
         }
         if self.without && matched.iter().any(|&pos| candidates[pos].optional_site) {
             return Err(format!(
-                "{keyword} names {}, but site {} of instance {} port {} is an \
-                 optional site and is already excluded by default",
+                "{keyword} names {}, but pin {} of instance {} port {} is an \
+                 optional pin and is already excluded by default",
                 pin_ref.code(),
                 quote(key),
                 pin_ref.device,
@@ -817,17 +818,17 @@ impl FilteredSites<'_> {
         Ok(matched)
     }
 
-    /// The positions of the site `key` of every pin on the filter's net, which
+    /// The positions of the pin `key` of every pin on the filter's net, which
     /// must each have it; none where no pin is on it and `allow_empty`.
     fn of_key(&self, key: &str, allow_empty: bool) -> Result<BTreeSet<usize>, String> {
         let (candidates, net) = (self.candidates, self.net);
         let (keyword, scope) = (self.keyword, self.scope);
         if key.is_empty() {
-            return Err(format!("{keyword} is an empty site key"));
+            return Err(format!("{keyword} is an empty pin key"));
         }
         if scope.is_device_row() {
             return Err(format!(
-                "{keyword} cannot be used on {}: device terminals have no named sites",
+                "{keyword} cannot be used on {}: device terminals have no named pins",
                 scope.scope_name()
             ));
         }
@@ -855,7 +856,7 @@ impl FilteredSites<'_> {
                 .all(|&pos| !candidates[pos].checked_site)
             {
                 return Err(format!(
-                    "{keyword} cannot select named sites on instance {device} port {} in {}: \
+                    "{keyword} cannot select named pins on instance {device} port {} in {}: \
                      it has no checked physical interface",
                     quoted(terminal),
                     scope.scope_name()
@@ -866,8 +867,8 @@ impl FilteredSites<'_> {
                 .all(|&pos| candidates[pos].site_key.is_empty())
             {
                 return Err(format!(
-                    "{keyword} cannot select named sites on instance {device} port {} in {}: \
-                     it exposes a single unnamed site (available sites: none)",
+                    "{keyword} cannot select named pins on instance {device} port {} in {}: \
+                     it exposes a single unnamed pin (available pins: none)",
                     quoted(terminal),
                     scope.scope_name()
                 ));
@@ -875,8 +876,8 @@ impl FilteredSites<'_> {
             let matched = self.keyed(&pin_positions, key);
             if matched.is_empty() {
                 return Err(format!(
-                    "{keyword} names site {}, which does not exist on instance {device} port {} \
-                     in {} (available sites: {})",
+                    "{keyword} names pin {}, which does not exist on instance {device} port {} \
+                     in {} (available pins: {})",
                     quote(key),
                     quoted(terminal),
                     scope.scope_name(),

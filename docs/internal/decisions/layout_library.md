@@ -4155,15 +4155,15 @@ and child interface digests significant; Python `child_cells.py` delegates
 canonical public comparison, digests, validation, and `ExternalGds` projection
 to Rust through `//ledare/layout/model:physical_interface_extension` rather than
 reimplementing protobuf field comparison in Python. `validate_structure`
-enforces multi-site connection policy rules on checked interfaces: rejecting
-ports whose sites are all marked `optional_site`, duplicate site keys within a
-requirement, optional sites named in a `ConnectRequirement`, mixing
+enforces multi-pin connection policy rules on checked interfaces: rejecting
+ports whose pins are all marked `optional_site`, duplicate pin keys within a
+requirement, optional pins named in a `ConnectRequirement`, mixing
 `WholeForward` and explicit `Connect` requirements on the same port, locally
-declared multi-site ports missing a `ConnectRequirement` or leaving any active
-site uncovered, and redundant choices across expanded `all_of` singletons and
+declared multi-pin ports missing a `ConnectRequirement` or leaving any active
+pin uncovered, and redundant choices across expanded `all_of` singletons and
 `any_of` choice sets (while permitting overlapping non-redundant choices such as
-`any_of [a, b]` with `any_of [b, c]`, single-site defaults, and unchecked
-projections with multi-site ports). `validate_pdk_descriptor` decodes
+`any_of [a, b]` with `any_of [b, c]`, single-pin defaults, and unchecked
+projections with multi-pin ports). `validate_pdk_descriptor` decodes
 `--pdk-descriptor` as `ledare.Pdk`, verifies `pdk.name` against the expected
 PDK, and returns its canonical SHA-256 digest (`pdk_rules_digest`).
 `project_external_gds` reads `ExternalGds.pins` through `cell_box::pins`,
@@ -4268,7 +4268,7 @@ matching `cell_fingerprint`, valid producer-supplied `ExpectedInterfaceIdentity`
 expectations on every consumed child, and matching embedded child cell names and
 subtree fingerprints, publishing BOTH `<name>_<pdk>_physical_interface.binpb`
 and its sibling producer expectation `<name>_<pdk>_interface_identity.binpb`.
-Every checked site carries a non-empty canonical `CanonicalRegion` consumed
+Every checked pin carries a non-empty canonical `CanonicalRegion` consumed
 directly across placement, lowering, finishing, and authoring without silent
 bounding-box fallback, and Stick symmetry resolution shares one exact-region
 `SymmetrySiteTable` (`ledare/layout/stick/expansion/symmetry/sites.rs`).
@@ -4296,21 +4296,21 @@ strings; passing `physical_interface` as an input to `layout_view`; putting
 
 **Drawing provenance is emitted by `draw` as a private `DrawingBindings` sidecar
 before any shape unioning, shares its device-terminal predicate with
-connectivity through `DeviceTerminalMatcher`, preserves exact nonrectangular
-site regions and collision-free site keys, and merges flattened subcell
-provenance outside `draw` in `LedareMergeDrawingBindings` so ancestor `draw`
-actions never read subcell `DrawingBindings`.** Both stick diagrams and
-procedural `.stk.star` layouts draw cells through `//ledare/layout/draw:draw`,
-so accumulating provenance in `draw_rows::provenance::DrawingProvenance` on
-`Drawing` covers both authoring paths identically without altering drawn cells,
-GDS, layout goldens, LVS, extraction, matching, or sign-off reports. Every
-lowered wire segment, via cut (`tech.is_cut`), via pad, lowering notch fill,
-forwarded child pin (`pass_pin`), post-lowering finishing strip/end pad/notch
-fill/gate end cap (`finishing_relaxed/`), and native row shape records its exact
-`shape_index` (and `pin_index` for `ForwardedCopy`) before any unioning, keeping
-overlapping contributions at identical coordinates distinct across
-`run_contributions`, `layer_ownership`, and `site_backings`. Device and row
-terminal attribution (`terminal_pieces` and `CONTRIBUTION_TERMINAL`) uses
+connectivity through `DeviceTerminalMatcher`, preserves exact nonrectangular pin
+regions and collision-free pin keys, and merges flattened subcell provenance
+outside `draw` in `LedareMergeDrawingBindings` so ancestor `draw` actions never
+read subcell `DrawingBindings`.** Both stick diagrams and procedural `.stk.star`
+layouts draw cells through `//ledare/layout/draw:draw`, so accumulating
+provenance in `draw_rows::provenance::DrawingProvenance` on `Drawing` covers
+both authoring paths identically without altering drawn cells, GDS, layout
+goldens, LVS, extraction, matching, or sign-off reports. Every lowered wire
+segment, via cut (`tech.is_cut`), via pad, lowering notch fill, forwarded child
+pin (`pass_pin`), post-lowering finishing strip/end pad/notch fill/gate end cap
+(`finishing_relaxed/`), and native row shape records its exact `shape_index`
+(and `pin_index` for `ForwardedCopy`) before any unioning, keeping overlapping
+contributions at identical coordinates distinct across `run_contributions`,
+`layer_ownership`, and `site_backings`. Device and row terminal attribution
+(`terminal_pieces` and `CONTRIBUTION_TERMINAL`) uses
 `connectivity::DeviceTerminalMatcher`, extracted directly from
 `connectivity::floating` (`diff`, `tap`, `poly` overlapping netless `diff`
 channels, resistor heads touching bodies, and capacitor top/bottom plates
@@ -4324,13 +4324,13 @@ are classified as `CONTRIBUTION_VIA_PAD` with `is_via_pad = true` and a shared
 non-empty `via_name` (`native:<scope_or_owner>:<cut_layers>`). Column
 declaration spans are carried on `ColumnIndex.{start,end}` (with origin-based
 fallback to column boundary/segment origins) so column `SourceHandle` locations
-match their exact declarations. When `pass_pin` forwards a pin of a checked
-schematic child, every child site whose exact intersection
-(`Region::intersect_rect`) with the pin in child-local coordinates is non-empty
-emits a deterministic `ForwardedCopy` carrying both its transformed exact
-canonical `CanonicalRegion` (`ForwardedCopy.region`) and tight bounding box
-(`ForwardedCopy.rect`), sorted canonically by `(child_site_key, rect)`
-independent of child site declaration order, with child-local extraction points
+match their exact declarations. When `pass_pin` forwards a drawn pin of a
+checked schematic child, every child pin whose exact intersection
+(`Region::intersect_rect`) with the drawn pin in child-local coordinates is
+non-empty emits a deterministic `ForwardedCopy` carrying both its transformed
+exact canonical `CanonicalRegion` (`ForwardedCopy.region`) and tight bounding
+box (`ForwardedCopy.rect`), sorted canonically by `(child_site_key, rect)`
+independent of child pin declaration order, with child-local extraction points
 computed inside the exact clipped region via `Region::interior_point` (never in
 an empty notch of an L/U shape) and transformed via `transform_extraction_point`
 to preserve 1 nm parity under rotation and reflection. Shared
@@ -4338,13 +4338,13 @@ to preserve 1 nm parity under rotation and reflection. Shared
 canonical `SiteBacking.region` and `SiteBacking.layer`, matches overlapping
 shapes and contributions against the exact region via
 `Region::overlaps_interior_rect` (so shapes in an empty notch are never
-attributed to that site), keys forwarded extraction points by full origin
+attributed to that pin), keys forwarded extraction points by full origin
 identity `(pin_index, instance, child_port, child_site_key)`, merges only slices
-sharing an explicit non-empty `parent_site_key`, and allocates site keys
+sharing an explicit non-empty `parent_site_key`, and allocates pin keys
 collision-free in two passes (authored `child_site_key`s first, disambiguated
 via `{instance}:{child_site_key}` or `pin_{order}:{child_site_key}` when needed;
 unnamed slices second as `""` when sole on a port or collision-free
-`pin_{order}` / `pin_{order}_{k}` so an authored site named `pin_1` never
+`pin_{order}` / `pin_{order}_{k}` so an authored pin named `pin_1` never
 collides with an unnamed pin). To preserve the subcell caching invariant
 ([routing.md](routing.md), "A diagram's subcells are drawn by chains of their
 own, ..."), no `draw` action (subcell or block) reads any subcell's
@@ -4373,15 +4373,15 @@ placeholders against the subcell's `forwarded_copies` first (so direct schematic
 child `(instance, child_port, child_site_key)` origins survive flattening
 through arbitrarily many private subcells) and otherwise against the originating
 pin's `SiteBacking`s (restricted by `child_pin_index` so overlapping subcell
-pins never multiply sites, and preserving exact clipped regions and transformed
-interior extraction points without overwriting independently routed parent
-pins), rebuilding final `site_backings`, clearing `flattened_subcells`, and
-validating against the drawn cell tree. Editing a subcell's `why` note or
+metal never multiplies pins, and preserving exact clipped regions and
+transformed interior extraction points without overwriting independently routed
+parent pins), rebuilding final `site_backings`, clearing `flattened_subcells`,
+and validating against the drawn cell tree. Editing a subcell's `why` note or
 comment (which shifts `SourceHandle` locations without changing `cells.binpb` or
 `part.binpb`) therefore reruns neither ancestor `LedareSubcellsLevel*` nor
 `LedareLayout` CP-SAT solves. For checked layouts with `interface_declarations`,
 `LedarePhysicalInterfaceEmit` additionally takes `--bound-drawing-bindings` to
-bind authored site regions and names onto `DrawingBindings.site_backings` in
+bind authored pin regions and names onto `DrawingBindings.site_backings` in
 post-draw processing (preserving drawn cell pins and electrical extraction
 semantics, and keeping `draw` and `LedareMergeDrawingBindings` uncoupled from
 `interface_declarations`). `block_layout` exposes `drawing_bindings` on
@@ -4403,12 +4403,12 @@ recovering run or via ownership by post-hoc geometric unioning or
 reverse-engineering GDS/cells (loses distinct overlapping contributions and
 authored local handles); reusing `floating`'s pin-overlap fallback for
 `TerminalPiece` classification (mislabels pinned routing metal as device
-terminals); first-hit child site attribution in declaration order, collapsing
-multi-pin ports into one unnamed `SiteBacking`, or colliding authored site keys
+terminals); first-hit child pin attribution in declaration order, collapsing
+multi-pin ports into one unnamed `SiteBacking`, or colliding authored pin keys
 such as `pin_1` with unnamed pin keys (makes attribution order-dependent or
-silently merges distinct sites); approximating nonrectangular L/U sites by their
+silently merges distinct pins); approximating nonrectangular L/U pins by their
 bounding boxes (places extraction points in empty notches and attributes notch
-shapes to the site); recomputing integer midpoints in parent coordinates after
+shapes to the pin); recomputing integer midpoints in parent coordinates after
 rotation (shifts odd-span extraction points by 1 nm); passing subcell
 `drawing_bindings.binpb` into ancestor `draw` actions via `--callee-bindings` or
 `--subcell-bindings` (breaks subcell caching so comment/span edits inside a
@@ -4425,14 +4425,14 @@ separates `row` and `device` diagnostic handle namespaces in
 `DrawingBindings.source_handles`.** Compositional external wiring
 (`ledare/layout/model/external_wiring.rs` and its pieces in `external_wiring/`)
 builds one per-net external graph from pre-finishing parent metal, terminals,
-cuts, and exact placed child-site regions (excluding direct child interiors,
+cuts, and exact placed child-pin regions (excluding direct child interiors,
 forwarded pin copies, and finishing additions):
 
-- **Stratified private-site via landing evaluation and verified-only
-  connectivity.** First-pass via resolution admits ordinary single-site
-  landings, same-layer wire+site composite landings, pure parent-wire landings,
-  and intermediate pass-through stack layers, while deferring remaining
-  child-overlapping vias without adding cut-to-site edges. The second pass
+- **Stratified private-pin via landing evaluation and verified-only
+  connectivity.** First-pass via resolution admits ordinary single-pin landings,
+  same-layer wire+pin composite landings, pure parent-wire landings, and
+  intermediate pass-through stack layers, while deferring remaining
+  child-overlapping vias without adding cut-to-pin edges. The second pass
   iterates to a fixed point: each iteration computes baseline external
   components while excluding every cut and pad of all still-deferred via stacks,
   admits a flattened `PrivateSite` as a composite landing surface iff one single
@@ -4440,35 +4440,35 @@ forwarded pin copies, and finishing additions):
   via `(child_sites[c] ∪ parent_metal[c])` (sharing the same single-component
   coverage predicate as unconditional `PrivateSite` validation, allowing genuine
   cross-layer bridges such as independent M1-to-M2 vias joined on M2 as well as
-  single-component unions that incidentally overlap unselected child sites from
+  single-component unions that incidentally overlap unselected child pins from
   other components, while continuing to reject landings on any invalid
   `PrivateSite` lacking single-component support), and attaches each qualifying
-  composite via only to cuts whose own rectangle physically overlaps a child
-  site belonging to that qualifying component's surface so unselected child
-  sites are never falsely bridged. Failed deferred via stacks have all incident
-  edges stripped from the net graph so rejected via landings stay excluded from
+  composite via only to cuts whose own rectangle physically overlaps a child pin
+  belonging to that qualifying component's surface so unselected child pins are
+  never falsely bridged. Failed deferred via stacks have all incident edges
+  stripped from the net graph so rejected via landings stay excluded from
   verified components used by policy coverage, `can_leave_open` derivation,
   internal-net checks, `PrivateSite` validation, and witness path
   reconstruction, and report normalized scoped `via_landing` keys without
   duplicate scope prefixes.
 - **Unconditional `PrivateSite` connected-support check.** Every flattened
   `PrivateSite` in `DrawingBindings.private_sites` is validated after net-graph
-  construction regardless of whether any via landing was deferred on that site.
-  Both private-site validation and deferred composite landing evaluation share
+  construction regardless of whether any via landing was deferred on that pin.
+  Both private-pin validation and deferred composite landing evaluation share
   one per-component same-layer support check (`ComponentLayerSupport`): a target
   region passes whenever any single verified external component `c` wholly
   covers it via `(child_sites[c] ∪ parent_metal[c])` (uniformly covering pure
-  parent/subcell metal, pure child sites in one component, and mixed
-  child+parent unions, without treating incidental overlap with unselected child
-  sites or unrelated parent metal as a required supporting operand). Only
-  uncovered sites fail, diagnosing `export_union` vs `export_gap` strictly from
-  components that contribute non-redundant area inside the target region (and
-  applying the same single-component coverage and uncovered-area principle to
-  public exports): spans drawing distinct area from multiple disconnected
-  components fail as `export_union`, while single-component or empty same-layer
-  shortfalls fail as `export_gap`, strictly excluding finishing strips,
-  forwarded copies, failed deferred vias, and — whenever any placed checked
-  child site participates — via pads.
+  parent/subcell metal, pure child pins in one component, and mixed child+parent
+  unions, without treating incidental overlap with unselected child pins or
+  unrelated parent metal as a required supporting operand). Only uncovered pins
+  fail, diagnosing `export_union` vs `export_gap` strictly from components that
+  contribute non-redundant area inside the target region (and applying the same
+  single-component coverage and uncovered-area principle to public exports):
+  spans drawing distinct area from multiple disconnected components fail as
+  `export_union`, while single-component or empty same-layer shortfalls fail as
+  `export_gap`, strictly excluding finishing strips, forwarded copies, failed
+  deferred vias, and — whenever any placed checked child pin participates — via
+  pads.
 - **Per-choice witness identity in `InterfaceReport` kept out of
   `PhysicalInterface`.** Every internal choice (each expanded `any_of` /
   `all_of` child requirement and each parent `TerminalPiece`) keeps its own
@@ -4479,7 +4479,7 @@ forwarded pin copies, and finishing additions):
   results and witness paths without adding any report fields or spans to
   `PhysicalInterface`. When one export on a net is invalid (such as an invalid
   optional export), that invalid export is excluded from supplying valid
-  coverage (and any public choice referencing an invalid site is excluded from
+  coverage (and any public choice referencing an invalid pin is excluded from
   covering internal requirements), while remaining valid exports and choices on
   the same net still run policy coverage and emit their per-choice coverage
   witnesses. On failing internal nets, the checker selects a genuine
@@ -4503,21 +4503,21 @@ forwarded pin copies, and finishing additions):
   as an NMOS row named `"MP"` beside a PMOS device `"MP"`) and between an
   explicit `"rows"` row and generic fallback ownership.
 
-*Rejected:* evaluating composite private-site via landings in one pass over
+*Rejected:* evaluating composite private-pin via landings in one pass over
 tentative cut edges or leaving rejected via edges in the post-check graph
-(allows an unverified straddling via to bootstrap its own private-site support
-or supply downstream coverage, `SATISFIED_LOCALLY`, and witness paths); checking
+(allows an unverified straddling via to bootstrap its own private-pin support or
+supply downstream coverage, `SATISFIED_LOCALLY`, and witness paths); checking
 `PrivateSite` support only when a via is deferred (lets unbridged private unions
-pass whenever parent vias land inside a single child site or only same-layer
-wires attach) or requiring every incidentally overlapping child site or parent
-wire to belong to the private site's component (falsely rejects a wholly
-supported union or deferred landing clipped against an unselected child site or
+pass whenever parent vias land inside a single child pin or only same-layer
+wires attach) or requiring every incidentally overlapping child pin or parent
+wire to belong to the private pin's component (falsely rejects a wholly
+supported union or deferred landing clipped against an unselected child pin or
 unrelated wire); abandoning policy coverage for an entire net whenever one
 optional export is invalid (drops valid per-choice coverage witnesses for
 remaining exports on that net); emitting only a net-level summary entry on
 passing nets or listing every choice member as unfed on a failing internal net
 (drops per-choice auditability for overlapping `any_of` requirements and falsely
-blames connected branches or duplicates shared sites); storing row names and
+blames connected branches or duplicates shared pins); storing row names and
 schematic device names under one shared `kind = "device"` namespace or
 identifying generic native-rows fallback by string-comparing `owner == "rows"`
 (deduplication drops colliding row declarations and mispoints explicit `"rows"`
@@ -5409,50 +5409,49 @@ clamped a deeper zoom).
 **Between Logical and Proportional a placed child's geometry is drawn where it
 stands between its two ends, never in one end's coordinates under the other's
 camera.** A child's outline, landmarks, mating ends and continued routes are
-given at both ends and interpolated. Its site's polygon, pads and cuts are given
-in nanometres alone: they are carried by the map that takes the site's physical
+given at both ends and interpolated. Its pin's polygon, pads and cuts are given
+in nanometres alone: they are carried by the map that takes the pin's physical
 bounds onto its box as it stands between the Logical box and those bounds. What
 one end alone draws (Logical's square at an attachment, its `detail` badge;
-Proportional's pads and its box around a detail) fades into the other's. A
-site's label, which the focus that lights the site shows, is anchored where its
-anchor stands, at an offset between the ones it is placed at, clear of its
-neighbours, at the morph's two ends; the two placements are laid out once for a
-morph, under the morph's focus, through a context that measures and draws
-nothing. A selection's outlines and a host focus's markers, given in one frame
-alone and tied to no site, are drawn at that frame's end only. A site's target
-under the pointer is its polygon as it is drawn at that step, so a cavity or a
-notch of the site is no part of the target between the ends either. *Rejected:*
-choosing an end's coordinates by which end the morph is nearer (halfway there
-the physical polygons were drawn at twice their size, and the labels gathered at
-the Logical anchors' place under a nearly physical camera, then jumped); placing
-the labels anew in every frame (they hop a row as neighbours pass); the site's
-box as its target between the ends (a click in the cavity of a U selected the
-site).
+Proportional's pads and its box around a detail) fades into the other's. A pin's
+label, which the focus that lights the pin shows, is anchored where its anchor
+stands, at an offset between the ones it is placed at, clear of its neighbours,
+at the morph's two ends; the two placements are laid out once for a morph, under
+the morph's focus, through a context that measures and draws nothing. A
+selection's outlines and a host focus's markers, given in one frame alone and
+tied to no pin, are drawn at that frame's end only. A pin's target under the
+pointer is its polygon as it is drawn at that step, so a cavity or a notch of
+the pin is no part of the target between the ends either. *Rejected:* choosing
+an end's coordinates by which end the morph is nearer (halfway there the
+physical polygons were drawn at twice their size, and the labels gathered at the
+Logical anchors' place under a nearly physical camera, then jumped); placing the
+labels anew in every frame (they hop a row as neighbours pass); the pin's box as
+its target between the ends (a click in the cavity of a U selected the pin).
 
 **The pointer's target in the layout view is chosen in an order that does not
 depend on what the scene drew last, and the hovered target holds a little beyond
 its edge.** Of the targets under the pointer the one hit is one that the pointer
 hovers before one that a click alone reaches ("In Logical and Proportional the
 pointer hovers nothing of what a placed child draws across the diagram ...",
-below), then has the higher priority (a marker over the site it sits on, a site
-over a line through it), then is the nearer, then is a marker on its own site's
-metal under the pointer (a mating seam is the attachment of both sites that meet
-at it, and has a target for each), then is the smaller site, then the site on
-the later layer, then the one already hovered, then has the earlier key. The
-hovered target is hit three CSS pixels beyond its edge. A click pins what the
-pointer shows hovered (the user, 2026-12-21: the hover over a seam, and over
-sites that cross on two layers, changed at every pixel), and a click-only target
-where it shows nothing. *Rejected:* the first target in the scene's list among
-equals (the focused site is drawn last, so the hover changed the order that
-chose it); holding the hovered target against any other of its priority (a small
-site inside a large one could not be reached).
+below), then has the higher priority (a marker over the pin it sits on, a pin
+over a line through it), then is the nearer, then is a marker on its own pin's
+metal under the pointer (a mating seam is the attachment of both pins that meet
+at it, and has a target for each), then is the smaller pin, then the pin on the
+later layer, then the one already hovered, then has the earlier key. The hovered
+target is hit three CSS pixels beyond its edge. A click pins what the pointer
+shows hovered (the user, 2026-12-21: the hover over a seam, and over pins that
+cross on two layers, changed at every pixel), and a click-only target where it
+shows nothing. *Rejected:* the first target in the scene's list among equals
+(the focused pin is drawn last, so the hover changed the order that chose it);
+holding the hovered target against any other of its priority (a small pin inside
+a large one could not be reached).
 
 **In Logical and Proportional the pointer hovers nothing of what a placed child
-draws across the diagram, which a click pins, and a child's sites are named by
+draws across the diagram, which a click pins, and a child's pins are named by
 the focus alone.** A hover dims the whole scene about what it lights. A child's
-sites, their mating ends and seams, its landmarks' lines, its abutting edges and
+pins, their mating ends and seams, its landmarks' lines, its abutting edges and
 its continued routes cover most of the child, so a pointer on its way across one
-changed the hover at every site and line, and the canvas dimmed and cleared with
+changed the hover at every pin and line, and the canvas dimmed and cleared with
 it (the user, 2026-12-21). The same holds for the block's own rows, columns and
 tracks, which are hovered at their headers and not across the diagram. Those
 targets of a child are marked `clickOnly` (js/draw_children.mjs): `hitTest`
@@ -5465,59 +5464,59 @@ reaches on purpose, and are hovered as the block's vias, free ends and edge pins
 are. The name is hit where it is drawn, and a child too small to draw it keeps
 its corner for a click.
 
-At rest no site of a child is labelled: the child shows its name in its corner,
-and a violated site that nothing feeds keeps its mark. A comparator's two
-buffers held seven boxed labels each, over the sites and the wires that land on
-them. A site is labelled where the focus lights it: the sites of a child, a
-child's port or a site that is hovered in a list or pinned; every child site on
-a net, or on the net of a port of the block's, whether the port forwards the
-site or reaches it by the block's wires (a comparator's `vdd` is the block's own
-column, and forwards no site); and the site that a hovered via lands on, which
-holds an attachment of the via's net at the via's place. A site, or a child's
-port, names its own sites alone, though its net is lit with it. The labels are
-placed clear of one another and of the attachments, as before. A site under a
-hovered via keeps its own colours and its label the plain one, as the via's
-focus is white and the site is not the focus ("The layout view marks what is
-focused in one colour ...", above). A switch between Logical and Proportional
-lays the labels out under its focus, so none appears on the way without one.
-Interface mode labels every site at rest: its scene is the block's own boundary,
-drawn to be read ("In Interface mode the pointer hovers labels alone ...",
-below). *Rejected:* a hover on a child's site that lights the site without
-dimming the scene (a focus reads alike wherever it comes from, and the lists dim
-the scene for the same site); a delay before the hover (the sweep is slower than
-any delay that still feels direct); the labels dimmed at rest (they covered the
-metal that they name); the labels of every site of a child whose one site is
-focused (the others crowd the one asked for).
+At rest no pin of a child is labelled: the child shows its name in its corner,
+and a violated pin that nothing feeds keeps its mark. A comparator's two buffers
+held seven boxed labels each, over the pins and the wires that land on them. A
+pin is labelled where the focus lights it: the pins of a child, a child's port
+or a pin that is hovered in a list or pinned; every child pin on a net, or on
+the net of a port of the block's, whether the port forwards the pin or reaches
+it by the block's wires (a comparator's `vdd` is the block's own column, and
+forwards no pin); and the pin that a hovered via lands on, which holds an
+attachment of the via's net at the via's place. A pin, or a child's port, names
+its own pins alone, though its net is lit with it. The labels are placed clear
+of one another and of the attachments, as before. A pin under a hovered via
+keeps its own colours and its label the plain one, as the via's focus is white
+and the pin is not the focus ("The layout view marks what is focused in one
+colour ...", above). A switch between Logical and Proportional lays the labels
+out under its focus, so none appears on the way without one. Interface mode
+labels every pin at rest: its scene is the block's own boundary, drawn to be
+read ("In Interface mode the pointer hovers labels alone ...", below).
+*Rejected:* a hover on a child's pin that lights the pin without dimming the
+scene (a focus reads alike wherever it comes from, and the lists dim the scene
+for the same pin); a delay before the hover (the sweep is slower than any delay
+that still feels direct); the labels dimmed at rest (they covered the metal that
+they name); the labels of every pin of a child whose one pin is focused (the
+others crowd the one asked for).
 
 **In Interface mode the pointer hovers labels alone, and a label stands where it
-stands at rest whatever is focused.** The hover targets are the labels: a site's
+stands at rest whatever is focused.** The hover targets are the labels: a pin's
 name, a landmark's badge, an abutting edge's `abut`, and a `line_at` tick with
-its callout. A site's metal, its mating ends and seams, a landmark's line and an
+its callout. A pin's metal, its mating ends and seams, a landmark's line and an
 abutting edge's line are `clickOnly`, as a placed child's are in Logical and
 Proportional: the pointer passes over them, a click pins what they belong to,
 and the cursor over them is the hand. A label's target is the box its pill is
 drawn in, and is hit before the metal under it.
 
-The sites' labels are placed from what the scene holds: each label's text and
-anchor, whether its site is violated (those are placed first), and the
-attachment markers, taken in the stack's order and at the size they have when
-focused. The focus is no input, so a hover changes a label's colours and its
-opacity and nothing of its box. Under a focus every other label stays, at 45 %
-opacity, and the focused ones are drawn after them; an abutting edge's label
-stays at 40 %. A focused site whose label found no free place is named at its
-anchor, over the others. The user, 2026-12-21: the hover changed at every wire
-on the pointer's way, and hovering `vss.left` of a `miller_ota` moved its label
-onto `vdd.left`'s place and `vdd.left`'s off it. *Rejected:* placing a focused
-site's label first (the cause of the swap: the order of placement decides which
-of two labels keeps its anchor); hiding the unfocused labels of a block with
-more than twelve sites (they left and came back with every hover, and a hidden
-label cannot be hovered).
+The pins' labels are placed from what the scene holds: each label's text and
+anchor, whether its pin is violated (those are placed first), and the attachment
+markers, taken in the stack's order and at the size they have when focused. The
+focus is no input, so a hover changes a label's colours and its opacity and
+nothing of its box. Under a focus every other label stays, at 45 % opacity, and
+the focused ones are drawn after them; an abutting edge's label stays at 40 %. A
+focused pin whose label found no free place is named at its anchor, over the
+others. The user, 2026-12-21: the hover changed at every wire on the pointer's
+way, and hovering `vss.left` of a `miller_ota` moved its label onto `vdd.left`'s
+place and `vdd.left`'s off it. *Rejected:* placing a focused pin's label first
+(the cause of the swap: the order of placement decides which of two labels keeps
+its anchor); hiding the unfocused labels of a block with more than twelve pins
+(they left and came back with every hover, and a hidden label cannot be
+hovered).
 
 **A focus dims the layout view's scene only where the scene lights something for
 it, and an item chosen in a mode that does not show it is shown in the nearest
 mode along the bar that does.** Interface draws the block's own interface: its
-sites, mating ends, landmarks and abutting edges. A device, a statement, a net
-without a port, or a placed child's port or site has nothing there, and hovering
+pins, mating ends, landmarks and abutting edges. A device, a statement, a net
+without a port, or a placed child's port or pin has nothing there, and hovering
 it leaves the scene as it is; so does a selection with nothing to light in
 Logical, Proportional or Mask.
 
@@ -5526,7 +5525,7 @@ Logical and Proportional show a device, a net, a port, a routing item, a
 statement with a target, and a selection with geometry in their frame. Mask
 shows a net, a port, a device with shapes in the mask, and a selection of the
 block's own with geometry there. A statement, a routing item, and a placed
-child's boundary, ports and sites belong to the routing scene: Mask lights the
+child's boundary, ports and pins belong to the routing scene: Mask lights the
 nets and devices of one that is hovered or carried into it by a switch of mode,
 and of a placed child no more than its parent's net.
 
@@ -5537,14 +5536,14 @@ in, where the camera stays, then to the one on the left. From Interface a device
 or an internal net goes one step to Mask, and a statement or a placed child's
 port two steps to Proportional, both at the camera the view had. From Mask a
 statement goes to Proportional. From Logical an item given in nanometres alone
-(a landmark, a port's sites where the port has no net) goes to Proportional, by
+(a landmark, a port's pins where the port has no net) goes to Proportional, by
 the morph. An item no mode shows (a diagnostic without geometry) stays where it
 is, with its details in the inspector (the user, 2026-12-21: a device chosen in
 Interface went all the way to Logical, past Mask beside it). A host's
 `focus(spec)` given in Interface goes by what Interface draws too: a device, a
 `cellBoxes` entry, an internal net, or a net or a layer alone on a layer where
-Interface draws no site takes the focus to Mask, as every focus goes from
-Logical; a port's net with a site, and boxes and points in nanometres, stay; a
+Interface draws no pin takes the focus to Mask, as every focus goes from
+Logical; a port's net with a pin, and boxes and points in nanometres, stay; a
 name that the layout has no net or layer of stays, missing in every mode; and a
 caller that names the mode itself (`preserveMode`, as a render to PNG with
 `--mode` passes) keeps it. *Rejected:* a fixed order that starts at Logical (the
@@ -5568,31 +5567,31 @@ whatever it is, as they are all that such a view shows.
 
 A port's rows leave out what the port's own row says. A feed policy row has its
 status badge where the status is not its port's, and where it fails. The
-`implicit_sole` row of a one-site port is left out unless it fails, names unfed
-branches, or has a status of its own. A port states its count of sites where it
-is folded. A port with one required site that has no name of its own, no policy
+`implicit_sole` row of a one-pin port is left out unless it fails, names unfed
+branches, or has a status of its own. A port states its count of pins where it
+is folded. A port with one required pin that has no name of its own, no policy
 row listed, no unfed branches, and no `MUST BRIDGE` is one row without a
-chevron: the port's, with the site's layer as its badge and beside its name what
-the site's row would say. That row is marked as pinned for a pin of the site
-too, and a click on it then unpins. A site that fails under a port that does not
+chevron: the port's, with the pin's layer as its badge and beside its name what
+the pin's row would say. That row is marked as pinned where the pin is pinned
+too, and a click on it then unpins. A pin that fails under a port that does not
 keeps its own row. The rows left out stay selections: a host can select them,
 and the inspector shows them. This holds for a block's own ports and for a
 placed child's (the user, 2026-12-21: a `miller_ota`'s `ibias` said `FWD` on its
-port and again on `one of core, second`, and `sole site` under every one-site
+port and again on `one of core, second`, and `sole pin` under every one-pin
 port). *Rejected:* dropping a failing row's badge under a failing port (of two
 policies the badge says which fails).
 
 **The layout view's lists are a tree beside the stage, a strip of top-level rows
 above it where the view is narrow, and a drawer under the tabs at a phone's
-width.** In the Ports and Iface tabs a port is the parent of its sites and feed
+width.** In the Ports and Iface tabs a port is the parent of its pins and feed
 policies, a port group of its ports, a placed child of its ports, landmarks and
-routes; a port with one plain site is a leaf ("The layout view marks what fails
+routes; a port with one plain pin is a leaf ("The layout view marks what fails
 ...", above). Beside the stage each row is indented by its depth, a guide line
 runs down each ancestor's column through its chevron, a parent carries the
 chevron before its row and a leaf keeps the chevron's column. Below 860 px the
 list is a strip beside the tabs, and holds the top-level rows alone, without
-chevrons: a row's sites, policies and attachments are in the inspector once it
-is selected. Below 560 px six tabs leave a strip no room: the tabs take the
+chevrons: a row's pins, policies and attachments are in the inspector once it is
+selected. Below 560 px six tabs leave a strip no room: the tabs take the
 sidebar's width, and their contents are a row under them, shut at first so that
 the stage has the room, opened by a tab and shut by the open tab. The Interface
 tab is named `Iface`, as Statements is `Stmts`; the mode's button keeps
@@ -5605,8 +5604,8 @@ not be wanted).
 entry names what it explains; the script shows it where the scene has it (a
 column header's freedom, a via and its cut dots, the limits, order and symmetry
 that a focused item's overlays draw, the block's attachments onto its placed
-children's sites on shown layers; an interface's abutting edges, landmarks, and
-of its sites on shown layers their mating ends, optional access, incidental edge
+children's pins on shown layers; an interface's abutting edges, landmarks, and
+of its pins on shown layers their mating ends, optional access, incidental edge
 metal and violations, and a private subcell cut's attachments) and hides the
 rest. The routing scene's entries and the Interface scene's lie in one cell, the
 mode's own seen, so the row is as tall as the taller of the two in every mode
@@ -5625,32 +5624,32 @@ camera); a line as the top border of a taller box (the box was centred and the
 line stood above the label's mid-height); a bare white outline for the
 attachment (nothing to see on a light ground).
 
-**An attachment's cuts are the ones that land on its site's layer, and each is
+**An attachment's cuts are the ones that land on its pin's layer, and each is
 shown with its own layer.** The scene takes a parent's cut for a placed child
-site's attachment where the cut joins the site's layer: by the cuts of the PDK's
+pin's attachment where the cut joins the pin's layer: by the cuts of the PDK's
 descriptor, or by Ledare's layer names in a view built without one. Where the
 checker reports the attachment, its count of the cuts stands, and a same-layer
 join that it reports has none. Each cut rectangle carries its layer's name
 (`cutLayers`), and the view draws the cut while that layer is shown. A cut that
 names no layer, in a scene written without them, goes by the cut shapes at its
-place. *Rejected:* every cut of the net that overlaps the site (a stacked via's
-`via1` cut under an `m3` site was an attachment on it, and its `via2` cut at the
+place. *Rejected:* every cut of the net that overlaps the pin (a stacked via's
+`via1` cut under an `m3` pin was an attachment on it, and its `via2` cut at the
 same place made the report's one cut two); finding a named cut's layer from the
 cut shapes at its place (a stacked via has cuts of several layers there, and the
 cut stayed while any of them was shown).
 
 **Interface mode draws what a block offers its parent, and none of the block's
-own wiring onto its children.** The attachments recorded on a block's own sites
-are the block's: a via or a wire of its own that lands on the site of a child
-which the block's site forwards, or the seam at which two children's sites meet.
+own wiring onto its children.** The attachments recorded on a block's own pins
+are the block's: a via or a wire of its own that lands on the pin of a child
+which the block's pin forwards, or the seam at which two children's pins meet.
 Logical and Proportional draw them on the placed children, where the wire that
 lands there and the child's outline are drawn too, and the legend names them
-there. The block's site lists them in its inspector, each with the child site it
+there. The block's pin lists them in its inspector, each with the child pin it
 lands on. Interface draws attachments for a private subcell's cut alone: the cut
 is a placed boundary, and its attachments are its parent's onto it (the user,
-2026-12-21: a white box on a block's `vss` site, with neither the wire nor the
+2026-12-21: a white box on a block's `vss` pin, with neither the wire nor the
 child that explain it, read as an unexplained blockage). *Rejected:* drawing
-them where the site is selected (the selection's picture would hold a mark that
+them where the pin is selected (the selection's picture would hold a mark that
 attaches nothing drawn).
 
 **The names of landmarks whose lines end at one place are set apart across their
@@ -5663,7 +5662,7 @@ near; a leader joins it to its line's end. The badges are placed in the
 landmarks' own order, which a focus does not change, so a badge stays where it
 is under the pointer. Every badge lies inside the canvas and is hit where it is
 drawn. The lines are drawn before the badges, so that no line crosses another
-landmark's name (the user, 2026-12-21). *Rejected:* the sites' label repulsion
+landmark's name (the user, 2026-12-21). *Rejected:* the pins' label repulsion
 (it moves a label along either axis, off the line that it names); spreading the
 badges about the line's end (a pair's first badge would stand elsewhere than a
 lone landmark's).
@@ -5684,18 +5683,18 @@ block and its children the metal is, and whatever the order of the ports.** A
 layer's place is its index in the view's layers, which are in the stack's order;
 a layer that the palette does not hold stands above them, in the order of the
 usual names (`diff`, `tap`, `poly`, `li`, `m1` to `m6`, `capm`). Interface draws
-its sites in that order. Logical and Proportional draw a placed child's site
-metal among the block's own shapes, layer by layer: the children's sites on a
-layer, then the block's shapes on it, then the next layer's. The marks on the
-sites (attachments, mating ends, labels, detail badges), the vias and the rails
-are drawn over all the metal. Under a focus, the sites that it leaves are drawn
-in full among the shapes under the veil, which dims them alike, and the sites
-that it lights among the lit shapes over it, each in the stack's order. The
-pointer's target does not depend on the order drawn (the user, 2026-12-21: an
-`m1` rail lay over the `m3` sites of ports declared before its own and under the
-one declared after, and a child's `m1` site over the block's `m4` wires).
-*Rejected:* sites in their ports' order; all of a child's sites after all of the
-block's shapes.
+its pins in that order. Logical and Proportional draw a placed child's pin metal
+among the block's own shapes, layer by layer: the children's pins on a layer,
+then the block's shapes on it, then the next layer's. The marks on the pins
+(attachments, mating ends, labels, detail badges), the vias and the rails are
+drawn over all the metal. Under a focus, the pins that it leaves are drawn in
+full among the shapes under the veil, which dims them alike, and the pins that
+it lights among the lit shapes over it, each in the stack's order. The pointer's
+target does not depend on the order drawn (the user, 2026-12-21: an `m1` rail
+lay over the `m3` pins of ports declared before its own and under the one
+declared after, and a child's `m1` pin over the block's `m4` wires). *Rejected:*
+pins in their ports' order; all of a child's pins after all of the block's
+shapes.
 
 **Multiple block view fragments are composed into one tabbed page by
 `//ledare/view/tabs:tab_view`, whose tab buttons and semantic `role="tabpanel"`

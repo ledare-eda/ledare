@@ -36,7 +36,7 @@ pub(super) fn shifted(native: &Placement, dx: i64, dy: i64) -> Placement {
         region: c.region.moved(dx, dy),
         site_region: c.site_region.as_ref().map(|r| {
             r.transform(&shift)
-                .expect("shifted contact site region within 64-bit nm")
+                .expect("shifted contact pin region within 64-bit nm")
         }),
         site_designated_rect: c.site_designated_rect.map(|r| r.moved(dx, dy)),
         ..c.clone()

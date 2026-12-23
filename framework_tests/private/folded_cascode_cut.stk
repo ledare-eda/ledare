@@ -49,14 +49,14 @@ def pmos_load():
             exports = [
                 expose(
                     net("bpc"),
-                    sites = {
+                    pins = {
                         "left": edge_part(bpc_left, "bottom"),
                         "right": edge_part(bpc_right, "bottom"),
                     },
                 ),
                 expose(net("x"), x),
                 expose(net("out"), out),
-                expose(net("vdd"), sites = {"left": vdd_left, "right": vdd_right}),
+                expose(net("vdd"), pins = {"left": vdd_left, "right": vdd_right}),
             ],
             guarantees = [
                 reaches(net("bpc"), to = "bottom", key = "left"),
@@ -199,7 +199,7 @@ def nmos_fold():
             exports = [
                 expose(
                     net("bpc"),
-                    sites = {
+                    pins = {
                         "left": edge_part(bpc_left, "top"),
                         "right": edge_part(bpc_right, "top"),
                     },
@@ -208,9 +208,9 @@ def nmos_fold():
                 expose(net("inn"), inn_pin),
                 expose(net("x"), x),
                 expose(net("out"), out),
-                expose(net("ibias"), sites = {"left": ibias_left, "right": ibias_right}),
-                expose(net("vdd"), sites = {"left": vdd_left, "right": vdd_right}),
-                expose(net("vss"), sites = {"left": vss_left, "right": vss_right}),
+                expose(net("ibias"), pins = {"left": ibias_left, "right": ibias_right}),
+                expose(net("vdd"), pins = {"left": vdd_left, "right": vdd_right}),
+                expose(net("vss"), pins = {"left": vss_left, "right": vss_right}),
             ],
             guarantees = [
                 reaches(net("bpc"), to = "top", key = "left"),
@@ -586,9 +586,9 @@ layout(
             expose(port("inp"), inp_s),
             expose(port("inn"), inn_s),
             expose(port("out"), out_s),
-            expose(port("ibias"), sites = {"left": ibias_l, "right": ibias_r}),
-            expose(port("vdd"), sites = {"left": vdd_l, "right": vdd_r}),
-            expose(port("vss"), sites = {"left": vss_l, "right": vss_r}),
+            expose(port("ibias"), pins = {"left": ibias_l, "right": ibias_r}),
+            expose(port("vdd"), pins = {"left": vdd_l, "right": vdd_r}),
+            expose(port("vss"), pins = {"left": vss_l, "right": vss_r}),
         ],
         guarantees = [
             reaches(port("inp"), to = ["top", "bottom"]),

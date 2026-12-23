@@ -310,7 +310,7 @@ fn main() -> ExitCode {
         }
         return failed(&arguments, Stage::FINISH, Failure::Refused(words));
     }
-    // Check authored `interface(...)` sites, landmarks, and `line_at` positions
+    // Check authored `interface(...)` pins, landmarks, and `line_at` positions
     // against the finished cell before emitting outputs. If file serialization
     // (e.g., GDS writing) already failed before producing `--cells`, surface
     // that failure directly rather than reporting `--cells` as unavailable.
@@ -368,9 +368,9 @@ fn main() -> ExitCode {
         };
     let authored_interface_bytes: Option<Vec<u8>> =
         authored_interface.as_ref().map(Message::encode_to_vec);
-    // For checked private subcells, bind authored private site keys onto the
+    // For checked private subcells, bind authored private pin keys onto the
     // subcell's `DrawingBindings` before writing `--drawing-bindings` so
-    // parent flattening retains private authored site identities instead of
+    // parent flattening retains private authored pin identities instead of
     // synthetic pin-order keys.
     if inputs.part.is_some()
         && let Some(iface) = authored_interface.as_ref()

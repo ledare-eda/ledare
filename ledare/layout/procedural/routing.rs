@@ -347,7 +347,7 @@ fn at_cell(placed: &Placed, declared: &[Declared], source: &str) -> bool {
 
 /// Extract the exact canonical region of a checked placed contact (or `None`
 /// for device/unchecked contacts), refusing missing, malformed, or empty
-/// regions on checked sites explicitly.
+/// regions on checked pins explicitly.
 fn checked_site_region_of(
     call: &Call,
     contact: &placed_rust_proto::ledare::rows::Contact,
@@ -357,19 +357,19 @@ fn checked_site_region_of(
     }
     let Some(proto_region) = contact.site_region.as_option() else {
         return Err(call.fail(format!(
-            "checked site `{}` is missing its canonical site_region",
+            "checked pin `{}` has no canonical region",
             contact.name
         )));
     };
     let region = physical_interface::Region::from_proto_normalized(proto_region).map_err(|e| {
         call.fail(format!(
-            "checked site `{}` has malformed canonical site_region: {e}",
+            "checked pin `{}` has a malformed canonical region: {e}",
             contact.name
         ))
     })?;
     if region.is_empty() {
         return Err(call.fail(format!(
-            "checked site `{}` has an empty canonical site_region",
+            "checked pin `{}` has an empty canonical region",
             contact.name
         )));
     }
@@ -390,7 +390,7 @@ fn parse_contacts_filter(
             let Some(list) = ListRef::from_value(val) else {
                 return Err(call.fail(format!(
                     "`{keyword}` is {}: a non-empty list of ports, `port(\"X1.vss\")`, and \
-                     of their named sites, `site(port(\"X1.vss\"), key = \"left\")`, or of a \
+                     of their named pins, `pin(port(\"X1.vss\"), key = \"left\")`, or of a \
                      passive row's terminals, `term(\"R1.a\")`",
                     described(val)
                 )));
@@ -479,14 +479,11 @@ fn contact_terminals<'v>(
             let site_hint = if site_keys.is_empty() {
                 String::new()
             } else {
-                format!(
-                    " (available site keys on {net:?}: {})",
-                    site_keys.join(", ")
-                )
+                format!(" (available pin keys on {net:?}: {})", site_keys.join(", "))
             };
             return Err(call.fail(format!(
                 "`{}` places private subcell `{}`: `{keyword}` filters schematic instance pins, \
-                 not a subcell's row; choose one of its sites by `key` on `{}` \
+                 not a subcell's row; choose one of its pins by `key` on `{}` \
                  instead{site_hint}",
                 placed.name,
                 sub_names.join(", "),
@@ -517,12 +514,12 @@ fn contact_terminals<'v>(
                 {
                     let keys_hint =
                         crate::interface::subcell_site_keys_hint(layout.inputs, &sub_name, net)
-                            .map(|k| format!(" with site keys {k}"))
+                            .map(|k| format!(" with pin keys {k}"))
                             .unwrap_or_default();
                     return Err(call.fail(format!(
                         "`{keyword}` names {}, but instance {:?} is inside private subcell \
                          `{sub_name}` placed in row `{sub_row}`: choose one of that \
-                         subcell's sites by `key` on `{sub_row}`{keys_hint}",
+                         subcell's pins by `key` on `{sub_row}`{keys_hint}",
                         pin_ref.code(),
                         pin_ref.device
                     )));
@@ -1038,7 +1035,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                         &call,
                         "source",
                         source_val,
-                        "a pin of the placed rows, a str, or a placed site handle",
+                        "a contact of the placed rows, by its name, a str, or a placed pin",
                     )?;
                     let is_tap_rail = rows
                         .rows

@@ -163,7 +163,7 @@ def layout():
         exports = [
             expose(port("d"), run(d_col)),
             expose(port("g"), g_pin),
-            expose(port("s"), sites = {"col": run(s_col), "left": t_s}),
+            expose(port("s"), pins = {"col": run(s_col), "left": t_s}),
         ],
         requires_from_parent = [
             connect(port("s"), any_of = ["col", "left"]),

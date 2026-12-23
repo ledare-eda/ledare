@@ -482,7 +482,7 @@ fn expanded_row_maps_horizontal_landmarks_and_unattached_partial_y_across_siblin
 
 #[test]
 fn expanded_row_aligns_horizontal_landmark_to_attached_horizontal_rail_site() {
-    // Child `X1` has attached horizontal rail sites `vss` (`200..480`) and
+    // Child `X1` has attached horizontal rail pins `vss` (`200..480`) and
     // `vdd` (`6960..7240`), while sibling `X2` has the same rails unattached.
     let x1_out = [0, 0, 2000, 7440];
     let x2_out = [2000, 0, 4000, 7440];
@@ -621,7 +621,7 @@ fn expanded_row_aligns_horizontal_landmark_to_attached_horizontal_rail_site() {
 #[test]
 fn promised_cross_row_vertical_and_horizontal_landmarks_stay_exact() {
     // Part 1: vertical promised alignment across two stacked rows (`r_bot`,
-    // `r_top`), while `X_top` has two incidental equal-X sites separated by a
+    // `r_top`), while `X_top` has two incidental equal-X pins separated by a
     // horizontal segment.
     let bot_out = [0, 0, 1000, 600];
     let top_out = [0, 1000, 1000, 1600];

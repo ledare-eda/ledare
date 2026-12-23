@@ -63,7 +63,7 @@ impl<'a> AccessLanding<'a> {
         );
         let v = &access.landing;
         let reason = format!(
-            "{}: {v} access landing wholly inside site or strictly clear on escape",
+            "{}: {v} access landing wholly inside the pin or strictly clear on escape",
             contact.desc
         );
         Some(AccessLanding {
@@ -122,7 +122,7 @@ impl<'a> AccessLanding<'a> {
             .enumerate()
             .filter_map(|(j, r)| {
                 let bounds = self.contact.fits(r, Region::of(&vp))?;
-                let what = format!("{landing} landing inside site rectangle {}", j + 1);
+                let what = format!("{landing} landing inside pin rectangle {}", j + 1);
                 Some(self.contact.point_within(landing, bounds, &what, &names))
             })
             .collect()

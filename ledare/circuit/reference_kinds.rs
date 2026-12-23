@@ -412,6 +412,24 @@ impl Wanted<'_> {
     }
 }
 
+/// Why a layout refuses `pin("M1.g")`, `name` in it, whose `pin` takes a port
+/// of a part: designers call the part's connections pins, so what to write
+/// for the connection itself.
+pub fn pin_of_name(name: &str) -> String {
+    let written = |kind: Kind| {
+        kind.written(match kind.check(name, Reach::Inside) {
+            Ok(()) => name,
+            Err(_) => kind.example(),
+        })
+    };
+    let port = written(Kind::PartPort);
+    format!(
+        "`pin` takes a port, `pin({port})`, and is its metal: for the connection itself write \
+         `{}` of a device or `{port}` of a block",
+        written(Kind::Terminal)
+    )
+}
+
 /// The name of `known` that `name`, which is none of them, may have been meant
 /// for: the nearest, within two insertions, removals or replacements of a
 /// character.

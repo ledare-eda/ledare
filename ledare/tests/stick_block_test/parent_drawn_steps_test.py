@@ -596,7 +596,7 @@ _TWO_ROWS = """layout(
             expose(port("g"), w_g),
             expose(port("d2"), w_d2),
             expose(port("g2"), w_g2),
-            expose(port("s"), sites = {"x1": contact_set(x1, net("s")), "x2": contact_set(x2, net("s"))}),
+            expose(port("s"), pins = {"x1": contact_set(x1, net("s")), "x2": contact_set(x2, net("s"))}),
         ],
         requires_from_parent = [
             connect(port("s"), any_of = ["x1", "x2"]),
