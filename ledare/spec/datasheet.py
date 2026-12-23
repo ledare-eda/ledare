@@ -102,15 +102,16 @@ _REDUCTIONS = {
 
 def _column(report: spec_report_pb2.SpecReport) -> str:
     if report.netlist == spec_report_pb2.SpecReport.EXTRACTED:
+        found = f"{report.pdk} post-layout"
         if not _verified(report):
-            return f"{report.pdk} post-layout, **UNVERIFIED**"
+            found += ", **UNVERIFIED**"
         reduction = _REDUCTIONS.get(report.pex.used)
         if reduction:
-            return (
-                f"{report.pdk} post-layout, **wiring {reduction} from "
-                f"{report.pex.extracted_nodes} nodes to {report.pex.simulated_nodes}**"
+            found += (
+                f", **wiring {reduction} from {report.pex.extracted_nodes} nodes "
+                f"to {report.pex.simulated_nodes}**"
             )
-        return f"{report.pdk} post-layout"
+        return found
     return report.pdk
 
 

@@ -75,6 +75,7 @@ use circuit_rust_proto::ledare::Package;
 use entries_rust_proto::ledare::ElectromigrationEntries;
 use index_rust_proto::ledare::sim::Compiled;
 use pdk_rust_proto::ledare::Pdk;
+use reading::words::reduced_wiring;
 use reference_kinds::Kind;
 use simulations_rust_proto::ledare::sim::StageSimulations;
 use spec_fixtures::conditions::{Condition, resolve};
@@ -510,8 +511,8 @@ pub fn plan(
         "schematic"
     };
     let mut listed = String::new();
-    if let Some(resting) = resting(&loaded) {
-        listed.push_str(&format!("the {netlist} netlist: {resting}\n"));
+    if let Some(wiring) = reduced_wiring(&loaded.block.report) {
+        listed.push_str(&format!("the {netlist} netlist: {wiring}\n"));
     }
     if let Some(simulations) = round {
         listed.push_str(&round::listing(
@@ -652,15 +653,6 @@ pub unsafe fn write_tables(
         out,
     )
     .map_err(|faults| rendered_faults(faults, look, bench, spec))
-}
-
-/// What the netlist of `loaded`'s block under test rests on, as its reports
-/// say it after a result's rating (`SpecReport.resting`), an extracted wiring
-/// that its target's `pex` reduced among it; None of one that rests on
-/// nothing.
-fn resting(loaded: &Loaded) -> Option<String> {
-    let resting = &loaded.block.report.resting;
-    (!resting.is_empty()).then(|| resting.join(" and "))
 }
 
 /// The message of the file `path`, decoded.

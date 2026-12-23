@@ -1258,13 +1258,14 @@ has, a piece of a wire, which `<name>_check` names as left there.
 `calls.arrow`, `figures.arrow`, `plots.arrow`, `devices.arrow` and each
 `plots/<n>.arrow`, states the block, `ledare.look.block`, as
 `//blocks/strongarm:strongarm`, and the PDK, `ledare.look.pdk`; and, where the
-netlist rests on something, what, `ledare.look.resting`, as
-`with its extracted wiring reduced, from 176 nodes to 35`, which `<name>_plan`
-lists first. A plot's table of a plot that is cut short, of an analysis that
-aborted or followed an abort, is marked too, `ledare.waveforms.failed`,
-`aborted` or `failed after`, as the plot that the simulator stored is. A
-quantity's column states its unit in its field's metadata,
-`ledare.waveforms.unit`. Values are the solver's doubles; nothing is thinned.
+block's `pex` reduced the wiring of the extracted netlist, how far,
+`ledare.look.wiring`, as `extracted wiring reduced, from 176 nodes to 35`, which
+`<name>_plan` lists first. A plot's table of a plot that is cut short, of an
+analysis that aborted or followed an abort, is marked too,
+`ledare.waveforms.failed`, `aborted` or `failed after`, as the plot that the
+simulator stored is. A quantity's column states its unit in its field's
+metadata, `ledare.waveforms.unit`. Values are the solver's doubles; nothing is
+thinned.
 
 | File | A row for each |
 | -- | -- |

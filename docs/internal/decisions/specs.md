@@ -10996,12 +10996,12 @@ without a layout. The mechanism and what it was measured to change are in
   reduced copy they would partly judge the reduction.
 - **What it is recorded as.** `SpecReport.pex` has the stated level, the level
   used and both sizes, and `SpecReport.resting` says what the netlist rests on,
-  which the sign-off table quotes after its rating, and a look in its listing
-  and its tables' metadata. A guideline that a limit of the spec holds says it
-  too, as a supply's drop is of the resistance that a reduction approximates. A
-  target may sign off at a lower level, as its owner chose that in its BUILD
-  file; what it may not do is sign off so without saying it. A block too small
-  to reduce rests on nothing.
+  which the sign-off table quotes after its rating, and a look says how far its
+  wiring was reduced in its listing and its tables' metadata. A guideline that a
+  limit of the spec holds says it too, as a supply's drop is of the resistance
+  that a reduction approximates. A target may sign off at a lower level, as its
+  owner chose that in its BUILD file; what it may not do is sign off so without
+  saying it. A block too small to reduce rests on nothing.
 - **One setting, not one for the spec and one for sign-off.** The checks that
   read simulations of the DC states and the activities, as electromigration and
   the voltages, simulate the schematic today at every level (signoff.md, "The

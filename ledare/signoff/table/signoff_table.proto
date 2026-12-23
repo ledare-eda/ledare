@@ -212,7 +212,8 @@ message Resting {
     OWN_TRANSIENTS = 3;       // `_OWN_TRANSIENTS` (`_voltages_line`'s `resting`)
     UNITS = 4;                // a passive group's units' spread (`_units_rest`)
     MISMATCH = 5;             // the spec's mismatches of Ledare's choosing (`_resting`)
-    NETLIST = 6;              // a run's netlist, "before layout, without ..." (`spec_line`)
+    NETLIST = 6;              // a run's netlist, "before layout, without ..." (`spec_line`),
+                              // or its reduced wiring (`postlayout_resting`)
     POSTLAYOUT_SUBSET = 7;    // a post-layout subset of conditions or samples (`spec_line`)
   }
   Kind kind = 2;

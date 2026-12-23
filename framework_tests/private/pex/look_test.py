@@ -9,24 +9,22 @@ import unittest
 
 from ledare.spec.look.dumped import Dumps, located
 
-_RESTING = r"with its extracted wiring reduced, from \d+ nodes to \d+$"
+_WIRING = r"extracted wiring reduced, from \d+ nodes to \d+$"
 
 
 class LookTest(unittest.TestCase):
     dumps: Dumps
     plan: str
 
-    def test_the_tables_say_what_their_netlist_rests_on(self) -> None:
+    def test_the_tables_say_it(self) -> None:
         for name in ("calls.arrow", "figures.arrow", "plots.arrow"):
             self.assertRegex(
-                self.dumps.table(name).metadata["ledare.look.resting"], _RESTING
+                self.dumps.table(name).metadata["ledare.look.wiring"], _WIRING
             )
 
     def test_the_plan_says_it_first(self) -> None:
         listing = pathlib.Path(located(self.plan)).read_text(encoding="utf-8")
-        self.assertRegex(
-            listing.splitlines()[0], "^the extracted netlist: .*" + _RESTING
-        )
+        self.assertRegex(listing.splitlines()[0], "^the extracted netlist: " + _WIRING)
 
 
 if __name__ == "__main__":

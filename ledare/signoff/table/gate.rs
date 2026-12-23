@@ -1479,8 +1479,10 @@ fn unsimulated_problems(line: &Line) -> Vec<String> {
 ///   `holds=<key>`; what checked it the guideline's one source, a
 ///   guideline's, and its purposes, alone, which its words end with;
 /// - what follows its rating, of the resistors' line alone, clauses of the
-///   mismatches of Ledare's choosing ("with ..." or "without ...") and of
-///   nothing else, and an estimate that the block declines, a
+///   mismatches of Ledare's choosing ("with ..." or "without ..."), of every
+///   line then the wiring that a `pex` reduced and a post-layout subset, each
+///   at most once ("after layout, ..."), and an estimate that the block
+///   declines, a
 ///   `DECLINED` note of the words of its decline, the one that the clause
 ///   of what it declines names, where that clause names one;
 /// - what its checks leave out the block's, as the spec's line says it;

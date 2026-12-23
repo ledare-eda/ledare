@@ -72,6 +72,7 @@ rust_library(
         "//ledare/sim/waveforms:reader",
         "//ledare/sim/waveforms:table",
         "//ledare/sim/waveforms:writer",
+        "//ledare/spec:reading_rust",
         "//ledare/spec/format",
         "//ledare/spec/runner",
         "//ledare/spec/runner:fields",

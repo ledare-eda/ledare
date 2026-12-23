@@ -26,12 +26,13 @@ import pyarrow as pa
 import pyarrow.ipc as ipc
 
 # The metadata keys of the tables' schemas and of their fields: the block's
-# label, the PDK and, where the netlist rests on something, what, of `calls.arrow`, `figures.arrow`, `plots.arrow` and
-# `devices.arrow`; and a field's unit, of a plot's column and of a quantity's
-# column of `calls.arrow`.
+# label, the PDK and, where `pex` reduced the extracted wiring, how far, of
+# `calls.arrow`, `figures.arrow`, `plots.arrow` and `devices.arrow`; and a
+# field's unit, of a plot's column and of a quantity's column of
+# `calls.arrow`.
 BLOCK = b"ledare.look.block"
 PDK = b"ledare.look.pdk"
-RESTING = b"ledare.look.resting"
+WIRING = b"ledare.look.wiring"
 UNIT = b"ledare.waveforms.unit"
 
 
@@ -89,6 +90,13 @@ class Tables:
     def pdk(self) -> str:
         """The PDK that the look reads the block on."""
         return _metadata(self.calls, PDK)
+
+    @property
+    def wiring(self) -> str | None:
+        """How far the block's `pex` reduced the wiring of the extracted
+        netlist that the look reads, None where the netlist has all of it."""
+        found = (self.calls.schema.metadata or {}).get(WIRING)
+        return found.decode() if found is not None else None
 
     def plot(self, file: str) -> pa.Table:
         """The plot's table `file`, as `plots.arrow`'s `file` names it,
