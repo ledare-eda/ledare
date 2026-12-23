@@ -2323,7 +2323,7 @@ fn sweep_table_says_which_variants_have_reduced_wiring() {
 #[test]
 fn sweep_table_says_which_variants_have_which_extractions() {
     use buffa::MessageField;
-    use spec_report_rust_proto::ledare::{ChildForm, child_form::Form};
+    use spec_report_rust_proto::ledare::{ChildForm, TestError, child_form::Form};
 
     let variant = |name: &str, extracted: &[&str]| VariantReport {
         name: name.to_owned(),
@@ -2374,6 +2374,21 @@ fn sweep_table_says_which_variants_have_which_extractions() {
     ] {
         assert!(differing.contains(&line), "{line}: {differing}");
     }
+    // One whose check failed to build simulated nothing.
+    let mut bad = variant("bad", &[]);
+    bad.schematic
+        .get_or_insert_default()
+        .errors
+        .push(TestError {
+            test: UNBUILT.to_owned(),
+            ..Default::default()
+        });
+    let mut missing = variant("missing", &[]);
+    missing.schematic = MessageField::none();
+    let failed = rendered(vec![variant("base", &["a", "b"]), bad, missing]);
+    assert!(failed.contains(A_AND_B), "{failed}");
+    assert!(!failed.contains(&format!(": {A_AND_B}")), "{failed}");
+    assert!(!failed.contains("no extracted wiring"), "{failed}");
     let schematic = rendered(vec![variant("base", &[])]);
     assert!(!schematic.contains("extracted wiring"), "{schematic}");
 }

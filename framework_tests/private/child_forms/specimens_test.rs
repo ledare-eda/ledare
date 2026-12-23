@@ -6,14 +6,16 @@
 //! `docs/proposals/done/child_forms.md`):
 //!
 //! 1. `buffer_stages_extracted`: layoutless variant of `//blocks/buffer` with
-//!    both of its inverters extracted and its own verification adding a Monte Carlo test on the `cycling` fixture
-//!    (`driver(dut(), child = part("X1"))`) plus an operating-point check.
+//!    both of its inverters extracted and its own verification adding a Monte
+//!    Carlo test on the `cycling` fixture (`driver(dut(), child = part("X1"))`)
+//!    plus an operating-point check.
 //! 2. `buffer_parent_extracted`: layoutless variant of a layoutless parent of
-//!    `//blocks/buffer` with the buffer extracted, whose bench probes internal net `DUT/XBUF/mid`.
+//!    `//blocks/buffer` with the buffer extracted, whose bench probes internal
+//!    net `DUT/XBUF/mid`.
 //! 3. `depth_parent_spliced` (Step 6): 3-level layoutless variant placing
 //!    `:buffer_stages_extracted`, a schematic with both of its inverters
-//!    extracted, alongside `//blocks/inverter` extracted, exercising shared extracted module deduplication,
-//!    nested `SpecReport.child_forms`, leaf stress target attribution and
+//!    extracted, alongside `//blocks/inverter` extracted, exercising shared
+//!    extracted module deduplication, nested `SpecReport.child_forms`, leaf stress target attribution and
 //!    placement-weighted finger sums, internal net probes, Monte Carlo cloning,
 //!    operating-point join across all 6 MOSFETs, and sign-off table consistency.
 

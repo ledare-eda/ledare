@@ -7816,42 +7816,41 @@ named blocks' modules, each once, keeping the wires that a loop break cuts, as
 of a block's own `pex` ("`pex` states how much ..."). An extracted child's
 module takes a digest of its target's label in its name (`own_module`): an
 extraction is named after its schematic's circuit, so a block and a variant of
-the same circuit would otherwise share one module, and one level. Until
-2026-12-23 a review found the block's reduction in the variant's place too, with
-a report that called the variant's wiring full. `LedareSplice` validates each
-`"extracted"` child as `EXTRACTED` with passing LVS and each `"schematic"` child
-as `SCHEMATIC` with non-empty `report.child_forms` (no LVS required on the
-intermediate schematic child, since its extracted grandchildren passed LVS when
-it was spliced). It swaps only top-module instances whose `Declarations` field
-(`Instance.child`) matches a stated field (recording unplaced fields as
-`unplaced: true`), verifies each swapped instance's module matches the child's
-`schematic.top` and port set, recursively collects all modules reachable from
-each placed child's `dut.top` (including grandchildren brought by `"schematic"`
-children) and their `Annotated` entries (including `places` so
-`bench_view::op::snapshot` joins extracted cards to schematic devices), drops
-unreachable modules and annotations, enforces one-name-one-module equality on
-both `Module` and `Annotated` across retained parent sub-modules and all placed
-children (so an extracted target's module brought by two children — such as a
-`"schematic"` child and an `"extracted"` sibling — deduplicate cleanly while
-differing definitions fail), clears the spliced top's `intents` (so axis-mounted
-extracted children and mixed-form pairs pass `validate`, while floating-gate
-checks remain on the source schematic), checks cycles and ASCII case clashes,
-re-hashes and renames only the spliced top (`<base>_<12-hex>`), and
-canonicalizes the package. For stress estimates on PDKs such as `gf180mcuD`, it
-checks the `Annotated.stress_scale` actually emitted onto every reachable
-`Cards` module containing PDK device-class MOSFET `X` cards across all placed
-children (matching `writer/stress.rs::apply_stress`, so a MOSFET-bearing child
-or grandchild with zero eligible fingers still enforces scale agreement while
-passive-only children are ignored), compares `ChosenStress` by effective numeric
-scale (so default 1 and explicit 1 match, normalizing merged `own_scale` to
-`0.0` when default 1 is present), aggregates placement-weighted `fingers` and
-sorted unique `ChosenStress.children` (preserving leaf extracted children's
-targets from `chosen.children` on `"schematic"` children rather than collapsing
-to intermediate schematic parents), and merges `StressCoefficients`. The spliced
-`SpecReport` keeps `netlist == SCHEMATIC` (no own LVS), records each stated
-field in `SpecReport.child_forms` (`ChildForm`: field, target, form, module,
-passing LVS cell and GDS SHA-256 for `"extracted"`, child resting lines, nested
-`children` from `child_report.child_forms`, and unplaced status) and populates
+the same circuit would otherwise share one module, and one level. `LedareSplice`
+validates each `"extracted"` child as `EXTRACTED` with passing LVS and each
+`"schematic"` child as `SCHEMATIC` with non-empty `report.child_forms` (no LVS
+required on the intermediate schematic child, since its extracted grandchildren
+passed LVS when it was spliced). It swaps only top-module instances whose
+`Declarations` field (`Instance.child`) matches a stated field (recording
+unplaced fields as `unplaced: true`), verifies each swapped instance's module
+matches the child's `schematic.top` and port set, recursively collects all
+modules reachable from each placed child's `dut.top` (including grandchildren
+brought by `"schematic"` children) and their `Annotated` entries (including
+`places` so `bench_view::op::snapshot` joins extracted cards to schematic
+devices), drops unreachable modules and annotations, enforces
+one-name-one-module equality on both `Module` and `Annotated` across retained
+parent sub-modules and all placed children (so an extracted target's module
+brought by two children — such as a `"schematic"` child and an `"extracted"`
+sibling — deduplicate cleanly while differing definitions fail), clears the
+spliced top's `intents` (so axis-mounted extracted children and mixed-form pairs
+pass `validate`, while floating-gate checks remain on the source schematic),
+checks cycles and ASCII case clashes, re-hashes and renames only the spliced top
+(`<base>_<12-hex>`), and canonicalizes the package. For stress estimates on PDKs
+such as `gf180mcuD`, it checks the `Annotated.stress_scale` actually emitted
+onto every reachable `Cards` module containing PDK device-class MOSFET `X` cards
+across all placed children (matching `writer/stress.rs::apply_stress`, so a
+MOSFET-bearing child or grandchild with zero eligible fingers still enforces
+scale agreement while passive-only children are ignored), compares
+`ChosenStress` by effective numeric scale (so default 1 and explicit 1 match,
+normalizing merged `own_scale` to `0.0` when default 1 is present), aggregates
+placement-weighted `fingers` and sorted unique `ChosenStress.children`
+(preserving leaf extracted children's targets from `chosen.children` on
+`"schematic"` children rather than collapsing to intermediate schematic
+parents), and merges `StressCoefficients`. The spliced `SpecReport` keeps
+`netlist == SCHEMATIC` (no own LVS), records each stated field in
+`SpecReport.child_forms` (`ChildForm`: field, target, form, module, passing LVS
+cell and GDS SHA-256 for `"extracted"`, child resting lines, nested `children`
+from `child_report.child_forms`, and unplaced status) and populates
 `SpecReport.resting` with the child-forms headline (naming extracted and/or
 form-carrying schematic children and any unplaced fields) and `<field>: ...`
 child lines (retaining the parent's unprefixed schematic `"without ..."` resting

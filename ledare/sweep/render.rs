@@ -932,9 +932,12 @@ pub fn table(
     // Each combination of extractions below the swept block that a variant's
     // simulations have, once, with its variants where they differ: the block
     // that a variant's parameters make of a child is the sweep's own, which
-    // isn't drawn.
+    // isn't drawn. A variant whose check didn't build simulated nothing.
     let mut extractions: Vec<(Option<String>, Vec<&str>)> = Vec::new();
     for variant in &report.variants {
+        if !variant.schematic.is_set() || unbuilt(&variant.schematic) {
+            continue;
+        }
         let said = words::describe_extractions(&variant.schematic);
         match extractions.iter_mut().find(|(found, _)| *found == said) {
             Some((_, names)) => names.push(&variant.name),
