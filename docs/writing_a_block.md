@@ -177,7 +177,7 @@ max_area { value: 30.5e-12 unit: "m^2" }
 
   ```starlark
   load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-  load("//ledare:values.bzl", "ledare_values")
+  load("@ledare//ledare:values.bzl", "ledare_values")
 
   ledare_values(
       name = "values_strongarm_requirements",
@@ -495,9 +495,8 @@ method. Both options are part of the declared `Simulation` request.
 For switching and multi-code measurements, the current-steering DAC's
 measurement types,
 [CodeTransfer](../blocks/current_dac/measurements/code_transfer.py) and
-[CodeTransition](../blocks/current_dac/measurements/code_transition.py), and its
-[bench tests](../blocks/current_dac/current_dac_bench_test.py), which simulate
-its bench's instances through them, give reusable examples:
+[CodeTransition](../blocks/current_dac/measurements/code_transition.py), give
+reusable examples:
 
 - State the receiver and driver impedances, edge times and current signs from
   the declared physical interface. The DAC's finite 100 Ω receiver and drivers
@@ -2302,11 +2301,11 @@ py_test(
 ```python
 from blocks.inverter.inverter_pb2 import InverterParameters
 from ledare import block
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 INVERTER = block.load("//blocks/inverter")
 p = INVERTER.parameters("sky130A", InverterParameters)
-schematic = INVERTER.generator(p, pdk_lib.load("sky130A"))
+schematic = INVERTER.generator(p, pdk_testing.load("sky130A"))
 ```
 
 A class of another message than the block's is refused, naming both. The

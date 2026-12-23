@@ -22,6 +22,7 @@ guides that apply to your task:
 | Declare symmetry, matching, coupling, aging, or dummy-switch intents | [intents.md](intents.md) |
 | Write or edit a bench (`.bench`) or spec (`.spec`) | [bench_format.md](bench_format.md) |
 | Write a custom measurement type | [measurement_types.md](measurement_types.md) |
+| Decide where a calculation, an experiment or a check of your own goes | [beyond_the_spec.md](beyond_the_spec.md) |
 | Understand simulation pools, populations, operating points, and caching | [simulations.md](simulations.md) |
 | Read a block's simulated waveforms and figures as tables with a look (`.look`) | [looks.md](looks.md) |
 | Run a session's deck by hand, edited, to find why a simulation fails, aborts or surprises | [Running a session's deck by hand](simulations.md#running-a-sessions-deck-by-hand) |
@@ -43,6 +44,21 @@ guides that apply to your task:
   stick diagram or a procedural layout, never Python. Declare all simulation
   work through benches and measurement types; spec checks read prepared results
   and never start simulations.
+- **Write a measurement type when the spec strains.** The signs are a script
+  that computes the deciding figure from the spec's report, a figure that needs
+  a loop or a model, and, where an axis and `derived` values don't serve, many
+  bench instances that differ only in how their sources are driven or a long
+  expression repeated across expectations. One call of a type can plan several
+  simulations and compute across them
+  ([beyond_the_spec.md](beyond_the_spec.md#a-figure-from-several-simulations)).
+- **Make a script a target before work depends on its answer.** A figure that
+  decides whether a design is done belongs in the spec, through a measurement
+  type, or in a test that `bazel test //...` runs
+  ([beyond_the_spec.md](beyond_the_spec.md#a-check-outside-the-spec)).
+- **Don't copy a number from another block's results.** Agree a range that both
+  specs take from one file, which the block that it describes holds and the
+  other is verified across
+  ([beyond_the_spec.md](beyond_the_spec.md#a-number-from-another-block)).
 - **Use typed units and dimensions.** Express electrical and physical figures
   with `ledare.Quantity` and a declared dimension
   (`[(ledare.dimension) = "..."]`). Use `ledare.Length` and `ledare.Ratio` for
@@ -86,6 +102,10 @@ guides that apply to your task:
   verdict of the marked tests, so never report it as the spec's verdict; remove
   the marks before committing, which a project's `ledare_lint` enforces where it
   lists the `spec` checker ([bench_format.md](bench_format.md#a-spec)).
+- **Don't wait for a long suite to try something small.** Use another worktree
+  or a second Bazel server, by the guide's commands, as cleaning one up
+  carelessly removes the first one's links
+  ([beyond_the_spec.md](beyond_the_spec.md#trying-things-while-a-suite-runs)).
 - **Fix connectivity before physical sign-off.** For layout changes, fix opens
   and shorts reported by `finish` before debugging DRC and LVS. LVS must pass
   before post-layout simulation can run.

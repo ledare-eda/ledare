@@ -556,12 +556,44 @@ tool's builds read the files that it edits.
 
 ## Standalone execution internals
 
-A block's test or script measures its bench's instances one call at a time
-(`data_run.calls` and `data_run.answered_alone`;
-[measurement_types.md](../measurement_types.md)), under its explicit worker
-budget and through the same protocol as a check, with no testbench of its own; a
-sweep's variants are checked by their own targets ([sweeps.md](../sweeps.md)).
-Each solver session there has a finite 3600-second deadline by default (which
+A test or script in this repository that measures a block's bench beyond its
+spec, at a finer step or with its edges skewed, runs the bench's instances one
+call at a time, as the spec's tests call them, under its explicit worker budget
+and through the same protocol as a check, with no testbench of its own.
+`//ledare/spec:data_run`, which other repositories can't depend on, makes and
+answers the calls:
+
+- `data_run.calls(found, block, ["test_<name>"])` gives each type's
+  `PlannedCalls(requests, compile_inputs)` of the test: each instance at each of
+  its conditions, with the fixtures that place the block. The caller picks one
+  by its condition and may change its parameters.
+- `data_run.answered_alone(made, planned, pdk)` plans each call, compiles it
+  through `compile_responses`, and simulates and extracts it alone through the
+  type's class, a search's through its advances.
+- `data_run.call` picks a test's one call at a condition, and
+  `data_run.measured` gives its result.
+
+The current DAC's bench tests and characterization
+(blocks/current_dac/bench_calls.py) and the mirror bank's bench test
+(blocks/mirror_bank/mirror_bank_bench_test.py) work so. The public guides send a
+project of its own to a look instead
+([measurement_types.md](../measurement_types.md#testing-a-type)). A sweep's
+variants are checked by their own targets ([sweeps.md](../sweeps.md)).
+
+A script gets a post-layout block from `verified.extract_verified`, which runs
+LVS and extraction within the shared worker budget, or from files that the build
+made with `extracted.from_files(...).block`. Each refuses a layout that doesn't
+pass LVS, or an LVS report of another GDS.
+`extracted.diagnostic(block, label, transform)` makes a changed copy of an
+extracted block: `transform` edits its cards, and the copy's module takes a name
+of its own, so that it can't stand in for the layout. The copy is an unverified
+diagnostic. Record exactly which elements changed, their count and original
+total, and check that other elements stayed unchanged. The DAC's
+[characterization tool](../../blocks/current_dac/characterize.py) and
+[tests](../../blocks/current_dac/characterize_test.py) show this for six removed
+control-to-bias capacitors and a reduced return resistance.
+
+Each solver session run so has a finite 3600-second deadline by default (which
 allows the existing slow extracted DC sweeps, overridden with `timeout=...`),
 whereas the actions of Bazel's pools and spec checks' reports have none
 ([decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md),
