@@ -73,22 +73,24 @@ top_to_bottom(
 ```
 
 - **Items:** two or more, each once. `why` and `when` apply to the whole list.
-- **Meaning:** each item stands before every later one. Any two of them are
-  ordered as `left_of` or `above` orders two today: on each layer that both have
-  metal on, or on those of them that `layers` names.
-- **Contacts:** `left_to_right` takes a contact set where `left_of` does today,
-  beside a column. Two sets may not be neighbours, and a list with a set takes
-  no `layers`. The rows order two sets already.
-- **No empty steps:** two neighbours must have such a layer in common, in a list
-  of two as well. If they have none, nothing would hold one before the other,
-  and the diagram is refused there, naming the two and the layers of each.
+- **Meaning:** each item stands before every later one, on each layer that both
+  have metal on, or on those of them that `layers` names. Two vias of one column
+  stand in the list's order on that column, as `above` holds them today.
+- **Contacts:** `left_to_right` of one column and one contact set says what
+  `left_of` says of them today, on every layer. Such a list has just those two
+  items and takes no `layers`, and the next two rules don't concern it.
+- **No empty steps:** something must hold every two neighbours in order, in a
+  list of two as well: a layer that both have metal on, or one column that both
+  are vias of. If nothing does, in a variant that has the list, the diagram is
+  refused there, naming the two and the layers of each.
 - **No split lists:** a list may not start with the item that another list ends
-  with, where both have the same direction, `when` and `layers`. The two are one
-  list, and the diagram is refused at the later one, naming both. If each has a
-  `why`, the joined list's `why` gives both reasons.
+  with, where both have the same direction and are written with the same `when`
+  and `layers`. The two are one list, and the diagram is refused at the later
+  one, naming both. If each has a `why`, the joined list's `why` gives both
+  reasons.
 
-The last two apply to diagrams only. A script's order without `layers` separates
-every shape of its items, and a script may compute its orders in a loop.
+These rules are for diagrams. In a script only the words change: an order there
+still holds each item against the next, as it does today.
 
 **Why no empty steps.** Today `above(a, b)` between things with no common layer
 is accepted and does nothing. A list with such a step would read as if it held
@@ -104,21 +106,23 @@ top_to_bottom(a, c),  # what can be held
 `top_to_bottom(b, c)` would bring back the search for matching names. With it,
 two lists that share an item either branch or hold under different conditions.
 
-**The two rules never trap an author.** A joined list has the same neighbours as
-its two parts, so if both parts are accepted, the whole is too. That is why the
-check looks at neighbours. A check that `a` is held before `c` would not have
-this property. If `b` is long in the list's direction, `a` can be before `b` on
-m2 and `b` before `c` on m3, which says nothing of `a` and `c` on m4. The two
-lists would have to be joined, and the joined list would be refused.
+**How a list is held.** Each two neighbours give the orders that `left_of` or
+`above` gives today. Where `b` has metal on a layer, those two steps already put
+`a` before `c` there, and nothing is added. Only on a layer that `b` lacks is
+`a` ordered against `c` directly. That matters where one of them is long in the
+list's direction: `a` can be before `b` on m2 and `b` before `c` on m3, which
+says nothing of `a` and `c` on m4. No list in the blocks needs such an extra
+order today.
 
-Such a list is accepted and made true: it orders `a` and `c` on m4 as well, as
-it orders every pair. An author who doesn't want that names the `layers` of each
-list, and lists with different `layers` stay apart.
-
-The expansion already orders every two tracks of a frame that share a layer, and
-not only neighbours. It once left out a pair that two others seemed to imply.
-One of those two was never stated, and the lowering drew the pair reversed
+The expansion must check that the steps between were really stated before it
+relies on them. It once took a pair for implied by an order that nothing had
+stated, and the lowering drew the pair reversed
 ([routing.md](../internal/decisions/routing.md#stick-diagrams)).
+
+**The two rules don't trap an author.** A joined list has the same neighbours as
+its two parts, so if both parts are accepted, the whole is too. It adds an order
+only on a layer that the shared item lacks. An author who doesn't want that
+names the `layers` of each list, and lists with different `layers` stay apart.
 
 ### Scripts
 
@@ -126,9 +130,9 @@ Scripts get the same two words. Of the 43 calls of `left_of` and `above` in the
 blocks' scripts, 15 already pass more than two things. `name`, `own` and `label`
 stay as they are.
 
-`top_to_bottom()` is taken there today: it asks for the metal fill to be
-mirrored across the middle row. No block's script calls it, only Ledare's own
-tests, and its name doesn't mention fill. Rename it to `mirrored_fill()`, and
+`top_to_bottom()` is taken there today. It asks for the metal fill to be
+mirrored across the middle row, and its name doesn't mention fill. No block's
+script calls it, only Ledare's own tests. Rename it to `mirrored_fill()`, and
 the option `frame(top_to_bottom = True)` to `mirrored_fill = True`. Both keep
 their `axis`. The sign-off report already uses the word for this.
 
@@ -188,8 +192,8 @@ among(*joins: Join) -> Among
 in_order(*joins: Join | Among) -> InOrder
 ```
 
-A strap takes the same three forms. `Among` and `InOrder` are not joins: they
-take no label or `cuts`, and nothing else accepts them.
+`Among` and `InOrder` are not joins: they take no label or `cuts`, and nothing
+but a wire or a strap accepts them.
 
 - **A plain list** says what is connected. The formatter writes contacts and
   gates first and then the columns in the order of `columns`, as on a rail, so
@@ -197,71 +201,106 @@ take no label or `cuts`, and nothing else accepts them.
 - **`among`** holds at least one contact or gate set and at least one column.
   Each column stands at or between the outermost contacts and gate vias in the
   group. This is what brackets mean today.
-- **`in_order`** also holds at least one set and one column. A column in it
-  stands right of every contact and gate via written before it and left of every
-  one written after it. This is what a plain list means today, with the same
-  refusal where the rows place them the other way.
-- **Nesting:** `among` may stand inside `in_order`, as in
-  `in_order(among(gate(tail), ibias), ibias_link)`. Nothing else nests.
+- **`in_order`** compares the items of its own list, each a join or an `among`.
+  A column stands right of every contact and gate via in the items before its
+  own, and left of every one in the items after. It says nothing within an item.
+  This is what a plain list means today, with the same refusal where the rows
+  place them the other way. It holds at least one set and one column, counting
+  those inside an `among`.
+- **Together:** `among` may stand inside `in_order`, more than once. Nothing
+  else nests. A column then lands only on or between those contacts of its
+  `among` that the rows place where `in_order` allows, as it does with brackets
+  today.
 
-**`columns` still counts.** Where it writes a column outside a row's ends, the
-column stands outside that row's contacts on every wire that takes both, unless
-the column is `unordered` against the row. The wire's own order says this today.
-`columns` alone wouldn't always, as it binds a column only against a band that
-the column reaches. A rough count finds about 60 of 350 such pairs where it
-doesn't reach. With this rule those wires keep their drawings.
+```python
+in_order(among(gate(tail), ibias), ibias_link)  # ibias within, ibias_link right
+in_order(among(contacts(left(r)), a), among(contacts(right(r)), b))
+```
+
+**`columns` still counts in a plain list.** Where `columns` writes a column
+outside a row's ends, the column stands outside that row's contacts on every
+wire that lists both plainly. The wire's own order says this today. `columns`
+alone wouldn't always, as it binds a column only against a row that the column
+reaches. About 60 of 350 such pairs don't reach, and with this rule their wires
+keep their drawings.
+
+Two things release it. `among` or `in_order` on the wire decides instead, where
+`columns` doesn't bind the two. And `unordered` may name such a row, which is
+refused today where the column doesn't reach it.
 
 **A free end names its side.** `end()` is first or last in the list today, which
-a plain list can no longer say. Write `end("left")` or `end("right")`. There are
+a plain list can no longer say. Write `end("left")` or `end("right")`, at most
+one of each, outside any group. What places a free end doesn't change. There are
 70 in the blocks, 6 of them on a wire that also takes contacts.
+
+**Straps** between things side by side take the same three forms. A rail in one
+is still written first or last, as that names the end of the rail that the strap
+lands on. `columns` has to agree with that already, so it claims nothing new.
+Straps between things one above the other don't change.
+
+**What reads a wire's order today must read what is held instead.** The symmetry
+statements take from it which way a wire leaves each contact, `keep_clear` takes
+from it how far a wire can reach, and so do the edits of tracks. For a column
+whose side is open, they must treat it as they treat one in brackets today. The
+formatter's order must never count as a proof.
 
 ### What it means for today's wires
 
 | What the wire has today | Wires | Becomes |
 | -- | -- | -- |
-| No contacts together with a column | 248 | Unchanged |
-| Sides that `columns` gives too | 269 | A plain list, with the same drawing |
-| Brackets alone | 114 | `among`, or a plain list where that draws as well |
-| A side that `columns` doesn't give | 80 | `in_order`, or a plain list where that draws as well |
-| Brackets and sides together | 8 | Both of the above |
+| No contacts together with a column | 247 | Unchanged |
+| Sides that `columns` gives too | 272 | A plain list, with the same drawing |
+| Brackets alone | 113 | `among`, or a plain list where that draws as well |
+| A side that `columns` doesn't give | 78 | `in_order`, or a plain list where that draws as well |
+| Brackets and sides together | 9 | Both of the above |
 
-So about 200 of 719 wires depend on the trial. The folded cascode has 31 of the
-86 wires that state a side of their own.
+So about 200 of 719 wires depend on the trial. In all, 84 wires state a side
+that `columns` doesn't give, and 31 of them are in the folded cascode.
 
 ### The trial
 
-The question is how often the freedom hurts. The lowering minimises area and
-wire length. It doesn't know what a block's specs are sensitive to.
+The question is how often the freedom hurts. The lowering prefers vias of two
+cuts and few line ends, then a small box and short wires. It doesn't know what a
+block's specs are sensitive to.
 
 1. **Draw an open column.** Today a landing stands between two known points of
    its wire. An open one may also stand beyond the last contact, where the wire
    must grow to reach it. This looks possible in Stick's expansion alone, with a
    run between two free ends that all of its vias land within, as it already
-   makes for some facing joins (`expansion/run.rs`). That is untested.
-2. **Draw the folded cascode with plain lists** on both PDKs, in place of both
-   its stated sides and its brackets. Compare area, solve work, DRC, LVS and the
-   post-layout results with today's.
-3. **Add back what is needed.** Put in `in_order` or `among` only where the
-   result got worse, and count each.
-4. **Replay the ADC's resizes** that were refused, and see whether they draw
+   makes for some facing joins (`expansion/run/`). That is untested.
+2. **Free the sides.** Write the folded cascode's 31 wires with a side of their
+   own as plain lists, and keep its brackets. Compare area, solve work, DRC, LVS
+   and the post-layout results with today's, on both PDKs.
+3. **Free the brackets,** apart from step 2. Write its 24 bracketed wires as
+   plain lists, but for the 4 whose column `centred_on` places, which need their
+   group.
+4. **Free both,** and compare again.
+5. **Add back what is needed.** In each of the three, put in `in_order` or
+   `among` only where the result got worse, and count them.
+6. **Replay the ADC's resizes** that were refused, and see whether they draw
    without an edit. One of the recorded cases was about brackets, not plain
    order, and its cause may be a side that `columns` states. This proposal
    wouldn't fix that. `unordered` might.
 
-**If few come back,** adopt the rules above. As a starting point, take "few" to
-be under a third of the 31 wires, with no spec result or solve limit worse.
+**If few sides come back,** adopt the rules above. As a starting point, take
+"few" to be under a third of the 31 wires, with no spec result or solve limit
+worse. The count for brackets decides only whether today's brackets become
+`among` or plain lists.
 
 **If many do,** the sides carry real intent and shouldn't be dropped silently.
 Adopt the same words, but refuse a plain list that leaves a column's side open,
-so that the author has to choose. The text would still stop claiming more than
-it says, and no drawing would change.
+so that the author has to choose. Then add a word for an open side, such as
+`anywhere(contacts, x)`, or the resizes that started this would still be
+refused.
 
 ## The layout viewer
 
 Hovering a via, or the header of a column or a track, already draws its nearest
-limit on each side. Where that limit is another free item, it is an amber arrow
-such as `↓ vss_pin_g (order only)`. So the canvas shows one neighbour each way,
-and a reader has to hover from item to item to follow the rest.
+limit on each side. Where that limit is a free column, track or row, it is an
+amber arrow with its name and "(order only)". So the canvas shows one neighbour
+each way, and up and down it only shows those in the same frame. Each of the 44
+lists of the top-to-bottom FD OTA has vias in more than one frame, so today's
+hover can't follow any of them to its end.
 
 With lists, **hovering any item draws its whole list on the canvas:**
 
@@ -287,26 +326,27 @@ With lists, **hovering any item draws its whole list on the canvas:**
 - **It works where the hover does:** in Logical and Proportional, and pinned by
   a click. Mask and Interface don't show a single via or column.
 
-**The cost is moderate.** The expansion records each authored list beside the
-graph, with the nodes that each item became, as it does for `meet` and
-`exclude_fill`. The graph keeps its pairs, so the lowering and every drawing
-stay as they are. An item's hover already carries its own overlays, arrows and
-badges among them. What remains is to build the list's overlays, to keep their
-labels apart where vias stand close, and the tests.
+**The cost is unclear until it is tried.** The expansion would record each
+authored list beside the graph, with the nodes that each item became, as it does
+for `meet` and `exclude_fill`. The graph keeps its pairs, so the lowering and
+every drawing stay as they are. An item's hover already carries its own
+overlays, arrows and badges among them. But an item can become several nodes,
+and a via that lands on a cell's pin becomes the pin, which has no hover today.
+Labels also have to stay apart where vias stand close.
 
 **Leave out the orders that nobody wrote as a list.** What `rows` and `columns`
 imply, and what the solver chose, is a partial order. Drawing it as a list would
 claim more than is true. Those keep today's nearest limits.
 
-Whether this earns its cost is best judged on a real block. Try it on the
-top-to-bottom FD OTA, which would have 44 lists, and drop it if the canvas gets
-harder to read. The other two parts don't depend on it.
+So prototype one list first, across frames and with a pin in it. Then try the
+top-to-bottom FD OTA, and drop the idea if the canvas gets harder to read. The
+other two parts don't depend on it.
 
 ## Steps
 
 1. **Ordered statements,** in diagrams and scripts, with the rename of
    `top_to_bottom()`. Every drawing should stay as it is.
-2. **The viewer's hover,** after step 1.
+2. **The viewer's hover,** after step 1, if its prototype is worth keeping.
 3. **The trial,** on a branch. It doesn't depend on steps 1 and 2.
 4. **The join forms,** by the trial's outcome, so that blocks migrate once.
 
@@ -319,21 +359,23 @@ change with step 4.
 
 ## Acceptance
 
-- **Step 1:** each list expands to the orders that its pairs did, and to those
-  of its other pairs. In the blocks that adds three orders, to the Miller OTA's
-  one list over two columns. Each other list is of one column's vias, which its
-  metal orders already. Refused, each at its place: one item, an item twice, two
-  contact sets side by side, two neighbours with no layer in common, and a list
-  that continues another. Accepted: a branch, and two lists that share an item
-  under different `when` or `layers`. Every order in the blocks' diagrams has a
-  common layer today. At least two of Ledare's own tests accept an order that
-  has none, and change.
+- **Step 1:** each list expands to the orders that its pairs did, and in the
+  blocks to no others, so no drawing changes. Refused, each at its place: one
+  item, an item twice, a contact set in a list of three, two neighbours that
+  nothing holds in order, and a list that continues another. Accepted: a branch,
+  two lists that share an item under different `when` or `layers`, two vias of
+  one column where one lands on a pin, and a stepped via stack against a wire on
+  its lower metal. A fixture has a long item in the middle. Every order in the
+  blocks' diagrams holds something today. At least two of Ledare's own tests
+  accept an order that holds nothing, and change.
 - **Step 2:** hovering each item of a list draws the same list with the same
   numbers in Logical and Proportional. An item in no list hovers as today. Try
   two lists that share an item, and a diagram with subcells.
-- **Step 4:** the 269 wires whose sides `columns` gives draw as before. Fixtures
+- **Step 4:** the 272 wires whose sides `columns` gives draw as before. Fixtures
   cover each form on a wire and a strap, with contacts, gate vias, parts, a row
-  of cells and a mirrored half.
+  of cells, a mirrored half, two groups in one `in_order` and a group of which
+  one contact is eligible. The tests of `mirror_y` and `keep_clear` that rest on
+  a wire's order today still pass, and formatting a diagram changes neither.
 
 ## Open questions
 
@@ -345,10 +387,12 @@ change with step 4.
 2. **How do facing joins pair when a column is open?** Contacts of two rows that
    face each other may share a via, unless a column is written between them. An
    open column is written nowhere in particular. 24 wires have contacts of two
-   rows and a column outside brackets. The trial has to settle this.
-3. **Is `mirrored_fill()` clear enough?** Fill is mirrored left to right
-   already. The word adds the other direction. In a subcell, its `axis` is also
-   what `place_rows` aligns frames by, which the name doesn't say.
+   rows and a column outside brackets, but only 4 of them leave its side open.
+   The folded cascode's `ibias` wire is one. The trial has to settle this.
+3. **Is `mirrored_fill()` the right name?** The call does more than mirror fill.
+   In a subcell it also records the axis that `place_rows` aligns frames by, and
+   lets passive rows pair top to bottom. A name for the symmetry itself might
+   say more.
 
 ## Not chosen
 
@@ -361,6 +405,12 @@ change with step 4.
   it is, but the two would then look like different kinds of statement.
 - **Ordering a list's neighbours alone.** A long item in the middle would leave
   the ones around it unordered on the layers that it lacks.
+- **Stating every pair of a list.** Where a step between already orders two
+  items, a direct order adds nothing but the space that the two nets need, up
+  and down or across, even where the two stand clear of each other the other
+  way. That can make a joined list impossible where its parts were not.
+- **Leaving split lists to a suggestion.** Every list would again have to be
+  checked against the names of all the others.
 - **Renaming brackets to `among` and nothing else.** A plain list would still
   state a side that readers don't expect.
 - **An entry for each list in the viewer's sidebar.** The Statements tab doesn't
