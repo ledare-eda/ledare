@@ -92,14 +92,16 @@ unchanged `passes::first` path. When `Graph.sites` is non-empty,
      exemptions.
 5. **Direct projection to `draw_pass`:** Projects the winning `site_choices`,
    cut choices, open orders, sides, clusters, crossings, and point directly onto
-   `sites::materialized(..., complete = true)` — canonicalizing merged collinear
-   straight runs (`canonicalize_merged_runs`) — and hands the result to either
-   `Lowered::Decision` or the unchanged `draw_pass` (`Constraints::check`) with
-   no second decide solve. The materialized graph is a plain graph, whose
-   accesses land as any plain graph's do: the draw pass, and a drawing
-   request's, draw the decide pass's point with its orders, which already keep a
-   site's access pad apart from another pin's strap, so the proof's wider joints
-   there find nothing left to fill.
+   `sites::materialized(..., complete = true)` — each side and each order of the
+   solve's own as it holds of the chosen graph's whole items, which several
+   alternatives may make (`site_decide/whole.rs`), and merged collinear straight
+   runs canonicalized (`canonicalize_merged_runs`) — and hands the result to
+   either `Lowered::Decision` or the unchanged `draw_pass`
+   (`Constraints::check`) with no second decide solve. The materialized graph is
+   a plain graph, whose accesses land as any plain graph's do: the draw pass,
+   and a drawing request's, draw the decide pass's point with its orders, which
+   already keep a site's access pad apart from another pin's strap, so the
+   proof's wider joints there find nothing left to fill.
 
 ## Slots in the drawing's statements
 

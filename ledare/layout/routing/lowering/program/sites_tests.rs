@@ -7524,4 +7524,130 @@ mod dead_zones {
             plain_m5.objective.wire_length
         );
     }
+
+    /// One site's wide m4 widens the pads of the base's vias on two narrow
+    /// pins, and another's via stands above and left of the first. Alone with
+    /// the narrow pads it stands left of them; with the wide, above alone.
+    #[test]
+    fn a_via_beside_pads_that_another_site_widens_is_ordered_by_the_wide_pads() {
+        let mut m = gf180_terminal_pins_base(
+            &[
+                (0, 0, 380, 1500),
+                (660, 0, 1040, 1500),
+                (12000, 0, 13420, 3000),
+                (16000, 0, 17420, 3000),
+            ],
+            "m4",
+            1420,
+            &["m3", "m4"],
+        );
+        one_cut(&mut m, "vref", "v0");
+        let far = seg("far", "m4", "v2", "v3", Direction::RIGHT);
+        the_graph(&mut m).segments.push(far);
+        the_graph(&mut m).widths.push(graph::Width {
+            name: "of the other net".into(),
+            nets: vec!["n2".into()],
+            nm: 900,
+            layers: vec!["m3".into(), "m4".into()],
+            ..Default::default()
+        });
+        pin(&mut m, "west", "n2", "m4", (-11000, 1665, -8000, 2765));
+        pin(&mut m, "above", "n2", "m3", (-1055, 8000, 245, 11000));
+        for (site, nodes, segments) in [
+            (
+                "s1",
+                vec![],
+                vec![seg("s1.wide", "m4", "v0", "v1", Direction::RIGHT)],
+            ),
+            (
+                "s2",
+                vec![request_testing::via("s2.v", "m3", "m4", None, None)],
+                vec![
+                    seg("s2.in", "m4", "west", "s2.v", Direction::RIGHT),
+                    seg("s2.up", "m3", "s2.v", "above", Direction::UP),
+                ],
+            ),
+        ] {
+            the_graph(&mut m).sites.push(graph::Site {
+                name: site.into(),
+                family: "test".into(),
+                alternatives: vec![graph::Alternative {
+                    name: "only".into(),
+                    nodes,
+                    segments,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+        }
+        let drawn = lowered(&m).expect("a drawing");
+        let chosen = drawn.choices.sites.clone();
+        let plain = lowered_plain(&m, &chosen).expect("a plain drawing");
+        assert_eq!(key(&drawn, 0), key(&plain, 0));
+    }
+}
+
+/// A base wire of m2 that one site's alternative takes on to the right, and
+/// above the two, past the base wire's end, another site's via. Its pad stands
+/// right of the base wire and above it, and of the run that the two wires make
+/// only above.
+#[test]
+fn a_pad_past_a_wires_end_stands_above_the_run_that_a_site_makes_of_it() {
+    let mut m = empty("gf180mcuD");
+    the_graph(&mut m).widths.push(graph::Width {
+        name: "wide".into(),
+        nets: vec!["n1".into()],
+        nm: 1420,
+        layers: vec!["m2".into(), "m3".into()],
+        ..Default::default()
+    });
+    // The base wire ends at x = 0, or up to 100 nm from there, and the
+    // site's at 1720; the other's via stands between, at 240, and y = 1150.
+    pin(&mut m, "left", "n1", "m2", (-11000, -710, -8000, 710));
+    pin(&mut m, "below", "n1", "m3", (1010, -11000, 2430, -8000));
+    pin(&mut m, "west", "n2", "m2", (-11000, 960, -8000, 1840));
+    pin(&mut m, "above", "n2", "m3", (50, 8000, 530, 11000));
+    let via = |name: &str| request_testing::via(name, "m2", "m3", None, None);
+    the_graph(&mut m).nodes.push(via("v"));
+    let base = seg("base", "m2", "left", "v", Direction::RIGHT);
+    the_graph(&mut m).segments.push(base);
+    for (site, node, segments) in [
+        (
+            "s1",
+            "s1.v",
+            vec![
+                seg("s1.on", "m2", "v", "s1.v", Direction::RIGHT),
+                seg("s1.down", "m3", "s1.v", "below", Direction::DOWN),
+            ],
+        ),
+        (
+            "s2",
+            "s2.v",
+            vec![
+                seg("s2.in", "m2", "west", "s2.v", Direction::RIGHT),
+                seg("s2.up", "m3", "s2.v", "above", Direction::UP),
+            ],
+        ),
+    ] {
+        the_graph(&mut m).sites.push(graph::Site {
+            name: site.into(),
+            family: "test".into(),
+            alternatives: vec![graph::Alternative {
+                name: "only".into(),
+                nodes: vec![via(node)],
+                segments,
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+    }
+    let drawn = lowered(&m).expect("a drawing");
+    let sides: Vec<statements::Relation> = drawn
+        .choices
+        .sides
+        .iter()
+        .filter(|s| s.via == "s2.v" && s.layer == "m2" && s.other == "base")
+        .map(|s| s.relation)
+        .collect();
+    assert_eq!(sides, [statements::Relation::Above]);
 }

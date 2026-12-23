@@ -208,6 +208,7 @@ rust_library(
         "site_decide/project_tests.rs",
         "site_decide/reconcile.rs",
         "site_decide/reconcile_tests.rs",
+        "site_decide/whole.rs",
         "site_diagnosis.rs",
         "site_diagnosis_tests.rs",
         "site_locals.rs",
