@@ -143,7 +143,10 @@ sine:
 | Aggressive | 94 / 97 | 10.82 | 1.44 |
 
 Each of the three changed codes moved by one count. All 11 readings of its spec
-kept their verdicts.
+kept their verdicts. The codes and verdicts are the same with the ordering and
+near-match rules. The CPU times are of the reducer before them: the runs with
+them had no run of Full beside them, and CPU times of runs at different times
+can't be compared (below).
 
 **Mismatch between two equal mirror outputs.** On the gf180mcuD current mirror
 bank, Aggressive changed the difference of the two currents by up to 36.6 ppm of
@@ -174,10 +177,31 @@ median share was 50 % of the analysis and 36 % of the simulator's whole run. The
 shorted version loses the voltage drops that an extraction is for. It is a
 reference and not a bound.
 
-On those 14, one simulation ran a median 1.2 times as fast on Default, from 1.05
-on small amplifiers to 2.9 on a sky130A buck stage. Preparing a model took 5 to
-460 ms, once per layout. A short DC test can take longer with it than without.
-The near-match rule adds about 16 % to the preparation.
+The rate test of the converter's charge pump alone, on gf180mcuD, with the
+current reducer. Default keeps its full extraction, of 643 nodes:
+
+|  | CPU time, of Full's | Speedup |
+| -- | -: | -: |
+| Full | 1 | 1 |
+| Aggressive, 349 nodes | 0.72 | 1.39 |
+| Wires shorted | 0.53 | 1.90 |
+| Schematic | 0.19 | 5.1 |
+
+So about half of an extraction's cost here is wire resistance, most of what a
+reducer of wiring can save. A third is the split devices and the capacitors that
+the shorted version keeps. No verdict of the test's 420 readings changed in any
+version, but the schematic's `small_delay_gain` was off by up to 0.27, where
+Full's is 0.87 to 1.05, and Aggressive's by 0.002.
+
+Compare CPU times only within one run. The same sessions of this pump on Full
+took 5.5 s each on a busy machine and 3.8 s on a quieter one. Each row is
+relative to Full in its own run: the shorted wires' of 110 sessions, the others'
+of 330, in random order.
+
+On those 14 layouts, one simulation ran a median 1.2 times as fast on Default,
+from 1.05 on small amplifiers to 2.9 on a sky130A buck stage. Preparing a model
+took 5 to 460 ms, once per layout. A short DC test can take longer with it than
+without. The near-match rule adds about 16 % to the preparation.
 
 ## What was tried and left out
 
