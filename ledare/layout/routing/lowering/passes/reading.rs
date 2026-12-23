@@ -20,7 +20,7 @@ use graph_rows::{Pair, RunCycle, Track};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::pin::NativeArea;
 use graph_rust_proto::ledare::routing::{Boundary, Graph, Junction, Node, Segment, Via};
-use lowered_rows::{Object, Rows, SiteInfo};
+use lowered_rows::{CheckedPin, Object, Rows};
 use proofs::{Checked, um};
 use request::Request;
 use shapes::Shape;
@@ -136,17 +136,18 @@ pub struct Read<'a> {
     pub spaced: Asked,
     pub no_end_pads: Vec<Relaxation>,
     pub site_accesses: BTreeSet<String>,
-    /// Checked child site metadata and exact canonical regions by pin node name.
-    pub pin_sites: Ordered<String, SiteInfo>,
+    /// The checked child pins, with their exact canonical regions, by the name
+    /// of the graph's pin that each is.
+    pub checked_pins: Ordered<String, CheckedPin>,
 }
 
 impl Read<'_> {
-    /// Returns the checked site info for pin `pin` iff its exact site region is
-    /// nonrectangular (rectangular sites take the fast single-window path).
-    pub fn nonrectangular_site(&self, pin: &str) -> Option<&SiteInfo> {
-        self.pin_sites
+    /// The checked pin that the graph's pin `pin` is, iff its exact region is
+    /// nonrectangular (rectangular pins take the fast single-window path).
+    pub fn nonrectangular_pin(&self, pin: &str) -> Option<&CheckedPin> {
+        self.checked_pins
             .get(pin)
-            .filter(|site| !site.region.is_rectangle())
+            .filter(|checked| !checked.region.is_rectangle())
     }
     /// Whether the block's `no_end_pads` statements release the room of
     /// the end pads of via `via`, of net `net`, on `layer`, which the
@@ -278,13 +279,17 @@ pub fn read<'a>(
     let mut rails = BTreeSet::new();
     let mut upright = BTreeSet::new();
     let mut terminal_pins = BTreeSet::new();
-    let contact_sites: HashMap<&str, &SiteInfo> = native
+    let contact_pins: HashMap<&str, &CheckedPin> = native
         .iter()
         .flat_map(|n| &n.rows)
         .flat_map(|r| r.contacts.iter().chain(r.rail.iter()))
-        .filter_map(|c| c.checked_site.as_ref().map(|site| (c.name.as_str(), site)))
+        .filter_map(|c| {
+            c.checked_pin
+                .as_ref()
+                .map(|checked| (c.name.as_str(), checked))
+        })
         .collect();
-    let mut pin_sites: Ordered<String, SiteInfo> = Ordered::new();
+    let mut checked_pins: Ordered<String, CheckedPin> = Ordered::new();
     for (name, n) in nodes.iter() {
         if let Some(Kind::Pin(pin)) = &n.kind {
             if let Some(&up) = rail_names.get(pin.source.as_str()) {
@@ -295,8 +300,8 @@ pub fn read<'a>(
             } else if terminal_names.contains(pin.source.as_str()) {
                 terminal_pins.insert(name.clone());
             }
-            if let Some(&site) = contact_sites.get(pin.source.as_str()) {
-                pin_sites.insert(name.clone(), site.clone());
+            if let Some(&checked) = contact_pins.get(pin.source.as_str()) {
+                checked_pins.insert(name.clone(), checked.clone());
             }
         }
     }
@@ -366,7 +371,7 @@ pub fn read<'a>(
             _ => None,
         })
         .collect();
-    let native_area = native_area(tech, &graph, &terminals, &pin_sites, &base_shapes)?;
+    let native_area = native_area(tech, &graph, &terminals, &checked_pins, &base_shapes)?;
     Ok(Read {
         request,
         tech,
@@ -400,7 +405,7 @@ pub fn read<'a>(
         spaced,
         no_end_pads,
         site_accesses: BTreeSet::new(),
-        pin_sites,
+        checked_pins,
     })
 }
 
@@ -687,14 +692,14 @@ fn area(rect: &geometry::Rect) -> u128 {
 /// The pins of `graph` whose native metal meets their layer's area, each
 /// with its layer, of those that ask for it: a rectangle drawn before the
 /// routing on the pin's net and layer that contains its terminal and meets
-/// the area, or for a nonrectangular checked site an exact covering region
+/// the area, or for a nonrectangular checked pin an exact covering region
 /// whose connected native metal meets the area; refused where a pin needs it
 /// and none does.
 fn native_area(
     tech: &Tech,
     graph: &Graph,
     terminals: &Ordered<String, Shape>,
-    pin_sites: &Ordered<String, SiteInfo>,
+    checked_pins: &Ordered<String, CheckedPin>,
     base_shapes: &[Shape],
 ) -> Result<BTreeSet<(String, String)>, Error> {
     let mut found = BTreeSet::new();
@@ -725,16 +730,16 @@ fn native_area(
         let same_net = drawn_on
             .get(&(terminal.net.as_str(), terminal.layer.as_str()))
             .map_or(&[][..], Vec::as_slice);
-        if let Some(site) = pin_sites.get(pin.name.as_str()) {
+        if let Some(checked) = checked_pins.get(pin.name.as_str()) {
             if let Ok(metal) =
                 physical_interface::Region::from_rects(same_net.iter().map(|s| s.rect))
-                && metal.contains_region(&site.region)
+                && metal.contains_region(&checked.region)
             {
                 let least = tech.area(&terminal.layer)?;
                 let covered_area: u128 = metal
                     .connected_components()
                     .into_iter()
-                    .filter(|comp| comp.overlaps_interior(&site.region))
+                    .filter(|comp| comp.overlaps_interior(&checked.region))
                     .fold(0u128, |acc, comp| acc.saturating_add(region_area(&comp)));
                 if i128::try_from(covered_area).map_or(true, |a| a >= i128::from(least)) {
                     qualified = true;

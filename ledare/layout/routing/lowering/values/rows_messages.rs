@@ -422,23 +422,19 @@ fn contact_of(m: &view::Contact, field: &str) -> Result<Contact, String> {
     }
     let shape = shape_of_message(&m.shape, &format!("{field}.shape"))?;
     let region = rect_of(&m.region, &format!("{field}.region"))?;
-    let continuable = if m.checked_site {
-        let offered_ends: Vec<_> = m
-            .site_mating_ends
-            .iter()
-            .filter(|e| e.continuable)
-            .collect();
+    let continuable = if m.checked_pin {
+        let offered_ends: Vec<_> = m.pin_mating_ends.iter().filter(|e| e.continuable).collect();
         if offered_ends.is_empty() {
             None
         } else {
-            let strip_msg = m.site_designated_rect.as_option().ok_or_else(|| {
+            let strip_msg = m.pin_designated_rect.as_option().ok_or_else(|| {
                 format!(
                     "contact {}: offers continuation ends without a designated conductor strip",
                     quoted(&m.name)
                 )
             })?;
-            let strip = rect_of(strip_msg, &format!("{field}.site_designated_rect"))?;
-            let upright = match m.site_designated_orientation.as_known() {
+            let strip = rect_of(strip_msg, &format!("{field}.pin_designated_rect"))?;
+            let upright = match m.pin_designated_orientation.as_known() {
                 Some(Axis::AXIS_HORIZONTAL) => false,
                 Some(Axis::AXIS_VERTICAL) => true,
                 _ => {
@@ -483,26 +479,26 @@ fn contact_of(m: &view::Contact, field: &str) -> Result<Contact, String> {
                 ends,
                 device: m.device.clone(),
                 terminal: m.terminal.clone(),
-                site_key: m.site_key.clone(),
+                pin_key: m.pin_key.clone(),
             })
         }
     } else {
         None
     };
-    let checked_site = if m.checked_site || m.site_region.as_option().is_some() {
-        let proto = m.site_region.as_option().ok_or_else(|| {
-            format!("{field}.site_region: checked site is missing canonical site_region")
+    let checked_pin = if m.checked_pin || m.pin_region.as_option().is_some() {
+        let proto = m.pin_region.as_option().ok_or_else(|| {
+            format!("{field}.pin_region: checked pin is missing canonical pin_region")
         })?;
-        let site_region = physical_interface::Region::from_proto_normalized(proto)
-            .map_err(|e| format!("{field}.site_region: {e}"))?;
-        if site_region.is_empty() {
-            return Err(format!("{field}.site_region: site region is empty"));
+        let pin_region = physical_interface::Region::from_proto_normalized(proto)
+            .map_err(|e| format!("{field}.pin_region: {e}"))?;
+        if pin_region.is_empty() {
+            return Err(format!("{field}.pin_region: pin region is empty"));
         }
-        Some(lowered_rows::SiteInfo {
+        Some(lowered_rows::CheckedPin {
             instance: m.device.clone(),
             port: m.terminal.clone(),
-            site_key: m.site_key.clone(),
-            region: site_region,
+            pin_key: m.pin_key.clone(),
+            region: pin_region,
         })
     } else {
         None
@@ -520,7 +516,7 @@ fn contact_of(m: &view::Contact, field: &str) -> Result<Contact, String> {
             .iter()
             .map(|n| (n.cut.clone(), n.why.clone()))
             .collect(),
-        checked_site,
+        checked_pin,
         continuable,
     })
 }

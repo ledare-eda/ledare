@@ -50,8 +50,8 @@ mod entries;
 mod guarantees;
 #[path = "physical_interface_tool/inputs.rs"]
 mod inputs;
-#[path = "physical_interface_tool/sites.rs"]
-mod sites;
+#[path = "physical_interface_tool/pins.rs"]
+mod pins;
 #[path = "physical_interface_tool/validate.rs"]
 mod validate;
 #[path = "physical_interface_tool/whole_forwards.rs"]

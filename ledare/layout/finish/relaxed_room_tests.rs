@@ -68,7 +68,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -97,7 +97,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -126,7 +126,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -152,7 +152,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![],
             s("m2", 19720, 2000, 20000, 12000, "a"),
@@ -178,7 +178,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![],
             s("m2", 19640, 2000, 19920, 12000, "a"),
@@ -204,7 +204,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![],
             s("m2", 19640, 2000, 19920, 12000, "a"),
@@ -235,7 +235,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -261,7 +261,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![s("m2", 5590, 2000, 5870, 12000, "b")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -287,7 +287,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![s("via1", 5300, 5000, 5560, 5260, "c")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -313,7 +313,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![
                 s("via1", 5300, 5000, 5560, 5260, "c"),
@@ -342,7 +342,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![s("m2", 5280, 11900, 5910, 12600, "a")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -368,7 +368,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![s("m2", 5410, 4000, 5690, 9000, "a")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -394,7 +394,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![s("m2", 5410, 4000, 5690, 9000, "a")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -420,7 +420,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![s("m2", 5630, 2000, 5910, 12000, "b")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -446,7 +446,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![s("m2", 5605, 2000, 5885, 12000, "b")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -478,7 +478,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![s("m2", 5605, 2000, 5885, 12000, "b")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -507,7 +507,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![s("m2", 5630, 2000, 5910, 12000, "b")],
             s("m2", 5000, 2000, 5280, 12000, "a"),
@@ -545,7 +545,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 ]
                 .into(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![
                 s("capm", 0, 0, 5000, 5000, "top"),
@@ -576,7 +576,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![
                 s("m1", 3300, 1000, 3440, 9000, "b"),
@@ -605,7 +605,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![s("m1", 1400, 0, 4400, 3000, "b")],
             s("m1", 1000, 1000, 1140, 9000, "a"),
@@ -631,7 +631,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 deck_plates: DeckPlates::default(),
                 plate_metal: PlateMetal::default(),
                 wide_metal: WideMetal::default(),
-                checked_sites: Vec::new(),
+                checked_pins: Vec::new(),
             },
             vec![s("m1", 1400, 0, 4390, 3000, "b")],
             s("m1", 1000, 1000, 1140, 9000, "a"),
@@ -681,7 +681,7 @@ fn stated_room() -> Room {
         deck_plates: DeckPlates::default(),
         plate_metal: PlateMetal::default(),
         wide_metal: WideMetal::default(),
-        checked_sites: Vec::new(),
+        checked_pins: Vec::new(),
     }
 }
 
@@ -754,7 +754,7 @@ fn plate() -> (Room, Near) {
         ]
         .into(),
         wide_metal: WideMetal::default(),
-        checked_sites: Vec::new(),
+        checked_pins: Vec::new(),
     };
     let drawn = near(vec![
         s("capm", 0, 0, 5000, 5000, "top"),
@@ -1044,7 +1044,7 @@ fn room_of_plates(tech: &Tech, shapes: &[Kept]) -> Room {
         deck_plates: deck_plates.into(),
         plate_metal: plate_metal.into(),
         wide_metal: WideMetal::default(),
-        checked_sites: Vec::new(),
+        checked_pins: Vec::new(),
     }
 }
 
@@ -1337,7 +1337,7 @@ fn plates_room(plates: Vec<Plate>, metal: Vec<Kept>) -> Room {
         deck_plates: plates.into(),
         plate_metal: metal.into(),
         wide_metal: WideMetal::default(),
-        checked_sites: Vec::new(),
+        checked_pins: Vec::new(),
     }
 }
 
@@ -1892,7 +1892,7 @@ fn wide_room(bbox: Rect, wide_metal: Vec<Kept>) -> Room {
         deck_plates: DeckPlates::default(),
         plate_metal: PlateMetal::default(),
         wide_metal: wide_metal.into(),
-        checked_sites: Vec::new(),
+        checked_pins: Vec::new(),
     }
 }
 
@@ -2666,7 +2666,7 @@ fn checked_abutment_gates_relaxed_additions_by_origin_and_offered_span() {
         deck_plates: DeckPlates::default(),
         plate_metal: PlateMetal::default(),
         wide_metal: WideMetal::default(),
-        checked_sites: Vec::new(),
+        checked_pins: Vec::new(),
     };
     let empty_near = Near::new();
 
@@ -2844,7 +2844,7 @@ fn collect_in_span_contributors_recovers_backing_column_while_rejecting_disjoint
         deck_plates: DeckPlates::default(),
         plate_metal: PlateMetal::default(),
         wide_metal: WideMetal::default(),
-        checked_sites: Vec::new(),
+        checked_pins: Vec::new(),
     };
     let empty_near = Near::new();
     let top_pad = Metal {

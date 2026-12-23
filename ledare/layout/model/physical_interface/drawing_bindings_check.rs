@@ -11,7 +11,7 @@ use cell_tree::Tree;
 use geometry::Rect;
 use physical_interface_rust_proto::ledare::{
     Axis, CanonicalRegion, ContributionKind, DrawingBindings, FinishingKind, FinishingProvenance,
-    ForwardedCopy, RunContribution, SiteBacking,
+    ForwardedCopy, PinBacking, RunContribution,
 };
 
 use crate::{FORMAT_VERSION, InterfaceError, Region, placed_child_instances};
@@ -91,7 +91,7 @@ fn check_shape_reference(
 /// Every `shape_index` must be in bounds of the top cell's `shapes` and match
 /// its `(layer, net, rect, scope)`; every `pin_index` must be in bounds of the
 /// top cell's `pins` and match its `(net, layer, rect, scope)`; every
-/// `contribution_id` referenced by `site_backings` must exist on the same net;
+/// `contribution_id` referenced by `pin_backings` must exist on the same net;
 /// and `instances` must match all placed non-subcell child instances in `tree`.
 pub fn validate_drawing_bindings(
     bindings: &DrawingBindings,
@@ -124,8 +124,8 @@ fn validate_drawing_bindings_inner(
     check_finishing_provenance(bindings, geom, &contributions)?;
     check_forwarded_copies(bindings, geom, allow_unmerged_subcells)?;
     check_unattributed_pins(bindings, geom)?;
-    check_site_backings(bindings, geom, &contributions)?;
-    check_private_sites(bindings)?;
+    check_pin_backings(bindings, geom, &contributions)?;
+    check_private_pins(bindings)?;
     check_instances(bindings, tree, allow_unmerged_subcells)
 }
 
@@ -466,17 +466,13 @@ fn check_forwarded_copies(
             fwd.pin_index,
             fwd.instance.as_str(),
             fwd.child_port.as_str(),
-            fwd.child_site_key.as_str(),
-            fwd.parent_site_key.as_str(),
+            fwd.child_pin_key.as_str(),
+            fwd.parent_pin_key.as_str(),
         )) {
             return Err(InterfaceError::Malformed(format!(
                 "{ctx}: duplicate forwarded copy for (pin_index={}, instance={:?}, \
-                 child_port={:?}, child_site_key={:?}, parent_site_key={:?})",
-                fwd.pin_index,
-                fwd.instance,
-                fwd.child_port,
-                fwd.child_site_key,
-                fwd.parent_site_key
+                 child_port={:?}, child_pin_key={:?}, parent_pin_key={:?})",
+                fwd.pin_index, fwd.instance, fwd.child_port, fwd.child_pin_key, fwd.parent_pin_key
             )));
         }
         check_forwarded_pin(fwd, geom, &ctx)?;
@@ -580,33 +576,33 @@ fn check_unattributed_pins(
     Ok(())
 }
 
-fn check_site_backings(
+fn check_pin_backings(
     bindings: &DrawingBindings,
     geom: &Geometry,
     contributions: &Contributions<'_>,
 ) -> Result<(), InterfaceError> {
     let pin_ordinals = pin_ordinals(geom);
-    let mut seen_site_backings: HashSet<(&str, &str)> =
-        HashSet::with_capacity(bindings.site_backings.len());
+    let mut seen_pin_backings: HashSet<(&str, &str)> =
+        HashSet::with_capacity(bindings.pin_backings.len());
     let mut port_backing_counts: HashMap<&str, (usize, bool)> = HashMap::new();
-    for (i, backing) in bindings.site_backings.iter().enumerate() {
-        let ctx = format!("site_backings[{i}] ({})", backing.port);
+    for (i, backing) in bindings.pin_backings.iter().enumerate() {
+        let ctx = format!("pin_backings[{i}] ({})", backing.port);
         if backing.port.is_empty() {
             return Err(InterfaceError::Malformed(format!(
-                "site_backings[{i}]: port must be non-empty"
+                "pin_backings[{i}]: port must be non-empty"
             )));
         }
-        if !seen_site_backings.insert((backing.port.as_str(), backing.site_key.as_str())) {
+        if !seen_pin_backings.insert((backing.port.as_str(), backing.pin_key.as_str())) {
             return Err(InterfaceError::Malformed(format!(
-                "{ctx}: duplicate site_backing for (port={:?}, site_key={:?})",
-                backing.port, backing.site_key
+                "{ctx}: duplicate pin_backing for (port={:?}, pin_key={:?})",
+                backing.port, backing.pin_key
             )));
         }
         let entry = port_backing_counts
             .entry(backing.port.as_str())
             .or_insert((0, false));
         entry.0 += 1;
-        if backing.site_key.is_empty() {
+        if backing.pin_key.is_empty() {
             entry.1 = true;
         }
         check_backing_pins(backing, geom, &pin_ordinals, &ctx)?;
@@ -614,11 +610,11 @@ fn check_site_backings(
         check_backing_points(backing, &ctx)?;
     }
     // In the backings' order, so that the first such port is named each time.
-    for SiteBacking { port, .. } in &bindings.site_backings {
+    for PinBacking { port, .. } in &bindings.pin_backings {
         let (count, has_empty_key) = port_backing_counts[port.as_str()];
         if count > 1 && has_empty_key {
             return Err(InterfaceError::Malformed(format!(
-                "site_backings for port {port:?}: cannot combine an empty site_key with multiple \
+                "pin_backings for port {port:?}: cannot combine an empty pin_key with multiple \
                  pin backings ({count})"
             )));
         }
@@ -641,7 +637,7 @@ fn pin_ordinals(geom: &Geometry) -> Vec<u32> {
 /// Checks that the drawn pins behind a pin are its port's, each once and with its
 /// ordinal.
 fn check_backing_pins(
-    backing: &SiteBacking,
+    backing: &PinBacking,
     geom: &Geometry,
     pin_ordinals: &[u32],
     ctx: &str,
@@ -692,7 +688,7 @@ fn check_backing_pins(
 
 /// Checks that the shapes and contributions behind a pin are on its port's net.
 fn check_backing_metal(
-    backing: &SiteBacking,
+    backing: &PinBacking,
     geom: &Geometry,
     contributions: &Contributions<'_>,
     ctx: &str,
@@ -729,7 +725,7 @@ fn check_backing_metal(
 
 /// Checks that a pin's representative points are on its layer and in its
 /// region.
-fn check_backing_points(backing: &SiteBacking, ctx: &str) -> Result<(), InterfaceError> {
+fn check_backing_points(backing: &PinBacking, ctx: &str) -> Result<(), InterfaceError> {
     let backing_region = if let Some(proto_reg) = backing.region.as_option() {
         Some(check_strict_region(proto_reg, ctx)?)
     } else {
@@ -760,9 +756,9 @@ fn check_backing_points(backing: &SiteBacking, ctx: &str) -> Result<(), Interfac
     Ok(())
 }
 
-fn check_private_sites(bindings: &DrawingBindings) -> Result<(), InterfaceError> {
-    for (i, ps) in bindings.private_sites.iter().enumerate() {
-        let ctx = format!("private_sites[{i}] ({}:{})", ps.scope, ps.port);
+fn check_private_pins(bindings: &DrawingBindings) -> Result<(), InterfaceError> {
+    for (i, ps) in bindings.private_pins.iter().enumerate() {
+        let ctx = format!("private_pins[{i}] ({}:{})", ps.scope, ps.port);
         if ps.scope.is_empty() {
             return Err(InterfaceError::Malformed(format!(
                 "{ctx}: scope must be non-empty"

@@ -11,11 +11,11 @@ use physical_interface_rust_proto::ledare::{
     ConnectForm, InterfaceCheckEntry, InterfaceCheckStatus,
 };
 
-use crate::testing::{ParentBuilder, mk_connect, mk_iface, mk_module, mk_port, mk_site, test_pdk};
+use crate::testing::{ParentBuilder, mk_connect, mk_iface, mk_module, mk_pin, mk_port, test_pdk};
 use crate::{ExternalWiringInput, PlacedChildInput, check_external_wiring};
 
 #[test]
-fn through_site_feedback_isolated_strap_and_isolated_sibling_branch() {
+fn through_pin_feedback_isolated_strap_and_isolated_sibling_branch() {
     let pdk = test_pdk();
     let id_tf = Transform::checked(0, 0, 0, false).unwrap();
 
@@ -24,7 +24,7 @@ fn through_site_feedback_isolated_strap_and_isolated_sibling_branch() {
         vec![mk_port(
             "s",
             true,
-            vec![mk_site("", "m2", &[(0, 0, 1000, 300)], false, vec![])],
+            vec![mk_pin("", "m2", &[(0, 0, 1000, 300)], false, vec![])],
         )],
         vec![],
     );
@@ -57,12 +57,12 @@ fn through_site_feedback_isolated_strap_and_isolated_sibling_branch() {
             mk_port(
                 "out",
                 true,
-                vec![mk_site("", "m2", &[(0, 0, 300, 300)], false, vec![])],
+                vec![mk_pin("", "m2", &[(0, 0, 300, 300)], false, vec![])],
             ),
             mk_port(
                 "inn",
                 true,
-                vec![mk_site("", "m2", &[(600, 0, 900, 300)], false, vec![])],
+                vec![mk_pin("", "m2", &[(600, 0, 900, 300)], false, vec![])],
             ),
         ],
         vec![],
@@ -96,8 +96,8 @@ fn through_site_feedback_isolated_strap_and_isolated_sibling_branch() {
             "busy",
             false,
             vec![
-                mk_site("top", "m2", &[(0, 400, 300, 700)], false, vec![]),
-                mk_site("bot", "m2", &[(0, 0, 300, 300)], false, vec![]),
+                mk_pin("top", "m2", &[(0, 400, 300, 700)], false, vec![]),
+                mk_pin("bot", "m2", &[(0, 0, 300, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -172,15 +172,15 @@ fn internal_net_preserves_per_choice_witnesses_and_reports_only_unfed_branches()
     let pdk = test_pdk();
     let id_tf = Transform::checked(0, 0, 0, false).unwrap();
 
-    let mk_three_site_child = |second_choice: &[&str]| {
+    let mk_three_pin_child = |second_choice: &[&str]| {
         mk_iface(
             vec![mk_port(
                 "y",
                 false,
                 vec![
-                    mk_site("bus", "m4", &[(0, 600, 900, 800)], false, vec![]),
-                    mk_site("left", "m3", &[(0, 0, 300, 300)], false, vec![]),
-                    mk_site("right", "m3", &[(600, 0, 900, 300)], false, vec![]),
+                    mk_pin("bus", "m4", &[(0, 600, 900, 800)], false, vec![]),
+                    mk_pin("left", "m3", &[(0, 0, 300, 300)], false, vec![]),
+                    mk_pin("right", "m3", &[(600, 0, 900, 300)], false, vec![]),
                 ],
             )],
             vec![
@@ -249,7 +249,7 @@ fn internal_net_preserves_per_choice_witnesses_and_reports_only_unfed_branches()
     // (a) Passing internal net: choices `["left", "bus"]` and `["left", "right"]`
     //     both satisfied via `left` -> both child requirement entries appear
     //     independently alongside `external_wiring:internal:yl`.
-    let child_pass = mk_three_site_child(&["left", "right"]);
+    let child_pass = mk_three_pin_child(&["left", "right"]);
     let (tree_pass, db_pass) = build_parent_left_to_rx();
     let res_pass = check_external_wiring(&ExternalWiringInput {
         candidate: &parent_empty,
@@ -312,7 +312,7 @@ fn internal_net_preserves_per_choice_witnesses_and_reports_only_unfed_branches()
             Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY)
         );
         assert_eq!(entry.port, "yl");
-        assert!(entry.site_key.is_empty());
+        assert!(entry.pin_key.is_empty());
         assert!(
             entry.covering_requirements.is_empty(),
             "internal net witnesses must have empty covering_requirements"
@@ -323,17 +323,17 @@ fn internal_net_preserves_per_choice_witnesses_and_reports_only_unfed_branches()
         );
         assert!(
             entry.component_paths.iter().any(|p| {
-                p.nodes.first().map(String::as_str) == Some("site:XL.y:left@m3")
+                p.nodes.first().map(String::as_str) == Some("pin:XL.y:left@m3")
                     && p.nodes.len() >= 2
             }),
-            "expected non-trivial path from site:XL.y:left@m3 to receiver, got {:?}",
+            "expected non-trivial path from pin:XL.y:left@m3 to receiver, got {:?}",
             entry.component_paths
         );
     }
 
     // (b) Failing internal net: second choice is `["right", "bus"]` (unfed while
     //     `XL.y:left`, `MP.g`, and `MN.g` share the main component).
-    let child_fail = mk_three_site_child(&["right", "bus"]);
+    let child_fail = mk_three_pin_child(&["right", "bus"]);
     let (tree_fail, db_fail) = build_parent_left_to_rx();
     let res_fail = check_external_wiring(&ExternalWiringInput {
         candidate: &parent_empty,
@@ -372,17 +372,11 @@ fn internal_net_preserves_per_choice_witnesses_and_reports_only_unfed_branches()
         "unfed_branches must exclude connected group (XL.y:left, MP.g, MN.g) and never duplicate XL.y:bus"
     );
     assert!(
-        summary_ce.connected_sites.iter().any(|s| s == "XL.y:left")
-            && summary_ce
-                .connected_sites
-                .iter()
-                .any(|s| s.contains("MP.g"))
-            && summary_ce
-                .connected_sites
-                .iter()
-                .any(|s| s.contains("MN.g")),
-        "connected_sites must capture the main connected component: {:?}",
-        summary_ce.connected_sites
+        summary_ce.connected_pins.iter().any(|s| s == "XL.y:left")
+            && summary_ce.connected_pins.iter().any(|s| s.contains("MP.g"))
+            && summary_ce.connected_pins.iter().any(|s| s.contains("MN.g")),
+        "connected_pins must capture the main connected component: {:?}",
+        summary_ce.connected_pins
     );
 
     let per_choice_fail: Vec<&InterfaceCheckEntry> = res_fail
@@ -407,7 +401,7 @@ fn internal_net_preserves_per_choice_witnesses_and_reports_only_unfed_branches()
             .component_paths
             .iter()
             .any(
-                |p| p.nodes.first().map(String::as_str) == Some("site:XL.y:left@m3")
+                |p| p.nodes.first().map(String::as_str) == Some("pin:XL.y:left@m3")
                     && p.nodes.len() >= 2
             ),
         "satisfied choice must preserve witness path: {:?}",
@@ -458,7 +452,7 @@ fn internal_net_preserves_per_choice_witnesses_and_reports_only_unfed_branches()
         vec![mk_port(
             "a",
             true,
-            vec![mk_site("", "m3", &[(-600, 0, -300, 300)], false, vec![])],
+            vec![mk_pin("", "m3", &[(-600, 0, -300, 300)], false, vec![])],
         )],
         vec![],
     );
@@ -508,7 +502,7 @@ fn internal_net_preserves_per_choice_witnesses_and_reports_only_unfed_branches()
         vec![mk_port(
             "y",
             true,
-            vec![mk_site("", "m3", &[(0, 0, 300, 300)], false, vec![])],
+            vec![mk_pin("", "m3", &[(0, 0, 300, 300)], false, vec![])],
         )],
         vec![],
     );
@@ -552,7 +546,7 @@ fn internal_net_preserves_per_choice_witnesses_and_reports_only_unfed_branches()
         .find(|e| e.key == "external_wiring:internal:yl")
         .and_then(|e| e.counterexample.as_option())
         .expect("open ce");
-    assert!(open_ce.connected_sites.is_empty());
+    assert!(open_ce.connected_pins.is_empty());
     assert_eq!(
         open_ce.unfed_branches,
         vec!["XL.y".to_string(), "XR.a".to_string()]

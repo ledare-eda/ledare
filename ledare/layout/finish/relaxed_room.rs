@@ -750,7 +750,7 @@ impl CheckedAbutment {
 /// A placed checked child access pin whose exact rectilinear region bounds
 /// any finished pad or notch fill added at a cut landing on that pin.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CheckedSite {
+pub struct CheckedPin {
     pub layer: String,
     pub net: String,
     pub region: physical_interface::Region,
@@ -783,7 +783,7 @@ pub struct Room {
     pub deck_plates: DeckPlates,
     pub plate_metal: PlateMetal,
     pub wide_metal: WideMetal,
-    pub checked_sites: Vec<CheckedSite>,
+    pub checked_pins: Vec<CheckedPin>,
 }
 
 thread_local! {
@@ -1688,23 +1688,23 @@ fn blocker_in(
     if let Some(net) = pin {
         return Ok(format!("{net}'s pin"));
     }
-    if !room.checked_sites.is_empty() {
-        let mut inside_site = false;
-        let mut kept_in_site = false;
-        for site in &room.checked_sites {
-            if site.region.single_rect().is_none()
-                && site.layer == line.layer
-                && site.net == line.net
-                && site.region.contains_rect(&line.rect)
+    if !room.checked_pins.is_empty() {
+        let mut inside_pin = false;
+        let mut kept_in_pin = false;
+        for pin in &room.checked_pins {
+            if pin.region.single_rect().is_none()
+                && pin.layer == line.layer
+                && pin.net == line.net
+                && pin.region.contains_rect(&line.rect)
             {
-                inside_site = true;
-                if strips.iter().all(|s| site.region.contains_rect(s)) {
-                    kept_in_site = true;
+                inside_pin = true;
+                if strips.iter().all(|s| pin.region.contains_rect(s)) {
+                    kept_in_pin = true;
                     break;
                 }
             }
         }
-        if inside_site && !kept_in_site {
+        if inside_pin && !kept_in_pin {
             return Ok("the edge of a checked child's pin".into());
         }
     }

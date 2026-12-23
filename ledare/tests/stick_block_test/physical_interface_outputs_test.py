@@ -398,7 +398,7 @@ class PhysicalInterfaceOutputsTest(unittest.TestCase):
     ) -> None:
         # 1. Stick leaf (`drawn`) and checked leaf (`checked_leaf`): validate index,
         # geometry, scope, terminal pieces, via cut/pad separation, finishing
-        # provenance, and site backings against the actual drawn cells.
+        # provenance, and pin backings against the actual drawn cells.
         for label, db_env, cells_env in (
             ("drawn", "DRAWN_DRAWING_BINDINGS", "DRAWN_CELLS"),
             ("checked_leaf", "LEAF_DRAWING_BINDINGS", "LEAF_CELLS"),
@@ -414,7 +414,7 @@ class PhysicalInterfaceOutputsTest(unittest.TestCase):
                 self.assertTrue(db.run_contributions, label)
                 self.assertTrue(db.terminal_pieces, label)
                 self.assertTrue(db.layer_ownership, label)
-                self.assertTrue(db.site_backings, label)
+                self.assertTrue(db.pin_backings, label)
                 # Via cuts and via pads are strictly separated.
                 self.assertTrue(
                     any(o.is_via_cut for o in db.layer_ownership),
@@ -429,9 +429,9 @@ class PhysicalInterfaceOutputsTest(unittest.TestCase):
                 )
                 # GF180MCU finishing produces post-lowering finishing provenance.
                 self.assertTrue(db.finishing_provenance, label)
-                # Every site backing carries geometric representative points,
+                # Every pin backing carries geometric representative points,
                 # per-port pin-shape ordinals, and contributions.
-                for sb in db.site_backings:
+                for sb in db.pin_backings:
                     self.assertTrue(sb.pin_indices, sb)
                     self.assertEqual(
                         len(sb.pin_shape_ordinals), len(sb.pin_indices), sb
@@ -460,9 +460,9 @@ class PhysicalInterfaceOutputsTest(unittest.TestCase):
         )
         self.assertEqual(parent_db.instances[0].child_interface_digest, leaf_digest)
         # `parent_drawn.stk` exports its own m4 tracks in `interface(exports = [...])`
-        # rather than forwarding child pins, so all exported ports come from site backings.
+        # rather than forwarding child pins, so all exported ports come from pin backings.
         self.assertFalse(parent_db.forwarded_copies)
-        self.assertEqual({sb.port for sb in parent_db.site_backings}, {"d", "g", "s"})
+        self.assertEqual({sb.port for sb in parent_db.pin_backings}, {"d", "g", "s"})
 
         var_db_bytes = _read_rlocation("PARENT_VARIANT_DRAWING_BINDINGS")
         var_cells_bytes = _read_rlocation("PARENT_VARIANT_CELLS")

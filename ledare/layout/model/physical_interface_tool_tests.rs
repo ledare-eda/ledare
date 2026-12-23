@@ -33,10 +33,11 @@ use physical_interface::{
 };
 use physical_interface_rust_proto::ledare::{
     AbutmentGuarantee, Axis, CanonicalRegion, ConnectForm, ConnectRequirement, DesignatedConductor,
-    Guarantee, InterfaceCheckStatus, InterfaceIdentity, InterfacePort, InterfaceReport, Landmark,
-    MatingEnd, MatingOfferGuarantee, PhysicalInterface, PortGroup, PublishedPositionGuarantee,
-    RegionSlab, Requirement, RequirementOrigin, Site, WholeForwardRequirement,
-    YInterval as ProtoYInterval, guarantee, requirement, requirement_origin,
+    Guarantee, InterfaceCheckStatus, InterfaceIdentity, InterfacePin, InterfacePort,
+    InterfaceReport, Landmark, MatingEnd, MatingOfferGuarantee, PhysicalInterface, PortGroup,
+    PublishedPositionGuarantee, RegionSlab, Requirement, RequirementOrigin,
+    WholeForwardRequirement, YInterval as ProtoYInterval, guarantee, requirement,
+    requirement_origin,
 };
 
 use crate::circuit::{build_ports_and_groups, find_top_module};
@@ -389,8 +390,8 @@ fn authored_policy_msg(
                 name: "a".to_string(),
                 group: "sig".to_string(),
                 can_leave_open: false,
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m1".to_string(),
                     region: MessageField::some(reg_a.to_proto()),
@@ -415,8 +416,8 @@ fn authored_policy_msg(
                 name: "y".to_string(),
                 group: "sig".to_string(),
                 can_leave_open: can_leave_open_y,
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m1".to_string(),
                     region: MessageField::some(reg_y.to_proto()),
@@ -439,7 +440,7 @@ fn authored_policy_msg(
             }),
             kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
                 form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
-                site_keys: vec![String::new()],
+                pin_keys: vec![String::new()],
                 ..Default::default()
             }))),
             ..Default::default()
@@ -1215,7 +1216,7 @@ fn invalid_zero_width_slab_still_writes_inspection_candidate_and_report() {
 
     // Author a zero-width slab (x0 == x1 == 100) on port `a`.
     let mut invalid = authored_policy_msg(false, true, Some(500));
-    invalid.ports[0].sites[0].region = MessageField::some(CanonicalRegion {
+    invalid.ports[0].pins[0].region = MessageField::some(CanonicalRegion {
         slabs: vec![RegionSlab {
             x0: 100,
             x1: 100,
@@ -1305,7 +1306,7 @@ fn failed_checked_emit_writes_report_and_validate_refuses_publication() {
         kind: Some(guarantee::Kind::MatingOffer(Box::new(
             MatingOfferGuarantee {
                 port: "y".to_string(),
-                site_key: String::new(),
+                pin_key: String::new(),
                 side: EnumValue::from(port::Edge::RIGHT),
                 continuable: true,
                 ..Default::default()
@@ -2753,8 +2754,8 @@ fn declarations_digest_and_interface_digest_invariant_under_region_subdivision()
             ports: vec![
                 InterfacePort {
                     name: "d".to_string(),
-                    single_unnamed_site: true,
-                    sites: vec![Site {
+                    single_unnamed_pin: true,
+                    pins: vec![InterfacePin {
                         key: String::new(),
                         layer: "m3".to_string(),
                         region: MessageField::some(CanonicalRegion {
@@ -2767,8 +2768,8 @@ fn declarations_digest_and_interface_digest_invariant_under_region_subdivision()
                 },
                 InterfacePort {
                     name: "g".to_string(),
-                    single_unnamed_site: true,
-                    sites: vec![Site {
+                    single_unnamed_pin: true,
+                    pins: vec![InterfacePin {
                         key: String::new(),
                         layer: "m3".to_string(),
                         region: MessageField::some(CanonicalRegion {
@@ -2790,8 +2791,8 @@ fn declarations_digest_and_interface_digest_invariant_under_region_subdivision()
                 },
                 InterfacePort {
                     name: "s".to_string(),
-                    single_unnamed_site: true,
-                    sites: vec![Site {
+                    single_unnamed_pin: true,
+                    pins: vec![InterfacePin {
                         key: String::new(),
                         layer: "m3".to_string(),
                         region: MessageField::some(CanonicalRegion {
@@ -3650,8 +3651,8 @@ fn duplicate_circuit_instance_names_fail_emit_and_validate() {
 }
 
 #[test]
-fn checked_multi_site_port_without_requirements_fails_emit_and_validate() {
-    let dir = TempDir::new("multi_site_policy");
+fn checked_multi_pin_port_without_requirements_fails_emit_and_validate() {
+    let dir = TempDir::new("multi_pin_policy");
     let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
     let cells = dir.write(
         "leaf_cells.binpb",
@@ -3667,15 +3668,15 @@ fn checked_multi_site_port_without_requirements_fails_emit_and_validate() {
     );
 
     // Authored checked interface splits port `a` into 2 named pins with NO requirements.
-    let two_site_no_req = PhysicalInterface {
+    let two_pin_no_req = PhysicalInterface {
         format_version: FORMAT_VERSION,
         semantics_version: SEMANTICS_VERSION,
         ports: vec![
             InterfacePort {
                 name: "a".to_string(),
-                single_unnamed_site: false,
-                sites: vec![
-                    Site {
+                single_unnamed_pin: false,
+                pins: vec![
+                    InterfacePin {
                         key: "left".to_string(),
                         layer: "m1".to_string(),
                         region: MessageField::some(CanonicalRegion {
@@ -3693,7 +3694,7 @@ fn checked_multi_site_port_without_requirements_fails_emit_and_validate() {
                         }),
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "right".to_string(),
                         layer: "m1".to_string(),
                         region: MessageField::some(CanonicalRegion {
@@ -3716,8 +3717,8 @@ fn checked_multi_site_port_without_requirements_fails_emit_and_validate() {
             },
             InterfacePort {
                 name: "y".to_string(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m1".to_string(),
                     region: MessageField::some(CanonicalRegion {
@@ -3740,7 +3741,7 @@ fn checked_multi_site_port_without_requirements_fails_emit_and_validate() {
         ],
         ..Default::default()
     };
-    let bad_authored = dir.write("two_site_no_req.binpb", &two_site_no_req.encode_to_vec());
+    let bad_authored = dir.write("two_pin_no_req.binpb", &two_pin_no_req.encode_to_vec());
     let cand = dir.path_of("cand.binpb");
     let rep = dir.path_of("rep.binpb");
     let pub_out = dir.path_of("pub.binpb");
@@ -3792,7 +3793,7 @@ fn checked_multi_site_port_without_requirements_fails_emit_and_validate() {
     assert!(!Path::new(&pub_out).exists());
 
     // Adding a valid ConnectRequirement covering both pins passes both emit and validate!
-    let mut with_req = two_site_no_req;
+    let mut with_req = two_pin_no_req;
     with_req.requirements.push(Requirement {
         port: "a".to_string(),
         origin: MessageField::some(RequirementOrigin {
@@ -3801,12 +3802,12 @@ fn checked_multi_site_port_without_requirements_fails_emit_and_validate() {
         }),
         kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
             form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
-            site_keys: vec!["left".to_string(), "right".to_string()],
+            pin_keys: vec!["left".to_string(), "right".to_string()],
             ..Default::default()
         }))),
         ..Default::default()
     });
-    let good_authored = dir.write("two_site_with_req.binpb", &with_req.encode_to_vec());
+    let good_authored = dir.write("two_pin_with_req.binpb", &with_req.encode_to_vec());
     let good_cand = dir.path_of("good_cand.binpb");
     let good_rep = dir.path_of("good_rep.binpb");
     let good_pub = dir.path_of("good_pub.binpb");
@@ -3860,23 +3861,23 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
             ..Default::default()
         })
     };
-    let make_two_site_ports = |opt_right: bool| {
+    let make_two_pin_ports = |opt_right: bool| {
         vec![
             InterfacePort {
                 name: "a".to_string(),
-                single_unnamed_site: false,
-                sites: vec![
-                    Site {
+                single_unnamed_pin: false,
+                pins: vec![
+                    InterfacePin {
                         key: "left".to_string(),
                         layer: "m1".to_string(),
                         region: slab(0, 100),
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "right".to_string(),
                         layer: "m1".to_string(),
                         region: slab(100, 200),
-                        optional_site: opt_right,
+                        optional_pin: opt_right,
                         ..Default::default()
                     },
                 ],
@@ -3884,8 +3885,8 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
             },
             InterfacePort {
                 name: "y".to_string(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m1".to_string(),
                     region: slab(800, 1000),
@@ -3913,14 +3914,14 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
     let leaf_bogus_wf = PhysicalInterface {
         format_version: FORMAT_VERSION,
         semantics_version: SEMANTICS_VERSION,
-        ports: make_two_site_ports(false),
+        ports: make_two_pin_ports(false),
         requirements: vec![Requirement {
             port: "a".to_string(),
             kind: Some(requirement::Kind::WholeForward(Box::new(
                 WholeForwardRequirement {
                     instance: "X_NO_SUCH_CHILD".to_string(),
                     child_port: "a".to_string(),
-                    site_keys: vec!["left".to_string(), "right".to_string()],
+                    pin_keys: vec!["left".to_string(), "right".to_string()],
                     ..Default::default()
                 },
             ))),
@@ -3999,7 +4000,7 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
     let child_authored = PhysicalInterface {
         format_version: FORMAT_VERSION,
         semantics_version: SEMANTICS_VERSION,
-        ports: make_two_site_ports(true),
+        ports: make_two_pin_ports(true),
         requirements: vec![Requirement {
             port: "a".to_string(),
             origin: MessageField::some(RequirementOrigin {
@@ -4008,7 +4009,7 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
             }),
             kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
                 form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
-                site_keys: vec!["left".to_string()],
+                pin_keys: vec!["left".to_string()],
                 ..Default::default()
             }))),
             ..Default::default()
@@ -4071,14 +4072,14 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
     let child_arg = format!("--child=stage|{leaf_cells}|{c_pub}|{c_id}|@@//blocks/leaf:leaf");
 
     // 3a. Valid WholeForward on both multi-pin `a` and single-unnamed-pin `y` passes emit and validate.
-    let mut parent_wf_ports = make_two_site_ports(true);
+    let mut parent_wf_ports = make_two_pin_ports(true);
     for port in &mut parent_wf_ports {
-        for site in &mut port.sites {
-            site.origins
-                .push(physical_interface_rust_proto::ledare::SiteOrigin {
+        for pin in &mut port.pins {
+            pin.origins
+                .push(physical_interface_rust_proto::ledare::PinOrigin {
                     instance: "X1".to_string(),
                     port: port.name.clone(),
-                    site_key: site.key.clone(),
+                    pin_key: pin.key.clone(),
                     ..Default::default()
                 });
         }
@@ -4094,7 +4095,7 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
                     WholeForwardRequirement {
                         instance: "X1".to_string(),
                         child_port: "a".to_string(),
-                        site_keys: vec!["left".to_string(), "right".to_string()],
+                        pin_keys: vec!["left".to_string(), "right".to_string()],
                         ..Default::default()
                     },
                 ))),
@@ -4106,7 +4107,7 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
                     WholeForwardRequirement {
                         instance: "X1".to_string(),
                         child_port: "y".to_string(),
-                        site_keys: vec![String::new()],
+                        pin_keys: vec![String::new()],
                         ..Default::default()
                     },
                 ))),
@@ -4151,13 +4152,13 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
     assert!(Path::new(&p_ok_pub).exists());
 
     // 3b. Partial WholeForward (covering only 1 of 2 pins), duplicate WholeForward on one port,
-    //     mismatched optional_site flag, and unknown child_port all fail emit and validate.
+    //     mismatched optional_pin flag, and unknown child_port all fail emit and validate.
     let mut partial_wf = parent_valid_wf.clone();
     partial_wf.requirements[0].kind = Some(requirement::Kind::WholeForward(Box::new(
         WholeForwardRequirement {
             instance: "X1".to_string(),
             child_port: "a".to_string(),
-            site_keys: vec!["left".to_string()],
+            pin_keys: vec!["left".to_string()],
             ..Default::default()
         },
     )));
@@ -4166,13 +4167,13 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
         .requirements
         .push(parent_valid_wf.requirements[0].clone());
     let mut mismatched_opt = parent_valid_wf.clone();
-    mismatched_opt.ports[0].sites[1].optional_site = false;
+    mismatched_opt.ports[0].pins[1].optional_pin = false;
     let mut bad_child_port = parent_valid_wf;
     bad_child_port.requirements[0].kind = Some(requirement::Kind::WholeForward(Box::new(
         WholeForwardRequirement {
             instance: "X1".to_string(),
             child_port: "missing_port".to_string(),
-            site_keys: vec!["left".to_string(), "right".to_string()],
+            pin_keys: vec!["left".to_string(), "right".to_string()],
             ..Default::default()
         },
     )));
@@ -4229,8 +4230,8 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
 }
 
 #[test]
-fn checked_port_with_can_leave_open_and_zero_sites_fails_emit_and_validate() {
-    let dir = TempDir::new("zero_site_open_port");
+fn checked_port_with_can_leave_open_and_zero_pins_fails_emit_and_validate() {
+    let dir = TempDir::new("zero_pin_open_port");
     let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
     let cells = dir.write(
         "leaf_cells.binpb",
@@ -4245,14 +4246,14 @@ fn checked_port_with_can_leave_open_and_zero_sites_fails_emit_and_validate() {
         &simple_bindings("leaf", &[("a", false, ""), ("y", true, "")], &[]),
     );
 
-    let zero_site_open = PhysicalInterface {
+    let zero_pin_open = PhysicalInterface {
         format_version: FORMAT_VERSION,
         semantics_version: SEMANTICS_VERSION,
         ports: vec![
             InterfacePort {
                 name: "a".to_string(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m1".to_string(),
                     region: MessageField::some(CanonicalRegion {
@@ -4275,14 +4276,14 @@ fn checked_port_with_can_leave_open_and_zero_sites_fails_emit_and_validate() {
             InterfacePort {
                 name: "y".to_string(),
                 can_leave_open: true,
-                single_unnamed_site: false,
-                sites: vec![],
+                single_unnamed_pin: false,
+                pins: vec![],
                 ..Default::default()
             },
         ],
         ..Default::default()
     };
-    let authored = dir.write("zero_site_open.binpb", &zero_site_open.encode_to_vec());
+    let authored = dir.write("zero_pin_open.binpb", &zero_pin_open.encode_to_vec());
     let cand = dir.path_of("cand.binpb");
     let rep = dir.path_of("rep.binpb");
     let pub_out = dir.path_of("pub.binpb");
@@ -4334,7 +4335,7 @@ fn checked_port_with_can_leave_open_and_zero_sites_fails_emit_and_validate() {
 }
 
 #[test]
-fn impossible_mating_offer_and_invalid_site_references_are_rejected() {
+fn impossible_mating_offer_and_invalid_pin_references_are_rejected() {
     let dir = TempDir::new("impossible_mating_and_refs");
     let cells = dir.write(
         "cells.binpb",
@@ -4353,8 +4354,8 @@ fn impossible_mating_offer_and_invalid_site_references_are_rejected() {
     // 1. Mating offer whose designated strip does not reach the left cell outline (x0 = 400 vs 0).
     let mut bad_mating = authored_policy_msg(false, false, None);
     let reg_inner = Region::from_rects([Rect::new(400, 0, 600, 200)]).unwrap();
-    bad_mating.ports[0].sites[0].region = MessageField::some(reg_inner.to_proto());
-    bad_mating.ports[0].sites[0].designated = MessageField::some(DesignatedConductor {
+    bad_mating.ports[0].pins[0].region = MessageField::some(reg_inner.to_proto());
+    bad_mating.ports[0].pins[0].designated = MessageField::some(DesignatedConductor {
         orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
         x0: 400,
         y0: 0,
@@ -4371,7 +4372,7 @@ fn impossible_mating_offer_and_invalid_site_references_are_rejected() {
         kind: Some(guarantee::Kind::MatingOffer(Box::new(
             MatingOfferGuarantee {
                 port: "a".to_string(),
-                site_key: String::new(),
+                pin_key: String::new(),
                 side: EnumValue::from(port::Edge::LEFT),
                 continuable: false,
                 ..Default::default()
@@ -4424,7 +4425,7 @@ fn impossible_mating_offer_and_invalid_site_references_are_rejected() {
 
     // 2. Nonexistent PDK layer on a pin is rejected by both emit and validate.
     let mut bad_layer = authored_policy_msg(false, false, None);
-    bad_layer.ports[1].sites[0].layer = "no_such_metal".to_string();
+    bad_layer.ports[1].pins[0].layer = "no_such_metal".to_string();
     let layer_path = dir.write("bad_layer.binpb", &bad_layer.encode_to_vec());
     let cand2 = dir.path_of("cand2.binpb");
     let rep2 = dir.path_of("rep2.binpb");
@@ -4445,7 +4446,7 @@ fn impossible_mating_offer_and_invalid_site_references_are_rejected() {
     let r2: InterfaceReport = build_decode::decode(&std::fs::read(&rep2).unwrap()).unwrap();
     assert!(r2.checked && !r2.passed);
     assert!(
-        r2.entries.iter().any(|e| e.key == "site:layer:y:"
+        r2.entries.iter().any(|e| e.key == "pin:layer:y:"
             && e.diagnostics
                 .iter()
                 .any(|d| d.message.contains("no_such_metal"))),
@@ -4467,14 +4468,14 @@ fn impossible_mating_offer_and_invalid_site_references_are_rejected() {
         .is_err()
     );
 
-    // 3. SiteOrigin referencing a nonexistent child instance on a leaf is rejected.
+    // 3. PinOrigin referencing a nonexistent child instance on a leaf is rejected.
     let mut bad_origin = authored_policy_msg(false, false, None);
-    bad_origin.ports[1].sites[0]
+    bad_origin.ports[1].pins[0]
         .origins
-        .push(physical_interface_rust_proto::ledare::SiteOrigin {
+        .push(physical_interface_rust_proto::ledare::PinOrigin {
             instance: "X_NOPE".to_string(),
             port: "y".to_string(),
-            site_key: String::new(),
+            pin_key: String::new(),
             ..Default::default()
         });
     let origin_path = dir.write("bad_origin.binpb", &bad_origin.encode_to_vec());
@@ -4497,7 +4498,7 @@ fn impossible_mating_offer_and_invalid_site_references_are_rejected() {
     let r3: InterfaceReport = build_decode::decode(&std::fs::read(&rep3).unwrap()).unwrap();
     assert!(r3.checked && !r3.passed);
     assert!(
-        r3.entries.iter().any(|e| e.key == "site:origin:y:"
+        r3.entries.iter().any(|e| e.key == "pin:origin:y:"
             && e.diagnostics.iter().any(|d| d.message.contains("X_NOPE"))),
         "expected unknown pin origin violation, got: {:?}",
         r3.entries
@@ -4538,8 +4539,8 @@ fn unsupported_metal_and_mating_offer_on_missing_layer_are_rejected() {
     // Change port `a` from drawn `m1` to valid PDK metal `m4` (which has zero shapes in `leaf`),
     // and attach a left-edge mating offer on that nonexistent conductor.
     let mut bad_metal = authored_policy_msg(false, false, None);
-    bad_metal.ports[0].sites[0].layer = "m4".to_string();
-    bad_metal.ports[0].sites[0].designated = MessageField::some(DesignatedConductor {
+    bad_metal.ports[0].pins[0].layer = "m4".to_string();
+    bad_metal.ports[0].pins[0].designated = MessageField::some(DesignatedConductor {
         orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
         x0: 0,
         y0: 0,
@@ -4556,7 +4557,7 @@ fn unsupported_metal_and_mating_offer_on_missing_layer_are_rejected() {
         kind: Some(guarantee::Kind::MatingOffer(Box::new(
             MatingOfferGuarantee {
                 port: "a".to_string(),
-                site_key: String::new(),
+                pin_key: String::new(),
                 side: EnumValue::from(port::Edge::LEFT),
                 continuable: false,
                 ..Default::default()
@@ -4589,11 +4590,11 @@ fn unsupported_metal_and_mating_offer_on_missing_layer_are_rejected() {
     );
     assert!(
         report.entries.iter().any(|e| {
-            e.key == "site:support:a:"
+            e.key == "pin:support:a:"
                 && e.status
                     == EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
         }),
-        "expected site:support:a: violation, got: {:?}",
+        "expected pin:support:a: violation, got: {:?}",
         report.entries
     );
     assert!(
@@ -4648,8 +4649,8 @@ fn whole_forward_rejects_wrong_net_and_mismatched_origins() {
         ports: vec![
             InterfacePort {
                 name: "a".to_string(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m1".to_string(),
                     region: MessageField::some(
@@ -4663,8 +4664,8 @@ fn whole_forward_rejects_wrong_net_and_mismatched_origins() {
             },
             InterfacePort {
                 name: "y".to_string(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m1".to_string(),
                     region: MessageField::some(
@@ -4742,7 +4743,7 @@ fn whole_forward_rejects_wrong_net_and_mismatched_origins() {
             WholeForwardRequirement {
                 instance: "X1".to_string(),
                 child_port: "y".to_string(),
-                site_keys: vec![String::new()],
+                pin_keys: vec![String::new()],
                 ..Default::default()
             },
         ))),
@@ -4816,7 +4817,7 @@ fn whole_forward_rejects_wrong_net_and_mismatched_origins() {
             WholeForwardRequirement {
                 instance: "X1".to_string(),
                 child_port: "a".to_string(),
-                site_keys: vec![String::new()],
+                pin_keys: vec![String::new()],
                 ..Default::default()
             },
         ))),
@@ -4878,7 +4879,7 @@ fn invalid_straight_orientation_and_duplicate_mating_guarantees_fail_publication
 
     // Base valid interface with a vertical bottom mating strip on `a` ([0, 200] x [0, 200]).
     let mut base = authored_policy_msg(false, false, None);
-    base.ports[0].sites[0].designated = MessageField::some(DesignatedConductor {
+    base.ports[0].pins[0].designated = MessageField::some(DesignatedConductor {
         orientation: EnumValue::from(Axis::AXIS_VERTICAL),
         x0: 0,
         y0: 0,
@@ -4895,7 +4896,7 @@ fn invalid_straight_orientation_and_duplicate_mating_guarantees_fail_publication
         kind: Some(guarantee::Kind::MatingOffer(Box::new(
             MatingOfferGuarantee {
                 port: "a".to_string(),
-                site_key: String::new(),
+                pin_key: String::new(),
                 side: EnumValue::from(port::Edge::BOTTOM),
                 continuable: false,
                 ..Default::default()
@@ -4906,11 +4907,11 @@ fn invalid_straight_orientation_and_duplicate_mating_guarantees_fail_publication
 
     // 1. Unknown straight_orientation enum value (78).
     let mut unknown_orient = base.clone();
-    unknown_orient.ports[0].sites[0].straight_orientation = EnumValue::from(78);
+    unknown_orient.ports[0].pins[0].straight_orientation = EnumValue::from(78);
 
     // 2. Contradictory horizontal straight_orientation paired with vertical mating strip.
     let mut contradictory_orient = base.clone();
-    contradictory_orient.ports[0].sites[0].straight_orientation =
+    contradictory_orient.ports[0].pins[0].straight_orientation =
         EnumValue::from(Axis::AXIS_HORIZONTAL);
 
     // 3. Duplicate explicit MatingOffer guarantee.
@@ -4965,7 +4966,7 @@ fn invalid_straight_orientation_and_duplicate_mating_guarantees_fail_publication
 }
 
 #[test]
-fn whole_forward_requires_intact_transformed_geometry_and_site_origin_containment() {
+fn whole_forward_requires_intact_transformed_geometry_and_pin_origin_containment() {
     let dir = TempDir::new("whole_forward_intact");
     let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
 
@@ -4987,8 +4988,8 @@ fn whole_forward_requires_intact_transformed_geometry_and_site_origin_containmen
         ports: vec![
             InterfacePort {
                 name: "a".to_string(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m1".to_string(),
                     straight_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
@@ -5011,8 +5012,8 @@ fn whole_forward_requires_intact_transformed_geometry_and_site_origin_containmen
             },
             InterfacePort {
                 name: "y".to_string(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m1".to_string(),
                     region: MessageField::some(
@@ -5095,14 +5096,14 @@ fn whole_forward_requires_intact_transformed_geometry_and_site_origin_containmen
     );
     let child_arg = format!("--child=stage|{leaf_cells}|{l_pub}|{l_id}|@@//blocks/leaf:leaf");
 
-    // 1. Valid intact WholeForward preserves layer, region, straight_orientation, designated, and direct SiteOrigin.
+    // 1. Valid intact WholeForward preserves layer, region, straight_orientation, designated, and direct PinOrigin.
     let mut valid_wf = leaf_authored.clone();
-    valid_wf.ports[0].sites[0]
+    valid_wf.ports[0].pins[0]
         .origins
-        .push(physical_interface_rust_proto::ledare::SiteOrigin {
+        .push(physical_interface_rust_proto::ledare::PinOrigin {
             instance: "X1".to_string(),
             port: "a".to_string(),
-            site_key: String::new(),
+            pin_key: String::new(),
             ..Default::default()
         });
     valid_wf.requirements.push(Requirement {
@@ -5111,7 +5112,7 @@ fn whole_forward_requires_intact_transformed_geometry_and_site_origin_containmen
             WholeForwardRequirement {
                 instance: "X1".to_string(),
                 child_port: "a".to_string(),
-                site_keys: vec![String::new()],
+                pin_keys: vec![String::new()],
                 ..Default::default()
             },
         ))),
@@ -5168,16 +5169,16 @@ fn whole_forward_requires_intact_transformed_geometry_and_site_origin_containmen
 
     // 3. WholeForward substituting parent m4 pin (wrong layer vs child m1) fails.
     let mut subst_layer = valid_wf.clone();
-    subst_layer.ports[0].sites[0].layer = "m4".to_string();
+    subst_layer.ports[0].pins[0].layer = "m4".to_string();
 
     // 4. WholeForward shrinking the forwarded m1 region ([0, 200] -> [0, 10]) fails.
     let mut shrunk = valid_wf.clone();
-    shrunk.ports[0].sites[0].region = MessageField::some(
+    shrunk.ports[0].pins[0].region = MessageField::some(
         Region::from_rects([Rect::new(0, 0, 10, 200)])
             .unwrap()
             .to_proto(),
     );
-    shrunk.ports[0].sites[0]
+    shrunk.ports[0].pins[0]
         .designated
         .as_option_mut()
         .unwrap()
@@ -5185,33 +5186,33 @@ fn whole_forward_requires_intact_transformed_geometry_and_site_origin_containmen
 
     // 5. WholeForward dropping child designated metadata fails.
     let mut dropped_des = valid_wf.clone();
-    dropped_des.ports[0].sites[0].designated = MessageField::none();
+    dropped_des.ports[0].pins[0].designated = MessageField::none();
 
-    // 6. Explicit SiteOrigin(X1, a, "") attached to an unrelated parent m4 pin fails.
+    // 6. Explicit PinOrigin(X1, a, "") attached to an unrelated parent m4 pin fails.
     let mut unrelated_origin = leaf_authored.clone();
-    unrelated_origin.ports[0].sites[0].layer = "m4".to_string();
-    unrelated_origin.ports[0].sites[0].origins.push(
-        physical_interface_rust_proto::ledare::SiteOrigin {
+    unrelated_origin.ports[0].pins[0].layer = "m4".to_string();
+    unrelated_origin.ports[0].pins[0].origins.push(
+        physical_interface_rust_proto::ledare::PinOrigin {
             instance: "X1".to_string(),
             port: "a".to_string(),
-            site_key: String::new(),
+            pin_key: String::new(),
             ..Default::default()
         },
     );
 
-    // 7. Explicit SiteOrigin(X1, a, "") on m1 whose region excludes part of X1.a fails.
+    // 7. Explicit PinOrigin(X1, a, "") on m1 whose region excludes part of X1.a fails.
     let mut disjoint_origin = leaf_authored.clone();
-    disjoint_origin.ports[0].sites[0].region = MessageField::some(
+    disjoint_origin.ports[0].pins[0].region = MessageField::some(
         Region::from_rects([Rect::new(250, 0, 450, 200)])
             .unwrap()
             .to_proto(),
     );
-    disjoint_origin.ports[0].sites[0].designated = MessageField::none();
-    disjoint_origin.ports[0].sites[0].origins.push(
-        physical_interface_rust_proto::ledare::SiteOrigin {
+    disjoint_origin.ports[0].pins[0].designated = MessageField::none();
+    disjoint_origin.ports[0].pins[0].origins.push(
+        physical_interface_rust_proto::ledare::PinOrigin {
             instance: "X1".to_string(),
             port: "a".to_string(),
-            site_key: String::new(),
+            pin_key: String::new(),
             ..Default::default()
         },
     );
@@ -5341,8 +5342,8 @@ fn validate_rejects_flipped_boundary_report_opposite_mating_keys_and_i64_max_pos
             InterfacePort {
                 name: "a".to_string(),
                 group: "sig".to_string(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m1".to_string(),
                     straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
@@ -5378,8 +5379,8 @@ fn validate_rejects_flipped_boundary_report_opposite_mating_keys_and_i64_max_pos
             InterfacePort {
                 name: "y".to_string(),
                 group: "sig".to_string(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m1".to_string(),
                     region: MessageField::some(
@@ -5397,7 +5398,7 @@ fn validate_rejects_flipped_boundary_report_opposite_mating_keys_and_i64_max_pos
                 kind: Some(guarantee::Kind::MatingOffer(Box::new(
                     MatingOfferGuarantee {
                         port: "a".to_string(),
-                        site_key: String::new(),
+                        pin_key: String::new(),
                         side: EnumValue::from(port::Edge::LEFT),
                         continuable: true,
                         ..Default::default()
@@ -5409,7 +5410,7 @@ fn validate_rejects_flipped_boundary_report_opposite_mating_keys_and_i64_max_pos
                 kind: Some(guarantee::Kind::MatingOffer(Box::new(
                     MatingOfferGuarantee {
                         port: "a".to_string(),
-                        site_key: String::new(),
+                        pin_key: String::new(),
                         side: EnumValue::from(port::Edge::RIGHT),
                         continuable: true,
                         ..Default::default()
@@ -5569,9 +5570,9 @@ fn validate_rejects_flipped_boundary_report_opposite_mating_keys_and_i64_max_pos
 }
 
 #[test]
-fn overlapping_sites_disconnected_site_truncated_strip_empty_ports_undecodable_swapped_bindings_and_piped_child_labels()
+fn overlapping_pins_disconnected_pin_truncated_strip_empty_ports_undecodable_swapped_bindings_and_piped_child_labels()
  {
-    let dir = TempDir::new("strict_site_geometry_and_validation_invariants");
+    let dir = TempDir::new("strict_pin_geometry_and_validation_invariants");
     let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
     let leaf_bytes = simple_library("leaf", "gf180mcuD", false, vec![]);
     let leaf_cells = dir.write("leaf_cells.binpb", &leaf_bytes);
@@ -5586,16 +5587,16 @@ fn overlapping_sites_disconnected_site_truncated_strip_empty_ports_undecodable_s
 
     // 1a. Overlapping same-layer pin interiors (`alpha` and `beta` on identical metal) fail.
     let mut overlap = authored_policy_msg(false, false, None);
-    let site_a = overlap.ports[0].sites[0].clone();
-    overlap.ports[0].single_unnamed_site = false;
-    overlap.ports[0].sites = vec![
-        Site {
+    let pin_a = overlap.ports[0].pins[0].clone();
+    overlap.ports[0].single_unnamed_pin = false;
+    overlap.ports[0].pins = vec![
+        InterfacePin {
             key: "alpha".to_string(),
-            ..site_a.clone()
+            ..pin_a.clone()
         },
-        Site {
+        InterfacePin {
             key: "beta".to_string(),
-            ..site_a
+            ..pin_a
         },
     ];
     overlap.requirements.push(Requirement {
@@ -5606,7 +5607,7 @@ fn overlapping_sites_disconnected_site_truncated_strip_empty_ports_undecodable_s
         }),
         kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
             form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
-            site_keys: vec!["alpha".to_string(), "beta".to_string()],
+            pin_keys: vec!["alpha".to_string(), "beta".to_string()],
             ..Default::default()
         }))),
         ..Default::default()
@@ -5614,7 +5615,7 @@ fn overlapping_sites_disconnected_site_truncated_strip_empty_ports_undecodable_s
 
     // 1b. Disconnected two-component pin on `a` fails.
     let mut disconnected = authored_policy_msg(false, false, None);
-    disconnected.ports[0].sites[0].region = MessageField::some(
+    disconnected.ports[0].pins[0].region = MessageField::some(
         Region::from_rects([Rect::new(0, 0, 200, 80), Rect::new(0, 120, 200, 200)])
             .unwrap()
             .to_proto(),
@@ -5622,7 +5623,7 @@ fn overlapping_sites_disconnected_site_truncated_strip_empty_ports_undecodable_s
 
     // 1c. Truncated (non-maximal) designated strip [0, 200] x [0, 70] on [0, 200] x [0, 200] fails.
     let mut truncated_strip = authored_policy_msg(false, false, None);
-    truncated_strip.ports[0].sites[0].designated = MessageField::some(DesignatedConductor {
+    truncated_strip.ports[0].pins[0].designated = MessageField::some(DesignatedConductor {
         orientation: EnumValue::from(Axis::AXIS_VERTICAL),
         x0: 0,
         y0: 0,
@@ -5998,7 +5999,7 @@ fn validate_reconstructs_authored_declarations_and_rejects_candidate_drift() {
     // (b) An invalid authored zero-width slab cannot be bypassed at validate by
     // repairing the candidate region and forging a passing report.
     let mut bad_authored = authored_policy_msg(false, false, None);
-    bad_authored.ports[0].sites[0].region = MessageField::some(CanonicalRegion {
+    bad_authored.ports[0].pins[0].region = MessageField::some(CanonicalRegion {
         slabs: vec![RegionSlab {
             x0: 100,
             x1: 100,
@@ -6033,7 +6034,7 @@ fn validate_reconstructs_authored_declarations_and_rejects_candidate_drift() {
 
     let mut repaired_cand: PhysicalInterface =
         build_decode::decode(&std::fs::read(&bad_cand_path).unwrap()).unwrap();
-    repaired_cand.ports[0].sites[0].region = MessageField::some(
+    repaired_cand.ports[0].pins[0].region = MessageField::some(
         Region::from_rects([Rect::new(0, 0, 200, 200)])
             .unwrap()
             .to_proto(),
@@ -6060,7 +6061,7 @@ fn validate_reconstructs_authored_declarations_and_rejects_candidate_drift() {
 }
 
 #[test]
-fn cross_port_same_layer_overlapping_sites_fail_emit_and_validate() {
+fn cross_port_same_layer_overlapping_pins_fail_emit_and_validate() {
     let dir = TempDir::new("cross_port_overlap");
     let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
     let lib = Library {
@@ -6427,7 +6428,7 @@ fn schematic_bindings_open_pins_and_no_connect_are_verified_against_circuit() {
 }
 
 #[test]
-fn authored_explicit_sites_populate_omitted_schematic_groups_and_reject_conflicts() {
+fn authored_explicit_pins_populate_omitted_schematic_groups_and_reject_conflicts() {
     let dir = TempDir::new("omitted_groups");
     let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
     let leaf_cells = dir.write(
@@ -6641,7 +6642,7 @@ fn checked_multi_pin_port_refuses_inferred_pin_order_keys_and_whole_forward_enfo
             }),
             kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
                 form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
-                site_keys: vec!["pin_0".to_string(), "pin_1".to_string()],
+                pin_keys: vec!["pin_0".to_string(), "pin_1".to_string()],
                 ..Default::default()
             }))),
             ..Default::default()
@@ -6720,15 +6721,15 @@ fn checked_multi_pin_port_refuses_inferred_pin_order_keys_and_whole_forward_enfo
         ports: vec![
             InterfacePort {
                 name: "a".to_string(),
-                single_unnamed_site: false,
-                sites: vec![
-                    Site {
+                single_unnamed_pin: false,
+                pins: vec![
+                    InterfacePin {
                         key: "left".to_string(),
                         layer: "m1".to_string(),
                         region: MessageField::some(left_reg.clone()),
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "right".to_string(),
                         layer: "m1".to_string(),
                         region: MessageField::some(right_reg.clone()),
@@ -6739,8 +6740,8 @@ fn checked_multi_pin_port_refuses_inferred_pin_order_keys_and_whole_forward_enfo
             },
             InterfacePort {
                 name: "y".to_string(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m1".to_string(),
                     region: MessageField::some(y_reg.clone()),
@@ -6757,7 +6758,7 @@ fn checked_multi_pin_port_refuses_inferred_pin_order_keys_and_whole_forward_enfo
             }),
             kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
                 form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
-                site_keys: vec!["left".to_string(), "right".to_string()],
+                pin_keys: vec!["left".to_string(), "right".to_string()],
                 ..Default::default()
             }))),
             ..Default::default()
@@ -6797,7 +6798,7 @@ fn checked_multi_pin_port_refuses_inferred_pin_order_keys_and_whole_forward_enfo
     .unwrap();
 
     // 3. Parent forwarding `X1.a` with reversed pin order `[right, left]` OR
-    // omitting SiteOrigin on forwarded pins fails checked emission.
+    // omitting PinOrigin on forwarded pins fails checked emission.
     let parent_cells = dir.write(
         "parent.binpb",
         &parent_library_with_children(
@@ -6822,29 +6823,29 @@ fn checked_multi_pin_port_refuses_inferred_pin_order_keys_and_whole_forward_enfo
     );
     let child_arg = format!("--child=stage|{leaf_cells}|{l_pub}|{l_id}|@@//blocks/leaf:leaf");
 
-    // 3a. Reversed pin order `[right, left]` (even with valid SiteOrigins) is rejected.
+    // 3a. Reversed pin order `[right, left]` (even with valid PinOrigins) is rejected.
     let mut reversed_wf = leaf_explicit.clone();
-    reversed_wf.ports[0].sites = vec![
-        Site {
+    reversed_wf.ports[0].pins = vec![
+        InterfacePin {
             key: "right".to_string(),
             layer: "m1".to_string(),
             region: MessageField::some(right_reg),
-            origins: vec![physical_interface_rust_proto::ledare::SiteOrigin {
+            origins: vec![physical_interface_rust_proto::ledare::PinOrigin {
                 instance: "X1".to_string(),
                 port: "a".to_string(),
-                site_key: "right".to_string(),
+                pin_key: "right".to_string(),
                 ..Default::default()
             }],
             ..Default::default()
         },
-        Site {
+        InterfacePin {
             key: "left".to_string(),
             layer: "m1".to_string(),
             region: MessageField::some(left_reg),
-            origins: vec![physical_interface_rust_proto::ledare::SiteOrigin {
+            origins: vec![physical_interface_rust_proto::ledare::PinOrigin {
                 instance: "X1".to_string(),
                 port: "a".to_string(),
-                site_key: "left".to_string(),
+                pin_key: "left".to_string(),
                 ..Default::default()
             }],
             ..Default::default()
@@ -6856,7 +6857,7 @@ fn checked_multi_pin_port_refuses_inferred_pin_order_keys_and_whole_forward_enfo
             WholeForwardRequirement {
                 instance: "X1".to_string(),
                 child_port: "a".to_string(),
-                site_keys: vec!["right".to_string(), "left".to_string()],
+                pin_keys: vec!["right".to_string(), "left".to_string()],
                 ..Default::default()
             },
         ))),
@@ -6892,7 +6893,7 @@ fn checked_multi_pin_port_refuses_inferred_pin_order_keys_and_whole_forward_enfo
         rev_report.entries
     );
 
-    // 3b. Correct order `[left, right]` but missing SiteOrigins is rejected.
+    // 3b. Correct order `[left, right]` but missing PinOrigins is rejected.
     let mut no_origin_wf = leaf_explicit;
     no_origin_wf.requirements = vec![Requirement {
         port: "a".to_string(),
@@ -6900,7 +6901,7 @@ fn checked_multi_pin_port_refuses_inferred_pin_order_keys_and_whole_forward_enfo
             WholeForwardRequirement {
                 instance: "X1".to_string(),
                 child_port: "a".to_string(),
-                site_keys: vec!["left".to_string(), "right".to_string()],
+                pin_keys: vec!["left".to_string(), "right".to_string()],
                 ..Default::default()
             },
         ))),
@@ -6931,8 +6932,8 @@ fn checked_multi_pin_port_refuses_inferred_pin_order_keys_and_whole_forward_enfo
             .entries
             .iter()
             .flat_map(|e| &e.diagnostics)
-            .any(|d| d.message.contains("SiteOrigin")),
-        "expected SiteOrigin violation, got: {:?}",
+            .any(|d| d.message.contains("PinOrigin")),
+        "expected PinOrigin violation, got: {:?}",
         no_orig_report.entries
     );
 }
@@ -7133,8 +7134,8 @@ fn emit_validates_drawing_bindings_without_leaking_provenance_into_physical_inte
 #[test]
 fn merge_bindings_decouples_deepest_source_span_edits_from_intermediate_and_public_outputs() {
     use physical_interface_rust_proto::ledare::{
-        ContributionKind, DrawingBindings, FlattenedSubcell, ForwardedCopy, LayerOwnership,
-        RunContribution, SiteBacking, SitePoint, SourceHandle, SourceLocation,
+        ContributionKind, DrawingBindings, FlattenedSubcell, ForwardedCopy, InteriorPoint,
+        LayerOwnership, PinBacking, RunContribution, SourceHandle, SourceLocation,
     };
 
     let dir = TempDir::new("merge_bindings_caching");
@@ -7234,14 +7235,14 @@ fn merge_bindings_decouples_deepest_source_span_edits_from_intermediate_and_publ
             shape_index: 0,
             ..Default::default()
         }],
-        site_backings: vec![SiteBacking {
+        pin_backings: vec![PinBacking {
             port: "a".to_string(),
-            site_key: "L_site".to_string(),
+            pin_key: "L_pin".to_string(),
             pin_indices: vec![0],
             pin_shape_ordinals: vec![0],
             shape_indices: vec![0],
             contribution_ids: vec!["c:0".to_string()],
-            representative_points: vec![SitePoint {
+            representative_points: vec![InteriorPoint {
                 layer: "m1".to_string(),
                 x_nm: 50,
                 y_nm: 200,
@@ -7284,7 +7285,7 @@ fn merge_bindings_decouples_deepest_source_span_edits_from_intermediate_and_publ
             pin_index: 0,
             ..Default::default()
         }],
-        site_backings: vec![SiteBacking {
+        pin_backings: vec![PinBacking {
             port: "a".to_string(),
             pin_indices: vec![0],
             pin_shape_ordinals: vec![0],
@@ -7334,7 +7335,7 @@ fn merge_bindings_decouples_deepest_source_span_edits_from_intermediate_and_publ
             pin_index: 0,
             ..Default::default()
         }],
-        site_backings: vec![SiteBacking {
+        pin_backings: vec![PinBacking {
             port: "a".to_string(),
             pin_indices: vec![0],
             pin_shape_ordinals: vec![0],
@@ -7389,17 +7390,17 @@ fn merge_bindings_decouples_deepest_source_span_edits_from_intermediate_and_publ
         12
     );
     // Exact named L-shaped pin survived across 2 private subcell boundaries.
-    assert_eq!(merged1.site_backings.len(), 1);
-    assert_eq!(merged1.site_backings[0].site_key, "L_site");
+    assert_eq!(merged1.pin_backings.len(), 1);
+    assert_eq!(merged1.pin_backings[0].pin_key, "L_pin");
     let sb_reg =
-        Region::from_proto_strict(merged1.site_backings[0].region.as_option().unwrap()).unwrap();
+        Region::from_proto_strict(merged1.pin_backings[0].region.as_option().unwrap()).unwrap();
     assert_eq!(sb_reg, l_region);
-    assert_eq!(merged1.site_backings[0].pin_shape_ordinals, vec![0]);
-    assert_eq!(merged1.site_backings[0].representative_points.len(), 1);
+    assert_eq!(merged1.pin_backings[0].pin_shape_ordinals, vec![0]);
+    assert_eq!(merged1.pin_backings[0].representative_points.len(), 1);
     assert_eq!(
         (
-            merged1.site_backings[0].representative_points[0].x_nm,
-            merged1.site_backings[0].representative_points[0].y_nm
+            merged1.pin_backings[0].representative_points[0].x_nm,
+            merged1.pin_backings[0].representative_points[0].y_nm
         ),
         (50, 200)
     );
@@ -7636,7 +7637,7 @@ fn emit_and_validate_enforce_derived_can_leave_open_and_no_connect_gate() {
     use circuit_rust_proto::ledare::{Connection, Instance, Netlist, Port};
     use declarations_rust_proto::ledare::procedural::{InstanceBinding, OpenPin, PortBinding};
     use physical_interface_rust_proto::ledare::{
-        ContributionKind, DrawingBindings, RunContribution, SiteOrigin,
+        ContributionKind, DrawingBindings, PinOrigin, RunContribution,
     };
 
     let dir = TempDir::new("ext_wiring_cli_gate");
@@ -7780,9 +7781,9 @@ fn emit_and_validate_enforce_derived_can_leave_open_and_no_connect_gate() {
         ports: vec![
             InterfacePort {
                 name: "vdd".to_string(),
-                single_unnamed_site: false,
-                sites: vec![
-                    Site {
+                single_unnamed_pin: false,
+                pins: vec![
+                    InterfacePin {
                         key: "left".to_string(),
                         layer: "m1".to_string(),
                         region: MessageField::some(
@@ -7792,7 +7793,7 @@ fn emit_and_validate_enforce_derived_can_leave_open_and_no_connect_gate() {
                         ),
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "right".to_string(),
                         layer: "m1".to_string(),
                         region: MessageField::some(
@@ -7807,8 +7808,8 @@ fn emit_and_validate_enforce_derived_can_leave_open_and_no_connect_gate() {
             },
             InterfacePort {
                 name: "out".to_string(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m1".to_string(),
                     region: MessageField::some(
@@ -7829,7 +7830,7 @@ fn emit_and_validate_enforce_derived_can_leave_open_and_no_connect_gate() {
             }),
             kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
                 form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
-                site_keys: vec!["left".to_string(), "right".to_string()],
+                pin_keys: vec!["left".to_string(), "right".to_string()],
                 ..Default::default()
             }))),
             ..Default::default()
@@ -8175,8 +8176,8 @@ fn emit_and_validate_enforce_derived_can_leave_open_and_no_connect_gate() {
         semantics_version: SEMANTICS_VERSION,
         ports: vec![InterfacePort {
             name: "out".to_string(),
-            single_unnamed_site: true,
-            sites: vec![Site {
+            single_unnamed_pin: true,
+            pins: vec![InterfacePin {
                 key: String::new(),
                 layer: "m1".to_string(),
                 region: MessageField::some(
@@ -8184,10 +8185,10 @@ fn emit_and_validate_enforce_derived_can_leave_open_and_no_connect_gate() {
                         .unwrap()
                         .to_proto(),
                 ),
-                origins: vec![SiteOrigin {
+                origins: vec![PinOrigin {
                     instance: "X1".to_string(),
                     port: "out".to_string(),
-                    site_key: String::new(),
+                    pin_key: String::new(),
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -8260,8 +8261,8 @@ fn cli_whole_forward_preserves_any_of_into_grandparent_and_rejects_tampered_reso
         InstanceBinding, PortBinding, SchematicBindings,
     };
     use physical_interface_rust_proto::ledare::{
-        ChildRequirementOrigin, ContributionKind, DrawingBindings, LayerOwnership,
-        PlacedInstanceBinding, RunContribution, SiteOrigin, TerminalPiece,
+        ChildRequirementOrigin, ContributionKind, DrawingBindings, LayerOwnership, PinOrigin,
+        PlacedInstanceBinding, RunContribution, TerminalPiece,
     };
 
     let dir = TempDir::new("whole_forward_any_of_cli");
@@ -8351,14 +8352,14 @@ fn cli_whole_forward_preserves_any_of_into_grandparent_and_rejects_tampered_reso
         semantics_version: SEMANTICS_VERSION,
         ports: vec![InterfacePort {
             name: "y".to_string(),
-            sites: vec![
-                Site {
+            pins: vec![
+                InterfacePin {
                     key: "left".to_string(),
                     layer: "m1".to_string(),
                     region: slab(0, 0, 200, 300),
                     ..Default::default()
                 },
-                Site {
+                InterfacePin {
                     key: "right".to_string(),
                     layer: "m1".to_string(),
                     region: slab(600, 0, 800, 300),
@@ -8375,7 +8376,7 @@ fn cli_whole_forward_preserves_any_of_into_grandparent_and_rejects_tampered_reso
             }),
             kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
                 form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
-                site_keys: vec!["left".to_string(), "right".to_string()],
+                pin_keys: vec!["left".to_string(), "right".to_string()],
                 ..Default::default()
             }))),
             ..Default::default()
@@ -8504,27 +8505,27 @@ fn cli_whole_forward_preserves_any_of_into_grandparent_and_rejects_tampered_reso
         semantics_version: SEMANTICS_VERSION,
         ports: vec![InterfacePort {
             name: "y".to_string(),
-            sites: vec![
-                Site {
+            pins: vec![
+                InterfacePin {
                     key: "left".to_string(),
                     layer: "m1".to_string(),
                     region: slab(0, 0, 200, 300),
-                    origins: vec![SiteOrigin {
+                    origins: vec![PinOrigin {
                         instance: "X1".to_string(),
                         port: "y".to_string(),
-                        site_key: "left".to_string(),
+                        pin_key: "left".to_string(),
                         ..Default::default()
                     }],
                     ..Default::default()
                 },
-                Site {
+                InterfacePin {
                     key: "right".to_string(),
                     layer: "m1".to_string(),
                     region: slab(600, 0, 800, 300),
-                    origins: vec![SiteOrigin {
+                    origins: vec![PinOrigin {
                         instance: "X1".to_string(),
                         port: "y".to_string(),
-                        site_key: "right".to_string(),
+                        pin_key: "right".to_string(),
                         ..Default::default()
                     }],
                     ..Default::default()
@@ -8548,7 +8549,7 @@ fn cli_whole_forward_preserves_any_of_into_grandparent_and_rejects_tampered_reso
                 WholeForwardRequirement {
                     instance: "X1".to_string(),
                     child_port: "y".to_string(),
-                    site_keys: vec!["left".to_string(), "right".to_string()],
+                    pin_keys: vec!["left".to_string(), "right".to_string()],
                     ..Default::default()
                 },
             ))),
@@ -8604,7 +8605,7 @@ fn cli_whole_forward_preserves_any_of_into_grandparent_and_rejects_tampered_reso
                 fwd.resolved_connects,
                 vec![ConnectRequirement {
                     form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
-                    site_keys: vec!["left".to_string(), "right".to_string()],
+                    pin_keys: vec!["left".to_string(), "right".to_string()],
                     ..Default::default()
                 }]
             );
@@ -8726,15 +8727,15 @@ fn cli_whole_forward_preserves_any_of_into_grandparent_and_rejects_tampered_reso
         semantics_version: SEMANTICS_VERSION,
         ports: vec![InterfacePort {
             name: "y".to_string(),
-            single_unnamed_site: true,
-            sites: vec![Site {
+            single_unnamed_pin: true,
+            pins: vec![InterfacePin {
                 key: String::new(),
                 layer: "m1".to_string(),
                 region: slab(0, 0, 200, 300),
-                origins: vec![SiteOrigin {
+                origins: vec![PinOrigin {
                     instance: "W1".to_string(),
                     port: "y".to_string(),
-                    site_key: "left".to_string(),
+                    pin_key: "left".to_string(),
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -8856,8 +8857,8 @@ fn cli_whole_forward_preserves_any_of_into_grandparent_and_rejects_tampered_reso
         semantics_version: SEMANTICS_VERSION,
         ports: vec![InterfacePort {
             name: "y".to_string(),
-            single_unnamed_site: true,
-            sites: vec![Site {
+            single_unnamed_pin: true,
+            pins: vec![InterfacePin {
                 key: String::new(),
                 layer: "m1".to_string(),
                 region: slab(1000, 0, 1200, 300),
@@ -8942,8 +8943,8 @@ fn derive_outline_allows_post_edit_bbox_growth_on_emit_and_validate() {
         ports: vec![
             InterfacePort {
                 name: "a".to_string(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m1".to_string(),
                     region: MessageField::some(
@@ -8957,8 +8958,8 @@ fn derive_outline_allows_post_edit_bbox_growth_on_emit_and_validate() {
             },
             InterfacePort {
                 name: "y".to_string(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m1".to_string(),
                     region: MessageField::some(

@@ -875,10 +875,10 @@ fn align_anchor_for(
                             "`align` cannot use segment `{}`: routed wires are not yet placed",
                             thing.name
                         ))),
-                        ScriptMidlineSource::ChildSite { site } => Err(call.fail(format!(
-                            "`align` cannot use placed pin {site} before `place_rows`: publish \
+                        ScriptMidlineSource::ChildPin { pin } => Err(call.fail(format!(
+                            "`align` cannot use placed pin {pin} before `place_rows`: publish \
                              a landmark on `{}` and pass `landmark_of(..., \"<landmark>\")`",
-                            site.instance
+                            pin.instance
                         ))),
                         ScriptMidlineSource::PinSet { set } => {
                             if !frame_has_row(recorder, frame, &set.row) {

@@ -428,8 +428,8 @@ fn checked_child_for_policy(
     can_leave_open: bool,
 ) -> child_cells::Child {
     use physical_interface_rust_proto::ledare::{
-        CanonicalRegion, InterfaceIdentity, InterfacePort, PhysicalInterface, RegionSlab, Site,
-        YInterval,
+        CanonicalRegion, InterfaceIdentity, InterfacePin, InterfacePort, PhysicalInterface,
+        RegionSlab, YInterval,
     };
     let bytes = lib.encode_to_vec();
     let tree = Tree::read(bytes.clone()).expect("tree");
@@ -457,7 +457,7 @@ fn checked_child_for_policy(
         ports: vec![InterfacePort {
             name: port_name.to_string(),
             can_leave_open,
-            sites: vec![Site {
+            pins: vec![InterfacePin {
                 key: format!("{port_name}:0"),
                 layer: "m1".to_string(),
                 region: MessageField::some(CanonicalRegion {

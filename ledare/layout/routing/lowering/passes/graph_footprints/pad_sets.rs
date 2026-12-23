@@ -19,7 +19,7 @@ use results::{CutChoice, Way};
 use shapes::Shape;
 use via_rows::{OptionRows, Pick};
 
-use super::site_fit::{pad_box_on_layer, round_out_region};
+use super::region_fit::{pad_box_on_layer, round_out_region};
 use super::{Error, of};
 
 /// The pads at each node (`caps`), and of the vias whose cuts the solve
@@ -48,16 +48,16 @@ pub struct Pads {
     pub edge_vars: Ordered<String, Vec<String>>,
     pub choice_at: Ordered<String, Vec<String>>,
     /// All feasible pad orientations per cut option for a choice via standing
-    /// at a nonrectangular checked site when at least one cut option admits
+    /// at a nonrectangular checked pin when at least one cut option admits
     /// both default and rotated pad orientations on the pin's layer.
     pub option_orientations: Ordered<String, Vec<Vec<Vec<Shape>>>>,
     /// Exact edge-fixing rows tying `$pad.<via>.<layer>.*` to `<via>.{x,y}`
     /// for each `(cut_option, orientation)` of a multi-orientation choice via.
     pub option_orient_rows: Ordered<String, Vec<Vec<Vec<Wide>>>>,
     /// Of each node's `caps`, by place, whether it is a pad of a non-choice
-    /// via with multiple feasible pad orientations on a nonrectangular site.
+    /// via with multiple feasible pad orientations on a nonrectangular pin.
     fixed_orient_caps: HashMap<String, Vec<bool>>,
-    /// Non-choice vias at checked sites with multiple feasible pad orientations
+    /// Non-choice vias at checked pins with multiple feasible pad orientations
     /// on `orient_layers[via]`.
     pub fixed_orient_pads: Ordered<String, Vec<Vec<Shape>>>,
     pub fixed_orient_fps: Ordered<String, Vec<Footprint>>,
@@ -65,7 +65,7 @@ pub struct Pads {
     pub fixed_orient_at: Ordered<String, Vec<String>>,
     /// Conductor layers whose pad orientation is kept open for a
     /// multi-orientation via (either choice or non-choice) standing at one or
-    /// more checked sites.
+    /// more checked pins.
     pub orient_layers: Ordered<String, Vec<String>>,
     /// Each via's own pads and cuts about its point, as it draws them, at
     /// its first option's room where the solve chooses its cuts: what a
@@ -104,7 +104,7 @@ impl Pads {
     /// `shape` among `node`'s pads, last; `chosen` where it is a pad of a
     /// via whose cuts the solve chooses, and `fixed_orient` where it is a pad
     /// of a non-choice via whose pad orientation on its pin's layer is kept
-    /// open across a nonrectangular site.
+    /// open across a nonrectangular pin.
     pub(super) fn push(&mut self, node: &str, shape: Shape, chosen: bool) {
         self.push_marked(node, shape, chosen, false);
     }
@@ -129,7 +129,7 @@ impl Pads {
     }
 
     /// Whether `node`'s `index`th pad belongs to a non-choice multi-orientation
-    /// via on a nonrectangular site.
+    /// via on a nonrectangular pin.
     fn of_fixed_orient(&self, node: &str, index: usize) -> bool {
         self.fixed_orient_caps
             .get(node)

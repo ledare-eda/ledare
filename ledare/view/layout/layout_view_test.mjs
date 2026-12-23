@@ -5372,19 +5372,19 @@ test("standalone interface scene keeps interface-referenced layers non-empty and
           name: "y",
           group: "",
           canLeaveOpen: false,
-          singleUnnamedSite: true,
+          singleUnnamedPin: true,
           status: "passed",
           selectionKey: {
             occurrencePath: "",
             resourceKind: "port",
             publicKey: "y",
           },
-          sites: [
+          pins: [
             {
               key: "",
               displayName: "y",
               layer: "m3",
-              optionalSite: false,
+              optionalPin: false,
               accessRole: "required_access",
               straightOrientation: "vertical",
               selectionKey: {
@@ -5641,7 +5641,7 @@ function sampleInterfaceSceneData() {
               usingLocation: "",
               occurrencePath: "",
               port: "",
-              siteKey: "",
+              pinKey: "",
             },
           ],
           inspector: {
@@ -5657,7 +5657,7 @@ function sampleInterfaceSceneData() {
         sharedSources: [
           {
             port: "clk",
-            siteKey: "a",
+            pinKey: "a",
             handle: "run_clk",
             selectionKey: {
               occurrencePath: "",
@@ -5713,7 +5713,7 @@ function sampleInterfaceSceneData() {
           {
             instance: "",
             port: "b1",
-            siteKey: "c",
+            pinKey: "c",
             detail: "branch right_wing unfed when only a is connected",
             selectionKey: {
               occurrencePath: "",
@@ -5730,18 +5730,18 @@ function sampleInterfaceSceneData() {
         group: "",
         canLeaveOpen: false,
         canLeaveOpenDetail: "drives latch clock gate",
-        singleUnnamedSite: false,
+        singleUnnamedPin: false,
         selectionKey: {
           occurrencePath: "",
           resourceKind: "port",
           publicKey: "busy",
         },
-        sites: [
+        pins: [
           {
             key: "u_arm",
             displayName: "busy.u_arm",
             layer: "m1",
-            optionalSite: false,
+            optionalPin: false,
             accessRole: "required_access",
             straightOrientation: "unspecified",
             selectionKey: {
@@ -5763,7 +5763,7 @@ function sampleInterfaceSceneData() {
               {
                 instance: "XP",
                 port: "busy",
-                siteKey: "upper",
+                pinKey: "upper",
                 selectionKey: {
                   occurrencePath: "XP",
                   resourceKind: "pin",
@@ -5786,7 +5786,7 @@ function sampleInterfaceSceneData() {
             key: "extra",
             displayName: "busy.extra",
             layer: "m2",
-            optionalSite: true,
+            optionalPin: true,
             accessRole: "extra_access",
             straightOrientation: "horizontal",
             selectionKey: {
@@ -5811,7 +5811,7 @@ function sampleInterfaceSceneData() {
             attachments: [],
             status: "passed",
             inspector: {
-              rule: "optional_site",
+              rule: "optional_pin",
               source: "ota.stk:24",
               owner: "//blocks/ota:ota",
               units: "nm",
@@ -5825,12 +5825,12 @@ function sampleInterfaceSceneData() {
           {
             side: "left",
             coversAll: true,
-            offeredSites: ["u_arm"],
+            offeredPins: ["u_arm"],
             choices: [
               {
                 choiceLabel: "busy.u_arm",
-                requiredSites: ["u_arm"],
-                offeredSites: ["u_arm"],
+                requiredPins: ["u_arm"],
+                offeredPins: ["u_arm"],
                 covered: true,
               },
             ],
@@ -5839,12 +5839,12 @@ function sampleInterfaceSceneData() {
           {
             side: "right",
             coversAll: false,
-            offeredSites: ["u_arm"],
+            offeredPins: ["u_arm"],
             choices: [
               {
                 choiceLabel: "busy.other",
-                requiredSites: ["other"],
-                offeredSites: [],
+                requiredPins: ["other"],
+                offeredPins: [],
                 covered: false,
               },
             ],
@@ -5861,7 +5861,7 @@ function sampleInterfaceSceneData() {
             form: "all_of",
             label: "all of u_arm",
             requirementKindNote: "authored physical requirement",
-            siteKeys: ["u_arm"],
+            pinKeys: ["u_arm"],
             originKind: "own",
             originInstance: "",
             originPort: "",
@@ -5898,18 +5898,18 @@ function sampleInterfaceSceneData() {
         group: "",
         canLeaveOpen: true,
         canLeaveOpenDetail: "",
-        singleUnnamedSite: false,
+        singleUnnamedPin: false,
         selectionKey: {
           occurrencePath: "",
           resourceKind: "port",
           publicKey: "clk",
         },
-        sites: [
+        pins: [
           {
             key: "a",
             displayName: "clk.a",
             layer: "m2",
-            optionalSite: false,
+            optionalPin: false,
             accessRole: "required_access",
             straightOrientation: "horizontal",
             selectionKey: {
@@ -6012,18 +6012,18 @@ function sampleInterfaceSceneData() {
         group: "bits",
         canLeaveOpen: false,
         canLeaveOpenDetail: "",
-        singleUnnamedSite: true,
+        singleUnnamedPin: true,
         selectionKey: {
           occurrencePath: "",
           resourceKind: "port",
           publicKey: "b0",
         },
-        sites: [
+        pins: [
           {
             key: "",
             displayName: "b0",
             layer: "m1",
-            optionalSite: false,
+            optionalPin: false,
             accessRole: "required_access",
             straightOrientation: "vertical",
             selectionKey: {
@@ -6068,7 +6068,7 @@ function sampleInterfaceSceneData() {
             form: "all_pins",
             label: "all pins (b0)",
             requirementKindNote: "authored physical requirement",
-            siteKeys: [""],
+            pinKeys: [""],
             originKind: "own",
             originInstance: "",
             originPort: "",
@@ -6104,18 +6104,18 @@ function sampleInterfaceSceneData() {
         group: "bits",
         canLeaveOpen: false,
         canLeaveOpenDetail: "",
-        singleUnnamedSite: false,
+        singleUnnamedPin: false,
         selectionKey: {
           occurrencePath: "",
           resourceKind: "port",
           publicKey: "b1",
         },
-        sites: [
+        pins: [
           {
             key: "a",
             displayName: "b1.a",
             layer: "m1",
-            optionalSite: false,
+            optionalPin: false,
             accessRole: "required_access",
             straightOrientation: "vertical",
             selectionKey: {
@@ -6141,7 +6141,7 @@ function sampleInterfaceSceneData() {
               {
                 instance: "",
                 port: "b1",
-                siteKey: "a",
+                pinKey: "a",
                 layer: "m1",
                 rect: [120, 1550, 280, 1750],
                 cutCount: 2,
@@ -6167,7 +6167,7 @@ function sampleInterfaceSceneData() {
             key: "c",
             displayName: "b1.c",
             layer: "m1",
-            optionalSite: false,
+            optionalPin: false,
             accessRole: "required_access",
             straightOrientation: "vertical",
             selectionKey: {
@@ -6212,7 +6212,7 @@ function sampleInterfaceSceneData() {
             form: "any_of",
             label: "one of a, b",
             requirementKindNote: "authored physical requirement",
-            siteKeys: ["a", "b"],
+            pinKeys: ["a", "b"],
             originKind: "own",
             originInstance: "",
             originPort: "",
@@ -6224,7 +6224,7 @@ function sampleInterfaceSceneData() {
               {
                 instance: "",
                 port: "b1",
-                siteKey: "a",
+                pinKey: "a",
                 layer: "m1",
                 rect: [120, 1550, 280, 1750],
                 cutCount: 2,
@@ -6252,7 +6252,7 @@ function sampleInterfaceSceneData() {
             form: "any_of",
             label: "one of c, d",
             requirementKindNote: "authored physical requirement",
-            siteKeys: ["c", "d"],
+            pinKeys: ["c", "d"],
             originKind: "own",
             originInstance: "",
             originPort: "",
@@ -6263,7 +6263,7 @@ function sampleInterfaceSceneData() {
             attachments: [],
             counterexample: {
               description: "Connecting only b1.a leaves right_wing unfed.",
-              connectedSites: ["b1.a"],
+              connectedPins: ["b1.a"],
               unfedBranches: ["right_wing"],
             },
             inspector: {
@@ -6292,18 +6292,18 @@ function sampleInterfaceSceneData() {
         group: "",
         canLeaveOpen: false,
         canLeaveOpenDetail: "",
-        singleUnnamedSite: false,
+        singleUnnamedPin: false,
         selectionKey: {
           occurrencePath: "",
           resourceKind: "port",
           publicKey: "vref",
         },
-        sites: [
+        pins: [
           {
             key: "bit0",
             displayName: "vref.bit0",
             layer: "m2",
-            optionalSite: false,
+            optionalPin: false,
             accessRole: "required_access",
             straightOrientation: "vertical",
             selectionKey: {
@@ -6348,7 +6348,7 @@ function sampleInterfaceSceneData() {
             form: "whole_forward",
             label: "whole forward from XB.vref",
             requirementKindNote: "authored physical requirement",
-            siteKeys: ["bit0"],
+            pinKeys: ["bit0"],
             originKind: "child",
             originInstance: "XB",
             originPort: "vref",
@@ -6432,7 +6432,7 @@ function sampleInterfaceSceneData() {
             usingLocation: "",
             occurrencePath: "",
             port: "",
-            siteKey: "",
+            pinKey: "",
           },
         ],
         inspector: {
@@ -6456,7 +6456,7 @@ function sampleInterfaceSceneData() {
         usingLocation: "parent.stk:12",
         occurrencePath: "",
         port: "b1",
-        siteKey: "c",
+        pinKey: "c",
       },
     ],
     internalChecks: [
@@ -6468,7 +6468,7 @@ function sampleInterfaceSceneData() {
           {
             instance: "XP",
             port: "busy",
-            siteKey: "upper",
+            pinKey: "upper",
             layer: "m1",
             rect: [1000, 500, 1200, 700],
             cutCount: 2,
@@ -6480,7 +6480,7 @@ function sampleInterfaceSceneData() {
         componentPaths: [["XP.busy.upper", "XN.busy.upper"]],
         counterexample: {
           description: "Lower branch of XP.busy unfed.",
-          connectedSites: ["XP.busy.upper"],
+          connectedPins: ["XP.busy.upper"],
           unfedBranches: ["XP.busy.lower"],
         },
         diagnostics: [
@@ -6493,7 +6493,7 @@ function sampleInterfaceSceneData() {
             usingLocation: "ota.stk:88",
             occurrencePath: "XP",
             port: "busy",
-            siteKey: "lower",
+            pinKey: "lower",
           },
         ],
         inspector: {
@@ -6801,7 +6801,7 @@ test("Ports and Interface sidebar list ordered port_groups, repeated connect pol
   assert.match(row2Insp, /Connecting only b1\.a leaves right_wing unfed/);
   assert.match(row2Insp, /right_wing/);
 
-  // Verify `all_of`, `all_pins`, `whole_forward` and `optional_site` badges
+  // Verify `all_of`, `all_pins`, `whole_forward` and `optional_pin` badges
   // are all present as readable text.
   const panelText = sr.querySelector("ul.panel").textContent;
   assert.match(panelText, /all_of/);
@@ -6847,11 +6847,11 @@ test("Ports and Interface sidebar list ordered port_groups, repeated connect pol
 
   // Click pin `clk.a`: inspector shows offered reaches & continuable ends and
   // DrawingBindings shared source with landmark `signal`.
-  const clkSiteBtn = sr.querySelector(
+  const clkPinBtn = sr.querySelector(
     'button.row-btn[data-sel-kind="pin"][data-sel-key="clk:a"]',
   );
-  assert.ok(clkSiteBtn);
-  clkSiteBtn.click();
+  assert.ok(clkPinBtn);
+  clkPinBtn.click();
   await tick(window);
   const clkInsp = sr.querySelector(".inspector").textContent;
   assert.match(clkInsp, /Offered reaches on left/);
@@ -6910,13 +6910,13 @@ test("Shared SelectionIdentity persists across Interface, Logical, Proportional,
   const api = root._layoutView;
   const ctx = api.view.context;
 
-  const siteSel = {
+  const pinSel = {
     occurrencePath: "",
     resourceKind: "pin",
     publicKey: "busy:u_arm",
   };
-  assert.equal(api.select(siteSel), true);
-  assert.deepEqual(plainObj(api.getSelection()), siteSel);
+  assert.equal(api.select(pinSel), true);
+  assert.deepEqual(plainObj(api.getSelection()), pinSel);
 
   let goldStrokes = 0;
   const origStroke = ctx.stroke.bind(ctx);
@@ -6930,13 +6930,13 @@ test("Shared SelectionIdentity persists across Interface, Logical, Proportional,
   api.setMode("logical", true);
   await tick(window);
   assert.equal(api.view.mode, "logical");
-  assert.deepEqual(plainObj(api.getSelection()), siteSel);
+  assert.deepEqual(plainObj(api.getSelection()), pinSel);
 
   goldStrokes = 0;
   api.setMode("prop", true);
   await tick(window);
   assert.equal(api.view.mode, "prop");
-  assert.deepEqual(plainObj(api.getSelection()), siteSel);
+  assert.deepEqual(plainObj(api.getSelection()), pinSel);
   assert.ok(
     goldStrokes > 0,
     "Proportional outlines selected pin loops in gold",
@@ -6946,14 +6946,14 @@ test("Shared SelectionIdentity persists across Interface, Logical, Proportional,
   api.setMode("mask", true);
   await tick(window);
   assert.equal(api.view.mode, "mask");
-  assert.deepEqual(plainObj(api.getSelection()), siteSel);
+  assert.deepEqual(plainObj(api.getSelection()), pinSel);
   assert.ok(goldStrokes > 0, "Mask outlines selected pin loops in gold");
 
   goldStrokes = 0;
   api.setMode("interface", true);
   await tick(window);
   assert.equal(api.view.mode, "interface");
-  assert.deepEqual(plainObj(api.getSelection()), siteSel);
+  assert.deepEqual(plainObj(api.getSelection()), pinSel);
   assert.ok(
     goldStrokes > 0,
     "Interface restores selected pin highlight in gold",
@@ -7004,13 +7004,13 @@ test("Declaration-only failed-drawing fallback shows banner/diagnostics without 
           group: "",
           canLeaveOpen: false,
           canLeaveOpenDetail: "",
-          singleUnnamedSite: false,
+          singleUnnamedPin: false,
           selectionKey: {
             occurrencePath: "",
             resourceKind: "port",
             publicKey: "out",
           },
-          sites: [],
+          pins: [],
           sideCoverage: [],
           policyRows: [],
           unfedInternalBranches: [],
@@ -7037,7 +7037,7 @@ test("Declaration-only failed-drawing fallback shows banner/diagnostics without 
           usingLocation: "",
           occurrencePath: "",
           port: "out",
-          siteKey: "",
+          pinKey: "",
         },
       ],
       internalChecks: [],
@@ -7346,19 +7346,19 @@ test("Proportional and Logical views render placed child boundaries, cavity-excl
           parentNetIndex: 0,
           group: "",
           canLeaveOpen: false,
-          singleUnnamedSite: false,
+          singleUnnamedPin: false,
           selectionKey: {
             occurrencePath: "XP",
             resourceKind: "port",
             publicKey: "top",
           },
           obligationStatus: "satisfied_locally",
-          sites: [
+          pins: [
             {
               key: "u",
               displayName: "top.u",
               layer: "m1",
-              optionalSite: false,
+              optionalPin: false,
               accessRole: "required_access",
               straightOrientation: "unspecified",
               selectionKey: {
@@ -7445,7 +7445,7 @@ test("Proportional and Logical views render placed child boundaries, cavity-excl
               key: "alt",
               displayName: "top.alt",
               layer: "m2",
-              optionalSite: true,
+              optionalPin: true,
               accessRole: "extra_access",
               straightOrientation: "horizontal",
               selectionKey: {
@@ -7477,7 +7477,7 @@ test("Proportional and Logical views render placed child boundaries, cavity-excl
               leaderL: [-24, 54],
               status: "satisfied_locally",
               inspector: {
-                rule: "optional_site",
+                rule: "optional_pin",
                 source: "",
                 owner: "XP",
                 units: "nm",
@@ -7503,7 +7503,7 @@ test("Proportional and Logical views render placed child boundaries, cavity-excl
         {
           instance: "XP",
           childPort: "top",
-          siteKey: "u",
+          pinKey: "u",
           side: "right",
           layer: "m1",
           parentNet: "topp",
@@ -7588,10 +7588,10 @@ test("Proportional and Logical views render placed child boundaries, cavity-excl
   });
   assert.equal(api.select(hitLogical.sel), true);
   await tick(window);
-  const childSiteInsp = sr.querySelector(".inspector").textContent;
-  assert.match(childSiteInsp, /Child pin XP\.top\.u/);
-  assert.match(childSiteInsp, /2 cuts/);
-  assert.match(childSiteInsp, /Unoccupied pin metal visible/);
+  const childPinInsp = sr.querySelector(".inspector").textContent;
+  assert.match(childPinInsp, /Child pin XP\.top\.u/);
+  assert.match(childPinInsp, /2 cuts/);
+  assert.match(childPinInsp, /Unoccupied pin metal visible/);
 
   // Switch to Proportional: exact SelectionIdentity preserved, U-shape arm hits
   // while U-shape empty notch returns null!
@@ -7825,7 +7825,7 @@ test("Interface sidebar exposes placed child portGroups with collapsed warnings 
             {
               instance: "XBANK",
               port: "o1",
-              siteKey: "right",
+              pinKey: "right",
               detail: "right branch unfed on XBANK.o1",
               selectionKey: {
                 occurrencePath: "XBANK",
@@ -7843,19 +7843,19 @@ test("Interface sidebar exposes placed child portGroups with collapsed warnings 
           parentNetIndex: 0,
           group: "outputs",
           canLeaveOpen: false,
-          singleUnnamedSite: true,
+          singleUnnamedPin: true,
           selectionKey: {
             occurrencePath: "XBANK",
             resourceKind: "port",
             publicKey: "o0",
           },
           obligationStatus: "satisfied_locally",
-          sites: [
+          pins: [
             {
               key: "",
               displayName: "o0",
               layer: "m1",
-              optionalSite: false,
+              optionalPin: false,
               accessRole: "required_access",
               straightOrientation: "vertical",
               selectionKey: {
@@ -7912,19 +7912,19 @@ test("Interface sidebar exposes placed child portGroups with collapsed warnings 
           parentNetIndex: 1,
           group: "outputs",
           canLeaveOpen: false,
-          singleUnnamedSite: false,
+          singleUnnamedPin: false,
           selectionKey: {
             occurrencePath: "XBANK",
             resourceKind: "port",
             publicKey: "o1",
           },
           obligationStatus: "violated",
-          sites: [
+          pins: [
             {
               key: "left",
               displayName: "o1.left",
               layer: "m1",
-              optionalSite: false,
+              optionalPin: false,
               accessRole: "required_access",
               straightOrientation: "vertical",
               selectionKey: {
@@ -7968,7 +7968,7 @@ test("Interface sidebar exposes placed child portGroups with collapsed warnings 
               key: "right",
               displayName: "o1.right",
               layer: "m1",
-              optionalSite: false,
+              optionalPin: false,
               accessRole: "required_access",
               straightOrientation: "vertical",
               selectionKey: {
@@ -8019,7 +8019,7 @@ test("Interface sidebar exposes placed child portGroups with collapsed warnings 
               form: "any_of",
               label: "one of left",
               requirementKindNote: "authored physical requirement",
-              siteKeys: ["left"],
+              pinKeys: ["left"],
               originKind: "own",
               originInstance: "",
               originPort: "",
@@ -8047,7 +8047,7 @@ test("Interface sidebar exposes placed child portGroups with collapsed warnings 
               form: "any_of",
               label: "one of right",
               requirementKindNote: "authored physical requirement",
-              siteKeys: ["right"],
+              pinKeys: ["right"],
               originKind: "own",
               originInstance: "",
               originPort: "",
@@ -8058,7 +8058,7 @@ test("Interface sidebar exposes placed child portGroups with collapsed warnings 
               attachments: [],
               counterexample: {
                 description: "Feeding only o1.left leaves right_arm unfed.",
-                connectedSites: ["o1.left"],
+                connectedPins: ["o1.left"],
                 unfedBranches: ["right_arm"],
               },
               inspector: {
@@ -8242,7 +8242,7 @@ test("Diagnostic selection highlights empty-port check keys identically to guara
     usingLocation: "",
     occurrencePath: "",
     port: "",
-    siteKey: "",
+    pinKey: "",
   });
 
   const { window, root } = await mountFixture(1000, 600, data, {
@@ -8591,19 +8591,19 @@ test("Hiding a layer hides placed child metal, overlays, and hit targets and kee
           parentNetIndex: 0,
           group: "",
           canLeaveOpen: false,
-          singleUnnamedSite: false,
+          singleUnnamedPin: false,
           selectionKey: {
             occurrencePath: "XP",
             resourceKind: "port",
             publicKey: "top",
           },
           obligationStatus: "satisfied_locally",
-          sites: [
+          pins: [
             {
               key: "u",
               displayName: "top.u",
               layer: "m1",
-              optionalSite: false,
+              optionalPin: false,
               accessRole: "required_access",
               straightOrientation: "unspecified",
               selectionKey: {
@@ -8658,7 +8658,7 @@ test("Hiding a layer hides placed child metal, overlays, and hit targets and kee
               key: "alt",
               displayName: "top.alt",
               layer: "m2",
-              optionalSite: true,
+              optionalPin: true,
               accessRole: "extra_access",
               straightOrientation: "horizontal",
               selectionKey: {
@@ -8690,7 +8690,7 @@ test("Hiding a layer hides placed child metal, overlays, and hit targets and kee
               leaderL: null,
               status: "satisfied_locally",
               inspector: {
-                rule: "optional_site",
+                rule: "optional_pin",
                 source: "",
                 owner: "XP",
                 units: "nm",
@@ -8761,7 +8761,7 @@ test("Hiding a layer hides placed child metal, overlays, and hit targets and kee
   //    anchor, and that the idle scene labels no pin.
   const attachmentBoxes = () =>
     view.childAttachmentBoxes.filter(
-      (b) => b.instance === "XP" && b.siteKey === "u",
+      (b) => b.instance === "XP" && b.pinKey === "u",
     );
   const checkIdleHasNoLabel = (modeLabel) => {
     assert.deepEqual(
@@ -8955,7 +8955,7 @@ test("Empty report-only interface preserves ordinary circuit Ports list and keyb
         usingLocation: "",
         occurrencePath: "",
         port: "",
-        siteKey: "",
+        pinKey: "",
       },
     ],
     internalChecks: [],
@@ -9012,10 +9012,10 @@ test("Incidental edge marks on inverted-U pin emit two separate bottom intervals
   data.interface.abuttingEdges = [];
   data.interface.landmarks = [];
   const busyPort = data.interface.ports.find((p) => p.name === "busy");
-  const uSite = busyPort.sites.find((s) => s.key === "u_arm");
-  uSite.incidentalEdgeSides = ["bottom"];
+  const uPin = busyPort.pins.find((s) => s.key === "u_arm");
+  uPin.incidentalEdgeSides = ["bottom"];
   // Keep only `busy.u_arm` to isolate bottom incidental edge strokes cleanly.
-  busyPort.sites = [uSite];
+  busyPort.pins = [uPin];
   data.interface.ports = [busyPort];
 
   const { window, root } = await mountFixture(1000, 600, data, {
@@ -9131,18 +9131,18 @@ test("Logical selection distinguishes distinct forwarded pins and own-metal bus 
         group: "",
         canLeaveOpen: false,
         canLeaveOpenDetail: "",
-        singleUnnamedSite: false,
+        singleUnnamedPin: false,
         selectionKey: {
           occurrencePath: "",
           resourceKind: "port",
           publicKey: "vdd",
         },
-        sites: [
+        pins: [
           {
             key: "left",
             displayName: "vdd.left",
             layer: "m1",
-            optionalSite: false,
+            optionalPin: false,
             accessRole: "required_access",
             straightOrientation: "horizontal",
             selectionKey: {
@@ -9167,7 +9167,7 @@ test("Logical selection distinguishes distinct forwarded pins and own-metal bus 
               {
                 instance: "X1",
                 port: "vdd",
-                siteKey: "",
+                pinKey: "",
                 selectionKey: {
                   occurrencePath: "X1",
                   resourceKind: "pin",
@@ -9190,7 +9190,7 @@ test("Logical selection distinguishes distinct forwarded pins and own-metal bus 
             key: "right",
             displayName: "vdd.right",
             layer: "m1",
-            optionalSite: false,
+            optionalPin: false,
             accessRole: "required_access",
             straightOrientation: "horizontal",
             selectionKey: {
@@ -9215,7 +9215,7 @@ test("Logical selection distinguishes distinct forwarded pins and own-metal bus 
               {
                 instance: "X2",
                 port: "vdd",
-                siteKey: "",
+                pinKey: "",
                 selectionKey: {
                   occurrencePath: "X2",
                   resourceKind: "pin",
@@ -9238,7 +9238,7 @@ test("Logical selection distinguishes distinct forwarded pins and own-metal bus 
             key: "bus",
             displayName: "vdd.bus",
             layer: "m4",
-            optionalSite: true,
+            optionalPin: true,
             accessRole: "extra_access",
             straightOrientation: "horizontal",
             selectionKey: {
@@ -9263,7 +9263,7 @@ test("Logical selection distinguishes distinct forwarded pins and own-metal bus 
             attachments: [],
             status: "passed",
             inspector: {
-              rule: "optional_site",
+              rule: "optional_pin",
               source: "",
               owner: "buf",
               units: "nm",
@@ -9318,19 +9318,19 @@ test("Logical selection distinguishes distinct forwarded pins and own-metal bus 
           parentNetIndex: 0,
           group: "",
           canLeaveOpen: false,
-          singleUnnamedSite: true,
+          singleUnnamedPin: true,
           selectionKey: {
             occurrencePath: "X1",
             resourceKind: "port",
             publicKey: "vdd",
           },
           obligationStatus: "covered_by_public_requirement",
-          sites: [
+          pins: [
             {
               key: "",
               displayName: "vdd",
               layer: "m1",
-              optionalSite: false,
+              optionalPin: false,
               accessRole: "required_access",
               straightOrientation: "horizontal",
               selectionKey: {
@@ -9420,19 +9420,19 @@ test("Logical selection distinguishes distinct forwarded pins and own-metal bus 
           parentNetIndex: 0,
           group: "",
           canLeaveOpen: false,
-          singleUnnamedSite: true,
+          singleUnnamedPin: true,
           selectionKey: {
             occurrencePath: "X2",
             resourceKind: "port",
             publicKey: "vdd",
           },
           obligationStatus: "covered_by_public_requirement",
-          sites: [
+          pins: [
             {
               key: "",
               displayName: "vdd",
               layer: "m1",
-              optionalSite: false,
+              optionalPin: false,
               accessRole: "required_access",
               straightOrientation: "horizontal",
               selectionKey: {
@@ -9612,18 +9612,18 @@ test("Direct vertical and horizontal mating seams render and hit-test in Proport
         group: "",
         canLeaveOpen: false,
         canLeaveOpenDetail: "",
-        singleUnnamedSite: false,
+        singleUnnamedPin: false,
         selectionKey: {
           occurrencePath: "",
           resourceKind: "port",
           publicKey: "vdd",
         },
-        sites: [
+        pins: [
           {
             key: "left",
             displayName: "vdd.left",
             layer: "m1",
-            optionalSite: false,
+            optionalPin: false,
             accessRole: "required_access",
             straightOrientation: "horizontal",
             selectionKey: {
@@ -9649,7 +9649,7 @@ test("Direct vertical and horizontal mating seams render and hit-test in Proport
               {
                 instance: "X1",
                 port: "vdd",
-                siteKey: "",
+                pinKey: "",
                 layer: "m1",
                 rect: vSeam,
                 cutCount: 0,
@@ -9672,7 +9672,7 @@ test("Direct vertical and horizontal mating seams render and hit-test in Proport
             key: "bot",
             displayName: "vdd.bot",
             layer: "m1",
-            optionalSite: false,
+            optionalPin: false,
             accessRole: "required_access",
             straightOrientation: "vertical",
             selectionKey: {
@@ -9698,7 +9698,7 @@ test("Direct vertical and horizontal mating seams render and hit-test in Proport
               {
                 instance: "X2",
                 port: "vdd",
-                siteKey: "",
+                pinKey: "",
                 layer: "m1",
                 rect: hSeam,
                 cutCount: 0,
@@ -9764,19 +9764,19 @@ test("Direct vertical and horizontal mating seams render and hit-test in Proport
           parentNetIndex: 0,
           group: "",
           canLeaveOpen: false,
-          singleUnnamedSite: false,
+          singleUnnamedPin: false,
           selectionKey: {
             occurrencePath: "X1",
             resourceKind: "port",
             publicKey: "vdd",
           },
           obligationStatus: "satisfied_locally",
-          sites: [
+          pins: [
             {
               key: "vert",
               displayName: "vdd.vert",
               layer: "m1",
-              optionalSite: false,
+              optionalPin: false,
               accessRole: "required_access",
               straightOrientation: "horizontal",
               selectionKey: {
@@ -9831,7 +9831,7 @@ test("Direct vertical and horizontal mating seams render and hit-test in Proport
               key: "horiz",
               displayName: "vdd.horiz",
               layer: "m1",
-              optionalSite: false,
+              optionalPin: false,
               accessRole: "required_access",
               straightOrientation: "vertical",
               selectionKey: {
@@ -9916,12 +9916,12 @@ test("Direct vertical and horizontal mating seams render and hit-test in Proport
   // attachment boxes and register hit targets.
   assert.equal(view.mode, "prop");
   assert.equal(
-    view.childAttachmentBoxes.filter((b) => b.siteKey === "vert").length,
+    view.childAttachmentBoxes.filter((b) => b.pinKey === "vert").length,
     1,
     "vertical mating seam draws in Proportional mode",
   );
   assert.equal(
-    view.childAttachmentBoxes.filter((b) => b.siteKey === "horiz").length,
+    view.childAttachmentBoxes.filter((b) => b.pinKey === "horiz").length,
     1,
     "horizontal mating seam draws in Proportional mode",
   );
@@ -10039,19 +10039,19 @@ test("Hiding cut layers hides child attachment cuts, and hiding Mask layers hide
           parentNetIndex: 0,
           group: "",
           canLeaveOpen: false,
-          singleUnnamedSite: false,
+          singleUnnamedPin: false,
           selectionKey: {
             occurrencePath: "XL",
             resourceKind: "port",
             publicKey: "vdd",
           },
           obligationStatus: "satisfied_locally",
-          sites: [
+          pins: [
             {
               key: "left",
               displayName: "vdd.left",
               layer: "m3",
-              optionalSite: false,
+              optionalPin: false,
               accessRole: "required_access",
               straightOrientation: "vertical",
               selectionKey: {
@@ -10369,11 +10369,11 @@ function interfaceBlockSceneData() {
     [x0, y1],
   ];
   const seam = [0, 2400, 0, 2800];
-  const rootSite = (port, key, layer, rect, attachments = []) => ({
+  const rootPin = (port, key, layer, rect, attachments = []) => ({
     key,
     displayName: key ? `${port}.${key}` : port,
     layer,
-    optionalSite: false,
+    optionalPin: false,
     accessRole: "required_access",
     straightOrientation: "horizontal",
     selectionKey: sel("", "pin", key ? `${port}:${key}` : port),
@@ -10391,7 +10391,7 @@ function interfaceBlockSceneData() {
   const seamAttachment = (instance) => ({
     instance,
     port: "vdd",
-    siteKey: "",
+    pinKey: "",
     layer: "m1",
     rect: seam,
     cutCount: 0,
@@ -10399,21 +10399,21 @@ function interfaceBlockSceneData() {
     padRects: [],
     cutRects: [],
   });
-  const rootPort = (name, sites) => ({
+  const rootPort = (name, pins) => ({
     name,
     group: "",
     canLeaveOpen: false,
     canLeaveOpenDetail: "",
-    singleUnnamedSite: sites.length === 1,
+    singleUnnamedPin: pins.length === 1,
     selectionKey: sel("", "port", name),
-    sites,
+    pins,
     sideCoverage: [],
     policyRows: [
       {
         selectionKey: sel("", "requirement", `${name}:all_pins:0`),
         form: "all_pins",
         label: "all pins",
-        siteKeys: sites.map((s) => s.key),
+        pinKeys: pins.map((s) => s.key),
         status: "passed",
         openToParent: false,
         attachments: [],
@@ -10454,14 +10454,14 @@ function interfaceBlockSceneData() {
     portGroups: [],
     ports: [
       rootPort("vdd", [
-        rootSite(
+        rootPin(
           "vdd",
           "left",
           "m1",
           [-3000, 2400, 0, 2800],
           [seamAttachment("X1")],
         ),
-        rootSite(
+        rootPin(
           "vdd",
           "right",
           "m1",
@@ -10469,7 +10469,7 @@ function interfaceBlockSceneData() {
           [seamAttachment("X2")],
         ),
       ]),
-      rootPort("a", [rootSite("a", "", "m2", [-2000, 0, -1700, 3000])]),
+      rootPort("a", [rootPin("a", "", "m2", [-2000, 0, -1700, 3000])]),
     ],
     guarantees: [],
     reportSummary: "checked physical interface passed",
@@ -10498,15 +10498,15 @@ function interfaceBlockSceneData() {
         parentNetIndex: 0,
         group: "",
         canLeaveOpen: false,
-        singleUnnamedSite: true,
+        singleUnnamedPin: true,
         selectionKey: sel(instance, "port", port),
         obligationStatus: "satisfied_locally",
-        sites: [
+        pins: [
           {
             key: "",
             displayName: port,
             layer: "m1",
-            optionalSite: false,
+            optionalPin: false,
             accessRole: "required_access",
             straightOrientation: "vertical",
             selectionKey: sel(instance, "pin", port),
@@ -10673,14 +10673,14 @@ test("Logical <-> Proportional morphs placed children in place: no pin outgrows 
   );
   const api = root._layoutView;
   const view = api.view;
-  const siteId = (inst, port) => `${inst}\0pin\0${port}`;
-  const siteBox = (id) => {
+  const pinId = (inst, port) => `${inst}\0pin\0${port}`;
+  const pinBox = (id) => {
     const boxes = view.hitTargets.filter(
       (ht) => ht.kind === "selection" && ht.id === id,
     );
     assert.equal(boxes.length, 1, "one hit target per child pin");
     const ht = boxes[0];
-    if (ht.hitType !== "site-loops") return [ht.x0, ht.y0, ht.x1, ht.y1];
+    if (ht.hitType !== "pin-loops") return [ht.x0, ht.y0, ht.x1, ht.y1];
     // The exact polygon of the physical end, in device pixels.
     const [x0, y0, x1, y1] = ht.hitRects[0];
     return [
@@ -10700,7 +10700,7 @@ test("Logical <-> Proportional morphs placed children in place: no pin outgrows 
   const sample = () => ({
     scale: view.scale,
     modeT: view.modeT,
-    sites: [siteBox(siteId("X1", "y")), siteBox(siteId("X2", "a"))],
+    pins: [pinBox(pinId("X1", "y")), pinBox(pinId("X2", "a"))],
     labels: labels(),
   });
 
@@ -10759,12 +10759,12 @@ test("Logical <-> Proportional morphs placed children in place: no pin outgrows 
       between(now.scale, from.scale, to.scale, 1e-9, `scale at ${ms} ms`);
       // No pin grows beyond the larger of its two ends, on either axis, nor
       // leaves the span between them.
-      now.sites.forEach((box, i) => {
+      now.pins.forEach((box, i) => {
         for (let k = 0; k < 4; k++) {
           between(
             box[k],
-            from.sites[i][k],
-            to.sites[i][k],
+            from.pins[i][k],
+            to.pins[i][k],
             3,
             `pin ${i} edge ${k} at ${ms} ms toward ${target}`,
           );
@@ -11962,11 +11962,11 @@ test("The legend shows the entries that the view's scenes hold and no others, an
       },
     },
   ];
-  const [vddLeft, vddRight] = iface.ports[0].sites;
-  const aSite = iface.ports[1].sites[0];
-  vddLeft.optionalSite = true;
+  const [vddLeft, vddRight] = iface.ports[0].pins;
+  const aPin = iface.ports[1].pins[0];
+  vddLeft.optionalPin = true;
   vddRight.status = "violated";
-  aSite.incidentalEdgeSides = ["top", "bottom"];
+  aPin.incidentalEdgeSides = ["top", "bottom"];
   const end = (continuable, key) => ({
     endSegment: [-3000, 2400, -3000, 2800],
     outwardDirection: [-1, 0],
@@ -11984,7 +11984,7 @@ test("The legend shows the entries that the view's scenes hold and no others, an
     rect: [-3000, 2400, 0, 2800],
     matingEnds: [end(false, "reaches:vdd:left")],
   };
-  aSite.designated = {
+  aPin.designated = {
     layer: "m2",
     rect: [-2000, 0, -1700, 3000],
     matingEnds: [end(true, "continuable:a")],
@@ -12362,8 +12362,8 @@ test("Metal is drawn from the stack's bottom to its top: a placed child's pins a
     return next;
   });
   // X1's pin is on m2 and X2's on m1: the higher layer is declared first.
-  data.childBoundaries[0].ports[0].sites[0].layer = "m2";
-  data.childBoundaries[1].ports[0].sites[0].layer = "m1";
+  data.childBoundaries[0].ports[0].pins[0].layer = "m2";
+  data.childBoundaries[1].ports[0].pins[0].layer = "m1";
   // The block's own ports too: `a` on m2 before `vdd` on m1.
   data.interface.ports.reverse();
   const { window, root } = await mountFixture(1000, 600, data);
@@ -12457,12 +12457,12 @@ test("Metal is drawn from the stack's bottom to its top: a placed child's pins a
     stacked(lit.slice(0, veil), `${mode} under the veil`);
     stacked(lit.slice(veil + 1), `${mode} over the veil`);
     // Each pin is hit as before: the target does not depend on the order.
-    const sites = view.hitTargets.filter(
+    const pins = view.hitTargets.filter(
       (t) => t.sel && t.sel.resourceKind === "pin" && t.sel.occurrencePath,
     );
     assert.deepEqual(
       Array.from(
-        sites,
+        pins,
         (t) => `${t.sel.occurrencePath}.${t.sel.publicKey}`,
       ).sort(),
       ["X1.y", "X2.a"],
@@ -12473,19 +12473,19 @@ test("Metal is drawn from the stack's bottom to its top: a placed child's pins a
 
   // Interface: its pins' targets are pushed as the pins are drawn. `a` on
   // m2 is declared first and drawn last.
-  const siteOrder = () =>
+  const pinOrder = () =>
     Array.from(
-      view.hitTargets.filter((t) => t.hitType === "site-loops"),
+      view.hitTargets.filter((t) => t.hitType === "pin-loops"),
       (t) => `${t.sel.publicKey}@${t.rank}`,
     );
   api.setMode("interface", true);
-  assert.deepEqual(siteOrder(), ["vdd:left@1", "vdd:right@1", "a@2"]);
+  assert.deepEqual(pinOrder(), ["vdd:left@1", "vdd:right@1", "a@2"]);
   // Under a focus the pins it leaves are drawn first and the ones it lights
   // after, each in the stack's order.
   api.select({ occurrencePath: "", resourceKind: "port", publicKey: "vdd" });
-  assert.deepEqual(siteOrder(), ["a@2", "vdd:left@1", "vdd:right@1"]);
+  assert.deepEqual(pinOrder(), ["a@2", "vdd:left@1", "vdd:right@1"]);
   api.select({ occurrencePath: "", resourceKind: "pin", publicKey: "a" });
-  assert.deepEqual(siteOrder(), ["vdd:left@1", "vdd:right@1", "a@2"]);
+  assert.deepEqual(pinOrder(), ["vdd:left@1", "vdd:right@1", "a@2"]);
   // Where `a` crosses `vdd.left` the smaller pin is hit, as before.
   api.select(null);
   // The place is clear of `vdd.left`'s label, which a click would pin
@@ -12601,7 +12601,7 @@ function comparatorSceneData() {
     },
   ];
   const child = (instance, deviceIndex, place) => {
-    const site = (port, key, parentNet, layer, box, extra = {}) => {
+    const pin = (port, key, parentNet, layer, box, extra = {}) => {
       const lBox = place(box);
       const pBounds = physical(lBox);
       const layerIndex = data.layerIndices[layer][0];
@@ -12627,7 +12627,7 @@ function comparatorSceneData() {
         key,
         displayName: key ? `${port}.${key}` : port,
         layer,
-        optionalSite: false,
+        optionalPin: false,
         accessRole: "required_access",
         straightOrientation: layer === "m2" ? "horizontal" : "vertical",
         selectionKey: sel(instance, "pin", key ? `${port}:${key}` : port),
@@ -12650,16 +12650,16 @@ function comparatorSceneData() {
         ...extra,
       };
     };
-    const port = (childPort, parentNet, sites) => ({
+    const port = (childPort, parentNet, pins) => ({
       childPort,
       parentNet,
       parentNetIndex: netIndex(parentNet),
       group: "",
       canLeaveOpen: false,
-      singleUnnamedSite: sites.length === 1 && sites[0].key === "",
+      singleUnnamedPin: pins.length === 1 && pins[0].key === "",
       selectionKey: sel(instance, "port", childPort),
       obligationStatus: "covered_by_public_requirement",
-      sites,
+      pins,
       policyRows: [],
       inspector: inspector("child_port", "covered_by_public_requirement"),
     });
@@ -12708,16 +12708,16 @@ function comparatorSceneData() {
       ],
       portGroups: [],
       ports: [
-        port("a", input, [site("a", "", input, "m1", [-88, 5, -82, 95])]),
+        port("a", input, [pin("a", "", input, "m1", [-88, 5, -82, 95])]),
         port("vdd", "vdd", [
-          site("vdd", "left", "vdd", "m1", [-70, 5, -64, 95], {
+          pin("vdd", "left", "vdd", "m1", [-70, 5, -64, 95], {
             attachments: attachment,
           }),
-          site("vdd", "right", "vdd", "m1", [-30, 5, -24, 95]),
-          site("vdd", "bus", "vdd", "m2", [-95, 40, -5, 46]),
+          pin("vdd", "right", "vdd", "m1", [-30, 5, -24, 95]),
+          pin("vdd", "bus", "vdd", "m2", [-95, 40, -5, 46]),
         ]),
         port("vss", "vss", [
-          site("vss", "right", "vss", "m1", [-16, 5, -10, 95], {
+          pin("vss", "right", "vss", "m1", [-16, 5, -10, 95], {
             status: "violated",
             inspector: inspector("pin", "violated"),
           }),
@@ -12735,9 +12735,9 @@ function comparatorSceneData() {
   ];
   // XR is XL mirrored, so its pins' keys are mirrored too: its `left` lies
   // on its right. The block's own pins forward the outer one of each child.
-  const [vddLeft, vddRight] = data.interface.ports[0].sites;
-  vddLeft.origins = [{ instance: "XL", port: "vdd", siteKey: "left" }];
-  vddRight.origins = [{ instance: "XR", port: "vdd", siteKey: "left" }];
+  const [vddLeft, vddRight] = data.interface.ports[0].pins;
+  vddLeft.origins = [{ instance: "XL", port: "vdd", pinKey: "left" }];
+  vddRight.origins = [{ instance: "XR", port: "vdd", pinKey: "left" }];
   return { data, viaEntity };
 }
 
@@ -12880,7 +12880,7 @@ test("A placed child's pins are labelled by the focus alone: none at rest in Log
     `${instance} vdd.right`,
     `${instance} vss.right`,
   ];
-  const siteLabel = /^(a \(a[lr]\)|vdd\.(left|right|bus)|vss\.right)$/;
+  const pinLabel = /^(a \(a[lr]\)|vdd\.(left|right|bus)|vss\.right)$/;
 
   for (const mode of ["logical", "prop"]) {
     api.setMode(mode, true);
@@ -12892,7 +12892,7 @@ test("A placed child's pins are labelled by the focus alone: none at rest in Log
     assert.deepEqual(childLabelTexts(view), [], `${mode}: no label at rest`);
     const texts = rec.texts.map((t) => t.text);
     assert.deepEqual(
-      texts.filter((t) => siteLabel.test(t)),
+      texts.filter((t) => pinLabel.test(t)),
       [],
       `${mode}: no pin's label is drawn at rest`,
     );
@@ -13057,7 +13057,7 @@ test("Interface mode keeps its pins' labels at rest, hovers a pin at its label a
   for (const ht of view.hitTargets) {
     assert.equal(
       Boolean(ht.clickOnly),
-      ht.hitType === "site-loops" || ht.hitType === "segment",
+      ht.hitType === "pin-loops" || ht.hitType === "segment",
       `${ht.id}: ${ht.hitType || "label"}`,
     );
   }
@@ -13243,13 +13243,12 @@ test("A host focus leaves Interface mode for Mask where Interface draws nothing 
   assert.deepEqual(shownPort.missing.nets, []);
   // On a layer where the port has a pin it stays too, and on one where it
   // has none it goes to Mask, which has the net's shapes on that layer.
-  const siteLayer = port.view.data.interface.ports.find(
-    (p) => p.name === "busy",
-  ).sites[0].layer;
-  const onSiteLayer = port.focus({ nets: ["busy"], layer: siteLayer });
+  const pinLayer = port.view.data.interface.ports.find((p) => p.name === "busy")
+    .pins[0].layer;
+  const onPinLayer = port.focus({ nets: ["busy"], layer: pinLayer });
   assert.equal(port.view.mode, "interface");
-  assert.deepEqual(onSiteLayer.shown.nets, ["busy"]);
-  assert.equal(onSiteLayer.shown.layer, siteLayer);
+  assert.deepEqual(onPinLayer.shown.nets, ["busy"]);
+  assert.equal(onPinLayer.shown.layer, pinLayer);
   port.window.close();
 
   // One internal net beside a port's takes the whole focus to Mask, where

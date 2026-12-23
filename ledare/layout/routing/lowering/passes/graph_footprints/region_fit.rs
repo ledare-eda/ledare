@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A pin at a child's checked site as what lands on it is held there
-//! (`Contact`): whether and where a footprint about its point fits a maximal
-//! rectangle of the site, on the grid, and the differences that hold it
+//! A graph's pin that is a child's checked pin, as what lands on it is held
+//! there (`Contact`): whether and where a footprint about its point fits a
+//! maximal rectangle of the pin, on the grid, and the differences that hold it
 //! there; a pad's box as such a footprint; and the names and the bound of the
-//! choices between those rectangles. The sites' windows, the accesses'
+//! choices between those rectangles. The pins' windows, the accesses'
 //! landings and the pads' orientations share them.
 
 use exact::{Ordered, floor_div_wide};
@@ -19,15 +19,15 @@ use via_rows::OptionRows;
 /// Where a contact's point may stand, `(low_x, high_x, low_y, high_y)`.
 pub(super) type PointBounds = (i128, i128, i128, i128);
 
-/// A pin at a child's checked site (`site`), on `layer`: the site as the
-/// reasons say it (`desc`); the variables that the pin moves with, its
+/// A graph's pin (`pin`) that is a child's checked pin (`checked`), on
+/// `layer`: how the reasons say it (`desc`); the variables that it moves with, its
 /// frame's in x and its row's in y, each with its offset as placed
-/// (`frame_at`, `row_at`), as the site's region stands as placed; and the
+/// (`frame_at`, `row_at`), as the pin's region stands as placed; and the
 /// grid.
 pub(super) struct Contact<'a> {
     pub(super) pin: &'a str,
     pub(super) layer: &'a str,
-    pub(super) site: &'a lowered_rows::SiteInfo,
+    pub(super) checked: &'a lowered_rows::CheckedPin,
     pub(super) desc: String,
     pub(super) frame: &'a str,
     pub(super) frame_at: i128,
@@ -41,7 +41,7 @@ impl<'a> Contact<'a> {
         held_rows: &'a RowsHeld,
         pin: &'a str,
         layer: &'a str,
-        site: &'a lowered_rows::SiteInfo,
+        checked: &'a lowered_rows::CheckedPin,
         grid: i64,
     ) -> Contact<'a> {
         let frame = held_rows
@@ -52,8 +52,8 @@ impl<'a> Contact<'a> {
         Contact {
             pin,
             layer,
-            site,
-            desc: site.describe(pin, layer),
+            checked,
+            desc: checked.describe(pin, layer),
             frame,
             frame_at: i128::from(held_rows.rows_at.get(frame).copied().unwrap_or(0)),
             row,
@@ -63,13 +63,13 @@ impl<'a> Contact<'a> {
     }
 
     /// Where the point that footprint `fp` is about may stand so that `rect`,
-    /// a rectangle of the site's, holds `fp` (`rect_bounds_for_footprint`).
+    /// a rectangle of the pin's, holds `fp` (`rect_bounds_for_footprint`).
     pub(super) fn fits(&self, rect: &Rect, fp: Region) -> Option<PointBounds> {
         rect_bounds_for_footprint(rect, fp, self.frame_at, self.row_at, self.grid)
     }
 
     /// The differences that hold `node`'s point within `bounds`, each saying
-    /// `what` of the site it is and naming `names`.
+    /// `what` of the pin it is and naming `names`.
     pub(super) fn point_within(
         &self,
         node: &str,
@@ -82,7 +82,7 @@ impl<'a> Contact<'a> {
     }
 
     /// The differences that hold `pad`, via `via`'s on the pin's layer, whose
-    /// edges are the solve's own, within `rect` of the site.
+    /// edges are the solve's own, within `rect` of the pin.
     pub(super) fn pad_within(
         &self,
         via: &str,

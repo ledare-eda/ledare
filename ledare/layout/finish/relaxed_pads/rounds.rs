@@ -20,10 +20,10 @@ use relaxed_widths::mirror;
 use tech::Tech;
 
 use super::{
-    AMBIGUOUS_IMAGE, CHECKED_SITE, CORNER_NECK, Candidates, Decided, Discover, EndKey, EndPad,
+    AMBIGUOUS_IMAGE, CHECKED_PIN, CORNER_NECK, Candidates, Decided, Discover, EndKey, EndPad,
     Found, IMAGE_FILL, IMAGE_PAD_BLOCKED, IMAGE_STATED, Judge, LandingKey, Mirror, MirrorGroup,
     NO_IMAGE_PAD, NOTCH, Nets, ON_PIN, Options, PARTNER_FILL_STATED, Proposal, SPACING,
-    STATED_FILL, Scoped, Stop, add_joined, checked_site_blocks, contested_pads, end_key, key_order,
+    STATED_FILL, Scoped, Stop, add_joined, checked_pin_blocks, contested_pads, end_key, key_order,
     match_fills, mirror_groups, stated, stated_axes, symmetric, vertical,
 };
 
@@ -588,8 +588,8 @@ impl<'a, E> Rounds<'a, E> {
                 p.shape.metal(),
                 &state.near,
             )?;
-            if w.is_empty() && checked_site_blocks(room, &c.shape, &p.shape) {
-                w = CHECKED_SITE.into();
+            if w.is_empty() && checked_pin_blocks(room, &c.shape, &p.shape) {
+                w = CHECKED_PIN.into();
             }
             whys.push(w);
         }
@@ -644,9 +644,9 @@ impl<'a, E> Rounds<'a, E> {
         if fills.iter().any(|f| {
             group
                 .iter()
-                .any(|(_, c, _, _)| checked_site_blocks(self.room, &c.shape, f))
+                .any(|(_, c, _, _)| checked_pin_blocks(self.room, &c.shape, f))
         }) {
-            return Ok((fills, CHECKED_SITE.into()));
+            return Ok((fills, CHECKED_PIN.into()));
         }
         if self.options.keep_pins {
             let metals: Vec<Metal<'_>> = drawn.iter().chain(&fills).map(Kept::metal).collect();

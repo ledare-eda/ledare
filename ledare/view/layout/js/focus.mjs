@@ -89,7 +89,7 @@ import { currentExtent, reveal } from "./camera.mjs";
 import { resize, setMode, syncChrome } from "./chrome.mjs";
 import { nonDegenerateBox } from "./decode.mjs";
 import { draw } from "./draw_scene.mjs";
-import { resolveSiteLayerStyle } from "./interface_geom.mjs";
+import { resolvePinLayerStyle } from "./interface_geom.mjs";
 import { shapeRelation } from "./labels.mjs";
 
 const MAX_GDS_FALLBACK_PLACEMENTS = 1024;
@@ -576,11 +576,11 @@ function interfaceLacksSpec(data, iface, spec) {
   if (layers !== null && layers.length === 0) return false;
   const ports = iface.ports || [];
   const draws = (port) =>
-    (port.sites || []).some(
+    (port.pins || []).some(
       (s) =>
         (s._loops || []).length > 0 &&
         (layers === null ||
-          layers.includes(resolveSiteLayerStyle(data, s.layer).index)),
+          layers.includes(resolvePinLayerStyle(data, s.layer).index)),
     );
   const nets = spec.nets || [];
   if (nets.length > 0) {
@@ -748,7 +748,7 @@ export function applyFocus(view, spec, options = {}) {
         pushUnique(missing.nets, rawName);
         continue;
       }
-      const geomSites = (port.sites || []).filter(
+      const geomPins = (port.pins || []).filter(
         (s) => (s._loops || []).length > 0,
       );
       const ni = data.nets.findIndex((n) => n.name === rawName);
@@ -757,8 +757,8 @@ export function applyFocus(view, spec, options = {}) {
           pushUnique(missing.nets, rawName);
           continue;
         }
-        const hasOnLayer = geomSites.some((s) =>
-          resolvedLayers.includes(resolveSiteLayerStyle(data, s.layer).index),
+        const hasOnLayer = geomPins.some((s) =>
+          resolvedLayers.includes(resolvePinLayerStyle(data, s.layer).index),
         );
         if (hasOnLayer) {
           if (ni >= 0) pushUnique(focus.nets, ni);
@@ -768,7 +768,7 @@ export function applyFocus(view, spec, options = {}) {
         } else {
           pushUnique(missing.nets, rawName);
         }
-      } else if (geomSites.length > 0) {
+      } else if (geomPins.length > 0) {
         if (ni >= 0) pushUnique(focus.nets, ni);
         pushUnique(focus.netNames, rawName);
         pushUnique(shown.nets, rawName);
@@ -841,11 +841,11 @@ export function applyFocus(view, spec, options = {}) {
     } else if (requestedDevices.length === 0) {
       const hasAnyOnLayer = isInterfaceMode
         ? (iface?.ports || []).some((p) =>
-            (p.sites || []).some(
+            (p.pins || []).some(
               (s) =>
                 (s._loops || []).length > 0 &&
                 resolvedLayers.includes(
-                  resolveSiteLayerStyle(data, s.layer).index,
+                  resolvePinLayerStyle(data, s.layer).index,
                 ),
             ),
           )
@@ -979,9 +979,9 @@ export function applyFocus(view, spec, options = {}) {
       if (isInterfaceMode && iface) {
         const netNameSet = new Set(focus.netNames || []);
         for (const p of iface.ports || []) {
-          for (const s of p.sites || []) {
+          for (const s of p.pins || []) {
             if ((s._loops || []).length === 0) continue;
-            const style = resolveSiteLayerStyle(data, s.layer);
+            const style = resolvePinLayerStyle(data, s.layer);
             const matched =
               netNameSet.size > 0
                 ? netNameSet.has(p.name) &&

@@ -141,15 +141,15 @@ message InterfacePort {
   string group = 2;
   // Whether a parent is permitted to leave this port unconnected.
   bool can_leave_open = 3;
-  // True iff this port exposes exactly one unnamed pin (`sites[0].key == ""`).
-  bool single_unnamed_site = 4;
+  // True iff this port exposes exactly one unnamed pin (`pins[0].key == ""`).
+  bool single_unnamed_pin = 4;
   // Access pins in authored order.
-  repeated Site sites = 5;
+  repeated InterfacePin pins = 5;
 }
 
 // One physical access pin belonging to an `InterfacePort`.
-message Site {
-  // Pin key local to the port; empty iff `InterfacePort.single_unnamed_site`.
+message InterfacePin {
+  // Pin key local to the port; empty iff `InterfacePort.single_unnamed_pin`.
   string key = 1;
   // Conductor layer name, e.g. "m1", "m2", "m3".
   string layer = 2;
@@ -162,10 +162,10 @@ message Site {
   // Optional designated conductor strip for mating/continuation.
   DesignatedConductor designated = 5;
   // Whether this pin is optional extra access beyond required feeds.
-  bool optional_site = 6;
+  bool optional_pin = 6;
   // Direct child pin origins contributing to this pin (supports multi-source
   // unions).
-  repeated SiteOrigin origins = 7;
+  repeated PinOrigin origins = 7;
 }
 
 // Canonical representation of an orthogonal planar region in integer nm:
@@ -205,10 +205,10 @@ message MatingEnd {
 }
 
 // Direct child origin of a forwarded or unioned pin.
-message SiteOrigin {
+message PinOrigin {
   string instance = 1;
   string port = 2;
-  string site_key = 3;
+  string pin_key = 3;
 }
 
 // Published guarantee on the block's boundary.
@@ -232,7 +232,7 @@ message PublishedPositionGuarantee {
 
 message MatingOfferGuarantee {
   string port = 1;
-  string site_key = 2;
+  string pin_key = 2;
   Port.Edge side = 3;
   bool continuable = 4;
 }
@@ -266,13 +266,13 @@ message ChildRequirementOrigin {
 
 message ConnectRequirement {
   ConnectForm form = 1;
-  repeated string site_keys = 2;
+  repeated string pin_keys = 2;
 }
 
 message WholeForwardRequirement {
   string instance = 1;
   string child_port = 2;
-  repeated string site_keys = 3;
+  repeated string pin_keys = 3;
   // Resolved connect choices inherited from the forwarded child port,
   // populated on checked emission and verified on publication so downstream
   // parents preserve `any_of` / `all_of` semantics across forwarding chains.
@@ -311,7 +311,7 @@ message DrawingBindings {
   repeated FinishingProvenance finishing_provenance = 9;
   // Pin-to-backing-pin and geometric representative associations keeping
   // overlapping contributions distinct even at identical coordinates.
-  repeated SiteBacking site_backings = 10;
+  repeated PinBacking pin_backings = 10;
   // Pure geometry metadata for subcells flattened during drawing so subcell
   // provenance can be merged after drawing without coupling ancestor draw
   // actions to subcell `DrawingBindings`. Must be empty in merged/validated
@@ -323,22 +323,22 @@ message DrawingBindings {
   // flattening never invents subcell-owned pin attribution even when local
   // routing or via pads overlap the copied pin.
   repeated uint32 unattributed_copied_pins = 12;
-  // True once `site_backings` has been bound against an explicit authored
+  // True once `pin_backings` has been bound against an explicit authored
   // `PhysicalInterface` (including for checked private subcells), so bottom-up
   // subcell flattening preserves authored private pin keys instead of
   // replacing them with synthetic pin-order keys.
-  bool authored_sites_bound = 13;
+  bool authored_pins_bound = 13;
   // Transformed private subcell pin regions preserved across subcell
   // flattening so external wiring can recognize legal via landings inside
   // composite private pins while still verifying genuine same-layer support
   // and all underlying schematic child obligations.
-  repeated PrivateSite private_sites = 14;
+  repeated PrivatePin private_pins = 14;
 }
 
-message PrivateSite {
+message PrivatePin {
   string scope = 1;
   string port = 2;
-  string site_key = 3;
+  string pin_key = 3;
   string layer = 4;
   CanonicalRegion region = 5;
 }
@@ -446,9 +446,9 @@ message ForwardedCopy {
   string scope = 1;
   string instance = 2;
   string child_port = 3;
-  string child_site_key = 4;
+  string child_pin_key = 4;
   string parent_port = 5;
-  string parent_site_key = 6;
+  string parent_pin_key = 6;
   string layer = 7;
   Rect rect = 8;
   uint32 pin_index = 9;
@@ -457,7 +457,7 @@ message ForwardedCopy {
   CanonicalRegion region = 10;
   // Originating cell-0 pin index inside a placed subcell before flattening,
   // retained on unmerged local placeholders so `merge-bindings` expands only
-  // the originating subcell pin's `SiteBacking`s when multiple subcell pins
+  // the originating subcell pin's `PinBacking`s when multiple subcell pins
   // overlap on the same port and layer. Cleared once merged.
   optional uint32 child_pin_index = 11;
 }
@@ -488,9 +488,9 @@ message FinishingProvenance {
   string origin_contribution_id = 10;
 }
 
-message SiteBacking {
+message PinBacking {
   string port = 1;
-  string site_key = 2;
+  string pin_key = 2;
   // Backing indices into cell 0's `Geometry.pins`.
   repeated uint32 pin_indices = 3;
   // Backing indices into cell 0's `Geometry.shapes`.
@@ -502,7 +502,7 @@ message SiteBacking {
   // geometric reference points, not Magic resistance-extraction points
   // (`ledare.Extraction.PinPoint`); join against actual extraction outputs via
   // `pin_indices` and `pin_shape_ordinals`.
-  repeated SitePoint representative_points = 6;
+  repeated InteriorPoint representative_points = 6;
   // Exact canonical region of the backed pin in local coordinates.
   CanonicalRegion region = 7;
   // Conductor layer of the backed pin when all backing slices share one
@@ -518,7 +518,7 @@ message SiteBacking {
 
 // Geometric interior representative point of a backed pin (distinct from
 // electrical extraction points in `ledare/circuit/extraction.proto`).
-message SitePoint {
+message InteriorPoint {
   string layer = 1;
   int64 x_nm = 2;
   int64 y_nm = 3;
@@ -575,7 +575,7 @@ message InterfaceCheckEntry {
   InterfaceCheckStatus status = 3;
   string occurrence_path = 4;
   string port = 5;
-  string site_key = 6;
+  string pin_key = 6;
   repeated AttachmentEvent attachment_events = 7;
   repeated ComponentPath component_paths = 8;
   repeated string covering_requirements = 9;
@@ -591,7 +591,7 @@ message InterfaceCheckEntry {
 message AttachmentEvent {
   string instance = 1;
   string port = 2;
-  string site_key = 3;
+  string pin_key = 3;
   string layer = 4;
   Rect rect = 5;
   uint32 cut_count = 6;
@@ -604,7 +604,7 @@ message ComponentPath {
 
 message Counterexample {
   string description = 1;
-  repeated string connected_sites = 2;
+  repeated string connected_pins = 2;
   repeated string unfed_branches = 3;
 }
 

@@ -13,7 +13,7 @@
 //!   of multi-layer stacks. Defer any other via layer overlapping child pins
 //!   without adding cut-to-pin edges yet.
 //! - Second pass: compute baseline external components while excluding every
-//!   pad and cut of all still-deferred via stacks, admit each `PrivateSite` on
+//!   pad and cut of all still-deferred via stacks, admit each `PrivatePin` on
 //!   `(net, layer)` wholly backed by non-excluded parent wire/terminal pieces
 //!   and child pins in one baseline component, and evaluate deferred vias
 //!   against those verified surfaces (repeating only while strictly more
@@ -25,15 +25,14 @@ use cell_rust_proto::ledare::Rect as ProtoRect;
 use geometry::Rect;
 use physical_interface::region::Region;
 use physical_interface_rust_proto::ledare::{
-    AttachmentEvent, InterfaceCheckEntry, InterfaceCheckEntryKind, InterfaceCheckStatus,
-    PrivateSite,
+    AttachmentEvent, InterfaceCheckEntry, InterfaceCheckEntryKind, InterfaceCheckStatus, PrivatePin,
 };
 
 use crate::context::WiringContext;
 use crate::entries::{diagnostic, entry};
 use crate::layer_support::ComponentLayerSupport;
 use crate::locations::strip_scope_prefix;
-use crate::net_graph::{CompId, PlacedSiteInfo, add_edge, compute_components_excluding};
+use crate::net_graph::{CompId, PlacedPinInfo, add_edge, compute_components_excluding};
 use crate::nodes::NetNodes;
 use crate::rules::{WiringRules, rect_enclosed_in_region};
 
@@ -84,7 +83,7 @@ impl ViaGroup {
 /// verified composite private-subcell pin.
 pub(super) struct CompositeLandingSurface {
     pub(super) region: Region,
-    pub(super) site_indices: HashSet<usize>,
+    pub(super) pin_indices: HashSet<usize>,
 }
 
 /// The metal on one layer that a via may land on besides a single pin, as the
@@ -99,7 +98,7 @@ pub(super) struct LayerSurfaces {
     /// baseline external connectivity (including cross-layer verified bridges)
     /// while excluding all deferred vias so no unverified via can bootstrap its
     /// own support.
-    pub(super) wire_site: Vec<CompositeLandingSurface>,
+    pub(super) wire_pin: Vec<CompositeLandingSurface>,
 }
 
 /// What became of a net's via stacks.
@@ -143,7 +142,7 @@ pub(super) fn land_vias(
             deferred_vias.extend(landing.land_directly(via, surfaces));
         }
     }
-    let failed_vias = landing.land_on_private_sites(deferred_vias);
+    let failed_vias = landing.land_on_private_pins(deferred_vias);
 
     // Report failed requested landings even when another route supplies the
     // feed, using normalized local names to resolve nested private scopes.
@@ -257,27 +256,27 @@ impl<'a> ViaLayer<'a> {
     /// for this via, so incidental overlap with unselected child pins from
     /// another component neither rejects a valid landing nor falsely bridges
     /// that component.
-    fn qualifying_composite_site_indices(
+    fn qualifying_composite_pin_indices(
         &self,
         surfaces: &[CompositeLandingSurface],
         rules: &WiringRules,
     ) -> Option<HashSet<usize>> {
         let mut qualified = false;
-        let mut allowed_sites: HashSet<usize> = HashSet::new();
+        let mut allowed_pins: HashSet<usize> = HashSet::new();
         for surface in surfaces {
             if self.lands_within(&surface.region, rules) {
                 qualified = true;
-                allowed_sites.extend(surface.site_indices.iter().copied());
+                allowed_pins.extend(surface.pin_indices.iter().copied());
             }
         }
-        qualified.then_some(allowed_sites)
+        qualified.then_some(allowed_pins)
     }
 }
 
 /// A via layer over child pins that the first pass found no landing for.
 struct DeferredVia<'a> {
     via: ViaLayer<'a>,
-    overlapped_site_indices: Vec<usize>,
+    overlapped_pin_indices: Vec<usize>,
 }
 
 /// The nodes of every via stack that has a layer in `deferred_vias`.
@@ -309,39 +308,38 @@ impl<'a> Landing<'a, '_> {
         surfaces: &LayerSurfaces,
     ) -> Option<DeferredVia<'a>> {
         let rules = &self.context.rules;
-        let placed_sites = &self.nodes.placed_sites;
-        let site_indices = self.nodes.sites_by_layer.get(&via.layer)?;
+        let placed_pins = &self.nodes.placed_pins;
+        let pin_indices = self.nodes.pins_by_layer.get(&via.layer)?;
 
-        let qualifying_sites: Vec<&PlacedSiteInfo> = site_indices
+        let qualifying_pins: Vec<&PlacedPinInfo> = pin_indices
             .iter()
-            .map(|&s_idx| &placed_sites[s_idx])
-            .filter(|site| via.lands_within(&site.region, rules))
+            .map(|&s_idx| &placed_pins[s_idx])
+            .filter(|pin| via.lands_within(&pin.region, rules))
             .collect();
-        if !qualifying_sites.is_empty() {
+        if !qualifying_pins.is_empty() {
             let landing_bbox = bounding_box_of(via.rects());
-            for site in qualifying_sites {
+            for pin in qualifying_pins {
                 for &(cut_nid, _, _) in &via.cuts {
-                    add_edge(self.adj, site.node_id, cut_nid);
+                    add_edge(self.adj, pin.node_id, cut_nid);
                 }
                 let cut_count = via.cuts.len() as u32;
-                let ev = site.attachment(self.net, landing_bbox.map(to_pi_rect), cut_count);
+                let ev = pin.attachment(self.net, landing_bbox.map(to_pi_rect), cut_count);
                 self.attachments.push((via.key, ev));
             }
             return None;
         }
 
-        let overlapped_site_indices: Vec<usize> = site_indices
+        let overlapped_pin_indices: Vec<usize> = pin_indices
             .iter()
             .copied()
-            .filter(|&s_idx| via.overlaps(&placed_sites[s_idx].region))
+            .filter(|&s_idx| via.overlaps(&placed_pins[s_idx].region))
             .collect();
-        if overlapped_site_indices.is_empty() {
+        if overlapped_pin_indices.is_empty() {
             return None;
         }
-        if let Some(allowed_sites) =
-            via.qualifying_composite_site_indices(&surfaces.wire_site, rules)
+        if let Some(allowed_pins) = via.qualifying_composite_pin_indices(&surfaces.wire_pin, rules)
         {
-            self.attach_composite(&via, &overlapped_site_indices, &allowed_sites);
+            self.attach_composite(&via, &overlapped_pin_indices, &allowed_pins);
             return None;
         }
         let supported_by_parent_wire = via.lands_within(&surfaces.wires, rules);
@@ -350,18 +348,18 @@ impl<'a> Landing<'a, '_> {
         }
         Some(DeferredVia {
             via,
-            overlapped_site_indices,
+            overlapped_pin_indices,
         })
     }
 
     /// Second pass: evaluates deferred vias against verified private-subcell
     /// surfaces backed by baseline external components (excluding all
     /// still-deferred vias' own pads and cuts). Returns the vias that fail.
-    fn land_on_private_sites(
+    fn land_on_private_pins(
         &mut self,
         mut deferred_vias: Vec<DeferredVia<'a>>,
     ) -> Vec<DeferredVia<'a>> {
-        if self.context.input.drawing_bindings.private_sites.is_empty() {
+        if self.context.input.drawing_bindings.private_pins.is_empty() {
             return deferred_vias;
         }
         while !deferred_vias.is_empty() {
@@ -369,15 +367,15 @@ impl<'a> Landing<'a, '_> {
             let mut newly_verified = false;
             let mut still_deferred: Vec<DeferredVia<'_>> = Vec::with_capacity(deferred_vias.len());
             for d in deferred_vias {
-                let qualified_sites =
+                let qualified_pins =
                     verified_private_surfaces
                         .get(&d.via.layer)
                         .and_then(|surfaces| {
                             d.via
-                                .qualifying_composite_site_indices(surfaces, &self.context.rules)
+                                .qualifying_composite_pin_indices(surfaces, &self.context.rules)
                         });
-                if let Some(allowed_sites) = qualified_sites {
-                    self.attach_composite(&d.via, &d.overlapped_site_indices, &allowed_sites);
+                if let Some(allowed_pins) = qualified_pins {
+                    self.attach_composite(&d.via, &d.overlapped_pin_indices, &allowed_pins);
                     newly_verified = true;
                 } else {
                     still_deferred.push(d);
@@ -415,11 +413,11 @@ impl<'a> Landing<'a, '_> {
         layer: &str,
         baseline_comp_of: &[CompId],
     ) -> Vec<CompositeLandingSurface> {
-        let private_on_layer: Vec<&PrivateSite> = self
+        let private_on_layer: Vec<&PrivatePin> = self
             .context
             .input
             .drawing_bindings
-            .private_sites
+            .private_pins
             .iter()
             .filter(|ps| ps.layer == layer)
             .collect();
@@ -428,7 +426,7 @@ impl<'a> Landing<'a, '_> {
         }
         let Some(layer_support) = ComponentLayerSupport::on_layer(
             &self.nodes.all,
-            &self.nodes.placed_sites,
+            &self.nodes.placed_pins,
             baseline_comp_of,
             layer,
         ) else {
@@ -451,7 +449,7 @@ impl<'a> Landing<'a, '_> {
             if let Some(cid) = layer_support.covering_component(&ps_reg, false) {
                 surfaces.push(CompositeLandingSurface {
                     region: ps_reg,
-                    site_indices: layer_support.child_sites_for_comp(cid),
+                    pin_indices: layer_support.child_pins_for_comp(cid),
                 });
             }
         }
@@ -459,37 +457,37 @@ impl<'a> Landing<'a, '_> {
     }
 
     /// Attaches a qualified composite via landing (wire+pin or verified
-    /// private pin) to the overlapped child pins that `allowed_sites` holds,
+    /// private pin) to the overlapped child pins that `allowed_pins` holds,
     /// connecting each pin only to the cuts whose own rectangle physically
-    /// overlaps `site.region` and emitting a cut [`AttachmentEvent`] only for
+    /// overlaps `pin.region` and emitting a cut [`AttachmentEvent`] only for
     /// pins overlapped by at least one cut.
     fn attach_composite(
         &mut self,
         via: &ViaLayer<'a>,
-        overlapped_site_indices: &[usize],
-        allowed_sites: &HashSet<usize>,
+        overlapped_pin_indices: &[usize],
+        allowed_pins: &HashSet<usize>,
     ) {
         let landing_region = Region::from_rects(via.rects()).unwrap_or_else(|_| Region::empty());
-        for s_idx in overlapped_site_indices {
-            if !allowed_sites.contains(s_idx) {
+        for s_idx in overlapped_pin_indices {
+            if !allowed_pins.contains(s_idx) {
                 continue;
             }
-            let site = &self.nodes.placed_sites[*s_idx];
-            let mut site_cut_rects: Vec<Rect> = Vec::new();
+            let pin = &self.nodes.placed_pins[*s_idx];
+            let mut pin_cut_rects: Vec<Rect> = Vec::new();
             for &(cut_nid, _, cut_rect) in &via.cuts {
-                if site.region.overlaps_interior_rect(&cut_rect) {
-                    add_edge(self.adj, site.node_id, cut_nid);
-                    site_cut_rects.push(cut_rect);
+                if pin.region.overlaps_interior_rect(&cut_rect) {
+                    add_edge(self.adj, pin.node_id, cut_nid);
+                    pin_cut_rects.push(cut_rect);
                 }
             }
-            if !site_cut_rects.is_empty() {
-                let site_cut_count = site_cut_rects.len() as u32;
-                let clipped_bbox = site
+            if !pin_cut_rects.is_empty() {
+                let pin_cut_count = pin_cut_rects.len() as u32;
+                let clipped_bbox = pin
                     .region
                     .intersect(&landing_region)
                     .bounds()
-                    .or_else(|| bounding_box_of(site_cut_rects.into_iter()));
-                let ev = site.attachment(self.net, clipped_bbox.map(to_pi_rect), site_cut_count);
+                    .or_else(|| bounding_box_of(pin_cut_rects.into_iter()));
+                let ev = pin.attachment(self.net, clipped_bbox.map(to_pi_rect), pin_cut_count);
                 self.attachments.push((via.key, ev));
             }
         }
@@ -500,12 +498,12 @@ impl<'a> Landing<'a, '_> {
         let locations = &self.context.locations;
         let via = &failed.via;
         let (scope, via_name) = via.key;
-        let overlapped_sites: Vec<&PlacedSiteInfo> = failed
-            .overlapped_site_indices
+        let overlapped_pins: Vec<&PlacedPinInfo> = failed
+            .overlapped_pin_indices
             .iter()
-            .map(|&s_idx| &self.nodes.placed_sites[s_idx])
+            .map(|&s_idx| &self.nodes.placed_pins[s_idx])
             .collect();
-        let site_names: Vec<String> = overlapped_sites.iter().map(|s| s.display_name()).collect();
+        let pin_names: Vec<String> = overlapped_pins.iter().map(|s| s.display_name()).collect();
         let local_via_name = strip_scope_prefix(scope, via_name);
         let key_scope = if scope.is_empty() {
             local_via_name.to_string()
@@ -518,34 +516,34 @@ impl<'a> Landing<'a, '_> {
                  child pin(s) [{}] without an actual cut; a via pad cannot attach \
                  as a same-layer wire",
                 via.layer,
-                site_names.join(", ")
+                pin_names.join(", ")
             )
-        } else if overlapped_sites.len() > 1 {
+        } else if overlapped_pins.len() > 1 {
             format!(
                 "parent via `{key_scope}` on `{}` (net `{net}`) straddles \
                  multiple child pins [{}] instead of landing wholly inside one pin",
                 via.layer,
-                site_names.join(", ")
+                pin_names.join(", ")
             )
         } else {
             format!(
                 "parent via `{key_scope}` on `{}` (net `{net}`) overlaps child \
                  pin `{}` but its required pads or cut enclosures do not lie wholly \
                  within that pin's exact region",
-                via.layer, site_names[0]
+                via.layer, pin_names[0]
             )
         };
-        let first_site = overlapped_sites[0];
+        let first_pin = overlapped_pins[0];
         let declaring_loc = locations
-            .instance_use(&first_site.instance)
+            .instance_use(&first_pin.instance)
             .or_else(|| locations.interface_loc());
         let using_loc = locations
             .via_use(scope, via_name)
             .or_else(|| declaring_loc.clone());
         InterfaceCheckEntry {
-            occurrence_path: first_site.instance.clone(),
-            port: first_site.port.clone(),
-            site_key: first_site.site_key.clone(),
+            occurrence_path: first_pin.instance.clone(),
+            port: first_pin.port.clone(),
+            pin_key: first_pin.pin_key.clone(),
             diagnostics: vec![diagnostic(detail, "via_landing", declaring_loc, using_loc)],
             ..entry(
                 format!(

@@ -27,26 +27,26 @@ pub(super) enum GraphNodeKind {
     ParentViaPad { layer: String, rect: Rect },
     ParentCut,
     ParentTerminal { layer: String, rect: Rect },
-    ChildSite { layer: String, region: Region },
+    ChildPin { layer: String, region: Region },
 }
 
 /// One placed checked child pin transformed into cell 0's frame.
 #[derive(Clone, Debug)]
-pub(super) struct PlacedSiteInfo {
+pub(super) struct PlacedPinInfo {
     pub(super) node_id: usize,
     pub(super) instance: String,
     pub(super) port: String,
-    pub(super) site_key: String,
+    pub(super) pin_key: String,
     pub(super) layer: String,
     pub(super) region: Region,
 }
 
-impl PlacedSiteInfo {
+impl PlacedPinInfo {
     pub(super) fn display_name(&self) -> String {
-        if self.site_key.is_empty() {
+        if self.pin_key.is_empty() {
             format!("{}.{}", self.instance, self.port)
         } else {
-            format!("{}.{}:{}", self.instance, self.port, self.site_key)
+            format!("{}.{}:{}", self.instance, self.port, self.pin_key)
         }
     }
 
@@ -61,7 +61,7 @@ impl PlacedSiteInfo {
         AttachmentEvent {
             instance: self.instance.clone(),
             port: self.port.clone(),
-            site_key: self.site_key.clone(),
+            pin_key: self.pin_key.clone(),
             layer: self.layer.clone(),
             rect: rect.into(),
             cut_count,
@@ -91,8 +91,8 @@ pub(super) struct NetGraph {
     pub(super) nodes: Vec<GraphNode>,
     pub(super) adj: Vec<Vec<usize>>,
     pub(super) comp_of: Vec<CompId>,
-    pub(super) placed_sites: Vec<PlacedSiteInfo>,
-    pub(super) child_site_index: HashMap<(String, String, String), usize>,
+    pub(super) placed_pins: Vec<PlacedPinInfo>,
+    pub(super) child_pin_index: HashMap<(String, String, String), usize>,
     pub(super) shape_to_nodes: HashMap<u32, Vec<usize>>,
     pub(super) finishing_shapes: Vec<FinishingShapeInfo>,
     pub(super) attachments: Vec<AttachmentEvent>,
@@ -154,7 +154,7 @@ impl NetGraph {
         &self,
         comp: CompId,
         layer: &str,
-        allowed_child_site_nodes: &HashSet<usize>,
+        allowed_child_pin_nodes: &HashSet<usize>,
     ) -> Region {
         let mut rects: Vec<Rect> = Vec::new();
         for (node_id, node) in self.nodes.iter().enumerate() {
@@ -169,9 +169,9 @@ impl NetGraph {
                 {
                     rects.push(*rect)
                 }
-                GraphNodeKind::ChildSite {
+                GraphNodeKind::ChildPin {
                     layer: l, region, ..
-                } if l == layer && allowed_child_site_nodes.contains(&node_id) => {
+                } if l == layer && allowed_child_pin_nodes.contains(&node_id) => {
                     rects.extend(region.rects());
                 }
                 _ => {}
@@ -194,7 +194,7 @@ impl NetGraph {
     /// Picks a deterministic representative node in component `comp` on `layer`
     /// that intersects `region` (preferring an explicit child pin origin when
     /// present, otherwise a parent conductor overlapping `region`).
-    pub(super) fn representative_node_for_site(
+    pub(super) fn representative_node_for_pin(
         &self,
         comp: CompId,
         layer: &str,
@@ -228,7 +228,7 @@ impl NetGraph {
                 GraphNodeKind::ParentWire { layer: l, .. }
                 | GraphNodeKind::ParentViaPad { layer: l, .. }
                 | GraphNodeKind::ParentTerminal { layer: l, .. }
-                | GraphNodeKind::ChildSite { layer: l, .. } => l == layer,
+                | GraphNodeKind::ChildPin { layer: l, .. } => l == layer,
                 GraphNodeKind::ParentCut => false,
             };
             if same_layer {

@@ -15,7 +15,7 @@ use stick_frontend::variant::{Set, SymmetryKind};
 
 use super::Expander;
 use super::images::{Mirror, images, mirrored};
-use super::sites::SymmetrySiteTable;
+use super::pins::SymmetryPinTable;
 use crate::contacts::window;
 
 /// A placed cell pin candidate from one side of a paired set, for cell-pin
@@ -23,7 +23,7 @@ use crate::contacts::window;
 pub(super) struct CellPinCandidate<'a> {
     pub(super) name: &'a str,
     pub(super) window: Rect,
-    pub(super) site_region: Option<&'a physical_interface::Region>,
+    pub(super) pin_region: Option<&'a physical_interface::Region>,
     pub(super) layer: &'a str,
 }
 
@@ -100,10 +100,10 @@ pub(super) fn match_cell_pins<'a>(
         if ps.len() == 1 && qs.len() == 1 {
             if images(
                 &ps[0].window,
-                ps[0].site_region,
+                ps[0].pin_region,
                 ps[0].layer,
                 &qs[0].window,
-                qs[0].site_region,
+                qs[0].pin_region,
                 qs[0].layer,
                 mirror,
             ) {
@@ -121,10 +121,10 @@ pub(super) fn match_cell_pins<'a>(
                     .filter_map(|(j, q)| {
                         images(
                             &p.window,
-                            p.site_region,
+                            p.pin_region,
                             p.layer,
                             &q.window,
-                            q.site_region,
+                            q.pin_region,
                             q.layer,
                             mirror,
                         )
@@ -174,10 +174,10 @@ pub(super) fn match_cell_pins<'a>(
                 for (j, q) in qs.iter().enumerate() {
                     if images(
                         &p.window,
-                        p.site_region,
+                        p.pin_region,
                         p.layer,
                         &q.window,
-                        q.site_region,
+                        q.pin_region,
                         q.layer,
                         mirror,
                     ) {
@@ -209,10 +209,10 @@ pub(super) fn match_cell_pins<'a>(
                     (y_mirrors(&p.window, &q.window)
                         && images(
                             &p.window,
-                            p.site_region,
+                            p.pin_region,
                             p.layer,
                             &q.window,
-                            q.site_region,
+                            q.pin_region,
                             q.layer,
                             mirror,
                         ))
@@ -270,7 +270,7 @@ impl<'a> Expander<'a> {
     pub(super) fn contacts_for_cell_pin_match<'b>(
         &'b self,
         set: &Set,
-        site_table: &SymmetrySiteTable<'a>,
+        pin_table: &SymmetryPinTable<'a>,
     ) -> Vec<&'b Contact>
     where
         'a: 'b,
@@ -278,8 +278,8 @@ impl<'a> Expander<'a> {
         let mut out = self.contacts_of(set);
         let band = self.lines.band(set.of.band);
         let mut seen: BTreeSet<&str> = out.iter().map(|c| c.name.as_str()).collect();
-        for c in site_table.exported_contacts(self.variant, band, &set.net, set.of.half) {
-            if c.optional_site && seen.insert(c.name.as_str()) {
+        for c in pin_table.exported_contacts(self.variant, band, &set.net, set.of.half) {
+            if c.optional_pin && seen.insert(c.name.as_str()) {
                 out.push(c);
             }
         }
@@ -322,15 +322,15 @@ impl<'a> Expander<'a> {
     /// other pin as image: no pin of the partner net at its mirror place on its
     /// layer, in the row that the statement takes its row to, as the rows place
     /// them, but the pin itself where it stands on the axis.
-    pub(in crate::expand) fn unpaired_exported(&mut self, site_table: &SymmetrySiteTable<'a>) {
+    pub(in crate::expand) fn unpaired_exported(&mut self, pin_table: &SymmetryPinTable<'a>) {
         let variant = self.variant;
         let several = variant.frames.len() > 1;
         // Optional pins participate in symmetry pairing only when actively
         // exported or joined by the layout.
-        let mut active_optional: BTreeSet<String> = site_table
+        let mut active_optional: BTreeSet<String> = pin_table
             .exported
             .iter()
-            .filter(|e| e.contact.optional_site)
+            .filter(|e| e.contact.optional_pin)
             .map(|e| e.contact.name.clone())
             .collect();
         for made in self.points.values() {
@@ -350,7 +350,7 @@ impl<'a> Expander<'a> {
                 let written = self
                     .written_about(s)
                     .map(|(p, q)| window(p).x0 + window(p).x1 + window(q).x0 + window(q).x1);
-                for exp in &site_table.exported {
+                for exp in &pin_table.exported {
                     let contact = exp.contact;
                     let band = exp.band;
                     let Some(&(a, b)) = s
@@ -376,12 +376,12 @@ impl<'a> Expander<'a> {
                         level: s.kind == SymmetryKind::MirrorX,
                     };
                     let partner = s.partner(exp.net);
-                    let imaged = site_table.band_sites(image).any(|cand| {
+                    let imaged = pin_table.band_pins(image).any(|cand| {
                         cand.contact.name != contact.name
-                            && (!cand.contact.optional_site
+                            && (!cand.contact.optional_pin
                                 || active_optional.contains(cand.contact.name.as_str()))
                             && cand.net == partner
-                            && site_table.contacts_mirror(contact, cand.contact, mirror)
+                            && pin_table.contacts_mirror(contact, cand.contact, mirror)
                     });
                     if !imaged {
                         self.list_unpaired(&contact.name, exp.net, (&name, s.range), exp.range, "");

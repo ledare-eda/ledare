@@ -394,8 +394,8 @@ fn checked_iface_for(
 ) -> (PhysicalInterface, ExpectedInterfaceIdentity) {
     use buffa::{EnumValue, MessageField};
     use physical_interface_rust_proto::ledare::{
-        ConnectRequirement, InterfaceIdentity, InterfacePort, Requirement, RequirementOrigin, Site,
-        requirement, requirement_origin,
+        ConnectRequirement, InterfaceIdentity, InterfacePin, InterfacePort, Requirement,
+        RequirementOrigin, requirement, requirement_origin,
     };
 
     let tree = Tree::read(bytes.to_vec()).expect("tree");
@@ -424,8 +424,8 @@ fn checked_iface_for(
         }),
         ports: vec![InterfacePort {
             name: "y".to_string(),
-            single_unnamed_site: false,
-            sites: vec![Site {
+            single_unnamed_pin: false,
+            pins: vec![InterfacePin {
                 key: "main".to_string(),
                 layer: "m1".to_string(),
                 region: MessageField::some(bounds.to_proto()),
@@ -441,7 +441,7 @@ fn checked_iface_for(
             }),
             kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
                 form: EnumValue::from(form),
-                site_keys: vec!["main".to_string()],
+                pin_keys: vec!["main".to_string()],
                 ..Default::default()
             }))),
             ..Default::default()
@@ -1062,11 +1062,7 @@ fn duplicate_checked_bindings_with_equivalent_region_subdivisions_deduplicate() 
     );
     whole.outline.as_option_mut().unwrap().x1 = 100;
     whole.outline.as_option_mut().unwrap().y1 = 100;
-    whole.ports[0].sites[0]
-        .region
-        .as_option_mut()
-        .unwrap()
-        .slabs = vec![RegionSlab {
+    whole.ports[0].pins[0].region.as_option_mut().unwrap().slabs = vec![RegionSlab {
         x0: 0,
         x1: 100,
         y_intervals: vec![YInterval {
@@ -1078,11 +1074,7 @@ fn duplicate_checked_bindings_with_equivalent_region_subdivisions_deduplicate() 
     }];
     let expected = physical_interface::expected_identity_of(&whole).unwrap();
     let mut split = whole.clone();
-    split.ports[0].sites[0]
-        .region
-        .as_option_mut()
-        .unwrap()
-        .slabs = vec![
+    split.ports[0].pins[0].region.as_option_mut().unwrap().slabs = vec![
         RegionSlab {
             x0: 0,
             x1: 40,

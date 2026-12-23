@@ -2,17 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #[test]
-fn check_private_port_optional_sites_validates_keys_duplicates_and_nonempty_default() {
-    use crate::check_private_port_optional_sites;
+fn check_private_port_optional_pins_validates_keys_duplicates_and_nonempty_default() {
+    use crate::check_private_port_optional_pins;
 
-    let sites = vec!["top".to_string(), "bot".to_string(), "probe".to_string()];
+    let pins = vec!["top".to_string(), "bot".to_string(), "probe".to_string()];
 
     // Valid subset leaving at least one pin in default selection.
-    assert!(check_private_port_optional_sites("vdd", 7u32, &sites, &["probe".into()]).is_empty());
-    assert!(check_private_port_optional_sites("vdd", 7u32, &sites, &[]).is_empty());
+    assert!(check_private_port_optional_pins("vdd", 7u32, &pins, &["probe".into()]).is_empty());
+    assert!(check_private_port_optional_pins("vdd", 7u32, &pins, &[]).is_empty());
 
     // Unknown pin key is rejected naming available pins.
-    let unknown = check_private_port_optional_sites("vdd", 7u32, &sites, &["ghost".into()]);
+    let unknown = check_private_port_optional_pins("vdd", 7u32, &pins, &["ghost".into()]);
     assert_eq!(unknown.len(), 1);
     assert_eq!(unknown[0].0, 7u32);
     assert!(
@@ -23,12 +23,12 @@ fn check_private_port_optional_sites_validates_keys_duplicates_and_nonempty_defa
 
     // Duplicate pin key is rejected.
     let dup =
-        check_private_port_optional_sites("vdd", 7u32, &sites, &["probe".into(), "probe".into()]);
+        check_private_port_optional_pins("vdd", 7u32, &pins, &["probe".into(), "probe".into()]);
     assert_eq!(dup.len(), 1);
     assert!(dup[0].1.contains("more than once"), "{:?}", dup[0]);
 
     // Marking every pin optional leaves an empty default selection and is rejected.
-    let all_opt = check_private_port_optional_sites("vdd", 7u32, &sites, &sites);
+    let all_opt = check_private_port_optional_pins("vdd", 7u32, &pins, &pins);
     assert_eq!(all_opt.len(), 1);
     assert!(
         all_opt[0].1.contains("every pin as optional") && all_opt[0].1.contains("at least one pin"),

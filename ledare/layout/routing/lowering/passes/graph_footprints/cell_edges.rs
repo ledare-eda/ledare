@@ -162,7 +162,7 @@ impl NodePicks {
 /// cell's edges hold them: a via's whose cuts the solve chooses at the option
 /// that `pick` names, none where it names none, or without a pick at its
 /// first. When a via keeps its pad orientation open on a nonrectangular
-/// site's layer, exclude that pad: `turning_pads_edges` bounds its symbolic
+/// pin's layer, exclude that pad: `turning_pads_edges` bounds its symbolic
 /// `$pad.*` edges directly against the active cell edges instead.
 fn caps_at_offsets(pad_sets: &Pads, node: &str, pick: Option<&Pick>) -> Vec<Shape> {
     if pad_sets.orient_layers.is_empty() {

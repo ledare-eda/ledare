@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Comprehensive solver containment tests for nonrectangular checked child
-//! access sites on both `gf180mcuD` and `sky130A`:
+//! access pins on both `gf180mcuD` and `sky130A`:
 //!
 //! - OTA inverted-U regions (GF180 3270×715 / 230 nm, Sky130 2700×705 / 140 nm):
-//!   bare `via1` diagnosed with instance, port, site, layer, and required
+//!   bare `via1` diagnosed with instance, port, pin, layer, and required
 //!   dimensions; same-layer routing and wider-arm vias land strictly inside the
 //!   exact region and replay cleanly.
-//! - Plus-shaped site constraining separate horizontal and vertical footprints
+//! - Plus-shaped pin constraining separate horizontal and vertical footprints
 //!   at the same contact (never merging them into an infeasible bounding box).
 //! - All 64 paired synthetic U-shape cases from
 //!   `docs/proposals/done/physical_interface_checks.md`, verifying exact 23/64
@@ -114,19 +114,19 @@ fn add_drawn(m: &mut lowering::Request, layer: &str, net: &str, r: Rect) {
 /// canonical rectangles into `placed.shapes` as native metal) so lowering's
 /// `reading`, `windows`, `cuts`, and `draw` passes all see it end-to-end.
 #[allow(clippy::too_many_arguments)]
-fn add_checked_site_pin(
+fn add_checked_pin(
     m: &mut lowering::Request,
     row_name: &str,
     pin_name: &str,
     instance: &str,
     port_name: &str,
-    site_key: &str,
+    pin_key: &str,
     net_name: &str,
     layer: &str,
     region: &ExactRegion,
 ) {
     ensure_net(m, net_name);
-    let bounds = region.bounds().expect("non-empty site region");
+    let bounds = region.bounds().expect("non-empty pin region");
     let pin_shape = shape_msg(layer, net_name, bounds);
 
     // Register in `m.pins` and graph nodes.
@@ -144,7 +144,7 @@ fn add_checked_site_pin(
             graph::pin::NativeArea::OFF,
         ));
 
-    // Register in `placed.native_rows` with exact `checked_site` metadata.
+    // Register in `placed.native_rows` with exact `checked_pin` metadata.
     let nr = m
         .placed
         .get_or_insert_default()
@@ -214,9 +214,9 @@ fn add_checked_site_pin(
         kind: EnumValue::from(placed::contact::Kind::TERMINAL),
         device: instance.into(),
         terminal: port_name.into(),
-        site_key: site_key.into(),
-        checked_site: true,
-        site_region: MessageField::some(region.to_proto()),
+        pin_key: pin_key.into(),
+        checked_pin: true,
+        pin_region: MessageField::some(region.to_proto()),
         ..Default::default()
     });
     nr.anchors.push(placed::Anchor {
@@ -225,7 +225,7 @@ fn add_checked_site_pin(
         ..Default::default()
     });
 
-    // Draw the exact rectangles of the site as child metal in `placed.shapes`.
+    // Draw the exact rectangles of the pin as child metal in `placed.shapes`.
     for rect in region.rects() {
         add_drawn(m, layer, net_name, rect);
     }
@@ -340,11 +340,11 @@ fn ota_inverted_u_bare_via1_diagnosed_and_same_layer_routing_fits_both_pdks() {
         // 1. Bare via1 on the real OTA inverted-U dimensions MUST fail cleanly
         //    even though the bounding box (3270×715 / 2700×705) is far larger
         //    than via1's pad, and the diagnostic MUST name instance, port,
-        //    site, layer, and required dimensions.
+        //    pin, layer, and required dimensions.
         let thin_u = inverted_u(0, 0, w, h, thin);
         assert!(!thin_u.is_rectangle());
         let mut m_fail = empty_request(pdk);
-        add_checked_site_pin(
+        add_checked_pin(
             &mut m_fail,
             "ota_row",
             "ota_tail",
@@ -418,14 +418,14 @@ fn ota_inverted_u_bare_via1_diagnosed_and_same_layer_routing_fits_both_pdks() {
                 && text.contains("u_strap")
                 && text.contains("m1")
                 && text.contains("nm"),
-            "{pdk}: diagnostic must name instance, port, site, layer, and dimensions; got:\n{text}"
+            "{pdk}: diagnostic must name instance, port, pin, layer, and dimensions; got:\n{text}"
         );
 
         // 2. Same-layer m1 routing (width = `thin`) to the EXACT same OTA
         //    inverted-U SUCCEEDS and lands strictly inside the exact U-shape
         //    (never in the empty cavity `[thin, w - thin] × [0, h - thin]`).
         let mut m_same = empty_request(pdk);
-        add_checked_site_pin(
+        add_checked_pin(
             &mut m_same,
             "ota_row",
             "ota_tail",
@@ -473,7 +473,7 @@ fn ota_inverted_u_bare_via1_diagnosed_and_same_layer_routing_fits_both_pdks() {
         let wide_u = inverted_u(0, 0, w, 1500, wide_arm);
         let wide_cavity = Rect::new(wide_arm, 0, w - wide_arm, 1500 - wide_arm);
         let mut m_via = empty_request(pdk);
-        add_checked_site_pin(
+        add_checked_pin(
             &mut m_via, "ota_row", "ota_tail", "XOTA", "tail", "u_wide", "tail", "m1", &wide_u,
         );
         m_via
@@ -550,9 +550,9 @@ fn ota_inverted_u_bare_via1_diagnosed_and_same_layer_routing_fits_both_pdks() {
 }
 
 #[test]
-fn plus_shaped_site_constrains_separate_footprints_without_bounding_box() {
+fn plus_shaped_pin_constrains_separate_footprints_without_bounding_box() {
     for pdk in PDKS {
-        // Plus-shaped m3 site:
+        // Plus-shaped m3 pin:
         //   horizontal arm: [0, 2000] × [750, 1250] (width 2000, height 500)
         //   vertical arm:   [750, 1250] × [0, 2000] (width 500, height 2000)
         // Center intersection: [750, 1250] × [750, 1250].
@@ -568,7 +568,7 @@ fn plus_shaped_site_constrains_separate_footprints_without_bounding_box() {
         assert_eq!(plus.maximal_rectangles().len(), 2);
 
         let mut m = empty_request(pdk);
-        add_checked_site_pin(
+        add_checked_pin(
             &mut m, "plus_row", "p_plus", "XPLUS", "mid", "cross", "mid", "m3", &plus,
         );
         m.graph
@@ -634,7 +634,7 @@ fn plus_shaped_site_constrains_separate_footprints_without_bounding_box() {
 
         let drawn = lower_and_replay(&m).unwrap_or_else(|e| {
             panic!(
-                "{pdk}: separate horizontal+vertical pads on plus-shaped site must succeed: {e:?}"
+                "{pdk}: separate horizontal+vertical pads on plus-shaped pin must succeed: {e:?}"
             )
         });
         let (px, py) = point_xy(&drawn, "p_plus");
@@ -777,8 +777,8 @@ fn paired_synthetic_u_shape_sixty_four_cases_exact_parity_settle_and_replay() {
                                 .expect("max_y");
                         }
                         cs.one_of(
-                            "u1_site",
-                            Chooses::SiteRect,
+                            "u1_pin",
+                            Chooses::PinRect,
                             &opts1,
                             "u1 containment",
                             &["x1".into(), "y1".into()],
@@ -787,8 +787,8 @@ fn paired_synthetic_u_shape_sixty_four_cases_exact_parity_settle_and_replay() {
                         )
                         .expect("one_of u1");
                         cs.one_of(
-                            "u2_site",
-                            Chooses::SiteRect,
+                            "u2_pin",
+                            Chooses::PinRect,
                             &opts2,
                             "u2 containment",
                             &["x2".into(), "y2".into()],
@@ -844,8 +844,8 @@ fn paired_synthetic_u_shape_sixty_four_cases_exact_parity_settle_and_replay() {
                                 }
                                 replay
                                     .one_of(
-                                        "u1_site",
-                                        Chooses::SiteRect,
+                                        "u1_pin",
+                                        Chooses::PinRect,
                                         &opts1,
                                         "u1 containment",
                                         &["x1".into(), "y1".into()],
@@ -855,8 +855,8 @@ fn paired_synthetic_u_shape_sixty_four_cases_exact_parity_settle_and_replay() {
                                     .expect("replay one_of u1");
                                 replay
                                     .one_of(
-                                        "u2_site",
-                                        Chooses::SiteRect,
+                                        "u2_pin",
+                                        Chooses::PinRect,
                                         &opts2,
                                         "u2 containment",
                                         &["x2".into(), "y2".into()],
@@ -896,7 +896,7 @@ fn paired_synthetic_u_shape_sixty_four_cases_exact_parity_settle_and_replay() {
 #[test]
 fn variable_footprint_via_choice_jointly_selects_cut_orientation_and_arm_both_pdks() {
     for pdk in PDKS {
-        // L-shaped m3 site whose horizontal arm fits `TwoX` (wide in x, narrow in y)
+        // L-shaped m3 pin whose horizontal arm fits `TwoX` (wide in x, narrow in y)
         // and whose vertical arm fits `TwoY` (narrow in x, tall in y), where neither
         // arm fits the opposite two-cut orientation!
         //   horizontal arm: [0, 2200] × [0, 420]
@@ -906,14 +906,14 @@ fn variable_footprint_via_choice_jointly_selects_cut_orientation_and_arm_both_pd
         // so the solver MUST jointly choose `TwoY` AND place the via in the
         // upper vertical arm (strictly inside the exact L-shape, never in the
         // empty upper-right corner)!
-        let l_site =
+        let l_pin =
             ExactRegion::from_rects([Rect::new(0, 0, 2200, 420), Rect::new(0, 0, 420, 2200)])
                 .expect("L-shape");
         let empty_corner = Rect::new(420, 420, 2200, 2200);
 
         let mut m = empty_request(pdk);
-        add_checked_site_pin(
-            &mut m, "l_row", "p_l", "XL", "out", "elbow", "sig", "m3", &l_site,
+        add_checked_pin(
+            &mut m, "l_row", "p_l", "XL", "out", "elbow", "sig", "m3", &l_pin,
         );
         m.graph
             .get_or_insert_default()
@@ -964,7 +964,7 @@ fn variable_footprint_via_choice_jointly_selects_cut_orientation_and_arm_both_pd
         for (_, s) in &drawn.shapes {
             if s.layer == "m3" || s.layer == "via3" {
                 assert!(
-                    l_site.contains_rect(&s.rect) && !s.rect.overlaps(&empty_corner),
+                    l_pin.contains_rect(&s.rect) && !s.rect.overlaps(&empty_corner),
                     "{pdk}: shape {s:?} exited L-shape into empty corner"
                 );
             }
@@ -974,7 +974,7 @@ fn variable_footprint_via_choice_jointly_selects_cut_orientation_and_arm_both_pd
 
 #[test]
 fn mirrored_nonrectangular_u_shape_choices_and_conflict_extraction() {
-    // Two mirrored inverted-U m3 sites at [-2000, -400] × [0, 1400] and
+    // Two mirrored inverted-U m3 pins at [-2000, -400] × [0, 1400] and
     // [400, 2000] × [0, 1400] (arm thickness 440, mirrored across x = 0).
     let u_left = inverted_u(-2000, 0, 1600, 1400, 440);
     let u_right = inverted_u(400, 0, 1600, 1400, 440);
@@ -983,10 +983,10 @@ fn mirrored_nonrectangular_u_shape_choices_and_conflict_extraction() {
 
     let build_mirrored = |block_all_arms: bool| -> lowering::Request {
         let mut m = empty_request("gf180mcuD");
-        add_checked_site_pin(
+        add_checked_pin(
             &mut m, "u_row", "pl", "XL", "out", "u", "left_sig", "m3", &u_left,
         );
-        add_checked_site_pin(
+        add_checked_pin(
             &mut m,
             "u_row",
             "pr",
@@ -1179,7 +1179,7 @@ fn mirrored_nonrectangular_u_shape_choices_and_conflict_extraction() {
 }
 
 #[test]
-fn heavily_notched_site_solves_and_exceeding_cover_budget_reports_limit() {
+fn heavily_notched_pin_solves_and_exceeding_cover_budget_reports_limit() {
     let build_comb = |teeth: usize| -> ExactRegion {
         // Horizontal spine [0, total_w] × [0, 440] with `teeth` vertical teeth
         // of width 440 separated by 200 nm notches (each tooth adds a maximal
@@ -1199,7 +1199,7 @@ fn heavily_notched_site_solves_and_exceeding_cover_budget_reports_limit() {
     let comb_20 = build_comb(20);
     assert_eq!(comb_20.maximal_rectangles().len(), 21);
     let mut m_ok = empty_request("gf180mcuD");
-    add_checked_site_pin(
+    add_checked_pin(
         &mut m_ok, "comb_row", "p_comb", "XCOMB", "bus", "teeth", "bus", "m3", &comb_20,
     );
     m_ok.graph
@@ -1243,13 +1243,13 @@ fn heavily_notched_site_solves_and_exceeding_cover_budget_reports_limit() {
     }
 
     // 2. Budget exhaustion: 70 teeth -> 71 maximal rectangles (> 64 cover limit)
-    //    MUST report an explicit budget error naming site, footprint, counts,
+    //    MUST report an explicit budget error naming pin, footprint, counts,
     //    and exhausted limit — NEVER truncating, falling back to bbox, or
     //    reporting geometric infeasibility.
     let comb_70 = build_comb(70);
     assert_eq!(comb_70.maximal_rectangles().len(), 71);
     let mut m_over = empty_request("gf180mcuD");
-    add_checked_site_pin(
+    add_checked_pin(
         &mut m_over,
         "comb_row",
         "p_comb",
@@ -1309,28 +1309,28 @@ fn heavily_notched_site_solves_and_exceeding_cover_budget_reports_limit() {
             && text.contains("71")
             && text.contains("64")
             && text.contains("nm"),
-        "budget exhaustion diagnostic must name site, footprint, counts, and limit; got:\n{text}"
+        "budget exhaustion diagnostic must name pin, footprint, counts, and limit; got:\n{text}"
     );
 }
 
 #[test]
-fn l_shaped_site_retains_rotated_pad_orientation_when_default_fits_wider_leg() {
-    // L-shaped m3 site on gf180mcuD:
+fn l_shaped_pin_retains_rotated_pad_orientation_when_default_fits_wider_leg() {
+    // L-shaped m3 pin on gf180mcuD:
     //   vertical leg:   [0, 820]  × [0, 1200] (accepts default 800 × 380 two_x pad
     //                                          and default 280 × 380 single-cut pad)
     //   horizontal arm: [0, 2200] × [0, 300]  (rejects 380 nm tall default pads,
     //                                          accepts rotated 900 × 280 two_x pad
     //                                          and rotated 380 × 280 single-cut pad)
     // Foreign m3 metal sits in the empty upper-right corner [1100, 2200] × [580, 1200].
-    let l_site = ExactRegion::from_rects([Rect::new(0, 0, 820, 1200), Rect::new(0, 0, 2200, 300)])
+    let l_pin = ExactRegion::from_rects([Rect::new(0, 0, 820, 1200), Rect::new(0, 0, 2200, 300)])
         .expect("L-shape");
     let arm_rect = Rect::new(0, 0, 2200, 300);
     let empty_corner = Rect::new(820, 300, 2200, 1200);
 
     let build_case = |cuts: Option<Option<CutsAxis>>, end: WithinEnd, points: bool| {
         let mut m = empty_request("gf180mcuD");
-        add_checked_site_pin(
-            &mut m, "l_row", "p_l", "XL", "out", "elbow", "sig", "m3", &l_site,
+        add_checked_pin(
+            &mut m, "l_row", "p_l", "XL", "out", "elbow", "sig", "m3", &l_pin,
         );
         // Foreign m3 metal inside the empty upper-right corner, clear of both arms.
         add_drawn(&mut m, "m3", "other", Rect::new(1200, 620, 2200, 1200));
@@ -1442,7 +1442,7 @@ fn l_shaped_site_retains_rotated_pad_orientation_when_default_fits_wider_leg() {
         assert!(!m3_pads.is_empty(), "{label}: expected drawn m3 pad on arm");
         for r in &m3_pads {
             assert!(
-                arm_rect.contains(r) && l_site.contains_rect(r) && !r.overlaps(&empty_corner),
+                arm_rect.contains(r) && l_pin.contains_rect(r) && !r.overlaps(&empty_corner),
                 "{label}: m3 pad {r:?} must lie strictly inside horizontal arm {arm_rect:?}"
             );
             assert_eq!(
@@ -1459,7 +1459,7 @@ fn l_shaped_site_retains_rotated_pad_orientation_when_default_fits_wider_leg() {
         }
         for r in &cuts_drawn {
             assert!(
-                arm_rect.contains(r) && l_site.contains_rect(r),
+                arm_rect.contains(r) && l_pin.contains_rect(r),
                 "{label}: via3 cut {r:?} exited horizontal arm"
             );
         }
@@ -1468,7 +1468,7 @@ fn l_shaped_site_retains_rotated_pad_orientation_when_default_fits_wider_leg() {
 
 #[test]
 fn exact_region_symmetry_free_axis_cannot_certify_shifted_axis() {
-    // Two mirrored inverted-U m3 sites at [-5700, -2820] and [2820, 5700] nm
+    // Two mirrored inverted-U m3 pins at [-5700, -2820] and [2820, 5700] nm
     // (width 2880, height 1400, arm thickness 440): exact reflection requires
     // axis x = 0 nm. Constraining both vias to their respective left legs
     // (midpoint near -1300 nm) MUST NOT succeed under mirror_x(free = ["x"]).
@@ -1477,10 +1477,10 @@ fn exact_region_symmetry_free_axis_cannot_certify_shifted_axis() {
 
     let build_mirror_x = |right_band: (i64, i64)| -> lowering::Request {
         let mut m = empty_request("gf180mcuD");
-        add_checked_site_pin(
+        add_checked_pin(
             &mut m, "u_row", "pl", "XL", "out", "u", "left_sig", "m3", &u_left,
         );
-        add_checked_site_pin(
+        add_checked_pin(
             &mut m,
             "u_row",
             "pr",
@@ -1594,7 +1594,7 @@ fn exact_region_symmetry_free_axis_cannot_certify_shifted_axis() {
     // reflection axis around -1200..-1300 nm even though the paired regions
     // reflect only about x = 0 nm. Must be rejected!
     let err = lower_and_replay(&build_mirror_x((2820, 3320)))
-        .expect_err("mirror_x(free=[\"x\"]) must reject shifted axis off exact site symmetry");
+        .expect_err("mirror_x(free=[\"x\"]) must reject shifted axis off exact pin symmetry");
     let Stopped::Failed(failure) = err;
     assert!(
         matches!(
@@ -1613,7 +1613,7 @@ fn exact_region_symmetry_free_axis_cannot_certify_shifted_axis() {
     assert_eq!(lx + rx, 0, "free mirror_x axis must be x = 0: ({lx}, {rx})");
     assert_eq!(ly, ry, "mirror_x y coordinates must match: ({ly}, {ry})");
 
-    // Vertical mirror_y(free = ["y"]) on vertically mirrored U sites at
+    // Vertical mirror_y(free = ["y"]) on vertically mirrored U pins at
     // y in [-5700, -2820] and y in [2820, 5700] (requiring y = 0 nm):
     // constraining both vias near their respective bottom ends must fail, while
     // mirrored bottom/top ends must succeed with ly + ry == 0.
@@ -1621,10 +1621,10 @@ fn exact_region_symmetry_free_axis_cannot_certify_shifted_axis() {
     let u_top = inverted_u(0, 2820, 1600, 2880, 440);
     let build_mirror_y = |top_y_band: (i64, i64)| -> lowering::Request {
         let mut m = empty_request("gf180mcuD");
-        add_checked_site_pin(
+        add_checked_pin(
             &mut m, "u_row", "pb", "XB", "out", "u", "bot_sig", "m3", &u_bot,
         );
-        add_checked_site_pin(
+        add_checked_pin(
             &mut m, "u_row", "pt", "XT", "out", "u", "top_sig", "m3", &u_top,
         );
         m.graph
@@ -1753,7 +1753,7 @@ fn exact_region_symmetry_free_axis_cannot_certify_shifted_axis() {
 
     assert!(
         lower_and_replay(&build_mirror_y((2820, 3400))).is_err(),
-        "mirror_y(free=[\"y\"]) must reject shifted y axis off exact site symmetry"
+        "mirror_y(free=[\"y\"]) must reject shifted y axis off exact pin symmetry"
     );
     let drawn_y = lower_and_replay(&build_mirror_y((5200, 5700)))
         .unwrap_or_else(|e| panic!("mirrored y bars about y = 0 must succeed: {e:?}"));
@@ -1764,12 +1764,12 @@ fn exact_region_symmetry_free_axis_cannot_certify_shifted_axis() {
 }
 
 #[test]
-fn nonrectangular_access_landing_supports_l_and_u_sites_both_pdks() {
+fn nonrectangular_access_landing_supports_l_and_u_pins_both_pdks() {
     for pdk in PDKS {
-        // 1. Downward access() on an L-shaped m3 site with foreign m3 metal
+        // 1. Downward access() on an L-shaped m3 pin with foreign m3 metal
         //    sitting inside the upper-right cavity (above the horizontal arm,
         //    right of the vertical leg).
-        let l_site =
+        let l_pin =
             ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
                 .expect("L-shape");
         let cavity_metal = Rect::new(900, 900, 1400, 2200);
@@ -1785,8 +1785,8 @@ fn nonrectangular_access_landing_supports_l_and_u_sites_both_pdks() {
             ),
         ] {
             let mut m = empty_request(pdk);
-            add_checked_site_pin(
-                &mut m, "l_row", "p_l", "XL", "y", "l_site", "sig", "m3", &l_site,
+            add_checked_pin(
+                &mut m, "l_row", "p_l", "XL", "y", "l_pin", "sig", "m3", &l_pin,
             );
             add_drawn(&mut m, "m3", "other", cavity_metal);
             m.graph
@@ -1833,7 +1833,7 @@ fn nonrectangular_access_landing_supports_l_and_u_sites_both_pdks() {
                 .unwrap_or_else(|e| panic!("{pdk}/{label}: access() must succeed: {e:?}"));
             let (px, py) = point_xy(&drawn, "p_l");
             assert!(
-                l_site.contains_point(px, py),
+                l_pin.contains_point(px, py),
                 "{pdk}/{label}: access pin ({px}, {py}) exited exact L-shape"
             );
             assert!(
@@ -1847,25 +1847,25 @@ fn nonrectangular_access_landing_supports_l_and_u_sites_both_pdks() {
                         "{pdk}/{label}: drawn m3 {s:?} overlapped cavity foreign metal"
                     );
                     if owner == "acc_v" {
-                        let inside = l_site.contains_rect(&s.rect);
-                        let disjoint = !l_site.overlaps_interior_rect(&s.rect);
+                        let inside = l_pin.contains_rect(&s.rect);
+                        let disjoint = !l_pin.overlaps_interior_rect(&s.rect);
                         assert!(
                             inside || disjoint,
                             "{pdk}/{label}: access landing m3 pad {s:?} partially overhung \
-                             checked L-shape site"
+                             checked L-shape pin"
                         );
                     }
                 }
             }
         }
 
-        // 2. Upward access() on an inverted-U m3 site with foreign m3 metal in
+        // 2. Upward access() on an inverted-U m3 pin with foreign m3 metal in
         //    the lower cavity.
-        let u_site = inverted_u(0, 0, 2200, 1600, 440);
+        let u_pin = inverted_u(0, 0, 2200, 1600, 440);
         let u_cavity_metal = Rect::new(800, 0, 1400, 700);
         let mut m_u = empty_request(pdk);
-        add_checked_site_pin(
-            &mut m_u, "u_row", "p_u", "XU", "a", "u_site", "sig", "m3", &u_site,
+        add_checked_pin(
+            &mut m_u, "u_row", "p_u", "XU", "a", "u_pin", "sig", "m3", &u_pin,
         );
         add_drawn(&mut m_u, "m3", "other", u_cavity_metal);
         m_u.graph
@@ -1917,23 +1917,23 @@ fn nonrectangular_access_landing_supports_l_and_u_sites_both_pdks() {
             .unwrap_or_else(|e| panic!("{pdk}: upward access() on inverted-U must succeed: {e:?}"));
         let (ux, uy) = point_xy(&drawn_u, "p_u");
         assert!(
-            u_site.contains_point(ux, uy),
+            u_pin.contains_point(ux, uy),
             "{pdk}: upward access pin ({ux}, {uy}) exited exact inverted-U"
         );
 
         // 3. Removing one arm's backing metal must still refuse the access as
         //    uncovered by existing same-net metal.
         let mut m_missing = empty_request(pdk);
-        add_checked_site_pin(
+        add_checked_pin(
             &mut m_missing,
             "l_row",
             "p_l",
             "XL",
             "y",
-            "l_site",
+            "l_pin",
             "sig",
             "m3",
-            &l_site,
+            &l_pin,
         );
         // Drop the last drawn rectangle of the L-shape so union coverage fails.
         m_missing.placed.get_or_insert_default().shapes.pop();
@@ -1987,10 +1987,10 @@ fn nonrectangular_access_landing_supports_l_and_u_sites_both_pdks() {
                 false,
             ));
         let err = lower_and_replay(&m_missing)
-            .expect_err("incomplete metal coverage under nonrectangular site must be refused");
+            .expect_err("incomplete metal coverage under nonrectangular pin must be refused");
         let Stopped::Failed(failure) = err;
         let Failure::Refused { text, .. } = failure.as_ref() else {
-            panic!("{pdk}: expected Failure::Refused for uncovered site, got {failure:?}");
+            panic!("{pdk}: expected Failure::Refused for uncovered pin, got {failure:?}");
         };
         assert!(
             text.contains("native access window is not covered by existing same-net metal"),
@@ -2000,19 +2000,19 @@ fn nonrectangular_access_landing_supports_l_and_u_sites_both_pdks() {
 }
 
 #[test]
-fn dotted_names_generate_distinct_nonrectangular_site_choice_binaries() {
+fn dotted_names_generate_distinct_nonrectangular_pin_choice_binaries() {
     for pdk in PDKS {
-        // Two independent nonrectangular U-shaped sites and two distinct landings
+        // Two independent nonrectangular U-shaped pins and two distinct landings
         // `(p, a.v)` and `(p.a, v)` whose naive `.`-concatenation would both be
-        // `site_pad.p.a.v`. Constrain `(p, a.v)` to its left leg and `(p.a, v)`
-        // to its rightmost leg so aliasing their site-choice binaries would force
+        // `pin_pad.p.a.v`. Constrain `(p, a.v)` to its left leg and `(p.a, v)`
+        // to its rightmost leg so aliasing their pin-choice binaries would force
         // the two landings onto the same rectangle index and fail.
         let u1 = inverted_u(0, 0, 2200, 1600, 440);
         let u2 = inverted_u(3200, 0, 2200, 1600, 440);
 
         let mut m = empty_request(pdk);
-        add_checked_site_pin(&mut m, "u_row", "p", "X1", "out", "u1", "sig1", "m3", &u1);
-        add_checked_site_pin(&mut m, "u_row", "p.a", "X2", "out", "u2", "sig2", "m3", &u2);
+        add_checked_pin(&mut m, "u_row", "p", "X1", "out", "u1", "sig1", "m3", &u1);
+        add_checked_pin(&mut m, "u_row", "p.a", "X2", "out", "u2", "sig2", "m3", &u2);
         m.graph
             .get_or_insert_default()
             .nodes
@@ -2111,17 +2111,17 @@ fn dotted_names_generate_distinct_nonrectangular_site_choice_binaries() {
 #[test]
 fn inverted_u_downward_access_escapes_around_cavity_obstacle_and_rejects_all_arms_blocked() {
     for pdk in PDKS {
-        // Inverted-U m3 site (left leg [0, 440], right leg [1760, 2200], top
+        // Inverted-U m3 pin (left leg [0, 440], right leg [1760, 2200], top
         // crossbar [0, 2200] × [1160, 1600]) with a tall foreign m3 obstacle
         // inside the cavity extending below both legs: downward access() must
         // solve via an unobstructed leg without needing any external pin-arm
         // constraint, and must fail cleanly when all arms are blocked.
-        let u_site = inverted_u(0, 0, 2200, 1600, 440);
+        let u_pin = inverted_u(0, 0, 2200, 1600, 440);
         let cavity_metal = Rect::new(820, -600, 1380, 860);
         let build_case = |extra_obstacles: &[Rect]| -> lowering::Request {
             let mut m = empty_request(pdk);
-            add_checked_site_pin(
-                &mut m, "u_row", "p_u", "XU", "a", "u_site", "sig", "m3", &u_site,
+            add_checked_pin(
+                &mut m, "u_row", "p_u", "XU", "a", "u_pin", "sig", "m3", &u_pin,
             );
             add_drawn(&mut m, "m3", "other", cavity_metal);
             for (i, &obs) in extra_obstacles.iter().enumerate() {
@@ -2183,7 +2183,7 @@ fn inverted_u_downward_access_escapes_around_cavity_obstacle_and_rejects_all_arm
         let (px, py) = point_xy(&drawn, "p_u");
         let (lx, ly) = point_xy(&drawn, "acc_v");
         assert!(
-            u_site.contains_point(px, py),
+            u_pin.contains_point(px, py),
             "{pdk}: pin ({px}, {py}) exited exact inverted-U"
         );
         assert_eq!(px, lx, "{pdk}: downward escape must stay vertical");
@@ -2212,7 +2212,7 @@ fn inverted_u_downward_access_escapes_around_cavity_obstacle_and_rejects_all_arm
         });
         let (lpx, lpy) = point_xy(&drawn_left, "p_u");
         assert!(
-            (0..=440).contains(&lpx) && u_site.contains_point(lpx, lpy),
+            (0..=440).contains(&lpx) && u_pin.contains_point(lpx, lpy),
             "{pdk}: expected escape via left leg [0, 440], got ({lpx}, {lpy})"
         );
 
@@ -2239,23 +2239,23 @@ fn inverted_u_downward_access_escapes_around_cavity_obstacle_and_rejects_all_arm
 }
 
 #[test]
-fn shared_terminal_orthogonal_two_cut_vias_and_access_on_l_shaped_site() {
+fn shared_terminal_orthogonal_two_cut_vias_and_access_on_l_shaped_pin() {
     for pdk in PDKS {
-        // L-shaped m3 site with 700 nm arms:
+        // L-shaped m3 pin with 700 nm arms:
         // vertical stem [0, 700] × [0, 2400], horizontal arm [0, 2400] × [0, 700],
         // empty upper-right corner [700, 2400] × [700, 2400].
         // Sharing ONE terminal `p_l` across `extra_x` (m3-m4, two_x),
         // `extra_y` (m2-m3, two_y), and downward `access()` (m4, down) must
         // validate each footprint independently against the maximal rectangles
         // and solve + replay cleanly on both PDKs.
-        let l_site =
+        let l_pin =
             ExactRegion::from_rects([Rect::new(0, 0, 700, 2400), Rect::new(0, 0, 2400, 700)])
                 .expect("L-shape");
         let empty_corner = Rect::new(700, 700, 2400, 2400);
 
         let mut m = empty_request(pdk);
-        add_checked_site_pin(
-            &mut m, "l_row", "p_l", "XL", "y", "l_site", "sig", "m3", &l_site,
+        add_checked_pin(
+            &mut m, "l_row", "p_l", "XL", "y", "l_pin", "sig", "m3", &l_pin,
         );
         m.graph
             .get_or_insert_default()
@@ -2341,7 +2341,7 @@ fn shared_terminal_orthogonal_two_cut_vias_and_access_on_l_shaped_site() {
         });
         let (px, py) = point_xy(&drawn, "p_l");
         assert!(
-            (0..=700).contains(&px) && (0..=700).contains(&py) && l_site.contains_point(px, py),
+            (0..=700).contains(&px) && (0..=700).contains(&py) && l_pin.contains_point(px, py),
             "{pdk}: shared contact ({px}, {py}) must lie in the L-shape corner [0, 700]^2"
         );
         let shared_m3_pads: Vec<Rect> = drawn
@@ -2357,7 +2357,7 @@ fn shared_terminal_orthogonal_two_cut_vias_and_access_on_l_shaped_site() {
         );
         for r in &shared_m3_pads {
             assert!(
-                l_site.contains_rect(r) && !r.overlaps(&empty_corner),
+                l_pin.contains_rect(r) && !r.overlaps(&empty_corner),
                 "{pdk}: shared-terminal m3 pad {r:?} exited exact L-shape"
             );
         }
@@ -2365,7 +2365,7 @@ fn shared_terminal_orthogonal_two_cut_vias_and_access_on_l_shaped_site() {
         // does not fit the L-shape, proving per-footprint checking was needed.
         let combined_bbox = Rect::bounding(shared_m3_pads.iter().copied()).expect("combined bbox");
         assert!(
-            !l_site.contains_rect(&combined_bbox),
+            !l_pin.contains_rect(&combined_bbox),
             "{pdk}: test sanity: combined bbox {combined_bbox:?} must overflow L-shape empty corner"
         );
         for (owner, s) in &drawn.shapes {
@@ -2373,7 +2373,7 @@ fn shared_terminal_orthogonal_two_cut_vias_and_access_on_l_shaped_site() {
                 || (owner == "extra_y" && s.layer == "via2")
             {
                 assert!(
-                    l_site.contains_rect(&s.rect),
+                    l_pin.contains_rect(&s.rect),
                     "{pdk}: cut {s:?} of {owner} exited exact L-shape"
                 );
             }
@@ -2389,23 +2389,23 @@ fn shared_terminal_orthogonal_two_cut_vias_and_access_on_l_shaped_site() {
 }
 
 #[test]
-fn nonrectangular_access_cut_filling_stays_within_exact_site_both_pdks() {
+fn nonrectangular_access_cut_filling_stays_within_exact_pin_both_pdks() {
     for pdk in PDKS {
         for with_junction in [false, true] {
-            // L-shaped m3 site ending at x = 2200 nm, with same-net backing m3
-            // metal extending past the exported site to x = 3600 nm and a wide
+            // L-shaped m3 pin ending at x = 2200 nm, with same-net backing m3
+            // metal extending past the exported pin to x = 3600 nm and a wide
             // 400 nm m4 collector. Cut filling on the access landing (whether
             // bare or aliased at a junction) must clip every added cut and its
-            // enclosure to the exact L-shaped site so no cut escapes past
+            // enclosure to the exact L-shaped pin so no cut escapes past
             // x = 2200 nm.
-            let l_site =
+            let l_pin =
                 ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
                     .expect("L-shape");
             let mut m = empty_request(pdk);
-            add_checked_site_pin(
-                &mut m, "l_row", "p_l", "XL", "y", "l_site", "sig", "m3", &l_site,
+            add_checked_pin(
+                &mut m, "l_row", "p_l", "XL", "y", "l_pin", "sig", "m3", &l_pin,
             );
-            // Extended unexported same-net backing metal past the site boundary.
+            // Extended unexported same-net backing metal past the pin boundary.
             add_drawn(&mut m, "m3", "sig", Rect::new(2200, 0, 3600, 440));
             let via_at = if with_junction {
                 m.graph
@@ -2475,17 +2475,17 @@ fn nonrectangular_access_cut_filling_stays_within_exact_site_both_pdks() {
             );
             for cut in &cuts {
                 assert!(
-                    cut.x1 <= 2200 && l_site.contains_rect(cut),
+                    cut.x1 <= 2200 && l_pin.contains_rect(cut),
                     "{pdk} (junction={with_junction}): filled via3 cut {cut:?} escaped exact \
-                     L-shaped site (x <= 2200)"
+                     L-shaped pin (x <= 2200)"
                 );
             }
             for (owner, s) in &drawn.shapes {
                 if owner == "acc_v" && s.layer == "m3" {
                     assert!(
-                        l_site.contains_rect(&s.rect),
+                        l_pin.contains_rect(&s.rect),
                         "{pdk} (junction={with_junction}): acc_v m3 pad {s:?} overhung exact \
-                         L-shaped site"
+                         L-shaped pin"
                     );
                 }
             }
@@ -2501,8 +2501,8 @@ fn nonrectangular_access_landing_retains_rotated_pad_orientation_both_pdks() {
             "sky130A" => 320,
             other => panic!("unexpected pdk {other}"),
         };
-        // Both L-shaped sites (440 nm horizontal arm and 320 nm horizontal arm)
-        // plus a shallow 320 nm rectangular checked site with a horizontal m4
+        // Both L-shaped pins (440 nm horizontal arm and 320 nm horizontal arm)
+        // plus a shallow 320 nm rectangular checked pin with a horizontal m4
         // destination spanning y = 0..320 nm require the rotated m3 pad height
         // (280 nm on gf180mcuD, 320 nm on sky130A) because the default 380 nm
         // tall pad cannot fit inside y = 0..320 nm. Test both stated single-cut
@@ -2534,7 +2534,7 @@ fn nonrectangular_access_landing_retains_rotated_pad_orientation_both_pdks() {
                 false,
             ),
             (
-                "shallow 320 nm rectangular checked site with y=0..320 destination (single cut)",
+                "shallow 320 nm rectangular checked pin with y=0..320 destination (single cut)",
                 ExactRegion::from_rects([Rect::new(0, 0, 2200, 320)]).expect("shallow rect"),
                 false,
                 true,
@@ -2566,12 +2566,12 @@ fn nonrectangular_access_landing_retains_rotated_pad_orientation_both_pdks() {
             ),
         ];
 
-        for (label, site, add_end_within, force_single_cut, with_junction) in cases {
+        for (label, checked, add_end_within, force_single_cut, with_junction) in cases {
             let mut m = empty_request(pdk);
-            add_checked_site_pin(
-                &mut m, "l_row", "p_l", "XL", "y", "l_site", "sig", "m3", &site,
+            add_checked_pin(
+                &mut m, "l_row", "p_l", "XL", "y", "l_pin", "sig", "m3", &checked,
             );
-            if site.is_rectangle()
+            if checked.is_rectangle()
                 && let Some(graph::Node {
                     kind: Some(graph::node::Kind::Pin(pin)),
                     ..
@@ -2681,8 +2681,8 @@ fn nonrectangular_access_landing_retains_rotated_pad_orientation_both_pdks() {
                 );
             }
             assert!(
-                site.contains_rect(&pad),
-                "{pdk}/{label}: rotated acc_v m3 pad {pad:?} exited exact site"
+                checked.contains_rect(&pad),
+                "{pdk}/{label}: rotated acc_v m3 pad {pad:?} exited exact pin"
             );
             let cuts: Vec<Rect> = drawn
                 .shapes
@@ -2696,8 +2696,8 @@ fn nonrectangular_access_landing_retains_rotated_pad_orientation_both_pdks() {
             );
             for cut in &cuts {
                 assert!(
-                    site.contains_rect(cut),
-                    "{pdk}/{label}: via3 cut {cut:?} exited exact site"
+                    checked.contains_rect(cut),
+                    "{pdk}/{label}: via3 cut {cut:?} exited exact pin"
                 );
             }
         }
@@ -2705,15 +2705,15 @@ fn nonrectangular_access_landing_retains_rotated_pad_orientation_both_pdks() {
 }
 
 #[test]
-fn junction_aliased_access_landing_enforces_exact_site_symmetry_both_pdks() {
+fn junction_aliased_access_landing_enforces_exact_pin_symmetry_both_pdks() {
     for pdk in PDKS {
-        let l_site =
+        let l_pin =
             ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
                 .expect("asymmetric L-shape");
         for pair_target in ["acc_v", "landing_j"] {
             let mut m = empty_request(pdk);
-            add_checked_site_pin(
-                &mut m, "l_row", "p_l", "XL", "y", "l_site", "sig", "m3", &l_site,
+            add_checked_pin(
+                &mut m, "l_row", "p_l", "XL", "y", "l_pin", "sig", "m3", &l_pin,
             );
             add_rect_pin(&mut m, "ref_l", "r1", "m1", Rect::new(-1000, 0, -600, 400));
             add_rect_pin(&mut m, "ref_r", "r2", "m1", Rect::new(600, 0, 1000, 400));
@@ -2795,35 +2795,35 @@ fn junction_aliased_access_landing_enforces_exact_site_symmetry_both_pdks() {
 
             let err = lower_and_replay(&m).expect_err(&format!(
                 "{pdk} ({pair_target}): self-mirroring a junction-aliased access landing on an \
-                 asymmetric L-shaped site must be rejected"
+                 asymmetric L-shaped pin must be rejected"
             ));
             let Stopped::Failed(failure) = err;
             let text = format!("{failure:?}");
             assert!(
                 text.contains("exact pin regions"),
-                "{pdk} ({pair_target}): expected exact site symmetry refusal, got {text}"
+                "{pdk} ({pair_target}): expected exact pin symmetry refusal, got {text}"
             );
         }
     }
 }
 
 #[test]
-fn two_layer_landing_preserves_lower_site_cut_clipping_and_orientation_both_pdks() {
+fn two_layer_landing_preserves_lower_pin_cut_clipping_and_orientation_both_pdks() {
     for pdk in PDKS {
-        // 1. Cut filling on a via directly at checked m4 site `q` AND serving as
-        //    an `access()` landing from checked nonrectangular m3 site `p` must
+        // 1. Cut filling on a via directly at checked m4 pin `q` AND serving as
+        //    an `access()` landing from checked nonrectangular m3 pin `p` must
         //    still clip via3 cuts to `p`'s exact boundary (x <= 2200), never
         //    leaking onto same-net backing m3 extending to x = 3600.
         {
-            let p_site =
+            let p_pin =
                 ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
                     .expect("L-shape m3");
             let q_rect = Rect::new(0, 0, 3600, 440);
-            let q_site = ExactRegion::from_rects([q_rect]).expect("rect m4");
+            let q_pin = ExactRegion::from_rects([q_rect]).expect("rect m4");
 
             let mut m = empty_request(pdk);
-            add_checked_site_pin(
-                &mut m, "row_pq", "p", "XL", "y", "sole", "sig", "m3", &p_site,
+            add_checked_pin(
+                &mut m, "row_pq", "p", "XL", "y", "sole", "sig", "m3", &p_pin,
             );
             if let Some(graph::Node {
                 kind: Some(graph::node::Kind::Pin(pin)),
@@ -2833,8 +2833,8 @@ fn two_layer_landing_preserves_lower_site_cut_clipping_and_orientation_both_pdks
                 pin.native_area = EnumValue::from(graph::pin::NativeArea::AUTO);
             }
             add_drawn(&mut m, "m3", "sig", Rect::new(0, 0, 3600, 440));
-            add_checked_site_pin(
-                &mut m, "row_pq", "q", "XU", "y", "sole", "sig", "m4", &q_site,
+            add_checked_pin(
+                &mut m, "row_pq", "q", "XU", "y", "sole", "sig", "m4", &q_pin,
             );
             add_single_cuts(&mut m, "sig", "v");
             m.graph
@@ -2892,8 +2892,8 @@ fn two_layer_landing_preserves_lower_site_cut_clipping_and_orientation_both_pdks
             );
             for cut in &cuts {
                 assert!(
-                    cut.x1 <= 2200 && p_site.contains_rect(cut) && q_rect.contains(cut),
-                    "{pdk}: via3 cut {cut:?} exited lower m3 site (x <= 2200) or upper m4 site"
+                    cut.x1 <= 2200 && p_pin.contains_rect(cut) && q_rect.contains(cut),
+                    "{pdk}: via3 cut {cut:?} exited lower m3 pin (x <= 2200) or upper m4 pin"
                 );
             }
         }
@@ -2905,10 +2905,10 @@ fn two_layer_landing_preserves_lower_site_cut_clipping_and_orientation_both_pdks
                 ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 340)])
                     .expect("narrow-arm L-shape m3");
             let q_rect = Rect::new(0, 0, 3600, 440);
-            let q_site = ExactRegion::from_rects([q_rect]).expect("rect m4");
+            let q_pin = ExactRegion::from_rects([q_rect]).expect("rect m4");
 
             let mut m = empty_request(pdk);
-            add_checked_site_pin(
+            add_checked_pin(
                 &mut m, "row_pq", "p", "XL", "y", "sole", "sig", "m3", &p_narrow,
             );
             if let Some(graph::Node {
@@ -2918,8 +2918,8 @@ fn two_layer_landing_preserves_lower_site_cut_clipping_and_orientation_both_pdks
             {
                 pin.native_area = EnumValue::from(graph::pin::NativeArea::AUTO);
             }
-            add_checked_site_pin(
-                &mut m, "row_pq", "q", "XU", "y", "sole", "sig", "m4", &q_site,
+            add_checked_pin(
+                &mut m, "row_pq", "q", "XU", "y", "sole", "sig", "m4", &q_pin,
             );
             add_single_cuts(&mut m, "sig", "v");
             m.graph
@@ -2987,7 +2987,7 @@ fn two_layer_landing_preserves_lower_site_cut_clipping_and_orientation_both_pdks
             assert_eq!(m4_pads.len(), 1, "{pdk}: expected one v m4 pad");
             assert!(
                 q_rect.contains(&m4_pads[0]),
-                "{pdk}: m4 pad {:?} exited upper checked site q",
+                "{pdk}: m4 pad {:?} exited upper checked pin q",
                 m4_pads[0]
             );
         }
@@ -2995,19 +2995,19 @@ fn two_layer_landing_preserves_lower_site_cut_clipping_and_orientation_both_pdks
 }
 
 #[test]
-fn two_layer_landing_enforces_exact_site_symmetry_on_both_layers_both_pdks() {
+fn two_layer_landing_enforces_exact_pin_symmetry_on_both_layers_both_pdks() {
     for pdk in PDKS {
-        let p_site =
+        let p_pin =
             ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
                 .expect("asymmetric L-shape m3");
-        let q_site = ExactRegion::from_rects([Rect::new(0, 0, 3600, 440)]).expect("rect m4");
+        let q_pin = ExactRegion::from_rects([Rect::new(0, 0, 3600, 440)]).expect("rect m4");
 
         let mut m = empty_request(pdk);
-        add_checked_site_pin(
-            &mut m, "row_pq", "p", "XL", "y", "sole", "sig", "m3", &p_site,
+        add_checked_pin(
+            &mut m, "row_pq", "p", "XL", "y", "sole", "sig", "m3", &p_pin,
         );
-        add_checked_site_pin(
-            &mut m, "row_pq", "q", "XU", "y", "sole", "sig", "m4", &q_site,
+        add_checked_pin(
+            &mut m, "row_pq", "q", "XU", "y", "sole", "sig", "m4", &q_pin,
         );
         add_single_cuts(&mut m, "sig", "v");
         m.graph
@@ -3062,15 +3062,15 @@ fn two_layer_landing_enforces_exact_site_symmetry_on_both_layers_both_pdks() {
         let text = format!("{failure:?}");
         assert!(
             text.contains("exact pin regions"),
-            "{pdk}: expected exact site symmetry refusal, got {text}"
+            "{pdk}: expected exact pin symmetry refusal, got {text}"
         );
     }
 }
 
 #[test]
-fn c_shaped_site_allows_downward_escape_into_interior_cavity_both_pdks() {
+fn c_shaped_pin_allows_downward_escape_into_interior_cavity_both_pdks() {
     for pdk in PDKS {
-        let c_site = ExactRegion::from_rects([
+        let c_pin = ExactRegion::from_rects([
             Rect::new(0, 0, 440, 3000),
             Rect::new(0, 2560, 3000, 3000),
             Rect::new(0, 0, 3000, 440),
@@ -3078,9 +3078,7 @@ fn c_shaped_site_allows_downward_escape_into_interior_cavity_both_pdks() {
         .expect("C-shape m3");
 
         let mut m = empty_request(pdk);
-        add_checked_site_pin(
-            &mut m, "row_c", "p", "XC", "y", "sole", "sig", "m3", &c_site,
-        );
+        add_checked_pin(&mut m, "row_c", "p", "XC", "y", "sole", "sig", "m3", &c_pin);
         add_rect_pin(
             &mut m,
             "dst",
@@ -3154,23 +3152,20 @@ fn c_shaped_site_allows_downward_escape_into_interior_cavity_both_pdks() {
         assert_eq!(pads.len(), 1, "{pdk}: expected single v m3 pad");
         let pad = pads[0];
         assert!(
-            !c_site.overlaps_interior_rect(&pad)
-                && pad.x0 >= 440
-                && pad.y0 >= 440
-                && pad.y1 <= 2560,
+            !c_pin.overlaps_interior_rect(&pad) && pad.x0 >= 440 && pad.y0 >= 440 && pad.y1 <= 2560,
             "{pdk}: expected v m3 pad strictly inside C-shape cavity, got {pad:?}"
         );
     }
 }
 
 #[test]
-fn rectangular_checked_site_access_is_invariant_to_native_metal_subdivision_both_pdks() {
+fn rectangular_checked_pin_access_is_invariant_to_native_metal_subdivision_both_pdks() {
     for pdk in PDKS {
-        let rect_site = ExactRegion::from_rects([Rect::new(0, 0, 2200, 440)]).expect("rect m3");
+        let rect_pin = ExactRegion::from_rects([Rect::new(0, 0, 2200, 440)]).expect("rect m3");
         for split in [false, true] {
             let mut m = empty_request(pdk);
-            add_checked_site_pin(
-                &mut m, "row_r", "p", "XR", "y", "sole", "sig", "m3", &rect_site,
+            add_checked_pin(
+                &mut m, "row_r", "p", "XR", "y", "sole", "sig", "m3", &rect_pin,
             );
             if split {
                 // Replace the single m3 backing rectangle with two overlapping
@@ -3235,7 +3230,7 @@ fn rectangular_checked_site_access_is_invariant_to_native_metal_subdivision_both
                 });
 
             let drawn = lower_and_replay(&m).unwrap_or_else(|e| {
-                panic!("{pdk} (split={split}): rectangular checked site access must succeed: {e:?}")
+                panic!("{pdk} (split={split}): rectangular checked pin access must succeed: {e:?}")
             });
             assert!(
                 drawn
@@ -3249,15 +3244,13 @@ fn rectangular_checked_site_access_is_invariant_to_native_metal_subdivision_both
 }
 
 #[test]
-fn nonrectangular_site_cavity_island_is_not_connected_by_bounding_box_both_pdks() {
+fn nonrectangular_pin_cavity_island_is_not_connected_by_bounding_box_both_pdks() {
     for pdk in PDKS {
-        let l_site =
+        let l_pin =
             ExactRegion::from_rects([Rect::new(0, 0, 440, 3440), Rect::new(0, 3000, 3200, 3440)])
                 .expect("inverted L-shape m3");
         let mut m = empty_request(pdk);
-        add_checked_site_pin(
-            &mut m, "row_l", "p", "XL", "y", "sole", "sig", "m3", &l_site,
-        );
+        add_checked_pin(&mut m, "row_l", "p", "XL", "y", "sole", "sig", "m3", &l_pin);
         // Isolated same-net island inside the L-shape's empty cavity.
         add_drawn(&mut m, "m3", "sig", Rect::new(1900, 1200, 2400, 2000));
         add_rect_pin(&mut m, "dst", "sig", "m3", Rect::new(1400, -600, 1800, 0));
@@ -3302,16 +3295,14 @@ fn nonrectangular_site_cavity_island_is_not_connected_by_bounding_box_both_pdks(
 }
 
 #[test]
-fn split_same_net_backing_below_l_site_preserves_access_feasibility_both_pdks() {
+fn split_same_net_backing_below_l_pin_preserves_access_feasibility_both_pdks() {
     for pdk in PDKS {
-        let l_site =
+        let l_pin =
             ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
                 .expect("L-shape m3");
         for split in [false, true] {
             let mut m = empty_request(pdk);
-            add_checked_site_pin(
-                &mut m, "row_l", "p", "XL", "y", "sole", "sig", "m3", &l_site,
-            );
+            add_checked_pin(&mut m, "row_l", "p", "XL", "y", "sole", "sig", "m3", &l_pin);
             if let Some(graph::Node {
                 kind: Some(graph::node::Kind::Pin(pin)),
                 ..
@@ -3387,19 +3378,19 @@ fn same_layer_direct_and_escaped_access_keeps_symmetry_and_cut_filling_both_pdks
     for pdk in PDKS {
         let p_rect = Rect::new(0, 1800, 2200, 2240);
         let q_rect = Rect::new(0, 0, 2200, 440);
-        let p_site = ExactRegion::from_rects([p_rect]).expect("p rect");
-        let q_site = ExactRegion::from_rects([q_rect]).expect("q rect");
+        let p_pin = ExactRegion::from_rects([p_rect]).expect("p rect");
+        let q_pin = ExactRegion::from_rects([q_rect]).expect("q rect");
 
         // 1. Self-mirror of `v` directly at `q` while also landing downward
         //    `access` from `p` on the same layer must pair `q` with `q` and
         //    `p` with `p`, never comparing `p` against `q`.
         {
             let mut m = empty_request(pdk);
-            add_checked_site_pin(
-                &mut m, "row_pq", "p", "XP", "y", "sole", "sig", "m3", &p_site,
+            add_checked_pin(
+                &mut m, "row_pq", "p", "XP", "y", "sole", "sig", "m3", &p_pin,
             );
-            add_checked_site_pin(
-                &mut m, "row_pq", "q", "XQ", "y", "sole", "sig", "m3", &q_site,
+            add_checked_pin(
+                &mut m, "row_pq", "q", "XQ", "y", "sole", "sig", "m3", &q_pin,
             );
             add_single_cuts(&mut m, "sig", "v");
             m.graph
@@ -3449,7 +3440,7 @@ fn same_layer_direct_and_escaped_access_keeps_symmetry_and_cut_filling_both_pdks
 
             lower_and_replay(&m).unwrap_or_else(|e| {
                 panic!(
-                    "{pdk}: same-layer direct+access self-mirror of two symmetric sites must \
+                    "{pdk}: same-layer direct+access self-mirror of two symmetric pins must \
                      succeed: {e:?}"
                 )
             });
@@ -3459,11 +3450,11 @@ fn same_layer_direct_and_escaped_access_keeps_symmetry_and_cut_filling_both_pdks
         //    under a 400 nm m4 collector must fill redundant cuts inside `q`.
         {
             let mut m = empty_request(pdk);
-            add_checked_site_pin(
-                &mut m, "row_pq", "p", "XP", "y", "sole", "sig", "m3", &p_site,
+            add_checked_pin(
+                &mut m, "row_pq", "p", "XP", "y", "sole", "sig", "m3", &p_pin,
             );
-            add_checked_site_pin(
-                &mut m, "row_pq", "q", "XQ", "y", "sole", "sig", "m3", &q_site,
+            add_checked_pin(
+                &mut m, "row_pq", "q", "XQ", "y", "sole", "sig", "m3", &q_pin,
             );
             add_rect_pin(&mut m, "dst", "sig", "m4", Rect::new(2800, 0, 3400, 440));
             add_single_cuts(&mut m, "sig", "v");
@@ -3544,14 +3535,12 @@ fn same_layer_direct_and_escaped_access_keeps_symmetry_and_cut_filling_both_pdks
 #[test]
 fn split_backing_straddled_by_via_pad_fills_notch_both_pdks() {
     for pdk in PDKS {
-        let l_site =
+        let l_pin =
             ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
                 .expect("L-shape m3");
         for split in [false, true] {
             let mut m = empty_request(pdk);
-            add_checked_site_pin(
-                &mut m, "row_l", "p", "XL", "y", "sole", "sig", "m3", &l_site,
-            );
+            add_checked_pin(&mut m, "row_l", "p", "XL", "y", "sole", "sig", "m3", &l_pin);
             if let Some(graph::Node {
                 kind: Some(graph::node::Kind::Pin(pin)),
                 ..
@@ -3641,23 +3630,23 @@ fn split_backing_straddled_by_via_pad_fills_notch_both_pdks() {
 fn singleton_symmetry_refuses_mismatched_direct_vs_access_roles_and_shared_access_keeps_all_clamps()
 {
     for pdk in PDKS {
-        // 1. Direct via `a` at checked L-site `p` cannot pair with access-only
-        //    via `b` from mirrored L-site `q`.
+        // 1. Direct via `a` at checked L-pin `p` cannot pair with access-only
+        //    via `b` from mirrored L-pin `q`.
         {
-            let p_site =
+            let p_pin =
                 ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
                     .expect("left L");
-            let q_site = ExactRegion::from_rects([
+            let q_pin = ExactRegion::from_rects([
                 Rect::new(5560, 0, 6000, 2200),
                 Rect::new(3800, 0, 6000, 440),
             ])
             .expect("right L");
             let mut m = empty_request(pdk);
-            add_checked_site_pin(
-                &mut m, "row_pq", "p", "XL", "y", "sole", "sig", "m3", &p_site,
+            add_checked_pin(
+                &mut m, "row_pq", "p", "XL", "y", "sole", "sig", "m3", &p_pin,
             );
-            add_checked_site_pin(
-                &mut m, "row_pq", "q", "XR", "y", "sole", "sig", "m3", &q_site,
+            add_checked_pin(
+                &mut m, "row_pq", "q", "XR", "y", "sole", "sig", "m3", &q_pin,
             );
             add_single_cuts(&mut m, "sig", "va");
             add_single_cuts(&mut m, "sig", "vb");
@@ -3723,26 +3712,26 @@ fn singleton_symmetry_refuses_mismatched_direct_vs_access_roles_and_shared_acces
                 });
 
             let err = lower_and_replay(&m).expect_err(&format!(
-                "{pdk}: pairing a direct checked-site via with an access-only via must be refused"
+                "{pdk}: pairing a direct checked-pin via with an access-only via must be refused"
             ));
             let Stopped::Failed(failure) = err;
             let text = format!("{failure:?}");
             assert!(
                 text.contains("exact pin regions"),
-                "{pdk}: expected exact site symmetry refusal, got {text}"
+                "{pdk}: expected exact pin symmetry refusal, got {text}"
             );
         }
 
-        // 2. Shared access landing between two checked sites keeps both clamps
+        // 2. Shared access landing between two checked pins keeps both clamps
         //    regardless of access declaration order.
-        let p_site =
+        let p_pin =
             ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
                 .expect("upper L");
-        let q_site = ExactRegion::from_rects([Rect::new(0, -1800, 2200, -1360)]).expect("lower q");
+        let q_pin = ExactRegion::from_rects([Rect::new(0, -1800, 2200, -1360)]).expect("lower q");
         for reversed in [false, true] {
             let mut m = empty_request(pdk);
-            add_checked_site_pin(
-                &mut m, "row_pq", "p", "XU", "y", "sole", "sig", "m3", &p_site,
+            add_checked_pin(
+                &mut m, "row_pq", "p", "XU", "y", "sole", "sig", "m3", &p_pin,
             );
             if let Some(graph::Node {
                 kind: Some(graph::node::Kind::Pin(pin)),
@@ -3752,8 +3741,8 @@ fn singleton_symmetry_refuses_mismatched_direct_vs_access_roles_and_shared_acces
                 pin.native_area = EnumValue::from(graph::pin::NativeArea::AUTO);
             }
             add_drawn(&mut m, "m3", "sig", Rect::new(0, 0, 3600, 440));
-            add_checked_site_pin(
-                &mut m, "row_pq", "q", "XL", "y", "sole", "sig", "m3", &q_site,
+            add_checked_pin(
+                &mut m, "row_pq", "q", "XL", "y", "sole", "sig", "m3", &q_pin,
             );
             if let Some(graph::Node {
                 kind: Some(graph::node::Kind::Pin(pin)),
@@ -3854,8 +3843,8 @@ fn singleton_symmetry_refuses_mismatched_direct_vs_access_roles_and_shared_acces
             );
             for cut in &cuts {
                 assert!(
-                    cut.x1 <= 2200 && p_site.contains_rect(cut),
-                    "{pdk} (reversed={reversed}): shared access cut {cut:?} escaped p_site (x <= 2200)"
+                    cut.x1 <= 2200 && p_pin.contains_rect(cut),
+                    "{pdk} (reversed={reversed}): shared access cut {cut:?} escaped p_pin (x <= 2200)"
                 );
             }
         }

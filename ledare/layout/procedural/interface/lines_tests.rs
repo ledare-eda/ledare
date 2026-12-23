@@ -83,11 +83,11 @@ fn designated_conductor_strip_sets_procedural_midline_bound_line() {
              arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
              placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
              xc = placed.cell(part(\"XC\"))\n\
-             left_site = xc.port(\"vdd\").pin(\"left\")\n\
-             statement(line_at(midline(left_site), {coord_kw} = 0))\n\
+             left_pin = xc.port(\"vdd\").pin(\"left\")\n\
+             statement(line_at(midline(left_pin), {coord_kw} = 0))\n\
              return interface(\n\
              \x20\x20\x20\x20exports = [\n\
-             \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vdd\"), left_site),\n\
+             \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vdd\"), left_pin),\n\
              \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vss\"), xc.port(\"vss\").pin()),\n\
              \x20\x20\x20\x20],\n\
              )\n"
@@ -102,12 +102,12 @@ fn designated_conductor_strip_sets_procedural_midline_bound_line() {
         let contact = row
             .contacts
             .iter()
-            .find(|c| c.device == "XC" && c.terminal == "vdd" && c.site_key == "left")
+            .find(|c| c.device == "XC" && c.terminal == "vdd" && c.pin_key == "left")
             .expect("XC.vdd left contact");
         let des_rect = contact
-            .site_designated_rect
+            .pin_designated_rect
             .as_option()
-            .expect("site_designated_rect set");
+            .expect("pin_designated_rect set");
         let bbox_rect = contact
             .shape
             .as_option()

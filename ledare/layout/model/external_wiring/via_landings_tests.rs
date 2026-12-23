@@ -13,12 +13,12 @@ use physical_interface_rust_proto::ledare::{
 };
 
 use crate::testing::{
-    ParentBuilder, mk_connect, mk_iface, mk_module, mk_port, mk_site, reg, test_pdk,
+    ParentBuilder, mk_connect, mk_iface, mk_module, mk_pin, mk_port, reg, test_pdk,
 };
 use crate::{ExternalWiringInput, PlacedChildInput, check_external_wiring};
 
 #[test]
-fn via_landing_single_site_vs_straddle_notch_m2_m3_bridge_and_missing_cut() {
+fn via_landing_single_pin_vs_straddle_notch_m2_m3_bridge_and_missing_cut() {
     let pdk = test_pdk();
     let id_tf = Transform::checked(0, 0, 0, false).unwrap();
 
@@ -28,7 +28,7 @@ fn via_landing_single_site_vs_straddle_notch_m2_m3_bridge_and_missing_cut() {
         vec![mk_port(
             "a",
             true,
-            vec![mk_site("", "m2", &[(0, 0, 300, 300)], false, vec![])],
+            vec![mk_pin("", "m2", &[(0, 0, 300, 300)], false, vec![])],
         )],
         vec![],
     );
@@ -36,7 +36,7 @@ fn via_landing_single_site_vs_straddle_notch_m2_m3_bridge_and_missing_cut() {
         vec![mk_port(
             "a",
             false,
-            vec![mk_site("", "m3", &[(0, 0, 400, 300)], false, vec![])],
+            vec![mk_pin("", "m3", &[(0, 0, 400, 300)], false, vec![])],
         )],
         vec![],
     );
@@ -70,8 +70,8 @@ fn via_landing_single_site_vs_straddle_notch_m2_m3_bridge_and_missing_cut() {
             "a",
             true,
             vec![
-                mk_site("left", "m2", &[(0, 0, 200, 300)], false, vec![]),
-                mk_site("right", "m2", &[(200, 0, 400, 300)], false, vec![]),
+                mk_pin("left", "m2", &[(0, 0, 200, 300)], false, vec![]),
+                mk_pin("right", "m2", &[(200, 0, 400, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -113,7 +113,7 @@ fn via_landing_single_site_vs_straddle_notch_m2_m3_bridge_and_missing_cut() {
         vec![mk_port(
             "a",
             true,
-            vec![mk_site(
+            vec![mk_pin(
                 "",
                 "m2",
                 &[(0, 0, 300, 150), (0, 150, 150, 300), (300, 0, 600, 300)],
@@ -138,7 +138,7 @@ fn via_landing_single_site_vs_straddle_notch_m2_m3_bridge_and_missing_cut() {
         vec![mk_port(
             "a",
             false,
-            vec![mk_site("", "m3", &[(0, 0, 600, 300)], false, vec![])],
+            vec![mk_pin("", "m3", &[(0, 0, 600, 300)], false, vec![])],
         )],
         vec![],
     );
@@ -172,8 +172,8 @@ fn via_landing_single_site_vs_straddle_notch_m2_m3_bridge_and_missing_cut() {
             "a",
             false,
             vec![
-                mk_site("low", "m2", &[(0, 0, 300, 300)], false, vec![]),
-                mk_site("high", "m3", &[(0, 0, 300, 300)], false, vec![]),
+                mk_pin("low", "m2", &[(0, 0, 300, 300)], false, vec![]),
+                mk_pin("high", "m3", &[(0, 0, 300, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -186,7 +186,7 @@ fn via_landing_single_site_vs_straddle_notch_m2_m3_bridge_and_missing_cut() {
         vec![mk_port(
             "a",
             false,
-            vec![mk_site(
+            vec![mk_pin(
                 "",
                 "m2",
                 &[(0, 0, 300, 300)],
@@ -245,8 +245,8 @@ fn via_landing_single_site_vs_straddle_notch_m2_m3_bridge_and_missing_cut() {
 }
 
 #[test]
-fn composite_wire_site_and_private_site_via_landings_require_genuine_join_support() {
-    use physical_interface_rust_proto::ledare::PrivateSite;
+fn composite_wire_pin_and_private_pin_via_landings_require_genuine_join_support() {
+    use physical_interface_rust_proto::ledare::PrivatePin;
 
     let pdk = test_pdk(); // m1 min_width_nm = 200, via1 enc sides=20 ends=50.
     let id_tf = Transform {
@@ -263,7 +263,7 @@ fn composite_wire_site_and_private_site_via_landings_require_genuine_join_suppor
         vec![mk_port(
             "vdd",
             true,
-            vec![mk_site("", "m1", &[(0, 0, 600, 300)], false, vec![])],
+            vec![mk_pin("", "m1", &[(0, 0, 600, 300)], false, vec![])],
         )],
         vec![],
     );
@@ -272,7 +272,7 @@ fn composite_wire_site_and_private_site_via_landings_require_genuine_join_suppor
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m2", &[(-200, 50, 200, 250)], false, vec![])],
+            vec![mk_pin("", "m2", &[(-200, 50, 200, 250)], false, vec![])],
         )],
         vec![],
     );
@@ -356,12 +356,12 @@ fn composite_wire_site_and_private_site_via_landings_require_genuine_join_suppor
     );
 
     // (d) Direct abutting distinct-instance pins X1.vdd [-300, 0] and X2.vdd [0, 300]
-    //     with NO wire bridge: fails without PrivateSite, PASSES with verified PrivateSite.
+    //     with NO wire bridge: fails without PrivatePin, PASSES with verified PrivatePin.
     let child_l = mk_iface(
         vec![mk_port(
             "vdd",
             true,
-            vec![mk_site("", "m1", &[(-300, 0, 0, 300)], false, vec![])],
+            vec![mk_pin("", "m1", &[(-300, 0, 0, 300)], false, vec![])],
         )],
         vec![],
     );
@@ -369,7 +369,7 @@ fn composite_wire_site_and_private_site_via_landings_require_genuine_join_suppor
         vec![mk_port(
             "vdd",
             true,
-            vec![mk_site("", "m1", &[(0, 0, 300, 300)], false, vec![])],
+            vec![mk_pin("", "m1", &[(0, 0, 300, 300)], false, vec![])],
         )],
         vec![],
     );
@@ -407,10 +407,10 @@ fn composite_wire_site_and_private_site_via_landings_require_genuine_join_suppor
         !res_no_priv.passed,
         "straddling two direct children without a private pin or wire must fail"
     );
-    db_abut.private_sites.push(PrivateSite {
+    db_abut.private_pins.push(PrivatePin {
         scope: "r_buf".to_string(),
         port: "vdd".to_string(),
-        site_key: String::new(),
+        pin_key: String::new(),
         layer: "m1".to_string(),
         region: MessageField::some(reg(&[(-300, 0, 300, 300)]).to_proto()),
         ..Default::default()
@@ -441,15 +441,15 @@ fn composite_wire_site_and_private_site_via_landings_require_genuine_join_suppor
         res_with_priv.entries
     );
 
-    // (e) Even with a PrivateSite entry, two adjacent pins of the SAME instance X1
+    // (e) Even with a PrivatePin entry, two adjacent pins of the SAME instance X1
     //     without a wire bridge must STILL be rejected.
     let child_same_inst = mk_iface(
         vec![mk_port(
             "vdd",
             true,
             vec![
-                mk_site("l", "m1", &[(-300, 0, 0, 300)], false, vec![]),
-                mk_site("r", "m1", &[(0, 0, 300, 300)], false, vec![]),
+                mk_pin("l", "m1", &[(-300, 0, 0, 300)], false, vec![]),
+                mk_pin("r", "m1", &[(0, 0, 300, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -478,15 +478,15 @@ fn composite_wire_site_and_private_site_via_landings_require_genuine_join_suppor
 }
 
 #[test]
-fn a_landed_vias_pad_is_no_support_for_another_via_on_a_private_site() {
-    use physical_interface_rust_proto::ledare::PrivateSite;
+fn a_landed_vias_pad_is_no_support_for_another_via_on_a_private_pin() {
+    use physical_interface_rust_proto::ledare::PrivatePin;
 
     let pdk = test_pdk();
     let child = mk_iface(
         vec![mk_port(
             "vdd",
             true,
-            vec![mk_site("", "m1", &[(0, 0, 600, 300)], false, vec![])],
+            vec![mk_pin("", "m1", &[(0, 0, 600, 300)], false, vec![])],
         )],
         vec![],
     );
@@ -495,18 +495,18 @@ fn a_landed_vias_pad_is_no_support_for_another_via_on_a_private_site() {
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m2", &[(-300, 0, 600, 300)], false, vec![])],
+            vec![mk_pin("", "m2", &[(-300, 0, 600, 300)], false, vec![])],
         )],
         vec![],
     );
-    // `v_site` lands inside the pin, and `v_beside` stands beside it, its pad
+    // `v_pin` lands inside the pin, and `v_beside` stands beside it, its pad
     // on m1 abutting it, both under one m2 wire and so of one component.
     // `v_across` straddles the pin's edge onto that pad. The private pin
     // spans the pad and the pin, so the pad alone would complete it.
     let check = |pad_is_wire: bool| {
         let mut pb = ParentBuilder::default();
         pb.add_wire("m2", "vdd", (-300, 0, 600, 300));
-        for (name, x) in [("v_site", 450), ("v_beside", -150), ("v_across", 0)] {
+        for (name, x) in [("v_pin", 450), ("v_beside", -150), ("v_across", 0)] {
             for layer in ["m1", "m2"] {
                 let half = if name == "v_beside" { 150 } else { 100 };
                 let pad = (x - half, 150 - half, x + half, 150 + half);
@@ -518,10 +518,10 @@ fn a_landed_vias_pad_is_no_support_for_another_via_on_a_private_site() {
             pb.add_wire("m1", "vdd", (-300, 0, 0, 300));
         }
         let (tree, mut db) = pb.finish();
-        db.private_sites.push(PrivateSite {
+        db.private_pins.push(PrivatePin {
             scope: "r_buf".to_string(),
             port: "vdd".to_string(),
-            site_key: String::new(),
+            pin_key: String::new(),
             layer: "m1".to_string(),
             region: MessageField::some(reg(&[(-300, 0, 600, 300)]).to_proto()),
             ..Default::default()
@@ -571,8 +571,8 @@ fn a_landed_vias_pad_is_no_support_for_another_via_on_a_private_site() {
 }
 
 #[test]
-fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrapping() {
-    use physical_interface_rust_proto::ledare::PrivateSite;
+fn cross_layer_bridged_private_pin_via_landing_passes_and_prevents_bootstrapping() {
+    use physical_interface_rust_proto::ledare::PrivatePin;
 
     let pdk = test_pdk(); // m1 min_width_nm = 200, via1 enc sides=20 ends=50.
     let id_tf = Transform::checked(0, 0, 0, false).unwrap();
@@ -582,8 +582,8 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
             "vdd",
             false,
             vec![
-                mk_site("left", "m1", &[(-600, 0, 0, 300)], false, vec![]),
-                mk_site("right", "m1", &[(0, 0, 600, 300)], false, vec![]),
+                mk_pin("left", "m1", &[(-600, 0, 0, 300)], false, vec![]),
+                mk_pin("right", "m1", &[(0, 0, 600, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -597,7 +597,7 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m2", &[(-200, 50, 200, 250)], false, vec![])],
+            vec![mk_pin("", "m2", &[(-200, 50, 200, 250)], false, vec![])],
         )],
         vec![],
     );
@@ -618,11 +618,11 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
         pb.add_wire("m2", "vdd", (350, -300, 550, 250));
     };
 
-    let push_private_m1_site = |db: &mut DrawingBindings, rects: &[(i64, i64, i64, i64)]| {
-        db.private_sites.push(PrivateSite {
+    let push_private_m1_pin = |db: &mut DrawingBindings, rects: &[(i64, i64, i64, i64)]| {
+        db.private_pins.push(PrivatePin {
             scope: "inner".to_string(),
             port: "vdd".to_string(),
-            site_key: String::new(),
+            pin_key: String::new(),
             layer: "m1".to_string(),
             region: MessageField::some(reg(rects).to_proto()),
             ..Default::default()
@@ -638,7 +638,7 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
     pb_ok.add_via_cut("v", "via1", "vdd", (-50, 100, 50, 200));
     pb_ok.add_via_pad("v", "m2", "vdd", (-150, 50, 150, 250));
     let (tree_ok, mut db_ok) = pb_ok.finish();
-    push_private_m1_site(&mut db_ok, &[(-600, 0, 600, 300)]);
+    push_private_m1_pin(&mut db_ok, &[(-600, 0, 600, 300)]);
     let res_ok = check_external_wiring(&ExternalWiringInput {
         candidate: &parent_m2,
         tree: &tree_ok,
@@ -672,7 +672,7 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
     pb_unbridged.add_via_cut("v", "via1", "vdd", (-50, 100, 50, 200));
     pb_unbridged.add_via_pad("v", "m2", "vdd", (-150, 50, 150, 250));
     let (tree_ub, mut db_ub) = pb_unbridged.finish();
-    push_private_m1_site(&mut db_ub, &[(-600, 0, 600, 300)]);
+    push_private_m1_pin(&mut db_ub, &[(-600, 0, 600, 300)]);
     let res_ub = check_external_wiring(&ExternalWiringInput {
         candidate: &parent_m2,
         tree: &tree_ub,
@@ -702,8 +702,8 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
             "vdd",
             false,
             vec![
-                mk_site("left", "m1", &[(-600, 0, 0, 700)], false, vec![]),
-                mk_site("right", "m1", &[(0, 0, 600, 700)], false, vec![]),
+                mk_pin("left", "m1", &[(-600, 0, 0, 700)], false, vec![]),
+                mk_pin("right", "m1", &[(0, 0, 600, 700)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -721,7 +721,7 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
     pb_mutual.add_via_cut("v_b", "via1", "vdd", (-50, 500, 50, 600));
     pb_mutual.add_via_pad("v_b", "m2", "vdd", (-150, 450, 150, 650));
     let (tree_mut, mut db_mut) = pb_mutual.finish();
-    push_private_m1_site(&mut db_mut, &[(-600, 0, 600, 700)]);
+    push_private_m1_pin(&mut db_mut, &[(-600, 0, 600, 700)]);
     let res_mut = check_external_wiring(&ExternalWiringInput {
         candidate: &parent_m2,
         tree: &tree_mut,
@@ -763,7 +763,7 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
     pb_self.add_via_cut("v", "via1", "vdd", (-50, 100, 50, 200));
     pb_self.add_via_pad("v", "m2", "vdd", (-150, 50, 150, 250));
     let (tree_self, mut db_self) = pb_self.finish();
-    push_private_m1_site(&mut db_self, &[(-600, 0, 600, 300)]);
+    push_private_m1_pin(&mut db_self, &[(-600, 0, 600, 300)]);
     let res_self = check_external_wiring(&ExternalWiringInput {
         candidate: &parent_m2,
         tree: &tree_self,
@@ -795,7 +795,7 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
     assert!(
         res_self.entries.iter().any(|e| {
             e.key.starts_with("external_wiring:coverage:vdd:")
-                && e.site_key == "left"
+                && e.pin_key == "left"
                 && e.status.as_known()
                     == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
         }),
@@ -813,7 +813,7 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
     pb_overhang.add_via_cut("v_oh", "via1", "vdd", (-50, 100, 50, 200));
     pb_overhang.add_via_pad("v_oh", "m2", "vdd", (-150, 50, 150, 250));
     let (tree_oh, mut db_oh) = pb_overhang.finish();
-    push_private_m1_site(&mut db_oh, &[(-600, 0, 600, 300)]);
+    push_private_m1_pin(&mut db_oh, &[(-600, 0, 600, 300)]);
     let res_oh = check_external_wiring(&ExternalWiringInput {
         candidate: &parent_m2,
         tree: &tree_oh,
@@ -838,7 +838,7 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
     pb_pad_only.add_wire("m2", "vdd", (-200, 50, 200, 250));
     pb_pad_only.add_via_pad("v_pad_only", "m1", "vdd", (-150, 50, 150, 250));
     let (tree_po, mut db_po) = pb_pad_only.finish();
-    push_private_m1_site(&mut db_po, &[(-600, 0, 600, 300)]);
+    push_private_m1_pin(&mut db_po, &[(-600, 0, 600, 300)]);
     let res_po = check_external_wiring(&ExternalWiringInput {
         candidate: &parent_m2,
         tree: &tree_po,
@@ -863,8 +863,8 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
             "vdd",
             false,
             vec![
-                mk_site("left", "m1", &[(-600, 0, -100, 300)], false, vec![]),
-                mk_site("right", "m1", &[(100, 0, 600, 300)], false, vec![]),
+                mk_pin("left", "m1", &[(-600, 0, -100, 300)], false, vec![]),
+                mk_pin("right", "m1", &[(100, 0, 600, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -892,7 +892,7 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
         pb_gap.add_via_cut("v_gap", "via1", "vdd", (-50, 100, 50, 200));
         pb_gap.add_via_pad("v_gap", "m2", "vdd", (-150, 50, 150, 250));
         let (tree_gap, mut db_gap) = pb_gap.finish();
-        push_private_m1_site(&mut db_gap, &[(-600, 0, 600, 300)]);
+        push_private_m1_pin(&mut db_gap, &[(-600, 0, 600, 300)]);
         let res_gap = check_external_wiring(&ExternalWiringInput {
             candidate: &parent_m2,
             tree: &tree_gap,
@@ -920,19 +920,19 @@ fn cross_layer_bridged_private_site_via_landing_passes_and_prevents_bootstrappin
 
 #[test]
 fn composite_via_landing_emits_physically_accurate_cut_witnesses_and_edges() {
-    use physical_interface_rust_proto::ledare::PrivateSite;
+    use physical_interface_rust_proto::ledare::PrivatePin;
 
     let pdk = test_pdk(); // m1 min_width_nm = 200, via1 enc sides=20 ends=50.
     let id_tf = Transform::checked(0, 0, 0, false).unwrap();
 
     // (a) Abutting distinct-instance pins X1 [-600, 0]x[0, 300] and X2 [0, 600]x[0, 300]
-    //     (no wire), verified PrivateSite [-600, 600]x[0, 300]. Via pad [-50, 450]x[50, 250]
+    //     (no wire), verified PrivatePin [-600, 600]x[0, 300]. Via pad [-50, 450]x[50, 250]
     //     overhangs onto X1 while BOTH via1 cuts lie strictly inside X2.
     let child_l = mk_iface(
         vec![mk_port(
             "vdd",
             true,
-            vec![mk_site("", "m1", &[(-600, 0, 0, 300)], false, vec![])],
+            vec![mk_pin("", "m1", &[(-600, 0, 0, 300)], false, vec![])],
         )],
         vec![],
     );
@@ -940,7 +940,7 @@ fn composite_via_landing_emits_physically_accurate_cut_witnesses_and_edges() {
         vec![mk_port(
             "vdd",
             true,
-            vec![mk_site("", "m1", &[(0, 0, 600, 300)], false, vec![])],
+            vec![mk_pin("", "m1", &[(0, 0, 600, 300)], false, vec![])],
         )],
         vec![],
     );
@@ -952,7 +952,7 @@ fn composite_via_landing_emits_physically_accurate_cut_witnesses_and_edges() {
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m2", &[(-50, 50, 450, 250)], false, vec![])],
+            vec![mk_pin("", "m2", &[(-50, 50, 450, 250)], false, vec![])],
         )],
         vec![],
     );
@@ -965,10 +965,10 @@ fn composite_via_landing_emits_physically_accurate_cut_witnesses_and_edges() {
     pb_overhang.add_via_cut("v", "via1", "vdd", (250, 100, 350, 200));
     pb_overhang.add_via_pad("v", "m2", "vdd", (-50, 50, 450, 250));
     let (tree_oh, mut db_oh) = pb_overhang.finish();
-    db_oh.private_sites.push(PrivateSite {
+    db_oh.private_pins.push(PrivatePin {
         scope: "inner".to_string(),
         port: "vdd".to_string(),
-        site_key: String::new(),
+        pin_key: String::new(),
         layer: "m1".to_string(),
         region: MessageField::some(reg(&[(-600, 0, 600, 300)]).to_proto()),
         ..Default::default()
@@ -1028,32 +1028,32 @@ fn composite_via_landing_emits_physically_accurate_cut_witnesses_and_edges() {
         x2_cut_events[0].rect
     );
     // Shortest path to X1 MUST physically traverse X2 and the mating seam, never
-    // jumping directly from `via_cut:v:via1` to `site:X1.vdd@m1`.
+    // jumping directly from `via_cut:v:via1` to `pin:X1.vdd@m1`.
     let path_to_x1 = vdd_entry
         .component_paths
         .iter()
-        .find(|p| p.nodes.last().map(String::as_str) == Some("site:X1.vdd@m1"))
+        .find(|p| p.nodes.last().map(String::as_str) == Some("pin:X1.vdd@m1"))
         .expect("component path ending at X1.vdd");
     assert_eq!(
         path_to_x1.nodes,
         vec![
             "wire:feed:m2".to_string(),
             "via_cut:v:via1".to_string(),
-            "site:X2.vdd@m1".to_string(),
-            "site:X1.vdd@m1".to_string(),
+            "pin:X2.vdd@m1".to_string(),
+            "pin:X1.vdd@m1".to_string(),
         ],
         "shortest path to X1 must traverse X2 -> mating seam -> X1"
     );
 
     // (b) Wire+pin composite landing where via pad overhangs onto X1 while ALL
     //     cuts lie strictly inside parent wire `w_vdd`: X1 receives no cut event
-    //     and shortest_path traverses `via_cut -> wire:w_vdd:m1 -> site:X1.vdd@m1`.
+    //     and shortest_path traverses `via_cut -> wire:w_vdd:m1 -> pin:X1.vdd@m1`.
     let mod_one = mk_module(&["vdd"], &[("X1", &[("vdd", "vdd")])]);
     let parent_wire_m2 = mk_iface(
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m2", &[(-350, 50, 50, 250)], false, vec![])],
+            vec![mk_pin("", "m2", &[(-350, 50, 50, 250)], false, vec![])],
         )],
         vec![],
     );
@@ -1100,7 +1100,7 @@ fn composite_via_landing_emits_physically_accurate_cut_witnesses_and_edges() {
     let path_via_wire = wire_entry
         .component_paths
         .iter()
-        .find(|p| p.nodes.last().map(String::as_str) == Some("site:X1.vdd@m1"))
+        .find(|p| p.nodes.last().map(String::as_str) == Some("pin:X1.vdd@m1"))
         .expect("component path ending at X1.vdd");
     assert_eq!(
         path_via_wire.nodes,
@@ -1108,7 +1108,7 @@ fn composite_via_landing_emits_physically_accurate_cut_witnesses_and_edges() {
             "wire:feed:m2".to_string(),
             "via_cut:v:via1".to_string(),
             "wire:w_vdd:m1".to_string(),
-            "site:X1.vdd@m1".to_string(),
+            "pin:X1.vdd@m1".to_string(),
         ],
         "shortest path must traverse via_cut -> w_vdd -> X1"
     );
@@ -1119,7 +1119,7 @@ fn composite_via_landing_emits_physically_accurate_cut_witnesses_and_edges() {
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m2", &[(-150, 50, 400, 250)], false, vec![])],
+            vec![mk_pin("", "m2", &[(-150, 50, 400, 250)], false, vec![])],
         )],
         vec![],
     );
@@ -1131,10 +1131,10 @@ fn composite_via_landing_emits_physically_accurate_cut_witnesses_and_edges() {
     pb_strad.add_via_cut("v", "via1", "vdd", (200, 100, 300, 200)); // strictly on X2
     pb_strad.add_via_pad("v", "m2", "vdd", (-150, 50, 400, 250));
     let (tree_st, mut db_st) = pb_strad.finish();
-    db_st.private_sites.push(PrivateSite {
+    db_st.private_pins.push(PrivatePin {
         scope: "inner".to_string(),
         port: "vdd".to_string(),
-        site_key: String::new(),
+        pin_key: String::new(),
         layer: "m1".to_string(),
         region: MessageField::some(reg(&[(-600, 0, 600, 300)]).to_proto()),
         ..Default::default()
@@ -1189,7 +1189,7 @@ fn composite_via_landing_emits_physically_accurate_cut_witnesses_and_edges() {
                 == vec![
                     "wire:feed:m2".to_string(),
                     "via_cut:v:via1".to_string(),
-                    "site:X1.vdd@m1".to_string(),
+                    "pin:X1.vdd@m1".to_string(),
                 ]
         }),
         "straddling cut physically overlaps X1 so direct via_cut -> X1 path must exist: {:?}",
@@ -1199,7 +1199,7 @@ fn composite_via_landing_emits_physically_accurate_cut_witnesses_and_edges() {
 
 #[test]
 fn rejected_via_stack_is_excluded_from_coverage_open_status_internal_nets_and_witnesses() {
-    use physical_interface_rust_proto::ledare::PrivateSite;
+    use physical_interface_rust_proto::ledare::PrivatePin;
 
     let pdk = test_pdk(); // m1 min_width_nm = 200, via1 enc sides=20 ends=50.
     let id_tf = Transform::checked(0, 0, 0, false).unwrap();
@@ -1209,8 +1209,8 @@ fn rejected_via_stack_is_excluded_from_coverage_open_status_internal_nets_and_wi
             "vdd",
             false,
             vec![
-                mk_site("left", "m1", &[(-600, 0, 0, 300)], false, vec![]),
-                mk_site("right", "m1", &[(0, 0, 600, 300)], false, vec![]),
+                mk_pin("left", "m1", &[(-600, 0, 0, 300)], false, vec![]),
+                mk_pin("right", "m1", &[(0, 0, 600, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -1235,10 +1235,10 @@ fn rejected_via_stack_is_excluded_from_coverage_open_status_internal_nets_and_wi
     };
 
     let push_private_m1 = |db: &mut DrawingBindings| {
-        db.private_sites.push(PrivateSite {
+        db.private_pins.push(PrivatePin {
             scope: "inner".to_string(),
             port: "vdd".to_string(),
-            site_key: String::new(),
+            pin_key: String::new(),
             layer: "m1".to_string(),
             region: MessageField::some(reg(&[(-600, 0, 600, 300)]).to_proto()),
             ..Default::default()
@@ -1252,7 +1252,7 @@ fn rejected_via_stack_is_excluded_from_coverage_open_status_internal_nets_and_wi
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m2", &[(-200, 50, 200, 250)], false, vec![])],
+            vec![mk_pin("", "m2", &[(-200, 50, 200, 250)], false, vec![])],
         )],
         vec![],
     );
@@ -1298,7 +1298,7 @@ fn rejected_via_stack_is_excluded_from_coverage_open_status_internal_nets_and_wi
     let left_cov = res_exp
         .entries
         .iter()
-        .find(|e| e.key.starts_with("external_wiring:coverage:vdd:") && e.site_key == "left")
+        .find(|e| e.key.starts_with("external_wiring:coverage:vdd:") && e.pin_key == "left")
         .expect("coverage entry for X1.vdd:left");
     assert_eq!(
         left_cov.status.as_known(),
@@ -1314,7 +1314,7 @@ fn rejected_via_stack_is_excluded_from_coverage_open_status_internal_nets_and_wi
     let right_cov = res_exp
         .entries
         .iter()
-        .find(|e| e.key.starts_with("external_wiring:coverage:vdd:") && e.site_key == "right")
+        .find(|e| e.key.starts_with("external_wiring:coverage:vdd:") && e.pin_key == "right")
         .expect("coverage entry for X1.vdd:right");
     assert_eq!(
         right_cov.status.as_known(),
@@ -1387,7 +1387,7 @@ fn rejected_via_stack_is_excluded_from_coverage_open_status_internal_nets_and_wi
     let int_left = res_int
         .entries
         .iter()
-        .find(|e| e.key.starts_with("external_wiring:internal_choice:vdd:") && e.site_key == "left")
+        .find(|e| e.key.starts_with("external_wiring:internal_choice:vdd:") && e.pin_key == "left")
         .expect("internal choice for X1.vdd:left");
     assert_eq!(
         int_left.status.as_known(),
@@ -1397,9 +1397,7 @@ fn rejected_via_stack_is_excluded_from_coverage_open_status_internal_nets_and_wi
     let int_right = res_int
         .entries
         .iter()
-        .find(|e| {
-            e.key.starts_with("external_wiring:internal_choice:vdd:") && e.site_key == "right"
-        })
+        .find(|e| e.key.starts_with("external_wiring:internal_choice:vdd:") && e.pin_key == "right")
         .expect("internal choice for X1.vdd:right");
     assert_eq!(
         int_right.status.as_known(),

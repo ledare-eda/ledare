@@ -50,15 +50,15 @@ mod continuations;
 mod lines;
 #[path = "authored_interface/offers.rs"]
 mod offers;
-#[path = "authored_interface/sites.rs"]
-mod sites;
+#[path = "authored_interface/pins.rs"]
+mod pins;
 
 pub use abutment::{checked_abutment_policy, checked_abutment_policy_inner};
 use context::EvalContext;
 pub use continuations::{verify_drawn_continuations, verify_drawn_continuations_inner};
 use lines::{Landmarks, verify_line_positions};
 use offers::{designate, read_offers};
-use sites::{PortSites, Ports, WholeForward, assemble_ports};
+use pins::{PortPins, Ports, WholeForward, assemble_ports};
 
 /// PDK grid and minimum-width rules required to validate `continuable` offers
 /// against router support limits at the child's boundary.
@@ -269,13 +269,10 @@ pub fn check_and_emit_with_rules(
         );
     }
 
-    let Ports {
-        mut sites,
-        forwards,
-    } = assemble_ports(&ctx, authored)?;
-    let offers = read_offers(&ctx, authored, &sites, outline, rules)?;
-    let mating_guarantees = designate(offers, &mut sites);
-    let ports = emit_ports(top_module, part, sites)?;
+    let Ports { mut pins, forwards } = assemble_ports(&ctx, authored)?;
+    let offers = read_offers(&ctx, authored, &pins, outline, rules)?;
+    let mating_guarantees = designate(offers, &mut pins);
+    let ports = emit_ports(top_module, part, pins)?;
     let guarantees = emit_guarantees(authored, &landmarks, mating_guarantees)?;
     let requirements = emit_requirements(authored, &forwards, &ports)?;
 
@@ -303,7 +300,7 @@ pub fn check_and_emit_with_rules(
 fn emit_ports(
     top_module: &Module,
     part: Option<&Part>,
-    mut assembled: BTreeMap<String, PortSites>,
+    mut assembled: BTreeMap<String, PortPins>,
 ) -> Result<Vec<InterfacePort>, String> {
     let declared: Vec<(&str, &str)> = match part {
         Some(part) => part.ports.iter().map(|p| (p.as_str(), "")).collect(),
@@ -331,8 +328,8 @@ fn emit_ports(
             name: name.to_string(),
             group: group.to_string(),
             can_leave_open: false,
-            single_unnamed_site: port.single_unnamed_site,
-            sites: port.sites.into_iter().map(|a| a.site).collect(),
+            single_unnamed_pin: port.single_unnamed_pin,
+            pins: port.pins.into_iter().map(|a| a.pin).collect(),
             ..Default::default()
         });
     }
@@ -415,20 +412,20 @@ fn emit_requirements(
                 ac.port, forward.instance, forward.child_port
             ));
         }
-        let (form, site_keys) = match &ac.kind {
+        let (form, pin_keys) = match &ac.kind {
             Some(authored_connect::Kind::AllOf(keys)) => {
                 (ConnectForm::CONNECT_FORM_ALL_OF, keys.keys.clone())
             }
             Some(authored_connect::Kind::AnyOf(keys)) => {
                 (ConnectForm::CONNECT_FORM_ANY_OF, keys.keys.clone())
             }
-            Some(authored_connect::Kind::AllSites(true)) => (
+            Some(authored_connect::Kind::AllPins(true)) => (
                 ConnectForm::CONNECT_FORM_ALL_OF,
                 ports
                     .iter()
                     .filter(|p| p.name == ac.port)
-                    .flat_map(|p| &p.sites)
-                    .filter(|s| !s.optional_site)
+                    .flat_map(|p| &p.pins)
+                    .filter(|s| !s.optional_pin)
                     .map(|s| s.key.clone())
                     .collect(),
             ),
@@ -442,7 +439,7 @@ fn emit_requirements(
             }),
             kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
                 form: EnumValue::from(form),
-                site_keys,
+                pin_keys,
                 ..Default::default()
             }))),
             ..Default::default()
@@ -466,7 +463,7 @@ fn emit_requirements(
                     WholeForwardRequirement {
                         instance: forward.instance.clone(),
                         child_port: forward.child_port.clone(),
-                        site_keys: forward.site_keys.clone(),
+                        pin_keys: forward.pin_keys.clone(),
                         ..Default::default()
                     },
                 ))),

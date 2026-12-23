@@ -2578,5 +2578,5 @@ mod tests;
 mod sites_tests;
 
 #[cfg(test)]
-#[path = "nonrectangular_site_tests.rs"]
-mod nonrectangular_site_tests;
+#[path = "nonrectangular_pin_tests.rs"]
+mod nonrectangular_pin_tests;

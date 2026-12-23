@@ -416,7 +416,7 @@ impl ContactInput {
         self.pin_landings.insert(
             key,
             PinLanding {
-                direct: Some(SiteClamp {
+                direct: Some(PinClamp {
                     window: Some(window),
                     region: None,
                 }),
@@ -430,7 +430,7 @@ impl ContactInput {
         self.pin_landings.insert(
             key,
             PinLanding {
-                direct: Some(SiteClamp {
+                direct: Some(PinClamp {
                     window: Some(window),
                     region: Some(region),
                 }),
@@ -913,7 +913,7 @@ fn matched_head_and_row_contacts_enclose_the_cut_and_refuse_a_short_head() {
                 no_cuts: Vec::new(),
                 kind: lowered_rows::Kind::Terminal,
                 up: None,
-                checked_site: None,
+                checked_pin: None,
                 continuable: None,
             });
             native.pins.insert("head".into(), head.clone());
@@ -997,7 +997,7 @@ fn strap_branches_and_a_joined_rail_receive_matched_pads_on_their_lowest_metal()
                     no_cuts: Vec::new(),
                     kind: lowered_rows::Kind::Terminal,
                     up: None,
-                    checked_site: None,
+                    checked_pin: None,
                     continuable: None,
                 });
                 native.pins.insert(name.into(), shape);
@@ -1490,7 +1490,7 @@ fn matched_vias_walks_same_layer_through_a_top_landing_and_copper_group() {
 }
 
 #[test]
-fn nonrectangular_l_and_u_sites_clip_cuts_to_exact_region_both_pdks() {
+fn nonrectangular_l_and_u_pins_clip_cuts_to_exact_region_both_pdks() {
     for (pdk, layer, cut_layer, top_layer) in [
         ("gf180mcuD", "m3", "via3", "m4"),
         ("sky130A", "m3", "via3", "m4"),
@@ -1512,7 +1512,7 @@ fn nonrectangular_l_and_u_sites_clip_cuts_to_exact_region_both_pdks() {
         let arm = snap(size + 2 * e_max + 200);
         let long_span = snap(arm + 2 * (size + cut.space_nm) + 400);
 
-        // L-shaped site on `layer`: horizontal bottom arm [0, long_span] × [0, arm]
+        // L-shaped pin on `layer`: horizontal bottom arm [0, long_span] × [0, arm]
         // plus vertical left arm [0, arm] × [0, long_span]. Empty corner: (arm, long_span] × (arm, long_span].
         let l_region = physical_interface::Region::from_rects([
             Rect::new(0, 0, long_span, arm),
@@ -1525,7 +1525,7 @@ fn nonrectangular_l_and_u_sites_clip_cuts_to_exact_region_both_pdks() {
         // Place initial single cut inside the horizontal arm (near left corner)
         // with wide parent top metal covering the ENTIRE bounding box (including
         // the empty upper-right corner!), and child metal covering the whole bbox
-        // to prove clipping uses exact `site_region`, NOT just `base` or `window.rect`.
+        // to prove clipping uses exact `pin_region`, NOT just `base` or `window.rect`.
         let cx = snap(e_max + 50);
         let cy = snap(e_max + 50);
         let one_cut = Rect::new(cx, cy, cx + size, cy + size);
@@ -1539,7 +1539,7 @@ fn nonrectangular_l_and_u_sites_clip_cuts_to_exact_region_both_pdks() {
             ),
             fixed("v", top_layer, "g", l_bounds),
         ];
-        // Child base metal covers the whole bounding box, while the exported site
+        // Child base metal covers the whole bounding box, while the exported pin
         // is strictly the L-shape.
         c.base = vec![Shape::new(layer, l_bounds, "g")];
         c.set_window_region("v", Shape::new(layer, l_bounds, "g"), l_region.clone());
@@ -1568,7 +1568,7 @@ fn nonrectangular_l_and_u_sites_clip_cuts_to_exact_region_both_pdks() {
             );
         }
 
-        // Inverted-U site with an empty bottom cavity: verify no filled cut or its
+        // Inverted-U pin with an empty bottom cavity: verify no filled cut or its
         // enclosure ever enters the cavity.
         let u_w = snap(2 * arm + 800);
         let u_h = snap(arm + 800);
@@ -1618,7 +1618,7 @@ fn nonrectangular_l_and_u_sites_clip_cuts_to_exact_region_both_pdks() {
 }
 
 #[test]
-fn existing_child_cut_in_nonrectangular_site_kept_clear_and_never_counted_twice() {
+fn existing_child_cut_in_nonrectangular_pin_kept_clear_and_never_counted_twice() {
     for pdk in ["gf180mcuD", "sky130A"] {
         let mut c = input(&format!("pdk {pdk}\nvia v m3 m4 g"));
         let cut = c
@@ -1688,7 +1688,7 @@ fn existing_child_cut_in_nonrectangular_site_kept_clear_and_never_counted_twice(
 }
 
 #[test]
-fn access_landing_pin_windows_and_site_regions_clip_inside_site_and_skip_when_escaped() {
+fn access_landing_pin_windows_and_pin_regions_clip_inside_pin_and_skip_when_escaped() {
     for pdk in ["gf180mcuD", "sky130A"] {
         for with_junction in [false, true] {
             let mut c = input(&format!("pdk {pdk}\nvia acc_v m3 m4 sig"));
@@ -1758,10 +1758,10 @@ fn access_landing_pin_windows_and_site_regions_clip_inside_site_and_skip_when_es
                 no_cuts: Vec::new(),
                 kind: lowered_rows::Kind::Terminal,
                 up: None,
-                checked_site: Some(lowered_rows::SiteInfo {
+                checked_pin: Some(lowered_rows::CheckedPin {
                     instance: "XL".into(),
                     port: "y".into(),
-                    site_key: "sole".into(),
+                    pin_key: "sole".into(),
                     region: l_region.clone(),
                 }),
                 continuable: None,
@@ -1770,18 +1770,18 @@ fn access_landing_pin_windows_and_site_regions_clip_inside_site_and_skip_when_es
 
             let mut terminals = Ordered::new();
             terminals.insert("p_l".into(), Shape::new("m3", l_bounds, "sig"));
-            let mut pin_sites = Ordered::new();
-            pin_sites.insert(
+            let mut checked_pins = Ordered::new();
+            checked_pins.insert(
                 "p_l".into(),
-                lowered_rows::SiteInfo {
+                lowered_rows::CheckedPin {
                     instance: "XL".into(),
                     port: "y".into(),
-                    site_key: "sole".into(),
+                    pin_key: "sole".into(),
                     region: l_region.clone(),
                 },
             );
 
-            let landings = pin_landings(&req, &c.graph, &terminals, &pin_sites);
+            let landings = pin_landings(&req, &c.graph, &terminals, &checked_pins);
             let m3_key = ("acc_v".to_string(), "m3".to_string());
             let landing = landings.get(&m3_key).unwrap_or_else(|| {
                 panic!(
@@ -1811,7 +1811,7 @@ fn access_landing_pin_windows_and_site_regions_clip_inside_site_and_skip_when_es
                 Shape::new("m3", Rect::new(0, 0, 440, 2200), "sig"),
                 Shape::new("m3", Rect::new(0, 0, 3600, 440), "sig"),
             ];
-            let out_in = c.draw().expect("in-site access cuts");
+            let out_in = c.draw().expect("in-pin access cuts");
             let in_cuts = c.cuts(&out_in, "acc_v", "via3");
             assert!(
                 in_cuts.len() >= 2,
@@ -1820,12 +1820,12 @@ fn access_landing_pin_windows_and_site_regions_clip_inside_site_and_skip_when_es
             for placed in &in_cuts {
                 assert!(
                     placed.x1 <= 2200 && l_region.contains_rect(placed),
-                    "{pdk} (junction={with_junction}): in-site access cut {placed:?} escaped L-shape boundary"
+                    "{pdk} (junction={with_junction}): in-pin access cut {placed:?} escaped L-shape boundary"
                 );
             }
 
             // 2. Landing escaped strictly below the L-shape onto separate same-net
-            //    native metal: the bypassed site window must not clip cuts outside it.
+            //    native metal: the bypassed pin window must not clip cuts outside it.
             let esc_cut = Rect::new(1000, -500 - size / 2, 1000 + size, -500 + size / 2);
             c.footprints = vec![
                 fixed("acc_v", "via3", "sig", esc_cut),
@@ -1851,7 +1851,7 @@ fn access_landing_pin_windows_and_site_regions_clip_inside_site_and_skip_when_es
             for placed in &esc_cuts {
                 assert!(
                     !l_region.overlaps_interior_rect(placed),
-                    "{pdk} (junction={with_junction}): escaped access cut {placed:?} should remain outside bypassed site"
+                    "{pdk} (junction={with_junction}): escaped access cut {placed:?} should remain outside bypassed pin"
                 );
             }
         }
@@ -1859,7 +1859,7 @@ fn access_landing_pin_windows_and_site_regions_clip_inside_site_and_skip_when_es
 }
 
 #[test]
-fn two_layer_landing_keeps_both_direct_and_access_site_constraints_per_layer() {
+fn two_layer_landing_keeps_both_direct_and_access_pin_constraints_per_layer() {
     for pdk in ["gf180mcuD", "sky130A"] {
         let mut c = input(&format!("pdk {pdk}\nvia v m3 m4 sig"));
         if let Some(request_testing::graph::Node {
@@ -1927,10 +1927,10 @@ fn two_layer_landing_keeps_both_direct_and_access_site_constraints_per_layer() {
             no_cuts: Vec::new(),
             kind: lowered_rows::Kind::Terminal,
             up: None,
-            checked_site: Some(lowered_rows::SiteInfo {
+            checked_pin: Some(lowered_rows::CheckedPin {
                 instance: "XL".into(),
                 port: "y".into(),
-                site_key: "sole".into(),
+                pin_key: "sole".into(),
                 region: l_region.clone(),
             }),
             continuable: None,
@@ -1944,10 +1944,10 @@ fn two_layer_landing_keeps_both_direct_and_access_site_constraints_per_layer() {
             no_cuts: Vec::new(),
             kind: lowered_rows::Kind::Terminal,
             up: None,
-            checked_site: Some(lowered_rows::SiteInfo {
+            checked_pin: Some(lowered_rows::CheckedPin {
                 instance: "XU".into(),
                 port: "y".into(),
-                site_key: "sole".into(),
+                pin_key: "sole".into(),
                 region: q_region.clone(),
             }),
             continuable: None,
@@ -1957,27 +1957,27 @@ fn two_layer_landing_keeps_both_direct_and_access_site_constraints_per_layer() {
         let mut terminals = Ordered::new();
         terminals.insert("p".into(), Shape::new("m3", l_bounds, "sig"));
         terminals.insert("q".into(), Shape::new("m4", q_rect, "sig"));
-        let mut pin_sites = Ordered::new();
-        pin_sites.insert(
+        let mut checked_pins = Ordered::new();
+        checked_pins.insert(
             "p".into(),
-            lowered_rows::SiteInfo {
+            lowered_rows::CheckedPin {
                 instance: "XL".into(),
                 port: "y".into(),
-                site_key: "sole".into(),
+                pin_key: "sole".into(),
                 region: l_region.clone(),
             },
         );
-        pin_sites.insert(
+        checked_pins.insert(
             "q".into(),
-            lowered_rows::SiteInfo {
+            lowered_rows::CheckedPin {
                 instance: "XU".into(),
                 port: "y".into(),
-                site_key: "sole".into(),
+                pin_key: "sole".into(),
                 region: q_region.clone(),
             },
         );
 
-        let landings = pin_landings(&req, &c.graph, &terminals, &pin_sites);
+        let landings = pin_landings(&req, &c.graph, &terminals, &checked_pins);
         assert!(
             landings.contains_key(&("v".to_string(), "m3".to_string())),
             "{pdk}: missing lower access landing entry on m3"
@@ -2013,7 +2013,7 @@ fn two_layer_landing_keeps_both_direct_and_access_site_constraints_per_layer() {
         for placed in &cuts {
             assert!(
                 placed.x1 <= 2200 && l_region.contains_rect(placed) && q_rect.contains(placed),
-                "{pdk}: cut {placed:?} escaped lower m3 site or upper m4 site"
+                "{pdk}: cut {placed:?} escaped lower m3 pin or upper m4 pin"
             );
         }
     }
@@ -2088,10 +2088,10 @@ fn escaped_same_layer_access_preserves_direct_landing_cut_filling() {
                 no_cuts: Vec::new(),
                 kind: lowered_rows::Kind::Terminal,
                 up: None,
-                checked_site: Some(lowered_rows::SiteInfo {
+                checked_pin: Some(lowered_rows::CheckedPin {
                     instance: inst.into(),
                     port: "y".into(),
-                    site_key: "sole".into(),
+                    pin_key: "sole".into(),
                     region: reg.clone(),
                 }),
                 continuable: None,
@@ -2102,27 +2102,27 @@ fn escaped_same_layer_access_preserves_direct_landing_cut_filling() {
         let mut terminals = Ordered::new();
         terminals.insert("p".into(), Shape::new("m3", p_rect, "sig"));
         terminals.insert("q".into(), Shape::new("m3", q_rect, "sig"));
-        let mut pin_sites = Ordered::new();
-        pin_sites.insert(
+        let mut checked_pins = Ordered::new();
+        checked_pins.insert(
             "p".into(),
-            lowered_rows::SiteInfo {
+            lowered_rows::CheckedPin {
                 instance: "XP".into(),
                 port: "y".into(),
-                site_key: "sole".into(),
+                pin_key: "sole".into(),
                 region: p_region,
             },
         );
-        pin_sites.insert(
+        checked_pins.insert(
             "q".into(),
-            lowered_rows::SiteInfo {
+            lowered_rows::CheckedPin {
                 instance: "XQ".into(),
                 port: "y".into(),
-                site_key: "sole".into(),
+                pin_key: "sole".into(),
                 region: q_region,
             },
         );
 
-        let landings = pin_landings(&req, &c.graph, &terminals, &pin_sites);
+        let landings = pin_landings(&req, &c.graph, &terminals, &checked_pins);
         let entry = landings
             .get(&("v".to_string(), "m3".to_string()))
             .expect("v m3 entry");
@@ -2153,7 +2153,7 @@ fn escaped_same_layer_access_preserves_direct_landing_cut_filling() {
         for placed in &cuts {
             assert!(
                 q_rect.contains(placed),
-                "{pdk}: cut {placed:?} escaped direct site q"
+                "{pdk}: cut {placed:?} escaped direct pin q"
             );
         }
     }

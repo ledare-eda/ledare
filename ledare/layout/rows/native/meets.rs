@@ -151,8 +151,8 @@ struct StandingMeet<'m> {
 /// The metal that `pin` offers a meet: of a checked child's pin, its
 /// designated conductor's strip where it has one, else the pin's shape.
 fn offered(pin: &cells::Pin) -> Rect {
-    match pin.site_designated_rect {
-        Some(strip) if pin.checked_site => strip,
+    match pin.pin_designated_rect {
+        Some(strip) if pin.checked_pin => strip,
         _ => pin.shape.rect,
     }
 }
@@ -164,7 +164,7 @@ impl StandingMeet<'_> {
     fn check_pins(&self, tech: &Tech, x: cells::PinAt, y: cells::PinAt) -> Placing<()> {
         let (a, b) = (&self.a.drawn, &self.b.drawn);
         let (pa, pb) = (a.pin(x), b.pin(y));
-        if pa.checked_site || pb.checked_site {
+        if pa.checked_pin || pb.checked_pin {
             return if self.a_is_upper {
                 self.check_ends(tech, (a, x), (b, y))
             } else {
@@ -214,10 +214,10 @@ impl StandingMeet<'_> {
         let occ = |(d, at): (&cells::Drawn, cells::PinAt)| {
             let c = &d.cells[at.cell];
             let p = &c.pins[at.pin];
-            if p.site_key.is_empty() {
+            if p.pin_key.is_empty() {
                 format!("{}.{}", c.instance, p.port)
             } else {
-                format!("{}.{} (pin {:?})", c.instance, p.port, p.site_key)
+                format!("{}.{} (pin {:?})", c.instance, p.port, p.pin_key)
             }
         };
         let ends = || {

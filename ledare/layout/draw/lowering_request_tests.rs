@@ -426,7 +426,7 @@ fn a_requests_rows_carry_the_rows_fingers_and_then_the_subcells() {
 }
 
 #[test]
-fn checked_site_contact_preserves_exact_site_region_and_metadata() {
+fn checked_pin_contact_preserves_exact_pin_region_and_metadata() {
     use physical_interface_rust_proto::ledare::{CanonicalRegion, RegionSlab, YInterval};
 
     let l_region = CanonicalRegion {
@@ -461,9 +461,9 @@ fn checked_site_contact_preserves_exact_site_region_and_metadata() {
                 name: "cells.X1.in.left".to_string(),
                 device: "X1".to_string(),
                 terminal: "in".to_string(),
-                site_key: "left".to_string(),
-                checked_site: true,
-                site_region: MessageField::some(l_region.clone()),
+                pin_key: "left".to_string(),
+                checked_pin: true,
+                pin_region: MessageField::some(l_region.clone()),
                 ..Default::default()
             }],
             ..Default::default()
@@ -477,9 +477,9 @@ fn checked_site_contact_preserves_exact_site_region_and_metadata() {
     };
     let found = request_rows(&placed(rows), &[], &[]);
     let c = &found.rows[0].contacts[0];
-    assert!(c.checked_site);
+    assert!(c.checked_pin);
     assert_eq!(c.device, "X1");
     assert_eq!(c.terminal, "in");
-    assert_eq!(c.site_key, "left");
-    assert_eq!(c.site_region.as_option(), Some(&l_region));
+    assert_eq!(c.pin_key, "left");
+    assert_eq!(c.pin_region.as_option(), Some(&l_region));
 }

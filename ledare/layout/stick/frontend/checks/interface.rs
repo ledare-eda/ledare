@@ -35,7 +35,7 @@ pub(crate) struct SubcellInterfaceInfo {
 #[derive(Clone, Debug)]
 pub(crate) enum SubcellPortInfo {
     Explicit {
-        site_keys: Vec<String>,
+        pin_keys: Vec<String>,
     },
     WholeForward {
         instance: String,
@@ -52,10 +52,10 @@ impl SubcellInterfaceInfo {
         for port in &iface.ports {
             let info = match &port.body {
                 PortBody::Single(_) => SubcellPortInfo::Explicit {
-                    site_keys: Vec::new(),
+                    pin_keys: Vec::new(),
                 },
-                PortBody::Sites { sites, .. } => SubcellPortInfo::Explicit {
-                    site_keys: sites.iter().map(|s| s.key.clone()).collect(),
+                PortBody::Pins { pins, .. } => SubcellPortInfo::Explicit {
+                    pin_keys: pins.iter().map(|s| s.key.clone()).collect(),
                 },
                 PortBody::Forward {
                     instance,
@@ -135,7 +135,7 @@ struct Guaranteed<'v> {
     /// The landmarks that a `line_at` places.
     landmarks: BTreeMap<&'v str, Span>,
     /// The pins of `continuable`, each a port and its pin's key
-    /// ([`Checker::guaranteed_site`]).
+    /// ([`Checker::guaranteed_pin`]).
     continuable: BTreeMap<(&'v str, Option<&'v str>), Span>,
     /// The pins and edges of `reaches`, with the guarantee in the diagram's
     /// words.
@@ -144,7 +144,7 @@ struct Guaranteed<'v> {
 
 /// A guaranteed pin after its port, in a refusal's words: nothing where it
 /// has no key.
-fn site_words(key: Option<&str>) -> String {
+fn pin_words(key: Option<&str>) -> String {
     match key {
         Some("") | None => String::new(),
         Some(k) => format!(" pin {k:?}"),
@@ -158,7 +158,7 @@ fn authored_connect(connect: &ConnectDecl) -> physical_interface::AuthoredConnec
         kind: match &connect.kind {
             ConnectKind::AllOf(s) => AuthoredConnectKind::AllOf(s.clone()),
             ConnectKind::AnyOf(s) => AuthoredConnectKind::AnyOf(s.clone()),
-            ConnectKind::AllSites => AuthoredConnectKind::AllSites,
+            ConnectKind::AllPins => AuthoredConnectKind::AllPins,
         },
         display: connect.display_call(),
         location: format!("byte {}", connect.range.start),
@@ -203,17 +203,17 @@ impl<'a> Checker<'a> {
 
     /// Formatted list of explicit pin keys declared by private subcell `sub`
     /// on crossing net `net`, when known from whole-file resolution.
-    pub(super) fn subcell_site_keys_hint(&self, sub: &str, net: &str) -> Option<String> {
+    pub(super) fn subcell_pin_keys_hint(&self, sub: &str, net: &str) -> Option<String> {
         let info = self.subcell_interfaces.get(sub)?;
         if !info.has_interface {
             return None;
         }
         match info.ports.get(net)? {
-            SubcellPortInfo::Explicit { site_keys } if site_keys.is_empty() => {
+            SubcellPortInfo::Explicit { pin_keys } if pin_keys.is_empty() => {
                 Some("<single unnamed pin>".to_string())
             }
-            SubcellPortInfo::Explicit { site_keys } => Some(
-                site_keys
+            SubcellPortInfo::Explicit { pin_keys } => Some(
+                pin_keys
                     .iter()
                     .map(|k| format!("{k:?}"))
                     .collect::<Vec<_>>()
@@ -421,9 +421,9 @@ impl<'a> Checker<'a> {
             PortBody::Single(access) => {
                 self.check_access_expr(&port.name, access);
             }
-            PortBody::Sites { sites, .. } => {
-                for site in sites {
-                    self.check_access_expr(&port.name, &site.access);
+            PortBody::Pins { pins, .. } => {
+                for pin in pins {
+                    self.check_access_expr(&port.name, &pin.access);
                 }
             }
             PortBody::Forward {
@@ -544,7 +544,7 @@ impl<'a> Checker<'a> {
         let GuaranteeKind::Continuable {
             of,
             port,
-            site,
+            pin_key,
             along,
             to: _,
         } = &g.kind
@@ -552,7 +552,7 @@ impl<'a> Checker<'a> {
             return;
         };
         let named = of.written(port);
-        if let Some(key) = site.as_deref()
+        if let Some(key) = pin_key.as_deref()
             && key.is_empty()
         {
             self.fail(
@@ -575,19 +575,20 @@ impl<'a> Checker<'a> {
             );
             return;
         };
-        let label = match site.as_deref() {
+        let label = match pin_key.as_deref() {
             Some(key) => format!("`continuable({named}, key = {key:?})`"),
             None => format!("`continuable({named})`"),
         };
-        let resolved_site = self.guaranteed_site(g.range, &label, port_decl, site.as_deref(), None);
-        if let Some(resolved_key) = resolved_site {
+        let resolved_key =
+            self.guaranteed_pin(g.range, &label, port_decl, pin_key.as_deref(), None);
+        if let Some(resolved_key) = resolved_key {
             if let Some(&first) = made.continuable.get(&(port.as_str(), resolved_key)) {
-                let site_desc = site_words(resolved_key);
+                let pin_desc = pin_words(resolved_key);
                 self.fail(
                     g.range,
                     format!(
                         "`guarantees` declares a second active `continuable` on port \
-                         {port:?}{site_desc} (first at byte {}): each pin accepts at \
+                         {port:?}{pin_desc} (first at byte {}): each pin accepts at \
                          most one active `continuable` guarantee",
                         first.start
                     ),
@@ -615,21 +616,21 @@ impl<'a> Checker<'a> {
             of,
             port,
             to,
-            site,
+            pin_key,
             along,
             from_group,
         } = &g.kind
         else {
             return;
         };
-        let decl_label = match (from_group.as_deref(), site.as_deref()) {
+        let decl_label = match (from_group.as_deref(), pin_key.as_deref()) {
             (Some(group), _) => {
                 format!("`reaches(port_group({group:?}))` (member {port:?})")
             }
             (None, Some(k)) => format!("`reaches({}, key = {k:?})`", of.written(port)),
             (None, None) => format!("`reaches({})`", of.written(port)),
         };
-        if let Some(key) = site.as_deref()
+        if let Some(key) = pin_key.as_deref()
             && key.is_empty()
         {
             self.fail(
@@ -663,23 +664,23 @@ impl<'a> Checker<'a> {
             );
             return;
         };
-        let resolved_site = self.guaranteed_site(
+        let resolved_key = self.guaranteed_pin(
             g.range,
             &decl_label,
             port_decl,
-            site.as_deref(),
+            pin_key.as_deref(),
             from_group.as_deref(),
         );
-        if let Some(resolved_key) = resolved_site {
+        if let Some(resolved_key) = resolved_key {
             for &edge in to {
                 if let Some((first_span, first_label)) =
                     made.reaches.get(&(port.as_str(), resolved_key, edge))
                 {
-                    let site_desc = site_words(resolved_key);
+                    let pin_desc = pin_words(resolved_key);
                     self.fail(
                         g.range,
                         format!(
-                            "duplicate explicit mating offer on port {port:?}{site_desc} \
+                            "duplicate explicit mating offer on port {port:?}{pin_desc} \
                              side {:?}: {decl_label} conflicts with earlier \
                              {first_label} (at byte {})",
                             edge.as_str(),
@@ -705,18 +706,18 @@ impl<'a> Checker<'a> {
     /// forwarded port's isn't named. `None` where the port has no such pin,
     /// or several and none named, which is refused, in a port group's
     /// words where `group` made the guarantee.
-    fn guaranteed_site(
+    fn guaranteed_pin(
         &mut self,
         range: Span,
         label: &str,
         port: &'a PortDecl,
-        site: Option<&'a str>,
+        pin_key: Option<&'a str>,
         group: Option<&str>,
     ) -> Option<Option<&'a str>> {
         let name = &port.name;
-        let sites = match &port.body {
+        let pins = match &port.body {
             PortBody::Single(_) => {
-                if site.is_some() {
+                if pin_key.is_some() {
                     self.fail(
                         range,
                         format!(
@@ -731,15 +732,15 @@ impl<'a> Checker<'a> {
             // Forwarded port pin keys (and a port group's single-pin
             // requirement) are resolved against placed child interfaces during
             // expansion.
-            PortBody::Forward { .. } => return Some(site),
-            PortBody::Sites { sites, .. } => sites,
+            PortBody::Forward { .. } => return Some(pin_key),
+            PortBody::Pins { pins, .. } => pins,
         };
         let available = || -> String {
-            let keys: Vec<String> = sites.iter().map(|s| format!("{:?}", s.key)).collect();
+            let keys: Vec<String> = pins.iter().map(|s| format!("{:?}", s.key)).collect();
             keys.join(", ")
         };
-        if let Some(key) = site {
-            if sites.iter().any(|s| s.key == key) {
+        if let Some(key) = pin_key {
+            if pins.iter().any(|s| s.key == key) {
                 return Some(Some(key));
             }
             self.fail(
@@ -751,7 +752,7 @@ impl<'a> Checker<'a> {
             );
             return None;
         }
-        if let [sole] = &sites[..] {
+        if let [sole] = &pins[..] {
             return Some(Some(sole.key.as_str()));
         }
         if let Some(group) = group {
@@ -763,7 +764,7 @@ impl<'a> Checker<'a> {
                      pin on each member port; declare individual \
                      `reaches(port({name:?}), key = ..., to = ...)` guarantees \
                      instead",
-                    sites.len(),
+                    pins.len(),
                     available()
                 ),
             );
@@ -773,7 +774,7 @@ impl<'a> Checker<'a> {
                 format!(
                     "{label} omits `key`, which is ambiguous because \
                      port {name:?} declares {} pins ({})",
-                    sites.len(),
+                    pins.len(),
                     available()
                 ),
             );
@@ -808,18 +809,18 @@ impl<'a> Checker<'a> {
             );
         }
         for port in &iface.ports {
-            if let PortBody::Sites {
-                sites,
-                optional_sites,
+            if let PortBody::Pins {
+                pins,
+                optional_pins,
                 range,
             } = &port.body
             {
-                let site_keys: Vec<String> = sites.iter().map(|s| s.key.clone()).collect();
-                for (span, msg) in physical_interface::check_private_port_optional_sites(
+                let pin_keys: Vec<String> = pins.iter().map(|s| s.key.clone()).collect();
+                for (span, msg) in physical_interface::check_private_port_optional_pins(
                     &port.name,
                     *range,
-                    &site_keys,
-                    optional_sites,
+                    &pin_keys,
+                    optional_pins,
                 ) {
                     self.fail(span, msg);
                 }
@@ -862,17 +863,14 @@ impl<'a> Checker<'a> {
                 .push(req);
         }
         for port in &iface.ports {
-            let named_sites: Option<(Vec<String>, &[String])> = match &port.body {
+            let named_pins: Option<(Vec<String>, &[String])> = match &port.body {
                 PortBody::Forward { .. } => continue,
                 PortBody::Single(_) => None,
-                PortBody::Sites {
-                    sites,
-                    optional_sites,
+                PortBody::Pins {
+                    pins,
+                    optional_pins,
                     ..
-                } => Some((
-                    sites.iter().map(|s| s.key.clone()).collect(),
-                    optional_sites,
-                )),
+                } => Some((pins.iter().map(|s| s.key.clone()).collect(), optional_pins)),
             };
             let connects: Vec<physical_interface::AuthoredConnect<Span>> = connects_by_port
                 .get(port.name.as_str())
@@ -883,7 +881,7 @@ impl<'a> Checker<'a> {
             let input = physical_interface::AuthoredPortPolicyInput {
                 port: &port.name,
                 port_source: port.range,
-                named_sites: named_sites.as_ref().map(|(s, o)| (s.as_slice(), *o)),
+                named_pins: named_pins.as_ref().map(|(s, o)| (s.as_slice(), *o)),
                 connects: &connects,
             };
             for (span, msg) in physical_interface::check_authored_port_policy(&input) {
@@ -951,11 +949,11 @@ impl<'a> Checker<'a> {
                 instance: wf_inst,
                 child_port: wf_port,
             }) if wf_inst == instance && wf_port == child_port => {}
-            Some(SubcellPortInfo::Explicit { site_keys }) => {
-                let keys_desc = if site_keys.is_empty() {
+            Some(SubcellPortInfo::Explicit { pin_keys }) => {
+                let keys_desc = if pin_keys.is_empty() {
                     "<single unnamed pin>".to_string()
                 } else {
-                    site_keys
+                    pin_keys
                         .iter()
                         .map(|k| format!("{k:?}"))
                         .collect::<Vec<_>>()

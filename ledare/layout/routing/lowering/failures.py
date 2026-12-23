@@ -565,7 +565,7 @@ class OpenChoices:
     frame_sides: int = 0
     same_metal: int = 0
     latch_up_steps: int = 0
-    site_rects: int = 0
+    pin_rects: int = 0
 
 
 def _counted(n: int, one: str, more: str) -> str:
@@ -664,7 +664,7 @@ def left_open(open_: OpenChoices) -> str:
             "latch-up step choices",
         ),
         (
-            open_.site_rects,
+            open_.pin_rects,
             "pin rectangle choice",
             "pin rectangle choices",
         ),

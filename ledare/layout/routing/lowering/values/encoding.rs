@@ -728,7 +728,7 @@ fn open_choices_message(open: &OpenChoices) -> lowering::OpenChoices {
         frame_sides: open.frame_sides,
         same_metal: open.same_metal,
         latch_up_steps: open.latch_up_steps,
-        site_rects: open.site_rects,
+        pin_rects: open.pin_rects,
         ..Default::default()
     }
 }

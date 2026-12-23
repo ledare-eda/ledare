@@ -1793,33 +1793,33 @@ impl<'a> Builder<'a> {
                             };
                             PortBody::Single(resolved)
                         }
-                        doc::PortBody::Sites {
-                            sites,
-                            sites_range,
-                            optional_sites,
+                        doc::PortBody::Pins {
+                            pins,
+                            pins_range,
+                            optional_pins,
                             ..
                         } => {
                             let opt_set: BTreeSet<&str> =
-                                optional_sites.iter().map(|s| s.value.as_str()).collect();
-                            let mut resolved_sites = Vec::with_capacity(sites.len());
-                            for (key, access) in sites {
+                                optional_pins.iter().map(|s| s.value.as_str()).collect();
+                            let mut resolved_pins = Vec::with_capacity(pins.len());
+                            for (key, access) in pins {
                                 let Some(resolved) = self.access_expr(access) else {
                                     continue;
                                 };
-                                resolved_sites.push(SiteDecl {
+                                resolved_pins.push(PinDecl {
                                     key: key.value.clone(),
                                     access: resolved,
                                     optional: opt_set.contains(key.value.as_str()),
                                     key_range: key.range,
                                 });
                             }
-                            PortBody::Sites {
-                                sites: resolved_sites,
-                                optional_sites: optional_sites
+                            PortBody::Pins {
+                                pins: resolved_pins,
+                                optional_pins: optional_pins
                                     .iter()
                                     .map(|s| s.value.clone())
                                     .collect(),
-                                range: *sites_range,
+                                range: *pins_range,
                             }
                         }
                     };
@@ -2017,7 +2017,7 @@ impl<'a> Builder<'a> {
                 doc::GuaranteeKind::Continuable {
                     of,
                     port,
-                    site,
+                    pin_key,
                     along,
                     to,
                 } => {
@@ -2033,7 +2033,7 @@ impl<'a> Builder<'a> {
                         kind: GuaranteeKind::Continuable {
                             of: *of,
                             port: port.value.clone(),
-                            site: site.as_ref().map(|s| s.value.clone()),
+                            pin_key: pin_key.as_ref().map(|s| s.value.clone()),
                             along: along_resolved,
                             to: to_resolved,
                         },
@@ -2044,7 +2044,7 @@ impl<'a> Builder<'a> {
                     of,
                     port,
                     to,
-                    site,
+                    pin_key,
                     along,
                 } => {
                     let written = of.written(&port.value);
@@ -2093,7 +2093,7 @@ impl<'a> Builder<'a> {
                             of: *of,
                             port: port.value.clone(),
                             to: resolved_edges,
-                            site: site.as_ref().map(|s| s.value.clone()),
+                            pin_key: pin_key.as_ref().map(|s| s.value.clone()),
                             along: along_resolved,
                             from_group: None,
                         },
@@ -2160,7 +2160,7 @@ impl<'a> Builder<'a> {
                                 of: crossing,
                                 port: member.name.clone(),
                                 to: resolved_edges.clone(),
-                                site: None,
+                                pin_key: None,
                                 along: None,
                                 from_group: Some(group.value.clone()),
                             },
@@ -2176,13 +2176,13 @@ impl<'a> Builder<'a> {
                 continue;
             }
             let kind = match &c.kind {
-                doc::ConnectKind::AllOf { sites, .. } => {
-                    ConnectKind::AllOf(sites.iter().map(|s| s.value.clone()).collect())
+                doc::ConnectKind::AllOf { pins, .. } => {
+                    ConnectKind::AllOf(pins.iter().map(|s| s.value.clone()).collect())
                 }
-                doc::ConnectKind::AnyOf { sites, .. } => {
-                    ConnectKind::AnyOf(sites.iter().map(|s| s.value.clone()).collect())
+                doc::ConnectKind::AnyOf { pins, .. } => {
+                    ConnectKind::AnyOf(pins.iter().map(|s| s.value.clone()).collect())
                 }
-                doc::ConnectKind::AllSites { .. } => ConnectKind::AllSites,
+                doc::ConnectKind::AllPins { .. } => ConnectKind::AllPins,
             };
             requires_from_parent.push(ConnectDecl {
                 port: c.port.value.clone(),
@@ -2241,7 +2241,7 @@ impl<'a> Builder<'a> {
                     range: *range,
                 })
             }
-            doc::AccessExpr::Site { pin, range } => Some(AccessExpr::Site {
+            doc::AccessExpr::Pin { pin, range } => Some(AccessExpr::Pin {
                 pin: pin.clone(),
                 range: *range,
             }),
@@ -2363,7 +2363,7 @@ impl<'a> Builder<'a> {
                 let id = self.reference(r)?;
                 Some(MidlineSource::Conductor(id, r.range))
             }
-            doc::MidlineSource::Site { pin, range } => Some(MidlineSource::Site {
+            doc::MidlineSource::Pin { pin, range } => Some(MidlineSource::Pin {
                 pin: pin.clone(),
                 range: *range,
             }),

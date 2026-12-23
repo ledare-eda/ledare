@@ -14,7 +14,7 @@ use stick_frontend::variant::{Def, Half, Id, Line, Place, Point, Set, Symmetry};
 
 use super::cell_pins::{CellPinCandidate, match_cell_pins};
 use super::images::Mirror;
-use super::sites::SymmetrySiteTable;
+use super::pins::SymmetryPinTable;
 use super::{Expander, Made};
 
 /// A pin that a statement gives no image: its contact, its net, what takes
@@ -112,7 +112,7 @@ struct Matcher<'m, 'a> {
     s: &'m Symmetry,
     /// As [`Expander::pairs`] takes it.
     centre: Option<i64>,
-    site_table: &'m SymmetrySiteTable<'a>,
+    pin_table: &'m SymmetryPinTable<'a>,
     /// Which joins take pins of each two sets that the statement pairs.
     usage: BTreeMap<(CellSetKey, CellSetKey), CellSetPairUsage>,
     /// The contacts that the statement's joins take of each set.
@@ -194,9 +194,9 @@ impl CellMatches {
         expander: &Expander<'a>,
         s: &Symmetry,
         centre: Option<i64>,
-        site_table: &SymmetrySiteTable<'a>,
+        pin_table: &SymmetryPinTable<'a>,
     ) -> Self {
-        let matcher = Matcher::new(expander, s, centre, site_table);
+        let matcher = Matcher::new(expander, s, centre, pin_table);
         let mut entries = Vec::with_capacity(s.judged.images.len());
         let mut extra = Vec::new();
         for (a, b) in &s.judged.images {
@@ -310,13 +310,13 @@ impl<'m, 'a: 'm> Matcher<'m, 'a> {
         expander: &'m Expander<'a>,
         s: &'m Symmetry,
         centre: Option<i64>,
-        site_table: &'m SymmetrySiteTable<'a>,
+        pin_table: &'m SymmetryPinTable<'a>,
     ) -> Self {
         let mut matcher = Self {
             expander,
             s,
             centre,
-            site_table,
+            pin_table,
             usage: BTreeMap::new(),
             routed: BTreeMap::new(),
         };
@@ -415,7 +415,7 @@ impl<'m, 'a: 'm> Matcher<'m, 'a> {
     fn unrouted_exports(&self, ours: CellSet<'m>, theirs: CellSet<'m>) -> Option<CellMatch> {
         let [exp_a, exp_b] = [ours, theirs].map(|c| {
             let routed = self.routed.get(&c.key());
-            let mut contacts = self.site_table.exported_contacts(
+            let mut contacts = self.pin_table.exported_contacts(
                 self.expander.variant,
                 c.band,
                 &c.set.net,
@@ -445,7 +445,7 @@ impl<'m, 'a: 'm> Matcher<'m, 'a> {
     /// pins that `interface(...)` exports.
     fn row_contacts(&self, cells: CellSet<'m>) -> Vec<&'m Contact> {
         self.expander
-            .contacts_for_cell_pin_match(cells.set, self.site_table)
+            .contacts_for_cell_pin_match(cells.set, self.pin_table)
     }
 
     /// The side of `contacts` of `cells`, each listed where `interface(...)`
@@ -459,7 +459,7 @@ impl<'m, 'a: 'm> Matcher<'m, 'a> {
         let exported = self.export_spans(cells);
         Side {
             net: &cells.set.net,
-            pins: self.site_table.candidates_for(contacts),
+            pins: self.pin_table.candidates_for(contacts),
             taken,
             range: exported(None),
             at: Box::new(move |pin| exported(Some(pin))),
@@ -474,7 +474,7 @@ impl<'m, 'a: 'm> Matcher<'m, 'a> {
         let joined = cells.made.map(|m| m.range);
         Side {
             net: &cells.set.net,
-            pins: self.site_table.candidates_for(&self.row_contacts(cells)),
+            pins: self.pin_table.candidates_for(&self.row_contacts(cells)),
             taken: if both { cells.taken() } else { Vec::new() },
             at: Box::new(move |pin| joined.unwrap_or_else(|| exported(Some(pin)))),
             range: joined.unwrap_or(self.s.range),
@@ -484,7 +484,7 @@ impl<'m, 'a: 'm> Matcher<'m, 'a> {
     /// Where `interface(...)` exports a pin of `cells`, or of no pin the set,
     /// else the statement.
     fn export_spans(&self, cells: CellSet<'m>) -> impl Fn(Option<&str>) -> Span + use<'m, 'a> {
-        let (table, fallback) = (self.site_table, self.s.range);
+        let (table, fallback) = (self.pin_table, self.s.range);
         move |pin| {
             table
                 .export_span(cells.band, &cells.set.net, pin)
@@ -503,7 +503,7 @@ fn taken_side<'m>(cells: CellSet<'m>, made: &'m Made) -> Side<'m> {
             .map(|n| CellPinCandidate {
                 name: n.contact.as_str(),
                 window: n.window.clone(),
-                site_region: n.site_region.as_ref(),
+                pin_region: n.pin_region.as_ref(),
                 layer: n.layer.as_str(),
             })
             .collect(),

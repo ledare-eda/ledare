@@ -323,7 +323,7 @@ pub(super) fn distances<S: Solver + Clone>(
 /// Per-orientation end-aligned `within` differences collected for
 /// multi-orientation `access()` landing vias before [`withins`] runs, so
 /// [`withins`] skips them (avoiding mixed-variable panics) and
-/// `access_landing_site_containment` attaches each orientation's exact rows
+/// `access_landing_pin_containment` attaches each orientation's exact rows
 /// (`end_withins_by_way`), by the landing.
 pub(super) type AccessOrientEndWithins = Ordered<String, Vec<Vec<Vec<Wide>>>>;
 
@@ -336,11 +336,11 @@ pub(super) fn collect_access_orient_end_withins<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
 ) -> Result<AccessOrientEndWithins, Error> {
     let mut collected = AccessOrientEndWithins::new();
-    if dry || read.graph.accesses.is_empty() || read.pin_sites.is_empty() {
+    if dry || read.graph.accesses.is_empty() || read.checked_pins.is_empty() {
         return Ok(collected);
     }
     for access in &read.graph.accesses {
-        if !read.pin_sites.contains_key(access.pin.as_str()) {
+        if !read.checked_pins.contains_key(access.pin.as_str()) {
             continue;
         }
         let v = access.landing.as_str();

@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use buffa::MessageField;
 use circuit_rust_proto::ledare::module;
 use expansion_rust_proto::ledare::stick::{
-    AuthoredChildSite, AuthoredPort, AuthoredSite, AuthoredWholeForward, authored_access_leaf,
+    AuthoredChildPin, AuthoredPin, AuthoredPort, AuthoredWholeForward, authored_access_leaf,
 };
 use placed_rust_proto::ledare::rows::{PlacedInstance, PlacedPort, Row, Rows};
 use procedural_host::{Diagnostic, Place};
@@ -222,8 +222,8 @@ pub(super) fn resolve_whole_forward(
     let place = &forward.place;
     Ok(AuthoredPort {
         name: forward.net.clone(),
-        named_sites: !pin.port.single_unnamed_site,
-        sites: forwarded_sites(&pin, forward)?,
+        named_pins: !pin.port.single_unnamed_pin,
+        pins: forwarded_pins(&pin, forward)?,
         whole_forward: MessageField::some(AuthoredWholeForward {
             instance: instance.clone(),
             child_port: forward.child_port.clone(),
@@ -327,7 +327,7 @@ fn pin_through_subcell<'a>(
         None => Err(format!(
             "{refused} declares an explicit `expose(net({dest_net:?}), ...)` (pin keys: {}), which \
              breaks the whole-forward chain; {}",
-            port_site_keys(row, port),
+            port_pin_keys(row, port),
             explicit_port_suggestion(inputs, sub_row, forward)
         )),
     }
@@ -335,18 +335,18 @@ fn pin_through_subcell<'a>(
 
 /// The keys of the pins of `port`, a placed port of `row`, as an error lists
 /// them.
-fn port_site_keys(row: &Row, port: &PlacedPort) -> String {
-    let site_keys: Vec<String> = port
+fn port_pin_keys(row: &Row, port: &PlacedPort) -> String {
+    let pin_keys: Vec<String> = port
         .contacts
         .iter()
         .filter_map(|cn| row.contacts.iter().find(|c| c.name == *cn))
-        .filter(|c| !c.site_key.is_empty())
-        .map(|c| format!("{:?}", c.site_key))
+        .filter(|c| !c.pin_key.is_empty())
+        .map(|c| format!("{:?}", c.pin_key))
         .collect();
-    if site_keys.is_empty() {
+    if pin_keys.is_empty() {
         "<single unnamed pin>".to_string()
     } else {
-        site_keys.join(", ")
+        pin_keys.join(", ")
     }
 }
 
@@ -375,11 +375,11 @@ fn explicit_port_suggestion(inputs: &Inputs, sub_row: &str, forward: &Forward) -
 }
 
 /// The pins of the forwarded port, each under its own key.
-fn forwarded_sites(pin: &ForwardedPin<'_>, forward: &Forward) -> Result<Vec<AuthoredSite>, String> {
+fn forwarded_pins(pin: &ForwardedPin<'_>, forward: &Forward) -> Result<Vec<AuthoredPin>, String> {
     let source_desc = forward.source_desc();
     let place = &forward.place;
     let (instance, port) = (&pin.instance.instance, &pin.port.name);
-    let mut authored_sites = Vec::with_capacity(pin.port.contacts.len());
+    let mut authored_pins = Vec::with_capacity(pin.port.contacts.len());
     for cname in &pin.port.contacts {
         let Some(c) = pin.row.contacts.iter().find(|c| c.name == *cname) else {
             return Err(format!(
@@ -387,38 +387,38 @@ fn forwarded_sites(pin: &ForwardedPin<'_>, forward: &Forward) -> Result<Vec<Auth
                 pin.row.name
             ));
         };
-        let key = if pin.port.single_unnamed_site {
+        let key = if pin.port.single_unnamed_pin {
             String::new()
         } else {
-            c.site_key.clone()
+            c.pin_key.clone()
         };
-        let child_site = AuthoredChildSite {
+        let child_pin = AuthoredChildPin {
             contact: c.name.clone(),
             row: pin.row.name.clone(),
             instance: instance.clone(),
             child_port: port.clone(),
-            child_site_key: c.site_key.clone(),
+            child_pin_key: c.pin_key.clone(),
             ..Default::default()
         };
-        authored_sites.push(AuthoredSite {
+        authored_pins.push(AuthoredPin {
             key,
-            optional_site: c.optional_site,
+            optional_pin: c.optional_pin,
             leaves: vec![authored_leaf(
                 source_desc.clone(),
                 place,
-                authored_access_leaf::Kind::ChildSite(Box::new(child_site)),
+                authored_access_leaf::Kind::ChildPin(Box::new(child_pin)),
             )],
             start: bound_u32(place.call.start),
             end: bound_u32(place.call.end),
             ..Default::default()
         });
     }
-    if authored_sites.is_empty() {
+    if authored_pins.is_empty() {
         return Err(format!(
             "{source_desc}: `{instance}.{port}` has no placed pins to forward"
         ));
     }
-    Ok(authored_sites)
+    Ok(authored_pins)
 }
 
 #[cfg(test)]

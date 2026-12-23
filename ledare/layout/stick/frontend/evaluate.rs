@@ -254,8 +254,8 @@ impl Walker<'_, '_> {
             if let PortEntry::Port(port) = entry {
                 match &port.body {
                     PortBody::Single(access) => self.access_expr(access),
-                    PortBody::Sites { sites, .. } => {
-                        for (_, access) in sites {
+                    PortBody::Pins { pins, .. } => {
+                        for (_, access) in pins {
                             self.access_expr(access);
                         }
                     }
@@ -300,7 +300,7 @@ impl Walker<'_, '_> {
 
     fn access_expr(&mut self, expr: &AccessExpr) {
         match expr {
-            AccessExpr::Run(_) | AccessExpr::Site { .. } => {}
+            AccessExpr::Run(_) | AccessExpr::Pin { .. } => {}
             AccessExpr::EdgePart { edge, .. } | AccessExpr::RunAtEnd { edge, .. } => {
                 self.formula(edge);
             }

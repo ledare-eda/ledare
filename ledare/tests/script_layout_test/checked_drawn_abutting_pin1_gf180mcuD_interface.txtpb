@@ -8,8 +8,8 @@ format_version: 1
 semantics_version: 1
 ports {
   name: "inp"
-  single_unnamed_site: true
-  sites {
+  single_unnamed_pin: true
+  pins {
     layer: "m3"
     region {
       slabs {
@@ -30,8 +30,8 @@ ports {
 }
 ports {
   name: "inn"
-  single_unnamed_site: true
-  sites {
+  single_unnamed_pin: true
+  pins {
     layer: "m3"
     region {
       slabs {
@@ -52,8 +52,8 @@ ports {
 }
 ports {
   name: "outp"
-  single_unnamed_site: true
-  sites {
+  single_unnamed_pin: true
+  pins {
     layer: "m3"
     region {
       slabs {
@@ -74,8 +74,8 @@ ports {
 }
 ports {
   name: "outn"
-  single_unnamed_site: false
-  sites {
+  single_unnamed_pin: false
+  pins {
     key: "pin_1"
     layer: "m3"
     region {
@@ -97,8 +97,8 @@ ports {
 }
 ports {
   name: "vss"
-  single_unnamed_site: true
-  sites {
+  single_unnamed_pin: true
+  pins {
     layer: "m3"
     region {
       slabs {
@@ -121,5 +121,5 @@ guarantees { abutment { edges: TOP edges: BOTTOM } }
 guarantees { mating_offer { port: "inp" side: TOP } }
 guarantees { mating_offer { port: "inn" side: TOP } }
 guarantees { mating_offer { port: "outp" side: BOTTOM } }
-guarantees { mating_offer { port: "outn" site_key: "pin_1" side: BOTTOM } }
+guarantees { mating_offer { port: "outn" pin_key: "pin_1" side: BOTTOM } }
 guarantees { mating_offer { port: "vss" side: TOP } }

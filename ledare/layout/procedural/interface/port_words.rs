@@ -200,10 +200,10 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
         known_keywords(&call, "expose", &keywords, &["pins", "optional_pins"])?;
         let port_name = crossing_of(&call, "expose", port)?;
         let layout = Layout::of(call.host);
-        let sites_kw = keywords.given("pins");
+        let pins_kw = keywords.given("pins");
         let opt_kw = keywords.given("optional_pins");
 
-        let (named_sites, sites, optional_sites) = match (args.items.as_slice(), sites_kw) {
+        let (named_pins, pins, optional_pins) = match (args.items.as_slice(), pins_kw) {
             ([access], None) => {
                 if opt_kw.is_some() {
                     return Err(
@@ -219,11 +219,11 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
                     Vec::new(),
                 )
             }
-            ([], Some(sites_val)) => {
-                let Some(dict) = DictRef::from_value(sites_val) else {
+            ([], Some(pins_val)) => {
+                let Some(dict) = DictRef::from_value(pins_val) else {
                     return Err(call.fail(format!(
                         "`pins` is {}: expected a non-empty dict of pin name to access",
-                        described(sites_val)
+                        described(pins_val)
                     )));
                 };
                 if dict.is_empty() {
@@ -291,9 +291,9 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
             recorder.interface_decls.push(TrackedDecl {
                 kind: TrackedDeclKind::Port {
                     name: port_name,
-                    named_sites,
-                    sites,
-                    optional_sites,
+                    named_pins,
+                    pins,
+                    optional_pins,
                 },
                 place: call.place,
                 consumers: Vec::new(),
@@ -418,16 +418,16 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
         let port_name = name_of(&call, "`connect`'s `port`", port, Reference::OwnPort)?;
         let all_of = keywords.given("all_of");
         let any_of = keywords.given("any_of");
-        let all_sites = keywords.given("all_pins");
+        let all_pins = keywords.given("all_pins");
         let count = usize::from(all_of.is_some())
             + usize::from(any_of.is_some())
-            + usize::from(all_sites.is_some());
+            + usize::from(all_pins.is_some());
         if count != 1 {
             return Err(call.fail(
                 "`connect` requires exactly one of `all_of`, `any_of`, or `all_pins = True`",
             ));
         }
-        let parse_sites = |kw: &str, v: Value<'_>| -> starlark::Result<Vec<String>> {
+        let parse_pins = |kw: &str, v: Value<'_>| -> starlark::Result<Vec<String>> {
             let list = strs(&call, kw, v, "a non-empty list of pin names, each a str")?;
             if list.is_empty() {
                 return Err(call.fail(format!("`connect(..., {kw} = [...])` must not be empty")));
@@ -443,15 +443,15 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
             Ok(list)
         };
         let kind = if let Some(v) = all_of {
-            ScriptConnectKind::AllOf(parse_sites("all_of", v)?)
+            ScriptConnectKind::AllOf(parse_pins("all_of", v)?)
         } else if let Some(v) = any_of {
-            ScriptConnectKind::AnyOf(parse_sites("any_of", v)?)
+            ScriptConnectKind::AnyOf(parse_pins("any_of", v)?)
         } else {
-            let v = all_sites.expect("count == 1");
+            let v = all_pins.expect("count == 1");
             if v.unpack_bool() != Some(true) {
                 return Err(call.fail("`all_pins` must be `True`"));
             }
-            ScriptConnectKind::AllSites
+            ScriptConnectKind::AllPins
         };
         let layout = Layout::of(call.host);
         let id = {

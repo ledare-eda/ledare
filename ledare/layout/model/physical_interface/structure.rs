@@ -11,8 +11,8 @@ use buffa::EnumValue;
 use circuit_rust_proto::ledare::port;
 use geometry::Rect;
 use physical_interface_rust_proto::ledare::{
-    Axis, ConnectForm, ConnectRequirement, DesignatedConductor, InterfaceIdentity, InterfacePort,
-    PhysicalInterface, Requirement, Site, WholeForwardRequirement, guarantee, requirement,
+    Axis, ConnectForm, ConnectRequirement, DesignatedConductor, InterfaceIdentity, InterfacePin,
+    InterfacePort, PhysicalInterface, Requirement, WholeForwardRequirement, guarantee, requirement,
     requirement_origin,
 };
 
@@ -28,13 +28,13 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
     let checked = !identity.unchecked;
     check_child_interfaces(identity)?;
     let landmarks = check_landmarks(iface)?;
-    let port_sites = check_ports(iface, checked, outline)?;
-    check_guarantees(iface, &landmarks, &port_sites)?;
-    let port_policies = check_requirements(iface, &port_sites)?;
+    let port_pins = check_ports(iface, checked, outline)?;
+    check_guarantees(iface, &landmarks, &port_pins)?;
+    let port_policies = check_requirements(iface, &port_pins)?;
     for port in &iface.ports {
         check_policy_coverage(
             &port.name,
-            &port_sites[port.name.as_str()],
+            &port_pins[port.name.as_str()],
             port_policies.get(port.name.as_str()),
             checked,
         )?;
@@ -149,11 +149,11 @@ fn check_landmarks(iface: &PhysicalInterface) -> Result<HashMap<&str, Axis>, Int
 }
 
 /// The pin keys of a port.
-struct PortSites<'a> {
+struct PortPins<'a> {
     all: HashSet<&'a str>,
     optional: HashSet<&'a str>,
     active: HashSet<&'a str>,
-    site_count: usize,
+    pin_count: usize,
 }
 
 /// The port groups as the ports give them: each a single run of ports.
@@ -195,7 +195,7 @@ impl<'a> GroupRuns<'a> {
 }
 
 /// The pins checked so far, as `(port, pin key, region)` by layer.
-type SitesByLayer<'a> = HashMap<&'a str, Vec<(&'a str, &'a str, Region)>>;
+type PinsByLayer<'a> = HashMap<&'a str, Vec<(&'a str, &'a str, Region)>>;
 
 /// Checks the ports, their pins, and that `port_groups` are the runs of the
 /// ports' groups in schematic order. Returns each port's pins.
@@ -203,9 +203,9 @@ fn check_ports(
     iface: &PhysicalInterface,
     checked: bool,
     outline: Rect,
-) -> Result<HashMap<&str, PortSites<'_>>, InterfaceError> {
-    let mut port_sites: HashMap<&str, PortSites<'_>> = HashMap::new();
-    let mut sites_by_layer = SitesByLayer::new();
+) -> Result<HashMap<&str, PortPins<'_>>, InterfaceError> {
+    let mut port_pins: HashMap<&str, PortPins<'_>> = HashMap::new();
+    let mut pins_by_layer = PinsByLayer::new();
     let mut groups = GroupRuns::default();
     for port in &iface.ports {
         if port.name.is_empty() {
@@ -213,15 +213,15 @@ fn check_ports(
                 "port name must be non-empty".to_string(),
             ));
         }
-        if port_sites.contains_key(port.name.as_str()) {
+        if port_pins.contains_key(port.name.as_str()) {
             return Err(InterfaceError::Malformed(format!(
                 "duplicate port `{}`",
                 port.name
             )));
         }
         groups.add(port)?;
-        let sites = check_port_sites(port, checked, outline, &mut sites_by_layer)?;
-        port_sites.insert(port.name.as_str(), sites);
+        let pins = check_port_pins(port, checked, outline, &mut pins_by_layer)?;
+        port_pins.insert(port.name.as_str(), pins);
     }
 
     let declared_groups: Vec<(String, Vec<String>)> = iface
@@ -235,80 +235,80 @@ fn check_ports(
                 .to_string(),
         ));
     }
-    Ok(port_sites)
+    Ok(port_pins)
 }
 
 /// Checks the pins of `port` and that, on a checked interface, their interiors
-/// are apart from each other's and from those of `sites_by_layer`, to which it
+/// are apart from each other's and from those of `pins_by_layer`, to which it
 /// adds them.
-fn check_port_sites<'a>(
+fn check_port_pins<'a>(
     port: &'a InterfacePort,
     checked: bool,
     outline: Rect,
-    sites_by_layer: &mut SitesByLayer<'a>,
-) -> Result<PortSites<'a>, InterfaceError> {
-    let mut site_keys = HashSet::new();
-    let mut optional_sites = HashSet::new();
-    let mut active_sites = HashSet::new();
-    if port.single_unnamed_site {
-        if port.sites.len() != 1 || !port.sites[0].key.is_empty() {
+    pins_by_layer: &mut PinsByLayer<'a>,
+) -> Result<PortPins<'a>, InterfaceError> {
+    let mut pin_keys = HashSet::new();
+    let mut optional_pins = HashSet::new();
+    let mut active_pins = HashSet::new();
+    if port.single_unnamed_pin {
+        if port.pins.len() != 1 || !port.pins[0].key.is_empty() {
             return Err(InterfaceError::Malformed(format!(
-                "port `{}` has single_unnamed_site=true but does not have exactly one pin \
+                "port `{}` has single_unnamed_pin=true but does not have exactly one pin \
                  with an empty key",
                 port.name
             )));
         }
-    } else if checked && port.sites.is_empty() {
+    } else if checked && port.pins.is_empty() {
         return Err(InterfaceError::Malformed(format!(
             "port `{}` must export at least one physical pin",
             port.name
         )));
     }
 
-    for site in &port.sites {
-        if !port.single_unnamed_site && site.key.is_empty() {
+    for pin in &port.pins {
+        if !port.single_unnamed_pin && pin.key.is_empty() {
             return Err(InterfaceError::Malformed(format!(
-                "port `{}` has single_unnamed_site=false but contains a pin with an empty key",
+                "port `{}` has single_unnamed_pin=false but contains a pin with an empty key",
                 port.name
             )));
         }
-        if !site_keys.insert(site.key.as_str()) {
+        if !pin_keys.insert(pin.key.as_str()) {
             return Err(InterfaceError::Malformed(format!(
                 "port `{}` defines duplicate pin key `{}`",
-                port.name, site.key
+                port.name, pin.key
             )));
         }
-        if site.optional_site {
-            optional_sites.insert(site.key.as_str());
+        if pin.optional_pin {
+            optional_pins.insert(pin.key.as_str());
         } else {
-            active_sites.insert(site.key.as_str());
+            active_pins.insert(pin.key.as_str());
         }
-        let region = validate_site(&port.name, site, outline, checked)?;
+        let region = validate_pin(&port.name, pin, outline, checked)?;
         if checked {
-            let same_layer = sites_by_layer.entry(site.layer.as_str()).or_default();
+            let same_layer = pins_by_layer.entry(pin.layer.as_str()).or_default();
             for (prev_port, prev_key, prev_region) in same_layer.iter() {
                 if prev_region.overlaps_interior(&region) {
                     return Err(InterfaceError::Malformed(format!(
                         "port `{prev_port}` pin `{prev_key}` and port `{}` pin `{}` have \
                          intersecting interiors on layer `{}`",
-                        port.name, site.key, site.layer
+                        port.name, pin.key, pin.layer
                     )));
                 }
             }
-            same_layer.push((port.name.as_str(), site.key.as_str(), region));
+            same_layer.push((port.name.as_str(), pin.key.as_str(), region));
         }
     }
-    if checked && !port.sites.is_empty() && active_sites.is_empty() {
+    if checked && !port.pins.is_empty() && active_pins.is_empty() {
         return Err(InterfaceError::Malformed(format!(
-            "port `{}` marks every pin as optional_site",
+            "port `{}` marks every pin as optional_pin",
             port.name
         )));
     }
-    Ok(PortSites {
-        all: site_keys,
-        optional: optional_sites,
-        active: active_sites,
-        site_count: port.sites.len(),
+    Ok(PortPins {
+        all: pin_keys,
+        optional: optional_pins,
+        active: active_pins,
+        pin_count: port.pins.len(),
     })
 }
 
@@ -317,7 +317,7 @@ fn check_port_sites<'a>(
 fn check_guarantees(
     iface: &PhysicalInterface,
     landmarks: &HashMap<&str, Axis>,
-    port_sites: &HashMap<&str, PortSites<'_>>,
+    port_pins: &HashMap<&str, PortPins<'_>>,
 ) -> Result<(), InterfaceError> {
     let mut seen_abutment_edges: HashSet<i32> = HashSet::new();
     let mut seen_published_positions: HashSet<&str> = HashSet::new();
@@ -370,16 +370,16 @@ fn check_guarantees(
                 }
             }
             Some(guarantee::Kind::MatingOffer(offer)) => {
-                let Some(sites) = port_sites.get(offer.port.as_str()) else {
+                let Some(pins) = port_pins.get(offer.port.as_str()) else {
                     return Err(InterfaceError::Malformed(format!(
                         "mating offer references unknown port `{}`",
                         offer.port
                     )));
                 };
-                if !sites.all.contains(offer.site_key.as_str()) {
+                if !pins.all.contains(offer.pin_key.as_str()) {
                     return Err(InterfaceError::Malformed(format!(
                         "mating offer references unknown pin `{}` on port `{}`",
-                        offer.site_key, offer.port
+                        offer.pin_key, offer.port
                     )));
                 }
                 let side = known_edge(offer.side).ok_or_else(|| {
@@ -390,12 +390,12 @@ fn check_guarantees(
                 })?;
                 if !seen_mating_offers.insert((
                     offer.port.as_str(),
-                    offer.site_key.as_str(),
+                    offer.pin_key.as_str(),
                     side as i32,
                 )) {
                     return Err(InterfaceError::Malformed(format!(
                         "duplicate mating offer guarantee on port `{}` pin `{}` side {side:?}",
-                        offer.port, offer.site_key
+                        offer.port, offer.pin_key
                     )));
                 }
             }
@@ -415,7 +415,7 @@ struct PortPolicy<'a> {
     has_whole_forward: bool,
     has_resolved_whole_forward: bool,
     has_connect: bool,
-    covered_sites: HashSet<&'a str>,
+    covered_pins: HashSet<&'a str>,
     choices: Vec<BTreeSet<&'a str>>,
 }
 
@@ -423,11 +423,11 @@ struct PortPolicy<'a> {
 /// for together.
 fn check_requirements<'a>(
     iface: &'a PhysicalInterface,
-    port_sites: &HashMap<&str, PortSites<'_>>,
+    port_pins: &HashMap<&str, PortPins<'_>>,
 ) -> Result<HashMap<&'a str, PortPolicy<'a>>, InterfaceError> {
     let mut port_policies: HashMap<&str, PortPolicy<'_>> = HashMap::new();
     for req in &iface.requirements {
-        let Some(sites) = port_sites.get(req.port.as_str()) else {
+        let Some(pins) = port_pins.get(req.port.as_str()) else {
             return Err(InterfaceError::Malformed(format!(
                 "requirement references unknown port `{}`",
                 req.port
@@ -438,22 +438,22 @@ fn check_requirements<'a>(
         match &req.kind {
             Some(requirement::Kind::Connect(connect)) => {
                 let subject = format!("connect requirement on port `{}`", req.port);
-                policy.add_connect(connect, sites, &subject, &format!("{subject} has"))?;
+                policy.add_connect(connect, pins, &subject, &format!("{subject} has"))?;
                 policy.has_connect = true;
             }
             Some(requirement::Kind::WholeForward(fwd)) => {
-                check_forwarded_keys(req, fwd, sites, policy.has_whole_forward)?;
+                check_forwarded_keys(req, fwd, pins, policy.has_whole_forward)?;
                 policy.has_whole_forward = true;
                 check_forwarded_origin(req, fwd)?;
                 if let Some(port) = iface.ports.iter().find(|p| p.name == req.port) {
-                    check_forwarded_sites(port, fwd)?;
+                    check_forwarded_pins(port, fwd)?;
                 }
                 let subject = format!("whole_forward requirement on port `{}`", req.port);
                 for connect in &fwd.resolved_connects {
                     policy.has_resolved_whole_forward = true;
                     policy.add_connect(
                         connect,
-                        sites,
+                        pins,
                         &format!("{subject} resolved connect"),
                         &format!("{subject} has resolved connect with"),
                     )?;
@@ -502,7 +502,7 @@ impl<'a> PortPolicy<'a> {
     fn add_connect(
         &mut self,
         connect: &'a ConnectRequirement,
-        sites: &PortSites<'_>,
+        pins: &PortPins<'_>,
         subject: &str,
         has: &str,
     ) -> Result<(), InterfaceError> {
@@ -512,12 +512,12 @@ impl<'a> PortPolicy<'a> {
                 return Err(InterfaceError::Malformed(format!("{has} invalid form")));
             }
         };
-        if connect.site_keys.is_empty() {
-            return Err(InterfaceError::Malformed(format!("{has} no site_keys")));
+        if connect.pin_keys.is_empty() {
+            return Err(InterfaceError::Malformed(format!("{has} no pin_keys")));
         }
         let mut seen_keys = HashSet::new();
-        for key in &connect.site_keys {
-            if !sites.all.contains(key.as_str()) {
+        for key in &connect.pin_keys {
+            if !pins.all.contains(key.as_str()) {
                 return Err(InterfaceError::Malformed(format!(
                     "{subject} references unknown pin `{key}`"
                 )));
@@ -527,23 +527,23 @@ impl<'a> PortPolicy<'a> {
                     "{subject} lists duplicate pin `{key}`"
                 )));
             }
-            if sites.optional.contains(key.as_str()) {
+            if pins.optional.contains(key.as_str()) {
                 return Err(InterfaceError::Malformed(format!(
                     "{subject} references optional pin `{key}`"
                 )));
             }
-            self.covered_sites.insert(key.as_str());
+            self.covered_pins.insert(key.as_str());
         }
         match form {
             ConnectForm::CONNECT_FORM_ALL_OF => {
-                for key in &connect.site_keys {
+                for key in &connect.pin_keys {
                     self.choices.push(BTreeSet::from([key.as_str()]));
                 }
             }
             ConnectForm::CONNECT_FORM_ANY_OF => {
                 self.choices.push(
                     connect
-                        .site_keys
+                        .pin_keys
                         .iter()
                         .map(String::as_str)
                         .collect::<BTreeSet<&str>>(),
@@ -560,7 +560,7 @@ impl<'a> PortPolicy<'a> {
 fn check_forwarded_keys(
     req: &Requirement,
     fwd: &WholeForwardRequirement,
-    sites: &PortSites<'_>,
+    pins: &PortPins<'_>,
     already_forwarded: bool,
 ) -> Result<(), InterfaceError> {
     if fwd.instance.is_empty() || fwd.child_port.is_empty() {
@@ -575,15 +575,15 @@ fn check_forwarded_keys(
             req.port
         )));
     }
-    if fwd.site_keys.is_empty() {
+    if fwd.pin_keys.is_empty() {
         return Err(InterfaceError::Malformed(format!(
-            "whole_forward requirement on port `{}` has no site_keys",
+            "whole_forward requirement on port `{}` has no pin_keys",
             req.port
         )));
     }
     let mut seen_keys = HashSet::new();
-    for key in &fwd.site_keys {
-        if !sites.all.contains(key.as_str()) {
+    for key in &fwd.pin_keys {
+        if !pins.all.contains(key.as_str()) {
             return Err(InterfaceError::Malformed(format!(
                 "whole_forward requirement on port `{}` references unknown pin \
                  `{key}`",
@@ -597,8 +597,8 @@ fn check_forwarded_keys(
             )));
         }
     }
-    if seen_keys != sites.all {
-        let mut missing: Vec<&str> = sites
+    if seen_keys != pins.all {
+        let mut missing: Vec<&str> = pins
             .all
             .iter()
             .copied()
@@ -646,51 +646,51 @@ fn check_forwarded_origin(
 
 /// Checks that `port` has its pins in the order that `fwd` lists them, each
 /// from the same pin of the forwarded port alone.
-fn check_forwarded_sites(
+fn check_forwarded_pins(
     port: &InterfacePort,
     fwd: &WholeForwardRequirement,
 ) -> Result<(), InterfaceError> {
-    let port_key_order: Vec<&str> = port.sites.iter().map(|s| s.key.as_str()).collect();
-    let fwd_key_order: Vec<&str> = fwd.site_keys.iter().map(String::as_str).collect();
+    let port_key_order: Vec<&str> = port.pins.iter().map(|s| s.key.as_str()).collect();
+    let fwd_key_order: Vec<&str> = fwd.pin_keys.iter().map(String::as_str).collect();
     if fwd_key_order != port_key_order {
         return Err(InterfaceError::Malformed(format!(
-            "whole_forward requirement on port `{}` lists site_keys \
+            "whole_forward requirement on port `{}` lists pin_keys \
              {fwd_key_order:?} out of port pin declaration order \
              {port_key_order:?}",
             port.name
         )));
     }
-    for site in &port.sites {
-        if site.origins.len() != 1 {
+    for pin in &port.pins {
+        if pin.origins.len() != 1 {
             return Err(InterfaceError::Malformed(format!(
                 "pin `{}` on whole_forward port `{}` (forwarding `{}.{}`) must \
-                 declare exactly one direct SiteOrigin (`{}.{}` pin `{}`), found \
+                 declare exactly one direct PinOrigin (`{}.{}` pin `{}`), found \
                  {}",
-                site.key,
+                pin.key,
                 port.name,
                 fwd.instance,
                 fwd.child_port,
                 fwd.instance,
                 fwd.child_port,
-                site.key,
-                site.origins.len()
+                pin.key,
+                pin.origins.len()
             )));
         }
-        let origin = &site.origins[0];
+        let origin = &pin.origins[0];
         if origin.instance != fwd.instance
             || origin.port != fwd.child_port
-            || origin.site_key != site.key
+            || origin.pin_key != pin.key
         {
             return Err(InterfaceError::Malformed(format!(
                 "pin `{}` on whole_forward port `{}` (forwarding `{}.{}`) has \
                  contradictory origin `{}.{}` pin `{}`",
-                site.key,
+                pin.key,
                 port.name,
                 fwd.instance,
                 fwd.child_port,
                 origin.instance,
                 origin.port,
-                origin.site_key
+                origin.pin_key
             )));
         }
     }
@@ -702,7 +702,7 @@ fn check_forwarded_sites(
 /// several.
 fn check_policy_coverage(
     port: &str,
-    sites: &PortSites<'_>,
+    pins: &PortPins<'_>,
     policy: Option<&PortPolicy<'_>>,
     checked: bool,
 ) -> Result<(), InterfaceError> {
@@ -729,7 +729,7 @@ fn check_policy_coverage(
             }
         }
     }
-    if checked && sites.site_count > 1 {
+    if checked && pins.pin_count > 1 {
         let has_whole_forward = policy.is_some_and(|p| p.has_whole_forward);
         let has_resolved_wf = policy.is_some_and(|p| p.has_resolved_whole_forward);
         if !has_whole_forward || has_resolved_wf {
@@ -739,11 +739,11 @@ fn check_policy_coverage(
                     "port `{port}` of several pins requires at least one connect requirement"
                 )));
             };
-            let mut uncovered: Vec<&str> = sites
+            let mut uncovered: Vec<&str> = pins
                 .active
                 .iter()
                 .copied()
-                .filter(|k| !policy.covered_sites.contains(k))
+                .filter(|k| !policy.covered_pins.contains(k))
                 .collect();
             uncovered.sort_unstable();
             if !uncovered.is_empty() {
@@ -758,40 +758,40 @@ fn check_policy_coverage(
     Ok(())
 }
 
-fn validate_site(
+fn validate_pin(
     port_name: &str,
-    site: &Site,
+    pin: &InterfacePin,
     outline: Rect,
     checked: bool,
 ) -> Result<Region, InterfaceError> {
-    if site.layer.is_empty() {
+    if pin.layer.is_empty() {
         return Err(InterfaceError::Malformed(format!(
             "pin `{}` on port `{port_name}` has empty layer",
-            site.key
+            pin.key
         )));
     }
-    let proto_region = site.region.as_option().ok_or_else(|| {
+    let proto_region = pin.region.as_option().ok_or_else(|| {
         InterfaceError::Malformed(format!(
             "pin `{}` on port `{port_name}` has no region",
-            site.key
+            pin.key
         ))
     })?;
     let region =
         Region::from_proto_normalized(proto_region).map_err(|error| InterfaceError::Region {
             port: port_name.to_string(),
-            site_key: site.key.clone(),
+            pin_key: pin.key.clone(),
             error,
         })?;
     if region.is_empty() {
         return Err(InterfaceError::Malformed(format!(
             "pin `{}` on port `{port_name}` has an empty region",
-            site.key
+            pin.key
         )));
     }
     if checked && !region.is_connected() {
         return Err(InterfaceError::Malformed(format!(
             "pin `{}` on port `{port_name}` region is disconnected",
-            site.key
+            pin.key
         )));
     }
     if checked
@@ -804,17 +804,17 @@ fn validate_site(
         return Err(InterfaceError::Malformed(format!(
             "pin `{}` on port `{port_name}` region bounds {bounds} extend outside cell outline \
              {outline}",
-            site.key
+            pin.key
         )));
     }
-    let straight_orientation = match site.straight_orientation.as_known() {
+    let straight_orientation = match pin.straight_orientation.as_known() {
         Some(Axis::AXIS_UNSPECIFIED) => None,
         Some(axis @ (Axis::AXIS_HORIZONTAL | Axis::AXIS_VERTICAL)) => Some(axis),
         None => {
             return Err(InterfaceError::Malformed(format!(
                 "pin `{}` on port `{port_name}` has unknown straight_orientation ({})",
-                site.key,
-                site.straight_orientation.to_i32()
+                pin.key,
+                pin.straight_orientation.to_i32()
             )));
         }
     };
@@ -824,38 +824,38 @@ fn validate_site(
         return Err(InterfaceError::Malformed(format!(
             "pin `{}` on port `{port_name}` declares straight_orientation ({axis:?}) on a \
              non-rectangular region",
-            site.key
+            pin.key
         )));
     }
     let mut seen_origins: HashSet<(&str, &str, &str)> = HashSet::new();
-    for origin in &site.origins {
+    for origin in &pin.origins {
         if origin.instance.is_empty() || origin.port.is_empty() {
             return Err(InterfaceError::Malformed(format!(
                 "pin `{}` on port `{port_name}` has an origin missing instance or port",
-                site.key
+                pin.key
             )));
         }
         if !seen_origins.insert((
             origin.instance.as_str(),
             origin.port.as_str(),
-            origin.site_key.as_str(),
+            origin.pin_key.as_str(),
         )) {
             return Err(InterfaceError::Malformed(format!(
                 "pin `{}` on port `{port_name}` lists duplicate origin `{}.{}` pin `{}`",
-                site.key, origin.instance, origin.port, origin.site_key
+                pin.key, origin.instance, origin.port, origin.pin_key
             )));
         }
     }
-    if let Some(designated) = site.designated.as_option() {
+    if let Some(designated) = pin.designated.as_option() {
         let designated_axis =
-            validate_designated(port_name, &site.key, designated, &region, outline)?;
+            validate_designated(port_name, &pin.key, designated, &region, outline)?;
         if let Some(axis) = straight_orientation
             && axis != designated_axis
         {
             return Err(InterfaceError::Malformed(format!(
                 "pin `{}` on port `{port_name}` straight_orientation ({axis:?}) contradicts \
                  designated conductor orientation ({designated_axis:?})",
-                site.key
+                pin.key
             )));
         }
     }
@@ -864,39 +864,39 @@ fn validate_site(
 
 fn validate_designated(
     port_name: &str,
-    site_key: &str,
+    pin_key: &str,
     designated: &DesignatedConductor,
     region: &Region,
     outline: Rect,
 ) -> Result<Axis, InterfaceError> {
     let orientation = known_axis(designated.orientation).ok_or_else(|| {
         InterfaceError::Malformed(format!(
-            "designated conductor on port `{port_name}` pin `{site_key}` has unspecified or \
+            "designated conductor on port `{port_name}` pin `{pin_key}` has unspecified or \
              unknown orientation"
         ))
     })?;
     if designated.x0 >= designated.x1 || designated.y0 >= designated.y1 {
         return Err(InterfaceError::Malformed(format!(
-            "designated conductor on port `{port_name}` pin `{site_key}` has empty bounds"
+            "designated conductor on port `{port_name}` pin `{pin_key}` has empty bounds"
         )));
     }
     let strip = Rect::new(designated.x0, designated.y0, designated.x1, designated.y1);
     if !region.contains_rect(&strip) {
         return Err(InterfaceError::Malformed(format!(
-            "designated conductor {strip} on port `{port_name}` pin `{site_key}` is not \
+            "designated conductor {strip} on port `{port_name}` pin `{pin_key}` is not \
              contained in the pin's region"
         )));
     }
     let maximal = region.maximal_strip(orientation, &strip);
     if maximal != Some(strip) {
         return Err(InterfaceError::Malformed(format!(
-            "designated conductor {strip} on port `{port_name}` pin `{site_key}` is not the \
+            "designated conductor {strip} on port `{port_name}` pin `{pin_key}` is not the \
              maximal continuous full-width strip in the pin's region (maximal is {maximal:?})"
         )));
     }
     if designated.mating_ends.len() > 2 {
         return Err(InterfaceError::Malformed(format!(
-            "designated conductor on port `{port_name}` pin `{site_key}` has more than 2 mating \
+            "designated conductor on port `{port_name}` pin `{pin_key}` has more than 2 mating \
              ends"
         )));
     }
@@ -904,7 +904,7 @@ fn validate_designated(
     for end in &designated.mating_ends {
         let side = known_edge(end.side).ok_or_else(|| {
             InterfaceError::Malformed(format!(
-                "designated conductor on port `{port_name}` pin `{site_key}` has invalid mating \
+                "designated conductor on port `{port_name}` pin `{pin_key}` has invalid mating \
                  end side"
             ))
         })?;
@@ -916,7 +916,7 @@ fn validate_designated(
         if !compatible {
             return Err(InterfaceError::Malformed(format!(
                 "designated conductor mating end side does not match orientation on port \
-                 `{port_name}` pin `{site_key}`"
+                 `{port_name}` pin `{pin_key}`"
             )));
         }
         let reaches_outline = match side {
@@ -928,13 +928,13 @@ fn validate_designated(
         };
         if !reaches_outline {
             return Err(InterfaceError::Malformed(format!(
-                "designated conductor {strip} on port `{port_name}` pin `{site_key}` offers \
+                "designated conductor {strip} on port `{port_name}` pin `{pin_key}` offers \
                  mating end {side:?} that does not reach cell outline {outline}"
             )));
         }
         if !sides.insert(side as i32) {
             return Err(InterfaceError::Malformed(format!(
-                "duplicate mating end side on port `{port_name}` pin `{site_key}`"
+                "duplicate mating end side on port `{port_name}` pin `{pin_key}`"
             )));
         }
     }
@@ -952,7 +952,7 @@ fn validate_designated(
         };
         if 2 * depth < across {
             return Err(InterfaceError::Malformed(format!(
-                "continuable designated conductor {strip} on port `{port_name}` pin `{site_key}` \
+                "continuable designated conductor {strip} on port `{port_name}` pin `{pin_key}` \
                  has depth {depth} nm, less than half its width ({across} nm)"
             )));
         }

@@ -27,7 +27,7 @@ import {
   isLayerVisible,
   isValidRectOrSeam,
   loopsWorldBounds,
-  resolveSiteLayerStyle,
+  resolvePinLayerStyle,
   traceInterfaceLoops,
 } from "./interface_geom.mjs";
 import {
@@ -56,7 +56,7 @@ const CONT_STROKE = "#2dd4bf";
 const VIOLATED_STROKE = "#f87171";
 const INCIDENTAL_STROKE = "#94a3b8";
 
-function fillSiteLoops(view, ctx, loops, layerStyle, alpha = 0.42) {
+function fillPinLoops(view, ctx, loops, layerStyle, alpha = 0.42) {
   if (!traceInterfaceLoops(view, ctx, loops)) return false;
   ctx.save();
   const layer = layerStyle.layer;
@@ -101,8 +101,8 @@ function fillSiteLoops(view, ctx, loops, layerStyle, alpha = 0.42) {
 
 // A pin's extent in square nanometres, by which overlapping pins are told
 // apart under the pointer: its slabs' areas, or its bounds' where it has none.
-function siteArea(site, loops) {
-  const rects = site.hitRects || [];
+function pinArea(pin, loops) {
+  const rects = pin.hitRects || [];
   if (rects.length > 0) {
     let sum = 0;
     for (const b of rects) {
@@ -110,7 +110,7 @@ function siteArea(site, loops) {
     }
     return sum;
   }
-  const b = site.bounds || loopsWorldBounds(loops);
+  const b = pin.bounds || loopsWorldBounds(loops);
   return b ? Math.abs((b[2] - b[0]) * (b[3] - b[1])) : Infinity;
 }
 
@@ -251,14 +251,9 @@ function drawMatingEndMark(view, ctx, end, isFocused, r) {
   };
 }
 
-function drawIncidentalEdgeTick(view, ctx, outline, site, side, r) {
-  if (!outline || !site) return;
-  const intervals = edgeTouchIntervals(
-    outline,
-    site._loops,
-    site.hitRects,
-    side,
-  );
+function drawIncidentalEdgeTick(view, ctx, outline, pin, side, r) {
+  if (!outline || !pin) return;
+  const intervals = edgeTouchIntervals(outline, pin._loops, pin.hitRects, side);
   if (intervals.length === 0) return;
   const horiz = side === "bottom" || side === "top";
   const edgeVal =
@@ -411,7 +406,7 @@ function interfaceFocusState(view, focus, respectVisibility) {
   const setNetNames = isSetFocus ? new Set(focus.netNames || []) : null;
   const setLayers =
     isSetFocus && Array.isArray(focus.layers) ? focus.layers : null;
-  const setMatchesSite = (port, style) => {
+  const setMatchesPin = (port, style) => {
     if (!isSetFocus) return false;
     if (setNetNames && setNetNames.size > 0) {
       return (
@@ -437,32 +432,32 @@ function interfaceFocusState(view, focus, respectVisibility) {
   const isSecondary = (sel) =>
     Boolean(resolved && sel && resolved.secondaryIds.has(selectionKeyId(sel)));
 
-  const siteRecords = [];
+  const pinRecords = [];
   let lit = false;
   const hasGeometry = Boolean(
     iface && !iface.declarationOnly && iface.hasGeometry,
   );
   if (hasGeometry) {
     for (const port of iface.ports || []) {
-      for (const site of port.sites || []) {
-        const style = resolveSiteLayerStyle(data, site.layer);
+      for (const pin of port.pins || []) {
+        const style = resolvePinLayerStyle(data, pin.layer);
         if (respectVisibility && !style.visible) continue;
         const selHi =
-          isSelected(site.selectionKey) || setMatchesSite(port, style);
-        const secHi = isSecondary(site.selectionKey);
+          isSelected(pin.selectionKey) || setMatchesPin(port, style);
+        const secHi = isSecondary(pin.selectionKey);
         const layerHi = focusLayerIdx !== null && style.index === focusLayerIdx;
         const active = selHi || secHi || layerHi;
-        const drawn = (site._loops || []).length > 0;
+        const drawn = (pin._loops || []).length > 0;
         if (drawn && active) lit = true;
         if (
           drawn &&
-          (site.designated?.matingEnds || []).some((end) =>
+          (pin.designated?.matingEnds || []).some((end) =>
             isSelected(end.selectionKey),
           )
         ) {
           lit = true;
         }
-        siteRecords.push({ port, site, style, selHi, secHi, active });
+        pinRecords.push({ port, pin, style, selHi, secHi, active });
       }
     }
     for (const abut of iface.abuttingEdges || []) {
@@ -491,7 +486,7 @@ function interfaceFocusState(view, focus, respectVisibility) {
     resolved,
     isSelected,
     isSecondary,
-    siteRecords,
+    pinRecords,
     hasFocus: lit,
   };
 }
@@ -534,7 +529,7 @@ export function drawInterface(view) {
     resolved,
     isSelected,
     isSecondary,
-    siteRecords,
+    pinRecords,
     hasFocus,
   } = interfaceFocusState(view, focus, true);
 
@@ -650,30 +645,30 @@ export function drawInterface(view) {
   //    each pin and joined in the stack's order below: the focus changes the
   //    order in which the pins are drawn, and must not change the labels'
   //    places with it.
-  const siteObstacles = new Map();
+  const pinObstacles = new Map();
   const drawsAttachments = interfaceDrawsAttachments(iface);
   // A seam's marker is wider where its pin is focused. The labels keep clear
   // of the wider one, focused or not.
   const seamCap = 3.5 * r;
 
-  const drawSiteRecord = (rec, lifted) => {
-    const { site, style, selHi, secHi } = rec;
-    const loops = site._loops || [];
+  const drawPinRecord = (rec, lifted) => {
+    const { pin, style, selHi, secHi } = rec;
+    const loops = pin._loops || [];
     if (loops.length === 0) return;
     const attachmentObstacles = [];
-    siteObstacles.set(rec, attachmentObstacles);
+    pinObstacles.set(rec, attachmentObstacles);
 
     ctx.save();
     ctx.globalAlpha = lifted ? 1 : hasFocus ? 0.32 : 1;
-    fillSiteLoops(view, ctx, loops, style, lifted ? 0.55 : 0.4);
+    fillPinLoops(view, ctx, loops, style, lifted ? 0.55 : 0.4);
 
     // Exact seam-free exterior + hole outline.
     traceInterfaceLoops(view, ctx, loops);
-    const isViol = site.status === "violated";
+    const isViol = pin.status === "violated";
     if (selHi) {
       ctx.strokeStyle = FOCUS_GOLD;
       ctx.lineWidth = 2.4 * r;
-      ctx.setLineDash(site.optionalSite ? [5 * r, 3 * r] : []);
+      ctx.setLineDash(pin.optionalPin ? [5 * r, 3 * r] : []);
     } else if (secHi) {
       ctx.strokeStyle = SHARED_SOURCE_STROKE;
       ctx.lineWidth = 2.1 * r;
@@ -681,18 +676,18 @@ export function drawInterface(view) {
     } else if (isViol) {
       ctx.strokeStyle = VIOLATED_STROKE;
       ctx.lineWidth = 2.1 * r;
-      ctx.setLineDash(site.optionalSite ? [4 * r, 3 * r] : []);
+      ctx.setLineDash(pin.optionalPin ? [4 * r, 3 * r] : []);
     } else {
       ctx.strokeStyle = style.frame;
-      ctx.lineWidth = (site.optionalSite ? 1.3 : 1.6) * r;
-      ctx.setLineDash(site.optionalSite ? [4 * r, 3 * r] : []);
+      ctx.lineWidth = (pin.optionalPin ? 1.3 : 1.6) * r;
+      ctx.setLineDash(pin.optionalPin ? [4 * r, 3 * r] : []);
     }
     ctx.stroke();
     ctx.setLineDash([]);
 
     // Highlight designated conductor strip when focused.
-    if ((selHi || secHi) && site.designated?.rect) {
-      const dr = site.designated.rect;
+    if ((selHi || secHi) && pin.designated?.rect) {
+      const dr = pin.designated.rect;
       const [dx0, dy1] = worldToDevice(view, dr[0], dr[1]);
       const [dx1, dy0] = worldToDevice(view, dr[2], dr[3]);
       ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
@@ -704,12 +699,12 @@ export function drawInterface(view) {
 
     // Incidental edge metal (visually muted compared to mating offers),
     // derived from exact metal intervals touching the outline edge.
-    for (const side of site.incidentalEdgeSides || []) {
-      drawIncidentalEdgeTick(view, ctx, outline, site, side, r);
+    for (const side of pin.incidentalEdgeSides || []) {
+      drawIncidentalEdgeTick(view, ctx, outline, pin, side, r);
     }
 
     // Offered mating (`reaches`) and `continuable` end marks.
-    for (const end of site.designated?.matingEnds || []) {
+    for (const end of pin.designated?.matingEnds || []) {
       const endHi = isSelected(end.selectionKey) || selHi;
       const geom = drawMatingEndMark(view, ctx, end, endHi, r);
       if (geom && end.selectionKey) {
@@ -731,8 +726,8 @@ export function drawInterface(view) {
 
     // Actual attachment markers (pads, direct mating seams, and cuts) distinct
     // from unoccupied metal, where the scene is a placed cut's.
-    for (const att of drawsAttachments ? site.attachments || [] : []) {
-      const attLayerVis = isLayerVisible(data, att.layer || site.layer);
+    for (const att of drawsAttachments ? pin.attachments || [] : []) {
+      const attLayerVis = isLayerVisible(data, att.layer || pin.layer);
       if (attLayerVis) {
         const pads =
           (att.padRects || []).length > 0
@@ -765,14 +760,14 @@ export function drawInterface(view) {
                   y1: drawnBox.y1,
                 },
           );
-          if (site.selectionKey && isSeam) {
+          if (pin.selectionKey && isSeam) {
             // A seam is the attachment of both pins that mate at it: each
             // has a target on it, and the one whose own metal the pointer is
             // over is the one hit.
             view.hitTargets.push({
               kind: "selection",
-              sel: site.selectionKey,
-              id: selectionKeyId(site.selectionKey),
+              sel: pin.selectionKey,
+              id: selectionKeyId(pin.selectionKey),
               hitType: "segment",
               x0: drawnBox.ax,
               y0: drawnBox.ay,
@@ -782,7 +777,7 @@ export function drawInterface(view) {
               priority: 8,
               clickOnly: true,
               ownerLoops: loops,
-              ownerRects: site.hitRects || [],
+              ownerRects: pin.hitRects || [],
             });
           }
         }
@@ -811,17 +806,17 @@ export function drawInterface(view) {
     // Cavity-excluding exact pin hit target (never inflates into notches/holes).
     // Where pins overlap, the smallest is hit, then the one on the later
     // layer: neither depends on which of them is drawn last.
-    if (site.selectionKey) {
+    if (pin.selectionKey) {
       view.hitTargets.push({
         kind: "selection",
-        sel: site.selectionKey,
-        id: selectionKeyId(site.selectionKey),
-        hitType: "site-loops",
+        sel: pin.selectionKey,
+        id: selectionKeyId(pin.selectionKey),
+        hitType: "pin-loops",
         loops,
-        hitRects: site.hitRects || [],
+        hitRects: pin.hitRects || [],
         priority: 7,
         clickOnly: true,
-        area: siteArea(site, loops),
+        area: pinArea(pin, loops),
         rank: style.index,
       });
     }
@@ -829,17 +824,17 @@ export function drawInterface(view) {
 
   // The pins are drawn from the stack's bottom to its top, so that a higher
   // layer's metal lies over a lower's whatever the order of their ports.
-  const stacked = inLayerStackOrder(data, siteRecords, (rec) => rec.site.layer);
+  const stacked = inLayerStackOrder(data, pinRecords, (rec) => rec.pin.layer);
   for (const rec of stacked) {
-    if (!hasFocus || !rec.active) drawSiteRecord(rec, !hasFocus);
+    if (!hasFocus || !rec.active) drawPinRecord(rec, !hasFocus);
   }
   if (hasFocus) {
     for (const rec of stacked) {
-      if (rec.active) drawSiteRecord(rec, true);
+      if (rec.active) drawPinRecord(rec, true);
     }
   }
   const attachmentObstacles = stacked.flatMap(
-    (rec) => siteObstacles.get(rec) || [],
+    (rec) => pinObstacles.get(rec) || [],
   );
 
   // 4. Named landmarks, `line_at` ticks, and DrawingBindings shared-source links.
@@ -1066,7 +1061,7 @@ export function drawInterface(view) {
         const entry = data.ifaceIndex?.byId.get(
           selectionKeyId(ss.selectionKey),
         );
-        const anchor = entry?.site?.anchor;
+        const anchor = entry?.pin?.anchor;
         if (!anchor) continue;
         const [ax, ay] = worldToDevice(view, anchor[0], anchor[1]);
         ctx.strokeStyle = SHARED_SOURCE_STROKE;
@@ -1105,7 +1100,7 @@ export function drawInterface(view) {
       const midX = (ox0 + ox1) * 0.5;
       const midY = (oy0 + oy1) * 0.5;
       for (const sc of port.sideCoverage) {
-        if ((sc.offeredSites || []).length === 0 && !sc.coversAll) continue;
+        if ((sc.offeredPins || []).length === 0 && !sc.coversAll) continue;
         const badge = sc.coversAll
           ? `${sc.side}: full ✓`
           : `${sc.side}: partial (${(sc.missingChoices || []).length} miss)`;
@@ -1136,24 +1131,24 @@ export function drawInterface(view) {
   //    focus has no part in it, so a label that is hovered, and its
   //    neighbours, stay where they are. Each label is a hover target.
   const labelCandidates = [];
-  for (const rec of siteRecords) {
-    const { port, site, selHi, secHi } = rec;
-    if (!site.anchor) continue;
-    const [ax, ay] = worldToDevice(view, site.anchor[0], site.anchor[1]);
-    const text = site.optionalSite
-      ? `${site.displayName || port.name} (opt)`
-      : site.displayName || port.name;
+  for (const rec of pinRecords) {
+    const { port, pin, selHi, secHi } = rec;
+    if (!pin.anchor) continue;
+    const [ax, ay] = worldToDevice(view, pin.anchor[0], pin.anchor[1]);
+    const text = pin.optionalPin
+      ? `${pin.displayName || port.name} (opt)`
+      : pin.displayName || port.name;
     labelCandidates.push({
       ax,
       ay,
       ...pillSize(ctx, text, r),
       text,
-      site,
+      pin,
       selHi,
       secHi,
-      optional: Boolean(site.optionalSite),
-      violated: site.status === "violated",
-      priority: site.status === "violated" ? 8 : 5,
+      optional: Boolean(pin.optionalPin),
+      violated: pin.status === "violated",
+      priority: pin.status === "violated" ? 8 : 5,
     });
   }
   const placedLabels = repelLabels(
@@ -1165,9 +1160,9 @@ export function drawInterface(view) {
   );
   // A focused pin whose label found no free place among the others is named
   // at its anchor, over them: none of them moves for it.
-  const placedSites = new Set(placedLabels.map((lbl) => lbl.site));
+  const placedPins = new Set(placedLabels.map((lbl) => lbl.pin));
   for (const lbl of labelCandidates) {
-    if (!(lbl.selHi || lbl.secHi) || placedSites.has(lbl.site)) continue;
+    if (!(lbl.selHi || lbl.secHi) || placedPins.has(lbl.pin)) continue;
     const hw = lbl.w * 0.5;
     const hh = lbl.h * 0.5;
     placedLabels.push({
@@ -1176,7 +1171,7 @@ export function drawInterface(view) {
       y: Math.max(hh, Math.min(canvas.height - hh, lbl.ay)),
     });
   }
-  const drawSiteLabel = (lbl) => {
+  const drawPinLabel = (lbl) => {
     const lit = lbl.selHi || lbl.secHi;
     const stroke = lbl.selHi
       ? FOCUS_GOLD
@@ -1196,11 +1191,11 @@ export function drawInterface(view) {
     ctx.globalAlpha = hasFocus && !lit ? 0.45 : 1;
     const pillBox = drawPill(ctx, lbl.x, lbl.y, lbl.text, stroke, fillText, r);
     ctx.restore();
-    if (lbl.site.selectionKey) {
+    if (lbl.pin.selectionKey) {
       view.hitTargets.push({
         kind: "selection",
-        sel: lbl.site.selectionKey,
-        id: selectionKeyId(lbl.site.selectionKey),
+        sel: lbl.pin.selectionKey,
+        id: selectionKeyId(lbl.pin.selectionKey),
         x0: pillBox.x0,
         y0: pillBox.y0,
         x1: pillBox.x1,
@@ -1211,10 +1206,10 @@ export function drawInterface(view) {
   };
   // The focused labels are drawn last, over the dimmed ones.
   for (const lbl of placedLabels) {
-    if (!(lbl.selHi || lbl.secHi)) drawSiteLabel(lbl);
+    if (!(lbl.selHi || lbl.secHi)) drawPinLabel(lbl);
   }
   for (const lbl of placedLabels) {
-    if (lbl.selHi || lbl.secHi) drawSiteLabel(lbl);
+    if (lbl.selHi || lbl.secHi) drawPinLabel(lbl);
   }
 
   // 6b. Host set-focus box & point markers in Interface mode.

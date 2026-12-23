@@ -17,8 +17,8 @@ use cell_rust_proto::ledare::{Geometry, Pin, Shape, cell, shape::Source};
 use circuit_rust_proto::ledare::{Module, module, port};
 use draw_inputs::{Failure, Inputs, os_unread, raised};
 use draw_rows::provenance::{
-    ForwardedPin, ForwardedSite, midpoint_site_point, originating_cell_transform,
-    originating_cell_transform_in_library, originating_site_point, transform_site_point,
+    ForwardedPin, ForwardedSlice, midpoint_interior_point, originating_cell_transform,
+    originating_cell_transform_in_library, originating_interior_point, transform_interior_point,
 };
 use draw_rows::{Drawing, Object};
 use draw_state::Record;
@@ -752,10 +752,10 @@ fn cells(
     if let Some(authored) = expanded.authored_interface.as_option() {
         let mut copied: HashSet<(String, String)> = HashSet::new();
         for authored_port in &authored.ports {
-            for authored_site in &authored_port.sites {
-                for leaf in &authored_site.leaves {
+            for authored_pin in &authored_port.pins {
+                for leaf in &authored_pin.leaves {
                     let Some(
-                        expansion_rust_proto::ledare::stick::authored_access_leaf::Kind::ChildSite(
+                        expansion_rust_proto::ledare::stick::authored_access_leaf::Kind::ChildPin(
                             cs,
                         ),
                     ) = &leaf.kind
@@ -845,7 +845,7 @@ fn cells(
                                 None
                             }
                         });
-                        let forwarded = forwarded_child_sites(
+                        let forwarded = forwarded_child_pins(
                             drawing,
                             inputs,
                             module,
@@ -886,12 +886,12 @@ fn cells(
     Ok(())
 }
 
-/// Validates and decodes the exact canonical `site_region` of a checked placed
+/// Validates and decodes the exact canonical `pin_region` of a checked placed
 /// contact, refusing any missing, malformed, or empty region explicitly.
-fn checked_contact_site_region(
+fn checked_contact_pin_region(
     found: &placed_rust_proto::ledare::rows::Contact,
 ) -> Result<physical_interface::Region, Refusal> {
-    let proto_reg = found.site_region.as_option().ok_or_else(|| {
+    let proto_reg = found.pin_region.as_option().ok_or_else(|| {
         Refusal::raised_as(
             "RowsError",
             format!("checked pin `{}` has no canonical region", found.name),
@@ -915,18 +915,18 @@ fn checked_contact_site_region(
     Ok(reg)
 }
 
-/// Expands a placed contact's exact canonical `site_region` slabs when present
+/// Expands a placed contact's exact canonical `pin_region` slabs when present
 /// and non-empty so nonrectangular checked pins never expose excluded notch
 /// metal via their bounding box; refuses missing/malformed/empty regions on
 /// checked pins and falls back to `base_shape.rect` only for unchecked
 /// synthetic/external rectangular pins.
-fn contact_site_rects(
+fn contact_pin_rects(
     found: &placed_rust_proto::ledare::rows::Contact,
     base_shape: &Shape,
 ) -> Result<Vec<Rect>, Refusal> {
-    if found.checked_site {
-        Ok(checked_contact_site_region(found)?.rects().to_vec())
-    } else if let Some(proto_reg) = found.site_region.as_option()
+    if found.checked_pin {
+        Ok(checked_contact_pin_region(found)?.rects().to_vec())
+    } else if let Some(proto_reg) = found.pin_region.as_option()
         && let Ok(reg) = physical_interface::Region::from_proto_normalized(proto_reg)
         && !reg.is_empty()
     {
@@ -941,14 +941,14 @@ fn contact_site_rects(
 ///
 /// For both checked schematic child pins and checked private subcell pins,
 /// preserves the callee's individual backing `Cell.pins` records (clipped to
-/// the pin's exact canonical `site_region` in the callee's local frame so
+/// the pin's exact canonical `pin_region` in the callee's local frame so
 /// nonrectangular pins never leak excluded notch metal) and each pin's own
 /// `scope`. Each clipped local rectangle is transformed individually by `tf`
 /// rather than re-canonicalized in parent coordinates, so quarter-turns and
 /// mirrors never re-subdivide backing pins or displace geometric representative
 /// points, and overlapping backing pins retain their exact physical pin count,
 /// GDS labels, provenance, and extraction observations across private cuts and
-/// wrappers. Any portion of `site_region` not backed by a callee `Cell.pin`
+/// wrappers. Any portion of `pin_region` not backed by a callee `Cell.pin`
 /// falls back to local canonical slabs transformed individually with
 /// `found.scope`.
 #[allow(clippy::too_many_arguments)]
@@ -964,15 +964,15 @@ fn contact_copied_pins(
     found: &placed_rust_proto::ledare::rows::Contact,
     base_shape: &Shape,
 ) -> Result<Vec<(Rect, String, Option<u32>)>, Refusal> {
-    if !found.checked_site {
-        return Ok(contact_site_rects(found, base_shape)?
+    if !found.checked_pin {
+        return Ok(contact_pin_rects(found, base_shape)?
             .into_iter()
             .map(|r| (r, found.scope.clone(), None))
             .collect());
     }
-    let site_region = checked_contact_site_region(found)?;
+    let pin_region = checked_contact_pin_region(found)?;
     let exact_slab_fallback = || -> Vec<(Rect, String, Option<u32>)> {
-        site_region
+        pin_region
             .rects()
             .iter()
             .map(|&r| (r, found.scope.clone(), None))
@@ -990,7 +990,7 @@ fn contact_copied_pins(
     let Some(inv) = tf.checked_inverse() else {
         return Ok(exact_slab_fallback());
     };
-    let Ok(local_site_region) = site_region.transform(&inv) else {
+    let Ok(local_pin_region) = pin_region.transform(&inv) else {
         return Ok(exact_slab_fallback());
     };
     let child_pins: Option<&[Pin]> = if is_subcell {
@@ -1042,7 +1042,7 @@ fn contact_copied_pins(
             continue;
         }
         let local_pin = cell_tree::rect(pin.rect.as_option());
-        let clipped_local = local_site_region.intersect_rect(&local_pin);
+        let clipped_local = local_pin_region.intersect_rect(&local_pin);
         if clipped_local.is_empty() {
             continue;
         }
@@ -1058,8 +1058,8 @@ fn contact_copied_pins(
             }
         }
     }
-    if !covered.contains_region(&local_site_region) {
-        let rem_rects = subtract_region(&local_site_region, &covered);
+    if !covered.contains_region(&local_pin_region) {
+        let rem_rects = subtract_region(&local_pin_region, &covered);
         if let Ok(rem_local) = physical_interface::Region::from_rects(rem_rects) {
             for local_r in rem_local.rects() {
                 if let Some(parent_r) = tf.checked_rect(&local_r) {
@@ -1175,10 +1175,10 @@ fn resolve_subcell_pin_index(
 /// Resolves all child pin attributions and transformed extraction points for a
 /// forwarded child or subcell pin.
 ///
-/// When `is_subcell` is true, returns a placeholder `ForwardedSite` covering
+/// When `is_subcell` is true, returns a placeholder `ForwardedSlice` covering
 /// `pin_rect` with its originating `child_pin_index` and no premature
 /// extraction-point override; subcell provenance merging expands it against
-/// only the originating pin's resolved `SiteBacking`s without coupling ancestor
+/// only the originating pin's resolved `PinBacking`s without coupling ancestor
 /// `draw` actions to subcell `DrawingBindings`.
 ///
 /// When `instance` is a checked schematic child with pins on
@@ -1186,10 +1186,10 @@ fn resolve_subcell_pin_index(
 /// child-local coordinates is non-empty, every matching pin is emitted with
 /// its exact clipped canonical `Region` (preserving L/U and other
 /// nonrectangular shapes), bounding box, and transformed interior extraction
-/// point, sorted deterministically by `(child_site_key, rect)` independent of
+/// point, sorted deterministically by `(child_pin_key, rect)` independent of
 /// declaration order.
 #[allow(clippy::too_many_arguments)]
-fn forwarded_child_sites(
+fn forwarded_child_pins(
     drawing: &Drawing,
     inputs: &Inputs,
     module: &Module,
@@ -1201,11 +1201,11 @@ fn forwarded_child_sites(
     is_subcell: bool,
     child_pin_index: Option<u32>,
 ) -> ForwardedPin {
-    let fallback_unnamed = |pts: Vec<physical_interface_rust_proto::ledare::SitePoint>,
+    let fallback_unnamed = |pts: Vec<physical_interface_rust_proto::ledare::InteriorPoint>,
                             subcell_pin: Option<u32>| {
         ForwardedPin {
-            sites: vec![ForwardedSite {
-                child_site_key: String::new(),
+            pins: vec![ForwardedSlice {
+                child_pin_key: String::new(),
                 rect: *pin_rect,
                 region: physical_interface::Region::from_rects([*pin_rect]).ok(),
                 representative_points: pts,
@@ -1278,20 +1278,20 @@ fn forwarded_child_sites(
     if let Some(at) = resolved_child
         && let Some(iface) = inputs.children.child(at).interface()
     {
-        let mut matched: Vec<ForwardedSite> = Vec::new();
+        let mut matched: Vec<ForwardedSlice> = Vec::new();
         if let Some(port_iface) = iface.ports.iter().find(|p| p.name == child_port) {
-            for site in &port_iface.sites {
-                if site.layer != layer {
+            for pin in &port_iface.pins {
+                if pin.layer != layer {
                     continue;
                 }
-                let Some(site_proto) = site.region.as_option() else {
+                let Some(pin_proto) = pin.region.as_option() else {
                     continue;
                 };
-                let Ok(site_region) = physical_interface::Region::from_proto_normalized(site_proto)
+                let Ok(pin_region) = physical_interface::Region::from_proto_normalized(pin_proto)
                 else {
                     continue;
                 };
-                let local_clipped_region = site_region.intersect_rect(&local_rect);
+                let local_clipped_region = pin_region.intersect_rect(&local_rect);
                 if local_clipped_region.is_empty() {
                     continue;
                 }
@@ -1301,17 +1301,17 @@ fn forwarded_child_sites(
                 let Some(parent_bounds) = parent_region.bounds() else {
                     continue;
                 };
-                let representative_points = originating_site_point(
+                let representative_points = originating_interior_point(
                     &origin_to_child,
                     layer,
                     &local_clipped_region,
                     &local_rect,
                 )
-                .and_then(|local_pt| transform_site_point(&tf, &local_pt))
+                .and_then(|local_pt| transform_interior_point(&tf, &local_pt))
                 .into_iter()
                 .collect();
-                matched.push(ForwardedSite {
-                    child_site_key: site.key.clone(),
+                matched.push(ForwardedSlice {
+                    child_pin_key: pin.key.clone(),
                     rect: parent_bounds,
                     region: Some(parent_region),
                     representative_points,
@@ -1321,13 +1321,13 @@ fn forwarded_child_sites(
         }
         if !matched.is_empty() {
             matched.sort_by(|a, b| {
-                a.child_site_key.cmp(&b.child_site_key).then_with(|| {
+                a.child_pin_key.cmp(&b.child_pin_key).then_with(|| {
                     (a.rect.x0, a.rect.y0, a.rect.x1, a.rect.y1)
                         .cmp(&(b.rect.x0, b.rect.y0, b.rect.x1, b.rect.y1))
                 })
             });
             return ForwardedPin {
-                sites: matched,
+                pins: matched,
                 unattributed_representative_points: Vec::new(),
             };
         }
@@ -1340,11 +1340,15 @@ fn forwarded_child_sites(
             // `ForwardedCopy`.
             let local_pt = physical_interface::Region::from_rects([local_rect])
                 .ok()
-                .and_then(|reg| originating_site_point(&origin_to_child, layer, &reg, &local_rect))
-                .unwrap_or_else(|| midpoint_site_point(layer, &local_rect));
-            let transformed_pts = transform_site_point(&tf, &local_pt).into_iter().collect();
+                .and_then(|reg| {
+                    originating_interior_point(&origin_to_child, layer, &reg, &local_rect)
+                })
+                .unwrap_or_else(|| midpoint_interior_point(layer, &local_rect));
+            let transformed_pts = transform_interior_point(&tf, &local_pt)
+                .into_iter()
+                .collect();
             return ForwardedPin {
-                sites: Vec::new(),
+                pins: Vec::new(),
                 unattributed_representative_points: transformed_pts,
             };
         }
@@ -1356,9 +1360,11 @@ fn forwarded_child_sites(
     // mirrors.
     let local_pt = physical_interface::Region::from_rects([local_rect])
         .ok()
-        .and_then(|reg| originating_site_point(&origin_to_child, layer, &reg, &local_rect))
-        .unwrap_or_else(|| midpoint_site_point(layer, &local_rect));
-    let transformed_pts = transform_site_point(&tf, &local_pt).into_iter().collect();
+        .and_then(|reg| originating_interior_point(&origin_to_child, layer, &reg, &local_rect))
+        .unwrap_or_else(|| midpoint_interior_point(layer, &local_rect));
+    let transformed_pts = transform_interior_point(&tf, &local_pt)
+        .into_iter()
+        .collect();
     fallback_unnamed(transformed_pts, None)
 }
 
@@ -1444,7 +1450,7 @@ fn pass_pin(
         port,
         &pin.layer,
         &pin_rect,
-        &forwarded.sites,
+        &forwarded.pins,
         &forwarded.unattributed_representative_points,
     );
     Ok(())
@@ -1584,7 +1590,7 @@ fn met(
             .a
             .iter()
             .chain(&meet.b)
-            .any(|name| contact_info(name).is_some_and(|(_, c)| c.checked_site));
+            .any(|name| contact_info(name).is_some_and(|(_, c)| c.checked_pin));
         if has_checked {
             let row_idx_a = meet.a.first().and_then(|n| contact_info(n).map(|(r, _)| r));
             let row_idx_b = meet.b.first().and_then(|n| contact_info(n).map(|(r, _)| r));
@@ -1601,10 +1607,10 @@ fn met(
             let occ_label = |name: &str, c: Option<&Contact>| -> String {
                 match c {
                     Some(c) if !c.device.is_empty() && !c.terminal.is_empty() => {
-                        if c.site_key.is_empty() {
+                        if c.pin_key.is_empty() {
                             format!("{}.{}", c.device, c.terminal)
                         } else {
-                            format!("{}.{} (pin {:?})", c.device, c.terminal, c.site_key)
+                            format!("{}.{} (pin {:?})", c.device, c.terminal, c.pin_key)
                         }
                     }
                     _ => name.to_string(),
@@ -1620,10 +1626,10 @@ fn met(
                     let c = contact_info(name).map(|(_, c)| c);
                     let label = occ_label(name, c);
                     if let Some(c) = c
-                        && c.checked_site
+                        && c.checked_pin
                     {
                         let has_offer = c
-                            .site_mating_ends
+                            .pin_mating_ends
                             .iter()
                             .any(|e| e.side.as_known() == Some(facing));
                         if !has_offer {
@@ -1635,7 +1641,7 @@ fn met(
                             continue;
                         }
                         let end_rect = c
-                            .site_designated_rect
+                            .pin_designated_rect
                             .as_option()
                             .map(|r| cell_tree::rect(Some(r)))
                             .unwrap_or_else(|| rect(shape));

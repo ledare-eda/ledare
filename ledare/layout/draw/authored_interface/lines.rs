@@ -189,27 +189,27 @@ impl EvalContext<'_> {
                 }
                 Ok((axis, i128::from(lm.coordinate_quarter_nm)))
             }
-            Some(authored_line_source::Kind::ChildSite(cs)) => {
+            Some(authored_line_source::Kind::ChildPin(cs)) => {
                 let (_, contact) = self
                     .contacts
                     .get(cs.contact.as_str())
                     .copied()
                     .ok_or_else(|| format!("{label}: placed contact `{}` not found", cs.contact))?;
-                let axis = physical_interface::placed_site_effective_orientation(
+                let axis = physical_interface::placed_pin_effective_orientation(
                     contact
-                        .site_orientation
+                        .pin_orientation
                         .as_known()
                         .unwrap_or(Axis::AXIS_UNSPECIFIED),
-                    contact.site_designated_rect.is_set(),
+                    contact.pin_designated_rect.is_set(),
                     contact
-                        .site_designated_orientation
+                        .pin_designated_orientation
                         .as_known()
                         .unwrap_or(Axis::AXIS_UNSPECIFIED),
                 );
-                let Some(q) = physical_interface::placed_site_midline_quarter_nm(
+                let Some(q) = physical_interface::placed_pin_midline_quarter_nm(
                     axis,
-                    contact.site_designated_rect.as_option(),
-                    contact.site_region.as_option(),
+                    contact.pin_designated_rect.as_option(),
+                    contact.pin_region.as_option(),
                 ) else {
                     return Err(format!(
                         "{label}: pin `{}.{}` is undirected or bent and cannot define a \

@@ -12,7 +12,7 @@ use physical_interface_rust_proto::ledare::ConnectForm;
 
 use crate::choices::{check_exported_policy_choices, common_component, is_public_choice_redundant};
 use crate::net_graph::CompId;
-use crate::testing::{ParentBuilder, mk_connect, mk_iface, mk_module, mk_port, mk_site, test_pdk};
+use crate::testing::{ParentBuilder, mk_connect, mk_iface, mk_module, mk_pin, mk_port, test_pdk};
 use crate::{ExternalWiringInput, PlacedChildInput, check_external_wiring};
 
 /// Generates all set partitions of `0..n` as restricted growth strings
@@ -262,8 +262,8 @@ fn split_transistor_fingers_capacitor_units_bare_tap_and_guard_ring() {
             "s",
             true,
             vec![
-                mk_site("left", "m2", &[(0, 0, 200, 300)], false, vec![]),
-                mk_site("right", "m2", &[(600, 0, 800, 300)], false, vec![]),
+                mk_pin("left", "m2", &[(0, 0, 200, 300)], false, vec![]),
+                mk_pin("right", "m2", &[(600, 0, 800, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -276,7 +276,7 @@ fn split_transistor_fingers_capacitor_units_bare_tap_and_guard_ring() {
         vec![mk_port(
             "s",
             false,
-            vec![mk_site(
+            vec![mk_pin(
                 "",
                 "m2",
                 &[(0, 0, 200, 300)],

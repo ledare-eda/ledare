@@ -17,13 +17,13 @@ use super::Expander;
 
 /// Validates and decodes a placed contact's canonical pin region.
 ///
-/// Any `checked_site` contact must carry a present, valid, non-empty canonical
-/// `site_region`; falling back to its rectangular bounding box is refused.
+/// Any `checked_pin` contact must carry a present, valid, non-empty canonical
+/// `pin_region`; falling back to its rectangular bounding box is refused.
 pub(super) fn checked_contact_region(
     contact: &Contact,
 ) -> Result<Option<physical_interface::Region>, String> {
-    if contact.checked_site {
-        let Some(proto_reg) = contact.site_region.as_option() else {
+    if contact.checked_pin {
+        let Some(proto_reg) = contact.pin_region.as_option() else {
             return Err(format!(
                 "checked pin `{}` has no canonical region",
                 contact.name
@@ -44,7 +44,7 @@ pub(super) fn checked_contact_region(
         Ok(Some(reg))
     } else {
         Ok(contact
-            .site_region
+            .pin_region
             .as_option()
             .and_then(|r| physical_interface::Region::from_proto_normalized(r).ok())
             .filter(|r| !r.is_empty()))
@@ -52,8 +52,8 @@ pub(super) fn checked_contact_region(
 }
 
 /// Decodes a placed contact's canonical pin region when present and nonempty
-/// (caller has already validated all `checked_site` contacts via
-/// [`Expander::validate_checked_site_regions`]).
+/// (caller has already validated all `checked_pin` contacts via
+/// [`Expander::validate_checked_pin_regions`]).
 pub(super) fn contact_region(contact: &Contact) -> Option<physical_interface::Region> {
     checked_contact_region(contact).ok().flatten()
 }
@@ -240,10 +240,10 @@ pub(super) fn image_window(a: &Rect, mirror: Mirror) -> Rect {
 }
 
 impl Expander<'_> {
-    /// Rejects any placed `checked_site` contact whose canonical `site_region`
+    /// Rejects any placed `checked_pin` contact whose canonical `pin_region`
     /// is missing, malformed, or empty so expansion never falls back to a
     /// rectangular bounding box.
-    pub(in crate::expand) fn validate_checked_site_regions(&mut self, rows: &Rows) {
+    pub(in crate::expand) fn validate_checked_pin_regions(&mut self, rows: &Rows) {
         let mut span_by_row: BTreeMap<&str, Span> = BTreeMap::new();
         for thing in &self.variant.things {
             if let Some(label) = thing.label.as_deref() {

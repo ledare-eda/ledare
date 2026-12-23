@@ -16,7 +16,7 @@ mod tests;
 pub enum AuthoredConnectKind {
     AllOf(Vec<String>),
     AnyOf(Vec<String>),
-    AllSites,
+    AllPins,
 }
 
 /// One active `connect(...)` declaration on a port with its frontend source tag.
@@ -35,9 +35,9 @@ pub struct AuthoredPortPolicyInput<'a, S> {
     pub port: &'a str,
     pub port_source: S,
     /// `None` for a single unnamed pin (`expose(port("a"), access)`), or
-    /// `Some((site_keys_in_authored_order, optional_site_keys))` for
+    /// `Some((pin_keys_in_authored_order, optional_pin_keys))` for
     /// `expose(port("vdd"), pins = {...}, optional_pins = [...])`.
-    pub named_sites: Option<(&'a [String], &'a [String])>,
+    pub named_pins: Option<(&'a [String], &'a [String])>,
     pub connects: &'a [AuthoredConnect<S>],
 }
 
@@ -52,29 +52,29 @@ pub struct AuthoredPortPolicyInput<'a, S> {
 ///
 /// Private subcell ports do not author `connect(...)` policies; `optional_pins`
 /// controls bulk `contacts(row, net)` selection at this private cut alone.
-pub fn check_private_port_optional_sites<S: Copy>(
+pub fn check_private_port_optional_pins<S: Copy>(
     port: &str,
     port_source: S,
-    sites: &[String],
-    optional_sites: &[String],
+    pins: &[String],
+    optional_pins: &[String],
 ) -> Vec<(S, String)> {
     let mut errors = Vec::new();
-    if sites.is_empty() {
+    if pins.is_empty() {
         errors.push((
             port_source,
             format!("port `{port}` must declare at least one pin in `pins`"),
         ));
         return errors;
     }
-    let known: BTreeSet<&str> = sites.iter().map(String::as_str).collect();
-    let available_list: String = sites
+    let known: BTreeSet<&str> = pins.iter().map(String::as_str).collect();
+    let available_list: String = pins
         .iter()
         .map(|s| format!("{s:?}"))
         .collect::<Vec<_>>()
         .join(", ");
     let mut opt_set: BTreeSet<&str> = BTreeSet::new();
     let mut structural_error = false;
-    for opt in optional_sites {
+    for opt in optional_pins {
         if !known.contains(opt.as_str()) {
             errors.push((
                 port_source,
@@ -127,13 +127,13 @@ pub fn check_authored_port_policy<S: Copy>(
 ) -> Vec<(S, String)> {
     let mut errors = Vec::new();
     let port = input.port;
-    let Some((sites, optional_sites)) = input.named_sites else {
+    let Some((pins, optional_pins)) = input.named_pins else {
         // Single unnamed pin.
-        let mut seen_all_sites = false;
+        let mut seen_all_pins = false;
         for c in input.connects {
             match &c.kind {
-                AuthoredConnectKind::AllSites => {
-                    if seen_all_sites {
+                AuthoredConnectKind::AllPins => {
+                    if seen_all_pins {
                         errors.push((
                             c.source,
                             format!(
@@ -141,7 +141,7 @@ pub fn check_authored_port_policy<S: Copy>(
                             ),
                         ));
                     }
-                    seen_all_sites = true;
+                    seen_all_pins = true;
                 }
                 AuthoredConnectKind::AllOf(_) | AuthoredConnectKind::AnyOf(_) => {
                     errors.push((
@@ -157,7 +157,7 @@ pub fn check_authored_port_policy<S: Copy>(
         return errors;
     };
 
-    if sites.is_empty() {
+    if pins.is_empty() {
         errors.push((
             input.port_source,
             format!("port `{port}` must declare at least one pin in `pins`"),
@@ -165,8 +165,8 @@ pub fn check_authored_port_policy<S: Copy>(
         return errors;
     }
 
-    let known: BTreeSet<&str> = sites.iter().map(String::as_str).collect();
-    let available_list: String = sites
+    let known: BTreeSet<&str> = pins.iter().map(String::as_str).collect();
+    let available_list: String = pins
         .iter()
         .map(|s| format!("{s:?}"))
         .collect::<Vec<_>>()
@@ -174,7 +174,7 @@ pub fn check_authored_port_policy<S: Copy>(
 
     let mut opt_set: BTreeSet<&str> = BTreeSet::new();
     let mut structural_error = false;
-    for opt in optional_sites {
+    for opt in optional_pins {
         if !known.contains(opt.as_str()) {
             errors.push((
                 input.port_source,
@@ -201,7 +201,7 @@ pub fn check_authored_port_policy<S: Copy>(
 
     for c in input.connects {
         match &c.kind {
-            AuthoredConnectKind::AllSites => {
+            AuthoredConnectKind::AllPins => {
                 if !opt_set.is_empty() {
                     errors.push((
                         c.source,
@@ -269,13 +269,13 @@ pub fn check_authored_port_policy<S: Copy>(
     }
 
     // Single named pin: allowed with 0 connects (defaults to 1 connection).
-    if sites.len() == 1 && input.connects.is_empty() {
+    if pins.len() == 1 && input.connects.is_empty() {
         return errors;
     }
 
     // Multi-pin port missing its entire policy.
-    if sites.len() > 1 && input.connects.is_empty() {
-        let remaining: Vec<&str> = sites
+    if pins.len() > 1 && input.connects.is_empty() {
+        let remaining: Vec<&str> = pins
             .iter()
             .map(String::as_str)
             .filter(|s| !opt_set.contains(s))
@@ -309,7 +309,7 @@ pub fn check_authored_port_policy<S: Copy>(
     let mut covered: BTreeSet<&str> = opt_set.clone();
     for c in input.connects {
         match &c.kind {
-            AuthoredConnectKind::AllSites => {
+            AuthoredConnectKind::AllPins => {
                 covered.extend(known.iter().copied());
             }
             AuthoredConnectKind::AllOf(keys) | AuthoredConnectKind::AnyOf(keys) => {
@@ -319,7 +319,7 @@ pub fn check_authored_port_policy<S: Copy>(
             }
         }
     }
-    let uncovered: Vec<&str> = sites
+    let uncovered: Vec<&str> = pins
         .iter()
         .map(String::as_str)
         .filter(|s| !covered.contains(s))
@@ -364,8 +364,8 @@ pub fn check_authored_port_policy<S: Copy>(
     let mut choices: Vec<(BTreeSet<&str>, usize)> = Vec::new();
     for (idx, c) in input.connects.iter().enumerate() {
         match &c.kind {
-            AuthoredConnectKind::AllSites => {
-                for k in sites {
+            AuthoredConnectKind::AllPins => {
+                for k in pins {
                     choices.push((BTreeSet::from([k.as_str()]), idx));
                 }
             }

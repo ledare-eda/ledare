@@ -10,7 +10,7 @@ use geometry::Transform;
 use physical_interface_rust_proto::ledare::{ConnectForm, InterfaceCheckStatus};
 
 use crate::locations::LocationLookup;
-use crate::testing::{ParentBuilder, mk_connect, mk_iface, mk_module, mk_port, mk_site, test_pdk};
+use crate::testing::{ParentBuilder, mk_connect, mk_iface, mk_module, mk_pin, mk_port, test_pdk};
 use crate::{ExternalWiringInput, PlacedChildInput, check_external_wiring};
 
 #[test]
@@ -31,8 +31,8 @@ fn failure_diagnostics_populate_declaring_and_using_source_locations() {
             "vdd",
             false,
             vec![
-                mk_site("left", "m4", &[(0, 0, 200, 400)], false, vec![]),
-                mk_site("right", "m4", &[(800, 0, 1000, 400)], false, vec![]),
+                mk_pin("left", "m4", &[(0, 0, 200, 400)], false, vec![]),
+                mk_pin("right", "m4", &[(800, 0, 1000, 400)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -82,7 +82,7 @@ fn failure_diagnostics_populate_declaring_and_using_source_locations() {
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m4", &[(0, 0, 400, 400)], false, vec![])],
+            vec![mk_pin("", "m4", &[(0, 0, 400, 400)], false, vec![])],
         )],
         vec![],
     );
@@ -170,8 +170,8 @@ fn repeated_connect_declarations_preserve_distinct_locations_and_partial_witness
             "vdd",
             false,
             vec![
-                mk_site("left", "m4", &[(0, 0, 200, 300)], false, vec![]),
-                mk_site("right", "m4", &[(400, 0, 600, 300)], false, vec![]),
+                mk_pin("left", "m4", &[(0, 0, 200, 300)], false, vec![]),
+                mk_pin("right", "m4", &[(400, 0, 600, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -185,8 +185,8 @@ fn repeated_connect_declarations_preserve_distinct_locations_and_partial_witness
             "vdd",
             false,
             vec![
-                mk_site("left", "m4", &[(800, 0, 1000, 300)], false, vec![]),
-                mk_site("right", "m4", &[(1200, 0, 1400, 300)], false, vec![]),
+                mk_pin("left", "m4", &[(800, 0, 1000, 300)], false, vec![]),
+                mk_pin("right", "m4", &[(1200, 0, 1400, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -204,28 +204,28 @@ fn repeated_connect_declarations_preserve_distinct_locations_and_partial_witness
             "vdd",
             false,
             vec![
-                mk_site(
+                mk_pin(
                     "Lleft",
                     "m4",
                     &[(0, 0, 200, 300)],
                     false,
                     vec![("XL", "vdd", "left")],
                 ),
-                mk_site(
+                mk_pin(
                     "Lright",
                     "m4",
                     &[(400, 0, 600, 300)],
                     false,
                     vec![("XL", "vdd", "right")],
                 ),
-                mk_site(
+                mk_pin(
                     "Rleft",
                     "m4",
                     &[(800, 0, 1000, 300)],
                     false,
                     vec![("XR", "vdd", "left")],
                 ),
-                mk_site(
+                mk_pin(
                     "Rright",
                     "m4",
                     &[(1200, 0, 1400, 300)],
@@ -351,7 +351,7 @@ fn repeated_connect_declarations_preserve_distinct_locations_and_partial_witness
     for (inst, sk) in [("XL", "left"), ("XR", "right")] {
         let entry = covered
             .iter()
-            .find(|e| e.occurrence_path == inst && e.site_key == sk)
+            .find(|e| e.occurrence_path == inst && e.pin_key == sk)
             .unwrap_or_else(|| panic!("missing covered witness for {inst}.vdd:{sk}"));
         assert!(!entry.component_paths.is_empty());
         assert_eq!(
@@ -373,8 +373,8 @@ fn nested_private_via_and_terminal_diagnostics_normalize_scope_prefix_and_key() 
             "vdd",
             false,
             vec![
-                mk_site("left", "m1", &[(-600, 0, 0, 300)], false, vec![]),
-                mk_site("right", "m1", &[(0, 0, 600, 300)], false, vec![]),
+                mk_pin("left", "m1", &[(-600, 0, 0, 300)], false, vec![]),
+                mk_pin("right", "m1", &[(0, 0, 600, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -388,7 +388,7 @@ fn nested_private_via_and_terminal_diagnostics_normalize_scope_prefix_and_key() 
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m2", &[(-200, 50, 200, 250)], false, vec![])],
+            vec![mk_pin("", "m2", &[(-200, 50, 200, 250)], false, vec![])],
         )],
         vec![],
     );
@@ -535,8 +535,8 @@ fn terminal_piece_diagnostics_resolve_row_named_and_device_named_owners_across_s
             "y",
             false,
             vec![
-                mk_site("left", "m3", &[(0, 0, 300, 300)], false, vec![]),
-                mk_site("right", "m3", &[(600, 0, 900, 300)], false, vec![]),
+                mk_pin("left", "m3", &[(0, 0, 300, 300)], false, vec![]),
+                mk_pin("right", "m3", &[(600, 0, 900, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -550,7 +550,7 @@ fn terminal_piece_diagnostics_resolve_row_named_and_device_named_owners_across_s
         vec![mk_port(
             "yl",
             false,
-            vec![mk_site(
+            vec![mk_pin(
                 "",
                 "m3",
                 &[(600, 0, 900, 300)],
@@ -698,8 +698,8 @@ fn row_name_colliding_with_schematic_device_resolves_to_owning_row_not_device() 
             "y",
             false,
             vec![
-                mk_site("left", "m3", &[(0, 0, 300, 300)], false, vec![]),
-                mk_site("right", "m3", &[(600, 0, 900, 300)], false, vec![]),
+                mk_pin("left", "m3", &[(0, 0, 300, 300)], false, vec![]),
+                mk_pin("right", "m3", &[(600, 0, 900, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -713,7 +713,7 @@ fn row_name_colliding_with_schematic_device_resolves_to_owning_row_not_device() 
         vec![mk_port(
             "yl",
             false,
-            vec![mk_site(
+            vec![mk_pin(
                 "",
                 "m3",
                 &[(600, 0, 900, 300)],
@@ -887,8 +887,8 @@ fn explicit_row_named_rows_resolves_to_owning_row_and_stays_distinct_from_fallba
             "y",
             false,
             vec![
-                mk_site("left", "m3", &[(0, 0, 300, 300)], false, vec![]),
-                mk_site("right", "m3", &[(600, 0, 900, 300)], false, vec![]),
+                mk_pin("left", "m3", &[(0, 0, 300, 300)], false, vec![]),
+                mk_pin("right", "m3", &[(600, 0, 900, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -902,7 +902,7 @@ fn explicit_row_named_rows_resolves_to_owning_row_and_stays_distinct_from_fallba
         vec![mk_port(
             "yl",
             false,
-            vec![mk_site(
+            vec![mk_pin(
                 "",
                 "m3",
                 &[(600, 0, 900, 300)],
@@ -1061,7 +1061,7 @@ fn explicit_row_named_rows_resolves_to_owning_row_and_stays_distinct_from_fallba
                 .find(|e| {
                     e.status.as_known()
                         == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
-                        && e.site_key == piece_id
+                        && e.pin_key == piece_id
                 })
                 .unwrap_or_else(|| {
                     panic!(

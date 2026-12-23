@@ -32,7 +32,7 @@ pub(super) fn build_net_graph(net: &str, context: &WiringContext<'_>) -> NetGrap
     let mut adj: Vec<Vec<usize>> = vec![Vec::new(); nodes.all.len()];
     connect_parent_metal(&nodes, &context.rules, &mut adj);
 
-    let mut joins = SiteJoins {
+    let mut joins = PinJoins {
         net,
         rules: &context.rules,
         nodes: &nodes,
@@ -40,8 +40,8 @@ pub(super) fn build_net_graph(net: &str, context: &WiringContext<'_>) -> NetGrap
         attachments: Vec::new(),
     };
     let mut surfaces_by_layer: HashMap<&str, LayerSurfaces> = HashMap::new();
-    for (layer, site_indices) in &nodes.sites_by_layer {
-        surfaces_by_layer.insert(layer, joins.join_layer(layer, site_indices));
+    for (layer, pin_indices) in &nodes.pins_by_layer {
+        surfaces_by_layer.insert(layer, joins.join_layer(layer, pin_indices));
     }
     let mut attachments = joins.attachments;
 
@@ -71,8 +71,8 @@ pub(super) fn build_net_graph(net: &str, context: &WiringContext<'_>) -> NetGrap
         nodes: nodes.all,
         adj,
         comp_of,
-        placed_sites: nodes.placed_sites,
-        child_site_index: nodes.child_site_index,
+        placed_pins: nodes.placed_pins,
+        child_pin_index: nodes.child_pin_index,
         shape_to_nodes: nodes.shape_to_nodes,
         finishing_shapes: context.finishing_on(net).to_vec(),
         attachments,
@@ -144,7 +144,7 @@ fn wire_terminal_pieces(items: &[(usize, Rect)]) -> Vec<WireTerminalPiece> {
 }
 
 /// The same-layer attachments of a net's child pins, layer by layer.
-struct SiteJoins<'a> {
+struct PinJoins<'a> {
     net: &'a str,
     rules: &'a WiringRules,
     nodes: &'a NetNodes,
@@ -152,13 +152,13 @@ struct SiteJoins<'a> {
     attachments: Vec<AttachmentEvent>,
 }
 
-impl SiteJoins<'_> {
+impl PinJoins<'_> {
     /// Same-layer parent wire/terminal attachments (continuous shared
     /// cross-section >= min_width_nm; strictly excludes via pads, forwarded
     /// copies, and finishing additions) and direct mating seams between pins
     /// of DIFFERENT child instances. Returns the metal of the layer that vias
     /// may land on besides a single pin.
-    fn join_layer(&mut self, layer: &str, site_indices: &[usize]) -> LayerSurfaces {
+    fn join_layer(&mut self, layer: &str, pin_indices: &[usize]) -> LayerSurfaces {
         // Parent wire/terminal union regions (excluding via pads, forwarded
         // copies, and finishing shapes) for both same-layer wire attachment
         // and checking whether a non-qualifying via is already supported on
@@ -173,69 +173,68 @@ impl SiteJoins<'_> {
         let wires =
             Region::from_rects(items.iter().map(|&(_, r)| r)).unwrap_or_else(|_| Region::empty());
 
-        let wire_site_adj = self.attach_sites_to_wires(layer, site_indices, &wire_pieces);
-        self.join_mating_sites(layer, site_indices);
+        let wire_pin_adj = self.attach_pins_to_wires(layer, pin_indices, &wire_pieces);
+        self.join_mating_pins(layer, pin_indices);
         LayerSurfaces {
             wires,
-            wire_site: self.wire_site_surfaces(site_indices, &wire_pieces, &wire_site_adj),
+            wire_pin: self.wire_pin_surfaces(pin_indices, &wire_pieces, &wire_pin_adj),
         }
     }
 
     /// Attaches each pin to the wire pieces that it joins. Returns the joins
     /// as edges between the wire pieces, numbered first, and the pins after
     /// them.
-    fn attach_sites_to_wires(
+    fn attach_pins_to_wires(
         &mut self,
         layer: &str,
-        site_indices: &[usize],
+        pin_indices: &[usize],
         wire_pieces: &[WireTerminalPiece],
     ) -> Vec<Vec<usize>> {
         let min_w = self.rules.min_width_nm(layer);
         let w_count = wire_pieces.len();
-        let mut wire_site_adj: Vec<Vec<usize>> = vec![Vec::new(); w_count + site_indices.len()];
-        for (local_s, &s_idx) in site_indices.iter().enumerate() {
-            let site = &self.nodes.placed_sites[s_idx];
+        let mut wire_pin_adj: Vec<Vec<usize>> = vec![Vec::new(); w_count + pin_indices.len()];
+        for (local_s, &s_idx) in pin_indices.iter().enumerate() {
+            let pin = &self.nodes.placed_pins[s_idx];
             for (w_idx, piece) in wire_pieces.iter().enumerate() {
-                if let Some(witness) = same_layer_join_witness(&piece.region, &site.region, min_w) {
+                if let Some(witness) = same_layer_join_witness(&piece.region, &pin.region, min_w) {
                     let mut attached = false;
                     for &(wire_nid, wire_rect) in &piece.nodes {
                         if rect_contacts_join_witness(wire_rect, witness) {
-                            add_edge(self.adj, site.node_id, wire_nid);
+                            add_edge(self.adj, pin.node_id, wire_nid);
                             attached = true;
                         }
                     }
                     if !attached && let Some(&(rep_wire_node, _)) = piece.nodes.first() {
-                        add_edge(self.adj, site.node_id, rep_wire_node);
+                        add_edge(self.adj, pin.node_id, rep_wire_node);
                     }
                     let w_rect = witness.to_proto_rect();
                     self.attachments
-                        .push(site.attachment(self.net, Some(w_rect), 0));
-                    add_edge(&mut wire_site_adj, w_idx, w_count + local_s);
+                        .push(pin.attachment(self.net, Some(w_rect), 0));
+                    add_edge(&mut wire_pin_adj, w_idx, w_count + local_s);
                 }
             }
         }
-        wire_site_adj
+        wire_pin_adj
     }
 
     /// Direct mating seams between pins of DIFFERENT child instances on the
     /// same net and layer.
-    fn join_mating_sites(&mut self, layer: &str, site_indices: &[usize]) {
+    fn join_mating_pins(&mut self, layer: &str, pin_indices: &[usize]) {
         let min_w = self.rules.min_width_nm(layer);
-        for (a, &idx_a) in site_indices.iter().enumerate() {
-            let site_a = &self.nodes.placed_sites[idx_a];
-            for &idx_b in &site_indices[a + 1..] {
-                let site_b = &self.nodes.placed_sites[idx_b];
-                if site_a.instance == site_b.instance {
+        for (a, &idx_a) in pin_indices.iter().enumerate() {
+            let pin_a = &self.nodes.placed_pins[idx_a];
+            for &idx_b in &pin_indices[a + 1..] {
+                let pin_b = &self.nodes.placed_pins[idx_b];
+                if pin_a.instance == pin_b.instance {
                     continue;
                 }
-                if let Some(witness) =
-                    same_layer_join_witness(&site_a.region, &site_b.region, min_w)
+                if let Some(witness) = same_layer_join_witness(&pin_a.region, &pin_b.region, min_w)
                 {
-                    add_edge(self.adj, site_a.node_id, site_b.node_id);
+                    add_edge(self.adj, pin_a.node_id, pin_b.node_id);
                     let w_rect = witness.to_proto_rect();
-                    for site in [site_a, site_b] {
+                    for pin in [pin_a, pin_b] {
                         self.attachments
-                            .push(site.attachment(self.net, Some(w_rect.clone()), 0));
+                            .push(pin.attachment(self.net, Some(w_rect.clone()), 0));
                     }
                 }
             }
@@ -244,44 +243,44 @@ impl SiteJoins<'_> {
 
     /// Composite wire+pin surfaces formed by genuine wire-to-pin joins
     /// (requires at least one wire piece and at least one child pin).
-    fn wire_site_surfaces(
+    fn wire_pin_surfaces(
         &self,
-        site_indices: &[usize],
+        pin_indices: &[usize],
         wire_pieces: &[WireTerminalPiece],
-        wire_site_adj: &[Vec<usize>],
+        wire_pin_adj: &[Vec<usize>],
     ) -> Vec<CompositeLandingSurface> {
         #[derive(Default)]
         struct JoinedPieces {
             has_wire: bool,
-            site_indices: HashSet<usize>,
+            pin_indices: HashSet<usize>,
             rects: Vec<Rect>,
         }
-        let ws_comp = compute_components(wire_site_adj);
+        let ws_comp = compute_components(wire_pin_adj);
         let mut ws_groups: BTreeMap<CompId, JoinedPieces> = BTreeMap::new();
         for (w_idx, piece) in wire_pieces.iter().enumerate() {
             let group = ws_groups.entry(ws_comp[w_idx]).or_default();
             group.has_wire = true;
             group.rects.extend(piece.region.rects());
         }
-        for (local_s, &s_idx) in site_indices.iter().enumerate() {
+        for (local_s, &s_idx) in pin_indices.iter().enumerate() {
             let group = ws_groups
                 .entry(ws_comp[wire_pieces.len() + local_s])
                 .or_default();
-            group.site_indices.insert(s_idx);
+            group.pin_indices.insert(s_idx);
             group
                 .rects
-                .extend(self.nodes.placed_sites[s_idx].region.rects());
+                .extend(self.nodes.placed_pins[s_idx].region.rects());
         }
         let mut surfaces: Vec<CompositeLandingSurface> = Vec::new();
         for group in ws_groups.into_values() {
             if group.has_wire
-                && !group.site_indices.is_empty()
+                && !group.pin_indices.is_empty()
                 && let Ok(region) = Region::from_rects(group.rects)
                 && !region.is_empty()
             {
                 surfaces.push(CompositeLandingSurface {
                     region,
-                    site_indices: group.site_indices,
+                    pin_indices: group.pin_indices,
                 });
             }
         }
@@ -295,7 +294,7 @@ fn sort_attachments(attachments: &mut [AttachmentEvent]) {
         (
             a.instance.as_str(),
             a.port.as_str(),
-            a.site_key.as_str(),
+            a.pin_key.as_str(),
             a.layer.as_str(),
             a.cut_count,
             a.rect.as_option().map(|r| (r.x0, r.y0, r.x1, r.y1)),
@@ -303,7 +302,7 @@ fn sort_attachments(attachments: &mut [AttachmentEvent]) {
             .cmp(&(
                 b.instance.as_str(),
                 b.port.as_str(),
-                b.site_key.as_str(),
+                b.pin_key.as_str(),
                 b.layer.as_str(),
                 b.cut_count,
                 b.rect.as_option().map(|r| (r.x0, r.y0, r.x1, r.y1)),

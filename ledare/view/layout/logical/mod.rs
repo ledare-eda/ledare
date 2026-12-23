@@ -373,7 +373,7 @@ pub struct ChildFeatureInput {
     /// Stable feature identifier unique within the child instance.
     pub id: String,
     pub port: String,
-    pub site_key: String,
+    pub pin_key: String,
     pub landmark: String,
     /// Transformed bounding box in parent initial-row nm coordinates.
     pub rect_nm: [i64; 4],
@@ -397,7 +397,7 @@ pub struct ChildFeatureInput {
 #[derive(Debug, Clone)]
 pub struct PromisedAxisCoincidence {
     pub axis: &'static str,
-    /// `"child.<inst>:lm:<name>"`, `"child.<inst>:site:<port>:<key>"`, or
+    /// `"child.<inst>:lm:<name>"`, `"child.<inst>:pin:<port>:<key>"`, or
     /// `"parent:axis"`.
     pub first: String,
     pub second: String,

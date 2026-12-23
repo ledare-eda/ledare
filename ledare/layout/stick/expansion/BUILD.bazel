@@ -184,7 +184,7 @@ rust_library(
         "symmetry/images_tests.rs",
         "symmetry/pairs.rs",
         "symmetry/pairs_tests.rs",
-        "symmetry/sites.rs",
+        "symmetry/pins.rs",
         "symmetry_tests.rs",
         "upright.rs",
         "upright_tests.rs",

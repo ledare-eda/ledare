@@ -75,7 +75,7 @@ use devices::passives::{self, Capacitor, Diode, Drawing, Resistor};
 use devices::{Rect, Shape, Unit};
 use ledare_literals::quoted;
 use physical_interface::Region;
-use physical_interface_rust_proto::ledare::{Axis, MatingEnd, SiteOrigin};
+use physical_interface_rust_proto::ledare::{Axis, MatingEnd, PinOrigin};
 use placed::{Align, Apart, Edges, Gap, MatchedGroup, PlacedChannels, Reach, Stepped};
 use python_format::{format_fixed, format_g, true_divide};
 use tech::{LeastRows, Tech};
@@ -332,10 +332,10 @@ pub enum DeclaredAlignAnchor {
         instance: String,
         landmark: String,
     },
-    Site {
+    Pin {
         instance: String,
         port: String,
-        site: String,
+        pin_key: String,
     },
     ContactSet {
         pins: Pins,
@@ -521,26 +521,26 @@ pub struct Contact {
     pub terminal: String,
     /// Pin key on a checked child block interface (`""` for single unnamed
     /// pin or legacy/device contacts).
-    pub site_key: String,
+    pub pin_key: String,
     /// Whether this contact is an optional pin on a checked child interface.
-    pub optional_site: bool,
+    pub optional_pin: bool,
     /// Exact canonical region in layout coordinates for a checked child pin.
-    pub site_region: Option<Region>,
+    pub pin_region: Option<Region>,
     /// Transformed straight-conductor orientation for a checked child pin.
-    pub site_orientation: Axis,
+    pub pin_orientation: Axis,
     /// Transformed designated-conductor strip rectangle in layout coordinates
-    /// when `Site.designated` is set.
-    pub site_designated_rect: Option<Rect>,
+    /// when `InterfacePin.designated` is set.
+    pub pin_designated_rect: Option<Rect>,
     /// Transformed designated-conductor orientation in layout coordinates when
-    /// `Site.designated` is set.
-    pub site_designated_orientation: Axis,
-    /// Transformed mating and continuation ends of `Site.designated` in layout
+    /// `InterfacePin.designated` is set.
+    pub pin_designated_orientation: Axis,
+    /// Transformed mating and continuation ends of `InterfacePin.designated` in layout
     /// coordinates.
-    pub site_mating_ends: Vec<MatingEnd>,
-    /// Direct schematic child `SiteOrigin`s carried by this placed pin.
-    pub site_origins: Vec<SiteOrigin>,
+    pub pin_mating_ends: Vec<MatingEnd>,
+    /// Direct schematic child `PinOrigin`s carried by this placed pin.
+    pub pin_origins: Vec<PinOrigin>,
     /// True iff this contact was projected from a checked `PhysicalInterface`.
-    pub checked_site: bool,
+    pub checked_pin: bool,
 }
 
 impl Contact {

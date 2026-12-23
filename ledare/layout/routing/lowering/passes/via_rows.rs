@@ -552,12 +552,12 @@ pub fn free_picks(choices: &[CutChoice], site: &str) -> Result<Vec<Pick>, Error>
         .collect())
 }
 
-/// An optional nonrectangular site-rectangle or access-lane choice introduced
+/// An optional nonrectangular pin-rectangle or access-lane choice introduced
 /// when a cut-choice pick (`pick`, and optional site-alternative `guard`) is
 /// selected (for example, a matched-device two-cut enclosure square or a
 /// nonrectangular access escape-lane choice on a cut-choice via).
 #[derive(Clone, Debug)]
-pub struct GuardedSiteChoice {
+pub struct GuardedPinChoice {
     pub pick: Pick,
     pub guard: Option<String>,
     pub name: String,
@@ -571,7 +571,7 @@ pub struct GuardedSiteChoice {
 /// differences, by choice (`by`); each joint option's, a pick of several
 /// choices' options whose pads meet at a site, which hold where each takes
 /// its option (`joint`); the options, and the picks, that native metal
-/// rules out, each with what rules it out; and optional nonrectangular site
+/// rules out, each with what rules it out; and optional nonrectangular pin
 /// containment choices guarded by the cut-choice option that introduces them.
 #[derive(Clone, Debug, Default)]
 pub struct OptionRows {
@@ -579,7 +579,7 @@ pub struct OptionRows {
     pub joint: Vec<(Pick, Vec<Wide>)>,
     pub dropped: Ordered<String, Ordered<usize, String>>,
     pub barred: Vec<(Pick, String)>,
-    pub site_choices: Vec<GuardedSiteChoice>,
+    pub pin_choices: Vec<GuardedPinChoice>,
 }
 
 impl OptionRows {
@@ -1017,7 +1017,7 @@ pub fn choose_cuts_guarded<S: Solver + Clone>(
     }
     let joint = joint_rows_guarded(constraints, option_rows, &st.out, units_big, guards)?;
     st.rows.extend(joint);
-    for sc in &option_rows.site_choices {
+    for sc in &option_rows.pin_choices {
         let mut triggers: Vec<String> = Vec::new();
         let mut reachable = true;
         for (choice_name, opt_k) in &sc.pick {

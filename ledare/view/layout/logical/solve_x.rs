@@ -522,7 +522,7 @@ pub(super) fn solve(
                     if !pks.is_empty() {
                         if pks.len() == 1 {
                             promised_x_key_map.insert(
-                                format!("child.{}:site:{}:{}", ch.instance, f.port, f.site_key),
+                                format!("child.{}:pin:{}:{}", ch.instance, f.port, f.pin_key),
                                 pks[0].clone(),
                             );
                         }
@@ -532,7 +532,7 @@ pub(super) fn solve(
                         let est = (f.rect_nm[0] + f.rect_nm[2]) as f64 * 0.5;
                         at_nm.insert(key.clone(), est);
                         promised_x_key_map.insert(
-                            format!("child.{}:site:{}:{}", ch.instance, f.port, f.site_key),
+                            format!("child.{}:pin:{}:{}", ch.instance, f.port, f.pin_key),
                             key.clone(),
                         );
                         child_feature_keys.insert((ch.instance.clone(), f.id.clone()), vec![key]);
@@ -1128,7 +1128,7 @@ pub(super) fn assign_nodes_and_contacts(
     //    finalized pin-anchored X map).
     // D. Record any unpreserved geometric relations against the finalized boxes
     //    and landmark coordinates.
-    struct SiteDraft<'a> {
+    struct PinDraft<'a> {
         feature: &'a super::ChildFeatureInput,
         fx0: f64,
         fx1: f64,
@@ -1138,7 +1138,7 @@ pub(super) fn assign_nodes_and_contacts(
     struct ChildDraft<'a> {
         child: &'a super::ChildPlacementInput,
         l_outline: [f64; 4],
-        sites: Vec<SiteDraft<'a>>,
+        pins: Vec<PinDraft<'a>>,
     }
 
     // Stage A: per-child X geometry and attachment-expanded outline bounds.
@@ -1155,7 +1155,7 @@ pub(super) fn assign_nodes_and_contacts(
         let ly0 = y_in_row(&ch.row, ch.outline_nm[1] as f64);
         let ly1 = y_in_row(&ch.row, ch.outline_nm[3] as f64);
         let mut l_outline = [cl.min(cr), ly0.min(ly1), cl.max(cr), ly0.max(ly1)];
-        let mut sites: Vec<SiteDraft<'_>> = Vec::new();
+        let mut pins: Vec<PinDraft<'_>> = Vec::new();
 
         for f in &ch.features {
             if f.is_vertical_landmark || f.is_horizontal_landmark {
@@ -1268,7 +1268,7 @@ pub(super) fn assign_nodes_and_contacts(
             l_outline[0] = l_outline[0].min(fx0);
             l_outline[2] = l_outline[2].max(fx1);
 
-            sites.push(SiteDraft {
+            pins.push(PinDraft {
                 feature: f,
                 fx0,
                 fx1,
@@ -1280,7 +1280,7 @@ pub(super) fn assign_nodes_and_contacts(
         drafts.push(ChildDraft {
             child: ch,
             l_outline,
-            sites,
+            pins,
         });
     }
 
@@ -1337,7 +1337,7 @@ pub(super) fn assign_nodes_and_contacts(
         let mut interior: Vec<(f64, f64)> = Vec::new();
 
         for &idx in indices {
-            for s in &drafts[idx].sites {
+            for s in &drafts[idx].pins {
                 let f = s.feature;
                 let Some((min_ny, max_ny)) = s.attached_y_range else {
                     continue;
@@ -1454,7 +1454,7 @@ pub(super) fn assign_nodes_and_contacts(
         feature_l_box: BTreeMap<String, [f64; 4]>,
         v_landmark_lx: BTreeMap<String, f64>,
         h_landmark_ly: BTreeMap<String, f64>,
-        site_features: Vec<(&'a super::ChildFeatureInput, [f64; 4])>,
+        pin_features: Vec<(&'a super::ChildFeatureInput, [f64; 4])>,
     }
     let mut finalized_children: Vec<FinalizedChild<'_>> = Vec::with_capacity(drafts.len());
     let mut finalized_promised_y: BTreeMap<String, f64> = BTreeMap::new();
@@ -1474,10 +1474,10 @@ pub(super) fn assign_nodes_and_contacts(
         let mut feature_l_box: BTreeMap<String, [f64; 4]> = BTreeMap::new();
         let mut v_landmark_lx: BTreeMap<String, f64> = BTreeMap::new();
         let mut h_landmark_ly: BTreeMap<String, f64> = BTreeMap::new();
-        let mut site_features: Vec<(&super::ChildFeatureInput, [f64; 4])> =
-            Vec::with_capacity(d.sites.len());
+        let mut pin_features: Vec<(&super::ChildFeatureInput, [f64; 4])> =
+            Vec::with_capacity(d.pins.len());
 
-        for s in &d.sites {
+        for s in &d.pins {
             let f = s.feature;
             let mapped_fy0 = row_y_map.map(f.rect_nm[1] as f64);
             let mapped_fy1 = row_y_map.map(f.rect_nm[3] as f64);
@@ -1506,12 +1506,12 @@ pub(super) fn assign_nodes_and_contacts(
                 }
             }
             let lbox = [s.fx0, fy0.min(fy1), s.fx1, fy0.max(fy1)];
-            site_features.push((f, lbox));
+            pin_features.push((f, lbox));
         }
 
         // Expand logical child outline to enclose every finalized pin box and
         // any promised vertical landmarks, then re-sync full-span through-pins.
-        for (_, lbox) in &site_features {
+        for (_, lbox) in &pin_features {
             l_outline[0] = l_outline[0].min(lbox[0]);
             l_outline[1] = l_outline[1].min(lbox[1]);
             l_outline[2] = l_outline[2].max(lbox[2]);
@@ -1531,7 +1531,7 @@ pub(super) fn assign_nodes_and_contacts(
                 x_interior_anchors.push((px, lx));
             }
         }
-        for (f, lbox) in &mut site_features {
+        for (f, lbox) in &mut pin_features {
             if f.spans_x {
                 lbox[0] = lbox[0].min(l_outline[0]);
                 lbox[2] = lbox[2].max(l_outline[2]);
@@ -1542,7 +1542,7 @@ pub(super) fn assign_nodes_and_contacts(
             }
             feature_l_box.insert(f.id.clone(), *lbox);
             finalized_promised_y.insert(
-                format!("child.{}:site:{}:{}", ch.instance, f.port, f.site_key),
+                format!("child.{}:pin:{}:{}", ch.instance, f.port, f.pin_key),
                 (lbox[1] + lbox[3]) * 0.5,
             );
         }
@@ -1551,7 +1551,7 @@ pub(super) fn assign_nodes_and_contacts(
         // left/right, finalized non-spanning pin X centers, and any solved
         // promised vertical landmarks.
         let outline_w_nm = (ch.outline_nm[2] - ch.outline_nm[0]).max(1);
-        for (f, lbox) in &site_features {
+        for (f, lbox) in &pin_features {
             if f.spans_x {
                 continue;
             }
@@ -1598,7 +1598,7 @@ pub(super) fn assign_nodes_and_contacts(
             feature_l_box,
             v_landmark_lx,
             h_landmark_ly,
-            site_features,
+            pin_features,
         });
     }
 
@@ -1607,14 +1607,14 @@ pub(super) fn assign_nodes_and_contacts(
     for fc in finalized_children {
         let ch = fc.child;
         let l_outline = fc.l_outline;
-        let site_features = fc.site_features;
+        let pin_features = fc.pin_features;
 
         let mut unpreserved_relations: Vec<UnpreservedRelation> = Vec::new();
-        for i in 0..site_features.len() {
-            for j in (i + 1)..site_features.len() {
-                let (fa, la) = site_features[i];
-                let (fb, lb) = site_features[j];
-                if fa.port == fb.port && fa.site_key == fb.site_key {
+        for i in 0..pin_features.len() {
+            for j in (i + 1)..pin_features.len() {
+                let (fa, la) = pin_features[i];
+                let (fb, lb) = pin_features[j];
+                if fa.port == fb.port && fa.pin_key == fb.pin_key {
                     continue;
                 }
                 let phys_disjoint = fa.rect_nm[2] <= fb.rect_nm[0]

@@ -220,7 +220,7 @@ INVENTORY: dict[str, InventoryEntry] = {
         reads=frozenset({("dynamic_space",)}),
     ),
     "ledare/layout/model/physical_interface.rs": InventoryEntry(
-        view="base view (reads metal site/continuation layer min_width_nm only)",
+        view="base view (reads metal pin/continuation layer min_width_nm only)",
         reads=frozenset({("dynamic_layer_dim",)}),
     ),
     "ledare/layout/model/spacing.rs": InventoryEntry(

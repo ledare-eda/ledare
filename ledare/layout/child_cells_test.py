@@ -573,10 +573,10 @@ class ChildCellsTest(unittest.TestCase):
         if pins_by_net:
             for port_idx, port_name in enumerate(sorted(pins_by_net)):
                 pins = pins_by_net[port_name]
-                sites: list[physical_interface_pb2.Site] = []
-                for site_idx, pin in enumerate(pins):
+                interface_pins: list[physical_interface_pb2.InterfacePin] = []
+                for pin_idx, pin in enumerate(pins):
                     r = pin.rect
-                    key = "main" if len(pins) == 1 else f"site_{site_idx}"
+                    key = "main" if len(pins) == 1 else f"pin_{pin_idx}"
                     designated = None
                     if pin.layer == "m1" and r.x0 == bbox.x0 and r.x1 == bbox.x1:
                         designated = physical_interface_pb2.DesignatedConductor(
@@ -601,7 +601,7 @@ class ChildCellsTest(unittest.TestCase):
                                 physical_interface_pb2.Guarantee(
                                     mating_offer=physical_interface_pb2.MatingOfferGuarantee(
                                         port=port_name,
-                                        site_key=key,
+                                        pin_key=key,
                                         side=circuit_pb2.Port.LEFT,
                                         continuable=True,
                                     )
@@ -609,15 +609,15 @@ class ChildCellsTest(unittest.TestCase):
                                 physical_interface_pb2.Guarantee(
                                     mating_offer=physical_interface_pb2.MatingOfferGuarantee(
                                         port=port_name,
-                                        site_key=key,
+                                        pin_key=key,
                                         side=circuit_pb2.Port.RIGHT,
                                         continuable=True,
                                     )
                                 ),
                             ]
                         )
-                    sites.append(
-                        physical_interface_pb2.Site(
+                    interface_pins.append(
+                        physical_interface_pb2.InterfacePin(
                             key=key,
                             layer=pin.layer,
                             region=_rect_region(
@@ -625,7 +625,7 @@ class ChildCellsTest(unittest.TestCase):
                                 r.y0,
                                 r.x1,
                                 r.y1,
-                                split=split_region and port_idx == 0 and site_idx == 0,
+                                split=split_region and port_idx == 0 and pin_idx == 0,
                             ),
                             designated=designated,
                         )
@@ -633,8 +633,8 @@ class ChildCellsTest(unittest.TestCase):
                 ports.append(
                     physical_interface_pb2.InterfacePort(
                         name=port_name,
-                        single_unnamed_site=False,
-                        sites=sites,
+                        single_unnamed_pin=False,
+                        pins=interface_pins,
                     )
                 )
                 requirements.append(
@@ -645,7 +645,7 @@ class ChildCellsTest(unittest.TestCase):
                         ),
                         connect=physical_interface_pb2.ConnectRequirement(
                             form=form,
-                            site_keys=[s.key for s in sites],
+                            pin_keys=[p.key for p in interface_pins],
                         ),
                     )
                 )
@@ -653,9 +653,9 @@ class ChildCellsTest(unittest.TestCase):
             ports.append(
                 physical_interface_pb2.InterfacePort(
                     name="y",
-                    single_unnamed_site=False,
-                    sites=[
-                        physical_interface_pb2.Site(
+                    single_unnamed_pin=False,
+                    pins=[
+                        physical_interface_pb2.InterfacePin(
                             key="main",
                             layer="m1",
                             region=_rect_region(
@@ -673,7 +673,7 @@ class ChildCellsTest(unittest.TestCase):
                     ),
                     connect=physical_interface_pb2.ConnectRequirement(
                         form=form,
-                        site_keys=["main"],
+                        pin_keys=["main"],
                     ),
                 )
             )
@@ -1892,11 +1892,11 @@ class ChildCellsTest(unittest.TestCase):
         )
         split_iface = physical_interface_pb2.PhysicalInterface()
         split_iface.CopyFrom(whole_iface)
-        slab = split_iface.ports[0].sites[0].region.slabs[0]
+        slab = split_iface.ports[0].pins[0].region.slabs[0]
         mid_x = (slab.x0 + slab.x1) // 2
         y0, y1 = slab.y_intervals[0].y0, slab.y_intervals[0].y1
-        del split_iface.ports[0].sites[0].region.slabs[:]
-        split_iface.ports[0].sites[0].region.slabs.extend(
+        del split_iface.ports[0].pins[0].region.slabs[:]
+        split_iface.ports[0].pins[0].region.slabs.extend(
             [
                 physical_interface_pb2.RegionSlab(
                     x0=slab.x0,

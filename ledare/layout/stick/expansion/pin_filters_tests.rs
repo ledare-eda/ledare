@@ -423,7 +423,7 @@ fn pin_filter_flows_to_meet_and_line_up_and_over_images() {
 }
 
 #[test]
-fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_site_brackets() {
+fn unfiltered_over_accepts_full_pin_filtered_brackets_and_refuses_incomplete_pin_brackets() {
     use buffa::MessageField;
     use cell_rust_proto::ledare::Rect as ProtoRect;
     use physical_interface_rust_proto::ledare::{CanonicalRegion, RegionSlab, YInterval};
@@ -496,16 +496,16 @@ fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_si
         let y1 = base.shape.as_option().unwrap().rect.as_option().unwrap().y1;
         row.contacts
             .retain(|c| !(c.device == "XS" && c.terminal == "s"));
-        for (site_key, x0, x1, optional_site) in [
+        for (pin_key, x0, x1, optional_pin) in [
             ("left", -1200i64, -800i64, false),
             ("right", 800i64, 1200i64, false),
             ("bus", 1600i64, 2000i64, true),
         ] {
             let mut c = base.clone();
-            c.name = format!("stage.XS.s.{site_key}");
-            c.site_key = site_key.to_string();
-            c.optional_site = optional_site;
-            c.checked_site = true;
+            c.name = format!("stage.XS.s.{pin_key}");
+            c.pin_key = pin_key.to_string();
+            c.optional_pin = optional_pin;
+            c.checked_pin = true;
             if let Some(s) = c.shape.as_option_mut() {
                 s.layer = "m3".to_string();
                 s.rect = MessageField::some(ProtoRect {
@@ -516,7 +516,7 @@ fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_si
                     ..Default::default()
                 });
             }
-            c.site_region = MessageField::some(CanonicalRegion {
+            c.pin_region = MessageField::some(CanonicalRegion {
                 slabs: vec![RegionSlab {
                     x0,
                     x1,
@@ -550,7 +550,7 @@ fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_si
         "expected refusal naming missing stage.XS.s.right, got: {errs:?}"
     );
 
-    // An optional-site join outside the brackets on the same run must not cause
+    // An optional-pin join outside the brackets on the same run must not cause
     // frontend checks to reject an unfiltered `centred_on` whose default pins are all
     // inside the brackets.
     run_case(r#"[contacts(stage), vss_col], contacts(stage, key = "bus")"#).unwrap_or_else(|e| {

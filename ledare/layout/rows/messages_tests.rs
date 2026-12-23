@@ -1710,7 +1710,7 @@ mod subcells {
             device: device.to_string(),
             terminal: terminal.to_string(),
             block: true,
-            site: None,
+            pin_key: None,
         };
         let meet = Meet {
             a: Pins {

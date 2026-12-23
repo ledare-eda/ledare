@@ -19,15 +19,15 @@ use graph_rust_proto::ledare::routing::node;
 use physical_interface::{FORMAT_VERSION, Region, connect_source_handle};
 use physical_interface_rust_proto::ledare::{
     Axis, ConnectForm, ContributionKind, DrawingBindings, FinishingKind, FinishingProvenance,
-    FlattenedSubcell, ForwardedCopy, InterfaceIdentity, LayerOwnership, PlacedInstanceBinding,
-    RunContribution, SiteBacking, SitePoint, SourceHandle, SourceLocation, TerminalPiece,
+    FlattenedSubcell, ForwardedCopy, InterfaceIdentity, InteriorPoint, LayerOwnership, PinBacking,
+    PlacedInstanceBinding, RunContribution, SourceHandle, SourceLocation, TerminalPiece,
 };
 use placement_rust_proto::ledare::rows::{Declarations, Value, declared_row, value};
 
 pub use physical_interface::drawing_bindings::{
-    ForwardedOriginKey, midpoint_site_point, originating_cell_transform,
-    originating_cell_transform_in_library, originating_site_point, region_site_point,
-    site_representative_point_for_pin, transform_site_point,
+    ForwardedOriginKey, midpoint_interior_point, originating_cell_transform,
+    originating_cell_transform_in_library, originating_interior_point,
+    pin_representative_point_for_pin, region_interior_point, transform_interior_point,
 };
 
 /// Byte-offset to 1-based `(line, column)` lookup table for source files.
@@ -188,24 +188,24 @@ pub enum RowShapeKind {
 /// subcell pin in `pass_pin`, carrying its exact clipped region (and bounding
 /// box) and transformed geometric representative points in parent coordinates.
 #[derive(Clone, Debug)]
-pub struct ForwardedSite {
-    pub child_site_key: String,
+pub struct ForwardedSlice {
+    pub child_pin_key: String,
     pub rect: Rect,
     pub region: Option<Region>,
-    pub representative_points: Vec<SitePoint>,
+    pub representative_points: Vec<InteriorPoint>,
     pub child_pin_index: Option<u32>,
 }
 
 /// Resolved attribution for a copied child/subcell pin in `pass_pin`: zero or
-/// more site-attributed [`ForwardedSite`] slices, plus any transformed
+/// more pin-attributed [`ForwardedSlice`] slices, plus any transformed
 /// geometric representative points preserved for an unattributed copied pin (a
 /// drawn pin copied from a checked child outside every declared pin) so
 /// 1 nm parity is kept across rotations and mirrors even when no
 /// `ForwardedCopy` is emitted.
 #[derive(Clone, Debug, Default)]
 pub struct ForwardedPin {
-    pub sites: Vec<ForwardedSite>,
-    pub unattributed_representative_points: Vec<SitePoint>,
+    pub pins: Vec<ForwardedSlice>,
+    pub unattributed_representative_points: Vec<InteriorPoint>,
 }
 
 /// Mutable provenance accumulator held on [`crate::Drawing`] throughout
@@ -223,8 +223,8 @@ pub struct DrawingProvenance {
     pub unattributed_copied_pins: Vec<u32>,
     /// Transformed geometric representative points preserved for forwarded
     /// child pins during `pass_pin`, keyed by full origin identity
-    /// `(pin_index, instance, child_port, child_site_key)`.
-    forwarded_representative_points: HashMap<ForwardedOriginKey, Vec<SitePoint>>,
+    /// `(pin_index, instance, child_port, child_pin_key)`.
+    forwarded_representative_points: HashMap<ForwardedOriginKey, Vec<InteriorPoint>>,
     next_id: u64,
 }
 
@@ -410,28 +410,28 @@ impl DrawingProvenance {
                     "port"
                 };
                 push_authored(ap.name.clone(), port_kind, ap.start, ap.end);
-                for site in &ap.sites {
-                    let site_handle = if site.key.is_empty() {
+                for pin in &ap.pins {
+                    let pin_handle = if pin.key.is_empty() {
                         ap.name.clone()
                     } else {
-                        format!("{}:{}", ap.name, site.key)
+                        format!("{}:{}", ap.name, pin.key)
                     };
-                    let (start, end) = if site.start > 0 || site.end > 0 {
-                        (site.start, site.end)
+                    let (start, end) = if pin.start > 0 || pin.end > 0 {
+                        (pin.start, pin.end)
                     } else {
                         (ap.start, ap.end)
                     };
-                    push_authored(site_handle, "pin", start, end);
+                    push_authored(pin_handle, "pin", start, end);
                 }
             }
-            let active_site_keys_by_port: HashMap<&str, Vec<String>> = authored
+            let active_pin_keys_by_port: HashMap<&str, Vec<String>> = authored
                 .ports
                 .iter()
                 .map(|ap| {
                     let keys = ap
-                        .sites
+                        .pins
                         .iter()
-                        .filter(|s| !s.optional_site)
+                        .filter(|s| !s.optional_pin)
                         .map(|s| s.key.clone())
                         .collect();
                     (ap.name.as_str(), keys)
@@ -449,8 +449,8 @@ impl DrawingProvenance {
                         ConnectForm::CONNECT_FORM_ANY_OF,
                         &keys.keys,
                     ),
-                    Some(authored_connect::Kind::AllSites(true)) => {
-                        let keys = active_site_keys_by_port
+                    Some(authored_connect::Kind::AllPins(true)) => {
+                        let keys = active_pin_keys_by_port
                             .get(ac.port.as_str())
                             .map(Vec::as_slice)
                             .unwrap_or(&[]);
@@ -464,18 +464,18 @@ impl DrawingProvenance {
                 push_authored(lm.name.clone(), "landmark", lm.start, lm.end);
             }
             for c in &authored.continuables {
-                let h = if c.site_key.is_empty() {
+                let h = if c.pin_key.is_empty() {
                     c.port.clone()
                 } else {
-                    format!("{}:{}", c.port, c.site_key)
+                    format!("{}:{}", c.port, c.pin_key)
                 };
                 push_authored(h, "continuable", c.start, c.end);
             }
             for r in &authored.reaches {
-                let h = if r.site_key.is_empty() {
+                let h = if r.pin_key.is_empty() {
                     r.port.clone()
                 } else {
-                    format!("{}:{}", r.port, r.site_key)
+                    format!("{}:{}", r.port, r.pin_key)
                 };
                 push_authored(h, "reaches", r.start, r.end);
             }
@@ -731,7 +731,7 @@ impl DrawingProvenance {
         parent_port: &str,
         layer: &str,
         pin_rect: &Rect,
-        sites: &[ForwardedSite],
+        pins: &[ForwardedSlice],
     ) {
         self.record_forwarded_pin(
             shape_index,
@@ -742,13 +742,13 @@ impl DrawingProvenance {
             parent_port,
             layer,
             pin_rect,
-            sites,
+            pins,
             &[],
         );
     }
 
     /// Like [`Self::record_forwarded_copy`], also preserving transformed
-    /// geometric representative points when `sites` is empty (a drawn pin
+    /// geometric representative points when `pins` is empty (a drawn pin
     /// copied from a checked child outside every declared pin).
     #[allow(clippy::too_many_arguments)]
     pub fn record_forwarded_pin(
@@ -761,8 +761,8 @@ impl DrawingProvenance {
         parent_port: &str,
         layer: &str,
         pin_rect: &Rect,
-        sites: &[ForwardedSite],
-        unattributed_representative_points: &[SitePoint],
+        pins: &[ForwardedSlice],
+        unattributed_representative_points: &[InteriorPoint],
     ) {
         let contribution_id = self.next_contribution_id();
         let owner_id = format!("{instance}.{child_port}");
@@ -789,7 +789,7 @@ impl DrawingProvenance {
             is_via_pad: false,
             ..Default::default()
         });
-        if sites.is_empty() {
+        if pins.is_empty() {
             self.unattributed_copied_pins.push(pin_index);
             if !unattributed_representative_points.is_empty() {
                 self.forwarded_representative_points
@@ -799,37 +799,37 @@ impl DrawingProvenance {
             }
             return;
         }
-        for site in sites {
-            let region_proto = site
+        for pin in pins {
+            let region_proto = pin
                 .region
                 .as_ref()
                 .filter(|r| !r.is_empty())
                 .map(Region::to_proto)
-                .or_else(|| Region::from_rects([site.rect]).ok().map(|r| r.to_proto()));
+                .or_else(|| Region::from_rects([pin.rect]).ok().map(|r| r.to_proto()));
             self.forwarded_copies.push(ForwardedCopy {
                 scope: scope.to_string(),
                 instance: instance.to_string(),
                 child_port: child_port.to_string(),
-                child_site_key: site.child_site_key.clone(),
+                child_pin_key: pin.child_pin_key.clone(),
                 parent_port: parent_port.to_string(),
-                parent_site_key: String::new(),
+                parent_pin_key: String::new(),
                 layer: layer.to_string(),
-                rect: proto_rect(&site.rect),
+                rect: proto_rect(&pin.rect),
                 pin_index,
                 region: region_proto.map_or_else(MessageField::none, MessageField::some),
-                child_pin_index: site.child_pin_index,
+                child_pin_index: pin.child_pin_index,
                 ..Default::default()
             });
-            if !site.representative_points.is_empty() {
+            if !pin.representative_points.is_empty() {
                 self.forwarded_representative_points
                     .entry((
                         pin_index,
                         instance.to_string(),
                         child_port.to_string(),
-                        site.child_site_key.clone(),
+                        pin.child_pin_key.clone(),
                     ))
                     .or_default()
-                    .extend(site.representative_points.iter().cloned());
+                    .extend(pin.representative_points.iter().cloned());
             }
         }
     }
@@ -1118,11 +1118,11 @@ impl DrawingProvenance {
         self.flattened_subcells.push(flat);
     }
 
-    /// Builds `SiteBacking` associations over the finalized `cell.pins` and
+    /// Builds `PinBacking` associations over the finalized `cell.pins` and
     /// `self.run_contributions` via the shared `physical_interface`
     /// implementation.
-    pub fn build_site_backings(&self, cell: &Geometry) -> Vec<SiteBacking> {
-        physical_interface::drawing_bindings::build_site_backings(
+    pub fn build_pin_backings(&self, cell: &Geometry) -> Vec<PinBacking> {
+        physical_interface::drawing_bindings::build_pin_backings(
             cell,
             &self.forwarded_copies,
             &self.run_contributions,
@@ -1156,7 +1156,7 @@ impl DrawingProvenance {
             layer_ownership: self.layer_ownership.clone(),
             forwarded_copies: self.forwarded_copies.clone(),
             finishing_provenance: self.finishing_provenance.clone(),
-            site_backings: self.build_site_backings(cell),
+            pin_backings: self.build_pin_backings(cell),
             flattened_subcells: self.flattened_subcells.clone(),
             unattributed_copied_pins,
             ..Default::default()

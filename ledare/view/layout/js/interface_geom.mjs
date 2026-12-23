@@ -336,7 +336,7 @@ export function pointInRects(rects, px, py, eps = EPS) {
 }
 
 // Cavity-excluding hit test for a pin with normalized loops and/or slab rects.
-export function pointInSiteGeometry(loops, hitRects, px, py) {
+export function pointInPinGeometry(loops, hitRects, px, py) {
   if (Array.isArray(loops) && loops.length > 0) {
     return pointInLoops(loops, px, py);
   }
@@ -524,7 +524,7 @@ function isCutLayerIndex(data, layerIdx) {
 // Empty/unspecified layers default to visible.
 export function isLayerVisible(data, layerName) {
   if (!layerName) return true;
-  return resolveSiteLayerStyle(data, layerName).visible;
+  return resolvePinLayerStyle(data, layerName).visible;
 }
 
 // Whether a Ledare layer name (or unmapped overlay when `layerName` is empty)
@@ -745,7 +745,7 @@ export function inLayerStackOrder(data, items, layerOf) {
 }
 
 // Resolves a Ledare layer name to its palette layer object and fallback colors.
-export function resolveSiteLayerStyle(data, layerName) {
+export function resolvePinLayerStyle(data, layerName) {
   const layers = data?.layers || [];
   const indices = layerIndicesForName(data, layerName);
   const idx = indices.length > 0 ? indices[0] : -1;

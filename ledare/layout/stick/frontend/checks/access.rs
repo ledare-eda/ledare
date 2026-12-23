@@ -19,12 +19,7 @@ mod tests;
 impl<'a> Checker<'a> {
     /// Check a `pin(port("X1.vdd")[, key = "left"])` reference. When `expected_net` is
     /// `Some`, verify that `X1.vdd` connects to that net in the schematic.
-    pub(super) fn check_site_pin(
-        &mut self,
-        pin: &PinEntry,
-        expected_net: Option<&str>,
-        range: Span,
-    ) {
+    pub(super) fn check_pin(&mut self, pin: &PinEntry, expected_net: Option<&str>, range: Span) {
         let Some(dev) = self.facts.devices.get(&pin.device) else {
             self.fail(
                 range,
@@ -79,7 +74,7 @@ impl<'a> Checker<'a> {
             if let Some((row_id, sub)) = self.intervening_subcell_for_instance(&pin.device) {
                 let row_name = self.name(row_id);
                 let keys_hint = self
-                    .subcell_site_keys_hint(sub, net)
+                    .subcell_pin_keys_hint(sub, net)
                     .map(|keys| format!(" (available pin keys on {net:?}: {keys})"))
                     .unwrap_or_default();
                 self.fail(
@@ -459,8 +454,8 @@ impl<'a> Checker<'a> {
                     }
                 }
             }
-            AccessExpr::Site { pin, range } => {
-                self.check_site_pin(pin, Some(port_name), *range);
+            AccessExpr::Pin { pin, range } => {
+                self.check_pin(pin, Some(port_name), *range);
             }
             AccessExpr::ContactSet(set) => {
                 if !matches!(self.v.thing(set.of.band).def, Def::Cells(_)) {

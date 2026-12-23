@@ -4727,7 +4727,7 @@ fn filtered_pin_sets_narrow_line_up_and_meet_and_refuse_invalid_filters() {
         device: device.to_string(),
         terminal: terminal.to_string(),
         block: true,
-        site: None,
+        pin_key: None,
     };
     let filtered = |row: &str, half: Half, net: &str, filter: PinFilter| Pins {
         row: row.to_string(),

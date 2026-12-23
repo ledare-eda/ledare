@@ -7,17 +7,17 @@
 use buffa::{EnumValue, Message, MessageField};
 use cell_rust_proto::ledare::Rect as ProtoRect;
 use child_cells::Children;
-use physical_interface_rust_proto::ledare::{Axis, PhysicalInterface, Site};
+use physical_interface_rust_proto::ledare::{Axis, InterfacePin, PhysicalInterface};
 
 use super::testing::{
     checked_child, checked_dac_inputs, connect_left_and_right, dac_bindings, drawn_bounds,
-    err_text, named_sites_port, pins_by_net, region, site, unnamed_site_port, unnamed_site_ports,
+    err_text, named_pins_port, pin, pins_by_net, region, unnamed_pin_port, unnamed_pin_ports,
 };
 use crate::run;
 use crate::testing::{dac_inputs, program};
 
 #[test]
-fn procedural_correspondence_and_image_reject_unequal_checked_site_dimensions() {
+fn procedural_correspondence_and_image_reject_unequal_checked_pin_dimensions() {
     // `XP` and `XN` are identical mirrored DAC halves, while `XC` (comparator)
     // has distinct checked pin geometry on the same layer: pairing `XC.vss`
     // with `XP.vss` under `half_turn` must be rejected by BOTH `correspondence`
@@ -86,7 +86,7 @@ fn build_u_inputs(src: &str, right_missing_leg: bool, right_split_crossbar: bool
     let half_lib = base.cells()[1].clone();
     let pdk_digest = physical_interface::sha256_hex(&base.tech().pdk().encode_to_vec());
 
-    let u_sites = |layer: &str, r: &ProtoRect| {
+    let u_pins = |layer: &str, r: &ProtoRect| {
         let mid_x = ((r.x0 + r.x1) / 2 / 10) * 10;
         let w = 300;
         let t = 50;
@@ -113,9 +113,9 @@ fn build_u_inputs(src: &str, right_missing_leg: bool, right_split_crossbar: bool
         } else {
             left_u.clone()
         };
-        let bent = |key: &str, region| Site {
+        let bent = |key: &str, region| InterfacePin {
             straight_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
-            ..site(key, layer, region)
+            ..pin(key, layer, region)
         };
         vec![bent("left", left_u), bent("right", right_reg)]
     };
@@ -124,9 +124,9 @@ fn build_u_inputs(src: &str, right_missing_leg: bool, right_split_crossbar: bool
         .map(|(net, pins)| {
             let (layer, r) = &pins[0];
             if net == "vdd" {
-                named_sites_port(net, u_sites(layer, r))
+                named_pins_port(net, u_pins(layer, r))
             } else {
-                unnamed_site_port(net, layer, r)
+                unnamed_pin_port(net, layer, r)
             }
         })
         .collect();
@@ -138,7 +138,7 @@ fn build_u_inputs(src: &str, right_missing_leg: bool, right_split_crossbar: bool
     };
     let half = PhysicalInterface {
         outline: MessageField::some(drawn_bounds(&half_lib)),
-        ports: unnamed_site_ports(&half_lib),
+        ports: unnamed_pin_ports(&half_lib),
         ..Default::default()
     };
     base.with_bindings(dac_bindings("dac", "half_primary"))

@@ -62,14 +62,14 @@ pub fn native_joints(
     )
 }
 
-/// Like [`native_joints`], using exact checked-site regions from `pin_sites`
+/// Like [`native_joints`], using exact checked-pin regions from `checked_pins`
 /// rather than terminal bounding boxes so isolated same-net islands inside a
-/// nonrectangular site's empty cavity are never treated as touching the site.
-pub fn native_joints_with_sites(
+/// nonrectangular pin's empty cavity are never treated as touching the pin.
+pub fn native_joints_with_regions(
     tech: &Tech,
     graph: &Graph,
     terminals: &Ordered<String, Shape>,
-    pin_sites: &Ordered<String, lowered_rows::SiteInfo>,
+    checked_pins: &Ordered<String, lowered_rows::CheckedPin>,
     footprints: &[Footprint],
     base_shapes: &[Shape],
     narrowed: &BTreeSet<String>,
@@ -78,7 +78,7 @@ pub fn native_joints_with_sites(
         tech,
         graph,
         terminals,
-        Some(pin_sites),
+        Some(checked_pins),
         footprints,
         base_shapes,
         Some(narrowed),
@@ -102,13 +102,13 @@ pub fn native_piece_joints(
     native_joints_impl(tech, graph, terminals, None, footprints, base_shapes, None)
 }
 
-/// Like [`native_piece_joints`], using exact checked-site regions from
-/// `pin_sites` instead of terminal bounding boxes.
-pub fn native_piece_joints_with_sites(
+/// Like [`native_piece_joints`], using exact checked-pin regions from
+/// `checked_pins` instead of terminal bounding boxes.
+pub fn native_piece_joints_with_regions(
     tech: &Tech,
     graph: &Graph,
     terminals: &Ordered<String, Shape>,
-    pin_sites: &Ordered<String, lowered_rows::SiteInfo>,
+    checked_pins: &Ordered<String, lowered_rows::CheckedPin>,
     footprints: &[Footprint],
     base_shapes: &[Shape],
 ) -> Result<Vec<BTreeSet<String>>, Error> {
@@ -116,7 +116,7 @@ pub fn native_piece_joints_with_sites(
         tech,
         graph,
         terminals,
-        Some(pin_sites),
+        Some(checked_pins),
         footprints,
         base_shapes,
         None,
@@ -127,7 +127,7 @@ fn native_joints_impl(
     tech: &Tech,
     graph: &Graph,
     terminals: &Ordered<String, Shape>,
-    pin_sites: Option<&Ordered<String, lowered_rows::SiteInfo>>,
+    checked_pins: Option<&Ordered<String, lowered_rows::CheckedPin>>,
     footprints: &[Footprint],
     base_shapes: &[Shape],
     narrowed: Option<&BTreeSet<String>>,
@@ -200,8 +200,8 @@ fn native_joints_impl(
             .into_iter()
             .flatten()
         {
-            let touches_pin = match pin_sites.and_then(|sites| sites.get(pin.as_str())) {
-                Some(site) if !site.region.is_rectangle() => site
+            let touches_pin = match checked_pins.and_then(|checked| checked.get(pin.as_str())) {
+                Some(checked) if !checked.region.is_rectangle() => checked
                     .region
                     .rects()
                     .iter()
@@ -322,15 +322,15 @@ pub fn pin_pieces(
     base_shapes: &[Shape],
     extra: &[Shape],
 ) -> (Ordered<String, usize>, Vec<usize>) {
-    pin_pieces_with_sites(terminals, None, base_shapes, extra)
+    pin_pieces_with_regions(terminals, None, base_shapes, extra)
 }
 
-/// Like [`pin_pieces`], using each nonrectangular checked site's exact
-/// rectangles from `pin_sites` rather than its bounding box so isolated
-/// same-net islands inside a cavity are never merged with the site.
-pub fn pin_pieces_with_sites(
+/// Like [`pin_pieces`], using each nonrectangular checked pin's exact
+/// rectangles from `checked_pins` rather than its bounding box so isolated
+/// same-net islands inside a cavity are never merged with the pin.
+pub fn pin_pieces_with_regions(
     terminals: &Ordered<String, Shape>,
-    pin_sites: Option<&Ordered<String, lowered_rows::SiteInfo>>,
+    checked_pins: Option<&Ordered<String, lowered_rows::CheckedPin>>,
     base_shapes: &[Shape],
     extra: &[Shape],
 ) -> (Ordered<String, usize>, Vec<usize>) {
@@ -339,9 +339,9 @@ pub fn pin_pieces_with_sites(
     let mut pin_start: Vec<(String, usize)> = Vec::with_capacity(terminals.len());
     for (pin, t) in terminals.iter() {
         let start = shapes.len();
-        match pin_sites.and_then(|sites| sites.get(pin.as_str())) {
-            Some(site) if !site.region.is_rectangle() => {
-                for r in site.region.rects() {
+        match checked_pins.and_then(|checked| checked.get(pin.as_str())) {
+            Some(checked) if !checked.region.is_rectangle() => {
+                for r in checked.region.rects() {
                     shapes.push(Shape::new(&t.layer, r, &t.net));
                 }
             }
@@ -376,15 +376,15 @@ pub fn object_joints(
     base_shapes: &[Shape],
     objects: &Ordered<String, Object>,
 ) -> Ordered<String, BTreeSet<String>> {
-    object_joints_with_sites(graph, terminals, None, base_shapes, objects)
+    object_joints_with_regions(graph, terminals, None, base_shapes, objects)
 }
 
-/// Like [`object_joints`], using exact checked-site regions from `pin_sites`
+/// Like [`object_joints`], using exact checked-pin regions from `checked_pins`
 /// rather than terminal bounding boxes.
-pub fn object_joints_with_sites(
+pub fn object_joints_with_regions(
     graph: &Graph,
     terminals: &Ordered<String, Shape>,
-    pin_sites: Option<&Ordered<String, lowered_rows::SiteInfo>>,
+    checked_pins: Option<&Ordered<String, lowered_rows::CheckedPin>>,
     base_shapes: &[Shape],
     objects: &Ordered<String, Object>,
 ) -> Ordered<String, BTreeSet<String>> {
@@ -411,7 +411,8 @@ pub fn object_joints_with_sites(
         .collect();
     let alias_of = |n: &str| -> String { (*alias.get(n).unwrap_or(&n)).to_string() };
     let shapes: Vec<Shape> = netted.iter().map(|(_, s)| s.clone()).collect();
-    let (of_pin, of_object) = pin_pieces_with_sites(terminals, pin_sites, base_shapes, &shapes);
+    let (of_pin, of_object) =
+        pin_pieces_with_regions(terminals, checked_pins, base_shapes, &shapes);
     for (k, (object, _)) in netted.iter().enumerate() {
         let mut joints = BTreeSet::new();
         let mut pins: BTreeSet<&str> = BTreeSet::new();

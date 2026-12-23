@@ -94,7 +94,7 @@ class SubcellDrawingBindingsTest(unittest.TestCase):
         )
         self.assertTrue(db.finishing_provenance)
         _assert_finishing_origins_resolved(self, db, cells_bytes)
-        self.assertTrue(db.site_backings)
+        self.assertTrue(db.pin_backings)
 
     def test_nested_stick_subcells_flatten_multi_level_scopes_and_ids(self) -> None:
         db_bytes = _read_rlocation("CUT_NESTED_BINDINGS")
@@ -217,7 +217,7 @@ class SubcellDrawingBindingsTest(unittest.TestCase):
             ),
             "expected schematic device logical endpoints on MOSFET terminal pieces",
         )
-        self.assertTrue(db.site_backings)
+        self.assertTrue(db.pin_backings)
 
 
 if __name__ == "__main__":

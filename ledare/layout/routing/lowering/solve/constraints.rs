@@ -218,7 +218,7 @@ pub enum Chooses {
     FrameSide,
     LatchUpStep,
     SameMetal,
-    SiteRect,
+    PinRect,
 }
 
 /// A choice that the metric solve makes: what it chooses, its options, each

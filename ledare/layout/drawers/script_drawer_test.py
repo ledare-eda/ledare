@@ -224,9 +224,9 @@ class DrawTest(unittest.TestCase):
                 ports=[
                     physical_interface_pb2.InterfacePort(
                         name="y",
-                        single_unnamed_site=True,
-                        sites=[
-                            physical_interface_pb2.Site(
+                        single_unnamed_pin=True,
+                        pins=[
+                            physical_interface_pb2.InterfacePin(
                                 key="",
                                 layer="m1",
                                 region=physical_interface_pb2.CanonicalRegion(
@@ -444,9 +444,9 @@ class DrawTest(unittest.TestCase):
                 ports.append(
                     physical_interface_pb2.InterfacePort(
                         name=pin.net,
-                        single_unnamed_site=True,
-                        sites=[
-                            physical_interface_pb2.Site(
+                        single_unnamed_pin=True,
+                        pins=[
+                            physical_interface_pb2.InterfacePin(
                                 key="",
                                 layer=pin.layer,
                                 region=physical_interface_pb2.CanonicalRegion(

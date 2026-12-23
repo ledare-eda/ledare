@@ -409,9 +409,9 @@ fn between(
 enum Node {
     Thing(Id),
     Set(Of, bool),
-    /// One `(row, device, terminal, site_key)` pin on a `cells` row,
+    /// One `(row, device, terminal, pin_key)` pin on a `cells` row,
     /// where `""` represents unnamed or unmentioned pins of that port.
-    CellPinSite(Id, String, String, String),
+    CellPin(Id, String, String, String),
 }
 
 /// The nodes of a set of contacts or gate straps: the set's, and where it is
@@ -442,7 +442,7 @@ fn sets(ix: &Index, of: Of, gate: bool) -> Vec<Node> {
 /// Collects every explicitly named pin key mentioned on `by` for each
 /// `(cells_row, device, terminal)` in `v`, always including `""` for unnamed
 /// or unmentioned pins.
-fn collect_cell_site_keys(
+fn collect_cell_pin_keys(
     v: &Variant,
     facts: &Facts,
     by: &str,
@@ -471,11 +471,11 @@ fn collect_cell_site_keys(
         match filter.kind {
             PinFilterKind::Only | PinFilterKind::Without => {
                 for entry in &filter.pins {
-                    if let Some(site) = &entry.site {
+                    if let Some(key) = &entry.pin_key {
                         universe
                             .entry((of.band, entry.device.clone(), entry.terminal.clone()))
                             .or_default()
-                            .insert(site.value.clone());
+                            .insert(key.value.clone());
                     }
                 }
             }
@@ -484,8 +484,8 @@ fn collect_cell_site_keys(
                     let keys = universe
                         .entry((of.band, dev.clone(), term.clone()))
                         .or_default();
-                    if let Some(site) = &filter.key {
-                        keys.insert(site.value.clone());
+                    if let Some(key) = &filter.key {
+                        keys.insert(key.value.clone());
                     }
                 }
             }
@@ -531,7 +531,7 @@ fn collect_cell_site_keys(
             universe: &mut BTreeMap<(Id, String, String), BTreeSet<String>>,
         ) {
             match expr {
-                AccessExpr::Site { pin, .. } => {
+                AccessExpr::Pin { pin, .. } => {
                     for (index, thing) in v.things.iter().enumerate() {
                         let Def::Cells(cells) = &thing.def else {
                             continue;
@@ -547,8 +547,8 @@ fn collect_cell_site_keys(
                                 .entry((Id(index as u32), pin.device.clone(), pin.terminal.clone()))
                                 .or_default();
                             keys.insert(String::new());
-                            if let Some(site) = &pin.site {
-                                keys.insert(site.value.clone());
+                            if let Some(key) = &pin.pin_key {
+                                keys.insert(key.value.clone());
                             }
                         }
                     }
@@ -572,9 +572,9 @@ fn collect_cell_site_keys(
                 PortBody::Single(expr) => {
                     visit_access(v, facts, by, expr, &mut universe);
                 }
-                PortBody::Sites { sites, .. } => {
-                    for site in sites {
-                        visit_access(v, facts, by, &site.access, &mut universe);
+                PortBody::Pins { pins, .. } => {
+                    for pin in pins {
+                        visit_access(v, facts, by, &pin.access, &mut universe);
                     }
                 }
                 PortBody::Forward {
@@ -627,24 +627,24 @@ fn contact_nodes(
     pins: Option<&PinFilter>,
     universe: &BTreeMap<(Id, String, String), BTreeSet<String>>,
 ) -> Vec<Node> {
-    use crate::symmetry::SiteSelection;
+    use crate::symmetry::PinSelection;
     let v = ix.variant;
     if matches!(v.thing(of.band).def, Def::Cells(_)) {
         let devs = crate::symmetry::resolved_contact_devices(v, facts, of, by, false, pins);
         let mut nodes = Vec::new();
         for (dev, term) in devs {
             let selection = match pins {
-                None => SiteSelection::All,
-                Some(filter) => crate::symmetry::site_selection_on(filter, &dev, &term),
+                None => PinSelection::All,
+                Some(filter) => crate::symmetry::pin_selection_on(filter, &dev, &term),
             };
             let key = (of.band, dev.clone(), term.clone());
             let all_keys = universe.get(&key);
             match selection {
-                SiteSelection::Empty => {}
-                SiteSelection::All => {
+                PinSelection::Empty => {}
+                PinSelection::All => {
                     if let Some(keys) = all_keys {
                         for k in keys {
-                            nodes.push(Node::CellPinSite(
+                            nodes.push(Node::CellPin(
                                 of.band,
                                 dev.clone(),
                                 term.clone(),
@@ -652,12 +652,12 @@ fn contact_nodes(
                             ));
                         }
                     } else {
-                        nodes.push(Node::CellPinSite(of.band, dev, term, String::new()));
+                        nodes.push(Node::CellPin(of.band, dev, term, String::new()));
                     }
                 }
-                SiteSelection::OnlyKeys(only) => {
+                PinSelection::OnlyKeys(only) => {
                     for k in only {
-                        nodes.push(Node::CellPinSite(
+                        nodes.push(Node::CellPin(
                             of.band,
                             dev.clone(),
                             term.clone(),
@@ -665,11 +665,11 @@ fn contact_nodes(
                         ));
                     }
                 }
-                SiteSelection::ExceptKeys(except) => {
+                PinSelection::ExceptKeys(except) => {
                     if let Some(keys) = all_keys {
                         for k in keys {
                             if !except.contains(k.as_str()) {
-                                nodes.push(Node::CellPinSite(
+                                nodes.push(Node::CellPin(
                                     of.band,
                                     dev.clone(),
                                     term.clone(),
@@ -678,7 +678,7 @@ fn contact_nodes(
                             }
                         }
                     } else {
-                        nodes.push(Node::CellPinSite(of.band, dev, term, String::new()));
+                        nodes.push(Node::CellPin(of.band, dev, term, String::new()));
                     }
                 }
             }
@@ -748,7 +748,7 @@ fn contact_nodes(
 /// such a port.
 fn grounded(ix: &Index, facts: &Facts, by: &str) -> BTreeSet<Id> {
     let v = ix.variant;
-    let site_keys = collect_cell_site_keys(v, facts, by);
+    let pin_keys = collect_cell_pin_keys(v, facts, by);
     let mut edges: BTreeMap<Node, BTreeSet<Node>> = BTreeMap::new();
     let mut link = |a: Node, b: Node| {
         edges.entry(a.clone()).or_default().insert(b.clone());
@@ -768,7 +768,7 @@ fn grounded(ix: &Index, facts: &Facts, by: &str) -> BTreeSet<Id> {
                         Join::Via(via) => link(node.clone(), Node::Thing(v.via(*via).column)),
                         Join::Contacts(c) => {
                             for set in
-                                contact_nodes(ix, facts, by, c.of, c.pins.as_ref(), &site_keys)
+                                contact_nodes(ix, facts, by, c.of, c.pins.as_ref(), &pin_keys)
                             {
                                 link(node.clone(), set);
                             }
@@ -789,7 +789,7 @@ fn grounded(ix: &Index, facts: &Facts, by: &str) -> BTreeSet<Id> {
                         RailJoin::Via(via) => link(node.clone(), Node::Thing(v.via(*via).column)),
                         RailJoin::Contacts(c) => {
                             for set in
-                                contact_nodes(ix, facts, by, c.of, c.pins.as_ref(), &site_keys)
+                                contact_nodes(ix, facts, by, c.of, c.pins.as_ref(), &pin_keys)
                             {
                                 link(node.clone(), set);
                             }
@@ -820,7 +820,7 @@ fn grounded(ix: &Index, facts: &Facts, by: &str) -> BTreeSet<Id> {
                 StrapJoin::Rail(Landing { rail, .. }) => vec![Node::Thing(*rail)],
                 StrapJoin::Via(via) => vec![Node::Thing(v.via(*via).column)],
                 StrapJoin::Contacts(c) => {
-                    contact_nodes(ix, facts, by, c.of, c.pins.as_ref(), &site_keys)
+                    contact_nodes(ix, facts, by, c.of, c.pins.as_ref(), &pin_keys)
                 }
                 StrapJoin::Gate(g) => sets(ix, g.of, true),
             })
@@ -839,12 +839,12 @@ fn grounded(ix: &Index, facts: &Facts, by: &str) -> BTreeSet<Id> {
             facts: &Facts,
             by: &str,
             expr: &AccessExpr,
-            site_keys: &BTreeMap<(Id, String, String), BTreeSet<String>>,
+            pin_keys: &BTreeMap<(Id, String, String), BTreeSet<String>>,
             roots: &mut BTreeSet<Node>,
         ) {
             let v = ix.variant;
             match expr {
-                AccessExpr::Site { pin, .. } => {
+                AccessExpr::Pin { pin, .. } => {
                     for (index, thing) in v.things.iter().enumerate() {
                         let Def::Cells(cells) = &thing.def else {
                             continue;
@@ -859,18 +859,18 @@ fn grounded(ix: &Index, facts: &Facts, by: &str) -> BTreeSet<Id> {
                         if !in_row {
                             continue;
                         }
-                        if let Some(site) = &pin.site {
-                            roots.insert(Node::CellPinSite(
+                        if let Some(key) = &pin.pin_key {
+                            roots.insert(Node::CellPin(
                                 id,
                                 pin.device.clone(),
                                 pin.terminal.clone(),
-                                site.value.clone(),
+                                key.value.clone(),
                             ));
                         } else {
                             let key = (id, pin.device.clone(), pin.terminal.clone());
-                            if let Some(keys) = site_keys.get(&key) {
+                            if let Some(keys) = pin_keys.get(&key) {
                                 for k in keys {
-                                    roots.insert(Node::CellPinSite(
+                                    roots.insert(Node::CellPin(
                                         id,
                                         pin.device.clone(),
                                         pin.terminal.clone(),
@@ -878,7 +878,7 @@ fn grounded(ix: &Index, facts: &Facts, by: &str) -> BTreeSet<Id> {
                                     ));
                                 }
                             } else {
-                                roots.insert(Node::CellPinSite(
+                                roots.insert(Node::CellPin(
                                     id,
                                     pin.device.clone(),
                                     pin.terminal.clone(),
@@ -895,12 +895,12 @@ fn grounded(ix: &Index, facts: &Facts, by: &str) -> BTreeSet<Id> {
                         by,
                         set.of,
                         set.pins.as_ref(),
-                        site_keys,
+                        pin_keys,
                     ));
                 }
                 AccessExpr::Union { items, .. } => {
                     for item in items {
-                        collect_child_roots(ix, facts, by, item, site_keys, roots);
+                        collect_child_roots(ix, facts, by, item, pin_keys, roots);
                     }
                 }
                 _ => {}
@@ -912,11 +912,11 @@ fn grounded(ix: &Index, facts: &Facts, by: &str) -> BTreeSet<Id> {
             }
             match &port.body {
                 PortBody::Single(expr) => {
-                    collect_child_roots(ix, facts, by, expr, &site_keys, &mut roots);
+                    collect_child_roots(ix, facts, by, expr, &pin_keys, &mut roots);
                 }
-                PortBody::Sites { sites, .. } => {
-                    for site in sites {
-                        collect_child_roots(ix, facts, by, &site.access, &site_keys, &mut roots);
+                PortBody::Pins { pins, .. } => {
+                    for pin in pins {
+                        collect_child_roots(ix, facts, by, &pin.access, &pin_keys, &mut roots);
                     }
                 }
                 PortBody::Forward {
@@ -948,9 +948,9 @@ fn grounded(ix: &Index, facts: &Facts, by: &str) -> BTreeSet<Id> {
                         };
                         if let Some((dev, term)) = target {
                             let key = (id, dev.clone(), term.clone());
-                            if let Some(keys) = site_keys.get(&key) {
+                            if let Some(keys) = pin_keys.get(&key) {
                                 for k in keys {
-                                    roots.insert(Node::CellPinSite(
+                                    roots.insert(Node::CellPin(
                                         id,
                                         dev.clone(),
                                         term.clone(),
@@ -958,7 +958,7 @@ fn grounded(ix: &Index, facts: &Facts, by: &str) -> BTreeSet<Id> {
                                     ));
                                 }
                             } else {
-                                roots.insert(Node::CellPinSite(id, dev, term, String::new()));
+                                roots.insert(Node::CellPin(id, dev, term, String::new()));
                             }
                         }
                     }
@@ -979,7 +979,7 @@ fn grounded(ix: &Index, facts: &Facts, by: &str) -> BTreeSet<Id> {
         .into_iter()
         .filter_map(|node| match node {
             Node::Thing(id) => Some(id),
-            Node::Set(..) | Node::CellPinSite(..) => None,
+            Node::Set(..) | Node::CellPin(..) => None,
         })
         .collect()
 }

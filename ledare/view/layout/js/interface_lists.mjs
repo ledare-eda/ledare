@@ -116,33 +116,30 @@ function internalCheckHasIssue(check) {
 
 // What a root pin's row says beside its name: optional access, what its
 // mating ends offer, incidental edge metal, and its attachments.
-function rootSiteSubParts(site) {
+function rootPinSubParts(pin) {
   const parts = [];
-  if (site.optionalSite) parts.push("optional · extra");
-  const ends = site.designated?.matingEnds || [];
+  if (pin.optionalPin) parts.push("optional · extra");
+  const ends = pin.designated?.matingEnds || [];
   if (ends.some((e) => e.continuable)) parts.push("cont");
   else if (ends.length > 0) parts.push("reaches");
-  if ((site.incidentalEdgeSides || []).length > 0 && ends.length === 0) {
+  if ((pin.incidentalEdgeSides || []).length > 0 && ends.length === 0) {
     parts.push("incidental");
   }
-  if ((site.attachments || []).length > 0) {
-    const cuts = site.attachments.reduce(
-      (sum, a) => sum + (a.cutCount || 0),
-      0,
-    );
+  if ((pin.attachments || []).length > 0) {
+    const cuts = pin.attachments.reduce((sum, a) => sum + (a.cutCount || 0), 0);
     parts.push(cuts > 0 ? `${cuts} cuts` : "attached");
   }
   return parts;
 }
 
 // What a placed child's pin's row says beside its name.
-function childSiteSubText(site) {
-  const attCount = (site.attachments || []).length;
-  return site.optionalSite
+function childPinSubText(pin) {
+  const attCount = (pin.attachments || []).length;
+  return pin.optionalPin
     ? "opt"
     : attCount > 0
       ? `${attCount} att`
-      : site.unoccupiedMetalPresent
+      : pin.unoccupiedMetalPresent
         ? "unoccupied"
         : "";
 }
@@ -152,21 +149,15 @@ function childSiteSubText(site) {
 // no name of its own (`portName` or none), with no policy row listed
 // (`shownPolicyRows`) and nothing else to say under it (`plain`). A pin that
 // fails under a port that does not keeps its own row, which says so.
-function soleSiteOfFlatPort(
-  sites,
-  portName,
-  portStatus,
-  shownPolicyRows,
-  plain,
-) {
-  if (!plain || (sites || []).length !== 1 || shownPolicyRows.length > 0) {
+function solePinOfFlatPort(pins, portName, portStatus, shownPolicyRows, plain) {
+  if (!plain || (pins || []).length !== 1 || shownPolicyRows.length > 0) {
     return null;
   }
-  const site = sites[0];
-  if (site.optionalSite) return null;
-  if (site.key && site.key !== portName) return null;
-  if (site.status === "violated" && portStatus !== "violated") return null;
-  return site;
+  const pin = pins[0];
+  if (pin.optionalPin) return null;
+  if (pin.key && pin.key !== portName) return null;
+  if (pin.status === "violated" && portStatus !== "violated") return null;
+  return pin;
 }
 
 // A list under construction: its section headings and its rows. Every row that
@@ -224,19 +215,15 @@ function groupWarnFields(group) {
 }
 
 // How a pin's row marks optional access and a failure, in fields of the row.
-function siteStatusFields(site) {
-  const st = statusMeta(site.status);
-  const failed = site.status === "violated";
+function pinStatusFields(pin) {
+  const st = statusMeta(pin.status);
+  const failed = pin.status === "violated";
   return {
     missing: failed,
-    badge: site.layer || "pin",
-    statusBadge: site.optionalSite ? "OPT" : failed ? st.badge : "",
-    statusClass: site.optionalSite ? "st-muted" : st.cls,
-    accent: site.optionalSite
-      ? "acc-site-opt"
-      : failed
-        ? "acc-warn"
-        : "acc-site",
+    badge: pin.layer || "pin",
+    statusBadge: pin.optionalPin ? "OPT" : failed ? st.badge : "",
+    statusClass: pin.optionalPin ? "st-muted" : st.cls,
+    accent: pin.optionalPin ? "acc-pin-opt" : failed ? "acc-warn" : "acc-pin",
   };
 }
 
@@ -264,25 +251,25 @@ function policyRowTitle(row) {
   return `${policyFormMeta(row.form).label}: ${row.label} [${statusMeta(row.status).label}]`;
 }
 
-// Lists a root port whose one pin, `soleSite`, has no row of its own.
-function pushFlatPort(rows, view, port, soleSite, depth) {
+// Lists a root port whose one pin, `solePin`, has no row of its own.
+function pushFlatPort(rows, view, port, solePin, depth) {
   const st = statusMeta(port.status);
-  const flatParts = rootSiteSubParts(soleSite);
+  const flatParts = rootPinSubParts(solePin);
   if (view.data.interface.isPrivateSubcell) flatParts.unshift("private cut");
   const flatSub = flatParts.join(" · ");
   rows.selection(port.selectionKey, {
-    altIds: [selectionKeyId(soleSite.selectionKey)],
+    altIds: [selectionKeyId(solePin.selectionKey)],
     nested: depth > 0,
     depth,
     missing: port.status === "violated",
-    badge: soleSite.layer || "",
+    badge: solePin.layer || "",
     statusBadge: st.badge,
     statusClass: st.cls,
     mainText: port.name,
     subText: flatSub,
     dotColor: rootPortColor(view, port),
     accent: port.status === "violated" ? "acc-warn" : "",
-    title: `${port.name} (${st.label}, ${soleSite.layer || "no layer"})${flatSub ? ` — ${flatSub}` : ""}`,
+    title: `${port.name} (${st.label}, ${solePin.layer || "no layer"})${flatSub ? ` — ${flatSub}` : ""}`,
   });
 }
 
@@ -299,11 +286,11 @@ function pushRootPort(rows, view, port, depth, { hasRows, folded }) {
   const iface = view.data.interface;
   const st = statusMeta(port.status);
   const mustBridge = portMustBridge(iface, port);
-  const siteCount = (port.sites || []).length;
+  const count = (port.pins || []).length;
   const unfedCount = (port.unfedInternalBranches || []).length;
   const subParts = [];
   if (iface.isPrivateSubcell) subParts.push("private cut");
-  if (folded && siteCount > 1) subParts.push(`${siteCount} pins`);
+  if (folded && count > 1) subParts.push(`${count} pins`);
   if (unfedCount > 0) subParts.push(`${unfedCount} unfed`);
   const subText = subParts.join(" · ");
   rows.selection(port.selectionKey, {
@@ -332,20 +319,20 @@ function pushRootPortTree(rows, view, collapsedGroups, port, depth) {
   const policyRows = (port.policyRows || []).filter(
     (row) => !policyRowIsRedundant(row, st.badge),
   );
-  const soleSite = soleSiteOfFlatPort(
-    port.sites,
+  const solePin = solePinOfFlatPort(
+    port.pins,
     port.name,
     port.status,
     policyRows,
     (port.unfedInternalBranches || []).length === 0 &&
       !portMustBridge(view.data.interface, port),
   );
-  if (soleSite) {
-    pushFlatPort(rows, view, port, soleSite, depth);
+  if (solePin) {
+    pushFlatPort(rows, view, port, solePin, depth);
     return;
   }
   // A port is the parent of its pins and feed policies.
-  const hasRows = (port.sites || []).length + policyRows.length > 0;
+  const hasRows = (port.pins || []).length + policyRows.length > 0;
   const folded = hasRows && isFolded(collapsedGroups, `port:${port.name}`);
   pushRootPort(rows, view, port, depth, { hasRows, folded });
   if (folded) return;
@@ -353,15 +340,15 @@ function pushRootPortTree(rows, view, collapsedGroups, port, depth) {
   // Pins under this port (show all pins when multi-pin, optional, or with
   // offers/origins/attachments; always show at least one pin row so users
   // can select the exact pin independently of the port).
-  for (const site of port.sites || []) {
-    const sLabel = site.key || site.displayName || port.name;
-    rows.selection(site.selectionKey, {
+  for (const pin of port.pins || []) {
+    const sLabel = pin.key || pin.displayName || port.name;
+    rows.selection(pin.selectionKey, {
       nested: true,
       depth: depth + 1,
-      ...siteStatusFields(site),
+      ...pinStatusFields(pin),
       mainText: `pin ${sLabel}`,
-      subText: rootSiteSubParts(site).join(" · "),
-      title: `${site.displayName || sLabel} (${site.layer || "no layer"}, ${site.optionalSite ? "optional extra access" : "required access"}, ${statusMeta(site.status).label})`,
+      subText: rootPinSubParts(pin).join(" · "),
+      title: `${pin.displayName || sLabel} (${pin.layer || "no layer"}, ${pin.optionalPin ? "optional extra access" : "required access"}, ${statusMeta(pin.status).label})`,
     });
   }
 
@@ -383,7 +370,7 @@ function pushRootPortTree(rows, view, collapsedGroups, port, depth) {
 // one-pin port's `implicit_sole` row is left out (`policyRowIsRedundant`).
 // A port says how many pins it has where it is folded, and its pin rows say
 // it where it is not. A port with one plain pin and nothing else under it is
-// one row with no chevron (`soleSiteOfFlatPort`), which carries the pin's
+// one row with no chevron (`solePinOfFlatPort`), which carries the pin's
 // layer and what the pin's row would say.
 export function buildInterfacePortListItems(view, collapsedGroups) {
   const iface = view.data.interface;
@@ -524,7 +511,7 @@ function pushDiagnostics(rows, iface) {
       statusClass: st.cls,
       mainText: diag.message || diag.key,
       subText: diag.port
-        ? `${diag.port}${diag.siteKey ? `.${diag.siteKey}` : ""}`
+        ? `${diag.port}${diag.pinKey ? `.${diag.pinKey}` : ""}`
         : "",
       accent: diag.status === "violated" ? "acc-warn" : "acc-rule",
       title: `[${st.label}] ${diag.message || diag.key}`,
@@ -534,19 +521,19 @@ function pushDiagnostics(rows, iface) {
 
 // The identity of a placed child's pin, its own or the one that its place
 // gives it.
-function childSiteSelection(cb, cp, site) {
+function childPinSelection(cb, cp, pin) {
   return (
-    site.selectionKey || {
+    pin.selectionKey || {
       occurrencePath: cb.instance,
       resourceKind: "pin",
-      publicKey: site.key ? `${cp.childPort}:${site.key}` : cp.childPort,
+      publicKey: pin.key ? `${cp.childPort}:${pin.key}` : cp.childPort,
     }
   );
 }
 
 // How many pins a folded child port holds.
 function pinCount(port) {
-  const count = (port.sites || []).length;
+  const count = (port.pins || []).length;
   return `${count} ${count === 1 ? "pin" : "pins"}`;
 }
 
@@ -574,27 +561,27 @@ function pushChildPortTree(rows, collapsedGroups, cb, cp, portDepth) {
         : cp.childPort,
     accent: cp.obligationStatus === "violated" ? "acc-warn" : "",
   };
-  const soleSite = soleSiteOfFlatPort(
-    cp.sites,
+  const solePin = solePinOfFlatPort(
+    cp.pins,
     cp.childPort,
     cp.obligationStatus,
     shownRows,
     (cp.unfedInternalBranches || []).length === 0,
   );
-  if (soleSite) {
-    const flatSub = childSiteSubText(soleSite);
+  if (solePin) {
+    const flatSub = childPinSubText(solePin);
     rows.selection(cpSel, {
       ...portFields,
-      altIds: [selectionKeyId(childSiteSelection(cb, cp, soleSite))],
-      badge: soleSite.layer || "",
+      altIds: [selectionKeyId(childPinSelection(cb, cp, solePin))],
+      badge: solePin.layer || "",
       subText: flatSub,
-      title: `${cb.instance}.${cp.childPort} (${cpst.label}, ${soleSite.layer || "no layer"})${flatSub ? ` — ${flatSub}` : ""}`,
+      title: `${cb.instance}.${cp.childPort} (${cpst.label}, ${solePin.layer || "no layer"})${flatSub ? ` — ${flatSub}` : ""}`,
     });
     return;
   }
   // A child port is the parent of its pins and feed policies.
   const cpKey = `child:${cb.instance}:port:${cp.childPort}`;
-  const hasRows = (cp.sites || []).length + shownRows.length > 0;
+  const hasRows = (cp.pins || []).length + shownRows.length > 0;
   const folded = hasRows && isFolded(collapsedGroups, cpKey);
   rows.selection(cpSel, {
     ...portFields,
@@ -607,13 +594,13 @@ function pushChildPortTree(rows, collapsedGroups, cb, cp, portDepth) {
   });
   if (folded) return;
 
-  for (const cs of cp.sites || []) {
-    rows.selection(childSiteSelection(cb, cp, cs), {
+  for (const cs of cp.pins || []) {
+    rows.selection(childPinSelection(cb, cp, cs), {
       nested: true,
       depth: portDepth + 1,
-      ...siteStatusFields(cs),
+      ...pinStatusFields(cs),
       mainText: cs.displayName || cs.key || cp.childPort,
-      subText: childSiteSubText(cs),
+      subText: childPinSubText(cs),
       title: `${cb.instance}.${cs.displayName || cs.key} (${statusMeta(cs.status).label})`,
     });
   }
@@ -714,7 +701,7 @@ function pushChildMarks(rows, cb) {
       badge: "CONT",
       statusBadge: `${cr.widthNm}nm`,
       statusClass: "st-info",
-      mainText: `${cr.childPort}${cr.siteKey ? `.${cr.siteKey}` : ""} (${cr.side})`,
+      mainText: `${cr.childPort}${cr.pinKey ? `.${cr.pinKey}` : ""} (${cr.side})`,
       subText: cr.stoppingTerminal || "",
       accent: "acc-bnd",
       title: `Continued route: ${cr.widthSource} → ${cr.stoppingTerminal}`,

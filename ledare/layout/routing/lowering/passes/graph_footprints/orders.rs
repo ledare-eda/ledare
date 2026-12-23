@@ -334,7 +334,7 @@ pub(super) fn orders<'a, S: Solver + Clone>(
         &read.graph,
         &read.nodes,
         &read.terminals,
-        &read.pin_sites,
+        &read.checked_pins,
         &held_rows.pin_rows,
         &held_rows.pin_frames,
         &held_rows.rows_at,

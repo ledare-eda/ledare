@@ -671,7 +671,7 @@ pub(crate) fn resolved_contact_devices(
                 let blocked: BTreeSet<(&str, &str)> = filter
                     .pins
                     .iter()
-                    .filter(|e| e.site.is_none())
+                    .filter(|e| e.pin_key.is_none())
                     .map(|e| (e.device.as_str(), e.terminal.as_str()))
                     .collect();
                 out.retain(|(d, t)| !blocked.contains(&(d.as_str(), t.as_str())));
@@ -684,25 +684,25 @@ pub(crate) fn resolved_contact_devices(
 
 /// Pin-level selection of one `PinFilter` on a specific `(device, terminal)`,
 /// ignoring source spans.
-pub(crate) enum SiteSelection<'a> {
+pub(crate) enum PinSelection<'a> {
     All,
     Empty,
     OnlyKeys(BTreeSet<&'a str>),
     ExceptKeys(BTreeSet<&'a str>),
 }
 
-pub(crate) fn site_selection_on<'a>(
+pub(crate) fn pin_selection_on<'a>(
     filter: &'a PinFilter,
     dev: &str,
     term: &str,
-) -> SiteSelection<'a> {
+) -> PinSelection<'a> {
     match filter.kind {
         PinFilterKind::Only => {
             let mut keys = BTreeSet::new();
             for entry in &filter.pins {
                 if entry.device == dev && entry.terminal == term {
-                    match &entry.site {
-                        None => return SiteSelection::All,
+                    match &entry.pin_key {
+                        None => return PinSelection::All,
                         Some(k) => {
                             keys.insert(k.value.as_str());
                         }
@@ -710,17 +710,17 @@ pub(crate) fn site_selection_on<'a>(
                 }
             }
             if keys.is_empty() {
-                SiteSelection::Empty
+                PinSelection::Empty
             } else {
-                SiteSelection::OnlyKeys(keys)
+                PinSelection::OnlyKeys(keys)
             }
         }
         PinFilterKind::Without => {
             let mut keys = BTreeSet::new();
             for entry in &filter.pins {
                 if entry.device == dev && entry.terminal == term {
-                    match &entry.site {
-                        None => return SiteSelection::Empty,
+                    match &entry.pin_key {
+                        None => return PinSelection::Empty,
                         Some(k) => {
                             keys.insert(k.value.as_str());
                         }
@@ -728,27 +728,27 @@ pub(crate) fn site_selection_on<'a>(
                 }
             }
             if keys.is_empty() {
-                SiteSelection::All
+                PinSelection::All
             } else {
-                SiteSelection::ExceptKeys(keys)
+                PinSelection::ExceptKeys(keys)
             }
         }
         PinFilterKind::Key => {
-            SiteSelection::OnlyKeys(filter.key.iter().map(|s| s.value.as_str()).collect())
+            PinSelection::OnlyKeys(filter.key.iter().map(|s| s.value.as_str()).collect())
         }
     }
 }
 
-fn site_selections_overlap(a: &SiteSelection<'_>, b: &SiteSelection<'_>) -> bool {
+fn pin_selections_overlap(a: &PinSelection<'_>, b: &PinSelection<'_>) -> bool {
     match (a, b) {
-        (SiteSelection::Empty, _) | (_, SiteSelection::Empty) => false,
-        (SiteSelection::All, SiteSelection::OnlyKeys(k))
-        | (SiteSelection::OnlyKeys(k), SiteSelection::All) => !k.is_empty(),
-        (SiteSelection::All, _) | (_, SiteSelection::All) => true,
-        (SiteSelection::OnlyKeys(x), SiteSelection::OnlyKeys(y)) => !x.is_disjoint(y),
-        (SiteSelection::OnlyKeys(x), SiteSelection::ExceptKeys(y))
-        | (SiteSelection::ExceptKeys(y), SiteSelection::OnlyKeys(x)) => !x.is_subset(y),
-        (SiteSelection::ExceptKeys(_), SiteSelection::ExceptKeys(_)) => true,
+        (PinSelection::Empty, _) | (_, PinSelection::Empty) => false,
+        (PinSelection::All, PinSelection::OnlyKeys(k))
+        | (PinSelection::OnlyKeys(k), PinSelection::All) => !k.is_empty(),
+        (PinSelection::All, _) | (_, PinSelection::All) => true,
+        (PinSelection::OnlyKeys(x), PinSelection::OnlyKeys(y)) => !x.is_disjoint(y),
+        (PinSelection::OnlyKeys(x), PinSelection::ExceptKeys(y))
+        | (PinSelection::ExceptKeys(y), PinSelection::OnlyKeys(x)) => !x.is_subset(y),
+        (PinSelection::ExceptKeys(_), PinSelection::ExceptKeys(_)) => true,
     }
 }
 
@@ -876,9 +876,9 @@ fn contact_selector_matches(
         return true;
     };
     common.iter().any(|(dev, term)| {
-        let s1 = site_selection_on(jf, dev, term);
-        let s2 = site_selection_on(ef, dev, term);
-        site_selections_overlap(&s1, &s2)
+        let s1 = pin_selection_on(jf, dev, term);
+        let s2 = pin_selection_on(ef, dev, term);
+        pin_selections_overlap(&s1, &s2)
     })
 }
 

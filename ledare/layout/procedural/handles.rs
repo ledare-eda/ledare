@@ -180,7 +180,7 @@ fn attribute_of<'v>(thing: &Thing, attribute: &str, heap: Heap<'v>) -> Option<Va
         (Kind::Terminal(t), "net") => net_value(&t.net, heap),
         (Kind::Terminal(t), "layer") => text(&t.layer),
         (Kind::Terminal(t), "rect") => rect_value(&t.rect, heap),
-        (Kind::Terminal(t), "pin_key") => text(&t.site_key),
+        (Kind::Terminal(t), "pin_key") => text(&t.pin_key),
         (Kind::Junction { layer, .. }, "layer") => text(layer),
         (Kind::Junction { reaching, .. }, "reaching") => Value::new_bool(*reaching),
         (Kind::Via(v), "bottom") => text(&v.bottom),

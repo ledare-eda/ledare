@@ -41,9 +41,9 @@ fn forward_group_forwards_each_member_whole() {
         })
         .collect();
     assert_eq!(names, vec![("vdd", "XC", "vdd"), ("vss", "XC", "vss")]);
-    assert_eq!(authored.ports[0].sites.len(), 2);
-    assert_eq!(authored.ports[0].sites[0].key, "left");
-    assert_eq!(authored.ports[0].sites[1].key, "right");
+    assert_eq!(authored.ports[0].pins.len(), 2);
+    assert_eq!(authored.ports[0].pins[0].key, "left");
+    assert_eq!(authored.ports[0].pins[1].key, "right");
 }
 
 #[test]

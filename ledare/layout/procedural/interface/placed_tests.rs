@@ -25,20 +25,20 @@ fn placed_instance_selectors_union_run_filters_and_nonrectangular_routing() {
          vdd_port = xc.port(\"vdd\")\n\
          if len(vdd_port.pins) != 3:\n\
          \x20\x20\x20\x20fail(\"expected 3 pins including optional\")\n\
-         left_site = vdd_port.pin(\"left\")\n\
-         right_site = vdd_port.pin(\"right\")\n\
-         probe_site = vdd_port.pin(\"probe\")\n\
-         if not probe_site.optional:\n\
+         left_pin = vdd_port.pin(\"left\")\n\
+         right_pin = vdd_port.pin(\"right\")\n\
+         probe_pin = vdd_port.pin(\"probe\")\n\
+         if not probe_pin.optional:\n\
          \x20\x20\x20\x20fail(\"expected probe to be optional\")\n\
          # Route to `right` via `key` and `route_point(source = pin)`:\n\
          [r_term] = contacts(comp, net(\"vdd\"), key = \"right\")\n\
          r_via = land(\"v_r\", r_term, top = \"m3\")\n\
-         t_left = route_point(\"vdd_l\", source = left_site)\n\
+         t_left = route_point(\"vdd_l\", source = left_pin)\n\
          l_via = land(\"v_l\", t_left, top = \"m3\")\n\
          seg = segment(\"s_vdd\", l_via, r_via, layer = \"m3\", direction = \"right\")\n\
          return interface(\n\
          \x20\x20\x20\x20exports = [\n\
-         \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vdd\"), pins = {\"main\": union(run(seg), right_site), \"probe\": probe_site}, optional_pins = [\"probe\"]),\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vdd\"), pins = {\"main\": union(run(seg), right_pin), \"probe\": probe_pin}, optional_pins = [\"probe\"]),\n\
          \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vss\"), xc.port(\"vss\").pin()),\n\
          \x20\x20\x20\x20],\n\
          \x20\x20\x20\x20landmarks = {\"xc_sig\": landmark_of(part(\"XC\"), \"sig_mid\")},\n\
@@ -57,19 +57,19 @@ fn placed_instance_selectors_union_run_filters_and_nonrectangular_routing() {
         .iter()
         .find(|p| p.name == "vdd")
         .expect("vdd");
-    assert_eq!(vdd.sites.len(), 2);
-    assert_eq!(vdd.sites[0].key, "main");
-    assert_eq!(vdd.sites[0].leaves.len(), 2);
+    assert_eq!(vdd.pins.len(), 2);
+    assert_eq!(vdd.pins[0].key, "main");
+    assert_eq!(vdd.pins[0].leaves.len(), 2);
     assert!(matches!(
-        vdd.sites[0].leaves[0].kind,
+        vdd.pins[0].leaves[0].kind,
         Some(authored_access_leaf::Kind::Segments(_))
     ));
     assert!(matches!(
-        vdd.sites[0].leaves[1].kind,
-        Some(authored_access_leaf::Kind::ChildSite(_))
+        vdd.pins[0].leaves[1].kind,
+        Some(authored_access_leaf::Kind::ChildPin(_))
     ));
-    assert_eq!(vdd.sites[1].key, "probe");
-    assert!(vdd.sites[1].optional_site);
+    assert_eq!(vdd.pins[1].key, "probe");
+    assert!(vdd.pins[1].optional_pin);
     assert_eq!(authored.landmarks.len(), 1);
     assert!(matches!(
         authored.landmarks[0]
@@ -81,7 +81,7 @@ fn placed_instance_selectors_union_run_filters_and_nonrectangular_routing() {
 
     // 2. Nonrectangular child pin (`left` is L-shaped):
     //    - Copying into `interface(exports = [...])` SUCCEEDS,
-    //    - Routing to it via `route_point(..., source = left_site)` SUCCEEDS,
+    //    - Routing to it via `route_point(..., source = left_pin)` SUCCEEDS,
     //    - Routing to it via `contacts(..., key = "left")` SUCCEEDS.
     let copy_nonrect = program(
         "comp = cell(\"comparator\", part(\"XC\"))\n\
@@ -102,8 +102,8 @@ fn placed_instance_selectors_union_run_filters_and_nonrectangular_routing() {
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
-         left_site = placed.cell(part(\"XC\")).port(\"vdd\").pin(\"left\")\n\
-         t = route_point(\"vdd_l\", source = left_site)\n\
+         left_pin = placed.cell(part(\"XC\")).port(\"vdd\").pin(\"left\")\n\
+         t = route_point(\"vdd_l\", source = left_pin)\n\
          via(\"v_vdd_l\", bottom = \"m3\", top = \"m4\", at = t)\n",
     );
     run(&checked_dac_inputs(&route_nonrect_term, true))
@@ -121,7 +121,7 @@ fn placed_instance_selectors_union_run_filters_and_nonrectangular_routing() {
 }
 
 #[test]
-fn only_and_without_reject_unkeyed_site_ref_and_accept_bare_pin_and_keyed_site() {
+fn only_and_without_reject_unkeyed_pin_ref_and_accept_bare_pin_and_keyed_pin() {
     // 1. Unkeyed `pin(port("XC.vdd"))` inside `only` or `without` on `contacts(...)`
     //    or `contact_set(...)` must be rejected with a clear diagnostic explaining
     //    to write the pin itself or its pin by its key.
@@ -189,7 +189,7 @@ fn only_and_without_reject_unkeyed_site_ref_and_accept_bare_pin_and_keyed_site()
 }
 
 #[test]
-fn placed_port_site_rejects_empty_key_on_ambiguous_and_single_unnamed_ports() {
+fn placed_port_pin_rejects_empty_key_on_ambiguous_and_single_unnamed_ports() {
     // 1. Checked single-unnamed port (`XC.outn` or similar) rejects `.pin("")`.
     let checked_src = program(
         "comp = cell(\"comparator\", part(\"XC\"))\n\
@@ -218,7 +218,7 @@ fn placed_port_site_rejects_empty_key_on_ambiguous_and_single_unnamed_ports() {
 }
 
 #[test]
-fn placed_port_site_without_key_rejects_sole_named_site() {
+fn placed_port_pin_without_key_rejects_sole_named_pin() {
     let make_inputs = |src: &str| checked_dac_inputs_full(src, false, false, true);
     let omitted = program(
         "comp = cell(\"comparator\", part(\"XC\"))\n\
@@ -253,8 +253,8 @@ fn keyword_identifier_keys_accepted_across_procedural_interface_and_filters() {
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          xc = placed.cell(part(\"XC\"))\n\
-         in_site = xc.port(\"vdd\").pin(\"in\")\n\
-         if in_site.key != \"in\": fail(\"expected pin key `in`\")\n\
+         in_pin = xc.port(\"vdd\").pin(\"in\")\n\
+         if in_pin.key != \"in\": fail(\"expected pin key `in`\")\n\
          [c1] = contacts(comp, net(\"vdd\"), key = \"in\")\n\
          [c2] = contacts(comp, net(\"vdd\"), only = [pin(port(\"XC.vdd\"), key = \"in\")])\n\
          if c1 != c2: fail(\"expected identical `in` route point\")\n\
@@ -280,7 +280,7 @@ fn keyword_identifier_keys_accepted_across_procedural_interface_and_filters() {
         .authored_interface
         .as_option()
         .expect("authored_interface");
-    assert_eq!(iface.ports[0].sites[0].key, "in");
+    assert_eq!(iface.ports[0].pins[0].key, "in");
     assert_eq!(iface.landmarks[0].name, "in");
     assert_eq!(iface.line_positions[0].guaranteed_landmark, "in");
 }

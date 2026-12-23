@@ -99,7 +99,7 @@ impl<'a> Checker<'a> {
         ) {
             return None;
         }
-        if a_pins.is_some_and(PinFilter::uses_sites) || b_pins.is_some_and(PinFilter::uses_sites) {
+        if a_pins.is_some_and(PinFilter::uses_pins) || b_pins.is_some_and(PinFilter::uses_pins) {
             return None;
         }
         let sa = self.selected_pins(a_of, net, a_pins);
@@ -169,7 +169,7 @@ impl<'a> Checker<'a> {
                 );
                 return false;
             }
-            if !is_cells && let Some(entry) = filter.pins.iter().find(|p| p.site.is_some()) {
+            if !is_cells && let Some(entry) = filter.pins.iter().find(|p| p.pin_key.is_some()) {
                 self.fail(
                     entry.range,
                     format!(
@@ -195,8 +195,8 @@ impl<'a> Checker<'a> {
                 }
                 Def::Cells(c) if c.subcell.is_some() && filter.key.is_none() => {
                     let sub = c.subcell.as_deref().unwrap_or_default();
-                    let site_hint = self
-                        .subcell_site_keys_hint(sub, net)
+                    let pin_hint = self
+                        .subcell_pin_keys_hint(sub, net)
                         .map(|keys| format!(" (available pin keys on {net:?}: {keys})"))
                         .unwrap_or_default();
                     self.fail(
@@ -204,7 +204,7 @@ impl<'a> Checker<'a> {
                         format!(
                             "`{keyword}` filters schematic instances' ports, not a subcell's row: {} \
                              places private subcell `{sub}`; choose one of its pins by `key` on {} \
-                             instead{site_hint}",
+                             instead{pin_hint}",
                             self.name(of.band),
                             self.name(of.band),
                         ),
@@ -270,7 +270,7 @@ impl<'a> Checker<'a> {
                     self.intervening_subcell_for_instance(&entry.device)
                 {
                     let keys_hint = self
-                        .subcell_site_keys_hint(sub, net)
+                        .subcell_pin_keys_hint(sub, net)
                         .map(|keys| format!(" with pin keys {keys}"))
                         .unwrap_or_default();
                     format!(
@@ -368,7 +368,7 @@ impl<'a> Checker<'a> {
         }
         if ok
             && filter.kind == PinFilterKind::Without
-            && !filter.uses_sites()
+            && !filter.uses_pins()
             && self.selected_pins(of, net, Some(filter)).is_empty()
         {
             let what = if cells { "pins" } else { "contacts" };

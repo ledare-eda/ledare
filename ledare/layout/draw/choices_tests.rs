@@ -148,7 +148,7 @@ fn origin_pin(text: &str, written: &str, name: &str, pin: &str) -> Origin {
         name: name.into(),
         pin: pin.into(),
         // An instance's port has its one unnamed pin.
-        pin_default_sites: u32::from(pin.starts_with('X')),
+        port_default_pins: u32::from(pin.starts_with('X')),
         ..base
     }
 }
@@ -392,35 +392,35 @@ fn split_contacts_handles_mirrored_rooms_labels_existing_filters_and_edge_cases(
     );
 }
 
-fn origin_site(
+fn origin_keyed(
     text: &str,
     written: &str,
     name: &str,
     pin: &str,
-    site_key: &str,
-    optional_site: bool,
-    pin_default_sites: u32,
+    pin_key: &str,
+    optional_pin: bool,
+    port_default_pins: u32,
 ) -> Origin {
     let base = origin(text, written);
     Origin {
         name: name.into(),
         pin: pin.into(),
-        site_key: site_key.into(),
-        optional_site,
-        pin_default_sites,
+        pin_key: pin_key.into(),
+        optional_pin,
+        port_default_pins,
         ..base
     }
 }
 
 #[test]
-fn split_contacts_suggests_least_specific_exact_site_filters() {
+fn split_contacts_suggests_least_specific_exact_pin_filters() {
     // 1. Two default pins of one port split across ways -> must emit explicit
     //    `pin(port("X1.vdd"), key = "left")` and `pin(port("X1.vdd"), key = "right")` filters.
     let text = "wire(net(\"vdd\"), contacts(cells), layer = \"m2\")\n";
     let expanded = Expanded {
         provenance: vec![
-            origin_site(text, "contacts(cells)", "v_l", "X1.vdd", "left", false, 2),
-            origin_site(text, "contacts(cells)", "v_r", "X1.vdd", "right", false, 2),
+            origin_keyed(text, "contacts(cells)", "v_l", "X1.vdd", "left", false, 2),
+            origin_keyed(text, "contacts(cells)", "v_r", "X1.vdd", "right", false, 2),
         ],
         ..Default::default()
     };
@@ -448,10 +448,10 @@ fn split_contacts_suggests_least_specific_exact_site_filters() {
     let text2 = "contacts(cells, only = [port(\"X1.vdd\"), port(\"X2.vdd\"), pin(port(\"X2.vdd\"), key = \"probe\")])\n";
     let expanded2 = Expanded {
         provenance: vec![
-            origin_site(text2, text2.trim(), "x1_a", "X1.vdd", "a", false, 2),
-            origin_site(text2, text2.trim(), "x1_b", "X1.vdd", "b", false, 2),
-            origin_site(text2, text2.trim(), "x2_a", "X2.vdd", "a", false, 1),
-            origin_site(text2, text2.trim(), "x2_p", "X2.vdd", "probe", true, 1),
+            origin_keyed(text2, text2.trim(), "x1_a", "X1.vdd", "a", false, 2),
+            origin_keyed(text2, text2.trim(), "x1_b", "X1.vdd", "b", false, 2),
+            origin_keyed(text2, text2.trim(), "x2_a", "X2.vdd", "a", false, 1),
+            origin_keyed(text2, text2.trim(), "x2_p", "X2.vdd", "probe", true, 1),
         ],
         ..Default::default()
     };
@@ -479,8 +479,8 @@ fn split_contacts_suggests_least_specific_exact_site_filters() {
     let text3 = "contacts(cells, key = \"a\")\n";
     let expanded3 = Expanded {
         provenance: vec![
-            origin_site(text3, text3.trim(), "x1_a", "X1.vdd", "a", false, 2),
-            origin_site(text3, text3.trim(), "x2_a", "X2.vdd", "a", false, 2),
+            origin_keyed(text3, text3.trim(), "x1_a", "X1.vdd", "a", false, 2),
+            origin_keyed(text3, text3.trim(), "x2_a", "X2.vdd", "a", false, 2),
         ],
         ..Default::default()
     };

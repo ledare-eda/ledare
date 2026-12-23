@@ -806,20 +806,20 @@ fn sanitize_interface_scene(src: &InterfaceScene) -> InterfaceScene {
         }
     }
     for port in &mut out.ports {
-        for site in &mut port.sites {
-            sanitize_loops(&mut site.loops);
-            for r in &mut site.hit_rects {
+        for pin in &mut port.pins {
+            sanitize_loops(&mut pin.loops);
+            for r in &mut pin.hit_rects {
                 *r = finite_rect(*r);
             }
-            site.bounds = site.bounds.map(finite_rect);
-            site.anchor = site.anchor.map(finite_pair);
-            if let Some(des) = &mut site.designated {
+            pin.bounds = pin.bounds.map(finite_rect);
+            pin.anchor = pin.anchor.map(finite_pair);
+            if let Some(des) = &mut pin.designated {
                 des.rect = finite_rect(des.rect);
                 for end in &mut des.mating_ends {
                     end.end_segment = finite_rect(end.end_segment);
                 }
             }
-            for att in &mut site.attachments {
+            for att in &mut pin.attachments {
                 att.rect = finite_rect(att.rect);
                 for r in &mut att.pad_rects {
                     *r = finite_rect(*r);
@@ -876,25 +876,25 @@ fn sanitize_child_boundary(src: &ChildBoundaryScene) -> ChildBoundaryScene {
         }
     }
     for port in &mut out.ports {
-        for site in &mut port.sites {
-            sanitize_loops(&mut site.p_loops);
-            for r in &mut site.p_hit_rects {
+        for pin in &mut port.pins {
+            sanitize_loops(&mut pin.p_loops);
+            for r in &mut pin.p_hit_rects {
                 *r = finite_rect(*r);
             }
-            site.p_bounds = site.p_bounds.map(finite_rect);
-            site.p_anchor = site.p_anchor.map(finite_pair);
-            site.l_box = finite_rect(site.l_box);
-            site.l_anchor = finite_pair(site.l_anchor);
-            site.label_l = finite_pair(site.label_l);
-            site.leader_l = site.leader_l.map(finite_pair);
-            if let Some(des) = &mut site.designated {
+            pin.p_bounds = pin.p_bounds.map(finite_rect);
+            pin.p_anchor = pin.p_anchor.map(finite_pair);
+            pin.l_box = finite_rect(pin.l_box);
+            pin.l_anchor = finite_pair(pin.l_anchor);
+            pin.label_l = finite_pair(pin.label_l);
+            pin.leader_l = pin.leader_l.map(finite_pair);
+            if let Some(des) = &mut pin.designated {
                 des.p_rect = finite_rect(des.p_rect);
                 for end in &mut des.mating_ends {
                     end.l_end_segment = finite_rect(end.l_end_segment);
                     end.p_end_segment = finite_rect(end.p_end_segment);
                 }
             }
-            for att in &mut site.attachments {
+            for att in &mut pin.attachments {
                 att.p_rect = finite_rect(att.p_rect);
                 att.l_point = finite_pair(att.l_point);
                 for r in &mut att.pad_rects {

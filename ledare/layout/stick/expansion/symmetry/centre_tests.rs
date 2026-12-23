@@ -66,7 +66,7 @@ fn track_only_mirror_y_columns_without_row_axis_uses_free_about_fallback() {
 }
 
 #[test]
-fn half_turn_about_honors_keyed_and_site_filters() {
+fn half_turn_about_honors_keyed_and_pin_filters() {
     use buffa::MessageField;
     use cell_rust_proto::ledare::Rect as ProtoRect;
     use physical_interface_rust_proto::ledare::{CanonicalRegion, RegionSlab, YInterval};
@@ -154,13 +154,13 @@ fn half_turn_about_honors_keyed_and_site_filters() {
                 .clone();
             row.contacts
                 .retain(|c| !(c.device == device && c.terminal == "s"));
-            for (site_key, x0, x1, optional) in specs {
+            for (pin_key, x0, x1, optional) in specs {
                 let mut c = base.clone();
-                c.name = format!("pair.{device}.s.{site_key}");
-                c.site_key = site_key.into();
-                c.checked_site = true;
-                c.optional_site = optional;
-                c.site_region = MessageField::some(CanonicalRegion {
+                c.name = format!("pair.{device}.s.{pin_key}");
+                c.pin_key = pin_key.into();
+                c.checked_pin = true;
+                c.optional_pin = optional;
+                c.pin_region = MessageField::some(CanonicalRegion {
                     slabs: vec![RegionSlab {
                         x0,
                         x1,
@@ -251,7 +251,7 @@ fn half_turn_about_honors_keyed_and_site_filters() {
 }
 
 #[test]
-fn whole_row_optional_site_strap_pairs_and_establishes_centre() {
+fn whole_row_optional_pin_strap_pairs_and_establishes_centre() {
     use buffa::MessageField;
     use cell_rust_proto::ledare::Rect as ProtoRect;
     use physical_interface_rust_proto::ledare::{CanonicalRegion, RegionSlab, YInterval};
@@ -322,13 +322,13 @@ fn whole_row_optional_site_strap_pairs_and_establishes_centre() {
             .clone();
         row.contacts
             .retain(|c| !(c.device == device && c.terminal == "s"));
-        for (site_key, (x0, x1), optional) in [("left", default_x, false), ("bus", opt_x, true)] {
+        for (pin_key, (x0, x1), optional) in [("left", default_x, false), ("bus", opt_x, true)] {
             let mut c = base.clone();
-            c.name = format!("pair.{device}.s.{site_key}");
-            c.site_key = site_key.into();
-            c.checked_site = true;
-            c.optional_site = optional;
-            c.site_region = MessageField::some(CanonicalRegion {
+            c.name = format!("pair.{device}.s.{pin_key}");
+            c.pin_key = pin_key.into();
+            c.checked_pin = true;
+            c.optional_pin = optional;
+            c.pin_region = MessageField::some(CanonicalRegion {
                 slabs: vec![RegionSlab {
                     x0,
                     x1,
@@ -387,7 +387,7 @@ fn whole_row_optional_site_strap_pairs_and_establishes_centre() {
 }
 
 #[test]
-fn mirror_y_optional_site_centre_ignores_unjoined_same_width_default_site() {
+fn mirror_y_optional_pin_centre_ignores_unjoined_same_width_default_pin() {
     use buffa::MessageField;
     use cell_rust_proto::ledare::Rect as ProtoRect;
     use physical_interface_rust_proto::ledare::{CanonicalRegion, RegionSlab, YInterval};
@@ -465,13 +465,13 @@ fn mirror_y_optional_site_centre_ignores_unjoined_same_width_default_site() {
             .clone();
         row.contacts
             .retain(|c| !(c.device == device && c.terminal == "s"));
-        for (site_key, (y0, y1), optional) in [("normal", normal_y, false), ("bus", bus_y, true)] {
+        for (pin_key, (y0, y1), optional) in [("normal", normal_y, false), ("bus", bus_y, true)] {
             let mut c = base.clone();
-            c.name = format!("{row_name}.{device}.s.{site_key}");
-            c.site_key = site_key.into();
-            c.checked_site = true;
-            c.optional_site = optional;
-            c.site_region = MessageField::some(CanonicalRegion {
+            c.name = format!("{row_name}.{device}.s.{pin_key}");
+            c.pin_key = pin_key.into();
+            c.checked_pin = true;
+            c.optional_pin = optional;
+            c.pin_region = MessageField::some(CanonicalRegion {
                 slabs: vec![RegionSlab {
                     x0: 200,
                     x1: 1000,

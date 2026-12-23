@@ -21,9 +21,9 @@ use physical_interface_rust_proto::ledare::{
     AbutmentGuarantee, AttachmentEvent, Axis, CanonicalRegion, ConnectForm, ConnectRequirement,
     ContributionKind, Counterexample, DrawingBindings, InterfaceCheckEntry,
     InterfaceCheckEntryKind, InterfaceCheckStatus, InterfaceDiagnostic, InterfaceIdentity,
-    InterfacePort, InterfaceReport, Landmark, MatingOfferGuarantee, PhysicalInterface,
-    PublishedPositionGuarantee, Requirement, Site, SourceLocation, guarantee, requirement,
-    requirement_origin,
+    InterfacePin, InterfacePort, InterfaceReport, Landmark, MatingOfferGuarantee,
+    PhysicalInterface, PublishedPositionGuarantee, Requirement, SourceLocation, guarantee,
+    requirement, requirement_origin,
 };
 use serde::{Deserialize, Serialize};
 
@@ -65,11 +65,11 @@ impl SelectionIdentity {
     }
 
     #[must_use]
-    pub fn site(occurrence_path: &str, port: &str, site_key: &str) -> Self {
-        let key = if site_key.is_empty() {
+    pub fn pin(occurrence_path: &str, port: &str, pin_key: &str) -> Self {
+        let key = if pin_key.is_empty() {
             port.to_owned()
         } else {
-            format!("{port}:{site_key}")
+            format!("{port}:{pin_key}")
         };
         Self::new(occurrence_path, "pin", key)
     }
@@ -89,10 +89,10 @@ impl SelectionIdentity {
         occurrence_path: &str,
         port: &str,
         canonical_form: &str,
-        site_keys: &[String],
+        pin_keys: &[String],
         whole_forward_origin: Option<(&str, &str)>,
     ) -> Self {
-        let mut sorted: Vec<String> = site_keys.to_vec();
+        let mut sorted: Vec<String> = pin_keys.to_vec();
         sorted.sort();
         sorted.dedup();
         let key = match whole_forward_origin {
@@ -133,7 +133,7 @@ pub struct InterfaceDiagnosticItem {
     pub using_location: String,
     pub occurrence_path: String,
     pub port: String,
-    pub site_key: String,
+    pub pin_key: String,
 }
 
 /// Measured witness (requested vs actual value with units).
@@ -153,7 +153,7 @@ pub struct MeasuredWitnessItem {
 pub struct AttachmentEventItem {
     pub instance: String,
     pub port: String,
-    pub site_key: String,
+    pub pin_key: String,
     pub layer: String,
     pub rect: [f64; 4],
     pub cut_count: u32,
@@ -170,7 +170,7 @@ pub struct AttachmentEventItem {
 #[serde(rename_all = "camelCase")]
 pub struct CounterexampleItem {
     pub description: String,
-    pub connected_sites: Vec<String>,
+    pub connected_pins: Vec<String>,
     pub unfed_branches: Vec<String>,
 }
 
@@ -191,7 +191,7 @@ pub struct AbuttingEdgeItem {
 #[serde(rename_all = "camelCase")]
 pub struct SharedSourceLink {
     pub port: String,
-    pub site_key: String,
+    pub pin_key: String,
     pub handle: String,
     pub selection_key: SelectionIdentity,
 }
@@ -258,21 +258,21 @@ pub struct DesignatedStripItem {
 /// Direct child pin origin contributing to a forwarded or unioned pin.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct SiteOriginItem {
+pub struct PinOriginItem {
     pub instance: String,
     pub port: String,
-    pub site_key: String,
+    pub pin_key: String,
     pub selection_key: SelectionIdentity,
 }
 
 /// One physical access pin belonging to an [`InterfacePortItem`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct InterfaceSiteItem {
+pub struct InterfacePinItem {
     pub key: String,
     pub display_name: String,
     pub layer: String,
-    pub optional_site: bool,
+    pub optional_pin: bool,
     pub access_role: String,
     pub straight_orientation: String,
     pub selection_key: SelectionIdentity,
@@ -288,7 +288,7 @@ pub struct InterfaceSiteItem {
     pub designated: Option<DesignatedStripItem>,
     /// Outline edges touched by pin metal without an offered mating end.
     pub incidental_edge_sides: Vec<String>,
-    pub origins: Vec<SiteOriginItem>,
+    pub origins: Vec<PinOriginItem>,
     pub attachments: Vec<AttachmentEventItem>,
     pub status: String,
     pub inspector: InspectorFields,
@@ -299,8 +299,8 @@ pub struct InterfaceSiteItem {
 #[serde(rename_all = "camelCase")]
 pub struct SideChoiceCoverage {
     pub choice_label: String,
-    pub required_sites: Vec<String>,
-    pub offered_sites: Vec<String>,
+    pub required_pins: Vec<String>,
+    pub offered_pins: Vec<String>,
     pub covered: bool,
 }
 
@@ -311,7 +311,7 @@ pub struct SideChoiceCoverage {
 pub struct SideCoverageItem {
     pub side: String,
     pub covers_all: bool,
-    pub offered_sites: Vec<String>,
+    pub offered_pins: Vec<String>,
     pub choices: Vec<SideChoiceCoverage>,
     pub missing_choices: Vec<String>,
 }
@@ -325,7 +325,7 @@ pub struct FeedPolicyRow {
     pub label: String,
     pub requirement_kind_note: String,
     /// Pin keys in exact authored display order (`selection_key` sorts them).
-    pub site_keys: Vec<String>,
+    pub pin_keys: Vec<String>,
     pub origin_kind: String,
     pub origin_instance: String,
     pub origin_port: String,
@@ -346,9 +346,9 @@ pub struct InterfacePortItem {
     pub group: String,
     pub can_leave_open: bool,
     pub can_leave_open_detail: String,
-    pub single_unnamed_site: bool,
+    pub single_unnamed_pin: bool,
     pub selection_key: SelectionIdentity,
-    pub sites: Vec<InterfaceSiteItem>,
+    pub pins: Vec<InterfacePinItem>,
     pub side_coverage: Vec<SideCoverageItem>,
     pub policy_rows: Vec<FeedPolicyRow>,
     pub unfed_internal_branches: Vec<String>,
@@ -362,7 +362,7 @@ pub struct InterfacePortItem {
 pub struct MissingFeedItem {
     pub instance: String,
     pub port: String,
-    pub site_key: String,
+    pub pin_key: String,
     pub detail: String,
     pub selection_key: SelectionIdentity,
 }
@@ -490,8 +490,8 @@ impl<'a> InterfaceContext<'a> {
             .as_option()
             .filter(|r| r.x0 < r.x1 && r.y0 < r.y1)
             .map(|r| [r.x0, r.y0, r.x1, r.y1]);
-        let any_site_geometry = iface.ports.iter().any(|p| {
-            p.sites.iter().any(|s| {
+        let any_pin_geometry = iface.ports.iter().any(|p| {
+            p.pins.iter().any(|s| {
                 s.region
                     .as_option()
                     .is_some_and(|reg| !slabs_to_rects(reg).is_empty())
@@ -503,7 +503,7 @@ impl<'a> InterfaceContext<'a> {
             occ: opts.occurrence_path,
             owner_label,
             outline,
-            declaration_only: outline.is_none() && !any_site_geometry,
+            declaration_only: outline.is_none() && !any_pin_geometry,
             checked: opts.report.map_or(!unchecked, |r| r.checked),
             unchecked,
             report_entries,
@@ -744,15 +744,15 @@ impl<'a> GuaranteeIndex<'a> {
             return;
         };
         self.mating_offers
-            .insert((offer.port.as_str(), offer.site_key.as_str(), edge as i32));
+            .insert((offer.port.as_str(), offer.pin_key.as_str(), edge as i32));
         let rule = mating_rule(offer.continuable);
-        let site_display = format_site_display(&offer.port, &offer.site_key);
+        let pin_display = format_pin_display(&offer.port, &offer.pin_key);
         self.items.push(guarantee_item(
             ctx,
-            mating_offer_key(&offer.port, &offer.site_key, ename),
+            mating_offer_key(&offer.port, &offer.pin_key, ename),
             rule,
             "nm",
-            format!("{rule}({site_display}, {ename})"),
+            format!("{rule}({pin_display}, {ename})"),
             String::new,
         ));
     }
@@ -796,8 +796,8 @@ pub(super) fn line_at_key(landmark: &str) -> String {
 }
 
 /// The report's key of a pin's mating offer on its side `side`.
-pub(super) fn mating_offer_key(port: &str, site_key: &str, side: &str) -> String {
-    format!("guarantee:mating_offer:{port}:{site_key}:{side}")
+pub(super) fn mating_offer_key(port: &str, pin_key: &str, side: &str) -> String {
+    format!("guarantee:mating_offer:{port}:{pin_key}:{side}")
 }
 
 /// The rule that a mating end is offered by.
@@ -960,20 +960,20 @@ fn build_port(
     let port_entries = port_report_entries(ctx, p);
 
     // Build pins in authored order.
-    let mut sites: Vec<InterfaceSiteItem> = Vec::with_capacity(p.sites.len());
-    let mut offered_sides_by_site: BTreeMap<&str, BTreeSet<i32>> = BTreeMap::new();
-    for s in &p.sites {
-        let (site, offered) = build_site(ctx, guarantees, p, s, &port_entries);
-        sites.push(site);
-        offered_sides_by_site.insert(s.key.as_str(), offered);
+    let mut pins: Vec<InterfacePinItem> = Vec::with_capacity(p.pins.len());
+    let mut offered_sides_by_pin: BTreeMap<&str, BTreeSet<i32>> = BTreeMap::new();
+    for s in &p.pins {
+        let (pin, offered) = build_pin(ctx, guarantees, p, s, &port_entries);
+        pins.push(pin);
+        offered_sides_by_pin.insert(s.key.as_str(), offered);
     }
 
     // Derived side coverage for this port (excluding optional pins from all
     // feed choices).
     let side_coverage = if is_private_subcell {
-        derive_side_coverage_private(p, &offered_sides_by_site)
+        derive_side_coverage_private(p, &offered_sides_by_pin)
     } else {
-        derive_side_coverage(p, port_reqs, &offered_sides_by_site)
+        derive_side_coverage(p, port_reqs, &offered_sides_by_pin)
     };
 
     // Feed policy rows (omitted for private subcells per proposal: private
@@ -998,20 +998,20 @@ fn build_port(
         format!(
             "Private subcell cut port `{}` ({} pin(s)); block obligations checked on enclosing block.",
             p.name,
-            p.sites.len()
+            p.pins.len()
         )
     } else if !p.can_leave_open && !can_leave_open_detail.is_empty() {
         format!(
             "Port `{}` ({} pin(s), cannot leave open: {}).",
             p.name,
-            p.sites.len(),
+            p.pins.len(),
             can_leave_open_detail
         )
     } else {
         format!(
             "Port `{}` ({} pin(s), can_leave_open={}).",
             p.name,
-            p.sites.len(),
+            p.pins.len(),
             p.can_leave_open
         )
     };
@@ -1020,9 +1020,9 @@ fn build_port(
         group: p.group.clone(),
         can_leave_open: !is_private_subcell && p.can_leave_open,
         can_leave_open_detail,
-        single_unnamed_site: p.single_unnamed_site,
+        single_unnamed_pin: p.single_unnamed_pin,
         selection_key: SelectionIdentity::port(ctx.occ, &p.name),
-        sites,
+        pins,
         side_coverage,
         unfed_internal_branches: unfed_internal_branches(&policy_rows, &port_entries),
         policy_rows,
@@ -1111,7 +1111,7 @@ fn port_missing_feeds(
         .map(|row| MissingFeedItem {
             instance: ctx.occ.to_owned(),
             port: p.name.clone(),
-            site_key: row.site_keys.first().cloned().unwrap_or_default(),
+            pin_key: row.pin_keys.first().cloned().unwrap_or_default(),
             detail: row.inspector.detail.clone(),
             selection_key: row.selection_key.clone(),
         })
@@ -1131,26 +1131,26 @@ fn port_missing_feeds(
             MissingFeedItem {
                 instance: instance.to_owned(),
                 port: p.name.clone(),
-                site_key: e.site_key.clone(),
+                pin_key: e.pin_key.clone(),
                 detail: e
                     .diagnostics
                     .first()
                     .map(|d| d.message.clone())
                     .unwrap_or_else(|| format!("violated check {}", e.key)),
-                selection_key: SelectionIdentity::site(instance, &p.name, &e.site_key),
+                selection_key: SelectionIdentity::pin(instance, &p.name, &e.pin_key),
             }
         })
         .collect()
 }
 
 /// Builds one pin of port `p`, and the sides that it offers a mating end on.
-fn build_site(
+fn build_pin(
     ctx: &InterfaceContext<'_>,
     guarantees: &GuaranteeIndex<'_>,
     p: &InterfacePort,
-    s: &Site,
+    s: &InterfacePin,
     port_entries: &[&InterfaceCheckEntry],
-) -> (InterfaceSiteItem, BTreeSet<i32>) {
+) -> (InterfacePinItem, BTreeSet<i32>) {
     let rects = s.region.as_option().map(slabs_to_rects).unwrap_or_default();
     // The metal that is drawn: none where only the declarations are shown.
     let shown_rects: &[[i64; 4]] = if ctx.declaration_only { &[] } else { &rects };
@@ -1188,40 +1188,40 @@ fn build_site(
         .outline
         .map(|outline| incidental_edges_for_rects(&rects, outline, &offered))
         .unwrap_or_default();
-    let origins: Vec<SiteOriginItem> = s
+    let origins: Vec<PinOriginItem> = s
         .origins
         .iter()
-        .map(|o| SiteOriginItem {
+        .map(|o| PinOriginItem {
             instance: o.instance.clone(),
             port: o.port.clone(),
-            site_key: o.site_key.clone(),
-            selection_key: SelectionIdentity::site(&o.instance, &o.port, &o.site_key),
+            pin_key: o.pin_key.clone(),
+            selection_key: SelectionIdentity::pin(&o.instance, &o.port, &o.pin_key),
         })
         .collect();
 
     let violated = port_entries
         .iter()
-        .any(|e| e.occurrence_path == ctx.occ && e.site_key == s.key && entry_is_violated(e));
+        .any(|e| e.occurrence_path == ctx.occ && e.pin_key == s.key && entry_is_violated(e));
     let status = if violated {
         "violated".to_owned()
     } else {
         ctx.unreported_status()
     };
-    let detail = site_detail(p, s, &origins, &incidental_edge_sides);
+    let detail = pin_detail(p, s, &origins, &incidental_edge_sides);
 
-    let item = InterfaceSiteItem {
+    let item = InterfacePinItem {
         key: s.key.clone(),
-        display_name: format_site_display(&p.name, &s.key),
+        display_name: format_pin_display(&p.name, &s.key),
         layer: s.layer.clone(),
-        optional_site: s.optional_site,
-        access_role: site_access_role(s).to_owned(),
+        optional_pin: s.optional_pin,
+        access_role: pin_access_role(s).to_owned(),
         straight_orientation: axis_name(
             s.straight_orientation
                 .as_known()
                 .unwrap_or(Axis::AXIS_UNSPECIFIED),
         )
         .to_owned(),
-        selection_key: SelectionIdentity::site(ctx.occ, &p.name, &s.key),
+        selection_key: SelectionIdentity::pin(ctx.occ, &p.name, &s.key),
         loops: region_loops_f64(shown_rects),
         hit_rects: shown_rects.iter().copied().map(rect_i64_to_f64).collect(),
         bounds: rects_bounds_i64(shown_rects).map(rect_i64_to_f64),
@@ -1229,11 +1229,11 @@ fn build_site(
         designated,
         incidental_edge_sides,
         origins,
-        attachments: site_attachments(ctx, p, s, &rects, port_entries),
+        attachments: pin_attachments(ctx, p, s, &rects, port_entries),
         status: status.clone(),
         inspector: InspectorFields {
-            rule: site_rule(s).to_owned(),
-            source: ctx.handle_source("pin", &site_source_handle(&p.name, &s.key)),
+            rule: pin_rule(s).to_owned(),
+            source: ctx.handle_source("pin", &pin_source_handle(&p.name, &s.key)),
             owner: ctx.owner_label.clone(),
             units: "nm".to_owned(),
             status,
@@ -1244,8 +1244,8 @@ fn build_site(
 }
 
 /// Whether a pin is one that the parent must reach or an extra one.
-pub(super) fn site_access_role(s: &Site) -> &'static str {
-    if s.optional_site {
+pub(super) fn pin_access_role(s: &InterfacePin) -> &'static str {
+    if s.optional_pin {
         "extra_access"
     } else {
         "required_access"
@@ -1253,25 +1253,25 @@ pub(super) fn site_access_role(s: &Site) -> &'static str {
 }
 
 /// The rule that the inspector names for a pin.
-pub(super) fn site_rule(s: &Site) -> &'static str {
-    if s.optional_site {
-        "optional_site"
+pub(super) fn pin_rule(s: &InterfacePin) -> &'static str {
+    if s.optional_pin {
+        "optional_pin"
     } else {
         "pin"
     }
 }
 
-fn site_detail(
+fn pin_detail(
     p: &InterfacePort,
-    s: &Site,
-    origins: &[SiteOriginItem],
+    s: &InterfacePin,
+    origins: &[PinOriginItem],
     incidental_edge_sides: &[String],
 ) -> String {
     let mut parts = vec![format!(
         "Pin `{}` on `{}` ({})",
-        format_site_display(&p.name, &s.key),
+        format_pin_display(&p.name, &s.key),
         s.layer,
-        if s.optional_site {
+        if s.optional_pin {
             "extra access"
         } else {
             "access pin"
@@ -1290,27 +1290,27 @@ fn site_detail(
 }
 
 /// The child pins that a pin is of, as the inspector lists them.
-pub(super) fn format_origins(origins: &[SiteOriginItem]) -> String {
+pub(super) fn format_origins(origins: &[PinOriginItem]) -> String {
     let labels: Vec<String> = origins
         .iter()
-        .map(|o| format_origin_label(&o.instance, &o.port, &o.site_key))
+        .map(|o| format_origin_label(&o.instance, &o.port, &o.pin_key))
         .collect();
     format!("origins: {}", labels.join(", "))
 }
 
 /// The attachment events that belong to an exported pin, each once: by direct
-/// occurrence identity or explicit `SiteOrigin` ownership (never matching
+/// occurrence identity or explicit `PinOrigin` ownership (never matching
 /// unrelated child instances by port+pin spelling).
-fn site_attachments(
+fn pin_attachments(
     ctx: &InterfaceContext<'_>,
     p: &InterfacePort,
-    s: &Site,
+    s: &InterfacePin,
     rects: &[[i64; 4]],
     port_entries: &[&InterfaceCheckEntry],
 ) -> Vec<AttachmentEventItem> {
     let mut attachments: Vec<AttachmentEventItem> = Vec::new();
     for ev in port_entries.iter().flat_map(|e| &e.attachment_events) {
-        if attachment_matches_site(ev, ctx.occ, p, s, rects) {
+        if attachment_matches_pin(ev, ctx.occ, p, s, rects) {
             let item = convert_attachment(ev);
             if !attachments.contains(&item) {
                 attachments.push(item);
@@ -1335,7 +1335,7 @@ pub(super) fn strip_width_nm(strip: [i64; 4], orientation: Axis) -> i64 {
 fn build_designated_strip(
     ctx: &InterfaceContext<'_>,
     p: &InterfacePort,
-    s: &Site,
+    s: &InterfacePin,
 ) -> Option<DesignatedStripItem> {
     let d = s.designated.as_option()?;
     if ctx.declaration_only || d.x0 >= d.x1 || d.y0 >= d.y1 {
@@ -1579,29 +1579,29 @@ fn collect_report_diagnostics_and_internal_checks(
 
 /// Returns `true` when `ev` belongs to the exported pin `(occ, port, pin)`:
 /// either directly on occurrence `occ`, or (for a root pin where `occ` is
-/// empty) on a direct child pin recorded in `site.origins` whose layer and
+/// empty) on a direct child pin recorded in `pin.origins` whose layer and
 /// geometry match the exported pin's region.
-fn attachment_matches_site(
+fn attachment_matches_pin(
     ev: &AttachmentEvent,
     occ: &str,
     port: &InterfacePort,
-    site: &Site,
-    site_rects: &[[i64; 4]],
+    pin: &InterfacePin,
+    pin_rects: &[[i64; 4]],
 ) -> bool {
-    if !site.layer.is_empty() && !ev.layer.is_empty() && ev.layer != site.layer {
+    if !pin.layer.is_empty() && !ev.layer.is_empty() && ev.layer != pin.layer {
         return false;
     }
     if occ.is_empty() && !ev.parent_net.is_empty() && ev.parent_net != port.name {
         return false;
     }
 
-    let direct_match = ev.instance == occ && ev.port == port.name && ev.site_key == site.key;
+    let direct_match = ev.instance == occ && ev.port == port.name && ev.pin_key == pin.key;
     let origin_match = occ.is_empty()
-        && site.origins.iter().any(|origin| {
+        && pin.origins.iter().any(|origin| {
             !origin.instance.is_empty()
                 && ev.instance == origin.instance
                 && ev.port == origin.port
-                && ev.site_key == origin.site_key
+                && ev.pin_key == origin.pin_key
         });
     if !direct_match && !origin_match {
         return false;
@@ -1611,14 +1611,14 @@ fn attachment_matches_site(
     // (including 1D direct mating seams) actually touches or overlaps the
     // exported pin's slabs so clipped pins never display external pads.
     if occ.is_empty()
-        && !site_rects.is_empty()
+        && !pin_rects.is_empty()
         && let Some(r) = ev.rect.as_option()
         && r.x0 <= r.x1
         && r.y0 <= r.y1
         && (r.x0 < r.x1 || r.y0 < r.y1)
     {
         let ev_rect = [r.x0, r.y0, r.x1, r.y1];
-        if !site_rects
+        if !pin_rects
             .iter()
             .any(|&sr| rects_touch_or_overlap_i64(sr, ev_rect))
         {
@@ -1739,8 +1739,8 @@ fn cross_z(x0: f64, y0: f64, x1: f64, y1: f64, px: f64, py: f64) -> f64 {
 
 /// Convenience helper: hit-tests `(px, py)` against a pin's exact union loops.
 #[must_use]
-pub fn hit_test_site(site: &InterfaceSiteItem, px: f64, py: f64) -> bool {
-    hit_test_loops(&site.loops, px, py)
+pub fn hit_test_pin(pin: &InterfacePinItem, px: f64, py: f64) -> bool {
+    hit_test_loops(&pin.loops, px, py)
 }
 
 /// Computes the tight bounding box of non-empty integer-nm rectangles.
@@ -1988,7 +1988,7 @@ pub(crate) fn incidental_edges_for_rects(
 // Shared-Source Provenance (Strictly from DrawingBindings)
 // =============================================================================
 
-/// Resolves which `(port, site_key)` pins share a drawing source with landmark
+/// Resolves which `(port, pin_key)` pins share a drawing source with landmark
 /// `landmark_name` strictly from [`DrawingBindings`] (joined with authored
 /// landmark line sources when available).
 ///
@@ -2004,11 +2004,11 @@ fn resolve_landmark_shared_sources(
         return Vec::new();
     };
 
-    let valid_sites: BTreeSet<(&str, &str)> = iface
+    let valid_pins: BTreeSet<(&str, &str)> = iface
         .ports
         .iter()
         .flat_map(|p| {
-            p.sites
+            p.pins
                 .iter()
                 .map(move |s| (p.name.as_str(), s.key.as_str()))
         })
@@ -2016,7 +2016,7 @@ fn resolve_landmark_shared_sources(
 
     let mut contrib_ids: BTreeMap<String, String> = BTreeMap::new();
     let mut shape_indices: BTreeMap<u32, String> = BTreeMap::new();
-    let mut direct_site_handles: BTreeMap<(String, String), String> = BTreeMap::new();
+    let mut direct_pin_handles: BTreeMap<(String, String), String> = BTreeMap::new();
 
     // 1. Explicit `SourceHandle` landmark/axis entries carrying `along_handle`.
     let mut lm_along: BTreeSet<&str> = BTreeSet::new();
@@ -2064,27 +2064,27 @@ fn resolve_landmark_shared_sources(
 
     // 2. Real Ledare provenance: join the landmark's `AuthoredLine` sources
     //    against `DrawingBindings` (`run_contributions`, `layer_ownership`,
-    //    `forwarded_copies`) and then match against `site_backings`.
+    //    `forwarded_copies`) and then match against `pin_backings`.
     if let Some(ai) = authored_interface {
         let mut visited: BTreeSet<&str> = BTreeSet::new();
         collect_authored_landmark_bindings(
             landmark_name,
             ai,
             db,
-            &valid_sites,
+            &valid_pins,
             &mut visited,
             &mut contrib_ids,
             &mut shape_indices,
-            &mut direct_site_handles,
+            &mut direct_pin_handles,
         );
     }
 
     let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
     let mut links: Vec<SharedSourceLink> = Vec::new();
 
-    // Match SiteBackings via contribution_ids or shape_indices.
-    for sb in &db.site_backings {
-        if !valid_sites.contains(&(sb.port.as_str(), sb.site_key.as_str())) {
+    // Match PinBackings via contribution_ids or shape_indices.
+    for sb in &db.pin_backings {
+        if !valid_pins.contains(&(sb.port.as_str(), sb.pin_key.as_str())) {
             continue;
         }
         let handle = sb
@@ -2097,26 +2097,26 @@ fn resolve_landmark_shared_sources(
                     .find_map(|si| shape_indices.get(si).cloned())
             });
         if let Some(handle) = handle
-            && seen.insert((sb.port.clone(), sb.site_key.clone()))
+            && seen.insert((sb.port.clone(), sb.pin_key.clone()))
         {
             links.push(SharedSourceLink {
                 port: sb.port.clone(),
-                site_key: sb.site_key.clone(),
+                pin_key: sb.pin_key.clone(),
                 handle,
-                selection_key: SelectionIdentity::site(occurrence_path, &sb.port, &sb.site_key),
+                selection_key: SelectionIdentity::pin(occurrence_path, &sb.port, &sb.pin_key),
             });
         }
     }
 
-    for ((port, site_key), handle) in direct_site_handles {
-        if valid_sites.contains(&(port.as_str(), site_key.as_str()))
-            && seen.insert((port.clone(), site_key.clone()))
+    for ((port, pin_key), handle) in direct_pin_handles {
+        if valid_pins.contains(&(port.as_str(), pin_key.as_str()))
+            && seen.insert((port.clone(), pin_key.clone()))
         {
             links.push(SharedSourceLink {
                 port: port.clone(),
-                site_key: site_key.clone(),
+                pin_key: pin_key.clone(),
                 handle,
-                selection_key: SelectionIdentity::site(occurrence_path, &port, &site_key),
+                selection_key: SelectionIdentity::pin(occurrence_path, &port, &pin_key),
             });
         }
     }
@@ -2132,12 +2132,12 @@ fn resolve_landmark_shared_sources(
             } else {
                 (sh.handle.as_str(), "")
             };
-            if valid_sites.contains(&pair) && seen.insert((pair.0.to_owned(), pair.1.to_owned())) {
+            if valid_pins.contains(&pair) && seen.insert((pair.0.to_owned(), pair.1.to_owned())) {
                 links.push(SharedSourceLink {
                     port: pair.0.to_owned(),
-                    site_key: pair.1.to_owned(),
+                    pin_key: pair.1.to_owned(),
                     handle: sh.along_handle.clone(),
-                    selection_key: SelectionIdentity::site(occurrence_path, pair.0, pair.1),
+                    selection_key: SelectionIdentity::pin(occurrence_path, pair.0, pair.1),
                 });
             }
         }
@@ -2157,11 +2157,11 @@ fn collect_authored_landmark_bindings<'a>(
     landmark_name: &'a str,
     ai: &'a AuthoredInterface,
     db: &DrawingBindings,
-    valid_sites: &BTreeSet<(&str, &str)>,
+    valid_pins: &BTreeSet<(&str, &str)>,
     visited: &mut BTreeSet<&'a str>,
     contrib_ids: &mut BTreeMap<String, String>,
     shape_indices: &mut BTreeMap<u32, String>,
-    direct_site_handles: &mut BTreeMap<(String, String), String>,
+    direct_pin_handles: &mut BTreeMap<(String, String), String>,
 ) {
     if !visited.insert(landmark_name) {
         return;
@@ -2176,11 +2176,11 @@ fn collect_authored_landmark_bindings<'a>(
         line,
         ai,
         db,
-        valid_sites,
+        valid_pins,
         visited,
         contrib_ids,
         shape_indices,
-        direct_site_handles,
+        direct_pin_handles,
     );
 }
 
@@ -2189,11 +2189,11 @@ fn collect_authored_line_bindings<'a>(
     line: &'a AuthoredLine,
     ai: &'a AuthoredInterface,
     db: &DrawingBindings,
-    valid_sites: &BTreeSet<(&str, &str)>,
+    valid_pins: &BTreeSet<(&str, &str)>,
     visited: &mut BTreeSet<&'a str>,
     contrib_ids: &mut BTreeMap<String, String>,
     shape_indices: &mut BTreeMap<u32, String>,
-    direct_site_handles: &mut BTreeMap<(String, String), String>,
+    direct_pin_handles: &mut BTreeMap<(String, String), String>,
 ) {
     match &line.kind {
         Some(authored_line::Kind::LocalLandmark(other)) => {
@@ -2201,21 +2201,21 @@ fn collect_authored_line_bindings<'a>(
                 other.as_str(),
                 ai,
                 db,
-                valid_sites,
+                valid_pins,
                 visited,
                 contrib_ids,
                 shape_indices,
-                direct_site_handles,
+                direct_pin_handles,
             );
         }
         Some(authored_line::Kind::Single(src)) => {
             collect_authored_source_bindings(
                 src,
                 db,
-                valid_sites,
+                valid_pins,
                 contrib_ids,
                 shape_indices,
-                direct_site_handles,
+                direct_pin_handles,
             );
         }
         Some(authored_line::Kind::Midpoint(mid)) => {
@@ -2223,20 +2223,20 @@ fn collect_authored_line_bindings<'a>(
                 collect_authored_source_bindings(
                     first,
                     db,
-                    valid_sites,
+                    valid_pins,
                     contrib_ids,
                     shape_indices,
-                    direct_site_handles,
+                    direct_pin_handles,
                 );
             }
             if let Some(second) = mid.second.as_option() {
                 collect_authored_source_bindings(
                     second,
                     db,
-                    valid_sites,
+                    valid_pins,
                     contrib_ids,
                     shape_indices,
-                    direct_site_handles,
+                    direct_pin_handles,
                 );
             }
         }
@@ -2247,10 +2247,10 @@ fn collect_authored_line_bindings<'a>(
 fn collect_authored_source_bindings(
     src: &AuthoredLineSource,
     db: &DrawingBindings,
-    valid_sites: &BTreeSet<(&str, &str)>,
+    valid_pins: &BTreeSet<(&str, &str)>,
     contrib_ids: &mut BTreeMap<String, String>,
     shape_indices: &mut BTreeMap<u32, String>,
-    direct_site_handles: &mut BTreeMap<(String, String), String>,
+    direct_pin_handles: &mut BTreeMap<(String, String), String>,
 ) {
     let label_handle = clean_authored_source_handle(&src.label);
     match &src.kind {
@@ -2321,22 +2321,22 @@ fn collect_authored_source_bindings(
                 }
             }
         }
-        Some(authored_line_source::Kind::ChildSite(cs)) => {
+        Some(authored_line_source::Kind::ChildPin(cs)) => {
             let handle = if !label_handle.is_empty() {
                 label_handle
-            } else if cs.child_site_key.is_empty() {
+            } else if cs.child_pin_key.is_empty() {
                 format!("{}.{}", cs.instance, cs.child_port)
             } else {
-                format!("{}.{}:{}", cs.instance, cs.child_port, cs.child_site_key)
+                format!("{}.{}:{}", cs.instance, cs.child_port, cs.child_pin_key)
             };
             for fc in &db.forwarded_copies {
                 if fc.instance == cs.instance
                     && fc.child_port == cs.child_port
-                    && fc.child_site_key == cs.child_site_key
-                    && valid_sites.contains(&(fc.parent_port.as_str(), fc.parent_site_key.as_str()))
+                    && fc.child_pin_key == cs.child_pin_key
+                    && valid_pins.contains(&(fc.parent_port.as_str(), fc.parent_pin_key.as_str()))
                 {
-                    direct_site_handles
-                        .entry((fc.parent_port.clone(), fc.parent_site_key.clone()))
+                    direct_pin_handles
+                        .entry((fc.parent_port.clone(), fc.parent_pin_key.clone()))
                         .or_insert_with(|| handle.clone());
                 }
             }
@@ -2356,15 +2356,15 @@ fn required_feed_choices(
     reqs: &[&Requirement],
 ) -> Vec<(String, Vec<String>)> {
     let optional_set: BTreeSet<&str> = port
-        .sites
+        .pins
         .iter()
-        .filter(|s| s.optional_site)
+        .filter(|s| s.optional_pin)
         .map(|s| s.key.as_str())
         .collect();
-    let required_sites: Vec<String> = port
-        .sites
+    let required_pins: Vec<String> = port
+        .pins
         .iter()
-        .filter(|s| !s.optional_site)
+        .filter(|s| !s.optional_pin)
         .map(|s| s.key.clone())
         .collect();
 
@@ -2375,7 +2375,7 @@ fn required_feed_choices(
             Some(requirement::Kind::Connect(c)) => {
                 has_explicit = true;
                 let active: Vec<String> = c
-                    .site_keys
+                    .pin_keys
                     .iter()
                     .filter(|k| !optional_set.contains(k.as_str()))
                     .cloned()
@@ -2383,7 +2383,7 @@ fn required_feed_choices(
                 match c.form.as_known() {
                     Some(ConnectForm::CONNECT_FORM_ALL_OF) => {
                         for k in active {
-                            choices.push((format_site_display(&port.name, &k), vec![k]));
+                            choices.push((format_pin_display(&port.name, &k), vec![k]));
                         }
                     }
                     Some(ConnectForm::CONNECT_FORM_ANY_OF) if !active.is_empty() => {
@@ -2395,17 +2395,17 @@ fn required_feed_choices(
             }
             Some(requirement::Kind::WholeForward(wf)) => {
                 has_explicit = true;
-                let active: Vec<String> = if wf.site_keys.is_empty() {
-                    required_sites.clone()
+                let active: Vec<String> = if wf.pin_keys.is_empty() {
+                    required_pins.clone()
                 } else {
-                    wf.site_keys
+                    wf.pin_keys
                         .iter()
                         .filter(|k| !optional_set.contains(k.as_str()))
                         .cloned()
                         .collect()
                 };
                 for k in active {
-                    choices.push((format_site_display(&port.name, &k), vec![k]));
+                    choices.push((format_pin_display(&port.name, &k), vec![k]));
                 }
             }
             None => {}
@@ -2414,11 +2414,11 @@ fn required_feed_choices(
 
     if !has_explicit {
         // Implicit sole pin (or every non-optional pin for legacy/unchecked multi-pin ports).
-        for k in required_sites {
+        for k in required_pins {
             let label = if k.is_empty() {
                 port.name.clone()
             } else {
-                format_site_display(&port.name, &k)
+                format_pin_display(&port.name, &k)
             };
             choices.push((label, vec![k]));
         }
@@ -2432,13 +2432,13 @@ fn required_feed_choices(
 fn derive_side_coverage(
     port: &InterfacePort,
     reqs: &[&Requirement],
-    offered_by_site: &BTreeMap<&str, BTreeSet<i32>>,
+    offered_by_pin: &BTreeMap<&str, BTreeSet<i32>>,
 ) -> Vec<SideCoverageItem> {
     let choices = required_feed_choices(port, reqs);
     let optional_set: BTreeSet<&str> = port
-        .sites
+        .pins
         .iter()
-        .filter(|s| s.optional_site)
+        .filter(|s| s.optional_pin)
         .map(|s| s.key.as_str())
         .collect();
     let mut out = Vec::with_capacity(4);
@@ -2446,12 +2446,12 @@ fn derive_side_coverage(
         let Some(ename) = edge_name(edge) else {
             continue;
         };
-        let offered_sites: Vec<String> = port
-            .sites
+        let offered_pins: Vec<String> = port
+            .pins
             .iter()
             .filter(|s| {
                 !optional_set.contains(s.key.as_str())
-                    && offered_by_site
+                    && offered_by_pin
                         .get(s.key.as_str())
                         .is_some_and(|set| set.contains(&(edge as i32)))
             })
@@ -2463,7 +2463,7 @@ fn derive_side_coverage(
             let on_side: Vec<String> = req_keys
                 .iter()
                 .filter(|k| {
-                    offered_by_site
+                    offered_by_pin
                         .get(k.as_str())
                         .is_some_and(|set| set.contains(&(edge as i32)))
                 })
@@ -2475,8 +2475,8 @@ fn derive_side_coverage(
             }
             choice_results.push(SideChoiceCoverage {
                 choice_label: label.clone(),
-                required_sites: req_keys.clone(),
-                offered_sites: on_side,
+                required_pins: req_keys.clone(),
+                offered_pins: on_side,
                 covered,
             });
         }
@@ -2484,7 +2484,7 @@ fn derive_side_coverage(
         out.push(SideCoverageItem {
             side: ename.to_owned(),
             covers_all,
-            offered_sites,
+            offered_pins,
             choices: choice_results,
             missing_choices,
         });
@@ -2496,19 +2496,19 @@ fn derive_side_coverage(
 /// non-optional cut pins are offered on each side without inventing policy.
 fn derive_side_coverage_private(
     port: &InterfacePort,
-    offered_by_site: &BTreeMap<&str, BTreeSet<i32>>,
+    offered_by_pin: &BTreeMap<&str, BTreeSet<i32>>,
 ) -> Vec<SideCoverageItem> {
     let mut out = Vec::with_capacity(4);
     for edge in ALL_EDGES {
         let Some(ename) = edge_name(edge) else {
             continue;
         };
-        let offered_sites: Vec<String> = port
-            .sites
+        let offered_pins: Vec<String> = port
+            .pins
             .iter()
             .filter(|s| {
-                !s.optional_site
-                    && offered_by_site
+                !s.optional_pin
+                    && offered_by_pin
                         .get(s.key.as_str())
                         .is_some_and(|set| set.contains(&(edge as i32)))
             })
@@ -2516,8 +2516,8 @@ fn derive_side_coverage_private(
             .collect();
         out.push(SideCoverageItem {
             side: ename.to_owned(),
-            covers_all: !offered_sites.is_empty(),
-            offered_sites,
+            covers_all: !offered_pins.is_empty(),
+            offered_pins,
             choices: Vec::new(),
             missing_choices: Vec::new(),
         });
@@ -2549,7 +2549,7 @@ pub(super) struct AuthoredPolicyRow {
     pub(super) form: &'static str,
     pub(super) label: String,
     /// In authored order.
-    pub(super) site_keys: Vec<String>,
+    pub(super) pin_keys: Vec<String>,
     pub(super) origin: RowOrigin,
 }
 
@@ -2612,7 +2612,7 @@ impl AuthoredPolicyRow {
             form: self.form.to_owned(),
             label: self.label,
             requirement_kind_note: "authored physical requirement".to_owned(),
-            site_keys: self.site_keys,
+            pin_keys: self.pin_keys,
             origin_kind: self.origin.kind.to_owned(),
             origin_instance: self.origin.instance,
             origin_port: self.origin.port,
@@ -2648,18 +2648,18 @@ pub(super) fn authored_policy_rows(
     reqs: &[&Requirement],
     connect_origin: impl Fn(Option<&Requirement>) -> RowOrigin,
 ) -> Vec<AuthoredPolicyRow> {
-    let required_sites: Vec<&Site> = port.sites.iter().filter(|s| !s.optional_site).collect();
+    let required_pins: Vec<&InterfacePin> = port.pins.iter().filter(|s| !s.optional_pin).collect();
     if reqs.is_empty() {
-        let &[sole] = required_sites.as_slice() else {
+        let &[sole] = required_pins.as_slice() else {
             return Vec::new();
         };
-        let site_keys = vec![sole.key.clone()];
+        let pin_keys = vec![sole.key.clone()];
         return vec![AuthoredPolicyRow {
             selection_key: SelectionIdentity::requirement(
                 occ,
                 &port.name,
                 "implicit_sole",
-                &site_keys,
+                &pin_keys,
                 None,
             ),
             form: "implicit_sole",
@@ -2668,28 +2668,27 @@ pub(super) fn authored_policy_rows(
             } else {
                 format!("sole pin {}", sole.key)
             },
-            site_keys,
+            pin_keys,
             origin: connect_origin(None),
         }];
     }
 
-    let required_site_keys: BTreeSet<&str> =
-        required_sites.iter().map(|s| s.key.as_str()).collect();
+    let required_pin_keys: BTreeSet<&str> = required_pins.iter().map(|s| s.key.as_str()).collect();
     reqs.iter()
         .filter_map(|&req| match req.kind.as_ref()? {
             requirement::Kind::Connect(c) => {
-                let (canonical_form, form, label) = connect_form(c, &required_site_keys);
+                let (canonical_form, form, label) = connect_form(c, &required_pin_keys);
                 Some(AuthoredPolicyRow {
                     selection_key: SelectionIdentity::requirement(
                         occ,
                         &port.name,
                         canonical_form,
-                        &c.site_keys,
+                        &c.pin_keys,
                         None,
                     ),
                     form,
                     label,
-                    site_keys: c.site_keys.clone(),
+                    pin_keys: c.pin_keys.clone(),
                     origin: connect_origin(Some(req)),
                 })
             }
@@ -2698,12 +2697,12 @@ pub(super) fn authored_policy_rows(
                     occ,
                     &port.name,
                     "whole_forward",
-                    &wf.site_keys,
+                    &wf.pin_keys,
                     Some((&wf.instance, &wf.child_port)),
                 ),
                 form: "whole_forward",
                 label: format!("whole forward from {}.{}", wf.instance, wf.child_port),
-                site_keys: wf.site_keys.clone(),
+                pin_keys: wf.pin_keys.clone(),
                 origin: RowOrigin::child(&wf.instance, &wf.child_port),
             }),
         })
@@ -2714,14 +2713,14 @@ pub(super) fn authored_policy_rows(
 /// shown, which tells `all_pins` from another `all_of`, and its label.
 fn connect_form(
     c: &ConnectRequirement,
-    required_site_keys: &BTreeSet<&str>,
+    required_pin_keys: &BTreeSet<&str>,
 ) -> (&'static str, &'static str, String) {
-    let listed = c.site_keys.join(", ");
+    let listed = c.pin_keys.join(", ");
     match c.form.as_known() {
         Some(ConnectForm::CONNECT_FORM_ANY_OF) => ("any_of", "any_of", format!("one of {listed}")),
         Some(ConnectForm::CONNECT_FORM_ALL_OF) => {
-            let key_set: BTreeSet<&str> = c.site_keys.iter().map(String::as_str).collect();
-            if !required_site_keys.is_empty() && key_set == *required_site_keys {
+            let key_set: BTreeSet<&str> = c.pin_keys.iter().map(String::as_str).collect();
+            if !required_pin_keys.is_empty() && key_set == *required_pin_keys {
                 ("all_of", "all_pins", format!("all pins ({listed})"))
             } else {
                 ("all_of", "all_of", format!("all of {listed}"))
@@ -2754,7 +2753,7 @@ fn build_feed_policy_rows(
         .into_iter()
         .map(|row| {
             let entries =
-                match_entries_for_row(port, &row.selection_key, &row.site_keys, port_entries);
+                match_entries_for_row(port, &row.selection_key, &row.pin_keys, port_entries);
             let summary = summarize_row_entries(ctx, &entries, port.can_leave_open);
             let status = &summary.status;
             let detail = first_diag_message(&summary.diagnostics).unwrap_or_else(|| {
@@ -2787,11 +2786,11 @@ fn build_feed_policy_rows(
 fn match_entries_for_row<'a>(
     port: &InterfacePort,
     sel: &SelectionIdentity,
-    site_keys: &[String],
+    pin_keys: &[String],
     port_entries: &[&'a InterfaceCheckEntry],
 ) -> Vec<&'a InterfaceCheckEntry> {
-    let key_set: BTreeSet<&str> = site_keys.iter().map(String::as_str).collect();
-    let formatted_public_sites: BTreeSet<String> = site_keys
+    let key_set: BTreeSet<&str> = pin_keys.iter().map(String::as_str).collect();
+    let formatted_public_pins: BTreeSet<String> = pin_keys
         .iter()
         .map(|k| {
             if k.is_empty() {
@@ -2802,12 +2801,12 @@ fn match_entries_for_row<'a>(
         })
         .collect();
     let row_origins: BTreeSet<(&str, &str)> = port
-        .sites
+        .pins
         .iter()
         .filter(|s| key_set.contains(s.key.as_str()))
         .flat_map(|s| s.origins.iter())
         .filter(|o| !o.instance.is_empty())
-        .map(|o| (o.instance.as_str(), o.site_key.as_str()))
+        .map(|o| (o.instance.as_str(), o.pin_key.as_str()))
         .collect();
 
     let exact: Vec<&'a InterfaceCheckEntry> = port_entries
@@ -2820,11 +2819,11 @@ fn match_entries_for_row<'a>(
     }
 
     // Pin-specific entries (e.g., `external_wiring:coverage:<port>:<idx>`):
-    // match parent-level pin keys, counterexample `connected_sites` naming one
-    // of this row's public pins (even when `e.site_key` carries a child pin
+    // match parent-level pin keys, counterexample `connected_pins` naming one
+    // of this row's public pins (even when `e.pin_key` carries a child pin
     // key under `e.occurrence_path`), parent-level `unfed_branches`, or child
-    // origin `(occurrence_path, site_key)` backing one of this row's pins.
-    let site_specific: Vec<&'a InterfaceCheckEntry> = port_entries
+    // origin `(occurrence_path, pin_key)` backing one of this row's pins.
+    let pin_specific: Vec<&'a InterfaceCheckEntry> = port_entries
         .iter()
         .copied()
         .filter(|e| {
@@ -2833,29 +2832,29 @@ fn match_entries_for_row<'a>(
                 return false;
             }
             let ce = e.counterexample.as_option();
-            let parent_site_match = e.occurrence_path.is_empty()
-                && !e.site_key.is_empty()
-                && key_set.contains(e.site_key.as_str());
-            let connected_site_match = ce.is_some_and(|c| {
-                c.connected_sites
+            let parent_pin_match = e.occurrence_path.is_empty()
+                && !e.pin_key.is_empty()
+                && key_set.contains(e.pin_key.as_str());
+            let connected_pin_match = ce.is_some_and(|c| {
+                c.connected_pins
                     .iter()
-                    .any(|cs| formatted_public_sites.contains(cs))
+                    .any(|cs| formatted_public_pins.contains(cs))
             });
             let parent_unfed_match = e.occurrence_path.is_empty()
                 && ce.is_some_and(|c| {
                     c.unfed_branches.iter().any(|b| {
-                        formatted_public_sites.contains(b)
+                        formatted_public_pins.contains(b)
                             || key_set.iter().any(|k| !k.is_empty() && b == *k)
                     })
                 });
             let origin_match = !e.occurrence_path.is_empty()
-                && ce.is_none_or(|c| c.connected_sites.is_empty())
-                && row_origins.contains(&(e.occurrence_path.as_str(), e.site_key.as_str()));
-            parent_site_match || connected_site_match || parent_unfed_match || origin_match
+                && ce.is_none_or(|c| c.connected_pins.is_empty())
+                && row_origins.contains(&(e.occurrence_path.as_str(), e.pin_key.as_str()));
+            parent_pin_match || connected_pin_match || parent_unfed_match || origin_match
         })
         .collect();
-    if !site_specific.is_empty() {
-        return site_specific;
+    if !pin_specific.is_empty() {
+        return pin_specific;
     }
 
     // Check if there are row-specific entries targeting OTHER rows of this port;
@@ -2864,17 +2863,17 @@ fn match_entries_for_row<'a>(
         if e.kind.as_known() != Some(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT) {
             return false;
         }
-        let other_parent_site = e.occurrence_path.is_empty()
-            && !e.site_key.is_empty()
-            && !key_set.contains(e.site_key.as_str());
-        let other_connected_sites = e.counterexample.as_option().is_some_and(|c| {
-            !c.connected_sites.is_empty()
+        let other_parent_pin = e.occurrence_path.is_empty()
+            && !e.pin_key.is_empty()
+            && !key_set.contains(e.pin_key.as_str());
+        let other_connected_pins = e.counterexample.as_option().is_some_and(|c| {
+            !c.connected_pins.is_empty()
                 && !c
-                    .connected_sites
+                    .connected_pins
                     .iter()
-                    .any(|cs| formatted_public_sites.contains(cs))
+                    .any(|cs| formatted_public_pins.contains(cs))
         });
-        other_parent_site || other_connected_sites
+        other_parent_pin || other_connected_pins
     });
 
     port_entries
@@ -2887,18 +2886,18 @@ fn match_entries_for_row<'a>(
             }
             let ce = e.counterexample.as_option();
             let targets_other_connected = ce.is_some_and(|c| {
-                !c.connected_sites.is_empty()
+                !c.connected_pins.is_empty()
                     && !c
-                        .connected_sites
+                        .connected_pins
                         .iter()
-                        .any(|cs| formatted_public_sites.contains(cs))
+                        .any(|cs| formatted_public_pins.contains(cs))
             });
             if targets_other_connected {
                 return false;
             }
-            let port_level_or_child_coverage = e.site_key.is_empty()
+            let port_level_or_child_coverage = e.pin_key.is_empty()
                 || (!e.occurrence_path.is_empty()
-                    && ce.is_none_or(|c| c.connected_sites.is_empty()));
+                    && ce.is_none_or(|c| c.connected_pins.is_empty()));
             port_level_or_child_coverage
                 && !(has_other_row_specific
                     && e.status.as_known()
@@ -3015,7 +3014,7 @@ pub(crate) fn convert_attachment(ev: &AttachmentEvent) -> AttachmentEventItem {
     AttachmentEventItem {
         instance: ev.instance.clone(),
         port: ev.port.clone(),
-        site_key: ev.site_key.clone(),
+        pin_key: ev.pin_key.clone(),
         layer: ev.layer.clone(),
         rect,
         cut_count: ev.cut_count,
@@ -3030,7 +3029,7 @@ pub(crate) fn convert_attachment(ev: &AttachmentEvent) -> AttachmentEventItem {
 pub(crate) fn convert_counterexample(ce: &Counterexample) -> CounterexampleItem {
     CounterexampleItem {
         description: ce.description.clone(),
-        connected_sites: ce.connected_sites.clone(),
+        connected_pins: ce.connected_pins.clone(),
         unfed_branches: ce.unfed_branches.clone(),
     }
 }
@@ -3053,9 +3052,9 @@ pub(crate) fn merge_counterexamples(
                 }
                 existing.description.push_str(&next.description);
             }
-            for site in &next.connected_sites {
-                if !existing.connected_sites.contains(site) {
-                    existing.connected_sites.push(site.clone());
+            for pin in &next.connected_pins {
+                if !existing.connected_pins.contains(pin) {
+                    existing.connected_pins.push(pin.clone());
                 }
             }
             for branch in &next.unfed_branches {
@@ -3097,7 +3096,7 @@ pub(crate) fn convert_diagnostics(entry: &InterfaceCheckEntry) -> Vec<InterfaceD
             using_location: format_source_location(d.using_location.as_option()),
             occurrence_path: entry.occurrence_path.clone(),
             port: entry.port.clone(),
-            site_key: entry.site_key.clone(),
+            pin_key: entry.pin_key.clone(),
         })
         .collect()
 }
@@ -3120,30 +3119,30 @@ pub(crate) fn format_source_location(loc: Option<&SourceLocation>) -> String {
 }
 
 #[must_use]
-pub(crate) fn format_site_display(port: &str, site_key: &str) -> String {
-    if site_key.is_empty() {
+pub(crate) fn format_pin_display(port: &str, pin_key: &str) -> String {
+    if pin_key.is_empty() {
         port.to_owned()
     } else {
-        format!("{port}.{site_key}")
+        format!("{port}.{pin_key}")
     }
 }
 
 /// The handle under which `DrawingBindings` records a pin's authored span:
-/// `port:site`, or the bare port for its single unnamed pin.
-fn site_source_handle(port: &str, site_key: &str) -> String {
-    if site_key.is_empty() {
+/// `port:pin`, or the bare port for its single unnamed pin.
+fn pin_source_handle(port: &str, pin_key: &str) -> String {
+    if pin_key.is_empty() {
         port.to_owned()
     } else {
-        format!("{port}:{site_key}")
+        format!("{port}:{pin_key}")
     }
 }
 
 #[must_use]
-pub(crate) fn format_origin_label(instance: &str, port: &str, site_key: &str) -> String {
-    if site_key.is_empty() {
+pub(crate) fn format_origin_label(instance: &str, port: &str, pin_key: &str) -> String {
+    if pin_key.is_empty() {
         format!("{instance}.{port}")
     } else {
-        format!("{instance}.{port}.{site_key}")
+        format!("{instance}.{port}.{pin_key}")
     }
 }
 

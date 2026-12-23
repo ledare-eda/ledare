@@ -62,7 +62,7 @@ pub const STATED_FILL: &str = "no_notch_fill";
 pub const IMAGE_FILL: &str = "its mirror image's pad isn't filled alike";
 pub const MATCHED_FILL: &str = "its matched group's pads aren't filled alike";
 pub const MATCHED_PAD: &str = "its matched group's pads aren't drawn alike";
-pub const CHECKED_SITE: &str = "the edge of a checked child's pin";
+pub const CHECKED_PIN: &str = "the edge of a checked child's pin";
 const CORNER_NECK: &str = "same-net corner neck";
 const SPACING: &str = "metal or cut spacing, or abutment";
 
@@ -75,19 +75,19 @@ const SPACING: &str = "metal or cut spacing, or abutment";
 /// wiring). Nonrectangular pins matching `(shape.layer, shape.net)` whose
 /// exact region contains `cut.rect` constrain `shape` so finishing metal never
 /// spills outside the exact region or into a notch/cavity.
-pub fn checked_site_blocks(room: &Room, cut: &Kept, shape: &Kept) -> bool {
-    if room.checked_sites.is_empty() {
+pub fn checked_pin_blocks(room: &Room, cut: &Kept, shape: &Kept) -> bool {
+    if room.checked_pins.is_empty() {
         return false;
     }
     let mut landed = false;
-    for site in &room.checked_sites {
-        if site.region.single_rect().is_none()
-            && site.layer == shape.layer
-            && site.net == shape.net
-            && site.region.contains_rect(&cut.rect)
+    for pin in &room.checked_pins {
+        if pin.region.single_rect().is_none()
+            && pin.layer == shape.layer
+            && pin.net == shape.net
+            && pin.region.contains_rect(&cut.rect)
         {
             landed = true;
-            if site.region.contains_rect(&shape.rect) {
+            if pin.region.contains_rect(&shape.rect) {
                 return false;
             }
         }
@@ -1117,17 +1117,17 @@ fn contested_pads(
             .chain(proposals[other].drawn())
             .collect();
         let (pair_fills, why) = notch_fill(tech, room, &pads, near, joined)?;
-        let site_blocked = why.is_empty()
+        let pin_blocked = why.is_empty()
             && pair_fills.iter().any(|f| {
                 proposals[one]
                     .members
                     .iter()
                     .chain(&proposals[other].members)
-                    .any(|(_, cut, _, _, _)| checked_site_blocks(room, &cut.shape, f))
+                    .any(|(_, cut, _, _, _)| checked_pin_blocks(room, &cut.shape, f))
             });
-        if !why.is_empty() || site_blocked {
-            let reason = if site_blocked {
-                CHECKED_SITE.to_string()
+        if !why.is_empty() || pin_blocked {
+            let reason = if pin_blocked {
+                CHECKED_PIN.to_string()
             } else {
                 format!("{NOTCH}{WITH_PAD}{why}")
             };
@@ -1174,11 +1174,11 @@ fn contested_pads(
                     proposals[number]
                         .members
                         .iter()
-                        .any(|(_, cut, _, _, _)| checked_site_blocks(room, &cut.shape, f))
+                        .any(|(_, cut, _, _, _)| checked_pin_blocks(room, &cut.shape, f))
                 })
             })
         {
-            why = CHECKED_SITE.into();
+            why = CHECKED_PIN.into();
         }
         let kept = members.iter().any(|&number| {
             proposals[number]
@@ -1764,8 +1764,8 @@ fn reconcile_surviving<E>(
                     )?;
                     let still_blocked = if !current_why.is_empty() {
                         current_why == outcome.why
-                    } else if outcome.why == CHECKED_SITE {
-                        checked_site_blocks(room, &cuts[outcome.cut].shape, surviving)
+                    } else if outcome.why == CHECKED_PIN {
+                        checked_pin_blocks(room, &cuts[outcome.cut].shape, surviving)
                     } else if outcome.why == PLATE_SPACE {
                         near_plate(room_tech, room, &surviving.layer, &[surviving.rect], near)?
                     } else if outcome.why == WIDE_STUB_SPACE {
@@ -2102,7 +2102,7 @@ pub fn enclosure_findings<E>(
                 &near,
             )?
             .is_empty()
-                || checked_site_blocks(room, &cut.shape, &pad)
+                || checked_pin_blocks(room, &cut.shape, &pad)
                 || near_plate(room_tech, room, &pad.layer, &[pad.rect], &near)?
                 || near_wide_stub(room_tech, room, pad.metal(), &[pad.rect], &near)?
             {
@@ -2118,7 +2118,7 @@ pub fn enclosure_findings<E>(
             if !refused.is_empty()
                 || fills
                     .iter()
-                    .any(|f| checked_site_blocks(room, &cut.shape, f))
+                    .any(|f| checked_pin_blocks(room, &cut.shape, f))
                 || on_pin(room, &[pad.metal()])
             {
                 continue;

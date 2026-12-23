@@ -4132,7 +4132,7 @@ public build product carrying `format_version`, `semantics_version`,
 `declarations_digest`, sorted direct `child_interfaces` digests, and `unchecked`
 plus `ExternalGdsIdentity` for external GDS projections), `outline`, schematic
 `port_groups`, authored `landmarks` in quarter-nm coordinates, `ports` with
-canonical-slab `Site` regions (`straight_orientation`, optional
+canonical-slab `InterfacePin` regions (`straight_orientation`, optional
 `DesignatedConductor`, direct `origins`), `guarantees`, and `requirements` —
 with zero source spans, zero local filesystem paths, zero diagnostic prose, zero
 report evidence, and zero protobuf map fields. `InterfaceReport` binds to its
@@ -4156,7 +4156,7 @@ canonical public comparison, digests, validation, and `ExternalGds` projection
 to Rust through `//ledare/layout/model:physical_interface_extension` rather than
 reimplementing protobuf field comparison in Python. `validate_structure`
 enforces multi-pin connection policy rules on checked interfaces: rejecting
-ports whose pins are all marked `optional_site`, duplicate pin keys within a
+ports whose pins are all marked `optional_pin`, duplicate pin keys within a
 requirement, optional pins named in a `ConnectRequirement`, mixing
 `WholeForward` and explicit `Connect` requirements on the same port, locally
 declared multi-pin ports missing a `ConnectRequirement` or leaving any active
@@ -4271,12 +4271,12 @@ and its sibling producer expectation `<name>_<pdk>_interface_identity.binpb`.
 Every checked pin carries a non-empty canonical `CanonicalRegion` consumed
 directly across placement, lowering, finishing, and authoring without silent
 bounding-box fallback, and Stick symmetry resolution shares one exact-region
-`SymmetrySiteTable` (`ledare/layout/stick/expansion/symmetry/sites.rs`).
-Unchecked projections remain solely for `ExternalGds` (which
-`validate_for_publication` and `validate_child_interface` unconditionally
-refuse) and synthetic unit-test / in-process size-variant redrawing of mutated
-child subtrees. Neither `emit`, `validate`, nor in-process child loaders ever
-self-derive child expectations from a supplied child interface.
+`SymmetryPinTable` (`ledare/layout/stick/expansion/symmetry/pins.rs`). Unchecked
+projections remain solely for `ExternalGds` (which `validate_for_publication`
+and `validate_child_interface` unconditionally refuse) and synthetic unit-test /
+in-process size-variant redrawing of mutated child subtrees. Neither `emit`,
+`validate`, nor in-process child loaders ever self-derive child expectations
+from a supplied child interface.
 
 Neither layout actions nor `physical_interface_tool` depend on any child's
 matching judgment, bench, simulation, LVS, extraction, or sign-off targets.
@@ -4309,7 +4309,7 @@ pin (`pass_pin`), post-lowering finishing strip/end pad/notch fill/gate end cap
 (`finishing_relaxed/`), and native row shape records its exact `shape_index`
 (and `pin_index` for `ForwardedCopy`) before any unioning, keeping overlapping
 contributions at identical coordinates distinct across `run_contributions`,
-`layer_ownership`, and `site_backings`. Device and row terminal attribution
+`layer_ownership`, and `pin_backings`. Device and row terminal attribution
 (`terminal_pieces` and `CONTRIBUTION_TERMINAL`) uses
 `connectivity::DeviceTerminalMatcher`, extracted directly from
 `connectivity::floating` (`diff`, `tap`, `poly` overlapping netless `diff`
@@ -4329,20 +4329,20 @@ checked schematic child, every child pin whose exact intersection
 (`Region::intersect_rect`) with the drawn pin in child-local coordinates is
 non-empty emits a deterministic `ForwardedCopy` carrying both its transformed
 exact canonical `CanonicalRegion` (`ForwardedCopy.region`) and tight bounding
-box (`ForwardedCopy.rect`), sorted canonically by `(child_site_key, rect)`
+box (`ForwardedCopy.rect`), sorted canonically by `(child_pin_key, rect)`
 independent of child pin declaration order, with child-local extraction points
 computed inside the exact clipped region via `Region::interior_point` (never in
 an empty notch of an L/U shape) and transformed via `transform_extraction_point`
 to preserve 1 nm parity under rotation and reflection. Shared
-`physical_interface::drawing_bindings::build_site_backings` records exact
-canonical `SiteBacking.region` and `SiteBacking.layer`, matches overlapping
-shapes and contributions against the exact region via
-`Region::overlaps_interior_rect` (so shapes in an empty notch are never
-attributed to that pin), keys forwarded extraction points by full origin
-identity `(pin_index, instance, child_port, child_site_key)`, merges only slices
-sharing an explicit non-empty `parent_site_key`, and allocates pin keys
-collision-free in two passes (authored `child_site_key`s first, disambiguated
-via `{instance}:{child_site_key}` or `pin_{order}:{child_site_key}` when needed;
+`physical_interface::drawing_bindings::build_pin_backings` records exact
+canonical `PinBacking.region` and `PinBacking.layer`, matches overlapping shapes
+and contributions against the exact region via `Region::overlaps_interior_rect`
+(so shapes in an empty notch are never attributed to that pin), keys forwarded
+extraction points by full origin identity
+`(pin_index, instance, child_port, child_pin_key)`, merges only slices sharing
+an explicit non-empty `parent_pin_key`, and allocates pin keys collision-free in
+two passes (authored `child_pin_key`s first, disambiguated via
+`{instance}:{child_pin_key}` or `pin_{order}:{child_pin_key}` when needed;
 unnamed slices second as `""` when sole on a port or collision-free
 `pin_{order}` / `pin_{order}_{k}` so an authored pin named `pin_1` never
 collides with an unnamed pin). To preserve the subcell caching invariant
@@ -4370,18 +4370,18 @@ extraction points by the subcell `Transform`, shifting every `shape_index` by
 orientations on quarter turns, composing `PlacedInstanceBinding` transforms via
 `child_tf.checked_then(&subcell_tf)`, expanding caller `ForwardedCopy`
 placeholders against the subcell's `forwarded_copies` first (so direct schematic
-child `(instance, child_port, child_site_key)` origins survive flattening
-through arbitrarily many private subcells) and otherwise against the originating
-pin's `SiteBacking`s (restricted by `child_pin_index` so overlapping subcell
-metal never multiplies pins, and preserving exact clipped regions and
-transformed interior extraction points without overwriting independently routed
-parent pins), rebuilding final `site_backings`, clearing `flattened_subcells`,
-and validating against the drawn cell tree. Editing a subcell's `why` note or
+child `(instance, child_port, child_pin_key)` origins survive flattening through
+arbitrarily many private subcells) and otherwise against the originating pin's
+`PinBacking`s (restricted by `child_pin_index` so overlapping subcell metal
+never multiplies pins, and preserving exact clipped regions and transformed
+interior extraction points without overwriting independently routed parent
+pins), rebuilding final `pin_backings`, clearing `flattened_subcells`, and
+validating against the drawn cell tree. Editing a subcell's `why` note or
 comment (which shifts `SourceHandle` locations without changing `cells.binpb` or
 `part.binpb`) therefore reruns neither ancestor `LedareSubcellsLevel*` nor
 `LedareLayout` CP-SAT solves. For checked layouts with `interface_declarations`,
 `LedarePhysicalInterfaceEmit` additionally takes `--bound-drawing-bindings` to
-bind authored pin regions and names onto `DrawingBindings.site_backings` in
+bind authored pin regions and names onto `DrawingBindings.pin_backings` in
 post-draw processing (preserving drawn cell pins and electrical extraction
 semantics, and keeping `draw` and `LedareMergeDrawingBindings` uncoupled from
 `interface_declarations`). `block_layout` exposes `drawing_bindings` on
@@ -4394,7 +4394,7 @@ output group while `LedareLayoutInfo.drawing_bindings` is `None` and
 `physical_interface::validate_drawing_bindings` rejects any unmerged
 `flattened_subcells` and verifies every `shape_index`, `pin_index`,
 `(layer, net, rect, scope)`, `ForwardedCopy` rect and strict canonical `region`
-containment and uniqueness, `SiteBacking` `(port, site_key)` uniqueness, strict
+containment and uniqueness, `PinBacking` `(port, pin_key)` uniqueness, strict
 canonical `region`, extraction-point containment inside `region`,
 `contribution_id`, and non-subcell `PlacedInstanceBinding` against the drawn
 cell tree while keeping `LedarePhysicalInterfaceValidate` and
@@ -4404,7 +4404,7 @@ reverse-engineering GDS/cells (loses distinct overlapping contributions and
 authored local handles); reusing `floating`'s pin-overlap fallback for
 `TerminalPiece` classification (mislabels pinned routing metal as device
 terminals); first-hit child pin attribution in declaration order, collapsing
-multi-pin ports into one unnamed `SiteBacking`, or colliding authored pin keys
+multi-pin ports into one unnamed `PinBacking`, or colliding authored pin keys
 such as `pin_1` with unnamed pin keys (makes attribution order-dependent or
 silently merges distinct pins); approximating nonrectangular L/U pins by their
 bounding boxes (places extraction points in empty notches and attributes notch
@@ -4418,7 +4418,7 @@ subcell invalidate ancestor CP-SAT draw solves); passing `drawing_bindings` into
 drawing provenance).
 
 **The external wiring gate evaluates private-subcell via landings in stratified
-passes, checks every flattened `PrivateSite` for single-component connected
+passes, checks every flattened `PrivatePin` for single-component connected
 support unconditionally, preserves per-choice witnesses and accurate
 disconnected-branch counterexamples strictly inside `InterfaceReport`, and
 separates `row` and `device` diagnostic handle namespaces in
@@ -4435,29 +4435,29 @@ forwarded pin copies, and finishing additions):
   child-overlapping vias without adding cut-to-pin edges. The second pass
   iterates to a fixed point: each iteration computes baseline external
   components while excluding every cut and pad of all still-deferred via stacks,
-  admits a flattened `PrivateSite` as a composite landing surface iff one single
+  admits a flattened `PrivatePin` as a composite landing surface iff one single
   verified baseline component wholly backs its canonical region on that layer
-  via `(child_sites[c] ∪ parent_metal[c])` (sharing the same single-component
-  coverage predicate as unconditional `PrivateSite` validation, allowing genuine
+  via `(child_pins[c] ∪ parent_metal[c])` (sharing the same single-component
+  coverage predicate as unconditional `PrivatePin` validation, allowing genuine
   cross-layer bridges such as independent M1-to-M2 vias joined on M2 as well as
   single-component unions that incidentally overlap unselected child pins from
   other components, while continuing to reject landings on any invalid
-  `PrivateSite` lacking single-component support), and attaches each qualifying
+  `PrivatePin` lacking single-component support), and attaches each qualifying
   composite via only to cuts whose own rectangle physically overlaps a child pin
   belonging to that qualifying component's surface so unselected child pins are
   never falsely bridged. Failed deferred via stacks have all incident edges
   stripped from the net graph so rejected via landings stay excluded from
   verified components used by policy coverage, `can_leave_open` derivation,
-  internal-net checks, `PrivateSite` validation, and witness path
-  reconstruction, and report normalized scoped `via_landing` keys without
-  duplicate scope prefixes.
-- **Unconditional `PrivateSite` connected-support check.** Every flattened
-  `PrivateSite` in `DrawingBindings.private_sites` is validated after net-graph
+  internal-net checks, `PrivatePin` validation, and witness path reconstruction,
+  and report normalized scoped `via_landing` keys without duplicate scope
+  prefixes.
+- **Unconditional `PrivatePin` connected-support check.** Every flattened
+  `PrivatePin` in `DrawingBindings.private_pins` is validated after net-graph
   construction regardless of whether any via landing was deferred on that pin.
   Both private-pin validation and deferred composite landing evaluation share
   one per-component same-layer support check (`ComponentLayerSupport`): a target
   region passes whenever any single verified external component `c` wholly
-  covers it via `(child_sites[c] ∪ parent_metal[c])` (uniformly covering pure
+  covers it via `(child_pins[c] ∪ parent_metal[c])` (uniformly covering pure
   parent/subcell metal, pure child pins in one component, and mixed child+parent
   unions, without treating incidental overlap with unselected child pins or
   unrelated parent metal as a required supporting operand). Only uncovered pins
@@ -4507,7 +4507,7 @@ forwarded pin copies, and finishing additions):
 tentative cut edges or leaving rejected via edges in the post-check graph
 (allows an unverified straddling via to bootstrap its own private-pin support or
 supply downstream coverage, `SATISFIED_LOCALLY`, and witness paths); checking
-`PrivateSite` support only when a via is deferred (lets unbridged private unions
+`PrivatePin` support only when a via is deferred (lets unbridged private unions
 pass whenever parent vias land inside a single child pin or only same-layer
 wires attach) or requiring every incidentally overlapping child pin or parent
 wire to belong to the private pin's component (falsely rejects a wholly

@@ -45,7 +45,7 @@ pub(super) struct InternalChoice {
     pub(super) logical_endpoints: Vec<LogicalEndpoint>,
     pub(super) declaration: String,
     pub(super) occurrence_path: String,
-    pub(super) site_key: String,
+    pub(super) pin_key: String,
     /// Owning device/row name and scope when this choice represents a parent
     /// `TerminalPiece` (`occurrence_path` is empty).
     pub(super) terminal_owner: String,
@@ -128,22 +128,22 @@ impl InternalChoices {
         for (keys, decl) in raw_choices {
             let mut components = BTreeSet::new();
             let mut members = Vec::new();
-            let single_site_key = if keys.len() == 1 {
+            let single_pin_key = if keys.len() == 1 {
                 keys[0].clone()
             } else {
                 String::new()
             };
             for sk in &keys {
-                if let Some(&site_idx) = net_graph.child_site_index.get(&(
+                if let Some(&pin_idx) = net_graph.child_pin_index.get(&(
                     inst_name.to_string(),
                     cport.name.clone(),
                     sk.clone(),
                 )) {
-                    let site_info = &net_graph.placed_sites[site_idx];
-                    let nid = site_info.node_id;
+                    let pin_info = &net_graph.placed_pins[pin_idx];
+                    let nid = pin_info.node_id;
                     let cid = net_graph.comp_of[nid];
                     components.insert(cid);
-                    members.push((nid, cid, site_info.display_name()));
+                    members.push((nid, cid, pin_info.display_name()));
                 }
             }
             self.choices.push(InternalChoice {
@@ -152,7 +152,7 @@ impl InternalChoices {
                 logical_endpoints: vec![endpoint.clone()],
                 declaration: format!("{inst_name}.{} {decl}", cport.name),
                 occurrence_path: inst_name.to_string(),
-                site_key: single_site_key,
+                pin_key: single_pin_key,
                 terminal_owner: String::new(),
                 terminal_owner_is_fallback: false,
                 terminal_scope: String::new(),
@@ -188,7 +188,7 @@ impl InternalChoices {
                 .collect(),
             declaration: format!("parent terminal `{ep_label}` ({})", tp.piece_id),
             occurrence_path: String::new(),
-            site_key: tp.piece_id.clone(),
+            pin_key: tp.piece_id.clone(),
             terminal_owner: tp.owner.clone(),
             terminal_owner_is_fallback: tp.fallback_owner,
             terminal_scope: tp.scope.clone(),
@@ -226,12 +226,12 @@ fn terminal_devices(endpoints: &[String]) -> Vec<String> {
 #[derive(Clone, Debug)]
 pub(super) struct PublicChoice {
     pub(super) components: BTreeSet<CompId>,
-    /// `(site_key, Option<(comp_id, representative_node_id)>)` for each pin in
+    /// `(pin_key, Option<(comp_id, representative_node_id)>)` for each pin in
     /// the choice; `None` marks a pin whose export support check failed.
-    pub(super) sites: Vec<(String, Option<(CompId, usize)>)>,
+    pub(super) pins: Vec<(String, Option<(CompId, usize)>)>,
     /// True iff this choice is non-empty and every pin in it passed export
     /// support validation (only valid choices may cover internal choices).
-    pub(super) all_sites_valid: bool,
+    pub(super) all_pins_valid: bool,
     pub(super) declaration: String,
     /// Canonical `SourceHandle.handle` for an explicit `connect(...)`
     /// declaration, keeping multiple `connect` calls on one port distinct.
@@ -366,7 +366,7 @@ pub(super) fn forwarded_child_port<'a>(
     Some((cport, port_requirements(interface, cport)))
 }
 
-/// Reduces a placed child port's published requirements into `(site_keys, decl)`
+/// Reduces a placed child port's published requirements into `(pin_keys, decl)`
 /// choices. Optional pins produce no choice.
 fn reduce_child_port_choices(
     port: &InterfacePort,
@@ -375,9 +375,9 @@ fn reduce_child_port_choices(
     let mut out: Vec<(Vec<String>, String)> = Vec::new();
     let mut has_explicit = false;
     let active_keys: Vec<String> = port
-        .sites
+        .pins
         .iter()
-        .filter(|s| !s.optional_site)
+        .filter(|s| !s.optional_pin)
         .map(|s| s.key.clone())
         .collect();
     let active_set: HashSet<&str> = active_keys.iter().map(String::as_str).collect();
@@ -388,15 +388,15 @@ fn reduce_child_port_choices(
                 has_explicit = true;
                 match c.form.as_known() {
                     Some(ConnectForm::CONNECT_FORM_ALL_OF) => {
-                        let decl = format!("requires all_of {:?}", c.site_keys);
-                        for k in &c.site_keys {
+                        let decl = format!("requires all_of {:?}", c.pin_keys);
+                        for k in &c.pin_keys {
                             out.push((vec![k.clone()], format!("requires pin `{k}` ({decl})")));
                         }
                     }
                     Some(ConnectForm::CONNECT_FORM_ANY_OF) => {
                         out.push((
-                            c.site_keys.clone(),
-                            format!("requires any_of {:?}", c.site_keys),
+                            c.pin_keys.clone(),
+                            format!("requires any_of {:?}", c.pin_keys),
                         ));
                     }
                     _ => {}
@@ -411,9 +411,9 @@ fn reduce_child_port_choices(
                             Some(ConnectForm::CONNECT_FORM_ALL_OF) => {
                                 let decl = format!(
                                     "requires all_of {:?} (forwarded from {origin_tag})",
-                                    c.site_keys
+                                    c.pin_keys
                                 );
-                                for k in &c.site_keys {
+                                for k in &c.pin_keys {
                                     let desc = if k.is_empty() {
                                         format!("requires forwarded pin ({origin_tag})")
                                     } else {
@@ -424,10 +424,10 @@ fn reduce_child_port_choices(
                             }
                             Some(ConnectForm::CONNECT_FORM_ANY_OF) => {
                                 out.push((
-                                    c.site_keys.clone(),
+                                    c.pin_keys.clone(),
                                     format!(
                                         "requires any_of {:?} (forwarded from {origin_tag})",
-                                        c.site_keys
+                                        c.pin_keys
                                     ),
                                 ));
                             }
@@ -435,7 +435,7 @@ fn reduce_child_port_choices(
                         }
                     }
                 } else {
-                    for k in &fwd.site_keys {
+                    for k in &fwd.pin_keys {
                         if active_set.contains(k.as_str()) {
                             let desc = if k.is_empty() {
                                 format!("requires forwarded pin ({origin_tag})")
@@ -464,7 +464,7 @@ fn reduce_child_port_choices(
     out
 }
 
-/// Reduces a published parent port's requirements into `(site_keys, decl,
+/// Reduces a published parent port's requirements into `(pin_keys, decl,
 /// source_handle)` public choices. A `WholeForward` inherits the exact
 /// requirements of the forwarded direct child port.
 pub(super) fn reduce_parent_port_choices(
@@ -475,9 +475,9 @@ pub(super) fn reduce_parent_port_choices(
     let mut out: Vec<(Vec<String>, String, Option<String>)> = Vec::new();
     let mut has_explicit = false;
     let active_keys: Vec<String> = port
-        .sites
+        .pins
         .iter()
-        .filter(|s| !s.optional_site)
+        .filter(|s| !s.optional_pin)
         .map(|s| s.key.clone())
         .collect();
 
@@ -488,25 +488,25 @@ pub(super) fn reduce_parent_port_choices(
                 match c.form.as_known() {
                     Some(ConnectForm::CONNECT_FORM_ALL_OF) => {
                         let decl =
-                            format!("connect(port({:?}), all_of = {:?})", port.name, c.site_keys);
+                            format!("connect(port({:?}), all_of = {:?})", port.name, c.pin_keys);
                         let handle = physical_interface::connect_source_handle(
                             &port.name,
                             ConnectForm::CONNECT_FORM_ALL_OF,
-                            &c.site_keys,
+                            &c.pin_keys,
                         );
-                        for k in &c.site_keys {
+                        for k in &c.pin_keys {
                             out.push((vec![k.clone()], decl.clone(), Some(handle.clone())));
                         }
                     }
                     Some(ConnectForm::CONNECT_FORM_ANY_OF) => {
                         let decl =
-                            format!("connect(port({:?}), any_of = {:?})", port.name, c.site_keys);
+                            format!("connect(port({:?}), any_of = {:?})", port.name, c.pin_keys);
                         let handle = physical_interface::connect_source_handle(
                             &port.name,
                             ConnectForm::CONNECT_FORM_ANY_OF,
-                            &c.site_keys,
+                            &c.pin_keys,
                         );
-                        out.push((c.site_keys.clone(), decl, Some(handle)));
+                        out.push((c.pin_keys.clone(), decl, Some(handle)));
                     }
                     _ => {}
                 }
@@ -522,12 +522,12 @@ pub(super) fn reduce_parent_port_choices(
                     for c in &fwd.resolved_connects {
                         match c.form.as_known() {
                             Some(ConnectForm::CONNECT_FORM_ALL_OF) => {
-                                for k in &c.site_keys {
+                                for k in &c.pin_keys {
                                     out.push((vec![k.clone()], fwd_decl.clone(), None));
                                 }
                             }
                             Some(ConnectForm::CONNECT_FORM_ANY_OF) => {
-                                out.push((c.site_keys.clone(), fwd_decl.clone(), None));
+                                out.push((c.pin_keys.clone(), fwd_decl.clone(), None));
                             }
                             _ => {}
                         }
@@ -535,7 +535,7 @@ pub(super) fn reduce_parent_port_choices(
                 } else {
                     let active_set: HashSet<&str> =
                         active_keys.iter().map(String::as_str).collect();
-                    for k in &fwd.site_keys {
+                    for k in &fwd.pin_keys {
                         if active_set.contains(k.as_str()) {
                             out.push((vec![k.clone()], fwd_decl.clone(), None));
                         }

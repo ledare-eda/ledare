@@ -142,7 +142,7 @@ fn block_ports_without_pins_are_refused_in_the_front_end() {
     );
 }
 
-fn multi_site_diagram(sites_block: &str, optional: &str, requires_block: &str) -> String {
+fn multi_pin_diagram(pins_block: &str, optional: &str, requires_block: &str) -> String {
     let opt_line = if optional.is_empty() {
         String::new()
     } else {
@@ -169,7 +169,7 @@ fn multi_site_diagram(sites_block: &str, optional: &str, requires_block: &str) -
             expose(
                 port("vdd"),
                 pins = {{
-{sites_block}                }},
+{pins_block}                }},
 {opt_line}            ),
         ],
         requires_from_parent = [
@@ -183,7 +183,7 @@ fn multi_site_diagram(sites_block: &str, optional: &str, requires_block: &str) -
 #[test]
 fn static_policy_checks_accept_valid_forms_and_reject_invalid_ones() {
     let facts = simple_facts(&["vdd"], &[]);
-    let three_sites = "                    \"a\": c1,\n                    \"b\": c2,\n                    \"c\": c3,\n";
+    let three_pins = "                    \"a\": c1,\n                    \"b\": c2,\n                    \"c\": c3,\n";
 
     // 1. Valid: `all_pins = True`, `all_of`, `any_of`, overlapping non-contained `(a,b)` + `(b,c)`.
     for valid_req in [
@@ -192,26 +192,26 @@ fn static_policy_checks_accept_valid_forms_and_reject_invalid_ones() {
         "            connect(port(\"vdd\"), any_of = [\"a\", \"b\", \"c\"]),\n",
         "            connect(port(\"vdd\"), any_of = [\"a\", \"b\"]),\n            connect(port(\"vdd\"), any_of = [\"b\", \"c\"]),\n",
     ] {
-        let txt = multi_site_diagram(three_sites, "", valid_req);
+        let txt = multi_pin_diagram(three_pins, "", valid_req);
         resolve_text(&txt, &facts)
             .unwrap_or_else(|e| panic!("expected valid for {valid_req}: {e:?}"));
     }
 
     // 2. Valid single-pin: omitted connect, explicit `all_pins = True`, or singleton naming sole pin.
-    let one_site = "                    \"only_s\": c1,\n";
+    let one_pin = "                    \"only_s\": c1,\n";
     for valid_single in [
         "",
         "            connect(port(\"vdd\"), all_pins = True),\n",
         "            connect(port(\"vdd\"), all_of = [\"only_s\"]),\n",
         "            connect(port(\"vdd\"), any_of = [\"only_s\"]),\n",
     ] {
-        let txt = multi_site_diagram(one_site, "", valid_single);
+        let txt = multi_pin_diagram(one_pin, "", valid_single);
         resolve_text(&txt, &facts)
             .unwrap_or_else(|e| panic!("expected valid single-pin {valid_single}: {e:?}"));
     }
 
     // 3. Missing policy on multi-pin port: shows BOTH `all_pins = True` AND `any_of`.
-    let missing_txt = multi_site_diagram(three_sites, "", "");
+    let missing_txt = multi_pin_diagram(three_pins, "", "");
     let errs = resolve_text(&missing_txt, &facts).expect_err("missing policy must fail");
     let joined = errs.join("\n");
     assert!(
@@ -220,8 +220,8 @@ fn static_policy_checks_accept_valid_forms_and_reject_invalid_ones() {
     );
 
     // 4. Uncovered pins: shows existing active declarations alongside uncovered pins.
-    let uncovered_txt = multi_site_diagram(
-        three_sites,
+    let uncovered_txt = multi_pin_diagram(
+        three_pins,
         "",
         "            connect(port(\"vdd\"), all_of = [\"a\"]),\n",
     );
@@ -233,7 +233,7 @@ fn static_policy_checks_accept_valid_forms_and_reject_invalid_ones() {
     );
 
     // 5. Optional-only rejected.
-    let opt_only = multi_site_diagram(
+    let opt_only = multi_pin_diagram(
         "                    \"a\": c1,\n                    \"b\": c2,\n",
         "[\"a\", \"b\"]",
         "",
@@ -242,8 +242,8 @@ fn static_policy_checks_accept_valid_forms_and_reject_invalid_ones() {
     assert!(errs.join("\n").contains("optional"), "{errs:?}");
 
     // 6. Optional pin named in `connect` rejected.
-    let opt_in_conn = multi_site_diagram(
-        three_sites,
+    let opt_in_conn = multi_pin_diagram(
+        three_pins,
         "[\"c\"]",
         "            connect(port(\"vdd\"), all_of = [\"a\", \"b\", \"c\"]),\n",
     );
@@ -251,8 +251,8 @@ fn static_policy_checks_accept_valid_forms_and_reject_invalid_ones() {
     assert!(errs.join("\n").contains("optional"), "{errs:?}");
 
     // 7. Static redundancy: `(a, b)` subsuming `(a, b, c)` rejected, showing both sources!
-    let redundant = multi_site_diagram(
-        three_sites,
+    let redundant = multi_pin_diagram(
+        three_pins,
         "",
         "            connect(port(\"vdd\"), any_of = [\"a\", \"b\"]),\n            connect(port(\"vdd\"), any_of = [\"a\", \"b\", \"c\"]),\n",
     );
@@ -537,11 +537,11 @@ layout(
 
     // 6. Reaching through private subcell with `pin(port("XD.vdd"))` or `landmark_of(part("XD"), ...)` is rejected
     //    naming intervening private subcell and row.
-    let reach_site = nested_ok.replace(
+    let reach_pin = nested_ok.replace(
         "forward(port(\"XD.vdd\")),\n                expose(net(\"vss\"), contact_set(r_in, net(\"vss\"), key = \"main\")),",
         "expose(net(\"vdd\"), pin(port(\"XD.vdd\"))),\n                expose(net(\"vss\"), contact_set(r_in, net(\"vss\"), key = \"main\")),",
     );
-    let err = resolve_text(&reach_site, &facts)
+    let err = resolve_text(&reach_pin, &facts)
         .expect_err("pin() reaching through private subcell must fail")
         .join("\n");
     assert!(
@@ -743,8 +743,8 @@ layout(
         .join("\n");
     assert!(err.contains("multi-pin") || err.contains("pin"), "{err}");
 
-    let bad_site = valid.replace("key = \"opt\"", "key = \"ghost\"");
-    let err = resolve_text(&bad_site, &facts)
+    let bad_pin = valid.replace("key = \"opt\"", "key = \"ghost\"");
+    let err = resolve_text(&bad_pin, &facts)
         .expect_err("unknown pin key must fail")
         .join("\n");
     assert!(err.contains("ghost"), "{err}");

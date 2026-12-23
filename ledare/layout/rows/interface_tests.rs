@@ -18,14 +18,15 @@ use circuit_rust_proto::ledare::{Connection, Instance, Module, Port};
 use geometry::{Rect, Transform};
 use physical_interface::Region;
 use physical_interface_rust_proto::ledare::{
-    Axis, DesignatedConductor, InterfaceIdentity, InterfacePort, Landmark, PhysicalInterface, Site,
+    Axis, DesignatedConductor, InterfaceIdentity, InterfacePin, InterfacePort, Landmark,
+    PhysicalInterface,
 };
 use tech::LeastRows;
 
 use crate::checking::{Devices, Grounds};
 use crate::declarations::{
-    CellRow, FilterScope, Instances, PinFilter, PinRef, RowImage, SiteCandidate, Taps,
-    resolve_pin_site_filter,
+    CellRow, FilterScope, Instances, PinCandidate, PinFilter, PinRef, RowImage, Taps,
+    resolve_pin_filter,
 };
 use crate::fixtures::tech;
 use crate::instances::{self, Children};
@@ -113,20 +114,20 @@ fn make_checked_interface(
     }
 }
 
-fn rect_site(key: &str, layer: &str, r: Rect, orient: Axis, optional_site: bool) -> Site {
+fn rect_pin(key: &str, layer: &str, r: Rect, orient: Axis, optional_pin: bool) -> InterfacePin {
     let reg = Region::from_rects([r]).unwrap();
-    Site {
+    InterfacePin {
         key: key.into(),
         layer: layer.into(),
         region: MessageField::some(reg.to_proto()),
         straight_orientation: EnumValue::from(orient),
-        optional_site,
+        optional_pin,
         ..Default::default()
     }
 }
 
 #[test]
-fn checked_child_projects_one_contact_per_site_and_preserves_orientations_across_all_8_ways() {
+fn checked_child_projects_one_contact_per_pin_and_preserves_orientations_across_all_8_ways() {
     let t = tech("sky130A");
     // Test a 1,000 nm wide vertical column at lengths 400, 1,000 (square!), and 1,200 nm,
     // plus a port with 3 raw physical pins but only 2 public pins (including 1 optional),
@@ -153,15 +154,15 @@ fn checked_child_projects_one_contact_per_site_and_preserves_orientations_across
             vec![
                 InterfacePort {
                     name: "vss".into(),
-                    sites: vec![
-                        rect_site(
+                    pins: vec![
+                        rect_pin(
                             "a",
                             "m1",
                             Rect::new(0, 0, 400, 200),
                             Axis::AXIS_HORIZONTAL,
                             false,
                         ),
-                        rect_site(
+                        rect_pin(
                             "probe",
                             "m1",
                             Rect::new(1200, 0, 1600, 200),
@@ -173,8 +174,8 @@ fn checked_child_projects_one_contact_per_site_and_preserves_orientations_across
                 },
                 InterfacePort {
                     name: "col".into(),
-                    single_unnamed_site: true,
-                    sites: vec![rect_site("", "m2", col_rect, Axis::AXIS_VERTICAL, false)],
+                    single_unnamed_pin: true,
+                    pins: vec![rect_pin("", "m2", col_rect, Axis::AXIS_VERTICAL, false)],
                     ..Default::default()
                 },
             ],
@@ -273,10 +274,10 @@ fn checked_child_projects_one_contact_per_site_and_preserves_orientations_across
                 assert_eq!(placed.pins.len(), 3, "1 contact per public pin");
                 let vss_pins: Vec<_> = placed.pins.iter().filter(|p| p.port == "vss").collect();
                 assert_eq!(vss_pins.len(), 2);
-                assert_eq!(vss_pins[0].site_key, "a");
-                assert!(!vss_pins[0].optional_site);
-                assert_eq!(vss_pins[1].site_key, "probe");
-                assert!(vss_pins[1].optional_site);
+                assert_eq!(vss_pins[0].pin_key, "a");
+                assert!(!vss_pins[0].optional_pin);
+                assert_eq!(vss_pins[1].pin_key, "probe");
+                assert!(vss_pins[1].optional_pin);
 
                 // Verify directed vertical column preserves orientation through all 8 transforms,
                 // INCLUDING the 1000x1000 square proportion!
@@ -291,7 +292,7 @@ fn checked_child_projects_one_contact_per_site_and_preserves_orientations_across
                     Axis::AXIS_VERTICAL
                 };
                 assert_eq!(
-                    col_pin.site_orientation, expected_col_axis,
+                    col_pin.pin_orientation, expected_col_axis,
                     "len={col_len} mirrored={mirrored} turn={turn}"
                 );
                 // Check transformed landmark axes and exact quarter-nm coordinates match `transform_line_quarter_nm`.
@@ -343,79 +344,79 @@ impl FilterScope for TestScope {
 }
 
 #[test]
-fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
+fn pin_and_pin_filter_resolution_covers_all_rules_and_edge_cases() {
     let candidates = vec![
-        SiteCandidate {
+        PinCandidate {
             index: 0,
             device: "X1",
             terminal: "a",
-            site_key: "left",
-            optional_site: false,
-            checked_site: true,
+            pin_key: "left",
+            optional_pin: false,
+            checked_pin: true,
         },
-        SiteCandidate {
+        PinCandidate {
             index: 1,
             device: "X1",
             terminal: "a",
-            site_key: "right",
-            optional_site: false,
-            checked_site: true,
+            pin_key: "right",
+            optional_pin: false,
+            checked_pin: true,
         },
-        SiteCandidate {
+        PinCandidate {
             index: 2,
             device: "X1",
             terminal: "a",
-            site_key: "probe",
-            optional_site: true,
-            checked_site: true,
+            pin_key: "probe",
+            optional_pin: true,
+            checked_pin: true,
         },
-        SiteCandidate {
+        PinCandidate {
             index: 3,
             device: "X1",
             terminal: "b",
-            site_key: "left",
-            optional_site: false,
-            checked_site: true,
+            pin_key: "left",
+            optional_pin: false,
+            checked_pin: true,
         },
-        SiteCandidate {
+        PinCandidate {
             index: 4,
             device: "X1",
             terminal: "b",
-            site_key: "right",
-            optional_site: false,
-            checked_site: true,
+            pin_key: "right",
+            optional_pin: false,
+            checked_pin: true,
         },
-        SiteCandidate {
+        PinCandidate {
             index: 5,
             device: "X1",
             terminal: "b",
-            site_key: "probe",
-            optional_site: true,
-            checked_site: true,
+            pin_key: "probe",
+            optional_pin: true,
+            checked_pin: true,
         },
-        SiteCandidate {
+        PinCandidate {
             index: 6,
             device: "X2",
             terminal: "inp",
-            site_key: "left",
-            optional_site: false,
-            checked_site: true,
+            pin_key: "left",
+            optional_pin: false,
+            checked_pin: true,
         },
-        SiteCandidate {
+        PinCandidate {
             index: 7,
             device: "X2",
             terminal: "inp",
-            site_key: "right",
-            optional_site: false,
-            checked_site: true,
+            pin_key: "right",
+            optional_pin: false,
+            checked_pin: true,
         },
-        SiteCandidate {
+        PinCandidate {
             index: 8,
             device: "X2",
             terminal: "inp",
-            site_key: "probe",
-            optional_site: true,
-            checked_site: true,
+            pin_key: "probe",
+            optional_pin: true,
+            checked_pin: true,
         },
     ];
     let mut devices = BTreeMap::new();
@@ -434,11 +435,11 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
     };
 
     // 1. Default excludes optional pins (`2`, `5`, `8`), preserves physical order.
-    let def = resolve_pin_site_filter(&candidates, "sig", None, &scope, false).unwrap();
+    let def = resolve_pin_filter(&candidates, "sig", None, &scope, false).unwrap();
     assert_eq!(def, vec![0, 1, 3, 4, 6, 7]);
 
     // 2. `key = "left"` expands on EVERY participating pin (both tied pins of X1 AND renamed X2.inp)!
-    let only_left = resolve_pin_site_filter(
+    let only_left = resolve_pin_filter(
         &candidates,
         "sig",
         Some(&PinFilter::Key("left".into())),
@@ -449,7 +450,7 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
     assert_eq!(only_left, vec![0, 3, 6]);
 
     // 4. Bare pin + one of its OPTIONAL pins is ALLOWED in `only`.
-    let bare_plus_opt = resolve_pin_site_filter(
+    let bare_plus_opt = resolve_pin_filter(
         &candidates,
         "sig",
         Some(&PinFilter::Only(vec![
@@ -463,7 +464,7 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
     assert_eq!(bare_plus_opt, vec![6, 7, 8]);
 
     // 5. Bare pin + one of its ORDINARY pins is REJECTED as an overlap!
-    let err = resolve_pin_site_filter(
+    let err = resolve_pin_filter(
         &candidates,
         "sig",
         Some(&PinFilter::Only(vec![
@@ -480,7 +481,7 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
     );
 
     // 6. Stale pin key rejected EVEN IN `without`.
-    let err = resolve_pin_site_filter(
+    let err = resolve_pin_filter(
         &candidates,
         "sig",
         Some(&PinFilter::Without(vec![PinRef::keyed(
@@ -493,7 +494,7 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
     assert!(err.contains("stale"), "{err}");
 
     // 7. Optional pin rejected in `without`, explaining it is already excluded.
-    let err = resolve_pin_site_filter(
+    let err = resolve_pin_filter(
         &candidates,
         "sig",
         Some(&PinFilter::Without(vec![PinRef::keyed(
@@ -506,7 +507,7 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
     assert!(err.contains("optional"), "{err}");
 
     // 8. Empty filtered result rejected when `allow_empty_filtered == false`.
-    let err = resolve_pin_site_filter(
+    let err = resolve_pin_filter(
         &candidates,
         "sig",
         Some(&PinFilter::Without(vec![
@@ -514,19 +515,19 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
                 device: "X1".into(),
                 terminal: "a".into(),
                 block: true,
-                site: None,
+                pin_key: None,
             },
             PinRef {
                 device: "X1".into(),
                 terminal: "b".into(),
                 block: true,
-                site: None,
+                pin_key: None,
             },
             PinRef {
                 device: "X2".into(),
                 terminal: "inp".into(),
                 block: true,
-                site: None,
+                pin_key: None,
             },
         ])),
         &scope,
@@ -537,8 +538,8 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
 
     // 9. Missing pin key on ONE participating pin fails naming occurrence, port, and available names.
     let mut partial = candidates.clone();
-    partial.retain(|c| !(c.device == "X2" && c.site_key == "right"));
-    let err = resolve_pin_site_filter(
+    partial.retain(|c| !(c.device == "X2" && c.pin_key == "right"));
+    let err = resolve_pin_filter(
         &partial,
         "sig",
         Some(&PinFilter::Key("right".into())),
@@ -556,7 +557,7 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
         device_row: true,
         devices,
     };
-    let err = resolve_pin_site_filter(
+    let err = resolve_pin_filter(
         &candidates,
         "sig",
         Some(&PinFilter::Key("left".into())),
@@ -604,8 +605,8 @@ fn align_lines_quarter_nm_divisibility_off_axis_rail_in_mirrored_frame_and_verti
                 outline,
                 vec![InterfacePort {
                     name: "vss".into(),
-                    single_unnamed_site: true,
-                    sites: vec![rect_site(
+                    single_unnamed_pin: true,
+                    pins: vec![rect_pin(
                         "",
                         "m1",
                         Rect::new(0, 0, 2000, 200),
@@ -627,8 +628,8 @@ fn align_lines_quarter_nm_divisibility_off_axis_rail_in_mirrored_frame_and_verti
                 outline,
                 vec![InterfacePort {
                     name: "vss".into(),
-                    single_unnamed_site: true,
-                    sites: vec![rect_site(
+                    single_unnamed_pin: true,
+                    pins: vec![rect_pin(
                         "",
                         "m1",
                         Rect::new(0, 0, 2000, 200),
@@ -820,8 +821,8 @@ fn align_lines_quarter_nm_divisibility_off_axis_rail_in_mirrored_frame_and_verti
         outline,
         vec![InterfacePort {
             name: "vss".into(),
-            single_unnamed_site: true,
-            sites: vec![rect_site(
+            single_unnamed_pin: true,
+            pins: vec![rect_pin(
                 "",
                 "m1",
                 Rect::new(0, 0, 2000, 200),
@@ -1113,8 +1114,8 @@ fn designated_conductor_strip_transforms_across_all_orientations_and_preserves_m
         outline: MessageField::some(rect_msg(0, 0, 4200, 4000)),
         ports: vec![InterfacePort {
             name: "vss".into(),
-            single_unnamed_site: true,
-            sites: vec![Site {
+            single_unnamed_pin: true,
+            pins: vec![InterfacePin {
                 key: String::new(),
                 layer: "m3".into(),
                 region: MessageField::some(l_region.to_proto()),
@@ -1213,33 +1214,33 @@ fn designated_conductor_strip_transforms_across_all_orientations_and_preserves_m
             )
             .unwrap();
             assert_eq!(
-                vss_pin.site_orientation,
+                vss_pin.pin_orientation,
                 Axis::AXIS_UNSPECIFIED,
                 "straight_orientation must not be promoted from designated_conductor.orientation: \
                  mirrored={mirrored} turn={turn}"
             );
             assert_eq!(
-                vss_pin.site_designated_orientation, expected_axis,
+                vss_pin.pin_designated_orientation, expected_axis,
                 "mirrored={mirrored} turn={turn}"
             );
             assert_eq!(
-                vss_pin.site_designated_rect,
+                vss_pin.pin_designated_rect,
                 Some(expected_strip),
                 "mirrored={mirrored} turn={turn}"
             );
-            let effective_axis = physical_interface::placed_site_effective_orientation(
-                vss_pin.site_orientation,
-                vss_pin.site_designated_rect.is_some(),
-                vss_pin.site_designated_orientation,
+            let effective_axis = physical_interface::placed_pin_effective_orientation(
+                vss_pin.pin_orientation,
+                vss_pin.pin_designated_rect.is_some(),
+                vss_pin.pin_designated_orientation,
             );
             assert_eq!(
                 effective_axis, expected_axis,
                 "mirrored={mirrored} turn={turn}"
             );
-            let strip = physical_interface::placed_site_strip_rect(
+            let strip = physical_interface::placed_pin_strip_rect(
                 effective_axis,
-                vss_pin.site_designated_rect,
-                vss_pin.site_region.as_ref(),
+                vss_pin.pin_designated_rect,
+                vss_pin.pin_region.as_ref(),
             )
             .expect("designated strip resolves");
             assert_eq!(strip, expected_strip);
@@ -1521,7 +1522,7 @@ fn midline_pair_across_rows_accepts_pinned_gaps_and_rejects_free_or_auto_gaps() 
 }
 
 #[test]
-fn meet_rejects_same_placed_site_participating_in_multiple_meets() {
+fn meet_rejects_same_placed_pin_participating_in_multiple_meets() {
     use circuit_rust_proto::ledare::port;
     use physical_interface_rust_proto::ledare::MatingEnd;
 
@@ -1529,13 +1530,13 @@ fn meet_rejects_same_placed_site_participating_in_multiple_meets() {
 
     let t = tech("gf180mcuD");
     let outline = Rect::new(0, 0, 2000, 1200);
-    let left_site = Rect::new(200, 0, 480, 1200);
-    let right_site = Rect::new(1520, 0, 1800, 1200);
+    let left_pin = Rect::new(200, 0, 480, 1200);
+    let right_pin = Rect::new(1520, 0, 1800, 1200);
     let lib = make_child_cell(
         "dual_vdd",
         "gf180mcuD",
         outline,
-        &[("vdd", "m3", left_site), ("vdd", "m3", right_site)],
+        &[("vdd", "m3", left_pin), ("vdd", "m3", right_pin)],
     );
     let vertical_mating = |r: Rect| {
         MessageField::some(DesignatedConductor {
@@ -1565,22 +1566,20 @@ fn meet_rejects_same_placed_site_participating_in_multiple_meets() {
         outline,
         vec![InterfacePort {
             name: "vdd".into(),
-            single_unnamed_site: false,
-            sites: vec![
-                Site {
+            single_unnamed_pin: false,
+            pins: vec![
+                InterfacePin {
                     key: "left".into(),
                     layer: "m3".into(),
-                    region: MessageField::some(Region::from_rects([left_site]).unwrap().to_proto()),
-                    designated: vertical_mating(left_site),
+                    region: MessageField::some(Region::from_rects([left_pin]).unwrap().to_proto()),
+                    designated: vertical_mating(left_pin),
                     ..Default::default()
                 },
-                Site {
+                InterfacePin {
                     key: "right".into(),
                     layer: "m3".into(),
-                    region: MessageField::some(
-                        Region::from_rects([right_site]).unwrap().to_proto(),
-                    ),
-                    designated: vertical_mating(right_site),
+                    region: MessageField::some(Region::from_rects([right_pin]).unwrap().to_proto()),
+                    designated: vertical_mating(right_pin),
                     ..Default::default()
                 },
             ],
@@ -1706,13 +1705,13 @@ fn meet_rejects_same_placed_site_participating_in_multiple_meets() {
                 device: "XA".into(),
                 terminal: "vdd".into(),
                 block: true,
-                site: Some("right".into()),
+                pin_key: Some("right".into()),
             }])),
             Some(PinFilter::Only(vec![PinRef {
                 device: "XB".into(),
                 terminal: "vdd".into(),
                 block: true,
-                site: Some("right".into()),
+                pin_key: Some("right".into()),
             }])),
         ),
     ];
@@ -1754,15 +1753,15 @@ fn meet_rejects_same_placed_site_participating_in_multiple_meets() {
 }
 
 #[test]
-fn align_site_rejects_omitted_key_for_sole_named_site() {
+fn align_pin_rejects_omitted_key_for_sole_named_pin() {
     let t = tech("gf180mcuD");
     let outline = Rect::new(0, 0, 2000, 1600);
-    let site_rect = Rect::new(0, 400, 2000, 800);
+    let pin_rect = Rect::new(0, 400, 2000, 800);
     let lib = make_child_cell(
         "named_one",
         "gf180mcuD",
         outline,
-        &[("vss", "m1", site_rect)],
+        &[("vss", "m1", pin_rect)],
     );
     let iface = make_checked_interface(
         "named_one",
@@ -1770,17 +1769,17 @@ fn align_site_rejects_omitted_key_for_sole_named_site() {
         outline,
         vec![InterfacePort {
             name: "vss".into(),
-            single_unnamed_site: false,
-            sites: vec![Site {
+            single_unnamed_pin: false,
+            pins: vec![InterfacePin {
                 key: "bus".into(),
                 layer: "m1".into(),
-                region: MessageField::some(Region::from_rects([site_rect]).unwrap().to_proto()),
+                region: MessageField::some(Region::from_rects([pin_rect]).unwrap().to_proto()),
                 designated: MessageField::some(DesignatedConductor {
                     orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                    x0: site_rect.x0,
-                    y0: site_rect.y0,
-                    x1: site_rect.x1,
-                    y1: site_rect.y1,
+                    x0: pin_rect.x0,
+                    y0: pin_rect.y0,
+                    x1: pin_rect.x1,
+                    y1: pin_rect.y1,
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -1857,7 +1856,7 @@ fn align_site_rejects_omitted_key_for_sole_named_site() {
         fill_groups: &[],
         units: &empty_units,
     };
-    let run_align = |site_key: &str| {
+    let run_align = |pin_key: &str| {
         let mut r0 = Taps::on("vss");
         r0.name = "r0".into();
         let f0 = Frame {
@@ -1889,10 +1888,10 @@ fn align_site_rejects_omitted_key_for_sole_named_site() {
         let links = vec![DeclaredAlignLink {
             frame: 1,
             reference: 0,
-            anchor: DeclaredAlignAnchor::Site {
+            anchor: DeclaredAlignAnchor::Pin {
                 instance: "XB".into(),
                 port: "vss".into(),
-                site: site_key.into(),
+                pin_key: pin_key.into(),
             },
             ref_anchor: DeclaredAlignAnchor::Row("r0".into()),
         }];
@@ -1927,22 +1926,22 @@ fn align_site_rejects_omitted_key_for_sole_named_site() {
         .unwrap()
         .shape
         .rect;
-    let xb_site_rect = placed
+    let xb_pin_rect = placed
         .rows
         .iter()
         .find(|r| r.name == "rb")
         .unwrap()
         .contacts
         .iter()
-        .find(|c| c.site_key == "bus")
+        .find(|c| c.pin_key == "bus")
         .unwrap()
         .shape
         .rect;
-    assert_eq!(r0_rect.y0 + r0_rect.y1, xb_site_rect.y0 + xb_site_rect.y1);
+    assert_eq!(r0_rect.y0 + r0_rect.y1, xb_pin_rect.y0 + xb_pin_rect.y1);
 }
 
 #[test]
-fn meet_refuses_nonrectangular_selected_site_and_allows_rectangular_sibling() {
+fn meet_refuses_nonrectangular_selected_pin_and_allows_rectangular_sibling() {
     use circuit_rust_proto::ledare::port;
     use physical_interface_rust_proto::ledare::MatingEnd;
 
@@ -1976,8 +1975,8 @@ fn meet_refuses_nonrectangular_selected_site_and_allows_rectangular_sibling() {
     ])
     .expect("valid U-shaped region");
     let center_rect = Rect::new(1300, 0, 1900, 400);
-    let mut center_site = rect_site("center", "m1", center_rect, Axis::AXIS_VERTICAL, true);
-    center_site.designated = MessageField::some(DesignatedConductor {
+    let mut center_pin = rect_pin("center", "m1", center_rect, Axis::AXIS_VERTICAL, true);
+    center_pin.designated = MessageField::some(DesignatedConductor {
         orientation: EnumValue::from(Axis::AXIS_VERTICAL),
         x0: center_rect.x0,
         y0: center_rect.y0,
@@ -1991,8 +1990,8 @@ fn meet_refuses_nonrectangular_selected_site_and_allows_rectangular_sibling() {
         ..Default::default()
     });
     let lower_rect = Rect::new(1300, 800, 1900, 1200);
-    let mut lower_site = rect_site("", "m1", lower_rect, Axis::AXIS_VERTICAL, false);
-    lower_site.designated = MessageField::some(DesignatedConductor {
+    let mut lower_pin = rect_pin("", "m1", lower_rect, Axis::AXIS_VERTICAL, false);
+    lower_pin.designated = MessageField::some(DesignatedConductor {
         orientation: EnumValue::from(Axis::AXIS_VERTICAL),
         x0: lower_rect.x0,
         y0: lower_rect.y0,
@@ -2011,17 +2010,17 @@ fn meet_refuses_nonrectangular_selected_site_and_allows_rectangular_sibling() {
         outline,
         vec![InterfacePort {
             name: "vss".into(),
-            single_unnamed_site: false,
-            sites: vec![
-                Site {
+            single_unnamed_pin: false,
+            pins: vec![
+                InterfacePin {
                     key: "arms".into(),
                     layer: "m1".into(),
                     region: MessageField::some(u_region.to_proto()),
                     straight_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
-                    optional_site: false,
+                    optional_pin: false,
                     ..Default::default()
                 },
-                center_site,
+                center_pin,
             ],
             ..Default::default()
         }],
@@ -2033,8 +2032,8 @@ fn meet_refuses_nonrectangular_selected_site_and_allows_rectangular_sibling() {
         outline,
         vec![InterfacePort {
             name: "vss".into(),
-            single_unnamed_site: true,
-            sites: vec![lower_site],
+            single_unnamed_pin: true,
+            pins: vec![lower_pin],
             ..Default::default()
         }],
         vec![],
@@ -2144,13 +2143,13 @@ fn meet_refuses_nonrectangular_selected_site_and_allows_rectangular_sibling() {
             source: None,
         }),
     ];
-    let run_meet = |only_site: &str| {
+    let run_meet = |only_pin: &str| {
         let meet = crate::declarations::Meet {
             a: crate::declarations::Pins {
                 row: "r_up".into(),
                 half: crate::declarations::Half::Whole,
                 net: "vss".into(),
-                filter: Some(PinFilter::Key(only_site.into())),
+                filter: Some(PinFilter::Key(only_pin.into())),
             },
             b: crate::declarations::Pins {
                 row: "r_lo".into(),
@@ -2199,8 +2198,8 @@ fn extreme_landmark_coordinate_returns_placement_diagnostic_instead_of_panicking
         outline,
         vec![InterfacePort {
             name: "vss".into(),
-            single_unnamed_site: true,
-            sites: vec![rect_site(
+            single_unnamed_pin: true,
+            pins: vec![rect_pin(
                 "",
                 "m1",
                 Rect::new(0, 0, 2000, 200),
@@ -2304,7 +2303,7 @@ fn extreme_landmark_coordinate_returns_placement_diagnostic_instead_of_panicking
 #[test]
 fn private_subcell_interface_projects_is_subcell_whole_forward_origins_and_landmarks() {
     use physical_interface_rust_proto::ledare::{
-        Requirement, SiteOrigin, WholeForwardRequirement, requirement,
+        PinOrigin, Requirement, WholeForwardRequirement, requirement,
     };
 
     let t = tech("gf180mcuD");
@@ -2330,9 +2329,9 @@ fn private_subcell_interface_projects_is_subcell_whole_forward_origins_and_landm
         ports: vec![
             InterfacePort {
                 name: "vdd".into(),
-                single_unnamed_site: false,
-                sites: vec![
-                    Site {
+                single_unnamed_pin: false,
+                pins: vec![
+                    InterfacePin {
                         key: "main".into(),
                         layer: "m3".into(),
                         region: MessageField::some(
@@ -2341,10 +2340,10 @@ fn private_subcell_interface_projects_is_subcell_whole_forward_origins_and_landm
                                 .to_proto(),
                         ),
                         straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                        optional_site: false,
+                        optional_pin: false,
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "aux".into(),
                         layer: "m3".into(),
                         region: MessageField::some(
@@ -2353,7 +2352,7 @@ fn private_subcell_interface_projects_is_subcell_whole_forward_origins_and_landm
                                 .to_proto(),
                         ),
                         straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                        optional_site: true,
+                        optional_pin: true,
                         ..Default::default()
                     },
                 ],
@@ -2361,8 +2360,8 @@ fn private_subcell_interface_projects_is_subcell_whole_forward_origins_and_landm
             },
             InterfacePort {
                 name: "vss".into(),
-                single_unnamed_site: true,
-                sites: vec![Site {
+                single_unnamed_pin: true,
+                pins: vec![InterfacePin {
                     key: String::new(),
                     layer: "m3".into(),
                     region: MessageField::some(vss_reg.to_proto()),
@@ -2375,10 +2374,10 @@ fn private_subcell_interface_projects_is_subcell_whole_forward_origins_and_landm
                         y1: 1400,
                         ..Default::default()
                     }),
-                    origins: vec![SiteOrigin {
+                    origins: vec![PinOrigin {
                         instance: "XD".into(),
                         port: "vss".into(),
-                        site_key: String::new(),
+                        pin_key: String::new(),
                         ..Default::default()
                     }],
                     ..Default::default()
@@ -2398,7 +2397,7 @@ fn private_subcell_interface_projects_is_subcell_whole_forward_origins_and_landm
                 WholeForwardRequirement {
                     instance: "XD".into(),
                     child_port: "vss".into(),
-                    site_keys: vec![String::new()],
+                    pin_keys: vec![String::new()],
                     ..Default::default()
                 },
             ))),
@@ -2547,12 +2546,12 @@ fn private_subcell_interface_projects_is_subcell_whole_forward_origins_and_landm
     assert_eq!(pi.ports.len(), 2);
 
     let vdd_port = pi.ports.iter().find(|p| p.name == "vdd").expect("vdd port");
-    assert!(!vdd_port.single_unnamed_site);
+    assert!(!vdd_port.single_unnamed_pin);
     assert!(vdd_port.whole_forward.is_none());
-    assert_eq!(vdd_port.site_keys, vec!["main", "aux"]);
+    assert_eq!(vdd_port.pin_keys, vec!["main", "aux"]);
 
     let vss_port = pi.ports.iter().find(|p| p.name == "vss").expect("vss port");
-    assert!(vss_port.single_unnamed_site);
+    assert!(vss_port.single_unnamed_pin);
     let wf = vss_port
         .whole_forward
         .as_ref()
@@ -2565,54 +2564,53 @@ fn private_subcell_interface_projects_is_subcell_whole_forward_origins_and_landm
         .iter()
         .find(|p| p.device == "sub_cell" && p.terminal == "vss")
         .expect("vss contact");
-    assert_eq!(vss_pin.site_designated_orientation, Axis::AXIS_VERTICAL);
-    assert_eq!(vss_pin.site_origins.len(), 1);
-    assert_eq!(vss_pin.site_origins[0].instance, "XD");
-    assert_eq!(vss_pin.site_origins[0].port, "vss");
+    assert_eq!(vss_pin.pin_designated_orientation, Axis::AXIS_VERTICAL);
+    assert_eq!(vss_pin.pin_origins.len(), 1);
+    assert_eq!(vss_pin.pin_origins[0].instance, "XD");
+    assert_eq!(vss_pin.pin_origins[0].port, "vss");
 
     let vdd_main = row
         .contacts
         .iter()
-        .find(|p| p.device == "sub_cell" && p.terminal == "vdd" && p.site_key == "main")
+        .find(|p| p.device == "sub_cell" && p.terminal == "vdd" && p.pin_key == "main")
         .expect("vdd main");
     let vdd_aux = row
         .contacts
         .iter()
-        .find(|p| p.device == "sub_cell" && p.terminal == "vdd" && p.site_key == "aux")
+        .find(|p| p.device == "sub_cell" && p.terminal == "vdd" && p.pin_key == "aux")
         .expect("vdd aux");
-    assert!(!vdd_main.optional_site);
-    assert!(vdd_aux.optional_site);
+    assert!(!vdd_main.optional_pin);
+    assert!(vdd_aux.optional_pin);
     assert!(
-        vdd_main.site_origins.is_empty(),
-        "private native pin must not fabricate subcell SiteOrigin"
+        vdd_main.pin_origins.is_empty(),
+        "private native pin must not fabricate subcell PinOrigin"
     );
 }
 
 #[test]
-fn rectangular_site_with_designated_conductor_keeps_unspecified_straight_orientation_across_turns()
-{
+fn rectangular_pin_with_designated_conductor_keeps_unspecified_straight_orientation_across_turns() {
     let t = tech("gf180mcuD");
     let outline = Rect::new(0, 0, 2000, 2000);
-    let site_rect = Rect::new(400, 565, 680, 1770);
-    let lib = make_child_cell("leaf", "gf180mcuD", outline, &[("d", "m3", site_rect)]);
+    let pin_rect = Rect::new(400, 565, 680, 1770);
+    let lib = make_child_cell("leaf", "gf180mcuD", outline, &[("d", "m3", pin_rect)]);
     let iface = make_checked_interface(
         "leaf",
         "gf180mcuD",
         outline,
         vec![InterfacePort {
             name: "d".into(),
-            single_unnamed_site: true,
-            sites: vec![Site {
+            single_unnamed_pin: true,
+            pins: vec![InterfacePin {
                 key: String::new(),
                 layer: "m3".into(),
-                region: MessageField::some(Region::from_rects([site_rect]).unwrap().to_proto()),
+                region: MessageField::some(Region::from_rects([pin_rect]).unwrap().to_proto()),
                 straight_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
                 designated: MessageField::some(DesignatedConductor {
                     orientation: EnumValue::from(Axis::AXIS_VERTICAL),
-                    x0: site_rect.x0,
-                    y0: site_rect.y0,
-                    x1: site_rect.x1,
-                    y1: site_rect.y1,
+                    x0: pin_rect.x0,
+                    y0: pin_rect.y0,
+                    x1: pin_rect.x1,
+                    y1: pin_rect.y1,
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -2691,19 +2689,19 @@ fn rectangular_site_with_designated_conductor_keeps_unspecified_straight_orienta
             .find(|p| p.port == "d")
             .expect("d pin");
         assert_eq!(
-            d_pin.site_orientation,
+            d_pin.pin_orientation,
             Axis::AXIS_UNSPECIFIED,
             "mirrored={mirrored} turn={turn}: straight_orientation must remain AXIS_UNSPECIFIED"
         );
         assert_eq!(
-            d_pin.site_designated_orientation, expected_des_axis,
+            d_pin.pin_designated_orientation, expected_des_axis,
             "mirrored={mirrored} turn={turn}: designated orientation must transform independently"
         );
         assert_eq!(
-            physical_interface::placed_site_effective_orientation(
-                d_pin.site_orientation,
-                d_pin.site_designated_rect.is_some(),
-                d_pin.site_designated_orientation,
+            physical_interface::placed_pin_effective_orientation(
+                d_pin.pin_orientation,
+                d_pin.pin_designated_rect.is_some(),
+                d_pin.pin_designated_orientation,
             ),
             expected_des_axis,
             "mirrored={mirrored} turn={turn}"
@@ -2712,7 +2710,7 @@ fn rectangular_site_with_designated_conductor_keeps_unspecified_straight_orienta
 }
 
 #[test]
-fn align_lines_private_contact_set_respects_optional_sites_and_key() {
+fn align_lines_private_contact_set_respects_optional_pins_and_key() {
     use crate::declarations::{Half, Pins};
 
     let t = tech("gf180mcuD");
@@ -2743,36 +2741,36 @@ fn align_lines_private_contact_set_respects_optional_sites_and_key() {
         ports: vec![
             InterfacePort {
                 name: "vdd".into(),
-                single_unnamed_site: false,
-                sites: vec![
-                    Site {
+                single_unnamed_pin: false,
+                pins: vec![
+                    InterfacePin {
                         key: "bus".into(),
                         layer: "m3".into(),
                         region: MessageField::some(
                             Region::from_rects([vdd_bus]).unwrap().to_proto(),
                         ),
                         straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                        optional_site: false,
+                        optional_pin: false,
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "left".into(),
                         layer: "m3".into(),
                         region: MessageField::some(
                             Region::from_rects([vdd_left]).unwrap().to_proto(),
                         ),
                         straight_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
-                        optional_site: true,
+                        optional_pin: true,
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "right".into(),
                         layer: "m3".into(),
                         region: MessageField::some(
                             Region::from_rects([vdd_right]).unwrap().to_proto(),
                         ),
                         straight_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
-                        optional_site: true,
+                        optional_pin: true,
                         ..Default::default()
                     },
                 ],
@@ -2780,36 +2778,36 @@ fn align_lines_private_contact_set_respects_optional_sites_and_key() {
             },
             InterfacePort {
                 name: "vss".into(),
-                single_unnamed_site: false,
-                sites: vec![
-                    Site {
+                single_unnamed_pin: false,
+                pins: vec![
+                    InterfacePin {
                         key: "main".into(),
                         layer: "m3".into(),
                         region: MessageField::some(
                             Region::from_rects([vss_main]).unwrap().to_proto(),
                         ),
                         straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                        optional_site: false,
+                        optional_pin: false,
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "aux".into(),
                         layer: "m3".into(),
                         region: MessageField::some(
                             Region::from_rects([vss_aux]).unwrap().to_proto(),
                         ),
                         straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                        optional_site: false,
+                        optional_pin: false,
                         ..Default::default()
                     },
-                    Site {
+                    InterfacePin {
                         key: "probe".into(),
                         layer: "m3".into(),
                         region: MessageField::some(
                             Region::from_rects([vss_probe]).unwrap().to_proto(),
                         ),
                         straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
-                        optional_site: true,
+                        optional_pin: true,
                         ..Default::default()
                     },
                 ],
@@ -2985,7 +2983,7 @@ fn align_lines_private_contact_set_respects_optional_sites_and_key() {
     let bus_pin = mid_row
         .contacts
         .iter()
-        .find(|c| c.terminal == "vdd" && c.site_key == "bus")
+        .find(|c| c.terminal == "vdd" && c.pin_key == "bus")
         .expect("bus contact");
     let bus_mid_2 = i128::from(bus_pin.shape.rect.y0) + i128::from(bus_pin.shape.rect.y1);
     assert_eq!(bus_mid_2, tap_mid_2, "bus midline must match r_tap midline");
@@ -3014,7 +3012,7 @@ fn align_lines_private_contact_set_respects_optional_sites_and_key() {
     let main_pin = mid_row_w
         .contacts
         .iter()
-        .find(|c| c.terminal == "vss" && c.site_key == "main")
+        .find(|c| c.terminal == "vss" && c.pin_key == "main")
         .expect("main contact");
     let main_mid_2 = i128::from(main_pin.shape.rect.y0) + i128::from(main_pin.shape.rect.y1);
     assert_eq!(
@@ -3155,7 +3153,7 @@ fn align_lines_private_contact_set_respects_optional_sites_and_key() {
             .unwrap()
             .contacts
             .iter()
-            .find(|c| c.device == "XL" && c.terminal == "vss" && c.site_key == "main")
+            .find(|c| c.device == "XL" && c.terminal == "vss" && c.pin_key == "main")
             .unwrap();
         i128::from(c.shape.rect.y0) + i128::from(c.shape.rect.y1)
     };
@@ -3190,7 +3188,7 @@ fn align_lines_private_contact_set_respects_optional_sites_and_key() {
             .unwrap()
             .contacts
             .iter()
-            .find(|c| c.device == "XL" && c.terminal == "vss" && c.site_key == "aux")
+            .find(|c| c.device == "XL" && c.terminal == "vss" && c.pin_key == "aux")
             .unwrap();
         i128::from(c.shape.rect.y0) + i128::from(c.shape.rect.y1)
     };
@@ -3226,7 +3224,7 @@ fn align_lines_private_contact_set_respects_optional_sites_and_key() {
             .unwrap()
             .contacts
             .iter()
-            .find(|c| c.device == "XL" && c.terminal == "vss" && c.site_key == "main")
+            .find(|c| c.device == "XL" && c.terminal == "vss" && c.pin_key == "main")
             .unwrap();
         i128::from(c.shape.rect.y0) + i128::from(c.shape.rect.y1)
     };
@@ -3246,7 +3244,7 @@ fn align_lines_private_contact_set_respects_optional_sites_and_key() {
 }
 
 #[test]
-fn private_subcell_disjoint_site_meets_succeed_and_overlapping_site_meets_fail() {
+fn private_subcell_disjoint_pin_meets_succeed_and_overlapping_pin_meets_fail() {
     use circuit_rust_proto::ledare::port;
     use physical_interface_rust_proto::ledare::MatingEnd;
 
@@ -3290,15 +3288,15 @@ fn private_subcell_disjoint_site_meets_succeed_and_overlapping_site_meets_fail()
         })
     };
     let make_iface = |two_only: bool| {
-        let mut sites = vec![
-            Site {
+        let mut pins = vec![
+            InterfacePin {
                 key: "pos".into(),
                 layer: "m3".into(),
                 region: MessageField::some(Region::from_rects([pos_r]).unwrap().to_proto()),
                 designated: vertical_mating(pos_r),
                 ..Default::default()
             },
-            Site {
+            InterfacePin {
                 key: "neg".into(),
                 layer: "m3".into(),
                 region: MessageField::some(Region::from_rects([neg_r]).unwrap().to_proto()),
@@ -3307,9 +3305,9 @@ fn private_subcell_disjoint_site_meets_succeed_and_overlapping_site_meets_fail()
             },
         ];
         if !two_only {
-            sites.insert(
+            pins.insert(
                 1,
-                Site {
+                InterfacePin {
                     key: "mid".into(),
                     layer: "m3".into(),
                     region: MessageField::some(Region::from_rects([mid_r]).unwrap().to_proto()),
@@ -3324,8 +3322,8 @@ fn private_subcell_disjoint_site_meets_succeed_and_overlapping_site_meets_fail()
             outline: MessageField::some(rect_msg(0, 0, 3000, 1200)),
             ports: vec![InterfacePort {
                 name: "vdd".into(),
-                single_unnamed_site: false,
-                sites,
+                single_unnamed_pin: false,
+                pins,
                 ..Default::default()
             }],
             ..Default::default()
@@ -3492,8 +3490,8 @@ fn checked_continuable_strips_and_ends_transform_across_all_8_orientations_both_
         outline,
         &[("h", "m1", h_strip), ("v", "m2", v_strip)],
     );
-    let mut h_site = rect_site("", "m1", h_strip, Axis::AXIS_HORIZONTAL, false);
-    h_site.designated = MessageField::some(DesignatedConductor {
+    let mut h_pin = rect_pin("", "m1", h_strip, Axis::AXIS_HORIZONTAL, false);
+    h_pin.designated = MessageField::some(DesignatedConductor {
         x0: h_strip.x0,
         y0: h_strip.y0,
         x1: h_strip.x1,
@@ -3506,8 +3504,8 @@ fn checked_continuable_strips_and_ends_transform_across_all_8_orientations_both_
         }],
         ..Default::default()
     });
-    let mut v_site = rect_site("", "m2", v_strip, Axis::AXIS_VERTICAL, false);
-    v_site.designated = MessageField::some(DesignatedConductor {
+    let mut v_pin = rect_pin("", "m2", v_strip, Axis::AXIS_VERTICAL, false);
+    v_pin.designated = MessageField::some(DesignatedConductor {
         x0: v_strip.x0,
         y0: v_strip.y0,
         x1: v_strip.x1,
@@ -3534,14 +3532,14 @@ fn checked_continuable_strips_and_ends_transform_across_all_8_orientations_both_
         vec![
             InterfacePort {
                 name: "h".into(),
-                single_unnamed_site: true,
-                sites: vec![h_site],
+                single_unnamed_pin: true,
+                pins: vec![h_pin],
                 ..Default::default()
             },
             InterfacePort {
                 name: "v".into(),
-                single_unnamed_site: true,
-                sites: vec![v_site],
+                single_unnamed_pin: true,
+                pins: vec![v_pin],
                 ..Default::default()
             },
         ],
@@ -3651,31 +3649,31 @@ fn checked_continuable_strips_and_ends_transform_across_all_8_orientations_both_
                 !h_pin.rail && !h_pin.upright,
                 "checked continuable pin must not auto-classify as legacy rail"
             );
-            assert_eq!(h_pin.site_designated_rect, Some(tf.rect(&h_strip)));
+            assert_eq!(h_pin.pin_designated_rect, Some(tf.rect(&h_strip)));
             assert_eq!(
-                h_pin.site_designated_orientation,
+                h_pin.pin_designated_orientation,
                 if turn == 90 || turn == 270 {
                     Axis::AXIS_VERTICAL
                 } else {
                     Axis::AXIS_HORIZONTAL
                 }
             );
-            assert_eq!(h_pin.site_mating_ends.len(), 1);
+            assert_eq!(h_pin.pin_mating_ends.len(), 1);
             assert_eq!(
-                h_pin.site_mating_ends[0].side.as_known(),
+                h_pin.pin_mating_ends[0].side.as_known(),
                 Some(transform_edge(port::Edge::RIGHT, &tf)),
                 "mirrored={mirrored} turn={turn}"
             );
-            assert!(h_pin.site_mating_ends[0].continuable);
+            assert!(h_pin.pin_mating_ends[0].continuable);
 
             let v_pin = placed.pins.iter().find(|p| p.port == "v").expect("v pin");
             assert!(
                 !v_pin.rail && !v_pin.upright,
                 "checked continuable vertical pin must not auto-classify as legacy rail"
             );
-            assert_eq!(v_pin.site_designated_rect, Some(tf.rect(&v_strip)));
+            assert_eq!(v_pin.pin_designated_rect, Some(tf.rect(&v_strip)));
             assert_eq!(
-                v_pin.site_designated_orientation,
+                v_pin.pin_designated_orientation,
                 if turn == 90 || turn == 270 {
                     Axis::AXIS_HORIZONTAL
                 } else {
@@ -3683,7 +3681,7 @@ fn checked_continuable_strips_and_ends_transform_across_all_8_orientations_both_
                 }
             );
             let v_sides: BTreeSet<i32> = v_pin
-                .site_mating_ends
+                .pin_mating_ends
                 .iter()
                 .map(|e| {
                     assert!(e.continuable);
@@ -3775,31 +3773,35 @@ fn checked_facing_end_meet_u_arm_alignment_mixed_side_refusal_min_width_and_non_
             }
         };
 
-        let make_site =
-            |key: &str, layer: &str, region: Region, strip: Rect, ends: &[port::Edge]| -> Site {
-                Site {
-                    key: key.into(),
-                    layer: layer.into(),
-                    region: MessageField::some(region.to_proto()),
-                    designated: MessageField::some(DesignatedConductor {
-                        orientation: EnumValue::from(Axis::AXIS_VERTICAL),
-                        x0: strip.x0,
-                        y0: strip.y0,
-                        x1: strip.x1,
-                        y1: strip.y1,
-                        mating_ends: ends
-                            .iter()
-                            .map(|&side| MatingEnd {
-                                side: EnumValue::from(side),
-                                continuable: false,
-                                ..Default::default()
-                            })
-                            .collect(),
-                        ..Default::default()
-                    }),
+        let make_pin = |key: &str,
+                        layer: &str,
+                        region: Region,
+                        strip: Rect,
+                        ends: &[port::Edge]|
+         -> InterfacePin {
+            InterfacePin {
+                key: key.into(),
+                layer: layer.into(),
+                region: MessageField::some(region.to_proto()),
+                designated: MessageField::some(DesignatedConductor {
+                    orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                    x0: strip.x0,
+                    y0: strip.y0,
+                    x1: strip.x1,
+                    y1: strip.y1,
+                    mating_ends: ends
+                        .iter()
+                        .map(|&side| MatingEnd {
+                            side: EnumValue::from(side),
+                            continuable: false,
+                            ..Default::default()
+                        })
+                        .collect(),
                     ..Default::default()
-                }
-            };
+                }),
+                ..Default::default()
+            }
+        };
 
         // Lower child `lo_cell` [0..4000] x [0..2000]:
         // - Port `sig`: NONRECTANGULAR U-shaped pin spanning x = [400..2600] (bbox centre 1500
@@ -3844,8 +3846,8 @@ fn checked_facing_end_meet_u_arm_alignment_mixed_side_refusal_min_width_and_non_
             vec![
                 InterfacePort {
                     name: "sig".into(),
-                    single_unnamed_site: true,
-                    sites: vec![make_site(
+                    single_unnamed_pin: true,
+                    pins: vec![make_pin(
                         "",
                         "m3",
                         Region::from_rects([up_sig_strip]).unwrap(),
@@ -3856,15 +3858,15 @@ fn checked_facing_end_meet_u_arm_alignment_mixed_side_refusal_min_width_and_non_
                 },
                 InterfacePort {
                     name: "mix".into(),
-                    sites: vec![
-                        make_site(
+                    pins: vec![
+                        make_pin(
                             "bot",
                             "m3",
                             Region::from_rects([up_mix_bot]).unwrap(),
                             up_mix_bot,
                             &[port::Edge::BOTTOM],
                         ),
-                        make_site(
+                        make_pin(
                             "top",
                             "m3",
                             Region::from_rects([up_mix_top]).unwrap(),
@@ -3892,8 +3894,8 @@ fn checked_facing_end_meet_u_arm_alignment_mixed_side_refusal_min_width_and_non_
             vec![
                 InterfacePort {
                     name: "sig".into(),
-                    single_unnamed_site: true,
-                    sites: vec![make_site(
+                    single_unnamed_pin: true,
+                    pins: vec![make_pin(
                         "",
                         "m3",
                         u_region.clone(),
@@ -3904,8 +3906,8 @@ fn checked_facing_end_meet_u_arm_alignment_mixed_side_refusal_min_width_and_non_
                 },
                 InterfacePort {
                     name: "mix".into(),
-                    single_unnamed_site: true,
-                    sites: vec![make_site(
+                    single_unnamed_pin: true,
+                    pins: vec![make_pin(
                         "",
                         "m3",
                         Region::from_rects([lo_mix_top]).unwrap(),
@@ -4099,8 +4101,8 @@ fn checked_facing_end_meet_u_arm_alignment_mixed_side_refusal_min_width_and_non_
             .iter()
             .find(|c| c.terminal == "sig")
             .unwrap();
-        let up_des = up_c.site_designated_rect.expect("up designated");
-        let lo_des = lo_c.site_designated_rect.expect("lo designated");
+        let up_des = up_c.pin_designated_rect.expect("up designated");
+        let lo_des = lo_c.pin_designated_rect.expect("lo designated");
         assert_eq!(
             up_des.x0 + up_des.x1,
             lo_des.x0 + lo_des.x1,
@@ -4170,7 +4172,7 @@ fn checked_facing_end_meet_u_arm_alignment_mixed_side_refusal_min_width_and_non_
         let lo_mix_recessed = Rect::new(2800, 0, 2800 + strip_w, 1200);
         let mut lo_no_abut_iface = lo_iface.clone();
         lo_no_abut_iface.guarantees.clear();
-        lo_no_abut_iface.ports[1].sites[0] = make_site(
+        lo_no_abut_iface.ports[1].pins[0] = make_pin(
             "",
             "m3",
             Region::from_rects([lo_mix_recessed]).unwrap(),
@@ -4244,14 +4246,14 @@ fn checked_facing_end_meet_u_arm_alignment_mixed_side_refusal_min_width_and_non_
             &[port::Edge::TOP],
         );
         let mut lo_iface_short = lo_iface.clone();
-        lo_iface_short.ports[0].sites[0] = make_site(
+        lo_iface_short.ports[0].pins[0] = make_pin(
             "",
             "m3",
             Region::from_rects([short_arm, extra_bridge_bar]).unwrap(),
             short_arm,
             &[port::Edge::TOP],
         );
-        lo_iface_short.ports[1].sites[0] = make_site(
+        lo_iface_short.ports[1].pins[0] = make_pin(
             "",
             "m3",
             Region::from_rects([lo_mix_recessed]).unwrap(),

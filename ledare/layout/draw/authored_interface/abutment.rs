@@ -19,7 +19,7 @@ use placed_rust_proto::ledare::rows::Rows;
 use relaxed_room::{CheckedAbutment, EligibleEnd};
 
 use super::context::EvalContext;
-use super::sites::{LeafIdentity, SiteAssembly};
+use super::pins::{LeafIdentity, PinAssembly};
 use super::{edge_axis, parse_edge, rect_of};
 
 fn port_edge_to_side(edge: port::Edge) -> Option<Side> {
@@ -108,8 +108,8 @@ fn collect_exported_conductors(
     let mut exported_segments: BTreeSet<String> = BTreeSet::new();
 
     for ap in &authored.ports {
-        for asite in &ap.sites {
-            for leaf in &asite.leaves {
+        for apin in &ap.pins {
+            for leaf in &apin.leaves {
                 match &leaf.kind {
                     Some(authored_access_leaf::Kind::Segments(segs)) => {
                         exported_segments.extend(ctx.expand_authored_segments(segs));
@@ -124,7 +124,7 @@ fn collect_exported_conductors(
                         exported_segments
                             .extend(ctx.expand_segment_names(&rail.extra_segments, false));
                     }
-                    Some(authored_access_leaf::Kind::ChildSite(cs)) if !cs.contact.is_empty() => {
+                    Some(authored_access_leaf::Kind::ChildPin(cs)) if !cs.contact.is_empty() => {
                         exported_sources.insert(cs.contact.clone());
                     }
                     Some(authored_access_leaf::Kind::PinNode(node_name))
@@ -139,7 +139,7 @@ fn collect_exported_conductors(
                         exported_sources.insert(resolved.to_string());
                     }
                     Some(
-                        authored_access_leaf::Kind::ChildSite(_)
+                        authored_access_leaf::Kind::ChildPin(_)
                         | authored_access_leaf::Kind::PinNode(_),
                     )
                     | None => {}
@@ -300,15 +300,15 @@ fn checked_abutment_policy_with_shapes(
     pre_relax_bbox: Rect,
 ) -> CheckedAbutment {
     let ctx = EvalContext::new(graph, lowered_drawn, rows);
-    let mut assemblies_by_port: BTreeMap<String, Vec<SiteAssembly>> = BTreeMap::new();
+    let mut assemblies_by_port: BTreeMap<String, Vec<PinAssembly>> = BTreeMap::new();
     for ap in &authored.ports {
-        let mut sites = Vec::new();
-        for asite in &ap.sites {
-            if let Ok(assembly) = ctx.assemble_site(&ap.name, asite) {
-                sites.push(assembly);
+        let mut pins = Vec::new();
+        for apin in &ap.pins {
+            if let Ok(assembly) = ctx.assemble_pin(&ap.name, apin) {
+                pins.push(assembly);
             }
         }
-        assemblies_by_port.insert(ap.name.clone(), sites);
+        assemblies_by_port.insert(ap.name.clone(), pins);
     }
 
     let side_idx = |side: Side| match side {
@@ -320,11 +320,11 @@ fn checked_abutment_policy_with_shapes(
     let mut by_side: [Vec<EligibleEnd>; 4] = Default::default();
 
     let mut register_offer =
-        |port: &str, assembly: &SiteAssembly, axis: Axis, strip: Rect, edges: &[port::Edge]| {
+        |port: &str, assembly: &PinAssembly, axis: Axis, strip: Rect, edges: &[port::Edge]| {
             if strip.x0 >= strip.x1 || strip.y0 >= strip.y1 {
                 return;
             }
-            let layer = &assembly.site.layer;
+            let layer = &assembly.pin.layer;
             for &edge in edges {
                 let Some(side) = port_edge_to_side(edge) else {
                     continue;
@@ -362,7 +362,7 @@ fn checked_abutment_policy_with_shapes(
                     // within the offered strip's transverse span without widening the
                     // public access pin geometry.
                     if contrib_in_span
-                        && let LeafIdentity::ChildSite { instance, .. } = &c.identity
+                        && let LeafIdentity::ChildPin { instance, .. } = &c.identity
                         && !instance.is_empty()
                         && !forwarded_instances.contains(instance)
                     {
@@ -407,7 +407,7 @@ fn checked_abutment_policy_with_shapes(
     for ac in &authored.continuables {
         let Some(assembly) = assemblies_by_port
             .get(&ac.port)
-            .and_then(|sites| sites.iter().find(|a| a.site.key == ac.site_key))
+            .and_then(|pins| pins.iter().find(|a| a.pin.key == ac.pin_key))
         else {
             continue;
         };
@@ -421,7 +421,7 @@ fn checked_abutment_policy_with_shapes(
         let Ok((axis, seed_rect)) = ctx.resolve_offer_seed(
             "`continuable`",
             &ac.port,
-            &ac.site_key,
+            &ac.pin_key,
             ac.along.as_option(),
             assembly,
             &to_edges,
@@ -448,7 +448,7 @@ fn checked_abutment_policy_with_shapes(
     for ar in &authored.reaches {
         let Some(assembly) = assemblies_by_port
             .get(&ar.port)
-            .and_then(|sites| sites.iter().find(|a| a.site.key == ar.site_key))
+            .and_then(|pins| pins.iter().find(|a| a.pin.key == ar.pin_key))
         else {
             continue;
         };
@@ -470,7 +470,7 @@ fn checked_abutment_policy_with_shapes(
         let Ok((axis, seed_rect)) = ctx.resolve_offer_seed(
             "`reaches`",
             &ar.port,
-            &ar.site_key,
+            &ar.pin_key,
             ar.along.as_option(),
             assembly,
             &to_edges,

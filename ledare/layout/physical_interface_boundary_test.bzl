@@ -452,7 +452,7 @@ def _subcell_bindings_caching_test_impl(ctx):
 
     # `LedareMergeDrawingBindings` merges all levels' `bindings` directories
     # (in level order `level_1`..`level_N`) into raw merged bindings fed into
-    # `LedarePhysicalInterfaceEmit` to bind authored sites.
+    # `LedarePhysicalInterfaceEmit` to bind authored pins.
     if len(merge_actions) == 1:
         merge = merge_actions[0]
         expected_merge_out = layout.drawing_bindings.short_path.removesuffix("_drawing_bindings.binpb") + "_raw_drawing_bindings.binpb"

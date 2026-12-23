@@ -4294,8 +4294,8 @@ class LoweringTest(_Expected):
 
         def _add_missing(e: Any) -> None:
             p = e.authored_interface.ports.add(name="topp")
-            s = p.sites.add(key="missing")
-            s.leaves.add().child_site.contact = "comparator.XC.missing"
+            s = p.pins.add(key="missing")
+            s.leaves.add().child_pin.contact = "comparator.XC.missing"
 
         self.expansion(_add_missing)
         found, record = self.assertRecordedAlike(argv)

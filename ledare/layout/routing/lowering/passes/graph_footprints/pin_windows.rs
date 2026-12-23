@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What each pin holds: the window within its terminal of what lands on it
-//! (`windows`), a terminal that isn't a rectangle by `site_windows`; and the
+//! (`windows`), a terminal that isn't a rectangle by `region_windows`; and the
 //! nodes where the continuations of strips and rails start
 //! (`anchored_nodes`).
 
@@ -21,8 +21,8 @@ use tech::Tech;
 use via_rows::{OptionRows, Pick};
 
 use super::pad_sets::{Pads, picked};
-use super::site_fit::bounding;
-use super::site_windows::SiteWindow;
+use super::region_fit::bounding;
+use super::region_windows::RegionWindow;
 use super::{Error, names};
 
 /// The window that `name`'s pin holds what lands on it in (its rects about
@@ -206,7 +206,7 @@ fn landed(cap: &Shape, outward: Option<&str>) -> Region {
 /// Each pin's window, which holds what lands on it, by option where the
 /// solve chooses the cuts of what lands on it (`pin_windows`). Returns the
 /// indices of end-aligned `within` relations already enforced inside
-/// multi-orientation nonrectangular site choices so `withins` skips them.
+/// multi-orientation nonrectangular pin choices so `withins` skips them.
 pub(super) fn windows<S: Solver + Clone>(
     read: &Read,
     held_rows: &RowsHeld,
@@ -264,7 +264,7 @@ pub(super) fn windows<S: Solver + Clone>(
     let landings = |name: &str| pad_sets.choices_at(&[name]);
     let has_nonrect = terminals
         .iter()
-        .any(|(name, _)| read.nonrectangular_site(name).is_some());
+        .any(|(name, _)| read.nonrectangular_pin(name).is_some());
     if !has_nonrect {
         via_rows::pin_windows(
             terminals,
@@ -280,7 +280,7 @@ pub(super) fn windows<S: Solver + Clone>(
     }
     let mut rect_terminals: Ordered<String, Shape> = Ordered::new();
     for (name, terminal) in terminals.iter() {
-        if read.nonrectangular_site(name).is_none() {
+        if read.nonrectangular_pin(name).is_none() {
             rect_terminals.insert(name.clone(), terminal.clone());
         }
     }
@@ -296,10 +296,10 @@ pub(super) fn windows<S: Solver + Clone>(
     )?;
     let mut handled_withins: BTreeSet<usize> = BTreeSet::new();
     for (name, terminal) in terminals.iter() {
-        let Some(site) = read.nonrectangular_site(name) else {
+        let Some(checked) = read.nonrectangular_pin(name) else {
             continue;
         };
-        let mut window = SiteWindow::of(read, held_rows, pad_sets, dry, name, terminal, site);
+        let mut window = RegionWindow::of(read, held_rows, pad_sets, dry, name, terminal, checked);
         window.landed_on(&exported)?;
         let outward = continuation_outward.get(name.as_str()).copied();
         for s in pad_sets

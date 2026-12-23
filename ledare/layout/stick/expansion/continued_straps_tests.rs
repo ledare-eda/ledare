@@ -39,8 +39,8 @@ fn checked_upright_continuable_strap_emits_both_end_pins_and_refuses_perpendicul
                         .unwrap_or_default();
                     c.kind = EnumValue::from(ContactKind::TERMINAL);
                     c.upright = false;
-                    c.checked_site = true;
-                    c.site_region = MessageField::some(
+                    c.checked_pin = true;
+                    c.pin_region = MessageField::some(
                         physical_interface_rust_proto::ledare::CanonicalRegion {
                             slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
                                 x0: rect.x0,
@@ -57,9 +57,9 @@ fn checked_upright_continuable_strap_emits_both_end_pins_and_refuses_perpendicul
                             ..Default::default()
                         },
                     );
-                    c.site_designated_rect = MessageField::some(rect);
-                    c.site_designated_orientation = EnumValue::from(Axis::AXIS_VERTICAL);
-                    c.site_mating_ends = vec![
+                    c.pin_designated_rect = MessageField::some(rect);
+                    c.pin_designated_orientation = EnumValue::from(Axis::AXIS_VERTICAL);
+                    c.pin_mating_ends = vec![
                         MatingEnd {
                             side: EnumValue::from(port::Edge::BOTTOM),
                             continuable: true,
@@ -279,8 +279,8 @@ fn mirrored_axis_contacts_reject_conflicting_continues_in_either_join_order() {
                     c.shape.get_or_insert_default().rect = MessageField::some(rect.clone());
                     c.region = MessageField::some(rect.clone());
                     c.kind = EnumValue::from(ContactKind::TERMINAL);
-                    c.checked_site = true;
-                    c.site_region = MessageField::some(
+                    c.checked_pin = true;
+                    c.pin_region = MessageField::some(
                         physical_interface_rust_proto::ledare::CanonicalRegion {
                             slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
                                 x0: rect.x0,
@@ -297,9 +297,9 @@ fn mirrored_axis_contacts_reject_conflicting_continues_in_either_join_order() {
                             ..Default::default()
                         },
                     );
-                    c.site_designated_rect = MessageField::some(rect);
-                    c.site_designated_orientation = EnumValue::from(Axis::AXIS_HORIZONTAL);
-                    c.site_mating_ends = vec![
+                    c.pin_designated_rect = MessageField::some(rect);
+                    c.pin_designated_orientation = EnumValue::from(Axis::AXIS_HORIZONTAL);
+                    c.pin_mating_ends = vec![
                         MatingEnd {
                             side: EnumValue::from(port::Edge::LEFT),
                             continuable: true,
@@ -528,8 +528,8 @@ fn continued_vertical_strap_exports_individual_pieces_for_whole_and_between_join
                     }
                     c.region = MessageField::some(rect.clone());
                     c.kind = EnumValue::from(ContactKind::TERMINAL);
-                    c.checked_site = true;
-                    c.site_region = MessageField::some(
+                    c.checked_pin = true;
+                    c.pin_region = MessageField::some(
                         physical_interface_rust_proto::ledare::CanonicalRegion {
                             slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
                                 x0: rect.x0,
@@ -546,9 +546,9 @@ fn continued_vertical_strap_exports_individual_pieces_for_whole_and_between_join
                             ..Default::default()
                         },
                     );
-                    c.site_designated_rect = MessageField::some(rect);
-                    c.site_designated_orientation = EnumValue::from(Axis::AXIS_VERTICAL);
-                    c.site_mating_ends = vec![
+                    c.pin_designated_rect = MessageField::some(rect);
+                    c.pin_designated_orientation = EnumValue::from(Axis::AXIS_VERTICAL);
+                    c.pin_mating_ends = vec![
                         MatingEnd {
                             side: EnumValue::from(port::Edge::TOP),
                             continuable: true,
@@ -692,12 +692,12 @@ fn single_join_multi_contact_continued_strap_expands_while_lone_contact_refuses(
                     c.shape.get_or_insert_default().layer = "m1".into();
                     c.region = MessageField::some(rect.clone());
                     c.kind = EnumValue::from(ContactKind::TERMINAL);
-                    c.checked_site = true;
+                    c.checked_pin = true;
                     // Give each pin an L-shaped nonrectangular region with the horizontal
                     // strip as its checked designated strip, verifying `lone_pin` passes
                     // `continues = true` through `self.take`.
                     let mid_x = rect.x0 + (rect.x1 - rect.x0) / 2;
-                    c.site_region = MessageField::some(CanonicalRegion {
+                    c.pin_region = MessageField::some(CanonicalRegion {
                         slabs: vec![
                             RegionSlab {
                                 x0: rect.x0,
@@ -722,9 +722,9 @@ fn single_join_multi_contact_continued_strap_expands_while_lone_contact_refuses(
                         ],
                         ..Default::default()
                     });
-                    c.site_designated_rect = MessageField::some(rect);
-                    c.site_designated_orientation = EnumValue::from(Axis::AXIS_HORIZONTAL);
-                    c.site_mating_ends = vec![
+                    c.pin_designated_rect = MessageField::some(rect);
+                    c.pin_designated_orientation = EnumValue::from(Axis::AXIS_HORIZONTAL);
+                    c.pin_mating_ends = vec![
                         MatingEnd {
                             side: EnumValue::from(port::Edge::LEFT),
                             continuable: true,
@@ -782,7 +782,7 @@ fn single_join_multi_contact_continued_strap_expands_while_lone_contact_refuses(
 }
 
 #[test]
-fn vertical_continued_strap_pairs_branched_sites_by_designated_strip() {
+fn vertical_continued_strap_pairs_branched_pins_by_designated_strip() {
     use buffa::{EnumValue, MessageField};
     use cell_rust_proto::ledare::Rect as ProtoRect;
     use circuit_rust_proto::ledare::port;
@@ -862,7 +862,7 @@ fn vertical_continued_strap_pairs_branched_sites_by_designated_strip() {
 
     // Give each row two aligned, disjoint vertical m3 continuation strips (`left` at x=200..600,
     // `right` at x=1400..1800), with `r_bot`'s `left` pin carrying an L-shaped horizontal branch
-    // extending underneath `right` (x=200..1600), so its whole-site bounding box overlaps `right`.
+    // extending underneath `right` (x=200..1600), so its whole-pin bounding box overlaps `right`.
     for (row_name, device, y0, y1, branched_left) in [
         ("r_top", "XS", 2000, 3000, false),
         ("r_bot", "XV", 0, 1000, true),
@@ -881,15 +881,15 @@ fn vertical_continued_strap_pairs_branched_sites_by_designated_strip() {
         row.contacts
             .retain(|c| !(c.device == device && c.terminal == "s"));
 
-        for (site_key, strip_x0, strip_x1, has_branch) in [
+        for (pin_key, strip_x0, strip_x1, has_branch) in [
             ("left", 200, 600, branched_left),
             ("right", 1400, 1800, false),
         ] {
             let mut c = base.clone();
-            c.name = format!("{row_name}.{device}.s.{site_key}");
-            c.site_key = site_key.into();
+            c.name = format!("{row_name}.{device}.s.{pin_key}");
+            c.pin_key = pin_key.into();
             c.kind = EnumValue::from(ContactKind::TERMINAL);
-            c.checked_site = true;
+            c.checked_pin = true;
             let strip = ProtoRect {
                 x0: strip_x0,
                 y0,
@@ -913,7 +913,7 @@ fn vertical_continued_strap_pairs_branched_sites_by_designated_strip() {
                 s.rect = MessageField::some(bbox.clone());
             }
             c.region = MessageField::some(bbox);
-            c.site_region = MessageField::some(if has_branch {
+            c.pin_region = MessageField::some(if has_branch {
                 CanonicalRegion {
                     slabs: vec![
                         RegionSlab {
@@ -954,9 +954,9 @@ fn vertical_continued_strap_pairs_branched_sites_by_designated_strip() {
                     ..Default::default()
                 }
             });
-            c.site_designated_rect = MessageField::some(strip);
-            c.site_designated_orientation = EnumValue::from(Axis::AXIS_VERTICAL);
-            c.site_mating_ends = vec![
+            c.pin_designated_rect = MessageField::some(strip);
+            c.pin_designated_orientation = EnumValue::from(Axis::AXIS_VERTICAL);
+            c.pin_mating_ends = vec![
                 MatingEnd {
                     side: EnumValue::from(port::Edge::TOP),
                     continuable: true,

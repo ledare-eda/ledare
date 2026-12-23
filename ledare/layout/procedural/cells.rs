@@ -40,7 +40,7 @@ use starlark::values::tuple::UnpackTuple;
 
 use crate::calls::{Called, MOST, is_name};
 use crate::host::{Layout, Mode, PROGRAM};
-use crate::interface::SiteRefValue;
+use crate::interface::PinRefValue;
 use crate::recorder::{FillStated, LineUpStated, MeetStated};
 use crate::references::name_of;
 use crate::rows::{
@@ -469,20 +469,20 @@ pub(crate) fn part_and_pin(name: &str) -> (String, String) {
 /// One entry of `only` or `without`: a port of an instance, `port("X1.vss")`,
 /// or one of its pins, `pin(port("X1.vss"), key = "left")`, or a terminal of
 /// a passive device, `term("R1.a")`.
-pub(crate) fn parse_pin_or_site_entry(
+pub(crate) fn parse_pin_entry(
     call: &Call,
     keyword: &'static str,
     item: Value<'_>,
 ) -> starlark::Result<PinRef> {
-    if let Some(sr) = SiteRefValue::from_value(item) {
-        let Some(site) = &sr.site else {
+    if let Some(sr) = PinRefValue::from_value(item) {
+        let Some(key) = &sr.pin_key else {
             let pin = Reference::PartPort.written(&format!("{}.{}", sr.device, sr.terminal));
             return Err(call.fail(format!(
                 "`{keyword}` holds `pin({pin})` without a `key`: write `{pin}` for the port's \
                  default pins, or `pin({pin}, key = ...)` for one of its named pins"
             )));
         };
-        return Ok(PinRef::keyed(&sr.device, &sr.terminal, site));
+        return Ok(PinRef::keyed(&sr.device, &sr.terminal, key));
     }
     let wanted = Wanted {
         what: &format!("a member of `{keyword}`"),
@@ -495,7 +495,7 @@ pub(crate) fn parse_pin_or_site_entry(
         device,
         terminal,
         block: reference.kind == Reference::PartPort,
-        site: None,
+        pin_key: None,
     })
 }
 
@@ -525,7 +525,7 @@ fn parse_pin_filter(
     value: Value<'_>,
 ) -> starlark::Result<PinFilter> {
     if !subcells.is_empty() {
-        let site_hint = {
+        let pin_hint = {
             let layout = Layout::of(call.host);
             let mut keys = Vec::new();
             for sub in subcells {
@@ -533,9 +533,9 @@ fn parse_pin_filter(
                     && let Some(iface) = sc.interface.as_option()
                     && let Some(port) = iface.ports.iter().find(|p| p.name == net)
                 {
-                    for site in &port.sites {
-                        if !site.key.is_empty() {
-                            keys.push(format!("{:?}", site.key));
+                    for pin in &port.pins {
+                        if !pin.key.is_empty() {
+                            keys.push(format!("{:?}", pin.key));
                         }
                     }
                 }
@@ -549,7 +549,7 @@ fn parse_pin_filter(
         return Err(call.fail(format!(
             "`{row}` places subcells: `{keyword}` selects schematic instances' ports, on a row \
              of instances alone; choose one of a subcell's pins by `key` on \
-             `{row}` instead{site_hint}"
+             `{row}` instead{pin_hint}"
         )));
     }
     let Some(list) = ListRef::from_value(value) else {
@@ -571,7 +571,7 @@ fn parse_pin_filter(
     let mut parsed: Vec<PinRef> = Vec::with_capacity(list.content().len());
     let mut seen: BTreeSet<PinRef> = BTreeSet::new();
     for item in list.content() {
-        let pin_ref = parse_pin_or_site_entry(call, keyword, *item)?;
+        let pin_ref = parse_pin_entry(call, keyword, *item)?;
         if !seen.insert(pin_ref.clone()) {
             return Err(call.fail(format!(
                 "`{keyword}` names {} twice: name each pin once",
@@ -592,7 +592,7 @@ fn parse_pin_filter(
                     )
                 {
                     let keys_hint =
-                        crate::interface::subcell_site_keys_hint(layout.inputs, &sub_name, net)
+                        crate::interface::subcell_pin_keys_hint(layout.inputs, &sub_name, net)
                             .map(|k| format!(" with pin keys {k}"))
                             .unwrap_or_default();
                     format!(
@@ -636,11 +636,11 @@ fn parse_pin_filter(
         parsed.push(pin_ref);
     }
     parsed.sort();
-    let uses_sites = parsed.iter().any(|p| p.site.is_some());
+    let uses_pins = parsed.iter().any(|p| p.pin_key.is_some());
     let filter = if keyword == "only" {
         PinFilter::Only(parsed)
     } else {
-        if !uses_sites {
+        if !uses_pins {
             let remaining = all
                 .iter()
                 .filter(|i| names.iter().any(|n| n == &i.name))
@@ -737,11 +737,13 @@ fn sets_overlap(call: &Call, a: &Pins, b: &Pins) -> SetOverlap {
     if a.half != b.half && a.half != Half::Whole && b.half != Half::Whole {
         return SetOverlap::None;
     }
-    let uses_sites = |f: &PinFilter| match f {
-        PinFilter::Only(list) | PinFilter::Without(list) => list.iter().any(|p| p.site.is_some()),
+    let uses_pins = |f: &PinFilter| match f {
+        PinFilter::Only(list) | PinFilter::Without(list) => {
+            list.iter().any(|p| p.pin_key.is_some())
+        }
         PinFilter::Key(_) => true,
     };
-    if a.filter.as_ref().is_some_and(uses_sites) || b.filter.as_ref().is_some_and(uses_sites) {
+    if a.filter.as_ref().is_some_and(uses_pins) || b.filter.as_ref().is_some_and(uses_pins) {
         return SetOverlap::None;
     }
     let Ok((cells, _, subcells)) = cells_row(call, "row", &a.row, "") else {

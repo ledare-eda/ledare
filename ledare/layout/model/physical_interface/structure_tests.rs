@@ -4,21 +4,21 @@
 use buffa::MessageField;
 use cell_box::bbox;
 use physical_interface_rust_proto::ledare::{
-    ConnectRequirement, InterfacePort, MatingEnd, Requirement, RequirementOrigin, SiteOrigin,
+    ConnectRequirement, InterfacePort, MatingEnd, PinOrigin, Requirement, RequirementOrigin,
 };
 
 use super::*;
 use crate::testing::{make_checked_interface, make_drawn_tree};
 
 #[test]
-fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_redundancy() {
+fn validate_structure_enforces_multi_pin_connection_policy_coverage_and_non_redundancy() {
     use physical_interface_rust_proto::ledare::WholeForwardRequirement;
 
-    let tree = make_drawn_tree("multi_site", "gf180mcuD", 500);
+    let tree = make_drawn_tree("multi_pin", "gf180mcuD", 500);
     let bounds = bbox(&tree).expect("bbox");
     let reg = Region::from_rects([bounds]).expect("region").to_proto();
 
-    let make_site = |key: &str, optional_site: bool| {
+    let make_pin = |key: &str, optional_pin: bool| {
         let (x0, x1) = match key {
             "" | "sole" | "a" | "active" => (0, 100),
             "b" | "opt" | "extra" => (100, 200),
@@ -28,11 +28,11 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         let slice = Region::from_rects([Rect::new(x0, bounds.y0, x1, bounds.y1)])
             .expect("pin slice")
             .to_proto();
-        Site {
+        InterfacePin {
             key: key.to_string(),
             layer: "m1".to_string(),
             region: MessageField::some(slice),
-            optional_site,
+            optional_pin,
             ..Default::default()
         }
     };
@@ -44,43 +44,44 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         }),
         kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
             form: EnumValue::from(form),
-            site_keys: keys.iter().map(|s| (*s).to_string()).collect(),
+            pin_keys: keys.iter().map(|s| (*s).to_string()).collect(),
             ..Default::default()
         }))),
         ..Default::default()
     };
-    let base_with_sites = |sites: Vec<Site>, requirements: Vec<Requirement>, unchecked: bool| {
-        let mut iface = make_checked_interface(&tree, "@@//blocks/m:m");
-        iface.identity.as_option_mut().unwrap().unchecked = unchecked;
-        iface.guarantees.clear();
-        iface.ports = vec![InterfacePort {
-            name: "y".to_string(),
-            group: "sig".to_string(),
-            single_unnamed_site: sites.len() == 1 && sites[0].key.is_empty(),
-            sites,
-            ..Default::default()
-        }];
-        iface.requirements = requirements;
-        iface
-    };
+    let base_with_pins =
+        |pins: Vec<InterfacePin>, requirements: Vec<Requirement>, unchecked: bool| {
+            let mut iface = make_checked_interface(&tree, "@@//blocks/m:m");
+            iface.identity.as_option_mut().unwrap().unchecked = unchecked;
+            iface.guarantees.clear();
+            iface.ports = vec![InterfacePort {
+                name: "y".to_string(),
+                group: "sig".to_string(),
+                single_unnamed_pin: pins.len() == 1 && pins[0].key.is_empty(),
+                pins,
+                ..Default::default()
+            }];
+            iface.requirements = requirements;
+            iface
+        };
 
     // 1. Single-pin port with zero requirements passes (defaults to single connection).
-    let single_no_req = base_with_sites(vec![make_site("sole", false)], vec![], false);
+    let single_no_req = base_with_pins(vec![make_pin("sole", false)], vec![], false);
     validate_structure(&single_no_req).expect("single-pin port without requirements");
-    let single_unnamed_no_req = base_with_sites(vec![make_site("", false)], vec![], false);
+    let single_unnamed_no_req = base_with_pins(vec![make_pin("", false)], vec![], false);
     validate_structure(&single_unnamed_no_req).expect("single unnamed pin without requirements");
 
     // 2. Single-pin port with explicit all_of [sole] passes.
-    let single_all_of = base_with_sites(
-        vec![make_site("sole", false)],
+    let single_all_of = base_with_pins(
+        vec![make_pin("sole", false)],
         vec![make_connect(ConnectForm::CONNECT_FORM_ALL_OF, &["sole"])],
         false,
     );
     validate_structure(&single_all_of).expect("single-pin port with all_of [sole]");
 
     // 3. Multi-pin port with zero requirements fails when checked.
-    let multi_no_req = base_with_sites(
-        vec![make_site("a", false), make_site("b", false)],
+    let multi_no_req = base_with_pins(
+        vec![make_pin("a", false), make_pin("b", false)],
         vec![],
         false,
     );
@@ -88,19 +89,19 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     assert!(matches!(err, InterfaceError::Malformed(_)), "{err}");
 
     // 4. Unchecked projection with multi-pin port and zero requirements still passes.
-    let multi_unchecked = base_with_sites(
-        vec![make_site("a", false), make_site("b", false)],
+    let multi_unchecked = base_with_pins(
+        vec![make_pin("a", false), make_pin("b", false)],
         vec![],
         true,
     );
     validate_structure(&multi_unchecked).expect("unchecked multi-pin port without requirements");
 
     // 5. Multi-pin port leaving an active pin uncovered fails.
-    let uncovered = base_with_sites(
+    let uncovered = base_with_pins(
         vec![
-            make_site("a", false),
-            make_site("b", false),
-            make_site("c", false),
+            make_pin("a", false),
+            make_pin("b", false),
+            make_pin("c", false),
         ],
         vec![make_connect(ConnectForm::CONNECT_FORM_ANY_OF, &["a", "b"])],
         false,
@@ -112,13 +113,13 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     );
 
     // 6. Marking all pins optional fails (single-pin and multi-pin).
-    let all_opt_single = base_with_sites(vec![make_site("a", true)], vec![], false);
+    let all_opt_single = base_with_pins(vec![make_pin("a", true)], vec![], false);
     assert!(matches!(
         validate_structure(&all_opt_single),
         Err(InterfaceError::Malformed(_))
     ));
-    let all_opt_multi = base_with_sites(
-        vec![make_site("a", true), make_site("b", true)],
+    let all_opt_multi = base_with_pins(
+        vec![make_pin("a", true), make_pin("b", true)],
         vec![],
         false,
     );
@@ -128,8 +129,8 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     ));
 
     // 7. Naming an optional pin in a ConnectRequirement fails.
-    let req_opt = base_with_sites(
-        vec![make_site("a", false), make_site("opt", true)],
+    let req_opt = base_with_pins(
+        vec![make_pin("a", false), make_pin("opt", true)],
         vec![make_connect(
             ConnectForm::CONNECT_FORM_ALL_OF,
             &["a", "opt"],
@@ -140,16 +141,16 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     assert!(err.to_string().contains("optional pin"), "{err}");
 
     // 8. Multi-pin port with 1 active + 1 optional pin covered by all_of [active] passes.
-    let one_active_one_opt = base_with_sites(
-        vec![make_site("active", false), make_site("extra", true)],
+    let one_active_one_opt = base_with_pins(
+        vec![make_pin("active", false), make_pin("extra", true)],
         vec![make_connect(ConnectForm::CONNECT_FORM_ALL_OF, &["active"])],
         false,
     );
     validate_structure(&one_active_one_opt).expect("1 active + 1 optional covered by all_of");
 
     // 9. Duplicate pin key inside one ConnectRequirement fails.
-    let dup_key = base_with_sites(
-        vec![make_site("a", false), make_site("b", false)],
+    let dup_key = base_with_pins(
+        vec![make_pin("a", false), make_pin("b", false)],
         vec![make_connect(
             ConnectForm::CONNECT_FORM_ALL_OF,
             &["a", "b", "a"],
@@ -161,8 +162,8 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
 
     // 10. Redundant choices fail:
     //     - all_of [a, b] + any_of [a, b]
-    let red_all_any = base_with_sites(
-        vec![make_site("a", false), make_site("b", false)],
+    let red_all_any = base_with_pins(
+        vec![make_pin("a", false), make_pin("b", false)],
         vec![
             make_connect(ConnectForm::CONNECT_FORM_ALL_OF, &["a", "b"]),
             make_connect(ConnectForm::CONNECT_FORM_ANY_OF, &["a", "b"]),
@@ -174,11 +175,11 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         Err(InterfaceError::Malformed(_))
     ));
     //     - any_of [a, b] + any_of [a, b, c]
-    let red_superset = base_with_sites(
+    let red_superset = base_with_pins(
         vec![
-            make_site("a", false),
-            make_site("b", false),
-            make_site("c", false),
+            make_pin("a", false),
+            make_pin("b", false),
+            make_pin("c", false),
         ],
         vec![
             make_connect(ConnectForm::CONNECT_FORM_ANY_OF, &["a", "b"]),
@@ -191,8 +192,8 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         Err(InterfaceError::Malformed(_))
     ));
     //     - duplicate any_of [a, b]
-    let red_dup_any = base_with_sites(
-        vec![make_site("a", false), make_site("b", false)],
+    let red_dup_any = base_with_pins(
+        vec![make_pin("a", false), make_pin("b", false)],
         vec![
             make_connect(ConnectForm::CONNECT_FORM_ANY_OF, &["a", "b"]),
             make_connect(ConnectForm::CONNECT_FORM_ANY_OF, &["b", "a"]),
@@ -205,11 +206,11 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     ));
 
     // 11. Overlapping non-redundant choices (any_of [a, b] + any_of [b, c]) pass!
-    let overlap_ok = base_with_sites(
+    let overlap_ok = base_with_pins(
         vec![
-            make_site("a", false),
-            make_site("b", false),
-            make_site("c", false),
+            make_pin("a", false),
+            make_pin("b", false),
+            make_pin("c", false),
         ],
         vec![
             make_connect(ConnectForm::CONNECT_FORM_ANY_OF, &["a", "b"]),
@@ -219,24 +220,24 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     );
     validate_structure(&overlap_ok).expect("overlapping non-redundant any_of choices");
 
-    // 12. WholeForward on a multi-pin port passes when direct SiteOrigins and
-    //     site_keys declaration order match, and rejects missing origins,
-    //     reordered site_keys, duplicate keys, and mixing with Connect.
-    let mut wf_a = make_site("a", false);
-    wf_a.origins.push(SiteOrigin {
+    // 12. WholeForward on a multi-pin port passes when direct PinOrigins and
+    //     pin_keys declaration order match, and rejects missing origins,
+    //     reordered pin_keys, duplicate keys, and mixing with Connect.
+    let mut wf_a = make_pin("a", false);
+    wf_a.origins.push(PinOrigin {
         instance: "X1".to_string(),
         port: "y".to_string(),
-        site_key: "a".to_string(),
+        pin_key: "a".to_string(),
         ..Default::default()
     });
-    let mut wf_b = make_site("b", false);
-    wf_b.origins.push(SiteOrigin {
+    let mut wf_b = make_pin("b", false);
+    wf_b.origins.push(PinOrigin {
         instance: "X1".to_string(),
         port: "y".to_string(),
-        site_key: "b".to_string(),
+        pin_key: "b".to_string(),
         ..Default::default()
     });
-    let wf_ok = base_with_sites(
+    let wf_ok = base_with_pins(
         vec![wf_a.clone(), wf_b.clone()],
         vec![Requirement {
             port: "y".to_string(),
@@ -244,7 +245,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
                 WholeForwardRequirement {
                     instance: "X1".to_string(),
                     child_port: "y".to_string(),
-                    site_keys: vec!["a".to_string(), "b".to_string()],
+                    pin_keys: vec!["a".to_string(), "b".to_string()],
                     ..Default::default()
                 },
             ))),
@@ -254,15 +255,15 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     );
     validate_structure(&wf_ok).expect("whole_forward on multi-pin port");
 
-    let wf_missing_origin = base_with_sites(
-        vec![make_site("a", false), wf_b.clone()],
+    let wf_missing_origin = base_with_pins(
+        vec![make_pin("a", false), wf_b.clone()],
         vec![Requirement {
             port: "y".to_string(),
             kind: Some(requirement::Kind::WholeForward(Box::new(
                 WholeForwardRequirement {
                     instance: "X1".to_string(),
                     child_port: "y".to_string(),
-                    site_keys: vec!["a".to_string(), "b".to_string()],
+                    pin_keys: vec!["a".to_string(), "b".to_string()],
                     ..Default::default()
                 },
             ))),
@@ -271,10 +272,10 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         false,
     );
     let err = validate_structure(&wf_missing_origin)
-        .expect_err("whole_forward pin omitting SiteOrigin must be rejected");
-    assert!(err.to_string().contains("SiteOrigin"), "{err}");
+        .expect_err("whole_forward pin omitting PinOrigin must be rejected");
+    assert!(err.to_string().contains("PinOrigin"), "{err}");
 
-    let wf_reordered_keys = base_with_sites(
+    let wf_reordered_keys = base_with_pins(
         vec![wf_a.clone(), wf_b.clone()],
         vec![Requirement {
             port: "y".to_string(),
@@ -282,7 +283,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
                 WholeForwardRequirement {
                     instance: "X1".to_string(),
                     child_port: "y".to_string(),
-                    site_keys: vec!["b".to_string(), "a".to_string()],
+                    pin_keys: vec!["b".to_string(), "a".to_string()],
                     ..Default::default()
                 },
             ))),
@@ -291,18 +292,18 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         false,
     );
     let err = validate_structure(&wf_reordered_keys)
-        .expect_err("whole_forward site_keys out of port declaration order must be rejected");
+        .expect_err("whole_forward pin_keys out of port declaration order must be rejected");
     assert!(err.to_string().contains("declaration order"), "{err}");
 
-    let wf_dup = base_with_sites(
-        vec![make_site("a", false), make_site("b", false)],
+    let wf_dup = base_with_pins(
+        vec![make_pin("a", false), make_pin("b", false)],
         vec![Requirement {
             port: "y".to_string(),
             kind: Some(requirement::Kind::WholeForward(Box::new(
                 WholeForwardRequirement {
                     instance: "X1".to_string(),
                     child_port: "y".to_string(),
-                    site_keys: vec!["a".to_string(), "a".to_string()],
+                    pin_keys: vec!["a".to_string(), "a".to_string()],
                     ..Default::default()
                 },
             ))),
@@ -315,8 +316,8 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         Err(InterfaceError::Malformed(_))
     ));
 
-    let wf_mixed = base_with_sites(
-        vec![make_site("a", false), make_site("b", false)],
+    let wf_mixed = base_with_pins(
+        vec![make_pin("a", false), make_pin("b", false)],
         vec![
             Requirement {
                 port: "y".to_string(),
@@ -324,7 +325,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
                     WholeForwardRequirement {
                         instance: "X1".to_string(),
                         child_port: "y".to_string(),
-                        site_keys: vec!["a".to_string(), "b".to_string()],
+                        pin_keys: vec!["a".to_string(), "b".to_string()],
                         ..Default::default()
                     },
                 ))),
@@ -340,15 +341,15 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     ));
 
     // 13. WholeForward must be non-empty, cover ALL pins of the port, and appear at most once per port.
-    let wf_empty_keys = base_with_sites(
-        vec![make_site("a", false), make_site("b", false)],
+    let wf_empty_keys = base_with_pins(
+        vec![make_pin("a", false), make_pin("b", false)],
         vec![Requirement {
             port: "y".to_string(),
             kind: Some(requirement::Kind::WholeForward(Box::new(
                 WholeForwardRequirement {
                     instance: "X1".to_string(),
                     child_port: "y".to_string(),
-                    site_keys: vec![],
+                    pin_keys: vec![],
                     ..Default::default()
                 },
             ))),
@@ -357,17 +358,17 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         false,
     );
     let err = validate_structure(&wf_empty_keys).unwrap_err();
-    assert!(err.to_string().contains("no site_keys"), "{err}");
+    assert!(err.to_string().contains("no pin_keys"), "{err}");
 
-    let wf_partial = base_with_sites(
-        vec![make_site("a", false), make_site("b", false)],
+    let wf_partial = base_with_pins(
+        vec![make_pin("a", false), make_pin("b", false)],
         vec![Requirement {
             port: "y".to_string(),
             kind: Some(requirement::Kind::WholeForward(Box::new(
                 WholeForwardRequirement {
                     instance: "X1".to_string(),
                     child_port: "y".to_string(),
-                    site_keys: vec!["a".to_string()],
+                    pin_keys: vec!["a".to_string()],
                     ..Default::default()
                 },
             ))),
@@ -381,7 +382,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         "{err}"
     );
 
-    let wf_duplicate = base_with_sites(
+    let wf_duplicate = base_with_pins(
         vec![wf_a, wf_b],
         vec![
             Requirement {
@@ -390,7 +391,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
                     WholeForwardRequirement {
                         instance: "X1".to_string(),
                         child_port: "y".to_string(),
-                        site_keys: vec!["a".to_string(), "b".to_string()],
+                        pin_keys: vec!["a".to_string(), "b".to_string()],
                         ..Default::default()
                     },
                 ))),
@@ -402,7 +403,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
                     WholeForwardRequirement {
                         instance: "X2".to_string(),
                         child_port: "y".to_string(),
-                        site_keys: vec!["a".to_string(), "b".to_string()],
+                        pin_keys: vec!["a".to_string(), "b".to_string()],
                         ..Default::default()
                     },
                 ))),
@@ -414,23 +415,23 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     let err = validate_structure(&wf_duplicate).unwrap_err();
     assert!(err.to_string().contains("duplicate whole_forward"), "{err}");
 
-    // Single-unnamed-pin port accepts WholeForward with [""] and direct SiteOrigin, and rejects empty site_keys.
-    let mut wf_unnamed_site = make_site("", false);
-    wf_unnamed_site.origins.push(SiteOrigin {
+    // Single-unnamed-pin port accepts WholeForward with [""] and direct PinOrigin, and rejects empty pin_keys.
+    let mut wf_unnamed_pin = make_pin("", false);
+    wf_unnamed_pin.origins.push(PinOrigin {
         instance: "X1".to_string(),
         port: "y".to_string(),
-        site_key: String::new(),
+        pin_key: String::new(),
         ..Default::default()
     });
-    let wf_single_unnamed_ok = base_with_sites(
-        vec![wf_unnamed_site],
+    let wf_single_unnamed_ok = base_with_pins(
+        vec![wf_unnamed_pin],
         vec![Requirement {
             port: "y".to_string(),
             kind: Some(requirement::Kind::WholeForward(Box::new(
                 WholeForwardRequirement {
                     instance: "X1".to_string(),
                     child_port: "y".to_string(),
-                    site_keys: vec![String::new()],
+                    pin_keys: vec![String::new()],
                     ..Default::default()
                 },
             ))),
@@ -441,15 +442,15 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     validate_structure(&wf_single_unnamed_ok)
         .expect("single unnamed pin whole_forward with [\"\"]");
 
-    let wf_single_unnamed_empty = base_with_sites(
-        vec![make_site("", false)],
+    let wf_single_unnamed_empty = base_with_pins(
+        vec![make_pin("", false)],
         vec![Requirement {
             port: "y".to_string(),
             kind: Some(requirement::Kind::WholeForward(Box::new(
                 WholeForwardRequirement {
                     instance: "X1".to_string(),
                     child_port: "y".to_string(),
-                    site_keys: vec![],
+                    pin_keys: vec![],
                     ..Default::default()
                 },
             ))),
@@ -463,7 +464,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     ));
 
     // 14. Checked ports must export at least one physical pin even when can_leave_open is true.
-    let mut empty_open_checked = base_with_sites(vec![], vec![], false);
+    let mut empty_open_checked = base_with_pins(vec![], vec![], false);
     empty_open_checked.ports[0].can_leave_open = true;
     let err = validate_structure(&empty_open_checked).unwrap_err();
     assert!(
@@ -473,13 +474,13 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     );
 
     // Unchecked projections still allow zero-pin ports.
-    let mut empty_open_unchecked = base_with_sites(vec![], vec![], true);
+    let mut empty_open_unchecked = base_with_pins(vec![], vec![], true);
     empty_open_unchecked.ports[0].can_leave_open = true;
     validate_structure(&empty_open_unchecked).expect("unchecked zero-pin port still allowed");
 
     // 15. Designated mating end that does not reach cell outline is rejected structurally.
-    let mut non_reaching = base_with_sites(
-        vec![Site {
+    let mut non_reaching = base_with_pins(
+        vec![InterfacePin {
             key: "left".to_string(),
             layer: "m1".to_string(),
             region: MessageField::some(
@@ -511,16 +512,16 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         "{err}"
     );
 
-    // 16. SiteOrigin missing instance or port is rejected structurally.
-    non_reaching.ports[0].sites[0].designated = MessageField::none();
-    non_reaching.ports[0].sites[0].origins.push(
-        physical_interface_rust_proto::ledare::SiteOrigin {
+    // 16. PinOrigin missing instance or port is rejected structurally.
+    non_reaching.ports[0].pins[0].designated = MessageField::none();
+    non_reaching.ports[0].pins[0]
+        .origins
+        .push(physical_interface_rust_proto::ledare::PinOrigin {
             instance: String::new(),
             port: "y".to_string(),
-            site_key: String::new(),
+            pin_key: String::new(),
             ..Default::default()
-        },
-    );
+        });
     assert!(matches!(
         validate_structure(&non_reaching),
         Err(InterfaceError::Malformed(_))
@@ -530,7 +531,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     // designated orientation, and straight_orientation on a non-rectangular region
     // are all rejected structurally.
     let mut bad_enum_orient = make_checked_interface(&tree, "@@//pkg:cell");
-    bad_enum_orient.ports[0].sites[0].straight_orientation = EnumValue::from(78);
+    bad_enum_orient.ports[0].pins[0].straight_orientation = EnumValue::from(78);
     let err = validate_structure(&bad_enum_orient).unwrap_err();
     assert!(
         err.to_string().contains("unknown straight_orientation"),
@@ -538,7 +539,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     );
 
     let mut contradictory_orient = make_checked_interface(&tree, "@@//pkg:cell");
-    contradictory_orient.ports[0].sites[0].straight_orientation =
+    contradictory_orient.ports[0].pins[0].straight_orientation =
         EnumValue::from(Axis::AXIS_HORIZONTAL);
     let err = validate_structure(&contradictory_orient).unwrap_err();
     assert!(
@@ -549,8 +550,8 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     let l_region = Region::from_rects([Rect::new(0, 0, 200, 100), Rect::new(0, 0, 100, 300)])
         .unwrap()
         .to_proto();
-    let mut non_rect_straight = base_with_sites(
-        vec![Site {
+    let mut non_rect_straight = base_with_pins(
+        vec![InterfacePin {
             key: "l_shape".to_string(),
             layer: "m1".to_string(),
             region: MessageField::some(l_region),
@@ -562,11 +563,11 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     );
     let err = validate_structure(&non_rect_straight).unwrap_err();
     assert!(err.to_string().contains("non-rectangular region"), "{err}");
-    non_rect_straight.ports[0].sites[0].straight_orientation =
+    non_rect_straight.ports[0].pins[0].straight_orientation =
         EnumValue::from(Axis::AXIS_UNSPECIFIED);
     validate_structure(&non_rect_straight).expect("unspecified orientation on L-shape allowed");
 
-    // 18. Duplicate explicit MatingOffer guarantees on the same (port, site_key, side) are rejected.
+    // 18. Duplicate explicit MatingOffer guarantees on the same (port, pin_key, side) are rejected.
     let mut dup_mating = make_checked_interface(&tree, "@@//pkg:cell");
     let cloned_offer = dup_mating.guarantees[2].clone();
     dup_mating.guarantees.push(cloned_offer);
@@ -591,15 +592,15 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     let err = validate_structure(&wf_bad_req_origin).unwrap_err();
     assert!(err.to_string().contains("origin names `X1.s`"), "{err}");
 
-    let mut wf_bad_site_origin = wf_single_unnamed_ok.clone();
-    wf_bad_site_origin.ports[0].sites[0].origins =
-        vec![physical_interface_rust_proto::ledare::SiteOrigin {
+    let mut wf_bad_pin_origin = wf_single_unnamed_ok.clone();
+    wf_bad_pin_origin.ports[0].pins[0].origins =
+        vec![physical_interface_rust_proto::ledare::PinOrigin {
             instance: "X1".to_string(),
             port: "s".to_string(),
-            site_key: String::new(),
+            pin_key: String::new(),
             ..Default::default()
         }];
-    let err = validate_structure(&wf_bad_site_origin).unwrap_err();
+    let err = validate_structure(&wf_bad_pin_origin).unwrap_err();
     assert!(
         err.to_string().contains("contradictory origin `X1.s`"),
         "{err}"
@@ -607,15 +608,15 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
 
     // 20. Overlapping same-layer pin interiors, disconnected pin regions, and
     //     non-maximal (truncated) designated strips are rejected structurally.
-    let overlapping = base_with_sites(
+    let overlapping = base_with_pins(
         vec![
-            Site {
+            InterfacePin {
                 key: "alpha".to_string(),
                 layer: "m1".to_string(),
                 region: MessageField::some(reg.clone()),
                 ..Default::default()
             },
-            Site {
+            InterfacePin {
                 key: "beta".to_string(),
                 layer: "m1".to_string(),
                 region: MessageField::some(reg.clone()),
@@ -635,8 +636,8 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         Region::from_rects([Rect::new(0, 0, 100, 150), Rect::new(0, 250, 100, 500)])
             .unwrap()
             .to_proto();
-    let disconnected = base_with_sites(
-        vec![Site {
+    let disconnected = base_with_pins(
+        vec![InterfacePin {
             key: String::new(),
             layer: "m1".to_string(),
             region: MessageField::some(disconnected_reg),
@@ -649,7 +650,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     assert!(err.to_string().contains("disconnected"), "{err}");
 
     let mut truncated_des = make_checked_interface(&tree, "@@//pkg:cell");
-    truncated_des.ports[0].sites[0].designated = MessageField::some(DesignatedConductor {
+    truncated_des.ports[0].pins[0].designated = MessageField::some(DesignatedConductor {
         orientation: EnumValue::from(Axis::AXIS_VERTICAL),
         x0: bounds.x0,
         y0: bounds.y1 - 70,
@@ -671,16 +672,16 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
 }
 
 #[test]
-fn validate_structure_rejects_cross_port_same_layer_overlapping_sites() {
+fn validate_structure_rejects_cross_port_same_layer_overlapping_pins() {
     let tree = make_drawn_tree("leaf", "gf180mcuD", 400);
     let mut iface = make_checked_interface(&tree, "@@//blocks/leaf:leaf");
-    let shared_region = iface.ports[0].sites[0].region.clone();
+    let shared_region = iface.ports[0].pins[0].region.clone();
     iface.ports.push(InterfacePort {
         name: "g".to_string(),
         group: "sig".to_string(),
         can_leave_open: false,
-        single_unnamed_site: true,
-        sites: vec![Site {
+        single_unnamed_pin: true,
+        pins: vec![InterfacePin {
             key: String::new(),
             layer: "m1".to_string(),
             region: shared_region,

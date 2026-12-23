@@ -47,7 +47,7 @@ use procedural_host::{
     str_of, strs,
 };
 use reference_kinds::Kind as Reference;
-use rows::declarations::{CellRow, Half, PinFilter, SiteCandidate, resolve_pin_site_filter};
+use rows::declarations::{CellRow, Half, PinCandidate, PinFilter, resolve_pin_filter};
 use rows::native::Native;
 use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
@@ -57,10 +57,10 @@ use starlark::values::dict::DictRef;
 use starlark::values::list::{AllocList, ListRef};
 use starlark::values::tuple::{TupleRef, UnpackTuple};
 
-use crate::cells::{parse_key_filter, parse_pin_or_site_entry};
+use crate::cells::{parse_key_filter, parse_pin_entry};
 use crate::handles::{handle, thing_of};
 use crate::host::Layout;
-use crate::interface::PlacedSiteValue;
+use crate::interface::PlacedPinValue;
 use crate::recorder::{Declared, Placed};
 use crate::references::name_of;
 use crate::rows::{ScriptRowScope, row_among};
@@ -348,14 +348,14 @@ fn at_cell(placed: &Placed, declared: &[Declared], source: &str) -> bool {
 /// Extract the exact canonical region of a checked placed contact (or `None`
 /// for device/unchecked contacts), refusing missing, malformed, or empty
 /// regions on checked pins explicitly.
-fn checked_site_region_of(
+fn checked_pin_region_of(
     call: &Call,
     contact: &placed_rust_proto::ledare::rows::Contact,
 ) -> starlark::Result<Option<physical_interface::Region>> {
-    if !contact.checked_site {
+    if !contact.checked_pin {
         return Ok(None);
     }
-    let Some(proto_region) = contact.site_region.as_option() else {
+    let Some(proto_region) = contact.pin_region.as_option() else {
         return Err(call.fail(format!(
             "checked pin `{}` has no canonical region",
             contact.name
@@ -403,7 +403,7 @@ fn parse_contacts_filter(
             }
             let mut parsed = Vec::with_capacity(list.content().len());
             for item in list.content() {
-                parsed.push(parse_pin_or_site_entry(call, keyword, *item)?);
+                parsed.push(parse_pin_entry(call, keyword, *item)?);
             }
             Ok(Some(if only.is_some() {
                 PinFilter::Only(parsed)
@@ -462,29 +462,29 @@ fn contact_terminals<'v>(
                 .iter()
                 .map(|s| s.name.as_str())
                 .collect();
-            let mut site_keys: Vec<String> = Vec::new();
+            let mut pin_keys: Vec<String> = Vec::new();
             for pi in &placed.placed_instances {
                 if pi.is_subcell
                     && let Some(port) = pi.ports.iter().find(|p| p.name == net)
                 {
                     for cname in &port.contacts {
                         if let Some(c) = placed.contacts.iter().find(|c| c.name == *cname)
-                            && !c.site_key.is_empty()
+                            && !c.pin_key.is_empty()
                         {
-                            site_keys.push(format!("{:?}", c.site_key));
+                            pin_keys.push(format!("{:?}", c.pin_key));
                         }
                     }
                 }
             }
-            let site_hint = if site_keys.is_empty() {
+            let pin_hint = if pin_keys.is_empty() {
                 String::new()
             } else {
-                format!(" (available pin keys on {net:?}: {})", site_keys.join(", "))
+                format!(" (available pin keys on {net:?}: {})", pin_keys.join(", "))
             };
             return Err(call.fail(format!(
                 "`{}` places private subcell `{}`: `{keyword}` filters schematic instances' ports, \
                  not a subcell's row; choose one of its pins by `key` on `{}` \
-                 instead{site_hint}",
+                 instead{pin_hint}",
                 placed.name,
                 sub_names.join(", "),
                 placed.name
@@ -513,7 +513,7 @@ fn contact_terminals<'v>(
                         )
                 {
                     let keys_hint =
-                        crate::interface::subcell_site_keys_hint(layout.inputs, &sub_name, net)
+                        crate::interface::subcell_pin_keys_hint(layout.inputs, &sub_name, net)
                             .map(|k| format!(" with pin keys {k}"))
                             .unwrap_or_default();
                     return Err(call.fail(format!(
@@ -569,16 +569,16 @@ fn contact_terminals<'v>(
             w.map_or(0, |w| i128::from(w.x0) + i128::from(w.x1))
         });
         if filter.is_some() || cells {
-            let candidates: Vec<SiteCandidate<'_>> = found
+            let candidates: Vec<PinCandidate<'_>> = found
                 .iter()
                 .enumerate()
-                .map(|(index, c)| SiteCandidate {
+                .map(|(index, c)| PinCandidate {
                     index,
                     device: c.device.as_str(),
                     terminal: c.terminal.as_str(),
-                    site_key: c.site_key.as_str(),
-                    optional_site: c.optional_site,
-                    checked_site: c.checked_site,
+                    pin_key: c.pin_key.as_str(),
+                    optional_pin: c.optional_pin,
+                    checked_pin: c.checked_pin,
                 })
                 .collect();
             let scope = ScriptRowScope {
@@ -588,14 +588,9 @@ fn contact_terminals<'v>(
                 module: layout.inputs.module(),
                 contacts: &placed.contacts,
             };
-            let selected = resolve_pin_site_filter(
-                &candidates,
-                net,
-                filter.as_ref(),
-                &scope,
-                filter.is_none(),
-            )
-            .map_err(|msg| call.fail(msg))?;
+            let selected =
+                resolve_pin_filter(&candidates, net, filter.as_ref(), &scope, filter.is_none())
+                    .map_err(|msg| call.fail(msg))?;
             found = selected.into_iter().map(|idx| found[idx]).collect();
         }
         if found.is_empty() {
@@ -630,15 +625,15 @@ fn contact_terminals<'v>(
         for c in &found {
             entries.push((
                 c.name.clone(),
-                c.site_key.clone(),
-                c.optional_site,
-                checked_site_region_of(&call, c)?,
+                c.pin_key.clone(),
+                c.optional_pin,
+                checked_pin_region_of(&call, c)?,
             ));
         }
         let set = format!("the {what} of `{}` on {net:?}", placed.name);
         let mut made = Vec::new();
         let routing = &mut recorder.routing;
-        for (source, site_key, optional_site, site_region) in entries {
+        for (source, pin_key, optional_pin, pin_region) in entries {
             if let Some(thing) = routing.contacts.get(&source) {
                 made.push(thing.clone());
                 continue;
@@ -681,9 +676,9 @@ fn contact_terminals<'v>(
                 layer,
                 rect,
                 cell: cells,
-                site_key,
-                optional_site,
-                site_region,
+                pin_key,
+                optional_pin,
+                pin_region,
                 continues: false,
             };
             let thing = routing.make(
@@ -1006,11 +1001,11 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
             let rows = rows_placed(&call, &recorder.placed, "route_point")?;
             let name = new_name(&call, &recorder.routing, name, "route point")?;
             let source_val = required(&call, "route_point", &keywords, "source")?;
-            let (source_name, site_key, optional_site, site_region) =
-                if let Some(site) = PlacedSiteValue::from_value(source_val) {
-                    if continues && !site.has_continuable {
+            let (source_name, pin_key, optional_pin, pin_region) =
+                if let Some(pin) = PlacedPinValue::from_value(source_val) {
+                    if continues && !pin.has_continuable {
                         return Err(call.fail(format!(
-                            "`route_point({name:?}, ..., continues = True)`: {site} does not \
+                            "`route_point({name:?}, ..., continues = True)`: {pin} does not \
                              offer a `continuable` strip"
                         )));
                     }
@@ -1019,15 +1014,15 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                         .rows
                         .iter()
                         .flat_map(|r| &r.contacts)
-                        .find(|c| c.name == site.contact);
+                        .find(|c| c.name == pin.contact);
                     let region = match matched {
-                        Some(c) => checked_site_region_of(&call, c)?,
+                        Some(c) => checked_pin_region_of(&call, c)?,
                         None => None,
                     };
                     (
-                        site.contact.clone(),
-                        site.site_key.clone(),
-                        site.optional,
+                        pin.contact.clone(),
+                        pin.pin_key.clone(),
+                        pin.optional,
                         region,
                     )
                 } else {
@@ -1052,8 +1047,8 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                         (s.to_string(), String::new(), false, None)
                     } else if let Some(c) = matched {
                         if continues {
-                            let ok = if c.checked_site {
-                                c.site_mating_ends.iter().any(|e| e.continuable)
+                            let ok = if c.checked_pin {
+                                c.pin_mating_ends.iter().any(|e| e.continuable)
                             } else {
                                 c.kind.as_known() == Some(ContactKind::RAIL)
                             };
@@ -1066,9 +1061,9 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                         }
                         (
                             s.to_string(),
-                            c.site_key.clone(),
-                            c.optional_site,
-                            checked_site_region_of(&call, c)?,
+                            c.pin_key.clone(),
+                            c.optional_pin,
+                            checked_pin_region_of(&call, c)?,
                         )
                     } else {
                         (s.to_string(), String::new(), false, None)
@@ -1101,9 +1096,9 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                     layer,
                     rect,
                     cell,
-                    site_key,
-                    optional_site,
-                    site_region,
+                    pin_key,
+                    optional_pin,
+                    pin_region,
                     continues,
                 }),
             );

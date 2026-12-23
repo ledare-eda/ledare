@@ -330,11 +330,11 @@ fn continuation_widths(
                 continue;
             };
             source_layer.insert(c.name.as_str(), shape.layer.as_str());
-            if c.checked_site {
-                if c.site_mating_ends.iter().any(|e| e.continuable)
-                    && let Some(rect) = c.site_designated_rect.as_option()
+            if c.checked_pin {
+                if c.pin_mating_ends.iter().any(|e| e.continuable)
+                    && let Some(rect) = c.pin_designated_rect.as_option()
                 {
-                    let upright = match c.site_designated_orientation.as_known() {
+                    let upright = match c.pin_designated_orientation.as_known() {
                         Some(ProtoAxis::AXIS_VERTICAL) => true,
                         Some(ProtoAxis::AXIS_HORIZONTAL) => false,
                         _ => continue,

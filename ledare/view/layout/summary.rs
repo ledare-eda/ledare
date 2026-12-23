@@ -262,7 +262,7 @@ pub fn render(scene: &Scene, has_mask: bool) -> String {
                 out,
                 "  - Port {} ({} pin(s), status={}, full-cover sides=[{}])",
                 port.name,
-                port.sites.len(),
+                port.pins.len(),
                 port.status,
                 sides.join(", ")
             );

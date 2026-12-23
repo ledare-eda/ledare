@@ -449,12 +449,12 @@ pub fn reported(
         ..Default::default()
     };
     // Spans whose vias split across more than one cut choice (`room.way`), and
-    // per-(span, pin, site_key) ways so multi-shape ports, capacitor units, or
+    // per-(span, pin, pin_key) ways so multi-shape ports, capacitor units, or
     // checked child pins whose contacts split across ways are narrowed with
     // the least specific exact filter without reintroducing excluded pins.
-    type SpanSiteKey<'a> = ((u32, u32), &'a str, &'a str);
+    type SpanPinKey<'a> = ((u32, u32), &'a str, &'a str);
     let mut span_ways: HashMap<(u32, u32), BTreeSet<i32>> = HashMap::new();
-    let mut span_site_ways: HashMap<SpanSiteKey<'_>, BTreeSet<i32>> = HashMap::new();
+    let mut span_pin_ways: HashMap<SpanPinKey<'_>, BTreeSet<i32>> = HashMap::new();
     for room in &choices.rooms {
         let way = room.way.to_i32();
         for v in &room.vias {
@@ -462,8 +462,8 @@ pub fn reported(
                 let span = (o.start, o.end);
                 span_ways.entry(span).or_default().insert(way);
                 if !o.pin.is_empty() {
-                    span_site_ways
-                        .entry((span, o.pin.as_str(), o.site_key.as_str()))
+                    span_pin_ways
+                        .entry((span, o.pin.as_str(), o.pin_key.as_str()))
                         .or_default()
                         .insert(way);
                 }
@@ -475,10 +475,10 @@ pub fn reported(
         // Python's arguments are evaluated.
         let choice = place(&room.choice)?;
         let cuts = format!("cuts = \"{}\"", cuts_of(room.way.to_i32()));
-        // Per split span: maps pin -> (pin_default_sites, non_optional pin keys, optional pin keys).
-        type PinSites<'a> =
+        // Per split span: maps pin -> (port_default_pins, non_optional pin keys, optional pin keys).
+        type PortPins<'a> =
             std::collections::BTreeMap<&'a str, (u32, BTreeSet<&'a str>, BTreeSet<&'a str>)>;
-        let mut room_sites: HashMap<(u32, u32), Option<PinSites<'_>>> = HashMap::new();
+        let mut room_pins: HashMap<(u32, u32), Option<PortPins<'_>>> = HashMap::new();
         for v in &room.vias {
             let Some(o) = traced.get(v.via.as_str()) else {
                 continue;
@@ -487,29 +487,29 @@ pub fn reported(
             if span_ways.get(&span).is_none_or(|ways| ways.len() <= 1) {
                 continue;
             }
-            let entry = room_sites
+            let entry = room_pins
                 .entry(span)
                 .or_insert_with(|| Some(std::collections::BTreeMap::new()));
             if o.pin.is_empty()
-                || span_site_ways
-                    .get(&(span, o.pin.as_str(), o.site_key.as_str()))
+                || span_pin_ways
+                    .get(&(span, o.pin.as_str(), o.pin_key.as_str()))
                     .is_none_or(|ways| ways.len() > 1)
             {
                 *entry = None;
             } else if let Some(by_pin) = entry {
                 let pin_entry = by_pin
                     .entry(o.pin.as_str())
-                    .or_insert_with(|| (o.pin_default_sites, BTreeSet::new(), BTreeSet::new()));
-                pin_entry.0 = pin_entry.0.max(o.pin_default_sites);
-                if o.optional_site {
-                    pin_entry.2.insert(o.site_key.as_str());
+                    .or_insert_with(|| (o.port_default_pins, BTreeSet::new(), BTreeSet::new()));
+                pin_entry.0 = pin_entry.0.max(o.port_default_pins);
+                if o.optional_pin {
+                    pin_entry.2.insert(o.pin_key.as_str());
                 } else {
-                    pin_entry.1.insert(o.site_key.as_str());
+                    pin_entry.1.insert(o.pin_key.as_str());
                 }
             }
         }
         let mut room_items: HashMap<(u32, u32), Vec<String>> = HashMap::new();
-        for (span, maybe_pins) in room_sites {
+        for (span, maybe_pins) in room_pins {
             let Some(by_pin) = maybe_pins else {
                 continue;
             };

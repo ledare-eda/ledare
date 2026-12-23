@@ -98,11 +98,11 @@ function choiceDiagnosticChildTargets(diag, net, cb, index) {
     const kept = ports.filter(keep);
     if (kept.length > 0) ports = kept;
   };
-  const siteOf = (cp) =>
-    diag.siteKey
-      ? (cp.sites || []).find((site) => site.key === diag.siteKey) || null
+  const pinOf = (cp) =>
+    diag.pinKey
+      ? (cp.pins || []).find((pin) => pin.key === diag.pinKey) || null
       : null;
-  if (diag.siteKey) narrow((cp) => siteOf(cp) !== null);
+  if (diag.pinKey) narrow((cp) => pinOf(cp) !== null);
   if (ports.length > 1 && diag.status === "violated") {
     const leavesUnfed = (cp) => {
       const own = `${inst}.${cp.childPort}`;
@@ -117,12 +117,12 @@ function choiceDiagnosticChildTargets(diag, net, cb, index) {
   }
   const targets = [];
   for (const cp of ports) {
-    const site = siteOf(cp);
-    const sel = site
-      ? site.selectionKey || {
+    const pin = pinOf(cp);
+    const sel = pin
+      ? pin.selectionKey || {
           occurrencePath: inst,
           resourceKind: "pin",
-          publicKey: `${cp.childPort}:${site.key}`,
+          publicKey: `${cp.childPort}:${pin.key}`,
         }
       : cp.selectionKey || {
           occurrencePath: inst,
@@ -137,7 +137,7 @@ function choiceDiagnosticChildTargets(diag, net, cb, index) {
 
 // Resolves a report diagnostic through its check key (`guarantee:line_at:...`,
 // `guarantee:mating_offer:...`, `guarantee:abutment:...`, `external_wiring:...`,
-// policy requirement keys, child pin keys) and/or explicit port/site fields
+// policy requirement keys, child pin keys) and/or explicit port/pin fields
 // into matching entries in `data.ifaceIndex`.
 function resolveDiagnosticTargets(diag, data) {
   const index = data?.ifaceIndex;
@@ -188,10 +188,10 @@ function resolveDiagnosticTargets(diag, data) {
       const parts = rest.split(":");
       if (parts.length >= 2) {
         const pname = parts[0];
-        const siteKey = parts.length >= 3 ? parts[1] : "";
-        const sitePub = siteKey ? `${pname}:${siteKey}` : pname;
+        const pinKey = parts.length >= 3 ? parts[1] : "";
+        const pinPub = pinKey ? `${pname}:${pinKey}` : pname;
         for (const o of occCandidates) {
-          addTarget(lookup(o, "pin", sitePub));
+          addTarget(lookup(o, "pin", pinPub));
         }
       }
     } else if (key.startsWith("external_wiring:open_pin:")) {
@@ -245,10 +245,10 @@ function resolveDiagnosticTargets(diag, data) {
     }
   } else if (portName) {
     for (const o of occCandidates) {
-      const sitePub = diag.siteKey ? `${portName}:${diag.siteKey}` : "";
-      const siteEntry = sitePub ? lookup(o, "pin", sitePub) : null;
-      if (siteEntry) {
-        addTarget(siteEntry);
+      const pinPub = diag.pinKey ? `${portName}:${diag.pinKey}` : "";
+      const pinEntry = pinPub ? lookup(o, "pin", pinPub) : null;
+      if (pinEntry) {
+        addTarget(pinEntry);
         break;
       }
       const portEntry = lookup(o, "port", portName);
@@ -313,10 +313,10 @@ function emptyResolution() {
     secondaryIds: new Set(),
     netIndices: [],
     deviceIndices: [],
-    rootSiteLoops: [],
-    childSiteLoops: [],
-    rootSiteOverlays: [],
-    childSiteOverlays: [],
+    rootPinLoops: [],
+    childPinLoops: [],
+    rootPinOverlays: [],
+    childPinOverlays: [],
     highlightBoxes: [],
     highlightBoxItems: [],
     highlightBoxItemsL: [],
@@ -392,32 +392,32 @@ function setAnchorL(out, pt) {
 
 // Lights a pin's metal, a root pin's or a placed child's.
 
-function addRootSiteLoops(out, loops, layer) {
-  for (const ring of loops) out.rootSiteLoops.push(ring);
+function addRootPinLoops(out, loops, layer) {
+  for (const ring of loops) out.rootPinLoops.push(ring);
   if (loops.length > 0) {
-    out.rootSiteOverlays.push({ loops, layer: layer || "" });
+    out.rootPinOverlays.push({ loops, layer: layer || "" });
   }
 }
 
-function addChildSiteLoops(out, loops, layer) {
-  for (const ring of loops) out.childSiteLoops.push(ring);
+function addChildPinLoops(out, loops, layer) {
+  for (const ring of loops) out.childPinLoops.push(ring);
   if (loops.length > 0) {
-    out.childSiteOverlays.push({ loops, layer: layer || "" });
+    out.childPinOverlays.push({ loops, layer: layer || "" });
   }
 }
 
 // The Logical boxes of the routing that a root pin's metal is, on the pin's
 // net and layer and touching the pin: the morph's pairs, or where none fits,
 // the entities.
-function logicalBackingBoxes(data, port, site) {
+function logicalBackingBoxes(data, port, pin) {
   const netIdx = data.ifaceIndex.netIdxByName.get(port.name);
   if (netIdx === undefined) return [];
-  const targetLayerIndices = new Set(layerIndicesForName(data, site.layer));
-  const siteRects =
-    (site.hitRects || []).length > 0
-      ? site.hitRects
-      : site.bounds
-        ? [site.bounds]
+  const targetLayerIndices = new Set(layerIndicesForName(data, pin.layer));
+  const pinRects =
+    (pin.hitRects || []).length > 0
+      ? pin.hitRects
+      : pin.bounds
+        ? [pin.bounds]
         : [];
   const outBoxes = [];
   const seen = new Set();
@@ -428,10 +428,10 @@ function logicalBackingBoxes(data, port, site) {
     seen.add(key);
     outBoxes.push(rect);
   };
-  const matchesSiteGeom = (pRect) => {
+  const matchesPinGeom = (pRect) => {
     if (!Array.isArray(pRect) || pRect.length < 4) return false;
-    if (siteRects.length === 0) return true;
-    return siteRects.some((sr) => rectsTouchOrOverlap(sr, pRect));
+    if (pinRects.length === 0) return true;
+    return pinRects.some((sr) => rectsTouchOrOverlap(sr, pRect));
   };
 
   for (const m of data.morph || []) {
@@ -439,7 +439,7 @@ function logicalBackingBoxes(data, port, site) {
     if (targetLayerIndices.size > 0 && !targetLayerIndices.has(m.layer)) {
       continue;
     }
-    if (!matchesSiteGeom(m.p)) continue;
+    if (!matchesPinGeom(m.p)) continue;
     pushBox(m.l);
   }
 
@@ -454,35 +454,35 @@ function logicalBackingBoxes(data, port, site) {
       ) {
         continue;
       }
-      if (Array.isArray(ent.pBox) && !matchesSiteGeom(ent.pBox)) continue;
+      if (Array.isArray(ent.pBox) && !matchesPinGeom(ent.pBox)) continue;
       pushBox(ent.lBox);
     }
   }
   return outBoxes;
 }
 
-// Resolves forwarded/unioned child-site origins so Logical mode highlights
+// Resolves forwarded/unioned child-pin origins so Logical mode highlights
 // and frames the specific originating child pin(s) instead of collapsing
 // distinct pins on the same port together. Says whether any origin is a
 // placed child's pin.
-function addSiteOrigins({ out, index }, site, loops) {
+function addPinOrigins({ out, index }, pin, loops) {
   let resolvedAnyOrigin = false;
-  for (const origin of site.origins || []) {
+  for (const origin of pin.origins || []) {
     const originSel = origin.selectionKey || {
       occurrencePath: origin.instance || "",
       resourceKind: "pin",
-      publicKey: origin.siteKey
-        ? `${origin.port}:${origin.siteKey}`
+      publicKey: origin.pinKey
+        ? `${origin.port}:${origin.pinKey}`
         : origin.port || "",
     };
     const originId = selectionKeyId(originSel);
     if (originId) out.selIds.add(originId);
     const originEntry = originId ? index.byId.get(originId) : null;
-    if (originEntry && originEntry.site) {
+    if (originEntry && originEntry.pin) {
       resolvedAnyOrigin = true;
-      const cs = originEntry.site;
+      const cs = originEntry.pin;
       if (loops.length === 0) {
-        addChildSiteLoops(out, cs._pLoops || [], cs.layer);
+        addChildPinLoops(out, cs._pLoops || [], cs.layer);
       }
       if (Array.isArray(cs.lBox)) growBoundsL(out, cs.lBox);
       if (cs.lAnchor) setAnchorL(out, cs.lAnchor);
@@ -494,26 +494,26 @@ function addSiteOrigins({ out, index }, site, loops) {
   return resolvedAnyOrigin;
 }
 
-function addRootSite(ctx, port, site) {
+function addRootPin(ctx, port, pin) {
   const { data, out } = ctx;
-  const id = selectionKeyId(site.selectionKey);
+  const id = selectionKeyId(pin.selectionKey);
   if (id) out.selIds.add(id);
-  const loops = site._loops || [];
-  addRootSiteLoops(out, loops, site.layer);
-  const bounds = site.bounds || loopsWorldBounds(loops);
+  const loops = pin._loops || [];
+  addRootPinLoops(out, loops, pin.layer);
+  const bounds = pin.bounds || loopsWorldBounds(loops);
   if (bounds) growBoundsP(out, bounds);
-  if (site.anchor) setAnchorP(out, site.anchor);
+  if (pin.anchor) setAnchorP(out, pin.anchor);
 
   // For own-metal root pins without a resolved child origin (e.g. a parent
   // bus wire), highlight the pin's backing Logical routing geometry directly.
-  if (!addSiteOrigins(ctx, site, loops)) {
-    for (const lRect of logicalBackingBoxes(data, port, site)) {
-      addBoxL(out, lRect, site.layer);
+  if (!addPinOrigins(ctx, pin, loops)) {
+    for (const lRect of logicalBackingBoxes(data, port, pin)) {
+      addBoxL(out, lRect, pin.layer);
     }
   }
 
-  for (const att of site.attachments || []) {
-    addBoxP(out, att.rect, att.layer || site.layer);
+  for (const att of pin.attachments || []) {
+    addBoxP(out, att.rect, att.layer || pin.layer);
   }
 
   // Softly emphasize any landmark that explicitly shares a source handle
@@ -521,7 +521,7 @@ function addRootSite(ctx, port, site) {
   for (const lm of data.interface?.landmarks || []) {
     if (
       (lm.sharedSources || []).some(
-        (ss) => ss.port === port.name && ss.siteKey === site.key,
+        (ss) => ss.port === port.name && ss.pinKey === pin.key,
       )
     ) {
       out.secondaryIds.add(selectionKeyId(lm.selectionKey));
@@ -529,22 +529,22 @@ function addRootSite(ctx, port, site) {
   }
 }
 
-function addChildSite(out, site) {
-  const id = selectionKeyId(site.selectionKey);
+function addChildPin(out, pin) {
+  const id = selectionKeyId(pin.selectionKey);
   if (id) out.selIds.add(id);
-  const loops = site._pLoops || [];
-  addChildSiteLoops(out, loops, site.layer);
-  const pBounds = site.pBounds || loopsWorldBounds(loops);
+  const loops = pin._pLoops || [];
+  addChildPinLoops(out, loops, pin.layer);
+  const pBounds = pin.pBounds || loopsWorldBounds(loops);
   if (pBounds) growBoundsP(out, pBounds);
-  if (site.pAnchor) setAnchorP(out, site.pAnchor);
-  if (Array.isArray(site.lBox)) growBoundsL(out, site.lBox);
-  if (site.lAnchor) setAnchorL(out, site.lAnchor);
+  if (pin.pAnchor) setAnchorP(out, pin.pAnchor);
+  if (Array.isArray(pin.lBox)) growBoundsL(out, pin.lBox);
+  if (pin.lAnchor) setAnchorL(out, pin.lAnchor);
 }
 
 // Lights a placed child's port and its pins.
 function addChildPort(out, cp) {
   out.selIds.add(selectionKeyId(cp.selectionKey));
-  for (const s of cp.sites || []) addChildSite(out, s);
+  for (const s of cp.pins || []) addChildPin(out, s);
 }
 
 // Lights every placed child's port that the parent binds to its net `net`.
@@ -575,22 +575,22 @@ function resolvePortGroup(ctx, cur) {
     if (!port) continue;
     out.selIds.add(selectionKeyId(port.selectionKey));
     addNet(out, index.netIdxByName.get(port.name));
-    for (const site of port.sites || []) addRootSite(ctx, port, site);
+    for (const pin of port.pins || []) addRootPin(ctx, port, pin);
   }
 }
 
 function resolvePort(ctx, cur) {
   addRootPortOf(ctx.out, cur);
-  for (const site of cur.port.sites || []) addRootSite(ctx, cur.port, site);
+  for (const pin of cur.port.pins || []) addRootPin(ctx, cur.port, pin);
 }
 
-function resolveSite(ctx, cur) {
+function resolvePin(ctx, cur) {
   addRootPortOf(ctx.out, cur);
-  addRootSite(ctx, cur.port, cur.site);
+  addRootPin(ctx, cur.port, cur.pin);
 }
 
 function resolveMatingEnd(ctx, cur) {
-  resolveSite(ctx, cur);
+  resolvePin(ctx, cur);
   if (Array.isArray(cur.end?.endSegment)) {
     const seg = cur.end.endSegment;
     growBoundsP(ctx.out, seg);
@@ -600,10 +600,10 @@ function resolveMatingEnd(ctx, cur) {
 
 function resolvePolicy(ctx, cur) {
   addRootPortOf(ctx.out, cur);
-  const keys = new Set(cur.row.siteKeys || []);
-  for (const site of cur.port.sites || []) {
-    if (keys.size === 0 || keys.has(site.key)) {
-      addRootSite(ctx, cur.port, site);
+  const keys = new Set(cur.row.pinKeys || []);
+  for (const pin of cur.port.pins || []) {
+    if (keys.size === 0 || keys.has(pin.key)) {
+      addRootPin(ctx, cur.port, pin);
     }
   }
   for (const att of cur.row.attachments || []) {
@@ -633,8 +633,8 @@ function resolveLandmark({ index, out }, cur) {
     const ssId = selectionKeyId(ss.selectionKey);
     out.secondaryIds.add(ssId);
     const se = index.byId.get(ssId);
-    if (se && se.site) {
-      addRootSiteLoops(out, se.site._loops || [], se.site.layer);
+    if (se && se.pin) {
+      addRootPinLoops(out, se.pin._loops || [], se.pin.layer);
     }
   }
 }
@@ -669,7 +669,7 @@ function resolveGuarantee(ctx, cur) {
       key: g.key,
       occurrencePath: cur.sel?.occurrencePath || "",
       port: "",
-      siteKey: "",
+      pinKey: "",
     });
   }
 }
@@ -709,24 +709,24 @@ function resolveChildPortGroup({ index, out }, cur) {
 
 function resolveChildPort({ out }, cur) {
   addNet(out, cur.netIndex);
-  for (const s of cur.port.sites || []) addChildSite(out, s);
+  for (const s of cur.port.pins || []) addChildPin(out, s);
 }
 
 // A placed child's pin, or a mating end of one.
-function resolveChildSite({ out }, cur) {
+function resolveChildPin({ out }, cur) {
   addNet(out, cur.netIndex);
-  addChildSite(out, cur.site);
-  for (const att of cur.site.attachments || []) {
-    addBoxP(out, att.pRect, att.layer || cur.site.layer);
+  addChildPin(out, cur.pin);
+  for (const att of cur.pin.attachments || []) {
+    addBoxP(out, att.pRect, att.layer || cur.pin.layer);
     out.targetBoundsL = expandBoundsPoint(out.targetBoundsL, att.lPoint);
   }
 }
 
 function resolveChildPolicy({ out }, cur) {
   addNet(out, cur.netIndex);
-  const keys = new Set(cur.row.siteKeys || []);
-  for (const s of cur.port.sites || []) {
-    if (keys.size === 0 || keys.has(s.key)) addChildSite(out, s);
+  const keys = new Set(cur.row.pinKeys || []);
+  for (const s of cur.port.pins || []) {
+    if (keys.size === 0 || keys.has(s.key)) addChildPin(out, s);
   }
   for (const att of cur.row.attachments || []) {
     addBoxP(out, att.pRect || att.rect, att.layer);
@@ -755,15 +755,15 @@ function resolveContinuedRoute({ index, out }, cur) {
     if (Array.isArray(p.lRect)) growBoundsL(out, p.lRect);
   }
   // Also highlight the originating child pin.
-  const siteSel = {
+  const pinSel = {
     occurrencePath: cur.cb.instance,
     resourceKind: "pin",
-    publicKey: route.siteKey
-      ? `${route.childPort}:${route.siteKey}`
+    publicKey: route.pinKey
+      ? `${route.childPort}:${route.pinKey}`
       : route.childPort,
   };
-  const se = index.byId.get(selectionKeyId(siteSel));
-  if (se && se.site) addChildSite(out, se.site);
+  const se = index.byId.get(selectionKeyId(pinSel));
+  if (se && se.pin) addChildPin(out, se.pin);
 }
 
 function resolveDetail({ index, out }, cur) {
@@ -773,7 +773,7 @@ function resolveDetail({ index, out }, cur) {
     const skId = selectionKeyId(sk);
     out.selIds.add(skId);
     const target = index.byId.get(skId);
-    if (target && target.site) addChildSite(out, target.site);
+    if (target && target.pin) addChildPin(out, target.pin);
   }
 }
 
@@ -782,7 +782,7 @@ function resolveDetail({ index, out }, cur) {
 const ENTRY_RESOLVERS = {
   port_group: resolvePortGroup,
   port: resolvePort,
-  pin: resolveSite,
+  pin: resolvePin,
   mating_end: resolveMatingEnd,
   policy: resolvePolicy,
   landmark: resolveLandmark,
@@ -794,8 +794,8 @@ const ENTRY_RESOLVERS = {
   child_instance: resolveChildInstance,
   child_port_group: resolveChildPortGroup,
   child_port: resolveChildPort,
-  child_site: resolveChildSite,
-  child_mating_end: resolveChildSite,
+  child_pin: resolveChildPin,
+  child_mating_end: resolveChildPin,
   child_policy: resolveChildPolicy,
   child_landmark: resolveChildLandmark,
   child_line_at: resolveChildLandmark,
@@ -870,8 +870,8 @@ export function selectionShowsIn(data, res, frame) {
     return res.highlightBoxItemsL.length > 0 || res.highlightLinesL.length > 0;
   }
   return (
-    res.rootSiteOverlays.length > 0 ||
-    res.childSiteOverlays.length > 0 ||
+    res.rootPinOverlays.length > 0 ||
+    res.childPinOverlays.length > 0 ||
     res.highlightBoxItems.length > 0 ||
     res.highlightLinesP.length > 0
   );

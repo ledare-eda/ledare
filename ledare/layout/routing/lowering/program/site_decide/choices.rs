@@ -15,7 +15,7 @@ use results::CutChoice;
 use shapes::Shape;
 use statements::single_vias;
 use via_rows::{
-    CoupledGroup, GuardedSiteChoice, Guards, OptionRows, Pick, choose_cuts_guarded,
+    CoupledGroup, GuardedPinChoice, Guards, OptionRows, Pick, choose_cuts_guarded,
     merge_coupled_component,
 };
 
@@ -307,16 +307,16 @@ struct MergedCutInputs {
     local_near_indices: HashMap<(usize, usize), usize>,
 }
 
-/// Rewrites one `GuardedSiteChoice` against dropped/conditionally-dropped base
-/// and private cut choices, preserving `Way::One` nonrectangular site choices
+/// Rewrites one `GuardedPinChoice` against dropped/conditionally-dropped base
+/// and private cut choices, preserving `Way::One` nonrectangular pin choices
 /// whenever their cut choice collapses to single-cut.
-fn append_reconciled_site_choice<S: Solver + Clone>(
-    sc: &GuardedSiteChoice,
+fn append_reconciled_pin_choice<S: Solver + Clone>(
+    sc: &GuardedPinChoice,
     local_guard: Option<&str>,
     state: &mut State<'_, '_, S>,
     combos: &ComboOutcome,
     reconciled: &Reconciled,
-    out: &mut Vec<GuardedSiteChoice>,
+    out: &mut Vec<GuardedPinChoice>,
 ) -> Result<(), Error> {
     let mut kept_pick: Pick = Vec::with_capacity(sc.pick.len());
     let mut guard_lits: Vec<String> = sc.guard.iter().cloned().collect();
@@ -343,7 +343,7 @@ fn append_reconciled_site_choice<S: Solver + Clone>(
             &mut state.found.constraints,
             &mut state.ordering.boths,
             &guard_lits,
-            "site choice guard",
+            "pin choice guard",
             &sc.names,
         )?)
     };
@@ -355,7 +355,7 @@ fn append_reconciled_site_choice<S: Solver + Clone>(
     // If a surviving single-choice `Way::One` pick can be conditionally dropped
     // (either via `base_keep_guard == 0` or `priv_drop_combo_lits == 1`), its
     // cut-choice option binary becomes 0 in the dropped branch; add a companion
-    // site choice guarded by the drop condition so containment still holds.
+    // pin choice guarded by the drop condition so containment still holds.
     if let [(choice_name, k)] = kept_pick.as_slice() {
         if reconciled.base_one_index.get(choice_name.as_str()) == Some(k)
             && let Some(g_keep) = combos.base_keep_guard.get(choice_name.as_str())
@@ -363,7 +363,7 @@ fn append_reconciled_site_choice<S: Solver + Clone>(
             let not_keep = state.guards.not_lit(
                 &mut state.found.constraints,
                 g_keep,
-                "dropped base cut-choice site guard",
+                "dropped base cut-choice pin guard",
                 &sc.names,
             )?;
             let mut lits = guard_lits.clone();
@@ -372,7 +372,7 @@ fn append_reconciled_site_choice<S: Solver + Clone>(
                 &mut state.found.constraints,
                 &mut state.ordering.boths,
                 &lits,
-                "dropped base cut-choice site guard",
+                "dropped base cut-choice pin guard",
                 &sc.names,
             )?;
             let mut companion = sc.clone();
@@ -393,7 +393,7 @@ fn append_reconciled_site_choice<S: Solver + Clone>(
                     &mut state.found.constraints,
                     &mut state.ordering.boths,
                     &lits,
-                    "dropped private cut-choice site guard",
+                    "dropped private cut-choice pin guard",
                     &sc.names,
                 )?;
                 let mut companion = sc.clone();
@@ -446,15 +446,15 @@ fn merge_live_local_choices<S: Solver + Clone>(
             .iter()
             .any(|(name, _)| combos.always_dropped_choices.contains(name))
     });
-    let base_site_choices = std::mem::take(&mut option_rows.site_choices);
-    for sc in base_site_choices {
-        append_reconciled_site_choice(
+    let base_pin_choices = std::mem::take(&mut option_rows.pin_choices);
+    for sc in base_pin_choices {
+        append_reconciled_pin_choice(
             &sc,
             None,
             state,
             combos,
             reconciled,
-            &mut option_rows.site_choices,
+            &mut option_rows.pin_choices,
         )?;
     }
     for (g, pick, diffs) in &reconciled.guarded_joint {
@@ -557,14 +557,14 @@ fn merge_live_local_choices<S: Solver + Clone>(
                 })
                 .cloned(),
         );
-        for sc in &l.option_rows.site_choices {
-            append_reconciled_site_choice(
+        for sc in &l.option_rows.pin_choices {
+            append_reconciled_pin_choice(
                 sc,
                 Some(l.guard.as_str()),
                 state,
                 combos,
                 reconciled,
-                &mut option_rows.site_choices,
+                &mut option_rows.pin_choices,
             )?;
         }
         guarded_barred.extend(

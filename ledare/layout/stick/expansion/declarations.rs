@@ -1218,7 +1218,7 @@ impl Expansion<'_> {
                                 None
                             }
                         },
-                        MidlineSource::Site {
+                        MidlineSource::Pin {
                             pin,
                             range: src_range,
                         } => {
@@ -1271,12 +1271,12 @@ impl Expansion<'_> {
                             Some((
                                 f,
                                 message::AlignAnchor {
-                                    kind: message::align_anchor::Kind::SITE.into(),
+                                    kind: message::align_anchor::Kind::PIN.into(),
                                     row: this.label(band),
                                     instance: pin.device.clone(),
                                     port: pin.terminal.clone(),
-                                    site: pin
-                                        .site
+                                    pin_key: pin
+                                        .pin_key
                                         .as_ref()
                                         .map(|s| s.value.clone())
                                         .unwrap_or_default(),

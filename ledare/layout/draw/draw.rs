@@ -393,7 +393,7 @@ fn main() -> ExitCode {
             >(db_bytes)
         {
             let bound =
-                physical_interface::drawing_bindings::bind_authored_sites_to_drawing_bindings(
+                physical_interface::drawing_bindings::bind_authored_pins_to_drawing_bindings(
                     &raw_db, iface, &tree,
                 );
             *db_bytes = bound.encode_to_vec();

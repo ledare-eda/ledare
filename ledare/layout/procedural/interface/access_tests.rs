@@ -161,14 +161,14 @@ fn duplicate_and_overlapping_union_operands_are_rejected() {
     }
 
     // Repeated child pin in union is also rejected.
-    let dup_site = program(
+    let dup_pin = program(
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          xc = placed.cell(part(\"XC\"))\n\
          return interface(exports = [expose(port(\"vdd\"), union(xc.port(\"vdd\").pin(\"left\"), xc.port(\"vdd\").pin(\"left\")))])\n",
     );
-    let err = err_text(&dup_site, &checked_dac_inputs(&dup_site, false));
+    let err = err_text(&dup_pin, &checked_dac_inputs(&dup_pin, false));
     assert!(
         err.contains("more than once"),
         "duplicate child pin must fail:\n{err}"
@@ -252,7 +252,7 @@ fn tap_rail_via_aliased_continuation_tail_tracks_extra_segments_and_contributes(
         .iter()
         .find(|p| p.name == "vss")
         .expect("vss");
-    match &vss_port.sites[0].leaves[0].kind {
+    match &vss_port.pins[0].leaves[0].kind {
         Some(authored_access_leaf::Kind::Rail(r)) => {
             assert_eq!(
                 r.extra_segments,

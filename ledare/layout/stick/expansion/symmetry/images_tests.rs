@@ -168,7 +168,7 @@ fn exact_region_symmetry_accepts_split_crossbar_and_rejects_missing_leg() {
 }
 
 #[test]
-fn nonrectangular_sites_require_exact_region_reflection_under_symmetry() {
+fn nonrectangular_pins_require_exact_region_reflection_under_symmetry() {
     use buffa::MessageField;
     use cell_rust_proto::ledare::Rect as ProtoRect;
     use physical_interface_rust_proto::ledare::{CanonicalRegion, RegionSlab, YInterval};
@@ -271,15 +271,15 @@ fn nonrectangular_sites_require_exact_region_reflection_under_symmetry() {
             ..Default::default()
         }
     };
-    let set_l_site = |rows: &mut Rows, device: &str, y_base: i64, arm_at_top: bool| {
+    let set_l_pin = |rows: &mut Rows, device: &str, y_base: i64, arm_at_top: bool| {
         let c = rows
             .rows
             .iter_mut()
             .flat_map(|r| r.contacts.iter_mut())
             .find(|c| c.device == device && c.terminal == "s")
             .unwrap_or_else(|| panic!("missing {device}.s"));
-        c.checked_site = true;
-        c.site_region = MessageField::some(make_l(y_base, arm_at_top));
+        c.checked_pin = true;
+        c.pin_region = MessageField::some(make_l(y_base, arm_at_top));
         if let Some(s) = c.shape.as_option_mut() {
             s.rect = MessageField::some(ProtoRect {
                 x0: 1000,
@@ -294,8 +294,8 @@ fn nonrectangular_sites_require_exact_region_reflection_under_symmetry() {
     // 1. Two upright L-shapes (both horizontal arms at the bottom) are NOT vertical mirror images:
     //    `mirror_y` must not pair them and must list both as unpaired at their `pin(...)` spans.
     let mut upright_rows = base_rows.clone();
-    set_l_site(&mut upright_rows, "XS", 4000, false);
-    set_l_site(&mut upright_rows, "XV", 1000, false);
+    set_l_pin(&mut upright_rows, "XS", 4000, false);
+    set_l_pin(&mut upright_rows, "XV", 1000, false);
     let exp_upright = crate::expand_freeing(&variant, &upright_rows, &facts, &crate::Free::Nothing)
         .map_err(messages)
         .expect("upright L expansion succeeds and lists unpaired pins");
@@ -337,8 +337,8 @@ fn nonrectangular_sites_require_exact_region_reflection_under_symmetry() {
     // 2. Flipping the top L-shape vertically (arm at top, bottom L arm at bottom) makes them
     //    exact mirror_y reflections: they pair cleanly with zero unpaired pins.
     let mut mirrored_rows = base_rows;
-    set_l_site(&mut mirrored_rows, "XS", 4000, true);
-    set_l_site(&mut mirrored_rows, "XV", 1000, false);
+    set_l_pin(&mut mirrored_rows, "XS", 4000, true);
+    set_l_pin(&mut mirrored_rows, "XV", 1000, false);
     let exp_mirrored =
         crate::expand_freeing(&variant, &mirrored_rows, &facts, &crate::Free::Nothing)
             .map_err(messages)
@@ -356,7 +356,7 @@ fn nonrectangular_sites_require_exact_region_reflection_under_symmetry() {
 }
 
 #[test]
-fn checked_site_without_valid_site_region_refused_in_symmetry_expansion() {
+fn checked_pin_without_valid_pin_region_refused_in_symmetry_expansion() {
     use buffa::MessageField;
     use physical_interface_rust_proto::ledare::{CanonicalRegion, RegionSlab, YInterval};
 
@@ -429,8 +429,8 @@ fn checked_site_without_valid_site_region_refused_in_symmetry_expansion() {
         for row in &mut rows.rows {
             for c in &mut row.contacts {
                 if c.terminal == "vss" {
-                    c.checked_site = true;
-                    c.site_region = bad_region.clone();
+                    c.checked_pin = true;
+                    c.pin_region = bad_region.clone();
                 }
             }
         }

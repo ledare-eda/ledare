@@ -166,7 +166,7 @@ impl<'a> Expander<'a> {
                 earlier.range,
                 &earlier.set,
                 earlier.filtered,
-                earlier.contact.checked_site,
+                earlier.contact.checked_pin,
                 earlier.continues,
                 t.range,
                 &t.set,

@@ -103,7 +103,7 @@ fn procedural_continuable_and_terminal_continues_semantics_and_diagnostics() {
         .iter()
         .find(|p| p.name == "vss")
         .expect("vss");
-    match &vss_port.sites[0].leaves[0].kind {
+    match &vss_port.pins[0].leaves[0].kind {
         Some(authored_access_leaf::Kind::Rail(r)) => {
             assert!(
                 r.extra_segments.iter().any(|s| s == "vss_ext"),

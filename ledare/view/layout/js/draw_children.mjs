@@ -38,7 +38,7 @@ import {
   isLayerVisible,
   isValidRectOrSeam,
   layerStackRank,
-  resolveSiteLayerStyle,
+  resolvePinLayerStyle,
   traceInterfaceLoops,
 } from "./interface_geom.mjs";
 import { selectionKeyId } from "./interface_model.mjs";
@@ -98,7 +98,7 @@ function focusedVia(data, focus) {
 // children's pins whether the port forwards one or not. A focus on a child,
 // on a child's port or on a pin takes the pins of its selection alone,
 // though the net of one is lit with it.
-function focusedSiteNets(data, focus, resolved) {
+function focusedPinNets(data, focus, resolved) {
   if (focus.kind === "net") return [focus.index];
   if (focus.kind === "port" || focus.kind === "port-group") {
     return portFocusNets(focus, data);
@@ -108,17 +108,17 @@ function focusedSiteNets(data, focus, resolved) {
 }
 
 // What a focus lights of the placed children's pins. `selected` are the pins
-// of the focus's selection and those on its nets (`focusedSiteNets`), which
+// of the focus's selection and those on its nets (`focusedPinNets`), which
 // take its gold. `landed` are the pins that a focused via lands on, each
 // holding an attachment of the via's net at the via's place: they keep their
 // own colours, as the via's wires do. `lit` is either: the pins that the
 // focus leaves undimmed, and names with a label.
-function childSiteFocus(data, focus) {
+function childPinFocus(data, focus) {
   const hasFocus = Boolean(focus && focus.kind !== "layer");
   const resolved = hasFocus ? resolveSelectionFocus(focus, data) : null;
   const isSel = (sel) =>
     Boolean(resolved && sel && resolved.selIds.has(selectionKeyId(sel)));
-  const nets = hasFocus ? focusedSiteNets(data, focus, resolved) : [];
+  const nets = hasFocus ? focusedPinNets(data, focus, resolved) : [];
   const onNet = (port) => {
     if (nets.length === 0) return false;
     const net =
@@ -129,13 +129,13 @@ function childSiteFocus(data, focus) {
   };
   const via = hasFocus ? focusedVia(data, focus) : null;
   const viaNet = via ? ((data.nets || [])[via.net]?.name ?? "") : "";
-  const selected = (port, site) =>
-    isSel(port.selectionKey) || isSel(site.selectionKey) || onNet(port);
-  const landed = (port, site) => {
+  const selected = (port, pin) =>
+    isSel(port.selectionKey) || isSel(pin.selectionKey) || onNet(port);
+  const landed = (port, pin) => {
     if (!via) return false;
     if (viaNet && port.parentNet && viaNet !== port.parentNet) return false;
     const [x0, y0, x1, y1] = via.lBox;
-    return (site.attachments || []).some(
+    return (pin.attachments || []).some(
       (att) =>
         Array.isArray(att.lPoint) &&
         att.lPoint[0] >= x0 &&
@@ -148,7 +148,7 @@ function childSiteFocus(data, focus) {
     hasFocus,
     isSel,
     selected,
-    lit: (port, site) => selected(port, site) || landed(port, site),
+    lit: (port, pin) => selected(port, pin) || landed(port, pin),
   };
 }
 
@@ -162,8 +162,8 @@ export function drawChildBoundariesBackdrop(view, focus) {
   const ctx = view.context;
   const t = view.modeT;
   const r = view.ratio;
-  const siteFocus = childSiteFocus(view.data, focus);
-  const { hasFocus, isSel } = siteFocus;
+  const pinFocus = childPinFocus(view.data, focus);
+  const { hasFocus, isSel } = pinFocus;
 
   ctx.save();
   for (const cb of children) {
@@ -177,7 +177,7 @@ export function drawChildBoundariesBackdrop(view, focus) {
       (cb.ports || []).some(
         (cp) =>
           isSel(cp.selectionKey) ||
-          (cp.sites || []).some((cs) => siteFocus.lit(cp, cs)) ||
+          (cp.pins || []).some((cs) => pinFocus.lit(cp, cs)) ||
           (cp.policyRows || []).some((pr) => isSel(pr.selectionKey)),
       ) ||
       (cb.landmarks || []).some((lm) => isSel(lm.selectionKey)) ||
@@ -353,25 +353,25 @@ function detailIndicatorVisible(data, ind) {
   if (keys.length === 0) return true;
   const index = data.ifaceIndex;
   if (!index) return true;
-  let referencedSites = 0;
-  let visibleSites = 0;
+  let referencedPins = 0;
+  let visiblePins = 0;
   for (const sk of keys) {
     const entry = index.byId.get(selectionKeyId(sk));
-    if (entry && entry.site) {
-      referencedSites += 1;
-      if (isLayerVisible(data, entry.site.layer)) visibleSites += 1;
+    if (entry && entry.pin) {
+      referencedPins += 1;
+      if (isLayerVisible(data, entry.pin.layer)) visiblePins += 1;
     }
   }
-  return referencedSites === 0 || visibleSites > 0;
+  return referencedPins === 0 || visiblePins > 0;
 }
 
 // A placed child's pin between the ends of the morph: the map that carries
 // the pin's physical bounds onto its box as it stands now, between its
 // Logical box and those bounds. The pin's polygon, pads and cuts keep their
 // places within the pin through it. None where the pin lacks either end.
-function siteMorph(site, t) {
-  const pB = site._pBounds;
-  const lB = site.lBox;
+function pinMorph(pin, t) {
+  const pB = pin._pBounds;
+  const lB = pin.lBox;
   if (
     !Array.isArray(pB) ||
     pB.length < 4 ||
@@ -415,8 +415,8 @@ function validRect(rect) {
   return Array.isArray(rect) && rect[2] > rect[0] && rect[3] > rect[1];
 }
 
-function labelKey(instance, port, siteKey) {
-  return `${instance}\0${port}\0${siteKey}`;
+function labelKey(instance, port, pinKey) {
+  return `${instance}\0${port}\0${pinKey}`;
 }
 
 // A context that measures text as `real` does and draws nothing, for laying
@@ -482,7 +482,7 @@ function childLabelEnds(view, focus) {
       );
       const offsets = new Map();
       for (const box of view.childLabelBoxes) {
-        offsets.set(labelKey(box.instance, box.port, box.siteKey), {
+        offsets.set(labelKey(box.instance, box.port, box.pinKey), {
           dx: (box.x0 + box.x1) * 0.5 - box.ax,
           dy: (box.y0 + box.y1) * 0.5 - box.ay,
         });
@@ -505,8 +505,8 @@ function childLabelEnds(view, focus) {
 // (Proportional), its solved box (Logical), or the polygon carried by the
 // pin's box between the two, and the pin's hit target. `dim` draws it as a
 // focus on something else leaves it.
-function drawSiteMetal(view, entry, dim) {
-  const { site, style, siteHi } = entry;
+function drawPinMetal(view, entry, dim) {
+  const { pin, style, pinHi } = entry;
   const ctx = view.context;
   const t = view.modeT;
   const r = view.ratio;
@@ -514,16 +514,12 @@ function drawSiteMetal(view, entry, dim) {
   const atP = atPhysicalEnd(view);
   const mid = !atL && !atP;
   const w = atL ? 0 : atP ? 1 : visualFromModeT(view, t);
-  const isViol = site.status === "violated";
-  const pLoops = site._pLoops || [];
-  const morph = mid ? siteMorph(site, t) : null;
+  const isViol = pin.status === "violated";
+  const pLoops = pin._pLoops || [];
+  const morph = mid ? pinMorph(pin, t) : null;
   const exact = atP && pLoops.length > 0;
   const morphed = morph !== null && pLoops.length > 0;
-  const strokeCol = siteHi
-    ? FOCUS_GOLD
-    : isViol
-      ? VIOLATED_STROKE
-      : style.frame;
+  const strokeCol = pinHi ? FOCUS_GOLD : isViol ? VIOLATED_STROKE : style.frame;
   const markAlpha = dim ? 0.35 : 1;
 
   ctx.save();
@@ -535,47 +531,45 @@ function drawSiteMetal(view, entry, dim) {
     // way there.
     const loops = exact ? pLoops : morph.loops(pLoops);
     traceInterfaceLoops(view, ctx, loops);
-    const fillP = site.unoccupiedMetalPresent ? (dim ? 0.25 : 0.45) : 0;
+    const fillP = pin.unoccupiedMetalPresent ? (dim ? 0.25 : 0.45) : 0;
     const fillAlpha = exact ? fillP : lerp(dim ? 0.22 : 0.38, fillP, w);
     if (fillAlpha > 0) {
       ctx.fillStyle = style.fill;
       ctx.globalAlpha = fillAlpha;
       ctx.fill("evenodd");
     }
-    if (!exact || site.unoccupiedMetalPresent) {
+    if (!exact || pin.unoccupiedMetalPresent) {
       ctx.globalAlpha = markAlpha;
     }
-    const widthP = siteHi ? 2.2 : isViol ? 1.8 : 1.3;
-    const widthL = siteHi ? 2.1 : isViol ? 1.7 : 1.2;
+    const widthP = pinHi ? 2.2 : isViol ? 1.8 : 1.3;
+    const widthL = pinHi ? 2.1 : isViol ? 1.7 : 1.2;
     ctx.strokeStyle = strokeCol;
     ctx.lineWidth = (exact ? widthP : lerp(widthL, widthP, w)) * r;
-    ctx.setLineDash(site.optionalSite ? [4 * r, 3 * r] : []);
+    ctx.setLineDash(pin.optionalPin ? [4 * r, 3 * r] : []);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    if (site.selectionKey) {
+    if (pin.selectionKey) {
       // The polygon as it is drawn, so that a cavity or a notch of the pin
       // is no part of its target at any step of the morph.
-      const hitRects = site.pHitRects || [];
+      const hitRects = pin.pHitRects || [];
       view.hitTargets.push({
         kind: "selection",
-        sel: site.selectionKey,
-        id: selectionKeyId(site.selectionKey),
-        hitType: "site-loops",
+        sel: pin.selectionKey,
+        id: selectionKeyId(pin.selectionKey),
+        hitType: "pin-loops",
         loops,
         hitRects: exact ? hitRects : hitRects.map(morph.rect),
         priority: 7,
         clickOnly: true,
-        area: siteArea(site),
+        area: pinArea(pin),
         rank: style.index,
       });
     }
   } else {
     // Logical projection (or mid-morph toward physical bounds).
     const box =
-      site._pBounds && t > 0
-        ? lerpRect(site.lBox, site._pBounds, t)
-        : site.lBox;
+      pin._pBounds && t > 0 ? lerpRect(pin.lBox, pin._pBounds, t) : pin.lBox;
     const [sx0, sy1] = worldToDevice(view, box[0], box[1]);
     const [sx1, sy0] = worldToDevice(view, box[2], box[3]);
     const rw = Math.max(5 * r, sx1 - sx0);
@@ -587,16 +581,16 @@ function drawSiteMetal(view, entry, dim) {
     ctx.fillRect(bx, by, rw, rh);
     ctx.globalAlpha = markAlpha;
     ctx.strokeStyle = strokeCol;
-    ctx.lineWidth = (siteHi ? 2.1 : isViol ? 1.7 : 1.2) * r;
-    ctx.setLineDash(site.optionalSite ? [3.5 * r, 2.5 * r] : []);
+    ctx.lineWidth = (pinHi ? 2.1 : isViol ? 1.7 : 1.2) * r;
+    ctx.setLineDash(pin.optionalPin ? [3.5 * r, 2.5 * r] : []);
     ctx.strokeRect(bx, by, rw, rh);
     ctx.setLineDash([]);
 
-    if (site.selectionKey) {
+    if (pin.selectionKey) {
       view.hitTargets.push({
         kind: "selection",
-        sel: site.selectionKey,
-        id: selectionKeyId(site.selectionKey),
+        sel: pin.selectionKey,
+        id: selectionKeyId(pin.selectionKey),
         x0: bx - 2 * r,
         y0: by - 2 * r,
         x1: bx + rw + 2 * r,
@@ -622,21 +616,21 @@ function drawSiteMetal(view, entry, dim) {
 // the ones that the focus leaves, drawn in full under the scene's veil, which
 // dims them with the shapes about them; `"lit"` the ones it lights, drawn
 // over the veil. Without one every pin is drawn, as it is.
-export function childSiteMetal(view, focus) {
+export function childPinMetal(view, focus) {
   const data = view.data;
-  const siteFocus = childSiteFocus(data, focus);
+  const pinFocus = childPinFocus(data, focus);
   const entries = [];
   for (const cb of data.childBoundaries || []) {
     for (const cp of cb.ports || []) {
-      for (const site of cp.sites || []) {
-        const style = resolveSiteLayerStyle(data, site.layer);
+      for (const pin of cp.pins || []) {
+        const style = resolvePinLayerStyle(data, pin.layer);
         if (!style.visible) continue;
         entries.push({
-          site,
+          pin,
           style,
-          siteHi: siteFocus.selected(cp, site),
-          dimmed: siteFocus.hasFocus && !siteFocus.lit(cp, site),
-          rank: layerStackRank(data, site.layer),
+          pinHi: pinFocus.selected(cp, pin),
+          dimmed: pinFocus.hasFocus && !pinFocus.lit(cp, pin),
+          rank: layerStackRank(data, pin.layer),
         });
       }
     }
@@ -648,7 +642,7 @@ export function childSiteMetal(view, focus) {
       if (part === "dimmed" ? !entry.dimmed : part === "lit" && entry.dimmed) {
         continue;
       }
-      drawSiteMetal(view, entry, entry.dimmed && part !== "dimmed");
+      drawPinMetal(view, entry, entry.dimmed && part !== "dimmed");
     }
   };
   // Layers that the palette does not hold, in their own order.
@@ -663,7 +657,7 @@ export function childSiteMetal(view, focus) {
   };
 }
 
-// Foreground pass: draws, over the pins' metal (`childSiteMetal`) and the
+// Foreground pass: draws, over the pins' metal (`childPinMetal`) and the
 // block's own shapes, the actual parent attachments (pads & cuts), mating and
 // continuable end marks, continued-route highlights, the deconflicted labels
 // of the pins that the focus lights, and physical-scale detail indicators.
@@ -684,8 +678,8 @@ export function drawChildBoundariesForeground(view, focus) {
   const mid = !atL && !atP;
   // The morph's progress as the eye sees it: 0 at Logical, 1 at physical.
   const w = atL ? 0 : atP ? 1 : visualFromModeT(view, t);
-  const siteFocus = childSiteFocus(view.data, focus);
-  const { hasFocus, isSel } = siteFocus;
+  const pinFocus = childPinFocus(view.data, focus);
+  const { hasFocus, isSel } = pinFocus;
 
   const inlineLabels = [];
   const morphLabels = [];
@@ -774,24 +768,24 @@ export function drawChildBoundariesForeground(view, focus) {
 
     // 2. Child ports, pins, attachments, mating ends, and labels.
     for (const cp of cb.ports || []) {
-      for (const site of cp.sites || []) {
-        const style = resolveSiteLayerStyle(view.data, site.layer);
+      for (const pin of cp.pins || []) {
+        const style = resolvePinLayerStyle(view.data, pin.layer);
         if (!style.visible) continue;
-        const siteHi = siteFocus.selected(cp, site);
-        const siteLit = siteFocus.lit(cp, site);
-        const isViol = site.status === "violated";
-        const dim = hasFocus && !siteLit;
-        const pLoops = site._pLoops || [];
-        const morph = mid ? siteMorph(site, t) : null;
+        const pinHi = pinFocus.selected(cp, pin);
+        const pinLit = pinFocus.lit(cp, pin);
+        const isViol = pin.status === "violated";
+        const dim = hasFocus && !pinLit;
+        const pLoops = pin._pLoops || [];
+        const morph = mid ? pinMorph(pin, t) : null;
         const exact = atP && pLoops.length > 0;
         // What marks at either end's own coordinates are drawn with now. The
         // pin's metal is drawn before them, in the stack's order
-        // (`childSiteMetal`).
+        // (`childPinMetal`).
         const markAlpha = dim ? 0.35 : 1;
 
         ctx.save();
         ctx.globalAlpha =
-          exact && !site.unoccupiedMetalPresent ? (dim ? 0.32 : 1) : markAlpha;
+          exact && !pin.unoccupiedMetalPresent ? (dim ? 0.32 : 1) : markAlpha;
 
         // Actual parent attachments (distinct from unoccupied metal!): pads
         // and cuts as Proportional draws them, a square at the attachment's
@@ -814,9 +808,9 @@ export function drawChildBoundariesForeground(view, focus) {
                 ctx,
                 mapRect(pr),
                 {
-                  strokeColor: siteHi ? FOCUS_GOLD : "#f8fafc",
+                  strokeColor: pinHi ? FOCUS_GOLD : "#f8fafc",
                   fillColor: "rgba(248, 250, 252, 0.28)",
-                  selected: siteHi,
+                  selected: pinHi,
                 },
               );
               if (!drawnBox) continue;
@@ -825,7 +819,7 @@ export function drawChildBoundariesForeground(view, focus) {
               view.childAttachmentBoxes.push({
                 instance: cb.instance,
                 port: cp.childPort,
-                siteKey: site.key,
+                pinKey: pin.key,
                 x0: drawnBox.x0,
                 y0: drawnBox.y0,
                 x1: drawnBox.x1,
@@ -838,14 +832,14 @@ export function drawChildBoundariesForeground(view, focus) {
                 y1: drawnBox.y1 + 1.5 * r,
               });
               if (
-                site.selectionKey &&
+                pin.selectionKey &&
                 (drawnBox.kind === "vertical_seam" ||
                   drawnBox.kind === "horizontal_seam")
               ) {
                 view.hitTargets.push({
                   kind: "selection",
-                  sel: site.selectionKey,
-                  id: selectionKeyId(site.selectionKey),
+                  sel: pin.selectionKey,
+                  id: selectionKeyId(pin.selectionKey),
                   hitType: "segment",
                   x0: drawnBox.ax,
                   y0: drawnBox.ay,
@@ -855,7 +849,7 @@ export function drawChildBoundariesForeground(view, focus) {
                   priority: 8,
                   clickOnly: true,
                   ownerLoops: pLoops,
-                  ownerRects: site.pHitRects || [],
+                  ownerRects: pin.pHitRects || [],
                 });
               }
             }
@@ -881,7 +875,7 @@ export function drawChildBoundariesForeground(view, focus) {
               view.childAttachmentBoxes.push({
                 instance: cb.instance,
                 port: cp.childPort,
-                siteKey: site.key,
+                pinKey: pin.key,
                 x0: cx0,
                 y0: cy0,
                 x1: cx0 + cw,
@@ -894,7 +888,7 @@ export function drawChildBoundariesForeground(view, focus) {
           const [ax, ay] = worldToDevice(view, point[0], point[1]);
           const hs = 3.6 * r;
           ctx.fillStyle = "#0b1220";
-          ctx.strokeStyle = siteHi ? FOCUS_GOLD : "#f8fafc";
+          ctx.strokeStyle = pinHi ? FOCUS_GOLD : "#f8fafc";
           ctx.lineWidth = 1.4 * r;
           ctx.fillRect(ax - hs, ay - hs, hs * 2, hs * 2);
           ctx.strokeRect(ax - hs, ay - hs, hs * 2, hs * 2);
@@ -908,7 +902,7 @@ export function drawChildBoundariesForeground(view, focus) {
           view.childAttachmentBoxes.push({
             instance: cb.instance,
             port: cp.childPort,
-            siteKey: site.key,
+            pinKey: pin.key,
             x0: ax - hs,
             y0: ay - hs,
             x1: ax + hs,
@@ -921,11 +915,8 @@ export function drawChildBoundariesForeground(view, focus) {
             y1: ay + hs + 1.5 * r,
           });
         };
-        for (const att of site.attachments || []) {
-          const attLayerVis = isLayerVisible(
-            view.data,
-            att.layer || site.layer,
-          );
+        for (const att of pin.attachments || []) {
+          const attLayerVis = isLayerVisible(view.data, att.layer || pin.layer);
           if (atP) {
             drawPhysicalAttachment(att, attLayerVis);
           } else if (atL) {
@@ -945,7 +936,7 @@ export function drawChildBoundariesForeground(view, focus) {
                 null;
               const target = first
                 ? [(first[0] + first[2]) * 0.5, (first[1] + first[3]) * 0.5]
-                : site.pAnchor || null;
+                : pin.pAnchor || null;
               const point = target
                 ? [
                     lerp(att.lPoint[0], target[0], t),
@@ -962,8 +953,8 @@ export function drawChildBoundariesForeground(view, focus) {
         }
 
         // Missing required feed marker (`×`) when violated and unattached.
-        if (isViol && (site.attachments || []).length === 0) {
-          const anchor = morphPoint(site.lAnchor, site.pAnchor, view);
+        if (isViol && (pin.attachments || []).length === 0) {
+          const anchor = morphPoint(pin.lAnchor, pin.pAnchor, view);
           if (anchor) {
             const [vx, vy] = worldToDevice(view, anchor[0], anchor[1]);
             ctx.strokeStyle = VIOLATED_STROKE;
@@ -985,11 +976,11 @@ export function drawChildBoundariesForeground(view, focus) {
         }
 
         // Offered / used mating and continuable end marks.
-        for (const end of site.designated?.matingEnds || []) {
+        for (const end of pin.designated?.matingEnds || []) {
           const seg = lerpRect(end.lEndSegment, end.pEndSegment, t);
           const [ex0, ey0] = worldToDevice(view, seg[0], seg[1]);
           const [ex1, ey1] = worldToDevice(view, seg[2], seg[3]);
-          const endHi = siteHi || isSel(end.selectionKey);
+          const endHi = pinHi || isSel(end.selectionKey);
           const dir = end.outwardDirection || [0, 0];
           const dx = dir[0] || 0;
           const dy = -(dir[1] || 0);
@@ -1050,29 +1041,29 @@ export function drawChildBoundariesForeground(view, focus) {
         // anchored where the pin's anchor stands now. A child's interior
         // holds no label at rest: its pins are named by the focus that
         // lights them, in the lists and in Interface mode.
-        const anchorWorld = siteLit
-          ? morphPoint(site.lAnchor, site.pAnchor, view)
+        const anchorWorld = pinLit
+          ? morphPoint(pin.lAnchor, pin.pAnchor, view)
           : null;
-        if (anchorWorld && site.labelText) {
+        if (anchorWorld && pin.labelText) {
           const [ax, ay] = worldToDevice(view, anchorWorld[0], anchorWorld[1]);
           if (mid) {
             morphLabels.push({
               instance: cb.instance,
               port: cp.childPort,
-              siteKey: site.key,
+              pinKey: pin.key,
               ax,
               ay,
-              text: site.labelText,
-              siteHi,
+              text: pin.labelText,
+              pinHi,
               isViol,
             });
-          } else if (site.labelPlacement === "leader" && atL && site.leaderL) {
+          } else if (pin.labelPlacement === "leader" && atL && pin.leaderL) {
             const [lx, ly] = worldToDevice(
               view,
-              site.leaderL[0],
-              site.leaderL[1],
+              pin.leaderL[0],
+              pin.leaderL[1],
             );
-            ctx.strokeStyle = siteHi ? FOCUS_GOLD : "rgba(148, 163, 184, 0.75)";
+            ctx.strokeStyle = pinHi ? FOCUS_GOLD : "rgba(148, 163, 184, 0.75)";
             ctx.lineWidth = 0.9 * r;
             ctx.setLineDash([2 * r, 2 * r]);
             ctx.beginPath();
@@ -1084,16 +1075,16 @@ export function drawChildBoundariesForeground(view, focus) {
               ctx,
               lx,
               ly,
-              site.labelText,
-              siteHi ? FOCUS_GOLD : "#64748b",
-              siteHi ? FOCUS_GOLD : "#e2e8f0",
+              pin.labelText,
+              pinHi ? FOCUS_GOLD : "#64748b",
+              pinHi ? FOCUS_GOLD : "#e2e8f0",
               r,
             );
             view.childLabelBoxes.push({
               instance: cb.instance,
               port: cp.childPort,
-              siteKey: site.key,
-              text: site.labelText,
+              pinKey: pin.key,
+              text: pin.labelText,
               ...box,
               ax,
               ay,
@@ -1104,13 +1095,13 @@ export function drawChildBoundariesForeground(view, focus) {
             inlineLabels.push({
               instance: cb.instance,
               port: cp.childPort,
-              siteKey: site.key,
+              pinKey: pin.key,
               ax,
               ay,
-              w: ctx.measureText(site.labelText).width + 7 * r,
+              w: ctx.measureText(pin.labelText).width + 7 * r,
               h: 12.5 * r,
-              text: site.labelText,
-              siteHi,
+              text: pin.labelText,
+              pinHi,
               isViol,
               priority: 10,
             });
@@ -1213,7 +1204,7 @@ export function drawChildBoundariesForeground(view, focus) {
       const ux = (lbl.ax - x) / dist;
       const uy = (lbl.ay - y) / dist;
       ctx.save();
-      ctx.strokeStyle = lbl.siteHi ? FOCUS_GOLD : "rgba(148, 163, 184, 0.65)";
+      ctx.strokeStyle = lbl.pinHi ? FOCUS_GOLD : "rgba(148, 163, 184, 0.65)";
       ctx.lineWidth = 0.85 * r;
       ctx.setLineDash([2 * r, 2 * r]);
       ctx.beginPath();
@@ -1227,14 +1218,14 @@ export function drawChildBoundariesForeground(view, focus) {
       x,
       y,
       lbl.text,
-      lbl.siteHi ? FOCUS_GOLD : lbl.isViol ? VIOLATED_STROKE : "#64748b",
-      lbl.siteHi ? FOCUS_GOLD : lbl.isViol ? VIOLATED_STROKE : "#e2e8f0",
+      lbl.pinHi ? FOCUS_GOLD : lbl.isViol ? VIOLATED_STROKE : "#64748b",
+      lbl.pinHi ? FOCUS_GOLD : lbl.isViol ? VIOLATED_STROKE : "#e2e8f0",
       r,
     );
     view.childLabelBoxes.push({
       instance: lbl.instance,
       port: lbl.port,
-      siteKey: lbl.siteKey,
+      pinKey: lbl.pinKey,
       text: lbl.text,
       ...box,
       ax: lbl.ax,
@@ -1249,7 +1240,7 @@ export function drawChildBoundariesForeground(view, focus) {
     // laid out under this focus, so that they hold the labels that it shows.
     const ends = childLabelEnds(view, focus);
     for (const lbl of morphLabels) {
-      const key = labelKey(lbl.instance, lbl.port, lbl.siteKey);
+      const key = labelKey(lbl.instance, lbl.port, lbl.pinKey);
       const offL = ends.l.get(key) || null;
       const offP = ends.p.get(key) || null;
       if (!offL && !offP) continue;
@@ -1283,8 +1274,8 @@ export function drawChildBoundariesForeground(view, focus) {
 
 // A child pin's extent in square nanometres, by which overlapping pins are
 // told apart under the pointer.
-function siteArea(site) {
-  const rects = site.pHitRects || [];
+function pinArea(pin) {
+  const rects = pin.pHitRects || [];
   if (rects.length > 0) {
     let sum = 0;
     for (const b of rects) {
@@ -1292,6 +1283,6 @@ function siteArea(site) {
     }
     return sum;
   }
-  const b = site._pBounds;
+  const b = pin._pBounds;
   return Array.isArray(b) ? Math.abs((b[2] - b[0]) * (b[3] - b[1])) : Infinity;
 }

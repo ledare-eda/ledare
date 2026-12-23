@@ -978,10 +978,10 @@ fn authored_interface_of(iface: Option<&AuthoredInterface>) -> Option<AuthoredIn
     for port in &mut out.ports {
         port.start = 0;
         port.end = 0;
-        for site in &mut port.sites {
-            site.start = 0;
-            site.end = 0;
-            for leaf in &mut site.leaves {
+        for pin in &mut port.pins {
+            pin.start = 0;
+            pin.end = 0;
+            for leaf in &mut pin.leaves {
                 leaf.label.clear();
                 leaf.start = 0;
                 leaf.end = 0;

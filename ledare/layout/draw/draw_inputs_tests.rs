@@ -474,8 +474,8 @@ fn child_binding_supports_legacy_two_part_and_checked_four_part_entries() {
         ports: vec![physical_interface_rust_proto::ledare::InterfacePort {
             name: "a".to_string(),
             can_leave_open: false,
-            single_unnamed_site: true,
-            sites: vec![physical_interface_rust_proto::ledare::Site {
+            single_unnamed_pin: true,
+            pins: vec![physical_interface_rust_proto::ledare::InterfacePin {
                 key: String::new(),
                 layer: "m1".to_string(),
                 region: MessageField::some(

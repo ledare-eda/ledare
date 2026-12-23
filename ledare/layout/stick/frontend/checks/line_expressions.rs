@@ -76,7 +76,7 @@ impl<'a> Checker<'a> {
                 Def::Strap(_) => self.strap_static_coord(self.v.strap_of(*id)),
                 _ => None,
             },
-            MidlineSource::Site { .. } | MidlineSource::ContactSet(_) => None,
+            MidlineSource::Pin { .. } | MidlineSource::ContactSet(_) => None,
         }
     }
 
@@ -138,8 +138,8 @@ impl<'a> Checker<'a> {
                 for src in std::iter::once(first.as_ref()).chain(second.as_deref()) {
                     match src {
                         MidlineSource::Conductor(_, _) => {}
-                        MidlineSource::Site { pin, range } => {
-                            self.check_site_pin(pin, None, *range);
+                        MidlineSource::Pin { pin, range } => {
+                            self.check_pin(pin, None, *range);
                         }
                         MidlineSource::ContactSet(set) => {
                             self.set(set.of, &set.net, false, set.pins.as_ref(), set.range);
@@ -420,7 +420,7 @@ impl<'a> Checker<'a> {
         let source_frame = |src: &MidlineSource| -> Option<usize> {
             match src {
                 MidlineSource::Conductor(id, _) => self.v.thing(*id).frame,
-                MidlineSource::Site { pin, .. } => {
+                MidlineSource::Pin { pin, .. } => {
                     let rows = self.placed_cell_instance_rows(&pin.device);
                     (rows.len() == 1).then(|| rows[0].1)
                 }

@@ -357,7 +357,7 @@ fn expand_pass(
         free,
         diagnostics: Vec::new(),
     };
-    expander.validate_checked_site_regions(rows);
+    expander.validate_checked_pin_regions(rows);
     if !expander.diagnostics.is_empty() {
         return Pass::Done(Box::new(Err(expander.diagnostics)));
     }
@@ -384,8 +384,8 @@ fn expand_pass(
     expander.orders();
     expander.feet_orders();
     expander.distances();
-    let site_table = expander.symmetry_site_table(rows);
-    expander.correspond(&site_table);
+    let pin_table = expander.symmetry_pin_table(rows);
+    expander.correspond(&pin_table);
     expander.check_x_equalities();
     expander.check_pinned(rows);
     expander.check_image_heights(rows);
@@ -417,7 +417,7 @@ fn expand_pass(
     // every statement that may name their columns' vias is written
     // (rail_end.rs).
     expander.rail_end_sites(&mut written.statements);
-    expander.unpaired_exported(&site_table);
+    expander.unpaired_exported(&pin_table);
     expander.refuse_idle();
     if !expander.diagnostics.is_empty() {
         expander
@@ -550,12 +550,12 @@ struct Taken<'a> {
 /// Human-readable target description of `contact` for duplicate/conflict diagnostics.
 pub(super) fn contact_target(contact: &Contact) -> String {
     if !contact.device.is_empty() && !contact.terminal.is_empty() {
-        if contact.site_key.is_empty() {
+        if contact.pin_key.is_empty() {
             format!("`{}.{}`", contact.device, contact.terminal)
         } else {
             format!(
                 "`pin(port(\"{}.{}\"), key = {:?})`",
-                contact.device, contact.terminal, contact.site_key
+                contact.device, contact.terminal, contact.pin_key
             )
         }
     } else {
@@ -571,7 +571,7 @@ pub(super) enum DuplicateContact {
     /// One join requests `continues = True` and the other does not on the same
     /// contact: reject regardless of join order.
     ConflictingContinues { span: Span, message: String },
-    /// Overlapping filtered or checked-site selections: reject.
+    /// Overlapping filtered or checked-pin selections: reject.
     Overlapping { span: Span, message: String },
     /// Two unfiltered joins, other than both halves' in one group, take the
     /// contact: a run refuses it (`Expander::take_joins`), and a strap
@@ -616,7 +616,7 @@ pub(super) fn classify_duplicate_contact(
         }
         return DuplicateContact::DeduplicateAxis;
     }
-    if current_filtered || earlier_filtered || contact.checked_site || earlier_checked {
+    if current_filtered || earlier_filtered || contact.checked_pin || earlier_checked {
         return DuplicateContact::Overlapping {
             span: current_range,
             message: format!(
@@ -647,14 +647,14 @@ pub(super) fn classify_duplicate_contact(
 pub(super) fn checked_continuable_strip(
     contact: &Contact,
 ) -> Option<(cell_rust_proto::ledare::Rect, bool)> {
-    if !contact.checked_site || !contact.site_mating_ends.iter().any(|e| e.continuable) {
+    if !contact.checked_pin || !contact.pin_mating_ends.iter().any(|e| e.continuable) {
         return None;
     }
-    let rect = contact.site_designated_rect.as_option()?;
+    let rect = contact.pin_designated_rect.as_option()?;
     if rect.x0 >= rect.x1 || rect.y0 >= rect.y1 {
         return None;
     }
-    let upright = match contact.site_designated_orientation.as_known() {
+    let upright = match contact.pin_designated_orientation.as_known() {
         Some(Axis::AXIS_VERTICAL) => true,
         Some(Axis::AXIS_HORIZONTAL) => false,
         _ => return None,
@@ -831,13 +831,13 @@ pub(crate) struct Expander<'a> {
     diagnostics: Vec<Diagnostic>,
 }
 
-/// Pin and site provenance attached to a via `Origin` for cut-choice suggestions.
+/// Port and pin provenance attached to a via `Origin` for cut-choice suggestions.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct OriginPin {
     pub pin: String,
-    pub site_key: String,
-    pub optional_site: bool,
-    pub pin_default_sites: u32,
+    pub pin_key: String,
+    pub optional_pin: bool,
+    pub port_default_pins: u32,
 }
 
 /// What a rail made: its row name, native rail contact, pins, edge segments,
@@ -1089,9 +1089,9 @@ fn origin(name: &str, range: Span, what: String) -> Origin {
 fn origin_on_pin(name: &str, range: Span, what: String, pin: OriginPin) -> Origin {
     Origin {
         pin: pin.pin,
-        site_key: pin.site_key,
-        optional_site: pin.optional_site,
-        pin_default_sites: pin.pin_default_sites,
+        pin_key: pin.pin_key,
+        optional_pin: pin.optional_pin,
+        port_default_pins: pin.port_default_pins,
         ..origin(name, range, what)
     }
 }
@@ -1232,9 +1232,9 @@ impl<'a> Expander<'a> {
                     None => filter
                         .sorted_pins()
                         .into_iter()
-                        .map(|p| match &p.site {
+                        .map(|p| match &p.pin_key {
                             None => p.name(),
-                            Some(site) => format!("{}.{}", p.name(), site.value),
+                            Some(key) => format!("{}.{}", p.name(), key.value),
                         })
                         .collect(),
                 };
@@ -1610,7 +1610,7 @@ impl<'a> Expander<'a> {
             return OriginPin::default();
         }
         let pin = format!("{}.{}", taken.contact.device, taken.contact.terminal);
-        if !taken.contact.checked_site {
+        if !taken.contact.checked_pin {
             return OriginPin {
                 pin,
                 ..Default::default()
@@ -1623,11 +1623,11 @@ impl<'a> Expander<'a> {
             .label
             .as_deref()
             .unwrap_or("");
-        let pin_default_sites = self
+        let port_default_pins = self
             .placed
             .row(row_label)
             .map(|row| {
-                self.placed.default_site_count(
+                self.placed.default_pin_count(
                     row,
                     kinds,
                     &taken.net,
@@ -1639,9 +1639,9 @@ impl<'a> Expander<'a> {
             .unwrap_or(0);
         OriginPin {
             pin,
-            site_key: taken.contact.site_key.clone(),
-            optional_site: taken.contact.optional_site,
-            pin_default_sites,
+            pin_key: taken.contact.pin_key.clone(),
+            optional_pin: taken.contact.optional_pin,
+            port_default_pins,
         }
     }
 

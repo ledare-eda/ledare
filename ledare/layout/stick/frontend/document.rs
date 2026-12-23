@@ -287,13 +287,13 @@ pub enum PortBody {
     Single(AccessExpr),
     /// Named pins dictionary: `expose(net("vdd"), pins = {...},
     /// optional_pins = [...])`.
-    Sites {
-        /// Ordered `(site_key, access_expr)` entries from the literal dict.
-        sites: Vec<(Spanned<String>, AccessExpr)>,
+    Pins {
+        /// Ordered `(pin_key, access_expr)` entries from the literal dict.
+        pins: Vec<(Spanned<String>, AccessExpr)>,
         /// Span of the `pins = {...}` dict literal.
-        sites_range: Span,
+        pins_range: Span,
         /// Optional pin keys declared in `optional_pins = [...]`.
-        optional_sites: Vec<Spanned<String>>,
+        optional_pins: Vec<Spanned<String>>,
         /// Span of the `optional_pins = [...]` list if written.
         optional_range: Option<Span>,
     },
@@ -337,7 +337,7 @@ pub enum AccessExpr {
     },
     /// `pin(port("X1.vdd"))` or `pin(port("X1.vdd"), key = "top")`: direct
     /// child pin selection.
-    Site {
+    Pin {
         /// Child instance pin and optional pin key.
         pin: PinEntry,
         /// Call span.
@@ -362,7 +362,7 @@ impl AccessExpr {
             AccessExpr::EdgePart { range, .. }
             | AccessExpr::RunAtEnd { range, .. }
             | AccessExpr::BetweenJoins { range, .. }
-            | AccessExpr::Site { range, .. }
+            | AccessExpr::Pin { range, .. }
             | AccessExpr::Union { range, .. } => *range,
             AccessExpr::ContactSet(set) => set.range,
         }
@@ -419,7 +419,7 @@ pub enum MidlineSource {
     /// Labelled wire, column, rail, or straight strap.
     Conductor(Ref<kinds::Conductor>),
     /// Direct child pin selection (`pin(port("X1.y")[, key = "k"])`).
-    Site {
+    Pin {
         /// Child instance pin and optional pin key.
         pin: PinEntry,
         /// Call span.
@@ -434,7 +434,7 @@ impl MidlineSource {
     pub fn range(&self) -> Span {
         match self {
             MidlineSource::Conductor(r) => r.range,
-            MidlineSource::Site { range, .. } => *range,
+            MidlineSource::Pin { range, .. } => *range,
             MidlineSource::ContactSet(set) => set.range,
         }
     }
@@ -570,7 +570,7 @@ pub enum GuaranteeKind {
         /// The block's port, or the net that leaves a subcell.
         port: Spanned<String>,
         /// Optional local pin key (omitted for a sole pin).
-        site: Option<Spanned<String>>,
+        pin_key: Option<Spanned<String>>,
         /// Optional straight conductor, piece, or placed pin designating the strip.
         along: Option<Box<AccessExpr>>,
         /// Optional local outline edge (`"left"`, `"right"`, `"top"`, `"bottom"`).
@@ -585,7 +585,7 @@ pub enum GuaranteeKind {
         /// Required local outline edge or list of edges (`"left"`, `"right"`, `"top"`, `"bottom"`).
         to: Formula<types::Edges>,
         /// Optional local pin key (omitted for a sole pin).
-        site: Option<Spanned<String>>,
+        pin_key: Option<Spanned<String>>,
         /// Optional straight conductor, piece, or placed pin designating the strip.
         along: Option<Box<AccessExpr>>,
     },
@@ -617,19 +617,19 @@ pub enum ConnectKind {
     /// Every listed pin must be connected (`all_of = [...]`).
     AllOf {
         /// Required pin keys.
-        sites: Vec<Spanned<String>>,
+        pins: Vec<Spanned<String>>,
         /// Span of the keyword argument value.
         range: Span,
     },
     /// At least one listed pin must be connected (`any_of = [...]`).
     AnyOf {
         /// Alternative pin keys.
-        sites: Vec<Spanned<String>>,
+        pins: Vec<Spanned<String>>,
         /// Span of the keyword argument value.
         range: Span,
     },
     /// Every pin of the port must be connected (`all_pins = True`).
-    AllSites {
+    AllPins {
         /// Span of the keyword argument value.
         range: Span,
     },
@@ -1176,7 +1176,7 @@ pub struct PinEntry {
     /// Which of the two the text writes: a port's or a terminal's.
     pub kind: reference_kinds::Kind,
     /// Optional pin key (`pin(port("X1.vdd"), key = "top")`).
-    pub site: Option<Spanned<String>>,
+    pub pin_key: Option<Spanned<String>>,
     /// The selector's span.
     pub range: Span,
 }
@@ -1191,7 +1191,7 @@ impl PinEntry {
     /// `pin(port("X1.y"), key = "top")`.
     pub fn code(&self) -> String {
         let pin = self.kind.written(&self.name());
-        match &self.site {
+        match &self.pin_key {
             None => pin,
             Some(key) => format!("pin({pin}, key = {:?})", key.value),
         }
@@ -1219,7 +1219,7 @@ impl PinFilter {
         let listed = self
             .pins
             .iter()
-            .any(|p| p.device == device && p.terminal == terminal && p.site.is_none());
+            .any(|p| p.device == device && p.terminal == terminal && p.pin_key.is_none());
         match self.kind {
             PinFilterKind::Only => listed,
             PinFilterKind::Without => !listed,
@@ -1229,8 +1229,8 @@ impl PinFilter {
 
     /// Whether any selector in this filter depends on checked child pin
     /// membership (either a keyed `pin(...)` selector or `key`).
-    pub fn uses_sites(&self) -> bool {
-        self.key.is_some() || self.pins.iter().any(|p| p.site.is_some())
+    pub fn uses_pins(&self) -> bool {
+        self.key.is_some() || self.pins.iter().any(|p| p.pin_key.is_some())
     }
 
     /// The listed pins sorted lexicographically by `(device, terminal, pin)`
@@ -1241,12 +1241,12 @@ impl PinFilter {
             (
                 a.device.as_str(),
                 a.terminal.as_str(),
-                a.site.as_ref().map(|s| s.value.as_str()),
+                a.pin_key.as_ref().map(|s| s.value.as_str()),
             )
                 .cmp(&(
                     b.device.as_str(),
                     b.terminal.as_str(),
-                    b.site.as_ref().map(|s| s.value.as_str()),
+                    b.pin_key.as_ref().map(|s| s.value.as_str()),
                 ))
         });
         pins
@@ -1261,7 +1261,7 @@ impl PinFilter {
                 (
                     p.device.as_str(),
                     p.terminal.as_str(),
-                    p.site.as_ref().map(|s| s.value.as_str()),
+                    p.pin_key.as_ref().map(|s| s.value.as_str()),
                 )
             })
             .collect()
@@ -1296,7 +1296,7 @@ impl PinFilter {
                 device: p.device.clone(),
                 terminal: p.terminal.clone(),
                 block: p.kind == reference_kinds::Kind::PartPort,
-                site: p.site.as_ref().map(|s| s.value.clone()),
+                pin_key: p.pin_key.as_ref().map(|s| s.value.clone()),
             })
             .collect();
         if self.kind == PinFilterKind::Only {

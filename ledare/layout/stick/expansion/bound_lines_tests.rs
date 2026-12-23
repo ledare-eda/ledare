@@ -122,10 +122,10 @@ fn designated_conductor_strip_sets_stick_midline_bound_line() {
         .flat_map(|r| r.contacts.iter_mut())
         .find(|c| c.device == "X3" && c.terminal == "vss")
         .expect("X3.vss contact");
-    x3_contact.checked_site = true;
-    x3_contact.site_region = MessageField::some(l_region);
-    x3_contact.site_orientation = EnumValue::from(Axis::AXIS_VERTICAL);
-    x3_contact.site_designated_rect = MessageField::some(ProtoRect {
+    x3_contact.checked_pin = true;
+    x3_contact.pin_region = MessageField::some(l_region);
+    x3_contact.pin_orientation = EnumValue::from(Axis::AXIS_VERTICAL);
+    x3_contact.pin_designated_rect = MessageField::some(ProtoRect {
         x0: 3915,
         y0: 200,
         x1: 4000,
@@ -158,14 +158,14 @@ fn designated_conductor_strip_sets_stick_midline_bound_line() {
          not bbox centre 4055 nm (16220 quarter-nm)"
     );
 
-    // Clearing `site_designated_rect` leaves an undesignated L-shaped bend, which must be rejected.
+    // Clearing `pin_designated_rect` leaves an undesignated L-shaped bend, which must be rejected.
     let x3_contact = rows
         .rows
         .iter_mut()
         .flat_map(|r| r.contacts.iter_mut())
         .find(|c| c.device == "X3" && c.terminal == "vss")
         .expect("X3.vss contact");
-    x3_contact.site_designated_rect = MessageField::none();
+    x3_contact.pin_designated_rect = MessageField::none();
     let errs = crate::expand_freeing(&variant, &rows, &facts, &crate::Free::Nothing)
         .map_err(messages)
         .expect_err("undesignated nonrectangular bend must be rejected by Stick midline");
@@ -231,7 +231,7 @@ fn straight_diode_strap_preserves_orientation_and_midline_while_bent_is_rejected
         .find(|p| p.name == "outn")
         .expect("outn port");
     let Some(expansion_rust_proto::ledare::stick::authored_access_leaf::Kind::Segments(segs)) =
-        &outn_port.sites[0].leaves[0].kind
+        &outn_port.pins[0].leaves[0].kind
     else {
         panic!("expected AuthoredSegments");
     };
@@ -279,7 +279,7 @@ fn straight_diode_strap_preserves_orientation_and_midline_while_bent_is_rejected
         .find(|p| p.name == "outn")
         .expect("outn port");
     let Some(expansion_rust_proto::ledare::stick::authored_access_leaf::Kind::Segments(bent_segs)) =
-        &bent_outn.sites[0].leaves[0].kind
+        &bent_outn.pins[0].leaves[0].kind
     else {
         panic!("expected AuthoredSegments");
     };
@@ -571,7 +571,7 @@ fn multi_piece_straight_vertical_strap_supports_subruns_vertical_axis_and_midlin
         .iter()
         .find(|p| p.name == "vss")
         .expect("vss port");
-    let leaf = &vss_port.sites[0].leaves[0];
+    let leaf = &vss_port.pins[0].leaves[0];
     let Some(authored_access_leaf::Kind::Segments(segs)) = &leaf.kind else {
         panic!("expected Segments leaf, got: {leaf:?}");
     };
@@ -615,7 +615,7 @@ fn multi_piece_straight_vertical_strap_supports_subruns_vertical_axis_and_midlin
         .iter()
         .find(|p| p.name == "vss")
         .expect("vss port");
-    let Some(authored_access_leaf::Kind::Segments(sub_segs)) = &sub_vss.sites[0].leaves[0].kind
+    let Some(authored_access_leaf::Kind::Segments(sub_segs)) = &sub_vss.pins[0].leaves[0].kind
     else {
         panic!("expected Segments leaf");
     };
@@ -701,7 +701,7 @@ fn local_line_at_refuses_row_handle_on_mixed_checked_and_legacy_row() {
 }
 
 #[test]
-fn stick_expansion_reaches_segment_alias_canonicalization_and_designated_u_site_midline() {
+fn stick_expansion_reaches_segment_alias_canonicalization_and_designated_u_pin_midline() {
     use buffa::{EnumValue, MessageField};
     use circuit_rust_proto::ledare::port;
     use lowering_rust_proto::ledare::lowering::{bound_line, line_term};
@@ -709,7 +709,7 @@ fn stick_expansion_reaches_segment_alias_canonicalization_and_designated_u_site_
         Axis, CanonicalRegion, MatingEnd, RegionSlab, YInterval,
     };
 
-    let expand_with_u_site = |text: &str| -> Result<Expanded, Vec<String>> {
+    let expand_with_u_pin = |text: &str| -> Result<Expanded, Vec<String>> {
         let messages = |ds: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
             ds.into_iter().map(|d| d.message).collect()
         };
@@ -786,18 +786,18 @@ fn stick_expansion_reaches_segment_alias_canonicalization_and_designated_u_site_
                         ],
                         ..Default::default()
                     };
-                    c.checked_site = true;
-                    c.site_orientation = EnumValue::from(Axis::AXIS_UNSPECIFIED);
-                    c.site_region = MessageField::some(u_region);
-                    c.site_designated_orientation = EnumValue::from(Axis::AXIS_VERTICAL);
-                    c.site_designated_rect = MessageField::some(cell_rust_proto::ledare::Rect {
+                    c.checked_pin = true;
+                    c.pin_orientation = EnumValue::from(Axis::AXIS_UNSPECIFIED);
+                    c.pin_region = MessageField::some(u_region);
+                    c.pin_designated_orientation = EnumValue::from(Axis::AXIS_VERTICAL);
+                    c.pin_designated_rect = MessageField::some(cell_rust_proto::ledare::Rect {
                         x0: arm_x0,
                         y0: base.y0,
                         x1: arm_x1,
                         y1: base.y1,
                         ..Default::default()
                     });
-                    c.site_mating_ends = vec![MatingEnd {
+                    c.pin_mating_ends = vec![MatingEnd {
                         side: EnumValue::from(port::Edge::TOP),
                         continuable: false,
                         ..Default::default()
@@ -860,7 +860,7 @@ fn stick_expansion_reaches_segment_alias_canonicalization_and_designated_u_site_
     ],
 )
 "#;
-    let exp_g = expand_with_u_site(u_text)
+    let exp_g = expand_with_u_pin(u_text)
         .unwrap_or_else(|e| panic!("U-pin midline + reaches expansion must succeed: {e:?}"));
     closed(&exp_g);
     let authored_g = exp_g.authored_interface.as_option().expect("authored");
@@ -877,7 +877,7 @@ fn stick_expansion_reaches_segment_alias_canonicalization_and_designated_u_site_
             "    ],\n)",
             "    ],\n    statements = [line_at(landmark(\"u_arm\"), x = 0)],\n)",
         );
-    let exp_s = expand_with_u_site(&u_stmt)
+    let exp_s = expand_with_u_pin(&u_stmt)
         .unwrap_or_else(|e| panic!("statement(line_at(landmark)) must succeed: {e:?}"));
     assert_eq!(
         exp_g.bound_lines, exp_s.bound_lines,
@@ -890,7 +890,7 @@ fn stick_expansion_reaches_segment_alias_canonicalization_and_designated_u_site_
         "line_at(landmark(\"u_arm\"), x = 0),",
         "line_at(landmark(\"vdd_line\"), y = 0),",
     );
-    let exp_vdd = expand_with_u_site(&vdd_line_text).expect("vdd line_at expands");
+    let exp_vdd = expand_with_u_pin(&vdd_line_text).expect("vdd line_at expands");
     let graph = exp_vdd.graph.as_option().expect("graph");
     let vdd_segs: Vec<&str> = graph
         .segments

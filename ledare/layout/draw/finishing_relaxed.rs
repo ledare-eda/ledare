@@ -361,7 +361,7 @@ struct Shared {
     keep_off: Vec<KeepOff>,
     least: tech::LeastRows,
     spaces: Vec<Relaxation>,
-    checked_sites: Vec<relaxed_room::CheckedSite>,
+    checked_pins: Vec<relaxed_room::CheckedPin>,
 }
 
 /// A rooms' failure of the layout `name` as the old relaxed_rules.py raised it: the
@@ -668,7 +668,7 @@ impl Finishing<'_, '_> {
             deck_plates: plates.into(),
             plate_metal: plate_metal.into(),
             wide_metal: wide_metal.into(),
-            checked_sites: shared.checked_sites.clone(),
+            checked_pins: shared.checked_pins.clone(),
         })
     }
 

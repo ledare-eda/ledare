@@ -14,7 +14,8 @@ use declarations_rust_proto::ledare::procedural::SchematicBindings;
 use geometry::Rect;
 use physical_interface::{Region, proto_rect};
 use physical_interface_rust_proto::ledare::{
-    InterfaceCheckEntry, InterfaceCheckEntryKind, InterfacePort, PhysicalInterface, PortGroup, Site,
+    InterfaceCheckEntry, InterfaceCheckEntryKind, InterfacePin, InterfacePort, PhysicalInterface,
+    PortGroup,
 };
 
 use crate::entries::violated_entry;
@@ -66,17 +67,17 @@ pub(super) fn build_ports_and_groups(
             .get(port.name.as_str())
             .map(Vec::as_slice)
             .unwrap_or(&[]);
-        let single_unnamed_site = pin_list.len() == 1;
-        let mut sites = Vec::with_capacity(pin_list.len());
+        let single_unnamed_pin = pin_list.len() == 1;
+        let mut pins = Vec::with_capacity(pin_list.len());
         for (idx, &(layer, rect)) in pin_list.iter().enumerate() {
-            let key = if single_unnamed_site {
+            let key = if single_unnamed_pin {
                 String::new()
             } else {
                 format!("pin_{idx}")
             };
             let region = Region::from_rects([rect])
                 .map_err(|e| format!("port `{}` pin {idx}: {e}", port.name))?;
-            sites.push(Site {
+            pins.push(InterfacePin {
                 key,
                 layer: layer.to_string(),
                 region: MessageField::some(region.to_proto()),
@@ -88,8 +89,8 @@ pub(super) fn build_ports_and_groups(
             name: port.name.clone(),
             group: port.group.clone(),
             can_leave_open: false,
-            single_unnamed_site,
-            sites,
+            single_unnamed_pin,
+            pins,
             ..Default::default()
         });
     }

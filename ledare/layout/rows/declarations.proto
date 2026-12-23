@@ -89,7 +89,7 @@ message AlignAnchor {
     // A placed child block's directed horizontal pin
     // (`midline(pin(port("X.p"), key = "k"))` or `midline(pin(port("X.p")))`), transformed
     // into this frame.
-    SITE = 5;
+    PIN = 5;
     // Bisector of two parallel horizontal line anchors fixed to one row of
     // this frame (`midline(first, second)`).
     MIDLINE_PAIR = 6;
@@ -102,16 +102,16 @@ message AlignAnchor {
 
   Kind kind = 1;
   // The row's name where `kind == ROW`, or optional owning row for
-  // `LANDMARK` / `SITE` / `CONTACT_SET`.
+  // `LANDMARK` / `PIN` / `CONTACT_SET`.
   string row = 2;
-  // Placed schematic instance name where `kind == LANDMARK` or `kind == SITE`.
+  // Placed schematic instance name where `kind == LANDMARK` or `kind == PIN`.
   string instance = 3;
   // Published landmark name where `kind == LANDMARK`.
   string landmark = 4;
-  // Child port name where `kind == SITE`.
+  // Child port name where `kind == PIN`.
   string port = 5;
-  // Child pin key (empty for an unnamed sole pin) where `kind == SITE`.
-  string site = 6;
+  // Child pin key (empty for an unnamed sole pin) where `kind == PIN`.
+  string pin_key = 6;
   // Two parallel horizontal sub-anchors fixed to one row where
   // `kind == MIDLINE_PAIR`.
   AlignAnchor first = 7;
@@ -175,13 +175,13 @@ message LineUp {
 
 // A single device or instance pin, as a filter on a `PinSet` names it:
 // `device` is the instance's name (such as "X3"), `terminal` is its
-// port's name (such as "y"), and optional `site` selects one named pin on
-// that port (`pin(port("X3.y"), key = "upper")`); empty `site` selects all default
-// non-optional pins of the port.
+// port's name (such as "y"), and optional `pin_key` selects one named pin on
+// that port (`pin(port("X3.y"), key = "upper")`); empty `pin_key` selects all
+// default non-optional pins of the port.
 message PinRef {
   string device = 1;
   string terminal = 2;
-  string site = 3;
+  string pin_key = 3;
   // Whether `device` is a block, whose `terminal` is a port.
   bool block = 4;
 }
@@ -208,8 +208,9 @@ message PinSet {
   string row = 1;
   Half half = 2;
   string net = 3;
-  // Optional filter: `only` takes only the listed ports' pins and pins;
-  // `without` subtracts them from the default non-optional pins;
+  // Optional filter: `only` takes only the listed pins, and the listed
+  // ports' default pins; `without` subtracts them from the default
+  // non-optional pins;
   // `key` selects the pin of that key of every participating port.
   oneof filter {
     PinList only = 4;

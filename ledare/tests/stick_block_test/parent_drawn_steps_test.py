@@ -512,7 +512,7 @@ class StatementsTest(unittest.TestCase):
             )
         self.assertEqual((step, code), ("draw", 0), said)
 
-    def test_forwarded_child_site_pins_the_childs_pin_as_the_port(self) -> None:
+    def test_forwarded_child_pin_pins_the_childs_pin_as_the_port(self) -> None:
         """With g exported via `contact_set(x1, net("g"))` instead of `w_g`: the
         parent's pins of g are a copy of each of its child's pins of g,
         where the rows placed them, and metal of g under each."""
@@ -774,8 +774,8 @@ class TwoRowsTest(unittest.TestCase):
                     physical_interface_pb2.InterfacePort(
                         name="d",
                         can_leave_open=can_leave_open,
-                        sites=[
-                            physical_interface_pb2.Site(
+                        pins=[
+                            physical_interface_pb2.InterfacePin(
                                 key="d:0",
                                 layer="m3",
                                 region=physical_interface_pb2.CanonicalRegion(

@@ -10,7 +10,7 @@ use buffa::EnumValue;
 use geometry::{Rect, Transform};
 use physical_interface::{PlacedChildInstances, Region, resolve_port_connect_requirements};
 use physical_interface_rust_proto::ledare::{
-    Axis, InterfacePort, PhysicalInterface, Requirement, Site, requirement,
+    Axis, InterfacePin, InterfacePort, PhysicalInterface, Requirement, requirement,
 };
 
 use crate::children::ValidatedChild;
@@ -31,8 +31,8 @@ fn transform_axis(axis: EnumValue<Axis>, tf: &Transform) -> EnumValue<Axis> {
 ///
 /// Returns `(parent_port, message)` violations for any forward targeting an
 /// unplaced/nonexistent instance, a missing child port, a child port connected
-/// to a different parent net, mismatched `single_unnamed_site`/pin keys/per-pin
-/// `optional_site` flags, or incomplete `fwd.site_keys`.
+/// to a different parent net, mismatched `single_unnamed_pin`/pin keys/per-pin
+/// `optional_pin` flags, or incomplete `fwd.pin_keys`.
 pub(super) fn validate_whole_forwards(
     iface: &PhysicalInterface,
     placed_scan: &PlacedChildInstances,
@@ -126,51 +126,51 @@ pub(super) fn validate_whole_forwards(
                 }
             }
         }
-        if parent_port.single_unnamed_site != child_port.single_unnamed_site {
+        if parent_port.single_unnamed_pin != child_port.single_unnamed_pin {
             violations.push((
                 req.port.clone(),
                 format!(
-                    "whole_forward requirement on port `{}` has single_unnamed_site={} but child \
-                     port `{}` on `{}` has single_unnamed_site={}",
+                    "whole_forward requirement on port `{}` has single_unnamed_pin={} but child \
+                     port `{}` on `{}` has single_unnamed_pin={}",
                     req.port,
-                    parent_port.single_unnamed_site,
+                    parent_port.single_unnamed_pin,
                     fwd.child_port,
                     fwd.instance,
-                    child_port.single_unnamed_site
+                    child_port.single_unnamed_pin
                 ),
             ));
             continue;
         }
-        let parent_sites: Vec<(&str, bool)> = parent_port
-            .sites
+        let parent_pins: Vec<(&str, bool)> = parent_port
+            .pins
             .iter()
-            .map(|s| (s.key.as_str(), s.optional_site))
+            .map(|s| (s.key.as_str(), s.optional_pin))
             .collect();
-        let child_sites: Vec<(&str, bool)> = child_port
-            .sites
+        let child_pins: Vec<(&str, bool)> = child_port
+            .pins
             .iter()
-            .map(|s| (s.key.as_str(), s.optional_site))
+            .map(|s| (s.key.as_str(), s.optional_pin))
             .collect();
-        if parent_sites != child_sites {
+        if parent_pins != child_pins {
             violations.push((
                 req.port.clone(),
                 format!(
                     "whole_forward requirement on port `{}` pins {:?} do not match child port \
                      `{}` on `{}` in declaration order ({:?})",
-                    req.port, parent_sites, fwd.child_port, fwd.instance, child_sites
+                    req.port, parent_pins, fwd.child_port, fwd.instance, child_pins
                 ),
             ));
             continue;
         }
-        let fwd_key_order: Vec<&str> = fwd.site_keys.iter().map(String::as_str).collect();
-        let expected_key_order: Vec<&str> = child_sites.iter().map(|(k, _)| *k).collect();
+        let fwd_key_order: Vec<&str> = fwd.pin_keys.iter().map(String::as_str).collect();
+        let expected_key_order: Vec<&str> = child_pins.iter().map(|(k, _)| *k).collect();
         if fwd_key_order.is_empty() || fwd_key_order != expected_key_order {
             violations.push((
                 req.port.clone(),
                 format!(
-                    "whole_forward requirement on port `{}` site_keys {:?} do not match child \
+                    "whole_forward requirement on port `{}` pin_keys {:?} do not match child \
                      port `{}` pins in declaration order ({:?})",
-                    req.port, fwd.site_keys, fwd.child_port, expected_key_order
+                    req.port, fwd.pin_keys, fwd.child_port, expected_key_order
                 ),
             ));
             continue;
@@ -185,56 +185,56 @@ pub(super) fn validate_whole_forwards(
             ));
             continue;
         };
-        let child_site_by_key: HashMap<&str, &Site> = child_port
-            .sites
+        let child_pin_by_key: HashMap<&str, &InterfacePin> = child_port
+            .pins
             .iter()
             .map(|s| (s.key.as_str(), s))
             .collect();
-        for parent_site in &parent_port.sites {
-            let Some(&child_site) = child_site_by_key.get(parent_site.key.as_str()) else {
+        for parent_pin in &parent_port.pins {
+            let Some(&child_pin) = child_pin_by_key.get(parent_pin.key.as_str()) else {
                 continue;
             };
-            if parent_site.layer != child_site.layer {
+            if parent_pin.layer != child_pin.layer {
                 violations.push((
                     req.port.clone(),
                     format!(
                         "whole_forward requirement on port `{}` pin `{}` declares layer {:?}, \
                          but forwarded `{}.{}` pin `{}` is on layer {:?}",
                         req.port,
-                        parent_site.key,
-                        parent_site.layer,
+                        parent_pin.key,
+                        parent_pin.layer,
                         fwd.instance,
                         fwd.child_port,
-                        child_site.key,
-                        child_site.layer
+                        child_pin.key,
+                        child_pin.layer
                     ),
                 ));
                 continue;
             }
             let expected_straight =
-                transform_axis(child_site.straight_orientation, &embedded.transform);
-            if parent_site.straight_orientation != expected_straight {
+                transform_axis(child_pin.straight_orientation, &embedded.transform);
+            if parent_pin.straight_orientation != expected_straight {
                 violations.push((
                     req.port.clone(),
                     format!(
                         "whole_forward requirement on port `{}` pin `{}` straight_orientation \
                          {:?} does not match transformed `{}.{}` straight_orientation {:?}",
                         req.port,
-                        parent_site.key,
-                        parent_site.straight_orientation,
+                        parent_pin.key,
+                        parent_pin.straight_orientation,
                         fwd.instance,
                         fwd.child_port,
                         expected_straight
                     ),
                 ));
             }
-            let Some(parent_proto) = parent_site.region.as_option() else {
+            let Some(parent_proto) = parent_pin.region.as_option() else {
                 continue;
             };
             let Ok(parent_reg) = Region::from_proto_normalized(parent_proto) else {
                 continue;
             };
-            let Some(child_proto) = child_site.region.as_option() else {
+            let Some(child_proto) = child_pin.region.as_option() else {
                 continue;
             };
             let Ok(child_reg) = Region::from_proto_normalized(child_proto) else {
@@ -246,7 +246,7 @@ pub(super) fn validate_whole_forwards(
                     format!(
                         "whole_forward requirement on port `{}` pin `{}` overflowed transforming \
                          `{}.{}`",
-                        req.port, parent_site.key, fwd.instance, fwd.child_port
+                        req.port, parent_pin.key, fwd.instance, fwd.child_port
                     ),
                 ));
                 continue;
@@ -257,13 +257,13 @@ pub(super) fn validate_whole_forwards(
                     format!(
                         "whole_forward requirement on port `{}` pin `{}` region does not match \
                          exact transformed `{}.{}` pin `{}` region",
-                        req.port, parent_site.key, fwd.instance, fwd.child_port, child_site.key
+                        req.port, parent_pin.key, fwd.instance, fwd.child_port, child_pin.key
                     ),
                 ));
             }
             match (
-                child_site.designated.as_option(),
-                parent_site.designated.as_option(),
+                child_pin.designated.as_option(),
+                parent_pin.designated.as_option(),
             ) {
                 (Some(cd), Some(pd)) => {
                     let expected_orient = transform_axis(cd.orientation, &embedded.transform);
@@ -279,7 +279,7 @@ pub(super) fn validate_whole_forwards(
                                  conductor ({:?}, {actual_strip}) does not match transformed \
                                  `{}.{}` conductor ({expected_orient:?}, {expected_strip:?})",
                                 req.port,
-                                parent_site.key,
+                                parent_pin.key,
                                 pd.orientation,
                                 fwd.instance,
                                 fwd.child_port
@@ -293,7 +293,7 @@ pub(super) fn validate_whole_forwards(
                         format!(
                             "whole_forward requirement on port `{}` pin `{}` dropped designated \
                              conductor metadata from `{}.{}`",
-                            req.port, parent_site.key, fwd.instance, fwd.child_port
+                            req.port, parent_pin.key, fwd.instance, fwd.child_port
                         ),
                     ));
                 }
@@ -306,7 +306,7 @@ pub(super) fn validate_whole_forwards(
                                 "whole_forward requirement on port `{}` pin `{}` declares \
                                  designated conductor {actual_strip} not matching the intact \
                                  forwarded rectangular pin of `{}.{}`",
-                                req.port, parent_site.key, fwd.instance, fwd.child_port
+                                req.port, parent_pin.key, fwd.instance, fwd.child_port
                             ),
                         ));
                     }

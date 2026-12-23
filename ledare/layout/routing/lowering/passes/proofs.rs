@@ -83,8 +83,9 @@ pub use continuing::{ContinuationAnchor, Continued, continues_exported_source};
 pub use declared::{Apart, apart_drawn, declared};
 pub use facing::{ByLayer, facing, same_gds};
 pub use joints::{
-    native_joints, native_joints_with_sites, native_piece_joints, native_piece_joints_with_sites,
-    object_joints, object_joints_with_sites, pin_pieces, pin_pieces_with_sites,
+    native_joints, native_joints_with_regions, native_piece_joints,
+    native_piece_joints_with_regions, object_joints, object_joints_with_regions, pin_pieces,
+    pin_pieces_with_regions,
 };
 pub use lacks::{base_footprints, lacks, owned_rows};
 pub use no_cuts::no_cuts_drawn;

@@ -4226,7 +4226,7 @@ fn a_work_limit_holds_what_its_pass_left_open_both_ways() {
             frame_sides: 5,
             same_metal: 6,
             latch_up_steps: 7,
-            site_rects: 0,
+            pin_rects: 0,
         }
     );
     let written = |limit: &lowering::WorkLimit| {
@@ -4729,20 +4729,20 @@ fn standalone_rows_refuse_missing_gap_kinds_bad_sources_duplicates_and_empty_rec
             "objects[4].rect: empty rectangle (0, 0)-(0, 0) um",
         ),
         (
-            "a checked contact without canonical site_region is refused rather than using its bbox",
+            "a checked contact without canonical pin_region is refused rather than using its bbox",
             Box::new(|m| {
-                m.rows[0].contacts[0].checked_site = true;
-                m.rows[0].contacts[0].site_region.take();
+                m.rows[0].contacts[0].checked_pin = true;
+                m.rows[0].contacts[0].pin_region.take();
             }),
-            "rows[0].contacts[0].site_region: checked site is missing canonical site_region",
+            "rows[0].contacts[0].pin_region: checked pin is missing canonical pin_region",
         ),
         (
-            "a checked contact with an empty site_region is refused",
+            "a checked contact with an empty pin_region is refused",
             Box::new(|m| {
-                m.rows[0].contacts[0].checked_site = true;
-                m.rows[0].contacts[0].site_region.get_or_insert_default();
+                m.rows[0].contacts[0].checked_pin = true;
+                m.rows[0].contacts[0].pin_region.get_or_insert_default();
             }),
-            "rows[0].contacts[0].site_region: site region is empty",
+            "rows[0].contacts[0].pin_region: pin region is empty",
         ),
     ];
     assert_format_refusals(&written_rows(), rows_messages::rows_of_message, cases);

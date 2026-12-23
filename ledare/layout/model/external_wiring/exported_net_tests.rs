@@ -9,17 +9,17 @@ use std::collections::BTreeSet;
 use buffa::EnumValue;
 use geometry::Transform;
 use physical_interface_rust_proto::ledare::{
-    ConnectForm, ConnectRequirement, InterfaceCheckEntry, InterfaceCheckStatus, PhysicalInterface,
-    Requirement, Site, requirement,
+    ConnectForm, ConnectRequirement, InterfaceCheckEntry, InterfaceCheckStatus, InterfacePin,
+    PhysicalInterface, Requirement, requirement,
 };
 
 use crate::testing::{
-    ParentBuilder, mk_connect, mk_iface, mk_module, mk_port, mk_site, mk_whole_forward, test_pdk,
+    ParentBuilder, mk_connect, mk_iface, mk_module, mk_pin, mk_port, mk_whole_forward, test_pdk,
 };
 use crate::{ExternalWiringInput, ExternalWiringResult, PlacedChildInput, check_external_wiring};
 
 #[test]
-fn partial_ground_export_counterexample_bridged_pass_and_bank_all_sites() {
+fn partial_ground_export_counterexample_bridged_pass_and_bank_all_pins() {
     let pdk = test_pdk();
     let id_tf = Transform::checked(0, 0, 0, false).unwrap();
 
@@ -29,8 +29,8 @@ fn partial_ground_export_counterexample_bridged_pass_and_bank_all_sites() {
             "vss",
             false,
             vec![
-                mk_site("left", "m2", &[(0, 0, 200, 300)], false, vec![]),
-                mk_site("right", "m2", &[(600, 0, 800, 300)], false, vec![]),
+                mk_pin("left", "m2", &[(0, 0, 200, 300)], false, vec![]),
+                mk_pin("right", "m2", &[(600, 0, 800, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -48,14 +48,14 @@ fn partial_ground_export_counterexample_bridged_pass_and_bank_all_sites() {
             "vss",
             false,
             vec![
-                mk_site(
+                mk_pin(
                     "A",
                     "m2",
                     &[(0, 0, 200, 300)],
                     false,
                     vec![("X1", "vss", "left")],
                 ),
-                mk_site(
+                mk_pin(
                     "B",
                     "m2",
                     &[(600, 0, 800, 300)],
@@ -91,7 +91,7 @@ fn partial_ground_export_counterexample_bridged_pass_and_bank_all_sites() {
         .iter()
         .find_map(|e| e.counterexample.as_option())
         .expect("must emit counterexample");
-    assert!(!ce.connected_sites.is_empty());
+    assert!(!ce.connected_pins.is_empty());
     assert!(!ce.unfed_branches.is_empty());
     assert!(ce.description.contains("X1.vss"));
     assert!(ce.description.contains("any_of"));
@@ -153,9 +153,9 @@ fn partial_ground_export_counterexample_bridged_pass_and_bank_all_sites() {
 
     // Bank with 8 bits (one choice per bit via `all_of`): fast singleton index.
     let bit_keys: Vec<String> = (0..8).map(|i| format!("b{i}")).collect();
-    let child_sites: Vec<Site> = (0..8)
+    let child_pins: Vec<InterfacePin> = (0..8)
         .map(|i| {
-            mk_site(
+            mk_pin(
                 &bit_keys[i],
                 "m2",
                 &[(i as i64 * 400, 0, i as i64 * 400 + 200, 300)],
@@ -165,20 +165,20 @@ fn partial_ground_export_counterexample_bridged_pass_and_bank_all_sites() {
         })
         .collect();
     let child_bank = mk_iface(
-        vec![mk_port("bus", false, child_sites)],
+        vec![mk_port("bus", false, child_pins)],
         vec![Requirement {
             port: "bus".to_string(),
             kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
                 form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
-                site_keys: bit_keys.clone(),
+                pin_keys: bit_keys.clone(),
                 ..Default::default()
             }))),
             ..Default::default()
         }],
     );
-    let parent_bank_sites: Vec<Site> = (0..8)
+    let parent_bank_pins: Vec<InterfacePin> = (0..8)
         .map(|i| {
-            mk_site(
+            mk_pin(
                 &bit_keys[i],
                 "m2",
                 &[(i as i64 * 400, 0, i as i64 * 400 + 200, 300)],
@@ -188,12 +188,12 @@ fn partial_ground_export_counterexample_bridged_pass_and_bank_all_sites() {
         })
         .collect();
     let parent_bank = mk_iface(
-        vec![mk_port("bus", false, parent_bank_sites)],
+        vec![mk_port("bus", false, parent_bank_pins)],
         vec![Requirement {
             port: "bus".to_string(),
             kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
                 form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
-                site_keys: bit_keys.clone(),
+                pin_keys: bit_keys.clone(),
                 ..Default::default()
             }))),
             ..Default::default()
@@ -235,8 +235,8 @@ fn can_leave_open_through_two_forwards_stranding_receiver_and_no_connect_enforce
             "out",
             false,
             vec![
-                mk_site("a", "m2", &[(0, 0, 200, 300)], false, vec![]),
-                mk_site("b", "m2", &[(600, 0, 800, 300)], false, vec![]),
+                mk_pin("a", "m2", &[(0, 0, 200, 300)], false, vec![]),
+                mk_pin("b", "m2", &[(600, 0, 800, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -266,14 +266,14 @@ fn can_leave_open_through_two_forwards_stranding_receiver_and_no_connect_enforce
             "out",
             false,
             vec![
-                mk_site(
+                mk_pin(
                     "a",
                     "m2",
                     &[(0, 0, 200, 300)],
                     false,
                     vec![("X1", "out", "a")],
                 ),
-                mk_site(
+                mk_pin(
                     "b",
                     "m2",
                     &[(600, 0, 800, 300)],
@@ -312,14 +312,14 @@ fn can_leave_open_through_two_forwards_stranding_receiver_and_no_connect_enforce
             "out",
             false,
             vec![
-                mk_site(
+                mk_pin(
                     "a",
                     "m2",
                     &[(0, 0, 200, 300)],
                     false,
                     vec![("W1", "out", "a")],
                 ),
-                mk_site(
+                mk_pin(
                     "b",
                     "m2",
                     &[(600, 0, 800, 300)],
@@ -481,8 +481,8 @@ fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
             "y",
             true,
             vec![
-                mk_site("left", "m2", &[(0, 0, 200, 300)], false, vec![]),
-                mk_site("right", "m2", &[(600, 0, 800, 300)], false, vec![]),
+                mk_pin("left", "m2", &[(0, 0, 200, 300)], false, vec![]),
+                mk_pin("right", "m2", &[(600, 0, 800, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -497,14 +497,14 @@ fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
             "y",
             false,
             vec![
-                mk_site(
+                mk_pin(
                     "left",
                     "m2",
                     &[(0, 0, 200, 300)],
                     false,
                     vec![("X1", "y", "left")],
                 ),
-                mk_site(
+                mk_pin(
                     "right",
                     "m2",
                     &[(600, 0, 800, 300)],
@@ -533,7 +533,7 @@ fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
         res_w1.resolved_whole_forwards.get("y"),
         Some(&vec![ConnectRequirement {
             form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
-            site_keys: vec!["left".to_string(), "right".to_string()],
+            pin_keys: vec!["left".to_string(), "right".to_string()],
             ..Default::default()
         }])
     );
@@ -544,14 +544,14 @@ fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
             "y",
             false,
             vec![
-                mk_site(
+                mk_pin(
                     "left",
                     "m2",
                     &[(0, 0, 200, 300)],
                     false,
                     vec![("W1", "y", "left")],
                 ),
-                mk_site(
+                mk_pin(
                     "right",
                     "m2",
                     &[(600, 0, 800, 300)],
@@ -583,7 +583,7 @@ fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
         vec![mk_port(
             "y",
             false,
-            vec![mk_site(
+            vec![mk_pin(
                 "",
                 "m2",
                 &[(0, 0, 200, 300)],
@@ -617,7 +617,7 @@ fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
         vec![mk_port(
             "y",
             false,
-            vec![mk_site(
+            vec![mk_pin(
                 "",
                 "m2",
                 &[(600, 0, 800, 300)],
@@ -654,7 +654,7 @@ fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
         vec![mk_port(
             "y",
             false,
-            vec![mk_site("", "m2", &[(1000, 0, 1200, 300)], false, vec![])],
+            vec![mk_pin("", "m2", &[(1000, 0, 1200, 300)], false, vec![])],
         )],
         vec![],
     );
@@ -730,8 +730,8 @@ fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
             "y",
             true,
             vec![
-                mk_site("left", "m2", &[(0, 0, 200, 300)], false, vec![]),
-                mk_site("right", "m2", &[(600, 0, 800, 300)], false, vec![]),
+                mk_pin("left", "m2", &[(0, 0, 200, 300)], false, vec![]),
+                mk_pin("right", "m2", &[(600, 0, 800, 300)], false, vec![]),
             ],
         )],
         vec![mk_connect(
@@ -764,7 +764,7 @@ fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
         vec![mk_port(
             "y",
             false,
-            vec![mk_site(
+            vec![mk_pin(
                 "",
                 "m2",
                 &[(0, 0, 200, 300)],
@@ -807,15 +807,15 @@ fn passing_exported_net_preserves_distinct_per_choice_witnesses_and_declarations
                 "vdd",
                 false,
                 vec![
-                    mk_site(
+                    mk_pin(
                         "bus",
                         "m4",
                         &[(x_off, 400, x_off + 600, 600)],
                         false,
                         vec![],
                     ),
-                    mk_site("left", "m3", &[(x_off, 0, x_off + 200, 300)], false, vec![]),
-                    mk_site(
+                    mk_pin("left", "m3", &[(x_off, 0, x_off + 200, 300)], false, vec![]),
+                    mk_pin(
                         "right",
                         "m3",
                         &[(x_off + 400, 0, x_off + 600, 300)],
@@ -845,7 +845,7 @@ fn passing_exported_net_preserves_distinct_per_choice_witnesses_and_declarations
         vec![mk_port(
             "vdd",
             false,
-            vec![mk_site("", "m3", &[(0, 0, 1200, 300)], false, vec![])],
+            vec![mk_pin("", "m3", &[(0, 0, 1200, 300)], false, vec![])],
         )],
         vec![],
     );
@@ -920,7 +920,7 @@ fn passing_exported_net_preserves_distinct_per_choice_witnesses_and_declarations
                 p.nodes
                     == vec![
                         "wire:vdd_bus:m3".to_string(),
-                        format!("site:{inst}.vdd:left@m3"),
+                        format!("pin:{inst}.vdd:left@m3"),
                     ]
             }),
             "expected witness path to {inst}.vdd:left, got {:?}",
@@ -937,8 +937,8 @@ fn passing_exported_net_preserves_distinct_per_choice_witnesses_and_declarations
             "vdd",
             false,
             vec![
-                mk_site("A", "m4", &[(0, 400, 600, 600)], false, vec![]),
-                mk_site("B", "m3", &[(400, 0, 600, 300)], false, vec![]),
+                mk_pin("A", "m4", &[(0, 400, 600, 600)], false, vec![]),
+                mk_pin("B", "m3", &[(400, 0, 600, 300)], false, vec![]),
             ],
         )],
         vec![
@@ -991,7 +991,7 @@ fn passing_exported_net_preserves_distinct_per_choice_witnesses_and_declarations
         bus_choice.component_paths[0].nodes,
         vec![
             "wire:feed_a:m4".to_string(),
-            "site:XL.vdd:bus@m4".to_string()
+            "pin:XL.vdd:bus@m4".to_string()
         ]
     );
 
@@ -1008,7 +1008,7 @@ fn passing_exported_net_preserves_distinct_per_choice_witnesses_and_declarations
         right_choice.component_paths[0].nodes,
         vec![
             "wire:feed_b:m3".to_string(),
-            "site:XL.vdd:right@m3".to_string()
+            "pin:XL.vdd:right@m3".to_string()
         ]
     );
 }
@@ -1019,21 +1019,21 @@ fn invalid_optional_export_preserves_valid_coverage_witnesses_and_blocks_invalid
     let id_tf = Transform::checked(0, 0, 0, false).unwrap();
 
     // Child X1 exposes three disconnected M2 pins `a`, `b`, `c`.
-    let mk_three_site_child = |req_keys: &[&str]| {
+    let mk_three_pin_child = |req_keys: &[&str]| {
         mk_iface(
             vec![mk_port(
                 "p",
                 false,
                 vec![
-                    mk_site("a", "m2", &[(0, 0, 200, 300)], false, vec![]),
-                    mk_site(
+                    mk_pin("a", "m2", &[(0, 0, 200, 300)], false, vec![]),
+                    mk_pin(
                         "b",
                         "m2",
                         &[(400, 0, 600, 300)],
                         !req_keys.contains(&"b"),
                         vec![],
                     ),
-                    mk_site(
+                    mk_pin(
                         "c",
                         "m2",
                         &[(600, 0, 800, 300)],
@@ -1051,20 +1051,20 @@ fn invalid_optional_export_preserves_valid_coverage_witnesses_and_blocks_invalid
     // (a) Valid required pin `a` forwarded cleanly + invalid optional `extra`
     //     combining disconnected pins `b` and `c`: `extra` fails `export_union`,
     //     while required choice `a`'s coverage witness MUST be preserved!
-    let child_a_only = mk_three_site_child(&["a"]);
+    let child_a_only = mk_three_pin_child(&["a"]);
     let parent_opt_bad = mk_iface(
         vec![mk_port(
             "p",
             false,
             vec![
-                mk_site(
+                mk_pin(
                     "a",
                     "m2",
                     &[(0, 0, 200, 300)],
                     false,
                     vec![("X1", "p", "a")],
                 ),
-                mk_site(
+                mk_pin(
                     "extra",
                     "m2",
                     &[(400, 0, 800, 300)],
@@ -1109,7 +1109,7 @@ fn invalid_optional_export_preserves_valid_coverage_witnesses_and_blocks_invalid
     let cov_a = res_opt
         .entries
         .iter()
-        .find(|e| e.key == "external_wiring:coverage:p:0" && e.site_key == "a")
+        .find(|e| e.key == "external_wiring:coverage:p:0" && e.pin_key == "a")
         .unwrap_or_else(|| {
             panic!(
                 "valid coverage witness for required pin `a` was suppressed: {:?}",
@@ -1128,7 +1128,7 @@ fn invalid_optional_export_preserves_valid_coverage_witnesses_and_blocks_invalid
 
     // (b) When X1 also requires `b`, `a`'s coverage witness is still preserved
     //     while `b` fails `connect_coverage` alongside `extra`'s `export_union`.
-    let child_ab = mk_three_site_child(&["a", "b"]);
+    let child_ab = mk_three_pin_child(&["a", "b"]);
     let res_ab = check_external_wiring(&ExternalWiringInput {
         candidate: &parent_opt_bad,
         tree: &tree,
@@ -1154,7 +1154,7 @@ fn invalid_optional_export_preserves_valid_coverage_witnesses_and_blocks_invalid
     assert!(
         res_ab.entries.iter().any(|e| {
             e.key.starts_with("external_wiring:coverage:p:")
-                && e.site_key == "a"
+                && e.pin_key == "a"
                 && e.status.as_known()
                     == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT)
                 && !e.component_paths.is_empty()
@@ -1165,7 +1165,7 @@ fn invalid_optional_export_preserves_valid_coverage_witnesses_and_blocks_invalid
     assert!(
         res_ab.entries.iter().any(|e| {
             e.key.starts_with("external_wiring:coverage:p:")
-                && e.site_key == "b"
+                && e.pin_key == "b"
                 && e.status.as_known()
                     == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
         }),
@@ -1186,14 +1186,14 @@ fn invalid_optional_export_preserves_valid_coverage_witnesses_and_blocks_invalid
             "p",
             false,
             vec![
-                mk_site(
+                mk_pin(
                     "a",
                     "m2",
                     &[(0, 0, 200, 300)],
                     false,
                     vec![("X1", "p", "a")],
                 ),
-                mk_site(
+                mk_pin(
                     "bad",
                     "m2",
                     &[(400, 0, 800, 300)],
@@ -1225,7 +1225,7 @@ fn invalid_optional_export_preserves_valid_coverage_witnesses_and_blocks_invalid
     let cov_any_a = res_any_bad
         .entries
         .iter()
-        .find(|e| e.key == "external_wiring:coverage:p:0" && e.site_key == "a")
+        .find(|e| e.key == "external_wiring:coverage:p:0" && e.pin_key == "a")
         .expect("coverage entry for X1.p:a");
     assert_eq!(
         cov_any_a.status.as_known(),
@@ -1237,7 +1237,7 @@ fn invalid_optional_export_preserves_valid_coverage_witnesses_and_blocks_invalid
             .counterexample
             .as_option()
             .expect("counterexample")
-            .connected_sites,
+            .connected_pins,
         vec!["p:bad".to_string()]
     );
 }

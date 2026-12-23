@@ -356,29 +356,29 @@ struct Contact<'t> {
     enclosures: Enclosures,
     around: (i64, i64),
     layers: (String, String),
-    /// Exact rectilinear checked-site regions and their layers when this via
-    /// stands at one or more checked sites (independently per conductor layer),
+    /// Exact rectilinear checked-pin regions and their layers when this via
+    /// stands at one or more checked pins (independently per conductor layer),
     /// used to clip cuts, verify cut enclosure, and bound added matched metal
     /// to each exact region.
-    site_regions: Vec<(String, physical_interface::Region)>,
+    pin_regions: Vec<(String, physical_interface::Region)>,
 }
 
-/// A single pin's window and optional exact checked-site region on a conductor
+/// A single pin's window and optional exact checked-pin region on a conductor
 /// layer.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SiteClamp {
+pub struct PinClamp {
     pub window: Option<Shape>,
     pub region: Option<physical_interface::Region>,
 }
 
-/// Per-`(via, layer)` pin-window and exact checked-site constraints for cut
+/// Per-`(via, layer)` pin-window and exact checked-pin constraints for cut
 /// filling. Direct terminal landings (`via.at`) and all `access()` landings
 /// sharing the via are kept separate so each bypassed `access()` source never
-/// narrows another active site when the landing cut stands outside it.
+/// narrows another active pin when the landing cut stands outside it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PinLanding {
-    pub direct: Option<SiteClamp>,
-    pub access: Vec<SiteClamp>,
+    pub direct: Option<PinClamp>,
+    pub access: Vec<PinClamp>,
 }
 
 /// The cuts that `contact_cuts` fills, by contact, in the contacts' order,
@@ -689,16 +689,16 @@ fn access_pins(graph: &Graph) -> HashMap<&str, Vec<&str>> {
     found
 }
 
-/// Per-`(via, layer)` pin windows and exact checked-site regions for every
+/// Per-`(via, layer)` pin windows and exact checked-pin regions for every
 /// via standing at a passive row's or cell's terminal, a row of cells' rail
 /// pin, or an `access()` landing pin, tracked independently per conductor
 /// layer so a via directly at an upper-layer terminal that also lands an
-/// `access()` from a lower-layer site keeps both layers' constraints.
+/// `access()` from a lower-layer pin keeps both layers' constraints.
 pub fn pin_landings(
     request: &Request,
     graph: &Graph,
     terminals: &Ordered<String, Shape>,
-    pin_sites: &Ordered<String, lowered_rows::SiteInfo>,
+    checked_pins: &Ordered<String, lowered_rows::CheckedPin>,
 ) -> Ordered<(String, String), PinLanding> {
     let mut found: Ordered<(String, String), PinLanding> = Ordered::new();
     let within: BTreeSet<String> = request
@@ -713,7 +713,7 @@ pub fn pin_landings(
         }
     }
     let accesses = access_pins(graph);
-    let merge_clamp = |slot: &mut Option<SiteClamp>, incoming: SiteClamp| {
+    let merge_clamp = |slot: &mut Option<PinClamp>, incoming: PinClamp| {
         if let Some(existing) = slot {
             if let (Some(a), Some(b)) = (&existing.window, &incoming.window)
                 && let Ok(inter) = Rect::checked(
@@ -744,11 +744,11 @@ pub fn pin_landings(
             .get(pin_name)
             .is_some_and(|s| within.contains(*s))
             .then(|| terminal.clone());
-        let region = pin_sites.get(pin_name).map(|s| s.region.clone());
+        let region = checked_pins.get(pin_name).map(|s| s.region.clone());
         if window.is_none() && region.is_none() {
             return;
         }
-        let clamp = SiteClamp { window, region };
+        let clamp = PinClamp { window, region };
         let key = (via_name.to_string(), terminal.layer.clone());
         let entry = found.setdefault(key, PinLanding::default);
         if from_access {
@@ -766,7 +766,7 @@ pub fn pin_landings(
         let direct = via
             .at
             .as_deref()
-            .filter(|at| terminals.contains_key(*at) || pin_sites.contains_key(*at));
+            .filter(|at| terminals.contains_key(*at) || checked_pins.contains_key(*at));
         if let Some(at) = direct {
             insert(&via.name, at, false);
         }
@@ -828,12 +828,12 @@ fn contact<'t>(
     {
         return Ok(None);
     }
-    // Resolve active per-layer pin windows and exact checked-site regions
+    // Resolve active per-layer pin windows and exact checked-pin regions
     // independently for each conductor layer of the cut. A direct terminal
     // landing always constrains its layer; an `access()` landing constrains
-    // its layer only when the landing cut stands inside that source site, so
-    // an escaped same-layer access never clips a direct landing's usable site.
-    let active_clamps = |layer: &str| -> Vec<&SiteClamp> {
+    // its layer only when the landing cut stands inside that source pin, so
+    // an escaped same-layer access never clips a direct landing's usable pin.
+    let active_clamps = |layer: &str| -> Vec<&PinClamp> {
         let mut out = Vec::new();
         let Some(landing) = pin_landings.get(&(via.name.clone(), layer.to_string())) else {
             return out;
@@ -898,14 +898,14 @@ fn contact<'t>(
     let mut above = sides_and_ends(tech, &cut.above, &cut.name)?;
     let (mut lows, mut highs) = (landed(&via.bottom)?, landed(&cut.above)?);
     // At each pin that holds the via on a conductor layer, clip metal on that
-    // layer to every active site region (or window) so every cut and its
-    // enclosure stands within every active site independently.
-    let mut site_regions: Vec<(String, physical_interface::Region)> = Vec::new();
+    // layer to every active pin region (or window) so every cut and its
+    // enclosure stands within every active pin independently.
+    let mut pin_regions: Vec<(String, physical_interface::Region)> = Vec::new();
     for (layer, shapes) in [(&via.bottom, &mut lows), (&cut.above, &mut highs)] {
         for clamp in active_clamps(layer) {
             if let Some(reg) = &clamp.region {
                 *shapes = within_region(shapes, reg);
-                site_regions.push((layer.clone(), reg.clone()));
+                pin_regions.push((layer.clone(), reg.clone()));
             } else if let Some(window) = &clamp.window {
                 *shapes = within(shapes, &window.rect);
             }
@@ -929,7 +929,7 @@ fn contact<'t>(
         enclosures: Enclosures { below, above },
         around: least,
         layers: (via.bottom.clone(), cut.above.clone()),
-        site_regions,
+        pin_regions,
     }))
 }
 
@@ -958,19 +958,19 @@ fn within(shapes: &[Rect], window: &Rect) -> Vec<Rect> {
     found.into_iter().collect()
 }
 
-/// `shapes` clipped to exact rectilinear `site_region`, returned as the
-/// deterministic maximal rectangles of `(union of shapes) ∩ site_region`.
-fn within_region(shapes: &[Rect], site_region: &physical_interface::Region) -> Vec<Rect> {
+/// `shapes` clipped to exact rectilinear `pin_region`, returned as the
+/// deterministic maximal rectangles of `(union of shapes) ∩ pin_region`.
+fn within_region(shapes: &[Rect], pin_region: &physical_interface::Region) -> Vec<Rect> {
     let valid: Vec<Rect> = shapes
         .iter()
         .copied()
         .filter(|r| r.x0 < r.x1 && r.y0 < r.y1)
         .collect();
-    if valid.is_empty() || site_region.is_empty() {
+    if valid.is_empty() || pin_region.is_empty() {
         return Vec::new();
     }
     let union = physical_interface::Region::from_rects(valid).expect("valid non-empty rectangles");
-    let clipped = union.intersect(site_region);
+    let clipped = union.intersect(pin_region);
     let found: BTreeSet<Rect> = clipped.maximal_rectangles().into_iter().collect();
     found.into_iter().collect()
 }
@@ -1085,8 +1085,8 @@ fn fitting_cuts(given: &Given<'_>, contacts: &[Contact<'_>]) -> Result<Filled, E
             c.cut.array_cuts.into(),
         )
         .map_err(|error| Error::Layout(error.to_string()))?;
-        for (site_layer, region) in &c.site_regions {
-            let enclosure = if *site_layer == c.layers.0 {
+        for (region_layer, region) in &c.pin_regions {
+            let enclosure = if *region_layer == c.layers.0 {
                 c.enclosures.below
             } else {
                 c.enclosures.above
@@ -1403,8 +1403,8 @@ fn matched_metal(
             drawn = enclosing(c, &cuts);
             let mut keeps = true;
             for shape in &drawn {
-                if c.site_regions.iter().any(|(site_layer, region)| {
-                    shape.layer == *site_layer && !region.contains_rect(&shape.rect)
+                if c.pin_regions.iter().any(|(region_layer, region)| {
+                    shape.layer == *region_layer && !region.contains_rect(&shape.rect)
                 }) {
                     keeps = false;
                     break;

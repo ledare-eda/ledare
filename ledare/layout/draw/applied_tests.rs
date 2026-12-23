@@ -775,16 +775,16 @@ fn met_independently_requires_checked_offered_ends_to_share_min_width_even_with_
                 device: "XC".into(),
                 terminal: "inp".into(),
                 shape: MessageField::some(bar((up_des.0, up_des.1, up_des.2, up_des.3, "topp"))),
-                checked_site: true,
-                site_designated_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
-                site_designated_rect: MessageField::some(RectMessage {
+                checked_pin: true,
+                pin_designated_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                pin_designated_rect: MessageField::some(RectMessage {
                     x0: up_des.0,
                     y0: up_des.1,
                     x1: up_des.2,
                     y1: up_des.3,
                     ..Default::default()
                 }),
-                site_mating_ends: vec![MatingEnd {
+                pin_mating_ends: vec![MatingEnd {
                     side: EnumValue::from(port::Edge::BOTTOM),
                     continuable: false,
                     ..Default::default()
@@ -796,16 +796,16 @@ fn met_independently_requires_checked_offered_ends_to_share_min_width_even_with_
                 device: "XP".into(),
                 terminal: "top".into(),
                 shape: MessageField::some(bar((lo_des.0, lo_des.1, lo_des.2, lo_des.3, "topp"))),
-                checked_site: true,
-                site_designated_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
-                site_designated_rect: MessageField::some(RectMessage {
+                checked_pin: true,
+                pin_designated_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                pin_designated_rect: MessageField::some(RectMessage {
                     x0: lo_des.0,
                     y0: lo_des.1,
                     x1: lo_des.2,
                     y1: lo_des.3,
                     ..Default::default()
                 }),
-                site_mating_ends: vec![MatingEnd {
+                pin_mating_ends: vec![MatingEnd {
                     side: EnumValue::from(lo_side),
                     continuable: false,
                     ..Default::default()
@@ -906,7 +906,7 @@ fn met_independently_requires_checked_offered_ends_to_share_min_width_even_with_
 }
 
 #[test]
-fn checked_site_contact_refuses_missing_empty_or_malformed_site_region() {
+fn checked_pin_contact_refuses_missing_empty_or_malformed_pin_region() {
     use physical_interface_rust_proto::ledare::{CanonicalRegion, RegionSlab, YInterval};
 
     let base_shape = Shape {
@@ -922,15 +922,15 @@ fn checked_site_contact_refuses_missing_empty_or_malformed_site_region() {
         ..Default::default()
     };
 
-    // 1. Checked pin with missing `site_region` is refused explicitly.
+    // 1. Checked pin with missing `pin_region` is refused explicitly.
     let missing = placed_rust_proto::ledare::rows::Contact {
         name: "row.X1.y".to_string(),
-        checked_site: true,
+        checked_pin: true,
         shape: buffa::MessageField::some(base_shape.clone()),
         ..Default::default()
     };
-    let Err(err) = contact_site_rects(&missing, &base_shape) else {
-        panic!("checked pin without site_region must fail");
+    let Err(err) = contact_pin_rects(&missing, &base_shape) else {
+        panic!("checked pin without pin_region must fail");
     };
     assert!(
         err.failure.said().contains("has no canonical region"),
@@ -938,16 +938,16 @@ fn checked_site_contact_refuses_missing_empty_or_malformed_site_region() {
         err.failure.said()
     );
 
-    // 2. Checked pin with empty `site_region` is refused explicitly.
+    // 2. Checked pin with empty `pin_region` is refused explicitly.
     let empty = placed_rust_proto::ledare::rows::Contact {
         name: "row.X1.y".to_string(),
-        checked_site: true,
+        checked_pin: true,
         shape: buffa::MessageField::some(base_shape.clone()),
-        site_region: buffa::MessageField::some(CanonicalRegion::default()),
+        pin_region: buffa::MessageField::some(CanonicalRegion::default()),
         ..Default::default()
     };
-    let Err(err) = contact_site_rects(&empty, &base_shape) else {
-        panic!("checked pin with empty site_region must fail");
+    let Err(err) = contact_pin_rects(&empty, &base_shape) else {
+        panic!("checked pin with empty pin_region must fail");
     };
     assert!(
         err.failure.said().contains("an empty canonical region"),
@@ -955,12 +955,12 @@ fn checked_site_contact_refuses_missing_empty_or_malformed_site_region() {
         err.failure.said()
     );
 
-    // 3. Checked pin with malformed `site_region` (x1 <= x0) is refused explicitly.
+    // 3. Checked pin with malformed `pin_region` (x1 <= x0) is refused explicitly.
     let malformed = placed_rust_proto::ledare::rows::Contact {
         name: "row.X1.y".to_string(),
-        checked_site: true,
+        checked_pin: true,
         shape: buffa::MessageField::some(base_shape.clone()),
-        site_region: buffa::MessageField::some(CanonicalRegion {
+        pin_region: buffa::MessageField::some(CanonicalRegion {
             slabs: vec![RegionSlab {
                 x0: 400,
                 x1: 200,
@@ -975,8 +975,8 @@ fn checked_site_contact_refuses_missing_empty_or_malformed_site_region() {
         }),
         ..Default::default()
     };
-    let Err(err) = contact_site_rects(&malformed, &base_shape) else {
-        panic!("checked pin with malformed site_region must fail");
+    let Err(err) = contact_pin_rects(&malformed, &base_shape) else {
+        panic!("checked pin with malformed pin_region must fail");
     };
     assert!(
         err.failure.said().contains("a malformed canonical region"),
@@ -987,11 +987,11 @@ fn checked_site_contact_refuses_missing_empty_or_malformed_site_region() {
     // 4. Unchecked contact still falls back to `base_shape.rect`.
     let unchecked = placed_rust_proto::ledare::rows::Contact {
         name: "row.M1.d".to_string(),
-        checked_site: false,
+        checked_pin: false,
         shape: buffa::MessageField::some(base_shape.clone()),
         ..Default::default()
     };
-    let rects = match contact_site_rects(&unchecked, &base_shape) {
+    let rects = match contact_pin_rects(&unchecked, &base_shape) {
         Ok(rects) => rects,
         Err(err) => panic!("unchecked contact must fall back: {}", err.failure.said()),
     };
