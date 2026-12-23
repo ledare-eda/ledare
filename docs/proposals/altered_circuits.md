@@ -28,14 +28,13 @@ A program, as an ordinary Bazel binary in any language. In Python, with the
 module below:
 
 ```python
-from ledare.circuit.edit import add, module_at, serve
+from ledare.circuit.edit import serve
 
 
 def add_trim(circuit, parameters):
-    pump = module_at(circuit, "XC")
-    add(pump, "ITRIM", current_source=dict(
-        p="vdd", n="fb", value=dict(dc=parameters.quantity("current", "A"))
-    ))
+    pump = circuit.block("XC")
+    amps = parameters.quantity("current", "A")
+    pump.add("ITRIM", current_source=dict(p="vdd", n="fb", value=dict(dc=amps)))
 
 
 if __name__ == "__main__":
@@ -62,6 +61,7 @@ And its target:
 ```starlark
 py_binary(
     name = "add_trim",
+    testonly = True,
     srcs = ["add_trim.py"],
     deps = ["@ledare//ledare/circuit/edit"],
 )
@@ -81,34 +81,50 @@ instance with other parameters.
 
 ## What it means
 
-1. **The parameters are worked out before anything simulates**, at each of the
-   query's conditions. They may read `condition()`, `p()`, `r()` and the look's
-   formulas, so a value can differ by corner or be swept.
+1. **The parameters are worked out before anything simulates**, for each call at
+   the condition that it simulates at, its instance's own `at = pvt(...)`
+   included. They may read `condition()`, `p()`, `r()` and the look's formulas,
+   so a value can differ by corner or be swept.
 2. **The program runs once for each distinct set of values.** It sees the
-   circuit and the values. It sees no condition, stimulus or result.
-3. **Ledare checks the circuit that comes back** by the rules of
-   `circuit.proto`, but for the one that only a testbench holds ideal elements.
-   It holds an added device to what its model takes, not to layout rules.
-4. **Ledare lists what changed**, by comparing the two circuits, in
-   `<name>_plan` and in the look's tables. A program that changed nothing is an
-   error.
-5. **A parameter that the program didn't use is an error**, so that a misspelled
-   optional one can't fall back to its default. The program reports the names
-   that it used, as Ledare can't see into a program of any language.
+   circuit and the values. It sees no condition, stimulus or result. The same
+   request must give the same circuit, as the build may run it again.
+3. **Ledare checks the circuit that comes back.** It holds schematic modules to
+   `circuit.proto`'s rules, but for two: an edited module may hold ideal
+   elements, and its design intents are dropped, with those of the modules above
+   it. A source on one output breaks a declared symmetry, and the intents are
+   for a layout that this circuit won't have. The compile program checks an
+   extracted module's cards, as it does today.
+4. **Ledare lists what changed**, by the paths of the instances, in
+   `<name>_plan` and in the look's tables. It compares what the circuits hold
+   and not how they are written: a copied or renamed module, another order or a
+   dropped intent is no change. A program that changed nothing is an error.
+5. **The parameters that the program says it used must be those that it was
+   given**, so that a misspelled optional one can't fall back to its default. It
+   is a contract, as Ledare can't see into a program of any language. The Python
+   module keeps it for its users.
 6. **The bench's own instances and measurement types run on the new circuit**,
-   cached as any look's.
-7. **Every name in the query means the new circuit.** `v(net("DUT/plate"))`
-   reads a net that the program added, and so may a type's probe,
-   `altered(bench().x, probes = [net("DUT/plate")])`. A name that the program
-   removed is refused. `i(source("DUT/VSENSE"))` reads the current of a voltage
-   source that it added. To measure another current, add a source of 0 V in
-   series.
-8. **It is never evidence for a spec.** Only a look takes `circuit`, its tables
+   cached as any look's. What a formula computes from `p()`, `r()` or
+   `schematic()` stays the authored block's, as the bench's intent does: a
+   mirror's expected ratio doesn't follow an edit of its multiplier. A
+   `driver(dut())` in a fixture is copies of the authored block too.
+7. **Every net, pin and source that the query names is the new circuit's.**
+   `v(net("DUT/plate"))` reads a net that the program added, and so may a type's
+   probe, `altered(bench().x, probes = [net("DUT/plate")])`. A name that the
+   program removed is refused. `i(source("DUT/VSENSE"))` reads the current of a
+   voltage source that it added. To measure another current, add a source of 0 V
+   in series.
+8. **After layout, the edit is of the full extraction.** A target whose `pex`
+   reduces its wiring is refused, so that a query without `circuit` beside one
+   with it never compares a full extraction with a reduced one.
+9. **It is never evidence for a spec.** Only a look takes `circuit`, its tables
    are marked as of an edited circuit, and the edited module has a name of its
    own.
 
-A query without `circuit` beside one with it gives the difference in one set of
-tables.
+**Refused at first in an edited extracted circuit:** Monte Carlo, gradients, a
+break of a loop, and `pin(...)`. Each reads records of which device a finger is
+and where it stands, which an edit can leave untrue. A schematic with extracted
+blocks inside it, by `pex_overrides` or by the program, is refused alike. A
+circuit of schematics alone has no such records, and takes all four.
 
 ## What crosses to the program
 
@@ -116,13 +132,19 @@ One file in and one out, `--request=<file>` and `--response=<file>`:
 
 ```proto
 message EditRequest {
-  // The block's circuit, its schematic's or the extracted one.
-  ledare.Package circuit = 1;
-  // Of an extracted block, its schematic's circuit.
-  ledare.Package schematic = 2;
+  Circuit circuit = 1;
+  // The other circuits that the look declares, by its names for them.
+  map<string, Circuit> others = 2;
   map<string, Value> parameters = 3;
+}
+
+message Circuit {
+  // The block's schematic, or the full extraction.
+  ledare.Package package = 1;
+  // Of an extracted block, its schematic.
+  ledare.Package schematic = 2;
   // Which net is the mirror image of which, by the schematic's symmetry.
-  ledare.NetImages images = 4;
+  ledare.NetImages images = 3;
 }
 
 message Value {
@@ -135,6 +157,7 @@ message Value {
   }
 }
 
+// Values of one kind. A list holds no list.
 message ValueList {
   repeated Value values = 1;
 }
@@ -143,12 +166,17 @@ message EditResponse {
   ledare.Package circuit = 1;
   // The names of the parameters that the program used.
   repeated string used = 2;
+  // The circuit that each extracted module came from: its name in `others`, or
+  // empty for the look's own block.
+  map<string, string> origins = 3;
 }
 ```
 
 - **The schematic is needed beside an extracted circuit.** A wire's nodes are
   named after its net, `tP.n3`, and a net inside a placed block can have the
   same form, `XX1.n2`. Only the schematic's nets tell the two apart.
+- **`origins` lets Ledare find that schematic again** for a module that the
+  program copied or renamed, so that the look can name its nets.
 - **A map, not a message of each program's own.** The downstream script's edits
   took one string each, and 45 of 67 took it apart by hand. A map keeps types
   and units and needs no schema for an experiment of a day. What it gives up is
@@ -158,105 +186,169 @@ message EditResponse {
 ## The Python module
 
 Optional: a program may use the protobuf classes alone. It is public API, so
-each function here is to be reviewed before it is built. It works on
-`circuit.proto`'s messages and hides none of them.
+each function here is to be reviewed before it is built. Every object gives the
+protobuf message under it, as `.raw`.
 
-| Function | What it does |
+| `circuit`, the look's block or `circuit.other("pump")` | What it does |
 | -- | -- |
-| `serve(edit)` | Reads the request, calls `edit(circuit, parameters)`, writes the response with the parameters that were read. |
-| `parameters.quantity(name, unit)`, `.number`, `.flag`, `.text`, `.list` | One parameter. A quantity comes in the unit asked for, and another dimension is refused. |
-| `module_at(circuit, path)` | The module of the block at a path, `""` or `"XC/XP"`, copied so that a change there reaches that place alone. |
-| `net_of(module, node)` | The net that a node is on: `tP` of `tP.n3`, and the node itself in a schematic. |
-| `capacitors(module, a, b = None)` | An extracted circuit's wiring capacitors on `a`, or from `a` to `b`, each a net or a set of nets. |
-| `resistors(module, nets)` | Its wiring resistors within a net or a set of nets. |
-| `farads(wires)`, `ohms(wires)` | What a selection adds up to, for the program to print or check. |
-| `scale(wires, factor)` | A selection's values times a factor. 0 takes a capacitor out and shorts a resistor. |
-| `image(net)` | The net's mirror image, or the net itself. |
-| `transistors(module, gate = None, channel = None, name = None)` | The MOSFETs, or an extracted circuit's fingers, by the net on the gate, by the two nets of the channel either way round, or by the schematic's name. Each has `net("g")`, `node("g")` and `move("g", net)`. |
-| `add(module, name, <kind> = ...)` | Adds an element of any kind of `circuit.proto`'s `Device`. |
-| `remove(module, items)` | Removes elements that the functions above gave. |
-| `replace(circuit, path, other, ports = {}, ties = {})` | Puts another block's circuit in place of an instance. Ports join by name, `ports` maps one to another, `ties` joins one to a net. A port on either side that nothing accounts for is refused. |
+| `block(path = "")` | The block at a path, `"XC/XP"`, copied so that a change reaches that place alone. Asked twice, it gives the same copy. A path through an extracted block is refused, as it is flat. |
+| `replace(path, other, ports = {}, ties = {})` | Puts another circuit in place of an instance of a schematic. A port of the new block joins the net of the old one's port of its name, or of the one that `ports` gives for it, or the parent's net that `ties` gives. A port on either side that is left over is refused, and so is an unknown name. |
 
-What each is grounded in:
+| A block | What it does |
+| -- | -- |
+| `new_net(name)` | Declares a net. A name that is taken, in any case of its letters, is refused. |
+| `add(name, <kind> = ...)` | Adds an element of any kind of `circuit.proto`'s `Device`. Its nets exist or were declared. |
+| `add_finger(name, like = t)` | Adds one finger of a transistor on the same nets, at its size. After layout that is the finger itself, with what the extraction measured of it. |
+| `transistors(gate = None, channel = None, polarity = None, name = None, count = None)` | The MOSFETs, or an extracted block's fingers, that meet all that is given: the net on the gate, the two nets of the channel either way round, `"n"` or `"p"`. `name` is for a schematic. |
+| `capacitors(a, b = None, count = None)` | The extraction's wiring capacitors on `a`, or between `a` and `b`, each a net or a set of nets, each capacitor once. |
+| `resistors(nets, count = None)` | The extraction's wiring resistors within each of the nets. |
+| `remove(items)` | Removes elements of this block. An element of another block, or one that is gone, is refused. |
+| `net_of(node)` | The net that a node is on: `tP` of `tP.n3`. |
+| `image(net)` | The net's mirror image, or the net itself where it has none. A block whose symmetry gives no images is an error. |
 
-- **`net_of`, `capacitors`, a wire's value and the lookup by name exist** in
-  `ledare/layout/names.py` and `ledare/circuit/cards.py`, which the current
-  DAC's characterization uses to edit extracted circuits. The rest are new.
-- **A prototype made eight edits on this repository's blocks**, and each result
-  passed `circuit.proto`'s checks. Three repeat edits that Ledare makes today,
+| A selection or a transistor | What it does |
+| -- | -- |
+| `wires.scale(factor)` | Values times a factor that isn't negative. 0 takes a capacitor out, and sets a resistor to the least that the compiler takes, 1 mΩ. |
+| `wires.farads()`, `wires.ohms()` | The plain sum of the values. Of resistors it is no equivalent resistance. |
+| `t.gate`, `t.body`, `t.channel` | The nets on its terminals, `channel` the two ends' together. |
+| `t.gate_node` | The node of the gate's net that this finger is on. |
+| `t.move_gate(to)`, `t.move_body(to)`, `t.move_end(of, to)` | Moves a terminal to another net or node, `move_end` the end of the channel that is on net `of`. |
+
+And `parameters.quantity(name, unit)`, a float in that unit, `.number`, `.flag`,
+`.text` and `.list(name)`, each strict about its kind.
+
+**Four rules keep an edit from going wrong without a sign.** Each comes from a
+fault that a review found in the prototype.
+
+1. **There is no drain or source.** After layout the two are an accident of how
+   a finger was drawn: of the StrongARM's six fingers on `inp`, three have
+   `tail` on the drain and three on the source, where the schematic's M1 has it
+   on the source. So an end of the channel is named by its net.
+2. **A net is declared before it is used.** A source from `vdd` to `tial` passed
+   every check.
+3. **A selection that finds nothing is an error**, and `count` holds one to a
+   number, so that an added driver can't drive gates that a misspelling left
+   where they were.
+4. **What a program added is never taken for the layout's wiring.** `capacitors`
+   gives the extraction's alone. An ablation would otherwise remove the
+   experiment's own capacitor.
+
+What it rests on:
+
+- **The parts that read an extraction exist** in `ledare/layout/names.py` and
+  `ledare/circuit/cards.py`, which the current DAC's characterization uses to
+  edit extracted circuits. `replace` follows the splice that `pex_overrides`
+  does (`ledare/spec/dut/splice.rs`), which already renames an extraction by its
+  target, as a block and a variant of one schematic name theirs alike.
+- **A prototype of the module as it stands here** made the downstream project's
+  hardest edits on this repository's blocks: a current into a placed block's
+  net, gates moved onto a net that an ideal gate drives, a source in series with
+  each gate node, a tail's end moved to a bias, a replica of one finger, a
+  transistor of another size on a source that steps, and a comparator replaced
+  by another block's extraction. Each passed `circuit.proto`'s checks, and the
+  four that suit an extracted block did so before and after layout. It refused a
+  misspelled net, a net declared twice, a selection of nothing or of the wrong
+  number, a port left over and another block's transistor.
+- **An earlier draft's prototype** repeated three edits that Ledare makes today,
   the Miller OTA's removed overlap and the current DAC's removed coupling and
-  shorted ground, and gave the same cards. The others follow the downstream
-  converter's: a current into a net of a placed block, gates moved onto an
-  ideally driven net, before and after layout, gates on one net told apart by
-  their nodes, a transistor copied at another width, and a comparator replaced
-  by another block's extraction.
+  shorted ground, and gave the same cards.
 - **Edits of an extracted circuit simulated.** About a hundred, of the
   StrongARM's wiring, ran on its own bench through Ledare's internal runner
   ([below](#which-wiring-makes-the-difference)).
-- **What it didn't try:** `serve`, the parameters, and `transistors` by a
-  schematic's name in an extracted circuit. After layout it moved the gates but
-  left out the controlled source and the switch, which the format can't hold
-  yet.
+- **Not tried:** a simulation of an edit that adds an element or a block,
+  `serve` and the parameters.
 
-Left out until an experiment needs it: a function that copies a device, which
-protobuf's `CopyFrom` does; anything that names a finger by its place; and
-helpers for waveforms.
+Left out until an experiment needs it: selecting a finger of an extracted block
+by its schematic device or its place, and helpers for waveforms. A device of
+another size is an `add` that states its size.
 
 Questions for the review:
 
-1. **`module_at` copies.** An edit then never reaches a second instance by
-   surprise. Editing every instance at once takes a loop over `circuit.modules`.
-2. **`transistors` covers both forms of a circuit** with one small class. The
-   alternative is the raw messages, which differ: `mosfet.g` in a schematic, and
-   the second of `device.nets` in an extracted circuit.
-3. **`parameters.quantity` returns a float** in the unit asked for, as
-   `value_in` does for a measurement type.
-4. **A selection takes sets of nets.** Every class that the downstream agents
-   used was a set, or everything but one.
-5. **The module's name and package.** `ledare.circuit.edit` is a placeholder.
+1. **Objects, not functions on the messages.** An earlier draft had functions
+   that took the module each time. A selection must know its block for `remove`
+   to be safe, and a net must be known as declared, which a message can't hold.
+2. **`block` copies.** Editing every instance of a block at once takes a loop
+   over their paths.
+3. **`add_finger`** is there because copying a device copies all its fingers and
+   its multiplier, and a replica wants one.
+4. **A device of another size** needs its cell and its class stated, which a
+   program reads off another device's `.raw`. Whether `add_finger` should take a
+   width instead is open.
+5. **The names**, of the functions, and of `ledare.circuit.edit`, a placeholder.
 
 ## Another block's circuit
 
 An edit may put another block's circuit into this one, as a redesigned pump
 inside a comparator that isn't redrawn yet. A variant's `children` swaps a child
-only for one of the same code. The program takes the circuit as `data`, which
-Bazel builds first:
+only for one of the same code. The look declares the block, and the program asks
+for it by name:
 
 ```starlark
-py_binary(
-    name = "swap_pump",
-    srcs = ["swap_pump.py"],
-    data = ["//blocks/charge_pump:charge_pump_tapered_gf180mcuD_extracted_circuit"],
-    deps = [
-        "@ledare//ledare/circuit/edit",
-        "@rules_python//python/runfiles",
-    ],
+ledare_look(
+    name = "new_pump",
+    src = "new_pump.look",
+    block = "//blocks/comparator",
+    edits = {"swap_pump": ":swap_pump"},
+    extracted_circuits = {"pump": "//blocks/charge_pump:charge_pump_tapered"},
+    pdk = "gf180mcuD",
+    plans = True,
 )
 ```
 
-A schematic's circuit is there today, `<block>_<pdk>_schematic_circuit`, with
-the block's visibility. An extraction is private to its package, in an internal
-format, and says nothing of LVS.
+```python
+def swap_pump(circuit, parameters):
+    circuit.replace("XC", circuit.other("pump"), ties={"gh": "vdd", "vsf": "vss"})
+```
 
-**A target `<block>_<pdk>_extracted_circuit`** gives the extracted netlist as a
-`ledare.Package`, with the block's visibility. It fails for a layout that
-doesn't pass LVS, as the spec check after layout does.
+`schematic_circuits` gives a block's schematic in the same way. A string
+parameter can choose among several.
 
-- It is one more target for each PDK of a block or variant with a layout: 63 in
-  this repository, beside 7,538 under `//blocks`.
-- It has one short action, which converts a file and which the spec check after
-  layout already does inside another. The target is `manual`, so nothing runs it
-  until something names it.
-- *Rejected:* a second output of the `_extraction` target. It would need no new
-  target, but the output takes that target's visibility, which would publish the
-  internal format too.
+**It needs no new target.** Each block and variant with a spec already has
+`<name>_block_under_test_files`, with the block's visibility, for a parent that
+simulates it extracted. It gives the schematic, and the full extraction of a
+layout that passed LVS, and building it runs none of the block's simulations.
+The look finds it by the block's name, as it finds the block's pools.
 
-**The look runs the program in Bazel's target configuration.** Bazel builds a
-tool, and its `data`, in a separate configuration by default. Tried on the
-inverter, a program run as a tool had the inverter's layout drawn and extracted
-a second time. In the target configuration the same program reused what the
-block's own checks had built. The author has nothing to set, as `ledare_look`
-does it.
+*Rejected:*
+
+- **The circuit as the program's own `data`.** It works for a schematic today
+  with nothing from Ledare. But the look runs the program as a tool, and Bazel
+  builds a tool's `data` in a configuration of its own: tried on the inverter,
+  its layout was drawn and extracted a second time. Running the program in the
+  other configuration avoids that and then fails where the build's workers
+  aren't of the machine's own kind, which Ledare is designed for. And Ledare
+  wouldn't know whose schematic a module has. `data` stays right for any other
+  file.
+- **A target for each extraction**, `<block>_<pdk>_extracted_circuit`, which an
+  earlier draft had: 63 more targets for what exists.
+
+## How it runs
+
+How many sets of values there are is known only when the look is planned, and
+not when Bazel loads the BUILD files. So the program doesn't get a target, or an
+action, for each:
+
+1. The look's planning works out the parameters and writes the distinct requests
+   of each program.
+2. One action for each program runs it on each of its requests in turn.
+3. An action checks the circuits and lists what changed. Every later round, the
+   listing and the tables read its result, and none runs the program again.
+4. A session is keyed by its request, as today. Two edits that give one circuit
+   share their simulations, and a new value simulates only what is new.
+
+Changing the program or adding a value runs step 2 again for that program's
+requests, seconds of work. A program that isn't deterministic would do harm: one
+key would stand for two circuits, and a table could be of neither.
+
+`<name>_check` stays what it is, a test that draws and simulates nothing. Before
+layout it runs the program and checks the names. After layout it can't, as the
+circuit isn't there without drawing it, and leaves both to `<name>_plan`, as it
+leaves an `extracted_net` to the tables.
+
+An edit program is a test-only tool, as other programs that read files for a
+test are, and no block code: what
+[the decisions](../internal/decisions/blocks.md#all-blocks) say of block code's
+purity stands.
 
 ## Which wiring makes the difference
 
@@ -281,17 +373,21 @@ wiring resistance 5 ps faster.
 | Mirror images together, a net at a time | −457 ps | −299 ps |
 | Mirror images together, each capacitor once, by the pair of nets it joins | −296 ps | −299 ps |
 
-- **One net at a time misleads.** Taking the wiring off `outp` and not `outn`
-  unbalances the comparator, and the figure shows the imbalance: −468 ps for one
-  net of a total of −299.
+- **The first two divisions overlap.** A coupling between two nets is taken out
+  once with each of them, so their sums needn't be the whole.
+- **One net at a time misleads besides.** Taking the wiring off `outp` and not
+  `outn` unbalances the comparator, and the figure shows the imbalance: −468 ps
+  for one net, more than for all of them.
 - **The last division answers the question.** 2.51 fF between the two outputs
   makes 136 of the 299 ps, 6 % of the capacitance and 45 % of the effect. The
   outputs to the supplies make 75 ps, and everything else less than 30 each.
-- **The parts' sum is a check of itself.** Where it is far from the whole, the
-  classes interact, and no single one carries the difference. In the downstream
-  pump's ground network two groups made 136 µV apart and 179 µV together.
-- **A small change says the same here.** Ten times the effect of 10 % more of
-  each class adds up to −302 ps, in nearly the same order. So sensitivity and
+- **Of parts that don't overlap, the sum is a check.** Far from the whole, it
+  shows that they interact: in the downstream pump's ground network two groups
+  made 136 µV apart and 179 µV together. Near it, it doesn't prove that they
+  don't, as interactions can cancel. Each row is the effect of taking that class
+  out, and no share of a total.
+- **A small change says the same here.** 10 % more of each class, its effect
+  times −10, adds up to −302 ps, in nearly the same order. So sensitivity and
   removal are one edit with another factor, which is why the module has `scale`.
   They part where a circuit isn't linear in its wiring.
 
@@ -339,9 +435,10 @@ Where it differs from the two populations that exist:
   `monte_carlo(...)`.
 
 **The author must be able to name a group.** Classes by pairs alone would have
-missed the downstream pump's worst case. A third of its rate was lost to 62 fF
-among the nodes of its slices: 521 pairs, none above 2.3 fF. Ranked by size,
-each of them is noise. So a group of nets counts as one, written by the author:
+missed what the downstream pump's agents looked for longest. 62 fF among the
+nodes of its slices made its rate a quarter higher at one corner: 521 pairs,
+none above 2.3 fF. Ranked by size, each of them is noise. So a group of nets
+counts as one, written by the author:
 
 ```python
 wiring(bench().rate, together = {"slices": nets_of_the_slices})
@@ -349,17 +446,27 @@ wiring(bench().rate, together = {"slices": nets_of_the_slices})
 
 And where there are more classes than a run should take, the largest are cases
 and the rest are one case, so that the parts still make the whole. A large
-effect in the rest says that a group is missing. Size alone doesn't choose well:
-the StrongARM's largest class, 6.6 fF between its supplies, has no effect.
+effect in the rest says that a group is missing, though a small one may be two
+that cancel. Size alone doesn't choose well: the StrongARM's largest class, 6.6
+fF between its supplies, has no effect.
 
 It needs the same change of planning as `edited(...)`, a circuit for each call,
 so it is a step after that one and a proposal of its own.
 
-What stays an edit is a question that isn't of classes, such as devices whose
-bodies are tied to the port,
-`for t in transistors(m, gate = "t"): t.move("b", "vss")`. That stands in for
-grouping a substrate's resistors by the device that each serves, which a mesh
-doesn't define and which cost the downstream agents the most.
+A figure is often computed from two measures, as the pump's rate from two
+delays. Their cases then pair by the class's name.
+
+What stays an edit is a question that isn't of classes, such as some devices'
+bodies tied to the port:
+
+```python
+for t in pump.transistors(gate="tP", polarity="n"):
+    t.move_body("vss")
+```
+
+That stands in for grouping a substrate's resistors by the device that each
+serves, which a mesh doesn't define and which cost the downstream agents the
+most.
 
 ## What the guide must say
 
@@ -370,14 +477,12 @@ change of its own adds:
 
 - A full example, from question to table, of each of three edits: one wiring
   element removed, an ideal element added, another block swapped in.
-- **How a program gets another circuit:** the target to name in `data` for a
-  schematic and for an extraction, how to find the file by its runfiles path,
-  and that a string parameter can choose among several.
+- **How to use another block's circuit:** declare it on the look, and which of
+  the two attributes to use.
+- **Why not `data` or a `genrule` for it**, whose `tools` have the same fault:
+  the other block's layout is drawn a second time.
 - **That `args` and `env` of the binary don't apply**, as Ledare runs it and not
   `bazel run`. Values come as parameters.
-- **Why not a `genrule`:** its `tools` are built in the other configuration, so
-  another block's layout is drawn twice. The same holds of a rule of one's own
-  with `cfg = "exec"`.
 - How to run the program by hand on a request, to debug it.
 - That times copied from a bench into a parameter go stale without a sign, and
   that a switch on the block's own nets can often time itself.
@@ -391,27 +496,18 @@ A test holds the guide's examples to what builds, as it does for looks today.
 - **Planning:** a pool has one block under test today. A look's pool would have
   one for each distinct set of parameters, and each call names its own. This is
   the largest part.
-- **Ideal elements in an extracted circuit.** `circuit.proto`'s `Cards` holds
-  devices, resistors and capacitors. Sources, controlled sources and switches
-  would join them. About 30 files read cards, but an edited circuit reaches only
-  a look's planning and the compile program, so the others should need nothing.
-  That is to be confirmed first.
-- **What is kept beside an extracted circuit.** The compiler refuses its
-  transistors without Ledare's estimate of their stress, so that estimate has to
-  follow the circuit through an edit. The prototype met this first.
+- **Added elements in an extracted circuit.** `circuit.proto`'s `Cards` would
+  hold a list of typed `Device`s beside its cards, which the compile program
+  writes as it writes a schematic's. The readers of the cards stay as they are,
+  and wiring and additions stay apart.
+- **The stress estimate.** The compiler refuses an extracted transistor of
+  gf180mcuD without it, and a session takes one scale of it. Ledare puts the
+  look's block's own on each extracted module of an edited circuit, another
+  block's too.
 - **Names:** a look's paths and a type's probes are held to the schematic today,
-  and would be held to the edited circuit too.
+  and would be held to the edited circuit. A current of a voltage source inside
+  the block is a save that the compile program doesn't have.
 - **Python:** the module above.
-
-## Open
-
-- **Monte Carlo and gradients on an edited extracted circuit.** Which schematic
-  device each finger is, and where it stands, is kept beside the circuit and not
-  in it. An edit can leave the two apart, and a circuit swapped in brings its
-  own. Refuse both at first. A schematic has no such problem, as its devices are
-  known by their paths.
-- **`pin(...)` after layout** reads by the same records, so it needs the same
-  answer for a device that the program changed.
 
 ## Not proposed
 
@@ -422,8 +518,10 @@ A test holds the guide's examples to what builds, as it does for looks today.
   become one later.
 - **Behavioural sources.** Benches have none
   ([decisions](../internal/decisions/specs.md#the-format-of-benches-and-specs)).
-  The downstream edits that used them can be written with switches and linear
-  controlled sources, by their author's reading.
+  Three of the downstream edits used one: a gate that opens when two signals
+  have passed a level, a clamp, and a current times a window. Their author
+  expects that switches and linear controlled sources serve. Nobody has tried,
+  and the last would be an approximation.
 - **Edits of the stimulus.** `altered(...)` serves them.
 - **The derivative by every element at once**, which a simulator with an adjoint
   analysis gives. ngspice has none for a transient.
@@ -432,11 +530,13 @@ A test holds the guide's examples to what builds, as it does for looks today.
 ## Steps
 
 1. The review of the Python module's functions.
-2. `_extracted_circuit`, with its visibility and its LVS condition.
-3. The request, the response and the Python module, tested on this repository's
-   blocks without simulating.
-4. A query of an edited schematic, end to end.
-5. Ideal elements in extracted circuits, and a query of one.
+2. The request, the response and the module, tested on this repository's blocks
+   without simulating.
+3. A query of an edited schematic, end to end, with its planning.
+4. Other blocks' circuits.
+5. An edited extraction, with added elements.
 6. The guide, with its tested examples.
 7. The Miller OTA's `sky130_overlap_sensitivity` ported to a look, as proof on a
-   real use, and its internal hook removed if nothing else needs it.
+   real use. The internal hook that it uses stays, as the low-offset OTA's
+   `plain_pair_dut` changes where its fingers count as standing and nothing
+   electrical.
