@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Refusal probe: a wrapper placing a rail-only `top_to_bottom` callee beside
+"""Refusal probe: a wrapper placing a rail-only `mirrored_fill` callee beside
 its own unmirrored `M1 / M2` row must not inherit the callee's flag to
 authorize the unrelated pair."""
 
@@ -13,13 +13,13 @@ def _port_of(of, pins):
     return expose(of, sites = {keys[i]: pins[i] for i in range(len(pins))}), [connect(of, all_of = keys)]
 
 def tie():
-    """A rail-only subcell declaring `top_to_bottom(axis = ground)`.
+    """A rail-only subcell declaring `mirrored_fill(axis = ground)`.
 
     Returns:
       The authored physical interface.
     """
     ground = rail("ground", net("vss"))
-    top_to_bottom(axis = ground)
+    mirrored_fill(axis = ground)
     place_rows([ground])
     return interface(exports = [expose(net("vss"), route_point("ground_pin", source = "ground.rail"))])
 

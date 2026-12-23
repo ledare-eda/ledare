@@ -40,20 +40,20 @@ def layout():
     wd_b = segment("wire.D.nmos+1-bottom", ed_b, via_d, layer = "m3", direction = "up")
     ws_b = segment("wire.S.ground-bottom", es_b, g_land, layer = "m3", direction = "up")
 
-    above(via_d, bound(ground), name = "order.row.ground.via.D.nmos+1")
-    above(via_g, bound(nmos), name = "order.row.nmos.via.G.top+2")
-    above(bound(nmos), via_d, name = "order.via.D.nmos+1.row.nmos")
+    top_to_bottom(via_d, bound(ground), name = "order.row.ground.via.D.nmos+1")
+    top_to_bottom(via_g, bound(nmos), name = "order.row.nmos.via.G.top+2")
+    top_to_bottom(bound(nmos), via_d, name = "order.via.D.nmos+1.row.nmos")
 
-    left_of(bound(ground), wd_b, name = "order.row.ground.wire.D.nmos+1-bottom")
-    left_of(bound(nmos), wd_t, name = "order.row.nmos.wire.D.top-nmos+1")
-    left_of(wd_b, g_land, layers = ["m3"], name = "order.wire.D.nmos+1-bottom.ground.landing")
-    left_of(wd_b, ws_b, layers = ["m3"], name = "order.wire.D.nmos+1-bottom.wire.S.ground-bottom")
-    left_of(wd_b, ws_t, layers = ["m3"], name = "order.wire.D.nmos+1-bottom.wire.S.top-ground")
-    left_of(wd_t, ws_t, layers = ["m3"], name = "order.wire.D.top-nmos+1.wire.S.top-ground")
-    left_of(wg_b, via_d, layers = ["m3"], name = "order.wire.G.top+2-bottom.via.D.nmos+1")
-    left_of(wg_b, wd_b, layers = ["m3"], name = "order.wire.G.top+2-bottom.wire.D.nmos+1-bottom")
-    left_of(wg_b, wd_t, layers = ["m3"], name = "order.wire.G.top+2-bottom.wire.D.top-nmos+1")
-    left_of(wg_t, wd_t, layers = ["m3"], name = "order.wire.G.top-top+2.wire.D.top-nmos+1")
+    left_to_right(bound(ground), wd_b, name = "order.row.ground.wire.D.nmos+1-bottom")
+    left_to_right(bound(nmos), wd_t, name = "order.row.nmos.wire.D.top-nmos+1")
+    left_to_right(wd_b, g_land, layers = ["m3"], name = "order.wire.D.nmos+1-bottom.ground.landing")
+    left_to_right(wd_b, ws_b, layers = ["m3"], name = "order.wire.D.nmos+1-bottom.wire.S.ground-bottom")
+    left_to_right(wd_b, ws_t, layers = ["m3"], name = "order.wire.D.nmos+1-bottom.wire.S.top-ground")
+    left_to_right(wd_t, ws_t, layers = ["m3"], name = "order.wire.D.top-nmos+1.wire.S.top-ground")
+    left_to_right(wg_b, via_d, layers = ["m3"], name = "order.wire.G.top+2-bottom.via.D.nmos+1")
+    left_to_right(wg_b, wd_b, layers = ["m3"], name = "order.wire.G.top+2-bottom.wire.D.nmos+1-bottom")
+    left_to_right(wg_b, wd_t, layers = ["m3"], name = "order.wire.G.top+2-bottom.wire.D.top-nmos+1")
+    left_to_right(wg_t, wd_t, layers = ["m3"], name = "order.wire.G.top-top+2.wire.D.top-nmos+1")
 
     return interface(
         exports = [

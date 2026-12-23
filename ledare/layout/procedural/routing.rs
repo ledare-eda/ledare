@@ -25,9 +25,9 @@
 //!   names its parts.
 //! - `image`, images.rs': `Design.transform`, the image of a list of things
 //!   under a transform, each of their route points attached to its image.
-//! - `left_of` and `above`: Stick's orders of two things or more, the graph's
-//!   nodes and segments and the rows' objects (holds.rs), of their own shapes
-//!   alone where `own`, as Stick's expansion orders a column's run.
+//! - `left_to_right` and `top_to_bottom`: orders of two things or more, the
+//!   graph's nodes and segments and the rows' objects (holds.rs), of their
+//!   own shapes alone where `own`, as Stick's expansion orders a column's run.
 //! - `max_centre_distance`: Stick's bound of two things at most a distance apart,
 //!   along x, or along y where `along = "y"`, the graph's distance.
 //!
@@ -2196,13 +2196,13 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
     /// Orders `things`, two or more, left to right, on `layers` where it
     /// names any, of their own shapes alone, their pads apart, where `own`;
     /// named `name`, or else by its text, and labelled `label` where given.
-    fn left_of<'v>(
+    fn left_to_right<'v>(
         #[starlark(args)] args: UnpackTuple<Value<'v>>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
         order(
-            "left_of",
+            "left_to_right",
             spatial_order::Direction::LEFT_TO_RIGHT,
             args,
             kwargs,
@@ -2214,13 +2214,13 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
     /// it names any, of their own shapes alone, their pads apart, where
     /// `own`; named `name`, or else by its text, and labelled `label` where
     /// given.
-    fn above<'v>(
+    fn top_to_bottom<'v>(
         #[starlark(args)] args: UnpackTuple<Value<'v>>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
         order(
-            "above",
+            "top_to_bottom",
             spatial_order::Direction::TOP_TO_BOTTOM,
             args,
             kwargs,

@@ -18,7 +18,7 @@
 //!   against where it passes a row's contacts or stands on a cell's pin,
 //!   so that an order names a cell's pin that only `export` takes, which
 //!   is no node of the graph.
-//! - `top_to_bottom`: `Expanded.top_to_bottom`, asking for the block's fill
+//! - `mirrored_fill`: `Expanded.top_to_bottom`, asking for the block's fill
 //!   to be mirrored across its drawn box's middle row as well as its axis,
 //!   which Stick's expansion sets where a diagram's one frame states
 //!   `mirror_y` without `within`.
@@ -658,13 +658,13 @@ pub(crate) fn hold_words(builder: &mut GlobalsBuilder) {
     /// checks after the run hold it to the rows, and refuse it of the
     /// block's own layout, whose fill is mirrored about its drawn box's
     /// middle row.
-    fn top_to_bottom<'v>(
+    fn mirrored_fill<'v>(
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = layout_call(eval, "top_to_bottom")?;
+        let call = layout_call(eval, "mirrored_fill")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "top_to_bottom", &keywords, &["axis"])?;
+        known_keywords(&call, "mirrored_fill", &keywords, &["axis"])?;
         let axis = match keywords.get("axis") {
             None => None,
             Some(value) => Some(AxisNamed::of(
@@ -676,14 +676,14 @@ pub(crate) fn hold_words(builder: &mut GlobalsBuilder) {
         };
         let layout = Layout::of(call.host);
         let mut recorder = layout.recorder.borrow_mut();
-        if let Some(first) = &recorder.top_to_bottom {
+        if let Some(first) = &recorder.mirrored_fill {
             return Err(call.fail(format!(
-                "`top_to_bottom` is stated twice, first at line {}",
+                "`mirrored_fill` is stated twice, first at line {}",
                 call.line(first)
             )));
         }
-        recorder.top_to_bottom = Some(call.place.clone());
-        recorder.top_to_bottom_axis = axis;
+        recorder.mirrored_fill = Some(call.place.clone());
+        recorder.mirrored_fill_axis = axis;
         Ok(Value::new_none())
     }
 

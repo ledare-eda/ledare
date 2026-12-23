@@ -58,7 +58,7 @@ message Part {
   repeated string pictured = 10;
   // Whether this subcell's own layout of one frame explicitly declares
   // top-to-bottom fill / axis height: in a diagram, a whole-frame `mirror_y`
-  // (without `within`); in a script, `top_to_bottom(...)` called before
+  // (without `within`); in a script, `mirrored_fill(...)` called before
   // single-frame `place_rows(...)` with an explicit axis source (`axis = ...`
   // or passive row `images`) (proposals/done/frame_fill.md, step 9). Never
   // inherited from a callee, and carries no credit for pairs by itself: a

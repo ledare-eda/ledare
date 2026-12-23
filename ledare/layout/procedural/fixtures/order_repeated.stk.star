@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""An order that names a thing twice, next to each other, in `left_of`:
+"""An order that names a thing twice, next to each other, in `left_to_right`:
 an exported terminal."""
 
 def layout():
@@ -13,5 +13,5 @@ def layout():
         rail("ground", net("vss")),
     ])
     t = route_point("t", source = "ground.rail")
-    left_of(t, t)
+    left_to_right(t, t)
     return interface(exports = [expose(port("vss"), t)])

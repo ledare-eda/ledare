@@ -50,7 +50,7 @@ def pair():
     segment("k_over", up.landing, top, layer = "m2", direction = "left")
     segment("k_side", top, bottom, layer = "m2", direction = "down")
     segment("k_under", bottom, down.landing, layer = "m2", direction = "right")
-    left_of(top, bound(m), own = True, name = "k_beyond")
+    left_to_right(top, bound(m), own = True, name = "k_beyond")
     return interface(
         exports = [
             expose(net("vss"), vss_pin),

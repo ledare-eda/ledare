@@ -82,10 +82,10 @@ def tile(k):
         attach = {left_foot: right_foot, pads[0]: pads[-1]},
         about = (pads[0], pads[-1]),
     )
-    above(bound(row), track, name = row.name + ".left.held")
-    above(bound(row), side.counterpart(track), name = row.name + ".right.held")
-    left_of(top[0], foot[0], bound(row), name = row.name + ".left")
-    left_of(bound(row), side.counterpart(foot[0]), side.counterpart(top[0]), name = row.name + ".right")
+    top_to_bottom(bound(row), track, name = row.name + ".left.held")
+    top_to_bottom(bound(row), side.counterpart(track), name = row.name + ".right.held")
+    left_to_right(top[0], foot[0], bound(row), name = row.name + ".left")
+    left_to_right(bound(row), side.counterpart(foot[0]), side.counterpart(top[0]), name = row.name + ".right")
     return interface(
         exports = [
             expose(net(ln), run(foot[-1])),

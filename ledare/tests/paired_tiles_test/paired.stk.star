@@ -76,10 +76,10 @@ def tile(g):
         about = (pads[0], pads[-1]),
     )
 
-    above(bound(row), track, name = row.name + ".bn.held")
-    above(bound(row), side.counterpart(track), name = row.name + ".bp.held")
-    left_of(top[0], bn[0], bound(row), name = row.name + ".left")
-    left_of(
+    top_to_bottom(bound(row), track, name = row.name + ".bn.held")
+    top_to_bottom(bound(row), side.counterpart(track), name = row.name + ".bp.held")
+    left_to_right(top[0], bn[0], bound(row), name = row.name + ".left")
+    left_to_right(
         bound(row),
         side.counterpart(bn[0]),
         side.counterpart(top[0]),

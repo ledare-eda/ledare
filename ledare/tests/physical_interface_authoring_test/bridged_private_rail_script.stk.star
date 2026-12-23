@@ -21,7 +21,7 @@ def inner():
     ll = segment("left", v1, a, layer = "m2", direction = "down")
     rr = segment("right", v2, b, layer = "m2", direction = "down")
     s = segment("strap", a, b, layer = "m2", direction = "right")
-    above(v1, s, name = "off_rail")
+    top_to_bottom(v1, s, name = "off_rail")
     statement(line_at(midline(ll), x = -1200))
     statement(line_at(midline(rr), x = {"gf180mcuD": 3500, "sky130A": 2200}[pdk()]))
     statement(line_at(midline(s), y = {"gf180mcuD": 6800, "sky130A": 6000}[pdk()]))

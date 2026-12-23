@@ -282,15 +282,15 @@ pub(crate) struct Recorder {
     /// The route points exported via `interface(...)`, by their index among the
     /// routing's things, which the checks after the run take as met.
     pub exported: BTreeSet<usize>,
-    /// The call of `top_to_bottom`, where the script of one frame asks for its
+    /// The call of `mirrored_fill`, where the script of one frame asks for its
     /// fill to be mirrored across the drawn box's middle row as well as across
     /// its axis (`Expanded.top_to_bottom`); a frame among several asks it of
-    /// its own strip (`FrameStated::top_to_bottom`).
-    pub top_to_bottom: Option<Place>,
-    /// What `top_to_bottom(axis = ...)` names, the source of the height about
+    /// its own strip (`FrameStated::mirrored_fill`).
+    pub mirrored_fill: Option<Place>,
+    /// What `mirrored_fill(axis = ...)` names, the source of the height about
     /// which the script of one frame is its own image top to bottom
     /// ([`Recorder::own_axis`]); None where it names none.
-    pub top_to_bottom_axis: Option<AxisNamed>,
+    pub mirrored_fill_axis: Option<AxisNamed>,
     /// The net of each port declared in `interface(...)`, at its call, in
     /// their order: a subcell's pins, which its cut's check holds to its
     /// ports (plan.rs).
@@ -352,17 +352,17 @@ pub(crate) struct FrameStated {
     /// The pairs of its rows of a capacitor or of capacitor units stated as
     /// each other's images (`images`), by their places in `rows`.
     pub images: Vec<RowImage>,
-    /// Where it states `top_to_bottom = True`, asking for its strip's fill
+    /// Where it states `mirrored_fill = True`, asking for its strip's fill
     /// mirrored top to bottom, what establishes its axis height
     /// (`FrameFill.top_to_bottom`); None where it doesn't.
-    pub top_to_bottom: Option<FrameAxis>,
+    pub mirrored_fill: Option<FrameAxis>,
     /// The call of `frame`.
     pub place: Place,
     /// Whether `place_rows` took it.
     pub taken: bool,
 }
 
-/// What a frame that states `top_to_bottom = True` takes its axis height
+/// What a frame that states `mirrored_fill = True` takes its axis height
 /// from (proposals/done/frame_fill.md, "A frame's axis height"): a rail of the
 /// frame that `axis` names; a correspondence that `axis` names, a
 /// `mirror_y`, which the checks after the run hold the script to, as the
@@ -370,7 +370,7 @@ pub(crate) struct FrameStated {
 /// alone in it a subcell that is its own image top to bottom, whose cell
 /// records its axis height (step 7); or, without `axis`, the frame's
 /// `images`, each pair's midpoint. A script of one frame's
-/// `top_to_bottom(axis = ...)` names a rail, a correspondence or a row of
+/// `mirrored_fill(axis = ...)` names a rail, a correspondence or a row of
 /// cells alike.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum FrameAxis {
@@ -412,8 +412,8 @@ impl Recorder {
             line_ups: Vec::new(),
             fills: Vec::new(),
             exported: BTreeSet::new(),
-            top_to_bottom: None,
-            top_to_bottom_axis: None,
+            mirrored_fill: None,
+            mirrored_fill_axis: None,
             exports: Vec::new(),
             waivers: Vec::new(),
             same_metals: Vec::new(),
@@ -436,13 +436,13 @@ impl Recorder {
         self.rows.iter().find(|row| row.name == name)
     }
 
-    /// Of a script of one frame of rows whose `top_to_bottom(axis = ...)`
+    /// Of a script of one frame of rows whose `mirrored_fill(axis = ...)`
     /// names a source, what it names among the rows that `place_rows` took,
     /// as a frame's `axis` names it (frames.rs's `axis_row`), or why it
     /// names none; None where nothing names one, or the rows stand in
     /// several frames.
     pub(crate) fn own_axis(&self) -> Option<Result<FrameAxis, String>> {
-        let axis = self.top_to_bottom_axis.as_ref()?;
+        let axis = self.mirrored_fill_axis.as_ref()?;
         let placed = self.placed.as_ref()?;
         if placed.declarations.frames.len() > 1 {
             return None;
@@ -451,16 +451,16 @@ impl Recorder {
         Some(crate::frames::axis_row(axis, rows))
     }
 
-    /// Of a script of one frame of rows that states `top_to_bottom`, the
+    /// Of a script of one frame of rows that states `mirrored_fill`, the
     /// statement with what establishes its axis height
     /// (`Expanded.top_to_bottom_axes`): what its `axis` names (a rail, a
     /// correspondence, or a row of cells), together with any single-frame
     /// `images` pairs so the drawing checks every source against the passive
     /// row midpoints and refuses disagreement before writing the height; or
     /// nothing where neither is given, which gives no height. None of frames
-    /// side by side, and where the script states no `top_to_bottom`.
+    /// side by side, and where the script states no `mirrored_fill`.
     fn top_to_bottom_axes(&self) -> Vec<AxisHeight> {
-        let (Some(place), Some(placed)) = (&self.top_to_bottom, &self.placed) else {
+        let (Some(place), Some(placed)) = (&self.mirrored_fill, &self.placed) else {
             return Vec::new();
         };
         if placed.declarations.frames.len() > 1 {
@@ -468,7 +468,7 @@ impl Recorder {
         }
         let bound = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
         let mut height = AxisHeight {
-            statement: "`top_to_bottom`".to_string(),
+            statement: "`mirrored_fill`".to_string(),
             start: bound(place.call.start),
             end: bound(place.call.end),
             ..Default::default()
@@ -511,7 +511,7 @@ impl Recorder {
 
     /// Of frames side by side, what each asks of its fill
     /// (`Expanded.frame_fills`), in the order that `place_rows` places them:
-    /// of a frame that states `top_to_bottom = True`, its axis height's
+    /// of a frame that states `mirrored_fill = True`, its axis height's
     /// source, the rail or the correspondence that `axis` names, or else its
     /// `images`, each pair's rows by name. A script states no symmetry of a
     /// frame left to right: the rows' pairs alone ask for that. None of one
@@ -528,10 +528,10 @@ impl Recorder {
             .map(|declared| {
                 let stated = self.frames.iter().find(|f| f.name == declared.name);
                 let axis = stated.and_then(|frame| {
-                    let axis = frame.top_to_bottom.as_ref()?;
+                    let axis = frame.mirrored_fill.as_ref()?;
                     let name = |at: usize| self.rows[frame.rows[at]].name.clone();
                     let mut height = AxisHeight {
-                        statement: format!("the frame `{}`'s `top_to_bottom`", frame.name),
+                        statement: format!("the frame `{}`'s `mirrored_fill`", frame.name),
                         start: bound(frame.place.call.start),
                         end: bound(frame.place.call.end),
                         ..Default::default()
@@ -641,7 +641,7 @@ impl Recorder {
                 provenance,
                 statements: layout_statements,
                 abut: self.abut,
-                top_to_bottom: self.top_to_bottom.is_some(),
+                top_to_bottom: self.mirrored_fill.is_some(),
                 frame_fills,
                 top_to_bottom_axes,
                 meets: placed.meetings,

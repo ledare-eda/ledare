@@ -124,11 +124,11 @@ def pair():
 
     # The drains' feet between the row and its tap, and on m3 M2's columns and
     # foot left of the ground's column.
-    above(bound(pair_row), foot, bound(ground_row), name = "outn_lane")
-    above(bound(pair_row), side.counterpart(foot), bound(ground_row), name = "outp_lane")
-    left_of(side.counterpart(gate_column), ground, layers = ["m3"], name = "gate_ground")
-    left_of(side.counterpart(foot), ground, layers = ["m3"], name = "foot_ground")
-    left_of(side.counterpart(drain_column), ground, layers = ["m3"], name = "drain_ground")
+    top_to_bottom(bound(pair_row), foot, bound(ground_row), name = "outn_lane")
+    top_to_bottom(bound(pair_row), side.counterpart(foot), bound(ground_row), name = "outp_lane")
+    left_to_right(side.counterpart(gate_column), ground, layers = ["m3"], name = "gate_ground")
+    left_to_right(side.counterpart(foot), ground, layers = ["m3"], name = "foot_ground")
+    left_to_right(side.counterpart(drain_column), ground, layers = ["m3"], name = "drain_ground")
 
     # The drains' tracks keep the PDK's least space on m3, a relaxation of each
     # drain stated by a call of its own, its image's after it, which the host

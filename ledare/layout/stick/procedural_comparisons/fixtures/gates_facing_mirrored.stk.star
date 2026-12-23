@@ -37,14 +37,14 @@ def layout():
     column = segment("bias_col~t_bias-top", station, top, layer = "m3", direction = "up")
     access(_UPPER, upper, side = "down", landing = shared)
     access("t_bias.bias~lower.bias.gate.0", lower, side = "up", landing = shared)
-    above(
+    top_to_bottom(
         bound(upper_row),
         shared,
         own = True,
         name = "above(upper, t_bias)~row.upper~" + _UPPER + ".via",
         label = "above(upper, t_bias)",
     )
-    above(
+    top_to_bottom(
         shared,
         bound(lower_row),
         own = True,

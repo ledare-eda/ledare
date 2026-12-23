@@ -37,7 +37,7 @@ def layout():
     vss_mid = segment("s_vss_m", a_vss_l.landing, a_vss_r.landing, layer = "m4", direction = "right")
     segment("s_vss_r", a_vss_r.landing, boundary("b_vss_r", layer = "m4", side = "right"), layer = "m4", direction = "right")
 
-    above(vdd_mid, bound(left_buf), vss_mid, name = "vdd_vss_band")
+    top_to_bottom(vdd_mid, bound(left_buf), vss_mid, name = "vdd_vss_band")
 
     return interface(
         exports = [

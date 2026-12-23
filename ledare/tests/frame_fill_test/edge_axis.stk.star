@@ -71,11 +71,11 @@ def _route(x, upper, tie, lower):
     top_l_drop = lower_side.counterpart(top_u_drop)
     top_mid = segment("top_%s.col.mid" % x, top_l_drop, top_u_drop, layer = column, direction = "up")
 
-    above(bn_track, bound(upper), name = upper.name + ".bn.held")
-    above(bound(lower), lower_side.counterpart(bn_track), name = lower.name + ".bp.held")
-    left_of(top_mid, bound(upper), bn_col, name = upper.name + ".cols")
-    left_of(top_mid, bound(lower), lower_side.counterpart(bn_col), name = lower.name + ".cols")
-    left_of(top_mid, bound(tie), bn_col, name = "tie_%s.cols" % x)
+    top_to_bottom(bn_track, bound(upper), name = upper.name + ".bn.held")
+    top_to_bottom(bound(lower), lower_side.counterpart(bn_track), name = lower.name + ".bp.held")
+    left_to_right(top_mid, bound(upper), bn_col, name = upper.name + ".cols")
+    left_to_right(top_mid, bound(lower), lower_side.counterpart(bn_col), name = lower.name + ".cols")
+    left_to_right(top_mid, bound(tie), bn_col, name = "tie_%s.cols" % x)
     return lower_side, [
         expose(port("bn_" + x), bn_col),
         expose(port("bp_" + x), lower_side.counterpart(bn_col)),
@@ -96,7 +96,7 @@ def _frame(x, rows, axis):
         "caps_" + x,
         rows,
         images = [(rows[0], rows[2])],
-        top_to_bottom = True,
+        mirrored_fill = True,
         axis = axis,
     )
 

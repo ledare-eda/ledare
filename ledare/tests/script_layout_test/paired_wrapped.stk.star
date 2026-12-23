@@ -41,7 +41,7 @@ def inner():
     across_in = _joined("in", contacts(pair, net("in")))
     across_vss = _joined("vss", contacts(pair, net("vss"), key = "north"))
     across_out = _joined("out", contacts(pair, net("out")))
-    above(across_in, across_vss, across_out, layers = ["m4"], name = "lanes")
+    top_to_bottom(across_in, across_vss, across_out, layers = ["m4"], name = "lanes")
 
     x1 = placed.cell(part("X1"))
     x2 = placed.cell(part("X2"))

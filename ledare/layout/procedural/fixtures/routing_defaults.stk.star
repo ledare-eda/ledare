@@ -41,8 +41,8 @@ def layout():
     [inp] = gate(pair, net("inp"))
     [inn] = gate(pair, net("inn"))
     image("stub_image", [stub], kind = "mirror_x", attach = {}, about = (inp, inn))
-    left_of(foot, column)
-    above(bound(tail), corner, reach.landing)
+    left_to_right(foot, column)
+    top_to_bottom(bound(tail), corner, reach.landing)
     return interface(
         exports = [
             expose(port("vss"), out),

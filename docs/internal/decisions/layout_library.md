@@ -3401,7 +3401,7 @@ inverter, which left `m3` and `m4` open for the buffer, gained its marks there.
 Where a block declares mirror images, its fill is mirrored across the axis (over
 the symmetric band), and across the middle row too where the layout asks for it
 (`Fill.mirrored`, `Cell.top_to_bottom`; below): a stick diagram of one frame
-with a `mirror_y` without `within`, or a script that states `top_to_bottom`,
+with a `mirror_y` without `within`, or a script that states `mirrored_fill`,
 which its expansion or its host says (`Expanded.top_to_bottom`) and the drawing
 program sets on the cell (draw/applied.rs), so that a block marks its cell alike
 whichever draws it. A cell of a layout of several frames lists a strip for each
@@ -3760,7 +3760,7 @@ layout of several frames lists its frames' strips, ..." below). Given a drawn
 box `(x0, y0, x1, y1)` and `half = min(-x0, x1)`, mirrored fill (mirrored.rs)
 mirrors left to right over the symmetric band `[-half, +half]` and uses the
 generator's own beyond it; with `Cell.top_to_bottom` set (by a one-frame stick
-diagram's `mirror_y` without `within`, or a script's `top_to_bottom()`), fill
+diagram's `mirror_y` without `within`, or a script's `mirrored_fill()`), fill
 inside `[-half, +half]` is mirrored across both x = 0 and `y = (y0 + y1) / 2`
 (so invariant there under `mirror_x`, `mirror_y` and a half turn about
 `(0, (y0 + y1) / 2)`), while fill beyond the band is mirrored across
@@ -3777,14 +3777,14 @@ goes each way: on `pair_centroid` it cuts `C(bn,vss)`/`C(bp,vss)` asymmetry 60×
 (from `0.0646×` to `0.0011×` the limit, 100 squares against 116 across the axis
 alone), whereas on `pair_imaged` it slightly widens it (from `0.0547×` to
 `0.0580×` the limit, 72 squares against 64), so `pair_centroid` calls
-`top_to_bottom()` and `pair_imaged` does not. Where a flagged drawing is neither
+`mirrored_fill()` and `pair_imaged` does not. Where a flagged drawing is neither
 top-to-bottom nor half-turn symmetric, mirroring still cannot put fill on metal
 — the generator sees real shapes, their images and `hidden_rings` together — but
 phantom keep-outs and the midline band can drop squares (from 18 metal squares
 to 0 on `ota` on `sky130A` in the 2026-12-03 experiment). Separately from
 whether the drawing is symmetric, `mirrored.rs`'s `unsure` defines when the fill
 action refuses a measured boundary (`FillLayer.boundaries`) across the middle
-row (naming `mirror_y` without `within` and `top_to_bottom()` in its middle-row
+row (naming `mirror_y` without `within` and `mirrored_fill()` in its middle-row
 refusal, apart from the unchanged axis refusal). Tested cases on both PDKs
 (`fill_generators_test.rs::middle_row_boundary_crossings_allowed_and_refused`,
 `a_compound_boundary`): a single rectangle across the middle row, even unevenly
@@ -3851,8 +3851,9 @@ shapes and 4/6 unreflected pins — plus `py_test` fixtures and `mim_l_mk`
 markers); deriving the flag from drawn geometry (neither exact `mirror_y` nor
 global half turn holds of the mirror bank's crossing shapes, where 0/62
 `gf180mcuD` and 18/44 `sky130A` match global half turn); renaming
-`Cell.top_to_bottom` or `top_to_bottom()` (churns every proto, test and user
-once the docs, `.stkexp` text and sign-off line state what the flag does).
+`Cell.top_to_bottom` as the script's word was (churns every proto and test once
+the docs, `.stkexp` text and sign-off line state what the flag does, and no
+author writes it).
 
 **A cell of a layout of several frames lists its frames' strips (`Cell.strips`),
 and the fill mirrors each strip about its own frame's axes, inside the bands
@@ -4007,7 +4008,7 @@ may hold no pair (the user's decision 7); two rows that a statement makes each
 other's images top to bottom picture their pair about no line across, and count
 for none. It is mirrored top to bottom where a statement asks
 (`FrameFill.top_to_bottom`: a diagram's `mirror_y` without `within`, a script's
-`frame(..., top_to_bottom = True)`), about the height that the statement's
+`frame(..., mirrored_fill = True)`), about the height that the statement's
 sources give as finally placed and lowered: its correspondence's centre, the
 midpoint of its `about` pins' windows as the rows stand (placed.proto's
 `Rows.pins`), or, where its centre is free across the lines, the height about
@@ -4076,8 +4077,8 @@ subcell and moved by its placement, never guessed.** A subcell's layout of one
 frame whose `mirror_y` without `within` gives one height by the sources that a
 frame among several reads (its correspondence's centre, its rows of a
 capacitor's or resistors' images, a rail on its axis, a subcell that it relies
-on in turn), or a script of one frame whose `top_to_bottom(axis = ...)` names
-one or whose `top_to_bottom()` pairs passive rows with single-frame `mirror_y`
+on in turn), or a script of one frame whose `mirrored_fill(axis = ...)` names
+one or whose `mirrored_fill()` pairs passive rows with single-frame `mirror_y`
 `images` (`procedural/recorder.rs::top_to_bottom_axes`, which includes only
 `!across` `images` — never `half_turn` — alongside any explicit `axis` so both
 are checked; proposals/done/frame_fill.md, step 9), has the expansion or the
@@ -4100,7 +4101,7 @@ Refused, at the statement: a quarter turn, which lays the subcell's axis across,
 where no height can stand on it (by the front end and the script's host where
 they see the turn, and by the drawing where it places the cell); a subcell whose
 own layout declares no top-to-bottom axis (a wrapper without its own whole-frame
-`mirror_y` or `top_to_bottom(axis = ...)`, refused at Stick's front end in
+`mirror_y` or `mirrored_fill(axis = ...)`, refused at Stick's front end in
 `frontend/checks/symmetries.rs::axis_cells` and at the procedural host in
 `procedural/frames.rs::check` before drawing); a subcell whose cell records no
 height, quoting why; a row that places no subcell alone; and, by the front end,
