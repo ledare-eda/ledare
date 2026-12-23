@@ -1496,7 +1496,8 @@ def _block_layout_impl(ctx):
         # `lowered`: what a diagram's or a script's drawing drew of its
         # routing, the lowering's Drawn, the rows that it drew on and the
         # schematic's circuit, which the routing inspection reads
-        # (`open_lowered`, docs/lowering.md, "Geometric inspection").
+        # (`open_lowered`, docs/lowering.md, "Geometric inspection"). Of the
+        # block's own drawing alone: a subcell's writes neither.
         # `physical_interface` and `interface_identity`: validated published
         # interface contract and its sibling producer expectation.
         OutputGroupInfo(

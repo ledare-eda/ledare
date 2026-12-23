@@ -16,6 +16,7 @@ from ledare.layout.routing import inspection_pb2
 from ledare.layout.routing.inspection import Frame, describe, difference, inspect
 from ledare.layout.routing.lowering import lowering_pb2
 from ledare.layout.routing.lowering.results import Drawn
+from ledare.layout.rows import placed_pb2
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.intents import ParasiticSymmetry, Symmetric
 from ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -151,6 +152,45 @@ class InspectionTest(unittest.TestCase):
                 layers=("m1",),
                 radius_nm=0,
             )
+
+    def test_rows_that_place_a_subcell_are_refused(self) -> None:
+        # Its metal is in neither the rows' shapes nor the lowering's, so two
+        # routes that differ inside it alone would be said to agree.
+        source = drawn(
+            ("a", Shape("m3", Rect(-10, 0, -8, 10), "a")),
+            ("b", Shape("m3", Rect(8, 0, 10, 10), "b")),
+        )
+        rows = placed_pb2.Rows(
+            rows=[
+                placed_pb2.Row(
+                    name="core",
+                    placed_instances=[
+                        placed_pb2.PlacedInstance(instance="half", is_subcell=True)
+                    ],
+                )
+            ]
+        )
+        with self.assertRaisesRegex(LayoutError, r"^a\+b: .* subcells \(half\)"):
+            inspect(
+                block(),
+                source,
+                rows,
+                net="a",
+                frame=Frame("mirror_x", 0, 0),
+                layers=("m3",),
+                radius_nm=0,
+            )
+        del rows.rows[0].placed_instances[:]
+        report = inspect(
+            block(),
+            source,
+            rows,
+            net="a",
+            frame=Frame("mirror_x", 0, 0),
+            layers=("m3",),
+            radius_nm=0,
+        )
+        self.assertFalse(report.comparisons[0].differences)
 
     def test_normalized_runs_keep_all_candidate_owners(self) -> None:
         source = replace(

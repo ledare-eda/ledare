@@ -404,17 +404,18 @@ lowered, and the gaps to `rows_placing`), or back into the layout's source, in
 its own syntax.
 
 The drawing program locates a failure at the diagram's or script's places
-(`draw/failure_words.rs`). For Python clients,
-`ledare/layout/stick/diagram.py`'s `located` and the Python failure classes
-(`ConstraintError.located` and `noted`, `Unproven.located`,
+(`draw/failure_words.rs`). `ledare/layout/stick/diagram.py`'s `placed` gives a
+report the places of the names in a failure's records, and changes no words. For
+a Python client that words a failure itself there are the failure classes'
+methods (`ConstraintError.located` and `noted`, `Unproven.located`,
 `Unanchored.located`, `BoxDependent.located`, each name given to the client's
 `locate`, and `WorkLimit.noted`, whose words name nothing, so that the client
-lists what its pass left open after them) do the same: each gives the failure of
-the same class with the same records and limits; a name in a statement that a
-reason quotes keeps its words, and the lowering's message refuses such a failure
-as the client's (`messages.failure_of`). A conflict's room a Python client may
-say in its own words too (`ConstraintError.located`'s `room_words`, which gives
-None for a room that it doesn't say), with the room's records as they were.
+lists what its pass left open after them): each gives the failure of the same
+class with the same records and limits; a name in a statement that a reason
+quotes keeps its words, and the lowering's message refuses such a failure as the
+client's (`messages.failure_of`). A conflict's room a Python client may say in
+its own words too (`ConstraintError.located`'s `room_words`, which gives None
+for a room that it doesn't say), with the room's records as they were.
 
 The complete research history is checkpointed separately at `b5873ab`
 (`t3/routing-research-checkpoint`). Legacy sketch scheduling, pairing proposal

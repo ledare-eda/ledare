@@ -696,18 +696,18 @@ beside the capacitor's plate, gives this room summary (`Room.describe` /
 More room between the rows and the frames would let them all hold, at the least power to load 405 nm (placed 65), input to ground 405 nm (placed 65), power2 to source 405 nm (placed 65), source to driver 1370 nm (placed 370), driver to ground2 405 nm (placed 65) and frames second to compensation 1515 nm (placed 1000, pinned): frames' gaps=[2000, 1515] nm, left to right, and the frames' own, top to bottom: first's gaps=[405, 370, 405]; second's gaps=[405, 1370, 405]; compensation's gaps=[840] nm.
 ```
 
-Stated so (the rows' gaps may stay `auto`, which `draw` widens), or `auto`, from
-which the lowering derives them, the frames hold the routing. That plain list is
-the room summary's output; where a stick diagram pins a gap too near with a gap
-statement, its error replaces the list with the statement at its line. Finding
-the room is a request of its own, which builds the failed lowering's constraints
-again and solves them, only once the error's message or its `room` is asked for;
-where finding it fails, the message says so after the conflict:
-`The room between the rows that they need couldn't be found:`, then the
-failure's class and words, `LayoutError: ...` for a refusal of the request that
-the room's builds or its solve meet, which more room wouldn't cure; but a work
-limit that finding it meets takes the conflict's place, its words located as the
-same limit's are where the room is found at once.
+Stated so (the rows' gaps may stay open, which `draw` widens), or left open,
+from which the lowering derives them, the frames hold the routing. That plain
+list is the room summary's output; where a stick diagram pins a gap too near
+with a gap statement, its error replaces the list with the statement at its
+line. Finding the room is a request of its own, which builds the failed
+lowering's constraints again and solves them, only once the error's message or
+its `room` is asked for; where finding it fails, the message says so after the
+conflict: `The room between the rows that they need couldn't be found:`, then
+the failure's class and words, `LayoutError: ...` for a refusal of the request
+that the room's builds or its solve meet, which more room wouldn't cure; but a
+work limit that finding it meets takes the conflict's place, its words located
+as the same limit's are where the room is found at once.
 
 ## Optional schematic assistance
 
@@ -733,7 +733,8 @@ geometry rules.
 `@ledare//ledare/layout/routing:inspection` compares the routes of a net and its
 counterpart, and the metal near them, in a physical frame that you choose. It
 reads what a block's layout drew, which the layout target gives in its output
-group `lowered`:
+group `lowered`. The `filegroup` belongs in the block's own package, as the
+layout target is private to it:
 
 ```starlark
 load("@rules_python//python:py_binary.bzl", "py_binary")
@@ -781,8 +782,12 @@ rows that it drew on (rows/placed.proto's `Rows`). In place of the rows,
 `inspect` also takes a sequence of `(owner_name, Shape)` pairs. The three must
 describe the same flat schematic and coordinate frame. Include all relevant
 native/environment geometry; the inspector does not discover omitted metal or
-traverse a hierarchy. It changes nothing that it reads. File writing belongs in
-the analysis tool, not a block's layout generator.
+traverse a hierarchy. A layout that draws part of itself in
+[subcells](layout.md#subcells) is refused: their metal is neither in the block's
+own `Drawn` nor among its rows' shapes, and a comparison without it would say
+that two routes agree that differ inside a subcell. It changes nothing that it
+reads. File writing belongs in the analysis tool, not a block's layout
+generator.
 
 `Frame` uses integer nm sums: reflection in x is `x' = x_sum_nm - x`, reflection
 in y is analogous, and a half turn reflects both. The frame is the author's
@@ -898,7 +903,7 @@ its siblings), which today's orders, of whole footprints, don't keep, the proof
 measures the held metal as drawn and refuses it, as it does two shapes drawn
 before the routing that the routing makes a stub and other metal. Where the
 wider wires need more room between native rows, the lowering's solve widens the
-gaps that are `auto` or `at_least` as far as they need, and the drawing program
+gaps that are open or have a least as far as they need, and the drawing program
 places the rows again there (`draw_lowering`), as for any construction; where a
 gap is pinned, or no gaps would do, the constraints contradict, and the
 conflict's lines say what the widths make of their items: a segment's width
@@ -1170,7 +1175,7 @@ that pin it. Every discrete choice can be stated exactly: a via's room for its
 cuts and its axis, an order, a pad's side, a gap's mode; a via's group follows
 from the IR by a fixed rule, which a statement of its room takes it out of.
 Coordinates are the solve's to derive under the objective, bounded by statements
-(`spacing`, `min_width`, `allow_min_space`, `no_widening`, `at_least`,
+(`spacing`, `min_width`, `allow_min_space`, `no_widening`, `least_gap`,
 `same_metal`, `max_centre_distance`, the keep-off), and never stated as values;
 a pinned gap and a stated width are dimensions of the placement and of a wire,
 not coordinates. A via's room for its cuts, one for the via across its stack, is
@@ -1189,9 +1194,9 @@ change the problem.
 
 | Kind | Default | Statements |
 | -- | -- | -- |
-| A gap between native rows | as narrow as is worth it: as the routing and the statements let it, wider where that holds a second cut or a room along its line, or where each nm buys K = 100 nm of wire; a passive row's bound beyond its neighbour bounds the sum of the gaps between its two rows, whose slack stands in the passive rows' own gaps, split evenly where `alike` holds them equal, else divided as the lengths ask | `least_gap(a, b, n)` or `exact_gap(a, b, n)` (leaving a gap out is open/`auto`; in a script, `place_rows(..., gaps = [...])`); in a script, `alike([(upper, lower), ...], why = ...)` holds gaps equal (a stick diagram's symmetry statements derive the same `Alike`), which the sign-off table lists |
+| A gap between native rows | as narrow as is worth it: as the routing and the statements let it, wider where that holds a second cut or a room along its line, or where each nm buys K = 100 nm of wire; a passive row's bound beyond its neighbour bounds the sum of the gaps between its two rows, whose slack stands in the passive rows' own gaps, split evenly where `alike` holds them equal, else divided as the lengths ask | `least_gap(a, b, n)` or `exact_gap(a, b, n)` (a gap left out is open; in a script, `place_rows(..., gaps = [...])`); in a script, `alike([(upper, lower), ...], why = ...)` holds gaps equal (a stick diagram's symmetry statements derive the same `Alike`), which the sign-off table lists |
 | A gap between frames, or between a frame's rows | as for rows; between frames, at least the stated least and at least the required gap that the rules between the two frames' shapes give at the heights that the solve gives them, each two shapes that they keep apart apart across or up and down, a choice of the solve's; pinned, the larger of the stated gap and the required gap | `least_gap(a, b, n)` or `exact_gap(a, b, n)` on neighbouring frames or bands; in a script, `place_rows([frame(..., gaps = [...]), ...], gaps = [...])` |
-| A via's room for its cuts, and its axis, one for the via across its stack | room for two cuts wherever it fits, along either axis; where the PDK asks for end pads at its cuts, along the line that it lands on (the line ends); else along its wires where both fit alike; never two across the two of a via stacked on it at its point, where either keeps its end pads' room on the metal between | For one cut: in Stick, `single_cuts(nets)` or `cuts = "one"` on a join; in a procedural layout, the block's `ledare.SingleCuts` parameters (IR `SingleCuts`, `statements.py` helper `single_cuts(nets, at=..., why=...)`), the realization drawing as many cuts as its shapes then hold. For two cuts: in Stick, `cuts = "two_x"` or `"two_y"` on a join; in a procedural layout, `cuts = "two_x"` or `"two_y"` on a via word (IR `TwoCuts`, `statements.py` helper `two_cuts(at, along=...)`). |
+| A via's room for its cuts, and its axis, one for the via across its stack | room for two cuts wherever it fits, along either axis; where the PDK asks for end pads at its cuts, along the line that it lands on (the line ends); else along its wires where both fit alike; never two across the two of a via stacked on it at its point, where either keeps its end pads' room on the metal between | For one cut: in Stick, `single_cuts(nets)` or `cuts = "one"` on a join; in a procedural layout, the block's `ledare.SingleCuts` parameters (IR `SingleCuts`), the realization drawing as many cuts as its shapes then hold. For two cuts: in Stick, `cuts = "two_x"` or `"two_y"` on a join; in a procedural layout, `cuts = "two_x"` or `"two_y"` on a via word (IR `TwoCuts`). |
 | Which vias choose together | a fixed rule on the IR: the vias that a correspondence pairs, a crossing's two vias, the lifts at its ends by their layers, and an access's landing with the vias on its track, groups that share a via being one; a via whose room a statement gives leaves its groups | none configures a group: a statement names a via's mirror images with it, and two cuts name a whole group along one axis |
 | Whether cuts of different vias form an array | a rule, not a choice, where the cuts form a cluster that the decks would read as an array with a space under the array's, with the cuts drawn before the routing too, which the cluster rule selects in the discovery problem, and the drawn cuts' check refuses one that it didn't hold: two of its vias that each keep the array's space among their own cuts stand that space apart, one array at its space; any other two a grid step past the reach; separate vias are never repacked into one array. Elsewhere, as two tight two-cut vias alone, under the cluster's least count of cuts, nothing applies | none |
 | A larger pad's side of a shape that it comes near | the objective's, among the sides that the decide pass's discovery problem leaves, its tie broken after the gaps', which the decision carries and the draw pass holds, choosing none | In a procedural layout, `side(via, other, relation, layer = ..., shape = ...)` (IR `Sided`); Stick reports the chosen side: the via's pads on the layer and the item's shape, apart by the space that the choice keeps; of an object's, or the existing geometry's, several shapes drawn before the routing on the layer and the layers that the rules keep a space from it, `shape` names one by its place among them from 0, row by row (by the native rows that draw them, in the layout's order, frame by frame and each frame's from the top, and then those that no row draws) and within each by their rectangles' left edges, then their bottom and right edges, their layers and the request's order, an order that no offsets of the rows and the frames change (a row's own shapes move with it, a guard ring's pieces that the placement draws again for a row keep their left, bottom and right edges, and the ring's contacts, whose count changes, are on no layer that a via's pads keep a space from), and a routed item's shapes are held each |

@@ -53,9 +53,9 @@ guides send other projects to a variant or a sweep instead.
   script of its own so.
 - **`DrawnLayout`** holds a drawing read back: `lowered`, the lowering's `Drawn`
   (`--drawn`), `lowered_rows`, the rows that it drew on (`--lowered-rows`), None
-  where the steps placed no native rows, `choices`, the block's and its
-  subcells' reports, and `describe()`, which prints the rows' description and
-  starts no new tap-distance solve.
+  where the steps placed no native rows, `rows`, the same as converted records,
+  `choices`, the block's and its subcells' reports, and `describe()`, which
+  prints the rows' description and starts no new tap-distance solve.
 
 A tool that only reads what a target's layout drew needs no drawer: the layout
 target's output group `lowered` has the lowering's `Drawn`, its rows and the
@@ -70,14 +70,14 @@ stick diagram or a procedural layout ([layout.md, Rows](../layout.md#rows)).
 | A script's word | In the rows' tests | Of `ledare.layout.rows` |
 | -- | -- | -- |
 | `row(...)` | `row(...)` | `declarations` |
-| `rail(net, width = nm)` | `tap(net, name=..., rail_width=nm)`, whose `width=nm` states the taps' diffusion width, which no diagram or script does | `declarations` |
+| `rail(name, net, width = nm)` | `tap(net, name=..., rail_width=nm)`, whose `width=nm` states the taps' diffusion width, which no diagram or script does | `declarations` |
 | `rail(..., ring = upper)` | `ring(top, *rows, bottom, name=...)` | `declarations` |
 | `resistors(...)` | `resistors("R1 \| R2", name="loads", tap="down")` | `native` |
 | `capacitors(...)` | `Capacitors(("CC",), "cc", "left")` | `native` |
 | `capacitor_units(...)` | `CapacitorUnits(places, name, legs, turned=..., right=...)` | `native` |
 | `cells(...)` | `Instances`, or `instances("X1 X2", name="stages", mirrored=("X1",), turned={"X2": 90})` of `testing` | `native` |
 | `frame(...)` | `frame(...)` | `native` |
-| `auto`, `at_least(nm)` | the same | `placed` |
+| a gap left out, `least_gap(a, b, nm)`, `exact_gap(a, b, nm)` | `auto`, `at_least(nm)`, a number of nm, one for each gap from the top | `placed` |
 
 Placement gives them `NativeRows`, whose `strips` (and `Placed.strips`) has each
 resistor's strips. `PlaceRequest.rail_widths` (`rows/placement.proto`,
@@ -101,12 +101,13 @@ connect and export every required net.
 
 `native.objects` contains `row.<name>` active-region bounds,
 `native.<contact-name>` supporting rectangles (including rails), and
-`metal.<row-name>.<net>` per-net M1 bounding boxes. `.obstacle` on a row or
-contact returns the corresponding name. `native.object_layers` gives each row's
-bound the row's own layers, those that its shapes conduct on or join (its
-diffusion, poly, contacts and metal, not its wells and implants), a row of
-cells' those below the routing's metals, none of `m1` to `m5` and their cuts,
-and a cell's shape on one of those, that layer (see
+`metal.<row-name>.<net>` per-net M1 bounding boxes. `.obstacle` on a
+`NativeRow`, and on the lowering's `Row` and `Contact`
+(`routing/lowering/rows.py`), returns the corresponding name.
+`native.object_layers` gives each row's bound the row's own layers, those that
+its shapes conduct on or join (its diffusion, poly, contacts and metal, not its
+wells and implants), a row of cells' those below the routing's metals, none of
+`m1` to `m5` and their cuts, and a cell's shape on one of those, that layer (see
 [Rows of cells](../layout.md#rows-of-cells)); the other objects stand for every
 layer. `draw/lowering_request.rs`'s `objects_of` builds the `Object` records
 that the lowering takes, each with its layers and spaces of its own, its row,
@@ -115,6 +116,14 @@ and its net, which the lowering's tie-breaks read in place of the names. A
 bounding box can contain empty space; native shapes in the drawn cell remain the
 physical clearance obstacles. The result also exposes the native shapes, actual
 row envelopes and finger/dummy accounting.
+
+Of frames side by side: `native.frames` gives each frame as placed: its offset
+across, its envelope and its extent (`NativeFrame`); `native.frame_gaps` the
+gaps between them as stated, `native.frames_free` which of them a lowering may
+widen, `native.align` how they are aligned and `native.aligned` the row of each
+frame that the alignment holds; and each row's `frame` its frame's name.
+`native.stated` holds each frame's gaps in turn, and `native.adjacent` each
+gap's two rows.
 
 `rings` gives each guard ring as placed, and `plates` the top plates of a row of
 a capacitor and of each row of capacitor units.

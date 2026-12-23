@@ -15,6 +15,7 @@ from typing import Literal
 
 from ledare.circuit.circuit_pb2 import Package
 from ledare.layout.cell import Shape
+from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.routing import inspection_pb2
 from ledare.layout.routing.assistance import MatchedNets
@@ -56,7 +57,9 @@ def open_lowered(paths: Sequence[str]) -> tuple[Block, Drawn, Rows]:
     """What a layout's build drew of its routing, for `inspect`: its
     schematic, the lowering's drawing and the rows that it drew on, of the
     files of the layout target's output group `lowered` at the runfiles paths
-    `paths`, as `$(rlocationpaths ...)` gives them."""
+    `paths`, as `$(rlocationpaths ...)` gives them. They hold what the block's
+    own lowering and rows drew, and nothing inside a cell that the rows
+    place, a subcell's or a block's."""
     from python.runfiles import runfiles  # noqa: PLC0415
 
     in_runfiles = runfiles.Create()
@@ -184,6 +187,8 @@ def inspect(
     all pre-lowering/environment geometry as
     (owner, Shape) pairs, in the same frame and flat schematic as drawn. This is
     a supplied snapshot, not a scan of all metal in a hierarchy or finished cell.
+    Rows that place a subcell are refused, as neither they nor ``drawn`` hold its
+    metal.
     Run aliases are candidate provenance for a coalesced shape, not attribution
     of each residual rectangle to exactly one original syntactic segment.
     Layers are explicit: callers may include metal, vias or device conductors.
@@ -204,6 +209,20 @@ def inspect(
     pair = MatchedNets(block, net)
     images = pair.images
     if isinstance(native, Rows):
+        # The schematic is flat, so a cell that its rows place is a subcell's.
+        subcells = [
+            placed.instance
+            for row in native.rows
+            for placed in row.placed_instances
+            if placed.is_subcell
+        ]
+        if subcells:
+            raise LayoutError(
+                f"{pair_name(pair.a, pair.b)}: the layout draws a part of itself in "
+                f"subcells ({', '.join(subcells)}), whose metal is neither in what its "
+                "lowering drew nor among its rows' shapes, so that a comparison would "
+                "leave it out: pass all of the layout's shapes in place of the rows"
+            )
         native = tuple(
             (
                 f"native:{s.layer}:{s.net}:{s.rect.x0},{s.rect.y0},{s.rect.x1},{s.rect.y1}",
