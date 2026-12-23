@@ -21,8 +21,8 @@ def _block_info_test_impl(ctx):
     target = analysistest.target_under_test(env)
     info = target[LedareBlockInfo]
     asserts.equals(env, ctx.attr.block, info.block)
-    asserts.equals(env, ctx.attr.carries_forms, info.carries_forms)
-    asserts.equals(env, ctx.attr.child_forms, info.child_forms)
+    asserts.equals(env, ctx.attr.pex or ("full" if ctx.attr.layout else "none"), info.pex)
+    asserts.equals(env, ctx.attr.pex_overrides, info.pex_overrides)
     asserts.equals(
         env,
         {field: "//%s:%s" % (target.label.package, target.label.name) for field, target in ctx.attr.children.items()},
@@ -207,8 +207,6 @@ block_info_test = analysistest.make(
     _block_info_test_impl,
     attrs = {
         "block": attr.string(mandatory = True),
-        "carries_forms": attr.bool(default = False),
-        "child_forms": attr.string_dict(),
         # Dict from a field to its child's target, for a parent, whose
         # LedareBlockInfo the parent's child holds.
         "children": attr.string_keyed_label_dict(providers = [LedareBlockInfo]),
@@ -258,6 +256,10 @@ block_info_test = analysistest.make(
         "parameters_files": attr.string_dict(mandatory = True),
         # The full name of the schematic file's parameters message.
         "parameters_message": attr.string(mandatory = True),
+        # How much of its extracted wiring its simulations have, and of the
+        # blocks below it, by the text of their Labels.
+        "pex": attr.string(),
+        "pex_overrides": attr.string_dict(),
         # Expected short path of `info.process`, or empty for None.
         "process": attr.string(),
         "processes": attr.string_list(mandatory = True),
@@ -302,7 +304,6 @@ def _block_under_test_files_test_impl(ctx):
     asserts.equals(env, ctx.attr.processes, info.processes)
     asserts.equals(env, ctx.attr.has_spec, info.has_spec)
     asserts.equals(env, ctx.attr.has_layout, info.has_layout)
-    asserts.equals(env, ctx.attr.carries_forms, info.carries_forms)
     asserts.equals(env, ctx.attr.schematic, _short_paths(info.schematic))
     asserts.equals(env, ctx.attr.extracted, _short_paths(info.extracted))
     asserts.equals(
@@ -357,7 +358,6 @@ block_under_test_files_test = analysistest.make(
     _block_under_test_files_test_impl,
     attrs = {
         "block": attr.string(mandatory = True),
-        "carries_forms": attr.bool(default = False),
         # Optional dict from child field to child's `<child>_block_under_test_files`
         # target, verifying provider equality.
         "child_targets": attr.string_keyed_label_dict(providers = [LedareBlockUnderTestFilesInfo]),
@@ -381,8 +381,8 @@ def _fake_block_under_test_files_impl(ctx):
     return [
         LedareBlockUnderTestFilesInfo(
             block = ctx.attr.block,
-            carries_forms = False,
             children = {},
+            declarations = {},
             extracted = {},
             has_layout = False,
             has_spec = False,

@@ -405,14 +405,14 @@ fn write_child_form_entries(
     for entry in forms {
         let mut details = Vec::new();
         if !entry.form.is_empty() {
-            details.push(entry.form.clone());
+            details.push(crate::child_forms::label(entry));
         }
         if !entry.target.is_empty() {
             details.push(entry.target.clone());
         }
         if entry.unplaced {
             details.push(crate::child_forms::unplaced_detail(pdk));
-        } else if entry.form == "extracted" {
+        } else if crate::child_forms::from_layout(entry) {
             details.push(crate::child_forms::lvs_detail(entry));
         }
         let _ = writeln!(out, "{pad}{}: {}", entry.field, details.join(", "));

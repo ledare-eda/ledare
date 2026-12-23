@@ -130,7 +130,12 @@ fn broken(module: &str, net: &str) -> BrokenNets {
 fn a_reduction_is_recorded_and_rested_on() {
     let mut reduced = block(150);
     let before = nodes(&reduced).len();
-    reduce(&mut reduced, &BrokenNets::default(), Level::Default).unwrap();
+    reduce(
+        &mut reduced,
+        &BrokenNets::default(),
+        &Of::Block(Level::Default),
+    )
+    .unwrap();
     let after = nodes(&reduced).len();
     assert!(after < before);
     let pex = &reduced.report.pex;
@@ -154,7 +159,12 @@ fn a_reduction_is_recorded_and_rested_on() {
 fn a_small_block_keeps_its_extraction_and_says_so() {
     let mut small = block(3);
     let full = small.clone();
-    reduce(&mut small, &BrokenNets::default(), Level::Default).unwrap();
+    reduce(
+        &mut small,
+        &BrokenNets::default(),
+        &Of::Block(Level::Default),
+    )
+    .unwrap();
     assert_eq!(small.dut, full.dut);
     assert_eq!(small.report.resting, full.report.resting);
     let pex = &small.report.pex;
@@ -176,7 +186,7 @@ fn a_broken_nets_wire_stays_whole() {
                 .collect::<Vec<_>>()
         };
         let (gate, drain) = (of(&held, "a"), of(&held, "y"));
-        reduce(&mut held, &broken(TOP, "a"), level).unwrap();
+        reduce(&mut held, &broken(TOP, "a"), &Of::Block(level)).unwrap();
         assert_eq!(of(&held, "a"), gate, "{level:?}");
         assert!(of(&held, "y").len() < drain.len(), "{level:?}");
     }
@@ -186,17 +196,157 @@ fn a_broken_nets_wire_stays_whole() {
 fn a_block_without_extracted_wiring_is_refused() {
     let mut schematic = block(3);
     schematic.report.get_or_insert_default().netlist = spec_report::Netlist::SCHEMATIC.into();
-    let why = reduce(&mut schematic, &BrokenNets::default(), Level::Default).unwrap_err();
+    let of = Of::Block(Level::Default);
+    let why = reduce(&mut schematic, &BrokenNets::default(), &of).unwrap_err();
     assert!(why.contains("extracted from its layout"), "{why}");
-    let why = reduce(&mut block(3), &broken("other", "a"), Level::Default).unwrap_err();
-    assert!(why.contains("a loop breaks in other"), "{why}");
+}
+
+/// A schematic that places the block of `block` twice, once below a child
+/// that is a schematic too, each as `splice` records it.
+fn parent(links: usize) -> BlockUnderTest {
+    let mut parent = block(links);
+    let extracted = |field: &str, target: &str| ChildForm {
+        field: field.into(),
+        target: target.into(),
+        form: child_form::Form::EXTRACTED.into(),
+        module: TOP.into(),
+        resting: vec!["with what it rested on".into()],
+        ..Default::default()
+    };
+    let report = parent.report.get_or_insert_default();
+    report.netlist = spec_report::Netlist::SCHEMATIC.into();
+    report.child_forms = vec![
+        extracted("amp", "//amp:amp"),
+        ChildForm {
+            field: "stage".into(),
+            target: "//stage:stage".into(),
+            form: child_form::Form::SCHEMATIC.into(),
+            children: vec![extracted("inner", "//amp:amp")],
+            ..Default::default()
+        },
+        ChildForm {
+            field: "absent".into(),
+            target: "//amp:amp".into(),
+            form: child_form::Form::EXTRACTED.into(),
+            unplaced: true,
+            ..Default::default()
+        },
+    ];
+    parent
+}
+
+fn below(levels: &[(&str, Level)]) -> Of {
+    Of::Below(
+        levels
+            .iter()
+            .map(|(target, level)| ((*target).to_owned(), *level))
+            .collect(),
+    )
+}
+
+#[test]
+fn a_block_below_a_schematic_is_reduced_once_and_recorded_where_it_stands() {
+    let mut reduced = parent(150);
+    let before = nodes(&reduced).len();
+    let of = below(&[("//amp:amp", Level::Default)]);
+    reduce(&mut reduced, &BrokenNets::default(), &of).unwrap();
+    let after = nodes(&reduced).len();
+    assert!(after < before);
+    let report = &reduced.report;
+    assert!(!report.pex.is_set());
+    let rests = format!("with its extracted wiring reduced, from {before} nodes to {after}");
+    let [amp, stage, absent] = report.child_forms.as_slice() else {
+        panic!("three children")
+    };
+    for form in [amp, &stage.children[0]] {
+        assert_eq!(form.pex.used, pex::Level::REDUCED);
+        assert_eq!(form.pex.simulated_nodes as usize, after);
+        assert_eq!(form.resting[1], rests);
+    }
+    assert!(!stage.pex.is_set() && !absent.pex.is_set());
+    assert_eq!(
+        report.resting[1..],
+        [format!("amp: {rests}"), format!("stage: inner: {rests}")]
+    );
+}
+
+#[test]
+fn a_loop_broken_below_a_schematic_keeps_its_wire_whole() {
+    let mut held = parent(150);
+    let gate = |block: &BlockUnderTest| {
+        nodes(block)
+            .into_iter()
+            .filter(|node| node == "a" || node.starts_with("a."))
+            .count()
+    };
+    let of = below(&[("//amp:amp", Level::Aggressive)]);
+    let mut breaks = broken(TOP, "a");
+    breaks.nets.extend(broken("another", "y").nets);
+    reduce(&mut held, &breaks, &of).unwrap();
+    assert_eq!(gate(&held), 151);
+    assert_eq!(
+        held.report.child_forms[0].pex.stated,
+        pex::Level::AGGRESSIVELY_REDUCED
+    );
+}
+
+/// A block and a variant of the same circuit, whose modules `splice` names
+/// apart: each has the level that its target states, or all of its wiring.
+#[test]
+fn two_targets_of_one_circuit_each_have_their_own_level() {
+    const SAME: &str = "amp_extracted_same";
+    let two = || {
+        let mut two = parent(150);
+        let inner = &mut two.report.get_or_insert_default().child_forms[1].children[0];
+        inner.target = "//amp:same".into();
+        inner.module = SAME.into();
+        let fixture = two.dut.get_or_insert_default();
+        let package = fixture.testbench.get_or_insert_default();
+        let mut module = package
+            .modules
+            .iter()
+            .find(|module| module.name == TOP)
+            .unwrap()
+            .clone();
+        module.name = SAME.into();
+        package.modules.push(module);
+        let mut annotated = fixture.annotated[0].clone();
+        annotated.module = SAME.into();
+        fixture.annotated.push(annotated);
+        two
+    };
+    let cards = |block: &BlockUnderTest, name: &str| {
+        let module = |module: &&Module| module.name == name;
+        let found = block.dut.testbench.modules.iter().find(module).unwrap();
+        circuit_cards::body(found).unwrap().cards.len()
+    };
+    let full = cards(&two(), TOP);
+    let mut one = two();
+    let of = below(&[("//amp:amp", Level::Default)]);
+    reduce(&mut one, &BrokenNets::default(), &of).unwrap();
+    assert!(cards(&one, TOP) < full);
+    assert_eq!(cards(&one, SAME), full);
+    assert!(!one.report.child_forms[1].children[0].pex.is_set());
+
+    let mut both = two();
+    let of = below(&[
+        ("//amp:amp", Level::Default),
+        ("//amp:same", Level::Aggressive),
+    ]);
+    reduce(&mut both, &BrokenNets::default(), &of).unwrap();
+    let forms = &both.report.child_forms;
+    assert_eq!(forms[0].pex.stated, pex::Level::REDUCED);
+    assert_eq!(
+        forms[1].children[0].pex.stated,
+        pex::Level::AGGRESSIVELY_REDUCED
+    );
 }
 
 #[test]
 fn arguments_name_each_file_and_a_level_once() {
     let parsed = |args: &[&str]| parse_args(args.iter().map(ToString::to_string));
     let given = ["--block=b", "--breaks=n", "--level=reduced", "--out=o"];
-    assert_eq!(parsed(&given).unwrap().level, Level::Default);
+    assert_eq!(parsed(&given).unwrap().of, Of::Block(Level::Default));
     assert!(parsed(&given[..3]).unwrap_err().contains("--out"));
     for (extra, why) in [
         ("--level=reduced", "given twice"),
@@ -208,4 +358,19 @@ fn arguments_name_each_file_and_a_level_once() {
     }
     let why = parsed(&["--block=b", "--breaks=n", "--level=full", "--out=o"]).unwrap_err();
     assert!(why.contains("\"full\""), "{why}");
+    let files = ["--block=b", "--breaks=n", "--out=o"];
+    let with = |more: &[&str]| parsed(&[&files[..], more].concat());
+    assert_eq!(
+        with(&["--below=//a:b=reduced", "--below=//c=aggressively_reduced"])
+            .unwrap()
+            .of,
+        below(&[("//a:b", Level::Default), ("//c", Level::Aggressive)])
+    );
+    assert!(with(&[]).unwrap_err().contains("give --level, or --below"));
+    assert!(with(&["--level=reduced", "--below=//a:b=reduced"]).is_err());
+    assert!(
+        with(&["--below=//a:b=reduced", "--below=//a:b=reduced"])
+            .unwrap_err()
+            .contains("twice")
+    );
 }

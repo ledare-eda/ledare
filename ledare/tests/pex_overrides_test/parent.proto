@@ -3,7 +3,7 @@
 
 edition = "2023";
 
-package ledare.tests.child_forms_test;
+package ledare.tests.pex_overrides_test;
 
 import "ledare/quantity/quantity.proto";
 import "ledare/tests/chain_fixture/chain_fixture.proto";

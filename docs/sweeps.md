@@ -256,6 +256,14 @@ A sweep takes besides:
   default all of it, `"full"`. The table says below it what each variant's
   values rest on. Confirm the variants that matter in a sweep without it. See
   [How much of the wiring a simulation has](writing_a_block.md#how-much-of-the-wiring-a-simulation-has).
+- `pex_overrides`: with `layout = False`, the blocks below the swept one whose
+  extractions its simulations have, each with a level of `pex`, as a variant
+  states them (["The wiring of blocks below it"](writing_a_block.md#variants)).
+  A child whose fields the variants set is the sweep's own block there, which
+  isn't drawn, so no label reaches it: a name for its block is refused, unless
+  the block stands elsewhere too. Those places keep its wiring, and the table
+  says below it which variants have what. A target that states `pex_overrides`
+  has them for its own checks: a sweep of it states them again.
 - `children`: see [Children](#children).
 - `layout = False`: see [Without layout](#without-layout).
 

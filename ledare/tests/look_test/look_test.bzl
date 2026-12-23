@@ -237,8 +237,8 @@ def _reads_unspliced_impl(ctx):
         )
     return analysistest.end(env)
 
-# Tests that `checked`, a look's `<name>_check` of a variant that carries
-# `child_forms`, reads its spec pool's block under test before the splice,
+# Tests that `checked`, a look's `<name>_check` of a variant with
+# `pex_overrides`, reads its spec pool's block under test before the splice,
 # made by the action of the block under test alone, of no target after a
 # layout and of each of `made_of`'s targets, which a test of no layout's
 # actions holds to reach none at any depth, and not the spliced one, which a
@@ -356,7 +356,7 @@ def _own_pool_impl(ctx):
 # look's `<name>_check`, names (proposals/done/looks.md, step 8) plans the look
 # `look`, its file's basename, in `stages`, the stages that the look's
 # target states, with none of a check's filters; and, of a variant that
-# carries child forms, splices into its block under test each of
+# has `pex_overrides`, splices into its block under test each of
 # `spliced_from`'s files, which reach it through the variant's
 # `<name>_block_under_test_files`. A pool's rounds are visible to //ledare
 # alone, so the test reaches them through the check.

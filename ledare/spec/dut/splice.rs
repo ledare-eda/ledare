@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Splices stated children's `BlockUnderTest` circuits into a layoutless
-//! variant's schematic `BlockUnderTest` (`proposals/done/child_forms.md`, "The
-//! splice").
+//! Splices children's `BlockUnderTest` circuits into a schematic's, each
+//! extracted from its layout or a schematic that another splice changed, as
+//! a target's `pex_overrides` state (decisions/specs.md, "A pool with
+//! `pex_overrides` splices extractions into its schematic, ...").
 //!
 //! Reads the parent schematic's `BlockUnderTest` (`--parent`), the parent's
 //! `Declarations` (`--declarations`, which records each top-module instance's
@@ -11,6 +12,9 @@
 //! and writes the spliced `BlockUnderTest` deterministically (`--out`).
 //!
 //! Only top-module instances whose field matches a stated child are swapped.
+//! An extracted child's module takes a name of its target's own
+//! (`own_module`), so that two targets of one circuit can have different
+//! wiring.
 //! The spliced top clears its `intents`, is re-hashed and renamed as
 //! `netlist.rs` names a module (`<base>_<12-hex-digest>`), drops unreachable
 //! modules and annotations, enforces one-name-one-module (both `Module` and
@@ -33,6 +37,7 @@ use dut_rust_proto::ledare::dut::{BlockUnderTest, StressCoefficients};
 use ledare_params_cli::{next_flag_value, read_bytes, write_atomic};
 use pdk_rust_proto::ledare::Pdk;
 use python_format::format_g;
+use sha2::{Digest, Sha256};
 use spec_report_rust_proto::ledare::{ChildForm, ChosenStress, child_form, spec_report};
 
 #[cfg(test)]
@@ -206,6 +211,38 @@ struct ChildInput {
     form: FormKind,
     target: String,
     block: BlockUnderTest,
+}
+
+/// Gives the extracted module of `block` a name of `target`'s own, its name
+/// with a digest of `target`'s. An extraction is named after its schematic's
+/// circuit, so two targets with the same circuit, such as a block and a variant
+/// that changes only its requirements or its layout, name theirs alike, though
+/// their layouts can differ and `reduce` can give each its own level.
+fn own_module(block: &mut BlockUnderTest, target: &str) {
+    let Some(fixture) = block.dut.as_option_mut() else {
+        return;
+    };
+    let Some(package) = fixture.testbench.as_option_mut() else {
+        return;
+    };
+    let digest: String = Sha256::digest(target.as_bytes())
+        .iter()
+        .take(4)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let old = package.top.clone();
+    let new = format!("{old}_{digest}");
+    for module in &mut package.modules {
+        if module.name == old {
+            module.name.clone_from(&new);
+        }
+    }
+    for annotated in &mut fixture.annotated {
+        if annotated.module == old {
+            annotated.module.clone_from(&new);
+        }
+    }
+    package.top = new;
 }
 
 /// One merged non-top module and its optional `Annotated` metadata, tagged with
@@ -471,8 +508,7 @@ fn stress_choice_words(chosen: &ChosenStress) -> String {
 }
 
 /// Builds the lead `resting` line describing the spliced children's forms and
-/// the undrawn parent wiring (`proposals/done/child_forms.md`, "What the report
-/// records").
+/// the undrawn parent wiring (`SpecReport.resting`).
 fn child_forms_resting_lead(base: &str, forms: &[ChildForm]) -> String {
     let extracted: Vec<&str> = forms
         .iter()
@@ -506,9 +542,9 @@ fn child_forms_resting_lead(base: &str, forms: &[ChildForm]) -> String {
     }
     if !schematic.is_empty() {
         let clause = if schematic.len() == 1 {
-            "its schematic with its children's forms"
+            "its schematic with blocks below it extracted"
         } else {
-            "their schematics with their children's forms"
+            "their schematics with blocks below them extracted"
         };
         placed_parts.push(format!("{} as {clause}", listed(&schematic)));
     }
@@ -730,7 +766,7 @@ fn splice(
                 }
                 if child_report.child_forms.is_empty() {
                     return Err(Error::new(format!(
-                        "field {} ({}): schematic child block under test carries no child_forms",
+                        "field {} ({}): schematic child block under test has nothing extracted below it",
                         child.field, child.target
                     )));
                 }
@@ -1191,10 +1227,13 @@ fn run<I: IntoIterator<Item = String>>(argv: I) -> Result<(), Error> {
     let declarations: Declarations = read_proto(&args.declarations, "Declarations")?;
     let mut children = Vec::with_capacity(args.children.len());
     for child in &args.children {
-        let block: BlockUnderTest = read_proto(
+        let mut block: BlockUnderTest = read_proto(
             &child.path,
             &format!("child {} BlockUnderTest", child.field),
         )?;
+        if child.form == FormKind::Extracted {
+            own_module(&mut block, &child.target);
+        }
         children.push(ChildInput {
             field: child.field.clone(),
             form: child.form,

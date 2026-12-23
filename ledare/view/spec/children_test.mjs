@@ -265,6 +265,53 @@ test("plain target renders no Children toggle, no Children box, and no instance 
   assert.ok(!labels.includes("schematic"), JSON.stringify(labels));
 });
 
+test("the children list explains fallback to full and default wiring", async () => {
+  const data = splicedSingleData();
+  const cf = data.results.s.cf;
+  cf.list[0].fm = "extracted";
+  cf.list[0].req = "reduced";
+  cf.list[1].fm = "reduced";
+  cf.list[1].req = "aggressively_reduced";
+  cf.tally = "1 extracted, 1 reduced";
+  data.results.s.notes = [cf.unwired];
+  const dom = await load(specView("a", "", false, data));
+  const root = viewOf(dom.window.document, "a");
+  await click(dom, pane(root).querySelector('button[data-children="toggle"]'));
+  const box = pane(root).querySelector(".children-box");
+  for (const child of cf.list) {
+    const badge = box.querySelector('[data-form="' + child.fm + '"]');
+    assert.equal(
+      badge.textContent,
+      child.fm + " (requested " + child.req + ")",
+    );
+  }
+});
+
+test("reduced children identify the layout checked by LVS", async () => {
+  const data = splicedSingleData();
+  const cf = data.results.s.cf;
+  cf.list[0].fm = "reduced";
+  cf.list[1].fm = "aggressively_reduced";
+  cf.tally = "1 reduced, 1 aggressively_reduced";
+  data.results.s.notes = [cf.unwired];
+  const dom = await load(specView("a", "", false, data));
+  const root = viewOf(dom.window.document, "a");
+  const toggle = pane(root).querySelector('button[data-children="toggle"]');
+  assert.ok(toggle.textContent.includes(cf.tally));
+  await click(dom, toggle);
+  const text = pane(root).querySelector(".children-box").textContent;
+  for (const child of cf.list) {
+    assert.ok(text.includes(child.fm), text);
+    assert.ok(
+      text.includes(
+        `Source layout passes LVS (cell ${child.cell}, GDS ${child.gds.slice(0, 12)})`,
+      ),
+      text,
+    );
+  }
+  assert.ok(!text.includes("LVS passes"), text);
+});
+
 test("single-level extracted children show top-row toggle, closed at first, opening in place with LVS, unplaced, unwired, and resting count", async () => {
   const dom = await load(
     specView("a", "", false, splicedSingleData({ unplaced: true })),

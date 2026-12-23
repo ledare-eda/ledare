@@ -2,14 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 spec(
-    dc_states = {
-        "on": dc_state(
-            testbench(bench().awake, current = r().load),
-            typical = True,
-            doc = "The header supplies the domain.",
-        ),
-    },
-    no_activity = "This test compares two simulations of a layoutless parent.",
+    no_dc_state = "a parent without a layout, whose children's own checks have their currents",
+    no_activity = "a parent without a layout, whose children's own checks have their currents",
     tests = {
         "awake": test(
             conditions = corners() * temperatures(-40, 27, 125) * supplies(0.9, 1.0, 1.1),

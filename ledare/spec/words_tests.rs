@@ -1100,6 +1100,50 @@ fn a_reduction_of_the_extracted_wiring_is_described_and_printed() {
 }
 
 #[test]
+fn the_blocks_whose_extractions_are_simulated_are_described() {
+    use spec_report_rust_proto::ledare::{ChildForm, Pex, child_form::Form, pex::Level};
+
+    let mut rep = report(Netlist::SCHEMATIC);
+    assert_eq!(describe_extractions(&rep), None);
+    let extracted = |field: &str, used: Option<Level>| ChildForm {
+        field: field.to_owned(),
+        target: format!("//{field}:{field}"),
+        form: Form::EXTRACTED.into(),
+        pex: used.map_or_else(MessageField::none, |used| {
+            MessageField::some(Pex {
+                used: used.into(),
+                extracted_nodes: 729,
+                simulated_nodes: 35,
+                ..Default::default()
+            })
+        }),
+        ..Default::default()
+    };
+    rep.child_forms = vec![
+        extracted("cdac", Some(Level::REDUCED)),
+        ChildForm {
+            field: "comparator".to_owned(),
+            form: Form::SCHEMATIC.into(),
+            children: vec![
+                extracted("preamp", None),
+                extracted("pump", Some(Level::FULL)),
+            ],
+            ..Default::default()
+        },
+        ChildForm {
+            unplaced: true,
+            ..extracted("absent", None)
+        },
+    ];
+    assert_eq!(
+        describe_extractions(&rep).unwrap(),
+        "Simulated with the extracted wiring of cdac (//cdac:cdac) reduced from 729 nodes to 35, \
+         comparator/preamp (//preamp:preamp) in full and comparator/pump (//pump:pump) in full, \
+         by `pex_overrides`; the rest is schematic"
+    );
+}
+
+#[test]
 fn postlayout_subsets_are_described_and_printed() {
     use spec_report_rust_proto::ledare::{PostlayoutSubset, SampleSubset};
 

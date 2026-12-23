@@ -273,7 +273,7 @@ test("built depth_parent_spliced verification view renders nested schematic chil
   assert.ok(
     noteItems.some((n) =>
       n.includes(
-        "with inverter as extracted from its layout, and buffer as its schematic with its children's forms",
+        "with inverter as extracted from its layout, and buffer as its schematic with blocks below it extracted",
       ),
     ),
     JSON.stringify(noteItems),

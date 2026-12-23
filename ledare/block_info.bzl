@@ -43,13 +43,6 @@ the block's `name`, also where that target is the one that fails to build
 for an unfinished block, or for a block without a spec, and this
 comes from `name_library`. A
 variant's is its own, e.g. "//blocks/buffer:inverter_x3".""",
-        "carries_forms": """Whether this target carries child forms of its own
-(`bool(child_forms)`): True only on a layoutless `ledare_variant` whose
-`child_forms` dict is non-empty; False on every other block and variant.""",
-        "child_forms": """Dict from a field of the block's children to the
-form in which this target simulates it (`"extracted"`, or `"schematic"` for a
-child that carries forms), as stated in `ledare_variant`'s `child_forms`;
-empty dict on every target that carries no forms.""",
         "children": """Dict from a field of the block's parameters to
 the child that fills it in, for a parent (`ledare_block`'s `children`): a
 struct of the child's `info`, its own LedareBlockInfo, whole, from which
@@ -230,6 +223,10 @@ its `PdkInfo` (ledare/pdk.bzl), forwarded from its facts (`name_facts`).""",
 spec check after layout have, its `pex` or the default (`pex_of` in
 ledare/block_attributes.bzl): "full", "reduced" or "aggressively_reduced",
 or "none" of a target without a layout.""",
+        "pex_overrides": """Dict from the text of a block's Label below this
+target to how much of that block's extracted wiring this target's simulations
+have, its `pex_overrides` (`checked_pex_overrides`); empty of a target that
+states none, which every target with a layout is.""",
         "process": """The compiled binary `ledare.spec.ProcessGradients`
 File (`.binpb`) of the gradients across the die that every spec assumes
 (its verification's `process`), or None. A variant's is its block's, or
@@ -336,12 +333,13 @@ child's simulations, compiles or runner plans.""",
     fields = {
         "block": """The block's label, as its LedareBlockInfo's `block`, e.g.
 "//blocks/inverter:inverter".""",
-        "carries_forms": """Whether this target states any child forms of its
-own (`info.carries_forms`).""",
         "children": """Dict from each field of this target's effective children
 (for a variant, its block's with its own `children` in their places, in
 `LedareBlockInfo.children` order) to that child's
 `LedareBlockUnderTestFilesInfo`.""",
+        "declarations": """Dict from each process in `schematic` to the File of
+the declarations of its schematic's parts, which say which child each instance
+is (`LedareCircuitInfo.declarations`), or None of a schematic without them.""",
         "extracted": """Dict from each process in `processes` on which this
 target has a post-layout spec check (both a spec and a layout) to the File of
 that check's `BlockUnderTest` of the full extraction, before a reduction by its
@@ -356,7 +354,8 @@ its LedareBlockInfo's `label`.""",
 `LedareBlockInfo.processes`.""",
         "schematic": """Dict from each process in `processes` on which this
 target has a pre-layout spec check (a spec) to the File of that check's
-`BlockUnderTest` (`RunnerPoolInfo.block_under_test` of
+`BlockUnderTest` of its schematic alone, whatever its own `pex_overrides` give
+its check (`RunnerPoolInfo.unspliced_block_under_test` of
 `name_<pdk>_simulations`), in `processes` order; empty for a target without a
 spec.""",
     },
@@ -494,9 +493,96 @@ def check_layout(info):
     if not info.layout:
         fail("%s has no layout, a stick diagram or a procedural layout, to draw or check" % info.block)
 
-def format_child_forms(child_forms):
-    """Formats a `child_forms` dict stably for refusal messages."""
-    return ", ".join(["%s=%r" % (field, child_forms[field]) for field in sorted(child_forms)])
+# More levels of blocks than any hierarchy has, as Starlark has no loop
+# without a bound.
+_DEEPEST = 100
+
+def hierarchy(children, stops = {}):
+    """The blocks below a target, each by its place, from the top down.
+
+    Args:
+      children: The target's children, a dict from a field to a child's
+        LedareBlockInfo or LedareBlockUnderTestFilesInfo.
+      stops: Dict from the text of a block's Label to whether to leave out
+        what is below it.
+
+    Returns:
+      A list of structs of `place`, the fields that lead to the block joined
+      by `/`, `field`, the last of them, `above`, the place of the block that
+      places it, "" of the target itself, and `block`, its provider; each
+      block after the one above it.
+    """
+    found = []
+    above = [struct(place = "", children = children)]
+    for _ in range(_DEEPEST):
+        below = []
+        for parent in above:
+            for field, block in parent.children.items():
+                place = parent.place + "/" + field if parent.place else field
+                found.append(struct(above = parent.place, block = block, field = field, place = place))
+                if not stops.get(str(block.label)):
+                    below.append(struct(place = place, children = _providers(block)))
+        if not below:
+            return found
+        above = below
+    fail("blocks place each other more than %d deep" % _DEEPEST)
+
+def _providers(block):
+    """`block`'s children, each its own provider, as `hierarchy` takes them."""
+    return {
+        field: child.info if hasattr(child, "info") else child
+        for field, child in block.children.items()
+    }
+
+def checked_pex_overrides(target, children, stated):
+    """A target's `pex_overrides`, or a failure that names what is wrong.
+
+    A block below it has a spec, and is on each of its processes, as its
+    parent's checks of its children hold.
+
+    Args:
+      target: The target's label as its messages name it.
+      children: Its effective children (`LedareBlockInfo.children`).
+      stated: Dict from a target that it names to the level it states.
+
+    Returns:
+      Dict from the text of each named block's Label to its level
+      (`LedareBlockInfo.pex_overrides`).
+    """
+    levels = {}
+    named = {}
+    for block, level in stated.items():
+        info = block[LedareBlockInfo]
+        label = str(info.label)
+        if label in levels and levels[label] != level:
+            fail("pex_overrides: %s states both %r and %r for %s" % (target, levels[label], level, info.block))
+        levels[label] = level
+        named[label] = info
+    top = {field: child.info for field, child in children.items()}
+    below = {str(place.block.label): place.block for place in hierarchy(top)}
+    reached = {
+        str(place.block.label): True
+        for place in hierarchy(top, {label: level != "none" for label, level in levels.items()})
+    }
+    for label, level in levels.items():
+        info = named[label]
+        if label not in below:
+            fail("pex_overrides: %s names %s, which it doesn't place: the blocks below it are %s" % (
+                target,
+                info.block,
+                ", ".join(sorted([block.block for block in below.values()])) or "none",
+            ))
+        if label not in reached:
+            fail("pex_overrides: %s names %s, which is only inside blocks whose extraction it states, whose netlists have its wiring already: leave it out, or state \"none\" for what places it" % (target, info.block))
+        if level == "none":
+            continue
+        if not info.layout:
+            fail("pex_overrides: %s states %r for %s, which has no layout to extract: name the blocks below it that have one" % (target, level, info.block))
+    return levels
+
+def splices(info):
+    """Whether `info`'s simulations have the extraction of a block below it."""
+    return any([level != "none" for level in info.pex_overrides.values()])
 
 def effective_child_block_under_test_files(label, info, base, children):
     """Resolves and validates `info`'s effective children's `LedareBlockUnderTestFilesInfo`.

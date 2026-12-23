@@ -34,8 +34,8 @@ proto_library(
     name = "sized_proto",
     srcs = ["sized.proto"],
     visibility = [
-        "//ledare/tests/child_forms_test:__pkg__",
         "//ledare/tests/other_repository_test:__pkg__",
+        "//ledare/tests/pex_overrides_test:__pkg__",
     ],
     deps = [
         "//ledare:parameters_proto",
@@ -48,8 +48,8 @@ py_proto_library(
     name = "sized_py_pb2",
     visibility = [
         "//ledare:__pkg__",
-        "//ledare/tests/child_forms_test:__pkg__",
         "//ledare/tests/other_repository_test:__pkg__",
+        "//ledare/tests/pex_overrides_test:__pkg__",
         "//ledare/tests/variant_test:__subpackages__",
     ],
     deps = [":sized_proto"],
@@ -92,8 +92,8 @@ ledare_block(
     simulation_stages = 3,
     verification = ":sized_verification",
     visibility = [
-        "//ledare/tests/child_forms_test:__pkg__",
         "//ledare/tests/other_repository_test:__pkg__",
+        "//ledare/tests/pex_overrides_test:__pkg__",
         "//ledare/tests/variant_test:__subpackages__",
     ],
     deps = [
@@ -471,8 +471,8 @@ fixture_variant(
     parameters = {"gf180mcuD": {"l": {"um": 1}}},
     simulation_stages = 3,
     visibility = [
-        "//ledare/tests/child_forms_test:__pkg__",
         "//ledare/tests/known_failure_test:__pkg__",
+        "//ledare/tests/pex_overrides_test:__pkg__",
     ],
 )
 

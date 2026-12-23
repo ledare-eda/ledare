@@ -26,7 +26,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from pathlib import Path
 
 from google.protobuf import text_format
@@ -35,6 +35,7 @@ from ledare.spec import measurement_pb2, prefixes, spec_report_pb2
 from ledare.spec.reading import (
     describe_chosen,
     describe_condition,
+    describe_extractions,
     describe_left_to_layout,
     describe_postlayout_subsets,
     describe_supply_caps,
@@ -100,6 +101,22 @@ _REDUCTIONS = {
 }
 
 
+def _wiring(forms: Iterable[spec_report_pb2.ChildForm]) -> str:
+    """What `forms` add to a column of a schematic: its blocks' extractions,
+    and the coarsest level that any of them was reduced to."""
+    pending = [form for form in forms if not form.unplaced]
+    used = set()
+    while pending:
+        form = pending.pop()
+        pending.extend(child for child in form.children if not child.unplaced)
+        if form.form == spec_report_pb2.ChildForm.EXTRACTED:
+            used.add(form.pex.used)
+    reduction = _REDUCTIONS.get(max(used, default=spec_report_pb2.Pex.FULL))
+    if reduction:
+        return f", **{reduction} wiring of blocks below it**"
+    return ", extracted wiring of blocks below it" if used else ""
+
+
 def _column(report: spec_report_pb2.SpecReport) -> str:
     if report.netlist == spec_report_pb2.SpecReport.EXTRACTED:
         found = f"{report.pdk} post-layout"
@@ -112,7 +129,7 @@ def _column(report: spec_report_pb2.SpecReport) -> str:
                 f"to {report.pex.simulated_nodes}**"
             )
         return found
-    return report.pdk
+    return report.pdk + _wiring(report.child_forms)
 
 
 # The marks of a row's notes, in their order, each doubled after the last.
@@ -361,6 +378,11 @@ def render(
         if said:
             lines.append("")
             lines.append(lead + "; ".join(said) + ".")
+    for report in reports:
+        extractions = describe_extractions(report)
+        if extractions:
+            lines.append("")
+            lines.append(f"On {report.pdk}: {extractions}.")
     if unsimulated:
         lines.append("")
         lines.append(

@@ -252,6 +252,36 @@ class DatasheetTest(unittest.TestCase):
                 datasheet.render([schematic, extracted]),
             )
 
+    def test_a_schematic_with_extracted_blocks_below_it_says_so(self) -> None:
+        report = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        forms = spec_report_pb2.ChildForm
+        comparator = report.child_forms.add(field="comparator", form=forms.SCHEMATIC)
+        preamp = comparator.children.add(
+            field="preamp", form=forms.EXTRACTED, target="//b:preamp"
+        )
+        self.assertIn(
+            "| sky130A, extracted wiring of blocks below it |",
+            datasheet.render([report]),
+        )
+        self.assertIn(
+            "On sky130A: Simulated with the extracted wiring of "
+            "comparator/preamp (//b:preamp) in full, by `pex_overrides`; the "
+            "rest is schematic.",
+            datasheet.render([report]),
+        )
+        preamp.pex.used = spec_report_pb2.Pex.REDUCED
+        self.assertIn(
+            "| sky130A, **reduced wiring of blocks below it** |",
+            datasheet.render([report]),
+        )
+        # Of several, the coarsest.
+        dac = report.child_forms.add(field="dac", form=forms.EXTRACTED)
+        dac.pex.used = spec_report_pb2.Pex.AGGRESSIVELY_REDUCED
+        self.assertIn(
+            "| sky130A, **aggressively reduced wiring of blocks below it** |",
+            datasheet.render([report]),
+        )
+
     def test_a_test_left_to_the_check_after_layout_is_unchecked_before_it(
         self,
     ) -> None:

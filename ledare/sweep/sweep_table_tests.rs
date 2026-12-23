@@ -2321,6 +2321,79 @@ fn sweep_table_says_which_variants_have_reduced_wiring() {
 }
 
 #[test]
+fn sweep_table_says_which_variants_have_which_extractions() {
+    use buffa::MessageField;
+    use spec_report_rust_proto::ledare::{ChildForm, TestError, child_form::Form};
+
+    let variant = |name: &str, extracted: &[&str]| VariantReport {
+        name: name.to_owned(),
+        schematic: MessageField::some(SpecReport {
+            child_forms: extracted
+                .iter()
+                .map(|field| ChildForm {
+                    field: (*field).to_owned(),
+                    target: "//b:switch".to_owned(),
+                    form: Form::EXTRACTED.into(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let rendered = |variants: Vec<VariantReport>| {
+        table(
+            &SweepReport {
+                block: "//b:block".to_owned(),
+                pdk: "sky130A".to_owned(),
+                variants,
+                ..Default::default()
+            },
+            true,
+        )
+    };
+    const A_AND_B: &str = "Simulated with the extracted wiring of a (//b:switch) in full and b \
+                           (//b:switch) in full, by `pex_overrides`; the rest is schematic.";
+    let alike = rendered(vec![
+        variant("base", &["a", "b"]),
+        variant("wide", &["a", "b"]),
+    ]);
+    assert_eq!(alike.matches(A_AND_B).count(), 1, "{alike}");
+    assert!(!alike.contains(&format!(": {A_AND_B}")), "{alike}");
+    let differing = rendered(vec![
+        variant("base", &["a", "b"]),
+        variant("wide", &["b"]),
+        variant("none", &[]),
+    ]);
+    for line in [
+        format!("base: {A_AND_B}"),
+        "wide: Simulated with the extracted wiring of b (//b:switch) in full, by `pex_overrides`; \
+         the rest is schematic."
+            .to_owned(),
+        "none: Simulated with no extracted wiring.".to_owned(),
+    ] {
+        assert!(differing.contains(&line), "{line}: {differing}");
+    }
+    // One whose check failed to build simulated nothing.
+    let mut bad = variant("bad", &[]);
+    bad.schematic
+        .get_or_insert_default()
+        .errors
+        .push(TestError {
+            test: UNBUILT.to_owned(),
+            ..Default::default()
+        });
+    let mut missing = variant("missing", &[]);
+    missing.schematic = MessageField::none();
+    let failed = rendered(vec![variant("base", &["a", "b"]), bad, missing]);
+    assert!(failed.contains(A_AND_B), "{failed}");
+    assert!(!failed.contains(&format!(": {A_AND_B}")), "{failed}");
+    assert!(!failed.contains("no extracted wiring"), "{failed}");
+    let schematic = rendered(vec![variant("base", &[])]);
+    assert!(!schematic.contains("extracted wiring"), "{schematic}");
+}
+
+#[test]
 fn sweep_table_lists_postlayout_subsets_once() {
     use buffa::MessageField;
     use spec_report_rust_proto::ledare::{ExpectationSummary, PostlayoutSubset};

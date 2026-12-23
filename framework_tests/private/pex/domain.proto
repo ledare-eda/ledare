@@ -3,7 +3,7 @@
 
 edition = "2023";
 
-package framework_tests.private.reduction.parent;
+package framework_tests.private.pex;
 
 import "blocks/inverter/inverter.proto";
 import "blocks/power_switch/power_switch.proto";

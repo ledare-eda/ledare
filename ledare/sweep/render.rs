@@ -929,6 +929,34 @@ pub fn table(
             wiring.join(", ")
         )
     });
+    // Each combination of extractions below the swept block that a variant's
+    // simulations have, once, with its variants where they differ: the block
+    // that a variant's parameters make of a child is the sweep's own, which
+    // isn't drawn. A variant whose check didn't build simulated nothing.
+    let mut extractions: Vec<(Option<String>, Vec<&str>)> = Vec::new();
+    for variant in &report.variants {
+        if !variant.schematic.is_set() || unbuilt(&variant.schematic) {
+            continue;
+        }
+        let said = words::describe_extractions(&variant.schematic);
+        match extractions.iter_mut().find(|(found, _)| *found == said) {
+            Some((_, names)) => names.push(&variant.name),
+            None => extractions.push((said, vec![&variant.name])),
+        }
+    }
+    let differ = extractions.len() > 1;
+    let extractions = extractions.into_iter().filter_map(|(said, names)| {
+        let said = match said {
+            None if !differ => return None,
+            None => "Simulated with no extracted wiring".to_owned(),
+            Some(said) => said,
+        };
+        Some(if differ {
+            format!("{}: {said}.", names.join(", "))
+        } else {
+            format!("{said}.")
+        })
+    });
     let fault = |fault: words::Fault| Error(format!("{fault:?}"));
     // Each variant's cap, of its checks before and after layout merged, so
     // that a test that only the check after layout runs, as it needs the
@@ -1022,6 +1050,7 @@ pub fn table(
     lines.push(legend);
     for found in wiring
         .into_iter()
+        .chain(extractions)
         .chain(capped)
         .chain(chosen)
         .chain(subsets)

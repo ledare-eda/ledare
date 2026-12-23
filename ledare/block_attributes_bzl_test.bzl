@@ -8,7 +8,7 @@ can't be a test's target, so they call the functions, as
 layout_file_bzl_test.bzl calls layout_file.bzl's."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load(":block_attributes.bzl", "child_forms_problem", "layout_golden_problem", "library_name_problem", "pex_of", "pex_problem", "processes_of", "written")
+load(":block_attributes.bzl", "layout_golden_problem", "library_name_problem", "pex_of", "pex_overrides_problem", "pex_problem", "processes_of", "written")
 
 visibility(["//ledare/..."])
 
@@ -273,48 +273,20 @@ def _pex_impl(ctx):
 
 _pex_test = unittest.make(_pex_impl)
 
-def _child_forms_impl(ctx):
-    """`child_forms` is valid only on a layoutless variant, with known non-reduced forms."""
+def _pex_overrides_impl(ctx):
+    """Only a target without a layout states levels for blocks below it."""
     env = unittest.begin(ctx)
-    asserts.equals(env, None, child_forms_problem("v", True, None))
-    asserts.equals(env, None, child_forms_problem("v", False, None))
-    asserts.equals(env, None, child_forms_problem("v", False, {}))
-    asserts.equals(env, None, child_forms_problem("v", False, {"first": "extracted"}))
-    asserts.equals(env, None, child_forms_problem("v", False, {"first": "schematic"}))
-
-    asserts.equals(
-        env,
-        "child_forms: v has a layout (`layout = True`), so it cannot state child_forms: state `layout = False` on a variant that simulates children in stated forms",
-        child_forms_problem("v", True, {"first": "extracted"}),
-    )
-    asserts.equals(
-        env,
-        "child_forms: v has a layout (`layout = True`), so it cannot state child_forms: state `layout = False` on a variant that simulates children in stated forms",
-        child_forms_problem("v", True, {}),
-    )
-    asserts.equals(
-        env,
-        "child_forms: v has a blank or untrimmed child field \"\"",
-        child_forms_problem("v", False, {"": "extracted"}),
-    )
-    asserts.equals(
-        env,
-        "child_forms: v has a blank or untrimmed child field \" first \"",
-        child_forms_problem("v", False, {" first ": "extracted"}),
-    )
-    asserts.equals(
-        env,
-        "child_forms: v states form \"postlayout\" for child `first`, which isn't one of \"extracted\", \"reduced\", \"schematic\"",
-        child_forms_problem("v", False, {"first": "postlayout"}),
-    )
-    asserts.equals(
-        env,
-        "child_forms: v states form \"reduced\" for child `first`, which isn't implemented yet",
-        child_forms_problem("v", False, {"first": "reduced"}),
-    )
+    block = Label("//blocks/x:child")
+    asserts.equals(env, None, pex_overrides_problem("v", True, None))
+    asserts.equals(env, None, pex_overrides_problem("v", True, {}))
+    for level in ["full", "reduced", "aggressively_reduced", "none"]:
+        asserts.equals(env, None, pex_overrides_problem("v", False, {block: level}))
+    asserts.true(env, "v has a layout, whose extraction is one netlist" in pex_overrides_problem("v", True, {block: "full"}))
+    problem = pex_overrides_problem("v", False, {block: "extracted"})
+    asserts.true(env, "states \"extracted\" for" in problem and "//blocks/x:child" in problem, problem)
     return unittest.end(env)
 
-_child_forms_test = unittest.make(_child_forms_impl)
+_pex_overrides_test = unittest.make(_pex_overrides_impl)
 
 def _library_name_impl(ctx):
     """A name that ends in `_library`, an unfinished target's library's, is refused.
@@ -347,11 +319,11 @@ def block_attributes_bzl_test_suite(name):
     """
     tests = {
         "block_processes": _block_processes_test,
-        "child_forms": _child_forms_test,
         "layout_golden": _layout_golden_test,
         "library_name": _library_name_test,
         "pdks": _pdks_test,
         "pex": _pex_test,
+        "pex_overrides": _pex_overrides_test,
         "stated": _stated_test,
         "variant_processes": _variant_processes_test,
         "written": _written_test,

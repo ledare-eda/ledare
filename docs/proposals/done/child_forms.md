@@ -5,9 +5,12 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: a parent simulated with its children as laid out
 
-Status: done on 2026-12-08 (steps 1–6 landed; conditional step 7 deferred to a
-separate proposal if downstream timing ever warrants it). Proposed on
-2026-12-07, from two downstream reports and a discussion with the user that day
+Status: done on 2026-12-08 (steps 1–6 landed), and its attribute replaced on
+2026-12-23: `pex_overrides` names the blocks by their targets, at any depth and
+with reduced wiring too, which was step 7 (decisions/blocks.md, "A variant or a
+sweep without a layout names the blocks below it ..."). The splice and what the
+report records are as built here. Proposed on 2026-12-07, from two downstream
+reports and a discussion with the user that day
 ([The user's direction](#the-users-direction)), and revised the same day after
 five reviews of #288, which read the simulator's side
 ([Where the code stands](#where-the-code-stands)). On 2026-12-08, Step 1's

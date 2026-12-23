@@ -1,14 +1,15 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Helpers for a spliced variant's `child_forms` tree, shared across
+//! Helpers for the `child_forms` tree of a target with `pex_overrides`, shared across
 //! `results`, `summary`, `results_html` and `live` so the view, its JSON,
 //! its static fallback and its plain-text summary state the same tally,
 //! child records, nested trees and undrawn-wiring note.
 
 use std::collections::BTreeMap;
 
-use spec_report_rust_proto::ledare::{ChildForm as ReportChildForm, child_form};
+use buffa::EnumValue;
+use spec_report_rust_proto::ledare::{ChildForm as ReportChildForm, child_form, pex};
 
 use crate::proto;
 
@@ -17,15 +18,27 @@ pub fn from_report(forms: &[ReportChildForm]) -> Vec<proto::ChildForm> {
     forms
         .iter()
         .map(|entry| {
-            let form = match entry.form.as_known() {
-                Some(child_form::Form::EXTRACTED) => "extracted",
-                Some(child_form::Form::SCHEMATIC) => "schematic",
-                _ => "",
+            // A child simulated with less of its extracted wiring is said to
+            // be, by the level that its target's `pex_overrides` names.
+            let level = |level: EnumValue<pex::Level>| match level.as_known() {
+                Some(pex::Level::REDUCED) => "reduced",
+                Some(pex::Level::AGGRESSIVELY_REDUCED) => "aggressively_reduced",
+                Some(pex::Level::FULL) => "extracted",
+                Some(pex::Level::LEVEL_UNSPECIFIED) | None => "",
+            };
+            let (form, requested) = match (entry.form.as_known(), entry.pex.as_option()) {
+                (Some(child_form::Form::EXTRACTED), Some(pex)) => {
+                    (level(pex.used), level(pex.stated))
+                }
+                (Some(child_form::Form::EXTRACTED), None) => ("extracted", ""),
+                (Some(child_form::Form::SCHEMATIC), _) => ("schematic", ""),
+                _ => ("", ""),
             };
             proto::ChildForm {
                 field: entry.field.clone(),
                 target: entry.target.clone(),
                 form: form.to_string(),
+                requested_form: requested.to_string(),
                 module: entry.module.clone(),
                 lvs_cell: entry.lvs_cell.clone(),
                 lvs_gds_sha256: entry.lvs_gds_sha256.clone(),
@@ -36,6 +49,23 @@ pub fn from_report(forms: &[ReportChildForm]) -> Vec<proto::ChildForm> {
             }
         })
         .collect()
+}
+
+/// The actual model first, with the original request on a fallback.
+pub fn label(entry: &proto::ChildForm) -> String {
+    if !entry.unplaced && !entry.requested_form.is_empty() && entry.requested_form != entry.form {
+        format!("{} (requested {})", entry.form, entry.requested_form)
+    } else {
+        entry.form.clone()
+    }
+}
+
+/// A reduced model still identifies the LVS of the source layout.
+pub fn from_layout(entry: &proto::ChildForm) -> bool {
+    matches!(
+        entry.form.as_str(),
+        "extracted" | "reduced" | "aggressively_reduced"
+    )
 }
 
 /// Compact tally of direct children by form (e.g. `"2 extracted"`,
@@ -134,7 +164,7 @@ pub fn short_hash(digest: &str) -> &str {
     &digest[..end]
 }
 
-/// LVS status text for a placed extracted child.
+/// LVS evidence for the source layout of a placed child.
 pub fn lvs_detail(entry: &proto::ChildForm) -> String {
     let mut details = Vec::new();
     if !entry.lvs_cell.is_empty() {
@@ -143,10 +173,14 @@ pub fn lvs_detail(entry: &proto::ChildForm) -> String {
     if !entry.lvs_gds_sha256.is_empty() {
         details.push(format!("GDS {}", short_hash(&entry.lvs_gds_sha256)));
     }
+    let status = match entry.form.as_str() {
+        "reduced" | "aggressively_reduced" => "Source layout passes LVS",
+        _ => "LVS passes",
+    };
     if details.is_empty() {
-        "LVS passes".to_string()
+        status.to_owned()
     } else {
-        format!("LVS passes ({})", details.join(", "))
+        format!("{status} ({})", details.join(", "))
     }
 }
 
@@ -171,6 +205,37 @@ mod tests {
             unplaced,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn both_reduced_forms_keep_the_source_layout() {
+        use spec_report_rust_proto::ledare::Pex;
+        let children =
+            [pex::Level::REDUCED, pex::Level::AGGRESSIVELY_REDUCED].map(|level| ReportChildForm {
+                form: child_form::Form::EXTRACTED.into(),
+                pex: buffa::MessageField::some(Pex {
+                    stated: pex::Level::AGGRESSIVELY_REDUCED.into(),
+                    used: level.into(),
+                    ..Default::default()
+                }),
+                lvs_gds_sha256: "abc".into(),
+                ..Default::default()
+            });
+        let converted = from_report(&children);
+        assert!(
+            converted
+                .iter()
+                .all(|c| from_layout(c) && c.lvs_gds_sha256 == "abc")
+        );
+        assert_eq!(tally(&converted), "1 aggressively_reduced, 1 reduced");
+        assert_eq!(
+            label(&converted[0]),
+            "reduced (requested aggressively_reduced)"
+        );
+        for entry in &converted {
+            assert_eq!(lvs_detail(entry), "Source layout passes LVS (GDS abc)");
+        }
+        assert!(!from_layout(&cf("child", "schematic", false)));
     }
 
     #[test]

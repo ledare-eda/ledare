@@ -23,7 +23,8 @@ use pdk_rust_proto::ledare::voltage_figures;
 use python_format::{format_g, format_general, format_percent, signed, splitlines};
 use spec_report_rust_proto::ledare::spec_report::Netlist;
 use spec_report_rust_proto::ledare::{
-    ChosenMismatch, ExpectationSummary, SpecReport, SupplyCap, TestError, pex,
+    ChildForm, ChosenMismatch, ExpectationSummary, SpecReport, SupplyCap, TestError, child_form,
+    pex,
 };
 
 /// The key of the spec after layout in an exceptions file's `known_violation`.
@@ -1047,6 +1048,47 @@ pub fn describe_pex(report: &SpecReport) -> Option<String> {
             format!("The full extraction: `pex = \"{stated}\"` found no smaller wiring worth using")
         }
     })
+}
+
+/// The blocks below `report`'s whose extractions its simulations have, as
+/// [`extractions`] says them; nothing of a target without them.
+pub fn describe_extractions(report: &SpecReport) -> Option<String> {
+    Some(format!("Simulated with the {}", extractions(report)?))
+}
+
+/// "extracted wiring of" the blocks below `report`'s that its
+/// `pex_overrides` give an extraction, each by the fields that lead to it,
+/// with how much of its wiring; None of a target without them.
+pub fn extractions(report: &SpecReport) -> Option<String> {
+    fn walk(forms: &[ChildForm], above: &str, found: &mut Vec<String>) {
+        for form in forms.iter().filter(|form| !form.unplaced) {
+            let place = format!("{above}{}", form.field);
+            if form.form != child_form::Form::EXTRACTED {
+                walk(&form.children, &format!("{place}/"), found);
+                continue;
+            }
+            let wiring = form
+                .pex
+                .as_option()
+                .and_then(|pex| Some((pex, reduction(pex.used)?)))
+                .map_or_else(
+                    || "in full".to_owned(),
+                    |(pex, used)| {
+                        format!(
+                            "{used} from {} nodes to {}",
+                            pex.extracted_nodes, pex.simulated_nodes
+                        )
+                    },
+                );
+            found.push(format!("{place} ({}) {wiring}", form.target));
+        }
+    }
+    let mut found = Vec::new();
+    walk(&report.child_forms, "", &mut found);
+    Some(format!(
+        "extracted wiring of {}, by `pex_overrides`; the rest is schematic",
+        listed(&found).ok()?
+    ))
 }
 
 /// Each test of `report` whose post-layout check ran a stated subset of its

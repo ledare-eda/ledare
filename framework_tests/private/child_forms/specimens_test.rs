@@ -2,19 +2,20 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Dual-PDK (`sky130A` and `gf180mcuD`) verification of the Steps 4 and 6
-//! `child_forms` specimens (`docs/proposals/done/child_forms.md`):
+//! specimens of extractions below a schematic (`pex_overrides`;
+//! `docs/proposals/done/child_forms.md`):
 //!
 //! 1. `buffer_stages_extracted`: layoutless variant of `//blocks/buffer` with
-//!    `child_forms = {"first": "extracted", "second": "extracted"}` and its own
-//!    verification adding a Monte Carlo test on the `cycling` fixture
-//!    (`driver(dut(), child = part("X1"))`) plus an operating-point check.
+//!    both of its inverters extracted and its own verification adding a Monte
+//!    Carlo test on the `cycling` fixture (`driver(dut(), child = part("X1"))`)
+//!    plus an operating-point check.
 //! 2. `buffer_parent_extracted`: layoutless variant of a layoutless parent of
-//!    `//blocks/buffer` with `child_forms = {"buffer": "extracted"}`, whose
-//!    bench probes internal net `DUT/XBUF/mid`.
+//!    `//blocks/buffer` with the buffer extracted, whose bench probes internal
+//!    net `DUT/XBUF/mid`.
 //! 3. `depth_parent_spliced` (Step 6): 3-level layoutless variant placing
-//!    `:buffer_stages_extracted` as `"schematic"` alongside `//blocks/inverter`
-//!    as `"extracted"`, exercising shared extracted module deduplication,
-//!    nested `SpecReport.child_forms`, leaf stress target attribution and
+//!    `:buffer_stages_extracted`, a schematic with both of its inverters
+//!    extracted, alongside `//blocks/inverter` extracted, exercising shared
+//!    extracted module deduplication, nested `SpecReport.child_forms`, leaf stress target attribution and
 //!    placement-weighted finger sums, internal net probes, Monte Carlo cloning,
 //!    operating-point join across all 6 MOSFETs, and sign-off table consistency.
 
@@ -205,6 +206,17 @@ fn find_subckt(pool: &PoolInspection, set: &str, name: &str) -> Vec<String> {
         .flat_map(|(_, req)| subckts_in_deck(&req.deck).into_keys())
         .collect();
     panic!("subcircuit {name:?} not found in set {set:?}; available subcircuits: {available:?}");
+}
+
+/// The subcircuit in `pool`'s decks of the extracted module `name` of a splice,
+/// whose own check names it without the digest of its target, by that name in
+/// the splice's place.
+fn find_own_subckt(pool: &PoolInspection, set: &str, name: &str) -> Vec<String> {
+    let (own, _) = name.rsplit_once('_').expect("a digest of its target");
+    find_subckt(pool, set, own)
+        .into_iter()
+        .map(|line| line.replace(own, name))
+        .collect()
 }
 
 /// Collects every `ledare_mm_*` parameter identifier mentioned in a subcircuit's
@@ -413,7 +425,7 @@ fn buffer_stages_extracted_both_pdks() {
 
         // 4. Nominal deck subcircuits match children's post-layout nominal decks line for line.
         let spliced_first = find_subckt(&pool, "ordinary", &first.module);
-        let child_first = find_subckt(&inv_pool, "ordinary", &first.module);
+        let child_first = find_own_subckt(&inv_pool, "ordinary", &first.module);
         assert_eq!(
             spliced_first, child_first,
             "{pdk}: `first` ({}) subcircuit in nominal deck must match //blocks/inverter post-layout line for line",
@@ -421,7 +433,7 @@ fn buffer_stages_extracted_both_pdks() {
         );
 
         let spliced_second = find_subckt(&pool, "ordinary", &second.module);
-        let child_second = find_subckt(&invx3_pool, "ordinary", &second.module);
+        let child_second = find_own_subckt(&invx3_pool, "ordinary", &second.module);
         assert_eq!(
             spliced_second, child_second,
             "{pdk}: `second` ({}) subcircuit in nominal deck must match //blocks/buffer:inverter_x3 post-layout line for line",
@@ -647,7 +659,7 @@ fn buffer_parent_extracted_both_pdks() {
 
         // 3. Nominal deck subcircuit matches //blocks/buffer post-layout nominal deck line for line.
         let spliced_buf = find_subckt(&pool, "ordinary", &buf_form.module);
-        let child_buf = find_subckt(&buf_pool, "ordinary", &buf_form.module);
+        let child_buf = find_own_subckt(&buf_pool, "ordinary", &buf_form.module);
         assert_eq!(
             spliced_buf, child_buf,
             "{pdk}: `buffer` ({}) subcircuit in nominal deck must match //blocks/buffer post-layout line for line",
@@ -998,7 +1010,7 @@ fn depth_parent_spliced_both_pdks() {
         // 3. Report resting, print_summary, and sign-off table consistency.
         assert!(
             report.resting.first().is_some_and(|l| {
-                l.contains("with inverter as extracted from its layout, and buffer as its schematic with its children's forms")
+                l.contains("with inverter as extracted from its layout, and buffer as its schematic with blocks below it extracted")
                     && l.contains("the wiring between depth_parent's children isn't drawn")
             }),
             "{pdk}: unexpected lead resting line: {:?}",
@@ -1142,14 +1154,14 @@ fn depth_parent_spliced_both_pdks() {
 
         // 5. Nominal deck subcircuit deduplication and exact line-for-line card match.
         let spliced_inv = find_subckt(&pool, "ordinary", &inv_form.module);
-        let child_inv = find_subckt(&inv_pool, "ordinary", &inv_form.module);
+        let child_inv = find_own_subckt(&inv_pool, "ordinary", &inv_form.module);
         assert_eq!(
             spliced_inv, child_inv,
             "{pdk}: shared extracted inverter ({}) must match //blocks/inverter post-layout line for line",
             inv_form.module
         );
         let spliced_invx3 = find_subckt(&pool, "ordinary", &gc_second.module);
-        let child_invx3 = find_subckt(&invx3_pool, "ordinary", &gc_second.module);
+        let child_invx3 = find_own_subckt(&invx3_pool, "ordinary", &gc_second.module);
         assert_eq!(
             spliced_invx3, child_invx3,
             "{pdk}: grandchild inverter_x3 ({}) must match //blocks/buffer:inverter_x3 post-layout line for line",

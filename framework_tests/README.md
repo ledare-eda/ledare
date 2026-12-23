@@ -40,8 +40,8 @@ What belongs here, for any block:
   orders that `draw` completes, a shield checked in the drawn cell, a replay of
   the routing, the symmetry check's report, an error that Ledare raises for the
   block's parameters;
-- a real block's figures with reduced wiring against its own on the full
-  extraction (`private/pex/`);
+- a real block's figures with reduced wiring, and a parent's with a child's
+  reduced wiring, against those on the full extraction (`private/pex/`);
 - that a block's layout draws the same whatever its objects or its diagram's
   labels are called;
 - variants of a block's diagram that the block doesn't draw, over its schematic
