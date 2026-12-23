@@ -237,14 +237,3 @@ had isn't recorded: it comes back if it costs again.
   so that the lowering holds none apart and `draw` completes no order between
   them; until then, the conflict names the two items and the run that doesn't
   join them.
-
-## Usability and ergonomics
-
-- **A measurement that raises while a spec plans names no condition** (commit
-  c2361ebf9). With the StrongARM's output reset switches in two fingers on
-  sky130A, the bench's threshold scan raised "threshold scan has no resolved
-  negative-to-positive transition" while the spec after layout planned, and the
-  plan action's traceback named no condition, test or stage. A probe that ran
-  the scan at each of the 20 conditions found the one: fs, 125 °C and a common
-  mode of 0.8 of the supply. *Proposal:* the planner names the condition, the
-  test and the stage of a measurement that raises.

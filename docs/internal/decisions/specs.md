@@ -9526,6 +9526,39 @@ for planning); compiling or copying a round in the runner (the compile program's
 bytes are in every solver action's key, and the simulator's deck would be the
 framework's).
 
+**Every measurement error during planning or advancing is formatted in Rust as
+one message naming the test, measure, sample, condition values and stage, with
+the exception line as headline and any Python traceback indented below
+(`rounds.rs`, `format_call_error`), in both the pool runner (`gathered`) and the
+in-process runner (`data_run.py` via `ledare.spec._runner`).** A measurement
+type's program never receives conditions or spec metadata (`Requests` carries
+only the call id `<test>/<index>/<measure>/<sample>`, parameters and fixture
+view), so a failure raised in `plan` or `advance` previously surfaced in
+`LedarePlan` as `<id>: Traceback (most recent call last): ...`, naming neither
+the stage nor the condition's values (which forced ad-hoc probes to find the
+failing corner, temperature or swept axis). Both `rounds::gathered` and
+`data_run.answered_alone` already hold each call's `compile::Condition` in
+`CompileInputs` and know whether the call is the first round's `plan (stage 1)`
+or a search's `advance from stage <stage>`. Formatting from `compile::Condition`
+renders corner, non-typical passive corner, temperature in °C, supply scale
+(`supply <scale>x`, with device class when non-core), swept axes in their units,
+Monte Carlo seed and mismatch mask, and any gradient, while keeping the error in
+the existing error channel (`Result<Round, Vec<String>>` / stderr for
+`spec_runner gather`, `Response.error` and `ValueError` for `data_run`) and
+pulling the final exception line ahead of standard, multi-line, chained and
+`ExceptionGroup` tracebacks. *Rejected:* sending condition values to measurement
+types so `program.py` could format them (violates measurement-type isolation
+from conditions, changes `protocol.proto` and invalidates every
+`LedareMeasurementCalls` cache key); passing the PDK descriptor or nominal
+supply into `CompileInputs` or `spec_runner gather` to print supply in volts
+(reintroduces the PDK coupling that `pdk_packages.md` step 6 removed from
+`CompileInputs` and changes `First::identity()`); formatting errors in Python
+inside `data_run.py` separately from `rounds.rs` (duplicates traceback parsing
+and condition wording across languages); adding a parallel structured error
+channel beside `Response.error` and `gathered`'s `Vec<String>` (unnecessary wire
+churn when a single formatted message already serves both CLI stderr and
+in-process `ValueError`).
+
 **A spec check's extractions, a search's advances and a spec view's show calls
 name each analysis's plot in the pool's results, and each series its vector
 there, holding no value; the actions that answer them take the results'

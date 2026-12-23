@@ -27,8 +27,10 @@ mod _runner {
         reachable_expressions, read_spec, tree,
     };
     use spec_runner::BlockUnderTest;
+    use spec_runner::compile;
     use spec_runner::load::{Block, Loaded, Text, loaded};
     use spec_runner::plan::{Check, plan};
+    use spec_runner::rounds::Phase;
 
     fn refused(why: impl Into<String>) -> PyErr {
         PyValueError::new_err(why.into())
@@ -123,6 +125,33 @@ mod _runner {
             }
         }
         Ok((area, gradients, samples, coupling))
+    }
+
+    /// Formats a planning or advancing error `why` for call `id` at
+    /// `condition` (a `compile::Condition`'s bytes, or `None` when absent):
+    /// `advance_stage` is `None` for the first round's `plan` (stage 1) and
+    /// `Some(stage)` for an `advance` from 1-based `stage`.
+    #[pyfunction]
+    #[pyo3(signature = (id, condition, advance_stage, why))]
+    fn format_call_error(
+        id: &str,
+        condition: Option<&[u8]>,
+        advance_stage: Option<u32>,
+        why: &str,
+    ) -> PyResult<String> {
+        let condition = condition
+            .map(|bytes| decoded::<compile::Condition>(bytes, "the call's condition"))
+            .transpose()?;
+        let phase = match advance_stage {
+            None => Phase::Plan,
+            Some(stage) => Phase::Advance { stage },
+        };
+        Ok(spec_runner::rounds::format_call_error(
+            id,
+            condition.as_ref(),
+            phase,
+            why,
+        ))
     }
 
     /// Bytes, as Python gives them and takes them.
