@@ -1091,6 +1091,28 @@ rust_test(
     ],
 )
 
+# Stick's wires and straps with columns whose side of their contacts is open
+# (open_columns_tests.rs; stick_format.md, "Where the joins stand"), the
+# expansion's `open_*` fixtures that can be drawn, and a strap whose rail is
+# written last, lowered through production `draw_lowering` and finished on each
+# PDK, and those without a row of cells checked by DRC. Medium: 32 cases placed,
+# expanded, lowered and finished, and 26 DRC runs.
+rust_test(
+    name = "open_columns_test",
+    size = "medium",
+    srcs = ["open_columns_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "open_columns_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA + _DRC_DATA,
+    edition = RUST_EDITION,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV | _DRC_ENV,
+    deps = _OPPOSING_DEPS + [
+        "//ledare/layout/draw:draw_lowering_rust",
+    ],
+)
+
 # A gate strap's join to a wire on m3 that another net's wire on m1 crosses
 # between the strap's row and the wire's track, which Stick's expansion makes
 # a construction of the catalogue's `stepped_via_stack`

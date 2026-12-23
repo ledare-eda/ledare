@@ -12894,14 +12894,16 @@ Only a column held right of the one and left of the other separates two: one
 whose side of either is open stands nowhere in particular, and lands on the run
 whatever the pair takes, so it parts nothing, and the two share a via where the
 wire without the column would ("A wire's list says only what is connected,
-..."). Aligned pairs inside an `among` with a column keep one shared plain via
-rather than promoting, since a sole aligned pair there would collapse a
-junction-bounded landing to zero span. For a pair in an `among`, the column's
-`Via.on` lands between base nodes of the straight run (never a site's via slot):
-reusing `<wire>.left`/`<wire>.right` or an existing stop at the same x where
-available, or inserting an interior `<wire>/<contact>.anchor` junction held at
-the join's pin by `Distance { most: 0 }`, while `graph_rows::unstacked` checks
-sibling landings sharing a straight run so cross-layer cut-stacking rules remain
+..."), as the `facing_*` fixtures of framework_tests/private/open_columns draw,
+their column left of two such contacts, right of them and between them. Aligned
+pairs inside an `among` with a column keep one shared plain via rather than
+promoting, since a sole aligned pair there would collapse a junction-bounded
+landing to zero span. For a pair in an `among`, the column's `Via.on` lands
+between base nodes of the straight run (never a site's via slot): reusing
+`<wire>.left`/`<wire>.right` or an existing stop at the same x where available,
+or inserting an interior `<wire>/<contact>.anchor` junction held at the join's
+pin by `Distance { most: 0 }`, while `graph_rows::unstacked` checks sibling
+landings sharing a straight run so cross-layer cut-stacking rules remain
 enforced on junction-bounded runs. It names no PDK figure to pair them: whether
 the two join on one via aligned, on one via at one join that the other's escape
 reaches along the track, or on a via each, is the lowering's choice, by the

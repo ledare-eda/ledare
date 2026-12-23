@@ -1,0 +1,49 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    interface = interface(
+        exports = [
+            expose(port("gu"), gu_pin),
+            expose(port("gl"), gl_pin),
+            expose(port("a"), a_col),
+            expose(port("b"), b_col),
+            expose(port("c"), c_col),
+            expose(port("vss"), vss_pin),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                gu_pin := column(net("gu"), to = "top"),
+                gl_pin := column(net("gl"), to = "bottom"),
+                left_end(top, upper, lower, ground),
+                a_col := column(net("a")),
+                b_col := column(net("b")),
+                c_col := column(net("c")),
+                right_end(top, upper, lower, ground),
+                vss_pin := column(net("vss"), to = ["top", "bottom"]),
+            ],
+            rows = [
+                top := rail(net("vss"), vss_pin),
+                t_gu := track(wire(net("gu"), gate(upper), gu_pin)),
+                upper := row("UA UB UC", sd = "down"),
+                t_vss_upper := track(wire(net("vss"), contacts(upper), vss_pin)),
+                t_upper := track(
+                    wire(net("a"), contacts(upper), a_col),
+                    wire(net("b"), contacts(upper), b_col),
+                    wire(net("c"), contacts(upper), c_col),
+                ),
+                t_lower := track(
+                    wire(net("a"), among(contacts(lower), a_col)),
+                    wire(net("b"), among(contacts(lower), b_col)),
+                    wire(net("c"), among(contacts(lower), c_col)),
+                ),
+                t_vss_lower := track(wire(net("vss"), contacts(lower), vss_pin)),
+                lower := row("LA LB LC", sd = "up"),
+                t_gl := track(wire(net("gl"), gate(lower), gl_pin)),
+                ground := rail(net("vss"), vss_pin),
+            ],
+        ),
+    ],
+)

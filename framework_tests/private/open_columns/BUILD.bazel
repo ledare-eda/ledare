@@ -1,0 +1,119 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//ledare:ledare.bzl", "ledare_exceptions")
+load("//ledare/tests:fixtures.bzl", "fixture_block")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(default_package_metadata = ["//LICENSES:gpl_3_0_only"])
+
+# Wires with a column whose side of their contacts is open (stick_format.md,
+# "Where the joins stand"): rows whose contacts stand apart across, joined by
+# such columns, which the lowering stands left of the contacts, among them or
+# right of them. Each one's DRC and LVS, which its sign-off holds, are its
+# evidence.
+proto_library(
+    name = "open_columns_proto",
+    srcs = ["open_columns.proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+    ],
+)
+
+py_proto_library(
+    name = "open_columns_py_pb2",
+    deps = [":open_columns_proto"],
+)
+
+_PDKS = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+# By fixture: its diagram and its parameters beside the width, lengths in um.
+_FIXTURES = {
+    # The lower row's outer drains stand on the upper's: each column on its
+    # contacts.
+    "beside_aligned": (
+        "beside",
+        {
+            "lower": {"um": 1.5},
+            "upper": {"um": 0.5},
+        },
+    ),
+    # Inside them: a's column right of its contact and c's left.
+    "beside_inside": (
+        "beside",
+        {
+            "lower": {"um": 0.5},
+            "upper": {"um": 1.5},
+        },
+    ),
+    # Outside them: a's column left of its contact, c's right of it, and b's
+    # between its two.
+    "beside_outside": (
+        "beside",
+        {
+            "lower": {"um": 3.0},
+            "upper": {"um": 0.5},
+        },
+    ),
+    # Two rows' facing drains, near enough for one to reach the other's via, and
+    # a column left of both, right of both and, of two farther apart, between.
+    "facing_left": (
+        "facing",
+        {
+            "far": {"um": 0.5},
+            "far_fingers": 2,
+            "lower": {"um": 1.5},
+            "upper": {"um": 0.5},
+        },
+    ),
+    "facing_right": (
+        "facing",
+        {
+            "far": {"um": 4.0},
+            "lower": {"um": 1.5},
+            "upper": {"um": 0.5},
+        },
+    ),
+    "facing_within": (
+        "facing",
+        {
+            "far": {"um": 1.5},
+            "lower": {"um": 0.5},
+            "lower_fingers": 2,
+            "upper": {"um": 4.0},
+        },
+    ),
+}
+
+[
+    fixture_block(
+        name = name,
+        exceptions = ":%s_exceptions" % diagram,
+        layout = diagram + ".stk",
+        parameters = {pdk: values | {"w": {"um": 2.0}} for pdk in _PDKS},
+        parameters_message = "framework_tests.open_columns.OpenColumnsParameters",
+        schematic = diagram + ".schi.star",
+        deps = [":open_columns_py_pb2"],
+    )
+    for name, (diagram, values) in _FIXTURES.items()
+]
+
+[
+    ledare_exceptions(
+        name = "%s_exceptions" % diagram,
+        src = "%s_exceptions.txtpb" % diagram,
+        targets = [":" + name for name, (of, _) in _FIXTURES.items() if of == diagram],
+    )
+    for diagram in [
+        "beside",
+        "facing",
+    ]
+]
+
+license_check(name = "license_query")

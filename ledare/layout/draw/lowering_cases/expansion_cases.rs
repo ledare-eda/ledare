@@ -60,6 +60,9 @@ pub const PDKS: [&str; 2] = ["gf180mcuD", "sky130A"];
 /// Fixtures whose rows of cells place `cells_block`'s children
 /// (`lowered_test.py::_CELLS`).
 pub const CELLS_FIXTURES: &[&str] = &[
+    "open_cells",
+    "open_strap_rail",
+    "strap_rail_last",
     "cells_flush",
     "cells_flush_unordered",
     "cells_half_turn_unordered",
@@ -163,6 +166,7 @@ pub fn pairs_of(fixture: &str) -> &'static [(&'static str, &'static str)] {
     match fixture {
         "gates_facing_mirrored" => &[("MA", "MB"), ("MC", "MD")],
         "frames_mirrored" => &[("MA", "MB")],
+        "open_groups" | "open_parts" => &[("MA", "MD"), ("MB", "MC")],
         "passive_mirror" => &[("R1", "R2")],
         _ => &[],
     }
