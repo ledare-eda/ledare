@@ -1505,6 +1505,10 @@ mod tests {
             &[],
         );
         assert_from_the_top_down(&out, &["rail", "p", "q", "pair", "load"]);
+        // Lane `w`, which no row bounds, doesn't take `p` up with it.
+        let out = script(&rows, &["p", "w"], &[["p", "row.pair"], ["p", "w"]], &[]);
+        assert_from_the_top_down(&out, &["rail", "p", "pair", "load"]);
+        assert_from_the_top_down(&out, &["p", "w"]);
     }
 
     #[test]

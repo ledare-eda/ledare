@@ -578,6 +578,8 @@ pub(super) fn discover(
             // The lanes that no row stands above, each with the slot right above
             // the topmost row that stands below it.
             let mut topless: BTreeMap<String, usize> = BTreeMap::new();
+            // Those that no row bounds on either side.
+            let mut unbounded: Vec<String> = Vec::new();
             for ge in &f_groups {
                 for ((g_acc, rn), sides) in &grp_accesses {
                     if g_acc == ge
@@ -612,10 +614,12 @@ pub(super) fn discover(
                     let lo = lo_s.unwrap_or(0);
                     let hi = hi_s.unwrap_or(rows_top_down.len());
                     grp_slot.insert(ge.clone(), want.clamp(lo, hi.max(lo)));
-                } else if let (None, Some(hi)) = (lo_s, hi_s) {
+                } else if let Some(lo) = lo_s {
+                    grp_slot.insert(ge.clone(), lo);
+                } else if let Some(hi) = hi_s {
                     topless.insert(ge.clone(), hi);
                 } else {
-                    grp_slot.insert(ge.clone(), lo_s.unwrap_or(0));
+                    unbounded.push(ge.clone());
                 }
             }
             // A lane stands no higher than any lane that stands above it, and one
@@ -637,6 +641,18 @@ pub(super) fn discover(
                     .filter_map(|e| placed.get(e).copied())
                     .fold(hi, usize::min);
                 grp_slot.insert(ge, slot);
+            }
+
+            // One that no row bounds stands at the top, or by the lowest lane above
+            // it, which no lane below it stands above.
+            let bounded = grp_slot.clone();
+            for ge in unbounded {
+                let slot = bounded
+                    .iter()
+                    .filter(|(upper, _)| reach_y_cache[*upper].contains(&ge))
+                    .map(|(_, slot)| *slot)
+                    .max();
+                grp_slot.insert(ge, slot.unwrap_or(0));
             }
 
             placed_rows_by_frame.insert((*fn_key).clone(), rows_top_down.clone());

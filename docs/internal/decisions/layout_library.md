@@ -5246,17 +5246,19 @@ from the graph and gives each to one frame: that of most of the rows that it is
 ordered against or escapes to, or else the one whose rows it runs over. A row's
 own lane, one that escapes to the row and that no order holds against it, stands
 next to the row, on the side that it escapes to, as far as the orders let it.
-Any other lane stands right below the lowest row above it, or where no row is
-above it, right above the topmost row below it. It went to the top of its frame
-there, where it read as standing outside a rail that nothing orders it against
-(the double tail's `clkb`, which the lowering stands under `vdd_top`). A lane
-that no row bounds stands at the top. Two lanes that an order relates keep it,
-through a row or a lane of another frame too. Between two rows, where no order
-says, a row's own lanes stand next to it and the others outside them, as the box
-drawn around a row and its lanes takes in what stands between. *Rejected:* one
-stack for all frames (rows of two frames that stand side by side would be drawn
-one over the other); a lane in each frame that it crosses (it is one line, at
-one height).
+Any other lane stands, as far as its orders with other lanes let it, right below
+the lowest row above it, or where no row is above it, right above the topmost
+row below it. It went to the top of its frame there, where it read as standing
+outside a rail that nothing orders it against (the double tail's `clkb`, which
+the lowering stands under `vdd_top`). A lane that no row bounds stands at the
+top, or by the lowest lane above it. Two lanes of one frame that an order
+relates keep it, through a row or a lane of another frame too. Between lanes of
+two frames the view keeps no order, as each frame stands on the view's bottom
+line. Between two rows, where no order says, a row's own lanes stand next to it
+and the others outside them, as the box drawn around a row and its lanes takes
+in what stands between. *Rejected:* one stack for all frames (rows of two frames
+that stand side by side would be drawn one over the other); a lane in each frame
+that it crosses (it is one line, at one height).
 
 **A host page drives the layout view's focus through
 `root._layoutView.focus(spec)`, embedding the layout fragment as the
