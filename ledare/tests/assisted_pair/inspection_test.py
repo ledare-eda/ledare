@@ -19,17 +19,18 @@ from __future__ import annotations
 
 import sys
 import unittest
-from pathlib import Path
 
 from google.protobuf import text_format
-from python.runfiles import runfiles
 
-from ledare.circuit.circuit_pb2 import Package
 from ledare.layout.geometry import Rect
 from ledare.layout.routing import inspection_pb2
-from ledare.layout.routing.inspection import Frame, difference, inspect
-from ledare.layout.routing.lowering import lowering_pb2
-from ledare.layout.routing.lowering.messages import drawn_of_message, message_of
+from ledare.layout.routing.inspection import (
+    Frame,
+    difference,
+    inspect,
+    open_lowered,
+)
+from ledare.layout.routing.lowering.messages import message_of
 from ledare.layout.routing.lowering.results import Drawn
 from ledare.layout.rows.placed_pb2 import Rows
 from ledare.schematic.schematic import Block
@@ -40,19 +41,7 @@ PDKS = ("gf180mcuD", "sky130A")
 def _built(pdk: str) -> tuple[Block, Drawn, Rows]:
     """What the layout action of the pair on `pdk` drew: the schematic that
     it drew, its lowering's Drawn and the rows that it drew on."""
-    files = runfiles.Create()
-    assert files is not None
-    found = {
-        p.name: p for p in (Path(str(files.Rlocation(path))) for path in sys.argv[1:])
-    }
-    prefix = f"assisted_pair_{pdk}_"
-    circuit = Package.FromString(found[prefix + "circuit.binpb"].read_bytes())
-    drawn = found[prefix + "stick_drawn.binpb"].read_bytes()
-    return (
-        Block.of_package(circuit),
-        drawn_of_message(lowering_pb2.Drawn.FromString(drawn)),
-        Rows.FromString(found[prefix + "stick_lowered_rows.binpb"].read_bytes()),
-    )
+    return open_lowered([path for path in sys.argv[1:] if f"_pair_{pdk}_" in path])
 
 
 def _inspected(
@@ -124,6 +113,11 @@ class InspectionTest(unittest.TestCase):
                     if whole > sum(r.area for r in difference(drew)):
                         added += 1
             self.assertGreater(added, 0, pdk)
+
+    def test_files_that_are_no_one_layouts_are_refused(self) -> None:
+        for paths in (sys.argv[1:], []):
+            with self.assertRaisesRegex(ValueError, r"one \*_circuit\.binpb, not"):
+                open_lowered(paths)
 
 
 if __name__ == "__main__":

@@ -7,9 +7,9 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block")
+load("//ledare/layout:layout.bzl", "layout_output_files")
 load("//ledare/tests:pdks.bzl", "PDKS")
 load("//LICENSES:lint.bzl", "license_check")
-load(":lowered.bzl", "lowered")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -51,11 +51,12 @@ ledare_block(
 )
 
 # What each process's layout action drew of the pair's routing: the
-# lowering's Drawn and the rows that it drew on (lowered.bzl).
+# lowering's Drawn, the rows that it drew on and the schematic's circuit.
 [
-    lowered(
+    layout_output_files(
         name = "assisted_pair_%s_lowered" % pdk,
         layout = ":assisted_pair_%s_layout" % pdk,
+        output_group = "lowered",
     )
     for pdk in _PDKS
 ]
@@ -71,16 +72,13 @@ py_test(
     data = [":assisted_pair_%s_lowered" % pdk for pdk in _PDKS],
     python_version = PYTHON_VERSION,
     deps = [
-        "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout/routing:inspection",
         "//ledare/layout/routing:inspection_py_pb2",
         "//ledare/layout/routing/lowering",
-        "//ledare/layout/routing/lowering:lowering_py_pb2",
         "//ledare/layout/rows:placed_py_pb2",
         "//ledare/schematic",
         "//third_party/python:protobuf",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -98,12 +96,7 @@ py_binary(
     data = [":assisted_pair_%s.gds" % pdk for pdk in _PDKS] + [":assisted_pair_%s_lowered" % pdk for pdk in _PDKS],
     python_version = PYTHON_VERSION,
     deps = [
-        "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout/routing:inspection",
-        "//ledare/layout/routing/lowering",
-        "//ledare/layout/routing/lowering:lowering_py_pb2",
-        "//ledare/layout/rows:placed_py_pb2",
-        "//ledare/schematic",
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],

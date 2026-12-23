@@ -10,12 +10,16 @@ The radius is a viewing scope, not a field-solver cutoff. No geometry is changed
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal
 
+from ledare.circuit.circuit_pb2 import Package
 from ledare.layout.cell import Shape
 from ledare.layout.geometry import Rect
 from ledare.layout.routing import inspection_pb2
 from ledare.layout.routing.assistance import MatchedNets
+from ledare.layout.routing.lowering import lowering_pb2
+from ledare.layout.routing.lowering.messages import drawn_of_message
 from ledare.layout.routing.lowering.results import Drawn
 from ledare.layout.routing.lowering.rows_messages import shape_of_message
 from ledare.layout.rows.placed_pb2 import Rows
@@ -46,6 +50,34 @@ class Frame:
         if self.transform in ("mirror_y", "half_turn"):
             y0, y1 = self.y_sum_nm - y1, self.y_sum_nm - y0
         return Rect(x0, y0, x1, y1)
+
+
+def open_lowered(paths: Sequence[str]) -> tuple[Block, Drawn, Rows]:
+    """What a layout's build drew of its routing, for `inspect`: its
+    schematic, the lowering's drawing and the rows that it drew on, of the
+    files of the layout target's output group `lowered` at the runfiles paths
+    `paths`, as `$(rlocationpaths ...)` gives them."""
+    from python.runfiles import runfiles  # noqa: PLC0415
+
+    in_runfiles = runfiles.Create()
+
+    def read(suffix: str) -> bytes:
+        named = [path for path in paths if path.endswith(suffix)]
+        if len(named) != 1:
+            raise ValueError(
+                f"a layout's lowered files have one *{suffix}, not {len(named)}: "
+                f"{', '.join(paths) or 'no file'}"
+            )
+        found = in_runfiles.Rlocation(named[0]) if in_runfiles is not None else None
+        if not found:
+            raise FileNotFoundError(f"{named[0]} is in no runfiles")
+        return Path(found).read_bytes()
+
+    return (
+        Block.of_package(Package.FromString(read("_circuit.binpb"))),
+        drawn_of_message(lowering_pb2.Drawn.FromString(read("_drawn.binpb"))),
+        Rows.FromString(read("_lowered_rows.binpb")),
+    )
 
 
 def pair_name(net: str, counterpart: str) -> str:

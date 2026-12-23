@@ -1493,6 +1493,10 @@ def _block_layout_impl(ctx):
         # block's fill (ledare/layout/fill/fill_removed.proto), in binary.
         # `interface_candidate` and `interface_report`: unvalidated candidate
         # and inspection report written even when validation fails.
+        # `lowered`: what a diagram's or a script's drawing drew of its
+        # routing, the lowering's Drawn, the rows that it drew on and the
+        # schematic's circuit, which the routing inspection reads
+        # (`open_lowered`, docs/lowering.md, "Geometric inspection").
         # `physical_interface` and `interface_identity`: validated published
         # interface contract and its sibling producer expectation.
         OutputGroupInfo(
@@ -1511,6 +1515,7 @@ def _block_layout_impl(ctx):
             interface_identity = depset([interface_identity]),
             interface_report = depset([interface_report]),
             layout_script = depset(script),
+            lowered = depset([view.drawn, view.lowered_rows, ctx.outputs.circuit] if view else []),
             physical_interface = depset([physical_interface]),
             stick = depset(stick),
         ),

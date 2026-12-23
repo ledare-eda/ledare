@@ -381,7 +381,40 @@ use placed passive devices and synthetic native metal; the tests of routing on
 native rows that use real blocks, the current mirror's among them, are in
 `framework_tests`. The terminal-window utility lives in `layout/rows/window.rs`,
 shared with rows. The rows' placement, which the lowering reads the placed rows
-of, is [layout.md, The rows' code](../layout.md#the-rows-code).
+of, is [layout.md, The rows' code](layout.md#the-rows-code).
+
+### Choices and failures in Python
+
+`routing.pins.pinning(choices, why=...)` gives the `statements.py` records of a
+report of the lowering's choices, by the table that says which statement pins
+each ([lowering.md](../lowering.md#the-lowerings-choices-and-their-statements);
+`Pins`, its fields the report's): each room that no statement gave
+(`RoomTaken.stated`), in the report's order, a `two_cuts` or `single_cuts`
+record of its own, at one cut for the reason `why`; each open order that no
+statement gave (`order`); each side (`side`), which the report gives only where
+the solve chose it; and each gap pinned at its nm, each frame's by the frame's
+name, `""` where one frame is placed, as the rows' placement (`rows_placing`,
+`declarations.proto`) takes them. A room or an order that a statement gave is
+the layout's own, which it states already; a room of one way that none gave, as
+a drawing request's decision may offer, is pinned as any other, as its mode
+counts options alone. Read from a layout drawn with its choices open, those pins
+go into a request (`Pins.statements`, serialized as `statements.proto` and
+applied by `draw_lowering` / `statements::stating` before the routing is
+lowered, and the gaps to `rows_placing`), or back into the layout's source, in
+its own syntax.
+
+The drawing program locates a failure at the diagram's or script's places
+(`draw/failure_words.rs`). For Python clients,
+`ledare/layout/stick/diagram.py`'s `located` and the Python failure classes
+(`ConstraintError.located` and `noted`, `Unproven.located`,
+`Unanchored.located`, `BoxDependent.located`, each name given to the client's
+`locate`, and `WorkLimit.noted`, whose words name nothing, so that the client
+lists what its pass left open after them) do the same: each gives the failure of
+the same class with the same records and limits; a name in a statement that a
+reason quotes keeps its words, and the lowering's message refuses such a failure
+as the client's (`messages.failure_of`). A conflict's room a Python client may
+say in its own words too (`ConstraintError.located`'s `room_words`, which gives
+None for a room that it doesn't say), with the room's records as they were.
 
 The complete research history is checkpointed separately at `b5873ab`
 (`t3/routing-research-checkpoint`). Legacy sketch scheduling, pairing proposal
