@@ -2366,6 +2366,19 @@ layer dropped or added, each as the fixture says. A change to the layers that a
 device's drawing puts it on, a resistor's markers, say, runs it; a new device
 class adds a fixture.
 
+LVS also fails a layout whose extraction Magic warns of, whatever netgen says of
+the netlist, as what it compared may not be the layout as drawn: a transistor
+that misses a terminal, say, whose diffusion is then on its other terminal
+alone. The LVS test prints each warning with its place in the block's cell, in
+µm, and the extraction (`:<block>_<pdk>_extraction`) fails, naming them too. No
+exceptions file accepts one; the drawing there is what to change:
+
+```text
+LVS of dummy_switch_fa48b7af79e1 on sky130A: Circuits match uniquely.
+The extraction warns, so what LVS compared may not be the layout as drawn:
+  device missing 1 terminal; connecting remainder to node y, at (-0.515, 1.55) to (-0.365, 2.55) um
+```
+
 Each check below `finish`, DRC and LVS, sign-off, matching, symmetry,
 electromigration, the voltages, the resistors' currents, the poly's currents and
 the high-voltage wells, is a build action that writes its report, whether or not

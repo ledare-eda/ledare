@@ -19,7 +19,7 @@
 use std::collections::{HashMap, HashSet};
 
 use circuit_rust_proto::ledare::match_group::Electrical;
-use lvs_report_rust_proto::ledare::LvsReport;
+use lvs_report_rust_proto::ledare::{ExtractionWarning, LvsReport};
 use python_format::format_general;
 use symmetry_report_rust_proto::ledare::{
     CouplingPlacement, GroupParasitics as Group, MemberComparison as Comparison,
@@ -1017,6 +1017,19 @@ pub fn summary(report: &Report) -> Result<String, DivisionByZero> {
     Ok(lines.join("\n"))
 }
 
+/// An extraction's warning and where it is, in um.
+pub fn extraction_warning(warning: &ExtractionWarning) -> String {
+    let um = |nm: i64| python_format::format_g(nm as f64 / 1000.0);
+    format!(
+        "{}, at ({}, {}) to ({}, {}) um",
+        warning.text,
+        um(warning.x0_nm),
+        um(warning.y0_nm),
+        um(warning.x1_nm),
+        um(warning.y1_nm)
+    )
+}
+
 /// What LVS's test prints of its report, a line each, and whether the
 /// layout passes (`check_lvs`).
 pub fn lvs_lines(report: &LvsReport) -> (Vec<String>, bool) {
@@ -1032,6 +1045,15 @@ pub fn lvs_lines(report: &LvsReport) -> (Vec<String>, bool) {
             .unlike_sizes
             .iter()
             .map(|unlike| format!("  {unlike}")),
+    );
+    if !report.warnings.is_empty() {
+        lines.push(
+            "The extraction warns, so what LVS compared may not be the layout as drawn:"
+                .to_string(),
+        );
+    }
+    lines.extend(
+        (report.warnings.iter()).map(|warning| format!("  {}", extraction_warning(warning))),
     );
     let passed = report.netlists_match && report.properties_match;
     if !passed {

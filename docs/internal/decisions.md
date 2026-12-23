@@ -845,9 +845,10 @@ judge-only `config`, plus `ledare/toolbox/drc:drc_adapt`) in
 `:<block>_<pdk>_signoff` (`//blocks:signoff_tests --test_filter=drc`); LVS runs
 the PDK's configured `lvs` tool (`PdkInfo.lvs`: reference netlist writer plus
 Magic/netgen comparison) and is judged as Ledare's own invariant
-(`:<block>_<pdk>_lvs`, `//blocks:lvs_tests`). Post-layout results require
-passing LVS for the layout from which they were extracted; simulation alone
-cannot establish that the circuit is the intended one.
+(`:<block>_<pdk>_lvs`, `//blocks:lvs_tests`), which any warning of Magic's
+extraction fails, for no block to except. Post-layout results require passing
+LVS for the layout from which they were extracted; simulation alone cannot
+establish that the circuit is the intended one.
 [Details](decisions/signoff.md#post-layout-specs).
 
 **A layout's wires and cuts are held to the PDK's electromigration limits**, and

@@ -2278,6 +2278,55 @@ format); removing `Verification.magicrc` and `netgen_setup` from `pdk.proto` in
 the same change (would alter the compiled descriptor bytes and rerun ~12,900
 downstream actions).
 
+**Any warning of Magic's extraction fails LVS, and stops the extraction with
+parasitics; no block lists one.** Magic keeps what it warns of as it extracts, a
+device that misses a terminal or a node without a name, as feedback entries, a
+text and a box each, and prints only their number. netgen can't see what they
+say: a dummy switch whose two sides one diffusion joins round its gate's end is
+extracted with all of its diffusion on its drain and none on its source
+(`as=0`), and matches uniquely. One crate runs each of Magic's extractions, for
+LVS and, twice, with parasitics (toolbox/extraction/magic_extraction.rs): it has
+Magic save its feedback after the caller's script (`feedback save`), reads each
+entry with its place in the top cell's frame, and refuses a run whose feedback
+is missing or isn't as many entries as Magic counts, so that none read is none
+warned of. LVS's report holds them (`LvsReport.warnings`), and each makes
+`netlists_match` false, as a capacitor of another size makes `properties_match`,
+so that every reader of the verdict, the post-layout checks and a parent's among
+them, takes the layout as one that fails LVS; the test and the sign-off table
+print each with its place. The extraction with parasitics fails instead, naming
+the GDS, the PDK and each warning, as it does for a pin on nothing: its result
+is what simulations read, and nothing may simulate a netlist that may not be of
+the layout as drawn.
+
+No warning is a block's to accept, as nothing else of LVS's is: on 2026-12-23 no
+block's layout left one on either PDK, nor did any other of the 707 that the
+repository's targets draw but four fixtures' with an N+ diode on SKY130. Theirs
+is the one that says nothing of the netlist, "Could not determine device
+boundary", which the crate leaves out by its words (`HARMLESS`): SKY130's tech
+file extracts the diode as a subcircuit, whose width and length Magic looks for
+along an edge that it shares with its other terminal; the diode's is under it,
+and it is written with its area and perimeter, measured of its diffusion, alone.
+A device that is written with a width and a length gets nought for both there,
+which LVS's comparison of sizes fails. The rows' end dummies, which Magic warned
+of until it was patched ("A transistor with its source and drain on one net has
+each side's diffusion"), warn no more. Nor does a label on two pieces of metal:
+LVS extracts with Magic's unique names, by which the second piece's `vss`
+becomes `vss_uq0`, a net that netgen compares, joined to the first by a placed
+block's metal or not.
+`//ledare/layout/stick/cases:dummy_switches_check_test_<pdk>` holds both checks
+on the joined dummy switch and the extraction on a bent gate. *Rejected:* the
+warnings as a check of the exceptions file (each is a layout that Ledare drew
+otherwise than Magic reads, to be fixed in the drawing or, where Magic is wrong
+of every layout alike, left out once here); a verdict of their own beside
+`netlists_match` (each reader of LVS's verdict would have to know it, and one
+that didn't would pass the layout); the warnings in the extraction's message for
+its readers to refuse (the planning, the symmetry check and scratch code each,
+where a result that isn't written can't be read); turning off Magic's unique
+names, so that it warns of a label on two pieces (pieces of one name are one net
+in its netlist, which would hide an open); a patch of Magic's that drops the
+diode's warning (a rule of its own in Magic for one that Ledare can tell by its
+words).
+
 **The devices that Ledare draws are held to each PDK's rules of device
 recognition by fixtures of Ledare's own, which the PDK's own KLayout LVS deck
 and Ledare's LVS each run; a class that the GDS doesn't carry is the circuit's,

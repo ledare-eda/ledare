@@ -249,7 +249,8 @@ pub fn layout_line() -> Line {
 
 /// LVS (`lvs_line`): whether the layout's devices, sizes, connections and
 /// bodies are the schematic's, as its test holds them; each size that
-/// differs an item, which falls short.
+/// differs, and each warning of the extraction's, an item, which falls
+/// short.
 pub fn lvs_line(report: &lvs_report_rust_proto::ledare::LvsReport) -> Line {
     let by = "Magic's extraction, compared with the schematic by netgen";
     let made = if report.netlists_match && report.properties_match {
@@ -260,14 +261,19 @@ pub fn lvs_line(report: &lvs_report_rust_proto::ledare::LvsReport) -> Line {
         if !report.properties_match {
             problems.push("device sizes differ".to_string());
         }
-        problems.extend(report.unlike_sizes.iter().cloned());
+        let mut found = report.unlike_sizes.clone();
+        found.extend(
+            (report.warnings.iter())
+                .map(layout_reading::extraction_warning)
+                .map(|warning| format!("the extraction warns of {warning}")),
+        );
+        problems.extend(found.iter().cloned());
         Line {
-            items: report
-                .unlike_sizes
-                .iter()
-                .map(|size| Item {
-                    item: size.clone(),
-                    detail: size.clone(),
+            items: found
+                .into_iter()
+                .map(|item| Item {
+                    detail: item.clone(),
+                    item,
                     over: true,
                     ..Default::default()
                 })

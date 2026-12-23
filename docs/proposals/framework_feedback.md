@@ -201,25 +201,6 @@ had isn't recorded: it comes back if it costs again.
   each port's resistance to each device terminal on its net, which a block with
   a ratio or a sense point reads, as the symmetry test reads couplings.
 
-- **Magic's extraction warnings reach no check** (commit cffc31f24, commit
-  16f82bbb7). SKY130's antenna probe found Magic's `extract all` leaving
-  feedback entries that no test prints, as LVS passes:
-
-  - "device missing 1 terminal; connecting remainder to node vss" at each of the
-    rows' 12 end dummies in the current DAC, the mirror bank and the
-    resistor-load preamplifier, which no other block's warns of;
-  - "Label "vss" attached to more than one unconnected node", and `vdd`'s, in
-    the DAC comparator, which `finish` finds connected.
-
-  A warning that marks a real open or a device extracted otherwise than drawn
-  would pass the same way. Magic prints none of them: the antenna check, which
-  extracts every sky130A layout in DRC's action since commit 16f82bbb7, sees
-  them only in `feedback count`, the same 12 and 4 before its own check, and
-  keeps them out of DRC's report, as they are about the netlist that LVS
-  compares. *Proposal:* the extraction reports its feedback entries with their
-  text (`feedback find` gives each), and a test fails on any that it doesn't
-  expect, the end dummies' named once by the rows.
-
 - **Shapes of one net that its runs join through a bend are kept apart** (commit
   7cd391373, Commit b69545f62). The lowering keeps two items of a net a space
   apart on each layer unless a run between them joins them on its layer; one
