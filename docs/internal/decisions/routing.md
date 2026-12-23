@@ -15281,10 +15281,19 @@ changing geometry. Unmapped neighbors are reported, and unsupported hierarchy or
 partial intent selection raises an error. The report uses a package-owned proto;
 normalized runs retain every contributing segment name as candidate provenance,
 not exact per-segment attribution. Native row shapes use geometric owner names.
-*Rejected:* summing overlapping rectangles; choosing a physical frame from
-circuit symmetry; presenting equal geometry as matching/signoff; calling the
-viewing radius a coupling cutoff; requiring a persistent routing schema or
-Python source round-trip to provide useful inspection.
+What a target's layout drew comes from the layout target's output group
+`lowered`, the lowering's `Drawn`, its rows and the circuit, which
+`open_lowered` reads, so that another repository can inspect its own blocks.
+They are the block's own drawing's, so rows that place a subcell are refused:
+its metal is in neither, the schematic is flat all the same, and the routes
+outside it could agree where those inside don't. *Rejected:* making the drawers
+public for it, which draw in a tool's process and would be an API to keep, where
+the build has drawn the layout already; a target of the files for each block,
+where a `filegroup` of the output group serves the few that want them; summing
+overlapping rectangles; choosing a physical frame from circuit symmetry;
+presenting equal geometry as matching/signoff; calling the viewing radius a
+coupling cutoff; requiring a persistent routing schema or Python source
+round-trip to provide useful inspection.
 
 **Separate assistance integration from further block adoption.** A complete
 native-row specimen checks inspection and DRC/LVS on both PDKs, its graph in

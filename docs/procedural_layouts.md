@@ -138,8 +138,8 @@ A script reads these at its top level and in its functions alike:
   `snap_up(nm)` and `snap_down(nm)`. A layer that the PDK lacks fails at the
   call.
 - **`matched_nets(net)`**, the schematic's pair of `net` and its image, of `a`,
-  `b`, `capacitance` and `resistance`, as routing/assistance.py's `MatchedNets`
-  finds and checks it.
+  `b`, `capacitance` and `resistance`
+  ([lowering.md, Optional schematic assistance](lowering.md#optional-schematic-assistance)).
 - **`port_group(name)`** and **`part(name).port_group(group)`**, the schematic's
   ordered port groups
   ([Naming what the schematic names](#naming-what-the-schematic-names)).
@@ -1151,18 +1151,12 @@ subcells' pins, and whose symmetry test compares them as any wire
 each drawn by a call of `unit` with its index, which a call of `slice` with the
 same index places, three calls at each level, the middle slice mirrored; and
 `sliced_row`, the same slices side by side in one row, the middle one mirrored,
-beside X3, an instance of `drawn`. A tool or a test runs the Rust steps as
-subprocesses through `ScriptLayout(..., subcell_depth = 2)` (below), drawing
-each level's subcells the deepest first and then the block, at the depth that
-the block's reference gives, and each fixture's `_goldens_alike_test` holds its
-drawing there to its build's; `subcells_test` draws `drawn_cut` and
-`drawn_nested` at `drawn`'s schematic and holds the refusal of a depth too
-small. The host's fixtures `subcells_*` hold each plan and each refusal
-(`@ledare//ledare/layout/procedural:fixtures_test`), `subcells_nested_calls` a
-call's part with its arguments, the refusals of a call those of
-`subcells_call_*`, `subcells_row` three calls in one row, and `subcells_row_*`
-the refusals of a row's list, of a subcell with an axis and of one that draws a
-pair's member among other cells; and
+beside X3, an instance of `drawn`. The host's fixtures `subcells_*` hold each
+plan and each refusal (`@ledare//ledare/layout/procedural:fixtures_test`),
+`subcells_nested_calls` a call's part with its arguments, the refusals of a call
+those of `subcells_call_*`, `subcells_row` three calls in one row, and
+`subcells_row_*` the refusals of a row's list, of a subcell with an axis and of
+one that draws a pair's member among other cells; and
 `@ledare//ledare/layout/stick:procedural_comparisons_test` holds a script's
 subcell, `subcells_tail`, to a diagram's: the same parts, byte for byte, though
 each reads the cut by its own rule, and the subcell's rows declared and placed
@@ -1749,21 +1743,12 @@ the plan finds none
    of cells and finishes, and writes what a diagram's drawing writes, which the
    block's checks, golden, tables and parents read.
 
-`bazel build :<block>_<pdk>_layout` draws it. A sweep, a standalone golden test
-or a parent's tool that draws the block at parameters that no target declares
-runs the same two Rust steps as subprocesses through `ScriptLayout`
-(`ledare/layout/drawers/script_drawer.py`), given the block's reference,
-`script:`, and a parent's children's cells, drawn first
-(ledare/layout/child_cells.py), as a diagram's are, after the host's plan, which
-finds a script's subcells, each drawn first, level by level, as
-[Subcells](#subcells) says (`drawn_by_program`); a test draws a script of its
-own so too, as drawers/'s script_drawer_test.py does. A test or a tool that
-reads what the host writes takes it from `ScriptLayout`: `written`, the host's
-run alone, its declarations, statements, rows and `Expanded` read, of a script
-without subcells, whose block's run places no cells that their drawings draw,
-and `drawn`, the drawing with the `Expanded` and what the lowering drew of each
-thing, as the double tail's layout test and inspection read them. To try a piece
-of a script outside its block, run the host as the block's action does:
+`bazel build :<block>_<pdk>_layout` draws it. To draw the block at other
+parameters, declare a [variant](writing_a_block.md#variants), or a
+[sweep](sweeps.md) of many: each point's layout is drawn by the same steps. To
+compare two nets' routes and what is near them, read what the lowering drew
+([lowering.md, Geometric inspection](lowering.md#geometric-inspection)). To try
+a piece of a script outside its block, run the host as the block's action does:
 `bazel aquery 'mnemonic(LedareScriptLayout, //blocks/<block>:<block>_<pdk>_layout)'`
 prints its command line, which takes a script in `scratch/` in place of the
 block's.

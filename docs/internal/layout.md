@@ -22,6 +22,126 @@ Unit and integration tests of row placement, lowering, child placement, and
 `Geometry`, `Placement`, `Shape`, and `Pin` records directly (`cell.proto`,
 `placement.proto`) and run `draw_rows`, `draw_lowering`, and `draw_finishing`.
 
+## Drawing in a tool's or a test's process
+
+A test, or a tool in this repository, that draws a block at parameters that no
+target declares runs the build's Rust steps as subprocesses, through
+`DiagramLayout` for a stick diagram and `ScriptLayout` for a procedural layout
+(`ledare/layout/drawers/`, which only this repository can depend on). The public
+guides send other projects to a variant or a sweep instead.
+
+- **A parent is given its children's cells**, drawn first by the layouts of the
+  children that its target declares, and theirs (`DiagramLayout`'s `children`,
+  `child_cells.drawn` and `child_cells.draw`, `--child-layout`), and a parent
+  drawn without them is refused. The build finds a child's cells by its module's
+  name alone (`ChildCell.of_library`, `--child-cells`), as the drawing program
+  does. `ChildCells.cell` finds them by the generator and the parameters that
+  made the block. `parent_drawn_drawn_golden`, `grandparent_drawn_drawn_golden`
+  and `placing_drawn_golden` in `ledare/tests/stick_block_test` hold such
+  drawings to the cells that the build drew.
+- **Subcells are drawn first**, the deepest first, and then the block, at the
+  `subcell_depth` that the block's reference gives. A script's are found by the
+  host's plan (`drawn_by_program`). A call deeper than that depth is refused as
+  in the build. Each fixture's `_drawn_golden` and `_goldens_alike_test` hold
+  these drawings to the build's, and `subcells_test` draws `drawn_cut` and
+  `drawn_nested` at `drawn`'s schematic.
+- **What the host writes** a test or a tool takes from `ScriptLayout`:
+  `written`, the host's run alone, its declarations, statements, rows and
+  `Expanded` read, of a script without subcells, whose block's run places no
+  cells that their drawings draw; and `drawn`, the drawing with the `Expanded`
+  and what the lowering drew of each thing. `script_drawer_test.py` draws a
+  script of its own so.
+- **`DrawnLayout`** holds a drawing read back: `lowered`, the lowering's `Drawn`
+  (`--drawn`), `lowered_rows`, the rows that it drew on (`--lowered-rows`), None
+  where the steps placed no native rows, `rows`, the same as converted records,
+  `choices`, the block's and its subcells' reports, and `describe()`, which
+  prints the rows' description and starts no new tap-distance solve.
+
+A tool that only reads what a target's layout drew needs no drawer: the layout
+target's output group `lowered` has the lowering's `Drawn`, its rows and the
+circuit, and `open_lowered` of `routing:inspection` reads them
+([lowering.md, Geometric inspection](../lowering.md#geometric-inspection)).
+
+## Rows in Python tests
+
+The rows' own tests build row declarations in Python. Blocks write the same in a
+stick diagram or a procedural layout ([layout.md, Rows](../layout.md#rows)).
+
+| A script's word | In the rows' tests | Of `ledare.layout.rows` |
+| -- | -- | -- |
+| `row(...)` | `row(...)` | `declarations` |
+| `rail(name, net, width = nm)` | `tap(net, name=..., rail_width=nm)`, whose `width=nm` states the taps' diffusion width, which no diagram or script does | `declarations` |
+| `rail(..., ring = upper)` | `ring(top, *rows, bottom, name=...)` | `declarations` |
+| `resistors(...)` | `resistors("R1 \| R2", name="loads", tap="down")` | `native` |
+| `capacitors(...)` | `Capacitors(("CC",), "cc", "left")` | `native` |
+| `capacitor_units(...)` | `CapacitorUnits(places, name, legs, turned=..., right=...)` | `native` |
+| `cells(...)` | `Instances`, or `instances("X1 X2", name="stages", mirrored=("X1",), turned={"X2": 90})` of `testing` | `native` |
+| `frame(...)` | `frame(...)` | `native` |
+| a gap left out, `least_gap(a, b, nm)`, `exact_gap(a, b, nm)` | `auto`, `at_least(nm)`, a number of nm, one for each gap from the top | `placed` |
+
+Placement gives them `NativeRows`, whose `strips` (and `Placed.strips`) has each
+resistor's strips. `PlaceRequest.rail_widths` (`rows/placement.proto`,
+`rail_widths={"mid": nm}`) is the older way to state a rail's height, still
+taken for taps without their own `rail_width`; giving both is an error. The
+statements on rows are `ledare.layout.statements`. The tests also write corpora
+of rows as text, a line for each row, with `tap <net>` for a row of taps and `#`
+before a comment, which `rows/testing.py` reads into rows.
+
+### What `NativeRows` gives
+
+`place_rows` takes one flat list of rows, top to bottom. Each row and tap needs
+a unique name (letters, digits and underscores); transistor rows must state
+`sd`. The `|` axis of a mirrored row, diffusion sharing, finger splitting and
+`dummies` work as layout.md's [Rows](../layout.md#rows) says. `NativeRows.row`
+resolves a row by its name. Contacts have stable names, real M1 landing windows,
+supporting rectangles and escape directions; `.sources` selects bundle bindings
+in physical left-to-right order. Tap rails are also named contacts. These
+bindings in `native.pins` are **not exported module pins**. The author must
+connect and export every required net.
+
+`native.objects` contains `row.<name>` active-region bounds,
+`native.<contact-name>` supporting rectangles (including rails), and
+`metal.<row-name>.<net>` per-net M1 bounding boxes. `.obstacle` on a
+`NativeRow`, and on the lowering's `Row` and `Contact`
+(`routing/lowering/rows.py`), returns the corresponding name.
+`native.object_layers` gives each row's bound the row's own layers, those that
+its shapes conduct on or join (its diffusion, poly, contacts and metal, not its
+wells and implants), a row of cells' those below the routing's metals, none of
+`m1` to `m5` and their cuts, and a cell's shape on one of those, that layer (see
+[Rows of cells](../layout.md#rows-of-cells)); the other objects stand for every
+layer. `draw/lowering_request.rs`'s `objects_of` builds the `Object` records
+that the lowering takes, each with its layers and spaces of its own, its row,
+its role there (its bound, rail, box of one net's metal or contact's support)
+and its net, which the lowering's tie-breaks read in place of the names. A
+bounding box can contain empty space; native shapes in the drawn cell remain the
+physical clearance obstacles. The result also exposes the native shapes, actual
+row envelopes and finger/dummy accounting.
+
+Of frames side by side: `native.frames` gives each frame as placed: its offset
+across, its envelope and its extent (`NativeFrame`); `native.frame_gaps` the
+gaps between them as stated, `native.frames_free` which of them a lowering may
+widen, `native.align` how they are aligned and `native.aligned` the row of each
+frame that the alignment holds; and each row's `frame` its frame's name.
+`native.stated` holds each frame's gaps in turn, and `native.adjacent` each
+gap's two rows.
+
+`rings` gives each guard ring as placed, and `plates` the top plates of a row of
+a capacitor and of each row of capacitor units.
+
+## The rows' code
+
+Native placement is the rows' package's (`ledare/layout/rows`): each stage is a
+module of the crate `rows` there (`rows/*.rs`), tested beside it, which Python
+calls through the extension `_placement`, and `native.py` places through one
+call on messages, `place` (`rows/placement.proto`), which checks the rows with
+`checking::native_problems` (`rows/checking.rs`). The crate `rows_inputs`
+(`rows/inputs.rs`), which `rows/inputs.py` calls, derives that request from the
+layout's schematic and statements and checks the schematic's pairs; what the
+lowering reads of the placed rows is `rows/placed.py` and `rows/facing.py`, in
+the crate `placed`; the devices' drawing is `devices/` (`primitives.py`,
+`mos.py`, `passives.py`, in the crate `devices`), and the spacing `spacing.py`,
+in the crate `spacing`, both through the extension `_core`.
+
 ## Profiling a layout
 
 A layout is drawn by the drawing program, `//ledare/layout/draw:draw`, a Rust

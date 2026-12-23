@@ -429,10 +429,14 @@ py_library(
     deps = [
         ":assistance",
         ":inspection_py_pb2",
+        "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:cells",
+        "//ledare/layout:errors",
         "//ledare/layout/routing/lowering",
+        "//ledare/layout/routing/lowering:lowering_py_pb2",
         "//ledare/layout/rows:placed_py_pb2",
         "//ledare/schematic",
+        "@rules_python//python/runfiles",
     ],
 )
 
@@ -451,6 +455,7 @@ py_library(
             "//ledare/layout:errors",
             "//ledare/layout/routing/lowering",
             "//ledare/layout/routing/lowering:lowering_py_pb2",
+            "//ledare/layout/rows:placed_py_pb2",
             "//ledare/pdk",
             "//ledare/pdk:testing",
             "//ledare/schematic",

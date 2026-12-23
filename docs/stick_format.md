@@ -1704,10 +1704,6 @@ bounds and any named cells' stated areas, refusing a cell that states none and
 any statement area overlapping or touching another statement's exclusion or an
 unnamed placed block's stated exclusion.
 
-A tool such as a sweep draws a diagram parent by running the Rust steps as
-subprocesses through `DiagramLayout`, drawing its children first and giving
-their cells to the parent's drawing.
-
 #### Rails
 
 ```

@@ -49,8 +49,8 @@ which name the diagram's line, and each failure of the lowering's whose
 records name the graph's things, a conflict, an unproven separation,
 unanchored coordinates, values that the box decides and a work limit's
 open choices, with each thing of the diagram's in it named by its place,
-through the expansion's provenance and its index (`located`). No block
-code runs in any of them: the
+through the expansion's provenance and its index (draw/failure_words.rs's
+`located`). No block code runs in any of them: the
 parameters are decoded by the descriptors of the block's protos, which
 the build gives, and the schematic is the circuit that the block's
 `name_<pdk>_schematic_circuit` wrote.

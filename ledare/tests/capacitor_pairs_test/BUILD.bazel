@@ -6,8 +6,8 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions")
+load("//ledare/layout:layout.bzl", "layout_output_files")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
-load("//ledare/tests/assisted_pair:lowered.bzl", "lowered")
 load("//LICENSES:lint.bzl", "license_check")
 
 package(
@@ -72,9 +72,10 @@ ledare_block(
 # (axes_test.py), and the drawing's report of the level that keeps the
 # transistors' rows together. Small: it reads a few files.
 [
-    lowered(
+    layout_output_files(
         name = "%s_%s_lowered" % (block, pdk),
         layout = ":%s_%s_layout" % (block, pdk),
+        output_group = "lowered",
     )
     for block in ("beside", "one_frame")
     for pdk in _PDKS
