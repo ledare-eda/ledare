@@ -1191,6 +1191,8 @@ pub(super) fn build(
         contact_pairs: logical.contact_pairs,
         contacts_reversed: logical.contacts_reversed,
         contacts_off_mapping: logical.contacts_off_mapping,
+        heights: logical.heights,
+        heights_between_frames: logical.heights_between_frames,
     };
     (statements, stats)
 }

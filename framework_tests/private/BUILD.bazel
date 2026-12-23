@@ -3891,6 +3891,10 @@ _LAYOUT_VIEWS = [
     "//blocks/double_tail:double_tail_procedural_gf180mcuD_view",
     "//blocks/double_tail:double_tail_procedural_sky130A_view",
     "//blocks/double_tail:double_tail_sky130A_view",
+    "//blocks/fd_ota:fd_ota_gf180mcuD_view",
+    "//blocks/fd_ota:fd_ota_sky130A_view",
+    "//blocks/fd_ota:fd_ota_top_to_bottom_gf180mcuD_view",
+    "//blocks/fd_ota:fd_ota_top_to_bottom_sky130A_view",
     "//blocks/folded_cascode:folded_cascode_gf180mcuD_view",
     "//blocks/inverter:inverter_gf180mcuD_view",
     "//blocks/inverter:inverter_sky130A_view",
@@ -3925,14 +3929,15 @@ _LAYOUT_VIEWS = [
 ]
 
 # Every free item, as the lowering placed it (Proportional and Mask) and as
-# Logical stands it, stands within the region that the layout view draws
-# where it may stand; Logical stands every pair that the lowering mirrors
-# mirrored, a row's contacts in their order, and reports no conflict, on every
-# block's view, read from its page and its summary (layout_view_regions_test.py;
-# docs/internal/decisions/layout_library.md, "The layout view draws where a free item
-# may stand ..." and "The Logical placement across is solved exactly ...").
-# Its views are built by the blocks' layout actions, which other tests build
-# too.
+# Logical stands it, stands within the region that the layout view draws where it
+# may stand. Logical stands every pair that the lowering mirrors mirrored, and a
+# row's contacts and every order up and down, between two frames too, in their
+# order; no two wires of different nets lie on each other there; and it reports no
+# conflict. This holds on every block's view, read from its page and its summary
+# (layout_view_regions_test.py; docs/internal/decisions/layout_library.md, "The
+# layout view draws where a free item may stand ...", "The Logical placement
+# across is solved exactly ..." and "Logical holds every order up and down ...").
+# Its views are built by the blocks' layout actions, which other tests build too.
 py_test(
     name = "layout_view_regions_test",
     size = "small",

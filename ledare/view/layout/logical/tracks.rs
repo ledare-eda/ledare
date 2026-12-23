@@ -234,6 +234,20 @@ pub(super) fn discover(
             }
         }
 
+        // Each track and row between which a piece of a column runs, the track
+        // above.
+        let mut joined_above: BTreeSet<(String, String)> = BTreeSet::new();
+        for seg in &graph.segments {
+            let (upper, lower) = match seg.direction.as_known() {
+                Some(segment::Direction::UP) => (&seg.end, &seg.start),
+                Some(segment::Direction::DOWN) => (&seg.start, &seg.end),
+                _ => continue,
+            };
+            if let (Some(u), Some(l)) = (line_of_item(upper), line_of_item(lower)) {
+                joined_above.insert((u, l));
+            }
+        }
+
         for (fn_key, _, f_rows) in frame_order {
             let f_tracks = frame_tracks_map.get(fn_key).cloned().unwrap_or_default();
             let track_at: BTreeMap<&str, usize> = f_tracks
@@ -253,7 +267,8 @@ pub(super) fn discover(
                     let escapes_up = escapes
                         .get(&(t.to_owned(), rname.clone()))
                         .is_some_and(|sides| sides.contains(&true));
-                    if ordered || escapes_up {
+                    let joined = joined_above.contains(&(t.to_owned(), rname.clone()));
+                    if ordered || escapes_up || joined {
                         least = least.max(ti + 1);
                     }
                 }
@@ -657,6 +672,8 @@ pub(super) fn discover(
 
             placed_rows_by_frame.insert((*fn_key).clone(), rows_top_down.clone());
             let mut st: Vec<(char, String)> = Vec::new();
+            // What stands on each line of `st`: a row, or a lane's members.
+            let mut standing: Vec<Vec<String>> = Vec::new();
             for s_idx in 0..=rows_top_down.len() {
                 let slot_ents: Vec<String> = f_groups
                     .iter()
@@ -738,14 +755,24 @@ pub(super) fn discover(
                         solo_lanes.insert(lname.clone(), members);
                         st.push(('s', lname));
                     }
+                    standing.push(mems);
                 }
                 if s_idx < rows_top_down.len() {
                     let rn = &rows_top_down[s_idx];
                     let is_rail = row_kinds.get(rn) == Some(&RowKind::Taps);
                     st.push((if is_rail { 'R' } else { 'r' }, rn.clone()));
+                    standing.push(vec![rn.clone()]);
                 }
             }
             frame_stacks.insert((*fn_key).clone(), st);
+            // The next frames' lanes keep to this stack where an order leads
+            // through it, so that all of the stacks can hold together.
+            if f_idx + 1 < frames_top_down.len() {
+                state_stack(&mut dag_edges, &standing);
+                for (k, reached) in &mut reach_y_cache {
+                    *reached = reachable_set(&dag_edges, k);
+                }
+            }
         }
 
         let resolve_ent =
@@ -815,6 +842,46 @@ pub(super) fn discover(
         kind_of_line,
         solo_lanes,
         ordered_by,
+    }
+}
+
+/// Adds to `above` that each line of a frame's stack, of the things that are
+/// `standing` on it, stands above the next, and that what stands on one line
+/// stands above and below the same things.
+fn state_stack(above: &mut BTreeMap<String, BTreeMap<String, String>>, standing: &[Vec<String>]) {
+    let why = || "stack".to_owned();
+    for things in standing.iter().filter(|things| things.len() > 1) {
+        let mut below: Vec<String> = Vec::new();
+        for thing in things {
+            below.extend(
+                above
+                    .get(thing)
+                    .into_iter()
+                    .flatten()
+                    .map(|(l, _)| l.clone()),
+            );
+        }
+        for lower in above.values_mut() {
+            if things.iter().any(|thing| lower.contains_key(thing)) {
+                for thing in things {
+                    lower.entry(thing.clone()).or_insert_with(why);
+                }
+            }
+        }
+        for thing in things {
+            let lower = above.entry(thing.clone()).or_default();
+            for l in &below {
+                lower.entry(l.clone()).or_insert_with(why);
+            }
+        }
+    }
+    for two in standing.windows(2) {
+        for upper in &two[0] {
+            let lower = above.entry(upper.clone()).or_default();
+            for l in &two[1] {
+                lower.entry(l.clone()).or_insert_with(why);
+            }
+        }
     }
 }
 

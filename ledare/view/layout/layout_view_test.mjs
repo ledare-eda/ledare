@@ -1457,6 +1457,63 @@ test("a via near the viewport's edge keeps both arrows and their labels, though 
   }
 });
 
+test("frames' names stand together under the lowest frame in Logical, and under their own in Proportional", async () => {
+  const scene = sampleSceneData();
+  // Three side by side, the middle one beside the middle of the first, its name
+  // too long to stand between its neighbours'.
+  scene.frames = [
+    { name: "first", l: [-80, 0, -40, 100], p: [-2500, 0, -900, 3000] },
+    {
+      name: "a_middle_one",
+      l: [-38, 40, -10, 60],
+      p: [-800, 1200, 0, 1800],
+    },
+    { name: "last", l: [-8, 20, 80, 90], p: [100, 600, 2500, 2700] },
+  ];
+  const { root } = await mountFixture(728, 600, scene);
+  const api = root._layoutView;
+  const v = api.view;
+  const ctx = v.canvas.getContext("2d");
+  let names = [];
+  const fillText = ctx.fillText.bind(ctx);
+  ctx.fillText = (text, x, y) => {
+    if (String(text).startsWith("frame: ")) {
+      const half = ctx.measureText(text).width / 2;
+      names.push({ x0: x - half, x1: x + half, y });
+    }
+    return fillText(text, x, y);
+  };
+  for (const [mode, box] of [
+    ["logical", "l"],
+    ["prop", "p"],
+  ]) {
+    api.setMode(mode, true);
+    api.pin({ kind: "entity", index: 0 });
+    names = [];
+    api.pin(null);
+    names = names.slice(-3);
+    assert.equal(names.length, 3);
+    const bottoms = scene.frames.map((f) => v.y - f[box][1] * v.scale);
+    const lowest = Math.max(...bottoms);
+    names.forEach(({ y }, i) => {
+      if (mode === "logical") {
+        assert.ok(y > lowest && y < lowest + 30 * v.ratio, `${i}: ${y}`);
+      } else {
+        assert.ok(Math.abs(y - bottoms[i] - 6 * v.ratio) < 0.5, `${i}: ${y}`);
+      }
+    });
+    if (mode === "logical") {
+      for (const [a, b] of [
+        [names[0], names[1]],
+        [names[1], names[2]],
+      ]) {
+        assert.ok(a.x1 < b.x0 || Math.abs(a.y - b.y) >= 9 * v.ratio);
+      }
+      assert.notEqual(names[0].y, names[1].y);
+    }
+  }
+});
+
 test("overlay tags never overlap on opposing vertical arrows or dense open-order statements", async () => {
   const scene = sampleSceneData();
   // Opposing vertical arrows like `t_outp_outn_pmos`.

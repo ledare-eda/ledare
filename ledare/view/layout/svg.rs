@@ -150,16 +150,8 @@ pub fn render(
                 (x1 - x0).max(0.0),
                 (y1 - y0).max(0.0)
             );
-            if !f.name.is_empty() {
-                let _ = writeln!(
-                    out,
-                    "<text x=\"{:.1}\" y=\"{:.1}\" fill=\"#94a3b8\" font-family=\"monospace\" font-size=\"9\">frame: {}</text>",
-                    x0 + 4.0,
-                    y1 + 11.0,
-                    escape_xml(&f.name)
-                );
-            }
         }
+        frame_names(scene, use_prop, to_svg, &mut out);
     }
     for ax in &scene.axes {
         let a = if use_prop { ax.p } else { ax.l };
@@ -332,4 +324,45 @@ fn escape_xml(s: &str) -> String {
         }
     }
     out
+}
+/// The names of frames that stand side by side, as js/draw_scene.mjs draws them:
+/// in Logical together under the lowest frame, on as many lines as they need, and
+/// else each under its own.
+fn frame_names(
+    scene: &Scene,
+    use_prop: bool,
+    to_svg: impl Fn(f64, f64) -> (f64, f64),
+    out: &mut String,
+) {
+    let mut named: Vec<(f64, f64, &str)> = (scene.frames.iter())
+        .map(|f| {
+            let b = if use_prop { f.p } else { f.l };
+            let (x, y) = to_svg(b[0], b[1]);
+            (x + 4.0, y, f.name.as_str())
+        })
+        .collect();
+    let lowest = named.iter().map(|n| n.1).fold(f64::NEG_INFINITY, f64::max);
+    named.retain(|n| !n.2.is_empty());
+    named.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut ends: Vec<f64> = Vec::new();
+    for (x, own, name) in named {
+        let mut y = own;
+        if !use_prop {
+            // A character of a 9 px monospaced font is about 5.4 px wide.
+            let end = x + 5.4 * format!("frame: {name}").chars().count() as f64 + 6.0;
+            let line = ends.iter().position(|&end| end <= x);
+            let line = line.unwrap_or_else(|| {
+                ends.push(0.0);
+                ends.len() - 1
+            });
+            ends[line] = end;
+            y = lowest + 11.0 * line as f64;
+        }
+        let _ = writeln!(
+            out,
+            "<text x=\"{x:.1}\" y=\"{:.1}\" fill=\"#94a3b8\" font-family=\"monospace\" font-size=\"9\">frame: {}</text>",
+            y + 11.0,
+            escape_xml(name)
+        );
+    }
 }

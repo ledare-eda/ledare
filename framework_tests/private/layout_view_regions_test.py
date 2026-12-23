@@ -10,7 +10,9 @@ whose placement holds the orders, a row's contacts in their order, and stands
 a mirror pair mirrored about its axis, or reports the inputs that can't hold
 together (docs/internal/decisions/layout_library.md, "The layout view draws where a free
 item may stand ..." and "The Logical placement across is solved exactly ...").
-A frame's rows stand in Logical in the order in which they are placed.
+A frame's rows stand in Logical in the order in which they are placed, and each
+order up and down holds there, between two frames too, with no two wires of
+different nets on each other ("Logical holds every order up and down ...").
 """
 
 import json
@@ -153,6 +155,107 @@ class LayoutViewRegionsTest(unittest.TestCase):
                     ):
                         self.assertGreaterEqual(ul[1], ll[3])
         self.assertGreater(pairs, 500)
+
+    def test_no_order_up_and_down_is_broken_in_logical(self) -> None:
+        # The graph's orders and its columns' pieces, counted by the view.
+        between = 0
+        for summary in self.summaries:
+            text = Path(_resolve(summary)).read_text(encoding="utf-8")
+            match = re.search(
+                r"Orders up and down in Logical: \d+, (\d+) not held; "
+                r"between frames (\d+), (\d+) not held",
+                text,
+            )
+            assert match is not None, summary
+            between += int(match.group(2))
+            with self.subTest(view=Path(summary).name):
+                self.assertEqual(int(match.group(1)), 0, "not held")
+                self.assertEqual(int(match.group(3)), 0, "not held between frames")
+        self.assertGreater(between, 100)
+
+    def test_a_columns_joins_keep_their_order_in_logical(self) -> None:
+        # The same from the page's own places: a column's vias and ends stand in
+        # Logical in the order in which the lowering placed them, which the
+        # column's pieces give, whatever frames they join.
+        def middle(box: list[float]) -> tuple[float, float]:
+            return (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+
+        pairs = 0
+        for view in self.views:
+            entities = _scene(view)["entities"]
+            assert isinstance(entities, list)
+            joins = [e for e in entities if e["kind"] in ("via", "end", "edge")]
+            for col in entities:
+                if col["kind"] != "column":
+                    continue
+                lx, _ = middle(col["lBox"])
+                px, _ = middle(col["pBox"])
+                _, p0, _, p1 = col["pBox"]
+                on = [
+                    j
+                    for j in joins
+                    if j["net"] == col["net"]
+                    and abs(middle(j["lBox"])[0] - lx) < _SLACK_NM
+                    and abs(middle(j["pBox"])[0] - px) <= _SLACK_NM
+                    and p0 - _SLACK_NM <= middle(j["pBox"])[1] <= p1 + _SLACK_NM
+                ]
+                on.sort(key=lambda j: -middle(j["pBox"])[1])
+                for upper, lower in zip(on, on[1:]):
+                    apart = middle(upper["pBox"])[1] - middle(lower["pBox"])[1]
+                    if apart <= _SLACK_NM:
+                        continue
+                    pairs += 1
+                    with self.subTest(
+                        view=Path(view).name, upper=upper["name"], lower=lower["name"]
+                    ):
+                        self.assertGreater(
+                            middle(upper["lBox"])[1], middle(lower["lBox"])[1]
+                        )
+        self.assertGreater(pairs, 1000)
+
+    def test_no_two_nets_wires_lie_on_each_other_in_logical(self) -> None:
+        # Each wire across as Logical draws it: a morph rectangle (layer, Logical
+        # box, placed box, net, device, entity) that no device has, wider than
+        # high, a tap row's rail among them. Two on one track, as a mirror pair's
+        # halves, share its height by what the track is, and a row's own drawing
+        # places the wires within it.
+        wires = 0
+        for view in self.views:
+            scene = _scene(view)
+            morph, entities, nets = scene["morph"], scene["entities"], scene["nets"]
+            assert isinstance(morph, list)
+            assert isinstance(entities, list)
+            assert isinstance(nets, list)
+            rows = [e["lBox"] for e in entities if "row" in e["kind"]]
+            runs = [
+                (m[1:5], m[9], m[11])
+                for m in morph
+                if m[9] is not None
+                and m[10] is None
+                and m[3] - m[1] > m[4] - m[2] + 1
+                and (m[11] is None or entities[m[11]]["kind"] in ("track", "tap rail"))
+            ]
+            wires += len(runs)
+            for i, (a, net, track) in enumerate(runs):
+                for b, other, second in runs[i + 1 :]:
+                    if net == other or (track is not None and track == second):
+                        continue
+                    if min(a[2], b[2]) - max(a[0], b[0]) <= _SLACK_NM:
+                        continue
+                    middles = [(a[1] + a[3]) / 2, (b[1] + b[3]) / 2]
+                    if track is None and second is None:
+                        if any(
+                            r[1] <= min(middles) and max(middles) <= r[3] for r in rows
+                        ):
+                            continue
+                    with self.subTest(
+                        view=Path(view).name,
+                        nets=(nets[net]["name"], nets[other]["name"]),
+                    ):
+                        self.assertGreaterEqual(
+                            max(a[1], b[1]), min(a[3], b[3]), f"{a} and {b}"
+                        )
+        self.assertGreater(wires, 2000)
 
     def test_a_rows_contacts_keep_their_order_and_their_rows_mapping(self) -> None:
         # Each transistor row's adjacent contacts at distinct places stand in

@@ -68,6 +68,8 @@ rust_library(
         "logical/classify.rs",
         "logical/columns.rs",
         "logical/constraints.rs",
+        "logical/heights.rs",
+        "logical/heights_tests.rs",
         "logical/mod.rs",
         "logical/order.rs",
         "logical/order_tests.rs",
