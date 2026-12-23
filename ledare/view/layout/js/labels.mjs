@@ -31,6 +31,23 @@ export function spreadPositions(xs, minGap, lo, hi) {
   return res;
 }
 
+// Of texts side by side, each `[left, right]`, the line that each stands on so
+// that none runs into another: the first where `gap` is free, from the left.
+export function staggeredLines(spans, gap) {
+  const lines = spans.map(() => 0);
+  const ends = [];
+  const order = spans
+    .map((_, i) => i)
+    .sort((a, b) => spans[a][0] - spans[b][0]);
+  for (const i of order) {
+    let line = ends.findIndex((end) => end + gap <= spans[i][0]);
+    if (line < 0) line = ends.length;
+    ends[line] = spans[i][1];
+    lines[i] = line;
+  }
+  return lines;
+}
+
 export function repelLabels(items, canvasW, canvasH, ratio, obstacles = []) {
   const pad = 3 * ratio;
   const obsPad = 2 * ratio;

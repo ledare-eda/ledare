@@ -19,7 +19,36 @@ import {
   repelLabels,
   shapeRelation,
   spreadPositions,
+  staggeredLines,
 } from "./labels.mjs";
+
+test("staggeredLines puts a text that would run into another on a line below", () => {
+  assert.deepEqual(staggeredLines([], 5), []);
+  assert.deepEqual(
+    staggeredLines(
+      [
+        [0, 10],
+        [15, 30],
+        [40, 60],
+      ],
+      5,
+    ),
+    [0, 0, 0],
+  );
+  // By where they stand, whatever their order: the third fits after the first.
+  assert.deepEqual(
+    staggeredLines(
+      [
+        [18, 40],
+        [0, 10],
+        [12, 30],
+        [20, 25],
+      ],
+      5,
+    ),
+    [0, 0, 1, 2],
+  );
+});
 
 test("spreadPositions enforces minimum gap within [lo, hi]", () => {
   const out = spreadPositions([50, 50, 50], 10, 0, 100);

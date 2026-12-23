@@ -1145,46 +1145,70 @@ pub(super) fn rows_envelope(rows: &Rows) -> Option<[f64; 4]> {
     b[0].is_finite().then_some(b)
 }
 
+/// The Logical box of a drawn rectangle: around the rows that stand in it or
+/// hold it, by the middles. A well's edge can pass under a capacitor beside its
+/// rows, which stands in no well. A rectangle that no row stands in or holds
+/// takes the rows it touches, and one that touches none takes the whole view.
 pub(super) fn map_prop_rect_to_logical(
     pr: [f64; 4],
     logical: &LogicalLayout,
     rows_prop: &Rows,
 ) -> [f64; 4] {
-    let mut lb = [
-        f64::INFINITY,
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-        f64::NEG_INFINITY,
-    ];
+    let holds = |outer: [f64; 4], inner: [f64; 4]| {
+        let (x, y) = (
+            f64::midpoint(inner[0], inner[2]),
+            f64::midpoint(inner[1], inner[3]),
+        );
+        outer[0] <= x && x <= outer[2] && outer[1] <= y && y <= outer[3]
+    };
+    let (mut standing, mut touching) = (None, None);
     for row in &rows_prop.rows {
         let Some(e) = row.envelope.as_option() else {
             continue;
         };
-        if (e.x0 as f64) < pr[2]
-            && (e.x1 as f64) > pr[0]
-            && (e.y0 as f64) < pr[3]
-            && (e.y1 as f64) > pr[1]
-            && let Some(lr) = logical.rows.get(&row.name)
-        {
-            lb[0] = lb[0].min(lr.x0 - 8.0);
-            lb[1] = lb[1].min(lr.y0 - 6.0);
-            lb[2] = lb[2].max(lr.x1 + 8.0);
-            lb[3] = lb[3].max(lr.y1 + 6.0);
+        let Some(lr) = logical.rows.get(&row.name) else {
+            continue;
+        };
+        let env = [e.x0 as f64, e.y0 as f64, e.x1 as f64, e.y1 as f64];
+        if env[0] >= pr[2] || env[2] <= pr[0] || env[1] >= pr[3] || env[3] <= pr[1] {
+            continue;
+        }
+        let around = |b: Option<[f64; 4]>| {
+            let b = b.unwrap_or([
+                f64::INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY,
+            ]);
+            Some([
+                b[0].min(lr.x0 - 8.0),
+                b[1].min(lr.y0 - 6.0),
+                b[2].max(lr.x1 + 8.0),
+                b[3].max(lr.y1 + 6.0),
+            ])
+        };
+        touching = around(touching);
+        if holds(pr, env) || holds(env, pr) {
+            standing = around(standing);
         }
     }
-    if lb[0].is_finite() {
-        return lb;
-    }
-    logical.extent
+    standing.or(touching).unwrap_or(logical.extent)
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Rect;
     use gds_view::PdkLayers;
+    use placed_rust_proto::ledare::rows::{Row, Rows};
 
-    use super::{cut_joins_layer, cut_layer_between, slice_run_box, union_rect_slice};
+    use super::{
+        cut_joins_layer, cut_layer_between, map_prop_rect_to_logical, slice_run_box,
+        union_rect_slice,
+    };
+    use crate::logical::{LogicalLayout, LogicalRow, RowKind};
 
     #[test]
     fn maps_adjacent_layer_pairs_to_cut_layers() {
@@ -1251,5 +1275,89 @@ mod tests {
             union_rect_slice(&[[0.0, 10.0, 20.0, 30.0], [15.0, 0.0, 40.0, 25.0]]),
             [0.0, 0.0, 40.0, 30.0]
         );
+    }
+
+    #[test]
+    fn a_drawn_rectangle_covers_the_rows_that_stand_in_it() {
+        let mut rows = Rows::default();
+        let mut logical = LogicalLayout {
+            extent: [-500.0, -500.0, 500.0, 500.0],
+            ..Default::default()
+        };
+        // The capacitor stands beside the other rows, and Logical draws it
+        // lower down than they reach.
+        for (name, kind, drawn, l) in [
+            (
+                "tap",
+                RowKind::Taps,
+                [0, 900, 1000, 1000],
+                [0, 90, 100, 100],
+            ),
+            (
+                "pmos",
+                RowKind::Transistors,
+                [0, 500, 1000, 800],
+                [0, 60, 100, 80],
+            ),
+            (
+                "nmos",
+                RowKind::Transistors,
+                [0, 100, 1000, 300],
+                [0, 10, 100, 40],
+            ),
+            (
+                "cap",
+                RowKind::Capacitors,
+                [1000, 200, 2000, 1000],
+                [120, 0, 200, 70],
+            ),
+        ] {
+            let [x0, y0, x1, y1] = drawn;
+            rows.rows.push(Row {
+                name: name.to_owned(),
+                envelope: MessageField::some(Rect {
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            });
+            let [x0, y0, x1, y1] = l.map(f64::from);
+            logical.rows.insert(
+                name.to_owned(),
+                LogicalRow {
+                    name: name.to_owned(),
+                    frame: String::new(),
+                    kind,
+                    rail: false,
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                    pinned: false,
+                    owned_tracks: Vec::new(),
+                    gap_above: None,
+                    gap_below: None,
+                    unordered_cols: Vec::new(),
+                    held_by: Vec::new(),
+                    left_open: Vec::new(),
+                    x_anchors: Vec::new(),
+                },
+            );
+        }
+        let map = |rect| map_prop_rect_to_logical(rect, &logical, &rows);
+        // A well under two rows, whose edge passes under the capacitor.
+        assert_eq!(
+            map([-50.0, 450.0, 1050.0, 1050.0]),
+            [-8.0, 54.0, 108.0, 106.0]
+        );
+        // A channel of one row that reaches into the next.
+        assert_eq!(map([100.0, 280.0, 150.0, 780.0]), [-8.0, 54.0, 108.0, 86.0]);
+        // What only touches a row takes that row, and what is clear of all rows
+        // the whole view.
+        assert_eq!(map([-50.0, 250.0, 20.0, 350.0]), [-8.0, 4.0, 108.0, 46.0]);
+        assert_eq!(map([0.0, 2000.0, 10.0, 2010.0]), logical.extent);
     }
 }

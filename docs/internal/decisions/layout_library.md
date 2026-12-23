@@ -5144,21 +5144,21 @@ lowered point and the cell its edge. So an item stands within its region as the
 lowering placed it, in Proportional and in Mask, which
 framework_tests/private/layout_view_regions_test.py holds on every block's view.
 So does it in Logical, whose placement holds every order ("The Logical placement
-across is solved exactly, ...", below). The wider span across to the hard limits
-beyond an order-only neighbour is drawn over the region's own extent up and
-down. A hard limit's line spans the region's other range where the item is free
-both ways, the edge that it bounds, and otherwise the length that it had. An
-arrow stands where it stood, and across a strip's narrow dimension it is kept on
-the screen by the viewport while the item is, not by the strip's width. A fixed
-direction already said what fixes it ("Across: stands on …", "Up/down: on …",
-"At the cell's … edge"), so the inspector is unchanged. *Rejected:* a band per
-direction with its pad (the user's question, what the left and right edges
-mean); the pad kept only for the strip (an edge that means nothing, however
-thin); a rectangle in Logical alone (Proportional and Mask draw the same
-overlay); the region called an outer bound with its item outside it (an outer
-bound can't exclude where the item stands); a row's limit at its envelope (it
-reaches past what the lowering orders against, and stood items outside their own
-regions).
+across is solved exactly, ..." and "Logical holds every order up and down, ...",
+below). The wider span across to the hard limits beyond an order-only neighbour
+is drawn over the region's own extent up and down. A hard limit's line spans the
+region's other range where the item is free both ways, the edge that it bounds,
+and otherwise the length that it had. An arrow stands where it stood, and across
+a strip's narrow dimension it is kept on the screen by the viewport while the
+item is, not by the strip's width. A fixed direction already said what fixes it
+("Across: stands on …", "Up/down: on …", "At the cell's … edge"), so the
+inspector is unchanged. *Rejected:* a band per direction with its pad (the
+user's question, what the left and right edges mean); the pad kept only for the
+strip (an edge that means nothing, however thin); a rectangle in Logical alone
+(Proportional and Mask draw the same overlay); the region called an outer bound
+with its item outside it (an outer bound can't exclude where the item stands); a
+row's limit at its envelope (it reaches past what the lowering orders against,
+and stood items outside their own regions).
 
 **The Logical placement across is solved exactly within its model: every order
 of the view's inputs, every mirror relation, every fixed place's side and the
@@ -5228,16 +5228,16 @@ reported as conflicts (a report must be a contradiction of the inputs).
 
 **In Logical, the rows of a diagram's frame that has tracks or columns stand in
 the order in which they are placed, each below the last track above it or above
-a row over it.** A track is above a row here where an order or an escape puts it
-there. The rows come from the top down (placed.proto's `Rows` and `Frame`), and
-a diagram's expansion orders a track against its nearest row on each side alone,
-so a row under another row has no track of its own above it. The view took such
-a row for one with no track above it and stood it at the top of its frame, in 8
-of the 59 views of the blocks, the Miller OTA's among them.
-framework_tests/private/layout_view_regions_test.py holds the rows' order on
-every block's view. *Rejected:* sorting a diagram's rows by their placed heights
-and the tracks among them by their lowered ones (Logical shows what the text and
-the rows give, before the lowering chooses).
+a row over it.** A track is above a row here where an order, an escape or a
+piece of a column puts it there. The rows come from the top down (placed.proto's
+`Rows` and `Frame`), and a diagram's expansion orders a track against its
+nearest row on each side alone, so a row under another row has no track of its
+own above it. The view took such a row for one with no track above it and stood
+it at the top of its frame, in 8 of the 59 views of the blocks, the Miller OTA's
+among them. framework_tests/private/layout_view_regions_test.py holds the rows'
+order on every block's view. *Rejected:* sorting a diagram's rows by their
+placed heights and the tracks among them by their lowered ones (Logical shows
+what the text and the rows give, before the lowering chooses).
 
 **A script's Logical view stacks each frame apart, its rows by their placed
 heights, and stands a lane by the rows that it is ordered against or escapes
@@ -5252,13 +5252,70 @@ row below it. It went to the top of its frame there, where it read as standing
 outside a rail that nothing orders it against (the double tail's `clkb`, which
 the lowering stands under `vdd_top`). A lane that no row bounds stands at the
 top, or by the lowest lane above it. Two lanes of one frame that an order
-relates keep it, through a row or a lane of another frame too. Between lanes of
-two frames the view keeps no order, as it sets the frames' heights without
-regard to it. Between two rows, where no order says, a row's own lanes stand
-next to it and the others outside them, as the box drawn around a row and its
-lanes takes in what stands between. *Rejected:* one stack for all frames (rows
-of two frames that stand side by side would be drawn one over the other); a lane
-in each frame that it crosses (it is one line, at one height).
+relates keep it, through a row or a lane of another frame too. What no order
+says of two lanes of a frame, the view chooses frame by frame, each frame's
+choice with those before it, so that all of the stacks can hold the orders
+between the frames together ("Logical holds every order up and down, ...",
+below). Between two rows, where no order says, a row's own lanes stand next to
+it and the others outside them, as the box drawn around a row and its lanes
+takes in what stands between. *Rejected:* one stack for all frames (rows of two
+frames that stand side by side would be drawn one over the other); a lane in
+each frame that it crosses (it is one line, at one height).
+
+**Logical holds every order up and down, between two frames too: the graph's
+orders, the order in which a column's pieces join its lines, and the one height
+of a straight run that lands on two frames; or the view's summary names inputs
+that contradict each other. No two runs of different lines lie on each other,
+and what no order parts stays together.** The user's decision of 2026-12-23.
+Each frame was stacked from the bottom on its own, which broke 66 of these
+constraints, in 6 of the blocks' 63 views, those of the FD OTA's two diagrams
+and of the Miller OTA: a column passed a line of another frame and turned back
+to it, and a wire ran up a frame to reach a pin beside it. The frames that these
+constraints relate are now placed together (logical/heights.rs). Every
+constraint is a least difference of two heights: a line stands above the next of
+its own frame by at least the gap that the frame's stack gives, and a thing
+above one of another frame by what two tracks of one channel keep. So a line can
+stand between two lines of another frame, whose gap grows for it, which moving
+whole frames can't do. A longest path finds the least total height that holds
+them all, or else a cycle, which is a contradiction of the inputs: the summary
+names it, and the view leaves out one of its orders. A pin is read at its own
+place in its row and not as the row, since a row of cells is as high as many
+tracks and can have a track of another frame beside it. An order between two
+things of one row is neither held, counted nor reported, as the row's own
+drawing places both.
+
+Some of what is asked holds only while no cycle runs through it, and gives way
+in this order: at the least total height, that each gap of a frame stays as its
+own stack has it, so that a line stays by the lines that it belongs with; then
+that two runs which would lie on each other stand apart, as they stand or else
+the other way round; that heights which `align_lines` promises are equal, and
+the middles of two things on one run, which still meet; the heights within a
+row; and the gaps between a row and its own tracks and between cells that abut.
+Two runs of different frames that pass each other across, wires or a tap row's
+rail, and would stand nearer than they are drawn high have no order between them
+and so could read as one wire of two nets; they are found once the places across
+are known, and where nothing else parts them the frames take more height. What
+room is left goes half above a line and half under it, which crowds no frame
+against an end.
+
+Frames that nothing relates stay as each one's own stack stands them, from the
+bottom, and so do those of a related group whose constraints all hold there
+already: 57 of the 63 views kept every coordinate. In Logical the frames' names
+stand together under the lowest frame, on as many lines as they need, as a frame
+can end beside the middle of another, where its name would lie over the wiring.
+Tests: random orders, where a conflict is reported exactly where they make a
+cycle; framework_tests/private/layout_view_regions_test.py holds on every
+block's view that the view counts no order that it doesn't hold, and from the
+page's own places that each column's joins keep their order and that no two
+nets' wires lie on each other. Left as they are: a frame's own track that lands
+on a pin of the same frame may stand off it, as the frame's stack draws its
+tracks beside its rows; and a free track's nearest limits are still those of its
+own frame. *Rejected:* each frame moved whole, as centred on the tallest (it
+can't stand a line between two of another frame); each line at its lowest place
+(the room would all lie at the top); each line midway between its lowest and its
+highest place with no gap held (it parted tracks from their rows where nothing
+needed it); the lowered heights as they are (Logical shows what the inputs give,
+before the lowering chooses).
 
 **A host page drives the layout view's focus through
 `root._layoutView.focus(spec)`, embedding the layout fragment as the

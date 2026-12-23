@@ -27,6 +27,7 @@ mod assemble;
 mod classify;
 mod columns;
 mod constraints;
+mod heights;
 mod order;
 mod solve_x;
 mod solve_y;
@@ -467,8 +468,9 @@ pub struct LogicalLayout {
     pub centre_nm: Option<f64>,
     /// Total unordered column pairs (within same frame).
     pub unordered_column_pairs: usize,
-    /// The orders across that the Logical placement couldn't hold, each a
-    /// sentence (logical/order.rs): a contradiction in the view's inputs.
+    /// The orders across, and up and down, that the Logical placement couldn't
+    /// hold, each a sentence (logical/order.rs, logical/heights.rs): a
+    /// contradiction in the view's inputs.
     pub order_conflicts: Vec<String>,
     /// A transistor row's adjacent contacts at distinct places, those whose
     /// Logical x reverses the order in which they stand, and the contacts
@@ -476,6 +478,17 @@ pub struct LogicalLayout {
     pub contact_pairs: usize,
     pub contacts_reversed: usize,
     pub contacts_off_mapping: usize,
+    /// The graph's constraints up and down between things of two lines, those
+    /// of them between two frames, and of each how many Logical doesn't hold.
+    pub heights: OrdersHeld,
+    pub heights_between_frames: OrdersHeld,
+}
+
+/// How many orders there are, and how many of them Logical doesn't hold.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct OrdersHeld {
+    pub all: usize,
+    pub broken: usize,
 }
 
 impl LogicalRow {
@@ -1174,8 +1187,12 @@ pub fn place_with_children(
     let mut xcon = constraints::collect_x_constraints(&input, &eq);
     let cols = columns::discover(&input, &eq, &xcon);
     let tracks = tracks::discover(&input, &eq, &xcon);
-    let y = solve_y::solve(&input, &tracks);
-    let x = solve_x::solve(&input, &eq, &mut xcon, &cols, &y);
+    let mut x = solve_x::solve(&input, &eq, &mut xcon, &cols);
+    let (own, stacks, room) = solve_y::solve(&input, &tracks);
+    let relations = heights::Relations::new(&input, &eq, &tracks);
+    let across = |place: &str| x.across(&input, &eq, place);
+    let y = heights::place(&input, &tracks, &relations, &stacks, room, &own, &across);
+    x.reach(&y);
     let (mut out, row_anchors) =
         solve_x::assign_nodes_and_contacts(&input, &eq, &xcon, &tracks, &y, &x);
     let analysis = constraints::analyze(&xcon, &x);
@@ -1192,6 +1209,8 @@ pub fn place_with_children(
         &mut out,
     );
     out.order_conflicts.clone_from(&x.conflicts);
+    (out.heights, out.heights_between_frames) = heights::held(&input, &relations, &y);
+    out.order_conflicts.extend(y.conflicts);
     out
 }
 
@@ -1369,7 +1388,7 @@ mod tests {
     /// horizontal wires `lanes`, each from via `<lane>0` to `<lane>1`, or a via
     /// `<lane>0` alone where the name starts with `via`, with `orders` from the
     /// top down. Each of `escapes` joins a lane to a contact of a row under it.
-    fn script(
+    pub(super) fn script(
         rows: &[(&str, &str, i64, i64)],
         lanes: &[&str],
         orders: &[[&str; 2]],
@@ -1479,7 +1498,7 @@ mod tests {
         }
     }
 
-    fn assert_from_the_top_down(out: &LogicalLayout, lines: &[&str]) {
+    pub(super) fn assert_from_the_top_down(out: &LogicalLayout, lines: &[&str]) {
         let heights: Vec<f64> = lines.iter().map(|l| height(out, l)).collect();
         assert!(
             heights.windows(2).all(|w| w[0] > w[1]),

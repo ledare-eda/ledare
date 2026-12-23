@@ -182,6 +182,14 @@ pub fn render(scene: &Scene, has_mask: bool) -> String {
             "Row contacts in Logical: {} adjacent pair(s), {} reversed, {} off their row's mapping",
             s.contact_pairs, s.contacts_reversed, s.contacts_off_mapping,
         );
+        let _ = writeln!(
+            out,
+            "Orders up and down in Logical: {}, {} not held; between frames {}, {} not held",
+            s.heights.all,
+            s.heights.broken,
+            s.heights_between_frames.all,
+            s.heights_between_frames.broken,
+        );
     }
     if !s.order_conflicts.is_empty() {
         out.push_str(

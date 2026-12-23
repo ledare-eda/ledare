@@ -24,6 +24,7 @@ import {
   netInFocus,
   portFocusPinBoxes,
   shapeRelation,
+  staggeredLines,
   statementHasTarget,
 } from "./labels.mjs";
 import {
@@ -127,6 +128,35 @@ export function drawShapeEmphasis(
   return drawn;
 }
 
+// The names of frames that stand side by side. In Logical, where one frame can
+// stand beside the middle of another, they stand together under the lowest of
+// them, clear of the wiring; in Proportional each stands under its own.
+function drawFrameNames(view, boxes) {
+  const ctx = view.context;
+  const r = view.ratio;
+  const t = view.modeT;
+  const named = boxes.filter((b) => b.name);
+  if (named.length === 0) return;
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = `600 ${9 * r}px ${MONO}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  const lowest = Math.max(...boxes.map((b) => b.bottom));
+  const texts = named.map((b) => `frame: ${b.name}`);
+  const lines = staggeredLines(
+    named.map((b, i) => {
+      const half = ctx.measureText(texts[i]).width * 0.5;
+      return [b.x - half, b.x + half];
+    }),
+    6 * r,
+  );
+  named.forEach((b, i) => {
+    const together = lowest + 11 * r * lines[i];
+    ctx.fillText(texts[i], b.x, lerp(together, b.bottom, t) + 6 * r);
+  });
+}
+
 export function drawBackdrop(view) {
   const ctx = view.context;
   const t = view.modeT;
@@ -144,6 +174,7 @@ export function drawBackdrop(view) {
 
   // 2. Multi-frame outline boxes + bottom `frame: <name>` captions.
   if (view.data.frames.length > 1) {
+    const boxes = [];
     for (const f of view.data.frames) {
       const [fx0, fy1] = worldToDevice(
         view,
@@ -161,15 +192,9 @@ export function drawBackdrop(view) {
       ctx.lineWidth = Math.max(1, r);
       ctx.setLineDash([5 * r, 3 * r]);
       ctx.strokeRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
-      if (f.name) {
-        ctx.setLineDash([]);
-        ctx.fillStyle = "#94a3b8";
-        ctx.font = `600 ${9 * r}px ${MONO}`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "top";
-        ctx.fillText(`frame: ${f.name}`, (fx0 + fx1) * 0.5, fy1 + 6 * r);
-      }
+      boxes.push({ name: f.name, x: (fx0 + fx1) * 0.5, bottom: fy1 });
     }
+    drawFrameNames(view, boxes);
   }
 
   // 3. Row-owned track territory boxes (`{row} + own tracks`), fading softly

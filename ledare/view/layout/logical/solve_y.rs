@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Phase 5: per-frame top-down logical Y accumulation, flipped into Y-up
-//! world coordinates bottom-aligned at `y = 0`.
+//! world coordinates bottom-aligned at `y = 0`. heights.rs then places the
+//! frames that the graph relates up and down together.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use super::heights::{At, Line, Room, Spot, Stack, Stops};
 use super::tracks::TracksData;
 use super::{
     CHANNEL_GAP, CHANNEL_GAP_DENSE, CHILD_EDGE_PAD, CHILD_FEATURE_GAP_Y, GROUP_PAD, GROUP_TOP_PAD,
@@ -14,6 +16,7 @@ use super::{
     TRACK_OWNED_H, TRACK_OWNED_H_DENSE,
 };
 
+#[derive(Clone)]
 pub(super) struct YPlacement {
     pub(super) band_y: BTreeMap<String, (f64, f64)>,
     pub(super) row_group_y: BTreeMap<String, (f64, f64)>,
@@ -31,6 +34,13 @@ pub(super) struct YPlacement {
     /// Lookup from horizontal promise key (`child.<inst>:lm:<lm>` or
     /// `child.<inst>:pin:<port>:<key>`) to `(row_name, phys_y_nm)`.
     pub(super) promised_y_key_map: BTreeMap<String, (String, f64)>,
+    /// The heights of the lines that no track or row gives, by name
+    /// (`heights::free_line`), of those that a constraint reads.
+    pub(super) free_y: BTreeMap<String, f64>,
+    /// The rows whose places heights.rs parted.
+    pub(super) grown: BTreeSet<String>,
+    /// What of the inputs can't hold together up and down, each a sentence.
+    pub(super) conflicts: Vec<String>,
 }
 
 fn record_promised_h_landmark(key: &str, out: &mut BTreeMap<String, BTreeSet<String>>) {
@@ -79,9 +89,112 @@ impl YPlacement {
             (y0 + y1) * 0.5
         }
     }
+
+    pub(super) fn bottom_of(&self, line: &str) -> f64 {
+        let band = self.band_y.get(line).map(|b| b.0);
+        band.or_else(|| self.free_y.get(line).copied())
+            .unwrap_or(0.0)
+    }
+
+    pub(super) fn y_of(&self, input: &PlaceInput<'_>, spot: &Spot) -> f64 {
+        let Some(&(y0, y1)) = self.band_y.get(&spot.line) else {
+            return self.bottom_of(&spot.line);
+        };
+        match spot.at {
+            At::Middle => (y0 + y1) * 0.5,
+            At::Top => y1,
+            At::Bottom => y0,
+            // In a row that grew, the middle's own place, which was made room for.
+            At::Nm(lo, hi) if self.grown.contains(&spot.line) => {
+                self.y_in_row(input, &spot.line, (lo + hi) * 0.5)
+            }
+            At::Nm(lo, hi) => {
+                let end = |nm| self.y_in_row(input, &spot.line, nm);
+                (end(lo) + end(hi)) * 0.5
+            }
+        }
+    }
+
+    /// Stands each track that a pin of a cell holds at the pin.
+    pub(super) fn stand_on_pins(&mut self, input: &PlaceInput<'_>, tracks: &TracksData) {
+        for (track, (row, nm)) in &tracks.pin_anchored_track {
+            let at = self.y_in_row(input, row, *nm);
+            self.band_y.insert(track.clone(), (at - 4.0, at + 4.0));
+        }
+    }
+
+    /// Stands every line of `stops` as `y` places it, with the boxes around a
+    /// row and its tracks and around the frame.
+    pub(super) fn take(
+        &mut self,
+        input: &PlaceInput<'_>,
+        stacks: &[Stack],
+        stops: &BTreeMap<&str, Stops>,
+        y: &[f64],
+    ) {
+        for (line, own) in stops {
+            if let Some(at) = self.free_y.get_mut(*line) {
+                *at = own.height_of(0.0, y);
+            }
+        }
+        for stack in stacks {
+            let moved = |line: &str, at: f64, was: &Self| {
+                stops[line].height_of(at - was.bottom_of(line), y)
+            };
+            let (Some(first), Some(last)) = (stack.lines.first(), stack.lines.last()) else {
+                continue;
+            };
+            if !stops.contains_key(first.name.as_str()) {
+                continue;
+            }
+            let was = self.band_y.clone();
+            for line in &stack.lines {
+                let (y0, y1) = was[&line.name];
+                let now = (moved(&line.name, y0, self), moved(&line.name, y1, self));
+                if line.is_row {
+                    let mut anchors = self.row_y_anchors.get(&line.name).cloned();
+                    if self.grown.contains(&line.name) {
+                        // It no longer maps evenly between its own anchors.
+                        let env = input.row_env_nm.get(&line.name).copied();
+                        let [_, e0, _, e1] = env.unwrap_or([0, 0, 1000, 1000]);
+                        let nms = [e0 as f64, e1 as f64].into_iter();
+                        let nms = nms.chain(stops[line.name.as_str()].read.iter().copied());
+                        let own = anchors.get_or_insert_default();
+                        own.extend(nms.map(|nm| (nm, self.y_in_row(input, &line.name, nm))));
+                        own.sort_by(|a, b| a.0.total_cmp(&b.0));
+                        own.dedup_by(|b, a| b.0 <= a.0);
+                    }
+                    if let Some(mut anchors) = anchors {
+                        for (_, at) in &mut anchors {
+                            *at = moved(&line.name, *at, self);
+                        }
+                        self.row_y_anchors.insert(line.name.clone(), anchors);
+                    }
+                }
+                self.band_y.insert(line.name.clone(), now);
+            }
+            for (row, group) in &mut self.row_group_y {
+                let own = (stack.lines.iter()).filter(|l| l.of_row.as_ref() == Some(row));
+                let own: Vec<(f64, f64)> = own.map(|l| self.band_y[&l.name]).collect();
+                if !own.is_empty() {
+                    let low = own.iter().map(|b| b.0).fold(f64::INFINITY, f64::min);
+                    let high = own.iter().map(|b| b.1).fold(f64::NEG_INFINITY, f64::max);
+                    *group = (low - GROUP_PAD, high + GROUP_TOP_PAD);
+                }
+            }
+            // The frame's box reaches as far past its lines as before.
+            let (y0, y1) = self.frame_y_bounds[&stack.frame];
+            let whole = (
+                self.band_y[&last.name].0 + y0 - was[&last.name].0,
+                self.band_y[&first.name].1 + y1 - was[&first.name].1,
+            );
+            self.frame_y_bounds.insert(stack.frame.clone(), whole);
+        }
+    }
 }
 
-pub(super) fn solve(input: &PlaceInput<'_>, tracks: &TracksData) -> YPlacement {
+/// Each frame by its own stack, the stacks, and the room that their tracks keep.
+pub(super) fn solve(input: &PlaceInput<'_>, tracks: &TracksData) -> (YPlacement, Vec<Stack>, Room) {
     let PlaceInput {
         row_kinds,
         multi_frame,
@@ -139,7 +252,6 @@ pub(super) fn solve(input: &PlaceInput<'_>, tracks: &TracksData) -> YPlacement {
     let multi_frame = *multi_frame;
     let TracksData {
         owned_by,
-        pin_anchored_track,
         frame_stacks,
         ..
     } = tracks;
@@ -407,6 +519,9 @@ pub(super) fn solve(input: &PlaceInput<'_>, tracks: &TracksData) -> YPlacement {
         child_promised_landmarks,
         child_promised_pairs,
         promised_y_key_map,
+        free_y: BTreeMap::new(),
+        grown: BTreeSet::new(),
+        conflicts: Vec::new(),
     };
 
     // Shift multi-frame columns vertically when horizontal alignment promises
@@ -503,10 +618,40 @@ pub(super) fn solve(input: &PlaceInput<'_>, tracks: &TracksData) -> YPlacement {
         }
     }
 
-    for (tname, (rname, y_nm)) in pin_anchored_track {
-        let cy = placement.y_in_row(input, rname, *y_nm);
-        placement.band_y.insert(tname.clone(), (cy - 4.0, cy + 4.0));
-    }
-
-    placement
+    let abut = |upper: &str, lower: &str| {
+        let is_cells = |row: &str| row_kinds.get(row) == Some(&RowKind::Instances);
+        is_cells(upper) && is_cells(lower)
+    };
+    let stacks: Vec<Stack> = (frame_order.iter())
+        .filter_map(|(key, _, _)| Some((key, frame_stacks.get(key)?, &frame_local_td[key])))
+        .map(|(key, st, boxes)| {
+            let line = |(i, (kind, name)): (usize, &(char, String))| {
+                let (top, bottom) = boxes[name];
+                let of_row = owner_of(*kind, name);
+                let joined = i.checked_sub(1).is_some_and(|i| {
+                    let (above, upper) = &st[i];
+                    of_row.is_some() && of_row == owner_of(*above, upper)
+                        || (*kind, *above) == ('r', 'r') && abut(upper, name)
+                });
+                Line {
+                    name: name.clone(),
+                    top,
+                    bottom,
+                    is_row: matches!(kind, 'r' | 'R'),
+                    of_row,
+                    joined,
+                }
+            };
+            Stack {
+                frame: key.clone(),
+                height: frame_heights[key],
+                lines: st.iter().enumerate().map(line).collect(),
+            }
+        })
+        .collect();
+    let room = Room {
+        gap: if dense_y { 2.0 } else { 3.0 },
+        height: track_h,
+    };
+    (placement, stacks, room)
 }

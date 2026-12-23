@@ -11,6 +11,7 @@ use placed_rust_proto::ledare::rows::contact;
 
 use super::columns::ColumnsData;
 use super::constraints::{Equivalences, XConstraints};
+use super::heights;
 use super::order;
 use super::solve_y::YPlacement;
 use super::tracks::TracksData;
@@ -170,8 +171,32 @@ pub(super) struct XPlacement {
 }
 
 impl XPlacement {
+    /// Takes the cell box's heights from what stands in it.
+    pub(super) fn reach(&mut self, y: &YPlacement) {
+        let bands = || y.band_y.values();
+        let y0 = bands().map(|b| b.0).fold(0.0, f64::min);
+        let y1 = bands().map(|b| b.1).reduce(f64::max).unwrap_or(100.0);
+        self.cell_box[1] = y0 - 8.0;
+        self.cell_box[3] = y1 + 8.0;
+    }
+
     pub(super) fn x_of(&self, key: &str) -> f64 {
         self.log_x.get(key).copied().unwrap_or(0.0)
+    }
+
+    /// How far across `place` stands, a node or a row's end. A port on the cell's
+    /// left or right edge stands on that edge.
+    pub(super) fn across(&self, input: &PlaceInput<'_>, eq: &Equivalences, place: &str) -> f64 {
+        let side = match input.node_by_name.get(place) {
+            Some(node::Kind::Boundary(b)) => b.side.as_known(),
+            Some(_) => None,
+            None => return self.x_of(place),
+        };
+        match side {
+            Some(boundary::Side::LEFT) => self.cell_box[0],
+            Some(boundary::Side::RIGHT) => self.cell_box[2],
+            _ => self.x_of(&eq.across.find_ro(place)),
+        }
     }
 }
 
@@ -180,7 +205,6 @@ pub(super) fn solve(
     eq: &Equivalences,
     xcon: &mut XConstraints,
     cols: &ColumnsData,
-    y: &YPlacement,
 ) -> XPlacement {
     let PlaceInput {
         rows,
@@ -209,7 +233,6 @@ pub(super) fn solve(
     let edges_x = &*edges_x;
     let raw_cols = &cols.raw_cols;
     let col_of_place = &cols.col_of_place;
-    let band_y = &y.band_y;
     // 6. True Logical X via symmetric half-DAG longest-path solver!
     let axis_val = centre_nm.unwrap_or(0.0);
     let mut contact_place_key: BTreeMap<String, String> = BTreeMap::new();
@@ -825,38 +848,26 @@ pub(super) fn solve(
 
     let x_of = |key: &str| -> f64 { log_x.get(key).copied().unwrap_or(0.0) };
 
-    // Logical cell box covering all rows and columns.
+    // Logical cell box covering all rows and columns, its heights once they are
+    // known (`XPlacement::reach`).
     let mut cell_x0 = f64::INFINITY;
     let mut cell_x1 = f64::NEG_INFINITY;
-    let mut cell_y0 = 0.0_f64;
-    let mut cell_y1 = f64::NEG_INFINITY;
     for r in &rows.rows {
         let lx0 = x_of(&format!("row.{}:L", r.name));
         let lx1 = x_of(&format!("row.{}:R", r.name));
         cell_x0 = cell_x0.min(lx0);
         cell_x1 = cell_x1.max(lx1);
-        if let Some(&(y0, y1)) = band_y.get(&r.name) {
-            cell_y0 = cell_y0.min(y0);
-            cell_y1 = cell_y1.max(y1);
-        }
     }
     for c in raw_cols {
         let cx = x_of(&c.place);
         cell_x0 = cell_x0.min(cx);
         cell_x1 = cell_x1.max(cx);
     }
-    for &(y0, y1) in band_y.values() {
-        cell_y0 = cell_y0.min(y0);
-        cell_y1 = cell_y1.max(y1);
-    }
     if !cell_x0.is_finite() {
         cell_x0 = -100.0;
         cell_x1 = 100.0;
     }
-    if !cell_y1.is_finite() {
-        cell_y1 = 100.0;
-    }
-    let cell_box = [cell_x0 - 12.0, cell_y0 - 8.0, cell_x1 + 12.0, cell_y1 + 8.0];
+    let cell_box = [cell_x0 - 12.0, 0.0, cell_x1 + 12.0, 0.0];
     XPlacement {
         contact_place_key,
         sym_key,
@@ -897,9 +908,7 @@ pub(super) fn assign_nodes_and_contacts(
         node_names,
         ..
     } = input;
-    let Equivalences {
-        across, upright, ..
-    } = eq;
+    let upright = &eq.upright;
     let centre_nm = xcon.centre_nm;
     let on_track = &tracks.on_track;
     let band_y = &y.band_y;
@@ -1053,39 +1062,17 @@ pub(super) fn assign_nodes_and_contacts(
 
     // Graph node logical (x, y).
     let node_y_lookup = |name: &str| -> Option<f64> {
-        let u = upright.find_ro(name);
-        if let Some(tr) = on_track.get(&u)
-            && let Some(&(y0, y1)) = band_y.get(tr)
-        {
-            return Some((y0 + y1) * 0.5);
+        if let Some(spot) = heights::own_spot(input, eq, tracks, name) {
+            return Some(y.y_of(input, &spot));
         }
-        if let Some(kind) = node_by_name.get(name) {
-            match kind {
-                node::Kind::Boundary(b) => match b.side.as_known() {
-                    Some(boundary::Side::TOP) => return Some(cell_box[3]),
-                    Some(boundary::Side::BOTTOM) => return Some(cell_box[1]),
-                    _ => {}
-                },
-                node::Kind::Pin(p) => {
-                    if let Some(ci) = contacts_i.get(&p.source) {
-                        let rkind = row_kinds.get(&ci.row).copied().unwrap_or(RowKind::Unknown);
-                        if ci.kind == Some(contact::Kind::RAIL)
-                            && rkind == RowKind::Taps
-                            && let Some(&(y0, y1)) = band_y.get(&ci.row)
-                        {
-                            return Some((y0 + y1) * 0.5);
-                        }
-                        return Some(
-                            (y_in_row(&ci.row, ci.rect[1] as f64)
-                                + y_in_row(&ci.row, ci.rect[3] as f64))
-                                * 0.5,
-                        );
-                    }
-                }
-                _ => {}
-            }
+        match node_by_name.get(name) {
+            Some(node::Kind::Boundary(b)) => match b.side.as_known() {
+                Some(boundary::Side::TOP) => Some(cell_box[3]),
+                Some(boundary::Side::BOTTOM) => Some(cell_box[1]),
+                _ => None,
+            },
+            _ => None,
         }
-        None
     };
 
     // Map every upright equivalence class to its logical Y.
@@ -1099,18 +1086,14 @@ pub(super) fn assign_nodes_and_contacts(
         }
     }
     let fallback_y = (cell_box[1] + cell_box[3]) * 0.5;
-    for (&name, kind) in node_by_name {
-        let x = match kind {
-            node::Kind::Boundary(b) if b.side.as_known() == Some(boundary::Side::LEFT) => {
-                cell_box[0]
-            }
-            node::Kind::Boundary(b) if b.side.as_known() == Some(boundary::Side::RIGHT) => {
-                cell_box[2]
-            }
-            _ => x_of(&across.find_ro(name)),
-        };
+    for &name in node_by_name.keys() {
+        let x = x.across(input, eq, name);
         let y = node_y_lookup(name)
-            .or_else(|| u_to_y.get(&upright.find_ro(name)).copied())
+            .or_else(|| {
+                let class = upright.find_ro(name);
+                let free = || y.free_y.get(&heights::free_line(&class));
+                u_to_y.get(&class).or_else(free).copied()
+            })
             .unwrap_or(fallback_y);
         out.nodes.insert(name.to_owned(), (x, y));
     }

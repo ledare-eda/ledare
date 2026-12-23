@@ -20,6 +20,7 @@ use statements_rust_proto::ledare::Statements;
 use super::child_boundary::ChildBoundaryScene;
 use super::interface::InterfaceScene;
 use crate::layers::Palette;
+use crate::logical::OrdersHeld;
 
 /// All optional and required inputs to build a routing [`Scene`].
 pub struct Inputs<'a> {
@@ -401,6 +402,10 @@ pub struct SummaryStats {
     pub contact_pairs: usize,
     pub contacts_reversed: usize,
     pub contacts_off_mapping: usize,
+    /// The orders up and down in Logical, and those between two frames
+    /// (`LogicalLayout::heights`).
+    pub heights: OrdersHeld,
+    pub heights_between_frames: OrdersHeld,
 }
 
 /// Placed child-cell instance in the top cell's frame, carried into the view's
