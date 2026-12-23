@@ -119,13 +119,18 @@ def _changed(source: Source, original: bytes, formatted: bytes, fix: bool) -> in
     return 1
 
 
-def _format(source: Source, fix: bool) -> int:
+def _format(source: Source, fix: bool, lint: bool = False) -> int:
     kind = _kind(source.name)
     if kind not in _DATA_TOOLS and kind not in {"starlark", ".md"}:
         return 0
     original = source.path.read_bytes()
     if kind in _DATA_TOOLS:
-        result = _run([_tool(_DATA_TOOLS[kind]), f"--name={source.name}"], original)
+        command = [_tool(_DATA_TOOLS[kind]), f"--name={source.name}"]
+        # The lint refuses a spec's tests marked `run_only`, a reading's mark
+        # that the formatter prints and its check accepts.
+        if lint and _DATA_TOOLS[kind] == "spec":
+            command.append("--lint")
+        result = _run(command, original)
         if result.returncode:
             return 1
         return _changed(source, original, result.stdout, fix)
@@ -247,7 +252,7 @@ def main(argv: Sequence[str]) -> int:
         )
     for source in sources:
         if _kind(source.name) != ".py" and _formatter(source.name) in enabled:
-            status |= _format(source, args.mode == "fix")
+            status |= _format(source, args.mode == "fix", args.mode == "lint")
     if args.mode == "lint" and "markdown_links" in enabled:
         documents = {
             source.name: markdown_links.parse(source.path.read_text())

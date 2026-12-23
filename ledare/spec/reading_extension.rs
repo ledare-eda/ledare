@@ -210,6 +210,14 @@ mod _reading {
         Ok(words::describe_postlayout_subsets(&self::report(report)?))
     }
 
+    /// The spec test's last line of a check that the spec's `run_only`
+    /// marks narrow, whether the marked tests `passed`, or None where it
+    /// marks none.
+    #[pyfunction]
+    fn run_only_verdict(report: &[u8], passed: bool) -> PyResult<Option<String>> {
+        Ok(words::run_only_verdict(&self::report(report)?, passed))
+    }
+
     /// What fails `report` of what its target takes of Ledare's estimates.
     #[pyfunction]
     fn estimate_problems(report: &[u8]) -> PyResult<Vec<String>> {

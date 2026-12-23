@@ -126,6 +126,24 @@ class RunnerTest(unittest.TestCase):
         self.assertIn("F401", linted.stdout + linted.stderr)
         self.assertIn("does not exist", linted.stdout + linted.stderr)
 
+    def test_lint_refuses_run_only_that_format_and_check_accept(self) -> None:
+        spec = self.root / "example.spec"
+        spec.write_text(
+            "spec(no_activity='x',tests={'t':test(run_only=True,"
+            "expect=[at_most((1),q('1 V')+q('2 V'),label='l')])})\n"
+        )
+        self._fix()
+        self.assertIn("run_only = True", spec.read_text())
+        checked = self._run("check", spec.name)
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        linted = self._lint()
+        self.assertNotEqual(linted.returncode, 0)
+        self.assertIn("test t is marked run_only", linted.stdout + linted.stderr)
+        spec_off = self._lint(
+            "--checkers=schi,stk,bench,look,star,bazel,bzl,md,ruff,markdown_links"
+        )
+        self.assertEqual(spec_off.returncode, 0, spec_off.stdout + spec_off.stderr)
+
     def test_import_sorting_matches_lint_in_renamed_source_view(self) -> None:
         package = self.root / "blocks" / "example" / "measurements"
         package.mkdir(parents=True)

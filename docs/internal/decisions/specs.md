@@ -5,14 +5,15 @@ SPDX-License-Identifier: Apache-2.0
 
 # Ledare design decisions: specs
 
-Whether a block has a spec, which of its simulations a target leaves out, how
-its bench holds its fixtures, preparations and readers apart, what a measurement
-type is and how its program is called, the format of benches and specs as data
-files, how its tests receive their measurements, where a spec's conditions and
-limits live (a use's requirements), what a spec bounds (area, power, delay,
-offsets under gradients across the die), how it and a test check a statistic of
-Monte Carlo samples, the hooks that checks read (its DC states and activities),
-sweeps, and quantities and their units. How measurements run is in
+Whether a block has a spec, which of its simulations a target leaves out, and
+which tests a reading's marks run alone, how its bench holds its fixtures,
+preparations and readers apart, what a measurement type is and how its program
+is called, the format of benches and specs as data files, how its tests receive
+their measurements, where a spec's conditions and limits live (a use's
+requirements), what a spec bounds (area, power, delay, offsets under gradients
+across the die), how it and a test check a statistic of Monte Carlo samples, the
+hooks that checks read (its DC states and activities), sweeps, and quantities
+and their units. How measurements run is in
 [netlists_and_simulation.md](netlists_and_simulation.md).
 
 [Before changing Ledare](../../../AGENTS.md#before-changing-ledare) explains how
@@ -112,6 +113,79 @@ spec checks, as their BUILD files count. A sweep chooses its tests itself
 - a field of the report that names the tests left out (above);
 - naming the tests to leave out, rather than the kinds (a renamed test would
   leave its opt-out stale, and the kinds are what costs).
+
+**The tests that a spec marks `run_only` are all that its checks run, for a
+reading: the check's test fails while any test is marked, no table rates such a
+check met, and the lint refuses the marks (decided by the user, 2026-12-23).** A
+downstream charge pump redrawn several times a day asked each draw a narrow
+question, a few tests at a few conditions, of a post-layout pool of 1,128
+sessions, about 4 hours at 3 jobs; the check's `--test`, which selects from the
+reports, shortens nothing, so its agent cut a copy of the spec by hand at every
+reading, found by trial which measures the kept expectations read, restored the
+spec after, and could quote a reading only as a reading, not as the check's
+verdict. `run_only = True` on a test (format.proto's `RunOnly`) is the mark:
+where the spec marks any, `spec_runner::plan::checked`, which the planning, the
+reports and a look's account of its pool share, keeps the marked tests of those
+that `unsimulated` leaves, before it leaves those that need the drawn layout to
+the check after layout, so a marked test that does waits as any does and an
+unmarked one waits for nothing. A marked test is whole, its measures and
+expectations with it, and its calls keep the whole spec's ids, so that a
+transient's or a DC sweep's session is the whole check's request and comes from
+the disk or remote cache when the marks go ("A solver session is keyed by its
+request, ...", netlists_and_simulation.md); operating points and AC analyses
+share sessions by their stage's members
+(ledare/toolbox/ngspice/docs/decisions.md, "Requests that differ only in their
+testbenches' own sources' DC values ..."), so a narrowed check's sessions of
+those are its own. Marks that `unsimulated` leaves none of are refused, as the
+check would run nothing; a sweep's `tests` select before the marks, so marks of
+none of them narrow nothing. The report records what the marks narrowed the
+check to, `SpecReport.run_only`, the kept tests and those left out, every shard
+whole, which the merge holds alike; the field changed spec_report.proto, which
+every planning and report action imports, so they all reran once, which the user
+accepted (where `unsimulated`'s reports name no test, above, saving that rerun
+cost almost no code, as its reasons reach the readers apart anyway). The check's
+test (ledare/spec/reading.py) says the narrowing under its heading, prints the
+marked tests' verdict, then fails, its last line saying how many of the check's
+tests ran and that the check fails while the spec marks `run_only`: the larger
+risk is an agent that reads PASSED as the suite's verdict, which a stray commit
+is not. The sign-off table rates the Spec line Not OK, saying the same of each
+narrowed check. The lint refuses each mark where it stands
+(`spec_format::run_only_marks`, `spec_fmt --lint`, which `ledare_lint`'s `spec`
+checker runs, so that every project that lists `spec`, the template's among
+them, has it without an edit); the formatter prints the mark first in its test,
+beside the test's name, and its check accepts it, so that `format.check` never
+fails what `format` wrote. Ledare's own lint has no `ledare_lint`, and its merge
+train runs `bazel test //...`, where a committed mark fails the block's checks'
+tests. *Rejected:*
+
+- `--test` reaching the pool's planning by a Starlark flag on the block's own
+  check (its reports at the full check's paths, which a table rendered from the
+  build's outputs could take for the whole check's; the stale-results workaround
+  pruning the full pool's results to the subset's, which a full check then
+  fetches again, or simulates without a disk cache; one flag on every check of a
+  `//...` build);
+- a `manual` target per check selected by flags, `<check>_partial` (2S+5 more
+  targets per check of S stages; Bazel discards its analysis cache whenever a
+  flag's value changes, at every reading; and its pool builds the block under
+  test, and the reduction under `pex`, again at paths of its own);
+- the selection on `spec(...)`, tests by name with one set of conditions (a
+  person scrolls to the file's top and types test names; a test's mark stands
+  where the test does);
+- the name `only`, Mocha's (`only = only()` stutters, and Mocha's `it.only` is
+  no common knowledge), and `focus`, RSpec's and Jasmine's (it doesn't say that
+  the other tests aren't run);
+- the refusal in `format.check` too (it would fail what `format` just wrote);
+- a checker of its own in `ledare_lint` (each project made from the template
+  would add it by hand, as the template lists each checker);
+- the check's test passing on narrowed reports, the lint the only guard (an
+  agent reading PASSED of a narrowed check);
+- the guard in a sign-off test (none reads a spec's reports, so it would take a
+  new dependency, and the check's test would still be green);
+- the check's test reading the spec for marks (a new input of every check's
+  test, where the report says what it ran);
+- a mark of expectations inside a test, its measures following from what they
+  read (the reporter cut two tests so, but whole tests answer in minutes too,
+  and a test can be split): left until it costs again.
 
 ## Quantities and units
 

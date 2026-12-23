@@ -129,6 +129,23 @@ message SpecReport {
   // its simulations had of the extracted wiring, as `reduce` recorded it;
   // unset where they had all of it by the target's `pex`, the default.
   Pex pex = 16;
+
+  // Where the spec marks tests `run_only`, a reading's marks, what they
+  // narrowed the check to: its test prints its verdict of them, then fails,
+  // and no table rates such a check met (decisions/specs.md, "The tests that
+  // a spec marks `run_only` are all that its checks run, ..."). Unset where
+  // the spec marks none. Every shard's report holds it whole.
+  RunOnly run_only = 17;
+}
+
+// What a spec's `run_only` marks narrowed a check to, each test as the report
+// names it, "test_rate", in the spec's order.
+message RunOnly {
+  // The marked tests, which the check runs, or before layout leaves to the
+  // check after layout (`left_to_layout`), as they need the drawn layout.
+  repeated string kept = 1;
+  // The tests that the check would otherwise run, which the marks leave out.
+  repeated string left_out = 2;
 }
 
 // How much of a block's extracted wiring its simulations had.

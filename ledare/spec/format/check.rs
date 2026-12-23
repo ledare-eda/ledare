@@ -219,6 +219,30 @@ pub fn test_reads_layout_size(test: &Test) -> bool {
         .any(|found| expectation_reads_layout_size(test, found))
 }
 
+/// Each test of `spec` marked `run_only`, refused where it is marked: a
+/// reading's mark, which narrows the spec's checks, so that no commit keeps
+/// it. The lint's, never the formatter's, which prints the mark as any
+/// other field, so that a spec that the formatter wrote passes its check
+/// (decisions/specs.md, "The tests that a spec marks `run_only` are all
+/// that its checks run, ...").
+pub fn run_only_marks(spec: &Spec) -> Vec<Diagnostic> {
+    spec.tests
+        .iter()
+        .filter_map(|test| {
+            let marked = test.run_only.as_option()?;
+            Some(Diagnostic::new(
+                File::Spec,
+                at(&marked.place),
+                format!(
+                    "test {} is marked run_only, which narrows the spec's checks for a reading: \
+                     remove run_only before committing",
+                    test.name
+                ),
+            ))
+        })
+        .collect()
+}
+
 /// The message of a PDK's descriptor, which `pdk()` reads, where the block's
 /// descriptors hold it.
 pub const PDK_MESSAGE: &str = "ledare.Pdk";

@@ -36,7 +36,10 @@ which a target that draws no layout lacks.
 `--test`, which can be repeated (`bazel test ...
 --test_arg=--test=test_offset`), judges only those of the spec's methods,
 and the target's entries of them, from reports that hold all of them, and
-the check's own errors (`reports.CHECKS`) whichever it selects.
+the check's own errors (`reports.CHECKS`) whichever it selects. A check
+that the spec's `run_only` marks narrow (`SpecReport.run_only`) fails
+whatever its marked tests found, after its verdict of them, so that a
+reading is never taken for the whole spec's.
 
 The words in which the test and the tables describe a report, and the merge
 of a check's shards, are the expectation core's, in Rust (ledare/spec/words.rs,
@@ -485,8 +488,14 @@ def main(argv: Sequence[str]) -> int:
         print(f"\n{len(found)} failure(s):")
         for failure in found:
             print(failure)
+    # A check that the spec's `run_only` marks narrow fails after its
+    # verdict of the marked tests, so that a reading is never taken for
+    # the whole spec's.
+    narrowed = _reading.run_only_verdict(report.SerializeToString(), not found)
+    if narrowed is not None:
+        print(f"\n{narrowed}")
         return 1
-    return 0
+    return 1 if found else 0
 
 
 if __name__ == "__main__":

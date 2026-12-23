@@ -893,6 +893,74 @@ fn a_test_that_needs_the_drawn_layout_is_a_line_of_its_own() {
     assert_eq!(problems(&before, &Listed::new(), &[]), Ok(Vec::new()));
 }
 
+#[test]
+fn a_check_that_run_only_narrows_says_so_first_and_last() {
+    let mut narrowed = report(Netlist::EXTRACTED);
+    assert_eq!(describe_run_only(&narrowed), None);
+    assert_eq!(run_only_verdict(&narrowed, true), None);
+    narrowed.run_only = MessageField::some(spec_report_rust_proto::ledare::RunOnly {
+        kept: vec!["test_rate".to_owned(), "test_rungs".to_owned()],
+        left_out: vec![
+            "test_lead".to_owned(),
+            "test_levels".to_owned(),
+            "test_start".to_owned(),
+        ],
+        ..Default::default()
+    });
+    assert_eq!(
+        describe_run_only(&narrowed).as_deref(),
+        Some(
+            "run_only narrows the check to test_rate and test_rungs, 2 of its 5 tests; \
+             test_lead, test_levels and test_start aren't run"
+        )
+    );
+    // The spec test's summary says it under its heading.
+    let mut lines = Vec::new();
+    let printed = print_summary(&narrowed, &Listed::new(), &HashMap::new(), &mut |line| {
+        lines.push(line)
+    });
+    assert_eq!(printed, Ok(()));
+    assert_eq!(
+        lines[1],
+        "  run_only narrows the check to test_rate and test_rungs, 2 of its 5 tests; test_lead, \
+         test_levels and test_start aren't run"
+    );
+    // And its last line, which fails it whatever the marked tests found.
+    assert_eq!(
+        run_only_verdict(&narrowed, true).as_deref(),
+        Some(
+            "Narrowed by run_only: 2 of the check's 5 tests ran, and they pass; the check fails \
+             while the spec marks run_only: remove it to check the whole spec"
+        )
+    );
+    assert!(
+        run_only_verdict(&narrowed, false)
+            .is_some_and(|verdict| verdict.contains("and they fail, as above;"))
+    );
+    // Marks that leave nothing out still mark a reading.
+    narrowed.run_only = MessageField::some(spec_report_rust_proto::ledare::RunOnly {
+        kept: vec!["test_rate".to_owned()],
+        ..Default::default()
+    });
+    assert_eq!(
+        describe_run_only(&narrowed).as_deref(),
+        Some("run_only marks the check's one test, test_rate")
+    );
+    assert!(
+        run_only_verdict(&narrowed, false).is_some_and(|verdict| verdict.starts_with(
+            "Narrowed by run_only: the check's one test ran, and it fails, as above;"
+        ))
+    );
+    narrowed.run_only = MessageField::some(spec_report_rust_proto::ledare::RunOnly {
+        kept: vec!["test_rate".to_owned(), "test_rungs".to_owned()],
+        ..Default::default()
+    });
+    assert_eq!(
+        describe_run_only(&narrowed).as_deref(),
+        Some("run_only marks all 2 of the check's tests, test_rate and test_rungs")
+    );
+}
+
 fn left_out(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
     pairs
         .iter()

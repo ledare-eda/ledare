@@ -148,20 +148,34 @@ pub fn needs_layout(test: &Test) -> Option<String> {
         .then(|| "it reads the drawn cell's size, layout().area or layout().width".to_string())
 }
 
-/// The tests of a check: those that it runs, and those that it leaves to
-/// the check after layout, as they need the drawn layout, each with why
-/// (`needs_layout`), each in the spec's order.
+/// The tests of a check: those that it runs, those that it leaves to the
+/// check after layout, as they need the drawn layout, each with why
+/// (`needs_layout`), and, where the spec marks tests `run_only`, those
+/// marks keep (`kept`) and those that they leave out, each in the spec's
+/// order.
 pub struct Tests<'s> {
     pub run: Vec<&'s Test>,
     pub left_to_layout: Vec<(&'s Test, String)>,
+    pub run_only: Option<RunOnly<'s>>,
+}
+
+/// What the spec's `run_only` marks narrow a check to: the marked tests that
+/// it runs or leaves to the check after layout, and the tests that it would
+/// otherwise run, which the marks leave out (decisions/specs.md, "The tests
+/// that a spec marks `run_only` are all that its checks run, ...").
+pub struct RunOnly<'s> {
+    pub kept: Vec<&'s Test>,
+    pub left_out: Vec<&'s Test>,
 }
 
 /// The tests of `spec` that a check runs, those that its target's
-/// `unsimulated` leaves (`simulated`), and of those, where it
+/// `unsimulated` leaves (`simulated`), of those only the tests marked
+/// `run_only` where the spec marks any, and of those, where it
 /// `defers_layout`, the tests that need the drawn layout, which it leaves
 /// to the check after layout. A check that leaves every test so runs
 /// none, which is no error: the check after layout runs them; it is an
-/// error only where `unsimulated` leaves none.
+/// error where `unsimulated` leaves none, or where it leaves none of the
+/// marked tests.
 pub fn checked<'s>(
     spec: &'s Spec,
     unsimulated: &[String],
@@ -170,8 +184,29 @@ pub fn checked<'s>(
     let mut found = Tests {
         run: Vec::new(),
         left_to_layout: Vec::new(),
+        run_only: None,
     };
-    for test in simulated(spec, unsimulated)? {
+    let mut simulated = simulated(spec, unsimulated)?;
+    if spec.tests.iter().any(|test| test.run_only.is_set()) {
+        let (kept, left_out): (Vec<&Test>, Vec<&Test>) = simulated
+            .into_iter()
+            .partition(|test| test.run_only.is_set());
+        if kept.is_empty() {
+            let marked: Vec<&str> = spec
+                .tests
+                .iter()
+                .filter(|test| test.run_only.is_set())
+                .map(|test| test.name.as_str())
+                .collect();
+            return Err(format!(
+                "run_only marks {}, which unsimulated leaves out, so the check would run no test",
+                marked.join(", ")
+            ));
+        }
+        simulated = kept.clone();
+        found.run_only = Some(RunOnly { kept, left_out });
+    }
+    for test in simulated {
         match needs_layout(test).filter(|_| defers_layout) {
             Some(why) => found.left_to_layout.push((test, why)),
             None => found.run.push(test),

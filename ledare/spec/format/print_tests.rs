@@ -26,9 +26,9 @@ use crate::model::{
     Expressions, Fixture, FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint,
     Instance, Keyed, Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive,
     PiecewiseLinear, PiecewiseLinearPoint, PinRef, Place, PointRow, Points, Pulse, Range, Reason,
-    Reference, References, Source, SourcesFor, Spec, Sweep, Switch, Table, Test, Tolerance, Wire,
-    WireStep, argument, axis, element, expectation, formula, label, measure, source, tolerance,
-    wire_step,
+    Reference, References, RunOnly, Source, SourcesFor, Spec, Sweep, Switch, Table, Test,
+    Tolerance, Wire, WireStep, argument, axis, element, expectation, formula, label, measure,
+    source, tolerance, wire_step,
 };
 use crate::model::{
     Altered, Column, Look, Query, Seeds, Simulate, Simulated, Window, monte_carlo, query, simulated,
@@ -2837,6 +2837,16 @@ impl Maker {
         } else {
             MessageField::none()
         };
+        // Now and then a reading's mark.
+        let run_only = if self.chance(10) {
+            RunOnly {
+                place: self.place(),
+                ..Default::default()
+            }
+            .into()
+        } else {
+            MessageField::none()
+        };
         Test {
             name,
             place,
@@ -2847,6 +2857,7 @@ impl Maker {
             expectations,
             doc,
             after_layout,
+            run_only,
             ..Default::default()
         }
     }
@@ -3612,4 +3623,69 @@ spec(
     );
     assert!(formatted.contains("pdks = [\"sky130A\"]"), "{formatted}");
     assert!(formatted.contains("samples = 20"), "{formatted}");
+}
+
+#[test]
+fn run_only_prints_first_and_round_trips() {
+    // Written last, it prints first in its test, beside the test's name.
+    let text = r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "rate": test(
+            measures = [up := bench().step_up],
+            expect = [at_most(up.settling, q("50 ns"), label = "settling")],
+            run_only = True,
+        ),
+        "rungs": test(
+            measures = [up := bench().step_up],
+            expect = [at_most(up.settling, q("50 ns"), label = "settling")],
+        ),
+    },
+)
+"#;
+    let formatted = format(text, File::Spec).expect("formats");
+    assert_eq!(format(&formatted, File::Spec), Ok(formatted.clone()));
+    assert!(
+        formatted.contains("\"rate\": test(\n            run_only = True,\n            measures"),
+        "{formatted}"
+    );
+    assert_eq!(formatted.matches("run_only").count(), 1, "{formatted}");
+    // The lint refuses the mark where it stands, which the formatter prints.
+    let spec = read_spec(&formatted).expect("reads");
+    let marks = crate::run_only_marks(&spec);
+    assert_eq!(marks.len(), 1, "{marks:?}");
+    assert!(
+        marks[0].message.starts_with("test rate is marked run_only"),
+        "{}",
+        marks[0].message
+    );
+    let at = marks[0].at.as_ref().expect("placed");
+    assert_eq!(&formatted[at.start as usize..at.end as usize], "True");
+    // A spec that marks none has nothing for the lint to refuse.
+    let unmarked =
+        read_spec(&formatted.replace("            run_only = True,\n", "")).expect("reads");
+    assert!(crate::run_only_marks(&unmarked).is_empty());
+}
+
+#[test]
+fn run_only_is_true_alone() {
+    for (written, refusal) in [
+        ("False", "run_only = False marks nothing"),
+        ("1", "run_only is True"),
+        ("corners(\"tt\")", "run_only is True"),
+    ] {
+        let text = format!(
+            "spec(no_activity = \"x\", tests = {{\"t\": test(run_only = {written}, \
+             expect = [at_most(q(\"1 V\"), q(\"2 V\"), label = \"l\")])}})\n"
+        );
+        let errors = read_spec(&text).expect_err("refused");
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.message.starts_with(refusal)),
+            "{written}: {errors:?}"
+        );
+    }
 }

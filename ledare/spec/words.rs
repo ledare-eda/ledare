@@ -1013,6 +1013,57 @@ pub fn describe_left_to_layout(report: &SpecReport) -> Vec<String> {
         .collect()
 }
 
+/// What the spec's `run_only` marks narrowed `report`'s check to, as the
+/// spec test prints it and the sign-off table says it, or None where the
+/// spec marks none: "run_only narrows the check to test_rate and
+/// test_rungs, 2 of its 5 tests; test_lead, test_levels and test_start
+/// aren't run".
+pub fn describe_run_only(report: &SpecReport) -> Option<String> {
+    let narrowed = report.run_only.as_option()?;
+    let kept = listed(&narrowed.kept).unwrap_or_else(|_| "no test".to_owned());
+    let all = narrowed.kept.len() + narrowed.left_out.len();
+    Some(match listed(&narrowed.left_out) {
+        Ok(left_out) => format!(
+            "run_only narrows the check to {kept}, {} of its {all} tests; {left_out} {} run",
+            narrowed.kept.len(),
+            if narrowed.left_out.len() == 1 {
+                "isn't"
+            } else {
+                "aren't"
+            }
+        ),
+        // Marks of every test leave none out, but still mark a reading.
+        Err(_) if all == 1 => format!("run_only marks the check's one test, {kept}"),
+        Err(_) => format!("run_only marks all {all} of the check's tests, {kept}"),
+    })
+}
+
+/// The spec test's last line of a check that the spec's `run_only` marks
+/// narrow, which fails it whatever the marked tests found, or None where
+/// the spec marks none: whether the marked tests `passed`, and that the
+/// check fails until the marks are removed, so that no reading is taken
+/// for the whole spec's verdict.
+pub fn run_only_verdict(report: &SpecReport, passed: bool) -> Option<String> {
+    let narrowed = report.run_only.as_option()?;
+    let kept = narrowed.kept.len();
+    let all = kept + narrowed.left_out.len();
+    let ran = match (narrowed.left_out.is_empty(), kept) {
+        (true, 1) => "the check's one test ran".to_owned(),
+        (true, _) => format!("all {kept} of the check's tests ran"),
+        (false, _) => format!("{kept} of the check's {all} tests ran"),
+    };
+    let found = match (kept, passed) {
+        (1, true) => "it passes",
+        (1, false) => "it fails, as above",
+        (_, true) => "they pass",
+        (_, false) => "they fail, as above",
+    };
+    Some(format!(
+        "Narrowed by run_only: {ran}, and {found}; the check fails while the spec marks \
+         run_only: remove it to check the whole spec"
+    ))
+}
+
 /// The words for a reduction to `level`, or None of the full extraction.
 fn reduction(level: buffa::EnumValue<pex::Level>) -> Option<&'static str> {
     match level.as_known() {
@@ -1341,8 +1392,9 @@ pub fn problems(
 
 /// The lines that the spec test prints of `report`, each as it is made,
 /// to `out`, so that a line made before one that fails is printed: its
-/// block, PDK and module, and whether after layout; what it simulates of the
-/// extracted wiring, where that is reduced (`describe_pex`); the cap on its
+/// block, PDK and module, and whether after layout; what the spec's
+/// `run_only` marks narrow it to (`describe_run_only`); what it simulates of
+/// the extracted wiring, where that is reduced (`describe_pex`); the cap on its
 /// supplies, the mismatches and the stress of Ledare's choosing that it
 /// rests on; each expectation's worst, with its limit and margin, and why
 /// the target accepts its shortfall, where `listed` says; each test that it
@@ -1363,6 +1415,9 @@ pub fn print_summary(
         "Spec report for {} on {} ({}), {when}:",
         report.block, report.pdk, report.module
     ));
+    if let Some(narrowed) = describe_run_only(report) {
+        out(format!("  {narrowed}"));
+    }
     if !report.child_forms.is_empty() {
         for line in &report.resting {
             out(format!("  {line}"));

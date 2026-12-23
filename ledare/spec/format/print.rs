@@ -1545,10 +1545,16 @@ fn test(test: &Test) -> P {
             false,
         )
     });
+    // A reading's mark first, where it is seen beside the test's name.
+    let run_only = test
+        .run_only
+        .as_option()
+        .map(|_| P::Text("True".to_string()));
     broken(
         "test",
         Vec::new(),
         Keywords::new()
+            .some("run_only", run_only)
             .some("conditions", conditions)
             .some("measures", measures)
             .some("derived", derived)

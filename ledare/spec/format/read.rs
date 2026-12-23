@@ -41,9 +41,9 @@ use crate::model::{
     Expressions, Fixture, FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint,
     Instance, Keyed, Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive,
     PiecewiseLinear, PiecewiseLinearPoint, PinRef, Place, PointRow, Points, Pulse, Range, Reason,
-    Reference, References, Source, SourcesFor, Spec, Sweep, Switch, Table, Test, Tolerance, Wire,
-    WireStep, argument, axis, element, expectation, formula, label, measure, source, tolerance,
-    wire_step,
+    Reference, References, RunOnly, Source, SourcesFor, Spec, Sweep, Switch, Table, Test,
+    Tolerance, Wire, WireStep, argument, axis, element, expectation, formula, label, measure,
+    source, tolerance, wire_step,
 };
 use crate::names::{self, Key};
 use crate::print;
@@ -2369,6 +2369,7 @@ impl<'t> Reader<'t> {
             0,
             0,
             &[
+                ("run_only", false),
                 ("conditions", false),
                 ("measures", false),
                 ("derived", false),
@@ -2404,6 +2405,10 @@ impl<'t> Reader<'t> {
                     Some(after) => self.after_layout_call(after, &name).map(Some),
                     None => Some(None),
                 };
+                let run_only = match bound.keyword("run_only") {
+                    Some(marked) => self.run_only(marked).map(Some),
+                    None => Some(None),
+                };
                 let expectations = self.expectations(bound.keyword("expect")?);
                 let (conditions, added) = conditions?;
                 let after_layout = after_layout?;
@@ -2417,6 +2422,7 @@ impl<'t> Reader<'t> {
                     expectations: expectations?,
                     doc: bound.doc,
                     after_layout: after_layout.into(),
+                    run_only: run_only?.into(),
                     ..Default::default()
                 })
             })();
@@ -2469,6 +2475,26 @@ impl<'t> Reader<'t> {
             });
         }
         ok.then_some(names)
+    }
+
+    /// A test's mark that its spec's checks run it, and only the tests so
+    /// marked, `run_only = True`: a reading's, which lint refuses in a
+    /// commit; `False` is no mark, which the test leaves out.
+    fn run_only(&mut self, expr: &Py) -> Option<RunOnly> {
+        match expr {
+            Py::BooleanLiteral(literal) if literal.value => Some(RunOnly {
+                place: self.place(literal.range).into(),
+                ..Default::default()
+            }),
+            Py::BooleanLiteral(literal) => self.fail(
+                literal.range,
+                "run_only = False marks nothing: remove run_only to run the test with the others",
+            ),
+            other => self.fail(
+                other.range(),
+                "run_only is True, which runs the test and only the tests so marked",
+            ),
+        }
     }
 
     /// Post-layout subset overrides on a test:
