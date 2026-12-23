@@ -118,7 +118,7 @@ def _draw_resistor(block: Block, pdk: pdk_lib.Pdk) -> Cell:
         "        exports = [\n"
         '            expose(port("a"), contacts(r, net("a"))[0]),\n'
         '            expose(port("b"), contacts(r, net("b"))[0]),\n'
-        '            expose(port("vss"), terminal("r_rail", source = "r.rail")),\n'
+        '            expose(port("vss"), route_point("r_rail", source = "r.rail")),\n'
         "        ],\n"
         "    )\n"
     )

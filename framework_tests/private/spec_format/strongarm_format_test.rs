@@ -185,8 +185,8 @@ fn a_steered_input_is_a_port() {
 fn a_wire_pin_must_exist_on_its_element() {
     assert_eq!(
         bench_with(
-            "wire(net(\"clk\"), [pin(\"VCLK.p\"), pin(\"DUT.clk\")]),",
-            "wire(net(\"clk\"), [pin(\"VCLK.x\"), pin(\"DUT.clk\")]),",
+            "wire(net(\"clk\"), [term(\"VCLK.p\"), port(\"DUT.clk\")]),",
+            "wire(net(\"clk\"), [term(\"VCLK.x\"), port(\"DUT.clk\")]),",
         ),
         [
             "strongarm.bench:21:9: pin `p` of `VCLK` is on no net: connect it with a wire, a label, or a port flag",

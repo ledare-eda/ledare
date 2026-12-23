@@ -40,7 +40,7 @@ fn format_round_trips_full_interface_lines_filters_and_labels() {
                         [
                             contacts(
                                 r_cells,
-                                only = [site(pin("X2.out"), key = "r"), pin("X1.out"), site(pin("X1.out"), key = "p")],
+                                only = [site(port("X2.out"), key = "r"), port("X1.out"), site(port("X1.out"), key = "p")],
                             ),
                             c_out,
                         ],
@@ -70,13 +70,13 @@ fn format_round_trips_full_interface_lines_filters_and_labels() {
     ],
     interface = interface(
         exports = [
-            expose(port("vdd"), union(vdd_rail, site(pin("X1.vdd"), key = "top"))),
+            expose(port("vdd"), union(vdd_rail, site(port("X1.vdd"), key = "top"))),
             expose(
                 port("out"),
                 sites = {
                     "left": edge_part(w_out, "left"),
                     "right": run_at_end(w_alt, "right"),
-                    "probe": site(pin("X2.out"), key = "probe"),
+                    "probe": site(port("X2.out"), key = "probe"),
                 },
                 optional_sites = ["probe"],
             ),
@@ -106,7 +106,7 @@ fn format_round_trips_full_interface_lines_filters_and_labels() {
         "expected key:\n{formatted1}"
     );
     assert!(
-        formatted1.contains("pin(\"X1.out\"),"),
+        formatted1.contains("port(\"X1.out\"),"),
         "expected canonical only list:\n{formatted1}"
     );
     assert!(formatted1.contains("sym_x := mirror_x("), "{formatted1}");
@@ -374,8 +374,8 @@ fn static_site_filter_checks_reject_empty_duplicate_and_mutually_exclusive() {
         "key = \"\"",
         "key = \"not one\"",
         "key = [\"a\"]",
-        "only = [pin(\"X1.out\")], key = \"a\"",
-        "key = \"a\", without = [pin(\"X1.out\")]",
+        "only = [port(\"X1.out\")], key = \"a\"",
+        "key = \"a\", without = [port(\"X1.out\")]",
     ] {
         let errs = resolve_text(&wrap(bad), &facts)
             .expect_err(&format!("expected filter error for `{bad}`"));
@@ -917,7 +917,7 @@ fn between_joins_equivalent_contact_selectors_produce_consistent_symmetry() {
     );
 
     // 4. Site-filter equivalence on a cells row: `key = "left"` on one wire's
-    //    `between_joins` and `only = [site(pin("XR.outp"), key = "left")]` on its mirror partner both match
+    //    `between_joins` and `only = [site(port("XR.outp"), key = "left")]` on its mirror partner both match
     //    the underlying `key = "left"` wire joins and produce zero unpaired points.
     let mut cell_facts = simple_facts(
         &["outn", "outp", "vdd", "vss"],
@@ -990,7 +990,7 @@ fn between_joins_equivalent_contact_selectors_produce_consistent_symmetry() {
         )
     };
     let site_eq = resolve_text(
-        &site_filter_src(r#"only = [site(pin("XR.outp"), key = "left")]"#),
+        &site_filter_src(r#"only = [site(port("XR.outp"), key = "left")]"#),
         &cell_facts,
     )
     .expect("equivalent site filter resolves");
@@ -1157,7 +1157,7 @@ fn between_joins_rejects_repeated_identical_endpoints_and_child_site_grounds_shi
         "expected distinct-endpoints diagnostic, got: {errs:?}"
     );
 
-    // 2. Authored `site(pin("X3.vss"))` (and `contact_set(supply, net("vss"))`) grounds shield columns
+    // 2. Authored `site(port("X3.vss"))` (and `contact_set(supply, net("vss"))`) grounds shield columns
     //    connected to `X3.vss` through an m2 wire, matching `pass_through(supply)`.
     let mut shield_facts = simple_facts(&["sig", "vss"], &[("X3", &[("vss", "vss")])]);
     shield_facts.ports.get_mut("vss").unwrap().role = Role::Ground;
@@ -1217,10 +1217,10 @@ fn between_joins_rejects_repeated_identical_endpoints_and_child_site_grounds_shi
         )
     };
     resolve_text(
-        &shield_doc(r#"expose(port("vss"), site(pin("X3.vss"))),"#, ""),
+        &shield_doc(r#"expose(port("vss"), site(port("X3.vss"))),"#, ""),
         &shield_facts,
     )
-    .unwrap_or_else(|e| panic!("site(pin(\"X3.vss\")) must ground shields: {e:?}"));
+    .unwrap_or_else(|e| panic!("site(port(\"X3.vss\")) must ground shields: {e:?}"));
     resolve_text(
         &shield_doc(
             r#"expose(port("vss"), contact_set(supply, net("vss"))),"#,
@@ -1302,9 +1302,9 @@ fn shield_grounding_respects_contact_set_pin_and_site_selection() {
     };
     // Shields wire exclusively to right(supply) (= X4); exporting X3 alone must NOT ground them.
     for ungrounded_expr in [
-        r#"site(pin("X3.vss"))"#,
-        r#"contact_set(supply, net("vss"), only = [pin("X3.vss")])"#,
-        r#"contact_set(supply, net("vss"), without = [pin("X4.vss")])"#,
+        r#"site(port("X3.vss"))"#,
+        r#"contact_set(supply, net("vss"), only = [port("X3.vss")])"#,
+        r#"contact_set(supply, net("vss"), without = [port("X4.vss")])"#,
     ] {
         let errs = resolve_text(&half_doc(ungrounded_expr), &facts)
             .expect_err(&format!("{ungrounded_expr} must leave shields ungrounded"));
@@ -1315,9 +1315,9 @@ fn shield_grounding_respects_contact_set_pin_and_site_selection() {
     }
     // Exporting X4 (via site or contact_set) grounds the right(supply) shields.
     for grounded_expr in [
-        r#"site(pin("X4.vss"))"#,
-        r#"contact_set(supply, net("vss"), only = [pin("X4.vss")])"#,
-        r#"contact_set(supply, net("vss"), without = [pin("X3.vss")])"#,
+        r#"site(port("X4.vss"))"#,
+        r#"contact_set(supply, net("vss"), only = [port("X4.vss")])"#,
+        r#"contact_set(supply, net("vss"), without = [port("X3.vss")])"#,
         r#"contact_set(right(supply), net("vss"))"#,
     ] {
         resolve_text(&half_doc(grounded_expr), &facts)
@@ -1346,7 +1346,7 @@ fn shield_grounding_respects_contact_set_pin_and_site_selection() {
             rows = [
                 t_sig := track(wire(net("sig"), s_col, contacts(r))),
                 r := row("M1", sd = "up"),
-                t_gnd := track(wire(net("vss"), sh_l, sh_r, contacts(supply, only = [site(pin("X3.vss"), key = "right")]))),
+                t_gnd := track(wire(net("vss"), sh_l, sh_r, contacts(supply, only = [site(port("X3.vss"), key = "right")]))),
                 supply := cells("X3 | X4"),
             ],
         ),
@@ -1358,13 +1358,13 @@ fn shield_grounding_respects_contact_set_pin_and_site_selection() {
 "#
         )
     };
-    let site_mismatch = resolve_text(&site_doc(r#"site(pin("X3.vss"), key = "left")"#), &facts)
+    let site_mismatch = resolve_text(&site_doc(r#"site(port("X3.vss"), key = "left")"#), &facts)
         .expect_err("disjoint site key must not ground shield");
     assert!(
         site_mismatch.iter().any(|m| m.contains("joins no rail")),
         "{site_mismatch:?}"
     );
-    resolve_text(&site_doc(r#"site(pin("X3.vss"), key = "right")"#), &facts)
+    resolve_text(&site_doc(r#"site(port("X3.vss"), key = "right")"#), &facts)
         .unwrap_or_else(|e| panic!("matching site key must ground shield: {e:?}"));
 }
 

@@ -30,7 +30,7 @@ def layout():
         layer = "m3",
         direction = "down",
     )
-    rail_pin = terminal("s_rail", source = "ground.rail")
+    rail_pin = route_point("s_rail", source = "ground.rail")
     segment("s_strap", s, rail_pin, layer = "m1", direction = "up")
     return interface(
         exports = [

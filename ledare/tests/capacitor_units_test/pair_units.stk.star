@@ -14,7 +14,7 @@ both PDKs.
   symmetric columns (`bn` outer-left and inner-right; `bp` inner-left and
   outer-right) joined by symmetric pairs of top and bottom bridges (`mirror_x`
   for the channels and columns, `mirror_y` for the channel heights, and
-  `half_turn` for the bridges). Calls `top_to_bottom()` to mirror the fill
+  `half_turn` for the bridges). Calls `mirrored_fill()` to mirror the fill
   across its drawn box's middle row as well as across `x = 0` (since this cell
   is centred on `x = 0`, the symmetric band spans the whole box, making the
   fill half-turn symmetric too; on sky130A this cuts `C(bn, vss)`/`C(bp, vss)`
@@ -100,8 +100,8 @@ def _route_single(upper, tie):
     attach[top_pads[0]] = top_pads[-1]
 
     # Left-side vss rail continuation and column.
-    vss_left = terminal("tie.left", source = "tie.rail")
-    vss_right = terminal("tie.right", source = "tie.rail")
+    vss_left = route_point("tie.left", source = "tie.rail")
+    vss_right = route_point("tie.right", source = "tie.rail")
     vss_drop = via("vss.drop", bottom = "m1", top = column)
     vss_rail = segment("vss.rail", vss_left, vss_drop, layer = "m1", direction = "left", continues = True)
     vss_segs, _, _ = _column_segments("vss.col", [vss_drop])
@@ -117,19 +117,19 @@ def _route_single(upper, tie):
     )
 
     for k, track in enumerate(bn_tracks):
-        above(bound(upper), track, bound(tie), name = "upper.bn.held%d" % k)
-        above(bound(upper), side.counterpart(track), bound(tie), name = "upper.bp.held%d" % k)
+        top_to_bottom(bound(upper), track, bound(tie), name = "upper.bn.held%d" % k)
+        top_to_bottom(bound(upper), side.counterpart(track), bound(tie), name = "upper.bp.held%d" % k)
 
-    left_of(vss_segs[0], top_segs[0], bn_segs[0], bound(upper), name = "left.upper")
-    left_of(vss_segs[0], top_segs[0], bn_segs[0], bound(tie), name = "left.tie")
-    left_of(
+    left_to_right(vss_segs[0], top_segs[0], bn_segs[0], bound(upper), name = "left.upper")
+    left_to_right(vss_segs[0], top_segs[0], bn_segs[0], bound(tie), name = "left.tie")
+    left_to_right(
         bound(upper),
         side.counterpart(bn_segs[0]),
         side.counterpart(top_segs[0]),
         side.counterpart(vss_segs[0]),
         name = "right.upper",
     )
-    left_of(
+    left_to_right(
         bound(tie),
         side.counterpart(bn_segs[0]),
         side.counterpart(top_segs[0]),
@@ -197,8 +197,8 @@ def _route_centroid(upper, tie, lower):
     top_segs, _, _ = _column_segments("top.col", [top_l_drop, top_u_drop])
 
     # Left-side vss rail continuation and column.
-    vss_left = terminal("tie.left", source = "tie.rail")
-    vss_right = terminal("tie.right", source = "tie.rail")
+    vss_left = route_point("tie.left", source = "tie.rail")
+    vss_right = route_point("tie.right", source = "tie.rail")
     vss_drop = via("vss.drop", bottom = "m1", top = column)
     vss_rail = segment("vss.rail", vss_left, vss_drop, layer = "m1", direction = "left", continues = True)
     vss_segs, _, _ = _column_segments("vss.col", [vss_drop])
@@ -330,16 +330,16 @@ def _route_centroid(upper, tie, lower):
         ("u.or", side.counterpart(u_outer_track)),
         ("u.ir", side.counterpart(u_inner_track)),
     ):
-        above(track, bound(upper), name = tag + ".held")
+        top_to_bottom(track, bound(upper), name = tag + ".held")
     for tag, track in (
         ("l.ol", l_outer_track),
         ("l.il", l_inner_track),
         ("l.or", side.counterpart(l_outer_track)),
         ("l.ir", side.counterpart(l_inner_track)),
     ):
-        above(bound(lower), track, name = tag + ".held")
+        top_to_bottom(bound(lower), track, name = tag + ".held")
 
-    above(
+    top_to_bottom(
         bp_top_br,
         bn_top_br,
         u_inner_track,
@@ -347,7 +347,7 @@ def _route_centroid(upper, tie, lower):
         bound(upper),
         name = "upper.left.channel",
     )
-    above(
+    top_to_bottom(
         bp_top_br,
         bn_top_br,
         side.counterpart(u_inner_track),
@@ -355,7 +355,7 @@ def _route_centroid(upper, tie, lower):
         bound(upper),
         name = "upper.right.channel",
     )
-    above(
+    top_to_bottom(
         bound(lower),
         l_outer_track,
         l_inner_track,
@@ -363,7 +363,7 @@ def _route_centroid(upper, tie, lower):
         bn_bot_br,
         name = "lower.left.channel",
     )
-    above(
+    top_to_bottom(
         bound(lower),
         side.counterpart(l_outer_track),
         side.counterpart(l_inner_track),
@@ -374,7 +374,7 @@ def _route_centroid(upper, tie, lower):
 
     # Horizontal column ordering on both sides of the rows.
     for row in (upper, tie, lower):
-        left_of(
+        left_to_right(
             vss_segs[0],
             top_segs[0],
             bn_left_mid,
@@ -382,7 +382,7 @@ def _route_centroid(upper, tie, lower):
             bound(row),
             name = "left." + row.name,
         )
-        left_of(
+        left_to_right(
             bound(row),
             bn_right_mid,
             bp_right_mid,
@@ -390,10 +390,10 @@ def _route_centroid(upper, tie, lower):
             side.counterpart(vss_segs[0]),
             name = "right." + row.name,
         )
-    left_of(bn_left_top0, bp_left_top, name = "left.top.cols")
-    left_of(bn_left_bot1, bp_left_bot, name = "left.bot.cols")
-    left_of(bn_right_top, bp_right_top0, name = "right.top.cols")
-    left_of(bn_right_bot, bp_right_bot1, name = "right.bot.cols")
+    left_to_right(bn_left_top0, bp_left_top, name = "left.top.cols")
+    left_to_right(bn_left_bot1, bp_left_bot, name = "left.bot.cols")
+    left_to_right(bn_right_top, bp_right_top0, name = "right.top.cols")
+    left_to_right(bn_right_bot, bp_right_bot1, name = "right.bot.cols")
     return interface(
         exports = [
             expose(port("bn"), run(bn_left_mid)),
@@ -440,7 +440,7 @@ def layout():
         # whole box, making the fill half-turn symmetric too; on sky130A this
         # cuts C(bn, vss)/C(bp, vss) asymmetry 60x, from 0.0646x to 0.0011x
         # limit, with 100 squares against 116 across the axis alone).
-        top_to_bottom()
+        mirrored_fill()
         return _route_centroid(*rows)
     else:
         return _route_single(*rows)

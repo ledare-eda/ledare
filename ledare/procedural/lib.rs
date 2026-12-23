@@ -66,8 +66,8 @@ pub use place::{Place, line_and_column};
 pub use program::program_words;
 pub use reading::{MessageReading, QuantityReading, Reading, read_parameters};
 pub use references::{
-    Circuit, Field, Record, ReferenceValue, record_value, reference_of, reference_word,
-    references_of, spelled,
+    Circuit, Field, Record, ReferenceValue, pin_refused, record_value, reference_of,
+    reference_word, references_of, spelled,
 };
 pub use run::{
     Defined, Function, Host, MAX_STEPS, Script, defined, evaluate, evaluate_call,

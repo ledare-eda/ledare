@@ -1329,7 +1329,7 @@ fn values_of(plot: &Waveforms, index: usize) -> Result<Copied, String> {
 }
 
 /// A simulation's reading of a voltage at a device's terminal or an
-/// instance's pin, as its curve shows it: the label of its path's voltage,
+/// instance's port, as its curve shows it: the label of its path's voltage,
 /// the mean that it is in words, and each node's vector's label, none of the
 /// testbench's ground, with its weight, in their order.
 pub(crate) struct Read {

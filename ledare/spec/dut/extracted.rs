@@ -137,11 +137,27 @@ pub fn not_simulated_message(error: &str, block: &str, pdk: &str) -> String {
 /// pass.
 pub fn require_lvs(lvs: &LvsReport) -> Result<(), Error> {
     if !(lvs.netlists_match && lvs.properties_match) {
+        // netgen's result can say the netlists match where the extraction's
+        // warnings fail the layout: name the first warning then.
+        let why = match lvs.warnings.first() {
+            Some(warning) => {
+                let more = lvs.warnings.len() - 1;
+                if more == 0 {
+                    format!("Magic's extraction warns: {}", warning.text)
+                } else {
+                    format!(
+                        "Magic's extraction warns: {} (and {more} more)",
+                        warning.text
+                    )
+                }
+            }
+            None => lvs.result.clone(),
+        };
         return Err(Error::Unverified {
             message: format!(
-                "the layout of {} doesn't pass LVS ({}), so its extracted netlist doesn't describe \
-                 the block",
-                lvs.cell, lvs.result
+                "the layout of {} doesn't pass LVS ({why}), so its extracted netlist doesn't \
+                 describe the block",
+                lvs.cell
             ),
             lvs: Box::new(lvs.clone()),
         });

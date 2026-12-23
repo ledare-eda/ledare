@@ -503,11 +503,11 @@ fn authored_child_site_exports_participate_in_unpaired_symmetry_checks() {
     let doc = r#"layout(
     interface = interface(
         exports = [
-            expose(port("inp"), site(pin("X7.p"))),
-            expose(port("inn"), site(pin("X7.q"))),
-            expose(port("outp"), site(pin("X9.l"))),
-            expose(port("outn"), site(pin("X9.r"))),
-            expose(port("bias"), site(pin("XT.c"))),
+            expose(port("inp"), site(port("X7.p"))),
+            expose(port("inn"), site(port("X7.q"))),
+            expose(port("outp"), site(port("X9.l"))),
+            expose(port("outn"), site(port("X9.r"))),
+            expose(port("bias"), site(port("XT.c"))),
             expose(port("mid"), p_mid),
             expose(port("vdd"), p_vdd),
             expose(port("vss"), p_vss),
@@ -573,10 +573,10 @@ fn authored_stacked_unpaired_sites_point_to_their_own_site_expressions() {
             expose(
                 port("vss"),
                 sites = {
-                    "xs_n": site(pin("XS.s"), key = "north"),
-                    "xs_s": site(pin("XS.s"), key = "south"),
-                    "xv_n": site(pin("XV.s"), key = "north"),
-                    "xv_s": site(pin("XV.s"), key = "south"),
+                    "xs_n": site(port("XS.s"), key = "north"),
+                    "xs_s": site(port("XS.s"), key = "south"),
+                    "xv_n": site(port("XV.s"), key = "north"),
+                    "xv_s": site(port("XV.s"), key = "south"),
                 },
             ),
         ],
@@ -689,10 +689,10 @@ fn authored_stacked_unpaired_sites_point_to_their_own_site_expressions() {
         exp.unpaired
     );
     for (contact_suffix, snippet) in [
-        ("XS.s.north", r#"site(pin("XS.s"), key = "north")"#),
-        ("XS.s.south", r#"site(pin("XS.s"), key = "south")"#),
-        ("XV.s.north", r#"site(pin("XV.s"), key = "north")"#),
-        ("XV.s.south", r#"site(pin("XV.s"), key = "south")"#),
+        ("XS.s.north", r#"site(port("XS.s"), key = "north")"#),
+        ("XS.s.south", r#"site(port("XS.s"), key = "south")"#),
+        ("XV.s.north", r#"site(port("XV.s"), key = "north")"#),
+        ("XV.s.south", r#"site(port("XV.s"), key = "south")"#),
     ] {
         let u = exp
             .unpaired
@@ -851,7 +851,7 @@ fn explicitly_exported_optional_sites_participate_in_symmetry_pairing_and_unpair
 
     // 1. Exporting BOTH optional `bus` sites pairs them in `cell_pin_pairs` with zero unpaired.
     let both_doc = make_doc(
-        r#"expose(port("vss"), sites = {"top_bus": site(pin("XS.s"), key = "bus"), "bot_bus": site(pin("XV.s"), key = "bus")}),"#,
+        r#"expose(port("vss"), sites = {"top_bus": site(port("XS.s"), key = "bus"), "bot_bus": site(port("XV.s"), key = "bus")}),"#,
         r#"requires_from_parent = [connect(port("vss"), all_sites = True)],"#,
     );
     let exp_both = run_case(&both_doc);
@@ -874,7 +874,7 @@ fn explicitly_exported_optional_sites_participate_in_symmetry_pairing_and_unpair
     // 2. Exporting ONLY `XS.s.bus` (without exporting or wiring `XV.s.bus`) must report
     //    `r_top.XS.s.bus` as unpaired rather than suppressing it via unused optional `XV.s.bus`.
     let one_doc = make_doc(
-        r#"expose(port("vss"), site(pin("XS.s"), key = "bus")),"#,
+        r#"expose(port("vss"), site(port("XS.s"), key = "bus")),"#,
         "",
     );
     let exp_one = run_case(&one_doc);

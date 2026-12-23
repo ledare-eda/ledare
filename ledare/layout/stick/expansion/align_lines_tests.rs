@@ -631,14 +631,14 @@ fn stick_align_lines_private_contact_set_lowers_structured_filter_and_disjoint_m
     return layout(
         interface = interface(
             exports = [
-                forward(pin("X1.a")),
-                expose(net("mid"), site(pin("X1.y"))),
+                forward(port("X1.a")),
+                expose(net("mid"), site(port("X1.y"))),
                 expose(
                     net("vdd"),
                     sites = {{"bus": vdd_bus, "left": vdd_l, "right": vdd_r}},
                     optional_sites = ["left", "right"],
                 ),
-                expose(net("vss"), site(pin("X1.vss"))),
+                expose(net("vss"), site(port("X1.vss"))),
             ],
         ),
         frames = [
@@ -664,7 +664,7 @@ fn stick_align_lines_private_contact_set_lowers_structured_filter_and_disjoint_m
 layout(
     interface = interface(
         exports = [
-            forward(pin("X1.a")),
+            forward(port("X1.a")),
             expose(port("mid"), contact_set(r_mid, net("mid"))),
             expose(port("vdd"), contact_set(r_mid, net("vdd"))),
             expose(port("vss"), contact_set(r_mid, net("vss"))),
@@ -768,10 +768,10 @@ layout(
     return layout(
         interface = interface(
             exports = [
-                forward(pin("X1.a")),
-                expose(net("mid"), site(pin("X1.y"))),
+                forward(port("X1.a")),
+                expose(net("mid"), site(port("X1.y"))),
                 expose(net("vdd"), sites = {{"pos": v_pos, "mid": v_mid, "neg": v_neg}}),
-                expose(net("vss"), site(pin("X1.vss"))),
+                expose(net("vss"), site(port("X1.vss"))),
             ],
         ),
         frames = [
@@ -799,9 +799,9 @@ def cut_b():
     return layout(
         interface = interface(
             exports = [
-                expose(net("mid"), site(pin("X2.a"))),
+                expose(net("mid"), site(port("X2.a"))),
                 expose(net("vdd"), sites = {{"pos": v_pos, "mid": v_mid, "neg": v_neg}}),
-                expose(net("vss"), site(pin("X2.vss"))),
+                expose(net("vss"), site(port("X2.vss"))),
             ],
         ),
         frames = [
@@ -828,7 +828,7 @@ def cut_b():
 layout(
     interface = interface(
         exports = [
-            forward(pin("X1.a")),
+            forward(port("X1.a")),
             expose(port("mid"), contact_set(r_a, net("mid"))),
             expose(port("vdd"), contact_set(r_a, net("vdd"), key = "pos")),
             expose(port("vss"), contact_set(r_a, net("vss"))),

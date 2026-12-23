@@ -1733,7 +1733,7 @@ fn statement(finding: &Finding) -> Result<String, Raised> {
         format!(" in {}'s module", circuit_references::join(&named.path))
     };
     Ok(format!(
-        "    forward_biased(pin(\"{device}.{terminal}\"), why = \"<why>\"),  # {}{place}",
+        "    forward_biased(term(\"{device}.{terminal}\"), why = \"<why>\"),  # {}{place}",
         describe(finding)
     ))
 }

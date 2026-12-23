@@ -1709,6 +1709,7 @@ mod subcells {
         let pin = |device: &str, terminal: &str| PinRef {
             device: device.to_string(),
             terminal: terminal.to_string(),
+            block: true,
             site: None,
         };
         let meet = Meet {

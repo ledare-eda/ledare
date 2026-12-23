@@ -76,10 +76,10 @@ def tile(g):
         about = (pads[0], pads[-1]),
     )
 
-    above(bound(row), track, name = row.name + ".bn.held")
-    above(bound(row), side.counterpart(track), name = row.name + ".bp.held")
-    left_of(top[0], bn[0], bound(row), name = row.name + ".left")
-    left_of(
+    top_to_bottom(bound(row), track, name = row.name + ".bn.held")
+    top_to_bottom(bound(row), side.counterpart(track), name = row.name + ".bp.held")
+    left_to_right(top[0], bn[0], bound(row), name = row.name + ".left")
+    left_to_right(
         bound(row),
         side.counterpart(bn[0]),
         side.counterpart(top[0]),
@@ -157,7 +157,7 @@ def layout():
             gaps = [exact_gap(rows[0], rows[1], 20000), exact_gap(rows[1], tie, 20000)],
         )
         ports = _join(rows, port)
-    ports.append(expose(port("vss"), terminal("tie.pin", source = "tie.rail")))
+    ports.append(expose(port("vss"), route_point("tie.pin", source = "tie.rail")))
     return interface(
         exports = ports,
         requires_from_parent = [connect(port("top"), any_of = ["left", "right"])],

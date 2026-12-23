@@ -64,7 +64,7 @@ use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations, Tak
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use spec_decode::lookup::Lookup;
 use spec_decode::stages::{Stages, decoded_reading};
-use spec_format::model::{Spec, Test};
+use spec_format::model::{Bench, Spec, Test};
 use spec_report_rust_proto::ledare::{ChosenMismatch, SpecReport};
 use spec_runner::BlockUnderTest;
 use spec_runner::figures::Extracted;
@@ -1216,8 +1216,10 @@ fn gate_case_5_d1_and_dd1_end_to_end_solve_view_and_declined_estimate_report() {
         }],
         ..Default::default()
     };
+    let bench = Bench::default();
     let written = report(
         &Check {
+            bench: &bench,
             spec: &spec,
             spec_file: "diode_blk.spec",
             messages: &messages,

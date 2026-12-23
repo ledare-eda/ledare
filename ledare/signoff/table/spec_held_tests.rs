@@ -358,6 +358,31 @@ fn a_spec_that_states_the_holding_limits() {
     assert_eq!(top.items.len(), 1);
 }
 
+/// A check that the spec's `run_only` marks narrow judged part of the spec,
+/// a reading's: each guideline line that it would hold is Unchecked, saying
+/// so.
+#[test]
+fn a_check_that_run_only_narrows_holds_no_guideline() {
+    let mut narrowed = reports(Held::default());
+    narrowed.1[0].run_only = buffa::MessageField::some(spec_report_rust_proto::ledare::RunOnly {
+        kept: vec!["test_spread".to_string()],
+        left_out: vec!["test_drop".to_string()],
+        ..Default::default()
+    });
+    let found = lines_of(&estimated(), &narrowed, &plain(), true);
+    for check in ["Top metal", "Resistor size"] {
+        let line = of(&found, check);
+        assert_eq!(rated(line), Some(Rating::UNCHECKED), "{check}");
+        assert_eq!(
+            line.result,
+            "Unchecked while the spec marks tests run_only: after layout, run_only narrows the \
+             check to test_spread, 1 of its 2 tests; test_drop isn't run",
+            "{check}"
+        );
+        assert_eq!(line.basis.as_known(), Some(Basis::GUIDELINE));
+    }
+}
+
 #[test]
 fn a_class_that_the_models_vary_is_held_by_every_holding_spread() {
     let found = lines_of(

@@ -147,7 +147,7 @@ fn the_graph_holds_each_thing_once_where_it_is_first_written() {
     assert_eq!(provenance, ["b", "a", "wire"]);
 }
 
-/// A reach named "r" of the terminal "lower" or "upper", whichever leaves
+/// A reach named "r" of the route point "lower" or "upper", whichever leaves
 /// its row on `side`, onto the via "v" of the other's access "kept", its
 /// piece running `way`, written into a routing of its own: the routing.
 fn reach_routing(side: Way, way: Way) -> Routing {
@@ -247,10 +247,10 @@ fn reach_routing(side: Way, way: Way) -> Routing {
     routing
 }
 
-/// The catalogue's reach alternative that a reach leaving its terminal on
+/// The catalogue's reach alternative that a reach leaving its route point on
 /// `side` with its piece running `way` stands for
 /// (routing/constructions.txtpb): the via at the upper join where the
-/// lower terminal reaches up, the piece's way the name's last word.
+/// lower route point reaches up, the piece's way the name's last word.
 fn alternative(side: Way, way: Way) -> &'static str {
     match (side, way) {
         (Way::Up, Way::Right) => "reach_upper_right",

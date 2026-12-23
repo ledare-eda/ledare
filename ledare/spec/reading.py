@@ -109,13 +109,14 @@ def describe_condition(condition: measurement_pb2.Condition) -> str:
 
 
 def describe_supply_cap(report: spec_report_pb2.SpecReport) -> str | None:
-    """The cap on the supplies that `report`'s tests state, and the tests
-    whose supplies it lowered, as the qualification table and the spec test
+    """The cap on the supplies that `report`'s tests and its measurements'
+    own conditions state, and the tests and measurements whose supplies it
+    lowered, as the qualification table and the spec test
     say it: "On sky130A, a supply above 1.95 V, 1.083 of the core devices'
     nominal 1.8 V, is capped there, the highest that sky130A's voltage
     figures allow them, where its models of them are valid (<source>): delay
     and static_levels state 1.1 of nominal."; None where the cap lowers no
-    test's supply."""
+    test's supply and no measurement's own."""
     return _reading.describe_supply_cap(report.SerializeToString())
 
 
@@ -123,9 +124,9 @@ def describe_supply_caps(
     reports: Sequence[spec_report_pb2.SpecReport],
 ) -> list[str]:
     """The cap on the supplies of each PDK of `reports`, as
-    `describe_supply_cap` says it, of the capped tests of all its reports,
-    before and after layout, each once: a sentence a PDK whose cap lowers a
-    test's supply. The expectation core merges them
+    `describe_supply_cap` says it, of the capped tests and measurements of
+    all its reports, before and after layout, each once: a sentence a PDK
+    whose cap lowers a test's supply or a measurement's own. The expectation core merges them
     (ledare/spec/words.rs, `describe_supply_caps`)."""
     return _reading.describe_supply_caps(
         [report.SerializeToString() for report in reports]

@@ -9,13 +9,13 @@
 layout(
     interface = interface(
         exports = [
-            expose(port("a"), site(pin("X1.a"))),
-            expose(port("y"), site(pin("X2.y"))),
+            expose(port("a"), site(port("X1.a"))),
+            expose(port("y"), site(port("X2.y"))),
             expose(
                 port("vdd"),
-                sites = {"left": site(pin("X1.vdd")), "right": site(pin("X2.vdd"))},
+                sites = {"left": site(port("X1.vdd")), "right": site(port("X2.vdd"))},
             ),
-            expose(port("vss"), site(pin("X1.vss"))),
+            expose(port("vss"), site(port("X1.vss"))),
         ],
         requires_from_parent = [
             connect(port("vdd"), all_of = ["left", "right"]),

@@ -15,5 +15,5 @@ def layout():
         rail("ground", net("vss")),
     ])
 
-    bias = terminal("bias_pin", source = "tail.bias.gate.0")
+    bias = route_point("bias_pin", source = "tail.bias.gate.0")
     via("tail.bias.gate.0", bottom = "m1", top = "m2", at = bias)

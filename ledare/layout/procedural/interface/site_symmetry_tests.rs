@@ -26,8 +26,8 @@ fn procedural_correspondence_and_image_reject_unequal_checked_site_dimensions() 
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
-         a = terminal(\"ta\", source = placed.cell(part(\"XC\")).port(\"vss\").site())\n\
-         b = terminal(\"tb\", source = placed.cell(part(\"XP\")).port(\"vss\").site())\n\
+         a = route_point(\"ta\", source = placed.cell(part(\"XC\")).port(\"vss\").site())\n\
+         b = route_point(\"tb\", source = placed.cell(part(\"XP\")).port(\"vss\").site())\n\
          correspondence(\"rot\", [(a, b)], kind = \"half_turn\", about = (a, b))\n",
     );
     let err = err_text(&bad_corr, &checked_dac_inputs(&bad_corr, false));
@@ -40,8 +40,8 @@ fn procedural_correspondence_and_image_reject_unequal_checked_site_dimensions() 
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
-         a = terminal(\"ta\", source = placed.cell(part(\"XP\")).port(\"vss\").site())\n\
-         b = terminal(\"tb\", source = placed.cell(part(\"XN\")).port(\"vss\").site())\n\
+         a = route_point(\"ta\", source = placed.cell(part(\"XP\")).port(\"vss\").site())\n\
+         b = route_point(\"tb\", source = placed.cell(part(\"XN\")).port(\"vss\").site())\n\
          va = via(\"va\", bottom = \"m1\", top = \"m2\", at = a)\n\
          vb = via(\"vb\", bottom = \"m1\", top = \"m2\", at = b)\n\
          correspondence(\"rot\", [(a, b), (va, vb)], kind = \"half_turn\", about = (a, b))\n",
@@ -54,8 +54,8 @@ fn procedural_correspondence_and_image_reject_unequal_checked_site_dimensions() 
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
-         a = terminal(\"ta\", source = placed.cell(part(\"XC\")).port(\"vss\").site())\n\
-         b = terminal(\"tb\", source = placed.cell(part(\"XP\")).port(\"vss\").site())\n\
+         a = route_point(\"ta\", source = placed.cell(part(\"XC\")).port(\"vss\").site())\n\
+         b = route_point(\"tb\", source = placed.cell(part(\"XP\")).port(\"vss\").site())\n\
          va = via(\"va\", bottom = \"m1\", top = \"m2\", at = a)\n\
          image(\"rot\", [a, va], kind = \"half_turn\", attach = {a: b}, about = (a, b))\n",
     );
@@ -69,8 +69,8 @@ fn procedural_correspondence_and_image_reject_unequal_checked_site_dimensions() 
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
-         a = terminal(\"ta\", source = placed.cell(part(\"XP\")).port(\"vss\").site())\n\
-         b = terminal(\"tb\", source = placed.cell(part(\"XN\")).port(\"vss\").site())\n\
+         a = route_point(\"ta\", source = placed.cell(part(\"XP\")).port(\"vss\").site())\n\
+         b = route_point(\"tb\", source = placed.cell(part(\"XN\")).port(\"vss\").site())\n\
          va = via(\"va\", bottom = \"m1\", top = \"m2\", at = a)\n\
          image(\"rot\", [a, va], kind = \"half_turn\", attach = {a: b}, about = (a, b))\n",
     );
@@ -156,8 +156,8 @@ fn nonrectangular_u_shape_symmetry_accepts_split_crossbar_and_rejects_missing_le
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
-         tl = terminal(\"tl\", source = placed.cell(part(\"XC\")).port(\"vdd\").site(\"left\"))\n\
-         tr = terminal(\"tr\", source = placed.cell(part(\"XC\")).port(\"vdd\").site(\"right\"))\n\
+         tl = route_point(\"tl\", source = placed.cell(part(\"XC\")).port(\"vdd\").site(\"left\"))\n\
+         tr = route_point(\"tr\", source = placed.cell(part(\"XC\")).port(\"vdd\").site(\"right\"))\n\
          vl = via(\"vl\", bottom = \"m1\", top = \"m2\", at = tl)\n\
          vr = via(\"vr\", bottom = \"m1\", top = \"m2\", at = tr)\n\
          correspondence(\"u_sym\", [(tl, tr), (vl, vr)], kind = \"mirror_x\", about = (tl, tr))\n",
@@ -175,8 +175,8 @@ fn nonrectangular_u_shape_symmetry_accepts_split_crossbar_and_rejects_missing_le
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
-         tl = terminal(\"tl\", source = placed.cell(part(\"XC\")).port(\"vdd\").site(\"left\"))\n\
-         tr = terminal(\"tr\", source = placed.cell(part(\"XC\")).port(\"vdd\").site(\"right\"))\n\
+         tl = route_point(\"tl\", source = placed.cell(part(\"XC\")).port(\"vdd\").site(\"left\"))\n\
+         tr = route_point(\"tr\", source = placed.cell(part(\"XC\")).port(\"vdd\").site(\"right\"))\n\
          vl = via(\"vl\", bottom = \"m1\", top = \"m2\", at = tl)\n\
          image(\"u_img\", [vl], kind = \"mirror_x\", attach = {tl: tr}, about = (tl, tr))\n",
     );

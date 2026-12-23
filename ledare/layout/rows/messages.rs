@@ -334,6 +334,7 @@ fn pin_refs_of(list: &message::PinList) -> Vec<PinRef> {
         .map(|p| PinRef {
             device: p.device.clone(),
             terminal: p.terminal.clone(),
+            block: p.block,
             site: (!p.site.is_empty()).then(|| p.site.clone()),
         })
         .collect()
@@ -391,6 +392,7 @@ fn pin_list_message(pins: &[PinRef]) -> Box<message::PinList> {
             .map(|pin| message::PinRef {
                 device: pin.device.clone(),
                 terminal: pin.terminal.clone(),
+                block: pin.block,
                 site: pin.site.clone().unwrap_or_default(),
                 ..Default::default()
             })

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Refusal probe: a wrapper placing a rail-only `top_to_bottom` callee beside
+"""Refusal probe: a wrapper placing a rail-only `mirrored_fill` callee beside
 its own unmirrored `M1 / M2` row must not inherit the callee's flag to
 authorize the unrelated pair."""
 
@@ -13,15 +13,15 @@ def _port_of(of, pins):
     return expose(of, sites = {keys[i]: pins[i] for i in range(len(pins))}), [connect(of, all_of = keys)]
 
 def tie():
-    """A rail-only subcell declaring `top_to_bottom(axis = ground)`.
+    """A rail-only subcell declaring `mirrored_fill(axis = ground)`.
 
     Returns:
       The authored physical interface.
     """
     ground = rail("ground", net("vss"))
-    top_to_bottom(axis = ground)
+    mirrored_fill(axis = ground)
     place_rows([ground])
-    return interface(exports = [expose(net("vss"), terminal("ground_pin", source = "ground.rail"))])
+    return interface(exports = [expose(net("vss"), route_point("ground_pin", source = "ground.rail"))])
 
 def core():
     """Places `tie` alongside an unmirrored `M1 / M2` row with no `|`.
@@ -45,9 +45,9 @@ def core():
         route = collect(signal + "_track", contacts(pair, net(signal)), layer = "m2", side = "up")
         ports.append(expose(net(signal), run(route.buses[0])))
     for k, s in enumerate(contacts(pair, net("vss"))):
-        contact = terminal("ground%d" % k, source = "top.rail")
+        contact = route_point("ground%d" % k, source = "top.rail")
         segment("ground_strap%d" % k, s, contact, layer = "m1", direction = "up")
-    ports.append(expose(net("vss"), terminal("ground_pin", source = "top.rail")))
+    ports.append(expose(net("vss"), route_point("ground_pin", source = "top.rail")))
     return interface(exports = ports, requires_from_parent = reqs)
 
 def layout():

@@ -265,7 +265,7 @@ fn a_statement_by_paths_names_a_group_of_a_block_that_the_rows_of_cells_place() 
 #[test]
 fn the_checks_after_the_run_give_their_failures_in_the_order_of_the_text() {
     // A waiver on line 2 that names a block that the rows don't place, and
-    // a `no_end_pads` on line 5 whose via is joined to no terminal: each
+    // a `no_end_pads` on line 5 whose via is joined to no route point: each
     // refused once the script has run, by two checks, in the text's order.
     let shown = on_matched_dac(&format!(
         "allow_unrelated_conductors([part(x) for x in {XC_GROUP}], why = \"w\")\n{ARRAYS}\n\

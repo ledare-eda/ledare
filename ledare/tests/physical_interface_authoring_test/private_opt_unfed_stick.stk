@@ -14,17 +14,17 @@ def cut():
     return layout(
         interface = interface(
             exports = [
-                forward(pin("X1.a")),
-                forward(pin("X1.y")),
+                forward(port("X1.a")),
+                forward(port("X1.y")),
                 expose(
                     net("vdd"),
                     sites = {
-                        "left": site(pin("X1.vdd"), key = "left"),
-                        "right": site(pin("X1.vdd"), key = "right"),
+                        "left": site(port("X1.vdd"), key = "left"),
+                        "right": site(port("X1.vdd"), key = "right"),
                     },
                     optional_sites = ["right"],
                 ),
-                forward(pin("X1.vss")),
+                forward(port("X1.vss")),
             ],
         ),
         frames = [
@@ -44,10 +44,10 @@ def cut():
 layout(
     interface = interface(
         exports = [
-            forward(pin("X1.a")),
-            forward(pin("X1.y")),
+            forward(port("X1.a")),
+            forward(port("X1.y")),
             expose(port("vdd"), contact_set(stage, net("vdd"))),
-            forward(pin("X1.vss")),
+            forward(port("X1.vss")),
         ],
     ),
     frames = [

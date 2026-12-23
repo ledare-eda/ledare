@@ -58,7 +58,7 @@ message Part {
   repeated string pictured = 10;
   // Whether this subcell's own layout of one frame explicitly declares
   // top-to-bottom fill / axis height: in a diagram, a whole-frame `mirror_y`
-  // (without `within`); in a script, `top_to_bottom(...)` called before
+  // (without `within`); in a script, `mirrored_fill(...)` called before
   // single-frame `place_rows(...)` with an explicit axis source (`axis = ...`
   // or passive row `images`) (proposals/done/frame_fill.md, step 9). Never
   // inherited from a callee, and carries no credit for pairs by itself: a
@@ -125,18 +125,20 @@ message PlainValue {
 }
 
 // A reference that a script's subcell is called with, `net("tail")`, which
-// the subcell's run looks up in the block's schematic, or, of a port, on the
-// boundary that takes it (`PlainValue`).
+// the subcell's run looks up in the block's schematic (`PlainValue`).
 message PlainReference {
   enum Kind {
     KIND_UNSPECIFIED = 0;
     NET = 1;
-    PIN = 2;
+    TERMINAL = 2;
     // A device or an instance, or a path into a placed block, `X1/M1`.
     PART = 3;
-    PORT = 4;
+    // A port of the block's own.
+    OWN_PORT = 4;
     // A port group of the block's own schematic.
     PORT_GROUP = 5;
+    // A port of a part, `port("X1.y")`.
+    PART_PORT = 6;
   }
   Kind kind = 1;
   string name = 2;

@@ -439,9 +439,9 @@ fn a_compound_boundary() {
                 "{what}: middle-row hint mismatch in {words:?}"
             );
             assert_eq!(
-                words.contains("`top_to_bottom()`"),
+                words.contains("`mirrored_fill()`"),
                 *across_middle,
-                "{what}: top_to_bottom hint mismatch in {words:?}"
+                "{what}: mirrored_fill hint mismatch in {words:?}"
             );
             assert!(
                 (kept.iter())
@@ -501,7 +501,7 @@ fn middle_row_boundary_crossings_allowed_and_refused() {
         "unexpected refusal: {meet_err:?}"
     );
     assert!(
-        meet_err.contains("`mirror_y` without `within`") && meet_err.contains("`top_to_bottom()`")
+        meet_err.contains("`mirror_y` without `within`") && meet_err.contains("`mirrored_fill()`")
     );
 
     // 3) Non-rectangular L-shape strictly right of x = 0 and below y = 70 um:
@@ -542,7 +542,7 @@ fn middle_row_boundary_crossings_allowed_and_refused() {
         l_err.contains("which isn't a rectangle, joined to shapes across the middle row"),
         "unexpected refusal: {l_err:?}"
     );
-    assert!(l_err.contains("`mirror_y` without `within`") && l_err.contains("`top_to_bottom()`"));
+    assert!(l_err.contains("`mirror_y` without `within`") && l_err.contains("`mirrored_fill()`"));
 
     // 5) Lower rectangle ending below y = 70 um overlapping an upper crossing
     //    rectangle (both strictly right of x = 0): refused across the middle row.
@@ -559,7 +559,7 @@ fn middle_row_boundary_crossings_allowed_and_refused() {
     );
     assert!(
         lower_err.contains("`mirror_y` without `within`")
-            && lower_err.contains("`top_to_bottom()`")
+            && lower_err.contains("`mirrored_fill()`")
     );
 
     // 6) Non-rectangular L-shape strictly right of x = 0 starting 0.5 nm below

@@ -9,8 +9,8 @@
 layout(
     interface = interface(
         exports = [
-            forward(pin("X1.a")),
-            forward(pin("X2.y")),
+            forward(port("X1.a")),
+            forward(port("X2.y")),
             expose(port("vdd"), c_vdd),
             expose(port("vss"), c_vss),
         ],

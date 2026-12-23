@@ -9,11 +9,11 @@
 //! the cards against it where it writes them, so that a body that it refuses
 //! fails the compile, not the runner's planning.
 //!
-//! A pin that an author probes, a device's terminal or an instance's pin,
+//! A pin that an author probes, a device's terminal or an instance's port,
 //! `DUT/M1.g` or `DUT/X1.out`, is read where it is named (`reading_probe`;
 //! proposals/done/names_and_terminals.md, "Only what an author writes is read
 //! so"). A view that is built of paths alone tells one from a net where the
-//! schematic does (`sim_compile_reading::names_pin`): its fixture's view marks it a reading, which a
+//! schematic does (`sim_compile_reading::connection_at`): its fixture's view marks it a reading, which a
 //! type's program carries among its simulation's readings, and the reading's
 //! walk refuses what it doesn't read before any type runs.
 
@@ -24,7 +24,7 @@ use circuit_rust_proto::ledare::{Module, Package, device, module, port};
 use reference_kinds::Kind;
 use sim_compile_probed::probed_with;
 pub use sim_compile_probed::{Probed, probed};
-use sim_compile_reading::{DiodeSide, Records, reading_with};
+use sim_compile_reading::{DiodeSide, Records, connection_at, reading_with};
 
 use crate::compile;
 use crate::protocol;
@@ -156,23 +156,32 @@ pub fn insert_view_probe(view: &mut protocol::FixtureView, probe: protocol::Prob
 
 /// The probe of the net `path`, `DUT/X1/mid`, that an author writes as
 /// `net("DUT/X1/mid")`, refused where the schematic names a device's terminal
-/// or an instance's pin so, whose voltage is read where it is named: a net of
-/// a pin's name has the pin's reading, which only `pin(...)` asks for
+/// or an instance's port so, whose voltage is read where it is named: a net of
+/// such a name has the reading there, which only `term(...)` or `port(...)`
+/// asks for
 /// (proposals/done/explicit_references.md, "Measuring the same object in different
 /// ways").
 pub fn net_refusal(fixture: &compile::Fixture, path: &str) -> Option<String> {
     let package = fixture.testbench.as_option()?;
-    sim_compile_reading::names_pin(package, |module| records(fixture, module), path).then(|| {
-        format!(
-            "`{}` names a device's terminal or an instance's pin, whose voltage is read where it \
-             is: write `{}`",
-            Kind::Net.written(path),
-            Kind::Pin.written(path)
-        )
-    })
+    let kind = connection_at(package, |module| records(fixture, module), path)?;
+    Some(format!(
+        "`{}` names a device's terminal or an instance's port, whose voltage is read where it is: \
+         write `{}`",
+        Kind::Net.written(path),
+        kind.written(path)
+    ))
 }
 
-/// The probe of `path`, a device's terminal or an instance's pin inside an
+/// Why `path`, a connection of `kind` as an author writes it, isn't what the
+/// schematic of `fixture`'s testbench has there, and what to write.
+pub fn mistaken(fixture: &compile::Fixture, kind: Kind, path: &str) -> Option<String> {
+    let package = fixture.testbench.as_option()?;
+    let had = connection_at(package, |module| records(fixture, module), path)?;
+    let PinForm { part, .. } = PinForm::split(Reference::split(path).leaf)?;
+    kind.mistaken(path, part, had == Kind::PartPort)
+}
+
+/// The probe of `path`, a device's terminal or an instance's port inside an
 /// instance of `fixture`'s testbench, whose voltage the
 /// simulations of a type that probes it read (`Simulation.readings`): its
 /// instances and its leaf whole, `["DUT", "X1"]` and `M1.g`, marked a
@@ -218,7 +227,7 @@ pub fn records<'f>(fixture: &'f compile::Fixture, module: &str) -> Option<Record
 
 /// Builds a [`protocol::FixtureView`] for `fixture` with every probe in
 /// `probes` resolved (deduplicated and sorted by `path`), a device's
-/// terminal's or an instance's pin's as a reading ([`reading_probe`]), of a
+/// terminal's or an instance's port's as a reading ([`reading_probe`]), of a
 /// diode's either side, as no PDK says which is its diffusion's.
 pub fn fixture_view(
     fixture: &compile::Fixture,
@@ -265,9 +274,9 @@ where
     let unique: BTreeSet<&str> = probes.iter().map(String::as_str).collect();
     view.probes.reserve(unique.len());
     for probe in unique {
-        // A device's terminal or an instance's pin, of a diode's side that
+        // A device's terminal or an instance's port, of a diode's side that
         // `side` gives.
-        if sim_compile_reading::names_pin(package, |module| records(fixture, module), probe) {
+        if connection_at(package, |module| records(fixture, module), probe).is_some() {
             view.probes.push(reading_probe(fixture, probe, side)?);
             continue;
         }
@@ -442,7 +451,7 @@ impl LookupCache {
         Ok(entry)
     }
 
-    /// Resolves `path`, a device's terminal or an instance's pin, against
+    /// Resolves `path`, a device's terminal or an instance's port, against
     /// `fixture` (named `fixture_name` within type `type_name`) as
     /// [`reading_probe`] does, of the side of a diode's cell that `side`
     /// gives, reusing the readings that it resolved.

@@ -49,7 +49,7 @@ def layout():
     r1_mid, r2_mid = contacts(loads, net("mid"))
     [c1_out] = contacts(cap, net("out"))
     [c1_vss] = contacts(cap, net("vss"))
-    rail_vss = terminal("body", source = "loads.rail")
+    rail_vss = route_point("body", source = "loads.rail")
 
     # in: R1's end on in, up to m3, then left to its strap.
     in_landing = via("in_pin.landing", bottom = "m1", top = "m3", at = r1_in)
@@ -79,10 +79,10 @@ def layout():
 
     # The straps beside the rows: in's left of them, out's right of them, vss's
     # right of out's.
-    left_of(in_pin, bound(loads), name = "in_pin.side")
-    left_of(bound(loads), out_pin, name = "out_pin.side")
-    left_of(bound(cap), out_pin, name = "out_pin.cap_side")
-    left_of(out_pin, vss_pin, name = "pins")
+    left_to_right(in_pin, bound(loads), name = "in_pin.side")
+    left_to_right(bound(loads), out_pin, name = "out_pin.side")
+    left_to_right(bound(cap), out_pin, name = "out_pin.cap_side")
+    left_to_right(out_pin, vss_pin, name = "pins")
 
     return interface(
         exports = [

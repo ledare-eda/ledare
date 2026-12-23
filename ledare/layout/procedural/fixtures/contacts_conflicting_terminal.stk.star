@@ -13,5 +13,5 @@ def layout():
         row("tail", "M0", sd = "up"),
         rail("ground", net("vss")),
     ])
-    terminal("pair.outp.sd.3", source = "pair.outp.sd.3")
+    route_point("pair.outp.sd.3", source = "pair.outp.sd.3")
     contacts(pair, net("outp"))

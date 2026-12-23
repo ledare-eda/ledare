@@ -453,7 +453,7 @@ fn stored_net_named_as_a_terminal(name: &str) -> (Stored, std::path::PathBuf) {
 fn a_terminal_is_read_of_its_reading_never_of_a_net_of_its_name() {
     let refused = read_stored(
         stored_net_named_as_a_terminal("net_as_terminal"),
-        &["v(pin(\"DUT/M1.d\"))"],
+        &["v(term(\"DUT/M1.d\"))"],
         None,
         false,
     )
@@ -483,8 +483,8 @@ fn a_terminals_voltage_is_the_weighted_sum_of_its_nodes() {
     let found = read_stored(
         stored_reading("read"),
         &[
-            "v(pin(\"DUT/M1.g\"))",
-            "drop := v(pin(\"DUT/M1.g\")) - v(net(\"out\"))",
+            "v(term(\"DUT/M1.g\"))",
+            "drop := v(term(\"DUT/M1.g\")) - v(net(\"out\"))",
         ],
         None,
         false,
@@ -513,7 +513,7 @@ fn a_terminals_voltage_is_the_weighted_sum_of_its_nodes() {
     assert_eq!(column("drop"), drop);
     // A terminal that the simulation reads not, of a test's query, is
     // refused as a net that its type doesn't save is, with what to do.
-    let unread = read_of("unread", false, &["v(pin(\"DUT/M1.g\"))"], None, false).unwrap_err();
+    let unread = read_of("unread", false, &["v(term(\"DUT/M1.g\"))"], None, false).unwrap_err();
     assert!(
         unread.starts_with(
             "call t/0/m/0's simulation 0 of stage 0 saves no v(DUT/M1.g): the simulation reads no voltage at 'DUT/M1.g'"
@@ -960,10 +960,10 @@ fn a_term_that_the_capture_lacks_is_refused_by_its_name() {
     );
     // The voltage at a device's terminal, which the look's check refuses
     // first (proposals/done/names_and_terminals.md, "In a look").
-    let refused = capture_of("bias_terminal", true, &["v(pin(\"DUT/M1.g\"))"]).unwrap_err();
+    let refused = capture_of("bias_terminal", true, &["v(term(\"DUT/M1.g\"))"]).unwrap_err();
     assert_eq!(
         refused,
-        "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/M1.g), the voltage at a device's terminal or an instance's pin: it holds the block's nets, each at its named node, and no unit's or pin's"
+        "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/M1.g), the voltage at a device's terminal or an instance's port: it holds the block's nets, each at its named node, and no unit's or pin's"
     );
 }
 
@@ -1280,8 +1280,8 @@ fn an_activitys_terms_are_what_its_stored_entry_publishes_of_their_paths() {
     let columns = [
         "v(net(\"outp\"))",
         "v(net(\"DUT/tail\"))",
-        "v(pin(\"DUT/M1.d\"))",
-        "i(pin(\"DUT/M1.d\"))",
+        "v(term(\"DUT/M1.d\"))",
+        "i(term(\"DUT/M1.d\"))",
         "v(net(\"DUT/vss\"))",
     ];
     let (rows, directory) = activity_read("activity_plot", &columns, |reading, stored, files| {
@@ -1351,10 +1351,10 @@ fn an_activitys_term_that_its_stored_entry_lacks_is_refused_by_its_name() {
 fn an_activitys_capture_holds_its_terms_by_its_stored_entrys_paths() {
     let columns = [
         "v(net(\"DUT/tail\"))",
-        "i(pin(\"DUT/M1.d\"))",
+        "i(term(\"DUT/M1.d\"))",
         "v(net(\"DUT/vss\"))",
-        "v(pin(\"DUT/M1.d\"))",
-        "v(pin(\"DUT/M1.s\"))",
+        "v(term(\"DUT/M1.d\"))",
+        "v(term(\"DUT/M1.s\"))",
     ];
     let (found, directory) =
         activity_read("activity_capture", &columns, |reading, stored, files| {
@@ -1804,7 +1804,7 @@ fn a_computed_column_of_an_activity_is_of_its_stored_entrys_rows() {
     // (proposals/done/looks.md, step 13).
     let columns = [
         "drop := v(net(\"DUT/tail\")) - v(net(\"DUT/vss\"))",
-        "power := v(pin(\"DUT/M1.d\")) * i(pin(\"DUT/M1.d\"))",
+        "power := v(term(\"DUT/M1.d\")) * i(term(\"DUT/M1.d\"))",
     ];
     let (rows, directory) =
         activity_read("activity_computed", &columns, |reading, stored, files| {

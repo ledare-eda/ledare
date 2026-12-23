@@ -41,7 +41,7 @@ def layout():
         "ground_via",
         bottom = "m1",
         top = "m2",
-        at = terminal("ground_pin", source = "ground.rail"),
+        at = route_point("ground_pin", source = "ground.rail"),
     )
     correspondence(
         "outputs",

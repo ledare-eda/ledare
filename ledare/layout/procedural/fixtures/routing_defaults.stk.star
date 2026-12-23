@@ -20,7 +20,7 @@ def layout():
         rail("ground", net("vss")),
     ])
 
-    rail_pin = terminal("ground_pin", source = "ground.rail")
+    rail_pin = route_point("ground_pin", source = "ground.rail")
     [bias] = gate(tail, net("bias"))
     track = collect("vss_track", contacts(tail, net("vss")), layer = "m2", side = "down")
     column = land("vss_column", track, top = "m3")
@@ -41,8 +41,8 @@ def layout():
     [inp] = gate(pair, net("inp"))
     [inn] = gate(pair, net("inn"))
     image("stub_image", [stub], kind = "mirror_x", attach = {}, about = (inp, inn))
-    left_of(foot, column)
-    above(bound(tail), corner, reach.landing)
+    left_to_right(foot, column)
+    top_to_bottom(bound(tail), corner, reach.landing)
     return interface(
         exports = [
             expose(port("vss"), out),

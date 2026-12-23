@@ -10,15 +10,15 @@ layout(
             expose(
                 port("vdd"),
                 sites = {
-                    "x1": contact_set(children, net("vdd"), only = [pin("X1.vdd")]),
-                    "x2": contact_set(children, net("vdd"), only = [pin("X2.vdd")]),
+                    "x1": contact_set(children, net("vdd"), only = [port("X1.vdd")]),
+                    "x2": contact_set(children, net("vdd"), only = [port("X2.vdd")]),
                 },
             ),
             expose(
                 port("vss"),
                 sites = {
-                    "x1": contact_set(children, net("vss"), only = [pin("X1.vss")]),
-                    "x2": contact_set(children, net("vss"), only = [pin("X2.vss")]),
+                    "x1": contact_set(children, net("vss"), only = [port("X1.vss")]),
+                    "x2": contact_set(children, net("vss"), only = [port("X2.vss")]),
                 },
             ),
         ],

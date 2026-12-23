@@ -31,11 +31,11 @@ fn an_image_refuses_its_arguments_in_its_words() {
         ),
         (
             "image(\"i\", [stub], kind = \"mirror_x\", attach = [], about = (inp, inn))",
-            "`attach` is a list: a dict of each terminal of the things to its image, a terminal",
+            "`attach` is a list: a dict of each route point of the things to its image, a route point",
         ),
         (
             "image(\"i\", [stub], kind = \"mirror_x\", attach = {}, about = inp)",
-            "`about` is a terminal: two terminals, a tuple, the centre of whose windows the \
+            "`about` is a route point: two route points, a tuple, the centre of whose windows the \
              image is about",
         ),
         (
@@ -53,7 +53,7 @@ fn an_image_refuses_its_arguments_in_its_words() {
         (
             "i = image(\"i\", [stub], kind = \"mirror_x\", attach = {}, about = (inp, inn))\n\
              i.counterpart(inp)",
-            "the terminal `pair.inp.gate.1` is no thing that the image `i` copies, nor a part \
+            "the route point `pair.inp.gate.1` is no thing that the image `i` copies, nor a part \
              of one",
         ),
         (
@@ -137,26 +137,26 @@ fn image_attach_checks_continues_parity_on_paired_terminals() {
     use crate::run;
     use crate::testing::inputs;
 
-    // Pairing a `continues = True` rail terminal with a `continues = False` terminal must fail!
+    // Pairing a `continues = True` rail route point with a `continues = False` route point must fail!
     let mismatch = program(&format!(
         "{BOUND}; place_rows({ROWS})\n\
-         t_left = terminal(\"t_left\", source = \"ground.rail\", continues = True)\n\
-         t_right = terminal(\"t_right\", source = \"ground.rail\", continues = False)\n\
+         t_left = route_point(\"t_left\", source = \"ground.rail\", continues = True)\n\
+         t_right = route_point(\"t_right\", source = \"ground.rail\", continues = False)\n\
          w = boundary(\"w\", layer = \"m1\", side = \"left\")\n\
          s = segment(\"s\", t_left, w, layer = \"m1\", direction = \"left\")\n\
          image(\"img\", [s, w], kind = \"mirror_x\", attach = {{t_left: t_right}}, about = (t_left, t_right))\n"
     ));
     let err = error(&mismatch);
     assert!(
-        err.contains("paired terminals must agree on `continues`")
+        err.contains("paired route points must agree on `continues`")
             && err.contains("t_left")
             && err.contains("t_right"),
         "{err}"
     );
 
-    // Matching `continues = True` on both paired terminals reflects cleanly!
+    // Matching `continues = True` on both paired route points reflects cleanly!
     let matched = mismatch.replace("continues = False", "continues = True");
-    let out = run(&inputs(&matched)).expect("matching continues = True terminals must reflect");
+    let out = run(&inputs(&matched)).expect("matching continues = True route points must reflect");
     let graph = out.expanded.graph.as_option().expect("graph");
     assert!(
         graph

@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Nested top-to-bottom capacitor-pair subcell wrapper (proposals/done/frame_fill.md,
-step 9): `caps` calls `top_to_bottom()` before `place_rows([c1, c2], images =
+step 9): `caps` calls `mirrored_fill()` before `place_rows([c1, c2], images =
 [("c1", "c2")])`, `wrapper` wraps `caps` and explicitly declares
-`top_to_bottom(axis = inner)` before `place_rows([cell("inner", subcell(caps))])` so
+`mirrored_fill(axis = inner)` before `place_rows([cell("inner", subcell(caps))])` so
 its own drawing records `twice_axis_y` while composing verified
 `top_to_bottom_devices` from `caps`, and `layout` places `wrapper` in `left`
-with `top_to_bottom = True, axis = stage` beside an unmirrored `side` frame."""
+with `mirrored_fill = True, axis = stage` beside an unmirrored `side` frame."""
 
 top = "m5" if pdk() == "gf180mcuD" else "m4"
 col = "m3"
@@ -18,7 +18,7 @@ def caps():
     Returns:
       The authored physical interface.
     """
-    top_to_bottom()
+    mirrored_fill()
     c1 = capacitors("c1", "C1", contacts = "right")
     c2 = capacitors("c2", "C2", contacts = "right")
     place_rows(
@@ -53,8 +53,8 @@ def caps():
         layer = col,
         direction = "up",
     )
-    left_of(bound(c1), com_mid, name = "c1.com")
-    left_of(bound(c2), com_mid, name = "c2.com")
+    left_to_right(bound(c1), com_mid, name = "c1.com")
+    left_to_right(bound(c2), com_mid, name = "c2.com")
     return interface(
         exports = [
             expose(net("com"), run(com_mid)),
@@ -64,13 +64,13 @@ def caps():
     )
 
 def wrapper():
-    """Wraps `caps` alone and explicitly carries its axis with `top_to_bottom(axis = inner)`.
+    """Wraps `caps` alone and explicitly carries its axis with `mirrored_fill(axis = inner)`.
 
     Returns:
       The authored physical interface.
     """
     inner = cell("inner", subcell(caps))
-    top_to_bottom(axis = inner)
+    mirrored_fill(axis = inner)
     place_rows([inner])
     return interface(
         exports = [
@@ -89,7 +89,7 @@ def layout():
     left = frame(
         "left",
         [stage],
-        top_to_bottom = True,
+        mirrored_fill = True,
         axis = stage,
     )
     cb = capacitors("cb", "CB", contacts = "right")
@@ -103,7 +103,7 @@ def layout():
     place_rows([left, side], gaps = [least_gap(left, side, 6000)], align = "bottom")
     vss_rail = segment(
         "vss.rail",
-        terminal("tie.right", source = "tie.rail"),
+        route_point("tie.right", source = "tie.rail"),
         boundary("vss.right", layer = "m1", side = "right"),
         layer = "m1",
         direction = "right",

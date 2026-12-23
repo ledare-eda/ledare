@@ -264,7 +264,7 @@ impl<'a> Placed<'a> {
             .find(|r| r.contacts.iter().any(|c| c.device == instance))
     }
 
-    /// Select one placed contact for `site(pin("X1.vdd"))` or `site(pin("X1.vdd"), key = "key")`
+    /// Select one placed contact for `site(port("X1.vdd"))` or `site(port("X1.vdd"), key = "key")`
     /// on `row`.
     pub fn select_child_site(
         &self,
@@ -313,12 +313,12 @@ impl<'a> Placed<'a> {
                 match exact.as_slice() {
                     [only] => Ok(*only),
                     [] => Err(format!(
-                        "{context}: `site(pin(\"{device}.{terminal}\"), key = {key:?})` names unknown site \
+                        "{context}: `site(port(\"{device}.{terminal}\"), key = {key:?})` names unknown site \
                          {key:?} on `{device}.{terminal}` (available sites: {})",
                         available()
                     )),
                     _ => Err(format!(
-                        "{context}: `site(pin(\"{device}.{terminal}\"), key = {key:?})` matched multiple \
+                        "{context}: `site(port(\"{device}.{terminal}\"), key = {key:?})` matched multiple \
                          contacts"
                     )),
                 }
@@ -326,14 +326,14 @@ impl<'a> Placed<'a> {
             None => match matches.as_slice() {
                 [only] if only.site_key.is_empty() || !only.checked_site => Ok(*only),
                 [only] => Err(format!(
-                    "{context}: `site(pin(\"{device}.{terminal}\"))` expects an unnamed site, but \
+                    "{context}: `site(port(\"{device}.{terminal}\"))` expects an unnamed site, but \
                      `{device}.{terminal}` has named site {:?}: write \
-                     `site(pin(\"{device}.{terminal}\"), key = {:?})`",
+                     `site(port(\"{device}.{terminal}\"), key = {:?})`",
                     only.site_key, only.site_key
                 )),
                 _ => Err(format!(
-                    "{context}: `site(pin(\"{device}.{terminal}\"))` is ambiguous across {} sites ({}); \
-                     name one explicitly with `site(pin(\"{device}.{terminal}\"), key = \"<site>\")`",
+                    "{context}: `site(port(\"{device}.{terminal}\"))` is ambiguous across {} sites ({}); \
+                     name one explicitly with `site(port(\"{device}.{terminal}\"), key = \"<site>\")`",
                     matches.len(),
                     available()
                 )),

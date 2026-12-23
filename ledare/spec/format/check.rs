@@ -75,7 +75,7 @@ use crate::model::{
 };
 use crate::names::RENAMED;
 use crate::ratios::{GREATEST_TO_LEAST_RATIO, RatioOf};
-use crate::references;
+use crate::references::{self, written_kind};
 use crate::roles::{Binds, ElementKind, Role, chained_input, driver_child};
 use crate::schema::{
     Across, FieldType, Integer, Schema, Typed, field_names, field_type, is_required,
@@ -3562,6 +3562,7 @@ impl Checker<'_> {
             self.element(element, &parameters);
         }
         let axes = self.take_reads();
+        self.connections(fixture, &elements);
         let dut_name = match duts.as_slice() {
             [only] => Some(only.name.clone()),
             [] => {
@@ -3609,6 +3610,32 @@ impl Checker<'_> {
             ground: fixture.ground.name.clone(),
             elements,
             axes,
+        }
+    }
+
+    /// Holds the word of each connection that the wires and labels of
+    /// `fixture` name to what its element is: the block under test and a
+    /// driver have ports, and a device has terminals. An element that the
+    /// fixture hasn't is refused where its geometry is resolved.
+    fn connections(&mut self, fixture: &Fixture, elements: &BTreeMap<String, ElementKind>) {
+        let of_wires = (fixture.wires.iter())
+            .flat_map(|wire| &wire.steps)
+            .filter_map(|step| match &step.kind {
+                Some(crate::model::wire_step::Kind::Pin(pin)) => Some(&**pin),
+                _ => None,
+            });
+        let of_labels = fixture.labels.iter().filter_map(|label| match &label.at {
+            Some(crate::model::label::At::Pin(pin)) => Some(&**pin),
+            _ => None,
+        });
+        for pin in of_wires.chain(of_labels) {
+            let Some(kind) = elements.get(&pin.part) else {
+                continue;
+            };
+            let name = circuit_references::pin(&pin.part, &pin.pin);
+            if let Some(why) = written_kind(pin).mistaken(&name, &pin.part, kind.is_block()) {
+                self.error(File::Bench, at(&pin.place), why);
+            }
         }
     }
 
@@ -4634,7 +4661,7 @@ impl Checker<'_> {
                 }
                 true
             }
-            // The net, the device's terminal or the instance's pin inside
+            // The net, the device's terminal or the instance's port inside
             // the block that the checker doesn't know, which the runner
             // finds in the testbench, and the simulation saves or reads.
             Binds::Probe => {
@@ -5353,6 +5380,53 @@ impl Checker<'_> {
                         }
                     }
                 }
+            }
+        }
+        // A reading's conditions, which the checks intersect with the test's,
+        // so that an axis of the block's own that the test doesn't sweep
+        // could keep none of them.
+        if let Some(marked) = test.run_only.as_option()
+            && !marked.conditions.is_empty()
+        {
+            let marked_written = marked
+                .conditions
+                .iter()
+                .chain(marked.added.iter().flat_map(|added| &added.axes));
+            for condition in marked_written {
+                self.axis(file, condition);
+            }
+            let marked_expanded = self
+                .formulas
+                .get(&file)
+                .map(|facts| facts.formulas.conditions(&marked.conditions, &marked.added));
+            match &marked_expanded {
+                Some(Err(Some((place, why)))) => self.error(file, *place, why.clone()),
+                Some(Ok(marked_expanded)) => {
+                    // Its own refusals of a name assigned twice, then each
+                    // name of the block's own that it assigns and no product
+                    // of the test's does, as a look's `where` is held: one
+                    // that some of the test's products sweep chooses among
+                    // those.
+                    self.swept_once(&test.name, marked_expanded);
+                    let marked_axes = TestAxes::of(marked_expanded);
+                    if let Some(test_axes) = &test_axes {
+                        for axis_name in marked_axes.assigned.keys() {
+                            if !test_axes.assigned.contains_key(axis_name) {
+                                self.error(
+                                    file,
+                                    at(&marked.place),
+                                    format!(
+                                        "test {}'s run_only sweeps {}, which its conditions \
+                                         don't sweep",
+                                        test.name,
+                                        crate::print::quote(axis_name)
+                                    ),
+                                );
+                            }
+                        }
+                    }
+                }
+                _ => {}
             }
         }
         let derived_names: Vec<&str> = test.derived.iter().map(|d| d.name.as_str()).collect();
@@ -6903,7 +6977,7 @@ fn values_of_one(sweep: &crate::model::Sweep) -> Vec<f64> {
         .collect()
 }
 
-fn kind(element: &Element) -> Option<ElementKind> {
+pub(crate) fn kind(element: &Element) -> Option<ElementKind> {
     Some(match element.kind.as_ref()? {
         element::Kind::Dut(_) => ElementKind::Dut,
         element::Kind::VoltageSource(_) => ElementKind::VoltageSource,

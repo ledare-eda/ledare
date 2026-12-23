@@ -487,15 +487,15 @@ impl Checker<'_> {
             let Some((element, _)) = vector.name.split_once(INSIDE) else {
                 // A net or a source of the fixture's: a pin of an element's
                 // is on a net of it, which its nets' names read.
-                if vector.kind == Kind::Pin {
+                if vector.kind.is_connection() {
                     self.error(
                         file,
                         place,
                         format!(
-                            "{written} names a pin of the fixture's own, and `{}` reads a pin inside the block under test, by its path, as {}: {}",
+                            "{written} names a connection of the fixture's own, and `{}` reads one inside the block under test, by its path, as {}: {}",
                             vector.word,
                             Vector {
-                                name: "DUT/M1.d".to_string(),
+                                name: format!("DUT/{}", vector.kind.example()),
                                 ..vector.clone()
                             }
                             .written(),
@@ -518,7 +518,7 @@ impl Checker<'_> {
                     file,
                     place,
                     format!(
-                        "{written} names a source inside the block under test, and `i` reads a voltage source of the fixture's, as i(source(\"VDD\")), or the current into a device's terminal inside the block, as i(pin(\"DUT/M1.d\"))"
+                        "{written} names a source inside the block under test, and `i` reads a voltage source of the fixture's, as i(source(\"VDD\")), or the current into a device's terminal inside the block, as i(term(\"DUT/M1.d\"))"
                     ),
                 );
                 continue;
@@ -548,17 +548,17 @@ impl Checker<'_> {
                 // An activity's pool simulates the schematic-level circuit,
                 // whatever the target reads.
                 (_, Source::Activity) if vector.kind == Kind::ExtractedNet => Some(
-                    "names a net of an extracted circuit, and an activity's query reads the schematic's: read a net of the schematic, as v(net(\"DUT/tail\")), or a pin, as v(pin(\"DUT/M1.d\"))",
+                    "names a net of an extracted circuit, and an activity's query reads the schematic's: read a net of the schematic, as v(net(\"DUT/tail\")), or a terminal, as v(term(\"DUT/M1.d\"))",
                 ),
                 // The voltage at a pin, which the capture of a test's bias
                 // point or the look's own doesn't hold; an activity's capture
                 // holds the net that it is on, as its stored entry publishes
                 // it (proposals/done/names_and_terminals.md, "In a look").
                 (VOLTAGE, Source::Test | Source::Simulate)
-                    if vector.kind == Kind::Pin && asked.keep_bias_point =>
+                    if vector.kind.is_connection() && asked.keep_bias_point =>
                 {
                     Some(
-                        "reads the voltage at a device's terminal or an instance's pin, which a query of the bias point doesn't hold: its capture holds the block's nets, each at its named node, and no unit's or pin's; read the net that it is on by its name, or read it of the query's analyses, without keep_bias_point",
+                        "reads the voltage at a device's terminal or an instance's port, which a query of the bias point doesn't hold: its capture holds the block's nets, each at its named node, and no unit's or pin's; read the net that it is on by its name, or read it of the query's analyses, without keep_bias_point",
                     )
                 }
                 (CURRENT, Source::Test) => Some(

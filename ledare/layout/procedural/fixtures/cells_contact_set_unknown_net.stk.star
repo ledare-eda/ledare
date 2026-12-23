@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A set of pins of a net that the circuit lacks, refused as the circuit
-hasn't it, before its instances' pins of it are sought."""
+hasn't it, before its instances' ports of it are sought."""
 
 def layout():
     """The refused statement."""

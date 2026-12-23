@@ -343,7 +343,7 @@ fn points<'a>(ix: &'a Index<'a>, facts: &'a Facts) -> Points<'a> {
         straps: Vec::new(),
     };
     // Every row's contacts and gate straps, by net and half: a row of
-    // cells' contacts its instances' pins, of every port, or its subcell's
+    // cells' contacts its instances' ports, of every port, or its subcell's
     // pins, on no layer that the front end knows.
     for (f, lines) in ix.lines.iter().enumerate() {
         for &line in lines {

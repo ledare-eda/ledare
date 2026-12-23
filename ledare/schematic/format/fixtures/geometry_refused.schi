@@ -4,7 +4,7 @@
 schematic(
     ports = [
         inp("a", at = (-1, 2)),
-        out("y", at = pin("badpin")),
+        out("y", at = term("badpin")),
         supply("vdd", at = 5),
         ground("vss"),
     ],
@@ -14,13 +14,13 @@ schematic(
         "M3": nmos("core", size = p().input, at = (1.5, 2), turn = "90"),
     },
     wires = [
-        wire(net("a"), pin("M1.g")),
-        wire(net("a"), [x(-1), y("2"), port(1), pin("badref"), (1, 2, 3)]),
+        wire(net("a"), term("M1.g")),
+        wire(net("a"), [x(-1), y("2"), port(1), term("badref"), (1, 2, 3)]),
     ],
     labels = [
         label(net("a")),
         label(net("a"), at = 123, side = "diagonal"),
-        label(net("vdd"), at = pin("M1.d"), side = "right"),
-        label(net("vss"), at = pin("M1.s"), side = "left"),
+        label(net("vdd"), at = term("M1.d"), side = "right"),
+        label(net("vss"), at = term("M1.s"), side = "left"),
     ],
 )

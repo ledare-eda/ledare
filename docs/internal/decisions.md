@@ -198,7 +198,7 @@ block's bench and spec are data, ...";
 [procedural layouts](decisions/routing.md#procedural-layouts).
 
 **What an authored file names of a circuit says its kind,** `net("tail")`,
-`pin("M1.d")`, `part("M1")`, so that a reviewer needs no word's signature to
+`term("M1.d")`, `part("M1")`, so that a reviewer needs no word's signature to
 tell what a name is of. Schematics, benches, specs, looks, stick diagrams and
 layout scripts are written so
 ([the proposal](../proposals/done/explicit_references.md)).
@@ -845,9 +845,10 @@ judge-only `config`, plus `ledare/toolbox/drc:drc_adapt`) in
 `:<block>_<pdk>_signoff` (`//blocks:signoff_tests --test_filter=drc`); LVS runs
 the PDK's configured `lvs` tool (`PdkInfo.lvs`: reference netlist writer plus
 Magic/netgen comparison) and is judged as Ledare's own invariant
-(`:<block>_<pdk>_lvs`, `//blocks:lvs_tests`). Post-layout results require
-passing LVS for the layout from which they were extracted; simulation alone
-cannot establish that the circuit is the intended one.
+(`:<block>_<pdk>_lvs`, `//blocks:lvs_tests`), which any warning of Magic's
+extraction fails, for no block to except. Post-layout results require passing
+LVS for the layout from which they were extracted; simulation alone cannot
+establish that the circuit is the intended one.
 [Details](decisions/signoff.md#post-layout-specs).
 
 **A layout's wires and cuts are held to the PDK's electromigration limits**, and
@@ -872,9 +873,10 @@ check's simulations, each a magnitude against a figure that the PDK publishes,
 GF180MCU's for a device's life, SKY130's where its models are valid, or, where
 it publishes none, Ledare's estimate, as sky130A's |V_GB|. So a sky130A use
 states supplies of at most 1.083 of nominal, 1.95 V, or lists the shortfall, and
-a supply that a spec's test states above the figure is simulated at it, which
-the spec's report states. [Details](decisions/signoff.md#the-voltage-check),
-with "A block may hold its devices' transients to a figure of its own, ...";
+a supply that a spec's test or a measurement instance's explicit
+`at = pvt(supply = ...)` states above the figure is simulated at it, which the
+spec's report states. [Details](decisions/signoff.md#the-voltage-check), with "A
+block may hold its devices' transients to a figure of its own, ...";
 [figures](decisions/pdks_and_tools.md#sign-off);
 [tests' supplies](decisions/specs.md#expectations).
 

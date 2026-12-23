@@ -533,7 +533,7 @@ and never a slash (ledare/circuit/names.rs), so a net named after a terminal is
 A probe as an author writes it, a bench's `ledare.Probe` or a look's `v`, says
 whether it is of a net or of a pin, a device's terminal or an instance's, and a
 pin is read where it is named ("A voltage at a device's terminal or an
-instance's pin is a reading of weighted nodes, ...", below), so the walk of a
+instance's port is a reading of weighted nodes, ...", below), so the walk of a
 net by its name, dotted or not, is the compile contract's, of the probes that a
 type's simulation states, a look's saves and the nets that Ledare's own planners
 probe (proposals/done/names_and_terminals.md, step 5, "Only what an author
@@ -602,7 +602,7 @@ loop names a terminal as a `ledare.Terminal` role does, `DUT/M11.g`
 
 - **The terminal's walk is its own** (ledare/sim/compile/terminal.rs), never the
   probe walk above. A terminal's path is written as a device's terminal is in a
-  path (proposals/done/looks.md, `i(pin("DUT/M1.d"))`): the instances that hold
+  path (proposals/done/looks.md, `i(term("DUT/M1.d"))`): the instances that hold
   the device, joined by a slash, and the terminal as a pin is written, the
   device's name and the terminal's joined by a dot, `DUT/M11.g` and
   `DUT/X1/M3.g`. The walk follows the instances, takes the device of the module
@@ -610,7 +610,7 @@ loop names a terminal as a `ledare.Terminal` role does, `DUT/M11.g`
   that `DUT/M1.d` is M1's drain beside a net named `M1.d`, which the probe walk
   reads as that net where the compile contract names it; an author's probe of
   the path reads the drain too, by the reading's walk ("A voltage at a device's
-  terminal or an instance's pin is a reading of weighted nodes, ...", below).
+  terminal or an instance's port is a reading of weighted nodes, ...", below).
   Instances' and devices' names hold no dot or slash, so the parts are the
   path's own. Through a module of cards it walks the extracted block's source
   schematic (`Annotated.schematic`), the schematic identity that the block's
@@ -797,7 +797,7 @@ channel pin, and a PDK resistor's or capacitor's of each of its cards, a pool's
 of several by their places, or refused (proposals/done/looks.md, step 15, "A
 device's terminal current"; proposals/done/names_and_terminals.md, step 6).** A
 look's query that simulates names the terminals whose currents its columns read,
-`i(pin("DUT/M1.d"))`, in the compile contract beside its saves, each once,
+`i(term("DUT/M1.d"))`, in the compile contract beside its saves, each once,
 sorted (`Simulation.meters`, compile.proto; specs.md, "A look's query that
 simulates meters each device's terminal ..."), and the ngspice simulator's
 compile program meters them on the driven fixture's copy
@@ -938,11 +938,11 @@ schematic); a copy for each instance whatever its edit (two instances of one
 module metered alike would be two modules of one content, which the copy's name,
 its content's, can't tell apart).
 
-**A voltage at a device's terminal or an instance's pin is a reading of weighted
-nodes, which the compile contract carries in a list of its own and the compile
-program resolves by a walk of its own to the nodes that it saves and binds, each
-with its weight; before layout the net that it is on, after layout the mean over
-the terminal's units' occurrences or over the pin's points
+**A voltage at a device's terminal or an instance's port is a reading of
+weighted nodes, which the compile contract carries in a list of its own and the
+compile program resolves by a walk of its own to the nodes that it saves and
+binds, each with its weight; before layout the net that it is on, after layout
+the mean over the terminal's units' occurrences or over the pin's points
 (proposals/done/names_and_terminals.md, step 5, "A voltage is read where it is
 named").** A simulation names each reading by its path, as a probe is written,
 `DUT/MNAP1.g` or `DUT/X1.out` (`Simulation.readings`, compile.proto), apart from
@@ -950,14 +950,14 @@ its probes and a look's saves, which hold nets by the names that the circuit
 has, dotted or not, so that the probes that Ledare's own planners make of nets'
 names read what they read.
 
-- **Who reads one.** An author who writes a pin: a bench's `ledare.Probe` of
-  `pin(...)`, which the runner walks by the reading's walk before any type runs
-  and marks a reading in the fixture's view, and the type's program carries
-  among its simulation's readings (specs.md, "A type's roles are the fields of
-  its parameters message ..."); and a look's `v` of a `pin(...)`, which a query
-  that simulates reads beside its type's (specs.md, "A look's query reads the
-  voltage at a device's terminal or an instance's pin ..."). Every kind is read
-  so at once, from one change, so that no kind is read as a terminal while
+- **Who reads one.** An author who writes one: a bench's `ledare.Probe` of
+  `term(...)` or `port(...)`, which the runner walks by the reading's walk
+  before any type runs and marks a reading in the fixture's view, and the type's
+  program carries among its simulation's readings (specs.md, "A type's roles are
+  the fields of its parameters message ..."); and a look's `v` of one, which a
+  query that simulates reads beside its type's (specs.md, "A look's query reads
+  the voltage at a device's terminal or an instance's port ..."). Every kind is
+  read so at once, from one change, so that no kind is read as a terminal while
   another is read as a net.
 
 - **The walk** (ledare/sim/compile/reading.rs, `reading_with`) follows the
@@ -984,7 +984,7 @@ names read what they read.
   passive's pool of several each card's that its place gives the device
   (`Pool.placed`), its cards its units, a resistor's end by its net either way
   round, both ends where they share a net, a capacitor's plate and a diode's
-  side by their positions; an instance's pin is each of its points' weighted
+  side by their positions; an instance's port is each of its points' weighted
   nodes (`Annotated.pins`). A terminal's occurrences each weigh 1/n of n, and a
   point's node its weight over the number of the pin's points. Each node is
   carried up through the ports that it is of as before layout, and a node on the
@@ -1009,7 +1009,7 @@ names read what they read.
   node of its own, a pin of the metered terminal itself, is bound to that node,
   the meter's negative side (`Meters::own`, meters.rs), a pin that was on the
   testbench's ground too, which no vector held, and another terminal's or an
-  instance's pin's on the node that it was on to the positive side, as each is
+  instance's port's on the node that it was on to the positive side, as each is
   read at the node at its terminal. Through the meter's 0 V the two are one
   voltage. A simulation that breaks a loop reads none, and a reading that a
   probe or a look's save also names is refused, as one text names one place. An
@@ -1075,7 +1075,7 @@ names read what they read.
   proposals/done/names_and_terminals.md, "A terminal of several units"); the
   mean only where an author asks for it (a bench's validity would depend on its
   layout); the terminal's walk with a reading's rules (a break's and a meter's
-  refuse an instance's pin, which a reading takes, and their `Terminal` and
+  refuse an instance's port, which a reading takes, and their `Terminal` and
   `Metered` carry what a reading doesn't read).
 
 **ngspice's raw plots are read by the solver's kernel, which writes each as an
@@ -1769,6 +1769,39 @@ no simulation. *Rejected:* the batches kept, as a knob set to 1 (a number that
 nothing needs, and that nothing measures before someone tunes it); batches for a
 large catalog (no pool's planning takes long; one whose preparation did would
 split that, not the start that every action repeats).
+
+**A spec pool's first planning round prints what its first stage plans, by what
+costs, so that a run's size is seen from its start (decided by the user,
+2026-12-23).** A downstream charge pump's post-layout check of 1,128 sessions
+took about 4 hours at 3 jobs, and was first estimated at 25 from its first four
+sessions, which were its slow ones: nothing said how many sessions there were,
+or of what. The runner's `gather` of stage 0 (main.rs, `planned_words`) writes
+one line to its action's stderr: how many distinct simulations the stage plans,
+each once however many calls plan it, as two that are one request are one
+session, by the simulation that each call plans without its call's names and its
+condition's labels (the block's own axes and the supply, whose values its
+fixture holds), so that a few that it plans apart may still compile to one
+request, which only the compile program knows; how many are transients, DC
+sweeps and noise analyses, a simulation of several analyses counted by its
+costliest, and how many of operating points and AC analyses alone; and how many
+are Monte Carlo samples. It claims no sessions, which the PDK's simulator makes:
+a Monte Carlo chunk's samples share one, whatever their analyses, and operating
+points and AC analyses share one where only their sources' DC values differ
+(ledare/toolbox/ngspice/docs/decisions.md, "Requests that differ only in their
+testbenches' own sources' DC values ..."). Bazel shows an action's output where
+it runs the action or fetches it from a cache, so the line comes before any of
+the pool's sessions solves, and a round that is up to date says nothing. It is
+the runner's, which knows each simulation's analyses whatever the PDK's
+simulator, in its binary alone, so that no sign-off program that links its
+library reruns. *Rejected:* a running mean of the sessions' times (Bazel times
+them; a tool that reads its build events would give it, left until it costs
+again); the compile program's count of sessions (a PDK simulator's program,
+which each simulator would repeat); "each a session of its own" of the
+transients and DC sweeps that the stage plans, as the first version said (calls
+of one request, and a chunk's samples, share one: the inverter's 10 transients
+were 5 sessions, the double tail's 314 after layout 160); a line of each stage
+(a search's later stages are small, and the first gives the run's size); the
+sign-off checks' pools (spec checks are what a reading runs again and again).
 
 **A planning round whose previous plan has every invocation complete is copied
 by a Rust program, which writes the bytes that the planner would write, and runs

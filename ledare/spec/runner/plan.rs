@@ -31,12 +31,14 @@ use spec_report_rust_proto::ledare::spec_report::Netlist;
 use crate::BlockUnderTest;
 use crate::compile;
 use crate::conditions::{
-    Condition, Mask, gradients, has_duplicate_authored, monte_carlo, overridden, resolve,
+    Condition, Mask, SupplyCap, gradients, has_duplicate_authored, monte_carlo, overridden,
+    resolve, supply_cap,
 };
 use crate::groups;
 use crate::hooks::fixture_of;
 use crate::limit_units;
-use crate::lookup::{LookupCache, base_fixture_view, insert_view_probe, net_refusal};
+use crate::lookup::{LookupCache, base_fixture_view, insert_view_probe, mistaken, net_refusal};
+use crate::matching::{agrees, branches};
 use crate::protocol;
 use crate::scope::{Messages, Owner, Scope, evaluated, evaluated_list, number_of};
 use crate::testbench::built;
@@ -309,12 +311,17 @@ pub struct EffectiveTest {
     /// applies to `pdk`, on both checks, so that what holds of the subset is
     /// held before layout too; none where it doesn't.
     pub after_layout_indices: Option<Vec<usize>>,
+    /// Indices into `full_conditions` that this check would run but for the
+    /// conditions of the test's `run_only` mark, in run order: `run_indices`
+    /// where the test states none.
+    pub unmarked_run_indices: Vec<usize>,
 }
 
 /// Resolves `test`'s full conditions, validates any `after_layout.conditions`
 /// subset on `pdk` (on both schematic and extracted checks when `pdks`
 /// matches), and computes the active run indices and Monte Carlo sample
-/// subsets for `(extracted, pdk)`.
+/// subsets for `(extracted, pdk)`, of those indices only the conditions that
+/// the test's `run_only` mark states, where it states any.
 pub fn effective_test(
     test: &Test,
     formulas: &Formulas,
@@ -407,6 +414,47 @@ pub fn effective_test(
         }
     }
 
+    // A reading's mark's conditions, intersected with those that the check
+    // runs, as a look's `where` chooses among them: each kept that agrees
+    // with a condition of a branch of the mark's on every axis that the
+    // branch names, by its index in the full list, so that its calls are the
+    // whole check's. None kept is refused, as the marked test would run
+    // nothing; a branch that keeps none of this test's is no error, as one
+    // formula may mark tests of other conditions.
+    let unmarked_run_indices = run_indices.clone();
+    if let Some(marked) = test.run_only.as_option()
+        && !marked.conditions.is_empty()
+    {
+        let marked_expanded = formulas.expanded(&marked.conditions, &marked.added, spec_file)?;
+        let mut kept = vec![false; full_conditions.len()];
+        for branch in branches(&marked_expanded) {
+            let branch = spec_format::Expanded::product(&branch);
+            let named = TestAxes::of(&branch);
+            for choice in resolve(&branch, pdk)? {
+                for &index in &run_indices {
+                    if agrees(&full_conditions[index], &choice, &named) {
+                        kept[index] = true;
+                    }
+                }
+            }
+        }
+        run_indices.retain(|&index| kept[index]);
+        if run_indices.is_empty() {
+            return Err(format!(
+                "test {}: run_only's conditions keep none of the {} condition{} that the check \
+                 runs it at on {}",
+                test.name,
+                unmarked_run_indices.len(),
+                if unmarked_run_indices.len() == 1 {
+                    ""
+                } else {
+                    "s"
+                },
+                pdk.name
+            ));
+        }
+    }
+
     Ok(EffectiveTest {
         full_conditions,
         run_indices,
@@ -414,6 +462,7 @@ pub fn effective_test(
         sample_subsets,
         subset_why,
         after_layout_indices,
+        unmarked_run_indices,
     })
 }
 
@@ -522,6 +571,7 @@ fn planned(check: &Check, own: &Own) -> Result<Planned, Vec<String>> {
         .pdk
         .as_option()
         .ok_or_else(|| vec!["the block under test names no PDK".to_string()])?;
+    let cap = supply_cap(pdk).map_err(|why| vec![why])?;
     let extracted = is_extracted(check.block);
     let mut planned_tests: Vec<(&Test, EffectiveTest)> = Vec::with_capacity(tests.len());
     let mut grouped = Vec::new();
@@ -550,6 +600,14 @@ fn planned(check: &Check, own: &Own) -> Result<Planned, Vec<String>> {
                         .map(|why| format!("{}: {why}", check.spec_file)),
                 );
             }
+            // A reading's mark runs each group whole or not at all too.
+            if effective.run_indices != effective.unmarked_run_indices {
+                grouped.extend(
+                    groups::whole_marked(test, &points, &spec_formulas, &effective.run_indices)
+                        .into_iter()
+                        .map(|why| format!("{}: {why}", check.spec_file)),
+                );
+            }
         }
         planned_tests.push((test, effective));
     }
@@ -569,7 +627,7 @@ fn planned(check: &Check, own: &Own) -> Result<Planned, Vec<String>> {
             let condition = &effective.full_conditions[index];
             for found in &test.measures {
                 let samples = effective_samples(test, found, extracted, &pdk.name);
-                planner.measure(test, index, condition, found, samples);
+                planner.measure(test, index, condition, found, samples, cap.as_ref());
             }
         }
     }
@@ -608,6 +666,7 @@ impl Planner<'_> {
         condition: &Condition,
         found: &spec_format::model::Measure,
         mc_samples: Option<u32>,
+        cap: Option<&SupplyCap>,
     ) {
         let check = self.check;
         let named = &found.instance.name;
@@ -660,7 +719,7 @@ impl Planner<'_> {
         }
         for (sample, at) in planned {
             let own = match instance.at.as_option() {
-                Some(over) => overridden(at, over),
+                Some(over) => overridden(at, over, cap),
                 None => at.clone(),
             };
             let id = format!("{}/{index}/{}/{sample}", test.name, found.name);
@@ -782,11 +841,14 @@ impl Planner<'_> {
         let mut resolved_probes = Vec::with_capacity(call_probes.len());
         for probe in &call_probes {
             let Probed { kind, path } = probe;
-            // A device's terminal or an instance's pin, whose voltage its
+            // A device's terminal or an instance's port, whose voltage its
             // simulations read, walked before any type runs
             // (proposals/done/names_and_terminals.md, "Only what an author
             // writes is read so").
-            if *kind == Kind::Pin {
+            if kind.is_connection() {
+                if let Some(why) = mistaken(&testbench, *kind, path) {
+                    return Err(why);
+                }
                 resolved_probes.push(self.lookups.resolve_reading(
                     &measurement.name,
                     &fixture_name,

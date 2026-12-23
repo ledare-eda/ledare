@@ -1659,7 +1659,7 @@ than `layout`, Starlark passes `--circuit-only`, which:
   ledare/toolbox/ngspice/docs/decisions.md, "An activity's metered transient
   solves on SPARSE ...");
 - publishes `MeteredVector::Source` in `ElectromigrationEntries` only for
-  metered devices (refusing unmetered `i(pin("DUT/..."))` terms in looks of
+  metered devices (refusing unmetered `i(term("DUT/..."))` terms in looks of
   layout-less activities);
 - restricts `_pool_readings` (`_listed_readings(..., circuit_only = True)`) to
   `circuit_mode` checks, refuses `readings = "electromigration"` with
@@ -2277,6 +2277,61 @@ reading the drawn circuit exposed on `LedareLayoutInfo`, rather than in
 format); removing `Verification.magicrc` and `netgen_setup` from `pdk.proto` in
 the same change (would alter the compiled descriptor bytes and rerun ~12,900
 downstream actions).
+
+**A feedback entry of Magic's extraction fails LVS, and stops the extraction
+with parasitics; no block lists one.** Magic keeps much of what it warns of as
+it extracts, a device that misses a terminal or a node without a name, as
+feedback entries, a text and a box each, and prints only their number. netgen
+can't see what they say: a dummy switch whose two sides one diffusion joins
+round its gate's end is extracted with all of its diffusion on its drain and
+none on its source (`as=0`), and matches uniquely. One crate runs each of
+Magic's extractions, for LVS and, twice, with parasitics
+(toolbox/extraction/magic_extraction.rs): it has Magic save its feedback after
+the caller's script (`feedback save`), reads each entry with its place in the
+top cell's frame, and refuses a run whose feedback is missing or isn't as many
+entries as Magic counts, so that none read is none warned of. LVS's report holds
+them (`LvsReport.warnings`), and each makes `netlists_match` false, as a
+capacitor of another size makes `properties_match`, so that every reader of the
+verdict, the post-layout checks and a parent's among them, takes the layout as
+one that fails LVS; the test prints each with its place, and a refusal of the
+layout as unverified names the first. (The sign-off table can print them too,
+but it reads the extraction with parasitics, which a flat layout that warns has
+stopped.) The extraction with parasitics fails instead, naming the GDS, the PDK
+and each warning, as it does for a pin on nothing: its result is what
+simulations read, and nothing may simulate a netlist that may not be of the
+layout as drawn. What Magic only prints, and keeps no entry of, is not checked:
+"Device has multiple lengths", "No matching extraction type for device", ports
+that are electrically shorted, and extresist's "Missing terminal connection of
+device"; a scan of Magic's log for those would be a check of its own.
+
+No warning is a block's to accept, as nothing else of LVS's is: on 2026-12-23 no
+block's layout left one on either PDK, nor did any other of the 707 that the
+repository's targets draw but four fixtures' with an N+ diode on SKY130. Theirs
+is the one that says nothing of the netlist, "Could not determine device
+boundary", which the crate leaves out by its words (`HARMLESS`): SKY130's tech
+file extracts the diode as a subcircuit, whose width and length Magic looks for
+along an edge that it shares with its other terminal; the diode's is under it,
+and it is written with its area and perimeter, measured of its diffusion, alone.
+A device that is written with a width and a length gets nought for both there,
+which LVS's comparison of sizes fails. The rows' end dummies, which Magic warned
+of until it was patched ("A transistor with its source and drain on one net has
+each side's diffusion"), warn no more. Nor does a label on two pieces of metal:
+LVS extracts with Magic's unique names, by which the second piece's `vss`
+becomes `vss_uq0`, a net that netgen compares, joined to the first by a placed
+block's metal or not.
+`//ledare/layout/stick/cases:dummy_switches_check_test_<pdk>` holds both checks
+on the joined dummy switch and the extraction on a bent gate. *Rejected:* the
+warnings as a check of the exceptions file (each is a layout that Ledare drew
+otherwise than Magic reads, to be fixed in the drawing or, where Magic is wrong
+of every layout alike, left out once here); a verdict of their own beside
+`netlists_match` (each reader of LVS's verdict would have to know it, and one
+that didn't would pass the layout); the warnings in the extraction's message for
+its readers to refuse (the planning, the symmetry check and scratch code each,
+where a result that isn't written can't be read); turning off Magic's unique
+names, so that it warns of a label on two pieces (pieces of one name are one net
+in its netlist, which would hide an open); a patch of Magic's that drops the
+diode's warning (a rule of its own in Magic for one that Ledare can tell by its
+words).
 
 **The devices that Ledare draws are held to each PDK's rules of device
 recognition by fixtures of Ledare's own, which the PDK's own KLayout LVS deck
@@ -3245,7 +3300,7 @@ doesn't change for.** No extraction kept a node at a placed block's pin: Magic
 makes a node of a net's network where a device's terminal, a contact, a port or
 a junction needs one, a block's pin is no port of the flat copy, and a port
 would be a pin of the extracted subcircuit, merged with the parent's ports of
-its name (proposals/done/names_and_terminals.md, "An instance's pin"). So each
+its name (proposals/done/names_and_terminals.md, "An instance's port"). So each
 shape of each placed block's pin, at every level, where it stands in the top
 cell's frame, mirrored placements too (toolbox/extraction/flat.rs's
 `placed_pins`), is given to Magic as a point (`extresist point`,
@@ -4302,7 +4357,7 @@ take no part in choosing the named one ("A placed block's pin is read at points
 of its net's network, ..."), and so is a device's terminal, at its units' own
 nodes, named for itself, `DUT/M1.d`, apart from its net
 (netlists_and_simulation.md, "A voltage at a device's terminal or an instance's
-pin is a reading of weighted nodes, ..."). *Rejected:* the node nearest the
+port is a reading of weighted nodes, ..."). *Rejected:* the node nearest the
 net's location (it needs the undocumented .res.ext file); a device's terminal,
 such as the first schematic device's drain (the copies of a device with
 multipliers make the choice arbitrary), which stays rejected for a net now that

@@ -3,10 +3,10 @@
 
 """Procedural counterpart of `subcell_mirror_y_caps.stk`
 (proposals/done/frame_fill.md, step 9): a subcell `caps` that calls
-`top_to_bottom()` (omitting `axis`, with no middle rail) before
+`mirrored_fill()` (omitting `axis`, with no middle rail) before
 `place_rows([c1, c2], images = [(c1, c2)])`, recording `Part.top_to_bottom`,
 `Part.top_to_bottom_devices`, and `Geometry.twice_axis_y` from its single-frame
-`images`; placed by the parent's `left` frame with `top_to_bottom = True,
+`images`; placed by the parent's `left` frame with `mirrored_fill = True,
 axis = stage` beside an unmirrored `side` frame."""
 
 top = "m5" if pdk() == "gf180mcuD" else "m4"
@@ -18,7 +18,7 @@ def caps():
     Returns:
       The authored physical interface.
     """
-    top_to_bottom()
+    mirrored_fill()
     c1 = capacitors("c1", "C1", contacts = "right")
     c2 = capacitors("c2", "C2", contacts = "right")
     place_rows(
@@ -53,8 +53,8 @@ def caps():
         layer = col,
         direction = "up",
     )
-    left_of(bound(c1), com_mid, name = "c1.com")
-    left_of(bound(c2), com_mid, name = "c2.com")
+    left_to_right(bound(c1), com_mid, name = "c1.com")
+    left_to_right(bound(c2), com_mid, name = "c2.com")
     return interface(
         exports = [
             expose(net("com"), run(com_mid)),
@@ -73,7 +73,7 @@ def layout():
     left = frame(
         "left",
         [stage],
-        top_to_bottom = True,
+        mirrored_fill = True,
         axis = stage,
     )
     cb = capacitors("cb", "CB", contacts = "right")
@@ -87,7 +87,7 @@ def layout():
     place_rows([left, side], gaps = [least_gap(left, side, 6000)], align = "bottom")
     vss_rail = segment(
         "vss.rail",
-        terminal("tie.right", source = "tie.rail"),
+        route_point("tie.right", source = "tie.rail"),
         boundary("vss.right", layer = "m1", side = "right"),
         layer = "m1",
         direction = "right",

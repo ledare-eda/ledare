@@ -152,23 +152,23 @@ geometry_errors.schi:12:9: pin `d` of `M1` is on no net: connect it with a wire,
         "M1": pmos("core", size = p().load, at = (10, 6)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 geometry_errors.schi:16:9: wire for net `a` names `port("missing")`, which is no port of the module
-        wire(net("a"), [port("missing"), pin("M1.g")]),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        wire(net("a"), [port("missing"), term("M1.g")]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 geometry_errors.schi:17:9: wire for net `a` names `M9.g`, but `M9` is no part of the module
-        wire(net("a"), [pin("M9.g"), pin("M2.g")]),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        wire(net("a"), [term("M9.g"), term("M2.g")]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 geometry_errors.schi:18:9: wire for net `y` names `M1.z`, but `M1` has no pin `z` (its pins are `d`, `g`, `s`, `b`)
-        wire(net("y"), [pin("M1.z"), pin("M2.d")]),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        wire(net("y"), [term("M1.z"), term("M2.d")]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 geometry_errors.schi:19:9: wire for net `y` has 1 step(s): a wire needs at least two steps
-        wire(net("y"), [pin("M1.d")]),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        wire(net("y"), [term("M1.d")]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 geometry_errors.schi:23:9: pin `M1.s` is placed on multiple nets (`vdd`, `vss`)
-        label(net("vss"), at = pin("M1.s")),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        label(net("vss"), at = term("M1.s")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 geometry_errors.schi:27:9: label for net `vss` names `M8.b`, but `M8` is no part of the module
-        label(net("vss"), at = pin("M8.b")),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        label(net("vss"), at = term("M8.b")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == intent_names.schi
 intent_names.schi:28:9: `mirrored` names `M9`, which is no part of the module
@@ -377,14 +377,14 @@ when_mismatched.schi:15:9: pin `b` of `M2` is on no net: connect it with a wire,
         "M2": nmos("core", size = p().input, at = (10, 14)),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 when_mismatched.schi:29:9: label for net `a` names `MD.g`, whose part `MD` does not exist in this variant, as its `when`, `leg`, fails
-        label(net("a"), at = pin("MD.g"), doc = "MD's `when` is missing on this label."),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        label(net("a"), at = term("MD.g"), doc = "MD's `when` is missing on this label."),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 when_mismatched.schi:30:9: label for net `y` names `MD.s`, whose part `MD` does not exist in this variant, as its `when`, `leg`, fails
-        label(net("y"), at = pin("MD.s")),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        label(net("y"), at = term("MD.s")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 when_mismatched.schi:31:9: label for net `y` names `MD.d`, whose part `MD` does not exist in this variant, as its `when`, `leg`, fails
-        label(net("y"), at = pin("MD.d")),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        label(net("y"), at = term("MD.d")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 when_mismatched.schi:32:9: label for net `vdd` names `MD.b`, whose part `MD` does not exist in this variant, as its `when`, `leg`, fails
-        label(net("vdd"), at = pin("MD.b")),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        label(net("vdd"), at = term("MD.b")),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

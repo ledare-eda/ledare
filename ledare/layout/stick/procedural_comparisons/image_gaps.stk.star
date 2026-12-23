@@ -44,6 +44,6 @@ def layout():
     for held in [b, ground, c]:
         within(out, bound(held), points = True)
 
-    top_to_bottom()
+    mirrored_fill()
     alike([(a, b), (c, d)], why = _WHY)
     alike([(b, ground), (ground, c)], why = _WHY)

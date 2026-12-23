@@ -479,6 +479,7 @@ rust_test(
         ":expanded_text",
         ":testing",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:reference_kinds_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "@rules_rust//rust/runfiles",

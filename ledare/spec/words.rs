@@ -23,8 +23,8 @@ use pdk_rust_proto::ledare::voltage_figures;
 use python_format::{format_g, format_general, format_percent, signed, splitlines};
 use spec_report_rust_proto::ledare::spec_report::Netlist;
 use spec_report_rust_proto::ledare::{
-    ChildForm, ChosenMismatch, ExpectationSummary, SpecReport, SupplyCap, TestError, child_form,
-    pex,
+    ChildForm, ChosenMismatch, ExpectationSummary, RunOnly, SpecReport, SupplyCap, TestError,
+    child_form, pex,
 };
 
 /// The key of the spec after layout in an exceptions file's `known_violation`.
@@ -363,16 +363,20 @@ pub fn describe_group(group: &Group, groups: i32) -> Vec<String> {
     found
 }
 
-/// The cap on the supplies that `report`'s tests state, and the tests
-/// whose supplies it lowered, grouped by the scales that they state, as a
-/// dict of tuples of floats groups them, -0.0 with 0.0 and no NaN with
-/// another, in the order that first names them: "On sky130A, a supply above
-/// 1.95 V, 1.083 of the core devices' nominal 1.8 V, is capped there, ...:
-/// delay and static_levels state 1.1 of nominal."; None where the cap
-/// lowers no test's supply.
+/// The cap on the supplies that `report`'s tests and bench measurement
+/// instances state, and the tests and instances whose supplies it lowered:
+/// tests grouped by the scales that they state, as a dict of tuples of
+/// floats groups them, -0.0 with 0.0 and no NaN with another, in the order
+/// that first names them, followed by each capped bench measurement
+/// instance with the tests that measure it and its stated scale: "On
+/// sky130A, a supply above 1.95 V, 1.083 of the core devices' nominal
+/// 1.8 V, is capped there, ...: delay and static_levels state 1.1 of
+/// nominal; measurement gain_high (in response) states 1.2 of nominal.";
+/// None where the cap lowers neither any test's nor any measurement
+/// instance's supply.
 pub fn describe_supply_cap(report: &SpecReport) -> Result<Option<String>, Fault> {
     let cap = &*report.supply_cap;
-    if cap.capped.is_empty() {
+    if cap.capped.is_empty() && cap.capped_measurements.is_empty() {
         return Ok(None);
     }
     let mut stated: Vec<(&[f64], Vec<&str>)> = Vec::new();
@@ -387,7 +391,7 @@ pub fn describe_supply_cap(report: &SpecReport) -> Result<Option<String>, Fault>
             None => stated.push((&test.stated, vec![name])),
         }
     }
-    let which = stated
+    let mut parts: Vec<String> = stated
         .iter()
         .map(|(scales, tests)| {
             let scales: Vec<String> = scales.iter().map(|scale| format_g(*scale)).collect();
@@ -398,8 +402,22 @@ pub fn describe_supply_cap(report: &SpecReport) -> Result<Option<String>, Fault>
                 listed(&scales)?
             ))
         })
-        .collect::<Result<Vec<_>, Fault>>()?
-        .join("; ");
+        .collect::<Result<Vec<_>, Fault>>()?;
+    for measurement in &cap.capped_measurements {
+        let tests: Vec<&str> = measurement
+            .tests
+            .iter()
+            .map(|test| test.strip_prefix("test_").unwrap_or(test))
+            .collect();
+        // Recorded only of a test that measures it, so `tests` is never empty.
+        parts.push(format!(
+            "measurement {} (in {}) states {} of nominal",
+            measurement.instance,
+            listed(&tests)?,
+            format_g(measurement.stated)
+        ));
+    }
+    let which = parts.join("; ");
     let kind = match cap.kind.as_known() {
         Some(voltage_figures::Kind::RELIABILITY) => "its limits for their life",
         Some(voltage_figures::Kind::MODEL_VALIDITY) => "where its models of them are valid",
@@ -418,12 +436,13 @@ pub fn describe_supply_cap(report: &SpecReport) -> Result<Option<String>, Fault>
 }
 
 /// The cap on the supplies of `reports`, of one block on one PDK, with the
-/// tests that it lowers in any of them, each once, where first named, in
-/// their order; None where none records a cap. A check before layout
-/// records the tests that it runs, and the check after layout those that
-/// the check before layout leaves to it too (decisions/specs.md, "A spec
-/// check before layout reads none of the block's layout, ..."), so that
-/// the tables say every capped test once.
+/// tests and bench measurement instances that it lowers in any of them,
+/// each once, where first named, in their order; None where none records a
+/// cap. A check before layout records the tests and instances that it runs,
+/// and the check after layout those that the check before layout leaves to
+/// it too (decisions/specs.md, "A spec check before layout reads none of
+/// the block's layout, ..."), so that the tables say every capped test and
+/// measurement instance once.
 pub fn merged_supply_cap<'a>(
     reports: impl IntoIterator<Item = &'a SpecReport>,
 ) -> Option<SupplyCap> {
@@ -434,11 +453,28 @@ pub fn merged_supply_cap<'a>(
         };
         let into = merged.get_or_insert_with(|| SupplyCap {
             capped: Vec::new(),
+            capped_measurements: Vec::new(),
             ..cap.clone()
         });
         for test in &cap.capped {
             if !into.capped.iter().any(|known| known.test == test.test) {
                 into.capped.push(test.clone());
+            }
+        }
+        for measurement in &cap.capped_measurements {
+            match into
+                .capped_measurements
+                .iter_mut()
+                .find(|known| known.instance == measurement.instance)
+            {
+                Some(known) => {
+                    for test in &measurement.tests {
+                        if !known.tests.contains(test) {
+                            known.tests.push(test.clone());
+                        }
+                    }
+                }
+                None => into.capped_measurements.push(measurement.clone()),
             }
         }
     }
@@ -448,7 +484,7 @@ pub fn merged_supply_cap<'a>(
 /// The cap on the supplies of each PDK of `reports`, in the order that
 /// first names them, of its reports merged (`merged_supply_cap`), as
 /// `describe_supply_cap` says it: one sentence a PDK, None where the cap
-/// lowers no test's supply.
+/// lowers no test's supply and no measurement's own.
 pub fn describe_supply_caps(reports: &[SpecReport]) -> Result<Vec<String>, Fault> {
     let mut pdks: Vec<&str> = Vec::new();
     for report in reports {
@@ -1024,12 +1060,13 @@ pub fn describe_left_to_layout(report: &SpecReport) -> Vec<String> {
 /// spec test prints it and the sign-off table says it, or None where the
 /// spec marks none: "run_only narrows the check to test_rate and
 /// test_rungs, 2 of its 5 tests; test_lead, test_levels and test_start
-/// aren't run".
+/// aren't run; it runs test_rate at 6 of its 30 conditions", the last of
+/// each marked test whose mark's conditions leave out some of the check's.
 pub fn describe_run_only(report: &SpecReport) -> Option<String> {
     let narrowed = report.run_only.as_option()?;
     let kept = listed(&narrowed.kept).unwrap_or_else(|_| "no test".to_owned());
     let all = narrowed.kept.len() + narrowed.left_out.len();
-    Some(match listed(&narrowed.left_out) {
+    let said = match listed(&narrowed.left_out) {
         Ok(left_out) => format!(
             "run_only narrows the check to {kept}, {} of its {all} tests; {left_out} {} run",
             narrowed.kept.len(),
@@ -1042,18 +1079,57 @@ pub fn describe_run_only(report: &SpecReport) -> Option<String> {
         // Marks of every test leave none out, but still mark a reading.
         Err(_) if all == 1 => format!("run_only marks the check's one test, {kept}"),
         Err(_) => format!("run_only marks all {all} of the check's tests, {kept}"),
+    };
+    // Of each marked test that its mark's conditions narrow, how many of
+    // them it ran.
+    let narrowing: Vec<String> = narrowed
+        .conditions
+        .iter()
+        .filter(|test| test.ran < test.conditions)
+        .map(|test| {
+            format!(
+                "{} at {} of its {} conditions",
+                test.test, test.ran, test.conditions
+            )
+        })
+        .collect();
+    Some(match listed(&narrowing) {
+        Ok(narrowing) => format!("{said}; it runs {narrowing}"),
+        Err(_) => said,
     })
+}
+
+/// Of the tests `ran`, those that `narrowed` records, how many conditions
+/// they ran and would run but for their marks' conditions, where those
+/// leave out any: ", at 6 of their 30 conditions".
+fn conditions_ran(narrowed: &RunOnly, ran: &[&String]) -> String {
+    let (conditions, done) = narrowed
+        .conditions
+        .iter()
+        .filter(|test| ran.contains(&&test.test))
+        .fold((0u32, 0u32), |(conditions, done), test| {
+            (conditions + test.conditions, done + test.ran)
+        });
+    if done < conditions {
+        format!(
+            ", at {done} of {} {conditions} conditions",
+            if ran.len() == 1 { "its" } else { "their" }
+        )
+    } else {
+        String::new()
+    }
 }
 
 /// The spec test's last line of a check that the spec's `run_only` marks
 /// narrow, which fails it whatever the marked tests found, or None where
-/// the spec marks none: how many of the check's tests ran, the marked tests
-/// that a check before layout leaves out, as they need the drawn layout
-/// (`left_to_layout`), and whether those that ran `passed`, of them only
-/// those that the test's `--test` selects where it selects any; then that
-/// the check fails until the marks are removed, so that no reading is taken
-/// for the whole spec's verdict. `report` is the check's whole, before the
-/// test selects any of it.
+/// the spec marks none: how many of the check's tests ran, and where their
+/// marks' conditions leave out some, at how many of their conditions;
+/// whether those that ran `passed`, of them only those that the test's
+/// `--test` selects where it selects any; the marked tests that a check
+/// before layout leaves out, as they need the drawn layout
+/// (`left_to_layout`); then that the check fails until the marks are
+/// removed, so that no reading is taken for the whole spec's verdict.
+/// `report` is the check's whole, before the test selects any of it.
 pub fn run_only_verdict(report: &SpecReport, passed: bool, selected: &[String]) -> Option<String> {
     let narrowed = report.run_only.as_option()?;
     let all = narrowed.kept.len() + narrowed.left_out.len();
@@ -1071,6 +1147,7 @@ pub fn run_only_verdict(report: &SpecReport, passed: bool, selected: &[String]) 
         (0, false) => format!("none of the check's {all} tests ran"),
         (count, false) => format!("{count} of the check's {all} tests ran"),
     };
+    said.push_str(&conditions_ran(narrowed, &ran));
     let judged: Vec<&String> = ran
         .iter()
         .copied()
@@ -1190,8 +1267,25 @@ pub fn extractions(report: &SpecReport) -> Option<String> {
 
 /// Each test of `report` whose post-layout check ran a stated subset of its
 /// pre-layout conditions or fewer Monte Carlo samples, a line each, with
-/// the counts and the spec's stated reason (`why`).
+/// the counts and the spec's stated reason (`why`); of one that a
+/// `run_only` mark's conditions narrow further, what after_layout narrows
+/// it to, as it ran fewer.
 pub fn describe_postlayout_subsets(report: &SpecReport) -> Vec<String> {
+    // The tests that a `run_only` mark's conditions narrow further, which
+    // ran fewer of after_layout's subset than it holds, as the mark's line
+    // says (`describe_run_only`).
+    let marked: Vec<&str> = report
+        .run_only
+        .as_option()
+        .map(|narrowed| {
+            narrowed
+                .conditions
+                .iter()
+                .filter(|test| test.ran < test.conditions)
+                .map(|test| test.test.as_str())
+                .collect()
+        })
+        .unwrap_or_default();
     report
         .postlayout_subsets
         .iter()
@@ -1207,6 +1301,28 @@ pub fn describe_postlayout_subsets(report: &SpecReport) -> Vec<String> {
                     )
                 })
                 .collect();
+            // Of a test that the mark narrows further, what after_layout
+            // narrows it to, with no count of what it left unchecked, which
+            // the mark's line gives.
+            if marked.contains(&subset.test.as_str()) {
+                let mut scope = Vec::new();
+                if has_cond_subset {
+                    scope.push(format!(
+                        "{} of {} conditions",
+                        subset.subset_conditions, subset.full_conditions
+                    ));
+                }
+                scope.extend(sample_parts);
+                let scope = scope.join(" and ");
+                return if subset.why.is_empty() {
+                    format!("{}'s after_layout narrows it to {scope}", subset.test)
+                } else {
+                    format!(
+                        "{}'s after_layout narrows it to {scope}: {}",
+                        subset.test, subset.why
+                    )
+                };
+            }
             let scope = match (has_cond_subset, sample_parts.is_empty()) {
                 (true, true) => {
                     let unchecked = subset
@@ -1488,12 +1604,28 @@ pub fn print_summary(
     for subset in describe_postlayout_subsets(report) {
         out(format!("  {subset}"));
     }
-    let subset_full: HashMap<&str, u32> = report
-        .postlayout_subsets
-        .iter()
-        .filter(|subset| subset.subset_conditions < subset.full_conditions)
-        .map(|subset| (subset.test.as_str(), subset.full_conditions))
-        .collect();
+    // Of a test that ran some of its conditions, how many it has: of
+    // after_layout's subset, before layout; else of a `run_only` mark's
+    // conditions, the check's but for them.
+    let mut subset_full: HashMap<&str, u32> = report
+        .run_only
+        .as_option()
+        .map(|narrowed| {
+            narrowed
+                .conditions
+                .iter()
+                .filter(|test| test.ran < test.conditions)
+                .map(|test| (test.test.as_str(), test.conditions))
+                .collect()
+        })
+        .unwrap_or_default();
+    subset_full.extend(
+        report
+            .postlayout_subsets
+            .iter()
+            .filter(|subset| subset.subset_conditions < subset.full_conditions)
+            .map(|subset| (subset.test.as_str(), subset.full_conditions)),
+    );
     for summary in &report.expectations {
         let worst = &*summary.worst;
         let status = if summary.passed { "PASS" } else { "FAIL" };

@@ -117,7 +117,7 @@ def _rail_on(name, rail, direction):
     landing = via(name + "_landing", bottom = "m1", top = "m3")
     segment(
         name + "_on",
-        terminal(name + "_end", source = rail + ".rail", continues = True),
+        route_point(name + "_end", source = rail + ".rail", continues = True),
         landing,
         layer = "m1",
         direction = direction,
@@ -127,7 +127,7 @@ def _rail_on(name, rail, direction):
 def _straps(row, rail, direction):
     """Each ground contact of `row` strapped on m1 to a pin of its own on `rail`."""
     for k, contact in enumerate(contacts(row, net("vss"))):
-        at_pin = terminal("%s_vss%d" % (row.name, k), source = rail + ".rail")
+        at_pin = route_point("%s_vss%d" % (row.name, k), source = rail + ".rail")
         segment("%s_strap%d" % (row.name, k), contact, at_pin, layer = "m1", direction = direction)
 
 def bit(i):
@@ -192,13 +192,13 @@ def bit(i):
     gates = _feed("ibias", gate(source_row, net("ibias")), "down", "left")
     bias_low = _edge("ibias_low", gates, "bottom", PIN_WIDTH)
     bias_high = _edge("ibias_high", gates, "top", PIN_WIDTH)
-    left_of(control, bias_low, layers = ["m3"], name = "control_bias")
-    left_of(control, bias_high, layers = ["m3"], name = "control_bias_high")
-    left_of(bias_low, bound(source_row), name = "bias_source")
-    left_of(bias_high, bound(source_row), name = "bias_high_source")
-    left_of(bias_high, bound(switches), name = "bias_high_switches")
-    left_of(bound(source_row), complement, name = "source_complement")
-    left_of(complement, ground, layers = ["m3"], name = "complement_ground")
+    left_to_right(control, bias_low, layers = ["m3"], name = "control_bias")
+    left_to_right(control, bias_high, layers = ["m3"], name = "control_bias_high")
+    left_to_right(bias_low, bound(source_row), name = "bias_source")
+    left_to_right(bias_high, bound(source_row), name = "bias_high_source")
+    left_to_right(bias_high, bound(switches), name = "bias_high_switches")
+    left_to_right(bound(source_row), complement, name = "source_complement")
+    left_to_right(complement, ground, layers = ["m3"], name = "complement_ground")
 
     if STATES_NONE:
         same_metal([part(source)], coverage = "none")
@@ -244,7 +244,7 @@ def _track(reference, slices, signal, pins, direction):
     turn = junction(signal + "_turn", layer = "m3")
     end = tops[0] if direction == "left" else tops[-1]
     out = segment(signal + "_out", end, turn, layer = "m3", direction = direction)
-    above(bound(reference), out, bound(slices), name = signal + "_channel")
+    top_to_bottom(bound(reference), out, bound(slices), name = signal + "_channel")
     first = pieces[0] if pieces else out
     return turn, first
 
@@ -292,8 +292,8 @@ def layout():
     outn_turn, outn_track = _track(reference, bits_row, "outn", contacts(bits_row, net("outn")), "right")
     vss_turn, vss_track = _track(reference, bits_row, "vss", contacts(bits_row, net("vss")), "right")
     ibias_turn, ibias_track = _track(reference, bits_row, "ibias", upper, "left")
-    above(outp_track, ibias_track, layers = ["m3"], name = "outp_above_ibias")
-    above(outn_track, vss_track, layers = ["m3"], name = "outn_above_vss")
+    top_to_bottom(outp_track, ibias_track, layers = ["m3"], name = "outp_above_ibias")
+    top_to_bottom(outn_track, vss_track, layers = ["m3"], name = "outn_above_vss")
 
     # outp up to the top edge; outn too, MD's drains fed to it on the way.
     outp = _edge("outp_column", outp_turn, "top")
@@ -315,18 +315,18 @@ def layout():
     # edge.
     vdd = _edge("vdd_column", _feed("vdd", gate(switch, net("vdd")), "up", "left"), "bottom")
 
-    left_of(vdd, ibias_low, layers = ["m3"], name = "vdd_ibias_low")
-    left_of(vdd, ibias_high, layers = ["m3"], name = "vdd_ibias_high")
-    left_of(ibias_low, outp, layers = ["m3"], name = "ibias_low_outp")
-    left_of(ibias_high, outp, layers = ["m3"], name = "ibias_high_outp")
-    left_of(vdd, bound(bits_row), name = "vdd_bits")
-    left_of(ibias_low, bound(bits_row), name = "ibias_bits")
-    left_of(outp, bound(bits_row), name = "outp_bits")
-    left_of(outp, bound(reference), name = "outp_reference")
-    left_of(bound(bits_row), outn_low, name = "bits_outn")
-    left_of(bound(reference), outn, name = "reference_outn")
-    left_of(outn_low, vss, layers = ["m3"], name = "outn_vss")
-    left_of(outn, vss, layers = ["m3"], name = "outn_column_vss")
+    left_to_right(vdd, ibias_low, layers = ["m3"], name = "vdd_ibias_low")
+    left_to_right(vdd, ibias_high, layers = ["m3"], name = "vdd_ibias_high")
+    left_to_right(ibias_low, outp, layers = ["m3"], name = "ibias_low_outp")
+    left_to_right(ibias_high, outp, layers = ["m3"], name = "ibias_high_outp")
+    left_to_right(vdd, bound(bits_row), name = "vdd_bits")
+    left_to_right(ibias_low, bound(bits_row), name = "ibias_bits")
+    left_to_right(outp, bound(bits_row), name = "outp_bits")
+    left_to_right(outp, bound(reference), name = "outp_reference")
+    left_to_right(bound(bits_row), outn_low, name = "bits_outn")
+    left_to_right(bound(reference), outn, name = "reference_outn")
+    left_to_right(outn_low, vss, layers = ["m3"], name = "outn_vss")
+    left_to_right(outn, vss, layers = ["m3"], name = "outn_column_vss")
 
     if STATES_NONE:
         same_metal([part("M%d" % k) for k in range(bits + 2)], coverage = "none")

@@ -27,7 +27,7 @@ def layout():
 
     # The ground rail's right end strapped on m2 to a column beyond it,
     # its landing flush with that end on the rail's metal.
-    contact = terminal("vss_strap.pin", source = "ground.rail")
+    contact = route_point("vss_strap.pin", source = "ground.rail")
     landing = via("vss_strap_ground", bottom = "m1", top = "m2", at = contact)
     within(landing, rail_bound(ground), end = "right", layers = ["m1"])
     foot = via("vss_foot", bottom = "m2", top = "m3")
@@ -49,6 +49,6 @@ def layout():
 
     # The column left of each of the pair's outp contacts, which no wire
     # takes, against its support.
-    for name, placed in rows.pins.items():
+    for name, placed in rows.contacts.items():
         if name.startswith("pair.") and ".sd." in name and placed.net == net("outp"):
-            left_of(column, support(name), own = True)
+            left_to_right(column, support(name), own = True)

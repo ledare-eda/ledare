@@ -147,6 +147,8 @@ fn origin_pin(text: &str, written: &str, name: &str, pin: &str) -> Origin {
     Origin {
         name: name.into(),
         pin: pin.into(),
+        // An instance's port has its one unnamed site.
+        pin_default_sites: u32::from(pin.starts_with('X')),
         ..base
     }
 }
@@ -192,11 +194,11 @@ fn split_contacts_join_narrows_choices_with_only() {
     let found = reported(&choices, &expanded, "demo.stk", text.as_bytes(), "").expect("reported");
     assert_eq!(
         found.rooms[0].vias[0].join,
-        "contacts(cells, only = [pin(\"X1.d\")], cuts = \"two_y\")"
+        "contacts(cells, only = [port(\"X1.d\")], cuts = \"two_y\")"
     );
     assert_eq!(
         found.rooms[1].vias[0].join,
-        "contacts(cells, only = [pin(\"X3.y\")], cuts = \"one\")"
+        "contacts(cells, only = [port(\"X3.y\")], cuts = \"one\")"
     );
 
     // When all rooms sharing the span choose the same way, keep the unsplit
@@ -248,21 +250,21 @@ fn split_contacts_handles_mirrored_rooms_labels_existing_filters_and_edge_cases(
     let found = reported(&choices, &expanded, "m.stk", text.as_bytes(), "").expect("reported");
     assert_eq!(
         found.rooms[0].vias[0].join,
-        "contacts(pair, only = [pin(\"X1.vss\"), pin(\"X2.vss\")], cuts = \"two_y\")"
+        "contacts(pair, only = [port(\"X1.vss\"), port(\"X2.vss\")], cuts = \"two_y\")"
     );
     assert_eq!(
         found.rooms[0].vias[1].join,
-        "contacts(pair, only = [pin(\"X1.vss\"), pin(\"X2.vss\")], cuts = \"two_y\")"
+        "contacts(pair, only = [port(\"X1.vss\"), port(\"X2.vss\")], cuts = \"two_y\")"
     );
     assert_eq!(
         found.rooms[1].vias[0].join,
-        "contacts(pair, only = [pin(\"XN.vss\"), pin(\"XP.vss\")], cuts = \"one\")"
+        "contacts(pair, only = [port(\"XN.vss\"), port(\"XP.vss\")], cuts = \"one\")"
     );
     assert_eq!(found.rooms[1].vias[2].join, "via(col, cuts = \"one\")");
 
     // 2. Existing `without = [...]` join: unsplit keeps `without`; split
     //    replaces `without` with the room's `only = [...]`.
-    let filtered = "contacts(left(cells), without = [pin(\"X3.y\")])\n";
+    let filtered = "contacts(left(cells), without = [port(\"X3.y\")])\n";
     let filtered_exp = Expanded {
         provenance: vec![
             origin_pin(filtered, filtered.trim(), "v1", "X1.d"),
@@ -283,7 +285,7 @@ fn split_contacts_handles_mirrored_rooms_labels_existing_filters_and_edge_cases(
     .expect("reported");
     assert_eq!(
         unsplit_f.rooms[0].vias[0].join,
-        "contacts(left(cells), without = [pin(\"X3.y\")], cuts = \"two_y\")"
+        "contacts(left(cells), without = [port(\"X3.y\")], cuts = \"two_y\")"
     );
     let split_f = reported(
         &Choices {
@@ -301,11 +303,11 @@ fn split_contacts_handles_mirrored_rooms_labels_existing_filters_and_edge_cases(
     .expect("reported");
     assert_eq!(
         split_f.rooms[0].vias[0].join,
-        "contacts(left(cells), only = [pin(\"X1.d\")], cuts = \"two_y\")"
+        "contacts(left(cells), only = [port(\"X1.d\")], cuts = \"two_y\")"
     );
     assert_eq!(
         split_f.rooms[1].vias[0].join,
-        "contacts(left(cells), only = [pin(\"X2.d\")], cuts = \"one\")"
+        "contacts(left(cells), only = [port(\"X2.d\")], cuts = \"one\")"
     );
 
     // 3. Multi-shape port whose own contacts split across two ways: `only`
@@ -377,11 +379,11 @@ fn split_contacts_handles_mirrored_rooms_labels_existing_filters_and_edge_cases(
     // 5. `strip_filter_args` preserves quoted strings containing `only =` and
     //    nested calls.
     assert_eq!(
-        strip_filter_args("left(cells), \"only = 1\", only = [pin(\"X1.d\"), pin(\"X2.d\")]"),
+        strip_filter_args("left(cells), \"only = 1\", only = [port(\"X1.d\"), port(\"X2.d\")]"),
         "left(cells), \"only = 1\""
     );
     assert_eq!(
-        strip_filter_args("without = [pin(\"X1.d\")], of = cells, net = \"fb\""),
+        strip_filter_args("without = [port(\"X1.d\")], of = cells, net = \"fb\""),
         "of = cells, net = \"fb\""
     );
     assert_eq!(
@@ -413,7 +415,7 @@ fn origin_site(
 #[test]
 fn split_contacts_suggests_least_specific_exact_site_filters() {
     // 1. Two default sites of one pin split across ways -> must emit explicit
-    //    `site(pin("X1.vdd"), key = "left")` and `site(pin("X1.vdd"), key = "right")` filters.
+    //    `site(port("X1.vdd"), key = "left")` and `site(port("X1.vdd"), key = "right")` filters.
     let text = "wire(net(\"vdd\"), contacts(cells), layer = \"m2\")\n";
     let expanded = Expanded {
         provenance: vec![
@@ -432,18 +434,18 @@ fn split_contacts_suggests_least_specific_exact_site_filters() {
     let found = reported(&choices, &expanded, "s.stk", text.as_bytes(), "").expect("reported");
     assert_eq!(
         found.rooms[0].vias[0].join,
-        "contacts(cells, only = [site(pin(\"X1.vdd\"), key = \"left\")], cuts = \"two_y\")"
+        "contacts(cells, only = [site(port(\"X1.vdd\"), key = \"left\")], cuts = \"two_y\")"
     );
     assert_eq!(
         found.rooms[1].vias[0].join,
-        "contacts(cells, only = [site(pin(\"X1.vdd\"), key = \"right\")], cuts = \"one\")"
+        "contacts(cells, only = [site(port(\"X1.vdd\"), key = \"right\")], cuts = \"one\")"
     );
 
     // 2. When one room holds ALL default sites of X1.vdd (2 of 2, no optional),
     //    collapse to bare "X1.vdd", while another room holding X2.vdd's single
     //    default site (1 of 1) plus an optional site emits bare "X2.vdd" plus
-    //    explicit `site(pin("X2.vdd"), key = "probe")`.
-    let text2 = "contacts(cells, only = [pin(\"X1.vdd\"), pin(\"X2.vdd\"), site(pin(\"X2.vdd\"), key = \"probe\")])\n";
+    //    explicit `site(port("X2.vdd"), key = "probe")`.
+    let text2 = "contacts(cells, only = [port(\"X1.vdd\"), port(\"X2.vdd\"), site(port(\"X2.vdd\"), key = \"probe\")])\n";
     let expanded2 = Expanded {
         provenance: vec![
             origin_site(text2, text2.trim(), "x1_a", "X1.vdd", "a", false, 2),
@@ -463,16 +465,16 @@ fn split_contacts_suggests_least_specific_exact_site_filters() {
     let found2 = reported(&choices2, &expanded2, "s2.stk", text2.as_bytes(), "").expect("reported");
     assert_eq!(
         found2.rooms[0].vias[0].join,
-        "contacts(cells, only = [pin(\"X1.vdd\")], cuts = \"two_y\")"
+        "contacts(cells, only = [port(\"X1.vdd\")], cuts = \"two_y\")"
     );
     assert_eq!(
         found2.rooms[1].vias[0].join,
-        "contacts(cells, only = [pin(\"X2.vdd\"), site(pin(\"X2.vdd\"), key = \"probe\")], cuts = \"one\")"
+        "contacts(cells, only = [port(\"X2.vdd\"), site(port(\"X2.vdd\"), key = \"probe\")], cuts = \"one\")"
     );
 
     // 3. The original `key = "a"` leaves X1.vdd's "b" site (1 of 2
     //    default sites present), so the room containing only "a" must keep
-    //    `site(pin("X1.vdd"), key = "a")` rather than widening to bare `"X1.vdd"` (which
+    //    `site(port("X1.vdd"), key = "a")` rather than widening to bare `"X1.vdd"` (which
     //    would take `"b"` too).
     let text3 = "contacts(cells, key = \"a\")\n";
     let expanded3 = Expanded {
@@ -492,10 +494,10 @@ fn split_contacts_suggests_least_specific_exact_site_filters() {
     let found3 = reported(&choices3, &expanded3, "s3.stk", text3.as_bytes(), "").expect("reported");
     assert_eq!(
         found3.rooms[0].vias[0].join,
-        "contacts(cells, only = [site(pin(\"X1.vdd\"), key = \"a\")], cuts = \"two_y\")"
+        "contacts(cells, only = [site(port(\"X1.vdd\"), key = \"a\")], cuts = \"two_y\")"
     );
     assert_eq!(
         found3.rooms[1].vias[0].join,
-        "contacts(cells, only = [site(pin(\"X2.vdd\"), key = \"a\")], cuts = \"one\")"
+        "contacts(cells, only = [site(port(\"X2.vdd\"), key = \"a\")], cuts = \"one\")"
     );
 }

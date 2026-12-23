@@ -185,8 +185,8 @@ fn the_transfer_curve_sweeps_a_source() {
 fn a_wire_pin_must_exist_on_its_element() {
     assert_eq!(
         bench_with(
-            "wire(net(\"in\"), [pin(\"VIN.p\"), pin(\"DUT.a\")]),",
-            "wire(net(\"in\"), [pin(\"VIN.x\"), pin(\"DUT.a\")]),",
+            "wire(net(\"in\"), [term(\"VIN.p\"), port(\"DUT.a\")]),",
+            "wire(net(\"in\"), [term(\"VIN.x\"), port(\"DUT.a\")]),",
         ),
         [
             "inverter.bench:11:9: pin `p` of `VIN` is on no net: connect it with a wire, a label, or a port flag",

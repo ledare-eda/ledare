@@ -230,7 +230,7 @@ buffer = fixture(
     ground = net("vss"),
     parameters = [swing := parameter("V")],
     elements = {"DUT": dut(at = (16, 10))},
-    labels = [label(net("vss"), at = pin("DUT.vss"))],
+    labels = [label(net("vss"), at = port("DUT.vss"))],
 )
 
 bench(
@@ -461,27 +461,27 @@ look(
 /// A query that simulates meters each device's terminal whose current a
 /// column reads, itself or through a column formula (proposals/done/looks.md,
 /// step 15): sorted, each once, whatever the columns' order, beside the
-/// voltages that it reads, of which the terminal's, `v(pin("DUT/M1.d"))`, is
+/// voltages that it reads, of which the terminal's, `v(term("DUT/M1.d"))`, is
 /// one; none of the bias point's, which the look's check refuses, and none
 /// of a test's query, which plans nothing.
 #[test]
 fn a_column_meters_the_terminals_whose_currents_it_reads() {
     let look = read(
         r#"
-drain = i(pin("DUT/M1.d"))
+drain = i(term("DUT/M1.d"))
 
 look(
     queries = {
         "metered": query(
             simulate = [bench().decisions],
-            columns = [i(pin("DUT/X1/M3.g")), power := v(net("outp")) * drain, v(pin("DUT/M1.d")), i(source("VDD"))],
+            columns = [i(term("DUT/X1/M3.g")), power := v(net("outp")) * drain, v(term("DUT/M1.d")), i(source("VDD"))],
         ),
         "sits": query(
             simulate = [bench().decisions],
-            columns = [i(pin("DUT/M1.d"))],
+            columns = [i(term("DUT/M1.d"))],
             keep_bias_point = True,
         ),
-        "read": query(test = "decisions", columns = [i(pin("DUT/M1.d"))]),
+        "read": query(test = "decisions", columns = [i(term("DUT/M1.d"))]),
     },
 )
 "#,
@@ -507,7 +507,7 @@ look(
 
 /// A query that simulates reads the voltage at each pin whose voltage a
 /// column reads, itself or through a column formula, a device's
-/// terminal, `v(pin("DUT/M1.g"))`, or an instance's pin, `v(pin("DUT/X1.out"))`
+/// terminal, `v(term("DUT/M1.g"))`, or an instance's port, `v(port("DUT/X1.out"))`
 /// (proposals/done/names_and_terminals.md, "In a look"): sorted, each once,
 /// whatever the columns' order, apart from the nets that it saves, the
 /// schematic's and an extracted circuit's, `v(extracted_net("DUT/XX1.mid"))`,
@@ -517,20 +517,20 @@ look(
 fn a_column_reads_the_voltages_at_the_pins_that_it_names() {
     let look = read(
         r#"
-gate = v(pin("DUT/M1.g"))
+gate = v(term("DUT/M1.g"))
 
 look(
     queries = {
         "read": query(
             simulate = [bench().decisions],
-            columns = [v(pin("DUT/X1.out")), drop := v(net("DUT/tail")) - gate, v(extracted_net("DUT/XX1.mid"))],
+            columns = [v(port("DUT/X1.out")), drop := v(net("DUT/tail")) - gate, v(extracted_net("DUT/XX1.mid"))],
         ),
         "sits": query(
             simulate = [bench().decisions],
-            columns = [v(pin("DUT/M1.g"))],
+            columns = [v(term("DUT/M1.g"))],
             keep_bias_point = True,
         ),
-        "tested": query(test = "decisions", columns = [v(pin("DUT/M1.g"))]),
+        "tested": query(test = "decisions", columns = [v(term("DUT/M1.g"))]),
     },
 )
 "#,

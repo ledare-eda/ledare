@@ -102,33 +102,33 @@ pub(super) fn unpack_access_leaves(
     if let Some(thing) = thing_of(value) {
         return Err(call.fail(format!(
             "`{argument}` is the {} `{}`: expected a segment, `run(piece)`, a `rail(...)`, a \
-             placed site handle, a terminal, or `union(...)`",
+             placed site handle, a route point, or `union(...)`",
             thing.word(),
             thing.name
         )));
     }
     Err(call.fail(format!(
         "`{argument}` is {}: expected a segment, `run(piece)`, a `rail(...)`, a placed site \
-         handle, a terminal, or `union(...)`",
+         handle, a route point, or `union(...)`",
         described(value)
     )))
 }
 
 #[starlark_module]
 pub(super) fn access_words(builder: &mut GlobalsBuilder) {
-    /// A site of a placed pin, `site(pin("X1.vdd"), key = "top")`, for the
+    /// A site of a placed port, `site(port("X1.vdd"), key = "top")`, for the
     /// `only` and `without` of `contacts(...)` and `contact_set(...)`: `key` is
-    /// the name that the child's author gave it, left out where the pin has
+    /// the name that the child's author gave it, left out where the port has
     /// one unnamed site.
     fn site<'v>(
-        #[starlark(require = pos)] pin: Value<'v>,
+        #[starlark(require = pos)] port: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "site")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "site", &keywords, &["key"])?;
-        let name = name_of(&call, "`site`'s `pin`", pin, Reference::Pin)?;
+        let name = name_of(&call, "`site`'s `port`", port, Reference::PartPort)?;
         let (device, terminal) = part_and_pin(&name);
         let site = match keywords.given("key") {
             None => None,

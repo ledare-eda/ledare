@@ -193,6 +193,12 @@ pub enum ElementKind {
 }
 
 impl ElementKind {
+    /// Whether it is a block, whose connections are ports, and not a device,
+    /// whose are terminals.
+    pub fn is_block(self) -> bool {
+        matches!(self, ElementKind::Dut | ElementKind::Driver)
+    }
+
     /// Every kind, in the order in which a message lists them.
     pub const ALL: [ElementKind; 10] = [
         ElementKind::Dut,
@@ -270,7 +276,7 @@ pub enum Binds {
     /// the block's element's name and any instances' inside it, joined by a
     /// slash, and a net's name, `DUT/tail`, a device's terminal, the
     /// device's and the terminal's names joined by a dot, `DUT/M1.g`, or an
-    /// instance's pin, `DUT/X1.out` (proposals/done/names_and_terminals.md, "A
+    /// instance's port, `DUT/X1.out` (proposals/done/names_and_terminals.md, "A
     /// voltage is read where it is named").
     Probe,
     /// A terminal of a device inside the block under test, by its path, the
@@ -295,8 +301,8 @@ impl Role {
         match self.binds {
             Binds::Net => &[Kind::Net],
             Binds::Element(_) => &[Kind::Source],
-            Binds::Probe => &[Kind::Net, Kind::Pin],
-            Binds::Terminal => &[Kind::Pin],
+            Binds::Probe => &[Kind::Net, Kind::Terminal, Kind::PartPort],
+            Binds::Terminal => &[Kind::Terminal],
         }
     }
 
@@ -306,7 +312,7 @@ impl Role {
             Binds::Net => "net(\"out\")",
             Binds::Element(_) => "source(\"VDD\")",
             Binds::Probe => "net(\"DUT/tail\")",
-            Binds::Terminal => "pin(\"DUT/M1.g\")",
+            Binds::Terminal => "term(\"DUT/M1.g\")",
         }
     }
 
@@ -317,12 +323,12 @@ impl Role {
             Binds::Element(kind) => {
                 format!("{} of the fixture", kind.what())
             }
-            Binds::Probe => "a net, a device's terminal or an instance's pin inside the block \
-                 under test, by its path, as net(\"DUT/tail\"), pin(\"DUT/M1.g\") or \
-                 pin(\"DUT/X1.out\")"
+            Binds::Probe => "a net, a device's terminal or an instance's port inside the block \
+                 under test, by its path, as net(\"DUT/tail\"), term(\"DUT/M1.g\") or \
+                 port(\"DUT/X1.out\")"
                 .to_string(),
             Binds::Terminal => "a MOSFET's drain, gate or source inside the block under test, \
-                 by its path, as pin(\"DUT/M11.g\")"
+                 by its path, as term(\"DUT/M11.g\")"
                 .to_string(),
         }
     }

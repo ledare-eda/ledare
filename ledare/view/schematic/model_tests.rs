@@ -103,7 +103,7 @@ fn the_model_joins_the_scene_the_declarations_and_the_file() {
     let junction = &model.intents[2];
     assert_eq!(
         junction.declaration,
-        "forward_biased(pin(\"M1.d\"), why = \"\u{2026}\")"
+        "forward_biased(term(\"M1.d\"), why = \"\u{2026}\")"
     );
     assert_eq!(junction.reason, "x falls below vss");
     assert_eq!(junction.parts, ["M1"]);

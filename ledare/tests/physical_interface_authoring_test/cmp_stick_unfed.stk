@@ -9,10 +9,10 @@
 layout(
     interface = interface(
         exports = [
-            expose(port("al"), site(pin("XL.a"))),
-            expose(port("ar"), site(pin("XR.a"))),
-            expose(port("yl"), site(pin("XL.y"))),
-            expose(port("yr"), site(pin("XR.y"))),
+            expose(port("al"), site(port("XL.a"))),
+            expose(port("ar"), site(port("XR.a"))),
+            expose(port("yl"), site(port("XL.y"))),
+            expose(port("yr"), site(port("XR.y"))),
             expose(
                 port("vdd"),
                 union(
@@ -50,7 +50,7 @@ layout(
                         t_vss_l := track(
                             wire(
                                 net("vss"),
-                                contacts(left_buf, only = [site(pin("XL.vss"), key = "left")]),
+                                contacts(left_buf, only = [site(port("XL.vss"), key = "left")]),
                                 v_vss_l := via(vss_col),
                                 layer = "m4",
                                 to = "left",
@@ -84,7 +84,7 @@ layout(
                             wire(
                                 net("vss"),
                                 v_vss_r := via(vss_col),
-                                contacts(right_buf, only = [site(pin("XR.vss"), key = "right")]),
+                                contacts(right_buf, only = [site(port("XR.vss"), key = "right")]),
                                 layer = "m4",
                                 to = "right",
                             ),

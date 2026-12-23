@@ -810,7 +810,7 @@ struct Reading<'r> {
     context: &'r dyn Evaluate,
     window: Option<Window>,
     /// Whether a path inside the block names a device's terminal or an
-    /// instance's pin of the block's schematic (`crate::pins_of`), which no
+    /// instance's port of the block's schematic (`crate::pins_of`), which no
     /// refusal offers as a net.
     pins: &'r dyn Fn(&str) -> bool,
 }
@@ -1223,7 +1223,7 @@ impl Reading<'_> {
     /// The rows `range` of `plot`'s vector at `index`: real, or of a
     /// complex plot its two parts.
     /// The rows `range` of `term`, the voltage at a device's terminal or
-    /// an instance's pin, of `plot`, of role `role`, whose nodes' vectors
+    /// an instance's port, of `plot`, of role `role`, whose nodes' vectors
     /// and weights are `terms`, and their kind: each node's rows times its
     /// weight, summed from the first that has a vector, each part of a
     /// complex plot apart, as the framework's `Result.v` reads it, so that
@@ -1445,7 +1445,7 @@ fn grounded(simulated: &Simulated, net: &str) -> bool {
 }
 
 /// The probes of `simulated`, as a message lists them, with the voltages
-/// at devices' terminals and instances' pins that it reads.
+/// at devices' terminals and instances' ports that it reads.
 fn probes(simulated: &Simulated) -> String {
     let simulation = &simulated.simulation;
     let read: Vec<&str> = simulation

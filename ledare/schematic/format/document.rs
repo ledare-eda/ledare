@@ -18,6 +18,7 @@ pub use formulas::{Binding, Node, Span, Spanned, When, WhenTerm};
 pub use schematic_words::{DeviceWord, GroupWord, NetWord, PairWord, PortWord, PresetWord, Size};
 
 use formulas::Expr;
+use reference_kinds::Kind;
 
 /// A `.schi` file that reads: its file comment, its named formulas, in order,
 /// and its schematic.
@@ -404,9 +405,12 @@ pub struct Point {
     pub range: Span,
 }
 
-/// A reference to a part's pin, `pin("M1.d")`.
+/// A reference to a connection of a part, `term("M1.d")` of a device or
+/// `port("X1.y")` of a block.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PinRef {
+    /// Which of the two the text writes.
+    pub kind: Kind,
     /// Part name.
     pub part: String,
     /// Pin name on that part.
@@ -415,12 +419,12 @@ pub struct PinRef {
     pub range: Span,
 }
 
-/// Where a port's flag stands in geometry form (`at = (x, y)` or `at = pin("M1.d")`).
+/// Where a port's flag stands in geometry form (`at = (x, y)` or `at = term("M1.d")`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PortAt {
     /// Free grid point `(x, y)`.
     Point(Point),
-    /// Attached directly to a part's pin, `pin("M1.d")`.
+    /// Attached directly to a part's connection, `term("M1.d")`.
     Pin(PinRef),
 }
 
@@ -435,7 +439,7 @@ pub struct Port {
     pub complement: Option<Spanned<String>>,
     /// `no_connect = True`: nothing in the module connects it.
     pub no_connect: bool,
-    /// Optional flag placement in geometry form (`at = (x, y)` or `at = pin("M1.d")`).
+    /// Optional flag placement in geometry form (`at = (x, y)` or `at = term("M1.d")`).
     pub at: Option<PortAt>,
     /// Its doc.
     pub doc: Option<Spanned<String>>,
@@ -543,7 +547,7 @@ pub struct Instance {
 /// One step in a wire's `steps` list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WireStep {
-    /// Start or end at a part's pin, `pin("M1.g")`.
+    /// Start or end at a part's pin, `term("M1.g")`.
     Pin(PinRef),
     /// Start or end at a port's flag, `port("a")`.
     Port(Spanned<String>),
@@ -572,7 +576,7 @@ pub struct Wire {
     pub range: Span,
 }
 
-/// Where a label stands: at a pin (`pin("MP.b")`) or at a point (`(x, y)`).
+/// Where a label stands: at a pin (`term("MP.b")`) or at a point (`(x, y)`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LabelAt {
     /// Attached to a part's pin.

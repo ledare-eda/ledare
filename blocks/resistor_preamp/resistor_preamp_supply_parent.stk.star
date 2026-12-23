@@ -20,9 +20,9 @@ def _join_supply(preamp, signal, direction):
         vias.append(v)
     track = segment("%s_track" % signal, vias[0], vias[1], layer = "m4", direction = "right")
     if direction == "up":
-        above(track, bound(preamp), name = "%s_above" % signal)
+        top_to_bottom(track, bound(preamp), name = "%s_above" % signal)
     else:
-        above(bound(preamp), track, name = "%s_below" % signal)
+        top_to_bottom(bound(preamp), track, name = "%s_below" % signal)
     return track
 
 def layout():
@@ -43,10 +43,10 @@ def layout():
         exports = [
             expose(port("vdd"), supply),
             expose(port("vss"), ground),
-            forward(pin("X.inp")),
-            forward(pin("X.inn")),
-            forward(pin("X.outp")),
-            forward(pin("X.outn")),
-            forward(pin("X.ibias")),
+            forward(port("X.inp")),
+            forward(port("X.inn")),
+            forward(port("X.outp")),
+            forward(port("X.outn")),
+            forward(port("X.ibias")),
         ],
     )

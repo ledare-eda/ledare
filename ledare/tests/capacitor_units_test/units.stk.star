@@ -40,7 +40,7 @@ def _column(name, stops):
 def _nets(placed, row):
     """The nets of `row`'s feet, left to right, each once."""
     feet = []
-    for name, contact in placed.pins.items():
+    for name, contact in placed.contacts.items():
         parts = name.split(".")
         if len(parts) == 4 and parts[0] == row.name and parts[2] == "b":
             feet.append(contact)
@@ -98,9 +98,9 @@ def _channel(row, nets, below):
             )
             if k == 0:
                 tracks.append(track)
-            above(bound(row), track, name = "%s.%s.held%d" % (row.name, signal.name, k))
+            top_to_bottom(bound(row), track, name = "%s.%s.held%d" % (row.name, signal.name, k))
         drops[signal] = drop
-    above(name = row.name + ".channel", *([bound(row)] + tracks + below))
+    top_to_bottom(name = row.name + ".channel", *([bound(row)] + tracks + below))
     return drops
 
 def _top(row):
@@ -164,8 +164,8 @@ def layout():
 
     # The top plates' column, left of the rows.
     top_column = _column("top", [_top(lower), _top(upper)])
-    left_of(top_column, bound(upper), name = "top.upper")
-    left_of(top_column, bound(lower), name = "top.lower")
+    left_to_right(top_column, bound(upper), name = "top.upper")
+    left_to_right(top_column, bound(lower), name = "top.lower")
 
     # The bottom plates' columns right of the rows, in the order of their
     # nets' first feet, the upper row's first, each through its drops from
@@ -179,13 +179,13 @@ def layout():
         if signal in upper_drops:
             stops.append(upper_drops[signal])
         net_columns.append((signal, _column(signal.name, stops)))
-    rail_end = terminal("tie.end", source = "tie.rail")
+    rail_end = route_point("tie.end", source = "tie.rail")
     vss_drop = via("vss.drop", bottom = "m1", top = column)
     segment("vss.rail", rail_end, vss_drop, layer = "m1", direction = "right", continues = True)
     vss_column = _column("vss", [vss_drop])
     columns = [col for _, col in net_columns] + [vss_column]
-    left_of(name = "columns.upper", *([bound(upper)] + columns))
-    left_of(bound(lower), columns[0], name = "columns.lower")
+    left_to_right(name = "columns.upper", *([bound(upper)] + columns))
+    left_to_right(bound(lower), columns[0], name = "columns.lower")
     return interface(
         exports = [expose(port("top"), run(top_column))] +
                   [expose(port(signal), run(col)) for signal, col in net_columns] +

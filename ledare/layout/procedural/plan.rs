@@ -88,11 +88,11 @@ struct Cut {
     /// Whether a row of its own (of transistors, resistors, capacitor units
     /// or cells) has a `|`, an axis at its x = 0, in its one frame.
     axis: bool,
-    /// Whether `top_to_bottom(...)` was called before `place_rows(...)` in
+    /// Whether `mirrored_fill(...)` was called before `place_rows(...)` in
     /// its one frame with an explicit horizontal-reflection axis source
     /// (`axis = ...` or `mirror_y` passive row `images`;
     /// proposals/done/frame_fill.md, step 9).
-    top_to_bottom: bool,
+    mirrored_fill: bool,
     /// Distinct `mirror_y` (`!across`) passive row pairs `(upper, lower)` from
     /// single-frame `place_rows(..., images = ...)`, each side its ordered
     /// `(left, right)` slots, which `parts_of` matches slot-by-slot against
@@ -724,7 +724,7 @@ fn cut_of(
             image_rows.push((row_slots(upper), row_slots(lower)));
         }
     }
-    let has_axis_source = recorder.top_to_bottom_axis.is_some() || has_mirror_y_images;
+    let has_axis_source = recorder.mirrored_fill_axis.is_some() || has_mirror_y_images;
     let mut cut = Cut {
         at,
         devices: Vec::new(),
@@ -738,7 +738,7 @@ fn cut_of(
         transistors: BTreeSet::new(),
         one_frame,
         axis: false,
-        top_to_bottom: one_frame && recorder.top_to_bottom.is_some() && has_axis_source,
+        mirrored_fill: one_frame && recorder.mirrored_fill.is_some() && has_axis_source,
         image_rows,
         own_rows: Vec::new(),
         unmirrored: BTreeSet::new(),
@@ -1022,7 +1022,7 @@ fn parts_of(
         // `mirror_y` pairs from own `images` (matched slot-by-slot) plus
         // verified credits composed device-by-device from lone callees turned
         // 0 or 180; `left_to_right_devices` tracks vertical `|` pairs apart.
-        let top_to_bottom = cut.one_frame && cut.top_to_bottom;
+        let top_to_bottom = cut.one_frame && cut.mirrored_fill;
         let is_pair = |x: &str, y: &str| {
             x != y
                 && circuit
@@ -1031,7 +1031,7 @@ fn parts_of(
                     .any(|(a, b)| (a == x && b == y) || (a == y && b == x))
         };
         let mut top_to_bottom_devices: BTreeSet<String> = BTreeSet::new();
-        if cut.one_frame && cut.top_to_bottom {
+        if cut.one_frame && cut.mirrored_fill {
             let mut record_slots = |ua: &[String], ub: &[String]| {
                 if ua.len() != ub.len() {
                     return;

@@ -21,7 +21,7 @@ def core():
         expose(net("outp"), contacts(pair, net("outp"))[0]),
         expose(net("outn"), contacts(pair, net("outn"))[0]),
         expose(net("tail"), contacts(pair, net("tail"))[0]),
-        expose(net("vss"), terminal("ground_pin", source = "ground.rail")),
+        expose(net("vss"), route_point("ground_pin", source = "ground.rail")),
     ])
 
 def layout():

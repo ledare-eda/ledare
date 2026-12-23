@@ -214,7 +214,7 @@ impl AnchorFrame<'_> {
             let why = if unsettled.is_empty() {
                 "its layout says of no height that it is its own image about it: a \
                  diagram's `mirror_y` without `within` in its one frame, or a script's \
-                 `top_to_bottom(axis = ...)`, says it"
+                 `mirrored_fill(axis = ...)`, says it"
             } else {
                 unsettled
             };
@@ -366,9 +366,9 @@ impl AnchorFrame<'_> {
             }
             if !matching[0].site_key.is_empty() {
                 return refused(format!(
-                    "{context}: `site(pin(\"{instance}.{port}\"))` expects an unnamed site, but \
+                    "{context}: `site(port(\"{instance}.{port}\"))` expects an unnamed site, but \
                      {instance}.{port} in frame {} has named site {}: write \
-                     `site(pin(\"{instance}.{port}\"), key = {})`",
+                     `site(port(\"{instance}.{port}\"), key = {})`",
                     quoted(&frame.name),
                     quoted(&matching[0].site_key),
                     quoted(&matching[0].site_key),
@@ -401,7 +401,7 @@ impl AnchorFrame<'_> {
         let detail = if site.is_empty() {
             format!("midline({instance}.{port})")
         } else {
-            format!("midline(site(pin(\"{instance}.{port}\"), key = \"{site}\"))")
+            format!("midline(site(port(\"{instance}.{port}\"), key = \"{site}\"))")
         };
         self.site_midline(&row.name, selected, &format!("{instance}.{port}"), detail)
     }

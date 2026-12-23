@@ -353,7 +353,7 @@ def analysis_result(
         probes: Internal net voltages keyed by a tuple `(*inside, net)` of at
             least two non-empty strings (outermost instance first, then the net
             name, which may itself contain dots). Dotted strings are refused.
-        readings: Voltages read at a device's terminal or an instance's pin
+        readings: Voltages read at a device's terminal or an instance's port
             (`Simulation.readings`), keyed as `probes` are by `(*inside,
             part.pin)`, each the nodes that it reads, in order, each a series,
             or None of the testbench's ground, with its weight: the result's

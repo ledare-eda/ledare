@@ -72,9 +72,9 @@ look(
             where = corners("ff") * passive_corners("tt") * supplies(1.1),
             columns = [
                 v(net("DUT/mid")),
-                v(pin("DUT/MNA.d")),
-                v(pin("DUT/MNB.s")),
-                v(pin("DUT/MNA.s")),
+                v(term("DUT/MNA.d")),
+                v(term("DUT/MNB.s")),
+                v(term("DUT/MNA.s")),
             ],
             doc = """
                 The voltage at the terminals on mid, MNA's drain and MNB's source, the net that each
@@ -84,7 +84,7 @@ look(
         "terminals_sit": query(
             activity = "cycling_b",
             where = corners("tt") * passive_corners("tt") * supplies(1.0),
-            columns = [v(net("DUT/mid")), v(pin("DUT/MNA.d")), v(pin("DUT/MNA.s"))],
+            columns = [v(net("DUT/mid")), v(term("DUT/MNA.d")), v(term("DUT/MNA.s"))],
             keep_bias_point = True,
             doc = "The voltage at the terminals of the operating point that the session kept.",
         ),

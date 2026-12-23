@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Refusal probe: a script subcell that calls `top_to_bottom()` and pairs two
+"""Refusal probe: a script subcell that calls `mirrored_fill()` and pairs two
 capacitor rows under `half_turn` (`images = [(c1, c2, "half_turn")]`) must
 be refused at the host on both PDKs — `half_turn` flips contacts across `x` as
 well as `y`, so it is not horizontal reflection (`mirror_y`) evidence."""
@@ -10,12 +10,12 @@ top = "m5" if pdk() == "gf180mcuD" else "m4"
 col = "m3"
 
 def caps():
-    """C1 and C2 paired under `half_turn` inside a `top_to_bottom()` subcell.
+    """C1 and C2 paired under `half_turn` inside a `mirrored_fill()` subcell.
 
     Returns:
       The authored physical interface.
     """
-    top_to_bottom()
+    mirrored_fill()
     c1 = capacitors("c1", "C1", contacts = "right")
     c2 = capacitors("c2", "C2", contacts = "left")
     place_rows(
@@ -45,10 +45,10 @@ def caps():
         layer = top,
         direction = "left",
     )
-    left_of(bound(c1), com_down)
-    left_of(lower.counterpart(com_down), bound(c2))
-    above(bound(c1), com_mid)
-    above(com_mid, bound(c2))
+    left_to_right(bound(c1), com_down)
+    left_to_right(lower.counterpart(com_down), bound(c2))
+    top_to_bottom(bound(c1), com_mid)
+    top_to_bottom(com_mid, bound(c2))
     return interface(
         exports = [
             expose(net("com"), run(com_mid)),
@@ -67,7 +67,7 @@ def layout():
     left = frame(
         "left",
         [stage],
-        top_to_bottom = True,
+        mirrored_fill = True,
         axis = stage,
     )
     cb = capacitors("cb", "CB", contacts = "right")
@@ -81,7 +81,7 @@ def layout():
     place_rows([left, side], gaps = [least_gap(left, side, 6000)], align = "bottom")
     vss_rail = segment(
         "vss.rail",
-        terminal("tie.right", source = "tie.rail"),
+        route_point("tie.right", source = "tie.rail"),
         boundary("vss.right", layer = "m1", side = "right"),
         layer = "m1",
         direction = "right",

@@ -31,7 +31,7 @@ def layout():
     access("lower_reach", lower, side = "up", landing = shared.landing)
     end = via("end", bottom = "m2", top = "m3")
     segment("wire", end, shared.landing, layer = "m2", direction = "right")
-    left_of(end, bound(upper_row), own = True, name = "end_beyond")
+    left_to_right(end, bound(upper_row), own = True, name = "end_beyond")
     lift = via("lift", bottom = "m2", top = "m3", on = (end, shared.landing))
     column = segment(
         "column",
@@ -40,7 +40,7 @@ def layout():
         layer = "m3",
         direction = "up",
     )
-    ground_pin = terminal("ground_pin", source = "ground.rail")
+    ground_pin = route_point("ground_pin", source = "ground.rail")
     collect("upper_sources", contacts(upper_row, net("up_s")), layer = "m2", side = "up")
     collect("lower_sources", contacts(lower_row, net("low_s")), layer = "m2", side = "down")
     correspondence(

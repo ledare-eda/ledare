@@ -486,7 +486,7 @@ _SIMULATOR_ESTIMATES = {
     "sky130A": [],
 }
 
-# The voltage at a PDK passive's terminal, a diode's and an instance's pin on
+# The voltage at a PDK passive's terminal, a diode's and an instance's port on
 # rc, diode, two_diodes and two_rc, before layout and after, on each PDK
 # (readings_test.rs; proposals/done/names_and_terminals.md, step 5): each block
 # under test in a testbench of DC sources, compiled by `ngspice_compile`,

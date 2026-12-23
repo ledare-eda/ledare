@@ -74,16 +74,16 @@ schematic(
         "MN": nmos("core", w = p().wn, l = p().l, at = (10, 12)),
     },
     wires = [
-        wire(net("a"), [port("a"), x(6), pin("MP.g")]),
-        wire(net("a"), [(6, 9), pin("MN.g")]),
-        wire(net("y"), [pin("MP.d"), pin("MN.d")]),
+        wire(net("a"), [port("a"), x(6), term("MP.g")]),
+        wire(net("a"), [(6, 9), term("MN.g")]),
+        wire(net("y"), [term("MP.d"), term("MN.d")]),
         wire(net("y"), [(10, 9), port("y")]),
     ],
     labels = [
-        label(net("vdd"), at = pin("MP.s")),
-        label(net("vdd"), at = pin("MP.b")),
-        label(net("vss"), at = pin("MN.s")),
-        label(net("vss"), at = pin("MN.b")),
+        label(net("vdd"), at = term("MP.s")),
+        label(net("vdd"), at = term("MP.b")),
+        label(net("vss"), at = term("MN.s")),
+        label(net("vss"), at = term("MN.b")),
     ],
     doc = "A CMOS inverter.",
 )
@@ -109,8 +109,9 @@ As in a stick diagram
 A quoted string is a fixed value, a name that its entry declares, or a name from
 outside the drawing, such as a device's class. What an entry names of the
 circuit is a [reference](schematic_scripts.md#references), which says what kind
-of thing it names: `net("tail")`, `pin("M1.g")`, `part("M1")` or `port("inp")`.
-The words are the scripts', with the same arguments in the same order
+of thing it names: `net("tail")`, `term("M1.g")` of a device, `port("X1.y")` of
+an instance, `part("M1")`, or `port("inp")`, the schematic's own. The words are
+the scripts', with the same arguments in the same order
 ([schematic_scripts.md, The words](schematic_scripts.md#the-words)), but for
 what a drawing and data make other: a part takes no name and no pins' nets
 ([Parts](#parts)); `schematic`, `wire`, `label`, `x`, `y`, `box`, `triangle`,
@@ -193,7 +194,7 @@ keeps its own `at`, `edge`, `no_connect`, `complement` and symbol coverage rules
 unchanged.
 
 A port may state `at = (x, y)` (a non-negative integer grid point reached by one
-wire naming `port("<name>")`) or `at = pin("M1.g")` (a port flag attached
+wire naming `port("<name>")`) or `at = term("M1.g")` (a port flag attached
 directly to a part's pin). Supply and ground ports usually omit `at` and connect
 through `label(net("vdd"), at = ...)` / `label(net("vss"), at = ...)`.
 
@@ -256,15 +257,15 @@ schematic(
         "R1": resistor("poly_high", l = p().load_length, at = (10, 6)),
     },
     wires = [
-        wire(net("vin"), [port("vin"), pin("M1.g")]),
-        wire(net("vout"), [pin("R1.b"), pin("M1.d")]),
+        wire(net("vin"), [port("vin"), term("M1.g")]),
+        wire(net("vout"), [term("R1.b"), term("M1.d")]),
         wire(net("vout"), [(10, 10), port("vout")]),
     ],
     labels = [
-        label(net("vdd"), at = pin("R1.a")),
-        label(net("vss"), at = pin("R1.body")),
-        label(net("vss"), at = pin("M1.s")),
-        label(net("vss"), at = pin("M1.b")),
+        label(net("vdd"), at = term("R1.a")),
+        label(net("vss"), at = term("R1.body")),
+        label(net("vss"), at = term("M1.s")),
+        label(net("vss"), at = term("M1.b")),
     ],
 )
 ```
@@ -278,11 +279,12 @@ schematic(
 - **`wires`:** A list of `wire(net, steps, when = ..., doc = ...)`, in author
   order, where `net` is the wire's net, `net("out")`, and `steps` is an ordered
   list of at least two wire steps following a strict anchor/track grammar:
-  - **Endpoints (anchors):** a wire must start at an anchor — `pin("M1.g")`,
-    `port("name")` (a port placed at a grid point), or `(x, y)` (an explicit
-    grid point) — and ends either at an anchor or at a final track (`x(n)` or
-    `y(n)`) that lands on another wire or a label of the same net (connecting to
-    a port flag requires the explicit `port("name")` endpoint).
+  - **Endpoints (anchors):** a wire must start at an anchor — `term("M1.g")` (a
+    device's terminal), `port("X1.y")` (an instance's port), `port("name")` (a
+    port of the schematic placed at a grid point), or `(x, y)` (an explicit grid
+    point) — and ends either at an anchor or at a final track (`x(n)` or `y(n)`)
+    that lands on another wire or a label of the same net (connecting to a port
+    flag requires the explicit `port("name")` endpoint).
   - **Intermediate steps (tracks only):** every step strictly between the start
     and end must be an orthogonal routing track `x(n)` (vertical line `x = n`)
     or `y(n)` (horizontal line `y = n`), strictly alternating axis (`x` then `y`
@@ -292,17 +294,18 @@ schematic(
     connects collinear anchors straight; perpendicular anchors automatically
     take the single L-bend matching their outward pin directions. On a MOSFET, a
     2-step wire between the pin `b` and `s` or `d` (such as
-    `wire(net("tail"), [pin("M1.b"), pin("M1.s")])`) automatically draws a tight
-    1-step outer box-perimeter L-hook without entering the symbol interior.
+    `wire(net("tail"), [term("M1.b"), term("M1.s")])`) automatically draws a
+    tight 1-step outer box-perimeter L-hook without entering the symbol
+    interior.
 - **`labels`:** A list of
   `label(net, at = ..., side = ..., when = ..., doc = ...)`, in author order,
-  where `at` is `pin("M1.b")` (connecting that pin to `net`) or `(x, y)`
-  (labeling a wire of `net` at that point), and optional `side` is `"top"`,
-  `"bottom"`, `"left"` or `"right"`. `side` is refused on `supply` and `ground`
-  ports' nets, which are always drawn upright. On a module with a single
-  `supply` (or single `ground`) port, MOSFET bulk pin labels matching that
-  default rail (`label(net("vdd"), at = pin("M3.b"))`,
-  `label(net("vss"), at = pin("M1.b"))`) are folded automatically into a clean
+  where `at` is `term("M1.b")` or `port("X1.vdd")` (connecting it to `net`) or
+  `(x, y)` (labeling a wire of `net` at that point), and optional `side` is
+  `"top"`, `"bottom"`, `"left"` or `"right"`. `side` is refused on `supply` and
+  `ground` ports' nets, which are always drawn upright. On a module with a
+  single `supply` (or single `ground`) port, MOSFET bulk pin labels matching
+  that default rail (`label(net("vdd"), at = term("M3.b"))`,
+  `label(net("vss"), at = term("M1.b"))`) are folded automatically into a clean
   3-terminal MOSFET symbol and noted in the bottom-left schematic legend
   ([schematic_symbols.md, Visual style](schematic_symbols.md#visual-style)).
 - **Connectivity and nets' rule:** Every present pin must connect to exactly one
@@ -318,8 +321,8 @@ schematic(
   is a letter or `_`, then letters, digits, `_`, `[` and `]`, or the pin that
   names it: a part, `.` and a pin of it that is on the net and is the first of
   the net's pins in alphabetical order,
-  `wire(net("M1.d"), [pin("M3.s"), pin("M1.d")])`. A dotted name of no such pin
-  (`M3.s` there, `a.b`) or of two dots (`a.b.c`) is refused.
+  `wire(net("M1.d"), [term("M3.s"), term("M1.d")])`. A dotted name of no such
+  pin (`M3.s` there, `a.b`) or of two dots (`a.b.c`) is refused.
 - **Checks, style notes, and layout conventions:** Picture checks (clearance, no
   wire through symbol interiors, no cross-net touches, no loose ends, every pin
   connected, nets' rule) fail the build on violation. Non-fatal style notes
@@ -389,8 +392,8 @@ word takes `when`, for a part that only some variants have
   whose denominator is 0 is refused when the file is read. It stands at `size`
   alone, with no `copies` beside it.
 - **`instance(child("field"), at = (x, y))`** places the built circuit of the
-  child that the block's BUILD names for that field. Its pins are the child's
-  ports, which `wires`, `labels`, and port `at` connect by `pin("X1.<port>")`.
+  child that the block's BUILD names for that field. Its ports are the child's,
+  which `wires`, `labels`, and port `at` connect by `port("X1.y")`.
 
 The OTA's tail, `tail_ratio` copies of its bias's size, and an equalizer's dummy
 switch, half as wide as the switch M4:
@@ -480,13 +483,13 @@ schematic(
     },
     wires = [
         ...
-        wire(net("fn"), [pin("MD3.d"), y(11), x(16)], when = dummies),
-        wire(net("fn"), [pin("MD3.s"), y(5), x(12), y(11)], when = dummies),
+        wire(net("fn"), [term("MD3.d"), y(11), x(16)], when = dummies),
+        wire(net("fn"), [term("MD3.s"), y(5), x(12), y(11)], when = dummies),
     ],
     labels = [
         ...
-        label(net("clkb"), at = pin("MD3.g"), when = dummies),
-        label(net("vdd"), at = pin("MD3.b"), when = dummies),
+        label(net("clkb"), at = term("MD3.g"), when = dummies),
+        label(net("vdd"), at = term("MD3.b"), when = dummies),
     ],
     intents = [
         ...

@@ -42,7 +42,7 @@ impl Forward {
             ..
         } = self;
         match &self.from_group {
-            None => format!("forward(pin(\"{instance}.{child_port}\"))"),
+            None => format!("forward(port(\"{instance}.{child_port}\"))"),
             Some(group) => {
                 format!(
                     "`{instance}.{child_port}` from forward_group(part({instance:?}), {group:?})"
@@ -52,7 +52,7 @@ impl Forward {
     }
 }
 
-/// The forward of `forward(pin("instance.child_port"))`, to the net that the
+/// The forward of `forward(port("instance.child_port"))`, to the net that the
 /// schematic connects the pin to.
 pub(super) fn forward_of(
     inputs: &Inputs,
@@ -66,20 +66,20 @@ pub(super) fn forward_of(
     };
     let Some(inst) = direct_instances.iter().find(|i| i.name == *instance) else {
         return Err(format!(
-            "`forward(pin(\"{instance}.{child_port}\"))`: {instance} is no instance of {}, whose \
+            "`forward(port(\"{instance}.{child_port}\"))`: {instance} is no instance of {}, whose \
              port the interface could hand on",
             inputs.module().name
         ));
     };
     let Some(conn) = inst.connections.iter().find(|c| c.port == *child_port) else {
         return Err(format!(
-            "`forward(pin(\"{instance}.{child_port}\"))` names unknown or unconnected port \
+            "`forward(port(\"{instance}.{child_port}\"))` names unknown or unconnected port \
              {child_port:?} on instance {instance:?}"
         ));
     };
     if conn.net.is_empty() {
         return Err(format!(
-            "`forward(pin(\"{instance}.{child_port}\"))`: `{instance}.{child_port}` is unconnected"
+            "`forward(port(\"{instance}.{child_port}\"))`: `{instance}.{child_port}` is unconnected"
         ));
     }
     Ok(Forward {
@@ -274,7 +274,7 @@ fn direct_pin<'a>(
 }
 
 /// The pin of the private subcell `sub_name`, placed in row `sub_row`, that
-/// forwards the instance's pin whole: a multi-level whole-forward chain across
+/// forwards the instance's port whole: a multi-level whole-forward chain across
 /// an intervening private subcell.
 fn pin_through_subcell<'a>(
     inputs: &Inputs,

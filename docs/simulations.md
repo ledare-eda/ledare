@@ -186,7 +186,7 @@ after a transient that a look meters
   ground, its voltage sources' currents, `i(VDD)`, a look's meters' among them
   ([looks.md](looks.md#a-devices-terminal-current)), the probed nets, the nodes
   that a reading of a terminal or a pin reads
-  ([bench_format.md](bench_format.md#a-terminals-or-a-pins-voltage)), and the
+  ([bench_format.md](bench_format.md#a-terminals-or-a-ports-voltage)), and the
   nets that a look saves
   ([looks.md](looks.md#a-net-that-the-type-doesnt-probe)); and the voltage of
   every net inside the testbench's instances, at every level, but their ports,
@@ -679,6 +679,19 @@ variant can't schedule its pools otherwise than its block, as its schedule is
 its block's. A sweep states the swept block's count for each variant that it
 makes ([sweeps.md](sweeps.md)).
 
+A spec check's pool says what its first stage plans, as its first planning round
+runs, before any session solves: "The pool's first stage plans 314 distinct
+simulations: 314 transients; 176 of them are Monte Carlo samples". Each
+simulation that the runner plans is counted once, however many calls plan it, by
+its costliest analysis; a few that it plans apart may still compile to one
+request. It counts what the stage plans, not what is left to solve, nor
+sessions: a transient, a DC sweep or a noise analysis is a session of its own
+but where it is a Monte Carlo sample, whose chunk of seeds shares one, and
+operating points and AC analyses share sessions where only their sources' DC
+values differ. Transients usually take most of the time. Bazel prints the line
+where it runs the round or fetches it from a cache; a round that is up to date
+prints nothing.
+
 Planning emits binary protobuf requests. Each distinct complete session gets one
 canonical request file and one Bazel action. Identical requests in later stages
 reference earlier results. Every pool's sessions are solved by one target,
@@ -762,12 +775,14 @@ every test, so a cold run still prepares the entire pool and checks every test.
 There are no per-test measurement batches or inline worker settings.
 
 To simulate only a few tests, for a reading after a redraw say, mark them
-`run_only = True` in the spec ([bench_format.md](bench_format.md#a-spec)). Both
+`run_only = True` in the spec ([bench_format.md](bench_format.md#a-spec)), or
+`run_only = <conditions>` to run them at some of their conditions alone. Both
 checks then plan, simulate and report the marked tests alone, each call named as
-the whole spec names it, so that a transient's or a DC sweep's session is the
-whole check's request, and comes from the disk or remote cache when the marks
-are gone. Operating points and AC analyses share sessions by their stage's
-members, so the marked tests' sessions of those are their own, and run again in
-the whole check. A narrowed check fails its test after its verdict of the marked
-tests, and a project's `ledare_lint` refuses the marks where it lists the `spec`
-checker, so that no commit keeps them.
+the whole spec names it, its condition by its index among all of the test's, so
+that a transient's or a DC sweep's session is the whole check's request, and
+comes from the disk or remote cache when the marks are gone. Operating points
+and AC analyses share sessions by their stage's members, so the marked tests'
+sessions of those are their own, and run again in the whole check. A narrowed
+check fails its test after its verdict of the marked tests, and a project's
+`ledare_lint` refuses the marks where it lists the `spec` checker, so that no
+commit keeps them.

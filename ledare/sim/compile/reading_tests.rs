@@ -313,7 +313,7 @@ fn a_body_a_diodes_other_side_and_what_names_none_are_refused() {
         ("DUT/M1.x", "isn't a terminal of 'M1'"),
         ("DUT/M9.g", "has no device or instance 'M9'"),
         ("DUT/X1.z", "has no pin 'z'"),
-        ("DUT/mid", "names no device's terminal or instance's pin"),
+        ("DUT/mid", "names no device's terminal or instance's port"),
         ("M1.g", "isn't inside an instance of the testbench"),
         ("DUT/X9/M1.g", "block has no instance 'X9'"),
     ] {
@@ -508,7 +508,7 @@ fn each_term_says_which_occurrence_of_its_terminal_it_reads() {
             1
         ))]
     );
-    // An instance's pin is no terminal's occurrence.
+    // An instance's port is no terminal's occurrence.
     assert_eq!(occurrences(before_placed("DUT/X1.p")), [None]);
     // After layout, each finger's card and its pin: X2's drain is its third
     // pin, as the finger is swapped.
@@ -796,7 +796,7 @@ fn a_diode_connected_devices_gate_and_drain_are_two_readings() {
 
 /// Whether a path names a terminal or a pin of the schematic, before layout
 /// and through an extracted block's schematic after it: a device's terminal,
-/// a body's too, which the reading then refuses, and an instance's pin; not
+/// a body's too, which the reading then refuses, and an instance's port; not
 /// a part that the module lacks, a pin that the part lacks, a leaf of no
 /// dot, nor a path outside an instance.
 #[test]
@@ -816,8 +816,14 @@ fn a_path_names_a_terminal_or_a_pin_of_the_schematic_or_none() {
         "DUT/D1.a",
         "DUT/X1.q",
     ] {
-        assert!(super::names_pin(&written, |_| None, path), "{path}");
-        assert!(super::names_pin(&laid_out, records, path), "{path}");
+        assert!(
+            super::connection_at(&written, |_| None, path).is_some(),
+            "{path}"
+        );
+        assert!(
+            super::connection_at(&laid_out, records, path).is_some(),
+            "{path}"
+        );
     }
     for path in [
         "DUT/M9.g",
@@ -829,18 +835,24 @@ fn a_path_names_a_terminal_or_a_pin_of_the_schematic_or_none() {
         "DUT/X1/MX.zz",
         "M1.g",
     ] {
-        assert!(!super::names_pin(&written, |_| None, path), "{path}");
-        assert!(!super::names_pin(&laid_out, records, path), "{path}");
+        assert!(
+            super::connection_at(&written, |_| None, path).is_none(),
+            "{path}"
+        );
+        assert!(
+            super::connection_at(&laid_out, records, path).is_none(),
+            "{path}"
+        );
     }
     // A terminal inside a placed block's module.
-    assert!(super::names_pin(&written, |_| None, "DUT/X1/MX.g"));
+    assert!(super::connection_at(&written, |_| None, "DUT/X1/MX.g").is_some());
     // A module of cards without its records names none.
-    assert!(!super::names_pin(&laid_out, |_| None, "DUT/M1.g"));
+    assert!(super::connection_at(&laid_out, |_| None, "DUT/M1.g").is_none());
 }
 
 /// A block's schematic classifies a path inside it by its element, whatever
 /// the element's name: a device's terminal, a body's too, and an instance's
-/// pin, at any depth; not a net, an extracted block's node of a pin's form,
+/// port, at any depth; not a net, an extracted block's node of a pin's form,
 /// a part that the module lacks, nor a path of no instance.
 #[test]
 fn a_blocks_schematic_tells_its_terminals_and_pins_from_its_nets() {
@@ -915,7 +927,7 @@ fn a_diodes_side_is_its_classs_junctions() {
 /// A block that places X1, of `middle`, which places Y1, of `inner`: Y1's
 /// pin `q` on middle's own net `n`, a pin at two levels; and X1's pin `c` on
 /// the block's net `open`, which nothing else of the block connects, a pin
-/// left open (proposals/done/names_and_terminals.md, "An instance's pin"). No
+/// left open (proposals/done/names_and_terminals.md, "An instance's port"). No
 /// shipped fixture places a block in a block or leaves a placed block's pin
 /// open, so these are held here.
 fn nested_schematic() -> Package {

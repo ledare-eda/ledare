@@ -8,13 +8,13 @@ unloaded = fixture(
         "VIN": vsource(q("0 V"), ac = q("1 V"), at = (18, 14)),
     },
     wires = [
-        wire(net("in"), [pin("DUT.in"), pin("VIN.p")]),
+        wire(net("in"), [port("DUT.in"), term("VIN.p")]),
     ],
     labels = [
         label(net("in"), at = (13, 9), side = "top"),
-        label(net("out"), at = pin("DUT.out"), side = "right"),
-        label(net("vss"), at = pin("DUT.vss")),
-        label(net("vss"), at = pin("VIN.n")),
+        label(net("out"), at = port("DUT.out"), side = "right"),
+        label(net("vss"), at = port("DUT.vss")),
+        label(net("vss"), at = term("VIN.n")),
     ],
     doc = """
         The filter's input, in, driven by a source of 0 V and 1 V of AC, its output, out, unloaded.

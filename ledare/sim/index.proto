@@ -121,7 +121,7 @@ message Bindings {
   // none of `sources` or `nets`.
   repeated Meter meters = 9;
   // Of each of its simulation's `readings`, in order, the nodes that the
-  // voltage at the device's terminal or the instance's pin reads, each with
+  // voltage at the device's terminal or the instance's port reads, each with
   // its weight, whose weighted sum in their order is its voltage
   // (proposals/done/names_and_terminals.md, "How it reaches a type"). A node is
   // bound as a probe's is, and may be one that a probe, a look's save or
@@ -129,7 +129,7 @@ message Bindings {
   repeated Reading readings = 10;
 }
 
-// A voltage read at a device's terminal or an instance's pin: each node that
+// A voltage read at a device's terminal or an instance's port: each node that
 // it reads, in order, and the mean that it is, in words.
 message Reading {
   repeated Weighted terms = 1;

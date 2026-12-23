@@ -12,7 +12,7 @@ def inner():
     stage = cell("stage", part("X1"))
     placed = place_rows([stage])
     x1 = placed.cell(part("X1"))
-    t_left = terminal("t_left", source = x1.port("vdd").site("left"))
+    t_left = route_point("t_left", source = x1.port("vdd").site("left"))
     b = segment(
         "b",
         t_left,

@@ -106,7 +106,7 @@ export function accentClassForDevice(kind) {
 export function accentClassForStatement(kind) {
   if (
     kind === "symmetry" ||
-    kind === "top_to_bottom" ||
+    kind === "mirrored_fill" ||
     kind === "matched_group"
   ) {
     return "acc-sym";

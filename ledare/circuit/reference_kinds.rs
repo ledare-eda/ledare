@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The kinds of reference that an author writes, `net("tail")` or
-//! `pin("M1.d")`, the crate `reference_kinds`
+//! `term("M1.d")`, the crate `reference_kinds`
 //! (proposals/done/explicit_references.md, "What should have a type?"): each
 //! kind's word, the form of the name in it, and the refusal of an argument
 //! that is another kind's or a bare string.
@@ -25,13 +25,19 @@ use ledare_literals::quoted;
 pub enum Kind {
     /// One connection of a module or a fixture.
     Net,
-    /// One terminal of a device, or one pin of a child or a fixture's
-    /// element.
-    Pin,
+    /// A terminal of a device, `term("M1.d")`, a fixture's sources and
+    /// passives among them.
+    Terminal,
+    /// A port of a block that the file places, `port("X1.y")`, or by its
+    /// path one inside it.
+    PartPort,
     /// A device or a use of a child block.
     Part,
-    /// A port of the block that the file describes.
-    Port,
+    /// A port of the block that the file describes, `port("inp")`. It has
+    /// the word of [`Kind::PartPort`], as a port is one thing seen from
+    /// inside its block and from outside, and the name says which: a part's
+    /// has a dot.
+    OwnPort,
     /// An ordered group of the block's own ports.
     PortGroup,
     /// An ordered group of ports of a bench's DUT.
@@ -56,11 +62,12 @@ pub enum Reach {
 
 impl Kind {
     /// Every kind, in the order of the enum.
-    pub const ALL: [Kind; 8] = [
+    pub const ALL: [Kind; 9] = [
         Kind::Net,
-        Kind::Pin,
+        Kind::Terminal,
+        Kind::PartPort,
         Kind::Part,
-        Kind::Port,
+        Kind::OwnPort,
         Kind::PortGroup,
         Kind::DutPortGroup,
         Kind::Source,
@@ -71,9 +78,9 @@ impl Kind {
     pub const fn word(self) -> &'static str {
         match self {
             Kind::Net => "net",
-            Kind::Pin => "pin",
+            Kind::Terminal => "term",
             Kind::Part => "part",
-            Kind::Port => "port",
+            Kind::PartPort | Kind::OwnPort => "port",
             Kind::PortGroup => "port_group",
             Kind::DutPortGroup => "dut_port_group",
             Kind::Source => "source",
@@ -81,18 +88,67 @@ impl Kind {
         }
     }
 
-    /// The kind that `word` writes a reference of.
-    pub fn named(word: &str) -> Option<Kind> {
+    /// Whether `word` writes a reference.
+    pub fn is_word(word: &str) -> bool {
+        Kind::ALL.into_iter().any(|kind| kind.word() == word)
+    }
+
+    /// The kind of the reference that `word` around `name` writes. A `port`
+    /// of a dotted name is a part's, whether or not the name is of its form.
+    pub fn named(word: &str, name: &str) -> Option<Kind> {
+        if word == Kind::PartPort.word() {
+            return Some(if name.contains('.') {
+                Kind::PartPort
+            } else {
+                Kind::OwnPort
+            });
+        }
         Kind::ALL.into_iter().find(|kind| kind.word() == word)
+    }
+
+    /// Whether it is a connection of a part, a device's terminal or a port of
+    /// a part.
+    pub const fn is_connection(self) -> bool {
+        matches!(self, Kind::Terminal | Kind::PartPort)
+    }
+
+    /// The kind of a connection of a part, which is a block or a device.
+    pub fn connection(block: bool) -> Kind {
+        if block {
+            Kind::PartPort
+        } else {
+            Kind::Terminal
+        }
+    }
+
+    /// Why `name`, of this kind, isn't what the part `part` has, which is a
+    /// block or a device, and what to write; None of a kind that is no
+    /// connection of a part's, or that is what the part has.
+    pub fn mistaken(self, name: &str, part: &str, block: bool) -> Option<String> {
+        let had = Kind::connection(block);
+        if self == had || !self.is_connection() {
+            return None;
+        }
+        let (what, whose) = if block {
+            ("a block", "ports")
+        } else {
+            ("a device", "terminals")
+        };
+        Some(format!(
+            "`{}`: {part} is {what}, whose connections are {whose}: write `{}`",
+            self.written(name),
+            had.written(name)
+        ))
     }
 
     /// The kind with its article, as a message names one: "a net".
     pub const fn described(self) -> &'static str {
         match self {
             Kind::Net => "a net",
-            Kind::Pin => "a pin",
+            Kind::Terminal => "a terminal",
+            Kind::PartPort => "a port of a part",
             Kind::Part => "a part",
-            Kind::Port => "a port",
+            Kind::OwnPort => "a port of the block",
             Kind::PortGroup => "a port group",
             Kind::DutPortGroup => "a port group of the DUT",
             Kind::Source => "a source",
@@ -104,9 +160,10 @@ impl Kind {
     pub const fn plural(self) -> &'static str {
         match self {
             Kind::Net => "nets",
-            Kind::Pin => "pins",
+            Kind::Terminal => "terminals",
+            Kind::PartPort => "ports of parts",
             Kind::Part => "parts",
-            Kind::Port => "ports",
+            Kind::OwnPort => "ports of the block",
             Kind::PortGroup => "port groups",
             Kind::DutPortGroup => "port groups of the DUT",
             Kind::Source => "sources",
@@ -116,12 +173,13 @@ impl Kind {
 
     /// A name of the kind's form, for a message where the author wrote none
     /// that could be one.
-    const fn example(self) -> &'static str {
+    pub const fn example(self) -> &'static str {
         match self {
             Kind::Net => "tail",
-            Kind::Pin => "M1.d",
+            Kind::Terminal => "M1.d",
+            Kind::PartPort => "X1.y",
             Kind::Part => "M1",
-            Kind::Port => "inp",
+            Kind::OwnPort => "inp",
             Kind::PortGroup | Kind::DutPortGroup => "outputs",
             Kind::Source => "VDD",
             Kind::ExtractedNet => "DUT/bias.t1",
@@ -169,16 +227,15 @@ impl Kind {
             return refused(format!("{} is no instance's name", quoted(part)));
         }
         let formed = match self {
-            // A net's name may be a pin's, `M1.d`, and which pin's may name
-            // it is the circuit's to say.
-            Kind::Net | Kind::Port => match Leaf::parse(leaf) {
+            // A net's name may be a connection's, `M1.d`, and which one's may
+            // name it is the circuit's to say.
+            Kind::Net => match Leaf::parse(leaf) {
                 Ok(Leaf::Identifier(_) | Leaf::Pin(_)) => Ok(()),
                 Ok(Leaf::Group(_)) => Err("`+` joins a matched group's members".to_string()),
                 Err(Refusal { why, .. }) => Err(match why {
                     Why::Part(_) | Why::PinName(_) => {
-                        "it has a dot only where a pin names it, `M1.d`".to_string()
+                        "it has a dot only where a terminal or a port names it, `M1.d`".to_string()
                     }
-                    Why::Identifier if self == Kind::Port => NAME_FORM.to_string(),
                     Why::Identifier => {
                         "a name is a letter or `_`, then letters, digits, `_`, `[` and `]`"
                             .to_string()
@@ -186,12 +243,16 @@ impl Kind {
                     other => other.to_string(),
                 }),
             },
-            Kind::Pin => match Leaf::parse(leaf) {
+            Kind::Terminal | Kind::PartPort => match Leaf::parse(leaf) {
                 Ok(Leaf::Pin(_)) => Ok(()),
-                Ok(_) => Err("a pin is its part, a dot and its name, `M1.d`".to_string()),
+                Ok(_) => Err(if self == Kind::Terminal {
+                    "a terminal is its device, a dot and its name, `M1.d`".to_string()
+                } else {
+                    "a port of a part is the part, a dot and its name, `X1.y`".to_string()
+                }),
                 Err(Refusal { why, .. }) => Err(why.to_string()),
             },
-            Kind::Part | Kind::PortGroup | Kind::DutPortGroup | Kind::Source => {
+            Kind::Part | Kind::OwnPort | Kind::PortGroup | Kind::DutPortGroup | Kind::Source => {
                 if is_name(leaf) {
                     Ok(())
                 } else {
@@ -273,6 +334,9 @@ pub enum Given<'a> {
     Str(&'a str),
     /// A reference, of a kind that the argument doesn't take.
     Reference(&'a Reference),
+    /// `pin("M1.g")`, by its name, as designers call the connections of a
+    /// part, which no kind of reference is.
+    Pin(&'a str),
     /// Anything else, as a message names it, "an int".
     Other(&'a str),
 }
@@ -292,21 +356,35 @@ impl Wanted<'_> {
                 (self.kinds.iter()).map(|kind| format!("`{}`", kind.written(kind.example()))),
             )
         };
+        // The kinds whose form a name has, or an example of each where it has
+        // none's.
+        let fitting = |name: &str| {
+            let fitting = alternatives(
+                (self.kinds.iter())
+                    .filter(|kind| kind.check(name, self.reach).is_ok())
+                    .map(|kind| format!("`{}`", kind.written(name))),
+            );
+            if fitting.is_empty() {
+                examples()
+            } else {
+                fitting
+            }
+        };
         match given {
-            Given::Str(name) => {
-                // The kinds whose form the string has, or an example of each
-                // where it has none's.
-                let fitting = alternatives(
-                    (self.kinds.iter())
-                        .filter(|kind| kind.check(name, self.reach).is_ok())
-                        .map(|kind| format!("`{}`", kind.written(name))),
-                );
-                let write = if fitting.is_empty() {
-                    examples()
+            Given::Str(name) => format!(
+                "{what} takes {wanted}, not a string: write {}",
+                fitting(name)
+            ),
+            Given::Pin(name) => {
+                let words = if self.kinds.iter().any(|kind| kind.is_connection()) {
+                    ": a device has terminals and a block has ports, so"
                 } else {
-                    fitting
+                    ":"
                 };
-                format!("{what} takes {wanted}, not a string: write {write}")
+                format!(
+                    "{what} takes {wanted}, and a pin is none{words} write {}",
+                    fitting(name)
+                )
             }
             // No suggestion with its name: a name that is one kind's is no
             // evidence that another has it.

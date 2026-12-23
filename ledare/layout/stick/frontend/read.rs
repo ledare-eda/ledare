@@ -157,6 +157,7 @@ const WORDS: &[&str] = &[
     "reaches",
     "schematic",
     "net",
+    "term",
     "pin",
     "part",
     "port",
@@ -1277,18 +1278,33 @@ impl<'t> Reader<'t> {
         Some((of, name))
     }
 
-    /// The pin in a reference, `pin("X1.vdd")`, at `what`: its name at the
-    /// reference, its part's, `X1`, and its own there, `vdd`. The document
-    /// holds the two apart, so a name without them is refused even where only
-    /// the text's shape is read.
-    fn named_pin(&mut self, expr: &Py, what: &str) -> Option<(Spanned<String>, String, String)> {
-        let pin = self.named(expr, what, Circuit::Pin)?;
-        let Some((part, own)) = pin.value.rsplit_once('.') else {
-            let why = Circuit::Pin.check(&pin.value, Reach::Local).err()?;
-            return self.fail(pin.range, why);
+    /// A connection of a part, `port("X1.vdd")` or `term("R1.a")`, one of
+    /// `kinds`, at `what`: its name at the reference, its kind, its part's
+    /// name, `X1`, and its own there, `vdd`. The document holds the two
+    /// apart, so a name without them is refused even where only the text's
+    /// shape is read.
+    fn connection(
+        &mut self,
+        expr: &Py,
+        what: &str,
+        kinds: &[Circuit],
+    ) -> Option<(Spanned<String>, Circuit, String, String)> {
+        let wanted = Wanted {
+            what,
+            kinds,
+            reach: Reach::Local,
+        };
+        let written = formulas::reference::reference(self, expr, wanted, self.checking)?;
+        let named = Spanned {
+            value: written.name.value,
+            range: written.range,
+        };
+        let Some((part, own)) = named.value.rsplit_once('.') else {
+            let why = written.kind.check(&named.value, Reach::Local).err()?;
+            return self.fail(named.range, why);
         };
         let (part, own) = (part.to_string(), own.to_string());
-        Some((pin, part, own))
+        Some((named, written.kind, part, own))
     }
 
     /// A `why`, prose: a string literal, as `string` reads it, or a block,
@@ -1877,10 +1893,13 @@ impl<'t> Reader<'t> {
     }
 
     fn forward_decl_call(&mut self, call: &ExprCall) -> Option<ForwardDecl> {
-        const SIG: Sig = sig(&["pin"], None, &[], true);
+        const SIG: Sig = sig(&["port"], None, &[], true);
         let args = self.bind(call, "forward", &SIG)?;
-        let (pin, instance, child_port) =
-            self.named_pin(args.positional[0], "`forward`'s `pin`")?;
+        let (pin, _, instance, child_port) = self.connection(
+            args.positional[0],
+            "`forward`'s `port`",
+            &[Circuit::PartPort],
+        )?;
         let entry = self.entry(&args);
         Some(ForwardDecl {
             pin,
@@ -1965,11 +1984,12 @@ impl<'t> Reader<'t> {
     }
 
     fn site_call(&mut self, call: &ExprCall, what: &str, require_key: bool) -> Option<PinEntry> {
-        const KEYED: Sig = sig(&["pin"], None, &[("key", true)], false);
-        const SIG: Sig = sig(&["pin"], None, &[("key", false)], false);
+        const KEYED: Sig = sig(&["port"], None, &[("key", true)], false);
+        const SIG: Sig = sig(&["port"], None, &[("key", false)], false);
         let args = self.bind(call, "site", if require_key { &KEYED } else { &SIG })?;
-        let what_pin = format!("`site`'s `pin` in {what}");
-        let (_, device, terminal) = self.named_pin(args.positional[0], &what_pin)?;
+        let what_port = format!("`site`'s `port` in {what}");
+        let (_, kind, device, terminal) =
+            self.connection(args.positional[0], &what_port, &[Circuit::PartPort])?;
         let site = match args.keyword("key") {
             Some(key_expr) => Some(self.site_key(key_expr, &format!("`site`'s `key` in {what}"))?),
             None => None,
@@ -1977,6 +1997,7 @@ impl<'t> Reader<'t> {
         Some(PinEntry {
             device,
             terminal,
+            kind,
             site,
             range: args.range,
         })
@@ -2579,7 +2600,7 @@ impl<'t> Reader<'t> {
             self.definition(expr, &["connect"], "`interface`'s `requires_from_parent`")?;
         self.unlabelled(&label, "connect");
         let args = self.bind(call, "connect", &SIG)?;
-        let port = self.named(args.positional[0], "`connect`'s `port`", Circuit::Port)?;
+        let port = self.named(args.positional[0], "`connect`'s `port`", Circuit::OwnPort)?;
         let present = [
             args.keyword("all_of").is_some(),
             args.keyword("any_of").is_some(),
@@ -3458,8 +3479,9 @@ impl<'t> Reader<'t> {
             return self.fail(
                 span(expr.range()),
                 format!(
-                    "`{keyword}` of {what} is a list of pins, `pin(\"X1.y\")`, and of their \
-                     sites, `site(pin(\"X1.y\"), key = \"left\")`"
+                    "`{keyword}` of {what} is a list of ports, `port(\"X1.y\")`, and of their \
+                     sites, `site(port(\"X1.y\"), key = \"left\")`, or of a passive row's \
+                     terminals, `term(\"R1.a\")`"
                 ),
             );
         };
@@ -3468,8 +3490,8 @@ impl<'t> Reader<'t> {
             return self.fail(
                 range,
                 format!(
-                    "`{keyword}` of {what} lists no pins: name one or more, `pin(\"X1.y\")` or \
-                     `site(pin(\"X1.y\"), key = \"left\")`"
+                    "`{keyword}` of {what} lists nothing: name one or more, `port(\"X1.y\")`, \
+                     `site(port(\"X1.y\"), key = \"left\")` or `term(\"R1.a\")`"
                 ),
             );
         }
@@ -3489,13 +3511,16 @@ impl<'t> Reader<'t> {
                 }
             } else {
                 let what = format!("an entry of `{keyword}` of {what}");
-                let Some((pin, device, terminal)) = self.named_pin(elt, &what) else {
+                let kinds = [Circuit::PartPort, Circuit::Terminal];
+                let Some((pin, kind, device, terminal)) = self.connection(elt, &what, &kinds)
+                else {
                     failed = true;
                     continue;
                 };
                 PinEntry {
                     device,
                     terminal,
+                    kind,
                     site: None,
                     range: pin.range,
                 }

@@ -295,11 +295,11 @@ fn a_first_round_holds_a_querys_terms_window_and_kinds() {
         .simulation
         .get_or_insert_default()
         .readings = vec!["DUT/M1.g".to_string()];
-    assert!(held_of("columns = [v(pin(\"DUT/M1.g\"))]", &read, None).is_empty());
+    assert!(held_of("columns = [v(term(\"DUT/M1.g\"))]", &read, None).is_empty());
     assert_eq!(
-        held_of("columns = [v(pin(\"DUT/M1.d\"))]", &read, None),
+        held_of("columns = [v(term(\"DUT/M1.d\"))]", &read, None),
         [
-            "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/M1.d), the voltage at a device's terminal or an instance's pin, which its simulation doesn't read, and which no probe or save of a net of that name is: its type probes DUT/mid, DUT/M1.g; a query that simulates saves it: query the test's measure with simulate"
+            "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/M1.d), the voltage at a device's terminal or an instance's port, which its simulation doesn't read, and which no probe or save of a net of that name is: its type probes DUT/mid, DUT/M1.g; a query that simulates saves it: query the test's measure with simulate"
         ]
     );
     // A type that probes a net named as M1's drain, `DUT/M1.d`, as the
@@ -308,9 +308,9 @@ fn a_first_round_holds_a_querys_terms_window_and_kinds() {
     // extracted net of that name is.
     let net = round_of(vec![tran()], &["DUT/M1.d"]);
     assert_eq!(
-        held_of("columns = [v(pin(\"DUT/M1.d\"))]", &net, None),
+        held_of("columns = [v(term(\"DUT/M1.d\"))]", &net, None),
         [
-            "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/M1.d), the voltage at a device's terminal or an instance's pin, which its simulation doesn't read, and which no probe or save of a net of that name is: its type probes DUT/M1.d; a query that simulates saves it: query the test's measure with simulate"
+            "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/M1.d), the voltage at a device's terminal or an instance's port, which its simulation doesn't read, and which no probe or save of a net of that name is: its type probes DUT/M1.d; a query that simulates saves it: query the test's measure with simulate"
         ]
     );
     assert!(held_of("columns = [v(extracted_net(\"DUT/M1.d\"))]", &net, None).is_empty());
@@ -1036,4 +1036,96 @@ look(
     // Of a type that searches, each is left to the tables, whose later
     // stages may have it.
     assert!(refused(true).is_empty());
+}
+
+#[test]
+fn explicit_measurement_supply_in_look_calls_is_capped_to_pdk_limit() {
+    use pdk_rust_proto::ledare::{
+        MosfetVoltages, TerminalVoltages, VoltageFigure, VoltageFigures, Voltages, voltage_figure,
+        voltages,
+    };
+    use quantity_rust_proto::ledare::Quantity;
+    use spec_format::model::ConditionOverride;
+
+    let mut capped_pdk = pdk();
+    capped_pdk.signoff.get_or_insert_default().voltages = buffa::MessageField::some(Voltages {
+        source: "the models".to_string(),
+        answer: Some(voltages::Answer::Limits(Box::new(VoltageFigures {
+            mosfets: vec![MosfetVoltages {
+                device_class: "core".to_string(),
+                nmos: buffa::MessageField::some(TerminalVoltages {
+                    gate_source: buffa::MessageField::some(VoltageFigure {
+                        figure: Some(voltage_figure::Figure::AtMost(Box::new(Quantity {
+                            value: Some(1.95),
+                            unit: Some("V".to_string()),
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    let bench = Bench {
+        measurements: vec![Instance {
+            name: "current".to_string(),
+            r#type: Reference {
+                name: "operating_point".to_string(),
+                ..Default::default()
+            }
+            .into(),
+            at: buffa::MessageField::some(ConditionOverride {
+                supply: Some(1.2),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let spec = read_spec(SPEC).expect("spec reads");
+    let formulas = Formulas::of(&spec.formulas, "spec").expect("formulas");
+    let look = read_look(
+        r#"
+look(
+    queries = {
+        "from_test": query(test = "keyed", measure = "nominal"),
+        "altered_above": query(
+            simulate = [hi := altered(bench().current, at = pvt(supply = 1.3))],
+        ),
+        "altered_below": query(
+            simulate = [lo := altered(bench().current, at = pvt(supply = 1.0))],
+        ),
+    },
+)
+"#,
+    )
+    .expect("look reads");
+    let (lowered, refused) = Lowered::of(&look, &bench, "look");
+    assert!(refused.is_empty(), "{refused:?}");
+    let read = Read {
+        spec: &spec,
+        bench: &bench,
+        formulas: &formulas,
+        spec_file: "spec",
+        own: lowered.own(),
+    };
+    let (chosen, faults) = chosen_calls(&look, read, &capped_pdk, false, &Pool::default());
+    assert!(faults.is_empty(), "{faults:?}");
+    let cap_scale = 1.95 / 1.8;
+    let supply_of = |query_name: &str| {
+        chosen
+            .iter()
+            .find(|c| c.query.name == query_name)
+            .expect("query present")
+            .calls[0]
+            .simulated
+            .supply_scale
+    };
+    assert_eq!(supply_of("from_test"), cap_scale);
+    assert_eq!(supply_of("altered_above"), cap_scale);
+    assert_eq!(supply_of("altered_below"), 1.0);
 }

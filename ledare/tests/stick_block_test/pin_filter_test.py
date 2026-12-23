@@ -5,8 +5,8 @@
 `contacts(...)` joins, reusing `tapping`'s two-cell row (`X1 X2` over
 `:drawn_tapped`):
 
-- splitting `contacts(stages, without = [pin("X2.d")])` and
-  `contacts(stages, only = [pin("X2.d")], cuts = "one")` draws 2 `via3` cuts on
+- splitting `contacts(stages, without = [port("X2.d")])` and
+  `contacts(stages, only = [port("X2.d")], cuts = "one")` draws 2 `via3` cuts on
   `X1.d` and 1 stated single cut on `X2.d` alone (`single_cuts` records only
   `t_d.d/stages.X2.d.via`);
 - `no_end_pads(at = [label])` on a filtered join releases only that pin's via
@@ -137,8 +137,8 @@ layout(
                     "left": edge_part(w_s, "left"),
                     "mid": between_joins(
                         w_s,
-                        contact_set(stages, net("s"), only = [pin("X1.s")]),
-                        contact_set(stages, net("s"), only = [pin("X2.s")]),
+                        contact_set(stages, net("s"), only = [port("X1.s")]),
+                        contact_set(stages, net("s"), only = [port("X2.s")]),
                     ),
                     "right": edge_part(w_s, "right"),
                 },
@@ -171,8 +171,8 @@ layout(
                         t_d := track(
                             w_d := wire(
                                 net("d"),
-                                contacts(stages, without = [pin("X2.d")]),
-                                contacts(stages, only = [pin("X2.d")], cuts = "one"),
+                                contacts(stages, without = [port("X2.d")]),
+                                contacts(stages, only = [port("X2.d")], cuts = "one"),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
@@ -224,7 +224,7 @@ layout(
         self.assertEqual(len(x1_joins), 1, choices)
         self.assertTrue(
             x1_joins[0].startswith(
-                'contacts(stages, without = [pin("X2.d")], cuts = "two_'
+                'contacts(stages, without = [port("X2.d")], cuts = "two_'
             ),
             x1_joins[0],
         )
@@ -242,8 +242,8 @@ layout(
                     "left": edge_part(w_s, "left"),
                     "mid": between_joins(
                         w_s,
-                        contact_set(stages, net("s"), only = [pin("X1.s")]),
-                        contact_set(stages, net("s"), only = [pin("X2.s")]),
+                        contact_set(stages, net("s"), only = [port("X1.s")]),
+                        contact_set(stages, net("s"), only = [port("X2.s")]),
                     ),
                     "right": edge_part(w_s, "right"),
                 },
@@ -276,8 +276,8 @@ layout(
                         t_d := track(
                             w_d := wire(
                                 net("d"),
-                                contacts(stages, without = [pin("X2.d")]),
-                                x2_d := contacts(stages, only = [pin("X2.d")], cuts = "one"),
+                                contacts(stages, without = [port("X2.d")]),
+                                x2_d := contacts(stages, only = [port("X2.d")], cuts = "one"),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),
@@ -339,8 +339,8 @@ layout(
                         t_ud := track(
                             w_ud := wire(
                                 net("d"),
-                                contacts(left(upper), only = [pin("X1.d")]),
-                                contacts(right(upper), only = [pin("X2.d")], cuts = "one"),
+                                contacts(left(upper), only = [port("X1.d")]),
+                                contacts(right(upper), only = [port("X2.d")], cuts = "one"),
                                 layer = "m4",
                                 to = ["left", "right"],
                             ),

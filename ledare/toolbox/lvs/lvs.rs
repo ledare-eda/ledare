@@ -5,7 +5,8 @@
 //! (lvs_main.rs), which lvs_check.py's `lvs_report`, mim_sizes.py and
 //! eda.py's extraction for LVS were (proposals/done/layout_in_rust.md, step
 //! 11a): Magic's extraction of the GDS's top cell for LVS, its diodes'
-//! sizes made the netlists' (`extract`, `in_netlist_units`); netgen's
+//! sizes made the netlists', and what Magic warned of (`extract`,
+//! `in_netlist_units`); netgen's
 //! comparison of it with the subcircuit of the cell's name in the
 //! schematic's netlist (eda.rs's `lvs`); and the MIM capacitors' sizes,
 //! which netgen's setups take the PDKs' MIM cells for black boxes of, so
@@ -44,7 +45,8 @@ use std::path::{Component, Path, PathBuf};
 use card_format_rust_proto::ledare::toolbox::spice::CardFormat;
 use config_rust_proto::ledare::toolbox::lvs::LvsConfig;
 use eda::{Failure, Raised, ToolError};
-use lvs_report_rust_proto::ledare::LvsReport;
+use lvs_report_rust_proto::ledare::{ExtractionWarning, LvsReport};
+use magic_extraction::Warning;
 use num_bigint::BigInt;
 use pdk_rust_proto::ledare::{CapacitorClass, DiodeSpice, Pdk};
 use sha2::{Digest, Sha256};
@@ -108,7 +110,9 @@ pub fn gds_sha256(gds: &Path) -> Result<String, Raised> {
 /// `spice`, in `workdir`: by netgen, and the MIM capacitors' sizes, which
 /// netgen takes for black boxes, in each cell's frame by Ledare's own
 /// reading (`unlike`), whose differences fail the sizes too
-/// (lvs_check.py's `lvs_report`).
+/// (lvs_check.py's `lvs_report`). A layout whose extraction Magic warned of
+/// doesn't match, whatever netgen says: what it compared may not be the
+/// layout as drawn.
 pub fn lvs_report(
     tools: &Tools,
     pdk: &Pdk,
@@ -121,7 +125,7 @@ pub fn lvs_report(
     let netgen_setup =
         relative_pdk_path("netgen_setup", &config.netgen_setup).map_err(Failure::Raised)?;
     let sha256 = gds_sha256(gds).map_err(Failure::Raised)?;
-    let (cell, netlist) = extract(tools, pdk, config, gds, workdir)?;
+    let (cell, netlist, warnings) = extract(tools, pdk, config, gds, workdir)?;
     let found = eda::lvs(
         &tools.netgen,
         &tools.runfiles,
@@ -137,26 +141,40 @@ pub fn lvs_report(
     Ok(LvsReport {
         cell,
         pdk: pdk.name.clone(),
-        netlists_match: found.netlists_match,
+        netlists_match: found.netlists_match && warnings.is_empty(),
         properties_match: found.properties_match && unlike_sizes.is_empty(),
         result: found.result,
         gds_sha256: sha256,
         unlike_sizes,
+        warnings: warnings.into_iter().map(reported).collect(),
         ..Default::default()
     })
 }
 
+/// `warning` as the report holds it.
+fn reported(warning: Warning) -> ExtractionWarning {
+    let [x0_nm, y0_nm, x1_nm, y1_nm] = warning.box_nm;
+    ExtractionWarning {
+        text: warning.text,
+        x0_nm,
+        y0_nm,
+        x1_nm,
+        y1_nm,
+        ..Default::default()
+    }
+}
+
 /// Extracts the top cell of `gds` as a netlist for LVS, `extracted.spice`
 /// in `workdir`, its diodes' sizes in the netlists' units
-/// (`in_netlist_units`): the cell's name and the netlist (eda.py's
-/// `extract`).
+/// (`in_netlist_units`): the cell's name, the netlist and what Magic warned
+/// of (eda.py's `extract`).
 pub fn extract(
     tools: &Tools,
     pdk: &Pdk,
     config: &LvsConfig,
     gds: &Path,
     workdir: &Path,
-) -> Result<(String, PathBuf), Failure> {
+) -> Result<(String, PathBuf, Vec<Warning>), Failure> {
     let magicrc = relative_pdk_path("magicrc", &config.magicrc).map_err(Failure::Raised)?;
     let netlist = workdir.join("extracted.spice");
     // Non-UTF-8 paths are refused before Magic runs so no tool is given another
@@ -171,15 +189,15 @@ pub fn extract(
         b"\n",
     ]
     .concat();
-    let lines = eda::run_magic(
+    let found = magic_extraction::extract(
         &tools.magic,
         &tools.runfiles,
         &tools.pdk_root,
         magicrc,
         &script,
+        gds,
         workdir,
     )?;
-    let cell = eda::loaded_cell(&lines, gds).map_err(Failure::Tool)?;
     if !netlist.exists() {
         return Err(Failure::Tool(ToolError(format!(
             "magic did not extract {}; see {}",
@@ -190,7 +208,7 @@ pub fn extract(
     let text = eda::read_text(&netlist).map_err(Failure::Raised)?;
     let converted = in_netlist_units(&text, pdk).map_err(Failure::Raised)?;
     eda::write_text(&netlist, &converted).map_err(Failure::Raised)?;
-    Ok((cell, netlist))
+    Ok((found.cell, netlist, found.warnings))
 }
 
 /// `text`'s lines as Python's `str.splitlines(keepends=True)` splits them:

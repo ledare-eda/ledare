@@ -1831,7 +1831,7 @@ impl<'a> Builder<'a> {
                     });
                 }
                 doc::PortEntry::Forward(fwd) => {
-                    let written = Circuit::Pin.written(&fwd.pin.value);
+                    let written = Circuit::PartPort.written(&fwd.pin.value);
                     let Some(dev) = self.facts.devices.get(&fwd.instance) else {
                         self.fail(
                             fwd.pin.range,

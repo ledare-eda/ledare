@@ -64,7 +64,7 @@ look(
         "swinging": query(
             activity = "swinging",
             where = corners("ff"),
-            columns = [v(net("out")), i(pin("DUT/M1.d"))],
+            columns = [v(net("out")), i(term("DUT/M1.d"))],
             window = (start, 2 * start),
         ),
         "own": query(
@@ -214,7 +214,7 @@ fn a_look_of_each_kind_of_query_reads_and_checks() {
         paths(&inside),
         [
             ("slow_levels", "v(net(\"DUT/X1/mid\"))".to_string()),
-            ("swinging", "i(pin(\"DUT/M1.d\"))".to_string())
+            ("swinging", "i(term(\"DUT/M1.d\"))".to_string())
         ]
     );
 }
@@ -264,7 +264,7 @@ fn a_look_prints_as_its_canonical_text_and_formats_to_it() {
 slow=corners('ss')*temperatures(125)
 start=q('100 ns')
 look(queries={"slow_levels":query(test='response',where=slow,measure='levels',columns=[v( net('out') ),i(source("VDD")),v(net("DUT/X1/mid"))],keep_bias_point=True,doc='The levels at ss and 125 degC, which the check simulated.'),
-"swinging":query(activity="swinging",where=corners("ff"),columns=[v(net("out")),i(pin("DUT/M1.d"))],window=(start,(2*start))),
+"swinging":query(activity="swinging",where=corners("ff"),columns=[v(net("out")),i(term("DUT/M1.d"))],window=(start,(2*start))),
 "own":query(simulate=[bench().levels,monte_carlo(bench().offset,samples=30),low:=altered(bench().swing,testbench(level=q("0.4 V")),span=q("0.2 V")),inputs:=operating_point(bench().buffer,voltages=[net("inp")])],conditions=slow*supplies(0.9),columns=[v(net("inp"))],seeds=[3,17],named=["code 3071"],keep_bias_point=False)})
 "#;
     assert_eq!(format(untidy, File::Look), Ok(LOOK.to_string()));
@@ -408,7 +408,7 @@ fn a_computed_column_is_labelled_and_a_bare_term_is_named_by_its_vector() {
             "query(test = \"response\", columns = [v(\"out\", \"inp\")])"
         )),
         [
-            "look:3:50: `v` takes one reference, by position, as v(net(\"outp\")) or v(pin(\"DUT/M1.d\"))"
+            "look:3:50: `v` takes one reference, by position, as v(net(\"outp\")) or v(term(\"DUT/M1.d\"))"
         ]
     );
     // A function that neither the formula language nor a look's columns
@@ -457,27 +457,27 @@ fn a_vector_is_of_a_kind_that_its_word_reads() {
     for (column, refusal) in [
         (
             "v(\"out\")",
-            "look:3:52: `v` takes a net, a pin or an extracted net, not a string: write `net(\"out\")`",
+            "look:3:52: `v` takes a net, a terminal, a port of a part or an extracted net, not a string: write `net(\"out\")`",
         ),
         (
             "v(\"DUT/M1.d\")",
-            "look:3:52: `v` takes a net, a pin or an extracted net, not a string: write `net(\"DUT/M1.d\")`, `pin(\"DUT/M1.d\")` or `extracted_net(\"DUT/M1.d\")`",
+            "look:3:52: `v` takes a net, a terminal, a port of a part or an extracted net, not a string: write `net(\"DUT/M1.d\")`, `term(\"DUT/M1.d\")`, `port(\"DUT/M1.d\")` or `extracted_net(\"DUT/M1.d\")`",
         ),
         (
             "i(\"VDD\")",
-            "look:3:52: `i` takes a source or a pin, not a string: write `source(\"VDD\")`",
+            "look:3:52: `i` takes a source or a terminal, not a string: write `source(\"VDD\")`",
         ),
         (
             "v(source(\"VDD\"))",
-            "look:3:52: `v` takes a net, a pin or an extracted net, and `source(\"VDD\")` is a source",
+            "look:3:52: `v` takes a net, a terminal, a port of a part or an extracted net, and `source(\"VDD\")` is a source",
         ),
         (
             "i(net(\"DUT/tail\"))",
-            "look:3:52: `i` takes a source or a pin, and `net(\"DUT/tail\")` is a net",
+            "look:3:52: `i` takes a source or a terminal, and `net(\"DUT/tail\")` is a net",
         ),
         (
             "i(extracted_net(\"DUT/tail.t1\"))",
-            "look:3:52: `i` takes a source or a pin, and `extracted_net(\"DUT/tail.t1\")` is an extracted net",
+            "look:3:52: `i` takes a source or a terminal, and `extracted_net(\"DUT/tail.t1\")` is an extracted net",
         ),
         (
             "v(extracted_net(\"out\"))",
@@ -485,16 +485,20 @@ fn a_vector_is_of_a_kind_that_its_word_reads() {
         ),
         ("v(net(out))", "look:3:56: `net` takes one string literal"),
         (
-            "v(pin(\"VDD.p\"))",
-            "look:3:50: v(pin(\"VDD.p\")) names a pin of the fixture's own, and `v` reads a pin inside the block under test, by its path, as v(pin(\"DUT/M1.d\")): read the net that it is on, as v(net(\"out\"))",
+            "v(term(\"VDD.p\"))",
+            "look:3:50: v(term(\"VDD.p\")) names a connection of the fixture's own, and `v` reads one inside the block under test, by its path, as v(term(\"DUT/M1.d\")): read the net that it is on, as v(net(\"out\"))",
         ),
         (
-            "i(pin(\"VDD.p\"))",
-            "look:3:50: i(pin(\"VDD.p\")) names a pin of the fixture's own, and `i` reads a pin inside the block under test, by its path, as i(pin(\"DUT/M1.d\")): read the current of a voltage source of the fixture's, as i(source(\"VDD\"))",
+            "v(port(\"DUT.out\"))",
+            "look:3:50: v(port(\"DUT.out\")) names a connection of the fixture's own, and `v` reads one inside the block under test, by its path, as v(port(\"DUT/X1.y\")): read the net that it is on, as v(net(\"out\"))",
+        ),
+        (
+            "i(term(\"VDD.p\"))",
+            "look:3:50: i(term(\"VDD.p\")) names a connection of the fixture's own, and `i` reads one inside the block under test, by its path, as i(term(\"DUT/M1.d\")): read the current of a voltage source of the fixture's, as i(source(\"VDD\"))",
         ),
         (
             "i(source(\"DUT/V1\"))",
-            "look:3:50: i(source(\"DUT/V1\")) names a source inside the block under test, and `i` reads a voltage source of the fixture's, as i(source(\"VDD\")), or the current into a device's terminal inside the block, as i(pin(\"DUT/M1.d\"))",
+            "look:3:50: i(source(\"DUT/V1\")) names a source inside the block under test, and `i` reads a voltage source of the fixture's, as i(source(\"VDD\")), or the current into a device's terminal inside the block, as i(term(\"DUT/M1.d\"))",
         ),
     ] {
         assert_eq!(
@@ -520,20 +524,20 @@ fn a_vector_is_of_a_kind_that_its_word_reads() {
         .last()
         .map(String::as_str),
         Some(
-            "look:3:67: v(extracted_net(\"DUT/tail.t1\")) names a net of an extracted circuit, and an activity's query reads the schematic's: read a net of the schematic, as v(net(\"DUT/tail\")), or a pin, as v(pin(\"DUT/M1.d\"))"
+            "look:3:67: v(extracted_net(\"DUT/tail.t1\")) names a net of an extracted circuit, and an activity's query reads the schematic's: read a net of the schematic, as v(net(\"DUT/tail\")), or a terminal, as v(term(\"DUT/M1.d\"))"
         )
     );
     // Two kinds of one name are two vectors, of which the schematic refuses
     // one (ledare/spec/runner/look_paths.rs).
     let (found, inside) = checked(
-        "look(queries = {\"q\": query(test = \"response\", columns = [v(pin(\"DUT/M1.d\")), drop := v(extracted_net(\"DUT/M1.d\")) - v(net(\"out\"))])})\n",
+        "look(queries = {\"q\": query(test = \"response\", columns = [v(term(\"DUT/M1.d\")), drop := v(extracted_net(\"DUT/M1.d\")) - v(net(\"out\"))])})\n",
         SPEC_ONLY,
     );
     assert_eq!(found, Vec::<String>::new());
     assert_eq!(
         paths(&inside),
         [
-            ("q", "v(pin(\"DUT/M1.d\"))".to_string()),
+            ("q", "v(term(\"DUT/M1.d\"))".to_string()),
             ("q", "v(extracted_net(\"DUT/M1.d\"))".to_string())
         ]
     );
@@ -686,8 +690,8 @@ fn a_role_that_a_query_binds_takes_its_kind_as_a_benchs_does() {
             "look:3:86: voltages takes a net, not a string: write `net(\"inp\")`",
         ),
         (
-            "loop := broken_loop(bench().buffer, broken_at = pin(\"VIN.p\"))",
-            "look:3:80: VIN.p isn't a terminal inside buffer's block under test, where broken_at binds a MOSFET's drain, gate or source inside the block under test, by its path, as pin(\"DUT/M11.g\"): its block under test is DUT",
+            "loop := broken_loop(bench().buffer, broken_at = term(\"VIN.p\"))",
+            "look:3:80: VIN.p isn't a terminal inside buffer's block under test, where broken_at binds a MOSFET's drain, gate or source inside the block under test, by its path, as term(\"DUT/M11.g\"): its block under test is DUT",
         ),
     ] {
         assert_eq!(
@@ -920,7 +924,7 @@ fn a_populations_mask_is_refused_where_it_says_nothing_or_names_no_device() {
     let under = masked(", without = [part(\"DUT/X1/M3\"), part(\"DUT/X1\")]");
     let inside = masked(", only = [part(\"DUT/X1\"), part(\"DUT/X1/M3\")]");
     let string = masked(", only = [\"DUT/M1\"]");
-    let pin = masked(", only = [pin(\"DUT/M1.d\")]");
+    let pin = masked(", only = [term(\"DUT/M1.d\")]");
     let group = masked(", without = [part(\"DUT/M1+M2\")]");
     let formless = masked(", only = [part(\"DUT/\")]");
     let cases = [
@@ -966,8 +970,8 @@ fn a_populations_mask_is_refused_where_it_says_nothing_or_names_no_device() {
         ),
         (
             &pin,
-            column(&pin, "pin("),
-            "each of only takes a part, and `pin(\"DUT/M1.d\")` is a pin".to_string(),
+            column(&pin, "term("),
+            "each of only takes a part, and `term(\"DUT/M1.d\")` is a terminal".to_string(),
         ),
         (
             &group,
@@ -1315,49 +1319,49 @@ fn a_column_reads_a_term_of_each_fixture_that_its_query_reads() {
     );
     assert_eq!(
         one(
-            "query(test = \"response\", columns = [i(pin(\"DUT/M1.d\"))])",
+            "query(test = \"response\", columns = [i(term(\"DUT/M1.d\"))])",
             SPEC_ONLY
         ),
         [
-            "look:3:50: i(pin(\"DUT/M1.d\")) reads the current into a device's terminal, which no test's pool meters: query the test's measure with simulate, whose pool meters it, or read it of an activity's query on a laid-out block, whose testbench meters each terminal"
+            "look:3:50: i(term(\"DUT/M1.d\")) reads the current into a device's terminal, which no test's pool meters: query the test's measure with simulate, whose pool meters it, or read it of an activity's query on a laid-out block, whose testbench meters each terminal"
         ]
     );
     // A pool of the look's own meters a device's terminal in its analyses
     // (proposals/done/looks.md, step 15), and not in its capture.
     assert_eq!(
         one(
-            "query(simulate = [bench().levels], columns = [i(pin(\"DUT/M1.d\"))])",
+            "query(simulate = [bench().levels], columns = [i(term(\"DUT/M1.d\"))])",
             PLANS
         ),
         Vec::<String>::new()
     );
     assert_eq!(
         one(
-            "query(simulate = [bench().levels], columns = [i(pin(\"DUT/M1.d\"))], keep_bias_point = True)",
+            "query(simulate = [bench().levels], columns = [i(term(\"DUT/M1.d\"))], keep_bias_point = True)",
             PLANS
         ),
         [
-            "look:3:60: i(pin(\"DUT/M1.d\")) reads the current into a device's terminal, which a query of the bias point plans no meter for: a meter can carry an internal node of the block up to the testbench, out of the block's nets by which the bias point's terms are found; read it of the query's analyses, without keep_bias_point"
+            "look:3:60: i(term(\"DUT/M1.d\")) reads the current into a device's terminal, which a query of the bias point plans no meter for: a meter can carry an internal node of the block up to the testbench, out of the block's nets by which the bias point's terms are found; read it of the query's analyses, without keep_bias_point"
         ]
     );
-    // The voltage at a device's terminal or an instance's pin, which a
+    // The voltage at a device's terminal or an instance's port, which a
     // capture of a test's or the look's own bias point doesn't hold, and an
     // activity's holds, as its stored entry publishes the net that it is on
     // (proposals/done/names_and_terminals.md, "In a look").
-    let bias_pin = "reads the voltage at a device's terminal or an instance's pin, which a query of the bias point doesn't hold: its capture holds the block's nets, each at its named node, and no unit's or pin's; read the net that it is on by its name, or read it of the query's analyses, without keep_bias_point";
+    let bias_pin = "reads the voltage at a device's terminal or an instance's port, which a query of the bias point doesn't hold: its capture holds the block's nets, each at its named node, and no unit's or pin's; read the net that it is on by its name, or read it of the query's analyses, without keep_bias_point";
     assert_eq!(
         one(
-            "query(simulate = [bench().levels], columns = [v(pin(\"DUT/M1.g\"))], keep_bias_point = True)",
+            "query(simulate = [bench().levels], columns = [v(term(\"DUT/M1.g\"))], keep_bias_point = True)",
             PLANS
         ),
-        [format!("look:3:60: v(pin(\"DUT/M1.g\")) {bias_pin}")]
+        [format!("look:3:60: v(term(\"DUT/M1.g\")) {bias_pin}")]
     );
     assert_eq!(
         one(
-            "query(test = \"response\", columns = [v(pin(\"DUT/X1.out\"))], keep_bias_point = True)",
+            "query(test = \"response\", columns = [v(port(\"DUT/X1.out\"))], keep_bias_point = True)",
             SPEC_ONLY
         ),
-        [format!("look:3:50: v(pin(\"DUT/X1.out\")) {bias_pin}")]
+        [format!("look:3:50: v(port(\"DUT/X1.out\")) {bias_pin}")]
     );
     // An extracted net is a net, which the capture holds.
     assert_eq!(
@@ -1369,15 +1373,15 @@ fn a_column_reads_a_term_of_each_fixture_that_its_query_reads() {
     );
     for (query, sources) in [
         (
-            "query(simulate = [bench().levels], columns = [v(pin(\"DUT/M1.g\"))])",
+            "query(simulate = [bench().levels], columns = [v(term(\"DUT/M1.g\"))])",
             PLANS,
         ),
         (
-            "query(test = \"response\", columns = [v(pin(\"DUT/M1.g\"))])",
+            "query(test = \"response\", columns = [v(term(\"DUT/M1.g\"))])",
             SPEC_ONLY,
         ),
         (
-            "query(activity = \"swinging\", columns = [v(pin(\"DUT/M1.g\"))], keep_bias_point = True)",
+            "query(activity = \"swinging\", columns = [v(term(\"DUT/M1.g\"))], keep_bias_point = True)",
             Sources {
                 electromigration: true,
                 ..Sources::default()

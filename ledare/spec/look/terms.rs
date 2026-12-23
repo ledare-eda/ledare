@@ -34,7 +34,7 @@ pub use spec_format::Vector as Term;
 /// simulation saves none.
 pub fn labels_of<'l>(term: &Term, labels: &'l Labels) -> Result<Labelled<'l>, String> {
     match (term.word, term.kind) {
-        (VOLTAGE, Kind::Pin) => labels
+        (VOLTAGE, kind) if kind.is_connection() => labels
             .reading(&term.name)
             .map(|reading| Labelled::Weighted(&reading.terms)),
         (VOLTAGE, _) if term.inside() => labels.inside(&term.name).map(Labelled::One),
@@ -46,7 +46,7 @@ pub fn labels_of<'l>(term: &Term, labels: &'l Labels) -> Result<Labelled<'l>, St
 
 /// The vectors that a term reads of a plot: one; of a device's terminal
 /// that a look meters, its pins' meters', whose sum it is; or of the voltage
-/// at a device's terminal or an instance's pin, its nodes', none of the
+/// at a device's terminal or an instance's port, its nodes', none of the
 /// testbench's ground, each with its weight, whose weighted sum it is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Labelled<'l> {

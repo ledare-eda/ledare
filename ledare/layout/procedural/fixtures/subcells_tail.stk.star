@@ -17,7 +17,7 @@ def tail():
         exports = [
             expose(net("bias"), sites = {"p%d" % k: contact for k, contact in enumerate(bias_pins)}) if len(bias_pins) > 1 else expose(net("bias"), bias_pins[0]),
             expose(net("tail"), sites = {"p%d" % k: contact for k, contact in enumerate(tail_pins)}) if len(tail_pins) > 1 else expose(net("tail"), tail_pins[0]),
-            expose(net("vss"), terminal("ground_pin", source = "ground.rail")),
+            expose(net("vss"), route_point("ground_pin", source = "ground.rail")),
         ],
     )
 

@@ -14,8 +14,8 @@ def _column(name, start, side, direction):
 
 def _both_ways(one, other):
     """`one` left of `other` on m3, and `other` left of `one`."""
-    left_of(one, other, layers = ["m3"], name = "there")
-    left_of(other, one, layers = ["m3"], name = "back")
+    left_to_right(one, other, layers = ["m3"], name = "there")
+    left_to_right(other, one, layers = ["m3"], name = "back")
 
 def layout():
     """The transistor's rows and routes, its columns ordered both ways round.
@@ -37,9 +37,9 @@ def layout():
     d_column = _column("d_column", drain.landing, "top", "up")
     reach = access("g_reach", g, layer = "m3", side = "down")
     g_column = _column("g_column", reach.landing, "bottom", "down")
-    rail_pin = terminal("s_rail", source = "ground.rail")
+    rail_pin = route_point("s_rail", source = "ground.rail")
     segment("s_strap", s, rail_pin, layer = "m1", direction = "up")
-    above(bound(ground), drain.landing, bound(m1), name = "drain_lane")
+    top_to_bottom(bound(ground), drain.landing, bound(m1), name = "drain_lane")
     _both_ways(d_column, g_column)
     return interface(
         exports = [

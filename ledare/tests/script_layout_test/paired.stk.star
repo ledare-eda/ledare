@@ -54,7 +54,7 @@ def layout():
     across_in = _joined("in", contacts(pair, net("in")))
     across_vss = _joined("vss", contacts(pair, net("vss")))
     across_out = _joined("out", contacts(pair, net("out")))
-    above(across_in, across_vss, across_out, layers = ["m4"], name = "lanes")
+    top_to_bottom(across_in, across_vss, across_out, layers = ["m4"], name = "lanes")
 
     # Each child's ground pin, passed through as the block's.
     vss_pins = contacts(pair, net("vss"))

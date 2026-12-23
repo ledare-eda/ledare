@@ -331,7 +331,7 @@ message AnalysisCurve {
   uint32 axis = 5;
   repeated Series series = 6;
   // Of each of its simulation's readings of a voltage at a device's
-  // terminal or an instance's pin (proposals/done/names_and_terminals.md, step
+  // terminal or an instance's port (proposals/done/names_and_terminals.md, step
   // 5), in their order: its own series among `series`, the weighted mean of
   // its nodes' vectors, and its binding, by which a measurement's roles name
   // what it reads.
@@ -950,10 +950,13 @@ message Measurement {
   repeated Role roles = 5;
   // Its other parameters, in the file's order.
   repeated Valued arguments = 6;
-  // Its own condition, `pvt(corner = "tt", ...)`, or empty; and in the
-  // reader's words, "tt, 27 °C, 1x supply", as a condition's name is.
+  // Its own condition, `pvt(corner = "tt", ...)`, or empty; in the reader's
+  // words, "tt, 27 °C, 1x supply", as a condition's name is (with any
+  // explicit supply above the PDK's cap lowered to the cap); and a short note
+  // when the PDK's voltage cap lowers its explicit supply.
   string at = 7;
   string at_words = 9;
+  string at_cap_note = 10;
   // The tests and expectations that read it.
   repeated Reader readers = 8;
 }
@@ -965,7 +968,7 @@ message Role {
   string binds = 2;
   repeated string names = 3;
   // Of a probe, by its position in `names`, the net that the device's
-  // terminal or the instance's pin that it names is on before layout, as the
+  // terminal or the instance's port that it names is on before layout, as the
   // block's own views name it, a port's `a` or a net inside its instances
   // `XBUF.mid` (proposals/done/names_and_terminals.md, step 5), by which the
   // views light and read it as they do a net's probe; empty of a probe of a

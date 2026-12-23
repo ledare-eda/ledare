@@ -144,6 +144,36 @@ fn a_query_of_a_test_that_run_only_leaves_out_says_so() {
             "query q reads test corners, which the block's checks don't run while its spec marks other tests run_only: mark it run_only too, or remove run_only"
         ]
     );
+    // A where that chooses a condition that a mark's conditions leave out
+    // says so, as of after_layout's subset; one that they keep is chosen.
+    let marked = SPEC.replace(
+        "\"corners\": test(",
+        "\"corners\": test(run_only = corners(\"ss\"), ",
+    );
+    let spec = read_spec(&marked).expect("the spec reads");
+    let formulas = Formulas::of(&spec.formulas, "spec").expect("its formulas");
+    let chosen_at = |written: &str| {
+        let look = read_look(&format!(
+            "look(queries = {{\"q\": query(test = \"corners\", where = {written})}})\n"
+        ))
+        .expect("the look reads");
+        messages(chosen(
+            &look,
+            &spec,
+            &formulas,
+            "spec",
+            &pdk(),
+            false,
+            &Pool::default(),
+        ))
+    };
+    assert_eq!(chosen_at("corners(\"ss\")"), Vec::<String>::new());
+    assert_eq!(
+        chosen_at("corners(\"tt\")"),
+        [
+            "query q's where chooses corner tt, at which test corners runs no call while the spec marks it run_only at corner ss"
+        ]
+    );
 }
 
 #[test]

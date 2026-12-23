@@ -812,6 +812,59 @@ fn a_test_capped_only_after_layout() {
     );
 }
 
+#[test]
+fn capped_measurement_instances_appear_in_the_spec_line() {
+    use spec_report_rust_proto::ledare::{CappedMeasurement, CappedTest, SupplyCap};
+    let (mut before, mut after) = reports();
+    let measurement = |instance: &str, tests: &[&str], stated: f64| CappedMeasurement {
+        instance: instance.to_string(),
+        tests: tests.iter().map(|t| (*t).to_string()).collect(),
+        stated,
+        ..Default::default()
+    };
+    before[0].supply_cap = buffa::MessageField::some(SupplyCap {
+        highest: 1.95,
+        scale: 1.0833333,
+        capped_measurements: vec![measurement("gain_high", &["test_delay"], 1.2)],
+        ..Default::default()
+    });
+    after[0].supply_cap = buffa::MessageField::some(SupplyCap {
+        highest: 1.95,
+        scale: 1.0833333,
+        capped_measurements: vec![measurement(
+            "gain_high",
+            &["test_delay", "test_slopes"],
+            1.2,
+        )],
+        ..Default::default()
+    });
+    let line = spec_line(&before, &after, &none(), true).unwrap();
+    assert!(
+        line.result.ends_with(
+            "Measurement `gain_high` (in `delay` and `slopes`) states up to 1.2 of the nominal \
+             supply, simulated at 1.083 of it, 1.95 V, the highest that the PDK's voltage \
+             figures allow"
+        ),
+        "{}",
+        line.result
+    );
+    before[0].supply_cap.as_option_mut().unwrap().capped = vec![CappedTest {
+        test: "test_delay".to_string(),
+        stated: vec![1.1],
+        ..Default::default()
+    }];
+    let line = spec_line(&before, &after, &none(), true).unwrap();
+    assert!(
+        line.result.ends_with(
+            "`delay` and measurement `gain_high` (in `delay` and `slopes`) state up to 1.2 of \
+             the nominal supply, simulated at 1.083 of it, 1.95 V, the highest that the PDK's \
+             voltage figures allow"
+        ),
+        "{}",
+        line.result
+    );
+}
+
 /// What MR 9 reads of the spec's reports: each check's merged and
 /// summarized, and the block's listed expectations after layout.
 #[test]

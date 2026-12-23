@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! A simulation's readings of a voltage at a device's terminal or an
-//! instance's pin (`Simulation.readings`;
+//! instance's port (`Simulation.readings`;
 //! proposals/done/names_and_terminals.md, "A voltage is read where it is
 //! named"), each resolved by the reading's walk (`sim_compile_reading`) to the
 //! nodes that it reads, on the fixture as it is written, before a look's meters

@@ -124,7 +124,7 @@ fn block_ports_without_exports_are_refused_in_the_host() {
              expose(port(\"outp\"), contacts(loads, net(\"outp\"))[0]),\n\
              expose(port(\"outn\"), contacts(loads, net(\"outn\"))[0]),\n\
              expose(port(\"bias\"), gate(tail, net(\"bias\"))[0]),\n\
-             expose(port(\"vdd\"), terminal(\"top_pin\", source = \"top.rail\")),\n\
+             expose(port(\"vdd\"), route_point(\"top_pin\", source = \"top.rail\")),\n\
          ])\n"
     ));
     let one_inputs =
@@ -145,8 +145,8 @@ fn block_ports_without_exports_are_refused_in_the_host() {
              expose(port(\"outp\"), contacts(loads, net(\"outp\"))[0]),\n\
              expose(port(\"outn\"), contacts(loads, net(\"outn\"))[0]),\n\
              expose(port(\"bias\"), gate(tail, net(\"bias\"))[0]),\n\
-             expose(port(\"vdd\"), terminal(\"top_pin\", source = \"top.rail\")),\n\
-             expose(port(\"vss\"), terminal(\"ground_pin\", source = \"ground.rail\")),\n\
+             expose(port(\"vdd\"), route_point(\"top_pin\", source = \"top.rail\")),\n\
+             expose(port(\"vss\"), route_point(\"ground_pin\", source = \"ground.rail\")),\n\
          ])\n"
     ));
     let ok_inputs =

@@ -341,19 +341,19 @@ fn a_testbench_refuses_a_driver_that_names_no_input_before_its_open_pins() {
         "DUT": dut(at = (28, 10)),
     },
     wires = [
-        wire(net("src"), [pin("VIN.p"), pin("XDRIVER.a")]),
-        wire(net("a"), [pin("XDRIVER.y"), x(22), pin("DUT.a")]),
+        wire(net("src"), [term("VIN.p"), port("XDRIVER.a")]),
+        wire(net("a"), [port("XDRIVER.y"), x(22), port("DUT.a")]),
     ],
     labels = [
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vdd"), at = pin("XDRIVER.vdd")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vdd"), at = pin("DUT.b")),
-        label(net("vss"), at = pin("VDD.n")),
-        label(net("vss"), at = pin("VIN.n")),
-        label(net("vss"), at = pin("XDRIVER.vss")),
-        label(net("vss"), at = pin("DUT.vss")),
-        label(net("y"), at = pin("DUT.y")),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vdd"), at = port("XDRIVER.vdd")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vdd"), at = port("DUT.b")),
+        label(net("vss"), at = term("VDD.n")),
+        label(net("vss"), at = term("VIN.n")),
+        label(net("vss"), at = port("XDRIVER.vss")),
+        label(net("vss"), at = port("DUT.vss")),
+        label(net("y"), at = port("DUT.y")),
     ],
 )
 
@@ -445,19 +445,19 @@ fn a_testbench_chains_a_childs_copies_through_the_childs_own_ports() {
         "DUT": dut(at = (28, 10)),
     },
     wires = [
-        wire(net("src"), [pin("VIN.p"), pin("XDRIVER.b")]),
-        wire(net("a"), [pin("XDRIVER.y"), x(22), pin("DUT.a")]),
+        wire(net("src"), [term("VIN.p"), port("XDRIVER.b")]),
+        wire(net("a"), [port("XDRIVER.y"), x(22), port("DUT.a")]),
     ],
     labels = [
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vdd"), at = pin("XDRIVER.vdd")),
-        label(net("vdd"), at = pin("XDRIVER.a")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vss"), at = pin("VDD.n")),
-        label(net("vss"), at = pin("VIN.n")),
-        label(net("vss"), at = pin("XDRIVER.vss")),
-        label(net("vss"), at = pin("DUT.vss")),
-        label(net("y"), at = pin("DUT.y")),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vdd"), at = port("XDRIVER.vdd")),
+        label(net("vdd"), at = port("XDRIVER.a")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vss"), at = term("VDD.n")),
+        label(net("vss"), at = term("VIN.n")),
+        label(net("vss"), at = port("XDRIVER.vss")),
+        label(net("vss"), at = port("DUT.vss")),
+        label(net("y"), at = port("DUT.y")),
     ],
 )
 
@@ -745,16 +745,16 @@ follower = fixture(
         "CL": capacitor(r().load, at = (28, 14)),
     },
     wires = [
-        wire(net("inp"), [pin("VIN.p"), pin("DUT.inp")]),
-        wire(net("out"), [pin("DUT.out"), pin("CL.a")]),
+        wire(net("inp"), [term("VIN.p"), port("DUT.inp")]),
+        wire(net("out"), [port("DUT.out"), term("CL.a")]),
     ],
     labels = [
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vss"), at = pin("VDD.n")),
-        label(net("vss"), at = pin("VIN.n")),
-        label(net("vss"), at = pin("DUT.vss")),
-        label(net("vss"), at = pin("CL.b")),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vss"), at = term("VDD.n")),
+        label(net("vss"), at = term("VIN.n")),
+        label(net("vss"), at = port("DUT.vss")),
+        label(net("vss"), at = term("CL.b")),
     ],
 )
 
@@ -767,15 +767,15 @@ open = fixture(
         "VIN": isource(level / q("2 ohm"), at = (6, 14)),
     },
     wires = [
-        wire(net("inp"), [pin("VIN.p"), pin("DUT.inp")]),
+        wire(net("inp"), [term("VIN.p"), port("DUT.inp")]),
     ],
     labels = [
-        label(net("out"), at = pin("DUT.out")),
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vss"), at = pin("VDD.n")),
-        label(net("vss"), at = pin("VIN.n")),
-        label(net("vss"), at = pin("DUT.vss")),
+        label(net("out"), at = port("DUT.out")),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vss"), at = term("VDD.n")),
+        label(net("vss"), at = term("VIN.n")),
+        label(net("vss"), at = port("DUT.vss")),
     ],
 )
 
@@ -1120,10 +1120,11 @@ fn populations_are_conditions_py_s() {
 }
 
 #[test]
-fn an_instances_own_condition_sets_what_it_states_as_stated() {
+fn an_instances_own_condition_sets_what_it_states_and_caps_its_supply() {
     let bench = bench();
     let at = bench.measurements[1].at.as_option().expect("an override");
-    let found = overridden(&condition("ff", 1.2), at);
+    let cap = supply_cap(&pdk()).expect("a PDK").expect("a cap");
+    let found = overridden(&condition("ff", 1.2), at, Some(&cap));
     assert_eq!(found, condition("ss", 1.0));
     let sample = Condition {
         sample: 4,
@@ -1131,11 +1132,124 @@ fn an_instances_own_condition_sets_what_it_states_as_stated() {
         temperature_c: 125.0,
         ..condition("ff", 0.9)
     };
-    let found = overridden(&sample, at);
+    let found = overridden(&sample, at, Some(&cap));
     assert_eq!(
         (found.sample, found.temperature_c, found.supply_scale),
         (4, 27.0, 1.0)
     );
+    // An explicit supply above the PDK's cap is lowered to the cap; one at
+    // or below it, or on a PDK without a cap, stays as stated.
+    let above = spec_format::model::ConditionOverride {
+        supply: Some(1.2),
+        ..at.clone()
+    };
+    assert_eq!(
+        overridden(&sample, &above, Some(&cap)).supply_scale,
+        cap.scale()
+    );
+    assert_eq!(overridden(&sample, &above, None).supply_scale, 1.2);
+    let exact = spec_format::model::ConditionOverride {
+        supply: Some(cap.scale()),
+        ..at.clone()
+    };
+    assert_eq!(
+        overridden(&sample, &exact, Some(&cap)).supply_scale,
+        cap.scale()
+    );
+    let no_supply = spec_format::model::ConditionOverride {
+        supply: None,
+        ..at.clone()
+    };
+    assert_eq!(
+        overridden(&sample, &no_supply, Some(&cap)).supply_scale,
+        0.9
+    );
+}
+
+#[test]
+fn plan_caps_explicit_measurement_supply_to_pdk_limit() {
+    // On a PDK whose voltage cap is 1.95 V (1.95 / 1.8 of nominal), an
+    // explicit `at = pvt(supply = 1.2)` is lowered to the cap in both the
+    // call's condition and the built fixture's `condition().vdd`, while one
+    // at or below the cap stays as stated.
+    let cap = supply_cap(&pdk()).expect("a PDK").expect("a cap");
+    let high_bench = BENCH.replace(
+        "\"grounded\": probe(follower, output = net(\"vss\")),",
+        r#""grounded": probe(follower, output = net("vss")),
+        "high_gain": probe(
+            follower,
+            output = net("out"),
+            at = pvt(corner = "ff", temperature = 125, supply = 1.2),
+        ),
+        "at_cap_gain": probe(
+            follower,
+            output = net("out"),
+            at = pvt(corner = "tt", temperature = 27, supply = 1.0833333333333333),
+        ),"#,
+    );
+    let spec = spec_text(
+        r#"
+        "explicit": test(
+            conditions = corners("tt"),
+            measures = [
+                high := bench().high_gain,
+                at_cap := bench().at_cap_gain,
+                low := bench().nominal_gain,
+            ],
+            expect = [at_least(high.gain, q("1 V/V"), label = "gain")],
+        ),
+"#,
+    );
+    let found = planned_of(&high_bench, &spec, &[probe(false)], 1, &[]).expect("plan succeeds");
+    let inputs = &found["probe"].compile_inputs;
+    let call_for = |measure: &str| {
+        inputs
+            .calls
+            .iter()
+            .find(|c| c.id == format!("explicit/0/{measure}/0"))
+            .unwrap_or_else(|| panic!("missing call for {measure}"))
+    };
+    let vdd_of = |fixture_name: &str| -> f64 {
+        let fixture = &inputs.fixtures[fixture_name];
+        let pkg = fixture.testbench.as_option().expect("a package");
+        let top = pkg
+            .modules
+            .iter()
+            .find(|m| m.name == pkg.top)
+            .expect("top module");
+        let Some(device::Kind::VoltageSource(vdd)) = &netlist(top).devices[1].kind else {
+            panic!("VDD is no voltage source");
+        };
+        vdd.value.as_option().expect("VDD value").dc
+    };
+    let high = call_for("high");
+    assert_eq!(
+        high.condition
+            .as_option()
+            .and_then(|c| c.supply_scale.as_option())
+            .and_then(|q| q.value),
+        Some(cap.scale())
+    );
+    assert_eq!(vdd_of(&high.fixture), cap.highest);
+    let at_cap = call_for("at_cap");
+    assert_eq!(
+        at_cap
+            .condition
+            .as_option()
+            .and_then(|c| c.supply_scale.as_option())
+            .and_then(|q| q.value),
+        Some(1.0833333333333333)
+    );
+    assert_eq!(vdd_of(&at_cap.fixture), cap.highest);
+    let low = call_for("low");
+    assert_eq!(
+        low.condition
+            .as_option()
+            .and_then(|c| c.supply_scale.as_option())
+            .and_then(|q| q.value),
+        Some(1.0)
+    );
+    assert_eq!(vdd_of(&low.fixture), 1.8);
 }
 
 #[test]
@@ -3696,7 +3810,7 @@ fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
     let bench_with_probes = BENCH.split("measurements = {").next().unwrap().to_string()
         + r#"measurements = {
         "first": probe(follower, output = net("out"), probes = [net("DUT/tail")]),
-        "second": probe(follower, output = net("out"), probes = [pin("DUT/R1.b"), net("DUT/tail")]),
+        "second": probe(follower, output = net("out"), probes = [term("DUT/R1.b"), net("DUT/tail")]),
     },
 )
 "#;
@@ -3771,13 +3885,18 @@ fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
         ),
         (r#"net("DUT/out")"#, "'out' is a port of amp_0123456789ab"),
         (
-            r#"pin("DUT/R1.q")"#,
+            r#"term("DUT/R1.q")"#,
             "reading 'DUT/R1.q': 'q' isn't a terminal of 'R1', whose terminals are a, b",
+        ),
+        // R1 is a device, whose connections aren't ports.
+        (
+            r#"port("DUT/R1.b")"#,
+            r#"`port("DUT/R1.b")`: R1 is a device, whose connections are terminals: write `term("DUT/R1.b")`"#,
         ),
         // The block has a net named `R1.b`, and R1 a terminal b.
         (
             r#"net("DUT/R1.b")"#,
-            r#"`net("DUT/R1.b")` names a device's terminal or an instance's pin, whose voltage is read where it is: write `pin("DUT/R1.b")`"#,
+            r#"`net("DUT/R1.b")` names a device's terminal or an instance's port, whose voltage is read where it is: write `term("DUT/R1.b")`"#,
         ),
     ] {
         let bad_bench = BENCH.split("measurements = {").next().unwrap().to_string()
@@ -3852,7 +3971,7 @@ fn block_with_mosfet() -> BlockUnderTest {
 /// What planning `terminal`, a `ledare.Terminal`, of `block` gives: its
 /// errors, none where it plans.
 fn planned_terminal(block: &BlockUnderTest, terminal: &str) -> Vec<String> {
-    planned_naming(block, &format!("terminals = [pin(\"{terminal}\")]"))
+    planned_naming(block, &format!("terminals = [term(\"{terminal}\")]"))
 }
 
 /// `planned_terminal`, of `probe`, a reference as the bench writes it.
@@ -3996,7 +4115,7 @@ fn plan_resolves_a_terminal_of_an_extracted_block_through_its_schematic() {
     // A probe of a pin is refused so too, and one of the cards' own net,
     // whose name has a dot, is that net.
     assert!(
-        planned_probe(&extracted, "pin(\"DUT/M1.g\")")
+        planned_probe(&extracted, "term(\"DUT/M1.g\")")
             .iter()
             .any(|why| why.contains("a module of cards without its schematic")),
     );
@@ -4015,7 +4134,7 @@ fn plan_resolves_a_terminal_of_an_extracted_block_through_its_schematic() {
     assert!(
         planned_probe(&extracted, "net(\"DUT/M1.d\")")
             .iter()
-            .any(|why| why.contains("write `pin(\"DUT/M1.d\")`")),
+            .any(|why| why.contains("write `term(\"DUT/M1.d\")`")),
     );
     // Without the places of its fingers, the break finds no cut, and the
     // call's error says why, before any type runs.
@@ -4042,7 +4161,7 @@ fn plan_resolves_a_terminal_of_an_extracted_block_through_its_schematic() {
     // Which net the break cuts, by its module, for a reduction of the wiring
     // to keep whole; none of a schematic, whose breaks need no cut.
     let broken = |block: &BlockUnderTest| {
-        with_naming(block, "terminals = [pin(\"DUT/M1.g\")]", |check| {
+        with_naming(block, "terminals = [term(\"DUT/M1.g\")]", |check| {
             broken_nets(check, &Own::default())
         })
         .expect("plans")
@@ -4093,10 +4212,10 @@ fn sampled(switch: &str) -> String {
     } else {
         (
             format!("        \"SW\": {switch},\n"),
-            r#"        label(net("in"), at = pin("SW.a")),
-        label(net("held"), at = pin("SW.b")),
-        label(net("clock"), at = pin("SW.cp")),
-        label(net("vss"), at = pin("SW.cn")),
+            r#"        label(net("in"), at = term("SW.a")),
+        label(net("held"), at = term("SW.b")),
+        label(net("clock"), at = term("SW.cp")),
+        label(net("vss"), at = term("SW.cn")),
 "#,
         )
     };
@@ -4110,20 +4229,20 @@ fn sampled(switch: &str) -> String {
         "GSUM": vccs(q("1 mA") / q("1 V"), at = (42, 12)),
     }},
     labels = [
-{labels}        label(net("buffered"), at = pin("EBUF.p")),
-        label(net("vss"), at = pin("EBUF.n")),
-        label(net("held"), at = pin("EBUF.cp")),
-        label(net("vss"), at = pin("EBUF.cn")),
-        label(net("summed"), at = pin("GSUM.p")),
-        label(net("vss"), at = pin("GSUM.n")),
-        label(net("out"), at = pin("GSUM.cp")),
-        label(net("vss"), at = pin("GSUM.cn")),
-        label(net("buffered"), at = pin("DUT.inp")),
-        label(net("out"), at = pin("DUT.out")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vss"), at = pin("DUT.vss")),
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vss"), at = pin("VDD.n")),
+{labels}        label(net("buffered"), at = term("EBUF.p")),
+        label(net("vss"), at = term("EBUF.n")),
+        label(net("held"), at = term("EBUF.cp")),
+        label(net("vss"), at = term("EBUF.cn")),
+        label(net("summed"), at = term("GSUM.p")),
+        label(net("vss"), at = term("GSUM.n")),
+        label(net("out"), at = term("GSUM.cp")),
+        label(net("vss"), at = term("GSUM.cn")),
+        label(net("buffered"), at = port("DUT.inp")),
+        label(net("out"), at = port("DUT.out")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vss"), at = port("DUT.vss")),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vss"), at = term("VDD.n")),
     ],
 )
 
@@ -5687,6 +5806,142 @@ fn after_layout_runs_a_reductions_groups_whole_or_not_at_all() {
             "{netlist:?}"
         );
     }
+}
+
+#[test]
+fn run_only_conditions_keep_what_they_choose_by_the_axes_that_they_name() {
+    use buffa::EnumValue;
+    use spec_report_rust_proto::ledare::{SpecReport, spec_report::Netlist};
+    let pool = pool();
+    let bench = read_bench(BENCH).expect("bench");
+    let types = [probe(false)];
+    let msgs = messages(&pool);
+    let spec_of = |marked: &str, after: &str, expect: &str| {
+        read_spec(&spec_text(&format!(
+            r#"
+        "response": test(
+            run_only = {marked},
+            conditions = corners("tt", "ss") * temperatures(-40, 125),
+            measures = [gain := bench().gain],
+            {after}
+            expect = [{expect}],
+        ),
+        "open": test(
+            measures = [open := bench().open_gain],
+            expect = [at_least(open.gain, q("1 V/V"), label = "gain")],
+        ),
+"#
+        )))
+        .expect("the spec reads")
+    };
+    let at_least = r#"at_least(gain.gain, q("1 V/V"), label = "gain")"#;
+    let planned = |spec: &spec_format::model::Spec, netlist: Netlist| {
+        let mut blk = block();
+        blk.report = MessageField::some(SpecReport {
+            netlist: EnumValue::from(netlist),
+            ..Default::default()
+        });
+        plan(&Check {
+            bench: &bench,
+            spec,
+            bench_file: "test.bench",
+            spec_file: "test.spec",
+            pool: pool.clone(),
+            types: &types,
+            block: &blk,
+            messages: &msgs,
+            stages: 1,
+            unsimulated: &[],
+            defers_layout: false,
+        })
+        .map(|found| {
+            found["probe"]
+                .requests
+                .requests
+                .iter()
+                .map(|r| r.id.clone())
+                .collect::<Vec<_>>()
+        })
+    };
+    // ss at both temperatures, as `corners("ss")` names the corner alone,
+    // each call by its condition's index in the test's whole list (tt -40,
+    // tt 125, ss -40, ss 125), so that its sessions are the whole check's;
+    // the unmarked test none.
+    let spec = spec_of(r#"corners("ss")"#, "", at_least);
+    assert_eq!(
+        planned(&spec, Netlist::SCHEMATIC),
+        Ok(vec![
+            "response/2/gain/0".to_string(),
+            "response/3/gain/0".to_string()
+        ])
+    );
+    // A sum chooses what each of its branches does, by the axes of each.
+    let spec = spec_of(
+        r#"corners("tt") * temperatures(125) + corners("ss") * temperatures(-40)"#,
+        "",
+        at_least,
+    );
+    assert_eq!(
+        planned(&spec, Netlist::SCHEMATIC),
+        Ok(vec![
+            "response/1/gain/0".to_string(),
+            "response/2/gain/0".to_string()
+        ])
+    );
+    // A condition that the test doesn't have keeps none of it, but another
+    // branch keeps what it chooses.
+    let spec = spec_of(
+        r#"corners("ff") + corners("tt") * temperatures(-40)"#,
+        "",
+        at_least,
+    );
+    assert_eq!(
+        planned(&spec, Netlist::SCHEMATIC),
+        Ok(vec!["response/0/gain/0".to_string()])
+    );
+    // Marks that keep none of the test's conditions are refused.
+    let spec = spec_of(r#"corners("ff")"#, "", at_least);
+    assert_eq!(
+        planned(&spec, Netlist::SCHEMATIC),
+        Err(vec![
+            "test response: run_only's conditions keep none of the 4 conditions that the check \
+             runs it at on test"
+                .to_string()
+        ])
+    );
+    // After layout, of after_layout's subset, what the marks choose; none
+    // kept of it is refused there alone.
+    let after = r#"after_layout = after_layout(conditions = corners("tt") * temperatures(-40, 125), why = "fewer"),"#;
+    let spec = spec_of(r#"temperatures(125)"#, after, at_least);
+    assert_eq!(
+        planned(&spec, Netlist::EXTRACTED),
+        Ok(vec!["response/1/gain/0".to_string()])
+    );
+    let spec = spec_of(r#"corners("ss")"#, after, at_least);
+    assert!(planned(&spec, Netlist::SCHEMATIC).is_ok());
+    assert_eq!(
+        planned(&spec, Netlist::EXTRACTED),
+        Err(vec![
+            "test response: run_only's conditions keep none of the 2 conditions that the check \
+             runs it at on test"
+                .to_string()
+        ])
+    );
+    // A reduction over conditions runs each of its groups whole or not at
+    // all.
+    let spread = r#"at_most(peak_to_peak(gain.gain, over = "temperature", per = "corner"), q("1 V/V"), label = "spread")"#;
+    let spec = spec_of(r#"corners("ss")"#, "", spread);
+    assert!(planned(&spec, Netlist::SCHEMATIC).is_ok());
+    let spec = spec_of(r#"corners("ss") * temperatures(125)"#, "", spread);
+    assert_eq!(
+        planned(&spec, Netlist::SCHEMATIC),
+        Err(vec![
+            "test.spec: test response's spread: run_only runs 1 of the 2 conditions of its group \
+             at corner ss and not the rest, and a reduction over conditions reduces each group \
+             whole: mark it by whole groups, the axes that it keeps"
+                .to_string()
+        ])
+    );
 }
 
 #[test]

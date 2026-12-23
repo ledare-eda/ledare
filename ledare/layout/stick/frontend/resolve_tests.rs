@@ -60,10 +60,10 @@ fn a_row_of_cells_statements_resolve_to_their_sets_rows_ports_and_pairs() {
     interface = interface(
         exports = [
             expose(port(\"vdd\"), w_vdd),
-            forward(pin(\"XC.clk\")),
-            forward(pin(\"XC.outn\")),
-            forward(pin(\"XC.outp\")),
-            forward(pin(\"XC.vss\")),
+            forward(port(\"XC.clk\")),
+            forward(port(\"XC.outn\")),
+            forward(port(\"XC.outp\")),
+            forward(port(\"XC.vss\")),
         ],
     ),
 )
@@ -370,7 +370,7 @@ layout(
     assert_eq!(resolved(&diagram("True", whole, single)), exchanged);
 
     // A pin of the one supply doesn't follow its join to the other.
-    let pinned = "contacts(stages, only = [pin(\"X1.vdd\")], cuts = \"one\")";
+    let pinned = "contacts(stages, only = [port(\"X1.vdd\")], cuts = \"one\")";
     resolve_text(&diagram("True", pinned, whole), &facts).expect("X1's vdd pin is on vdd");
     let errs = resolve_text(&diagram("True", whole, pinned), &facts)
         .expect_err("X1's vdd pin is not on vss")

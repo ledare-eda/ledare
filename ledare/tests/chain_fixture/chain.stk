@@ -12,8 +12,8 @@ layout(
                     "left": edge_part(w_vss, "left"),
                     "mid": between_joins(
                         w_vss,
-                        contact_set(stages, net("vss"), only = [pin("X1.vss")]),
-                        contact_set(stages, net("vss"), only = [pin("X2.vss")]),
+                        contact_set(stages, net("vss"), only = [port("X1.vss")]),
+                        contact_set(stages, net("vss"), only = [port("X2.vss")]),
                     ),
                     "right": edge_part(w_vss, "right"),
                 },

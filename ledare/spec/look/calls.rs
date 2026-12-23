@@ -30,7 +30,7 @@
 //! each sample's mask, as the planner gives it (`Mask::of`).
 
 use pdk_rust_proto::ledare::Pdk;
-use spec_fixtures::conditions::{Condition, Mask, gradients, monte_carlo, overridden};
+use spec_fixtures::conditions::{Condition, Mask, gradients, monte_carlo, overridden, supply_cap};
 use spec_fixtures::load::Loaded;
 use spec_format::model::{Bench, Look, Query, Spec, Test, measure, query};
 use spec_format::{At, Formulas};
@@ -203,6 +203,13 @@ fn calls_of<'l>(
 ) -> (Vec<Chosen<'l>>, Vec<Fault>) {
     let mut chosen = Vec::new();
     let mut faults = Vec::new();
+    let cap = match supply_cap(pdk) {
+        Ok(cap) => cap,
+        Err(why) => {
+            faults.push((None, why));
+            return (chosen, faults);
+        }
+    };
     for (asked, test, own, chosen_conditions) in asked {
         let seeds: Option<&[u32]> = asked.seeds.as_option().map(|seeds| seeds.values.as_slice());
         let mut calls = Vec::new();
@@ -240,7 +247,7 @@ fn calls_of<'l>(
                         continue;
                     }
                     let simulated = match instance.and_then(|instance| instance.at.as_option()) {
-                        Some(over) => overridden(at, over),
+                        Some(over) => overridden(at, over, cap.as_ref()),
                         None => at.clone(),
                     };
                     calls.push(Call {

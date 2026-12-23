@@ -4,7 +4,7 @@
 """Two symmetric pairs of capacitors of one unit each, each pair over and
 under a substrate tie in a frame of its own, the two ties level and joined
 on m1, each pair routed as capacitor_units_test's `pair_imaged_single`
-routes its own: each frame states `top_to_bottom = True` and names as its
+routes its own: each frame states `mirrored_fill = True` and names as its
 `axis` what establishes the height about which its strip of the fill is
 mirrored, the left frame its tie, a rail of the frame, and the right frame
 the `mirror_y` correspondence of its lower half's image of its upper half.
@@ -71,11 +71,11 @@ def _route(x, upper, tie, lower):
     top_l_drop = lower_side.counterpart(top_u_drop)
     top_mid = segment("top_%s.col.mid" % x, top_l_drop, top_u_drop, layer = column, direction = "up")
 
-    above(bn_track, bound(upper), name = upper.name + ".bn.held")
-    above(bound(lower), lower_side.counterpart(bn_track), name = lower.name + ".bp.held")
-    left_of(top_mid, bound(upper), bn_col, name = upper.name + ".cols")
-    left_of(top_mid, bound(lower), lower_side.counterpart(bn_col), name = lower.name + ".cols")
-    left_of(top_mid, bound(tie), bn_col, name = "tie_%s.cols" % x)
+    top_to_bottom(bn_track, bound(upper), name = upper.name + ".bn.held")
+    top_to_bottom(bound(lower), lower_side.counterpart(bn_track), name = lower.name + ".bp.held")
+    left_to_right(top_mid, bound(upper), bn_col, name = upper.name + ".cols")
+    left_to_right(top_mid, bound(lower), lower_side.counterpart(bn_col), name = lower.name + ".cols")
+    left_to_right(top_mid, bound(tie), bn_col, name = "tie_%s.cols" % x)
     return lower_side, [
         expose(port("bn_" + x), bn_col),
         expose(port("bp_" + x), lower_side.counterpart(bn_col)),
@@ -96,7 +96,7 @@ def _frame(x, rows, axis):
         "caps_" + x,
         rows,
         images = [(rows[0], rows[2])],
-        top_to_bottom = True,
+        mirrored_fill = True,
         axis = axis,
     )
 
@@ -130,15 +130,15 @@ def layout():
     # The ties joined on m1 and the right one run to the right edge.
     segment(
         "vss.link",
-        terminal("tie_a.right", source = "tie_a.rail"),
-        terminal("tie_b.left", source = "tie_b.rail"),
+        route_point("tie_a.right", source = "tie_a.rail"),
+        route_point("tie_b.left", source = "tie_b.rail"),
         layer = "m1",
         direction = "right",
         continues = True,
     )
     vss_rail = segment(
         "vss.rail",
-        terminal("tie_b.right", source = "tie_b.rail"),
+        route_point("tie_b.right", source = "tie_b.rail"),
         boundary("vss.right", layer = "m1", side = "right"),
         layer = "m1",
         direction = "right",

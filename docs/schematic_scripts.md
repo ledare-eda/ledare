@@ -140,7 +140,7 @@ what kind of thing the name is of:
 | Reference | What it names |
 | -- | -- |
 | `net("tail")` | A net of the module |
-| `pin("M1.d")` | A device's terminal, or a pin of an instance |
+| `term("M1.d")` | A terminal of a device |
 | `part("M1")` | A device or an instance |
 | `port("inp")` | A port of the module |
 
@@ -152,7 +152,7 @@ may stand before what it names.
 
 A reference is a value of the script's: `net("b" + bit)` names a net by a
 computed name, and `.name` is the name, a str. Two are equal, and one key of a
-dict, where their kinds and names are, so `net("M1.d")` and `pin("M1.d")` are
+dict, where their kinds and names are, so `net("M1.d")` and `term("M1.d")` are
 two. To compare one with a string by `==`, `!=`, `in` or `not in` is an error,
 as the two are never equal: compare it with a reference, or its `.name`.
 
@@ -177,7 +177,7 @@ group properties' words.
 | `symbol` | a symbol (`box`, `triangle`, `trapezoid` or `drawn`), once at most |  |
 | `box`, `triangle`, `trapezoid` |  | `left = None`, `right = None`, `top = None`, `bottom = None`, `size = None`, `names = None`, `label = None`, `art = None` |
 | `drawn` |  | `box`, `pins`, `art` |
-| `net`, `pin`, `part`, `port` | a name ([References](#references)) |  |
+| `net`, `term`, `part`, `port` | a name ([References](#references)) |  |
 | `symbol_pin` | `(x, y)`, direction (`"left"`, `"right"`, `"up"` or `"down"`) |  |
 | `nmos`, `pmos` | the part's name, its class | `d`, `g`, `s`, `b`; `w`, `l`, `fingers = 1`, `multiplier = 1`, or `size`, `copies = 1` |
 | `resistor` | the part's name, its class | `a`, `b`, `body`; `l`, `w = None`, `multiplier = 1` |

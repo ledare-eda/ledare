@@ -310,7 +310,15 @@ pub fn render(view: &BenchView) -> String {
             let _ = writeln!(out, "    parameters: {}", arguments.join("; "));
         }
         if !measurement.at.is_empty() {
-            let _ = writeln!(out, "    at {}", measurement.at);
+            if measurement.at_cap_note.is_empty() {
+                let _ = writeln!(out, "    at {}", measurement.at);
+            } else {
+                let _ = writeln!(
+                    out,
+                    "    at {} ({})",
+                    measurement.at, measurement.at_cap_note
+                );
+            }
         }
         let readers: Vec<String> = measurement
             .readers

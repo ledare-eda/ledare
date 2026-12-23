@@ -55,6 +55,9 @@ def row():
     return layout(frames = [])
 
 
+def term():
+    return layout(frames = [])
+
 def x():
     return layout(frames = [])
 

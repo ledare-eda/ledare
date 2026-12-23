@@ -308,7 +308,7 @@ fn net_ref(name: &Spanned<String>) -> P {
 }
 
 fn pin_ref(pin: &PinRef) -> P {
-    reference(Kind::Pin, &circuit_references::pin(&pin.part, &pin.pin))
+    reference(pin.kind, &circuit_references::pin(&pin.part, &pin.pin))
 }
 
 /// A list of `items`, broken where it doesn't fit.
@@ -364,7 +364,7 @@ fn outline_slots(slots: &[OutlineSlot]) -> P {
         items: slots
             .iter()
             .map(|slot| match &slot.port {
-                Some(name) => reference(Kind::Port, name),
+                Some(name) => reference(Kind::OwnPort, name),
                 None => P::Text("None".to_string()),
             })
             .collect(),
@@ -401,7 +401,7 @@ fn block_symbol(symbol: &BlockSymbol) -> P {
                         entries: outline
                             .names
                             .iter()
-                            .map(|(k, v)| (written_reference(Kind::Port, &k.value), string(v)))
+                            .map(|(k, v)| (written_reference(Kind::OwnPort, &k.value), string(v)))
                             .collect(),
                         force: false,
                     },
@@ -431,7 +431,7 @@ fn block_symbol(symbol: &BlockSymbol) -> P {
                     .iter()
                     .map(|pin| {
                         (
-                            written_reference(Kind::Port, &pin.name.value),
+                            written_reference(Kind::OwnPort, &pin.name.value),
                             call(
                                 "symbol_pin",
                                 vec![point(pin.at), string(&pin.direction)],
@@ -525,7 +525,7 @@ fn schematic(schematic: &Schematic) -> P {
 /// `value`, a port or `None`, as the model holds it and as it prints.
 fn optional_port(value: &Option<Spanned<String>>) -> (Literal, P) {
     match value {
-        Some(value) => (Literal::Other, reference(Kind::Port, &value.value)),
+        Some(value) => (Literal::Other, reference(Kind::OwnPort, &value.value)),
         None => (Literal::Unset, P::Text("None".to_string())),
     }
 }
@@ -669,7 +669,7 @@ fn part(part: &Part) -> P {
 fn wire_step(step: &WireStep) -> P {
     match step {
         WireStep::Pin(pin) => pin_ref(pin),
-        WireStep::Port(name) => reference(Kind::Port, &name.value),
+        WireStep::Port(name) => reference(Kind::OwnPort, &name.value),
         WireStep::Point(pt) => point(*pt),
         WireStep::X(val, _) => call("x", vec![P::Text(val.value.to_string())], Vec::new()),
         WireStep::Y(val, _) => call("y", vec![P::Text(val.value.to_string())], Vec::new()),

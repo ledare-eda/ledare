@@ -182,7 +182,7 @@ fn full_ir_coverage_summary_svg_and_mask_mode() {
     // Summary includes all Phase 3 coverage sections.
     assert!(rendered.summary.contains("demo_block (demo_pdk)"));
     assert!(rendered.summary.contains("Mask"));
-    assert!(rendered.summary.contains("top_to_bottom"));
+    assert!(rendered.summary.contains("Fill mirrored across the middle"));
     assert!(rendered.summary.contains("Unpaired pin: pair.out.sd.1"));
     assert!(rendered.summary.contains("short_esc"));
     // Each distance's detail names its own axis.
