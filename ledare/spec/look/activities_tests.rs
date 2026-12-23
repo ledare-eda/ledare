@@ -12,11 +12,12 @@
 use buffa::MessageField;
 use entries_rust_proto::ledare::ElectromigrationEntries;
 use entries_rust_proto::ledare::electromigration_entries::{
-    Activity, At, Condition, Path, Stored, path,
+    Activity, At, Condition, Mean, Path, Sources, Stored, mean, path,
 };
 use reference_kinds::Kind;
 use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
 use spec_format::read_look;
+use spec_report_rust_proto::ledare::{Pex, pex::Level};
 use spec_runner::compile::{Analysis, Simulation, analysis};
 
 use crate::activities::{Published, chosen_activities, listing, published, unpublished};
@@ -317,7 +318,7 @@ fn the_plan_lists_each_call_with_its_stored_entry_and_its_simulation() {
         ..Default::default()
     };
     assert_eq!(
-        listing(&chosen, &Round::of(&simulations)),
+        listing(&chosen, &entries(), &Round::of(&simulations)),
         "query q: activity swing, the electromigration pool of the schematic-level circuit, 2 calls
   call swing/5
     as written: corner ff, passive corner tt, 125 degC, supply 1.1 of the nominal
@@ -333,4 +334,65 @@ fn the_plan_lists_each_call_with_its_stored_entry_and_its_simulation() {
       simulation 0: tran to 4e-09 s in steps of 1e-12 s, read from 2e-09 s
 "
     );
+    // Of a block with a layout, the pool's netlist, and how much of its wiring
+    // it has.
+    let extracted = ElectromigrationEntries {
+        extracted: true,
+        pex: MessageField::some(Pex {
+            stated: Level::REDUCED.into(),
+            used: Level::REDUCED.into(),
+            extracted_nodes: 176,
+            simulated_nodes: 35,
+            ..Default::default()
+        }),
+        ..entries()
+    };
+    let listed = listing(&chosen, &extracted, &Round::of(&simulations));
+    assert_eq!(
+        listed.lines().take(2).collect::<Vec<_>>(),
+        [
+            "the electromigration pool's extracted netlist: extracted wiring reduced, from 176 nodes to 35",
+            "query q: activity swing, the electromigration pool of the extracted netlist, 2 calls",
+        ]
+    );
+}
+
+/// Of an extraction, an entry publishes the current into a terminal as the sum
+/// of its units' sources, and the voltage at a terminal or a port as the mean of
+/// nets, each read by its word.
+#[test]
+fn a_terminal_of_an_extraction_is_its_units() {
+    let each = ["VMETERED0_s".to_string(), "VMETERED1_s".to_string()];
+    let terms = [("DUT.mid", 0.5), ("DUT.mid.s1", 0.5)].map(|(net, weight)| mean::Term {
+        net: net.to_string(),
+        weight,
+        ..Default::default()
+    });
+    let path = |vector| Path {
+        path: "DUT/M1.s".to_string(),
+        vector: Some(vector),
+        ..Default::default()
+    };
+    let entry = Stored {
+        paths: vec![
+            path(path::Vector::Sources(Box::new(Sources {
+                sources: each.to_vec(),
+                ..Default::default()
+            }))),
+            path(path::Vector::Mean(Box::new(Mean {
+                terms: terms.to_vec(),
+                ..Default::default()
+            }))),
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        published(&entry, &term("i", Kind::Terminal, "DUT/M1.s")),
+        Some(Published::Sources(&each))
+    );
+    assert_eq!(
+        published(&entry, &term("v", Kind::Terminal, "DUT/M1.s")),
+        Some(Published::Mean(&terms))
+    );
+    assert_eq!(published(&entry, &term("v", Kind::Net, "DUT/M1.s")), None);
 }

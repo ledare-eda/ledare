@@ -28,12 +28,15 @@ use circuit::devices::{PassiveKinds, pdk_passive_kinds};
 use circuit_rust_proto::ledare::Package;
 use data_spec_rust_proto::ledare::spec::DataSpec;
 use descriptor_answers_rust_proto::ledare::DescriptorAnswers;
+use dut_rust_proto::ledare::dut::BlockUnderTest;
 use ledare_literals::quoted;
 use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::{Preparation, WorkflowState};
 use signoff_measure::extract::Analysis;
+use signoff_measure::extracted::Extraction;
 use signoff_measure::hooks::{DataSpecHooks, HooksSource};
 use signoff_measure::identity::{PoolIdentity, digest, pool_identity};
+use signoff_measure::transform::Under;
 use signoff_prepared::{
     Fault, Measurement, Next, Simulation, Start, decoded, last_stage, plan_stage, read,
     value_error, write_simulations,
@@ -95,6 +98,9 @@ pub struct Given {
     pub answers_bytes: Vec<u8>,
     pub max_conditions: Option<usize>,
     pub circuit_only: bool,
+    /// Of a block with a layout: its extraction, of the block under test of its
+    /// spec's check after layout, and that file's bytes.
+    pub extracted: Option<(Extraction, Vec<u8>)>,
 }
 
 /// The paths of a pool's files, as its action names them.
@@ -111,6 +117,7 @@ pub struct Paths {
     pub answers: PathBuf,
     pub max_conditions: Option<usize>,
     pub circuit_only: bool,
+    pub block_under_test: Option<PathBuf>,
 }
 
 impl Given {
@@ -129,6 +136,13 @@ impl Given {
         let facts: SimulatorFacts = decoded(&facts_bytes)?;
         let circuit_bytes = read(&paths.circuit)?;
         let circuit = decoded(&circuit_bytes)?;
+        let extracted = match &paths.block_under_test {
+            Some(path) => {
+                let bytes = read(path)?;
+                Some((extraction(&decoded(&bytes)?, &circuit)?, bytes))
+            }
+            None => None,
+        };
         let spec = match &paths.spec {
             Some(path) => {
                 let bytes = read(path)?;
@@ -157,6 +171,7 @@ impl Given {
             answers_bytes,
             max_conditions: paths.max_conditions,
             circuit_only: paths.circuit_only,
+            extracted,
         })
     }
 
@@ -205,6 +220,7 @@ impl Given {
             max_conditions: self.max_conditions.map(|most| most as u64),
             logical,
             circuit_only: self.circuit_only,
+            block_under_test: self.extracted.as_ref().map(|(_, bytes)| bytes.clone()),
             ..Default::default()
         })
     }
@@ -242,6 +258,15 @@ impl Given {
         })
     }
 
+    /// What the pool simulates: the block's extraction where it has one, else
+    /// its schematic.
+    pub fn under(&self) -> Under<'_> {
+        Under {
+            circuit: &self.circuit,
+            extracted: self.extracted.as_ref().map(|(found, _)| found),
+        }
+    }
+
     /// The first of `conditions` that the pool plans: all of them, but the
     /// first `--max-conditions` where it is given.
     pub fn planned(&self, mut conditions: Vec<Condition>) -> Vec<Condition> {
@@ -250,6 +275,19 @@ impl Given {
         }
         conditions
     }
+}
+
+/// The extraction that `block` is of, a block under test of a check after
+/// layout, of the block whose circuit is `circuit`.
+fn extraction(block: &BlockUnderTest, circuit: &Package) -> Result<Extraction, Fault> {
+    let placed = signoff_measure::transform::flat_devices(circuit)?;
+    let fixture = block
+        .dut
+        .as_option()
+        .ok_or_else(|| value_error("the block under test has no circuit".to_string()))?;
+    let mut found = Extraction::of(fixture, circuit, &placed)?;
+    found.pex = block.report.pex.as_option().cloned();
+    Ok(found)
 }
 
 /// What an entry of a pool measures, of a DC state or an activity by its
@@ -394,26 +432,26 @@ fn grouped_by(entry: &Entry) -> Grouped {
 }
 
 /// The union of PDK passive kinds placed across every package submitted by
-/// `simulations` (`circuit::devices::pdk_passive_kinds`, which treats a
-/// module of cards as `PassiveKinds::ALL`). A simulation without a testbench
-/// is conservatively treated as `PassiveKinds::ALL`.
-pub fn passive_kinds_of(simulations: &[Simulation]) -> PassiveKinds {
+/// `simulations`, each package's as `placed` tells it
+/// (`circuit::devices::pdk_passive_kinds`, which treats a module of cards as
+/// `PassiveKinds::ALL`, or `signoff_measure::transform::passive_kinds`, which
+/// knows those of an extraction). A simulation without a testbench is
+/// conservatively treated as `PassiveKinds::ALL`.
+pub fn passive_kinds_of(
+    simulations: &[Simulation],
+    placed: impl Fn(&Package) -> PassiveKinds,
+) -> PassiveKinds {
     let mut found = PassiveKinds::NONE;
     for simulation in simulations {
         let Some(testbench) = simulation.fixture.testbench.as_option() else {
             return PassiveKinds::ALL;
         };
-        found = found.union(pdk_passive_kinds(testbench));
+        found = found.union(placed(testbench));
         if found == PassiveKinds::ALL {
             return found;
         }
     }
     found
-}
-
-/// Whether every package that `simulations` submit places no PDK passive.
-pub fn place_no_pdk_passive(simulations: &[Simulation]) -> bool {
-    !passive_kinds_of(simulations).any()
 }
 
 /// Whether the simulator holds `condition` as a condition that it
@@ -486,9 +524,11 @@ fn passive_group_of<'f>(
 
 /// `logical`, a pool's logical entries in their order, grouped
 /// (`GROUPING`): logical entries that differ only in their condition's
-/// passive corner share the stored entry of the first of them where the
-/// simulator's deck compiler produces identical decks for those passive
-/// corners:
+/// passive corner share the stored entry of the first of them where those
+/// passive corners give the same devices, as the kinds of the PDK's passives
+/// that its stage 0 places, `first`, show (the deck compiler's decks are then
+/// identical, but for the sections of an extraction's deck, which nothing in
+/// it uses):
 /// - All passive corners share one stored entry when stage 0 places no PDK
 ///   passive (`PassiveKinds::NONE`).
 /// - Passive corners in the same `SimulatorFacts` `resistor_only_groups` or
@@ -505,7 +545,7 @@ fn passive_group_of<'f>(
 /// does not build stage 0 here.
 pub fn pooled(
     logical: Vec<Entry>,
-    mut first: impl FnMut(&Entry) -> Result<Vec<Simulation>, Fault>,
+    mut first: impl FnMut(&Entry) -> Result<PassiveKinds, Fault>,
     facts: &SimulatorFacts,
 ) -> Pooled {
     let keys: Vec<Grouped> = logical.iter().map(grouped_by).collect();
@@ -535,9 +575,7 @@ pub fn pooled(
             {
                 return None;
             }
-            first(&logical[index])
-                .ok()
-                .map(|simulations| passive_kinds_of(&simulations))
+            first(&logical[index]).ok()
         });
         if let Some(entry_kinds) = resolved_kinds
             && let Some(rep) = passive_group_of(&logical[index].condition, entry_kinds, facts)
@@ -590,6 +628,11 @@ pub trait Measuring {
         sessions: Vec<Vec<Analysis>>,
     ) -> Result<Next, Fault>;
 
+    /// The PDK passive kinds that `simulations`, of one of its stages, place.
+    fn passives(&self, simulations: &[Simulation]) -> PassiveKinds {
+        passive_kinds_of(simulations, pdk_passive_kinds)
+    }
+
     fn published(&self, _pooled: &Pooled) -> Result<Vec<u8>, Fault> {
         Err(value_error("the pool publishes nothing of its entries"))
     }
@@ -632,7 +675,10 @@ impl<'c> Catalog<'c> {
     /// allowed by the group (`PassiveKinds::subset_of`).
     fn submitted(&self, k: usize, simulations: &[Simulation]) -> Result<(), Fault> {
         if self.pooled.stored[k].len() > 1
-            && !passive_kinds_of(simulations).subset_of(self.pooled.kinds[k])
+            && !self
+                .measuring
+                .passives(simulations)
+                .subset_of(self.pooled.kinds[k])
         {
             return Err(value_error(format!(
                 "{}: a stage of its group places a PDK passive kind its group doesn't allow, so \
@@ -780,14 +826,16 @@ impl Flags {
             answers: PathBuf::from(self.required(answers)?),
             max_conditions,
             circuit_only: self.given("circuit-only"),
+            block_under_test: path("block-under-test")?,
         })
     }
 }
 
 /// What a pool's files and its readings' action take of a pool's files:
 /// the flags of `Flags::paths`, but its answers'.
-pub const POOL_FLAGS: [&str; 9] = [
+pub const POOL_FLAGS: [&str; 10] = [
     "block",
+    "block-under-test",
     "pdk",
     "descriptor",
     "facts",

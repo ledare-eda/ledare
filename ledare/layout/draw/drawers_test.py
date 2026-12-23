@@ -299,7 +299,7 @@ class DiagramDrawerTest(unittest.TestCase):
         self.assertNotIn("no_end_pads", said)
         # The order has no place, which its rows name as their source: the
         # diagram labels it by its text, which their reasons quote.
-        self.assertIn("above(t_d, m1): t_d.d/m1.d.sd.1-d_col", said)
+        self.assertIn("top_to_bottom(t_d, m1): t_d.d/m1.d.sd.1-d_col", said)
         self.assertNotIn(": the order of ", said)
         # The room that it needs, said by the diagram's statement that pins
         # the gap, at its line, the least that would hold and where it

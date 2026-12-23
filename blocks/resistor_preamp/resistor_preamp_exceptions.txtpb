@@ -60,15 +60,15 @@ guideline_decline {
 guideline_decline {
   check: "preferred_resistor_currents"
   pdk: "sky130A"
-  why: "steered, a load carries the whole tail, about 385 uA per um of its "
+  why: "steered, a load carries the whole tail, about 414 uA per um of its "
        "three strips, within the 500 uA that its models hold; the 100 uA that "
        "SKY130 prefers would take twelve strips a load, of 23.18 um each, "
        "matching the former 2.19 kOhm loads; no layout of that alternative was "
        "drawn, whose capacitance was estimated, on the picture's layout, to "
        "take the former design to about 625 MHz after layout, below the 732 "
        "MHz that its use then required"
-  item { name: "R1" at_most: 3.9 }
-  item { name: "R2" at_most: 3.9 }
+  item { name: "R1" at_most: 4.2 }
+  item { name: "R2" at_most: 4.2 }
 }
 
 # Single cuts stated in `resistor_preamp.stk`, pinned by exact count per net

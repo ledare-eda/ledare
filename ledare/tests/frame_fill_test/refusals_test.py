@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -135,6 +136,21 @@ def different_mos_geometry_schematic(p: FrameFillParameters, pdk: Pdk) -> str:
     """
 
 
+def _diagram(
+    path: Path,
+    block: str,
+    descriptors: Path,
+    *,
+    generator: Generator[FrameFillParameters] | None = None,
+) -> diagram_drawer.DiagramLayout:
+    """The layout of the diagram at `path`, of `block`'s schematic."""
+    return diagram_drawer.DiagramLayout(
+        block_lib.load(block).generator if generator is None else generator,
+        diagram.Diagram(path, descriptors, _PDKS, block),
+        _Files.programs,
+    )
+
+
 def _refusal(
     path: Path,
     block: str,
@@ -145,11 +161,7 @@ def _refusal(
 ) -> str:
     """The words with which the diagram at `path`, of `block`'s schematic,
     is refused on `pdk`."""
-    layout = diagram_drawer.DiagramLayout(
-        block_lib.load(block).generator if generator is None else generator,
-        diagram.Diagram(path, descriptors, _PDKS, block),
-        _Files.programs,
-    )
+    layout = _diagram(path, block, descriptors, generator=generator)
     try:
         layout.draw(FrameFillParameters(), pdk_testing.load(pdk))
     except LayoutError as error:
@@ -230,12 +242,42 @@ class RefusalsTest(unittest.TestCase):
                     words,
                 )
 
-    def test_align_lines_refuses_grid_parity_mismatch(self) -> None:
+    def test_a_subcells_pinned_gap_that_puts_its_axis_off_the_grid_is_named(
+        self,
+    ) -> None:
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):
                 words = _refusal(_Files.parity, _CELLS, _Files.cells_descriptors, pdk)
-                self.assertIn("can't stand level on the", words)
-                self.assertIn("grid parity", words)
+                self.assertRegex(
+                    words,
+                    r"the axis of subcell `odd_quad` in row 'stage' of frame 'left' "
+                    r"\(y = \d+\.5 nm in it\) and the middle of rail 'ground_c' of frame "
+                    r"'bias' \(y = \d+ nm in it\) can't stand level: every shape stands on "
+                    r"the 5 nm grid, and the axis of subcell `odd_quad` in row 'stage' "
+                    r"stands half a grid step off it, since it halves the gap that "
+                    r"`exact_gap\(upper, lower, 3005\)` pins in its layout: make that "
+                    r"gap 3010 nm or, where the rules allow it, 3000 nm$",
+                )
+
+    def test_a_free_gap_stands_a_subcells_axis_on_the_grid(self) -> None:
+        """The diagram that a pinned gap of 3005 nm refuses draws where the
+        gap is at least that, a grid step wider: as one of at least 3010 nm."""
+        pinned = "exact_gap(upper, lower, 3005)"
+        text = _Files.parity.read_text()
+        self.assertEqual(text.count(pinned), 1)
+        with tempfile.TemporaryDirectory() as directory:
+            for pdk in _PDKS:
+                with self.subTest(pdk=pdk):
+                    drawn = []
+                    for nm in (3005, 3010):
+                        path = Path(directory, f"free_{nm}.stk")
+                        path.write_text(
+                            text.replace(pinned, f"least_gap(upper, lower, {nm})")
+                        )
+                        layout = _diagram(path, _CELLS, _Files.cells_descriptors)
+                        cell = layout(FrameFillParameters(), pdk_testing.load(pdk))
+                        drawn.append(cell.library(pdk).SerializeToString())
+                    self.assertEqual(drawn[0], drawn[1])
 
     def test_align_lines_refuses_passive_row_pair_only_frame(self) -> None:
         for pdk in _PDKS:

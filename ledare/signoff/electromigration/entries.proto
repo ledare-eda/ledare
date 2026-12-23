@@ -13,6 +13,8 @@ syntax = "proto3";
 
 package ledare;
 
+import "ledare/spec/spec_report.proto";
+
 message ElectromigrationEntries {
   // Each activity that the block's spec declares, in its order, each with
   // the conditions of the use that the pool plans it at. None of a pool that
@@ -20,6 +22,12 @@ message ElectromigrationEntries {
   repeated Activity activities = 1;
   // Each stored entry of an activity, in the order of the stored entries.
   repeated Stored stored = 2;
+  // Whether the pool simulates the extraction of the block's layout; else its
+  // schematic.
+  bool extracted = 3;
+  // How much of the extraction's wiring the pool simulates, by the block's
+  // `pex`; unset where it simulates all of it, and of a schematic.
+  Pex pex = 4;
 
   // A condition of the use, every field of it, as the pool's planning
   // holds it (`signoff_readings::Condition`).
@@ -90,6 +98,27 @@ message ElectromigrationEntries {
       // (proposals/done/names_and_terminals.md, step 5, "In a look"). None of a
       // body, a MOSFET's `b` or a resistor's `body`, which no reading takes.
       string reading = 4;
+      // Of an extraction, whose device is several units: the currents through
+      // the 0 V source of each, whose sum is the current into the terminal.
+      Sources sources = 5;
+      // Of an extraction: the voltage at a device's terminal, the mean of its
+      // units', or at an instance's port, of its points' nodes.
+      Mean mean = 6;
+    }
+  }
+
+  message Sources {
+    repeated string sources = 1;
+  }
+
+  // A weighted sum of the voltages of the testbench's nets, its weights
+  // summing to 1.
+  message Mean {
+    repeated Term terms = 1;
+
+    message Term {
+      string net = 1;
+      double weight = 2;
     }
   }
 }

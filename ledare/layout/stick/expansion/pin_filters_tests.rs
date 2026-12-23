@@ -89,7 +89,7 @@ fn pin_filter_splits_cuts_and_no_end_pads_on_unmirrored_cell_row() {
 }
 
 #[test]
-fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_of_and_passives() {
+fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_to_right_and_passives() {
     // 1. Two separate subset wires on one track (testing distinct wire names
     //    and multi-shape `X1.y` selection).
     let two_wires = stages(
@@ -112,7 +112,7 @@ fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_of_and_
         ]
     );
 
-    // 2. Column placed between two split filtered joins + `left_of` against a
+    // 2. Column placed between two split filtered joins + `left_to_right` against a
     //    filtered `contact_set` + flush column on m3 with filtered `centred_on`.
     let column_between = "layout(
     frames = [
@@ -147,11 +147,12 @@ fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_of_and_
         ),
     ],
     statements = [
-        left_of(mid_col, contact_set(stages, net(\"mid\"), only = [port(\"X2.a\")])),
+        left_to_right(mid_col, contact_set(stages, net(\"mid\"), only = [port(\"X2.a\")])),
     ],
 )
 ";
-    let exp = expanded(column_between).expect("split joins with column and filtered over/left_of");
+    let exp =
+        expanded(column_between).expect("split joins with column and filtered over/left_to_right");
     closed(&exp);
     let graph = exp.graph.as_option().expect("graph");
     assert!(
@@ -160,7 +161,7 @@ fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_of_and_
             .iter()
             .any(|o| o.label.contains("only = [port(\"X2.a\")]")
                 && o.items.iter().any(|i| i == "native.stages.X2.a")),
-        "expected left_of order targeting X2.a support alone"
+        "expected left_to_right order targeting X2.a support alone"
     );
     assert!(
         !graph
@@ -168,7 +169,7 @@ fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_of_and_
             .iter()
             .any(|o| o.label.contains("only = [port(\"X2.a\")]")
                 && o.items.iter().any(|i| i.contains("X1.y"))),
-        "left_of on only=[\"X2.a\"] must not emit order against X1.y"
+        "left_to_right on only=[\"X2.a\"] must not emit order against X1.y"
     );
 
     // 3. Passive row (`resistors("R1 R2")`) on shared net `"mid"` (`R1.b`, `R2.a`).

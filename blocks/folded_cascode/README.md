@@ -415,20 +415,20 @@ nearest point is 44 % of its tolerance, where the picture's was 61 %.
   track below, so that `f1`'s and `f2`'s capacitances to `ibias` came 107 % of
   the symmetry test's tolerance apart, and to `tail`, below the crossing, 51 %.
   So the diagram holds the pads above `fc3`'s wires, by two orders,
-  `above(ibias_left_diode, fc3_f1, layers = ["m2"])` and its mirror image: 23.0
-  % and 17.0 %, for 11 µm² more area.
+  `top_to_bottom(ibias_left_diode, fc3_f1, layers = ["m2"])` and its mirror
+  image: 23.0 % and 17.0 %, for 11 µm² more area.
 - **`fc0`'s wires above `tail1`'s vias.** The folding nodes' crossing stands
   above `tail1`, whose wire lands on `tail`'s columns by via2s whose `m2` pads
   rise past it. The frame keeps the tracks' wires in their written order, not
   their joins' pads, so nothing stated holds those pads below `fc0`'s wires, the
   order that Ledare's crossings cases state for their lowest tracks
   (proposals/done/lowering_objective.md, step 7). The diagram states it,
-  `above(fc0, tail1_left, layers = ["m2"])` and its mirror image, as a guard:
-  the lowering already stands them so. The cell draws the same shapes, which its
-  layout golden holds, though 42 of its GDS file's 4,813 elements are written in
-  another order, through the owners of its vias' labels; its extracted circuit
-  is the same but for its first line, the source GDS's hash, and its symmetry
-  report and its figures are the same.
+  `top_to_bottom(fc0, tail1_left, layers = ["m2"])` and its mirror image, as a
+  guard: the lowering already stands them so. The cell draws the same shapes,
+  which its layout golden holds, though 42 of its GDS file's 4,813 elements are
+  written in another order, through the owners of its vias' labels; its
+  extracted circuit is the same but for its first line, the source GDS's hash,
+  and its symmetry report and its figures are the same.
 - **The crossings' middle tracks' free ends, unplaced.** Each crossing's outer
   tracks' ends are placed by those tracks' own `mirror_x`. The middle tracks'
   can't be: on each the other net's wire runs across the axis from its column to
@@ -1244,7 +1244,9 @@ and 1.1 of the supply, a `vss` strap joined at one end carries 0.621 mA per µm
 on average over the slewing, 0.93 of the limit (0.619, 0.92, at `idle` before
 step 8c), and a `vdd` strap's landing on the bottom rail 0.164 mA a cut on its
 two `via1`s, 0.91; the tail's `m3` column, at its least width, 0.70, its 265 µA
-3.9 % more than at tt and the nominal supply.
+3.9 % more than at tt and the nominal supply. Those are of the schematic. After
+layout, which the test simulates since 2026-12, the `vss` strap carries the most
+at `idle`, 0.662 mA per µm at ff and 1.1 of the supply, 0.99 of the limit.
 
 Its inputs are a differential pair (`M1`/`M2` mirrored), so the spec says which
 of its hooks hold each input above the other (decisions/specs.md, "A block with

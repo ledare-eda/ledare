@@ -219,8 +219,8 @@ that `ledare_values` wrote, with a parent's children's filled in. Keyed in the
 order of `processes`.""",
         "pdks": """Dict from each of the block's processes (short PDK name) to
 its `PdkInfo` (ledare/pdk.bzl), forwarded from its facts (`name_facts`).""",
-        "pex": """How much of its extracted wiring the simulations of its
-spec check after layout have, its `pex` or the default (`pex_of` in
+        "pex": """How much of its extracted wiring its simulations after
+layout have, its spec check's and its sign-off checks', its `pex` or the default (`pex_of` in
 ledare/block_attributes.bzl): "full", "reduced",
 "aggressively_reduced" or "capacitance_only", or "none" of a target without a layout.""",
         "pex_overrides": """Dict from the text of a block's Label below this

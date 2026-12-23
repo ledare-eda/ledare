@@ -44,6 +44,40 @@ class AnalysisTest(unittest.TestCase):
         # The ends between samples are interpolated.
         self.assertAlmostEqual(analysis.integral([0, 1, 2], [0, 2, 4], 0.5, 1.5), 2)
         self.assertAlmostEqual(analysis.integral([0, 1], [3, 3], 0.25, 0.75), 1.5)
+        # Of each step, its ends' between samples too.
+        np.testing.assert_allclose(
+            analysis.step_integrals([0, 1, 2], [0, 2, 4], 0.5, 1.5), [0.75, 1.25]
+        )
+
+    def test_driven_charges_of_a_current_that_rings(self) -> None:
+        """A current that alternates about its value on every step, as the
+        trapezoidal rule rings after an ideal edge, drives its value's
+        charge, not half of the ringing's: about 1 uA, about -1 uA, which
+        drives nothing, and about nothing."""
+        t = np.linspace(0, 1.5e-9, 201)
+        ringing = 95e-6 * (-1.0) ** np.arange(len(t))
+        for value, charge in ((1e-6, 1.5e-15), (-1e-6, 0.0), (0.0, 0.0)):
+            with self.subTest(value=value):
+                current = value + ringing
+                charges = analysis.driven_charges(t, current, 0, 1.5e-9)
+                self.assertEqual(len(charges), 200)
+                self.assertAlmostEqual(float(np.sum(charges)), charge, delta=1e-24)
+                # The samples more than 0 alone add half of its amplitude.
+                self.assertGreater(
+                    analysis.integral(t, np.maximum(current, 0), 0, 1.5e-9), 70e-15
+                )
+
+    def test_driven_charges_of_a_smooth_current(self) -> None:
+        """A current that doesn't ring drives the charge of its samples more
+        than 0, and gets no credit for what the circuit gives back: of two
+        periods of a sine, the charge of its two positive halves, 2 each."""
+        t = np.linspace(0, 4 * math.pi, 801)
+        # Its zeros are between samples.
+        current = np.sin(t - 0.004)
+        driven = float(np.sum(analysis.driven_charges(t, current, 0, 4 * math.pi)))
+        self.assertAlmostEqual(driven, 4, delta=4e-4)
+        samples = analysis.integral(t, np.maximum(current, 0), 0, 4 * math.pi)
+        self.assertAlmostEqual(driven, samples, delta=4e-4)
 
     def test_regeneration_offset(self) -> None:
         # A latch that regenerates from its input less its offset, with a

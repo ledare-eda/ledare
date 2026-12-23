@@ -92,6 +92,7 @@ rust_library(
         "//ledare/spec/runner",
         "//ledare/spec/runner:data_spec_rust_proto",
         "//ledare/spec/runner:decode",
+        "//ledare/spec/runner:dut_rust_proto",
         "//ledare/spec/runner:fixtures",
         "//ledare/spec/runner:preparation_rust_proto",
         "//ledare/toolbox/ngspice:simulation_rust_proto",
@@ -152,6 +153,7 @@ _LAYOUT_POOLS_TEST_DATA = {
 }
 
 _LAYOUT_POOLS_TEST_DEPS = [
+    "//ledare/spec:spec_report_rust_proto",
     "//ledare:parameters_rust_proto",
     "//ledare/sim:index_rust_proto",
     "//ledare/sim:result_rust_proto",

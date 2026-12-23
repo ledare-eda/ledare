@@ -37,7 +37,7 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
         ),
     ],
     statements = [
-        left_of(e, a, layers = [\"m2\"]),
+        left_to_right(e, a, layers = [\"m2\"]),
     ],
     interface = interface(
         exports = [
@@ -120,7 +120,7 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
     );
     assert_eq!(
         variant.statements[0].text,
-        "left_of(e, a, layers = [\"m2\"])"
+        "left_to_right(e, a, layers = [\"m2\"])"
     );
 }
 

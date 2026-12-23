@@ -303,7 +303,7 @@ _BARE_CONFLICT_REFUSAL = (
     "  t_tail.tail/tail.tail.sd.3.via: its m1 by its cuts: "
     "t_tail.tail/tail.tail.sd.3.via.y >= "
     "$pad.t_tail.tail/tail.tail.sd.3.via.m1.y0 + 0.19 um\n"
-    "  above(tail, t_tail): row.tail above "
+    "  top_to_bottom(tail, t_tail): row.tail above "
     "t_tail.tail/tail.tail.sd.3-tail.tail.sd.4: $row.tail >= "
     "t_tail.tail/tail.tail.sd.3.via.y + 2.145 um\n"
     "  tail above taps as placed (160 nm, stated 0 nm), pinned: $row.tail <= 2.75 um\n"

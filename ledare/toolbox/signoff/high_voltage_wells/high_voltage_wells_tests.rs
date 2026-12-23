@@ -1511,3 +1511,66 @@ fn missing_or_uninvertible_transform_clears_well_part_holder() {
         assert_eq!(part.rects, expected_top, "{label}");
     }
 }
+
+/// A net of an extraction, whose points a current moves apart, is as high as
+/// its lowest at a DC state; over a period, a port's net is read at the port,
+/// and another's highest is that of the terminal where it is lowest.
+#[test]
+fn a_net_of_an_extraction_is_high_where_every_point_of_it_is() {
+    let package = sky130a_inverter();
+    let units = ["MN#X0", "MP#X1", "MP#X2"].map(str::to_string);
+    let devices = signoff_devices::with_units(
+        signoff_devices::flat_devices(&package).expect("the inverter's devices"),
+        units.iter(),
+    );
+    let on = inverter_terminals(&package, &devices);
+    let readings = alone(Measured::Held(Box::new(held(&[
+        ("MN#X0", &[("d", 0.8), ("g", 0.9), ("s", 0.1), ("b", 0.0)]),
+        ("MP#X1", &[("d", 0.9), ("g", 0.9), ("s", 1.7), ("b", 1.8)]),
+        ("MP#X2", &[("d", 0.7), ("g", 0.9), ("s", 1.75), ("b", 1.8)]),
+    ]))));
+    let read = signoff_readings::voltages(PoolPart::of(&readings)).expect("the readings' voltages");
+    let state = read.states.values().next().expect("a DC state");
+    let found: BTreeMap<String, f64> = net_voltages(&on, state).into_iter().collect();
+    let expected: BTreeMap<String, f64> = [("y", 0.7), ("a", 0.9), ("vdd", 1.7), ("vss", 0.0)]
+        .into_iter()
+        .map(|(net, volts)| (net.to_string(), volts))
+        .collect();
+    assert_eq!(found, expected);
+
+    // vdd rings to 1.9 V at each source, and holds at the port; y is read as
+    // a net inside the block, of no port here.
+    let (low, rail, ringing): (&[f64], &[f64], &[f64]) = (&[0.0; 3], &[1.8; 3], &[1.7, 1.9, 1.8]);
+    let (near, far): (&[f64], &[f64]) = (&[0.0, 2.0, 1.8], &[0.0, 1.5, 1.7]);
+    let readings = alone(Measured::Cycled(Box::new(cycled(
+        &[1e-9, 2e-9, 3e-9],
+        &[
+            ("MN#X0", &[("d", far), ("g", low), ("s", low), ("b", low)]),
+            (
+                "MP#X1",
+                &[("d", near), ("g", low), ("s", ringing), ("b", ringing)],
+            ),
+            (
+                "MP#X2",
+                &[("d", near), ("g", low), ("s", ringing), ("b", ringing)],
+            ),
+            (
+                signoff_devices::PORTS,
+                &[("a", low), ("vdd", rail), ("vss", low)],
+            ),
+        ],
+    ))));
+    let read = signoff_readings::voltages(PoolPart::of(&readings)).expect("the readings' voltages");
+    let period = read.periods.values().next().expect("a period");
+    let fetch = |reading: usize, device: usize| -> Result<Terminals, Fault> {
+        Ok(signoff_readings::device(
+            &readings,
+            &signoff_readings::Plots::none(),
+            reading,
+            device,
+        )?)
+    };
+    let found = net_peaks(&on, period, &fetch).expect("the peaks");
+    let volts = |net: &str| found.get(&net.to_string()).expect("its peak").volts;
+    assert_eq!((volts("vdd"), volts("y")), (1.8, 1.7));
+}

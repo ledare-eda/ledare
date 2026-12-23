@@ -13,17 +13,32 @@ use reference_kinds::Wanted;
 use super::Structure;
 use crate::columns::{AXES, bare, read_as};
 use crate::diagnostic::{Diagnostic, File};
-use crate::model::{Argument, Conditions, Look, Place, Query, monte_carlo, query, simulated};
+use crate::model::{
+    Argument, Conditions, Look, NetGroup, Place, Query, monte_carlo, query, simulated,
+};
 use crate::names::{self, Key, LEAST_SAMPLES};
 use crate::print;
 use crate::read::{
-    MASKED, UNLABELLED, WITHOUT_NONE, mask_listed_refusal, named_refusal, simulated_name,
+    GROUPED, MASKED, ONE_POPULATION, UNLABELLED, WITHOUT_NONE, group_list, mask_listed_refusal,
+    named_refusal, simulated_name,
 };
-use crate::references::held_to;
+use crate::references::{held_to, written};
 
 /// The words of a query's `simulate`, which a measure written whole names no
 /// type by, as a file reads each as itself.
-const SIMULATE_WORDS: &[&str] = &["altered", "bench", "gradients", "monte_carlo"];
+const SIMULATE_WORDS: &[&str] = &[
+    "altered",
+    "bench",
+    "gradients",
+    "monte_carlo",
+    "wiring_ablation",
+];
+
+/// Whether a measure of `asked` is a population of cases of its wiring.
+pub(crate) fn ablates(asked: &Query) -> bool {
+    matches!(&asked.source, Some(query::Source::Simulate(planned))
+        if planned.measures.iter().any(|measure| measure.wiring_ablation.is_set()))
+}
 
 /// Every fault of `look`'s structure.
 pub fn look(look: &Look) -> Vec<Diagnostic> {
@@ -159,6 +174,12 @@ impl Structure {
             );
         }
         if let Some(seeds) = asked.seeds.as_option() {
+            if ablates(asked) {
+                self.error(
+                    &seeds.place,
+                    format!("query {name} plans a wiring ablation, whose cases are no Monte Carlo samples, which seeds keeps: ablate the wiring in a query of its own"),
+                );
+            }
             if seeds.values.is_empty() {
                 self.error(
                     &seeds.place,
@@ -283,6 +304,12 @@ impl Structure {
                         );
                     }
                     self.mask(samples.mask.as_ref());
+                    if let Some(ablation) = measure.wiring_ablation.as_option() {
+                        self.error(&ablation.place, ONE_POPULATION);
+                    }
+                }
+                if let Some(ablation) = measure.wiring_ablation.as_option() {
+                    self.together(&ablation.together);
                 }
                 let known_as = simulated_name(measure);
                 if !known_as.is_empty() {
@@ -318,6 +345,33 @@ impl Structure {
             {
                 Some(why) => self.error(&path.place, why),
                 None => listed.push(&path.name),
+            }
+        }
+    }
+
+    /// That `groups`, a wiring ablation's, are as the reader reads them: each
+    /// named once, of one or more of what a group lists, each once.
+    fn together(&mut self, groups: &[NetGroup]) {
+        let named = groups.iter().map(|group| (&*group.name, &*group.place));
+        self.keys("together", Some(Key::Group), true, named);
+        for group in groups {
+            if group.nets.is_empty() {
+                self.error(&group.place, group_list(&group.name));
+            }
+            let what = format!("each of {}", group.name);
+            let wanted = Wanted {
+                what: &what,
+                ..GROUPED
+            };
+            let mut seen: Vec<String> = Vec::new();
+            for net in &group.nets {
+                let as_written = written(net);
+                if let Err(why) = held_to(&wanted, net) {
+                    self.error(&net.place, why);
+                } else if seen.contains(&as_written) {
+                    self.error(&net.place, names::twice(&group.name, &as_written));
+                }
+                seen.push(as_written);
             }
         }
     }

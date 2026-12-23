@@ -2311,7 +2311,7 @@ clock a pulse that rises half a period into each period: ComparatorCycles,
 ComparatorOffset and RegenerationOffset, in the library, the StrongARM's and the
 double tail's, and DecisionThreshold, the StrongARM's own; each reads the
 inputs' difference at the clock's rising edge, gives both outputs' reset levels,
-and integrates a cycle's supply and clocks' currents summed.** The two benches
+and adds up a cycle's charge from its supply and its clocks.** The two benches
 stepped their inputs alike, a quarter of a period into each period over an edge,
 and read each decision, its time and its window alike; where they differed, the
 types unify each difference, moving only the StrongARM's figures, by rounding
@@ -2324,8 +2324,10 @@ types"):
   `reset_low`, and each spec reads its own: no flag, and no figure moves.
 - *The energy:* the StrongARM integrated its supply's current and its clocks'
   each apart and added them, the double tail added the currents and integrated
-  them once, which the type does, so that the StrongARM's energies move by the
-  two sums' rounding, 2.1e-16 of them at most at the nominal condition.
+  them once, which the type did at its port, moving the StrongARM's energies by
+  the two sums' rounding, 2.1e-16 of them at most at the nominal condition. The
+  type has since counted each clock's charge a time step at a time ("The charge
+  that a source drives into a circuit is counted by the time step, ...", below).
 - *The input:* the double tail's inputs are a DAC's top plates, which a step of
   its sources reaches only in part, so it read the inputs' difference at the
   clock's edge; the StrongARM's sources drive its inputs, and it read their
@@ -2412,6 +2414,40 @@ which makes another type, "A measurement type measures one thing of one kind of
 fixture; ..."); one warm-up for both (wrong for one comparator, above); the
 clock's period and edges as parameters (stated twice, the fixture's pulse's and
 the instance's, with nothing to hold them alike).
+
+**The charge that a source drives into a circuit is counted by the time step: a
+step's charge where it is more than 0, never the samples of its current that
+are.** A source that stands for a driver returns charge to ground that its
+supply gets no credit for, so the energy that a comparator's clocks and the
+current DAC's controls take (ComparatorCycles, CodeTransition) counts what they
+drive in and leaves out what they take back. Which is which is read of each time
+step's charge, by the trapezoidal rule (`analysis.driven_charges`). The running
+energy that `show` draws adds up the same charges, so that it ends at the
+figure. After an ideal edge, a transient that the trapezoidal rule integrates
+may ring: a current alternates about its value from step to step. That cancels
+within each step's charge, where the samples more than 0 alone would add half of
+the ringing's amplitude, as the types' readings did at first. Before layout,
+nothing damps the StrongARM's clock edges, and `clkb`'s source's current
+alternates by about ±95 µA through the evaluation: its worst energy per decision
+on sky130A read 490.9 fJ by the samples, 2.6 % within its 503.75 fJ limit and at
+a condition that isn't the worst, and reads 381.3 fJ by the time step, as Gear
+and a tenth of the step give it (the StrongARM's README, "Dummy switches",
+compares them). The two readings are one in the limit of short steps, and of a
+smooth current they differ only in the steps in which it changes sign: the
+current DAC's energies, integrated by Gear, moved by 0.42 % at most.
+EnergyPerCycle and the supply of ComparatorCycles count their source's net
+charge, in which the ringing cancels as it is. The function is `analysis`'s,
+beside `integral`, as a block's own type calls it too. *Rejected:* a spec that
+recomputes its worst condition by Gear and reports both figures (a second
+simulation, for a difference that the reading needn't have, at a condition that
+the ringing chose); Gear for the comparators' transients (it moves every figure
+of their waveforms, and is no nearer the refined energy); a resistance in the
+clocks' sources (200 Ω or more hides the ringing, but the comparators' clocks
+keep their ideal edges, as no use states what drives them: "A logic block's
+activity drives its input from gates, ..."); shorter steps for the samples'
+reading (at 1600 a period, four times the spec's, it is still about 2.5 % high);
+the clocks' net charge over the cycle (it credits a driver with what it returns
+to ground).
 
 **OutputNoise integrates each noise spectrum as a piecewise power law over its
 band `[start, stop]` and reads each `spot` density from the same segments.** Its
@@ -6530,38 +6566,39 @@ query simulates is `bench().<instance>`, named by its instance's name unless
 labelled, an
 `altered(bench().<instance>, testbench(...), <parameter> = ..., at = pvt(...))`
 or an instance written whole, each of the last two labelled, and any of them
-alone or as `monte_carlo(..., samples = n)`, which may say which devices draw
+alone, as `monte_carlo(..., samples = n)`, which may say which devices draw
 mismatch, `only = [...]` or `without = [...]` ("A look's population says which
-devices draw mismatch, ...", below); no gradients' cases, which the drawn
-layout's fingers shift. `testbench(...)` in `altered(...)` names no fixture, as
-it replaces the parameters of the instance's own; an instance written whole is
-written as a bench writes one, its doc too, which an instance copied from the
-bench keeps, but names its fixture as a look reads the bench's,
-`logic_transfer(bench().transfer, ...)`, and inside `testbench(...)` too,
-`testbench(bench().transfer, ...)`: the bench's own spelling,
-`logic_transfer(transfer, ...)`, is refused in a look, where the fixture's name
-is bound in the bench alone; and it is of no type named as `simulate`'s words,
-`altered`, `bench`, `gradients` and `monte_carlo`, which a file reads as
-themselves. Two measures known by one name are refused, as each names its calls.
-`seeds` are samples' numbers, from 1, each once, one or more, and refused of an
-activity's query, whose calls are of no population (proposals/done/looks.md,
-step 7); `named`, simulations' names, each once, one or more; `columns = []`
-reads as no columns, which the printer writes as none;
-`keep_bias_point = False`, as none. A column is a bare term, `v(net("outp"))`,
-`v(net("DUT/X1/mid"))`, `i(source("VDD"))` and, of an activity's query and of
-one that simulates, `i(term("DUT/M1.d"))`, named by its vector, as the format
-writes it, `v(net("outp"))`, or a column computed of terms and labelled with its
-name, `vod := v(net("outp")) - v(net("outn"))` (proposals/done/looks.md, step
-13; "A look's column is an expression over the rows of one plot, ...", below),
-so that two columns of one name, which the proposal refuses, are refused by the
-reader and the structure alike, and a computed column without a label is
-refused. *Rejected:* one keyword for choosing and for planning (they are two
-things, one choosing among calls that exist and the other planning calls, which
-the reading test's readers told apart by their words); a query without a source,
-of the target's (a look of several kinds of query, as the proposal's example,
-would then be several files); `analysis`, a word that chose a kind of plot (a
-query exports every kind that its calls' types planned, and the bias point is
-read with `keep_bias_point`).
+devices draw mismatch, ...", below), or as `wiring_ablation(...)` ("A look's
+wiring ablation is a population of the wiring's parts, ...", below); no
+gradients' cases, which the drawn layout's fingers shift. `testbench(...)` in
+`altered(...)` names no fixture, as it replaces the parameters of the instance's
+own; an instance written whole is written as a bench writes one, its doc too,
+which an instance copied from the bench keeps, but names its fixture as a look
+reads the bench's, `logic_transfer(bench().transfer, ...)`, and inside
+`testbench(...)` too, `testbench(bench().transfer, ...)`: the bench's own
+spelling, `logic_transfer(transfer, ...)`, is refused in a look, where the
+fixture's name is bound in the bench alone; and it is of no type named as
+`simulate`'s words, `altered`, `bench`, `gradients`, `monte_carlo` and
+`wiring_ablation`, which a file reads as themselves. Two measures known by one
+name are refused, as each names its calls. `seeds` are samples' numbers, from 1,
+each once, one or more, and refused of an activity's query, whose calls are of
+no population (proposals/done/looks.md, step 7); `named`, simulations' names,
+each once, one or more; `columns = []` reads as no columns, which the printer
+writes as none; `keep_bias_point = False`, as none. A column is a bare term,
+`v(net("outp"))`, `v(net("DUT/X1/mid"))`, `i(source("VDD"))` and, of an
+activity's query and of one that simulates, `i(term("DUT/M1.d"))`, named by its
+vector, as the format writes it, `v(net("outp"))`, or a column computed of terms
+and labelled with its name, `vod := v(net("outp")) - v(net("outn"))`
+(proposals/done/looks.md, step 13; "A look's column is an expression over the
+rows of one plot, ...", below), so that two columns of one name, which the
+proposal refuses, are refused by the reader and the structure alike, and a
+computed column without a label is refused. *Rejected:* one keyword for choosing
+and for planning (they are two things, one choosing among calls that exist and
+the other planning calls, which the reading test's readers told apart by their
+words); a query without a source, of the target's (a look of several kinds of
+query, as the proposal's example, would then be several files); `analysis`, a
+word that chose a kind of plot (a query exports every kind that its calls' types
+planned, and the bias point is read with `keep_bias_point`).
 
 **A look's columns and formulas are converted in a mode of their own of an
 expression's conversion (`expression::look_tree`), which alone admits `v` and
@@ -7284,6 +7321,188 @@ its own for the baseline, `none = True` (`only = []` says it); `without = []`
 accepted (it says what leaving it out says); a column of the tables for the mask
 (the query names its group, which a column would repeat at every row).
 
+**A look's wiring ablation is a population of the wiring's parts, each left out
+alone, whose cases one function makes of the block under test (#678).**
+`wiring_ablation(bench().decisions)` wraps any measure of a query that
+simulates, after layout, to find which of the wiring a figure comes of. It plans
+a call for each case at each condition: `all wiring`, `no wiring`, `C`, `R`,
+each class of capacitance, `C a|b`, and each net's resistance, `R a`. What a
+condition then states, and what a compile program does with it, is
+[netlists_and_simulation.md](netlists_and_simulation.md#the-simulator)'s, "A
+simulation's condition can leave out part of one extracted block's wiring, ...".
+
+- **One function, `spec_wiring_cases::cases`,** takes the lowered look and the
+  block under test that its pool plans on, reduced or not, and gives each
+  measure's cases. The planner has them beside the tests (`plan::Own::ablated`)
+  and `calls::chosen_calls` by the same function, so that a call's id ends in
+  the same case's place for both. Both give it the block of the look's own pool.
+  A look that reads the spec's pool too has two, and a `pex` that reduces the
+  wiring leaves each the wires that its own pool's loop breaks cut, so the
+  look's program takes the own pool's as `--own-block`, apart from `--block`. A
+  lowered measure has no population, and `Lowered::ablated` says that it is one.
+  On a circuit that isn't extracted, as the schematic on which `<name>_check`
+  plans, the only case is `all wiring`, so that the check holds the columns and
+  the window as of any query. The crate is apart from `spec_runner`, which
+  sign-off's planners link.
+- **The listing and the tables hold each call's case to the condition that its
+  pool planned,** and refuse one that differs, naming both
+  (`calls::Call::another_case`), as nothing else would show that a figure stands
+  under another case's name.
+- **`all wiring` states no ablation,** so that its request is that of the same
+  query without the word. That is the check's where the pool's block is. A look
+  whose loop breaks aren't the spec's has another block where a `pex` reduces
+  the wiring.
+- **A net and its mirror image are left out together,** by the symmetric and the
+  mirrored pairs of the block and of each block placed in it, at any depth. A
+  placed block that is its own mirror image pairs its inner nets by its own
+  pairs, and one of a pair by the other's. A net that one of its ports carries
+  out is its parent's, whose pairs give it an image or none. The walk is the
+  symmetry check's (`flat_mirror`, in ledare/circuit since), which says by
+  `Pairs` which pairs count: the check compares a block by its own mirrored
+  pairs and leaves a placed block's to that block's check, where here they
+  count, as an amplifier may declare no other and its inner nets would come
+  apart into one-sided classes. Where the pairs contradict each other each net
+  is alone, and the listing says why.
+- **A group that the look names counts as one net,** by its name,
+  `together = {"slices": [net("DUT/mid0"), net("DUT/mid1")]}`, in every class,
+  as `C slices|vdd`, and as `R slices` (wiring_groups.rs). `net(...)` and
+  `port(...)` list a net, `port("DUT/X1.p")` the one that the block around X1
+  has there, and `part("DUT/XD")` every net inside a placed block that no port
+  carries out. The author says what belongs together, which no rule here finds:
+  a parent's nets on an amplifier's inputs have no image where only the
+  amplifier's own pairs swap them, and are apart without a group.
+- **A group is found of the schematic alone,** so that `<name>_check` refuses,
+  each at its place, what the pool's planning would after layout: a net without
+  its mirror image, which would take out one side of a pair; a net listed twice,
+  in one group or two; a group with a net's name, whose cases would read as the
+  net's; a `part` that is a device or has no net of its own; what isn't inside
+  the block or isn't in its schematic. A net on a port is written as the port
+  (`port("DUT.outp")`), as a column's is. A group's name has the form of a
+  net's, a letter or an underscore and then letters, digits and underscores, so
+  that no name of a class reads two ways.
+- **A class's name is of the names that sign-off gives nets,** `XC/tail`, and
+  its message of their flat ones. The condition carries the name (`case`), so
+  that whatever describes a condition, in any round, names the case.
+- **The order is of falling capacitance, then of names,** and resistance after
+  it by names. So `largest = n` keeps the first *n* classes, each at its place,
+  and makes the others `C rest`.
+- **A net that a loop break of the measure cuts, and its mirror image,** keep
+  their resistance in every case, `R` and `no wiring` too, and have no case
+  `R a`, which the listing says. The break finds its cut in the net's
+  resistance, and the image's taken out alone would be an imbalance that the
+  case makes. So `R` takes out exactly what the cases `R a` do, as `C` does what
+  the classes do. A group with such a net keeps the resistance of all its nets,
+  by the same reason, so that naming one takes less out in `R` and `no wiring`.
+  The break's terminals are those that the planner resolves (`plan::inside`,
+  `plan::resolved_terminal`). `spec_runner breaks`, which finds such nets before
+  a `pex` reduces the wiring, makes no cases.
+- **More than 200 cases without `largest` are refused,** with their number, as a
+  layout has them and no author wrote them. The refusal names both ways to have
+  fewer, `largest` and a group. With `largest` nothing is.
+- **No case is one that a compile program refuses,** which would end the stage
+  for all: one that leaves nothing out isn't made, so that a wiring of
+  capacitance alone has no `R`; and a query that reads a net on which no device
+  is, or a placed block's port on one, itself or by its type's probe, is
+  refused, as a case can leave the net without a card.
+- **A call that can't be measured is a row that says why,** as any call's,
+  except that a search whose `advance` raises fails its pool's round, as in
+  every pool ("An error that a measurement type's plan or advance answers with,
+  ...").
+
+The format refuses the word in a spec, a population in it or around it,
+`extracted_net(...)` in its query's columns, whose node some cases lack, `seeds`
+beside it, and a target without `postlayout = True`. `<name>_plan` lists the
+cases with their capacitance. Tests: wiring_cases_tests.rs;
+`//framework_tests/private:wiring_cases_test`, of five extractions; and in
+`//framework_tests/private/looks`, `wiring_test`, of the buffer's delays, and
+`two_pools_test`, of a look that reads the spec's pool too. *Why:* a figure that
+falls short after layout raises the question of which wiring does it, which a
+downstream project answered by editing decks by hand for a day. *Rejected:* a
+kind of a measure's population in the format's model of a test (no spec has it,
+and every reader of a spec's populations would need an arm for it); the cases
+made in the planner as it builds each testbench (the look's choice of calls
+builds none, and would find a break's net another way); the images that the
+symmetry check compares by (a placed amplifier's input pair would be left out
+one side at a time, which measures an imbalance, with nothing to say so); the
+order by names alone (`largest` would move each case, and who reads the listing
+looks for the largest); a failure's case read off the message (a flat name
+doesn't give its path back, as a net may be named `X1.out`); a query of a net
+without a device let through (one refused case fails the pool's whole stage); a
+group that lacks an image completed with it (the listing would say `slices` of
+nets that the look doesn't list).
+
+**A look's wiring ablation writes each figure's table as text, one small file
+beside the Arrow tables, and its calls' cases into two columns of `calls.arrow`
+(#678, step 3).** The action that writes the tables writes
+`wiring_ablation/<query>/<measure>/<figure>.txt` (ablation_tables.rs), with no
+attribute, target or Python to ask for it.
+
+- **`calls.arrow` has `wiring_ablation`,** the case's name, by which a script
+  pairs cases, as a redraw moves a case's place in its call's id, **and
+  `wiring_ablation_capacitance`,** what it takes out, in F, null of an `R`; both
+  null of any other call. Only a look with the word has them, as an axis of the
+  block's own is a column only where a condition names it, so that every other
+  look's tables are the same to the byte.
+- **A file is named by the figure's field,** each run of characters but letters,
+  digits, `_`, `+` and `-` one dot, so that a shell needs no quotes. Its first
+  line is the field in full. Fields of one name share the file, each under its
+  own first line.
+- **Its head says what holds for every table:** how far a `pex` reduced the
+  wiring, by the tables' metadata's words, then why no net has an image and
+  which nets keep their resistance, by the plan's (`round::notes`). The wiring
+  is that of the look's own pool's block, which the cases are of
+  (`Lowered::wiring`). The metadata of a look that reads the spec's pool too
+  gives that pool's: 28 nodes of the OTA's in `two_pools`, where the cases have
+  35\.
+- **A table for each condition,** headed by the condition as simulated, by the
+  plan's words (`calls::shown`), and a line that names the columns. The classes
+  follow their reference, `C` or `R`, each kind by the size of its effect on
+  this figure, and those of equal effects in the cases' order. What a case takes
+  out is written as the plan writes it.
+- **A table's figures share one unit and one number of decimals,** so that its
+  points line up and a difference needs no unit: the prefix suits the largest
+  figure, and `all wiring` and the largest effect have four digits or more. No
+  figure has more than nine, as a smaller effect is the solver's noise. An
+  effect that the decimals don't show is 0 without a sign. Where no prefix
+  suits, as of a plain number, the table has one exponent below 1e-4 and from
+  1e9.
+- **An infinite figure is a figure,** as a decision that is never made. Beside a
+  finite `all wiring` its difference is infinite, so that it is the largest
+  effect of its kind. Where `all wiring` is infinite, a finite figure is the
+  finding: its difference is infinite and it comes first, the figure farthest
+  from the infinity before the others, and one that stays infinite has no
+  difference, which the table says. A NaN is no figure.
+- **What there is no number for is said, not left blank:** `unset` where the
+  type left the figure unset or its list is shorter, and `true` or `false` of a
+  boolean. A case that couldn't be measured is under a line of its own, with its
+  status and the one line that a check gives of the error
+  (`rounds::headline_and_detail`), an exception without its traceback, which
+  `calls.arrow` has. Without a figure of `all wiring` the table says that there
+  are no differences.
+- **The classes of a kind have a sum only where each and the whole have a finite
+  difference,** as a partial sum would read as the classes acting on each other.
+  A line says which has none, as a missing sum would read as a mistake.
+- **A list of more than 100 elements has one file,** of the list's own name
+  (`MOST_ELEMENTS`), which says how many there are and that `figures.arrow` has
+  them. Such a list is samples: the mirror bank's `output_step` gives seven of
+  4,226 each, which made 29,600 files of 122 MB. A map whose keys are numbers
+  counts as a list.
+- **A figure that no case changes has its file too,** so that a script needs no
+  rule for which files there are. A figure that no case measured has none, as
+  only a result says which fields it has; `calls.arrow` says why each failed.
+
+Tests: ablation_tables_tests.rs, and
+`//framework_tests/private/looks:wiring_test`, which holds a file's numbers to
+`figures.arrow`. *Why:* who asks which wiring does it wants the sorted table,
+and every reader would write the same join. *Rejected:* the columns in every
+look, null, as `activity` is (each look's tables would change for a word that
+few write); a function of the look's Python library, a target of its own, an
+attribute that asks for the text, or one file of every figure (the proposal's
+"Decided"); each figure with a prefix of its own (1.02 ns under 927 ps doesn't
+compare at a glance); a sum of the classes that have a figure, with a note (the
+number is what is read); a long list left out without a file (who looks for it
+learns nothing).
+
 **A look's query that simulates saves each net inside the block that its columns
 read of its analyses' plots, beside its type's probes and apart from them, and
 plans `altered(...)` and an instance written whole as instances of a bench held
@@ -7535,12 +7754,12 @@ vector that its stored entry publishes of its path (proposals/done/looks.md,
 step 7).** The look's program reads the published message and the pool's plan,
 stages and results, and runs no planner, as Ledare's non-test code names no
 PDK's (pdks_and_tools.md, "Ledare's non-test code names no PDK or PDK package,
-..."); the electromigration pool extracts nothing, so it is read without
-extractions (pool.rs). `where` is matched as a test's query's is, each condition
-of each branch on the axes that the branch names (activities.rs, by the runner's
-`spec_runner::matching::{branches, agrees}`, which a `run_only` mark's
-conditions share), against the use's conditions as written, so a branch is
-resolved without the cap that a PDK's sign-off voltage limits put on a test's
+..."); the electromigration pool runs no type's extraction, so it is read
+without extractions (pool.rs). `where` is matched as a test's query's is, each
+condition of each branch on the axes that the branch names (activities.rs, by
+the runner's `spec_runner::matching::{branches, agrees}`, which a `run_only`
+mark's conditions share), against the use's conditions as written, so a branch
+is resolved without the cap that a PDK's sign-off voltage limits put on a test's
 supplies, which the use's conditions don't take; a condition that matches no
 call is refused, naming the use's values on the branch's axes, and so is an
 activity that the pool plans at no condition. The use's conditions are the
@@ -7571,21 +7790,29 @@ entries.proto; transform.rs, `metered_paths`, a pin's net by the reading's walk
 of the testbench), the ground's by its name; the pool's metered testbench is the
 block's schematic with each terminal on its net through a 0 V source, so that
 the net is the terminal's voltage there (proposals/done/names_and_terminals.md,
-step 5, "In a look"). A diode's both sides are published, and the look's check
-takes its diffusion's alone: it walks a pin on the schematic by the reading's
-walk, of the PDK's diodes' sides, which refuses a body and a diode's other side
-of every query (`spec_look_paths::walked`), and the tables read the voltage at a
-pin of the entry's reading of its path, and a net's of the net's (activities.rs,
-`published`). em_plan's tests hold each published reading bound in the stage's
-index and, simulated, its vector the voltage at the terminal's own node. Its
-plot is its transient's, stored from two of its greatest steps before its last
-period or whole, in the transient's own time, and a window that it doesn't reach
-is refused as a test's is. An activity's call has no figures, as no type
-extracts it, and its status is `measured`; its netlist is `schematic`, whatever
-the target's `postlayout`. `keep_bias_point = True` reads its stored entry's
-session's capture, which every simulation keeps ("A look's query of the bias
-point, ...", above). Where the PDK doesn't list the electromigration check the
-pool is empty, and the look fails to build, as its check, its plan and its
+step 5, "In a look"). Of an extraction (signoff.md, "Sign-off simulates the
+netlist that a target's spec check simulates after layout ..."), the entry
+publishes of the same paths the 0 V sources of a terminal's units, whose sum the
+tables read, the nets of its units, whose mean they read, the nodes of a placed
+block's port by the extraction's weights, and of a net the node that the
+extraction names it by; so a look's paths are the schematic's either way, and a
+net of the extraction alone stays refused. A diode's both sides are published,
+and the look's check takes its diffusion's alone: it walks a pin on the
+schematic by the reading's walk, of the PDK's diodes' sides, which refuses a
+body and a diode's other side of every query (`spec_look_paths::walked`), and
+the tables read the voltage at a pin of the entry's reading of its path, and a
+net's of the net's (activities.rs, `published`). em_plan's tests hold each
+published reading bound in the stage's index and, simulated, its vector the
+voltage at the terminal's own node. Its plot is its transient's, stored from two
+of its greatest steps before its last period or whole, in the transient's own
+time, and a window that it doesn't reach is refused as a test's is. An
+activity's call has no figures, as no type extracts it, and its status is
+`measured`; its netlist is the pool's, whatever the target's `postlayout`, as
+the entries say it (`extracted`), with how far a `pex` reduced it, which the
+plan and the tables' metadata quote. `keep_bias_point = True` reads its stored
+entry's session's capture, which every simulation keeps ("A look's query of the
+bias point, ...", above). Where the PDK doesn't list the electromigration check
+the pool is empty, and the look fails to build, as its check, its plan and its
 tables each say (`_electromigration`, ledare/look.bzl). `<name>_plan` reads the
 pool's published entries and its first round's simulations, the round's planning
 action's outputs, which read the layout's circuit of a block with a layout, so
@@ -11181,12 +11408,11 @@ was measured to change are in [rc_reduction.md](../rc_reduction.md).
   saying it. A block too small to reduce rests on nothing.
 - **One setting, not one for the spec and one for sign-off.** The checks that
   read simulations of the DC states and the activities, as electromigration and
-  the voltages, simulate the schematic today at every level (signoff.md, "The
-  voltage check reads the electromigration check's simulations, ..."). When they
-  simulate the extraction, they follow `pex`: a level that is good enough to
-  sign off a block's behaviour is good enough for its voltages. A second
-  attribute can be added then, by default the first's value, if their costs
-  differ so much that it is needed.
+  the voltages, simulate the netlist that the spec check does (signoff.md,
+  "Sign-off simulates the netlist that a target's spec check simulates after
+  layout ..."): a level that is good enough to sign off a block's behaviour is
+  good enough for its voltages. A second attribute can be added, by default the
+  first's value, if their costs come to differ so much that it is needed.
 - **`"capacitance_only"` joins each wire into one node, and is offered though it
   can't judge a layout.** It hides every drop and delay of a wire's resistance,
   and the damping too, so the guide says what not to use it for. It is for a
@@ -11273,42 +11499,42 @@ bench reads the current of its testbench's `VDD` source, which also feeds the
 bias current, and a comparator's depends on its clock and on each cycle's
 inputs. A bench integrates a switching block's supply current over a cycle of a
 transient (`analysis.integral`), and a clocked block's clocks' too: the charge
-that a clock's source drives into the block, which a driver takes from its
-supply and returns to ground. The clocks take a sixth to a quarter of the
-comparators' energy per decision, and a larger tail would move more of it there.
-A block without a supply costs what drives it: the current that it draws through
-its ports (the mirrors, the divider), or the capacitance that it presents (the
-capacitor array, the RC filter). So the framework adds nothing for power but the
-integral: a bench measures it, and the spec limits it, as `ota_fast`'s
-`supply_current_budget` does. A limit relative to the parameters, such as the
-OTA's supply current within 20 % of its bias current times 1 + `tail_ratio`,
-checks that the bias works, not what it costs: a variant that doubles the bias
-current passes it. A spec keeps such a check for what it checks, and bounds the
-supply current besides. A budget bounds a measurement from above only, so a
-measurement that a bench gets wrong, with the sign of a source's current flipped
-or an integral's window cut short, passes it, and silently disables the limit;
-so where a bench's cost measurement has no other check, the spec bounds it from
-below too, by what physics gives: a gate's cycle takes at least its load's C V²,
-as the supply charges the load once; a comparator's decision more than its
-output's load's C V², which it charges or recharges; the RC filter's input at
-least its capacitor's plates' capacitance at the PDK's density. A floor catches
-a flipped sign, and a window that loses the load's charge, as a gate's cut short
-does; the comparators' floor is less than a tenth of a decision's energy, so a
-window that misses one of their phases can still clear it. *Rejected:* the
-framework measuring the current into the block's supply ports in every
-simulation (it would need a source in series with every supply port of every
-testbench, and a clocked block's power is over cycles that only its bench
-knows); a power limit relative to the parameters (it moves with the variant it
-should bound); a clocked block's energy from its supply alone (a variant would
-move its cost onto its clocks' drivers, which nothing bounds); a charge per
-cycle rather than an energy (the supply's and the clocks' charges add only where
-both swing to one voltage, and an energy reads alike for an inverter and a
-comparator); for the floors, a unit test of each bench against an ideal device
-(a gate or a comparator has no ideal stand-in that its bench's netlist accepts,
-and the spec's floor checks the measurement at every condition, after layout
-too), or a two-sided limit on the budget's label (a value's margin is to the
-nearer end, so where a block takes little its margin would be to the floor, and
-a search would read less energy as less margin).
+that a clock's source drives into the block (`analysis.driven_charges`), which a
+driver takes from its supply and returns to ground. The clocks take a sixth to a
+quarter of the comparators' energy per decision, and a larger tail would move
+more of it there. A block without a supply costs what drives it: the current
+that it draws through its ports (the mirrors, the divider), or the capacitance
+that it presents (the capacitor array, the RC filter). So the framework adds
+nothing for power but the integral: a bench measures it, and the spec limits it,
+as `ota_fast`'s `supply_current_budget` does. A limit relative to the
+parameters, such as the OTA's supply current within 20 % of its bias current
+times 1 + `tail_ratio`, checks that the bias works, not what it costs: a variant
+that doubles the bias current passes it. A spec keeps such a check for what it
+checks, and bounds the supply current besides. A budget bounds a measurement
+from above only, so a measurement that a bench gets wrong, with the sign of a
+source's current flipped or an integral's window cut short, passes it, and
+silently disables the limit; so where a bench's cost measurement has no other
+check, the spec bounds it from below too, by what physics gives: a gate's cycle
+takes at least its load's C V², as the supply charges the load once; a
+comparator's decision more than its output's load's C V², which it charges or
+recharges; the RC filter's input at least its capacitor's plates' capacitance at
+the PDK's density. A floor catches a flipped sign, and a window that loses the
+load's charge, as a gate's cut short does; the comparators' floor is less than a
+tenth of a decision's energy, so a window that misses one of their phases can
+still clear it. *Rejected:* the framework measuring the current into the block's
+supply ports in every simulation (it would need a source in series with every
+supply port of every testbench, and a clocked block's power is over cycles that
+only its bench knows); a power limit relative to the parameters (it moves with
+the variant it should bound); a clocked block's energy from its supply alone (a
+variant would move its cost onto its clocks' drivers, which nothing bounds); a
+charge per cycle rather than an energy (the supply's and the clocks' charges add
+only where both swing to one voltage, and an energy reads alike for an inverter
+and a comparator); for the floors, a unit test of each bench against an ideal
+device (a gate or a comparator has no ideal stand-in that its bench's netlist
+accepts, and the spec's floor checks the measurement at every condition, after
+layout too), or a two-sided limit on the budget's label (a value's margin is to
+the nearer end, so where a block takes little its margin would be to the floor,
+and a search would read less energy as less margin).
 
 **A block's costs are found by their labels.** A spec labels the limit on its
 layout's area `area`, and on its width `width` where a floorplan gives it room;

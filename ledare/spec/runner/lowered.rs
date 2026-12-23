@@ -76,12 +76,18 @@
 //! simulations, of every stage, reads it where it is named
 //! (`spec_runner::rounds::reading`). The look's check refuses it of a query of
 //! the bias point, whose capture holds the block's nets alone.
+//!
+//! A measure that a look writes `wiring_ablation(...)` is lowered to one of no
+//! population, and comes beside the tests (`Lowered::ablated`), as its cases
+//! are the extraction's, which the look doesn't have: `spec_wiring_cases` makes
+//! them of the block under test.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use spec_format::columns::{computed, value_formulas, vectors};
 use spec_format::model::{
-    Bench, Instance, Look, Measure, Query, Reference, Seeds, Spec, Test, measure, query, simulated,
+    Bench, Instance, Look, Measure, NetGroup, Query, Reference, Seeds, Spec, Test, measure, query,
+    simulated,
 };
 use spec_format::{At, CURRENT, Owned, VOLTAGE, Vector, altered, look_tree};
 
@@ -123,6 +129,30 @@ pub struct Lowered {
     /// Of each of `instances`, by its name, the parts that are the look's,
     /// which read the look's formulas.
     pub owned: BTreeMap<String, Owned>,
+    /// The measures that are wiring ablations, in the look's order.
+    pub ablated: Vec<Ablated>,
+}
+
+/// A measure of a lowered test that is a wiring ablation.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ablated {
+    pub test: String,
+    pub measure: String,
+    /// Its instance, by its name in `Lowered::bench`.
+    pub instance: String,
+    /// The classes of most capacitance that are a case each; none where every
+    /// class is.
+    pub largest: Option<usize>,
+    /// Its groups of nets that count as one.
+    pub together: Vec<NetGroup>,
+    /// The nets inside the block under test that its query's columns read, of
+    /// its analyses' plots or of its bias point, each path once, sorted.
+    pub nets: Vec<String>,
+    /// The devices' terminals and the blocks' ports there whose voltages they
+    /// read, as `nets`.
+    pub connections: Vec<String>,
+    /// Where the look writes it.
+    pub at: Option<At>,
 }
 
 impl Lowered {
@@ -152,9 +182,12 @@ pub fn held_name(query: &str, label: &str) -> String {
 /// which reads the operating point that every simulation keeps, which holds
 /// them.
 pub fn saved(look: &Look, asked: &Query) -> Vec<String> {
-    vectors_of(look, asked, |found| {
-        found.word == VOLTAGE && !found.kind.is_connection()
-    })
+    vectors_of(look, asked, is_net)
+}
+
+/// Whether `found` is a net's voltage.
+fn is_net(found: &Vector) -> bool {
+    found.word == VOLTAGE && !found.kind.is_connection()
 }
 
 /// The pins inside the block under test whose voltages `asked`, a query of
@@ -178,6 +211,11 @@ fn vectors_of(look: &Look, asked: &Query, read: impl Fn(&Vector) -> bool) -> Vec
     if asked.keep_bias_point {
         return Vec::new();
     }
+    inside(look, asked, read)
+}
+
+/// As [`vectors_of`], of a query of the bias point too.
+fn inside(look: &Look, asked: &Query, read: impl Fn(&Vector) -> bool) -> Vec<String> {
     let mut found: BTreeSet<String> = BTreeSet::new();
     for step in computed(look, asked) {
         let Ok(converted) = look_tree(step.value) else {
@@ -265,6 +303,7 @@ pub fn lowered(look: &Look, bench: &Bench) -> Result<Lowered, Vec<Refusal>> {
     let mut readings = BTreeMap::new();
     let mut instances = Vec::new();
     let mut owned = BTreeMap::new();
+    let mut ablated = Vec::new();
     let of_bench = |name: &str| bench.measurements.iter().find(|found| found.name == name);
     for asked in &look.queries {
         let Some(query::Source::Simulate(planned)) = &asked.source else {
@@ -344,6 +383,18 @@ pub fn lowered(look: &Look, bench: &Bench) -> Result<Lowered, Vec<Refusal>> {
                 Some(simulated::Measure::Instance(_)) => measure_name(found, &instance.name),
                 _ => measure_name(found, ""),
             };
+            if let Some(ablation) = found.wiring_ablation.as_option() {
+                ablated.push(Ablated {
+                    test: asked.name.clone(),
+                    measure: name.to_string(),
+                    instance: instance.name.clone(),
+                    largest: (ablation.largest > 0).then_some(ablation.largest as usize),
+                    together: ablation.together.clone(),
+                    nets: inside(look, asked, is_net),
+                    connections: read(look, asked),
+                    at: At::of(&ablation.place),
+                });
+            }
             measures.push(Measure {
                 name: name.to_string(),
                 place: found.place.clone(),
@@ -387,6 +438,7 @@ pub fn lowered(look: &Look, bench: &Bench) -> Result<Lowered, Vec<Refusal>> {
         readings,
         instances,
         owned,
+        ablated,
     })
 }
 

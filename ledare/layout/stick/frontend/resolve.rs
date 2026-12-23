@@ -979,8 +979,8 @@ impl<'a> Builder<'a> {
 
     /// Whether `name` labels a join that makes no thing, a strap's landing
     /// on a rail among them, that exists in this variant: a label may name
-    /// a landing in one variant and a via in another, which `left_of`,
-    /// `above` and `max_centre_distance` take there.
+    /// a landing in one variant and a via in another, which
+    /// `left_to_right`, `top_to_bottom` and `max_centre_distance` take there.
     fn landing_here(&self, name: &str) -> bool {
         self.joins
             .get(name)
@@ -3629,13 +3629,14 @@ impl<'a> Builder<'a> {
                     nets: self.nets(nets, statement.range),
                 }
             }
-            K::LeftOf { a, b, layers } | K::Above { a, b, layers } => {
-                for r in [a, b] {
+            K::LeftToRight { items, layers } | K::TopToBottom { items, layers } => {
+                let across = matches!(statement.kind, K::LeftToRight { .. });
+                for r in items {
                     if self.landing_here(&r.name) {
-                        let word = if matches!(statement.kind, K::LeftOf { .. }) {
-                            "left_of"
+                        let word = if across {
+                            "left_to_right"
                         } else {
-                            "above"
+                            "top_to_bottom"
                         };
                         self.fail(
                             r.range,
@@ -3648,24 +3649,23 @@ impl<'a> Builder<'a> {
                         return None;
                     }
                 }
-                let x = self.reference(a);
-                let y = self.reference(b);
+                let items: Vec<Option<Id>> = items.iter().map(|r| self.reference(r)).collect();
                 let layers = self.keyword(layers);
-                let (a, b) = (x?, y?);
-                if matches!(statement.kind, K::LeftOf { .. }) {
-                    StatementKind::LeftOf { a, b, layers }
+                let items = items.into_iter().collect::<Option<Vec<Id>>>()?;
+                if across {
+                    StatementKind::LeftToRight { items, layers }
                 } else {
-                    StatementKind::Above { a, b, layers }
+                    StatementKind::TopToBottom { items, layers }
                 }
             }
-            K::LeftOfContacts {
+            K::LeftToRightOfContacts {
                 column,
                 contacts,
                 column_first,
             } => {
                 let column = self.reference(column);
                 let contacts = self.contact_set(contacts);
-                StatementKind::LeftOfContacts {
+                StatementKind::LeftToRightOfContacts {
                     column: column?,
                     contacts: contacts?,
                     column_first: *column_first,

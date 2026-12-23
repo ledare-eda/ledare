@@ -9,23 +9,25 @@
 
 use buffa::{EnumValue, MessageField};
 use circuit::canonical;
+use circuit::devices::PassiveKinds;
 use circuit_rust_proto::ledare::{
-    Device, Instance, Module, Package, PdkCapacitor, PdkResistor, Polarity, Port, SourceValue,
-    device, module, port,
+    Device, Instance, Module, Netlist, Package, PdkCapacitor, PdkResistor, Polarity, Port,
+    SourceValue, device, module, port,
 };
 use quantity_rust_proto::ledare::Quantity;
 use signoff_readings::{Class, Raised};
 use spec_fixtures::compile;
 
 use super::{
-    MeteredPath, MeteredVector, Metering, current_probes, flat_devices, held_devices, metered,
-    metered_paths, metered_paths_with_mode, metered_with_mode, passive_analyses, passive_bench,
-    unit_bench,
+    MeteredPath, MeteredVector, Metering, Under, annotated_cards, current_probes, flat_devices,
+    held_devices, metered, metered_paths, metered_paths_with_mode, metered_with_mode,
+    passive_analyses, passive_bench, passive_kinds, unit_bench,
 };
 use crate::extract::read_currents;
+use crate::extracted::{CARD, Extraction};
 use crate::testing::{
-    analysis, bench, dc, fed, ground, instance, isource, mirror, module as built_module, nested,
-    nmos, package, pulsed, stack, unit, vsource, wrapped,
+    analysis, bench, dc, divided, drawn, fed, ground, instance, isource, mirror,
+    module as built_module, nested, nmos, package, pulsed, stack, unit, vsource, wrapped,
 };
 
 /// The testbench that `Netlist.build` builds of `ports`, `nets`,
@@ -371,6 +373,9 @@ fn each_path_names_its_vector_in_the_metered_testbench() {
                     netlist.devices.iter().any(|device| &device.name == source),
                     "{source}"
                 ),
+                MeteredVector::Sources(_) | MeteredVector::Mean(_) => {
+                    panic!("{}: an extraction's", found.path)
+                }
             }
         }
     }
@@ -872,5 +877,254 @@ fn resistors_only_metering_meters_only_pdk_resistors() {
             ("DUT/R1.b", "VMETERED1_b"),
             ("DUT/R1.body", "VMETERED1_body"),
         ]
+    );
+}
+
+/// The extraction of the drawn block, placed as `DUT` in a bench, and the
+/// bench: 10 uA into iin.
+fn extracted_bench() -> (Package, Package, Extraction) {
+    let dut = divided();
+    let placed = flat_devices(&dut).expect("the block's devices");
+    let extracted = Extraction::of(&drawn(), &dut, &placed).expect("the extraction");
+    let bench = bench(
+        "testbench",
+        &dut,
+        &["gnd", "in"],
+        vec![instance("DUT", "divided", &[("iin", "in"), ("vss", "gnd")])],
+        vec![isource("IIN", "gnd", "in", 10e-6)],
+    );
+    (dut, bench, extracted)
+}
+
+/// The modules of `package` by their names, and its top module's netlist.
+fn parts(package: &Package) -> (Vec<&str>, &Netlist) {
+    let top = package
+        .modules
+        .iter()
+        .find(|found| found.name == package.top)
+        .expect("the top module");
+    let Some(module::Body::Netlist(netlist)) = &top.body else {
+        panic!("the testbench's netlist");
+    };
+    let named = package.modules.iter().map(|found| found.name.as_str());
+    (named.filter(|name| *name != package.top).collect(), netlist)
+}
+
+/// Each connection of the instance `name` of `netlist`, with its module.
+fn connected<'a>(netlist: &'a Netlist, name: &str) -> (&'a str, Vec<(&'a str, &'a str)>) {
+    let found = netlist
+        .instances
+        .iter()
+        .find(|found| found.name == name)
+        .expect("the instance");
+    let connections = found.connections.iter();
+    (
+        &found.module,
+        connections
+            .map(|c| (c.port.as_str(), c.net.as_str()))
+            .collect(),
+    )
+}
+
+/// The metered copy of a testbench of an extraction places its wiring and its
+/// dummies as the block's instance, every node of a device a net of the
+/// testbench's, `DUT.<node>`; each port joined to its net by a 0 V source; and
+/// each card of a device apart, each terminal through a 0 V source: two cards
+/// alike but for their nets are of one module.
+#[test]
+fn an_extractions_cards_are_metered_each() {
+    let (dut, bench, extracted) = extracted_bench();
+    let under = Under {
+        circuit: &dut,
+        extracted: Some(&extracted),
+    };
+    let found = metered_with_mode(&bench, under, Metering::All).expect("the metered copy");
+    let (modules, netlist) = parts(&found.package);
+    assert_eq!(modules, ["divided", "ledare_unit_0", "ledare_unit_1"]);
+    assert_eq!(
+        connected(netlist, "DUT"),
+        (
+            "divided",
+            vec![
+                ("ledare_node_0", "DUT.iin"),
+                ("ledare_node_1", "DUT.iin.d1"),
+                ("ledare_node_2", "DUT.mid"),
+                ("ledare_node_3", "DUT.mid.r1"),
+                ("ledare_node_4", "DUT.mid.s1"),
+                ("ledare_node_5", "DUT.vss"),
+            ]
+        )
+    );
+    let unit = |k: usize| {
+        let (module, connections) = connected(netlist, &format!("METERED{k}"));
+        let nets: Vec<&str> = connections.into_iter().map(|(_, net)| net).collect();
+        (module, nets)
+    };
+    // By the card's pins, which X1's drain and source are the other way
+    // round.
+    assert_eq!(
+        unit(0),
+        (
+            "ledare_unit_0",
+            vec!["metered0_d", "metered0_g", "metered0_s", "metered0_b"]
+        )
+    );
+    assert_eq!(
+        unit(1),
+        (
+            "ledare_unit_0",
+            vec!["metered1_s", "metered1_g", "metered1_d", "metered1_b"]
+        )
+    );
+    assert_eq!(
+        unit(2),
+        (
+            "ledare_unit_1",
+            vec!["metered2_b", "metered2_a", "metered2_body"]
+        )
+    );
+    let source = |name: &str| {
+        let found = netlist.devices.iter().find(|found| found.name == name);
+        match found.and_then(|found| found.kind.as_ref()) {
+            Some(device::Kind::VoltageSource(v)) => (v.p.as_str(), v.n.as_str()),
+            _ => panic!("no source {name}"),
+        }
+    };
+    assert_eq!(source("VMETERED_PORT0"), ("in", "DUT.iin"));
+    assert_eq!(source("VMETERED_PORT1"), ("gnd", "DUT.vss"));
+    assert_eq!(source("VMETERED1_s"), ("DUT.mid.s1", "metered1_s"));
+    assert_eq!(source("VMETERED2_a"), ("DUT.mid.r1", "metered2_a"));
+    let mosfet = |k: usize| vec![format!("METERED{k}"), CARD.to_string()];
+    assert_eq!(found.mosfets, [mosfet(0), mosfet(1)]);
+    // The fingers take the extraction's estimate of their stress.
+    let annotated = annotated_cards(&found.package, under);
+    assert_eq!(annotated.len(), 3);
+    assert!(annotated.iter().all(|one| one.stress_scale == Some(1.0)));
+    // Its passive corners move its resistor alone.
+    let resistors = PassiveKinds {
+        resistors: true,
+        capacitors: false,
+    };
+    assert_eq!(passive_kinds(&found.package, under), resistors);
+    assert_eq!(
+        passive_kinds(&found.package, (&dut).into()),
+        PassiveKinds::ALL
+    );
+}
+
+/// An extraction's cards are held each at its own nodes' voltages, which the
+/// operating point has by the metered testbench's nets.
+#[test]
+fn an_extractions_cards_are_held_each_at_its_nodes() {
+    let (dut, bench, extracted) = extracted_bench();
+    let under = Under {
+        circuit: &dut,
+        extracted: Some(&extracted),
+    };
+    let point = analysis(
+        "Operating Point",
+        &[
+            ("v(DUT.iin)", &[1.0]),
+            ("v(DUT.iin.d1)", &[0.9]),
+            ("v(DUT.mid)", &[0.3]),
+            ("v(DUT.mid.s1)", &[0.2]),
+            ("v(DUT.mid.r1)", &[0.1]),
+            ("v(DUT.vss)", &[0.01]),
+        ],
+    );
+    let held = held_devices(&bench, under, &point).expect("the held devices");
+    let (modules, netlist) = parts(&held);
+    assert_eq!(modules, ["ledare_unit_0", "ledare_unit_1"]);
+    let volts: Vec<(&str, f64)> = netlist
+        .devices
+        .iter()
+        .map(|found| match &found.kind {
+            Some(device::Kind::VoltageSource(v)) => (found.name.as_str(), v.value.dc),
+            _ => panic!("{} is no source", found.name),
+        })
+        .collect();
+    let mut expected = vec![
+        ("V0_d", 0.9),
+        ("V0_g", 1.0),
+        ("V0_s", 0.3),
+        ("V0_b", 0.01),
+        ("V1_s", 0.2),
+        ("V1_g", 1.0),
+        ("V1_d", 0.9),
+        ("V1_b", 0.01),
+        ("V2_b", 0.01),
+        ("V2_a", 0.1),
+        ("V2_body", 0.01),
+    ];
+    expected.sort_by_key(|(name, _)| *name);
+    let mut found = volts;
+    found.sort_by_key(|(name, _)| *name);
+    assert_eq!(found, expected);
+}
+
+/// A path into a block with a layout names what its extraction has of it: a
+/// net by the node of its name; the current into a terminal, the sum of its
+/// units' meters'; the voltage at one, the mean of its units'; and at a placed
+/// block's port, the mean of its points', each of its nodes by their weights.
+#[test]
+fn each_path_of_an_extraction_names_its_units_vectors() {
+    let (dut, bench, mut extracted) = extracted_bench();
+    let point = |nodes: &[(&str, f64)]| compile::PinPoint {
+        nodes: nodes
+            .iter()
+            .map(|(node, weight)| compile::NodeWeight {
+                node: node.to_string(),
+                weight: *weight,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    extracted.pins = vec![compile::PlacedPin {
+        instance: "X1".to_string(),
+        pin: "out".to_string(),
+        points: vec![
+            point(&[("mid", 0.5), ("mid.s1", 0.5)]),
+            point(&[("mid.r1", 1.0)]),
+            point(&[]),
+        ],
+        ..Default::default()
+    }];
+    let under = Under {
+        circuit: &dut,
+        extracted: Some(&extracted),
+    };
+    let found = metered_paths(&bench, under).expect("the paths");
+    let of = |path: &str| -> Vec<&MeteredVector> {
+        let named = found.iter().filter(|found| found.path == path);
+        named.map(|found| &found.vector).collect()
+    };
+    let mean = |terms: &[(&str, f64)]| {
+        MeteredVector::Mean(terms.iter().map(|(n, w)| (n.to_string(), *w)).collect())
+    };
+    let sources =
+        |each: &[&str]| MeteredVector::Sources(each.iter().map(|s| s.to_string()).collect());
+    assert_eq!(of("DUT/mid"), [&MeteredVector::Net("DUT.mid".to_string())]);
+    assert_eq!(of("DUT/iin"), [&MeteredVector::Net("DUT.iin".to_string())]);
+    assert_eq!(
+        of("DUT/M1.s"),
+        [
+            &sources(&["VMETERED0_s", "VMETERED1_s"]),
+            &mean(&[("DUT.mid", 0.5), ("DUT.mid.s1", 0.5)]),
+        ]
+    );
+    assert_eq!(
+        of("DUT/R1.a"),
+        [&sources(&["VMETERED2_a"]), &mean(&[("DUT.mid.r1", 1.0)])]
+    );
+    // A body's voltage isn't read.
+    assert_eq!(of("DUT/M1.b"), [&sources(&["VMETERED0_b", "VMETERED1_b"])]);
+    assert_eq!(
+        of("DUT/X1.out"),
+        [&mean(&[
+            ("DUT.mid", 0.25),
+            ("DUT.mid.s1", 0.25),
+            ("DUT.mid.r1", 0.5)
+        ])]
     );
 }

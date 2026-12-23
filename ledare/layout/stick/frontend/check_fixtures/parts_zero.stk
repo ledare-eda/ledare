@@ -21,6 +21,6 @@ layout(
         ),
     ],
     statements = [
-        left_of(a, outer(contact_set(right(pair), net("outp")), 1 - 1)),
+        left_to_right(a, outer(contact_set(right(pair), net("outp")), 1 - 1)),
     ],
 )

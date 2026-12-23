@@ -48,6 +48,12 @@ pub(crate) struct Index<'v> {
     /// in expansion such a landing stands at the placed pin's y-range within
     /// the row of cells (flush `Pin`, `Via.at(Pin)`, or `Via.on` between pins).
     pub cells_pin_vias: BTreeSet<Id>,
+    /// Column vias in brackets with contacts or gate straps, on one of which
+    /// the column may stand: its via there starts at the contact's metal, not
+    /// at the wire's or the strap's. Whether that is a transistor row's, the
+    /// lowest metal; a passive row's or a cell's pin's, the front end doesn't
+    /// know.
+    pub on_contacts: BTreeMap<Id, bool>,
     /// Each column's height in its frame's lines, top and bottom, an edge
     /// that it reaches past every line; the full frame span `(-1, len)` for
     /// one whose landings are all in other frames, whose heights the text
@@ -95,7 +101,7 @@ pub(crate) struct Index<'v> {
     /// foreign frames. Absent when the column has an own-frame landing or no
     /// landings at all.
     pub(super) foreign_only: BTreeMap<Id, Option<usize>>,
-    /// The authored vertical partial order across frames (`above`, run
+    /// The authored vertical partial order across frames (`top_to_bottom`, run
     /// membership, frame lines, and cell edges), built lazily on the first
     /// cross-frame height query so single-frame diagrams pay nothing for it.
     pub(super) vertical: OnceCell<VerticalOrder>,
@@ -125,6 +131,7 @@ impl<'v> Index<'v> {
             landings: BTreeMap::new(),
             flush_cell_vias: BTreeSet::new(),
             cells_pin_vias: BTreeSet::new(),
+            on_contacts: BTreeMap::new(),
             span: BTreeMap::new(),
             layers: BTreeMap::new(),
             maybe: BTreeMap::new(),
@@ -206,6 +213,21 @@ impl<'v> Index<'v> {
                             }
                         }
                     }
+                    for item in &wire.joins {
+                        let Item::Group(joins) = item else {
+                            continue;
+                        };
+                        let bands = joins.iter().filter_map(|j| match j {
+                            Join::Contacts(c) => Some(c.of.band),
+                            Join::Gate(g) => Some(g.of.band),
+                            _ => None,
+                        });
+                        let vias = joins.iter().filter_map(|j| match j {
+                            Join::Via(via) => Some(*via),
+                            _ => None,
+                        });
+                        index.stands_on(bands.collect(), &wire.layer, vias);
+                    }
                     for join in wire.joins.iter().flat_map(Item::joins) {
                         match join {
                             Join::Via(via) => {
@@ -257,6 +279,21 @@ impl<'v> Index<'v> {
                         }
                     }
                 }
+            }
+            for item in &strap.joins {
+                let Item::Group(joins) = item else {
+                    continue;
+                };
+                let bands = joins.iter().filter_map(|j| match j {
+                    StrapJoin::Contacts(c) => Some(c.of.band),
+                    StrapJoin::Gate(g) => Some(g.of.band),
+                    _ => None,
+                });
+                let vias = joins.iter().filter_map(|j| match j {
+                    StrapJoin::Via(via) => Some(*via),
+                    _ => None,
+                });
+                index.stands_on(bands.collect(), &strap.layer, vias);
             }
             let joins = || strap.joins.iter().flat_map(Item::joins);
             if joins().any(|j| matches!(j, StrapJoin::Contacts(c) if index.cells(c.of))) {
@@ -441,6 +478,24 @@ impl<'v> Index<'v> {
             .push((line, via, from.to_string()));
     }
 
+    /// Records those of `vias`, in brackets with contacts or gate straps of
+    /// `bands` on a run of `layer`, whose columns may stand on one of them
+    /// ([`Index::on_contacts`]): a column that its `centred_on` places, and one
+    /// on the run's own layer, as the expansion finds them.
+    fn stands_on(&mut self, bands: Vec<Id>, layer: &str, vias: impl Iterator<Item = Id>) {
+        if bands.is_empty() {
+            return;
+        }
+        let transistors =
+            (bands.iter()).all(|&band| matches!(self.variant.thing(band).def, Def::Row(_)));
+        for via in vias {
+            let column = self.variant.column(self.variant.via(via).column);
+            if column.centred_on.is_some() || column.layer == layer {
+                self.on_contacts.insert(via, transistors);
+            }
+        }
+    }
+
     /// The layers that a via between `a` and `b` has metal on: the metals
     /// from the lower to the higher, both ends included; the two alone where
     /// either is no metal of the PDK's.
@@ -454,6 +509,104 @@ impl<'v> Index<'v> {
                 both
             }
         }
+    }
+
+    /// Whether the text shows that a list on `layers`, every layer where
+    /// `None`, holds nothing between its neighbours `a` and `b`: the layers
+    /// that each has metal on, bottom up, where none is of both. `None`
+    /// where one may be, or where the two are vias of one column, which a
+    /// `top_to_bottom` orders on it whatever its layers. Of a thing that
+    /// stands on a cell's pin, whose metal the front end doesn't know, the
+    /// expansion judges it, on the metal that it makes.
+    pub(crate) fn empty_step(
+        &self,
+        across: bool,
+        a: Id,
+        b: Id,
+        layers: Option<&[String]>,
+    ) -> Option<(Vec<String>, Vec<String>)> {
+        if let (Def::Via(x), Def::Via(y)) = (&self.variant.thing(a).def, &self.variant.thing(b).def)
+            && x.column == y.column
+            && !across
+        {
+            return None;
+        }
+        let (la, lb) = (self.most_layers(a)?, self.most_layers(b)?);
+        let both = la
+            .iter()
+            .any(|l| lb.contains(l) && layers.is_none_or(|named| named.contains(l)));
+        let bottom_up = |found: BTreeSet<String>| -> Vec<String> {
+            let mut found: Vec<String> = found.into_iter().collect();
+            found.sort_by_key(|l| self.metals.iter().position(|m| m == l));
+            found
+        };
+        (!both).then(|| (bottom_up(la), bottom_up(lb)))
+    }
+
+    /// Every layer that the expansion may give `id`, a column, a track, a
+    /// wire or a via, metal on: of a wire, its own, those of its columns' vias,
+    /// and each below it where it takes contacts or gate straps; of a column among a transistor row's contacts,
+    /// each from the lowest up, as it may rise from one of them. `None` where a
+    /// cell's pin or a passive row's contact may add to them.
+    fn most_layers(&self, id: Id) -> Option<BTreeSet<String>> {
+        match &self.variant.thing(id).def {
+            Def::Via(via) => {
+                let landings = self.landings.get(&via.column);
+                let landings = || landings.into_iter().flatten();
+                let line = landings().find_map(|&(line, at, _)| (at == id).then_some(line))?;
+                let here = landings()
+                    .filter(|&&(at, landed, _)| landed == id || self.same_station_height(at, line));
+                self.landed_layers(self.variant.column(via.column), here)
+            }
+            Def::Column(c) => {
+                let mut layers: BTreeSet<String> = [c.layer.clone()].into();
+                let landings = self.landings.get(&id).into_iter().flatten();
+                layers.extend(self.landed_layers(c, landings)?);
+                Some(layers)
+            }
+            Def::Wire(wire) => {
+                let mut layers: BTreeSet<String> = [wire.layer.clone()].into();
+                for join in wire.joins.iter().flat_map(Item::joins) {
+                    match join {
+                        // With what else the via joins, another wire of the
+                        // track or a contact that the column rises from.
+                        Join::Via(via) => layers.extend(self.most_layers(*via)?),
+                        Join::Contacts(_) | Join::Gate(_) => {
+                            layers.extend(self.between(self.metals.first()?, &wire.layer));
+                        }
+                        Join::End(_) => {}
+                    }
+                }
+                Some(layers)
+            }
+            Def::Track(track) => {
+                let mut layers = BTreeSet::new();
+                for &wire in &track.wires {
+                    layers.extend(self.most_layers(wire)?);
+                }
+                Some(layers)
+            }
+            _ => None,
+        }
+    }
+
+    /// Every layer that `column` may have metal on at `landings`, of its own
+    /// ([`Index::most_layers`]).
+    fn landed_layers<'i>(
+        &self,
+        column: &Column,
+        landings: impl Iterator<Item = &'i (Id, Id, String)>,
+    ) -> Option<BTreeSet<String>> {
+        let mut layers = BTreeSet::new();
+        for (_, via, from) in landings {
+            match self.on_contacts.get(via) {
+                Some(true) => layers.extend(self.between(self.metals.first()?, &column.layer)),
+                Some(false) => return None,
+                None => {}
+            }
+            layers.extend(self.between(from, &column.layer));
+        }
+        Some(layers)
     }
 
     /// The line that a strap stands on, side by side: its first rail's, or
@@ -608,7 +761,7 @@ impl<'v> Index<'v> {
 }
 
 /// The pairs that the written order binds in `variant` ([`Bound`]), as the
-/// checks of `left_of` and `above` judge them: of each frame, each two of
+/// checks of `left_to_right` and `top_to_bottom` judge them: of each frame, each two of
 /// its columns whose metal overlaps in height on one layer, each two of its
 /// tracks, a row's own among them, on each layer where both have wires, and
 /// each column against each band whose height it reaches but those that its

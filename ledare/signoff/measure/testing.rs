@@ -4,15 +4,18 @@
 //! The crate's tests' fixtures: circuits built as operating_point_test.py's
 //! are, each module named by hand, as the transforms read a circuit by its
 //! modules' names alone; and analyses of vectors given by label, each name that a reader binds its own path
-//! (`names_of`), which `Analysis` reads.
+//! (`names_of`), which `Analysis` reads; and a block drawn and extracted
+//! (`divided`, `drawn`).
 
 use buffa::{EnumValue, MessageField};
+use circuit_rust_proto::ledare::cards::{self, Card, card::Element};
 use circuit_rust_proto::ledare::{
-    Connection, CurrentSource, Device, IdealCapacitor, Instance, Module, Mosfet, Netlist, Package,
-    Polarity, Port, SourceValue, VoltageSource, device, module, port,
+    Cards, Connection, CurrentSource, Device, IdealCapacitor, Instance, Module, Mosfet, Netlist,
+    Package, PdkResistor, Polarity, Port, SourceValue, VoltageSource, device, module, port,
 };
 use index_rust_proto::ledare::sim::{Bindings, Bound, Vectors};
 use raw_plot::{Plot, Variable};
+use spec_fixtures::compile;
 use vector_rust_proto::ledare::sim::Vector as Identity;
 
 use crate::extract::{Analysis, Names};
@@ -305,6 +308,128 @@ pub fn pulsed(clash: bool) -> Package {
         ],
         devices,
     )
+}
+
+/// A diode-connected NMOS of two units over a resistor of the PDK's, joined at
+/// `mid`: the block of which `drawn` is the extraction.
+pub fn divided() -> Package {
+    let resistor = PdkResistor {
+        a: "mid".to_string(),
+        b: "vss".to_string(),
+        body: "vss".to_string(),
+        cell: "ppolyf_u_1k".to_string(),
+        device_class: "poly_high".to_string(),
+        width_nm: 1000,
+        length_nm: 10000,
+        multiplier: 1,
+        ..Default::default()
+    };
+    package(
+        "divided",
+        vec![module(
+            "divided",
+            module::Kind::MANUFACTURABLE,
+            vec![inout("iin"), ground("vss")],
+            &["iin", "mid", "vss"],
+            vec![],
+            vec![
+                nmos("M1", ["iin", "iin", "mid", "vss"], 2),
+                Device {
+                    name: "R1".to_string(),
+                    kind: Some(device::Kind::PdkResistor(Box::new(resistor))),
+                    ..Default::default()
+                },
+            ],
+        )],
+    )
+}
+
+/// The card `name` of the PDK's cell `cell` on `nets`.
+pub fn unit_card(name: &str, cell: &str, nets: &[&str]) -> Card {
+    Card {
+        name: name.to_string(),
+        element: Some(Element::Device(Box::new(cards::Device {
+            cell: cell.to_string(),
+            nets: nets.iter().map(|net| net.to_string()).collect(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// The wiring's card `name`, a resistor or, of a `C`, a capacitor, of `value`
+/// from `a` to `b`.
+pub fn wire_card(name: &str, a: &str, b: &str, value: &str) -> Card {
+    let ideal = Box::new(cards::Ideal {
+        nets: vec![a.to_string(), b.to_string()],
+        value: value.to_string(),
+        ..Default::default()
+    });
+    Card {
+        name: name.to_string(),
+        element: Some(if name.starts_with('C') {
+            Element::Capacitor(ideal)
+        } else {
+            Element::Resistor(ideal)
+        }),
+        ..Default::default()
+    }
+}
+
+/// `divided` extracted from its layout: M1's two fingers, X0 and X1, which
+/// share the drain at iin.d, X1 with its drain and its source the other way
+/// round; R1, X2, its ends the other way round; X3, a dummy finger; and the
+/// wiring of mid, from X0's source, mid, to X1's, mid.s, and to R1's end,
+/// mid.r, by way of mid.w as far from both.
+pub fn drawn() -> compile::Fixture {
+    let cards = Cards {
+        cards: vec![
+            unit_card("X0", "nfet_03v3", &["iin.d1", "iin", "mid", "vss"]),
+            unit_card("X1", "nfet_03v3", &["mid.s1", "iin", "iin.d1", "vss"]),
+            unit_card("X2", "ppolyf_u_1k", &["vss", "mid.r1", "vss"]),
+            unit_card("X3", "nfet_03v3", &["mid.s1", "vss", "vss", "vss"]),
+            wire_card("R0", "iin", "iin.d1", "5"),
+            wire_card("R1", "mid", "mid.s1", "100"),
+            wire_card("R2", "mid.s1", "mid.w1", "10"),
+            wire_card("R3", "mid.w1", "mid.r1", "10"),
+            wire_card("C0", "mid.s1", "vss", "2f"),
+            wire_card("C1", "mid.r1", "vss", "1f"),
+            wire_card("C2", "mid.w1", "vss", "5f"),
+        ],
+        ..Default::default()
+    };
+    let place = |instance: &str| compile::Place {
+        device: "M1".to_string(),
+        instance: instance.to_string(),
+        ..Default::default()
+    };
+    compile::Fixture {
+        testbench: MessageField::some(package(
+            "divided",
+            vec![Module {
+                name: "divided".to_string(),
+                kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+                ports: vec![inout("iin"), ground("vss")],
+                body: Some(module::Body::Cards(Box::new(cards))),
+                ..Default::default()
+            }],
+        )),
+        annotated: vec![compile::Annotated {
+            module: "divided".to_string(),
+            places: MessageField::some(compile::Places {
+                places: vec![place("X0"), place("X1")],
+                ..Default::default()
+            }),
+            pools: vec![compile::Pool {
+                devices: vec!["R1".to_string()],
+                cards: vec!["X2".to_string()],
+                ..Default::default()
+            }],
+            stress_scale: Some(1.0),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
 }
 
 /// The real vectors `vectors`, each of its values.

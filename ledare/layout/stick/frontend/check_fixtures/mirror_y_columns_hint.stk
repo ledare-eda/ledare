@@ -42,6 +42,6 @@ layout(
         ),
     ],
     statements = [
-        left_of(tr_a, tr_c),
+        left_to_right(tr_a, tr_c),
     ],
 )

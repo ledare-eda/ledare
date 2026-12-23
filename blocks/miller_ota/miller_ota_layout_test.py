@@ -271,7 +271,7 @@ class MillerOtaLayoutTest(unittest.TestCase):
         # diagram's straps that join a rail of each frame level them at the
         # rails' middles, as the rows place them. On gf180mcuD the second
         # stage's top rail stands above the core's, as vdd's link steps up
-        # from the one to the other (`above(vdd_link_well2, vdd_link_top)`).
+        # from the one to the other (the diagram's `top_to_bottom` from `vdd_link_well2`).
         for name, level in (
             ("gf180mcuD", ("ground", "ground2", "rz")),
             ("sky130A", ("ground", "rz")),

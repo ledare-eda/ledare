@@ -39,10 +39,10 @@ exports:
   iout at iout/mirror.iout.sd.2-mirror.iout.sd.3, its whole straight run
   vss at ground/mirror.vss.sd.4
 orders:
-  above(t_iin, t_iout)/t_iin.iin/mirror.iin.gate.0.via/iout/mirror.iout.sd.2-mirror.iout.sd.3: t_iin.iin/mirror.iin.gate.0.via above iout/mirror.iout.sd.2-mirror.iout.sd.3 on m2, own, labelled above(t_iin, t_iout)
-  above(t_iin, ground)/t_iin.iin/mirror.iin.gate.0.via/native.ground.rail: t_iin.iin/mirror.iin.gate.0.via above native.ground.rail, own, labelled above(t_iin, ground)
-  above(mirror, t_iout)/row.mirror/iout/mirror.iout.sd.2-mirror.iout.sd.3: row.mirror above iout/mirror.iout.sd.2-mirror.iout.sd.3, own, labelled above(mirror, t_iout)
-  above(t_iout, ground)/iout/mirror.iout.sd.2-mirror.iout.sd.3/row.ground: iout/mirror.iout.sd.2-mirror.iout.sd.3 above row.ground, own, labelled above(t_iout, ground)
+  top_to_bottom(t_iin, t_iout)/t_iin.iin/mirror.iin.gate.0.via/iout/mirror.iout.sd.2-mirror.iout.sd.3: t_iin.iin/mirror.iin.gate.0.via above iout/mirror.iout.sd.2-mirror.iout.sd.3 on m2, own, labelled top_to_bottom(t_iin, t_iout)
+  top_to_bottom(t_iin, ground)/t_iin.iin/mirror.iin.gate.0.via/native.ground.rail: t_iin.iin/mirror.iin.gate.0.via above native.ground.rail, own, labelled top_to_bottom(t_iin, ground)
+  top_to_bottom(mirror, t_iout)/row.mirror/iout/mirror.iout.sd.2-mirror.iout.sd.3: row.mirror above iout/mirror.iout.sd.2-mirror.iout.sd.3, own, labelled top_to_bottom(mirror, t_iout)
+  top_to_bottom(t_iout, ground)/iout/mirror.iout.sd.2-mirror.iout.sd.3/row.ground: iout/mirror.iout.sd.2-mirror.iout.sd.3 above row.ground, own, labelled top_to_bottom(t_iout, ground)
 same metals:
   same_metal([part("M1"), part("M2")], coverage = "equal"): [M1, M2] coverage equal
 statements:
@@ -78,10 +78,10 @@ provenance:
   t_iin.iin/mirror.iin.gate.0: current_mirror.stk:33:58: the access from the wire of "iin" on `t_iin` to one of `mirror`'s gate straps of "iin"
   iout/mirror.iout.sd.2: current_mirror.stk:38:59: the access from the wire of "iout" on `t_iout` to one of `mirror`'s contacts of "iout"
   iout/mirror.iout.sd.3: current_mirror.stk:38:59: the access from the wire of "iout" on `t_iout` to one of `mirror`'s contacts of "iout"
-  above(t_iin, t_iout)/t_iin.iin/mirror.iin.gate.0.via/iout/mirror.iout.sd.2-mirror.iout.sd.3: current_mirror.stk:38:17: the order of `t_iin` above `t_iout`, as the frame's lines write them and both have wires on m2
-  above(t_iin, ground)/t_iin.iin/mirror.iin.gate.0.via/native.ground.rail: current_mirror.stk:33:25: the order of `t_iin` above `ground`, the nearest band below its row `mirror`
-  above(mirror, t_iout)/row.mirror/iout/mirror.iout.sd.2-mirror.iout.sd.3: current_mirror.stk:38:17: the order of `t_iout` below `mirror`, the nearest band above it in `rows`
-  above(t_iout, ground)/iout/mirror.iout.sd.2-mirror.iout.sd.3/row.ground: current_mirror.stk:38:17: the order of `t_iout` above `ground`, the nearest band below it in `rows`
+  top_to_bottom(t_iin, t_iout)/t_iin.iin/mirror.iin.gate.0.via/iout/mirror.iout.sd.2-mirror.iout.sd.3: current_mirror.stk:38:17: the order of `t_iin` above `t_iout`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_iin, ground)/t_iin.iin/mirror.iin.gate.0.via/native.ground.rail: current_mirror.stk:33:25: the order of `t_iin` above `ground`, the nearest band below its row `mirror`
+  top_to_bottom(mirror, t_iout)/row.mirror/iout/mirror.iout.sd.2-mirror.iout.sd.3: current_mirror.stk:38:17: the order of `t_iout` below `mirror`, the nearest band above it in `rows`
+  top_to_bottom(t_iout, ground)/iout/mirror.iout.sd.2-mirror.iout.sd.3/row.ground: current_mirror.stk:38:17: the order of `t_iout` above `ground`, the nearest band below it in `rows`
   same_metal([part("M1"), part("M2")], coverage = "equal"): current_mirror.stk:48:9: the statement same_metal([part("M1"), part("M2")], coverage = "equal")
   native.mirror.iin.gate.0: current_mirror.stk:29:17: the support of one of `mirror`'s gate straps of "iin", as the rows place it
   native.mirror.iin.sd.1: current_mirror.stk:29:17: the support of one of `mirror`'s contacts of "iin", as the rows place it

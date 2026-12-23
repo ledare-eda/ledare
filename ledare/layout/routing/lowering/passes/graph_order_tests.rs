@@ -646,6 +646,7 @@ fn native_request(
                 fingers: Vec::new(),
             }),
             bound_lines: Vec::new(),
+            grid_axis: None,
         },
         graph: Graph::default(),
         pins: Ordered::new(),

@@ -10,18 +10,23 @@
 //! kinds of analysis that its calls run, and of the look's own pool's
 //! sessions (round.rs).
 
+use buffa::MessageField;
+use buffa_descriptor::DescriptorPool;
 use index_rust_proto::ledare::sim::{Compiled, Located, Member};
 use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
 use spec_format::model::{Bench, Instance, Look, Reference};
 use spec_format::{FileDescriptorSet, Formulas, MeasurementType, read_look, read_spec};
-use spec_runner::compile::{Analysis, Simulation, analysis};
+use spec_report_rust_proto::ledare::pex;
+use spec_runner::BlockUnderTest;
+use spec_runner::compile::{Analysis, Simulation, WiringAblation, analysis};
+use spec_wiring_cases::{Case, Given};
 
 use crate::calls::{Chosen, Read, chosen_calls};
 use crate::columns::{Columns, Scalars, typed_alone};
 use crate::round::{Round, held, listing, sessions};
 use crate::terms::{Axis, Window};
 use crate::tests::{messages, pdk};
-use crate::{Lowered, Pool};
+use crate::{Fault, Lowered, Pool};
 use spec_fixtures::conditions::Mask;
 
 const SPEC: &str = r#"spec(
@@ -111,6 +116,16 @@ fn chosen_of<T>(
     })
 }
 
+/// `look` lowered of `bench`, on a block without wiring.
+fn lowered(look: &Look, bench: &Bench) -> (Lowered, Vec<Fault>) {
+    let given = Given {
+        block: &BlockUnderTest::default(),
+        types: &[],
+        pool: &DescriptorPool::new(FileDescriptorSet::default()).expect("a pool"),
+    };
+    Lowered::of(look, bench, &given, "look")
+}
+
 /// As `chosen_of`, of `bench`, which `with` is given as it is lowered too.
 fn chosen_in<T>(
     look: &str,
@@ -121,7 +136,7 @@ fn chosen_in<T>(
     let spec = read_spec(SPEC).expect("the spec reads");
     let formulas = Formulas::of(&spec.formulas, "spec").expect("its formulas");
     let look: Look = read_look(look).expect("the look reads");
-    let (lowered, refused) = Lowered::of(&look, bench, "look");
+    let (lowered, refused) = lowered(&look, bench);
     assert!(refused.is_empty(), "{refused:?}");
     let read = Read {
         spec: &spec,
@@ -499,6 +514,7 @@ fn a_first_round_holds_a_querys_names_and_what_they_keep() {
                 &Round::of(&named_round(Some("fine scan"), None)),
                 "schematic",
             )
+            .expect("a listing")
         },
     );
     assert!(
@@ -520,7 +536,7 @@ fn the_plans_listing_gives_each_calls_id_conditions_and_first_stage() {
     let (listed, _) = chosen_with(
         &query("where = temperatures(40), seeds = [3]"),
         false,
-        |chosen| listing(chosen, &Round::of(&round), "schematic"),
+        |chosen| listing(chosen, &Round::of(&round), "schematic").expect("a listing"),
     );
     assert_eq!(
         listed,
@@ -592,7 +608,7 @@ fn a_query_that_simulates_has_each_call_of_its_conditions_as_its_pool_names_it()
         ),
     ] {
         let look = read_look(&simulating(keywords)).expect("the look reads");
-        let (lowered, refused) = Lowered::of(&look, &Bench::default(), "look");
+        let (lowered, refused) = lowered(&look, &Bench::default());
         assert!(lowered.spec.tests.is_empty());
         assert_eq!(messages(refused), [why]);
     }
@@ -640,6 +656,7 @@ fn a_masked_populations_calls_are_simulated_with_its_mask() {
             &Round::of(&StageSimulations::default()),
             "schematic",
         )
+        .expect("a listing")
     });
     let simulated: Vec<&str> = listed
         .lines()
@@ -653,6 +670,147 @@ fn a_masked_populations_calls_are_simulated_with_its_mask() {
             "corner tt, passive corner tt, 27 degC, supply 1 of the nominal, sample 2, mismatch of no device",
             "corner tt, passive corner tt, 27 degC, supply 1 of the nominal, sample 2, mismatch of every device but DUT/X1",
         ]
+    );
+}
+
+/// How far the wiring was reduced is said of the block that the cases are of,
+/// the look's own pool's, whose sizes the spec's pool's doesn't have.
+#[test]
+fn an_ablations_wiring_is_its_own_pools_blocks() {
+    let look = read_look(&simulating("simulate = [wiring_ablation(bench().current)]"))
+        .expect("the look reads");
+    let mut own = BlockUnderTest::default();
+    let reduced = own
+        .report
+        .get_or_insert_default()
+        .pex
+        .get_or_insert_default();
+    reduced.used = pex::Level::CAPACITANCE_ONLY.into();
+    (reduced.extracted_nodes, reduced.simulated_nodes) = (564, 35);
+    let given = Given {
+        block: &own,
+        types: &[],
+        pool: &DescriptorPool::new(FileDescriptorSet::default()).expect("a pool"),
+    };
+    let (lowered, faults) = Lowered::of(&look, &Bench::default(), &given, "look");
+    assert!(faults.is_empty(), "{:?}", messages(faults));
+    assert_eq!(
+        lowered.wiring.as_deref(),
+        Some("extracted wiring reduced to capacitance alone, from 564 nodes to 35")
+    );
+}
+
+/// A wiring ablation's calls and their listing, of the cases that
+/// `spec_wiring_cases` makes of the pool's block under test.
+#[test]
+fn a_wiring_ablations_calls_are_its_cases_and_the_listing_names_them() {
+    let look = read_look(&simulating(
+        "simulate = [currents := wiring_ablation(bench().current), bench().current], conditions = temperatures(27, 125)",
+    ))
+    .expect("the look reads");
+    // On the schematic, which has no wiring, one call at each condition.
+    let (mut lowered, _) = lowered(&look, &Bench::default());
+    let spec = read_spec(SPEC).expect("the spec reads");
+    let formulas = Formulas::of(&spec.formulas, "spec").expect("its formulas");
+    let bench = Bench::default();
+    let chosen_of = |lowered: &Lowered, with: &dyn Fn(&[Chosen]) -> String| {
+        let read = Read {
+            spec: &spec,
+            bench: &bench,
+            formulas: &formulas,
+            spec_file: "spec",
+            own: lowered.own(),
+        };
+        let (chosen, faults) = chosen_calls(&look, read, &pdk(), true, &Pool::default());
+        assert!(faults.is_empty(), "{:?}", messages(faults));
+        with(&chosen)
+    };
+    let ids = |chosen: &[Chosen]| {
+        let ids: Vec<&str> = chosen[0].calls.iter().map(|call| &*call.id).collect();
+        ids.join(" ")
+    };
+    assert_eq!(
+        chosen_of(&lowered, &ids),
+        "own/0/currents/0 own/0/current/0 own/1/currents/0 own/1/current/0"
+    );
+    let case = |name: &str, farads| Case {
+        ablation: Some(WiringAblation {
+            instance: "DUT".to_string(),
+            case: name.to_string(),
+            ..Default::default()
+        }),
+        farads,
+    };
+    let measured = lowered.cases.values_mut().next().expect("the ablation's");
+    measured.cases.extend([
+        case("no wiring", Some(41.6e-15)),
+        case("C XC/tail|vdd", Some(2.5149e-15)),
+        case("R out", None),
+    ]);
+    measured.kept = vec!["cm".to_string()];
+    measured.one_sided = Some("top: M1 is paired with itself".to_string());
+    assert_eq!(
+        chosen_of(&lowered, &ids),
+        "own/0/currents/0 own/0/currents/1 own/0/currents/2 own/0/currents/3 own/0/current/0 own/1/currents/0 own/1/currents/1 own/1/currents/2 own/1/currents/3 own/1/current/0"
+    );
+    let listed = chosen_of(&lowered, &|chosen| {
+        listing(
+            chosen,
+            &Round::of(&StageSimulations::default()),
+            "extracted",
+        )
+        .expect("a listing")
+    });
+    let lines: Vec<&str> = listed.lines().collect();
+    assert_eq!(
+        lines[..8],
+        [
+            "query own: simulates in the look's own pool of the extracted netlist, 10 calls",
+            "  the wiring of currents in 4 cases, each by its place at the end of its call's id, with the capacitance that it leaves out",
+            "    each net is taken alone, without its mirror image, as the schematic's pairs contradict each other: top: M1 is paired with itself",
+            "    every case keeps the resistance of cm, as a loop break cuts it",
+            "    0 all wiring",
+            "    1 no wiring, 41.6 fF",
+            "    2 C XC/tail|vdd, 2.51 fF",
+            "    3 R out",
+        ]
+    );
+    let nominal = "corner tt, passive corner tt, 27 degC, supply 1 of the nominal";
+    let simulated: Vec<&str> = (lines.iter())
+        .filter_map(|line| line.strip_prefix("    as simulated: "))
+        .take(5)
+        .collect();
+    assert_eq!(
+        simulated,
+        [
+            nominal.to_string(),
+            format!("{nominal}, no wiring"),
+            format!("{nominal}, without C XC/tail|vdd"),
+            format!("{nominal}, without R out"),
+            nominal.to_string(),
+        ]
+    );
+    // Each beside the case that its pool planned, and beside no other's.
+    let mut round = own_round(&[], &[]);
+    round.simulations[0].invocation = "own/1/currents/2".to_string();
+    let mut planned = |case: Case| {
+        let condition = round.simulations[0].condition.get_or_insert_default();
+        condition.wiring_ablation = MessageField::from(case.ablation);
+        chosen_of(&lowered, &|chosen| {
+            listing(chosen, &Round::of(&round), "extracted").unwrap_or_else(|why| why)
+        })
+    };
+    let same = planned(case("C XC/tail|vdd", None));
+    assert!(same.starts_with("query own: simulates"), "{same}");
+    assert_eq!(
+        planned(case("R out", None)),
+        "query own: call own/1/currents/2 is of the case C XC/tail|vdd, and its pool planned it as R out, whose figures it would show"
+    );
+    let mut other = case("C XC/tail|vdd", None);
+    other.ablation.as_mut().expect("a case").instance = "X9".to_string();
+    assert_eq!(
+        planned(other),
+        "query own: call own/1/currents/2 is of the case C XC/tail|vdd, and its pool planned it as C XC/tail|vdd of other nets, whose figures it would show"
     );
 }
 
@@ -702,6 +860,7 @@ fn a_query_that_simulates_reads_what_its_type_probes_or_the_look_saves() {
             &Round::of(&own_round(&["DUT/mid"], &["DUT/tail"])),
             "schematic",
         )
+        .expect("a listing")
     });
     assert_eq!(
         listed,
@@ -1104,7 +1263,7 @@ look(
 "#,
     )
     .expect("look reads");
-    let (lowered, refused) = Lowered::of(&look, &bench, "look");
+    let (lowered, refused) = lowered(&look, &bench);
     assert!(refused.is_empty(), "{refused:?}");
     let read = Read {
         spec: &spec,

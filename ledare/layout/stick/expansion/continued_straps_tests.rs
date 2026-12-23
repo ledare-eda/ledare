@@ -162,7 +162,7 @@ fn checked_upright_continuable_strap_emits_both_end_pins_and_refuses_perpendicul
     let up_orders: Vec<String> = graph
         .orders
         .iter()
-        .filter(|o| o.label == "left_of(up, c)")
+        .filter(|o| o.label == "left_to_right(up, c)")
         .map(|o| o.items[0].clone())
         .collect();
     assert_eq!(

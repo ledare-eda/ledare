@@ -42,6 +42,20 @@ known_violation {
 
 known_violation {
   check: "voltages"
+  pdk: "gf180mcuD"
+  why: "MN's source on vss, in the layout behind the resistance of its "
+       "wiring, is pulled below vss as the channel takes the inductor's "
+       "current from it, and puts MN's gate-source and gate-to-body "
+       "voltages past 3.63 V, GF180MCU's DC maximum, by 7 mV for 40 % of "
+       "each period, at 1.1 of the supply alone, where the supply is the "
+       "figure itself; listed, as the block's other excursions are "
+       "(decisions/signoff.md, \"A switching block lists each node that "
+       "its activities kick past a rail, ...\")"
+  item { name: "vss: overshoot" at_most: 1.01 }
+}
+
+known_violation {
+  check: "voltages"
   pdk: "sky130A"
   why: "the node, pulled below vss by an NMOS's body diode in each dead time, "
        "as an inductor's current commutates through it, forward-biases the "
@@ -74,6 +88,20 @@ known_violation {
        "period, with the use's dead times between them, as no use states the "
        "controller's drivers"
   item { name: "lx: overshoot" at_most: 1.35 }
+}
+
+known_violation {
+  check: "voltages"
+  pdk: "sky130A"
+  why: "MN's source on vss, in the layout behind the resistance of its "
+       "wiring, is pulled below vss as the channel takes the inductor's "
+       "current from it, and puts MN's gate-source and gate-to-body "
+       "voltages past the 1.95 V where SKY130's models of its 1.8 V "
+       "devices are valid, by 10 mV for 43 % of each period, at the use's "
+       "highest supply, 1.949 V; listed, as the block's other excursions "
+       "are (decisions/signoff.md, \"A switching block lists each node "
+       "that its activities kick past a rail, ...\")"
+  item { name: "vss: overshoot" at_most: 1.02 }
 }
 
 # The room that the guard rings' check finds beside MN's rings on gf180mcuD

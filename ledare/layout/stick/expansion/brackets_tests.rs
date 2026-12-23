@@ -42,7 +42,7 @@ fn among_the_members_right_of_what_is_written_before() {
 }
 
 #[test]
-fn among_the_members_left_of_what_is_written_after() {
+fn among_the_members_left_to_right_what_is_written_after() {
     // Members at 10, 30 and 50, a stop written after them at 40.
     assert_eq!(
         stand(&at(0, &[10, 30, 50]), &[], &at(5, &[40])),
@@ -62,7 +62,7 @@ fn a_member_at_a_stop_written_before_is_not_right_of_it() {
 }
 
 #[test]
-fn every_member_left_of_what_is_written_before() {
+fn every_member_left_to_right_what_is_written_before() {
     assert_eq!(
         stand(&at(0, &[10, 20]), &at(5, &[15, 30]), &[]),
         Some(Stand::Before {
@@ -84,7 +84,7 @@ fn every_member_right_of_what_is_written_after() {
 }
 
 #[test]
-fn what_is_written_after_stands_left_of_what_is_written_before() {
+fn what_is_written_after_stands_left_to_right_what_is_written_before() {
     assert_eq!(
         stand(&at(0, &[20]), &at(5, &[30]), &at(7, &[10])),
         Some(Stand::Crossed {
@@ -107,7 +107,7 @@ fn members_on_both_sides_and_none_between() {
 }
 
 #[test]
-fn a_member_stop_that_a_join_after_the_brackets_shares_is_not_left_of_it() {
+fn a_member_stop_that_a_join_after_the_brackets_shares_is_not_left_to_right_it() {
     // One via, kept by the member at 10, that a join written after the
     // brackets shares: its occurrence stands at the same stop.
     let shared = Written {

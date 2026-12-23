@@ -261,8 +261,8 @@ layout(
     ],
     statements = [
         align_lines(axis(sym_l), axis(sym_r), midline(ground_c)),
-        above(va_top, va_gnd),
-        above(vb_top, vb_gnd),
+        top_to_bottom(va_top, va_gnd),
+        top_to_bottom(vb_top, vb_gnd),
         least_gap(left, right, 6000),
         least_gap(right, bias, 6000),
     ],

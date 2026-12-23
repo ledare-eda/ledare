@@ -446,9 +446,10 @@ class Cell(CellBase):
         self.procedural = False
         # Of a subcell's own drawing's cell whose layout is its own image top
         # to bottom, the height about which, twice over, or why its sources
-        # give none (see cell.proto).
+        # give none, or what stands it between two grid points (see cell.proto).
         self.twice_axis_y: int | None = None
         self.axis_unsettled = ""
+        self.axis_off_grid = ""
         # The edges at which the block states that the cell abuts its
         # neighbours (see cell.proto).
         self.abutting: frozenset[Edge] = frozenset()
@@ -572,6 +573,7 @@ class Cell(CellBase):
         if self.twice_axis_y is not None:
             geometry.twice_axis_y = self.twice_axis_y
         geometry.axis_unsettled = self.axis_unsettled
+        geometry.axis_off_grid = self.axis_off_grid
         geometry.abutting.extend(
             _EDGES[side] for side in _SIDES if side in self.abutting
         )
@@ -686,6 +688,7 @@ class Cell(CellBase):
             geometry.twice_axis_y if geometry.HasField("twice_axis_y") else None
         )
         self.axis_unsettled = geometry.axis_unsettled
+        self.axis_off_grid = geometry.axis_off_grid
         self.abutting = _abutting(self.name, geometry.abutting)
         self.g13_lines = [
             G13Line(

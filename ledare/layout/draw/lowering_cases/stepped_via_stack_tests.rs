@@ -7,7 +7,7 @@
 //! (stick/expansion/stepped.rs; proposals/done/lowering_construction_choices.md,
 //! "Step 5, family 5a"), each diagram placed on real rows, expanded,
 //! lowered through production `draw_lowering`, finished and checked by the
-//! repository's DRC on each PDK. Held between by `above`, the strap's
+//! repository's DRC on each PDK. Held between by `top_to_bottom`, the strap's
 //! escape would cross the other net's m1, so the lowering lifts the lower
 //! via above it and steps on m2 over it to the upper via on the track;
 //! written between alone, the lowering may stand the m1 track elsewhere, as
@@ -267,7 +267,7 @@ fn tracks(crossed: bool) -> String {
 }
 
 /// The statement that holds "h"'s track above "g"'s.
-const ABOVE: &str = "        above(h, t),\n";
+const ABOVE: &str = "        top_to_bottom(h, t),\n";
 
 #[test]
 fn a_strap_whose_escape_another_nets_m1_crosses_steps_over_it_on_m2() {
@@ -298,7 +298,7 @@ fn a_strap_whose_escape_another_nets_m1_crosses_steps_over_it_on_m2() {
         assert_eq!(sites(&expanded).len(), 1, "{label}: {:?}", sites(&expanded));
         assert_eq!(chosen.len(), 1, "{label}: {chosen:?}");
         assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
-        // Crossed, `above` holding "h"'s m1 between the row and "g"'s
+        // Crossed, `top_to_bottom` holding "h"'s m1 between the row and "g"'s
         // track: the stacked via's escape would cross it, so the lowering
         // lifts the lower via above it and steps over it on m2.
         let label = format!("{pdk} stepped crossed");
@@ -482,22 +482,22 @@ fn single_join_wire_resistance_critical_gate_and_bottom_metal_order_hold() {
         );
         assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
 
-        // 2a. Round-1 P2: an unlayered horizontal order (`left_of(hc, t)`) and
-        // an explicit m1-only order (`left_of(hc, t, layers = ["m1"])`) must
+        // 2a. Round-1 P2: an unlayered horizontal order (`left_to_right(hc, t)`) and
+        // an explicit m1-only order (`left_to_right(hc, t, layers = ["m1"])`) must
         // each emit an m1 order on `low_via` rather than silently dropping it,
         // and draw cleanly.
         let cols_left_hc = "                hc := column(net(\"h\"), to = \"top\"),\n\
                             \x20               c := column(net(\"g\"), to = \"top\"),\n";
         for (kind, extra) in [
-            ("unlayered left_of", "        left_of(hc, t),\n"),
+            ("unlayered left_to_right", "        left_to_right(hc, t),\n"),
             (
-                "explicit m1 left_of",
-                "        left_of(hc, t, layers = [\"m1\"]),\n",
+                "explicit m1 left_to_right",
+                "        left_to_right(hc, t, layers = [\"m1\"]),\n",
             ),
         ] {
             let label = format!("{pdk} stepped {kind}");
             let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
-            let stmts = format!("        above(h, t),\n{extra}");
+            let stmts = format!("        top_to_bottom(h, t),\n{extra}");
             let text = reaching::diagram_with_interface(
                 "MSA MG1",
                 "MSB MH0",
@@ -529,7 +529,7 @@ fn single_join_wire_resistance_critical_gate_and_bottom_metal_order_hold() {
             );
             assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
         }
-        // 2b. Explicit m1-only vertical order (`above(h, t, layers = ["m1"])`)
+        // 2b. Explicit m1-only vertical order (`top_to_bottom(h, t, layers = ["m1"])`)
         // names `low_via` on m1 rather than dropping the order.
         {
             let label = format!("{pdk} stepped explicit m1 above");
@@ -540,7 +540,7 @@ fn single_join_wire_resistance_critical_gate_and_bottom_metal_order_hold() {
                 cols_left_hc,
                 &tracks(true),
                 "",
-                "        above(h, t, layers = [\"m1\"]),\n",
+                "        top_to_bottom(h, t, layers = [\"m1\"]),\n",
                 G_AND_H_PORTS,
             );
             let placed = place(&tag, pdk, &text, &devices, &[]);
@@ -561,13 +561,14 @@ fn single_join_wire_resistance_critical_gate_and_bottom_metal_order_hold() {
             );
         }
 
-        // 2c. An explicit m2 order (`left_of(hc, t, layers = ["m2"])`) names
+        // 2c. An explicit m2 order (`left_to_right(hc, t, layers = ["m2"])`) names
         // `low_via` on m2 too, the stack's middle metal, where the lower via
         // has a pad as the upper one does.
         {
-            let label = format!("{pdk} stepped explicit m2 left_of");
+            let label = format!("{pdk} stepped explicit m2 left_to_right");
             let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
-            let stmts = "        above(h, t),\n        left_of(hc, t, layers = [\"m2\"]),\n";
+            let stmts =
+                "        top_to_bottom(h, t),\n        left_to_right(hc, t, layers = [\"m2\"]),\n";
             let text = reaching::diagram_with_interface(
                 "MSA MG1",
                 "MSB MH0",
@@ -599,7 +600,7 @@ fn single_join_wire_resistance_critical_gate_and_bottom_metal_order_hold() {
 
         // 3. Round-1 P2: a resistance-critical gate net must NOT open a
         // stepped site even when `h` is written between `upper` and `t`
-        // (`stack_crowded == true`), and draws cleanly when `above(t, h)` keeps
+        // (`stack_crowded == true`), and draws cleanly when `top_to_bottom(t, h)` keeps
         // the crossing clear of its plain stacked escape.
         let label = format!("{pdk} stepped critical gate");
         let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
@@ -613,7 +614,7 @@ fn single_join_wire_resistance_critical_gate_and_bottom_metal_order_hold() {
             col_g,
             crit_tracks,
             "",
-            "        above(t, h),\n",
+            "        top_to_bottom(t, h),\n",
             G_AND_H_PORTS,
         );
         let block = reaching::block(pdk, &devices, &["MG1"], &[]);
@@ -689,7 +690,7 @@ fn a_source_drain_contact_and_m1_only_crossing_step_over_on_m2() {
 
         // Round-2 P2: an edge-to-edge m1 wire with NO column landing shares no
         // plain metal with an m3 wire whose m1 contact opened a stepped stack.
-        // Unlayered `above(h, t)` must preserve the track order against
+        // Unlayered `top_to_bottom(h, t)` must preserve the track order against
         // `high_via` while leaving `low_via` free to lift over `h`.
         let label = format!("{pdk} stepped m1 only above");
         let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
@@ -723,20 +724,20 @@ fn a_source_drain_contact_and_m1_only_crossing_step_over_on_m2() {
         let graph = expanded.graph.as_option().expect("a graph");
         assert!(
             graph.orders.iter().any(|o| {
-                o.label == "above(h, t)"
+                o.label == "top_to_bottom(h, t)"
                     && o.layers.is_empty()
                     && o.items.len() == 2
                     && o.items[1] == high_slot
             }),
-            "{label}: expected unlayered above(h, t) naming {high_slot} in {:?}",
+            "{label}: expected unlayered top_to_bottom(h, t) naming {high_slot} in {:?}",
             graph.orders
         );
         assert!(
             !graph
                 .orders
                 .iter()
-                .any(|o| o.label == "above(h, t)" && o.items.iter().any(|i| i == &low_slot)),
-            "{label}: unlayered above(h, t) must leave {low_slot} free to lift"
+                .any(|o| o.label == "top_to_bottom(h, t)" && o.items.iter().any(|i| i == &low_slot)),
+            "{label}: unlayered top_to_bottom(h, t) must leave {low_slot} free to lift"
         );
         assert_eq!(
             chosen,
@@ -763,5 +764,79 @@ fn a_source_drain_contact_and_m1_only_crossing_step_over_on_m2() {
             "{label}: expected h (y0={h_y0}) strictly above t (y1={t_y1})"
         );
         assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
+    }
+}
+
+#[test]
+fn two_stacks_that_step_across_one_wire_draw_alike_from_one_list_and_from_its_parts() {
+    // "h"'s m1 wire from edge to edge, with no column, between "k"'s track,
+    // which takes the lower row's gate strap from below it, and "g"'s, which
+    // takes the upper row's from above it: each strap's stack steps across
+    // it. The list holds the wire between the two tracks by their upper vias
+    // and orders the tracks no further, as its steps do. Its two parts, kept
+    // apart by a `when` that holds, draw the same.
+    let devices: Vec<Device> = vec![
+        ("MSA", "bias", 500),
+        ("MG1", "g", 500),
+        ("MK1", "k", 500),
+        ("MH0", "h", 500),
+    ];
+    let columns = "                ck := column(net(\"k\"), to = \"top\"),\n                \
+                   c := column(net(\"g\"), to = \"top\"),\n";
+    let tracks = "                tk := track(wire(net(\"k\"), ck, gate(lower), layer = \"m3\")),\n\
+                  \x20               h := track(w_h := wire(net(\"h\"), layer = \"m1\", to = \
+                  [\"left\", \"right\"])),\n                \
+                  tg := track(wire(net(\"g\"), c, gate(upper), layer = \"m3\")),\n";
+    let ports = "            expose(port(\"g\"), c),\n            expose(port(\"k\"), ck),\n\
+                 \x20           expose(port(\"h\"), edge_part(w_h, \"right\")),\n";
+    for pdk in PDKS {
+        let cell = |kind: &str, statements: &str, stated: &[&str]| {
+            let label = format!("{pdk} stepped both ways {kind}");
+            let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+            let text = reaching::diagram_with_interface(
+                "MSA MG1", "MK1 MH0", columns, tracks, "", statements, ports,
+            );
+            let text = if statements.contains("when") {
+                text.replacen(
+                    "layout(",
+                    &format!("here = pdk() == \"{pdk}\"\n\nlayout("),
+                    1,
+                )
+            } else {
+                text
+            };
+            let placed = place(&tag, pdk, &text, &devices, &[]);
+            let (chosen, expanded, lowered) = drawn(&label, placed);
+            assert_eq!(sites(&expanded).len(), 2, "{label}: {:?}", sites(&expanded));
+            assert_eq!(chosen.len(), 2, "{label}: {chosen:?}");
+            let graph = expanded.graph.as_option().expect("a graph");
+            let mut labels: Vec<&str> = graph
+                .orders
+                .iter()
+                .filter(|o| !o.own)
+                .map(|o| o.label.as_str())
+                .collect();
+            labels.dedup();
+            assert_eq!(labels, stated, "{label}");
+            assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
+            (
+                chosen,
+                draw_finishing::cell_message("cell", &lowered.drawing.cell),
+            )
+        };
+        let one = cell(
+            "one list",
+            "        top_to_bottom(tk, h, tg),\n",
+            &[
+                "top_to_bottom(tk, h) in top_to_bottom(tk, h, tg)",
+                "top_to_bottom(h, tg) in top_to_bottom(tk, h, tg)",
+            ],
+        );
+        let parts = cell(
+            "its parts",
+            "        top_to_bottom(tk, h),\n        top_to_bottom(h, tg, when = here),\n",
+            &["top_to_bottom(tk, h)", "top_to_bottom(h, tg, when = here)"],
+        );
+        assert!(one == parts, "{pdk}: one list draws another cell");
     }
 }

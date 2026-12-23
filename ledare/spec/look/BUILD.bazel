@@ -35,6 +35,8 @@ package(
 rust_library(
     name = "look_rust",
     srcs = [
+        "ablation_tables.rs",
+        "ablation_tables_tests.rs",
         "activities.rs",
         "activities_tests.rs",
         "activity_rows.rs",
@@ -56,6 +58,7 @@ rust_library(
     deps = [
         "//ledare:build_decode_rust",
         "//ledare:literals_rust",
+        "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:reference_kinds_rust",
         "//ledare/pdk:pdk_rust_proto",
@@ -80,6 +83,7 @@ rust_library(
         "//ledare/spec/runner:look_paths",
         "//ledare/spec/runner:lowered",
         "//ledare/spec/runner:preparation_rust_proto",
+        "//ledare/spec/runner:wiring_cases",
         "@crates//:buffa",
     ],
 )
@@ -106,8 +110,8 @@ rust_binary(
 # its where against its test's conditions as the runner resolves them, the
 # paths inside a block walked on its schematic, a query's calls as the
 # planner makes them, what a first planning round shows of its terms, its
-# window and its kinds of analysis, and a window's rows. Small: well under
-# a second.
+# window and its kinds of analysis, a window's rows, and the texts of a
+# wiring ablation's figures. Small: well under a second.
 rust_test(
     name = "look_test",
     size = "small",
@@ -120,7 +124,9 @@ rust_test(
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/sim:index_rust_proto",
         "//ledare/sim:simulations_rust_proto",
+        "//ledare/spec:spec_report_rust_proto",
         "//ledare/spec/runner:stages_testing",
+        "@crates//:buffa-descriptor",
     ],
 )
 

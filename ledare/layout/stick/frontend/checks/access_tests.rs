@@ -193,7 +193,7 @@ fn between_joins_enforces_exact_run_ownership_and_accepts_crossed_tracks() {
         "between_joins(w_top, j_bot, yp)",
         "w_top := wire(net(\"y\"), yp := via(y_pin), contacts(pmos))",
         "w_bot := wire(net(\"y\"), y_pin, j_bot := contacts(nmos))",
-        "above(w_top, w_bot)",
+        "top_to_bottom(w_top, w_bot)",
     );
     let errs = resolve_text(&bad_join_wire, &facts)
         .expect_err("join label from another wire must be rejected");
@@ -207,7 +207,7 @@ fn between_joins_enforces_exact_run_ownership_and_accepts_crossed_tracks() {
         "between_joins(w_top, j_top, yn)",
         "w_top := wire(net(\"y\"), y_pin, j_top := contacts(pmos))",
         "w_bot := wire(net(\"y\"), yn := via(y_pin), contacts(nmos))",
-        "above(w_top, w_bot)",
+        "top_to_bottom(w_top, w_bot)",
     );
     let errs = resolve_text(&bad_via_wire, &facts)
         .expect_err("via from another wire on the same column must be rejected");

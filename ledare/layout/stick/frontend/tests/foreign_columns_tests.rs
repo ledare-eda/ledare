@@ -66,7 +66,7 @@ fn a_column_whose_landings_are_all_in_other_frames_keeps_its_orders() {
     ],
     align = \"top\",
     statements = [
-        above(drop_l, drop_r),
+        top_to_bottom(drop_l, drop_r),
     ],
 )
 ";
@@ -207,7 +207,7 @@ fn foreign_only_column_keeps_max_centre_distance_and_shield_sound() {
     ],
     align = \"top\",
     statements = [
-        above(drop_l, drop_r),
+        top_to_bottom(drop_l, drop_r),
         max_centre_distance(drop, sig, 0),
         max_centre_distance(f_a, f_b, 0),
         shield(net(\"y\"), by = net(\"vss\")),
@@ -278,12 +278,12 @@ fn foreign_only_column_keeps_max_centre_distance_and_shield_sound() {
 
 #[test]
 fn foreign_column_respects_authored_vertical_separation() {
-    // Review P1 (`disjoint-probe`, `disjoint-reverse`): when authored `above`
+    // Review P1 (`disjoint-probe`, `disjoint-reverse`): when authored `top_to_bottom`
     // statements and horizontal wire run membership prove a foreign-only
     // column vertically disjoint from an own-frame column or band, the
     // conservative full-frame fallback yields so no false `Bound::Columns`,
     // `Bound::End`, or `keep_clear` refusal is emitted and an explicit reversed
-    // `left_of` is accepted. Unresolved heights and ineffective `above`
+    // `left_to_right` is accepted. Unresolved heights and ineffective `top_to_bottom`
     // layers keep the conservative fallback.
     let facts = Facts {
         module: schematic(&["a", "b", "c", "x", "vss"]),
@@ -418,27 +418,27 @@ fn foreign_column_respects_authored_vertical_separation() {
         )
     };
 
-    // 1. Direct `above(local_v, foreign_v, layers = ["m3"])`:
+    // 1. Direct `top_to_bottom(local_v, foreign_v, layers = ["m3"])`:
     //    - separates `foreign_probe` from `local_probe` and from `band_above`
     //      (which is strictly above `t_local` in frame 0),
     //    - leaves `band_below` unresolved (still bound),
-    //    - accepts reversed `left_of(local_probe, foreign_probe, layers = ["m3"])`.
+    //    - accepts reversed `left_to_right(local_probe, foreign_probe, layers = ["m3"])`.
     let v = run(&build(
-        "        above(local_v, foreign_v, layers = [\"m3\"]),\n\
-         \x20       left_of(local_probe, foreign_probe, layers = [\"m3\"]),\n",
+        "        top_to_bottom(local_v, foreign_v, layers = [\"m3\"]),\n\
+         \x20       left_to_right(local_probe, foreign_probe, layers = [\"m3\"]),\n",
         false,
         (true, false, true),
     ))
-    .expect("disjoint reversed left_of should pass");
+    .expect("disjoint reversed left_to_right should pass");
     assert_eq!(check_bounds(&v), (false, false, true));
 
     // 2. `keep_clear(band_above)` does NOT refuse `foreign_probe` written between
-    //    its ends when `above(local_v, foreign_v, layers = ["m3"])` proves
+    //    its ends when `top_to_bottom(local_v, foreign_v, layers = ["m3"])` proves
     //    `foreign_probe` strictly below `band_above`, and DOES refuse it when
-    //    the `above` is omitted.
+    //    the `top_to_bottom` is omitted.
     assert!(
         run(&build(
-            "        above(local_v, foreign_v, layers = [\"m3\"]),\n\
+            "        top_to_bottom(local_v, foreign_v, layers = [\"m3\"]),\n\
              \x20       keep_clear(band_above),\n",
             true,
             (true, false, true),
@@ -457,24 +457,24 @@ fn foreign_column_respects_authored_vertical_separation() {
         "{errs:?}"
     );
 
-    // 3. Horizontal wire run membership: `above(aux_v, foreign_v, layers = ["m3"])`
+    // 3. Horizontal wire run membership: `top_to_bottom(aux_v, foreign_v, layers = ["m3"])`
     //    separates `local_probe` (on the same wire run as `aux_v`) and
     //    `band_above` from `foreign_probe`.
     let v = run(&build(
-        "        above(aux_v, foreign_v, layers = [\"m3\"]),\n\
-         \x20       left_of(local_probe, foreign_probe, layers = [\"m3\"]),\n",
+        "        top_to_bottom(aux_v, foreign_v, layers = [\"m3\"]),\n\
+         \x20       left_to_right(local_probe, foreign_probe, layers = [\"m3\"]),\n",
         false,
         (false, true, true),
     ))
-    .expect("wire-run propagated disjoint reversed left_of should pass");
+    .expect("wire-run propagated disjoint reversed left_to_right should pass");
     assert_eq!(check_bounds(&v), (false, false, true));
 
-    // 4. Unresolved control (no `above`): falls back conservatively — emits
-    //    `Bound::Columns` and both `Bound::End`s, and refuses reversed `left_of`.
+    // 4. Unresolved control (no `top_to_bottom`): falls back conservatively — emits
+    //    `Bound::Columns` and both `Bound::End`s, and refuses reversed `left_to_right`.
     let v = run(&build("", false, (false, false, false))).unwrap();
     assert_eq!(check_bounds(&v), (true, true, true));
     let errs = run(&build(
-        "        left_of(local_probe, foreign_probe, layers = [\"m3\"]),\n",
+        "        left_to_right(local_probe, foreign_probe, layers = [\"m3\"]),\n",
         false,
         (false, false, false),
     ))
@@ -485,12 +485,13 @@ fn foreign_column_respects_authored_vertical_separation() {
         "{errs:?}"
     );
 
-    // 5. Ineffective `above` on `layers = ["m5"]` (neither m2-m3 via has m5):
-    //    leaves heights unresolved, so the conservative fallback holds and
-    //    reversed `left_of` is still refused.
+    // 5. A `top_to_bottom` on `layers = ["m5"]` (neither m2-m3 via has m5)
+    //    holds nothing, which refuses it, and leaves heights unresolved, so
+    //    the conservative fallback holds and reversed `left_to_right` is
+    //    refused too.
     let errs = run(&build(
-        "        above(local_v, foreign_v, layers = [\"m5\"]),\n\
-         \x20       left_of(local_probe, foreign_probe, layers = [\"m3\"]),\n",
+        "        top_to_bottom(local_v, foreign_v, layers = [\"m5\"]),\n\
+         \x20       left_to_right(local_probe, foreign_probe, layers = [\"m3\"]),\n",
         false,
         (true, false, true),
     ))
@@ -498,6 +499,12 @@ fn foreign_column_respects_authored_vertical_separation() {
     assert!(
         errs.iter()
             .any(|d| d.message.contains("against the written order")),
+        "{errs:?}"
+    );
+    assert!(
+        errs.iter().any(|d| d
+            .message
+            .contains("nothing holds `local_v` and `foreign_v` in order")),
         "{errs:?}"
     );
 }
@@ -632,14 +639,14 @@ fn shield_evaluates_shared_foreign_frame_and_catches_in_between_metal() {
         "{errs:?}"
     );
 
-    // 4. Same own-frame aggressor ruled out by `above(agg_v, sig_v1)` passes.
+    // 4. Same own-frame aggressor ruled out by `top_to_bottom(agg_v, sig_v1)` passes.
     assert!(
         run(&build(
             "sh_l := column(net(\"vss\"), to = \"top\"),",
             "                agg := column(net(\"a\")),\n",
             "                t_agg := track(wire(net(\"a\"), agg_v := via(agg), to = \"right\")),\n",
             "",
-            "        above(agg_v, sig_v1),\n",
+            "        top_to_bottom(agg_v, sig_v1),\n",
             true,
         ))
         .is_ok()
@@ -700,7 +707,7 @@ fn clear_refuses_foreign_column_between_tracks_in_cleared_interval() {
     // Re-review P2 (`clear-crossing-forced-x`, `clear-crossing-gap`,
     // `clear-upper-only`, `clear-lower-only`): `keep_clear` skips the horizontal
     // proof for a foreign-only column only when it is proven entirely above or
-    // entirely below the whole cleared interval — never when two `above`
+    // entirely below the whole cleared interval — never when two `top_to_bottom`
     // statements place it between two tracks inside the cleared region.
     let make_mos = |d: &str, g: &str| Device {
         kind: DeviceKind::Mosfet,
@@ -744,7 +751,7 @@ fn clear_refuses_foreign_column_between_tracks_in_cleared_interval() {
     };
 
     // 1. Forced inside `upper..ground_l` between `t_high` and `t_low` by two
-    //    `above` statements and flanking full-height ground columns -> refused.
+    //    `top_to_bottom` statements and flanking full-height ground columns -> refused.
     let forced_x = "layout(
     frames = [
         frame(
@@ -773,10 +780,8 @@ fn clear_refuses_foreign_column_between_tracks_in_cleared_interval() {
     ],
     align = \"top\",
     statements = [
-        above(v_high, v_aggressor, layers = [\"m3\"]),
-        above(v_aggressor, v_low, layers = [\"m3\"]),
-        left_of(left_ground, aggressor, layers = [\"m3\"]),
-        left_of(aggressor, right_ground, layers = [\"m3\"]),
+        top_to_bottom(v_high, v_aggressor, v_low, layers = [\"m3\"]),
+        left_to_right(left_ground, aggressor, right_ground, layers = [\"m3\"]),
         keep_clear(upper, through = ground_l),
     ],
 )
@@ -817,8 +822,7 @@ fn clear_refuses_foreign_column_between_tracks_in_cleared_interval() {
     ],
     align = \"top\",
     statements = [
-        above(v_high, v_aggressor, layers = [\"m3\"]),
-        above(v_aggressor, v_low, layers = [\"m3\"]),
+        top_to_bottom(v_high, v_aggressor, v_low, layers = [\"m3\"]),
         keep_clear(upper, through = ground_l),
     ],
 )
@@ -865,7 +869,7 @@ fn clear_refuses_foreign_column_between_tracks_in_cleared_interval() {
     ],
     align = \"top\",
     statements = [
-        above(v_aggressor, v_above, layers = [\"m3\"]),
+        top_to_bottom(v_aggressor, v_above, layers = [\"m3\"]),
         keep_clear(upper, through = ground_l),
     ],
 )
@@ -881,7 +885,7 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
     // 1. Without authored vertical separation, its foreign leg binds
     //    `Bound::End` against lower band `r2`, binds `Bound::Columns` against
     //    `mix_b` and `local_bot`, and is caught by `keep_clear` over `r2`.
-    // 2. Adding `above(va_f, r2)` proves every station of `mix_a` strictly
+    // 2. Adding `top_to_bottom(va_f, r2)` proves every station of `mix_a` strictly
     //    above `r2` and `t2`, releasing `Bound::End(mix_a, r2)`,
     //    `Bound::Columns(mix_a, local_bot)`, and `keep_clear` over `r2`, while
     //    keeping `Bound::End(mix_a, r1)` and `Bound::Columns(mix_a, mix_b)`.
@@ -932,7 +936,7 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
         instance_port_groups: Default::default(),
         check_ports_pinned: false,
     };
-    let build = |col_extra: &str, extra_stmts: &str| {
+    let build = |under: &str, extra_stmts: &str| {
         format!(
             "layout(
     frames = [
@@ -941,7 +945,7 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
                 left_end(r1, r2),
                 right_end(r1, r2),
                 sh_l := column(net(\"vss\"), layer = \"m3\", to = [\"top\", \"bottom\"]),
-                mix_a := column(net(\"a\"), layer = \"m3\"{col_extra}),
+                mix_a := column(net(\"a\"), layer = \"m3\"),
                 sh_r := column(net(\"vss\"), layer = \"m3\", to = \"top\"),
                 mix_b := column(net(\"b\"), layer = \"m3\"),
                 local_bot := column(net(\"c\"), layer = \"m3\", to = \"bottom\"),
@@ -973,8 +977,8 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
     ],
     align = \"top\",
     statements = [
-        above(va_0, va_f),
-        above(vb_0, vb_f),
+        top_to_bottom(va_0, va_f{under}),
+        top_to_bottom(vb_0, vb_f),
 {extra_stmts}    ],
     interface = interface(
         exports = [
@@ -1039,14 +1043,14 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
     // 2. Separating `va_f` above `t_sep` proves `va_0, va_f < t_sep < r2 <
     //    vb_0 < vb_f`, releasing `r2`, `mix_b`, and `local_bot` while keeping
     //    `r1` (since `va_0 < r1` and `va_f` is only bounded above `t_sep`).
-    let separated = run(&build("", "        above(va_f, t_sep),\n")).unwrap();
+    let separated = run(&build(", t_sep", "")).unwrap();
     assert_eq!(check_bounds(&separated), (true, false, false, false));
 
     // 3. `keep_clear(r2)` when `mix_a` sits between `left_end(r2)` and `right_end(r2)`
     //    fails while `va_f` is unresolved (because `mix_a` may reach `r2`) and
     //    passes once `va_f` is proven above `t_sep`.
-    let inside_r2 = |extra: &str| {
-        build("", extra)
+    let inside_r2 = |under: &str| {
+        build(under, "        keep_clear(r2),\n")
             .replace(
                 "left_end(r1, r2),\n                right_end(r1, r2),",
                 "left_end(r1, r2),\n                right_end(r1),",
@@ -1056,17 +1060,14 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
                 "right_end(r2),\n                sh_r := column(net(\"vss\"), layer = \"m3\", to = \"top\"),",
             )
     };
-    let clear_err = run(&inside_r2("        keep_clear(r2),\n")).unwrap_err();
+    let clear_err = run(&inside_r2("")).unwrap_err();
     assert!(
         clear_err
             .iter()
             .any(|d| d.message.contains("`mix_a`") && d.message.contains("`keep_clear`")),
         "expected clear refusal on mixed column mix_a inside r2, got {clear_err:?}"
     );
-    run(&inside_r2(
-        "        above(va_f, t_sep),\n        keep_clear(r2),\n",
-    ))
-    .expect("mixed column proven above t_sep should clear r2");
+    run(&inside_r2(", t_sep")).expect("mixed column proven above t_sep should clear r2");
 
     // 4. `shield(net("a"), by = net("vss"))`: `sh_r` covers only `t1..t_sep`, so `mix_a`
     //    is unshielded at `r2` when unresolved and shielded on all reachable
@@ -1083,8 +1084,8 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
         "expected shield refusal on mix_a at lower line r2, got {shield_err:?}"
     );
     let shield_sep = run(&build(
-        "",
-        "        above(va_f, t_sep),\n        shield(net(\"a\"), by = net(\"vss\")),\n",
+        ", t_sep",
+        "        shield(net(\"a\"), by = net(\"vss\")),\n",
     ));
     let sep_errs = shield_sep.err().unwrap_or_default();
     assert!(
@@ -1095,11 +1096,11 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
     // 5. `shield` must not credit shield candidates proven vertically disjoint
     //    from the signal column: mixed M3 signal `mix` extends downward from
     //    `t_mid` while grounded M3 shields `sh_l`/`sh_r` extend upward from
-    //    `t_mid`. Without `above`, both shields bind horizontally and pass;
-    //    with `above(sh_l, mix)` and `above(sh_r, mix)` on M3, neither is
+    //    `t_mid`. Without an order, both shields bind horizontally and pass;
+    //    with `top_to_bottom(sh_l, mix)` and `top_to_bottom(sh_r, mix)` on M3, neither is
     //    bound against `mix` and `shield` must refuse both sides. Likewise a
     //    grounded M4 column's via at `t_mid` spanning M3 must not be credited
-    //    when proven disjoint from `mix` by `above`.
+    //    when proven disjoint from `mix` by an order.
     let disjoint_shield = |extra_stmts: &str| {
         format!(
             "layout(
@@ -1134,7 +1135,7 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
     ],
     align = \"top\",
     statements = [
-        above(vm_0, vm_f),
+        top_to_bottom(vm_0, vm_f),
         shield(net(\"a\"), by = net(\"vss\")),
 {extra_stmts}    ],
     interface = interface(
@@ -1151,7 +1152,7 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
     };
     run(&disjoint_shield("")).expect("bound shields at t_mid should shield mix");
     let disjoint_err = run(&disjoint_shield(
-        "        above(sh_l, mix, layers = [\"m3\"]),\n        above(sh_r, mix, layers = [\"m3\"]),\n",
+        "        top_to_bottom(sh_l, mix, layers = [\"m3\"]),\n        top_to_bottom(sh_r, mix, layers = [\"m3\"]),\n",
     ))
     .unwrap_err();
     assert!(
@@ -1161,7 +1162,7 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
             && disjoint_err
                 .iter()
                 .any(|d| d.message.contains("doesn't shield `mix`") && d.message.contains("right")),
-        "shields proven vertically disjoint by `above` must not be credited, got {disjoint_err:?}"
+        "shields proven vertically disjoint by `top_to_bottom` must not be credited, got {disjoint_err:?}"
     );
     let disjoint_via_shield = |extra_stmts: &str| {
         format!(
@@ -1197,7 +1198,7 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
     ],
     align = \"top\",
     statements = [
-        above(vm_0, vm_f),
+        top_to_bottom(vm_0, vm_f),
         shield(net(\"a\"), by = net(\"vss\")),
 {extra_stmts}    ],
     interface = interface(
@@ -1215,14 +1216,14 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
     run(&disjoint_via_shield("").replace("v_shl := via(sh_l)", "sh_l"))
         .expect("bound shield via spanning M3 at t_mid should shield mix");
     let disjoint_via_err = run(&disjoint_via_shield(
-        "        above(v_shl, mix, layers = [\"m3\"]),\n",
+        "        top_to_bottom(v_shl, mix, layers = [\"m3\"]),\n",
     ))
     .unwrap_err();
     assert!(
         disjoint_via_err
             .iter()
             .any(|d| d.message.contains("doesn't shield `mix`") && d.message.contains("left")),
-        "shield via proven vertically disjoint by `above` must not be credited, \
+        "shield via proven vertically disjoint by `top_to_bottom` must not be credited, \
          got {disjoint_via_err:?}"
     );
 
@@ -1264,7 +1265,7 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
     ],
     align = \"top\",
     statements = [
-        above(vm_0, vm_f),
+        top_to_bottom(vm_0, vm_f),
         shield(net(\"a\"), by = net(\"vss\")),
 {extra_stmts}    ],
     interface = interface(
@@ -1281,7 +1282,7 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
     };
     run(&disjoint_wire_shield("")).expect("bound M3 shield wires at t_mid should shield mix");
     let disjoint_wire_err = run(&disjoint_wire_shield(
-        "        above(sh_l, mix, layers = [\"m3\"]),\n        above(sh_r, mix, layers = [\"m3\"]),\n",
+        "        top_to_bottom(sh_l, mix, layers = [\"m3\"]),\n        top_to_bottom(sh_r, mix, layers = [\"m3\"]),\n",
     ))
     .unwrap_err();
     assert!(

@@ -66,28 +66,28 @@ exports:
   vdd at vdd_pin/vdd-top, its whole straight run
   vss at vss_pin/vss-top, its whole straight run
 orders:
-  left_of(a_pin, vdd_pin)/a_pin/t_a-top/vdd_pin/vdd-top: a_pin/t_a-top left of vdd_pin/vdd-top on m3, own, labelled left_of(a_pin, vdd_pin)
-  left_of(a_pin, y_pin)/a_pin/t_a-top/y_pin/t_y_pmos-top: a_pin/t_a-top left of y_pin/t_y_pmos-top on m3, own, labelled left_of(a_pin, y_pin)
-  left_of(a_pin, vss_pin)/a_pin/t_a-top/vss_pin/vss-top: a_pin/t_a-top left of vss_pin/vss-top on m3, own, labelled left_of(a_pin, vss_pin)
-  left_of(vdd_pin, y_pin)/vdd_pin/vdd-top/y_pin/t_y_pmos-top: vdd_pin/vdd-top left of y_pin/t_y_pmos-top on m3, own, labelled left_of(vdd_pin, y_pin)
-  left_of(vdd_pin, vss_pin)/vdd_pin/vdd-top/vss_pin/vss-top: vdd_pin/vdd-top left of vss_pin/vss-top on m3, own, labelled left_of(vdd_pin, vss_pin)
-  left_of(y_pin, vss_pin)/y_pin/t_y_pmos-top/vss_pin/vss-top: y_pin/t_y_pmos-top left of vss_pin/vss-top on m3, own, labelled left_of(y_pin, vss_pin)
-  above(t_y_pmos, t_a)/t_y_pmos.y/pmos.y.sd.2.via/t_a.a/a_pin-pmos.a.gate.0: t_y_pmos.y/pmos.y.sd.2.via above t_a.a/a_pin-pmos.a.gate.0 on m2, own, labelled above(t_y_pmos, t_a)
-  above(t_y_pmos, t_y_nmos)/t_y_pmos.y/pmos.y.sd.2.via/t_y_nmos.y/nmos.y.sd.2.via: t_y_pmos.y/pmos.y.sd.2.via above t_y_nmos.y/nmos.y.sd.2.via on m2, own, labelled above(t_y_pmos, t_y_nmos)
-  above(t_a, t_y_nmos)/t_a.a/a_pin-pmos.a.gate.0/t_y_nmos.y/nmos.y.sd.2.via: t_a.a/a_pin-pmos.a.gate.0 above t_y_nmos.y/nmos.y.sd.2.via on m2, own, labelled above(t_a, t_y_nmos)
-  left_of(a_pin, vdd)/a_pin/t_a-top/row.vdd: a_pin/t_a-top left of row.vdd, own, labelled left_of(a_pin, vdd)
-  left_of(a_pin, pmos)/a_pin/t_a-top/row.pmos: a_pin/t_a-top left of row.pmos, own, labelled left_of(a_pin, pmos)
-  left_of(a_pin, nmos)/a_pin/t_a-top/row.nmos: a_pin/t_a-top left of row.nmos, own, labelled left_of(a_pin, nmos)
-  left_of(a_pin, vss)/a_pin/t_a-top/row.vss: a_pin/t_a-top left of row.vss, own, labelled left_of(a_pin, vss)
-  left_of(vdd, vss_pin)/row.vdd/vss_pin/vss-top: row.vdd left of vss_pin/vss-top, own, labelled left_of(vdd, vss_pin)
-  left_of(pmos, vss_pin)/row.pmos/vss_pin/vss-top: row.pmos left of vss_pin/vss-top, own, labelled left_of(pmos, vss_pin)
-  left_of(nmos, vss_pin)/row.nmos/vss_pin/vss-top: row.nmos left of vss_pin/vss-top, own, labelled left_of(nmos, vss_pin)
-  above(vdd, t_y_pmos)/native.vdd.rail/t_y_pmos.y/pmos.y.sd.2.via: native.vdd.rail above t_y_pmos.y/pmos.y.sd.2.via, own, labelled above(vdd, t_y_pmos)
-  above(t_y_pmos, nmos)/t_y_pmos.y/pmos.y.sd.2.via/row.nmos: t_y_pmos.y/pmos.y.sd.2.via above row.nmos, own, labelled above(t_y_pmos, nmos)
-  above(pmos, t_a)/row.pmos/t_a.a/a_pin-pmos.a.gate.0: row.pmos above t_a.a/a_pin-pmos.a.gate.0, own, labelled above(pmos, t_a)
-  above(t_a, nmos)/t_a.a/a_pin-pmos.a.gate.0/row.nmos: t_a.a/a_pin-pmos.a.gate.0 above row.nmos, own, labelled above(t_a, nmos)
-  above(pmos, t_y_nmos)/row.pmos/t_y_nmos.y/nmos.y.sd.2.via: row.pmos above t_y_nmos.y/nmos.y.sd.2.via, own, labelled above(pmos, t_y_nmos)
-  above(t_y_nmos, vss)/t_y_nmos.y/nmos.y.sd.2.via/native.vss.rail: t_y_nmos.y/nmos.y.sd.2.via above native.vss.rail, own, labelled above(t_y_nmos, vss)
+  left_to_right(a_pin, vdd_pin)/a_pin/t_a-top/vdd_pin/vdd-top: a_pin/t_a-top left of vdd_pin/vdd-top on m3, own, labelled left_to_right(a_pin, vdd_pin)
+  left_to_right(a_pin, y_pin)/a_pin/t_a-top/y_pin/t_y_pmos-top: a_pin/t_a-top left of y_pin/t_y_pmos-top on m3, own, labelled left_to_right(a_pin, y_pin)
+  left_to_right(a_pin, vss_pin)/a_pin/t_a-top/vss_pin/vss-top: a_pin/t_a-top left of vss_pin/vss-top on m3, own, labelled left_to_right(a_pin, vss_pin)
+  left_to_right(vdd_pin, y_pin)/vdd_pin/vdd-top/y_pin/t_y_pmos-top: vdd_pin/vdd-top left of y_pin/t_y_pmos-top on m3, own, labelled left_to_right(vdd_pin, y_pin)
+  left_to_right(vdd_pin, vss_pin)/vdd_pin/vdd-top/vss_pin/vss-top: vdd_pin/vdd-top left of vss_pin/vss-top on m3, own, labelled left_to_right(vdd_pin, vss_pin)
+  left_to_right(y_pin, vss_pin)/y_pin/t_y_pmos-top/vss_pin/vss-top: y_pin/t_y_pmos-top left of vss_pin/vss-top on m3, own, labelled left_to_right(y_pin, vss_pin)
+  top_to_bottom(t_y_pmos, t_a)/t_y_pmos.y/pmos.y.sd.2.via/t_a.a/a_pin-pmos.a.gate.0: t_y_pmos.y/pmos.y.sd.2.via above t_a.a/a_pin-pmos.a.gate.0 on m2, own, labelled top_to_bottom(t_y_pmos, t_a)
+  top_to_bottom(t_y_pmos, t_y_nmos)/t_y_pmos.y/pmos.y.sd.2.via/t_y_nmos.y/nmos.y.sd.2.via: t_y_pmos.y/pmos.y.sd.2.via above t_y_nmos.y/nmos.y.sd.2.via on m2, own, labelled top_to_bottom(t_y_pmos, t_y_nmos)
+  top_to_bottom(t_a, t_y_nmos)/t_a.a/a_pin-pmos.a.gate.0/t_y_nmos.y/nmos.y.sd.2.via: t_a.a/a_pin-pmos.a.gate.0 above t_y_nmos.y/nmos.y.sd.2.via on m2, own, labelled top_to_bottom(t_a, t_y_nmos)
+  left_to_right(a_pin, vdd)/a_pin/t_a-top/row.vdd: a_pin/t_a-top left of row.vdd, own, labelled left_to_right(a_pin, vdd)
+  left_to_right(a_pin, pmos)/a_pin/t_a-top/row.pmos: a_pin/t_a-top left of row.pmos, own, labelled left_to_right(a_pin, pmos)
+  left_to_right(a_pin, nmos)/a_pin/t_a-top/row.nmos: a_pin/t_a-top left of row.nmos, own, labelled left_to_right(a_pin, nmos)
+  left_to_right(a_pin, vss)/a_pin/t_a-top/row.vss: a_pin/t_a-top left of row.vss, own, labelled left_to_right(a_pin, vss)
+  left_to_right(vdd, vss_pin)/row.vdd/vss_pin/vss-top: row.vdd left of vss_pin/vss-top, own, labelled left_to_right(vdd, vss_pin)
+  left_to_right(pmos, vss_pin)/row.pmos/vss_pin/vss-top: row.pmos left of vss_pin/vss-top, own, labelled left_to_right(pmos, vss_pin)
+  left_to_right(nmos, vss_pin)/row.nmos/vss_pin/vss-top: row.nmos left of vss_pin/vss-top, own, labelled left_to_right(nmos, vss_pin)
+  top_to_bottom(vdd, t_y_pmos)/native.vdd.rail/t_y_pmos.y/pmos.y.sd.2.via: native.vdd.rail above t_y_pmos.y/pmos.y.sd.2.via, own, labelled top_to_bottom(vdd, t_y_pmos)
+  top_to_bottom(t_y_pmos, nmos)/t_y_pmos.y/pmos.y.sd.2.via/row.nmos: t_y_pmos.y/pmos.y.sd.2.via above row.nmos, own, labelled top_to_bottom(t_y_pmos, nmos)
+  top_to_bottom(pmos, t_a)/row.pmos/t_a.a/a_pin-pmos.a.gate.0: row.pmos above t_a.a/a_pin-pmos.a.gate.0, own, labelled top_to_bottom(pmos, t_a)
+  top_to_bottom(t_a, nmos)/t_a.a/a_pin-pmos.a.gate.0/row.nmos: t_a.a/a_pin-pmos.a.gate.0 above row.nmos, own, labelled top_to_bottom(t_a, nmos)
+  top_to_bottom(pmos, t_y_nmos)/row.pmos/t_y_nmos.y/nmos.y.sd.2.via: row.pmos above t_y_nmos.y/nmos.y.sd.2.via, own, labelled top_to_bottom(pmos, t_y_nmos)
+  top_to_bottom(t_y_nmos, vss)/t_y_nmos.y/nmos.y.sd.2.via/native.vss.rail: t_y_nmos.y/nmos.y.sd.2.via above native.vss.rail, own, labelled top_to_bottom(t_y_nmos, vss)
 withins:
   left_end(vdd), vdd_pin, right_end(vdd)/vdd_pin/vdd-top: vdd_pin/vdd-top within row.vdd, by its points, labelled left_end(vdd), vdd_pin, right_end(vdd)
   left_end(pmos), vdd_pin, right_end(pmos)/vdd_pin/vdd-top: vdd_pin/vdd-top within row.pmos, by its points, labelled left_end(pmos), vdd_pin, right_end(pmos)
@@ -154,28 +154,28 @@ provenance:
   t_a.a/pmos.a.gate.0: inverter.stk:65:52: the access from the wire of "a" on `t_a` to one of `pmos`'s gate straps of "a"
   t_a.a/nmos.a.gate.0: inverter.stk:65:64: the access from the wire of "a" on `t_a` to one of `nmos`'s gate straps of "a"
   t_y_nmos.y/nmos.y.sd.2: inverter.stk:70:64: the access from the wire of "y" on `t_y_nmos` to one of `nmos`'s contacts of "y"
-  left_of(a_pin, vdd_pin)/a_pin/t_a-top/vdd_pin/vdd-top: inverter.stk:45:17: the order of `a_pin` left of `vdd_pin`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(a_pin, y_pin)/a_pin/t_a-top/y_pin/t_y_pmos-top: inverter.stk:51:17: the order of `a_pin` left of `y_pin`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(a_pin, vss_pin)/a_pin/t_a-top/vss_pin/vss-top: inverter.stk:53:17: the order of `a_pin` left of `vss_pin`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(vdd_pin, y_pin)/vdd_pin/vdd-top/y_pin/t_y_pmos-top: inverter.stk:51:17: the order of `vdd_pin` left of `y_pin`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(vdd_pin, vss_pin)/vdd_pin/vdd-top/vss_pin/vss-top: inverter.stk:53:17: the order of `vdd_pin` left of `vss_pin`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(y_pin, vss_pin)/y_pin/t_y_pmos-top/vss_pin/vss-top: inverter.stk:53:17: the order of `y_pin` left of `vss_pin`, as `columns` writes them and their metal on m3 overlaps in height
-  above(t_y_pmos, t_a)/t_y_pmos.y/pmos.y.sd.2.via/t_a.a/a_pin-pmos.a.gate.0: inverter.stk:65:17: the order of `t_y_pmos` above `t_a`, as the frame's lines write them and both have wires on m2
-  above(t_y_pmos, t_y_nmos)/t_y_pmos.y/pmos.y.sd.2.via/t_y_nmos.y/nmos.y.sd.2.via: inverter.stk:70:30: the order of `t_y_pmos` above `t_y_nmos`, as the frame's lines write them and both have wires on m2
-  above(t_a, t_y_nmos)/t_a.a/a_pin-pmos.a.gate.0/t_y_nmos.y/nmos.y.sd.2.via: inverter.stk:70:30: the order of `t_a` above `t_y_nmos`, as the frame's lines write them and both have wires on m2
-  left_of(a_pin, vdd)/a_pin/t_a-top/row.vdd: inverter.stk:26:17: the order of `a_pin` left of the left end of `vdd`, as `columns` writes them
-  left_of(a_pin, pmos)/a_pin/t_a-top/row.pmos: inverter.stk:26:17: the order of `a_pin` left of the left end of `pmos`, as `columns` writes them
-  left_of(a_pin, nmos)/a_pin/t_a-top/row.nmos: inverter.stk:26:17: the order of `a_pin` left of the left end of `nmos`, as `columns` writes them
-  left_of(a_pin, vss)/a_pin/t_a-top/row.vss: inverter.stk:26:17: the order of `a_pin` left of the left end of `vss`, as `columns` writes them
-  left_of(vdd, vss_pin)/row.vdd/vss_pin/vss-top: inverter.stk:53:17: the order of `vss_pin` right of the right end of `vdd`, as `columns` writes them
-  left_of(pmos, vss_pin)/row.pmos/vss_pin/vss-top: inverter.stk:53:17: the order of `vss_pin` right of the right end of `pmos`, as `columns` writes them
-  left_of(nmos, vss_pin)/row.nmos/vss_pin/vss-top: inverter.stk:53:17: the order of `vss_pin` right of the right end of `nmos`, as `columns` writes them
-  above(vdd, t_y_pmos)/native.vdd.rail/t_y_pmos.y/pmos.y.sd.2.via: inverter.stk:60:25: the order of `t_y_pmos` below `vdd`, the nearest band above its row `pmos`
-  above(t_y_pmos, nmos)/t_y_pmos.y/pmos.y.sd.2.via/row.nmos: inverter.stk:60:25: the order of `t_y_pmos` above `nmos`, the nearest band below its row `pmos`
-  above(pmos, t_a)/row.pmos/t_a.a/a_pin-pmos.a.gate.0: inverter.stk:65:17: the order of `t_a` below `pmos`, the nearest band above it in `rows`
-  above(t_a, nmos)/t_a.a/a_pin-pmos.a.gate.0/row.nmos: inverter.stk:65:17: the order of `t_a` above `nmos`, the nearest band below it in `rows`
-  above(pmos, t_y_nmos)/row.pmos/t_y_nmos.y/nmos.y.sd.2.via: inverter.stk:70:30: the order of `t_y_nmos` below `pmos`, the nearest band above its row `nmos`
-  above(t_y_nmos, vss)/t_y_nmos.y/nmos.y.sd.2.via/native.vss.rail: inverter.stk:70:30: the order of `t_y_nmos` above `vss`, the nearest band below its row `nmos`
+  left_to_right(a_pin, vdd_pin)/a_pin/t_a-top/vdd_pin/vdd-top: inverter.stk:45:17: the order of `a_pin` left of `vdd_pin`, as `columns` writes them and their metal on m3 overlaps in height
+  left_to_right(a_pin, y_pin)/a_pin/t_a-top/y_pin/t_y_pmos-top: inverter.stk:51:17: the order of `a_pin` left of `y_pin`, as `columns` writes them and their metal on m3 overlaps in height
+  left_to_right(a_pin, vss_pin)/a_pin/t_a-top/vss_pin/vss-top: inverter.stk:53:17: the order of `a_pin` left of `vss_pin`, as `columns` writes them and their metal on m3 overlaps in height
+  left_to_right(vdd_pin, y_pin)/vdd_pin/vdd-top/y_pin/t_y_pmos-top: inverter.stk:51:17: the order of `vdd_pin` left of `y_pin`, as `columns` writes them and their metal on m3 overlaps in height
+  left_to_right(vdd_pin, vss_pin)/vdd_pin/vdd-top/vss_pin/vss-top: inverter.stk:53:17: the order of `vdd_pin` left of `vss_pin`, as `columns` writes them and their metal on m3 overlaps in height
+  left_to_right(y_pin, vss_pin)/y_pin/t_y_pmos-top/vss_pin/vss-top: inverter.stk:53:17: the order of `y_pin` left of `vss_pin`, as `columns` writes them and their metal on m3 overlaps in height
+  top_to_bottom(t_y_pmos, t_a)/t_y_pmos.y/pmos.y.sd.2.via/t_a.a/a_pin-pmos.a.gate.0: inverter.stk:65:17: the order of `t_y_pmos` above `t_a`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_y_pmos, t_y_nmos)/t_y_pmos.y/pmos.y.sd.2.via/t_y_nmos.y/nmos.y.sd.2.via: inverter.stk:70:30: the order of `t_y_pmos` above `t_y_nmos`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_a, t_y_nmos)/t_a.a/a_pin-pmos.a.gate.0/t_y_nmos.y/nmos.y.sd.2.via: inverter.stk:70:30: the order of `t_a` above `t_y_nmos`, as the frame's lines write them and both have wires on m2
+  left_to_right(a_pin, vdd)/a_pin/t_a-top/row.vdd: inverter.stk:26:17: the order of `a_pin` left of the left end of `vdd`, as `columns` writes them
+  left_to_right(a_pin, pmos)/a_pin/t_a-top/row.pmos: inverter.stk:26:17: the order of `a_pin` left of the left end of `pmos`, as `columns` writes them
+  left_to_right(a_pin, nmos)/a_pin/t_a-top/row.nmos: inverter.stk:26:17: the order of `a_pin` left of the left end of `nmos`, as `columns` writes them
+  left_to_right(a_pin, vss)/a_pin/t_a-top/row.vss: inverter.stk:26:17: the order of `a_pin` left of the left end of `vss`, as `columns` writes them
+  left_to_right(vdd, vss_pin)/row.vdd/vss_pin/vss-top: inverter.stk:53:17: the order of `vss_pin` right of the right end of `vdd`, as `columns` writes them
+  left_to_right(pmos, vss_pin)/row.pmos/vss_pin/vss-top: inverter.stk:53:17: the order of `vss_pin` right of the right end of `pmos`, as `columns` writes them
+  left_to_right(nmos, vss_pin)/row.nmos/vss_pin/vss-top: inverter.stk:53:17: the order of `vss_pin` right of the right end of `nmos`, as `columns` writes them
+  top_to_bottom(vdd, t_y_pmos)/native.vdd.rail/t_y_pmos.y/pmos.y.sd.2.via: inverter.stk:60:25: the order of `t_y_pmos` below `vdd`, the nearest band above its row `pmos`
+  top_to_bottom(t_y_pmos, nmos)/t_y_pmos.y/pmos.y.sd.2.via/row.nmos: inverter.stk:60:25: the order of `t_y_pmos` above `nmos`, the nearest band below its row `pmos`
+  top_to_bottom(pmos, t_a)/row.pmos/t_a.a/a_pin-pmos.a.gate.0: inverter.stk:65:17: the order of `t_a` below `pmos`, the nearest band above it in `rows`
+  top_to_bottom(t_a, nmos)/t_a.a/a_pin-pmos.a.gate.0/row.nmos: inverter.stk:65:17: the order of `t_a` above `nmos`, the nearest band below it in `rows`
+  top_to_bottom(pmos, t_y_nmos)/row.pmos/t_y_nmos.y/nmos.y.sd.2.via: inverter.stk:70:30: the order of `t_y_nmos` below `pmos`, the nearest band above its row `nmos`
+  top_to_bottom(t_y_nmos, vss)/t_y_nmos.y/nmos.y.sd.2.via/native.vss.rail: inverter.stk:70:30: the order of `t_y_nmos` above `vss`, the nearest band below its row `nmos`
   left_end(vdd), vdd_pin, right_end(vdd)/vdd_pin/vdd-top: inverter.stk:45:17: the hold of `vdd_pin` within the width of `vdd`, as `columns` writes it between the band's ends
   left_end(pmos), vdd_pin, right_end(pmos)/vdd_pin/vdd-top: inverter.stk:45:17: the hold of `vdd_pin` within the width of `pmos`, as `columns` writes it between the band's ends
   left_end(nmos), vdd_pin, right_end(nmos)/vdd_pin/vdd-top: inverter.stk:45:17: the hold of `vdd_pin` within the width of `nmos`, as `columns` writes it between the band's ends

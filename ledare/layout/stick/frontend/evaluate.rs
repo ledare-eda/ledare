@@ -596,10 +596,11 @@ impl Walker<'_, '_> {
                     .require(&test.node, statement.entry.why.as_ref());
             }
             StatementKind::SingleCuts { nets } => self.formula(nets),
-            StatementKind::LeftOf { layers, .. } | StatementKind::Above { layers, .. } => {
+            StatementKind::LeftToRight { layers, .. }
+            | StatementKind::TopToBottom { layers, .. } => {
                 self.optional(layers);
             }
-            StatementKind::LeftOfContacts { contacts, .. } => self.contact_set(contacts),
+            StatementKind::LeftToRightOfContacts { contacts, .. } => self.contact_set(contacts),
             StatementKind::LeastGap { length, .. }
             | StatementKind::ExactGap { length, .. }
             | StatementKind::MaxCentreDistance { length, .. } => {

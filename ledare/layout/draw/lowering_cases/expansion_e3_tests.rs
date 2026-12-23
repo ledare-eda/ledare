@@ -25,8 +25,8 @@ e3_test!(
     run_a_track_lowers_below_a_strap_on_a_row_of_resistors_body
 );
 e3_test!(
-    a_left_of_lowers_against_the_order_of_columns,
-    run_a_left_of_lowers_against_the_order_of_columns
+    a_left_to_right_lowers_against_the_order_of_columns,
+    run_a_left_to_right_lowers_against_the_order_of_columns
 );
 e3_test!(
     an_above_lowers_against_the_order_of_rows,
@@ -37,12 +37,12 @@ e3_test!(
     run_columns_whose_heights_another_frame_splits_lower_in_their_order
 );
 e3_test!(
-    a_left_of_on_a_layer_of_a_wires_interior_join_lowers,
-    run_a_left_of_on_a_layer_of_a_wires_interior_join_lowers
+    a_left_to_right_on_a_layer_of_a_wires_interior_join_lowers,
+    run_a_left_to_right_on_a_layer_of_a_wires_interior_join_lowers
 );
 e3_test!(
-    a_left_of_that_the_text_binds_too_keeps_its_pads,
-    run_a_left_of_that_the_text_binds_too_keeps_its_pads
+    a_left_to_right_that_the_text_binds_too_keeps_its_pads,
+    run_a_left_to_right_that_the_text_binds_too_keeps_its_pads
 );
 e3_test!(
     a_trunk_and_its_landing_lower_in_the_order_of_their_run,

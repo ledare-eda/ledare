@@ -194,7 +194,11 @@ most 0.05 V, keeps them past it for the rest of MN's on-time too, 49 % of a
 period in all. On sky130A they reach 2.62 V, 1.34 of the 1.95 V where its models
 are valid. GF180MCU gives no figure for a transient. The block lists `lx`'s
 overshoot on both PDKs (`buck_stage_exceptions.txtpb`), with its reasons for a
-node that a body diode clamps. What would meet the figure instead, and why each
+node that a body diode clamps. After layout, as the check simulates it since
+2026-12, they reach 4.31 V and 2.61 V, and the drop of `vss`'s wiring puts MN's
+source below ground while MN carries the current, so that its gate is 7 mV past
+3.63 V for 40 % of a period and 10 mV past 1.95 V for 43 %, which the block
+lists too (`vss: overshoot`). What would meet the figure instead, and why each
 isn't taken now:
 
 - **The 6 V devices**, whose 6.6 V the peak is within: the rows draw only core
@@ -272,11 +276,12 @@ the second ring's rails, `outer_top` and `outer_bot`, are drawn where
 `second_ring` is set (`when = second_ring`). A rail's `ring` names the ring by
 its top rail, so the guard ring is `ringtop` and the second `outer_top`. There
 the diagram states the guard ring's vss landing, S's, left of the outer ring's
-vdd landing, W's, on `m2` and `m3` (`left_of(ring_landing, outer_landing)`),
-which the written order doesn't bind, as the two columns' heights don't overlap:
-with W's left of S's, vss's `m1` rail carries 1.03 of its electromigration limit
-where vss's strap meets it. The order holds the two landings' `via2` cuts too,
-each within its `m2` and `m3` pads.
+vdd landing, W's, on `m2` and `m3`
+(`left_to_right(ring_landing, outer_landing)`), which the written order doesn't
+bind, as the two columns' heights don't overlap: with W's left of S's, vss's
+`m1` rail carries 1.03 of its electromigration limit where vss's strap meets it.
+The order holds the two landings' `via2` cuts too, each within its `m2` and `m3`
+pads.
 
 On gf180mcuD MN's ring stands in a second ring, of n-well taps on `vdd` 2 µm
 wide in an annulus of n-well, as GF180MCU's IO.1 (a2) asks around a

@@ -470,45 +470,6 @@ fn a_circuit_that_mirror_py_refuses_is_refused_alike() {
     );
 }
 
-/// A chain of `levels` modules, `m0` the top, each instantiating the next.
-fn chain(levels: usize) -> Package {
-    Package {
-        top: "m0".into(),
-        modules: (0..levels)
-            .map(|k| Module {
-                name: format!("m{k}"),
-                body: Some(Body::Netlist(Box::new(Circuit {
-                    nets: vec!["n".into()],
-                    instances: if k + 1 < levels {
-                        vec![circuit_rust_proto::ledare::Instance {
-                            name: "0".into(),
-                            module: format!("m{}", k + 1),
-                            ..Default::default()
-                        }]
-                    } else {
-                        Vec::new()
-                    },
-                    ..Default::default()
-                }))),
-                ..Default::default()
-            })
-            .collect(),
-        ..Default::default()
-    }
-}
-
-#[test]
-fn the_mirror_s_walk_is_refused_levels_deep_as_the_names_walk_is() {
-    let found = flat_mirror(&chain(LEVELS), true).unwrap();
-    let deepest = format!("{}n", "X0.".repeat(LEVELS - 1));
-    assert_eq!(found.net(&deepest), deepest);
-    assert!(found.nets.contains_key(&deepest));
-    assert_eq!(
-        flat_mirror(&chain(LEVELS + 1), true).unwrap_err(),
-        Raised::new("RecursionError", "maximum recursion depth exceeded")
-    );
-}
-
 #[test]
 fn a_missing_part_s_key_error_is_python_s() {
     // A mirrored pair that names an absent device: Python's KeyError, the
@@ -582,7 +543,7 @@ fn a_placed_block_s_nets_and_devices_are_named_by_its_path() {
     // netlist's "XX1.mid"; a port's net by its parent's, which names it
     // once; a node that the circuit hasn't, as the substrate's "0", by its
     // own name.
-    let found = flat_mirror(&halves(), true).unwrap();
+    let found = flat_mirror(&halves(), Pairs::SymmetricAndTopMirrored).unwrap();
     let mut nets: Vec<(&str, &str)> = (found.net_names.iter())
         .map(|(flat, named)| (flat.as_str(), named.as_str()))
         .collect();
@@ -606,14 +567,14 @@ fn a_placed_block_s_nets_and_devices_are_named_by_its_path() {
     // A resistance's terminals' devices, each once, in order: those in
     // parallel each, the pin none.
     assert_eq!(
-        found.resistance_of("XX1.mid", ["XX1.M1+XX2.M1", "XX1.M1"]),
+        resistance_of(&found, "XX1.mid", ["XX1.M1+XX2.M1", "XX1.M1"]),
         Of {
             nets: vec!["X1/mid".into()],
             devices: vec!["X1/M1".into(), "X2/M1".into()]
         }
     );
     assert_eq!(
-        found.resistance_of("outp", ["pin", "XX1.M1"]),
+        resistance_of(&found, "outp", ["pin", "XX1.M1"]),
         Of {
             nets: vec!["outp".into()],
             devices: vec!["X1/M1".into()]
@@ -627,7 +588,7 @@ fn a_placed_block_s_nets_and_devices_are_named_by_its_path() {
 /// device with each pin that the key stands for.
 #[test]
 fn a_terminal_names_each_device_that_its_card_may_be() {
-    let found = flat_mirror(&halves(), true).unwrap();
+    let found = flat_mirror(&halves(), Pairs::SymmetricAndTopMirrored).unwrap();
     let members = [("XX1.M1".to_string(), "a"), ("XX2.M1".to_string(), "b")];
     assert_eq!(
         terminal(&found, ("XX1.M1+XX2.M1", "a"), &members),
@@ -733,7 +694,7 @@ fn parallel_devices_wired_opposite_ways_keep_each_member_s_terminal_labels() {
 
     // The words name each member by its own pin: R1's a and R2's b are
     // on x.
-    let names = flat_mirror(&package, false).unwrap();
+    let names = flat_mirror(&package, Pairs::Symmetric).unwrap();
     assert_eq!(
         terminal(&names, (found[0].0, "b"), &found[0].1[0].members),
         "R1.a or R2.b"

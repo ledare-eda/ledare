@@ -16,6 +16,7 @@ goes, so that it runs in the build and its result can be relied on.
 | Use a number that another block measures | [A shared value that the other block's spec holds](#a-number-from-another-block) | Yes |
 | Check something that a spec can't hold | [A test on a look's tables](#a-check-outside-the-spec) | No, it is a test beside it |
 | Find out why a figure is what it is | [A look](looks.md), read by a script | No |
+| Find out which wiring makes a figure worse after layout | [A look's wiring ablation](looks.md#which-wiring-changes-a-figure) | No |
 | Find out what other sizes do | [A sweep](sweeps.md) | No |
 | Run only a few of the spec's tests, or of their conditions, after a redraw say | [`run_only`](simulations.md#bazel-ownership-and-caching) on them, uncommitted | The check fails by design while it is there |
 | Find out what a changed netlist or solver setting does | [A session's deck, run by hand](simulations.md#running-a-sessions-deck-by-hand) | No, and it is no evidence |

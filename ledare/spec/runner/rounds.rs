@@ -36,7 +36,7 @@ use simulations_rust_proto::ledare::sim::StageSimulations;
 use spec_format::MeasurementType;
 
 use crate::compile;
-use crate::conditions::{SUPPLY_CLASS, TYPICAL_PASSIVE_CORNER};
+use crate::conditions::{SUPPLY_CLASS, TYPICAL_PASSIVE_CORNER, ablation_words};
 use crate::lookup::LookupCache;
 use crate::protocol::{self, request::Call, response::Outcome};
 use crate::readback;
@@ -79,7 +79,8 @@ fn joined(text: String, unit: &str) -> String {
 /// A call's condition from `CompileInputs`, by its values: corner, passive
 /// corner where non-typical, temperature in °C, supply scale (with its class
 /// where non-core), any swept axes in their units, Monte Carlo seed and
-/// mismatch mask, and any gradient across the block. Unset fields are omitted.
+/// mismatch mask, what a wiring ablation leaves out, and any gradient across
+/// the block. Unset fields are omitted.
 pub fn describe_compile_condition(condition: &compile::Condition) -> String {
     let mut parts = Vec::new();
     if !condition.corner.is_empty() {
@@ -136,6 +137,9 @@ pub fn describe_compile_condition(condition: &compile::Condition) -> String {
             }
             Some(compile::mismatch_mask::Kind::None(false)) | None => {}
         }
+    }
+    if let Some(ablation) = condition.wiring_ablation.as_option() {
+        parts.push(ablation_words(ablation));
     }
     if let Some(gradient) = condition.gradient.as_option() {
         let polarity = gradient.polarity.to_ascii_uppercase();
@@ -196,7 +200,7 @@ fn call_header(id: &str) -> String {
 /// and the full traceback is returned as the detail lines. Otherwise the
 /// first non-empty line is the headline and any following non-empty tail is
 /// returned as detail lines.
-fn headline_and_detail(why: &str) -> (String, Vec<&str>) {
+pub fn headline_and_detail(why: &str) -> (String, Vec<&str>) {
     let raw: Vec<&str> = why.lines().map(str::trim_end).collect();
     let Some(first) = raw.iter().position(|line| !line.trim().is_empty()) else {
         return ("error".to_string(), Vec::new());

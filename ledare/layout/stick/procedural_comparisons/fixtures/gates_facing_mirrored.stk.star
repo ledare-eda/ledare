@@ -41,15 +41,15 @@ def layout():
         bound(upper_row),
         shared,
         own = True,
-        name = "above(upper, t_bias)~row.upper~" + _UPPER + ".via",
-        label = "above(upper, t_bias)",
+        name = "top_to_bottom(upper, t_bias)~row.upper~" + _UPPER + ".via",
+        label = "top_to_bottom(upper, t_bias)",
     )
     top_to_bottom(
         shared,
         bound(lower_row),
         own = True,
-        name = "above(t_bias, lower)~" + _UPPER + ".via~row.lower",
-        label = "above(t_bias, lower)",
+        name = "top_to_bottom(t_bias, lower)~" + _UPPER + ".via~row.lower",
+        label = "top_to_bottom(t_bias, lower)",
     )
     correspondence(
         "mirror_x(nets = {net(\"outp\"): net(\"outn\")}, columns = {bias_col: bias_col})",

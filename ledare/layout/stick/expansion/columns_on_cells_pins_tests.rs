@@ -39,8 +39,11 @@ fn mirror_y_columns_flush_cell_pins_at_disjoint_heights() {
     let found = expanded(flush).expect("flush straps at disjoint pin heights should expand");
     let graph = found.graph.as_option().expect("graph");
     assert!(
-        !graph.orders.iter().any(|o| o.label == "left_of(a, b)"),
-        "disjoint top/bottom cell pins must not emit left_of(a, b): {:?}",
+        !graph
+            .orders
+            .iter()
+            .any(|o| o.label == "left_to_right(a, b)"),
+        "disjoint top/bottom cell pins must not emit left_to_right(a, b): {:?}",
         graph.orders
     );
     assert!(
@@ -84,8 +87,8 @@ fn mirror_y_columns_flush_cell_pins_at_disjoint_heights() {
             .expect("graph")
             .orders
             .iter()
-            .any(|o| o.label == "left_of(a, b)"),
-        "disjoint edge-only pins must not emit left_of(a, b)"
+            .any(|o| o.label == "left_to_right(a, b)"),
+        "disjoint edge-only pins must not emit left_to_right(a, b)"
     );
 
     // Bracketed m4 columns landing by via over m3 straps on disjoint pins (hits
@@ -124,8 +127,8 @@ fn mirror_y_columns_flush_cell_pins_at_disjoint_heights() {
             .expect("graph")
             .orders
             .iter()
-            .any(|o| o.label == "left_of(a, b)"),
-        "disjoint m4-over-m3 runs must not emit left_of(a, b)"
+            .any(|o| o.label == "left_to_right(a, b)"),
+        "disjoint m4-over-m3 runs must not emit left_to_right(a, b)"
     );
 
     // Two cells (even count of m3 pins -> middle-two gap via on the m3 strap).
@@ -162,8 +165,8 @@ fn mirror_y_columns_flush_cell_pins_at_disjoint_heights() {
             .expect("graph")
             .orders
             .iter()
-            .any(|o| o.label == "left_of(a, b)"),
-        "disjoint two-cell gap vias must not emit left_of(a, b)"
+            .any(|o| o.label == "left_to_right(a, b)"),
+        "disjoint two-cell gap vias must not emit left_to_right(a, b)"
     );
 
     let single_vias = "layout(
@@ -197,13 +200,13 @@ fn mirror_y_columns_flush_cell_pins_at_disjoint_heights() {
             .expect("graph")
             .orders
             .iter()
-            .any(|o| o.label == "left_of(a, b)"),
-        "disjoint single-station m4 vias must not emit left_of(a, b)"
+            .any(|o| o.label == "left_to_right(a, b)"),
+        "disjoint single-station m4 vias must not emit left_to_right(a, b)"
     );
 
     // Mixed run-vs-pin: a runs up from top pin, b is a single-station flush pin
     // on bottom pin -> apart; reversing a to run down from top pin crosses bottom
-    // pin -> left_of(a, b) emitted.
+    // pin -> left_to_right(a, b) emitted.
     let mixed_apart = "layout(
     frames = [
         frame(
@@ -232,7 +235,7 @@ fn mirror_y_columns_flush_cell_pins_at_disjoint_heights() {
             .expect("graph")
             .orders
             .iter()
-            .any(|o| o.label == "left_of(a, b)"),
+            .any(|o| o.label == "left_to_right(a, b)"),
         "run up from top pin must not face bottom flush pin"
     );
 
@@ -264,8 +267,8 @@ fn mirror_y_columns_flush_cell_pins_at_disjoint_heights() {
             .expect("graph")
             .orders
             .iter()
-            .any(|o| o.label == "left_of(a, b)"),
-        "run down from top pin crosses bottom flush pin and must emit left_of(a, b)"
+            .any(|o| o.label == "left_to_right(a, b)"),
+        "run down from top pin crosses bottom flush pin and must emit left_to_right(a, b)"
     );
 }
 
@@ -301,12 +304,13 @@ fn mirror_y_columns_cell_pins_refuse_real_vertical_overlaps() {
     let err = expanded(crossed).unwrap_err();
     assert!(
         err.iter()
-            .any(|m| m.contains("held at equal x by `mirror_y`") && m.contains("left_of(a, b)")),
+            .any(|m| m.contains("held at equal x by `mirror_y`")
+                && m.contains("left_to_right(a, b)")),
         "crossed top/bottom pin runs must still be refused, got {err:?}"
     );
 
     // 2. Unturned X7: `outp` and `outn` stand at the same height y = [1400, 2000],
-    //    so opposite-direction runs overlap across [1400, 2000] and emit left_of(a, b)
+    //    so opposite-direction runs overlap across [1400, 2000] and emit left_to_right(a, b)
     //    (and conflict with `mirror_y` when paired).
     let same_height_runs = "layout(
     frames = [
@@ -338,12 +342,12 @@ fn mirror_y_columns_cell_pins_refuse_real_vertical_overlaps() {
             .expect("graph")
             .orders
             .iter()
-            .any(|o| o.label == "left_of(a, b)"),
-        "same-height cell pins with opposite runs must emit left_of(a, b)"
+            .any(|o| o.label == "left_to_right(a, b)"),
+        "same-height cell pins with opposite runs must emit left_to_right(a, b)"
     );
 
     // 3. Unturned X7 with single-station m4 vias over m3 straps: vias overlap
-    //    at y = [1400, 2000], so left_of(a, b) is emitted.
+    //    at y = [1400, 2000], so left_to_right(a, b) is emitted.
     let same_height_vias = "layout(
     frames = [
         frame(
@@ -372,8 +376,8 @@ fn mirror_y_columns_cell_pins_refuse_real_vertical_overlaps() {
             .expect("graph")
             .orders
             .iter()
-            .any(|o| o.label == "left_of(a, b)"),
-        "same-height single-station m4 vias must emit left_of(a, b)"
+            .any(|o| o.label == "left_to_right(a, b)"),
+        "same-height single-station m4 vias must emit left_to_right(a, b)"
     );
 
     // 3b. Crossed m4 via runs over m3 straps on X7 turned 270° with mirror_y:
@@ -406,7 +410,8 @@ fn mirror_y_columns_cell_pins_refuse_real_vertical_overlaps() {
     let err = expanded(crossed_vias).unwrap_err();
     assert!(
         err.iter()
-            .any(|m| m.contains("held at equal x by `mirror_y`") && m.contains("left_of(a, b)")),
+            .any(|m| m.contains("held at equal x by `mirror_y`")
+                && m.contains("left_to_right(a, b)")),
         "crossed m4-over-m3 pin runs must still be refused, got {err:?}"
     );
 
@@ -439,8 +444,8 @@ fn mirror_y_columns_cell_pins_refuse_real_vertical_overlaps() {
             .expect("graph")
             .orders
             .iter()
-            .any(|o| o.label == "left_of(a, b)"),
-        "both runs going up overlap above the top pin and must emit left_of(a, b)"
+            .any(|o| o.label == "left_to_right(a, b)"),
+        "both runs going up overlap above the top pin and must emit left_to_right(a, b)"
     );
 
     // 5. Passing through: `a` runs from t_up through stage to t_dn while `b` runs
@@ -475,8 +480,8 @@ fn mirror_y_columns_cell_pins_refuse_real_vertical_overlaps() {
             .expect("graph")
             .orders
             .iter()
-            .any(|o| o.label == "left_of(a, b)"),
-        "column passing strictly through cells row must emit left_of(a, b)"
+            .any(|o| o.label == "left_to_right(a, b)"),
+        "column passing strictly through cells row must emit left_to_right(a, b)"
     );
 }
 
@@ -521,8 +526,8 @@ fn mirror_y_columns_cross_frame_cell_pins_respect_vertical_direction() {
     ],
     align = \"bottom\",
     statements = [
-        above(va_up, va_cell),
-        above(vb_cell, vb_dn),
+        top_to_bottom(va_up, va_cell),
+        top_to_bottom(vb_cell, vb_dn),
     ],
 )
 "
@@ -536,14 +541,15 @@ fn mirror_y_columns_cross_frame_cell_pins_respect_vertical_direction() {
             .expect("graph")
             .orders
             .iter()
-            .any(|o| o.label == "left_of(a, b)"),
-        "disjoint cross-frame cell-pin runs must not emit left_of(a, b)"
+            .any(|o| o.label == "left_to_right(a, b)"),
+        "disjoint cross-frame cell-pin runs must not emit left_to_right(a, b)"
     );
 
     let err = expanded(&make("outn", "outp")).unwrap_err();
     assert!(
         err.iter()
-            .any(|m| m.contains("held at equal x by `mirror_y`") && m.contains("left_of(a, b)")),
+            .any(|m| m.contains("held at equal x by `mirror_y`")
+                && m.contains("left_to_right(a, b)")),
         "crossed cross-frame cell-pin runs must still be refused, got {err:?}"
     );
 
@@ -572,14 +578,15 @@ fn mirror_y_columns_cross_frame_cell_pins_respect_vertical_direction() {
             .expect("graph")
             .orders
             .iter()
-            .any(|o| o.label == "left_of(a, b)"),
-        "disjoint non-flush cross-frame cell-pin runs must not emit left_of(a, b)"
+            .any(|o| o.label == "left_to_right(a, b)"),
+        "disjoint non-flush cross-frame cell-pin runs must not emit left_to_right(a, b)"
     );
     let err_m5 = expanded(&make_m5("outn", "outp")).unwrap_err();
     assert!(
         err_m5
             .iter()
-            .any(|m| m.contains("held at equal x by `mirror_y`") && m.contains("left_of(a, b)")),
+            .any(|m| m.contains("held at equal x by `mirror_y`")
+                && m.contains("left_to_right(a, b)")),
         "crossed non-flush cross-frame cell-pin runs must still be refused, got {err_m5:?}"
     );
 
@@ -587,7 +594,7 @@ fn mirror_y_columns_cross_frame_cell_pins_respect_vertical_direction() {
     // bottom pin (`outn`) upward via an M4 strap to frame 0, while M4 local
     // column `b` leaves `stage`'s top pin (`outp`) upward. Their only shared
     // metal is M4 at `stage` (`va_cell`'s M4 via vs `b`'s upward M4 run), so
-    // `cells_pin_only_overlap` defers to expansion and `left_of(b, va_cell,
+    // `cells_pin_only_overlap` defers to expansion and `left_to_right(b, va_cell,
     // layers = ["m4"])` is accepted when disjoint (`outn`/`outp`) and refused
     // when crossed (`outp`/`outn`) or when `b` passes strictly through `stage`.
     let make_mixed_diff_layer = |a_net: &str, b_net: &str, b_below: bool| {
@@ -628,8 +635,8 @@ fn mirror_y_columns_cross_frame_cell_pins_respect_vertical_direction() {
     ],
     align = \"bottom\",
     statements = [
-        above(va_up, va_cell),
-        left_of(b, va_cell, layers = [\"m4\"]),
+        top_to_bottom(va_up, va_cell),
+        left_to_right(b, va_cell, layers = [\"m4\"]),
     ],
 )
 "
@@ -644,14 +651,14 @@ fn mirror_y_columns_cross_frame_cell_pins_respect_vertical_direction() {
             .expect("graph")
             .orders
             .iter()
-            .any(|o| o.label == "left_of(a, b)"),
-        "disjoint M4 via and upward M4 run must not emit bound left_of(a, b)"
+            .any(|o| o.label == "left_to_right(a, b)"),
+        "disjoint M4 via and upward M4 run must not emit bound left_to_right(a, b)"
     );
     let err_diff_crossed = expanded(&make_mixed_diff_layer("outp", "outn", false)).unwrap_err();
     assert!(
         err_diff_crossed
             .iter()
-            .any(|m| m.contains("left_of(b, va_cell") && m.contains("left_of(a, b)")),
+            .any(|m| m.contains("left_to_right(b, va_cell") && m.contains("left_to_right(a, b)")),
         "crossed M4 via and upward M4 run must be refused in expansion, got {err_diff_crossed:?}"
     );
     let err_diff_through = expanded(&make_mixed_diff_layer("outn", "outp", true)).unwrap_err();

@@ -872,10 +872,10 @@ double tail for checked examples.
 
 ### How much of the wiring a simulation has
 
-The spec check after layout simulates the netlist extracted from the layout,
-where a wire can be hundreds of resistors and capacitors. `pex`, of a
-`ledare_block`, a `ledare_variant` or a `ledare_sweep`, states how much of that
-wiring its simulations have:
+The spec check after layout and the sign-off checks, such as the voltages',
+simulate the netlist extracted from the layout, where a wire can be hundreds of
+resistors and capacitors. `pex`, of a `ledare_block`, a `ledare_variant` or a
+`ledare_sweep`, states how much of that wiring its simulations have:
 
 | `pex` | What the simulations after layout have |
 | -- | -- |
@@ -914,12 +914,12 @@ voltage drops along a wire and no signal is delayed by its resistance, so a
 layout usually looks better than it is: one charge pump that lost too much
 voltage, 39.6 mV, passed at 26.3 mV. Resistance also damps, so a figure can look
 worse too: an amplifier's phase margin fell from 69° to 65°, and a clocked
-comparator failed its energy limit, as its edges rang under the trapezoidal
-rule. Use the level where the wiring's resistance isn't in question, as when
-trying out a schematic's sizes or testing a flow. Don't use it to judge a
-layout, to size a switch or a supply's wires, or for a tapeout: a guideline on a
-supply's wiring that a limit of the spec holds is Unchecked with it. A wire that
-a loop break cuts keeps its resistance.
+comparator's edges, undamped, rang under the trapezoidal rule, which a figure
+that rectifies or squares a current takes in. Use the level where the wiring's
+resistance isn't in question, as when trying out a schematic's sizes or testing
+a flow. Don't use it to judge a layout, to size a switch or a supply's wires, or
+for a tapeout: a guideline on a supply's wiring that a limit of the spec holds
+is Unchecked with it. A wire that a loop break cuts keeps its resistance.
 
 What a level leaves as it is:
 
@@ -928,15 +928,18 @@ What a level leaves as it is:
   whole.
 - DRC, LVS, the symmetry check, and a spec's `layout().area`, `layout().width`
   and `layout().coupling` read the full extraction or the layout.
-- The spec check before layout and the sign-off checks' simulations, such as
-  electromigration's, have the schematic, with no wiring at any level.
+- The spec check before layout has the schematic, with no wiring at any level.
 
 A target that states a level is signed off with it. Its report records the level
 and how much smaller the netlist was, and what is made of the report says so:
 the spec test, the sign-off table after the rating of the spec and of each
-guideline that a limit of the spec holds, a sweep's table below it, a
+guideline that a limit of the spec holds, and for the checks that read
+sign-off's simulations once above its lines, a sweep's table below it, a
 datasheet's column heading, and a look's tables. A variant doesn't take its
 block's level: it states its own, or has the full extraction.
+
+Where a figure is worse after layout than before, a look can say which of the
+wiring makes it so ([looks.md](looks.md#which-wiring-changes-a-figure)).
 
 ### Gradients across the die
 
@@ -1073,13 +1076,14 @@ block's limits and where they come from.
   supply, its current (`result.i("VDD")`) over the cycle of a transient
   (`analysis.integral`) at the supply's voltage, and for a clocked block from
   its clocks' drivers too, the charge that each clock's source drives in
-  (ComparatorCycles' `other_clocks`); and for a block without a supply, what it
-  costs what drives it, the current that it draws through its ports or the
-  capacitance that it presents. A limit relative to the parameters, such as the
-  OTA's supply current within 20 % of its bias current times 1 + `tail_ratio`,
-  checks that the bias works, but a variant with twice the bias passes it; keep
-  it for that, and add the budget, as the OTA's spec does, 33 µA in its
-  requirement files ([ota.spec](../blocks/ota/ota.spec)):
+  (ComparatorCycles' `clock` and `other_clocks`; in a type of your own,
+  `analysis.driven_charges`); and for a block without a supply, what it costs
+  what drives it, the current that it draws through its ports or the capacitance
+  that it presents. A limit relative to the parameters, such as the OTA's supply
+  current within 20 % of its bias current times 1 + `tail_ratio`, checks that
+  the bias works, but a variant with twice the bias passes it; keep it for that,
+  and add the budget, as the OTA's spec does, 33 µA in its requirement files
+  ([ota.spec](../blocks/ota/ota.spec)):
 
   ```python
   at_most(

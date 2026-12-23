@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Steps that hold nothing, as the two have no layer in common: `av`, on m2 and m3, and `high`, on
+    m4, in a list of two; `b` and `c` at the end of one; two columns on a layer that `layers` names
+    and neither is on; and one in a variant alone. `av` and `aw`, two vias of one column, hold on it
+    whatever `layers` says.
+"""
+
+gf180 = pdk() == "gf180mcuD"
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, pair, bottom),
+                a := column(net("outn")),
+                b := column(net("outn")),
+                c := column(net("tail"), layer = "m4"),
+                d := column(net("tail"), layer = "m4"),
+                right_end(top, pair, bottom),
+            ],
+            rows = [
+                top := rail(net("vdd")),
+                low := track(wire(net("outn"), av := via(a), b)),
+                near := track(wire(net("outn"), aw := via(a), b)),
+                high := track(wire(net("tail"), c, d, layer = "m4")),
+                far := track(wire(net("tail"), c, d, layer = "m5")),
+                pair := row("M1 | M2", sd = "up"),
+                bottom := rail(net("vss")),
+            ],
+        ),
+    ],
+    statements = [
+        top_to_bottom(av, high),
+        left_to_right(a, b, c),
+        left_to_right(c, d, layers = ["m3"]),
+        top_to_bottom(low, high, layers = ["m2"], when = gf180),
+        top_to_bottom(av, aw, layers = ["m5"]),
+    ],
+)

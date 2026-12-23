@@ -1809,6 +1809,20 @@ class ProtoTest(unittest.TestCase):
                 other.freeze()
                 self.assertNotEqual(other.fingerprint(), child.fingerprint())
 
+    def test_a_subcells_axis_and_what_puts_it_off_the_grid_round_trip(self) -> None:
+        child = _leaf("leaf")
+        self.assertEqual(child.proto().geometry.axis_off_grid, "")
+        subcell = Cell("subcell")
+        subcell.add("m1", Rect(0, 0, 1000, 1005), "y")
+        subcell.twice_axis_y = 1005
+        subcell.axis_off_grid = "it halves the gap that ..."
+        subcell.freeze()
+        library = subcell.library("sky130A")
+        made = from_library(library)
+        self.assertEqual(made.twice_axis_y, 1005)
+        self.assertEqual(made.axis_off_grid, "it halves the gap that ...")
+        self.assertEqual(made.library("sky130A"), library)
+
     def test_an_unspecified_abutting_edge_is_refused(self) -> None:
         library = _leaf("leaf").library("sky130A")
         library.cells[0].geometry.abutting.append(circuit_pb2.Port.EDGE_UNSPECIFIED)

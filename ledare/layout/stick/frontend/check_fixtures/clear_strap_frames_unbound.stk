@@ -31,7 +31,7 @@ layout(
         strap(net("vdd"), v_strap := via(v), right_top, layer = "m5"),
     ],
     statements = [
-        above(v_strap, v_t),
+        top_to_bottom(v_strap, v_t),
         keep_clear(top, through = pair),
     ],
 )

@@ -59,6 +59,7 @@ rust_library(
         "facts_tests.rs",
         "interface_tests.rs",
         "lib.rs",
+        "lists.rs",
         "order.rs",
         "parts.rs",
         "print.rs",
@@ -707,9 +708,9 @@ _EDIT_CASES = {
         "move t_gate --below=t_drains",
         "merge t_inp t_inn --order=upper,lower",
     ],
-    # `left_of` between a track and a wire of its neighbour, which the merge
+    # `left_to_right` between a track and a wire of its neighbour, which the merge
     # would make one track that holds both.
-    "left_of": [
+    "left_to_right": [
         "merge t1 t2 --order=upper,lower",
     ],
     # A diagram that lists two free ends that no statement places, which an
@@ -723,6 +724,22 @@ _EDIT_CASES = {
         "merge t1 t2 --order=upper,lower",
         "merge t1 t2 --order=upper,lower; merge t3 t4 --order=lower,upper",
         "merge t1 t2 --order=upper,lower; merge t3 t4 --order=upper,lower",
+    ],
+    "ordered_lists": [
+        # Each of the two takes the step that its wire holds.
+        "split t1 t1_low --below --wires=2",
+        "split t1 t1_high --above --wires=1",
+        # Both take the step to `t0`, and one of them the step to `t6`.
+        "split t2 t2_low --below --wires=2",
+        "merge t4 t5 --order=upper,lower",
+        "move t3 --above=t0",
+    ],
+    "ordered_lists_contacts": [
+        "split h h2 --below --wires=2",
+    ],
+    "ordered_lists_split": [
+        "split t1 t1_low --below --wires=2",
+        "split s1 s1_low --below --wires=2",
     ],
     "references": [
         "merge t_a t_b --order=upper,lower,upper",

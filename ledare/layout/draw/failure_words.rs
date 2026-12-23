@@ -1720,7 +1720,7 @@ fn variables(expanded: &Expanded) -> HashMap<String, Place> {
                 Place {
                     start: at.start,
                     end: at.end,
-                    what: format!("the free centre of {}", at.what),
+                    what: format!("the centre of {}", at.what),
                     callers: at.callers.clone(),
                 },
             );

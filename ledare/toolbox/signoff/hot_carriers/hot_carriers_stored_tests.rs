@@ -647,6 +647,7 @@ fn session_first_device_findings_matches_held_and_releases_plots() {
     let limits = super::limits("gf180mcuD");
     let placed_fet = |name: &str, pol: Polarity, length_nm: i64| Placed {
         instances: Vec::new(),
+        units: vec![name.to_string()],
         flat: name.to_string(),
         nets: Dict::new(),
         local_nets: Dict::new(),

@@ -7585,3 +7585,172 @@ fn a_stage_refuses_an_ablation_of_a_net_that_the_block_lacks() {
         other => panic!("not refused: {:?}", other.map(|_| ())),
     }
 }
+
+/// A stage of the one simulation `simulation` of `fixture`, without `ablation`
+/// where there is one.
+fn compiled_without(
+    fixture: &Fixture,
+    simulation: &Simulation,
+    ablation: Option<WiringAblation>,
+) -> Result<StageOutput, batch_compile::BatchError> {
+    let stage = StageSimulations {
+        fixtures: vec![fixture.clone()],
+        simulations: vec![StageSimulation {
+            invocation: "t/0/a/0".to_string(),
+            condition: MessageField::some(Condition {
+                wiring_ablation: ablation.into(),
+                ..nominal_condition()
+            }),
+            simulation: MessageField::some(simulation.clone()),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    compile_stage(&RealPdk::Gf180McuD.load_config(), &stage, 0, None)
+}
+
+/// A break of a net that the ablation makes one node finds no cut, as another
+/// device's gate is then on the broken one's node.
+#[test]
+fn a_break_of_a_net_made_one_node_is_refused() {
+    let mos = "nfet_03v3 w=1u l=0.5u sa=0.48u sb=0.48u";
+    let fixture = cascoded_fixture(&format!(
+        "X1 out inp.t1 mid vss {mos}\nX2 mid inp.t2 vss vss {mos}\nR1 inp inp.t1 20\n\
+         R2 inp inp.t2 30"
+    ));
+    let broken = Simulation {
+        broken: vec!["DUT/M2.g".to_string()],
+        analyses: vec![Analysis {
+            kind: Some(analysis::Kind::Ac(Box::new(Ac {
+                start: qty(1e3, "Hz"),
+                stop: qty(1e6, "Hz"),
+                points_per_decade: 5,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert!(compiled_without(&fixture, &broken, None).is_ok());
+    let joined = WiringAblation {
+        instance: "DUT".to_string(),
+        resistance: vec!["inp".to_string()],
+        ..Default::default()
+    };
+    let Err(batch_compile::BatchError::Compile(refused)) =
+        compiled_without(&fixture, &broken, Some(joined))
+    else {
+        panic!("the simulation is refused");
+    };
+    let [refused] = refused.as_slice() else {
+        panic!("one refusal: {refused:?}");
+    };
+    assert!(
+        refused.contains("M2's gate doesn't break after layout: another terminal is on a node")
+            && refused.contains(": on inp, X1's gate, a finger of M1;"),
+        "{refused}"
+    );
+}
+
+/// Where another module of the testbench places the block too, as the chain of a
+/// `driver(dut())` does, its copies keep the wiring that the ablated instance
+/// goes without.
+#[test]
+fn copies_of_the_block_within_another_module_keep_their_wiring() {
+    let mos = "nfet_03v3 w=1u l=0.5u sa=0.48u sb=0.48u";
+    let mut fixture = cascoded_fixture(&format!(
+        "X1 out inp mid vss {mos}\nX2 mid.z1 inp vss vss {mos}\nR4 mid mid.z1 40\nC1 out inp 1f"
+    ));
+    let package = fixture.testbench.get_or_insert_default();
+    let block = package.modules[0].clone();
+    let place = |name: &str, module: &str, nets: [&str; 3]| Instance {
+        name: name.to_string(),
+        module: module.to_string(),
+        connections: (["inp", "out", "vss"].into_iter().zip(nets))
+            .map(|(port, net)| Connection {
+                port: port.to_string(),
+                net: net.to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let chain = Module {
+        name: "chain_000000000000".to_string(),
+        kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+        ports: block.ports.clone(),
+        body: Some(module::Body::from(Netlist {
+            nets: ["between", "inp", "out", "vss"].map(String::from).to_vec(),
+            instances: vec![
+                place("X1", &block.name, ["inp", "between", "vss"]),
+                place("X2", &block.name, ["between", "out", "vss"]),
+            ],
+            ..Default::default()
+        })),
+        ..Default::default()
+    };
+    let Some(module::Body::Netlist(bench)) = &mut package.modules[1].body else {
+        panic!("a testbench of a netlist");
+    };
+    (bench.instances).push(place("XDRIVER", &chain.name, ["inp", "vdd", "gnd"]));
+    package.modules.push(chain);
+
+    let op = Simulation {
+        analyses: vec![Analysis {
+            kind: Some(analysis::Kind::Op(Box::default())),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    // The deck's subcircuits, each by its name, with its lines.
+    let subcircuits = |ablation: Option<WiringAblation>| -> BTreeMap<String, Vec<String>> {
+        let output = compiled_without(&fixture, &op, ablation).expect("compiles");
+        let (_, _, request) = sessions_of(&output).remove(0);
+        let request = NgspiceSessionRequest::decode_from_slice(&request).expect("a request");
+        let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut within: Option<&str> = None;
+        for line in request.deck.lines() {
+            if let Some(rest) = line.strip_prefix(".subckt ") {
+                within = rest.split(' ').next();
+            }
+            if let Some(name) = within {
+                found
+                    .entry(name.to_string())
+                    .or_default()
+                    .push(line.to_string());
+            }
+            if line.starts_with(".ends") {
+                within = None;
+            }
+        }
+        found
+    };
+    let whole = subcircuits(None);
+    let found = subcircuits(Some(WiringAblation {
+        instance: "DUT".to_string(),
+        capacitance: vec![wiring_ablation::Pair {
+            a: vec!["inp".to_string()],
+            b: vec!["out".to_string()],
+            ..Default::default()
+        }],
+        resistance: vec!["mid".to_string()],
+        ..Default::default()
+    }));
+    let pairs = |of: &BTreeMap<String, Vec<String>>| -> Vec<String> {
+        (of.keys())
+            .filter(|name| name.starts_with("pair_"))
+            .cloned()
+            .collect()
+    };
+    assert_eq!(pairs(&whole), std::slice::from_ref(&block.name));
+    for name in [block.name.as_str(), "chain_000000000000"] {
+        assert_eq!(found[name], whole[name]);
+    }
+    let wiring = |name: &str| {
+        (found[name].iter())
+            .filter(|line| line.starts_with(['R', 'C']))
+            .count()
+    };
+    let left: Vec<usize> = pairs(&found).iter().map(|name| wiring(name)).collect();
+    assert_eq!((wiring(&block.name), left), (2, vec![2, 0]));
+}

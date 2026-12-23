@@ -316,6 +316,26 @@ one chip's for the buffer and its stage, so that the stage states no cooler
 temperature than the buffer (`_RATE`, `_LIFETIME` and `_SHARED` in
 `BUILD.bazel`).
 
+Sign-off simulates the blocks' extractions since 2026-12
+([decisions/signoff.md](../../docs/internal/decisions/signoff.md#the-electromigration-test),
+"Sign-off simulates the netlist that a target's spec check simulates after
+layout ..."). After layout, the buffer's worst is 0.54 of its limit on
+gf180mcuD, its `m4` supply wires' 0.36 mA/µm, and 0.36 on sky130A, the second
+stage's `vdd` `m1`, 2.17 mA/µm RMS, each at ff; `inverter_x3`'s 0.52, its
+sources' `m1` straps, 0.345 mA/µm, and 0.37, the same `m1` as the buffer's, 2.26
+mA/µm RMS. 16 items are over their DC figures in the buffer on gf180mcuD, the
+worst the first stage's gates at 3.752 V, and 20 on sky130A, at 2.069 V; in
+`inverter_x3` 8, at 3.789 V, and 11, at 2.092 V. Of these the transients' own
+figure (below) holds all but the PMOSs' gate-to-body voltages where an n-well is
+slow: a well reaches `vdd`'s pin through its own resistance, about 2 kOhm in the
+extractions, so each edge of the output kicks it, and it is still a few mV off
+`vdd` for 12 % of a period on gf180mcuD and 10 % on sky130A, and 14 and 12 % in
+`inverter_x3`, where the figure allows 5 %. Both list them (`vdd: overshoot` and
+`a: overshoot`), and `inverter_x3` on sky130A the 0.114 V by which its PMOS's
+source is then above the well, past the 0.1 V that SKY130's models cover. `mid`
+forward-biases no junction past its figure any more, 0.083 V on sky130A, so the
+buffer lists none for it. The rest of this section is of the schematic.
+
 The buffer's electromigration test measures its cell with its stages' cells,
 flat, over its activity: its wires and theirs carry what its input's cycling
 puts through them, the first stage driving the second's input and the second the
@@ -367,16 +387,16 @@ transients in place of the DC figures (`transient_figure` in
 `buffer_exceptions.txtpb` and `inverter_x3_exceptions.txtpb`), as the inverter
 does ([inverter](../inverter#electromigration)), which every overshoot meets;
 the buffer's holds its stages' devices too, flat. It doesn't hold a junction's
-forward bias: on sky130A the buffer lists `mid`, which forward-biases the first
-stage's PMOS drain junction past 0.1 V, with its bound
-(`buffer_exceptions.txtpb`). On gf180mcuD, `mid` kicked to 3.73 V forward-biases
-the first stage's PMOS drain junction by 0.103 V, 0.342 of 0.3 V, Ledare's rough
-estimate of a junction's forward bias, as the inverter's does (against the
-estimate's earlier 0.1 V it met the figure only within the transient's
-tolerance, 7.4 mV); inverter_x3's reaches 0.056 V. The children test checks that
-each stage's lifetime is the buffer's, as `_SHARED` and the inverter's
-requirement files state one chip's; and the buffer's `rate_test` that the rate
-of all three is the SAR ADC's comparator clock, which they copy.
+forward bias: on sky130A the buffer listed `mid`, which forward-biased the first
+stage's PMOS drain junction past 0.1 V on the schematic. On gf180mcuD, `mid`
+kicked to 3.73 V forward-biases the first stage's PMOS drain junction by 0.103
+V, 0.342 of 0.3 V, Ledare's rough estimate of a junction's forward bias, as the
+inverter's does (against the estimate's earlier 0.1 V it met the figure only
+within the transient's tolerance, 7.4 mV); inverter_x3's reaches 0.056 V. The
+children test checks that each stage's lifetime is the buffer's, as `_SHARED`
+and the inverter's requirement files state one chip's; and the buffer's
+`rate_test` that the rate of all three is the SAR ADC's comparator clock, which
+they copy.
 
 ## Sign-off
 

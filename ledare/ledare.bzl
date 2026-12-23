@@ -17,7 +17,7 @@ load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generator_file_action", "generator_identity_action", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions")
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
-load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SYMMETRY_ATTRS", "SYMMETRY_STAGES", "SimulationsInfo", "answered_calls", "drawn_or_circuit", "electromigration_pool", "file_arguments", "first_round_name", "listed_pool", "pool_files", "pool_reading_files", "pool_readings_arguments", "resolved_readings_action", "result_directories", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_pool", "symmetry_inputs", "symmetry_pool")
+load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SYMMETRY_ATTRS", "SYMMETRY_STAGES", "SimulationsInfo", "answered_calls", "drawn_or_circuit", "electromigration_pool", "extracted_block_files", "file_arguments", "first_round_name", "listed_pool", "pool_files", "pool_reading_files", "pool_readings_arguments", "resolved_readings_action", "result_directories", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_pool", "symmetry_inputs", "symmetry_pool")
 load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_entry_name = "sweep_entry_name", _sweep_parts = "sweep_parts", _sweep_targets = "sweep_targets")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
@@ -6100,8 +6100,8 @@ listing unused PDKs in a shared `PDKS` table does not fetch them.""",
             configurable = False,
         ),
         "pex": attr.string(
-            doc = """How much of its extracted wiring the simulations of its
-spec check after layout have: `"full"`, the default, the whole extraction;
+            doc = """How much of its extracted wiring its simulations after layout
+have: `"full"`, the default, the whole extraction;
 `"reduced"`, smaller passive circuits in place of parts of the wiring, which
 keep the contacts that matching depends on; `"aggressively_reduced"`, coarser
 ones, which can move those too; or `"capacitance_only"`, the capacitance between
@@ -6110,10 +6110,10 @@ drop and delay along a wire. Every device stays, each finger with its own
 parameters, and every loop break finds the wire that it cuts whole. All three
 are approximations: the report says which it had, and how much smaller it was.
 Either of the first two keeps a small block's full extraction where it isn't
-worth reducing. It changes nothing else: LVS, DRC, the symmetry check and
-`layout()`'s figures read the full extraction, and the sign-off checks'
-simulations have the schematic, with no wiring. Without a layout there is none,
-`"none"`.
+worth reducing. The simulations of the sign-off checks, as
+of the voltages and of electromigration, have the same wiring. LVS, DRC, the
+symmetry check and `layout()`'s figures read the full extraction at every level.
+Without a layout there is none, `"none"`.
 A variant doesn't take its block's.""",
             configurable = False,
         ),
@@ -6817,8 +6817,8 @@ variant's already, which `processes` mustn't repeat
             configurable = False,
         ),
         "pex": attr.string(
-            doc = """How much of its extracted wiring the simulations of its
-spec check after layout have: `"full"`, the default, the whole extraction;
+            doc = """How much of its extracted wiring its simulations after layout
+have: `"full"`, the default, the whole extraction;
 `"reduced"`, smaller passive circuits in place of parts of the wiring, which
 keep the contacts that matching depends on; `"aggressively_reduced"`, coarser
 ones, which can move those too; or `"capacitance_only"`, the capacitance between
@@ -6827,10 +6827,10 @@ drop and delay along a wire. Every device stays, each finger with its own
 parameters, and every loop break finds the wire that it cuts whole. All three
 are approximations: the report says which it had, and how much smaller it was.
 Either of the first two keeps a small block's full extraction where it isn't
-worth reducing. It changes nothing else: LVS, DRC, the symmetry check and
-`layout()`'s figures read the full extraction, and the sign-off checks'
-simulations have the schematic, with no wiring. Without a layout there is none,
-`"none"`.
+worth reducing. The simulations of the sign-off checks, as
+of the voltages and of electromigration, have the same wiring. LVS, DRC, the
+symmetry check and `layout()`'s figures read the full extraction at every level.
+Without a layout there is none, `"none"`.
 The variant states its own: its block's `pex` isn't its default.""",
             configurable = False,
         ),
@@ -8380,8 +8380,8 @@ The table has no column of a layout's checks.""",
             configurable = False,
         ),
         "pex": attr.string(
-            doc = """How much of the extracted wiring the
-simulations of each variant's spec check after layout have, as
+            doc = """How much of the extracted wiring each
+variant's simulations after layout have, as
 `ledare_variant`'s `pex` states it, its children's variants' too: `"full"`,
 the default, or `"reduced"`, `"aggressively_reduced"` or `"capacitance_only"`,
 to explore sizes faster. Confirm the candidates in a sweep that states none. The table says
@@ -9708,7 +9708,8 @@ def _pool_readings_impl(ctx):
         pdk,
         signoff_pdk_files(pdk_info) + signoff_block_files(info, layout, pdk) +
         [("--declarations", found) for found in declarations] +
-        [("--pool-answers", pool_answers)],
+        [("--pool-answers", pool_answers)] +
+        extracted_block_files(ctx.label, ctx.attr.postlayout, circuit_only),
         simulations,
         files,
         extra = extra,
@@ -9786,6 +9787,9 @@ _pool_readings = rule(
         # target (when no layout pool is listed) analyse cleanly; the listed
         # path enforces exactly one `.binpb` file.
         "pool_answers": attr.label(mandatory = True, allow_files = True),
+        # The pool of the block's spec's check after layout, whose block under
+        # test the pool simulates, as its planner is given it.
+        "postlayout": attr.label(providers = [RunnerPoolInfo]),
         # The files' prefix, `name_<pdk>`.
         "prefix": attr.string(mandatory = True),
         # The block's `name_<pdk>_schematic_circuit`, whose declarations
@@ -9922,7 +9926,7 @@ def _estimate_reasons(ctx, info, pdks, reader, path = None):
             files.append(found)
     return struct(args = args, files = files)
 
-def _layout_checks(name, block, pdk, test_tags = [], undrawable = False, base_baselines = None, child_baselines = None, visibility = None):
+def _layout_checks(name, block, pdk, test_tags = [], undrawable = False, base_baselines = None, child_baselines = None, visibility = None, postlayout = None):
     """The sign-off, symmetry and matching checks of a layout, and the pool's.
 
     The pool's checks are the electromigration check and those that read
@@ -9958,6 +9962,9 @@ def _layout_checks(name, block, pdk, test_tags = [], undrawable = False, base_ba
         `<child>_<pdk>_child_baselines` target.
       visibility: Visibility for `signoff_reports` and `signoff_arguments`,
         matching the block's visibility (`cells_visibility`) when given.
+      postlayout: The pool of the block's spec's check after layout, whose
+        block under test the electromigration pool simulates; None of a block
+        without a spec, whose pool plans nothing.
     """
 
     # Private to the package, as the layout's targets are (`_layout_targets`);
@@ -10151,6 +10158,7 @@ def _layout_checks(name, block, pdk, test_tags = [], undrawable = False, base_ba
         answers = ":%s_pool_answers" % name,
         block = block,
         layout = layout,
+        postlayout = postlayout,
         tags = pool_tags,
         visibility = private,
     )
@@ -10164,6 +10172,7 @@ def _layout_checks(name, block, pdk, test_tags = [], undrawable = False, base_ba
         block = block,
         layout = layout,
         pool_answers = ":%s_pool_answers" % name,
+        postlayout = postlayout,
         prefix = name,
         schematic_circuit = ":%s_schematic_circuit" % name,
         simulations = ":" + pool,
@@ -11367,6 +11376,7 @@ def _block_checks(
             base_baselines = pdk_base_baselines,
             child_baselines = pdk_child_baselines,
             visibility = cells_visibility,
+            postlayout = ":" + postlayout_pool_name(checks_name(name, pdk)) if spec else None,
         )
         _signoff_baselines_and_tree(
             name = name,

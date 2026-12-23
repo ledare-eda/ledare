@@ -78,11 +78,10 @@ layout(
         strap(net("vss"), w_b := via(vss_right), body, layer = "m2"),
     ],
     statements = [
-        above(x_in, x_drv),
-        above(x_drv, x_rz),
-        above(b_load, b_src),
-        above(o_cc, o_src),
-        above(o_cc, o_drv),
-        above(w_g, w_b),
+        top_to_bottom(x_in, x_drv, x_rz),
+        top_to_bottom(b_load, b_src),
+        top_to_bottom(o_cc, o_src),
+        top_to_bottom(o_cc, o_drv),
+        top_to_bottom(w_g, w_b),
     ],
 )

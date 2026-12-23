@@ -102,6 +102,10 @@ message PoolIdentity {
   // when zero 0 V meters are inserted). Keeps layout and circuit-only plans
   // from sharing an identity.
   bool circuit_only = 20;
+  // Of an electromigration pool of a block with a layout: the block under test
+  // of its spec's check after layout, `ledare.dut.BlockUnderTest`'s bytes,
+  // whose extraction it simulates; unset of one that simulates the schematic.
+  optional bytes block_under_test = 21;
 
   // A block's own figure in place of an estimate of Ledare's.
   message Override {

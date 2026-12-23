@@ -59,7 +59,7 @@ pub struct Variant {
     /// The pairs that the written order binds, which the lowering keeps
     /// (stick_format.md, "What the order binds"), as `resolve` judges them,
     /// frame by frame in the order of `columns` and of `rows`: the checks
-    /// of `left_of` and `above` read the same rule, and the expansion
+    /// of `left_to_right` and `top_to_bottom` read the same rule, and the expansion
     /// states each as the graph's orders.
     pub bound: Vec<Bound>,
     /// Of the block's own layout, each subcell of the diagram's call tree in
@@ -2415,6 +2415,12 @@ pub enum Released {
     },
 }
 
+/// Each two of `items`, an ordered list's, the earlier first: what the list
+/// stands before what.
+pub fn pairs(items: &[Id]) -> impl Iterator<Item = (Id, Id)> + '_ {
+    (items.iter().enumerate()).flat_map(|(i, &a)| items[i + 1..].iter().map(move |&b| (a, b)))
+}
+
 /// The statements, by word, each argument its value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StatementKind {
@@ -2495,19 +2501,19 @@ pub enum StatementKind {
         /// The nets.
         nets: Vec<String>,
     },
-    /// `left_of(a, b, layers = [...])`.
-    LeftOf {
-        /// What stands left.
-        a: Id,
-        /// What stands right.
-        b: Id,
-        /// The layers; every layer that both have metal on where `None`.
+    /// `left_to_right(a, b, ..., layers = [...])`: two things or more, each
+    /// left of every later one.
+    LeftToRight {
+        /// The things, left to right.
+        items: Vec<Id>,
+        /// The layers; of each two, every layer that both have metal on
+        /// where `None`.
         layers: Option<Vec<String>>,
     },
-    /// `left_of(column, set)` or `left_of(set, column)`: a column beside
-    /// each contact of a set or a part of one, against its support, on
-    /// every layer.
-    LeftOfContacts {
+    /// `left_to_right(column, set)` or `left_to_right(set, column)`: a
+    /// column beside each contact of a set or a part of one, against its
+    /// support, on every layer.
+    LeftToRightOfContacts {
         /// The column.
         column: Id,
         /// The contacts.
@@ -2515,13 +2521,12 @@ pub enum StatementKind {
         /// Whether the column stands left of them.
         column_first: bool,
     },
-    /// `above(a, b, layers = [...])`.
-    Above {
-        /// What stands above.
-        a: Id,
-        /// What stands below.
-        b: Id,
-        /// The layers.
+    /// `top_to_bottom(a, b, ..., layers = [...])`: two things or more, each
+    /// above every later one.
+    TopToBottom {
+        /// The things, top to bottom.
+        items: Vec<Id>,
+        /// The layers, as a `left_to_right`'s.
         layers: Option<Vec<String>>,
     },
     /// `least_gap(a, b, length)`.

@@ -55,6 +55,10 @@
 //!   capture of a query of the bias point lists (bias.rs), none of a look
 //!   without one (proposals/done/looks.md, step 6).
 //!
+//! A query's `wiring_ablation(...)` adds two columns to `calls.arrow`, its
+//! case and the capacitance that the case takes out, and a text of each of its
+//! figures, for a reader (ablation_tables.rs).
+//!
 //! A query of the bias point, `keep_bias_point = True`, reads the operating
 //! point that each of its calls' simulations keeps, its capture, in place of
 //! their analyses' plots: a plot of one row with no axis, of role `capture`
@@ -98,6 +102,7 @@ use spec_format::{At, Formulas};
 use spec_runner::figures::{ExpectedResults, decode_result};
 use spec_runner::results::{Failed, Fate, Opened};
 use spec_runner::stages::{self, Labels, Outcome, Session, Simulated, role};
+use spec_wiring_cases::Case;
 use waveforms_read::{Series, Values as Vectors, Waveforms};
 use waveforms_table::{Column, Table, Values, write_table};
 use waveforms_write::{FAILED_KEY, Plot, Vector, write_columns_with};
@@ -138,8 +143,8 @@ struct CallRow<'c> {
     id: &'c str,
     /// Its pool: `spec`, `look` or `electromigration`.
     pool: &'static str,
-    /// Its netlist: `schematic` or `extracted`; an activity's is always the
-    /// schematic-level circuit, which no extraction gives.
+    /// Its netlist: `schematic` or `extracted`; an activity's the one that the
+    /// electromigration pool simulates, of a block with a layout the extraction.
     netlist: &'static str,
     /// Its test, of a test's query alone.
     test: Option<&'c str>,
@@ -155,6 +160,8 @@ struct CallRow<'c> {
     written: &'c Condition,
     simulated: &'c Condition,
     seed: Option<u32>,
+    /// Its case, of a wiring ablation's alone.
+    case: Option<&'c Case>,
     error: Option<String>,
     /// Where its session records an analysis of one of its simulations as
     /// failed, what failed, which its status is.
@@ -272,18 +279,20 @@ impl<'c> CallRow<'c> {
             written: &call.written,
             simulated: &call.simulated,
             seed: call.seed,
+            case: None,
             error,
             failed: None,
         }
     }
 
-    /// The row of `call`, an activity's, of `query`.
-    fn of_activity(query: &str, call: &'c ActivityCall) -> CallRow<'c> {
+    /// The row of `call`, an activity's, of `query`, of the extracted netlist
+    /// where `extracted`.
+    fn of_activity(query: &str, call: &'c ActivityCall, extracted: bool) -> CallRow<'c> {
         CallRow {
             query: query.to_string(),
             id: &call.id,
             pool: "electromigration",
-            netlist: "schematic",
+            netlist: if extracted { "extracted" } else { "schematic" },
             test: None,
             measure: None,
             activity: Some(&call.activity),
@@ -292,6 +301,7 @@ impl<'c> CallRow<'c> {
             written: &call.written,
             simulated: &call.simulated,
             seed: None,
+            case: None,
             error: None,
             failed: None,
         }
@@ -325,13 +335,16 @@ impl<'c> CallRow<'c> {
 /// and what its queries that simulate are lowered to (`spec_lowered`),
 /// whose measures declare the results that its own pool's calls extract,
 /// of the instances of `own_bench`, the block's bench with those that the
-/// look alters or writes whole beside its own.
+/// look alters or writes whole beside its own, on `own_wiring`, the extracted
+/// wiring of the look's own pool's block (`Lowered::wiring`), which the spec's
+/// pool's may not have.
 pub struct Pools<'p> {
     pub spec: Option<Stored>,
     pub own: Option<Stored>,
     pub electromigration: Option<(Stored, &'p ElectromigrationEntries)>,
     pub lowered: &'p Spec,
     pub own_bench: &'p Bench,
+    pub own_wiring: Option<&'p str>,
 }
 
 /// A row of `figures.arrow`.
@@ -415,14 +428,19 @@ impl Files<'_> {
 }
 
 /// The keys of the metadata of each of a look's tables: its block's label,
-/// its PDK and, where the netlist has extracted wiring by a `pex` or a
-/// `pex_overrides`, how much (`crate::wiring`).
-fn keys(given: &Given, loaded: &Loaded) -> Vec<(String, String)> {
+/// its PDK and, where a netlist that they read has extracted wiring by a `pex`
+/// or a `pex_overrides`, how much: the spec's pool's (`crate::wiring`), or the
+/// electromigration pool's (`crate::activities_wiring`), which are of one
+/// block after layout.
+fn keys(given: &Given, loaded: &Loaded, pools: &Pools) -> Vec<(String, String)> {
     let mut keys = vec![
         ("ledare.look.block".to_string(), given.block.to_string()),
         ("ledare.look.pdk".to_string(), given.pdk.to_string()),
     ];
-    if let Some(wiring) = crate::wiring(loaded) {
+    let activities = pools.electromigration.as_ref();
+    if let Some(wiring) = crate::wiring(&loaded.block)
+        .or_else(|| activities.and_then(|(_, entries)| crate::activities_wiring(entries)))
+    {
         keys.push(("ledare.look.wiring".to_string(), wiring));
     }
     keys
@@ -464,7 +482,7 @@ pub fn tables(
     let mut files = Files {
         directory: &plots,
         next: 0,
-        keys: keys(given, loaded),
+        keys: keys(given, loaded, pools),
     };
     let mut calls = Vec::new();
     let mut figures = Vec::new();
@@ -493,6 +511,12 @@ pub fn tables(
         );
         match found {
             Ok((call_rows, figure_rows, plot_rows, device_rows)) => {
+                let query = asked.query;
+                ablation_tables::write(out, pools.own_wiring, asked, &call_rows, &figure_rows)
+                    .map_err(|why| {
+                        let why = format!("query {}: {why}", query.name);
+                        vec![(At::of(&query.place), why)]
+                    })?;
                 calls.extend(call_rows);
                 figures.extend(figure_rows);
                 plotted.extend(plot_rows);
@@ -527,7 +551,7 @@ pub fn tables(
     if !faults.is_empty() {
         return Err(faults);
     }
-    let metadata = keys(given, loaded);
+    let metadata = keys(given, loaded, pools);
     let written = [
         (
             "calls.arrow",
@@ -636,26 +660,22 @@ fn query_rows<'c>(
             Err(why) => Some(why),
         };
         let mut row = CallRow::of_call(name, call, asked.own, given.extracted, error);
+        row.case = (asked.ablated.iter())
+            .find(|(measure, _)| *measure == call.measure)
+            .and_then(|(_, found)| found.cases.get(call.sample));
         row.failed = call_failure(stored, &invocation.history)
             .map_err(|why| vec![fault(format!("call {}: {why}", call.id))])?;
         calls.push(row);
-        let mut every = Vec::new();
-        for entry in &invocation.history {
-            for (place, &position) in entry.simulations.iter().enumerate() {
-                let simulated = stored
-                    .stages
-                    .simulated(entry.stage, position)
-                    .map_err(|why| vec![fault(format!("call {}: {why}", call.id))])?;
-                if let Some(name) = simulated.name
-                    && !names.iter().any(|found| found == name)
-                {
-                    names.push(name.to_string());
-                }
-                if kept(&keeps, simulated.name) {
-                    every.push((entry.stage, place, simulated));
-                }
+        let mut every =
+            simulated_of(stored, call, &invocation.history).map_err(|why| vec![fault(why)])?;
+        for (_, _, simulated) in &every {
+            if let Some(name) = simulated.name
+                && !names.iter().any(|found| found == name)
+            {
+                names.push(name.to_string());
             }
         }
+        every.retain(|(_, _, simulated)| kept(&keeps, simulated.name));
         // The window, of a transient's time or an AC analysis's frequency,
         // evaluated at the call's condition where a plot that `named` keeps
         // is of one, and not of a call that `named` keeps none of, whose
@@ -748,6 +768,29 @@ fn query_rows<'c>(
         return Err(vec![(place, refused_names(name, &missing, &names))]);
     }
     Ok((calls, figures, plots, devices))
+}
+
+/// Each simulation of `call` that `stored`'s pool planned by its `history`, of
+/// every stage, with its stage and its place among the call's of it; or why
+/// there is none, or one is of another case than the call
+/// (`Call::another_case`), whose figures the call's rows would give.
+fn simulated_of<'s>(
+    stored: &'s Stored,
+    call: &Call,
+    history: &[History],
+) -> Result<Vec<(u32, usize, Simulated<'s>)>, String> {
+    let mut found = Vec::new();
+    for entry in history {
+        for (place, &position) in entry.simulations.iter().enumerate() {
+            let simulated = (stored.stages.simulated(entry.stage, position))
+                .map_err(|why| format!("call {}: {why}", call.id))?;
+            if let Some(why) = call.another_case(&simulated.planned.condition) {
+                return Err(why);
+            }
+            found.push((entry.stage, place, simulated));
+        }
+    }
+    Ok(found)
 }
 
 /// The fixture's element of the block under test of `asked`'s test's
@@ -1086,8 +1129,8 @@ impl Reading<'_> {
                 );
                 continue;
             };
-            let found: Vec<&str> = match label {
-                Labelled::One(one) => vec![one],
+            let found: Vec<&str> = match &label {
+                Labelled::One(one) => vec![*one],
                 Labelled::Sum(each) => each.iter().map(String::as_str).collect(),
                 Labelled::Weighted(terms) => {
                     let (rows, kind) = self.weighted(plot, role, range, term, terms)?;
@@ -1349,11 +1392,33 @@ impl<'r> Reading<'r> {
                 )
             });
         };
+        let refused = |why: String| format!("{} saves no {}: {why}", self.named(), term.column());
         let found = if term.inside() {
             match published(entry, term) {
                 Some(Published::Net(net)) if grounded(self.simulated, net) => return Ok(None),
                 Some(Published::Net(net)) => labels.net(net),
                 Some(Published::Source(source)) => labels.source(source),
+                Some(Published::Sources(sources)) => {
+                    let each = sources.iter().map(|source| labels.source(source));
+                    return each
+                        .map(|label| label.map(str::to_string))
+                        .collect::<Result<Vec<_>, _>>()
+                        .map(|labels| Some(Labelled::Sum(labels.into())))
+                        .map_err(refused);
+                }
+                Some(Published::Mean(terms)) => {
+                    let each = terms.iter().map(|read| {
+                        if grounded(self.simulated, &read.net) {
+                            return Ok((None, read.weight));
+                        }
+                        let label = labels.net(&read.net)?;
+                        Ok((Some(label.to_string()), read.weight))
+                    });
+                    return each
+                        .collect::<Result<Vec<_>, _>>()
+                        .map(|terms| Some(Labelled::Weighted(terms.into())))
+                        .map_err(refused);
+                }
                 None => Err(unpublished(entry, term)),
             }
         } else if term.word == spec_format::VOLTAGE {
@@ -1363,7 +1428,7 @@ impl<'r> Reading<'r> {
         };
         found
             .map(|label| Some(Labelled::One(label)))
-            .map_err(|why| format!("{} saves no {}: {why}", self.named(), term.column()))
+            .map_err(refused)
     }
 }
 
@@ -1598,6 +1663,18 @@ fn calls_table(rows: &[CallRow]) -> Result<Table, String> {
         "seed",
         Values::Integers(rows.iter().map(|row| row.seed.map(i64::from)).collect()),
     ));
+    // Only of a look with a wiring ablation, as an axis of the block's own is a
+    // column only where a call's condition names it.
+    if rows.iter().any(|row| row.case.is_some()) {
+        columns.push(Column::new(
+            "wiring_ablation",
+            strings(&|row| row.case.map(|case| case.name().to_string())),
+        ));
+        let farads = rows.iter().map(|row| row.case?.farads).collect();
+        columns.push(
+            Column::new("wiring_ablation_capacitance", Values::Numbers(farads)).with(UNIT, "F"),
+        );
+    }
     columns.push(Column::new(
         "status",
         strings(&|row| Some(row.status().to_string())),
@@ -1742,6 +1819,8 @@ fn devices_table(rows: &[DeviceRow]) -> Table {
     }
 }
 
+#[path = "ablation_tables.rs"]
+mod ablation_tables;
 #[path = "activity_rows.rs"]
 mod activity_rows;
 #[path = "bias.rs"]

@@ -11,7 +11,7 @@
 
 use python_format::is_space;
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Basis, Line, Part, ProcessTable, Rating, SignoffTable, sentence::Of as Says,
+    Basis, Line, Part, ProcessTable, Rating, SignoffTable, resting, sentence::Of as Says,
 };
 
 use crate::heading::rating_words;
@@ -64,6 +64,17 @@ or failure) and is left out of the heading's counts.";
 /// sign-offs.
 pub const INHERITED_INTRO: &str = "A line that inherits shortfalls from a placed child rests on \
 that child's own sign-off; run the block's `_signoff_tree` test to sign off the whole hierarchy.";
+
+/// What it adds where a line rests on extracted wiring that the block's `pex`
+/// reduced, as the spec's does (`WIRING`): that the lines of the checks that
+/// read sign-off's simulations rest on it too, which don't repeat it.
+pub const WIRING_INTRO: &str = "The electromigration, voltage, current, hot carrier, diode and \
+high-voltage wells' lines rest on simulations of the same netlist as the spec's after layout, whose line says how \
+far its extracted wiring was reduced.";
+
+/// What the clause of a line's says of wiring that a `pex` reduced
+/// (`reading::words::reduced_wiring`).
+const WIRING: &str = "its extracted wiring ";
 
 /// A part's name in its heading.
 fn part_words(basis: Basis) -> Result<&'static str, String> {
@@ -174,8 +185,9 @@ pub fn part_heading(pdk: &str, part: &Part) -> Result<String, String> {
 /// The parts of the table's introduction, in order: `INTRO` always,
 /// `ESTIMATES_INTRO` where a line of any process rests on an estimate or the
 /// block's own figure in its place, `OWN_TRANSIENTS_INTRO` where a line
-/// rests on the block's own transients' figures, and `NOTE_INTRO` where a line
-/// is an ungraded observation (`Rating::NOTE`).
+/// rests on the block's own transients' figures, `WIRING_INTRO` where a line
+/// rests on reduced wiring, and `NOTE_INTRO` where a line is an ungraded
+/// observation (`Rating::NOTE`).
 pub fn introduction(processes: &[ProcessTable]) -> Vec<String> {
     let lines = || {
         processes
@@ -189,6 +201,13 @@ pub fn introduction(processes: &[ProcessTable]) -> Vec<String> {
     }
     if lines().any(|line| line.own_transients) {
         parts.push(OWN_TRANSIENTS_INTRO.to_string());
+    }
+    if lines().any(|line| {
+        line.rests_on.iter().any(|clause| {
+            clause.kind.as_known() == Some(resting::Kind::NETLIST) && clause.words.contains(WIRING)
+        })
+    }) {
+        parts.push(WIRING_INTRO.to_string());
     }
     if lines().any(|line| line.rating.as_known() == Some(Rating::NOTE)) {
         parts.push(NOTE_INTRO.to_string());

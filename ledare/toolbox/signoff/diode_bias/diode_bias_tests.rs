@@ -61,17 +61,37 @@ fn the_worst_over_a_period() {
             vec![0.0, 0.0, 0.0],
         ),
     );
-    let found = worst("D1", "D1", &Dict::new(), &periods, &held_only)
-        .ok()
-        .unwrap();
+    let found = worst(
+        &["D1".to_string()],
+        "D1",
+        &Dict::new(),
+        &periods,
+        &held_only,
+    )
+    .ok()
+    .unwrap();
     assert_eq!((found.volts, found.into), (0.5, Some(1e-9)));
     // A reverse-biased diode's forward bias is 0, less its tolerance.
     assert!(found.beyond < 0.5 && found.beyond > 0.49);
-    let refused = worst("D2", "X1/D2", &Dict::new(), &periods, &held_only).unwrap_err();
+    let refused = worst(
+        &["D2".to_string()],
+        "X1/D2",
+        &Dict::new(),
+        &periods,
+        &held_only,
+    )
+    .unwrap_err();
     assert!(
         matches!(refused, Fault::Reported(w) if w == "cycling at tt gives no voltages of X1/D2")
     );
-    let refused = worst("D1", "D1", &Dict::new(), &Dict::new(), &held_only).unwrap_err();
+    let refused = worst(
+        &["D1".to_string()],
+        "D1",
+        &Dict::new(),
+        &Dict::new(),
+        &held_only,
+    )
+    .unwrap_err();
     assert!(matches!(refused, Fault::Reported(w) if w == "no DC state and no activity gives D1"));
 }
 
@@ -88,7 +108,14 @@ fn every_reading_found_before_what_measuring_one_raised() {
         at("unbroadcast"),
         waveforms(vec![0.0, 1e-9], vec![0.1, 0.2], vec![0.0, 0.0, 0.0]),
     );
-    let unbroadcast = worst("D1", "D1", &Dict::new(), &periods, &held_only).unwrap_err();
+    let unbroadcast = worst(
+        &["D1".to_string()],
+        "D1",
+        &Dict::new(),
+        &periods,
+        &held_only,
+    )
+    .unwrap_err();
     assert!(matches!(
         &unbroadcast,
         Fault::Raised(r) if r.class == Class::ValueError && r.words.starts_with("operands could not be broadcast together")
@@ -104,7 +131,14 @@ fn every_reading_found_before_what_measuring_one_raised() {
             volts,
         },
     );
-    let missing = worst("D1", "D1", &Dict::new(), &periods, &held_only).unwrap_err();
+    let missing = worst(
+        &["D1".to_string()],
+        "D1",
+        &Dict::new(),
+        &periods,
+        &held_only,
+    )
+    .unwrap_err();
     assert!(matches!(missing, Fault::Reported(w) if w == "later at tt gives no voltages of D1"));
     // A later period whose waveforms are fetched, without the anode.
     let mut volts = Dict::new();
@@ -122,7 +156,14 @@ fn every_reading_found_before_what_measuring_one_raised() {
             volts,
         },
     );
-    let unfetched = worst("D1", "D1", &Dict::new(), &periods, &held_only).unwrap_err();
+    let unfetched = worst(
+        &["D1".to_string()],
+        "D1",
+        &Dict::new(),
+        &periods,
+        &held_only,
+    )
+    .unwrap_err();
     assert!(matches!(unfetched, Fault::Raised(r) if r == Raised::key("a")));
 }
 
@@ -583,4 +624,31 @@ fn infinities_less_each_other_under_numpys_default_policy() {
     };
     assert_eq!(d1.volts.to_bits(), 0xfff8000000000000);
     assert_eq!((d1.beyond_v, d1.over), (f64::NEG_INFINITY, false));
+}
+
+/// A diode of an extraction is held by its most forward card, under its name.
+#[test]
+fn a_diode_of_several_cards_is_held_by_its_worst() {
+    let (package, message) = one_diode();
+    let mut part = held(&message, 0.0, 1.0);
+    let Some(Measured::Held(read)) = &mut part.voltages[0].measured else {
+        panic!("a DC state");
+    };
+    let card = |name: &str, a: f64| HeldDevice {
+        name: name.to_string(),
+        values: vec![a, 0.0],
+        ..read.devices[0].clone()
+    };
+    read.devices = vec![card("D1#D0", -1.0), card("D1#D1", 0.5), card("D1#D2", 0.0)];
+    let report = measured_in_process(
+        &package,
+        &descriptor("gf180mcuD"),
+        &answer("gf180mcuD"),
+        &message,
+        &part,
+        Some(&filled(&answers())),
+    )
+    .unwrap();
+    let whole = one_diode_on_gf180(0.5, 0.0, &answers());
+    assert_eq!(report.findings, whole.findings);
 }

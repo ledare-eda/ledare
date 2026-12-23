@@ -3,8 +3,8 @@
 
 """
     Two m3 columns (`up` and `down`) leave XK's shared wide pin of "bias" in opposite directions, so
-    expansion's `runs_meet_joined` emits no `left_of(up, down)` order and the explicit chain `down <
-    middle < up` expands and draws cleanly.
+    expansion's `runs_meet_joined` emits no `left_to_right(up, down)` order and the explicit chain
+    `down < middle < up` expands and draws cleanly.
 """
 
 layout(
@@ -30,7 +30,6 @@ layout(
         ),
     ],
     statements = [
-        left_of(down, middle),
-        left_of(middle, up),
+        left_to_right(down, middle, up),
     ],
 )

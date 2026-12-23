@@ -682,9 +682,9 @@ pub fn run_a_column_over_a_sets_outer_part_rises_from_its_outermost_contact() {
     }
 }
 
-pub fn run_a_left_of_against_a_part_lowers_beside_its_contacts_supports() {
+pub fn run_a_left_to_right_against_a_part_lowers_beside_its_contacts_supports() {
     for pdk in PDKS {
-        let f = ok_lower("part_left_of_supports", pdk, true);
+        let f = ok_lower("part_left_to_right_supports", pdk, true);
         let objects = f.objects();
         let stated: Vec<_> = f
             .graph
@@ -989,7 +989,7 @@ pub fn run_two_columns_that_overlap_in_height_lower_in_their_order() {
     for pdk in PDKS {
         let f = ok_lower("order_columns", pdk, false);
         let labels: BTreeSet<&str> = f.graph.orders.iter().map(|o| o.label.as_str()).collect();
-        assert!(labels.contains("left_of(outn_col, outp_col)"));
+        assert!(labels.contains("left_to_right(outn_col, outp_col)"));
         let at = f.points();
         assert!(at["outn_col@t_out"].0 < at["outp_col@t_out"].0);
     }
@@ -999,8 +999,8 @@ pub fn run_columns_beside_the_bands_lower_beyond_their_ends() {
     for pdk in PDKS {
         let f = ok_lower("order_ends", pdk, false);
         let labels: BTreeSet<&str> = f.graph.orders.iter().map(|o| o.label.as_str()).collect();
-        assert!(labels.contains("left_of(vss_left, pair)"));
-        assert!(labels.contains("left_of(pair, vss_right)"));
+        assert!(labels.contains("left_to_right(vss_left, pair)"));
+        assert!(labels.contains("left_to_right(pair, vss_right)"));
         assert!(!labels.iter().any(|l| l.contains("ground")));
         let at = f.points();
         assert!(at["vss_left.top"].0 < at["vss_col@t_vss"].0);
@@ -1061,7 +1061,11 @@ pub fn run_two_tracks_whose_wires_pass_lower_in_their_order() {
     for pdk in PDKS {
         let f = ok_lower("order_tracks", pdk, false);
         let labels: BTreeSet<&str> = f.graph.orders.iter().map(|o| o.label.as_str()).collect();
-        for want in ["above(t_n, t_x)", "above(t_n, t_p)", "above(t_x, t_p)"] {
+        for want in [
+            "top_to_bottom(t_n, t_x)",
+            "top_to_bottom(t_n, t_p)",
+            "top_to_bottom(t_x, t_p)",
+        ] {
             assert!(labels.contains(want), "{pdk}: missing {want} in {labels:?}");
         }
         let at = f.points();
@@ -1074,7 +1078,7 @@ pub fn run_tracks_whose_wires_dont_pass_lower_in_their_written_order() {
     for pdk in PDKS {
         let f = ok_lower("order_unpassing", pdk, false);
         let labels: BTreeSet<&str> = f.graph.orders.iter().map(|o| o.label.as_str()).collect();
-        assert!(labels.contains("above(t_p, t_n)"));
+        assert!(labels.contains("top_to_bottom(t_p, t_n)"));
         let at = f.points();
         assert!(at["p1@t_p"].1 > at["n1@t_n"].1);
     }
@@ -1085,14 +1089,14 @@ pub fn run_a_rows_own_tracks_lower_within_the_bands_beyond_their_row() {
         let f = ok_lower("order_row_track", pdk, false);
         let labels: BTreeSet<&str> = f.graph.orders.iter().map(|o| o.label.as_str()).collect();
         for want in [
-            "above(top, t_load)",
-            "above(t_pair, ground)",
-            "above(t_load, t_pair)",
+            "top_to_bottom(top, t_load)",
+            "top_to_bottom(t_pair, ground)",
+            "top_to_bottom(t_load, t_pair)",
         ] {
             assert!(labels.contains(want), "{pdk}: missing {want} in {labels:?}");
         }
-        assert!(!labels.contains("above(t_load, load)"));
-        assert!(!labels.contains("above(pair, t_pair)"));
+        assert!(!labels.contains("top_to_bottom(t_load, load)"));
+        assert!(!labels.contains("top_to_bottom(pair, t_pair)"));
         let at = f.points();
         assert!(at["vdd_col@strap.vdd.top-vdd_col"].1 > at["out_col@t_load"].1);
         assert!(at["out_col@t_load"].1 > at["tail_col@t_pair"].1);
@@ -1103,7 +1107,7 @@ pub fn run_a_rows_own_track_lowers_above_the_band_beyond_its_row() {
     for pdk in PDKS {
         let f = ok_lower("order_row_track_far", pdk, false);
         let labels: BTreeSet<&str> = f.graph.orders.iter().map(|o| o.label.as_str()).collect();
-        for want in ["above(top, t)", "above(t, lower)"] {
+        for want in ["top_to_bottom(top, t)", "top_to_bottom(t, lower)"] {
             assert!(labels.contains(want), "{pdk}: missing {want} in {labels:?}");
         }
         let lower_y1 = cell_tree::rect(f.objects()["row.lower"].rect.as_option()).y1;

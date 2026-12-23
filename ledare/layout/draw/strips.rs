@@ -62,7 +62,7 @@ use lowering_rust_proto::ledare::lowering::Drawn;
 use placed_rust_proto::ledare::rows::Rows;
 
 use crate::applied::{bbox, placed};
-use crate::{Refusal, Said};
+use crate::{Refusal, Said, axis_grid};
 
 /// A source of a statement's axis height: what it is, in the layout's
 /// words, and the height that it gives, twice over, so that a height
@@ -87,7 +87,8 @@ pub fn strips(
     said: &Said<'_>,
 ) -> Result<(), Refusal> {
     if let Some(part) = &inputs.part {
-        return own_axis(drawing, &part.name, expanded, drawn, said);
+        let grid = inputs.tech.grid();
+        return own_axis(drawing, &part.name, expanded, drawn, grid, said);
     }
     let module = crate::top(inputs)?;
     let found = placed(drawing)?;
@@ -298,6 +299,7 @@ fn subcells(axis: &AxisHeight, drawing: &Drawing) -> Result<Vec<Source>, String>
         let OwnAxis::Subcell {
             twice_axis_y,
             unsettled,
+            ..
         } = &cell.own_axis
         else {
             return Err(alone());
@@ -354,12 +356,15 @@ fn subcells(axis: &AxisHeight, drawing: &Drawing) -> Result<Vec<Source>, String>
 /// sources actively disagree on distinct heights; or, where they give none,
 /// recording why in a refusal's words (`Geometry.axis_unsettled`), which a
 /// frame relying on the subcell quotes, as nothing else refuses the
-/// subcell's own fill, mirrored about its box's middle row.
+/// subcell's own fill, mirrored about its box's middle row. A height between
+/// two points of `grid` is recorded with what put it there
+/// (`Geometry.axis_off_grid`), which a refusal of its placer's quotes.
 fn own_axis(
     drawing: &mut Drawing,
     name: &str,
     expanded: &Expanded,
     drawn: &Drawn,
+    grid: i64,
     said: &Said<'_>,
 ) -> Result<(), Refusal> {
     if expanded.top_to_bottom_axes.is_empty() {
@@ -368,7 +373,7 @@ fn own_axis(
     let found = placed(drawing)?;
     let none = Rows::default();
     let rows = found.rows.as_option().unwrap_or(&none);
-    own_axis_in(drawing, name, expanded, drawn, rows, said)
+    own_axis_in(drawing, name, expanded, drawn, rows, grid, said)
 }
 
 fn own_axis_in(
@@ -377,6 +382,7 @@ fn own_axis_in(
     expanded: &Expanded,
     drawn: &Drawn,
     rows: &Rows,
+    grid: i64,
     said: &Said<'_>,
 ) -> Result<(), Refusal> {
     let asked = &expanded.top_to_bottom_axes;
@@ -385,7 +391,13 @@ fn own_axis_in(
     }
     let whose = format!("the subcell `{name}`'s");
     match settled(&whose, asked, expanded, drawn, rows, drawing)? {
-        Ok(twice) => drawing.cell.twice_axis_y = Some(twice_i64(twice, said)?),
+        Ok(twice) => {
+            drawing.cell.twice_axis_y = Some(twice_i64(twice, said)?);
+            if axis_grid::is_off(twice, grid) {
+                drawing.cell.axis_off_grid =
+                    axis_grid::off_grid(asked, expanded, rows, drawing, grid);
+            }
+        }
         Err(Unsettled {
             at,
             words,
@@ -495,21 +507,7 @@ fn centre(
         return Ok(found);
     }
     let about = c.about.as_option().cloned().unwrap_or_default();
-    let window = |node: &str| -> Result<cell_rust_proto::ledare::Rect, Failure> {
-        let source = (graph.nodes.iter())
-            .find_map(|n| match &n.kind {
-                Some(Kind::Pin(pin)) if pin.name == node => Some(pin.source.as_str()),
-                _ => None,
-            })
-            .ok_or_else(|| unread(&format!("its `about` names {node}, which is no pin")))?;
-        (rows.pins.iter())
-            .find(|p| p.name == source)
-            .and_then(|p| p.shape.as_option())
-            .and_then(|shape| shape.rect.as_option())
-            .cloned()
-            .ok_or_else(|| unread(&format!("the rows place no pin {source}")))
-    };
-    let (p, q) = (window(&about.first)?, window(&about.second)?);
+    let [(_, p), (_, q)] = about_windows(name, expanded, rows)?;
     let total = [p.y0, p.y1, q.y0, q.y1]
         .into_iter()
         .map(i128::from)
@@ -523,10 +521,42 @@ fn centre(
     }])
 }
 
+/// The windows of the two pins that the correspondence `name` of `expanded`'s
+/// graph is centred between, its `about`, each with its name among the pins of
+/// `rows`, where they place them.
+pub(crate) fn about_windows(
+    name: &str,
+    expanded: &Expanded,
+    rows: &Rows,
+) -> Result<[(String, cell_rust_proto::ledare::Rect); 2], Failure> {
+    let unread = |what: &str| Failure::Unread(format!("the correspondence {name}: {what}"));
+    let graph = (expanded.graph.as_option()).ok_or_else(|| unread("there is no graph"))?;
+    let about = (graph.correspondences.iter())
+        .find(|c| c.name == name)
+        .map(|c| c.about.as_option().cloned().unwrap_or_default())
+        .ok_or_else(|| unread("the graph holds none of that name"))?;
+    let window = |node: &str| -> Result<(String, cell_rust_proto::ledare::Rect), Failure> {
+        let source = (graph.nodes.iter())
+            .find_map(|n| match &n.kind {
+                Some(Kind::Pin(pin)) if pin.name == node => Some(pin.source.as_str()),
+                _ => None,
+            })
+            .ok_or_else(|| unread(&format!("its `about` names {node}, which is no pin")))?;
+        let rect = (rows.pins.iter())
+            .find(|p| p.name == source)
+            .and_then(|p| p.shape.as_option())
+            .and_then(|shape| shape.rect.as_option())
+            .cloned()
+            .ok_or_else(|| unread(&format!("the rows place no pin {source}")))?;
+        Ok((source.to_string(), rect))
+    };
+    Ok([window(&about.first)?, window(&about.second)?])
+}
+
 /// The box of the shapes with a net that the placed row `name` owns
 /// (`Rows.owners`), as the rows' placement holds a pair of rows of a
 /// capacitor to be mirror images of each other.
-fn netted(rows: &Rows, name: &str) -> Result<Rect, Failure> {
+pub(crate) fn netted(rows: &Rows, name: &str) -> Result<Rect, Failure> {
     let owned = (rows.owners.iter())
         .filter(|owner| owner.row == name)
         .filter_map(|owner| usize::try_from(owner.shape).ok())

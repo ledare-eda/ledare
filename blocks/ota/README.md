@@ -766,10 +766,10 @@ that row; two cuts side by side made each landing's pad hold `x1` 410 nm from
 tail's tracks, coupled 0.0109 fF a finger more to the tail than `x`, 72 % of the
 symmetry test's limit. With one cut both channels stand 350 nm apart and the two
 couple 0.0049 fF apart, 32 % (the picture's 39 %). A diagram can't stand a
-column at a distance from the axis, and its `left_of` against contacts holds a
-column's run, not its joins' pads. The lowering packs the channels' tracks
-tighter than the picture, whose tracks stood 630 nm apart on sky130A, so the
-pair's drains couple about 36 % more to the tail (0.52 against 0.38 fF a
+column at a distance from the axis, and its `left_to_right` against contacts
+holds a column's run, not its joins' pads. The lowering packs the channels'
+tracks tighter than the picture, whose tracks stood 630 nm apart on sky130A, so
+the pair's drains couple about 36 % more to the tail (0.52 against 0.38 fF a
 finger); the spec after layout doesn't move.
 
 Its symmetry statements leave 18 points without an image

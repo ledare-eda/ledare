@@ -65,8 +65,9 @@
 //! publishes them with the stored entry that simulates each, chosen by its
 //! `where`, which the check can't prove, as they are the pool's own
 //! outputs: `<name>_plan`, given the pool's first round, and the tables
-//! hold it. It reads no extracted net, as the pool simulates the
-//! schematic-level circuit.
+//! hold it. The pool simulates the extraction of a block with a layout, and
+//! publishes the vector of each path of its schematic, by which a query reads
+//! it: an extracted net has none.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -75,7 +76,7 @@ use circuit_rust_proto::ledare::Package;
 use entries_rust_proto::ledare::ElectromigrationEntries;
 use index_rust_proto::ledare::sim::Compiled;
 use pdk_rust_proto::ledare::Pdk;
-use reading::words::{extractions, reduced_wiring};
+use reading::words::{extractions, reduced_wiring, simulated_wiring};
 use reference_kinds::Kind;
 use simulations_rust_proto::ledare::sim::StageSimulations;
 use spec_fixtures::conditions::{Condition, resolve};
@@ -87,8 +88,10 @@ use spec_format::{
     At, Diagnostic, Expanded, File, Formulas, MeasurementType, Sources, check_look, read_look,
 };
 use spec_look_paths::{Fault, Walked, schematic_of, walked};
+use spec_runner::BlockUnderTest;
 use spec_runner::matching::{agrees, branches};
 use spec_runner::plan::{checked, effective_test};
+use spec_wiring_cases::{Cases, Given, cases};
 
 pub mod activities;
 pub mod calls;
@@ -174,22 +177,31 @@ fn read_checked(
 /// each, which a pool of the look's own plans, with the look's formulas
 /// that the tests' conditions read, the bench that their measures read, the
 /// block's with the instances that the look alters or writes whole beside
-/// its own, and the look's file.
+/// its own, the look's file, and the cases of its wiring ablations, with the
+/// extracted wiring that they are of, as `wiring` says it.
 pub struct Lowered {
     pub spec: Spec,
     pub formulas: Formulas,
     pub bench: Bench,
     pub file: String,
+    pub cases: Cases,
+    pub wiring: Option<String>,
 }
 
 impl Lowered {
     /// `look`'s queries that simulate, of its file `file`, lowered, their
-    /// measures of `bench`, the block's; and each fault of the lowering, of
-    /// which no query's test is lowered.
-    pub fn of(look: &Look, bench: &Bench, file: &str) -> (Lowered, Vec<Fault>) {
-        let (spec, bench, faults) = match spec_lowered::lowered(look, bench) {
-            Ok(found) => (found.spec.clone(), found.bench(bench), Vec::new()),
-            Err(refused) => (Spec::default(), bench.clone(), refused),
+    /// measures of `bench`, the block's, and their wiring ablations' cases of
+    /// `given`; and each fault of the lowering, of which no query's test is
+    /// lowered.
+    pub fn of(look: &Look, bench: &Bench, given: &Given, file: &str) -> (Lowered, Vec<Fault>) {
+        let lowered = spec_lowered::lowered(look, bench).and_then(|found| {
+            let held = found.bench(bench);
+            let cases = cases(&found, &held, given)?;
+            Ok((found.spec, held, cases))
+        });
+        let (spec, bench, cases, faults) = match lowered {
+            Ok((spec, held, cases)) => (spec, held, cases, Vec::new()),
+            Err(refused) => (Spec::default(), bench.clone(), Cases::new(), refused),
         };
         let (formulas, _) = Formulas::new(&spec.formulas);
         let lowered = Lowered {
@@ -197,8 +209,27 @@ impl Lowered {
             formulas,
             bench,
             file: file.to_string(),
+            cases,
+            wiring: wiring(given.block),
         };
         (lowered, faults)
+    }
+
+    /// [`Lowered::of`] of what `loaded` reads, its own pool planned on `block`.
+    /// Where the look reads the spec's pool too, `loaded`'s block under test is
+    /// that pool's, whose wiring a `pex` may have reduced otherwise.
+    fn on(
+        look: &Look,
+        loaded: &Loaded,
+        block: &BlockUnderTest,
+        file: &str,
+    ) -> (Lowered, Vec<Fault>) {
+        let given = Given {
+            block,
+            types: &loaded.types,
+            pool: &loaded.pool,
+        };
+        Lowered::of(look, &loaded.bench, &given, file)
     }
 
     /// What `calls::Read` reads of it.
@@ -208,6 +239,7 @@ impl Lowered {
             formulas: &self.formulas,
             bench: &self.bench,
             file: &self.file,
+            cases: &self.cases,
         }
     }
 }
@@ -256,7 +288,7 @@ pub fn check(
     let pdk = pdk_of(&loaded)?;
     // Its queries that simulate as its own pool plans them, and what the
     // pool doesn't plan yet.
-    let (lowered, mut faults) = Lowered::of(&read, &loaded.bench, look.path);
+    let (lowered, mut faults) = Lowered::on(&read, &loaded, &loaded.block, look.path);
     // The queries' faults and calls, as the plan's listing and the tables
     // choose them.
     let (selected, chosen_faults) = calls::chosen_calls(
@@ -409,17 +441,20 @@ pub(crate) fn read_at_each_call(
 /// `bench`, `spec` and `block` loaded and `look` read and checked by the
 /// format's check, its target stating `sources`, its queries that simulate
 /// lowered and its paths inside the block walked on the schematic, as its
-/// check walks them, which may not have run; or every diagnostic of them.
+/// check walks them, which may not have run; or every diagnostic of them. Its
+/// own pool plans on `own_block`, None of a look that plans none.
 fn loaded_look(
     look: Text,
     bench: Text,
     spec: Text,
     block: Block,
     sources: Sources,
+    own_block: Option<&BlockUnderTest>,
 ) -> Result<(Loaded, Look, Lowered), Vec<String>> {
     let loaded = loaded(bench, spec, block)?;
     let (read, found) = read_checked(look, bench, spec, &loaded, sources)?;
-    let (lowered, mut faults) = Lowered::of(&read, &loaded.bench, look.path);
+    let own_block = own_block.unwrap_or(&loaded.block);
+    let (lowered, mut faults) = Lowered::on(&read, &loaded, own_block, look.path);
     faults.extend(walked_of(&found, &loaded, pdk_of(&loaded)?, sources)?.faults);
     if !faults.is_empty() {
         return Err(rendered_faults(faults, look, bench, spec));
@@ -441,13 +476,14 @@ fn walked_of(
 }
 
 /// The first planning round of a look's own pool, as `<name>_plan` lists
-/// it: its stage's simulations and its index, and the index of the block's
-/// spec pool's first round of the same netlist, whose sessions the look's
-/// may be.
+/// it: its stage's simulations and its index, the block under test that it
+/// planned on, and the index of the block's spec pool's first round of the
+/// same netlist, whose sessions the look's may be.
 pub struct OwnRound<'r> {
     pub simulations: &'r StageSimulations,
     pub compiled: &'r Compiled,
     pub checked: &'r Compiled,
+    pub block: &'r BlockUnderTest,
 }
 
 /// The electromigration pool's first planning round, as `<name>_plan`
@@ -484,7 +520,8 @@ pub fn plan(
     own: Option<OwnRound>,
     activities: Option<ActivityRound>,
 ) -> Result<String, Vec<String>> {
-    let (loaded, read, lowered) = loaded_look(look, bench, spec, block, sources)?;
+    let own_block = own.as_ref().map(|own| own.block);
+    let (loaded, read, lowered) = loaded_look(look, bench, spec, block, sources, own_block)?;
     let pdk = pdk_of(&loaded)?;
     let (selected, mut faults) = calls::chosen_calls(
         &read,
@@ -510,22 +547,18 @@ pub fn plan(
         "schematic"
     };
     let mut listed = String::new();
-    if let Some(wiring) = wiring(&loaded) {
+    if let Some(wiring) = wiring(&loaded.block) {
         listed.push_str(&format!("the {netlist} netlist: {wiring}\n"));
     }
     if let Some(simulations) = round {
-        listed.push_str(&round::listing(
-            selected.iter().filter(|asked| !asked.own),
-            &round::Round::of(simulations),
-            netlist,
-        ));
+        let of_tests = selected.iter().filter(|asked| !asked.own);
+        let given = round::Round::of(simulations);
+        listed.push_str(&round::listing(of_tests, &given, netlist).map_err(|why| vec![why])?);
     }
     if let Some(own) = own {
-        listed.push_str(&round::listing(
-            selected.iter().filter(|asked| asked.own),
-            &round::Round::of(own.simulations),
-            netlist,
-        ));
+        let simulating = selected.iter().filter(|asked| asked.own);
+        let given = round::Round::of(own.simulations);
+        listed.push_str(&round::listing(simulating, &given, netlist).map_err(|why| vec![why])?);
         listed.push_str(
             &round::sessions(own.simulations, own.compiled, own.checked, netlist)
                 .map_err(|why| vec![why])?,
@@ -534,6 +567,7 @@ pub fn plan(
     if let Some(given) = activities {
         listed.push_str(&activities::listing(
             &chosen_activities,
+            given.entries,
             &round::Round::of(given.simulations),
         ));
     }
@@ -552,6 +586,13 @@ pub struct PoolFiles {
     pub extracted: Option<PathBuf>,
 }
 
+/// Where a look's tables read the look's own pool: its files, and the block
+/// under test that it planned on.
+pub struct OwnFiles {
+    pub pool: PoolFiles,
+    pub block: BlockUnderTest,
+}
+
 /// Where a look's tables read the electromigration pool: its files, and
 /// what its first round published of its entries.
 pub struct ElectromigrationFiles {
@@ -564,8 +605,8 @@ pub struct ElectromigrationFiles {
 /// queries that simulate, of its own pool at `own_files`, none of a look
 /// that plans none, each before layout or after it where
 /// `sources.postlayout`, and of its activities' queries, of the
-/// electromigration pool at `electromigration`, of the schematic-level
-/// circuit whatever `sources.postlayout`, none of a look that reads no
+/// electromigration pool at `electromigration`, of the netlist that sign-off
+/// simulates whatever `sources.postlayout`, none of a look that reads no
 /// activity; `block` the block under test of a pool that it reads, which
 /// `given` states the label, the PDK and the tests of; or every diagnostic
 /// of the look, as its check gives them, and each refusal of a query by its
@@ -584,12 +625,13 @@ pub unsafe fn write_tables(
     block: Block,
     sources: Sources,
     files: Option<PoolFiles>,
-    own_files: Option<PoolFiles>,
+    own_files: Option<OwnFiles>,
     electromigration: Option<ElectromigrationFiles>,
     given: &tables::Given,
     out: &Path,
 ) -> Result<(), Vec<String>> {
-    let (loaded, read, lowered) = loaded_look(look, bench, spec, block, sources)?;
+    let own_block = own_files.as_ref().map(|own| &own.block);
+    let (loaded, read, lowered) = loaded_look(look, bench, spec, block, sources, own_block)?;
     let pdk = pdk_of(&loaded)?;
     let (selected, mut faults) = calls::chosen_calls(
         &read,
@@ -637,10 +679,11 @@ pub unsafe fn write_tables(
     };
     let pools = tables::Pools {
         spec: stored(files)?,
-        own: stored(own_files)?,
+        own: stored(own_files.map(|own| own.pool))?,
         electromigration: electromigration_stored.zip(entries.as_ref()),
         lowered: &lowered.spec,
         own_bench: &lowered.bench,
+        own_wiring: lowered.wiring.as_deref(),
     };
     tables::tables(
         &read,
@@ -654,12 +697,19 @@ pub unsafe fn write_tables(
     .map_err(|faults| rendered_faults(faults, look, bench, spec))
 }
 
-/// The extracted wiring that `loaded`'s block under test has by a `pex` or a
-/// `pex_overrides`, in place of the whole extraction or of the schematic; None
-/// of a block that states neither.
-fn wiring(loaded: &Loaded) -> Option<String> {
-    let report = &loaded.block.report;
+/// The extracted wiring that `block`, a pool's block under test, has by a `pex`
+/// or a `pex_overrides`, in place of the whole extraction or of the schematic;
+/// None of a block that states neither.
+fn wiring(block: &BlockUnderTest) -> Option<String> {
+    let report = &block.report;
     reduced_wiring(report).or_else(|| extractions(report))
+}
+
+/// The extracted wiring that the electromigration pool of `entries` simulates
+/// by the block's `pex`, in place of the whole extraction; None where it
+/// simulates all of it, or the schematic.
+fn activities_wiring(entries: &ElectromigrationEntries) -> Option<String> {
+    simulated_wiring(entries.pex.as_option()?)
 }
 
 /// The message of the file `path`, decoded.

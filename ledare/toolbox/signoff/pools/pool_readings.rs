@@ -60,6 +60,7 @@ use std::fmt::Display;
 use std::hash::Hash;
 use std::io::Write;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use buffa::{Message, MessageField};
 use channel_readings_rust_proto::ledare::HotCarriersReadings;
@@ -71,7 +72,8 @@ use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation};
 use readings_rust_proto::ledare::PoolReadings;
 use readings_rust_proto::ledare::pool_readings::{
     Activity, Cycled, CycledDevice, CycledTerminal, Declared, Held, HeldDevice, Reading, Signed,
-    State, Stored, StoredDevice, StoredShape, StoredTerminal, reading::Measured,
+    State, Stored, StoredDevice, StoredShape, StoredShare, StoredTerminal, StoredWire,
+    reading::Measured,
 };
 use signoff_readings::{Class, Dict, Failure, Raised, shape_of};
 use spec_decode::results::raw_plot_of;
@@ -85,13 +87,15 @@ use crate::layout_pool::{
 };
 use crate::spool::{self, Spool};
 use signoff_measure::extract::{
-    Analysis, Channels, Columns, Mapped, Place, Recipe, Rows, channel_recipes, channels_of,
-    first_value, metered_current_columns_with_mode, metered_currents_with_mode,
-    metered_voltage_columns, metered_voltages, stored_rows,
+    Analysis, Channels, Columns, Mapped, Place, Recipe, Rows, WireColumns, by_device,
+    channel_recipes, channels_of, first_value, metered_current_columns_with_mode,
+    metered_currents_with_mode, metered_voltage_columns, metered_voltages, stored_rows,
+    wired_current_columns, wired_currents,
 };
+use signoff_measure::extracted::device_of;
 use signoff_measure::hooks::{DeclaredSpec, HooksSource, conditions_of, use_of};
 use signoff_measure::identity::pool_identity::Kind;
-use signoff_measure::transform::Metering;
+use signoff_measure::transform::{Metering, Under};
 use signoff_prepared::{Fault, decoded, failure_of, plots_of, read, validate, value_error};
 
 /// What a check reads of the pool and of the spec, beside what the spec
@@ -104,6 +108,10 @@ use signoff_prepared::{Fault, decoded, failure_of, plots_of, read, validate, val
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Reads {
     pub currents: bool,
+    /// Whether the currents of an activity's period of an extraction have what
+    /// each net's wiring takes, shared among the terminals on it: of the check
+    /// of the wires, whose nets' currents balance by it.
+    pub wires: bool,
     pub voltages: bool,
     pub periods: bool,
     pub channels: bool,
@@ -120,6 +128,7 @@ const fn reads(currents: bool, voltages: bool) -> Reads {
         voltages,
         periods: true,
         channels: false,
+        wires: false,
         dut: false,
         steering: false,
         children: false,
@@ -139,6 +148,7 @@ pub const READERS: [(&str, Reads); 9] = [
     (
         "electromigration",
         Reads {
+            wires: true,
             steering: true,
             children: true,
             ..reads(true, false)
@@ -565,11 +575,15 @@ enum Period {
         at: StoredAt,
         currents: Terminals<Named>,
         volts: Terminals<Named>,
+        /// Of an extraction, the currents with what each net's wiring takes,
+        /// and each net's wiring's columns.
+        wired: Option<(Terminals<Named>, Vec<Rc<WireColumns>>)>,
     },
     Cycled {
         times: Vec<f64>,
         currents: Terminals<Vec<f64>>,
         volts: Terminals<Vec<f64>>,
+        wired: Option<Terminals<Vec<f64>>>,
     },
 }
 
@@ -624,7 +638,7 @@ fn named(
 /// is, held whole, as `period` chooses its rows.
 fn period_of(
     hooks: &dyn HooksSource,
-    dut: &Package,
+    dut: Under<'_>,
     entry: &Entry,
     data: &[Vec<Mapped>],
     mode: Metering,
@@ -644,23 +658,21 @@ fn period_of(
     }
     let columns = Columns::of(plot, &mapped.names);
     let time = columns.x()?;
-    let currents: Dict<String, Dict<String, Recipe>> =
-        metered_current_columns_with_mode(&bench, dut, &columns, mode)?
-            .into_iter()
-            .map(|(device, terminals)| {
-                (
-                    device,
-                    terminals
-                        .into_iter()
-                        .map(|(terminal, col)| (terminal, Recipe::Column(col)))
-                        .collect(),
-                )
-            })
-            .collect();
+    let currents = by_device(
+        metered_current_columns_with_mode(&bench, dut, &columns, mode)?,
+        |units| match units[..] {
+            [column] => Recipe::Column(column),
+            _ => Recipe::Sum(units),
+        },
+    );
     let Some(rows) = stored_rows(plot, time, start, stop)? else {
         return period_whole(&bench, dut, mapped, start, stop, mode);
     };
     let volts = metered_voltage_columns(&bench, dut, &columns)?;
+    let wired = dut
+        .extracted
+        .map(|extracted| wired_current_columns(dut.circuit, extracted, &columns))
+        .transpose()?;
     Ok(Period::Stored {
         at: StoredAt {
             place: mapped.place.clone(),
@@ -671,6 +683,10 @@ fn period_of(
         },
         currents: named(plot, currents, time, rows, start)?,
         volts: named(plot, volts, time, rows, start)?,
+        wired: match wired {
+            Some((recipes, wires)) => Some((named(plot, recipes, time, rows, start)?, wires)),
+            None => None,
+        },
     })
 }
 
@@ -678,47 +694,86 @@ fn period_of(
 /// whole analysis, as it was read before periods named their plots' rows.
 fn period_whole(
     bench: &Package,
-    dut: &Package,
+    dut: Under<'_>,
     mapped: &Mapped,
     start: f64,
     stop: f64,
     mode: Metering,
 ) -> Result<Period, Fault> {
     let result = whole(mapped)?;
-    let (times, currents) = signoff_measure::extract::period(
-        &result.x()?,
-        &metered_currents_with_mode(bench, dut, &result, mode)?,
-        start,
-        stop,
-    )?;
+    let currents = by_device(
+        metered_currents_with_mode(bench, dut, &result, mode)?,
+        summed,
+    );
+    let (times, currents) = signoff_measure::extract::period(&result.x()?, &currents, start, stop)?;
     let (_, volts) = signoff_measure::extract::period(
         &result.x()?,
         &metered_voltages(bench, dut, &result)?,
         start,
         stop,
     )?;
+    let wired = match dut.extracted {
+        Some(extracted) => {
+            let whole = wired_currents(dut.circuit, extracted, &result)?;
+            let (_, kept) = signoff_measure::extract::period(&result.x()?, &whole, start, stop)?;
+            Some(by_name(kept))
+        }
+        None => None,
+    };
     Ok(Period::Cycled {
         times,
         currents: by_name(currents),
         volts: by_name(volts),
+        wired,
     })
+}
+
+/// The sum of `units`, series of one length, at each time.
+fn summed(units: Vec<Vec<f64>>) -> Vec<f64> {
+    units
+        .into_iter()
+        .reduce(|mut sum, unit| {
+            for (total, value) in sum.iter_mut().zip(unit) {
+                *total += value;
+            }
+            sum
+        })
+        .unwrap_or_default()
 }
 
 impl Period {
     /// Its currents, as the readings record them.
     fn currents(&self) -> Measured {
         match self {
-            Period::Stored { at, currents, .. } => stored(at, named_terminals(currents)),
+            Period::Stored { at, currents, .. } => stored(at, named_terminals(currents), &[]),
             Period::Cycled {
                 times, currents, ..
             } => cycled(times, terminals(currents)),
         }
     }
 
+    /// Its currents with what each net's wiring takes, of an extraction, as the
+    /// readings record them; else its currents.
+    fn wired(&self) -> Measured {
+        match self {
+            Period::Stored {
+                at,
+                wired: Some((currents, wires)),
+                ..
+            } => stored(at, named_terminals(currents), wires),
+            Period::Cycled {
+                times,
+                wired: Some(currents),
+                ..
+            } => cycled(times, terminals(currents)),
+            Period::Stored { .. } | Period::Cycled { .. } => self.currents(),
+        }
+    }
+
     /// Its voltages, as the readings record them.
     fn volts(&self) -> Measured {
         match self {
-            Period::Stored { at, volts, .. } => stored(at, named_terminals(volts)),
+            Period::Stored { at, volts, .. } => stored(at, named_terminals(volts), &[]),
             Period::Cycled { times, volts, .. } => cycled(times, terminals(volts)),
         }
     }
@@ -730,6 +785,7 @@ impl Period {
 fn stored<'v>(
     at: &StoredAt,
     devices: impl Iterator<Item = (&'v String, Vec<(&'v str, Named)>)>,
+    wires: &[Rc<WireColumns>],
 ) -> Measured {
     let index = |n: usize| u32::try_from(n).expect("a plot's columns fit in u32");
     Measured::Stored(Box::new(Stored {
@@ -740,15 +796,40 @@ fn stored<'v>(
         row: u64::try_from(at.row).expect("a plot's points fit in u64"),
         start: at.start,
         shape: MessageField::some(at.shape.clone()),
+        wires: wires
+            .iter()
+            .map(|wire| StoredWire {
+                port: wire.port.into_iter().map(index).collect(),
+                taken: wire.taken.iter().copied().map(index).collect(),
+                ..Default::default()
+            })
+            .collect(),
         devices: devices
             .map(|(device, terminals)| StoredDevice {
                 name: device.clone(),
                 terminals: terminals
                     .into_iter()
                     .map(|(terminal, (recipe, first))| {
+                        let mut added = Vec::new();
+                        let mut wire = MessageField::none();
                         let (column, signed, zero) = match recipe {
                             Recipe::Zero => (0, MessageField::none(), true),
                             Recipe::Column(column) => (column, MessageField::none(), false),
+                            Recipe::Sum(columns) => {
+                                added = columns[1..].iter().copied().map(index).collect();
+                                (columns[0], MessageField::none(), false)
+                            }
+                            Recipe::Wired {
+                                own, weight, at, ..
+                            } => {
+                                added = own[1..].iter().copied().map(index).collect();
+                                wire = MessageField::some(StoredShare {
+                                    wire: index(at),
+                                    weight,
+                                    ..Default::default()
+                                });
+                                (own[0], MessageField::none(), false)
+                            }
                             Recipe::Signed {
                                 magnitude,
                                 drain,
@@ -771,6 +852,8 @@ fn stored<'v>(
                             signed,
                             first,
                             zero,
+                            added,
+                            wire,
                             ..Default::default()
                         }
                     })
@@ -792,7 +875,7 @@ fn named_terminals(
             device,
             terminals
                 .iter()
-                .map(|(terminal, named)| (terminal.as_str(), *named))
+                .map(|(terminal, named)| (terminal.as_str(), named.clone()))
                 .collect(),
         )
     })
@@ -1044,6 +1127,7 @@ impl Sequence {
 #[derive(Clone, Copy, Debug)]
 struct Needed {
     currents: bool,
+    wired_currents: bool,
     cycled_voltages: bool,
     channels: bool,
 }
@@ -1057,7 +1141,14 @@ struct Needed {
 #[derive(Default)]
 struct Read {
     currents: Sequence,
+    /// As `currents`, of an extraction, with what each net's wiring takes.
+    wired_currents: Sequence,
+    /// Whether it read `wired_currents`: of an extraction.
+    wired: bool,
     held_currents: Sequence,
+    /// As `held_currents`, of each unit of each device, which the hot carrier
+    /// check reads beside its voltages and its channels.
+    unit_currents: Sequence,
     held_voltages: Sequence,
     cycled_voltages: Sequence,
     channels: Sequence,
@@ -1070,7 +1161,7 @@ impl Read {
     fn of(
         pool: &mut Pool,
         hooks: &dyn HooksSource,
-        dut: &Package,
+        dut: Under<'_>,
         mode: Metering,
         spool: Option<&Spool>,
         needed: Needed,
@@ -1084,7 +1175,9 @@ impl Read {
             .filter(|entry| matches!(entry.measure, Measure::Terminals(_)))
             .count();
         let mut found = Read {
+            wired: needed.wired_currents,
             currents: Sequence::of(spool, "currents", 0),
+            wired_currents: Sequence::of(spool, "wired_currents", 0),
             cycled_voltages: Sequence::of(
                 spool,
                 "cycled_voltages",
@@ -1105,7 +1198,18 @@ impl Read {
                     found
                         .currents
                         .push_if(needed.currents, index, &at, &words, 6, failed)?;
+                    found.wired_currents.push_if(
+                        needed.wired_currents,
+                        index,
+                        &at,
+                        &words,
+                        6,
+                        failed,
+                    )?;
                     if state {
+                        if needed.channels {
+                            found.unit_currents.push(index, &at, &words, 6, failed)?;
+                        }
                         found.held_currents.push(index, &at, &words, 6, failed)?;
                         found.held_voltages.push(index, &at, &words, 7, failed)?;
                     } else {
@@ -1122,13 +1226,20 @@ impl Read {
                             .push_if(needed.channels, index, &at, &words, 2, failed)?;
                         // The checks that read the DC states alone don't
                         // read an activity's failure.
+                        found.unit_currents.note(at.clone(), &Ok::<(), Fault>(()));
                         found.held_currents.note(at, &Ok::<(), Fault>(()));
                     }
                     return Ok(());
                 }
                 Bound::Same(own) => {
                     found.currents.same_if(needed.currents, &at, own, 6)?;
+                    found
+                        .wired_currents
+                        .same_if(needed.wired_currents, &at, own, 6)?;
                     if state {
+                        if needed.channels {
+                            found.unit_currents.same(&at, own, 6)?;
+                        }
                         found.held_currents.same(&at, own, 6)?;
                         found.held_voltages.same(&at, own, 7)?;
                     } else {
@@ -1137,6 +1248,7 @@ impl Read {
                             .same_if(needed.cycled_voltages, &at, own, 7)?;
                         found.channels.same_if(needed.channels, &at, own, 2)?;
                         // As its own's period, read, which `note` took.
+                        found.unit_currents.note(at.clone(), &Ok::<(), Fault>(()));
                         found.held_currents.note(at, &Ok::<(), Fault>(()));
                     }
                     return Ok(());
@@ -1145,17 +1257,41 @@ impl Read {
             if state {
                 let state = bound_state(invocation)?;
                 let currents = |state: &DcTerminalsState| -> Measured {
-                    held(
-                        &state
-                            .currents
-                            .iter()
-                            .map(|(device, found)| (device.clone(), found.amperes.clone()))
-                            .collect(),
-                    )
+                    let mut summed: Terminals<f64> = Terminals::new();
+                    for (unit, found) in &state.currents {
+                        let device = summed.entry(device_of(unit).to_string()).or_default();
+                        for (terminal, amperes) in &found.amperes {
+                            // One unit's own value, a -0.0 too.
+                            device
+                                .entry(terminal.clone())
+                                .and_modify(|sum| *sum += amperes)
+                                .or_insert(*amperes);
+                        }
+                    }
+                    held(&summed)
                 };
+                if needed.channels {
+                    found.unit_currents.push(index, &at, &state, 6, |state| {
+                        held(
+                            &state
+                                .currents
+                                .iter()
+                                .map(|(unit, found)| (unit.clone(), found.amperes.clone()))
+                                .collect(),
+                        )
+                    })?;
+                }
                 found
                     .currents
                     .push_if(needed.currents, index, &at, &state, 6, currents)?;
+                found.wired_currents.push_if(
+                    needed.wired_currents,
+                    index,
+                    &at,
+                    &state,
+                    6,
+                    currents,
+                )?;
                 found.held_currents.push(index, &at, &state, 6, currents)?;
                 found.held_voltages.push(index, &at, &state, 7, |state| {
                     held(
@@ -1176,6 +1312,14 @@ impl Read {
                     6,
                     Period::currents,
                 )?;
+                found.wired_currents.push_if(
+                    needed.wired_currents,
+                    index,
+                    &at,
+                    &period,
+                    6,
+                    Period::wired,
+                )?;
                 found.cycled_voltages.push_if(
                     needed.cycled_voltages,
                     index,
@@ -1194,13 +1338,16 @@ impl Read {
                 // activity's currents too, as the Python's `prepared` did
                 // before it kept the states', so what an activity raised is
                 // theirs.
+                found.unit_currents.note(at.clone(), &period);
                 found.held_currents.note(at, &period);
             }
             Ok(())
         })?;
         for sequence in [
             &mut found.currents,
+            &mut found.wired_currents,
             &mut found.held_currents,
+            &mut found.unit_currents,
             &mut found.held_voltages,
             &mut found.cycled_voltages,
             &mut found.channels,
@@ -1217,7 +1364,11 @@ impl Read {
         let kept = (|| -> Result<Vec<spool::Bytes>, Fault> {
             let mut records = Vec::new();
             if reads.currents {
-                let currents = if reads.periods {
+                let currents = if reads.channels {
+                    &self.unit_currents
+                } else if reads.wires && reads.periods && self.wired {
+                    &self.wired_currents
+                } else if reads.periods {
                     &self.currents
                 } else {
                     &self.held_currents
@@ -1325,8 +1476,12 @@ impl ChannelsPeriod {
             ChannelsPeriod::Stored { at, devices } => stored(
                 at,
                 devices.iter().map(|(device, named)| {
-                    (device, CHANNEL_TERMINALS.into_iter().zip(*named).collect())
+                    (
+                        device,
+                        CHANNEL_TERMINALS.into_iter().zip(named.clone()).collect(),
+                    )
                 }),
+                &[],
             ),
             ChannelsPeriod::Cycled(period) => {
                 let channels: BTreeMap<&String, [&Vec<f64>; 3]> = period
@@ -1363,7 +1518,7 @@ impl ChannelsPeriod {
 /// complex plot, held whole.
 fn channels_period(
     hooks: &dyn HooksSource,
-    dut: &Package,
+    dut: Under<'_>,
     entry: &Entry,
     data: &[Vec<Mapped>],
 ) -> Result<ChannelsPeriod, Fault> {
@@ -1397,7 +1552,7 @@ fn channels_period(
     };
     let mut devices = BTreeMap::new();
     for (device, recipes) in recipes {
-        let mut named = [(Recipe::Zero, 0.0); 3];
+        let mut named = [const { (Recipe::Zero, 0.0) }; 3];
         for (k, recipe) in recipes.into_iter().enumerate() {
             let first = match recipe {
                 Recipe::Zero => 0.0,
@@ -1565,10 +1720,14 @@ fn write_readings(
     };
     // The pool bound and read once, where the first check reads it; what
     // fails to bind it, each check's that reads it.
+    let extracted = target.given.extracted.is_some();
     let needed = Needed {
         currents: found
             .iter()
-            .any(|(reads, _)| reads.currents && reads.periods),
+            .any(|(reads, _)| reads.currents && reads.periods && !(reads.wires && extracted)),
+        wired_currents: found
+            .iter()
+            .any(|(reads, _)| reads.currents && reads.periods && reads.wires && extracted),
         cycled_voltages: found
             .iter()
             .any(|(reads, _)| reads.voltages && reads.periods),
@@ -1577,7 +1736,7 @@ fn write_readings(
     // The pool's catalog as its planner made it, which its identity binds,
     // and whose grouping reports nothing: what fails is met where the pool
     // is bound and read, as before.
-    let dut = &target.given.circuit;
+    let dut = target.given.under();
     let facts = &target.given.facts;
     let mode = if target.given.circuit_only {
         Metering::ResistorsOnly

@@ -22,7 +22,7 @@ use quantity_rust_proto::ledare::Quantity;
 use spec_format::model::{Axis, ConditionOverride, MonteCarlo, axis, monte_carlo};
 use spec_format::{Expanded, Factor};
 
-use crate::compile;
+use crate::compile::{self, WiringAblation};
 
 /// The device class whose nominal supply a condition's supply is a scale of,
 /// and whose figures cap it (conditions.py's `SUPPLY_CLASS`).
@@ -56,7 +56,8 @@ pub struct Gradient {
 /// A condition, every field of conditions.py's `Condition` but its PDK and
 /// its estimates, which every condition of a check carries alike
 /// (`BlockUnderTest.estimated`), and of a look's Monte Carlo sample which
-/// devices draw mismatch, which conditions.py's has no field of.
+/// devices draw mismatch, and of a case of its wiring ablation what it leaves
+/// out, which conditions.py's has no field of.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Condition {
     pub corner: String,
@@ -78,6 +79,22 @@ pub struct Condition {
     /// devices draw, its mask; none of every other condition, a check's
     /// samples among them, so that their requests are as they were.
     pub mask: Option<Mask>,
+    /// Of a case of a look's wiring ablation, what it leaves out of the
+    /// block's wiring; none of all of the wiring and of every other condition,
+    /// so that their requests are a check's.
+    pub ablation: Option<WiringAblation>,
+}
+
+/// The case of a wiring ablation that leaves out all of the wiring.
+pub const NO_WIRING: &str = "no wiring";
+
+/// `ablation` as a line says it, by its case: `without C outn+outp|vdd`.
+pub fn ablation_words(ablation: &WiringAblation) -> String {
+    if ablation.case == NO_WIRING {
+        NO_WIRING.to_string()
+    } else {
+        format!("without {}", ablation.case)
+    }
 }
 
 /// Which devices of a Monte Carlo sample draw mismatch, by their paths from
@@ -159,6 +176,7 @@ impl Default for Condition {
             values: Vec::new(),
             gradient: None,
             mask: None,
+            ablation: None,
         }
     }
 }
@@ -536,6 +554,16 @@ pub fn monte_carlo(condition: &Condition, samples: u32, mask: Option<&Mask>) -> 
         .collect()
 }
 
+/// `condition` in each of a look's wiring ablation's `cases`, in their order.
+pub fn ablated(condition: &Condition, cases: &[Option<WiringAblation>]) -> Vec<Condition> {
+    (cases.iter())
+        .map(|case| Condition {
+            ablation: case.clone(),
+            ..condition.clone()
+        })
+        .collect()
+}
+
 /// The gradients' sixteen cases of `condition`, in gradient_cases.bzl's
 /// order (`spec.gradient_conditions`): each a parameter's gradient of a
 /// polarity's fingers along an axis, at its size and its sign.
@@ -667,6 +695,7 @@ impl Condition {
             process: self.process,
             swept: self.compile_swept(),
             mismatch_mask: self.mask.as_ref().map(Mask::proto).into(),
+            wiring_ablation: self.ablation.clone().into(),
             ..Default::default()
         };
         if let Some(gradient) = &self.gradient {

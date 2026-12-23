@@ -1075,7 +1075,7 @@ pub enum Side {
     Right,
 }
 
-/// `contact_set(of, net)`: a net's contacts, which `centred_on`, `about`, `left_of`,
+/// `contact_set(of, net)`: a net's contacts, which `centred_on`, `about`, `left_to_right`,
 /// `meet` and `line_up` name, optionally narrowed by `only`/`without`; or a
 /// part of them, `inner(set, n)` or `outer(set, n)`, the words nested.
 #[derive(Clone, Debug, PartialEq)]
@@ -1563,18 +1563,17 @@ pub enum StatementKind {
         /// The nets.
         nets: Formula<types::List<types::Net>>,
     },
-    /// `left_of(a, b, layers = [...])`.
-    LeftOf {
-        /// What stands left.
-        a: Ref<kinds::Orderable>,
-        /// What stands right.
-        b: Ref<kinds::Orderable>,
+    /// `left_to_right(a, b, ..., layers = [...])`: two things or more, each
+    /// left of every later one.
+    LeftToRight {
+        /// The things, left to right.
+        items: Vec<Ref<kinds::Orderable>>,
         /// The layers.
         layers: Option<Formula<Option<types::List<types::Layer>>>>,
     },
-    /// `left_of(column, set)` or `left_of(set, column)`: a column beside
-    /// contacts of a set, or of a part of one.
-    LeftOfContacts {
+    /// `left_to_right(column, set)` or `left_to_right(set, column)`: a
+    /// column beside contacts of a set, or of a part of one.
+    LeftToRightOfContacts {
         /// The column.
         column: Ref<kinds::Column>,
         /// The contacts.
@@ -1582,12 +1581,11 @@ pub enum StatementKind {
         /// Whether the column stands left of them, written first.
         column_first: bool,
     },
-    /// `above(a, b, layers = [...])`.
-    Above {
-        /// What stands above.
-        a: Ref<kinds::Orderable>,
-        /// What stands below.
-        b: Ref<kinds::Orderable>,
+    /// `top_to_bottom(a, b, ..., layers = [...])`: two things or more, each
+    /// above every later one.
+    TopToBottom {
+        /// The things, top to bottom.
+        items: Vec<Ref<kinds::Orderable>>,
         /// The layers.
         layers: Option<Formula<Option<types::List<types::Layer>>>>,
     },
@@ -1785,7 +1783,7 @@ pub mod kinds {
         /// What `within` names.
         Line, "Line", [Row, Resistors, Capacitors, CapacitorUnits, Diodes, Cells, Rail, Track]);
     ref_kind!(
-        /// What `left_of` and `above` name.
+        /// What `left_to_right` and `top_to_bottom` name.
         Orderable, "Orderable", [Column, Track, Wire, Via]);
     ref_kind!(
         /// What `no_end_pads`' `at` names: a join's vias.

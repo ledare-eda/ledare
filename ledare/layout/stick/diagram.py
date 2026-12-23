@@ -654,7 +654,7 @@ def variables(expanded: expansion_pb2.Expanded) -> dict[str, Place]:
         at = traced.get(correspondence.name)
         if at is not None:
             found[CENTRE + correspondence.name] = Place(
-                at.start, at.end, f"the free centre of {at.what}", at.callers
+                at.start, at.end, f"the centre of {at.what}", at.callers
             )
     return found
 

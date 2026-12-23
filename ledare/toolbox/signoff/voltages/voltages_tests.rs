@@ -167,6 +167,7 @@ fn top(device: Device) -> Placed {
         .map(|(terminal, net)| (terminal.to_string(), net.to_string()))
         .collect();
     Placed {
+        units: vec![device.name.clone()],
         flat: device.name.clone(),
         instances: Vec::new(),
         device,
@@ -509,6 +510,7 @@ fn inverter() -> Package {
 /// that `placed` names (voltages_test.py's `_NETS`).
 fn in_x1_x3() -> Placed {
     Placed {
+        units: vec!["XX1.XX3.M1".to_string()],
         flat: "XX1.XX3.M1".to_string(),
         instances: names(&["X1", "X3"]),
         device: nmos(),
@@ -2388,5 +2390,70 @@ fn emitted_quantities_match_shared_vocabulary() {
     assert_eq!(
         produced.as_slice(),
         signoff_checks::item_keys::VOLTAGE_QUANTITIES
+    );
+}
+
+/// A device of an extraction is held by its worst unit, at a DC state and over
+/// a period, under its own name, the node that puts it there named in the
+/// schematic's terms; and a unit that the readings lack is refused by the
+/// device's name.
+#[test]
+fn a_device_of_several_units_is_held_by_its_worst() {
+    let units = names(&["M1#X0", "M1#X1"]);
+    let devices = signoff_devices::with_units(vec![top(nmos())], units.iter());
+    let low = [("d", 1.0), ("g", 1.0), ("s", 0.0), ("b", 0.0)];
+    let high = [("d", 1.0), ("g", 2.0), ("s", 0.0), ("b", 0.0)];
+    let states = |volts: &[(&str, &[(&str, f64)])]| -> Dict<At, Voltages> {
+        [(at("held", "tt"), state(volts))].into_iter().collect()
+    };
+    let of = |states: &Dict<At, Voltages>| {
+        terminal_findings(&limits("sky130A"), &devices, states, &dict(&SUPPLIES), "")
+    };
+    for each in [[low, high], [high, low]] {
+        let all = of(&states(&[("M1#X0", &each[0]), ("M1#X1", &each[1])])).unwrap();
+        assert_eq!(all.len(), MOSFET.len());
+        let found = keyed(&all, |f| f.quantity.as_str());
+        let gs = get(&found, "V_GS");
+        assert_eq!(
+            (gs.item.as_str(), gs.volts, gs.over),
+            ("M1: V_GS", 2.0, true)
+        );
+        assert_eq!(gs.device, "M1");
+        assert_eq!(gs.causes[0].node, "g");
+    }
+    let missing = voltages_error(of(&states(&[("M1#X0", &low)])));
+    assert!(
+        missing.starts_with("held at tt gives no voltages of M1"),
+        "{missing}"
+    );
+
+    let times = period_of_4ns();
+    let (zeros, high) = ([0.0; 9], [1.0; 9]);
+    let mut kicked = high;
+    kicked[4] = 2.1;
+    let waves = |gate| {
+        [
+            ("d", &high[..]),
+            ("g", gate),
+            ("s", &zeros[..]),
+            ("b", &zeros[..]),
+        ]
+    };
+    let period = part(
+        vec![],
+        vec![(
+            at("swing", "tt"),
+            cycled(
+                &times,
+                &[("M1#X0", &waves(&high[..])), ("M1#X1", &waves(&kicked[..]))],
+            ),
+        )],
+    );
+    let all = transients(&limits("sky130A"), &devices, &period, &dict(&SUPPLIES), "").unwrap();
+    let found = keyed(&all, |f| f.quantity.as_str());
+    let gs = get(&found, "V_GS");
+    assert_eq!(
+        (gs.item.as_str(), gs.volts, gs.over),
+        ("M1: V_GS", 2.1, true)
     );
 }

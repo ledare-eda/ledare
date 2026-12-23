@@ -15,7 +15,7 @@ fn vertical_order_is_lazy_on_single_frame_and_linear_at_1000_tracks() {
     //    `VerticalOrder` stays linear in graph size (`O(T)` track-layer hub
     //    edges instead of `O(T^2)`), caches reachability only for the foreign
     //    column's anchor (`<= 2` anchors instead of 1,000+), and still proves
-    //    exact separation for tracks above the `above` pivot while binding
+    //    exact separation for tracks above the `top_to_bottom` pivot while binding
     //    unresolved tracks below it.
     let facts = Facts {
         module: schematic(&["vss", "sig"]),
@@ -70,7 +70,7 @@ fn vertical_order_is_lazy_on_single_frame_and_linear_at_1000_tracks() {
     assert_eq!(ix_single.vertical_cached_anchors(), 0);
 
     // Two-frame 1,000-track diagram with one foreign-only column separated
-    // below `t0500` via `above(v0500, v_f, layers = ["m3"])`.
+    // below `t0500` via `top_to_bottom(v0500, v_f, layers = ["m3"])`.
     let mut multi = String::from(
         "layout(\n    frames = [\n        frame(\n            columns = [\n                f_col := column(net(\"sig\")),\n",
     );
@@ -103,7 +103,7 @@ fn vertical_order_is_lazy_on_single_frame_and_linear_at_1000_tracks() {
      ],\n\
      align = \"top\",\n\
      statements = [\n\
-         above(v0500, v_f, layers = [\"m3\"]),\n\
+         top_to_bottom(v0500, v_f, layers = [\"m3\"]),\n\
      ],\n\
  )\n",
     );

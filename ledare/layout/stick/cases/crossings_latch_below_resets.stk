@@ -130,6 +130,6 @@ layout(
         exact_gap(pmos, vdd, gap),
         exact_gap(vdd, nmos, gap),
         exact_gap(nmos, vss, gap),
-        above(low, clk_via, layers = ["m2"]),
+        top_to_bottom(low, clk_via, layers = ["m2"]),
     ],
 )

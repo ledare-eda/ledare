@@ -232,21 +232,6 @@ def _kickback_peak_time(
     return committed if end_mag > sample_peak else sample_at
 
 
-def _running_integral(
-    t: npt.NDArray[np.float64],
-    y: npt.NDArray[np.float64],
-    start: float,
-    stop: float,
-) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
-    """The abscissae on `[start, stop]` and the running trapezoidal integral
-    of `y` from `start` up to each, by the same trapezoids and interpolated
-    endpoints as `analysis.integral`."""
-    xs, ys = _slice(t, y, start, stop)
-    trapezoids = np.diff(xs) * (ys[1:] + ys[:-1]) / 2
-    cumulative = np.concatenate(([0.0], np.cumsum(trapezoids)))
-    return xs, cumulative
-
-
 class ComparatorCycles:
     """A clocked comparator's cycles at its parameters' differences."""
 
@@ -363,8 +348,15 @@ class ComparatorCycles:
         en_curves: list[shown.Curve] = []
         en_markers: list[shown.Marker] = []
 
-        for k, (cycle, start, committed, result_cycle) in enumerate(
-            zip(data.cycles, data.rising, data.committed, result.cycles, strict=True)
+        for k, (cycle, start, committed, energies, result_cycle) in enumerate(
+            zip(
+                data.cycles,
+                data.rising,
+                data.committed,
+                data.step_energies,
+                result.cycles,
+                strict=True,
+            )
         ):
             key = str(k)
             edge_middle = start + timing.edge / 2
@@ -497,8 +489,7 @@ class ComparatorCycles:
                         )
                     )
 
-            _, charge = _running_integral(t, data.drawn, cycle_start, cycle_end)
-            running_energy = supplied * charge
+            running_energy = np.concatenate(([0.0], np.cumsum(energies)))
             energy = value_in(result_cycle.energy, "J")
             # Pin the final plotted point to `extract`'s own energy so the
             # curve ends at its marker even if summation order differs.

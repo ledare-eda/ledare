@@ -7,7 +7,8 @@
 
 use ledare_literals::quoted;
 use physical_interface::{
-    placed_site_effective_orientation, placed_site_strip_rect, rect_midline_quarter_nm,
+    format_quarter_nm, placed_site_effective_orientation, placed_site_strip_rect,
+    rect_midline_quarter_nm,
 };
 use physical_interface_rust_proto::ledare::Axis;
 use placed::Gap;
@@ -22,25 +23,32 @@ use crate::declarations::{
 };
 
 /// One resolved alignment anchor in a placed frame: its row name, its vertical
-/// coordinate in signed quarter-nm (`4 * y`), whether it is a rail or a frame
-/// edge, and a short label for diagnostics.
+/// coordinate in signed quarter-nm (`4 * y`), a rail's height, whether it is a
+/// frame edge or a subcell's axis, and a short label for diagnostics; and, for
+/// a refusal of one that stands between two grid points, what puts it there and
+/// what would move it.
 pub(super) struct ResolvedAnchor {
     pub(super) row: String,
     pub(super) quarter_y: i128,
-    pub(super) is_rail: bool,
+    pub(super) rail: Option<i64>,
     pub(super) is_edge: bool,
+    pub(super) subcell: bool,
     pub(super) detail: String,
+    pub(super) why: String,
 }
 
 impl ResolvedAnchor {
-    /// A line at `quarter_y` in row `row`, neither a rail nor a frame's edge.
-    fn line(row: &str, quarter_y: i128, detail: String) -> ResolvedAnchor {
+    /// A line at `quarter_y` in row `row`, neither a rail, a frame's edge nor
+    /// a subcell's axis, which `why` puts there.
+    fn line(row: &str, quarter_y: i128, detail: String, why: String) -> ResolvedAnchor {
         ResolvedAnchor {
             row: row.to_string(),
             quarter_y,
-            is_rail: false,
+            rail: None,
             is_edge: false,
+            subcell: false,
             detail,
+            why,
         }
     }
 }
@@ -61,9 +69,11 @@ impl AnchorFrame<'_> {
         let edge = |row: &Row, y: i64, end: &str| ResolvedAnchor {
             row: row.name.clone(),
             quarter_y: 4 * i128::from(y),
-            is_rail: false,
+            rail: None,
             is_edge: true,
-            detail: format!("{end} of row {}", quoted(&row.name)),
+            subcell: false,
+            detail: format!("the {end} of row {}", quoted(&row.name)),
+            why: String::new(),
         };
         match anchor {
             DeclaredAlignAnchor::Top => Ok(edge(&rows[0], rows[0].envelope.y1, "top")),
@@ -117,9 +127,22 @@ impl AnchorFrame<'_> {
             return Ok(ResolvedAnchor {
                 row: name.to_string(),
                 quarter_y: 2 * (i128::from(rect.y0) + i128::from(rect.y1)),
-                is_rail: true,
+                rail: Some(rect.height()),
                 is_edge: false,
-                detail: format!("{name}'s {} nm", rect.height()),
+                subcell: false,
+                detail: format!("the middle of rail {}", quoted(name)),
+                why: format!(
+                    "the rail is {} nm tall, an odd number of grid steps: {}",
+                    rect.height(),
+                    if matches!(row.declaration, Native::Cell(_)) {
+                        format!(
+                            "give it a `width` of {} nm",
+                            rect.height() + self.given.tech.grid()
+                        )
+                    } else {
+                        "align the frame at another line".to_string()
+                    }
+                ),
             });
         }
         if matches!(row.declaration, Native::Instances(_)) {
@@ -142,7 +165,12 @@ impl AnchorFrame<'_> {
             return Ok(ResolvedAnchor::line(
                 name,
                 2 * twice_y,
-                format!("self-image row {}", quoted(name)),
+                format!("the middle of row {}", quoted(name)),
+                format!(
+                    "the row's devices are {} nm tall, an odd number of grid steps: change their \
+                     size by one step, or align the frame at another line",
+                    bounds.height()
+                ),
             ));
         }
         if frame
@@ -209,6 +237,9 @@ impl AnchorFrame<'_> {
                 _ => None,
             })
         });
+        let off_grid = geometry
+            .map(|g| g.axis_off_grid.clone())
+            .unwrap_or_default();
         let Some(own) = geometry.and_then(|g| g.twice_axis_y) else {
             let unsettled = geometry.map(|g| g.axis_unsettled.as_str()).unwrap_or("");
             let why = if unsettled.is_empty() {
@@ -238,11 +269,19 @@ impl AnchorFrame<'_> {
         let (_, low) = cell.transform.wide_point(0, 0).ok_or_else(beyond)?;
         let (_, high) = cell.transform.wide_point(0, 1).ok_or_else(beyond)?;
         let twice_y = (high - low) * i128::from(own) + 2 * low;
-        Ok(ResolvedAnchor::line(
-            name,
-            2 * twice_y,
-            format!("subcell `{}` in row {}", cell.name, quoted(name)),
-        ))
+        Ok(ResolvedAnchor {
+            subcell: true,
+            ..ResolvedAnchor::line(
+                name,
+                2 * twice_y,
+                format!(
+                    "the axis of subcell `{}` in row {}",
+                    cell.name,
+                    quoted(name)
+                ),
+                off_grid,
+            )
+        })
     }
 
     /// The horizontal landmark `landmark` of the checked child `instance`.
@@ -311,6 +350,13 @@ impl AnchorFrame<'_> {
                 "landmark_of(part({}), {})",
                 quoted(instance),
                 quoted(landmark)
+            ),
+            format!(
+                "the layout of {} puts the landmark there: where it is midway between two lines, \
+                 pin one gap between them, which no symmetry holds equal to another, with \
+                 `exact_gap`, a grid step wider than it is drawn (of a stick diagram, `bazel \
+                 build :<block>_<pdk>_choices` says how wide that is)",
+                quoted(instance)
             ),
         ))
     }
@@ -634,6 +680,12 @@ impl AnchorFrame<'_> {
             &a.row,
             sum / 2,
             format!("midline({}, {})", a.detail, b.detail),
+            format!(
+                "it is midway between lines at y = {} and y = {}, whose sum is no even number of \
+                 grid steps: move one of them, by a gap or a conductor's width, so that it is",
+                format_quarter_nm(a.quarter_y),
+                format_quarter_nm(b.quarter_y)
+            ),
         ))
     }
 
@@ -684,7 +736,13 @@ impl AnchorFrame<'_> {
                 quoted(&self.frame.name),
             ));
         };
-        Ok(ResolvedAnchor::line(row_name, quarter_y, detail))
+        let why = format!(
+            "the conductor is {} nm across, an odd number of grid steps: make it a grid step \
+             wider or narrower in the layout of {}",
+            strip_rect.height(),
+            quoted(&selected.device)
+        );
+        Ok(ResolvedAnchor::line(row_name, quarter_y, detail, why))
     }
 }
 

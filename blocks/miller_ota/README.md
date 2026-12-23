@@ -814,9 +814,9 @@ below the crossing came apart:
 Every mirrored capacitance of the inputs is then within 39 % of its tolerance on
 both PDKs, gf180mcuD's as the diagram draws since the lowering keeps the room of
 DMF.5's end pads. Ordering the step columns and the free ends against `ibias`'s
-column instead, by `left_of`, moved both comparisons past their tolerance (106 %
-to 314 %): the mirror images hold what the picture's drawing did, where orders
-against one column don't.
+column instead, by `left_to_right`, moved both comparisons past their tolerance
+(106 % to 314 %): the mirror images hold what the picture's drawing did, where
+orders against one column don't.
 
 **The columns that only pass a row are unordered against it.** `columns` would
 order each column against the end of every band whose height it reaches, and a

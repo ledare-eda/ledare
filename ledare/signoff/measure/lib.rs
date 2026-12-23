@@ -7,7 +7,8 @@
 //! writers link (the proposal's Decided 5: sign-off's own measurements are
 //! no measurement types). It depends on no solver, no
 //! cell of a PDK and no runner: a pool's identity (`identity`), the
-//! testbenches that it simulates (`transform`), what it reads of their
+//! testbenches that it simulates (`transform`), of the block's circuit or of
+//! the extraction of its layout (`extracted`), what it reads of their
 //! results (`extract`), and the block's spec's hooks and the conditions of
 //! its use (`hooks`).
 //!
@@ -16,6 +17,7 @@
 //! 8 of proposals/done/measurement_api.md deleted; git keeps it.
 
 pub mod extract;
+pub mod extracted;
 pub mod hooks;
 pub mod identity;
 pub mod transform;

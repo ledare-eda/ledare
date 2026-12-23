@@ -195,10 +195,10 @@ fn mirror_y_columns_refuses_transitive_placed_band_end_conflict() {
 }
 
 #[test]
-fn mirror_y_columns_accepts_flush_cell_pin_left_of_direct_and_transitive_and_split_runs() {
+fn mirror_y_columns_on_flush_cell_pins_take_no_left_to_right_and_split_runs_do() {
     // Re-review Finding 2 (`no_metal_routed_direct.stk`): `a` and `b` stand
-    // flush on `XV`'s m3 cell pins so `left_of(a, b, layers = ["m3"])` emits
-    // no order in the graph and expansion accepts it.
+    // flush on `XV`'s m3 cell pins so `left_to_right(a, b, layers = ["m3"])` holds
+    // nothing, which the expansion alone knows and refuses it for.
     let direct = "layout(
     frames = [
         frame(
@@ -223,16 +223,27 @@ fn mirror_y_columns_accepts_flush_cell_pin_left_of_direct_and_transitive_and_spl
         ),
     ],
     statements = [
-        left_of(a, b, layers = [\"m3\"]),
+        left_to_right(a, b, layers = [\"m3\"]),
     ],
 )
 ";
-    let ok = expanded(direct);
+    let nothing = |text: &str, two: &str| {
+        let err = expanded(text).unwrap_err();
+        assert!(
+            err.len() == 1
+                && err[0].contains(&format!("nothing holds {two} in order"))
+                && err[0].contains("no metal of its own"),
+            "{err:?}"
+        );
+    };
+    nothing(direct, "`a` and `b`");
+    let unordered = direct.replace("        left_to_right(a, b, layers = [\"m3\"]),\n", "");
+    let ok = expanded(&unordered);
     assert!(ok.is_ok(), "{ok:?}");
 
     // Re-review Finding 2 (`no_metal_transitive.stk`): transitive `a == b == c`
-    // over flush m3 cell pins with `left_of(a, c, layers = ["m3"])` emits no
-    // order and expansion accepts it.
+    // over flush m3 cell pins with `left_to_right(a, c, layers = ["m3"])` holds
+    // nothing either.
     let transitive = "layout(
     frames = [
         frame(
@@ -258,15 +269,14 @@ fn mirror_y_columns_accepts_flush_cell_pin_left_of_direct_and_transitive_and_spl
         ),
     ],
     statements = [
-        left_of(a, c, layers = [\"m3\"]),
+        left_to_right(a, c, layers = [\"m3\"]),
     ],
 )
 ";
-    let ok = expanded(transitive);
-    assert!(ok.is_ok(), "{ok:?}");
+    nothing(transitive, "`a` and `c`");
 
     // Positive control: when `a` and `b` rise to `m4` over `m3` straps, they
-    // get real m3-m4 vias, so `left_of(a, b, layers = ["m3"])` is emitted and
+    // get real m3-m4 vias, so `left_to_right(a, b, layers = ["m3"])` is emitted and
     // refused.
     let non_flush = direct
         .replace(
@@ -279,13 +289,13 @@ fn mirror_y_columns_accepts_flush_cell_pin_left_of_direct_and_transitive_and_spl
         );
     let err = expanded(&non_flush).unwrap_err();
     assert!(
-        err.iter().any(|m| m.contains("`left_of`")),
+        err.iter().any(|m| m.contains("`left_to_right`")),
         "expected refusal when vias exist on m3: {err:?}"
     );
 
     // Continued upright cell rail pins split `up` into separate vertical runs
     // at X1's and X2's rails; pairing `up`'s top run with `a` and bottom run
-    // with `c` alongside `left_of(a, c)` is accepted by both front end and
+    // with `c` alongside `left_to_right(a, c)` is accepted by both front end and
     // expansion.
     let split = "layout(
     frames = [
@@ -316,7 +326,7 @@ fn mirror_y_columns_accepts_flush_cell_pin_left_of_direct_and_transitive_and_spl
         ),
     ],
     statements = [
-        left_of(a, c),
+        left_to_right(a, c),
     ],
 )
 ";
@@ -330,8 +340,8 @@ fn mirror_y_columns_refuses_contradiction_across_same_rail_vertical_continuation
     // `new_split_control_connected.stk`, `new_split_direct_order.stk`):
     // opposite vertical continuations of one upright cell rail share that
     // rail's centre x, so pairing `up` with `a` above and `c` below holds
-    // `a` and `c` at equal x; `left_of(a, c)` and `left_of(up, a)` are
-    // refused in expansion while the diagram without `left_of` expands.
+    // `a` and `c` at equal x; `left_to_right(a, c)` and `left_to_right(up, a)` are
+    // refused in expansion while the diagram without `left_to_right` expands.
     let make = |stmt: &str| {
         format!(
             "layout(
@@ -368,21 +378,26 @@ fn mirror_y_columns_refuses_contradiction_across_same_rail_vertical_continuation
         )
     };
     let ok = expanded(&make(""));
-    assert!(ok.is_ok(), "control without left_of should expand: {ok:?}");
+    assert!(
+        ok.is_ok(),
+        "control without left_to_right should expand: {ok:?}"
+    );
 
-    let err_ac = expanded(&make("        left_of(a, c),\n")).unwrap_err();
+    let err_ac = expanded(&make("        left_to_right(a, c),\n")).unwrap_err();
     assert!(
         err_ac
             .iter()
-            .any(|m| m.contains("held at equal x by `mirror_y`") && m.contains("left_of(a, c)")),
-        "expected refusal for left_of(a, c), got {err_ac:?}"
+            .any(|m| m.contains("held at equal x by `mirror_y`")
+                && m.contains("left_to_right(a, c)")),
+        "expected refusal for left_to_right(a, c), got {err_ac:?}"
     );
 
-    let err_ua = expanded(&make("        left_of(up, a),\n")).unwrap_err();
+    let err_ua = expanded(&make("        left_to_right(up, a),\n")).unwrap_err();
     assert!(
         err_ua
             .iter()
-            .any(|m| m.contains("held at equal x by `mirror_y`") && m.contains("left_of(up, a)")),
-        "expected refusal for left_of(up, a), got {err_ua:?}"
+            .any(|m| m.contains("held at equal x by `mirror_y`")
+                && m.contains("left_to_right(up, a)")),
+        "expected refusal for left_to_right(up, a), got {err_ua:?}"
     );
 }

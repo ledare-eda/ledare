@@ -100,7 +100,7 @@ layout(
         strap(net("vss"), contacts(stage), vss_mid := via(vss_b), layer = "m2"),
     ],
     statements = [
-        above(vss_mid, vss_ground),
+        top_to_bottom(vss_mid, vss_ground),
         least_gap(left, bias, 6000),
     ],
 )

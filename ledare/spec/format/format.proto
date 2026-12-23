@@ -927,7 +927,8 @@ message Simulate {
 // levels = [...])`; or an instance written whole, `own :=
 // amplifier_offset(bench().follower, ...)`, each of the last two labelled;
 // alone, or as a population of Monte Carlo samples around it,
-// `monte_carlo(..., samples = 30)`.
+// `monte_carlo(..., samples = 30)`, or of cases of its wiring,
+// `wiring_ablation(...)`, never both.
 message Simulated {
   // Its label, `top`; empty where it has none, and then its instance's name
   // names it.
@@ -945,6 +946,34 @@ message Simulated {
   }
   // Of a population of Monte Carlo samples around it.
   MonteCarlo monte_carlo = 6;
+  // Of a population of it once for each part of the block's wiring.
+  WiringAblation wiring_ablation = 7;
+}
+
+// `wiring_ablation(bench().decisions, largest = 40)`: a measure after layout
+// with the block's wiring as extracted, without any of it, and once without
+// each class of its capacitance and each net's resistance, to find which of
+// them a figure comes of (decisions/specs.md, "A look's wiring ablation is a
+// population of the wiring's parts, ...").
+message WiringAblation {
+  Place place = 1;
+  // The classes of most capacitance that are a case each, the others being
+  // one case together, `C rest`; 0 where it isn't stated, and then every
+  // class is a case.
+  uint32 largest = 2;
+  // Its groups, `together = {"slices": [net("DUT/mid0"), net("DUT/mid1")]}`,
+  // in the file's order.
+  repeated NetGroup together = 3;
+}
+
+// Nets that count as one in a wiring ablation's cases, `C slices|vdd`.
+message NetGroup {
+  string name = 1;
+  Place place = 2;
+  // One or more, each once: `net("DUT/mid0")` and `port("DUT.outp")` a net,
+  // and `part("DUT/XD")` every net inside a placed block that no port of it
+  // is on.
+  repeated Reference nets = 3;
 }
 
 // An instance of the bench with some parameters replaced,

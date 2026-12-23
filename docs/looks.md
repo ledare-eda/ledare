@@ -39,7 +39,9 @@ on the table ([Reading the tables](#reading-the-tables)) or a measurement type
 either: to perturb a session's deck, its options, its netlist or its analyses,
 run the deck by hand
 ([simulations.md](simulations.md#running-a-sessions-deck-by-hand)), from the
-digest in `plots.arrow`'s `session` column.
+digest in `plots.arrow`'s `session` column. To learn what the extracted wiring
+does to a figure needs no deck
+([Which wiring changes a figure](#which-wiring-changes-a-figure)).
 
 ## Quick start
 
@@ -748,11 +750,20 @@ ledare_look(
   file: here five calls, of passive corners `tt`, `ll`, `hh`, `hl` and `lh`,
   simulated at `tt`, and one plot.
 
-- **Its circuit has no parasitics.** It is the block's devices and their
-  connections as its schematic or its layout's circuit gives them, never the
-  extracted netlist: `postlayout` changes nothing of an activity's query, and
-  its calls' `netlist` is `schematic`. A look whose queries are all activities'
-  refuses `postlayout = True`, which would change none of them.
+- **Its circuit is the one that sign-off simulates**: of a block with a layout,
+  the extracted netlist, with as much of its wiring as the block's
+  [`pex`](writing_a_block.md#how-much-of-the-wiring-a-simulation-has) says, and
+  of one without, the schematic. Its calls' `netlist` says which, `extracted` or
+  `schematic`. `postlayout` changes nothing of an activity's query, and a look
+  whose queries are all activities' refuses `postlayout = True`. A query names
+  what it reads as the schematic does, in either.
+
+- **After layout, a device's terminal is that of its fingers or units
+  together**: `i(term("DUT/M1.d"))` is their currents' sum, and
+  `v(term("DUT/M1.d"))` the mean of their voltages, which the wiring sets apart.
+  `v(net("DUT/tail"))` is the voltage where the extraction names the net. The
+  currents into the terminals on a net inside the block sum to what charges the
+  net's wiring, which no terminal carries.
 
 - **It reads more than a test's.** Sign-off places the block's devices flat in
   the activity's testbench: for a laid-out block it meters every device's
@@ -804,8 +815,8 @@ ledare_look(
 pool stores of it, and the calls of the query that share it:
 
 ```text
-query heaviest: activity positive_at_0_8_of_supply, the electromigration pool of the schematic-level
-circuit, 5 calls
+query heaviest: activity positive_at_0_8_of_supply, the electromigration pool of the extracted
+netlist, 5 calls
   call positive_at_0_8_of_supply/17
     as written: corner ff, passive corner tt, 125 degC, supply 1.1 of the nominal
     as simulated: corner ff, passive corner tt, 125 degC, supply 1.1 of the nominal
@@ -816,8 +827,9 @@ circuit, 5 calls
 ```
 
 It reads the pool's first planning round, which solves nothing, and which reads
-the layout's circuit of a block with a layout: building `<name>_plan` draws the
-layout where it isn't built.
+the extraction of a block with a layout: building `<name>_plan` draws and
+extracts the layout where it isn't built. Where the block's `pex` reduced the
+wiring, the listing says first how far.
 
 ## Columns
 
@@ -1198,7 +1210,7 @@ block reads them.
 | Target | Builds | Simulates | Tag |
 | -- | -- | -- | -- |
 | `<name>_check` | A test: the file's check, below. | No | none |
-| `<name>_plan` | Each query's calls, with each one's id, its condition as written and as simulated, its seed, and its first stage's simulations, their names, analyses, probes and the look's saves, and of an activity's its stored entry; and of a pool of the look's own, each first-round session, by its digest, with whether it is in the block's check's first round. A search's later stages are listed as planned as it runs. | No. Of an activity's query of a block with a layout, it draws the layout, whose circuit the electromigration pool's first round reads. | `manual` |
+| `<name>_plan` | Each query's calls, with each one's id, its condition as written and as simulated, its seed, and its first stage's simulations, their names, analyses, probes and the look's saves, and of an activity's its stored entry; and of a pool of the look's own, each first-round session, by its digest, with whether it is in the block's check's first round. A search's later stages are listed as planned as it runs. | No. Of an activity's query of a block with a layout, it draws and extracts the layout, which the electromigration pool's first round reads. | `manual` |
 | `<name>` | The tables, `bazel-bin/<package>/<name>/`. | The block's spec pool and electromigration pool, where they aren't built, and a pool of the look's own, of whose sessions a cache answers those that a build solved before. | `manual` |
 | `<name>_python` | Runs a Python script on the tables, building them first ([Reading the tables](#reading-the-tables)). | As `<name>` | `manual` |
 
@@ -1257,8 +1269,9 @@ has, a piece of a wire, which `<name>_check` names as left there.
 
 ## The tables
 
-`<name>` is a directory of Arrow IPC files. The schema's metadata of each,
-`calls.arrow`, `figures.arrow`, `plots.arrow`, `devices.arrow` and each
+`<name>` is a directory of Arrow IPC files, and of a look with a
+`wiring_ablation(...)` its tables as text beside them. The schema's metadata of
+each, `calls.arrow`, `figures.arrow`, `plots.arrow`, `devices.arrow` and each
 `plots/<n>.arrow`, states the block, `ledare.look.block`, as
 `//blocks/strongarm:strongarm`, and the PDK, `ledare.look.pdk`; and, where the
 block's `pex` reduced the wiring of the extracted netlist, how far,
@@ -1277,6 +1290,7 @@ quantity's column states its unit in its field's metadata,
 | `plots.arrow` | Plot of each exported call. |
 | `plots/<n>.arrow` | Row of one stored plot, in one query's columns and window. |
 | `devices.arrow` | Quantity of each device that a capture lists, of a query of the bias point. |
+| `wiring_ablation/<query>/<measure>/<figure>.txt` | Case of a wiring ablation, sorted by what it changes ([Which wiring changes a figure](#which-wiring-changes-a-figure)). |
 
 **`calls.arrow`.** Its key is the query and the call.
 
@@ -1285,13 +1299,15 @@ quantity's column states its unit in its field's metadata,
 | `query` | The query's name. |
 | `call` | The call's id, `decisions/11/cycles/0`, of a query that simulates `warm/0/decisions/0`, or of an activity's `positive_at_0_8_of_supply/17`. |
 | `pool` | `spec`, `look` of a query that simulates, or `electromigration` of an activity's. |
-| `netlist` | `schematic` or `extracted`; an activity's is always `schematic`. |
+| `netlist` | `schematic` or `extracted`; an activity's is `extracted` of a block with a layout. |
 | `test`, `measure` | The test, null of a query that simulates, and the measure's label; each null of an activity's. |
 | `activity` | The activity, of an activity's query; else null. |
 | `index`, `sample` | The condition's place in the test's full list, the query's conditions or the pool's of the activity, and the sample's in its whole population, each from 0; `sample` null of an activity's. |
 | `corner`, `passive_corner`, `temperature`, `supply`, each axis of the block's own, `gradient` | The condition as the spec wrote it: the temperature in degC, the supply as a fraction of the nominal, an axis in the unit that its field states. `gradient` is a gradient's case, else null. |
 | `simulated_corner`, `simulated_passive_corner`, `simulated_temperature`, `simulated_supply`, `simulated_<axis>`, `simulated_gradient` | The condition as it was simulated, which differs where an instance states `at = pvt(...)` (with any explicit supply above the PDK's voltage cap lowered to the cap), and of an activity's in the passive corner where one simulation stands for several conditions. |
 | `seed` | The Monte Carlo sample's seed, or null. |
+| `wiring_ablation` | Only in a look with a `wiring_ablation(...)`: the call's case, `all wiring`, `no wiring`, `C`, `R`, `C outn+outp\|vdd` or `R tail`; null of any other call. |
+| `wiring_ablation_capacitance` | Beside it, the capacitance that the case takes out, in F; null of a case that takes out none, and of any other call. |
 | `status` | `measured`; `refused` where the type's extraction refused the call; `aborted` where an analysis of one of the call's simulations aborted; or `failed after` where its analyses only followed an abort in the same reading of the circuit, which may be another call's. A call of several simulations is `aborted` where any of them is. An activity's, which no type extracts, is `measured` where its simulation completed. |
 | `error` | The refusal's words, ngspice's of an abort, or null. |
 | `log` | Of `aborted` and `failed after`, the tail of the simulator's log; else null. |
@@ -1720,6 +1736,233 @@ effect smaller than a step can show too. A finer scan would tell the two apart.
 Built after the block's check, the first build of this look solved 13 sessions,
 four of each group's and the baseline's one, and read `full`'s four from the
 cache.
+
+## Which wiring changes a figure
+
+A figure that is worse after layout raises one question first: which of the
+wiring does it. `wiring_ablation(...)` answers it. It simulates an instance of
+the bench on the extracted netlist once for each part of the wiring, with that
+part taken out, and writes what each one does to every figure. The answer says
+what to redraw. The StrongARM's second decision at ss, 125 °C and a common mode
+of 0.8 of the supply takes 643.8 ps as a schematic and 927.3 ps after layout.
+
+Ask at the condition where the figure is worst. To find it, and to set the
+figures before and after layout side by side, read the check's own: a query of
+the test without columns ([Figures without plots](#figures-without-plots)), in
+two targets of one file, one with `postlayout = True`. Then:
+
+<!-- example: wiring.look -->
+
+```python
+look(
+    queries = {
+        "slow": query(
+            simulate = [cycles := wiring_ablation(bench().decisions)],
+            conditions = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
+            doc = """
+                The slowest decisions, with each part of the extracted wiring taken out in turn.
+            """,
+        ),
+    },
+)
+```
+
+```starlark
+ledare_look(
+    name = "wiring",
+    src = "wiring.look",
+    block = "//blocks/strongarm",
+    pdk = "gf180mcuD",
+    plans = True,
+    postlayout = True,
+)
+```
+
+```sh
+# Prints the parts, with their capacitance, before anything simulates.
+bazel run //scratch/looks/strongarm:wiring_plan
+
+# The tables, one small text file for each figure.
+timeout -k 60 -s INT 3600 bazel build //scratch/looks/strongarm:wiring
+ls bazel-bin/scratch/looks/strongarm/wiring/wiring_ablation/slow/cycles/
+```
+
+`cycles.1.decision_time.txt` there is the figure `cycles[1].decision_time`, here
+without the rows of the least effect:
+
+```text
+cycles[1].decision_time
+extracted wiring aggressively reduced, from 112 nodes to 61
+
+corner ss, passive corner tt, 125 degC, supply 1 of the nominal, common_mode 0.8 1
+  case                      takes out     figure   change
+  no wiring                   41.6 fF   626.3 ps   -301.0
+  all wiring                            927.3 ps
+taken out of all wiring:
+  C                           41.6 fF   628.8 ps   -298.5
+  C outn+outp|outn+outp       2.51 fF   791.6 ps   -135.6
+  C outn+outp|vdd             3.73 fF   884.5 ps    -42.7
+  C outn+outp|vss             2.13 fF   895.0 ps    -32.3
+  C M1.d+M10.d|outn+outp      1.71 fF   899.1 ps    -28.2
+  ...
+  C vdd|vss                   6.59 fF   927.3 ps      0.0
+  ...
+  R                                     923.3 ps     -4.0
+  R M1.d+M10.d                          925.4 ps     -1.8
+  ...
+the classes add up to: C -295.3 of -298.5, R -4.3 of -4.0
+```
+
+Without the 2.51 fF between the two outputs, 6 % of the capacitance, the
+decision is 135.6 ps faster, of the 301.0 ps that all of the wiring adds. So a
+redraw should try to move the outputs apart first. The largest part, 6.59 fF
+between the supplies, does nothing.
+
+### The cases
+
+| Case | What the simulation goes without |
+| -- | -- |
+| `all wiring` | Nothing: the netlist that the check after layout simulates. |
+| `no wiring` | All capacitance and resistance between the devices, which stay as they are drawn. |
+| `C`, `R` | All of the capacitance, or all of the resistance. |
+| `C a\|b` | The capacitance between net `a` and net `b`. Each capacitor is in one such case. |
+| `R a` | The resistance of net `a`, which becomes one node. |
+
+A net and its mirror image are one, `outn+outp`, by the schematic's `symmetric`
+and `mirrored` pairs, inside placed blocks too, and what a case takes out is
+counted of both. Taking the wiring off one side alone would measure the
+imbalance that this makes, and not the wiring. A net without a `+` has no image
+that the schematics give, and is taken alone, unless you
+[name it with others](#nets-that-belong-together). A net inside a placed block
+is named by its path, `XC/tail`.
+
+### Reading it
+
+- **First set `no wiring` beside the figure before layout.** Here 626.3 ps
+  against 643.8 ps: the devices as drawn, whose shape sets their stress and
+  junctions, are a little faster, and the wiring makes all of the slowdown. The
+  devices can also be the most of it: on gf180mcuD the mirror bank's ratio moves
+  by 1767 ppm after layout, 1849 by its devices and 82 the other way by its
+  wires. No redraw of the wires would undo that.
+- **A change says what the figure would be without that part.** It is no share
+  of the whole. The last line shows whether the parts act on each other. Far
+  from the whole, they do, and one part's change then depends on the others; or
+  the changes are within what the measure resolves, as an offset that a scan or
+  a search reads moves in its steps. Know that step before you read small
+  changes. Near the whole, the line doesn't prove that the parts don't act on
+  each other.
+- **An infinite figure is often the finding.** A comparator that never decides
+  after layout has a decision time of `inf`, and the table puts first the parts
+  without which it decides.
+- **Then redraw, and simulate again.** The table finds a cause and is no
+  evidence for a spec. The check after layout has the last word.
+- **It doesn't say which device a net's resistance matters to.** Wires share
+  their way to a port, so a net's resistance has no parts that belong to one
+  device. To try one, edit a session's deck by hand
+  ([simulations.md](simulations.md#running-a-sessions-deck-by-hand)), and move
+  matched devices together: one alone shows the imbalance, which can be several
+  times the whole.
+
+### Nets that belong together
+
+Some wiring matters only together, as that of many alike slices, whose pairs of
+nets are each too small to notice. `together` names nets that count as one, here
+the two supplies:
+
+<!-- example: supplies.look -->
+
+```python
+look(
+    queries = {
+        "slow": query(
+            simulate = [
+                cycles := wiring_ablation(
+                    bench().decisions,
+                    together = {"supplies": [port("DUT.vdd"), port("DUT.vss")]},
+                ),
+            ],
+            conditions = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
+            doc = "The slowest decisions, the two supplies' wiring taken as one net's.",
+        ),
+    },
+)
+```
+
+```text
+  C outn+outp|outn+outp       2.51 fF   791.6 ps   -135.6
+  C outn+outp|supplies        5.86 fF   852.4 ps    -74.9
+  C M1.d+M10.d|outn+outp      1.71 fF   899.1 ps    -28.2
+```
+
+- **`net("DUT/mid0")` is a net inside the block, `port("DUT.outp")` the net on
+  one of its ports, and `part("DUT/XC")` every net inside a placed block** that
+  none of its ports carries out.
+- **List both nets of a mirrored pair.** A group with one of them is refused,
+  with the net to add, as it would take the wiring off one side.
+- **Name a group where the tables show nets apart that belong together.** A
+  parent's nets on the two inputs of an amplifier have no `+` between them where
+  the amplifier's own pair is only `mirrored`: the schematics don't say that the
+  parent's nets are images.
+- **For all that one net makes, group the others.** With every other net in a
+  group `others`, `C others|outn+outp` and `C outn+outp|outn+outp` are all of
+  the outputs' capacitance, where the table otherwise has a row for each pair.
+- **Don't put a net that a loop break cuts into a large group.** The whole group
+  keeps its resistance with it.
+- `<name>_check` holds the groups to the schematic, before anything is drawn.
+
+### What it takes and what it leaves
+
+- **Any instance that a query simulates**, `bench().decisions`, `altered(...)`
+  or one written whole, at any conditions, each with its own table. No
+  `monte_carlo(...)`, and no `seeds` beside it.
+
+- **The wiring that the target's simulations have**, by its `pex`
+  ([writing_a_block.md](writing_a_block.md#how-much-of-the-wiring-a-simulation-has)).
+  `"reduced"` and `"aggressively_reduced"` give the same parts of capacitance
+  and nearly the same changes. **At `"capacitance_only"` the table has no `R`,
+  which doesn't mean that the resistance does nothing.** To see all of it, look
+  at a variant with the full extraction. The StrongARM's has an `R vss` that its
+  own target's reduction leaves out:
+
+  ```starlark
+  ledare_variant(
+      name = "strongarm_full",
+      block = "//blocks/strongarm",
+      pex = "full",
+      processes = ["gf180mcuD"],
+      simulation_stages = 4,  # as the block has, where it states them
+  )
+  ```
+
+- **A simulation for each case and condition.** These 41 are 41 transients, of
+  which the check had one. So ask at the one condition where the figure is
+  worst.
+
+- **At most 200 cases** of a measure at one condition. Name
+  [groups](#nets-that-belong-together), or say how many parts you want:
+  `wiring_ablation(bench().decisions, largest = 40)` keeps the 40 parts of most
+  capacitance, and takes the others out together, as `C rest`. Size says little
+  about effect. If `C rest` changes much, a group is missing or the number is
+  too small.
+
+- **A net that a loop break cuts keeps its resistance** in every case, and its
+  image with it, as the break finds its cut there. The table says so.
+
+- **No column may read a node of the wiring**, `extracted_net(...)`, and no
+  column or probe a net that no device is on, as some cases don't have it.
+
+- **A case that can't be measured is a row that says why.** The exception is a
+  type that searches, as `decision_threshold` does: a case in which the search
+  gives up and can't plan its next stage fails the look's build, as it would a
+  check's, and the message names the case.
+
+- **A list of more than 100 elements**, a waveform's samples, has no tables. Its
+  file says how many there are, and `figures.arrow` has them.
+
+For a script, `calls.arrow` has each call's case and the capacitance that it
+takes out ([The tables](#the-tables)). Pair the cases by that name, as a figure
+made of two measures does, and not by a call's id, whose last part a redraw
+moves.
 
 ## What a look builds
 

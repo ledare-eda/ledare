@@ -46,9 +46,9 @@ layout(
     ],
     align = "top",
     statements = [
-        above(drop_l, drop_r),
+        top_to_bottom(drop_l, drop_r),
         keep_clear(pair),
-        left_of(nbr, drop),
-        left_of(own_m4, pin_m4),
+        left_to_right(nbr, drop),
+        left_to_right(own_m4, pin_m4),
     ],
 )

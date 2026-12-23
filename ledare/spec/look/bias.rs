@@ -101,7 +101,8 @@ fn kind_of(term: &Term) -> (&'static str, &'static str) {
 }
 
 impl Reading<'_> {
-    /// The label of `term`'s vector in the simulation's capture, of its
+    /// The labels of `term`'s vectors in the simulation's capture, each with its
+    /// weight in their sum, one of weight 1 but of an extraction's units, of its
     /// bindings, `join` and `labels`: of a term inside the block of an
     /// activity's call, that of what its stored entry publishes of its
     /// path, a net of its metered testbench or a terminal's meter, none of
@@ -115,11 +116,39 @@ impl Reading<'_> {
         join: &'j Join,
         labels: &'j Labels,
         holds: &dyn Fn(&str) -> bool,
-    ) -> Result<Option<&'j str>, String> {
+    ) -> Result<Option<Vec<(&'j str, f64)>>, String> {
         if let Some(entry) = self.entry
             && term.inside()
         {
+            let unbound = || {
+                format!(
+                    "{}'s capture holds no {}: its bindings name no net or voltage source that its stored entry publishes of it",
+                    self.named(),
+                    term.column()
+                )
+            };
             let found = match published(entry, term) {
+                // The units' of an extraction: each current, or each voltage
+                // but the ground's.
+                Some(Published::Sources(sources)) => {
+                    let each = sources.iter().map(|source| {
+                        let label = join.source_label(source).ok_or_else(unbound)?;
+                        Ok((label, 1.0))
+                    });
+                    return each.collect::<Result<Vec<_>, _>>().map(Some);
+                }
+                Some(Published::Mean(terms)) => {
+                    let each = terms
+                        .iter()
+                        .filter(|read| !grounded(self.simulated, &read.net))
+                        .map(|read| {
+                            let net = std::slice::from_ref(&read.net);
+                            let label = join.net_label(net).ok_or_else(unbound)?;
+                            Ok((label, read.weight))
+                        });
+                    let found = each.collect::<Result<Vec<_>, String>>()?;
+                    return Ok((!found.is_empty()).then_some(found));
+                }
                 Some(Published::Net(net)) if grounded(self.simulated, net) => return Ok(None),
                 Some(Published::Net(net)) => join.net_label(&[net.to_string()]),
                 Some(Published::Source(source)) => join.source_label(source),
@@ -132,13 +161,9 @@ impl Reading<'_> {
                     ));
                 }
             };
-            return found.map(Some).ok_or_else(|| {
-                format!(
-                    "{}'s capture holds no {}: its bindings name no net or voltage source that its stored entry publishes of it",
-                    self.named(),
-                    term.column()
-                )
-            });
+            return found
+                .map(|label| Some(vec![(label, 1.0)]))
+                .ok_or_else(unbound);
         }
         let found = match (term.word, term.inside()) {
             (VOLTAGE, false) => join.net_label(std::slice::from_ref(&term.name)),
@@ -190,7 +215,7 @@ impl Reading<'_> {
                 ));
             }
         };
-        found.map(Some).ok_or_else(|| {
+        found.map(|label| Some(vec![(label, 1.0)])).ok_or_else(|| {
             format!(
                 "{}'s capture holds no {}: its bindings name no such net or voltage source of what the capture keeps",
                 self.named(),
@@ -335,7 +360,7 @@ impl Reading<'_> {
         plot: Option<&Waveforms>,
         solved: bool,
         cut: bool,
-        labels: &[Option<&str>],
+        labels: &[Option<Vec<(&str, f64)>>],
         files: &mut Files,
     ) -> Result<String, String> {
         // Each term's one value and its vector's kind, by its column's name.
@@ -351,25 +376,34 @@ impl Reading<'_> {
                 read.insert(term.column(), given(Series::Real(vec![value]), unit));
                 continue;
             };
-            let index = plot.last(label).ok_or_else(|| {
-                format!(
-                    "{}'s capture holds no {}: its plot has no vector {label}",
-                    self.named(),
-                    term.column()
-                )
-            })?;
+            let mut summed: Option<(f64, usize)> = None;
+            for (label, weight) in label {
+                let index = plot.last(label).ok_or_else(|| {
+                    format!(
+                        "{}'s capture holds no {}: its plot has no vector {label}",
+                        self.named(),
+                        term.column()
+                    )
+                })?;
+                let series = real(plot, index).map_err(|why| format!("{}: {why}", self.named()))?;
+                let value = match (series.first(), cut) {
+                    (Some(&value), _) => value,
+                    (None, true) => f64::NAN,
+                    (None, false) => {
+                        return Err(format!(
+                            "{}: its capture's plot stored no row",
+                            self.named()
+                        ));
+                    }
+                };
+                summed = Some(match summed {
+                    None => (weight * value, index),
+                    Some((sum, first)) => (sum + weight * value, first),
+                });
+            }
+            let (value, index) = summed
+                .ok_or_else(|| format!("{}'s capture holds no {}", self.named(), term.column()))?;
             let stored = &plot.vectors()[index];
-            let series = real(plot, index).map_err(|why| format!("{}: {why}", self.named()))?;
-            let value = match (series.first(), cut) {
-                (Some(&value), _) => value,
-                (None, true) => f64::NAN,
-                (None, false) => {
-                    return Err(format!(
-                        "{}: its capture's plot stored no row",
-                        self.named()
-                    ));
-                }
-            };
             kinds.insert(term.column(), stored.kind.clone());
             read.insert(
                 term.column(),

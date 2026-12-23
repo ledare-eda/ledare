@@ -246,10 +246,12 @@ impl<'a> Checker<'a> {
     /// a diode (`diode`) or takes a transistor's contacts.
     fn strap_layer(&mut self, strap: &Strap, line: Option<Id>, diode: bool) {
         if line.is_none() {
+            let fix = self.strap_heights(strap);
             self.fail(
                 strap.range,
-                "a strap of columns alone stands at no height that the diagram gives: join \
-                 them with a wire on a track",
+                format!(
+                    "a strap of columns alone stands at no height that the diagram gives: {fix}"
+                ),
             );
         }
         let transistors = strap
@@ -287,6 +289,154 @@ impl<'a> Checker<'a> {
                 );
             }
         }
+    }
+
+    /// How to join the columns of `strap`, which lists columns alone, at a
+    /// height that the diagram gives: that of each rail that lists some of
+    /// them ([`Checker::at_rail`]), or a track's. A wire on a track beside
+    /// such a rail joins them too, but leaves it to the lowering how much of
+    /// the way the rail's metal covers in the wire's place.
+    fn strap_heights(&self, strap: &Strap) -> String {
+        let columns: Vec<Id> = strap
+            .joins
+            .iter()
+            .flat_map(Item::joins)
+            .filter_map(|join| match join {
+                StrapJoin::Via(via) => Some(self.v.via(*via).column),
+                _ => None,
+            })
+            .collect();
+        let at_rails: Vec<String> = self
+            .v
+            .things
+            .iter()
+            .enumerate()
+            .filter_map(|(i, thing)| match &thing.def {
+                Def::Rail(rail) => self.at_rail(strap, &columns, Id(i as u32), rail),
+                _ => None,
+            })
+            .collect();
+        if at_rails.is_empty() {
+            return "join them with a wire on a track".to_string();
+        }
+        format!(
+            "join them at the height of a rail that lists some of them, {}; or at another \
+             height by a wire on a track",
+            at_rails.join("; or ")
+        )
+    }
+
+    /// How to join `columns`, those of `strap`, at the height of `rail`, the
+    /// thing `line`, which lists some of them: the others by a strap from the
+    /// end of the rail beyond which they stand, or on the rail itself where
+    /// they stand over it, or where the strap is on no layer above its
+    /// metal. Such a strap lists each column that the rail is taken on to
+    /// beyond that end too: one that it passed over unlisted, on the rail's
+    /// metal under it, the lowering can't always join to it or keep apart
+    /// from it, as where a symmetry statement pairs the column's landing
+    /// (stick_format.md, "Rails"). It keeps the strap's `min_width`. Where
+    /// another strap lands on that end already, the columns join that one
+    /// instead, as two straps can't land on one end. `None` where the rail
+    /// lists none of `columns`, or all, which it joins already.
+    fn at_rail(&self, strap: &Strap, columns: &[Id], line: Id, rail: &Rail) -> Option<String> {
+        let on_rail: BTreeSet<Id> = rail
+            .joins
+            .iter()
+            .filter_map(|join| match join {
+                RailJoin::Via(via) => Some(self.v.via(*via).column),
+                _ => None,
+            })
+            .collect();
+        let others: Vec<Id> = columns
+            .iter()
+            .filter(|column| !on_rail.contains(column))
+            .copied()
+            .collect();
+        if others.is_empty() || others.len() == columns.len() {
+            return None;
+        }
+        let &(left_end, right_end) = self.ix.ends.get(&line)?;
+        let above = Index::level(self.facts, &strap.layer) > Index::level(self.facts, "m1");
+        // Whether a column stands beyond the rail's right end, or its left.
+        let beyond = |column: &Id, right: bool| {
+            above
+                && self
+                    .ix
+                    .column
+                    .get(column)
+                    .is_some_and(|&x| if right { x > right_end } else { x < left_end })
+        };
+        // The ends of `line` that another strap lands on already.
+        let landed: BTreeSet<bool> = all_straps(self.v)
+            .filter(|other| !std::ptr::eq(*other, strap))
+            .flat_map(|other| {
+                other
+                    .joins
+                    .iter()
+                    .flat_map(Item::joins)
+                    .enumerate()
+                    .filter_map(|(k, join)| match join {
+                        StrapJoin::Rail(Landing { rail, .. }) if *rail == line => {
+                            other.landing_end(k).map(|end| end == Half::Right)
+                        }
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let width = strap
+            .width
+            .map(|width| format!(", min_width = {width}"))
+            .unwrap_or_default();
+        let mut ways: Vec<String> = Vec::new();
+        for (end, right) in [("left", false), ("right", true)] {
+            if !others.iter().any(|column| beyond(column, right)) {
+                continue;
+            }
+            if landed.contains(&right) {
+                let theirs: Vec<Id> = others
+                    .iter()
+                    .filter(|column| beyond(column, right))
+                    .copied()
+                    .collect();
+                ways.push(format!(
+                    "by listing {} in the strap that lands on {}'s {end} end already",
+                    self.names(&theirs),
+                    self.name(line)
+                ));
+                continue;
+            }
+            let mut joins: Vec<Id> = on_rail
+                .iter()
+                .chain(&others)
+                .filter(|column| beyond(column, right))
+                .copied()
+                .collect();
+            joins.sort_by_key(|column| self.ix.column.get(column));
+            joins.dedup();
+            joins.insert(if right { 0 } else { joins.len() }, line);
+            let joins: Vec<String> = joins.iter().map(|&join| self.label(join)).collect();
+            ways.push(format!(
+                "by `strap(net({:?}), {}, layer = {:?}{width})` on {}'s {end} end",
+                strap.net,
+                joins.join(", "),
+                strap.layer,
+                self.name(line)
+            ));
+        }
+        let over: Vec<Id> = others
+            .iter()
+            .filter(|column| !beyond(column, false) && !beyond(column, true))
+            .copied()
+            .collect();
+        if !over.is_empty() {
+            ways.push(format!(
+                "by listing {} on {}",
+                self.names(&over),
+                self.name(line)
+            ));
+        }
+        Some(ways.join(" and "))
     }
 
     /// Checks the rails that a side-by-side strap lands on: that a via

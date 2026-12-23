@@ -80,8 +80,7 @@ layout(
         strap(net("vss"), vss2, vss1, layer = "m2"),
     ],
     statements = [
-        above(enb_p, enb_g),
-        above(enb_g, enb_n),
-        above(en_d, en_g),
+        top_to_bottom(enb_p, enb_g, enb_n),
+        top_to_bottom(en_d, en_g),
     ],
 )

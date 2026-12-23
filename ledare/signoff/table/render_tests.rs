@@ -10,7 +10,7 @@
 //! lines whole_table_tests.rs's.
 
 use signoff_table_rust_proto::ledare::signoff::table::{
-    Basis, Line, Part, ProcessTable, Rating, SignoffTable,
+    Basis, Line, Part, ProcessTable, Rating, Resting, SignoffTable, resting,
 };
 
 use super::*;
@@ -195,6 +195,38 @@ fn the_introductions_sentences() {
     let note_text = render(&table(vec![part(Basis::RULE, "", vec![note_line])])).expect("rendered");
     assert!(note_text.contains(&format!("{INTRO}\n\n{NOTE_INTRO}\n")));
     assert!(note_text.contains("| Fill mirrored across the middle: Note | "));
+}
+
+/// The table says that sign-off's lines rest on the spec's netlist after
+/// layout where a line says that a `pex` reduced its wiring, and not where the
+/// netlist rests on another thing, as on the extractions that a `pex_overrides`
+/// names, which sign-off doesn't simulate.
+#[test]
+fn reduced_wiring_is_every_simulated_lines() {
+    let resting_on = |words: &str| {
+        let mut spec = line("Spec", Basis::RULE, Rating::OK, words, "OK", "the spec");
+        spec.rests_on = vec![Resting {
+            words: words.to_string(),
+            kind: resting::Kind::NETLIST.into(),
+            ..Default::default()
+        }];
+        render(&table(vec![part(Basis::RULE, "", vec![spec])])).expect("rendered")
+    };
+    for how in [
+        "reduced",
+        "aggressively reduced",
+        "reduced to capacitance alone",
+    ] {
+        let words = format!("after layout, with its extracted wiring {how}, from 176 nodes to 35");
+        let text = resting_on(&words);
+        assert!(
+            text.contains(&format!("{INTRO}\n\n{WIRING_INTRO}\n")),
+            "{how}"
+        );
+    }
+    let children = "with the extracted wiring of a (//b:a) in full, by `pex_overrides`";
+    assert!(!resting_on(children).contains(WIRING_INTRO));
+    assert!(!WIRING_INTRO.contains("  ") && !WIRING_INTRO.contains('\n'));
 }
 
 /// A line without a rating, which would be Unlisted, a part without its

@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "slow": query(
+            simulate = [cycles := wiring_ablation(bench().decisions)],
+            conditions = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
+            doc = """
+                The slowest decisions, with each part of the extracted wiring taken out in turn.
+            """,
+        ),
+    },
+)

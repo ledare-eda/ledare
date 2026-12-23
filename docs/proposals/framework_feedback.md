@@ -130,30 +130,6 @@ had isn't recorded: it comes back if it costs again.
 
 ## Footguns
 
-- **A bench's energy takes in the trapezoidal rule's ringing at ideal
-  complementary clock edges** (commit c2361ebf9). The StrongARM's dummy switches
-  turn on as its reset switches turn off, `clkb` against `clk` on both sides of
-  a node, at once, with nothing before layout to damp the edges. The trapezoidal
-  rule, `Tran`'s default `method`, rings there; the clock sources' currents ring
-  with it, and the energy that the bench integrates from them takes the ringing
-  in. Before layout the worst energy per decision is 0.462 pJ on sky130A,
-  against 0.376 pJ by Gear, and 1.407 pJ against 1.378 pJ on gf180mcuD (its
-  reset switches then in one finger). After layout the wiring's resistance damps
-  the edges, and the two agree within 0.6 %. A schematic spec's energy passes or
-  fails against its limit with the ringing in it, and nothing shows how much of
-  it is the rule's. *Proposal:* a spec that integrates a source's charge
-  recomputes its worst condition by Gear and reports both figures, so that a
-  method that moves the figure shows where it does.
-
-- **A run between two vias can collapse while a rail extends in its place**
-  (commit 18d176680). In an earlier Miller OTA layout, an `m2` run between a
-  step and a landing beyond a rail's bracket drew at zero length. The rail's
-  `m1` extended beneath the 6 µm that the author expected to route on `m2`. The
-  layout passed its checks, and the electromigration report gave the first clue.
-  *Proposal:* flag zero-length runs by their source names in the Stick draw
-  report, or place a landing beyond a bracket as near the rail's end as its
-  orders allow.
-
 - **Where a pin stands on its net decides what lies in series, which only the
   spec after layout shows** (commit f3db4c8a9, commit 0799d6898). The voltage
   divider's draft with its tap's rail as `vss`'s pin passed DRC, LVS and the

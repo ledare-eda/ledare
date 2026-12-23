@@ -319,7 +319,10 @@ or inside a single-frame subcell that has not called `mirrored_fill(...)` before
 `place_rows(...)` are refused at the call. Each pair is held as two rows that
 are images of each other as drawn, about their own midline: the keyword places
 no row, holds no gap equal, and states nothing of a frame-wide axis, wires, or
-cell fill. Where rows either side of a rail must stand at equal distances the
+cell fill. (In a subcell that calls `mirrored_fill()`, where a gap that the
+lowering chooses moves the axis, the lowering stands the innermost pair's
+midline on the grid, and with it that of each pair placed about the same
+height.) Where rows either side of a rail must stand at equal distances the
 script states `alike`, its wires' symmetry with `image` or `correspondence`, and
 top-to-bottom fill with `mirrored_fill()`, or of a frame among several with
 `frame(..., mirrored_fill = True, axis = ...)`, which may take the frame's
@@ -1347,11 +1350,11 @@ its ties by:
   expansion orders a column's run against what it passes, a wire's body apart
   from its end pads. `label` is how the lowering's reasons name it
   (`SpatialOrder.label`), as a diagram's order carries its statement's text,
-  `left_of(a, b)`, for a script that means to write a diagram's order exactly;
-  without it the label is empty, and the lowering names the order by its name. A
-  graph's order from the bottom up is `top_to_bottom` of its items reversed. A
-  script orders only what it states, so it has no `unordered`, which frees a
-  diagram's column from an order that its columns' text writes.
+  `left_to_right(a, b)`, for a script that means to write a diagram's order
+  exactly; without it the label is empty, and the lowering names the order by
+  its name. A graph's order from the bottom up is `top_to_bottom` of its items
+  reversed. A script orders only what it states, so it has no `unordered`, which
+  frees a diagram's column from an order that its columns' text writes.
 
 - **`max_centre_distance(a, b, length, along = "x")`** is Stick's: the graph's
   distance, `a` and `b` at most `length` nm apart along `along`, each held by
@@ -1508,13 +1511,31 @@ each, as it states the graph:
   stands for its route point as the rows place it: a contact's, a passive's
   terminal's or a cell's pin's, by the pin's name or by a route point at it.
   Stick orders a column against each contact that
-  `left_of(column, contact_set(...))` names, and against a cell's pin that it
-  stands on, by its support; a script names the contacts by name, so that no
+  `left_to_right(column, contact_set(...))` names, and against a cell's pin that
+  it stands on, by its support; a script names the contacts by name, so that no
   route point of theirs joins the graph unmet, and a cell's pin that only
   `expose` takes, which is no node of the graph, by its support: an order or a
   statement of a choice that names a route point at a cell's pin that nothing
   meets is refused after the run, saying so. A tap row's rail has no support,
   `rail_bound` standing for it.
+
+A run that goes on from a rail's end keeps its length only where its landing is
+held there. Where a segment that `continues` a rail takes it on to a landing,
+and a run above goes on from the landing the same way, the rail's metal and the
+run share the distance, and where nothing else places the landing, the lowering
+chooses how much of it each covers. It counts a length of wire alike on every
+layer, so it may draw the run as short as the rules allow, down to a grid step.
+The layout is correct and no check reports it. To hold the run, land it on the
+rail itself, flush with its end, in place of the continuation, as a diagram's
+strap that lists the rail does
+([stick_format.md, Rails](stick_format.md#rails)):
+
+```python
+end = route_point("ground.end", source = "ground.rail")
+landing = via("landing", bottom = "m1", top = "m2", at = end)
+within(landing, rail_bound(ground), end = "left", layers = ["m1"])
+segment("run", step, landing, layer = "m2", direction = "right")
+```
 
 `@ledare//ledare/layout/stick:procedural_comparisons_test` holds the withins and
 the orders against supports that `holds.stk.star` and `gaps_and_pads.stk.star`

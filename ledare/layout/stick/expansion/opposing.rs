@@ -522,7 +522,7 @@ impl Expander<'_> {
     /// the wire keeps one where its two joins alone would leave it none
     /// (`constructions::DIRECT`): the order of its track and another one of
     /// its frame whose wires on its layer stand above or below it, a
-    /// `left_of` or an `above` that names the wire or its track, or a
+    /// `left_to_right` or a `top_to_bottom` that names the wire or its track, or a
     /// `mirror_y` about its track. The orders that a track keeps against the
     /// bands beyond it and their straps hold of a run where it has one; the
     /// two joins' escapes, from the rows on either side, stand between them.
@@ -535,8 +535,8 @@ impl Expander<'_> {
             _ => false,
         });
         let stated = variant.statements.iter().any(|s| match &s.kind {
-            StatementKind::LeftOf { a, b, .. } | StatementKind::Above { a, b, .. } => {
-                names(*a) || names(*b)
+            StatementKind::LeftToRight { items, .. } | StatementKind::TopToBottom { items, .. } => {
+                items.iter().any(|&id| names(id))
             }
             _ => false,
         });

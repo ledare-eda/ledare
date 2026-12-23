@@ -14,7 +14,8 @@
 //! - the target's stated sources, both ways: a query of a test reads the
 //!   spec's pool, of an activity the electromigration pool, and one that
 //!   simulates a pool of the look's own, each of which the target states,
-//!   and the target states none that no query reads;
+//!   and the target states none that no query reads; and one that ablates
+//!   its wiring reads the extracted circuit;
 //! - the names that each query reads: a test or an activity of the spec, a
 //!   test's measure by its label, and of a query that simulates, the
 //!   bench's instances;
@@ -288,6 +289,16 @@ impl Checker<'_> {
             if !stated {
                 self.error(file, at(&asked.place), missing);
             }
+            if structure::ablates(asked) && !sources.postlayout {
+                self.error(
+                    file,
+                    at(&asked.place),
+                    format!(
+                        "query {} takes out parts of the extracted circuit's wiring, which the target doesn't read: set postlayout = True",
+                        asked.name
+                    ),
+                );
+            }
         }
         for (stated, source, message) in [
             (
@@ -545,11 +556,19 @@ impl Checker<'_> {
                 }
             }
             let refusal = match (vector.word, source) {
-                // An activity's pool simulates the schematic-level circuit,
-                // whatever the target reads.
+                // An activity's pool publishes the paths of the schematic,
+                // whatever it simulates and the target reads.
                 (_, Source::Activity) if vector.kind == Kind::ExtractedNet => Some(
-                    "names a net of an extracted circuit, and an activity's query reads the schematic's: read a net of the schematic, as v(net(\"DUT/tail\")), or a terminal, as v(term(\"DUT/M1.d\"))",
+                    "names a net of an extracted circuit, and an activity's query names what it reads as the schematic does: read a net of the schematic, as v(net(\"DUT/tail\")), or a terminal, as v(term(\"DUT/M1.d\"))",
                 ),
+                // Which nodes are left a case of the ablation says.
+                (_, Source::Simulate)
+                    if vector.kind == Kind::ExtractedNet && structure::ablates(asked) =>
+                {
+                    Some(
+                        "names a node of the wiring, which some cases of wiring_ablation(...) don't have: read a net of the schematic, as v(net(\"DUT/tail\")), or a terminal, as v(term(\"DUT/M1.d\"))",
+                    )
+                }
                 // The voltage at a pin, which the capture of a test's bias
                 // point or the look's own doesn't hold; an activity's capture
                 // holds the net that it is on, as its stored entry publishes

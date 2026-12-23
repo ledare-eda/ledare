@@ -72,8 +72,8 @@ segments:
   t.bias/c-planks.XK.p on m4: c@t right to t.bias/planks.XK.p.via
 accesses:
 orders:
-  left_of(c, planks)/c/bottom-t/row.planks: c/bottom-t left of row.planks, own, labelled left_of(c, planks)
-  above(t, wide)/t.bias/c-planks.XK.p/row.wide: t.bias/c-planks.XK.p above row.wide, own, labelled above(t, wide)
+  left_to_right(c, planks)/c/bottom-t/row.planks: c/bottom-t left of row.planks, own, labelled left_to_right(c, planks)
+  top_to_bottom(t, wide)/t.bias/c-planks.XK.p/row.wide: t.bias/c-planks.XK.p above row.wide, own, labelled top_to_bottom(t, wide)
 provenance:
   c.bottom: cells_unordered_beside.stk:15:17: the end of `c` at the cell's bottom edge
   planks.XK.p: cells_unordered_beside.stk:22:62: one of `planks`'s pins of "bias"
@@ -81,8 +81,8 @@ provenance:
   c@t: cells_unordered_beside.stk:22:59: the via where `c` joins the wire of "bias" on `t`
   c/bottom-t: cells_unordered_beside.stk:15:17: a piece of `c`
   t.bias/c-planks.XK.p: cells_unordered_beside.stk:22:41: a piece of the wire of "bias" on `t`
-  left_of(c, planks)/c/bottom-t/row.planks: cells_unordered_beside.stk:15:17: the order of `c` left of the left end of `planks`, as `columns` writes them
-  above(t, wide)/t.bias/c-planks.XK.p/row.wide: cells_unordered_beside.stk:22:30: the order of `t` above `wide`, the nearest band below its row `planks`
+  left_to_right(c, planks)/c/bottom-t/row.planks: cells_unordered_beside.stk:15:17: the order of `c` left of the left end of `planks`, as `columns` writes them
+  top_to_bottom(t, wide)/t.bias/c-planks.XK.p/row.wide: cells_unordered_beside.stk:22:30: the order of `t` above `wide`, the nearest band below its row `planks`
   native.planks.XK.p: cells_unordered_beside.stk:20:17: the support of one of `planks`'s pins of "bias", as the rows place it
   row.planks: cells_unordered_beside.stk:20:17: the bound of `planks`, as the rows place it
   metal.planks.XK.0: cells_unordered_beside.stk:20:17: the metal on "bias" of `planks`'s cells on a metal of the routing, as the rows place it
@@ -135,8 +135,8 @@ accesses:
   t_tail.tail/pair.tail.sd.5 of pair.tail.sd.5 at c@t_tail down, envelope [t_tail.tail/pair.tail.sd.4.via, c@t_tail, t_tail.tail/pair.tail.sd.6.via]
   t_tail.tail/pair.tail.sd.6 of pair.tail.sd.6 at t_tail.tail/pair.tail.sd.6.via down, envelope [t_tail.tail/pair.tail.sd.4.via, c@t_tail, t_tail.tail/pair.tail.sd.6.via]
 orders:
-  above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t_tail.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t_tail)
-  above(t_tail, ground)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.ground, own, labelled above(t_tail, ground)
+  top_to_bottom(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t_tail.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled top_to_bottom(pair, t_tail)
+  top_to_bottom(t_tail, ground)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.ground, own, labelled top_to_bottom(t_tail, ground)
 withins:
   left_end(ground), c, right_end(ground)/c/bottom-t_tail: c/bottom-t_tail within row.ground, by its points, labelled left_end(ground), c, right_end(ground)
 provenance:
@@ -156,8 +156,8 @@ provenance:
   t_tail.tail/pair.tail.sd.4: cells_unordered_over.stk:19:52: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
   t_tail.tail/pair.tail.sd.5: cells_unordered_over.stk:19:52: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
   t_tail.tail/pair.tail.sd.6: cells_unordered_over.stk:19:52: the access from the wire of "tail" on `t_tail` to one of `pair`'s contacts of "tail"
-  above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: cells_unordered_over.stk:19:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
-  above(t_tail, ground)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: cells_unordered_over.stk:19:17: the order of `t_tail` above `ground`, the nearest band below it in `rows`
+  top_to_bottom(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: cells_unordered_over.stk:19:17: the order of `t_tail` below `pair`, the nearest band above it in `rows`
+  top_to_bottom(t_tail, ground)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.ground: cells_unordered_over.stk:19:17: the order of `t_tail` above `ground`, the nearest band below it in `rows`
   left_end(ground), c, right_end(ground)/c/bottom-t_tail: cells_unordered_over.stk:9:17: the hold of `c` within the width of `ground`, as `columns` writes it between the band's ends
   native.pair.inn.gate.0: cells_unordered_over.stk:18:17: the support of one of `pair`'s gate straps of "inn", as the rows place it
   native.pair.inp.gate.1: cells_unordered_over.stk:18:17: the support of one of `pair`'s gate straps of "inp", as the rows place it

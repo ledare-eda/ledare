@@ -550,10 +550,18 @@ that it holds alone, and takes it out in both of the compiler's entries):
   `"capacitance_only"`'s join gives the whole extraction back where a net inside
   would go, which here would read as wiring without an effect.
 - It refuses an instance that the testbench doesn't have or that is no such
-  block, a net that the schematic doesn't have, an ablation that takes nothing
-  out, a pair without nets on one side, a net twice in one list, and a pair
-  twice, either way round. It accepts a pair without a capacitor between its
-  nets and a net that is one node already, as no effect is then the answer.
+  block, a net that the schematic doesn't have, an ablation that states nothing
+  to take out, a pair without nets on one side, a net twice in one list, and a
+  pair twice, either way round. It accepts a pair without a capacitor between
+  its nets and a net that is one node already, as no effect is then the answer.
+- A net that the simulation's loop break cuts isn't one to make one node: with
+  every terminal of the net on that node no cut parts the broken one from the
+  rest, so that the break is refused, in its own words, as if a dummy shared the
+  finger's diffusion. Whoever states an ablation leaves such a net out of it.
+
+It carries a name for a person, `case`, by which a failure and a listing say
+what the simulation went without, as its nets' flat names aren't those that
+sign-off gives them; no compile program reads it, and it is in no request.
 
 Unset, as every check has it, it changes no request, session digest or report.
 How the ngspice simulator takes it out is its own
@@ -2427,16 +2435,21 @@ netlist unchanged. The eleventh was the OTA's and the double tail's layouts
 taking checked physical interfaces (PR #582), which changed the GDS SHA-256 and
 the order of the ports in their `symmetry` readings and no resistor or
 capacitor. The tests compare these bytes on x86 alone, so runs on other machines
-passed over the last three, whose hashes were recorded again together. Such
-files' hashes are recorded again, on x86, of what the programs then write, and
-each says so beside it, with the change that moved it (python_baselines.proto's
-`Readings.rerecorded`, the comment of fixture_pools_test.py's `_DIODE_BOTH`, and
-the comment of captured_test.py's `_RECORDED`); the files that the change
-doesn't reach keep the Python's hashes, and the parsed recordings that it
-reaches are recorded again by their packages' recorders, on x86 too. *Rejected:*
-dropping the moved files from the tests (nothing would then hold them on x86,
-where a change of a byte that nothing meant shows); a tolerance on x86 in place
-of the bytes (the bytes are what the hashes hold).
+passed over the last three, whose hashes were recorded again together. The
+twelfth was sign-off simulating the extraction in place of the schematic (PR
+#680; signoff.md, "Sign-off simulates the netlist that a target's spec check
+simulates after layout ..."), which moved all 44 files of the electromigration
+pools of the OTA, the voltage divider and the double tail, and none of the
+CDAC's, whose pools simulate nothing. Such files' hashes are recorded again, on
+x86, of what the programs then write, and each says so beside it, with the
+change that moved it (python_baselines.proto's `Readings.rerecorded`, the
+comment of fixture_pools_test.py's `_DIODE_BOTH`, and the comment of
+captured_test.py's `_RECORDED`); the files that the change doesn't reach keep
+the Python's hashes, and the parsed recordings that it reaches are recorded
+again by their packages' recorders, on x86 too. *Rejected:* dropping the moved
+files from the tests (nothing would then hold them on x86, where a change of a
+byte that nothing meant shows); a tolerance on x86 in place of the bytes (the
+bytes are what the hashes hold).
 
 ## Test sizes
 

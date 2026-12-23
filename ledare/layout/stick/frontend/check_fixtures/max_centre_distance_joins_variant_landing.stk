@@ -31,6 +31,6 @@ layout(
             None if use_strap else 1000,
             why = "a via on gf180mcuD, a strap's landing on sky130A",
         ),
-        above(c_t, target, when = not use_strap),
+        top_to_bottom(c_t, target, when = not use_strap),
     ],
 )

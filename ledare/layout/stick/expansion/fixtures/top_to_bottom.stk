@@ -21,6 +21,6 @@ layout(
         ),
     ],
     statements = [
-        above(t_p, t_n),
+        top_to_bottom(t_p, t_n),
     ],
 )

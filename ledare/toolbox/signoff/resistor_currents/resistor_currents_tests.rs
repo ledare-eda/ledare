@@ -36,6 +36,7 @@ fn resistor(width_nm: i64, multiplier: i32) -> PdkResistor {
 
 fn placed(flat: &str, width_nm: i64) -> Placed {
     Placed {
+        units: vec![flat.to_string()],
         flat: flat.to_string(),
         instances: Vec::new(),
         device: circuit_rust_proto::ledare::Device {
@@ -157,6 +158,7 @@ fn pdk_resistor(name: &str, width_nm: i64, multiplier: i32) -> Device {
 fn devices() -> Vec<Placed> {
     vec![
         Placed {
+            units: vec!["R1".to_string()],
             flat: "R1".to_string(),
             instances: Vec::new(),
             device: pdk_resistor("R1", 350, 2),
@@ -164,6 +166,7 @@ fn devices() -> Vec<Placed> {
             local_nets: Dict::new(),
         },
         Placed {
+            units: vec!["XX1.R1".to_string()],
             flat: "XX1.R1".to_string(),
             instances: vec!["X1".to_string()],
             device: pdk_resistor("R1", 350, 1),

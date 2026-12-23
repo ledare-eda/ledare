@@ -43,7 +43,8 @@ What belongs here, for any block:
 - a real block's figures with reduced wiring, and a parent's with a child's
   reduced wiring, against those on the full extraction (`private/pex/`);
 - the wiring that a simulation leaves out of real blocks' extractions, against
-  their cards edited by hand (`wiring_ablation_test`);
+  their cards edited by hand (`wiring_ablation_test`), and the cases that a
+  look's `wiring_ablation(...)` makes of them (`wiring_cases_test`);
 - that a block's layout draws the same whatever its objects or its diagram's
   labels are called;
 - variants of a block's diagram that the block doesn't draw, over its schematic

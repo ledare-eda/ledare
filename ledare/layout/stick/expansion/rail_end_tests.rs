@@ -447,7 +447,7 @@ fn a_wide_rails_metal_taken_on_is_a_site_too() {
 #[test]
 fn an_order_of_the_straps_piece_names_the_landing_across_y() {
     // A track below the row is ordered above the strap's piece on the
-    // rail's line (`above(t, g)`), as in `landings_strap_over`: the order
+    // rail's line (`top_to_bottom(t, g)`), as in `landings_strap_over`: the order
     // names the landing's via, which stands on the run's straight line.
     let text = "layout(
     frames = [
@@ -483,7 +483,7 @@ fn an_order_of_the_straps_piece_names_the_landing_across_y() {
     let above: Vec<&Vec<String>> = graph
         .orders
         .iter()
-        .filter(|o| o.label == "above(t, g)")
+        .filter(|o| o.label == "top_to_bottom(t, g)")
         .map(|o| &o.items)
         .collect();
     assert!(

@@ -321,7 +321,7 @@ fn a_wire_of_two_joins_alone_is_the_construction_whole() {
 fn an_order_of_the_wires_track_keeps_its_run() {
     // Another track of the channel with a wire on m2, which the frame's
     // lines order below the drains' track; and one with a wire on m3, which
-    // they don't, and an `above` that names the drains' track and it on
+    // they don't, and a `top_to_bottom` that names the drains' track and it on
     // m2 or on m1 (the via stacks' lower layer): each keeps the wire's run
     // on its track, whose orders name it — including the pair's via slots
     // on m1 — within the envelope and beyond it, where the pair takes its
@@ -329,18 +329,18 @@ fn an_order_of_the_wires_track_keeps_its_run() {
     let m2 = "                t_vss := track(wire(net(\"vss\"), contacts(upper))),\n";
     let m3 =
         "                t_vss := track(wire(net(\"vss\"), contacts(upper), layer = \"m3\")),\n";
-    let stated_m2 = "        above(t_tail, t_vss, layers = [\"m2\"]),\n";
-    let stated_m1 = "        above(t_tail, t_vss, layers = [\"m1\"]),\n";
+    let stated_m2 = "        top_to_bottom(t_tail, t_vss, layers = [\"m2\"]),\n";
+    let stated_m1 = "        top_to_bottom(t_tail, t_vss, layers = [\"m1\"]),\n";
     let cases = [
-        (alone(m2, ""), "above(t_tail, t_vss)", None),
+        (alone(m2, ""), "top_to_bottom(t_tail, t_vss)", None),
         (
             alone(m3, stated_m2),
-            "above(t_tail, t_vss, layers = [\"m2\"])",
+            "top_to_bottom(t_tail, t_vss, layers = [\"m2\"])",
             Some("m2"),
         ),
         (
             alone(m3, stated_m1),
-            "above(t_tail, t_vss, layers = [\"m1\"])",
+            "top_to_bottom(t_tail, t_vss, layers = [\"m1\"])",
             Some("m1"),
         ),
     ];
@@ -947,7 +947,7 @@ fn aligned_axis_contact_checks_both_half_occurrences() {
 #[test]
 fn a_promoted_aligned_orbit_that_cannot_open_demotes_to_plain_vias() {
     // Left pair is crowded (opens as DIRECT); right wire has an explicit
-    // `above` statement naming it, so once mirror_x promotes the right pair it
+    // `top_to_bottom` statement naming it, so once mirror_x promotes the right pair it
     // opens as ON_TRACK. That family mismatch marks the orbit unopenable and
     // demotes both back to plain shared vias with no error.
     let text = HALVES
@@ -957,7 +957,7 @@ fn a_promoted_aligned_orbit_that_cannot_open_demotes_to_plain_vias() {
         )
         .replace(
             "    ],\n)\n",
-            "    ],\n    statements = [above(t_vdd, w_outp, layers = [\"m2\"])],\n)\n",
+            "    ],\n    statements = [top_to_bottom(t_vdd, w_outp, layers = [\"m2\"])],\n)\n",
         );
     let edit = |rows: &mut Rows| {
         for (i, name) in ["load.vdd.sd.4", "load.vdd.sd.5"].iter().enumerate() {

@@ -38,7 +38,7 @@ impl WiringAblation {
     ///
     /// # Errors
     ///
-    /// An ablation that takes nothing out, a pair without nets on one of its
+    /// An ablation that states nothing to take out, a pair without nets on one of its
     /// sides, a net twice in one list, and a pair twice, either way round.
     pub fn from_proto(message: &compile::WiringAblation) -> Result<Self, String> {
         let mut found = Self {
@@ -48,7 +48,7 @@ impl WiringAblation {
         };
         let what = found.words();
         if message.capacitance.is_empty() && message.resistance.is_empty() {
-            return Err(format!("{what} takes nothing out"));
+            return Err(format!("{what} states nothing to take out"));
         }
         let listed = |nets: &[String]| {
             let mut set = BTreeSet::new();

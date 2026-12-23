@@ -21,7 +21,8 @@ EXAMPLE_PEX = "capacitance_only"
 EXAMPLE_PEX_REDUCED = "reduced"
 
 # Of another block whose spec fails without its wires' resistance, as the
-# StrongARM's, whose edges it damps, or holds a small drop along them.
+# resistor preamplifier's, whose supply current it lowers, or holds a small
+# drop along them.
 EXAMPLE_PEX_WITH_RESISTANCE = "aggressively_reduced"
 
 PDK_RUNFILES_MANIFESTS = {

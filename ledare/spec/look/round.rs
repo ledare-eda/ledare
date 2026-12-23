@@ -29,14 +29,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use index_rust_proto::ledare::sim::Compiled;
+use python_format::format_general;
 use quantity_rust_proto::ledare::Quantity;
 use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
 use spec_fixtures::conditions::Condition;
 use spec_format::At;
 use spec_format::model::{Look, Query};
 use spec_runner::compile::analysis as analysis_of;
-use spec_runner::compile::{Analysis, Simulation};
+use spec_runner::compile::{self, Analysis, Simulation};
 use spec_runner::stages::role;
+use spec_wiring_cases::{Case, Measured};
 
 use crate::Fault;
 use crate::calls::{Call, Chosen, shown};
@@ -48,13 +50,19 @@ use crate::terms::{Window, unmetered, unsaved};
 /// where it gave none.
 pub struct Round<'r> {
     by_call: BTreeMap<&'r str, Vec<(&'r Simulation, Option<&'r str>)>>,
+    /// The condition of each of its simulations.
+    conditions: BTreeMap<&'r str, Vec<&'r compile::Condition>>,
 }
 
 impl<'r> Round<'r> {
     /// The round of `simulations`, its stage's file.
     pub fn of(simulations: &'r StageSimulations) -> Round<'r> {
         let mut by_call: BTreeMap<&str, Vec<(&Simulation, Option<&str>)>> = BTreeMap::new();
+        let mut conditions: BTreeMap<&str, Vec<&compile::Condition>> = BTreeMap::new();
         for planned in &simulations.simulations {
+            (conditions.entry(planned.invocation.as_str()))
+                .or_default()
+                .push(&planned.condition);
             let StageSimulation {
                 invocation,
                 simulation,
@@ -69,7 +77,19 @@ impl<'r> Round<'r> {
                     .push((simulation, name));
             }
         }
-        Round { by_call }
+        Round {
+            by_call,
+            conditions,
+        }
+    }
+
+    /// Why a simulation that the round plans of `call` is of another case than
+    /// it (`Call::another_case`); none where each is of the same.
+    fn another_case(&self, call: &Call) -> Option<String> {
+        let planned = self.conditions.get(call.id.as_str())?;
+        planned
+            .iter()
+            .find_map(|planned| call.another_case(planned))
     }
 
     /// The simulations that the call `id` planned, in their order, each
@@ -411,17 +431,61 @@ pub(crate) fn analysis(found: &Analysis) -> String {
     }
 }
 
+/// The cases of `measure`, a wiring ablation, `found`, each by its place, as its
+/// calls' ids end in it, with the capacitance that it leaves out; after what
+/// they can't show of the wiring.
+fn cases(measure: &str, found: &Measured) -> String {
+    let mut out = format!(
+        "  the wiring of {measure} in {} cases, each by its place at the end of its call's id, with the capacitance that it leaves out\n",
+        found.cases.len()
+    );
+    for note in notes(found) {
+        out.push_str(&format!("    {note}\n"));
+    }
+    for (place, case) in found.cases.iter().enumerate() {
+        let size = capacitance(case).map_or_else(String::new, |size| format!(", {size}"));
+        out.push_str(&format!("    {place} {}{size}\n", case.name()));
+    }
+    out
+}
+
+/// What the cases of a wiring ablation, `found`, can't show of the wiring, a
+/// line each: why no net has its mirror image with it, and which nets keep
+/// their resistance.
+pub(crate) fn notes(found: &Measured) -> Vec<String> {
+    let mut notes = Vec::new();
+    if let Some(why) = &found.one_sided {
+        notes.push(format!(
+            "each net is taken alone, without its mirror image, as the schematic's pairs contradict each other: {why}"
+        ));
+    }
+    for side in &found.kept {
+        notes.push(format!(
+            "every case keeps the resistance of {side}, as a loop break cuts it"
+        ));
+    }
+    notes
+}
+
+/// The capacitance that `case` leaves out, as a line writes it: `2.51 fF`.
+pub(crate) fn capacitance(case: &Case) -> Option<String> {
+    let (value, unit) = quantity::with_prefix(case.farads?, "F");
+    Some(format!("{} {unit}", format_general(value, 3)))
+}
+
 /// `<name>_plan`'s listing of `chosen`'s queries of `round`, the first
 /// planning round of the pool that they read, the spec's or the look's own,
 /// of `netlist`'s, `schematic` or `extracted`: each call with its id and its
 /// condition as written and as simulated, and its simulations of the first
-/// stage, their analyses, probes and a look's saves and meters. A search's later
-/// stages are known only once it runs.
+/// stage, their analyses, probes and a look's saves and meters; and the cases of
+/// each wiring ablation before its query's calls. A search's later stages are
+/// known only once it runs. Or why a call's case isn't the one that its pool
+/// planned (`Call::another_case`).
 pub fn listing<'c, 'l: 'c>(
     chosen: impl IntoIterator<Item = &'c Chosen<'l>>,
     round: &Round,
     netlist: &str,
-) -> String {
+) -> Result<String, String> {
     let mut out = String::new();
     for asked in chosen {
         let pool = if asked.own {
@@ -435,6 +499,9 @@ pub fn listing<'c, 'l: 'c>(
             asked.calls.len(),
             if asked.calls.len() == 1 { "" } else { "s" }
         ));
+        for (measure, found) in &asked.ablated {
+            out.push_str(&cases(measure, found));
+        }
         for call in &asked.calls {
             out.push_str(&format!("  call {}\n", call.id));
             out.push_str(&format!("    as written: {}\n", shown(&call.written)));
@@ -447,6 +514,9 @@ pub fn listing<'c, 'l: 'c>(
                 out.push_str("    not planned in this round\n");
                 continue;
             };
+            if let Some(why) = round.another_case(call) {
+                return Err(format!("query {}: {why}", asked.query.name));
+            }
             out.push_str(&format!(
                 "    stage 0: {} simulation{}; a search's later stages are planned as it runs\n",
                 simulations.len(),
@@ -488,7 +558,7 @@ pub fn listing<'c, 'l: 'c>(
             }
         }
     }
-    out
+    Ok(out)
 }
 
 /// `<name>_plan`'s listing of the sessions of the look's own pool's first

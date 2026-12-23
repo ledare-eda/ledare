@@ -10,7 +10,8 @@
 use reference_kinds::Kind;
 
 use crate::diagnostic::{Diagnostic, File};
-use crate::model::{References, measure, monte_carlo, query, simulated};
+use crate::model::{NetGroup, References, WiringAblation, measure, monte_carlo, query, simulated};
+use crate::references::{held, written};
 use crate::tests::{BENCH, SPEC, replaced, schema};
 use crate::{Inside, Sources, check_look, format, print_look, read_bench, read_look, read_spec};
 
@@ -510,7 +511,7 @@ fn a_vector_is_of_a_kind_that_its_word_reads() {
             "{column}"
         );
     }
-    // An activity's pool simulates the schematic, whatever the target reads,
+    // An activity's query names the schematic's paths, whatever the target reads,
     // and a computed column hides no vector.
     assert_eq!(
         one(
@@ -524,7 +525,7 @@ fn a_vector_is_of_a_kind_that_its_word_reads() {
         .last()
         .map(String::as_str),
         Some(
-            "look:3:67: v(extracted_net(\"DUT/tail.t1\")) names a net of an extracted circuit, and an activity's query reads the schematic's: read a net of the schematic, as v(net(\"DUT/tail\")), or a terminal, as v(term(\"DUT/M1.d\"))"
+            "look:3:67: v(extracted_net(\"DUT/tail.t1\")) names a net of an extracted circuit, and an activity's query names what it reads as the schematic does: read a net of the schematic, as v(net(\"DUT/tail\")), or a terminal, as v(term(\"DUT/M1.d\"))"
         )
     );
     // Two kinds of one name are two vectors, of which the schematic refuses
@@ -1098,6 +1099,318 @@ fn a_spec_refuses_a_populations_mask_in_words_that_point_to_a_look() {
             .collect();
         assert_eq!(refusals, [crate::names::masked_in_a_spec(word)]);
     }
+}
+
+/// A target that plans the look's own pool after layout.
+const EXTRACTED: Sources = Sources {
+    postlayout: true,
+    ..PLANS
+};
+
+#[test]
+fn a_wiring_ablation_wraps_an_instance_and_prints_its_largest() {
+    let look = r#"look(
+    queries = {
+        "slow": query(
+            simulate = [
+                wiring_ablation(bench().levels),
+                fewer := wiring_ablation(bench().levels, largest = 40),
+                low := wiring_ablation(altered(bench().swing, span = q("0.2 V")), largest = 1),
+                inputs := wiring_ablation(operating_point(bench().buffer, voltages = [net("inp")])),
+                bench().offset,
+            ],
+            conditions = corners("ss"),
+            columns = [v(net("inp"))],
+        ),
+    },
+)
+"#;
+    let read = read_look(look).expect("the look reads");
+    let Some(query::Source::Simulate(planned)) = &read.queries[0].source else {
+        panic!("slow simulates");
+    };
+    let largest: Vec<Option<u32>> = (planned.measures.iter())
+        .map(|found| found.wiring_ablation.as_option().map(|found| found.largest))
+        .collect();
+    assert_eq!(largest, [Some(0), Some(40), Some(1), Some(0), None]);
+    assert!(planned.measures.iter().all(|m| m.monte_carlo.is_unset()));
+    assert_eq!(print_look(&read), look);
+    assert_eq!(checked(look, EXTRACTED).0, Vec::<String>::new());
+}
+
+#[test]
+fn a_wiring_ablations_groups_print_before_its_largest() {
+    let look = r#"look(
+    queries = {
+        "slow": query(
+            simulate = [
+                wiring_ablation(
+                    bench().levels,
+                    together = {
+                        "slices": [net("DUT/mid[0]"), net("DUT/X1/mid"), port("DUT.outp")],
+                        "DAC": [part("DUT/XD")],
+                    },
+                    largest = 40,
+                ),
+                few := wiring_ablation(bench().levels, together = {"_all": [part("DUT/XD")]}),
+            ],
+        ),
+    },
+)
+"#;
+    let read = read_look(look).expect("the look reads");
+    let Some(query::Source::Simulate(planned)) = &read.queries[0].source else {
+        panic!("slow simulates");
+    };
+    let groups: Vec<(&str, Vec<String>)> = (planned.measures[0].wiring_ablation.together.iter())
+        .map(|group| (&*group.name, group.nets.iter().map(written).collect()))
+        .collect();
+    let slices = [
+        "net(\"DUT/mid[0]\")",
+        "net(\"DUT/X1/mid\")",
+        "port(\"DUT.outp\")",
+    ];
+    assert_eq!(
+        groups,
+        [
+            ("slices", slices.map(String::from).to_vec()),
+            ("DAC", vec!["part(\"DUT/XD\")".to_string()]),
+        ]
+    );
+    assert_eq!(print_look(&read), look);
+    let other_way = look.replace(
+        "together = {\"_all\": [part(\"DUT/XD\")]}",
+        "largest = 3, together = {\"_all\": [part(\"DUT/X\")]}",
+    );
+    let read = read_look(&other_way).expect("in either order");
+    let printed = print_look(&read);
+    let place = |of: &str| printed.find(of).expect(of);
+    assert!(place("DUT/X\"") < place("largest = 3"), "{printed}");
+    assert_eq!(checked(look, EXTRACTED).0, Vec::<String>::new());
+}
+
+/// Each refusal of a wiring ablation's `together` that the file alone shows, as a
+/// file and, where a model can hold it, as a model.
+#[test]
+fn a_wiring_ablations_groups_are_refused_where_they_name_no_nets() {
+    let of = |together: &str| {
+        of_one(&format!(
+            "query(simulate = [wiring_ablation(bench().offset, together = {together})])"
+        ))
+    };
+    let lists = "slices lists the nets that count as one, at least one, as [net(\"DUT/mid0\"), port(\"DUT.outp\"), part(\"DUT/XD\")]";
+    let takes = "each of slices takes a net, a port of a part or a part";
+    let form =
+        "a name is a letter or an underscore, then letters, digits and underscores, as \"slices\"";
+    let nets = r#"[net("DUT/a")]"#;
+    for (together, at, refusal) in [
+        (
+            "{}".to_string(),
+            "{}",
+            "together names one group of nets or more, as {\"slices\": [net(\"DUT/mid0\"), net(\"DUT/mid1\")]}: leave it out to name none".to_string(),
+        ),
+        (
+            nets.to_string(),
+            "[net(",
+            "together is a dict, {\"name\": ...}".to_string(),
+        ),
+        ("{\"slices\": []}".to_string(), "[]", lists.to_string()),
+        (
+            "{\"slices\": net(\"DUT/a\")}".to_string(),
+            "net(",
+            lists.to_string(),
+        ),
+        (
+            format!("{{\"slices\": {nets}, \"slices\": {nets}}}"),
+            "\"slices\": [net(\"DUT/a\")]}",
+            "together has slices twice".to_string(),
+        ),
+        (
+            format!("{{\"a+b\": {nets}}}"),
+            "\"a+b",
+            format!("\"a+b\" is no name of together: {form}"),
+        ),
+        (
+            format!("{{\"\": {nets}}}"),
+            "\"\"",
+            format!("\"\" is no name of together: {form}"),
+        ),
+        (
+            "{\"slices\": [net(\"DUT/a\"), net(\"DUT/b\"), net(\"DUT/a\")]}".to_string(),
+            "net(\"DUT/a\")]",
+            "slices has net(\"DUT/a\") twice".to_string(),
+        ),
+        (
+            "{\"slices\": [\"DUT/a\"]}".to_string(),
+            "\"DUT/a",
+            format!("{takes}, not a string: write `net(\"DUT/a\")` or `part(\"DUT/a\")`"),
+        ),
+        (
+            "{\"slices\": [term(\"DUT/M1.d\")]}".to_string(),
+            "term(",
+            format!("{takes}, and `term(\"DUT/M1.d\")` is a terminal"),
+        ),
+        (
+            "{\"slices\": [port(\"outp\")]}".to_string(),
+            "port(",
+            format!("{takes}, and `port(\"outp\")` is a port of the block"),
+        ),
+        (
+            "{\"slices\": [extracted_net(\"DUT/a.t1\")]}".to_string(),
+            "extracted_net(",
+            format!("{takes}, and `extracted_net(\"DUT/a.t1\")` is an extracted net"),
+        ),
+    ] {
+        let text = of(&together);
+        assert_eq!(
+            read_refusals(&text),
+            [format!("look:3:{}: {refusal}", column(&text, at))],
+            "{text}"
+        );
+    }
+    // The same of a model.
+    let of_model = |change: &dyn Fn(&mut Vec<NetGroup>)| -> Vec<String> {
+        let mut model =
+            read_look(&of("{\"slices\": [net(\"DUT/a\"), net(\"DUT/b\")]}")).expect("it reads");
+        let Some(query::Source::Simulate(planned)) = &mut model.queries[0].source else {
+            panic!("q simulates");
+        };
+        let ablation = planned.measures[0].wiring_ablation.get_or_insert_default();
+        change(&mut ablation.together);
+        (crate::structure::look(&model).iter())
+            .map(|found| found.message.clone())
+            .collect()
+    };
+    assert_eq!(of_model(&|groups| groups[0].nets.clear()), [lists]);
+    assert_eq!(
+        of_model(&|groups| groups.push(groups[0].clone())),
+        ["together has slices twice"]
+    );
+    assert_eq!(
+        of_model(&|groups| groups[0].name = "a|b".to_string()),
+        [format!("\"a|b\" is no name of together: {form}")]
+    );
+    assert_eq!(
+        of_model(&|groups| groups[0].nets[1] = groups[0].nets[0].clone()),
+        ["slices has net(\"DUT/a\") twice"]
+    );
+    assert_eq!(
+        of_model(&|groups| groups[0].nets[0].kind = held(Kind::Terminal)),
+        [format!("{takes}, and `term(\"DUT/a\")` is a terminal")]
+    );
+}
+
+#[test]
+fn a_wiring_ablation_is_refused_where_its_form_or_what_it_wraps_is_none() {
+    let of = |measure: &str| of_one(&format!("query(simulate = [cycles := {measure}])"));
+    let one = "a measure of simulate is one population, monte_carlo(..., samples = 30) or wiring_ablation(...), of no other";
+    let largest = "largest is a whole number of classes of capacitance, at least 1, as 40";
+    for (measure, at, refusal) in [
+        (
+            "wiring_ablation(monte_carlo(bench().offset, samples = 30))",
+            "monte_carlo",
+            one,
+        ),
+        (
+            "monte_carlo(wiring_ablation(bench().offset), samples = 30)",
+            "wiring_ablation",
+            one,
+        ),
+        (
+            "wiring_ablation(wiring_ablation(bench().offset))",
+            "wiring_ablation(bench",
+            one,
+        ),
+        (
+            "wiring_ablation(gradients(bench().offset))",
+            "gradients",
+            "simulate plans Monte Carlo samples, and no gradients' cases, which the drawn layout's fingers shift: a query of the test that measures them reads them",
+        ),
+        (
+            "wiring_ablation(bench().offset, largest = 0)",
+            "0)",
+            largest,
+        ),
+        (
+            "wiring_ablation(bench().offset, largest = 2.5)",
+            "2.5",
+            largest,
+        ),
+    ] {
+        let text = of(measure);
+        assert_eq!(
+            read_refusals(&text),
+            [format!("look:3:{}: {refusal}", column(&text, at))],
+            "{text}"
+        );
+    }
+    // Both populations, which no file could write, as the structure holds a
+    // model.
+    let mut model = read_look(&of("monte_carlo(bench().offset, samples = 30)")).expect("it reads");
+    let Some(query::Source::Simulate(planned)) = &mut model.queries[0].source else {
+        panic!("q simulates");
+    };
+    planned.measures[0].wiring_ablation = WiringAblation::default().into();
+    let refusals: Vec<String> = (crate::structure::look(&model).iter())
+        .map(|found| found.message.clone())
+        .collect();
+    assert_eq!(refusals, [one]);
+}
+
+#[test]
+fn a_query_of_a_wiring_ablation_reads_the_extracted_circuit_and_no_node_of_its_wiring() {
+    let ablated = "query(simulate = [wiring_ablation(bench().levels)]";
+    assert_eq!(
+        one(&format!("{ablated})"), PLANS),
+        [
+            "look:3:9: query q takes out parts of the extracted circuit's wiring, which the target doesn't read: set postlayout = True"
+        ]
+    );
+    // A net of the schematic and a terminal are there in every case.
+    let reads = "columns = [v(net(\"DUT/tail\")), v(term(\"DUT/M1.d\"))]";
+    assert_eq!(
+        one(&format!("{ablated}, {reads})"), EXTRACTED),
+        Vec::<String>::new()
+    );
+    let node = "columns = [v(extracted_net(\"DUT/tail.t1\"))]";
+    assert_eq!(
+        one(
+            &format!("query(simulate = [bench().levels], {node})"),
+            EXTRACTED
+        ),
+        Vec::<String>::new()
+    );
+    let refused = one(&format!("{ablated}, {node})"), EXTRACTED);
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(
+        refused[0].contains(
+            "v(extracted_net(\"DUT/tail.t1\")) names a node of the wiring, which some cases of wiring_ablation(...) don't have"
+        ),
+        "{refused:?}"
+    );
+    let seeded = one(
+        "query(simulate = [wiring_ablation(bench().levels), monte_carlo(bench().offset, samples = 30)], seeds = [3])",
+        EXTRACTED,
+    );
+    assert_eq!(seeded.len(), 1, "{seeded:?}");
+    assert!(
+        seeded[0].contains(
+            "query q plans a wiring ablation, whose cases are no Monte Carlo samples, which seeds keeps"
+        ),
+        "{seeded:?}"
+    );
+}
+
+#[test]
+fn a_spec_refuses_a_wiring_ablation_in_words_that_point_to_a_look() {
+    let spec = replaced(
+        SPEC,
+        "monte_carlo(bench().offset, samples = 30)",
+        "wiring_ablation(bench().offset)",
+    );
+    let errors = read_spec(&spec).expect_err("a spec refuses it");
+    let messages: Vec<&str> = errors.iter().map(|error| error.message.as_str()).collect();
+    assert_eq!(messages, [crate::names::ABLATED_IN_A_SPEC]);
 }
 
 /// A spec's test whose `expect` reads `value`, and a bench's element whose

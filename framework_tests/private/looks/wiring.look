@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "delay": query(
+            simulate = [delays := wiring_ablation(bench().propagation_delay)],
+            doc = """
+                The buffer's delays after layout, as extracted, without any wiring, and without each
+                class of its capacitance and each net's resistance.
+            """,
+        ),
+        "fewer": query(
+            simulate = [delays := wiring_ablation(bench().propagation_delay, largest = 2)],
+            doc = """
+                The same with the two largest classes apart and the others together, whose
+                simulations are delay's but for the others'.
+            """,
+        ),
+        "grouped": query(
+            simulate = [
+                delays := wiring_ablation(
+                    bench().propagation_delay,
+                    together = {"supplies": [port("DUT.vdd"), port("DUT.vss")]},
+                ),
+            ],
+            doc = "The same with the two supplies as one net.",
+        ),
+    },
+)

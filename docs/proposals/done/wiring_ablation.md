@@ -5,8 +5,35 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: which wiring makes a figure change after layout
 
-Status: proposed on 2026-12-23. Nothing here is built. The method was tried by
-hand on two blocks of this repository.
+Status: implemented (proposed on 2026-12-23). The text below is the proposal as
+approved. The decisions that each step recorded in `docs/internal/decisions/`
+state what was built, and the guide is
+[Which wiring changes a figure](../../looks.md#which-wiring-changes-a-figure).
+Built across these pull requests:
+
+- **#683 (step 1):** `WiringAblation` on a `Condition`, and the compiler's part.
+- **#688 (step 2):** `wiring_ablation(...)` in a look, with `largest`, its cases
+  in the planner and `<name>_plan`'s listing.
+- **#689 (step 3):** the columns of `calls.arrow` and the text files.
+- **#691 (step 4):** `together`.
+- **#692 (step 5):** the guide, with the StrongARM's looks as its checked
+  examples. No test holds the tables that it shows.
+
+Where what was built differs:
+
+- A net's mirror image keeps its resistance too, in every case, where a loop
+  break cuts the net.
+- An infinite figure's change is `+inf` or `-inf` and stands first.
+- A list of more than 100 elements has one file, without tables, and a figure
+  that no case measured has none.
+- One case that fails while a search plans its next stage fails the look, as it
+  fails a check, where rule 8 promises a row.
+- `all wiring` is the check's own simulation where the look's loop breaks are
+  the spec's. Otherwise a reduction by `pex` keeps other wires whole.
+- A column, or a type's probe, of a net or a port that no device is on is
+  refused, as a case can take it off the circuit.
+- A group with a net that a loop break cuts keeps the resistance of all its
+  nets.
 
 A figure that falls short after layout raises one question first: which of the
 wiring does it. The answer says what to redraw. Ledare simulates the extracted
@@ -205,7 +232,7 @@ count.
    request is the check's, and a transient's, a DC sweep's or a noise analysis's
    comes from the cache where that has it. Operating points and AC analyses
    share sessions with others, so theirs may run again, as in any look
-   ([looks.md](../looks.md#what-a-look-builds)).
+   ([looks.md](../../looks.md#what-a-look-builds)).
 4. **The block under test alone.** A `driver(dut())` copy in the fixture keeps
    its wiring.
 5. **Nothing in a query may name a node of the wiring**, `extracted_net(...)`,
@@ -298,9 +325,9 @@ The guide has to say, with the examples here:
 ## How it runs
 
 **The way of the mismatch budget's groups**
-([mismatch_budget.md](done/mismatch_budget.md)), which `monte_carlo(...)`'s
-`only` and `without` have. A message on the call's condition says what is taken
-out, and the compile program applies it to the extracted block's cards:
+([mismatch_budget.md](mismatch_budget.md)), which `monte_carlo(...)`'s `only`
+and `without` have. A message on the call's condition says what is taken out,
+and the compile program applies it to the extracted block's cards:
 
 ```proto
 // What a simulation leaves out of the wiring of one placed extracted block.
@@ -429,7 +456,7 @@ By Per on 2026-12-23:
    and `<name>_plan`'s listing.
 3. The two columns and the text files.
 4. `together`.
-5. The guide in [looks.md](../looks.md), beside
-   [the mismatch budget](../looks.md#a-mismatch-budget), with the StrongARM's
+5. The guide in [looks.md](../../looks.md), beside
+   [the mismatch budget](../../looks.md#a-mismatch-budget), with the StrongARM's
    table as its tested example, and a line that points to it where the guides
    say what to do when a figure fails after layout.

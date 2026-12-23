@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The checks of the statements that relate two things: `meet`, `line_up`,
-//! `least_gap`, `exact_gap`, `max_centre_distance`, `left_of` and `above`.
+//! `least_gap`, `exact_gap`, `max_centre_distance`, `left_to_right` and
+//! `top_to_bottom`.
 
 use crate::document::Span;
+use crate::lists::empty_step;
 use crate::variant::*;
 
 use super::{Checker, column_width};
@@ -259,7 +261,7 @@ impl<'a> Checker<'a> {
     /// columns, across x, or two joins, labelled vias, up and down, never a
     /// column and a join, nor one thing twice, at least 0 nm apart, and two
     /// joins never of one column on one line, which stand at one point. Two
-    /// joins may be of two frames, as an `above` orders them, whose heights
+    /// joins may be of two frames, as a `top_to_bottom` orders them, whose heights
     /// the lowering's one solve relates; their pads are the lowering's, so a
     /// bound that shapes contest is its to judge. Two columns are of one
     /// frame, and no nearer than two columns can stand where it is plain
@@ -443,24 +445,58 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `left_of` or `above`: two things, not against what the written order
-    /// binds ([`Index::overlap`], [`Index::sharing`]).
-    pub(super) fn ordered(&mut self, kind: &StatementKind, a: Id, b: Id, range: Span) {
-        let layers = match kind {
-            StatementKind::LeftOf { layers, .. } | StatementKind::Above { layers, .. } => {
-                layers.clone()
+    /// A `left_to_right` (`across`) or a `top_to_bottom` of `items`, two
+    /// things or more on `layers` where it names them: each step, two
+    /// neighbours, orders something, and no two of them stand against what
+    /// the written order binds ([`Index::overlap`], [`Index::sharing`]),
+    /// each before every later one. The steps are judged first, as two
+    /// things further apart that stand the other way repeat what a step
+    /// between them says.
+    pub(super) fn ordered(
+        &mut self,
+        across: bool,
+        items: &[Id],
+        layers: Option<&[String]>,
+        range: Span,
+    ) {
+        let before = self.diagnostics.len();
+        for step in items.windows(2) {
+            let (a, b) = (step[0], step[1]);
+            if let Some((la, lb)) = self.ix.empty_step(across, a, b, layers) {
+                let word = if across {
+                    "left_to_right"
+                } else {
+                    "top_to_bottom"
+                };
+                let message = empty_step(word, (&self.name(a), &la), (&self.name(b), &lb), layers);
+                self.fail(range, message);
+                continue;
             }
-            _ => None,
-        };
-        if a == b {
-            self.fail(
-                range,
-                format!("this statement names {} twice", self.name(a)),
-            );
+            self.ordered_pair((across, true), a, b, layers, range);
+        }
+        if self.diagnostics.len() > before {
             return;
         }
-        match kind {
-            StatementKind::LeftOf { .. } => {
+        for (i, &a) in items.iter().enumerate() {
+            for &b in items.iter().skip(i + 2) {
+                self.ordered_pair((across, false), a, b, layers, range);
+            }
+        }
+    }
+
+    /// Two things that a list orders, `a` before `b`, `across` or up and
+    /// down, `neighbours` in it or not, not against what the written order
+    /// binds.
+    fn ordered_pair(
+        &mut self,
+        (across, neighbours): (bool, bool),
+        a: Id,
+        b: Id,
+        layers: Option<&[String]>,
+        range: Span,
+    ) {
+        match across {
+            true => {
                 let column = |id: Id| match &self.v.thing(id).def {
                     Def::Column(_) => Some(id),
                     Def::Via(via) => Some(via.column),
@@ -482,7 +518,7 @@ impl<'a> Checker<'a> {
                 let lb = self.ix.orderable_layers_of(b);
                 let stmt_layers: Vec<String> = la
                     .intersection(&lb)
-                    .filter(|l| layers.as_ref().is_none_or(|named| named.contains(*l)))
+                    .filter(|l| layers.is_none_or(|named| named.contains(*l)))
                     .cloned()
                     .collect();
                 if stmt_layers.is_empty() {
@@ -553,7 +589,7 @@ impl<'a> Checker<'a> {
                     );
                 }
             }
-            _ => {
+            false => {
                 if let (Def::Via(va), Def::Via(vb)) = (&self.v.thing(a).def, &self.v.thing(b).def)
                     && va.column == vb.column
                 {
@@ -573,7 +609,8 @@ impl<'a> Checker<'a> {
                             range,
                             format!(
                                 "{} and {} stand at one height, as {} and {} are held level by \
-                                 {}: neither can stand above the other; remove this `above`",
+                                 {}: neither can stand above the other, so an order names one of the \
+                                 two at most",
                                 self.name(a),
                                 self.name(b),
                                 self.name(la),
@@ -603,7 +640,19 @@ impl<'a> Checker<'a> {
                 if fx != fy || hx < hy {
                     return;
                 }
-                if let Some((.., layer)) = self.ix.sharing(x, y, layers.as_deref()).first() {
+                // Two neighbours are judged by their tracks. Two further
+                // apart, which a list orders where they share a layer
+                // alone, only by the wires that they are or stand on.
+                let own = |id: Id, wire: Id| match &self.v.thing(id).def {
+                    Def::Wire(_) => id == wire,
+                    Def::Via(via) => via.of == Some(wire),
+                    _ => true,
+                };
+                let shared = self.ix.sharing(x, y, layers);
+                let against = shared
+                    .iter()
+                    .find(|(u, v, _)| neighbours || (own(a, *u) && own(b, *v)));
+                if let Some((.., layer)) = against {
                     self.fail(
                         range,
                         format!(

@@ -56,17 +56,17 @@ exports:
   iout at iout/mirror.iout.sd.4-mirror.iout.sd.5, its whole straight run
   vss at vss/upper-top, its whole straight run
 orders:
-  left_of(iin, vss)/iin/t_iin-top/vss/upper-top: iin/t_iin-top left of vss/upper-top on m3, own, labelled left_of(iin, vss)
-  above(t_vss, t_iin)/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2/t_iin.iin/mirror.iin.gate.0.via: t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2 above t_iin.iin/mirror.iin.gate.0.via on m2, own, labelled above(t_vss, t_iin)
-  above(t_vss, t_iout)/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2/iout/mirror.iout.sd.4-mirror.iout.sd.5: t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2 above iout/mirror.iout.sd.4-mirror.iout.sd.5 on m2, own, labelled above(t_vss, t_iout)
-  above(t_iin, t_iout)/t_iin.iin/mirror.iin.gate.0.via/iout/mirror.iout.sd.4-mirror.iout.sd.5: t_iin.iin/mirror.iin.gate.0.via above iout/mirror.iout.sd.4-mirror.iout.sd.5 on m2, own, labelled above(t_iin, t_iout)
-  left_of(mirror, vss)/row.mirror/vss/upper-top: row.mirror left of vss/upper-top, own, labelled left_of(mirror, vss)
-  above(upper, t_vss)/row.upper/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2: row.upper above t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2, own, labelled above(upper, t_vss)
-  above(t_vss, ground)/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2/row.ground: t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2 above row.ground, own, labelled above(t_vss, ground)
-  above(upper, t_iin)/native.upper.rail/t_iin.iin/mirror.iin.gate.0.via: native.upper.rail above t_iin.iin/mirror.iin.gate.0.via, own, labelled above(upper, t_iin)
-  above(t_iin, ground)/t_iin.iin/mirror.iin.gate.0.via/native.ground.rail: t_iin.iin/mirror.iin.gate.0.via above native.ground.rail, own, labelled above(t_iin, ground)
-  above(mirror, t_iout)/row.mirror/iout/mirror.iout.sd.4-mirror.iout.sd.5: row.mirror above iout/mirror.iout.sd.4-mirror.iout.sd.5, own, labelled above(mirror, t_iout)
-  above(t_iout, ground)/iout/mirror.iout.sd.4-mirror.iout.sd.5/row.ground: iout/mirror.iout.sd.4-mirror.iout.sd.5 above row.ground, own, labelled above(t_iout, ground)
+  left_to_right(iin, vss)/iin/t_iin-top/vss/upper-top: iin/t_iin-top left of vss/upper-top on m3, own, labelled left_to_right(iin, vss)
+  top_to_bottom(t_vss, t_iin)/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2/t_iin.iin/mirror.iin.gate.0.via: t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2 above t_iin.iin/mirror.iin.gate.0.via on m2, own, labelled top_to_bottom(t_vss, t_iin)
+  top_to_bottom(t_vss, t_iout)/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2/iout/mirror.iout.sd.4-mirror.iout.sd.5: t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2 above iout/mirror.iout.sd.4-mirror.iout.sd.5 on m2, own, labelled top_to_bottom(t_vss, t_iout)
+  top_to_bottom(t_iin, t_iout)/t_iin.iin/mirror.iin.gate.0.via/iout/mirror.iout.sd.4-mirror.iout.sd.5: t_iin.iin/mirror.iin.gate.0.via above iout/mirror.iout.sd.4-mirror.iout.sd.5 on m2, own, labelled top_to_bottom(t_iin, t_iout)
+  left_to_right(mirror, vss)/row.mirror/vss/upper-top: row.mirror left of vss/upper-top, own, labelled left_to_right(mirror, vss)
+  top_to_bottom(upper, t_vss)/row.upper/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2: row.upper above t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2, own, labelled top_to_bottom(upper, t_vss)
+  top_to_bottom(t_vss, ground)/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2/row.ground: t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2 above row.ground, own, labelled top_to_bottom(t_vss, ground)
+  top_to_bottom(upper, t_iin)/native.upper.rail/t_iin.iin/mirror.iin.gate.0.via: native.upper.rail above t_iin.iin/mirror.iin.gate.0.via, own, labelled top_to_bottom(upper, t_iin)
+  top_to_bottom(t_iin, ground)/t_iin.iin/mirror.iin.gate.0.via/native.ground.rail: t_iin.iin/mirror.iin.gate.0.via above native.ground.rail, own, labelled top_to_bottom(t_iin, ground)
+  top_to_bottom(mirror, t_iout)/row.mirror/iout/mirror.iout.sd.4-mirror.iout.sd.5: row.mirror above iout/mirror.iout.sd.4-mirror.iout.sd.5, own, labelled top_to_bottom(mirror, t_iout)
+  top_to_bottom(t_iout, ground)/iout/mirror.iout.sd.4-mirror.iout.sd.5/row.ground: iout/mirror.iout.sd.4-mirror.iout.sd.5 above row.ground, own, labelled top_to_bottom(t_iout, ground)
 same metals:
   same_metal([part("M1"), part("M2")], coverage = "equal"): [M1, M2] coverage equal
 withins:
@@ -121,17 +121,17 @@ provenance:
   t_iin.iin/mirror.iin.gate.0: current_mirror.stk:33:58: the access from the wire of "iin" on `t_iin` to one of `mirror`'s gate straps of "iin"
   iout/mirror.iout.sd.4: current_mirror.stk:38:59: the access from the wire of "iout" on `t_iout` to one of `mirror`'s contacts of "iout"
   iout/mirror.iout.sd.5: current_mirror.stk:38:59: the access from the wire of "iout" on `t_iout` to one of `mirror`'s contacts of "iout"
-  left_of(iin, vss)/iin/t_iin-top/vss/upper-top: current_mirror.stk:25:17: the order of `iin` left of `vss`, as `columns` writes them and their metal on m3 overlaps in height
-  above(t_vss, t_iin)/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2/t_iin.iin/mirror.iin.gate.0.via: current_mirror.stk:33:25: the order of `t_vss` above `t_iin`, as the frame's lines write them and both have wires on m2
-  above(t_vss, t_iout)/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2/iout/mirror.iout.sd.4-mirror.iout.sd.5: current_mirror.stk:38:17: the order of `t_vss` above `t_iout`, as the frame's lines write them and both have wires on m2
-  above(t_iin, t_iout)/t_iin.iin/mirror.iin.gate.0.via/iout/mirror.iout.sd.4-mirror.iout.sd.5: current_mirror.stk:38:17: the order of `t_iin` above `t_iout`, as the frame's lines write them and both have wires on m2
-  left_of(mirror, vss)/row.mirror/vss/upper-top: current_mirror.stk:25:17: the order of `vss` right of the right end of `mirror`, as `columns` writes them
-  above(upper, t_vss)/row.upper/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2: current_mirror.stk:32:25: the order of `t_vss` below `upper`, the nearest band above its row `mirror`
-  above(t_vss, ground)/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2/row.ground: current_mirror.stk:32:25: the order of `t_vss` above `ground`, the nearest band below its row `mirror`
-  above(upper, t_iin)/native.upper.rail/t_iin.iin/mirror.iin.gate.0.via: current_mirror.stk:33:25: the order of `t_iin` below `upper`, the nearest band above its row `mirror`
-  above(t_iin, ground)/t_iin.iin/mirror.iin.gate.0.via/native.ground.rail: current_mirror.stk:33:25: the order of `t_iin` above `ground`, the nearest band below its row `mirror`
-  above(mirror, t_iout)/row.mirror/iout/mirror.iout.sd.4-mirror.iout.sd.5: current_mirror.stk:38:17: the order of `t_iout` below `mirror`, the nearest band above it in `rows`
-  above(t_iout, ground)/iout/mirror.iout.sd.4-mirror.iout.sd.5/row.ground: current_mirror.stk:38:17: the order of `t_iout` above `ground`, the nearest band below it in `rows`
+  left_to_right(iin, vss)/iin/t_iin-top/vss/upper-top: current_mirror.stk:25:17: the order of `iin` left of `vss`, as `columns` writes them and their metal on m3 overlaps in height
+  top_to_bottom(t_vss, t_iin)/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2/t_iin.iin/mirror.iin.gate.0.via: current_mirror.stk:33:25: the order of `t_vss` above `t_iin`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_vss, t_iout)/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2/iout/mirror.iout.sd.4-mirror.iout.sd.5: current_mirror.stk:38:17: the order of `t_vss` above `t_iout`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(t_iin, t_iout)/t_iin.iin/mirror.iin.gate.0.via/iout/mirror.iout.sd.4-mirror.iout.sd.5: current_mirror.stk:38:17: the order of `t_iin` above `t_iout`, as the frame's lines write them and both have wires on m2
+  left_to_right(mirror, vss)/row.mirror/vss/upper-top: current_mirror.stk:25:17: the order of `vss` right of the right end of `mirror`, as `columns` writes them
+  top_to_bottom(upper, t_vss)/row.upper/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2: current_mirror.stk:32:25: the order of `t_vss` below `upper`, the nearest band above its row `mirror`
+  top_to_bottom(t_vss, ground)/t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2/row.ground: current_mirror.stk:32:25: the order of `t_vss` above `ground`, the nearest band below its row `mirror`
+  top_to_bottom(upper, t_iin)/native.upper.rail/t_iin.iin/mirror.iin.gate.0.via: current_mirror.stk:33:25: the order of `t_iin` below `upper`, the nearest band above its row `mirror`
+  top_to_bottom(t_iin, ground)/t_iin.iin/mirror.iin.gate.0.via/native.ground.rail: current_mirror.stk:33:25: the order of `t_iin` above `ground`, the nearest band below its row `mirror`
+  top_to_bottom(mirror, t_iout)/row.mirror/iout/mirror.iout.sd.4-mirror.iout.sd.5: current_mirror.stk:38:17: the order of `t_iout` below `mirror`, the nearest band above it in `rows`
+  top_to_bottom(t_iout, ground)/iout/mirror.iout.sd.4-mirror.iout.sd.5/row.ground: current_mirror.stk:38:17: the order of `t_iout` above `ground`, the nearest band below it in `rows`
   same_metal([part("M1"), part("M2")], coverage = "equal"): current_mirror.stk:48:9: the statement same_metal([part("M1"), part("M2")], coverage = "equal")
   left_end(upper), iin, right_end(upper)/iin/t_iin-top: current_mirror.stk:23:17: the hold of `iin` within the width of `upper`, as `columns` writes it between the band's ends
   native.upper.rail: current_mirror.stk:28:17: the rail of `upper`, as the rows place it

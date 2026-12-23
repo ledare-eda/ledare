@@ -19,11 +19,12 @@ use crate::columns::bare;
 use crate::diagnostic::{Diagnostic, File};
 use crate::expression;
 use crate::model::{
-    Altered, Binding, Column, Conditions, Expression, Look, MonteCarlo, Query, Reference,
-    References, Seeds, Simulate, Simulated, Window, monte_carlo, query, simulated,
+    Altered, Binding, Column, Conditions, Expression, Look, MonteCarlo, NetGroup, Query, Reference,
+    References, Seeds, Simulate, Simulated, Window, WiringAblation, monte_carlo, query, simulated,
 };
 use crate::names::{self, Key};
 use crate::print;
+use crate::references::written;
 
 /// The keywords of a query, in the printer's order (look_print.rs), each
 /// optional, and its doc last: its source, then what chooses or plans its
@@ -60,6 +61,9 @@ pub(crate) const BOTH_MASKS: &str = "monte_carlo states only or without, not bot
 
 /// `without = []`, in its words.
 pub(crate) const WITHOUT_NONE: &str = "without = [] leaves out no device, as leaving it out does: leave it out, or write only = [] for samples in which no device draws";
+
+/// Two populations of one measure, in their words.
+pub(crate) const ONE_POPULATION: &str = "a measure of simulate is one population, monte_carlo(..., samples = 30) or wiring_ablation(...), of no other";
 
 /// What `only` and `without` list: the devices themselves, and the instances
 /// that hold them, by their paths.
@@ -108,6 +112,24 @@ pub(crate) fn mask_listed_refusal(word: &str, path: &str, listed: &[&str]) -> Op
             None
         }
     })
+}
+
+/// What a group of a wiring ablation's `together` lists, by their paths.
+pub(crate) const GROUPED: Wanted = Wanted {
+    what: "each of a group",
+    kinds: &[Kind::Net, Kind::PartPort, Kind::Part],
+    reach: Reach::Inside,
+};
+
+/// `together = {}`, in its words.
+const TOGETHER_NONE: &str = "together names one group of nets or more, as {\"slices\": [net(\"DUT/mid0\"), net(\"DUT/mid1\")]}: leave it out to name none";
+
+/// What the group `name` lists, as its refusal of another value, or of none,
+/// says.
+pub(crate) fn group_list(name: &str) -> String {
+    format!(
+        "{name} lists the nets that count as one, at least one, as [net(\"DUT/mid0\"), port(\"DUT.outp\"), part(\"DUT/XD\")]"
+    )
 }
 
 /// A computed column without a label, in its words: a bare term is named
@@ -577,15 +599,16 @@ impl Reader<'_> {
 
     /// A measure of a query that simulates, labelled `label` where it is,
     /// at `range`, of `expr`: `bench().<name>`, `altered(...)` or an
-    /// instance written whole, each alone or as `monte_carlo(..., samples
-    /// = n)`.
+    /// instance written whole, each alone, as `monte_carlo(..., samples
+    /// = n)` or as `wiring_ablation(...)`.
     fn simulated(
         &mut self,
         label: Option<(String, TextRange)>,
         range: TextRange,
         expr: &Py,
     ) -> Option<Simulated> {
-        let forms = "a measure of simulate is bench().<instance>, altered(bench().<instance>, ...) or an instance written whole, each alone or as monte_carlo(..., samples = 30)";
+        let forms = "a measure of simulate is bench().<instance>, altered(bench().<instance>, ...) or an instance written whole, each alone, as monte_carlo(..., samples = 30) or as wiring_ablation(...)";
+        let mut ablation = None;
         let (inner, population) = match expr {
             Py::Call(call) if word_of(call) == Some("monte_carlo") => {
                 let bound = self.bind(
@@ -643,6 +666,27 @@ impl Reader<'_> {
                 };
                 (bound.positional[0], Some(population))
             }
+            Py::Call(call) if word_of(call) == Some("wiring_ablation") => {
+                let bound = self.bind(
+                    call,
+                    &signature(1, 1, &[("together", false), ("largest", false)]),
+                )?;
+                let together = match bound.keyword("together") {
+                    Some(given) => self.together(given)?,
+                    None => Vec::new(),
+                };
+                let largest = match bound.keyword("largest") {
+                    Some(given) => self.largest(given)?,
+                    None => 0,
+                };
+                ablation = Some(WiringAblation {
+                    place: self.place(call.range()).into(),
+                    largest,
+                    together,
+                    ..Default::default()
+                });
+                (bound.positional[0], None)
+            }
             other => (other, None),
         };
         let labelled = |reader: &mut Self, what: &str| -> Option<()> {
@@ -659,12 +703,17 @@ impl Reader<'_> {
                 labelled(self, "altered(...)")?;
                 simulated::Measure::Altered(Box::new(self.altered(call)?))
             }
-            Py::Call(call) if matches!(word_of(call), Some("monte_carlo" | "gradients")) => {
+            Py::Call(call)
+                if matches!(
+                    word_of(call),
+                    Some("monte_carlo" | "gradients" | "wiring_ablation")
+                ) =>
+            {
                 let word = word_of(call).expect("a word");
                 let why = if word == "gradients" {
                     "simulate plans Monte Carlo samples, and no gradients' cases, which the drawn layout's fingers shift: a query of the test that measures them reads them"
                 } else {
-                    "a measure of simulate is one population, monte_carlo(..., samples = 30), of no other"
+                    ONE_POPULATION
                 };
                 return self.fail(call.func.range(), why);
             }
@@ -691,8 +740,78 @@ impl Reader<'_> {
             place: place.into(),
             measure: Some(measure),
             monte_carlo: population.into(),
+            wiring_ablation: ablation.into(),
             ..Default::default()
         })
+    }
+
+    /// A wiring ablation's `together`, `expr`: a dict of its groups by name,
+    /// each a list of one or more of `GROUPED`, each once.
+    fn together(&mut self, expr: &Py) -> Option<Vec<NetGroup>> {
+        let entries = self.dict(expr, "together", Key::Group)?;
+        if entries.is_empty() {
+            return self.fail(expr.range(), TOGETHER_NONE);
+        }
+        let mut groups = Vec::new();
+        let mut ok = true;
+        for (name, at, value) in entries {
+            let items = match value {
+                Py::List(list) if !list.elts.is_empty() => &list.elts,
+                _ => {
+                    self.error(value.range(), group_list(&name));
+                    ok = false;
+                    continue;
+                }
+            };
+            let what = format!("each of {name}");
+            let mut nets: Vec<Reference> = Vec::new();
+            for item in items {
+                let Some(found) = self.referred(item, &what, GROUPED.kinds, GROUPED.reach) else {
+                    ok = false;
+                    continue;
+                };
+                let as_written = written(&found);
+                if nets.iter().any(|seen| written(seen) == as_written) {
+                    self.error(item.range(), names::twice(&name, &as_written));
+                    ok = false;
+                    continue;
+                }
+                nets.push(found);
+            }
+            groups.push(NetGroup {
+                name,
+                place: self.place(at).into(),
+                nets,
+                ..Default::default()
+            });
+        }
+        ok.then_some(groups)
+    }
+
+    /// A wiring ablation's `largest`, `expr`: a whole number of classes, one
+    /// or more.
+    fn largest(&mut self, expr: &Py) -> Option<u32> {
+        let found = match expr {
+            Py::NumberLiteral(number) => match &number.value {
+                Number::Int(int) => int
+                    .as_u64()
+                    .and_then(|count| u32::try_from(count).ok())
+                    .filter(|count| *count > 0),
+                _ => None,
+            },
+            _ => None,
+        };
+        if found.is_none() {
+            let what = "largest is a whole number of classes of capacitance, at least 1, as 40";
+            return self.fail(
+                expr.range(),
+                match expr {
+                    Py::Name(name) => names::not_written(what, &name.id),
+                    _ => what.to_string(),
+                },
+            );
+        }
+        found
     }
 
     /// `altered(bench().<name>, testbench(...), keyword = ..., at = pvt(...))`:

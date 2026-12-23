@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Lists that share an item and are no one list: branches from the middle of another, and a list
+    that starts with another's last item in the other direction, on other layers, under another
+    `when` or beside contacts.
+"""
+
+gf180 = pdk() == "gf180mcuD"
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair),
+                a := column(net("outn")),
+                b := column(net("outn")),
+                c := column(net("outn")),
+                d := column(net("outn")),
+                e := column(net("outn")),
+                right_end(pair),
+            ],
+            rows = [
+                t := track(wire(net("outn"), a, b, c, d, e)),
+                pair := row("M1 M2 | M2 M1", sd = "up"),
+            ],
+        ),
+    ],
+    statements = [
+        left_to_right(a, b, c),
+        left_to_right(a, d, c),
+        left_to_right(b, e),
+        top_to_bottom(c, d),
+        left_to_right(c, d, layers = ["m3"]),
+        left_to_right(c, d, when = gf180),
+        left_to_right(c, inner(contact_set(right(pair), net("tail")))),
+        left_to_right(outer(contact_set(left(pair), net("tail"))), a),
+    ],
+)

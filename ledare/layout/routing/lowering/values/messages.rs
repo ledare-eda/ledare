@@ -73,8 +73,8 @@ use num_bigint::BigInt;
 use placed::Align;
 use placed_rust_proto::ledare::rows as view;
 use request::{
-    BoundLine, Circuit, Drawing, Edge, LineAxis, LineSource, LineTerm, MirrorSource, Placed,
-    PlacedLine, Request, RoomRequest, Rule,
+    BoundLine, Circuit, Drawing, Edge, GridAxis, LineAxis, LineSource, LineTerm, MirrorSource,
+    Placed, PlacedLine, Request, RoomRequest, RowsMidway, Rule,
 };
 use results::{
     Band, Before, Candidates, Choices, Clusters, Crossing, CutChoice, DecidedBounds, DecidedLevels,
@@ -256,6 +256,11 @@ fn placed_of(message: &lowering::Placed, field: &str) -> Result<Placed, String> 
         native_rows.as_ref(),
         &format!("{field}.bound_lines"),
     )?;
+    let grid_axis = message
+        .grid_axis
+        .as_option()
+        .map(|axis| grid_axis_of(axis, native_rows.as_ref(), &format!("{field}.grid_axis")))
+        .transpose()?;
     Ok(Placed {
         shapes,
         extent,
@@ -264,6 +269,48 @@ fn placed_of(message: &lowering::Placed, field: &str) -> Result<Placed, String> 
         frozen: message.frozen,
         native_rows,
         bound_lines,
+        grid_axis,
+    })
+}
+
+/// The axis of `message`, refused where it states no name, is midway between
+/// no rows, or names a row that `rows` hold none of, or one row as both, whose
+/// middle no gap moves.
+fn grid_axis_of(
+    message: &lowering::GridAxis,
+    rows: Option<&Rows>,
+    field: &str,
+) -> Result<GridAxis, String> {
+    if message.name.is_empty() {
+        return Err(format!("{field}.name: empty"));
+    }
+    if message.midway.is_empty() {
+        return Err(format!("{field}.midway: empty"));
+    }
+    let midway = (message.midway.iter().enumerate())
+        .map(|(i, pair)| {
+            let field = format!("{field}.midway[{i}]");
+            for (row, which) in [(&pair.upper, "upper"), (&pair.lower, "lower")] {
+                if !rows.is_some_and(|rows| rows.rows.iter().any(|r| r.name == *row)) {
+                    return Err(format!("{field}.{which}: no native row {}", quoted(row)));
+                }
+            }
+            if pair.upper == pair.lower {
+                return Err(format!(
+                    "{field}: {} both the upper row and the lower",
+                    quoted(&pair.upper)
+                ));
+            }
+            Ok(RowsMidway {
+                upper: pair.upper.clone(),
+                lower: pair.lower.clone(),
+                twice_nm: pair.twice_nm,
+            })
+        })
+        .collect::<Result<_, String>>()?;
+    Ok(GridAxis {
+        name: message.name.clone(),
+        midway,
     })
 }
 

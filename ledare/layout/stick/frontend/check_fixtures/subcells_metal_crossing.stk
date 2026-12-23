@@ -49,7 +49,7 @@ def core():
             ),
         ],
         statements = [
-            above(t_outp, t_inn),
+            top_to_bottom(t_outp, t_inn),
         ],
     )
 

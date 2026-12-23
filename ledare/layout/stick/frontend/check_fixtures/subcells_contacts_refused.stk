@@ -35,7 +35,7 @@ def load():
             ),
         ],
         statements = [
-            above(t_gate, t_outp),
+            top_to_bottom(t_gate, t_outp),
         ],
     )
 
@@ -78,6 +78,6 @@ layout(
         ),
     ],
     statements = [
-        above(t_outp, t_inn),
+        top_to_bottom(t_outp, t_inn),
     ],
 )

@@ -11,6 +11,9 @@
 //!   in its flat netlist (`flat_devices`, the crate `signoff_devices`'
 //!   walk), and placed in a testbench, with where each of its terminals'
 //!   nets is in a simulation of it (`placed_in`);
+//! - of a block extracted from its layout (`Under`), each unit of a device in
+//!   the device's place, a card in a module of its own, and the wiring and the
+//!   cards of no device in one instance, `rest`;
 //! - at a DC state, the nets inside the block that the operating point
 //!   probes (`current_probes`), then a copy of each device held at its
 //!   terminals' voltages there (`held_devices`);
@@ -30,11 +33,12 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use buffa::{EnumValue, MessageField};
-use circuit::devices::{self, Kind};
+use circuit::devices::{self, Kind, PassiveKinds, module_passive_kinds};
 use circuit::{canonical, names, validate};
+use circuit_rust_proto::ledare::cards::{Card, card::Element};
 use circuit_rust_proto::ledare::{
-    Connection, CurrentSource, Device, Instance, Module, Mosfet, Netlist, Package, Polarity, Port,
-    SourceValue, VoltageSource, device, module, port,
+    Cards, Connection, CurrentSource, Device, Instance, Module, Mosfet, Netlist, Package, Polarity,
+    Port, SourceValue, VoltageSource, device, module, port,
 };
 use quantity_rust_proto::ledare::Quantity;
 use signoff_devices::Placed;
@@ -42,6 +46,25 @@ use signoff_readings::{Class, Raised};
 use spec_fixtures::compile;
 
 use crate::extract::Analysis;
+use crate::extracted::{CARD, Extraction, Unit, one_unit, unit_name};
+
+/// The block under test that sign-off's own testbenches measure: its circuit,
+/// whose devices they place, or the extraction of its layout, whose cards they
+/// place in the devices' stead, each unit of a device apart.
+#[derive(Clone, Copy, Debug)]
+pub struct Under<'a> {
+    pub circuit: &'a Package,
+    pub extracted: Option<&'a Extraction>,
+}
+
+impl<'a> From<&'a Package> for Under<'a> {
+    fn from(circuit: &'a Package) -> Under<'a> {
+        Under {
+            circuit,
+            extracted: None,
+        }
+    }
+}
 
 /// The ground of every testbench that these build, its one port, as the
 /// Python's `schematic.GROUND`.
@@ -153,7 +176,14 @@ fn where_of(
 /// simulation of `bench` (operating_point.py's `_flat_devices`), and the
 /// instance that places it; refused where `bench` places it otherwise
 /// than once.
-pub(crate) fn placed_in(bench: &Package, dut: &Package) -> Result<(Instance, Vec<Found>), Raised> {
+pub(crate) fn placed_in<'a>(
+    bench: &Package,
+    dut: impl Into<Under<'a>>,
+) -> Result<(Instance, Vec<Found>), Raised> {
+    let Under {
+        circuit: dut,
+        extracted,
+    } = dut.into();
     let module = top(bench)?;
     let instances = netlist(module).map_or(&[][..], |found| &found.instances[..]);
     let placed: Vec<&Instance> = instances.iter().filter(|i| i.module == dut.top).collect();
@@ -192,15 +222,71 @@ pub(crate) fn placed_in(bench: &Package, dut: &Package) -> Result<(Instance, Vec
             device: placed.device,
             instances: placed.instances,
         })
-        .collect();
+        .collect::<Vec<Found>>();
+    let found = match extracted {
+        None => found,
+        Some(extracted) => extracted
+            .units
+            .iter()
+            .map(|unit| unit_in(unit, &found[unit.device], &instance.name))
+            .collect(),
+    };
     Ok((instance.clone(), found))
+}
+
+/// `unit` of the device that `of` is, placed in the testbench whose instance
+/// `placing` places the block: one unit of the device, named by its card
+/// (`unit_name`), each terminal at the extraction's node.
+fn unit_in(unit: &Unit, of: &Found, placing: &str) -> Found {
+    Found {
+        flat: unit_name(&of.flat, &unit.card.name),
+        device: one_unit(&of.device),
+        nets: unit
+            .pins
+            .iter()
+            .map(|(terminal, node)| (terminal.clone(), node_at(node, placing)))
+            .collect(),
+        instances: of.instances.clone(),
+        inside: of.inside.clone(),
+    }
+}
+
+/// Where the extraction's node `node` is in the testbench, as `where_of` says
+/// it of a net: in the instance `placing`, a port's own node too, which a 0 V
+/// source joins to the testbench's net that the port is on (`port_meter`).
+fn node_at(node: &str, placing: &str) -> Vec<String> {
+    vec![placing.to_string(), node.to_string()]
+}
+
+/// Of a block extracted from its layout, each port with the net of testbench
+/// `bench` that it is on; none of a schematic.
+pub(crate) fn port_nets(bench: &Package, dut: Under<'_>) -> Result<Vec<(String, String)>, Raised> {
+    if dut.extracted.is_none() {
+        return Ok(Vec::new());
+    }
+    let (placed, _) = placed_in(bench, dut.circuit)?;
+    Ok(placed
+        .connections
+        .into_iter()
+        .map(|c| (c.port, c.net))
+        .collect())
+}
+
+/// The metered testbench's 0 V source of the block's `at`th port, of a block
+/// extracted from its layout, whose current, from the testbench's net into the
+/// block, is what its units and its wiring take there.
+pub(crate) fn port_meter(at: usize) -> String {
+    format!("VMETERED_PORT{at}")
 }
 
 /// The nets inside the block, each by the path of instances to it in
 /// `bench`, "DUT/X1/mid", which the operating point of `bench` probes so
 /// that `held_devices` reads them, sorted, each once (operating_point.py's
 /// `current_probes`).
-pub fn current_probes(bench: &Package, dut: &Package) -> Result<Vec<String>, Raised> {
+pub fn current_probes<'a>(
+    bench: &Package,
+    dut: impl Into<Under<'a>>,
+) -> Result<Vec<String>, Raised> {
     let (_, found) = placed_in(bench, dut)?;
     let probes: BTreeSet<String> = found
         .iter()
@@ -445,15 +531,26 @@ fn copy(name: &str, device: &Device, nets: &BTreeMap<String, String>) -> Result<
 /// point of `bench` probed at `current_probes`, gives the terminal's net:
 /// each `D<k>`, in the order of `flat_devices` (operating_point.py's
 /// `held_devices`), a device drawing the same current at the same voltages.
-pub fn held_devices(bench: &Package, dut: &Package, point: &Analysis) -> Result<Package, Raised> {
+pub fn held_devices<'a>(
+    bench: &Package,
+    dut: impl Into<Under<'a>>,
+    point: &Analysis,
+) -> Result<Package, Raised> {
+    let dut = dut.into();
     let (_, found) = placed_in(bench, dut)?;
     let mut held = Testbench::default();
+    let mut cards = UnitModules::default();
     for (k, placed) in found.iter().enumerate() {
         let mut nets = BTreeMap::new();
         for (terminal, at) in &placed.nets {
             let net = held.net(format!("n{k}_{terminal}"));
-            let (inner, inside) = at.split_last().expect("a net at least");
-            let volts = point.scalar_v(inner, inside)?;
+            // The extraction's nodes are the testbench's own (`metered`).
+            let volts = if dut.extracted.is_some() {
+                point.scalar_v(&flat_net(at), &[])?
+            } else {
+                let (inner, inside) = at.split_last().expect("a net at least");
+                point.scalar_v(inner, inside)?
+            };
             held.device(voltage_source(
                 format!("V{k}_{terminal}"),
                 value(volts, 0.0),
@@ -462,9 +559,172 @@ pub fn held_devices(bench: &Package, dut: &Package, point: &Analysis) -> Result<
             ))?;
             nets.insert(terminal.clone(), net);
         }
-        held.device(copy(&format!("D{k}"), &placed.device, &nets)?)?;
+        let name = format!("D{k}");
+        match dut.extracted {
+            Some(extracted) => cards.place(&mut held, &name, &extracted.units[k], &nets)?,
+            None => held.device(copy(&name, &placed.device, &nets)?)?,
+        }
     }
     held.build("currents", vec![ground()])
+}
+
+/// The modules of the units that a testbench places, one of each card but for
+/// its name and its nets.
+#[derive(Default)]
+struct UnitModules {
+    cards: Vec<Card>,
+}
+
+/// The pin of a unit's module that its card's pin `at` is on.
+fn pin(at: usize) -> String {
+    format!("t{at}")
+}
+
+/// A port of a module of cards.
+fn plain_port(name: String) -> Port {
+    Port {
+        name,
+        direction: EnumValue::from(port::Direction::INOUT),
+        ..Default::default()
+    }
+}
+
+impl UnitModules {
+    /// Places `unit` in `bench` as `name`, the terminal of each of its pins on
+    /// its net of `nets`: an instance of its card's module.
+    fn place(
+        &mut self,
+        bench: &mut Testbench,
+        name: &str,
+        unit: &Unit,
+        nets: &BTreeMap<String, String>,
+    ) -> Result<(), Raised> {
+        let mut card = unit.card.clone();
+        card.name = CARD.to_string();
+        if let Some(Element::Device(device)) = &mut card.element {
+            for (at, net) in device.nets.iter_mut().enumerate() {
+                *net = pin(at);
+            }
+        }
+        let at = self.cards.iter().position(|found| *found == card);
+        let at = at.unwrap_or_else(|| {
+            self.cards.push(card.clone());
+            self.cards.len() - 1
+        });
+        let module = Module {
+            name: format!("{UNIT_MODULE}{at}"),
+            kind: EnumValue::from(module::Kind::MANUFACTURABLE),
+            ports: (0..unit.pins.len()).map(|at| plain_port(pin(at))).collect(),
+            body: Some(module::Body::Cards(Box::new(Cards {
+                cards: vec![card],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let instance = Instance {
+            name: name.to_string(),
+            module: module.name.clone(),
+            connections: unit
+                .pins
+                .iter()
+                .enumerate()
+                .map(|(at, (terminal, _))| Connection {
+                    port: pin(at),
+                    net: nets[terminal].clone(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        bench.instance(&instance, vec![module])
+    }
+}
+
+/// What the name of a unit's module starts with.
+const UNIT_MODULE: &str = "ledare_unit_";
+
+/// The instance `placing` of what is left of `extracted` without its units,
+/// each of its `nodes` a port of it, on the net
+/// that `at` gives the node.
+fn rest(
+    extracted: &Extraction,
+    placing: &str,
+    at: impl Fn(&str) -> String,
+) -> Result<(Instance, Module), Raised> {
+    let ports: BTreeMap<&str, String> = extracted
+        .nodes()
+        .into_iter()
+        .enumerate()
+        .map(|(at, node)| (node, format!("ledare_node_{at}")))
+        .collect();
+    let mut module = extracted.rest.clone();
+    let Some(module::Body::Cards(cards)) = &mut module.body else {
+        return Err(refused(format!("{} has no cards", module.name)));
+    };
+    for card in &mut cards.cards {
+        let nets = match &mut card.element {
+            Some(Element::Device(device)) => &mut device.nets,
+            Some(Element::Resistor(ideal) | Element::Capacitor(ideal)) => &mut ideal.nets,
+            None => continue,
+        };
+        for net in nets {
+            if let Some(port) = ports.get(net.as_str()) {
+                net.clone_from(port);
+            }
+        }
+    }
+    module.ports = ports.values().cloned().map(plain_port).collect();
+    let instance = Instance {
+        name: placing.to_string(),
+        module: module.name.clone(),
+        connections: ports
+            .iter()
+            .map(|(node, port)| Connection {
+                port: port.clone(),
+                net: at(node),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    Ok((instance, module))
+}
+
+/// Which of the PDK's passive kinds `bench` places, a testbench of `dut`'s
+/// (`devices::pdk_passive_kinds`): of a module of the extraction's cards,
+/// those among them.
+pub fn passive_kinds(bench: &Package, dut: Under<'_>) -> PassiveKinds {
+    bench
+        .modules
+        .iter()
+        .map(|module| match dut.extracted {
+            Some(found)
+                if module.name == found.rest.name || module.name.starts_with(UNIT_MODULE) =>
+            {
+                found.passives
+            }
+            _ => module_passive_kinds(module),
+        })
+        .fold(PassiveKinds::NONE, PassiveKinds::union)
+}
+
+/// What the netlister reads of the modules of cards that `bench` places of
+/// `extracted`: the scale of their fingers' stress, where the extraction has
+/// one.
+pub fn annotated_cards(bench: &Package, dut: Under<'_>) -> Vec<compile::Annotated> {
+    let Some(scale) = dut.extracted.and_then(|found| found.stress_scale) else {
+        return Vec::new();
+    };
+    bench
+        .modules
+        .iter()
+        .filter(|module| matches!(module.body, Some(module::Body::Cards(_))))
+        .map(|module| compile::Annotated {
+            module: module.name.clone(),
+            stress_scale: Some(scale),
+            ..Default::default()
+        })
+        .collect()
 }
 
 /// Which devices of `dut` [`metered_with_mode`] isolates through 0 V sources
@@ -478,6 +738,9 @@ pub enum Metering {
     /// `diode_bias`, `hot_carriers`, `resistor_currents`, and
     /// `preferred_resistor_currents`).
     ResistorsOnly,
+    /// None: the operating point of an extraction, whose nodes are the
+    /// testbench's own.
+    None,
 }
 
 impl Metering {
@@ -486,6 +749,7 @@ impl Metering {
         match self {
             Metering::All => true,
             Metering::ResistorsOnly => matches!(device.kind, Some(device::Kind::PdkResistor(_))),
+            Metering::None => false,
         }
     }
 }
@@ -500,6 +764,9 @@ pub struct Metered {
     pub package: Package,
     pub unsaved_nets: Vec<String>,
     pub has_meters: bool,
+    /// The path in the testbench of each MOSFET of the block that it places,
+    /// whose channel's current a simulation of it keeps.
+    pub mosfets: Vec<Vec<String>>,
 }
 
 /// A copy of testbench `bench`, which places `dut` once, with `dut`'s
@@ -516,7 +783,7 @@ pub struct Metered {
 /// refuses, as it copies the bench's devices and then its instances; a net
 /// of `bench` named as one inside `dut`, which the copy would join; and a
 /// name that it would give twice.
-pub fn metered(bench: &Package, dut: &Package) -> Result<Package, Raised> {
+pub fn metered<'a>(bench: &Package, dut: impl Into<Under<'a>>) -> Result<Package, Raised> {
     metered_with_mode(bench, dut, Metering::All).map(|found| found.package)
 }
 
@@ -524,9 +791,9 @@ pub fn metered(bench: &Package, dut: &Package) -> Result<Package, Raised> {
 /// (`metered<k>_<terminal>`) added to the testbench so callers can omit them
 /// from deck saves (`Simulation.unsaved_nets`) and read each terminal's
 /// voltage from its circuit net (`flat_net`) instead.
-pub fn metered_with_unsaved(
+pub fn metered_with_unsaved<'a>(
     bench: &Package,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
 ) -> Result<(Package, Vec<String>), Raised> {
     let found = metered_with_mode(bench, dut, Metering::All)?;
     Ok((found.package, found.unsaved_nets))
@@ -537,11 +804,12 @@ pub fn metered_with_unsaved(
 /// flat as `METERED<k>` (preserving `flat_devices` numbering for channel
 /// currents and terminal voltages), connected directly to their circuit nets
 /// (`flat_net`) with no 0 V sources or synthetic meter nets.
-pub fn metered_with_mode(
+pub fn metered_with_mode<'a>(
     bench: &Package,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     mode: Metering,
 ) -> Result<Metered, Raised> {
+    let dut = dut.into();
     let (placed, found) = placed_in(bench, dut)?;
     let module = top(bench)?;
     let empty = Netlist::default();
@@ -583,8 +851,35 @@ pub fn metered_with_mode(
             clashes.join(", ")
         )));
     }
+    let mut cards = UnitModules::default();
+    if let Some(extracted) = dut.extracted {
+        let ports: HashMap<&str, &str> = placed
+            .connections
+            .iter()
+            .map(|c| (c.port.as_str(), c.net.as_str()))
+            .collect();
+        let (instance, module) = rest(extracted, &placed.name, |node| {
+            flat_net(&node_at(node, &placed.name))
+        })?;
+        copied.instance(&instance, vec![module])?;
+        for (at, port) in extracted.rest.ports.iter().enumerate() {
+            let outer = ports.get(port.name.as_str()).ok_or_else(|| {
+                refused(format!(
+                    "{} doesn't connect the extraction's port {}",
+                    bench.top, port.name
+                ))
+            })?;
+            copied.device(voltage_source(
+                port_meter(at),
+                value(0.0, 0.0),
+                outer,
+                &flat_net(&node_at(&port.name, &placed.name)),
+            ))?;
+        }
+    }
     let mut unsaved = Vec::new();
     let mut has_meters = false;
+    let mut mosfets = Vec::new();
     for (k, device) in found.iter().enumerate() {
         let mut nets = BTreeMap::new();
         if mode.meters(&device.device) {
@@ -607,7 +902,22 @@ pub fn metered_with_mode(
                 nets.insert(terminal.clone(), flat_net(at));
             }
         }
-        copied.device(copy(&format!("METERED{k}"), &device.device, &nets)?)?;
+        let name = format!("METERED{k}");
+        let mosfet = matches!(device.device.kind, Some(device::Kind::Mosfet(_)));
+        match dut.extracted {
+            Some(extracted) => {
+                cards.place(&mut copied, &name, &extracted.units[k], &nets)?;
+                if mosfet {
+                    mosfets.push(vec![name, CARD.to_string()]);
+                }
+            }
+            None => {
+                copied.device(copy(&name, &device.device, &nets)?)?;
+                if mosfet {
+                    mosfets.push(vec![name]);
+                }
+            }
+        }
     }
     let ports = module
         .ports
@@ -623,6 +933,7 @@ pub fn metered_with_mode(
         package: copied.build("metered", ports)?,
         unsaved_nets: unsaved,
         has_meters,
+        mosfets,
     })
 }
 
@@ -636,7 +947,7 @@ pub(crate) fn flat_net(at: &[String]) -> String {
 /// The metered testbench's 0 V source of the `k`th device's `terminal`,
 /// `VMETERED<k>_<terminal>`, whose current, from p, the net, through it to
 /// n, the terminal, is the current into the terminal.
-fn meter(k: usize, terminal: &str) -> String {
+pub(crate) fn meter(k: usize, terminal: &str) -> String {
     format!("VMETERED{k}_{terminal}")
 }
 
@@ -645,7 +956,7 @@ fn meter(k: usize, terminal: &str) -> String {
 /// voltage source (`Source`), each by its name in the testbench, which the
 /// stage's index binds to the vector of the simulation's plot
 /// (index.proto's `Bindings.nets` and `Bindings.sources`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum MeteredVector {
     Net(String),
     Source(String),
@@ -653,11 +964,18 @@ pub enum MeteredVector {
     /// testbench's net that it is on (proposals/done/names_and_terminals.md,
     /// step 5).
     Reading(String),
+    /// The currents through several sources, each unit's of a device of an
+    /// extraction, whose sum is the current into the device's terminal.
+    Sources(Vec<String>),
+    /// The mean of the voltages of the testbench's nets, each with its weight:
+    /// of a terminal of a device of an extraction, its units'; of a port of an
+    /// instance, its points'.
+    Mean(Vec<(String, f64)>),
 }
 
 /// A path of the testbench into the block, as a look writes it, and the
 /// vector of a simulation of the metered testbench that is it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct MeteredPath {
     pub path: String,
     pub vector: MeteredVector,
@@ -677,18 +995,28 @@ pub struct MeteredPath {
 /// that a port of an instance inside the block is the net that it is on;
 /// the terminals in the order of `flat_devices`, each device's in its
 /// card's order. Refused where `bench` places `dut` otherwise than once.
-pub fn metered_paths(bench: &Package, dut: &Package) -> Result<Vec<MeteredPath>, Raised> {
+pub fn metered_paths<'a>(
+    bench: &Package,
+    dut: impl Into<Under<'a>>,
+) -> Result<Vec<MeteredPath>, Raised> {
     metered_paths_with_mode(bench, dut, Metering::All)
 }
 
 /// Like [`metered_paths`], publishing `MeteredVector::Source` entries only for
 /// devices that [`metered_with_mode`] meters under `mode`, while still
 /// publishing every net (`Net`) and terminal/pin voltage (`Reading`).
-pub fn metered_paths_with_mode(
+pub fn metered_paths_with_mode<'a>(
     bench: &Package,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     mode: Metering,
 ) -> Result<Vec<MeteredPath>, Raised> {
+    let Under {
+        circuit: dut,
+        extracted,
+    } = dut.into();
+    if let Some(extracted) = extracted {
+        return extracted_paths(bench, dut, extracted, mode);
+    }
     let (placed, found) = placed_in(bench, dut)?;
     let mut nets: BTreeMap<String, String> = BTreeMap::new();
     for device in &found {
@@ -772,6 +1100,102 @@ pub fn metered_paths_with_mode(
         vector: MeteredVector::Reading(net),
     }));
     Ok(paths)
+}
+
+/// As [`metered_paths_with_mode`], of the metered copy of a testbench that
+/// places the extraction `extracted` of `dut`: each net of the schematic that
+/// the extraction has by its name; the current into each terminal of each
+/// device, of its units'; the voltage at it, their mean; and that at each port
+/// of each instance, as the extraction places its points.
+fn extracted_paths(
+    bench: &Package,
+    dut: &Package,
+    extracted: &Extraction,
+    mode: Metering,
+) -> Result<Vec<MeteredPath>, Raised> {
+    let (placed, found) = placed_in(bench, dut)?;
+    let net = |node: &str| flat_net(&node_at(node, &placed.name));
+    let nodes = extracted.nodes();
+    let mut nets: BTreeMap<String, String> = BTreeMap::new();
+    for inside in found.iter().flat_map(|device| &device.inside) {
+        let node = extraction_name(inside);
+        if nodes.contains(node.as_str()) {
+            nets.insert(format!("{}/{}", placed.name, inside.join("/")), net(&node));
+        }
+    }
+    let mut paths: Vec<MeteredPath> = nets
+        .into_iter()
+        .map(|(path, net)| MeteredPath {
+            path,
+            vector: MeteredVector::Net(net),
+        })
+        .collect();
+    let mut voltages = Vec::new();
+    for (at, device) in found.iter().enumerate() {
+        let units: Vec<(usize, &Unit)> = extracted
+            .units
+            .iter()
+            .enumerate()
+            .filter(|(_, unit)| unit.device == at)
+            .collect();
+        let mut named = vec![placed.name.as_str()];
+        named.extend(device.instances.iter().map(String::as_str));
+        named.push(&device.device.name);
+        let named = named.join("/");
+        for (terminal, _) in &device.nets {
+            let path = format!("{named}.{terminal}");
+            if mode.meters(&device.device) {
+                paths.push(MeteredPath {
+                    path: path.clone(),
+                    vector: MeteredVector::Sources(
+                        units.iter().map(|(k, _)| meter(*k, terminal)).collect(),
+                    ),
+                });
+            }
+            if is_body(&device.device, terminal) || units.is_empty() {
+                continue;
+            }
+            let weight = 1.0 / units.len() as f64;
+            let terms = units
+                .iter()
+                .flat_map(|(_, unit)| unit.pins.iter())
+                .filter(|(pin, _)| pin == terminal)
+                .map(|(_, node)| (net(node), weight))
+                .collect();
+            voltages.push(MeteredPath {
+                path,
+                vector: MeteredVector::Mean(terms),
+            });
+        }
+    }
+    paths.extend(voltages);
+    let mut pins: BTreeMap<String, Vec<(String, f64)>> = BTreeMap::new();
+    for pin in &extracted.pins {
+        let bound = pin.points.iter().filter(|point| !point.nodes.is_empty());
+        let points = bound.clone().count();
+        let terms: Vec<(String, f64)> = bound
+            .flat_map(|point| &point.nodes)
+            .map(|read| (net(&read.node), read.weight / points as f64))
+            .collect();
+        if !terms.is_empty() {
+            let path = circuit_references::pin(&pin.instance, &pin.pin);
+            pins.insert(format!("{}/{path}", placed.name), terms);
+        }
+    }
+    paths.extend(pins.into_iter().map(|(path, terms)| MeteredPath {
+        path,
+        vector: MeteredVector::Mean(terms),
+    }));
+    Ok(paths)
+}
+
+/// The name that an extraction gives the net at `inside`, its path inside the
+/// block: `XX1.XX3.mid` of `["X1", "X3", "mid"]`.
+fn extraction_name(inside: &[String]) -> String {
+    let (net, instances) = inside.split_last().expect("a net at least");
+    instances.iter().rev().fold(net.clone(), |name, instance| {
+        net_names::inside(instance, &name)
+    })
 }
 
 /// Whether `terminal` of `device` is its body, which no reading takes: a
