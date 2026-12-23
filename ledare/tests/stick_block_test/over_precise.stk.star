@@ -63,9 +63,9 @@ def layout():
         )
         a_column = _column("a")
         n_column = _column("n")
-        left_of(g_column, a_column, n_column, layers = ["m4"])
-        left_of(bound(xp), a_column)
-        left_of(bound(xp), n_column)
+        left_to_right(g_column, a_column, n_column, layers = ["m4"])
+        left_to_right(bound(xp), a_column)
+        left_to_right(bound(xp), n_column)
         ports = [
             expose(port("g"), g_column),
             expose(port("a"), run(a_column)),
@@ -77,7 +77,7 @@ def layout():
     else:
         a_column = _held_column(xp, "a")
         n_column = _held_column(xp, "n")
-        left_of(a_column, n_column, layers = ["m4"], own = True)
+        left_to_right(a_column, n_column, layers = ["m4"], own = True)
         ports = [
             expose(port("a"), run(a_column)),
             expose(port("n"), run(n_column)),

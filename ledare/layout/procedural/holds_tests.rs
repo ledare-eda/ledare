@@ -124,12 +124,12 @@ fn the_holds_refuse_their_arguments_in_their_words() {
              itself, `rail_bound(ground)`",
         ),
         (
-            "top_to_bottom()\ntop_to_bottom()".to_string(),
-            "`top_to_bottom` is stated twice, first at line 3",
+            "mirrored_fill()\nmirrored_fill()".to_string(),
+            "`mirrored_fill` is stated twice, first at line 3",
         ),
         (
-            "top_to_bottom(why = \"\")".to_string(),
-            "`top_to_bottom` takes no `why`: its keyword is `axis`",
+            "mirrored_fill(why = \"\")".to_string(),
+            "`mirrored_fill` takes no `why`: its keyword is `axis`",
         ),
         (
             "alike([(loads, pair), (pair, tail)])".to_string(),
@@ -150,11 +150,11 @@ fn the_holds_refuse_their_arguments_in_their_words() {
              two adjacent rows of one frame, the first above the second",
         ),
         (
-            format!("{COLUMN}\nleft_of(column, bound(loads), own = 1)"),
+            format!("{COLUMN}\nleft_to_right(column, bound(loads), own = 1)"),
             "`own` is an int: True or False",
         ),
         (
-            format!("{COLUMN}\nleft_of(column, bound(loads), label = \"\")"),
+            format!("{COLUMN}\nleft_to_right(column, bound(loads), label = \"\")"),
             "`label` is \"\": how the lowering's reasons name the order, a str of one character \
              or more, or None for its name",
         ),
@@ -259,13 +259,13 @@ fn a_column_is_held_within_a_rows_bound_by_its_points_and_a_landing_at_a_rails_e
 #[test]
 fn an_order_of_their_own_shapes_names_a_contacts_support() {
     let shown = graph(&format!(
-        "{COLUMN}\nleft_of(column, support(\"pair.outp.sd.3\"), own = True)\nabove(column, \
-         support(\"pair.outp.sd.3\"), layers = [\"m3\"])"
+        "{COLUMN}\nleft_to_right(column, support(\"pair.outp.sd.3\"), own = True)\n\
+         top_to_bottom(column, support(\"pair.outp.sd.3\"), layers = [\"m3\"])"
     ));
     for line in [
-        "  left_of(column, native.pair.outp.sd.3, own = True): column left of \
+        "  left_to_right(column, native.pair.outp.sd.3, own = True): column left of \
          native.pair.outp.sd.3, own, labelled \n",
-        "  above(column, native.pair.outp.sd.3, layers = [m3]): column above \
+        "  top_to_bottom(column, native.pair.outp.sd.3, layers = [m3]): column above \
          native.pair.outp.sd.3 on m3, labelled \n",
         "  native.pair.outp.sd.3: test.stk.star:2:87: the support of the rows' pin \
          `pair.outp.sd.3`, as the rows place it\n",
@@ -277,21 +277,22 @@ fn an_order_of_their_own_shapes_names_a_contacts_support() {
 #[test]
 fn an_order_carries_the_label_that_the_script_gives_it_else_none() {
     let shown = graph(&format!(
-        "{COLUMN}\nleft_of(column, bound(loads), label = \"left_of(col, loads)\")\n\
-         above(column, bound(tail))"
+        "{COLUMN}\nleft_to_right(column, bound(loads), label = \"left_to_right(col, loads)\")\n\
+         top_to_bottom(column, bound(tail))"
     ));
     for line in [
-        "  left_of(column, row.loads): column left of row.loads, labelled left_of(col, loads)\n",
-        "  above(column, row.tail): column above row.tail, labelled \n",
+        "  left_to_right(column, row.loads): column left of row.loads, labelled \
+         left_to_right(col, loads)\n",
+        "  top_to_bottom(column, row.tail): column above row.tail, labelled \n",
     ] {
         assert!(shown.contains(line), "{line}\n{shown}");
     }
 }
 
 #[test]
-fn top_to_bottom_asks_for_fill_mirrored_across_the_middle() {
+fn mirrored_fill_asks_for_fill_mirrored_across_the_middle() {
     assert!(
-        graph("top_to_bottom()")
+        graph("mirrored_fill()")
             .contains("top to bottom: asks for fill mirrored across the middle row\n")
     );
     assert!(!graph("").contains("top to bottom"));
@@ -336,22 +337,22 @@ fn dac(body: &str) -> String {
 fn an_order_names_a_cell_pin_that_only_interface_takes_by_its_support() {
     let pins = "pins = contacts(comparator, net(\"vdd\"))\nj = junction(\"j\", layer = \"m3\")";
     let ret = "return interface(exports = [expose(port(\"vdd\"), pins[0])])";
-    let refused = dac_outcome(&dac(&format!("{pins}\nleft_of(j, pins[0])\n{ret}")));
+    let refused = dac_outcome(&dac(&format!("{pins}\nleft_to_right(j, pins[0])\n{ret}")));
     assert!(
         refused.contains(
-            "the order `left_of(j, comparator.XC.vdd)` names the route point `comparator.XC.vdd`, at \
-             the cell's pin `comparator.XC.vdd`, which nothing of the graph meets, so that it is \
+            "the order `left_to_right(j, comparator.XC.vdd)` names the route point \
+             `comparator.XC.vdd`, at the cell's pin `comparator.XC.vdd`, which nothing of the graph meets, so that it is \
              no node of the graph: name the pin's support, `support(\"comparator.XC.vdd\")`, \
              which stands for its route point as the rows place it"
         ),
         "{refused}"
     );
     let shown = dac_outcome(&dac(&format!(
-        "{pins}\nleft_of(j, support(pins[0]), own = True)\n{ret}"
+        "{pins}\nleft_to_right(j, support(pins[0]), own = True)\n{ret}"
     )));
     assert!(
         shown.contains(
-            "  left_of(j, native.comparator.XC.vdd, own = True): j left of \
+            "  left_to_right(j, native.comparator.XC.vdd, own = True): j left of \
              native.comparator.XC.vdd, own, labelled \n"
         ),
         "{shown}"

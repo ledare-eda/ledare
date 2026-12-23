@@ -22,7 +22,7 @@ def _quad(m1, m2, m3, m4, g1l, g1r, d1l, d1r, g2l, g2r, d2l, d2r, inner_gap):
             exact_gap(tie, lower, inner_gap),
         ],
     )
-    top_to_bottom(axis = tie)
+    mirrored_fill(axis = tie)
 
     # Left vertical m3 vss rail through bottom, tie, and top rails, mirrored across x = 0.
     v_bot = via("bot.vl.via", bottom = "m1", top = "m3")
@@ -77,7 +77,7 @@ def _quad(m1, m2, m3, m4, g1l, g1r, d1l, d1r, g2l, g2r, d2l, d2r, inner_gap):
     )
     vl_parts = [v_bot, v_tie, v_top, r_bot, r_tie, r_top, b_vl_bot, b_vl_top, vl_b, vl_lo, vl_hi, vl_t]
     for held in rows:
-        left_of(vl_hi, bound(held), name = held.name + ".left")
+        left_to_right(vl_hi, bound(held), name = held.name + ".left")
 
     # Tie upper and lower sources to top and bottom rails.
     for k, s in enumerate(contacts(upper, net("vss"))):
@@ -121,10 +121,10 @@ def _quad(m1, m2, m3, m4, g1l, g1r, d1l, d1r, g2l, g2r, d2l, d2r, inner_gap):
         for k in range(len(ud_nodes) - 1)
     ]
 
-    above(ud_segs[0], bound(upper), name = "ud.above")
-    above(bound(top), ud_segs[0], name = "ud.below_top")
-    above(bound(upper), ug_segs[0], name = "ug.below")
-    above(ug_segs[0], bound(tie), name = "ug.above_tie")
+    top_to_bottom(ud_segs[0], bound(upper), name = "ud.above")
+    top_to_bottom(bound(top), ud_segs[0], name = "ud.below_top")
+    top_to_bottom(bound(upper), ug_segs[0], name = "ug.below")
+    top_to_bottom(ug_segs[0], bound(tie), name = "ug.above_tie")
 
     # Mirror upper-left wiring and vl across x = 0 to form upper-right wiring and vr.
     att_x = {
@@ -146,7 +146,7 @@ def _quad(m1, m2, m3, m4, g1l, g1r, d1l, d1r, g2l, g2r, d2l, d2r, inner_gap):
     )
     vr_hi = right_half.counterpart(vl_hi)
     for held in rows:
-        left_of(bound(held), vr_hi, name = held.name + ".right")
+        left_to_right(bound(held), vr_hi, name = held.name + ".right")
 
     # Mirror upper wiring across horizontal axis (tie) to lower half.
     att_y = {}
@@ -204,14 +204,14 @@ def layout():
     left = frame(
         "left",
         [stage_a],
-        top_to_bottom = True,
+        mirrored_fill = True,
         axis = stage_a,
     )
     stage_b = cell("stage_b", subcell(stage_two))
     right = frame(
         "right",
         [stage_b],
-        top_to_bottom = True,
+        mirrored_fill = True,
         axis = stage_b,
     )
     bias_row = row("bias_row", "M9", sd = "down")
@@ -268,7 +268,7 @@ def layout():
         t_nodes = v_lands + [c_top]
         for k in range(len(t_nodes) - 1):
             segment(tag + "_tr_top%d" % k, t_nodes[k], t_nodes[k + 1], layer = "m4", direction = "right")
-        left_of(bound(stage), c_top, name = tag + ".vss_right")
+        left_to_right(bound(stage), c_top, name = tag + ".vss_right")
         segment(tag + "_col", c_mid, c_top, layer = "m3", direction = "up")
         cols.append(c_mid)
     gnd_via = via("gnd.m2", bottom = "m1", top = "m2")

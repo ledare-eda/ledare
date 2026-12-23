@@ -5,8 +5,8 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: say order where it is meant
 
-**Draft for review, 2026-12-23.** Nothing here is implemented. No Bazel target
-was run for it. The counts are of the blocks' `.stk` files at `f6e728d45`.
+**Agreed 2026-12-23.** The script half of step 1 is implemented. The counts are
+of the blocks' `.stk` files at `f6e728d45`.
 
 A stick diagram has two problems with order. Where an order is meant, it is
 often spread over many separate statements. Where none is meant, a wire's text
@@ -156,15 +156,15 @@ the `layers` of each list, and lists with different `layers` stay apart.
 
 ### Scripts
 
-Scripts get the same two words. Of the 43 calls of `left_of` and `above` in the
-blocks' scripts, 15 already pass more than two things. `name`, `own` and `label`
-stay as they are.
+Scripts get the same two words. Of the 43 calls of `left_of` and `above` that
+the blocks' scripts had, 15 already passed more than two things. `name`, `own`
+and `label` stay as they are.
 
-`top_to_bottom()` is taken there today. It asks for the metal fill to be
-mirrored across the middle row, and its name doesn't mention fill. No block's
-script calls it, only Ledare's own tests. Rename it to `mirrored_fill()`, and
-the option `frame(top_to_bottom = True)` to `mirrored_fill = True`. Both keep
-their `axis`. The sign-off report already uses the word for this.
+`top_to_bottom()` was taken there. It asked for the metal fill to be mirrored
+across the middle row, and its name didn't mention fill. No block's script
+called it, only Ledare's own tests. It becomes `mirrored_fill()`, and the option
+`frame(top_to_bottom = True)` becomes `mirrored_fill = True`. Both keep their
+`axis`. The sign-off report already uses the word for this.
 
 ### What else has to follow
 
@@ -382,7 +382,8 @@ other two parts don't depend on it.
 ## Steps
 
 1. **Ordered statements,** in diagrams and scripts, with the rename of
-   `top_to_bottom()`. Every drawing should stay as it is.
+   `top_to_bottom()`. Every drawing should stay as it is. The scripts' half is
+   implemented.
 2. **The viewer's hover,** after step 1, if its prototype is worth keeping.
 3. **The trial,** on a branch. It doesn't depend on steps 1 and 2.
 4. **The join forms,** by the trial's outcome, so that blocks migrate once.

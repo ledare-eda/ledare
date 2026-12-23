@@ -85,10 +85,10 @@ def one():
 
     # The drain's foot between the row and its tap, and on m3 the gate's and
     # the drain's columns left of the ground's.
-    above(bound(m), foot, bound(ground_row), name = "drain_lane")
-    left_of(gate_column, ground, layers = ["m3"], name = "gate_ground")
-    left_of(foot, ground, layers = ["m3"], name = "foot_ground")
-    left_of(drain_column, ground, layers = ["m3"], name = "drain_ground")
+    top_to_bottom(bound(m), foot, bound(ground_row), name = "drain_lane")
+    left_to_right(gate_column, ground, layers = ["m3"], name = "gate_ground")
+    left_to_right(foot, ground, layers = ["m3"], name = "foot_ground")
+    left_to_right(drain_column, ground, layers = ["m3"], name = "drain_ground")
     return interface(
         exports = [
             expose(net("g"), gate_column),

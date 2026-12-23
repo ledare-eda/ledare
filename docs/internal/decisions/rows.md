@@ -165,7 +165,7 @@ geometrically equivalent rows like `L1 . M1 . R1` over `L2 M2 R2` pass while
 geometrically differing rows like `L1 . M1 . R1` over `L2 / M2 / R2` are refused
 on placed geometry) or passive rows (capacitors, capacitor units, or resistors)
 under a checked whole-frame `mirror_y` in Stick, or of placement-checked
-`mirror_y` passive rows (never `half_turn`) under `top_to_bottom(...)` called
+`mirror_y` passive rows (never `half_turn`) under `mirrored_fill(...)` called
 before single-frame `place_rows(..., images = ...)` in a script — carrying
 `Part.top_to_bottom` (strictly the subcell's own fill/axis declaration, never
 inherited from callees and conferring no pair credit by itself),
@@ -189,9 +189,9 @@ subcell that *does* state a whole-frame `mirror_y` may also write `within` or
 `half_turn`, and only whole-frame `mirror_y` earns `Part.top_to_bottom_devices`
 credit; scripts' `procedural/frames.rs::images_in` refuses pairing two distinct
 passive rows in a multi-frame subcell, under `"half_turn"` in any subcell, or in
-a single-frame subcell without `top_to_bottom(...)` before `place_rows(...)`
+a single-frame subcell without `mirrored_fill(...)` before `place_rows(...)`
 (while flat multi-frame block layouts keep their existing midpoint axis height
-behavior for `frame(..., top_to_bottom = True, images = [(_, _, "half_turn")])`
+behavior for `frame(..., mirrored_fill = True, images = [(_, _, "half_turn")])`
 in `frames.rs::axis_in` and `recorder.rs::frame_fills`). Inside a subcell,
 `statement_transistor_images` feeds verified transistor `DeclaredFrame.images`
 into `pictured` *after* `let axis = ...` so a local top-to-bottom transistor
@@ -208,7 +208,7 @@ top-to-bottom-only pair triggers the parent's `|` check or left-to-right fill; a
 wrapper borrowing an unpaired vertical axis like `M5 | M5` from a callee beside
 unmirrored `M1 / M2` has empty `left_to_right_devices` and is refused rather
 than credited or mirroring fill; unmirrored devices beside a rail-only
-`top_to_bottom` declaration get zero pair credit; and a wrapper composing
+`mirrored_fill` declaration get zero pair credit; and a wrapper composing
 verified `top_to_bottom_devices` from a callee still credits those verified
 pairs even with `part.top_to_bottom = false`). Partial-unit capacitor pairs
 split across subcells keep `Part.pictured` / `|` rules. A row of cells is

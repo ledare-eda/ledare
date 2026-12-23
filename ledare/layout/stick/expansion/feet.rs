@@ -17,7 +17,7 @@
 //! bound and the via, the via below the bound where the legs leave down
 //! and above it where they leave up, with their pads, on every layer
 //! ([`Expander::feet_orders`]), beside the channel's ordinary order, as a
-//! script states `above(bound(row), track)` of each piece. It holds a via
+//! script states `top_to_bottom(bound(row), track)` of each piece. It holds a via
 //! on a track farther out in the channel too. So does every other via on
 //! the wire's metal whose stack takes the plates' metal, a column's where it
 //! joins the wire, beside the row's end, on that metal alone, where nothing

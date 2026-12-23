@@ -22,7 +22,7 @@ def matched(name, pair, signal, mate, terminals, side, bounds):
         about = (a, b),
     )
     for i, landing in enumerate([first.landing, second.counterpart(first.landing)]):
-        above(bounds[0], landing, bounds[1], name = "%s.channel%d" % (name, i))
+        top_to_bottom(bounds[0], landing, bounds[1], name = "%s.channel%d" % (name, i))
     return [expose(port(signal), first.escape), expose(port(mate), second.counterpart(first.escape))]
 
 def layout():

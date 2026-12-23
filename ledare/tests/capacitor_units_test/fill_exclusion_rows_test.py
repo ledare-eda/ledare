@@ -470,8 +470,8 @@ def _channel(row, below):
     segment(row.name + ".b1.stub", foot, landing, layer = plate, direction = "down")
     drop = via(row.name + ".b1.drop", bottom = column, top = above_plate)
     track = segment(row.name + ".b1.track", landing, drop, layer = above_plate, direction = "right")
-    above(bound(row), track, name = row.name + ".b1.held")
-    above(name = row.name + ".channel", *([bound(row), track] + below))
+    top_to_bottom(bound(row), track, name = row.name + ".b1.held")
+    top_to_bottom(name = row.name + ".channel", *([bound(row), track] + below))
     return drop
 
 def _top(row):
@@ -490,16 +490,16 @@ def layout():
     lower_drop = _channel(lower, {lower_below})
 
     top_col = _column("top", [_top(lower), _top(upper)])
-    left_of(top_col, bound(upper), name = "top.upper")
-    left_of(top_col, bound(lower), name = "top.lower")
+    left_to_right(top_col, bound(upper), name = "top.upper")
+    left_to_right(top_col, bound(lower), name = "top.lower")
 
     b1_col = _column("b1", [lower_drop, upper_drop])
     rail_end = route_point("tie.end", source = "tie.rail")
     vss_drop = via("vss.drop", bottom = "m1", top = column)
     segment("vss.rail", rail_end, vss_drop, layer = "m1", direction = "right", continues = True)
     vss_col = _column("vss", [vss_drop])
-    left_of(bound(upper), b1_col, vss_col, name = "cols.upper")
-    left_of(bound(lower), b1_col, name = "cols.lower")
+    left_to_right(bound(upper), b1_col, vss_col, name = "cols.upper")
+    left_to_right(bound(lower), b1_col, name = "cols.lower")
     return interface(exports = [expose(port("top"), run(top_col)), expose(port("b1"), run(b1_col)), expose(port("vss"), run(vss_col))])
 """
 
@@ -866,8 +866,8 @@ def _channel(row, below):
     segment(row.name + ".b1.stub", foot, landing, layer = plate, direction = "down")
     drop = via(row.name + ".b1.drop", bottom = column, top = above_plate)
     track = segment(row.name + ".b1.track", landing, drop, layer = above_plate, direction = "right")
-    above(bound(row), track, name = row.name + ".b1.held")
-    above(name = row.name + ".channel", *([bound(row), track] + below))
+    top_to_bottom(bound(row), track, name = row.name + ".b1.held")
+    top_to_bottom(name = row.name + ".channel", *([bound(row), track] + below))
     return drop
 
 def _top(row):
@@ -888,14 +888,14 @@ def layout():
     lower_drop = _channel(lower, [])
 
     top_col = _column("top", [_top(lower), _top(upper)])
-    left_of(top_col, bound(upper), name = "top.upper")
-    left_of(top_col, bound(mid), name = "top.mid")
-    left_of(top_col, bound(lower), name = "top.lower")
+    left_to_right(top_col, bound(upper), name = "top.upper")
+    left_to_right(top_col, bound(mid), name = "top.mid")
+    left_to_right(top_col, bound(lower), name = "top.lower")
 
     b1_col = _column("b1", [lower_drop, upper_drop])
-    left_of(bound(upper), b1_col, name = "cols.upper")
-    left_of(bound(mid), b1_col, name = "cols.mid")
-    left_of(bound(lower), b1_col, name = "cols.lower")
+    left_to_right(bound(upper), b1_col, name = "cols.upper")
+    left_to_right(bound(mid), b1_col, name = "cols.mid")
+    left_to_right(bound(lower), b1_col, name = "cols.lower")
 
     return interface(exports = [
         expose(port("top"), run(top_col)),

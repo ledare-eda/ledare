@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Refusal probe: a script subcell calling `top_to_bottom(axis = top)` over
+"""Refusal probe: a script subcell calling `mirrored_fill(axis = top)` over
 side-by-side `M1 / M2` with no `|` and no mirror correspondence must receive no
-pair credit from `top_to_bottom` alone and be refused."""
+pair credit from `mirrored_fill` alone and be refused."""
 
 def _port_of(of, pins):
     """Build a single- or multi-site port from `pins` with any required connection."""
@@ -19,7 +19,7 @@ def core():
       The authored physical interface.
     """
     top = rail("top", net("vss"))
-    top_to_bottom(axis = top)
+    mirrored_fill(axis = top)
     pair = row("pair", "M1 / M2", sd = "up")
     place_rows([
         top,

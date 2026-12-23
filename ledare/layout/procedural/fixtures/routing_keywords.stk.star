@@ -72,8 +72,8 @@ def layout():
         about = (inp, inn),
         free = ["x"],
     )
-    left_of(lift, supply.spine, tail.spine, layers = ["m2"], name = "spines")
-    above(landing, reach.landing, layers = ["m3", "via2"])
+    left_to_right(lift, supply.spine, tail.spine, layers = ["m2"], name = "spines")
+    top_to_bottom(landing, reach.landing, layers = ["m3", "via2"])
     return interface(
         exports = [
             expose(port("vdd"), run(supply.buses[0])),

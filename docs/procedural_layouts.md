@@ -280,7 +280,7 @@ before it.
 **Frames stand side by side** where `place_rows` is given frames in place of
 rows, as a diagram's frames stand ([stick_format.md](stick_format.md)), placed
 by `place_rows`:
-`frame(name, rows, gaps = [...], images = [...], top_to_bottom = ..., axis = ...)`
+`frame(name, rows, gaps = [...], images = [...], mirrored_fill = ..., axis = ...)`
 declares a frame, its rows from the top down with the gaps between them, any
 top-to-bottom row image pairs, and whether its strip of the fill is mirrored top
 to bottom and about what (below), which states nothing until `place_rows` takes
@@ -289,7 +289,7 @@ an axis of its own, the gaps between neighbouring frames in its `gaps`, each
 given the two frames, and `align`, where they stand level: `"top"`, `"bottom"`,
 or a tuple of rows, one of each frame, left to right, each a rail (tap row or
 resistor/diode body rail), a single-subcell `cells` row whose subcell records a
-horizontal axis (`top_to_bottom(axis = ...)` or a stick subcell's `mirror_y`,
+horizontal axis (`mirrored_fill(axis = ...)` or a stick subcell's `mirror_y`,
 not quarter-turned), or a self-image passive row declared in
 `images = [(r, r)]`, standing level at their horizontal axes (whose `2 * y`
 coordinates must agree modulo `2 * grid`). Placement spaces frames side by side
@@ -315,14 +315,14 @@ a `|`, or two resistor rows with the same `tap` side (naming which row's `tap`
 to flip for inward or outward taps), duplicate or conflicting pairs, and pairing
 two different rows inside a multi-frame subcell, under `"half_turn"` inside a
 subcell (a half turn turns across x as well as y, not a horizontal reflection),
-or inside a single-frame subcell that has not called `top_to_bottom(...)` before
+or inside a single-frame subcell that has not called `mirrored_fill(...)` before
 `place_rows(...)` are refused at the call. Each pair is held as two rows that
 are images of each other as drawn, about their own midline: the keyword places
 no row, holds no gap equal, and states nothing of a frame-wide axis, wires, or
 cell fill. Where rows either side of a rail must stand at equal distances the
 script states `alike`, its wires' symmetry with `image` or `correspondence`, and
-top-to-bottom fill with `top_to_bottom()`, or of a frame among several with
-`frame(..., top_to_bottom = True, axis = ...)`, which may take the frame's
+top-to-bottom fill with `mirrored_fill()`, or of a frame among several with
+`frame(..., mirrored_fill = True, axis = ...)`, which may take the frame's
 `images` as its axis height. The host writes declarations.proto's frames, each
 named, with the frames' `gaps` and `align`, each stated gap with its source, the
 script's file and the line of its word's call, as Stick's front end writes a
@@ -335,8 +335,8 @@ own, so a frame may be named as one of its rows, as a diagram's front end names
 a frame without a label by its top labelled band. One frame, rows and frames in
 one list, a row in two frames or in a frame and the list, `align` left out of
 frames or given of rows, a frame that no `place_rows` takes, and
-`top_to_bottom()` of frames, which a frame among several states of itself
-instead (`frame(..., top_to_bottom = True)`), are refused, at their calls or
+`mirrored_fill()` of frames, which a frame among several states of itself
+instead (`frame(..., mirrored_fill = True)`), are refused, at their calls or
 once the script has run; a frame's name and its rows the rows' crate checks, as
 Python's `frame` does. **A matched group's centroids** are held as Stick's
 expansion holds a diagram's, by the one check that both make, once the script
@@ -399,20 +399,20 @@ records the height, which the placement moves into the frame; one that turns its
 subcell a quarter, which lays the subcell's axis across, or places none or other
 cells beside it, is refused at the call, and one whose callee's own layout
 declares no top-to-bottom axis (a wrapper without its own
-`top_to_bottom(axis = ...)`) is refused at the host before drawing. A subcell's
-script of one frame's `top_to_bottom()` takes `axis` alike, a rail, a `mirror_y`
+`mirrored_fill(axis = ...)`) is refused at the host before drawing. A subcell's
+script of one frame's `mirrored_fill()` takes `axis` alike, a rail, a `mirror_y`
 correspondence's name or a row of cells, held to the rows once the script has
 run — in a subcell, single-frame `mirror_y` `images` pairs (never `half_turn`)
 are checked alongside an explicit `axis` (or used alone when `axis` is omitted),
 refusing disagreement before writing `Geometry.twice_axis_y` (see
 [layout.md, Fill](layout.md#fill)); in a flat multi-frame block layout, a
 frame's `images` (including `half_turn`) supply its midpoint axis height as
-before. Call `top_to_bottom(...)` before `place_rows(...)` when the subcell
+before. Call `mirrored_fill(...)` before `place_rows(...)` when the subcell
 pairs passive rows with `mirror_y` `images` so the plan records its own
 top-to-bottom flag (`Part.top_to_bottom`) and placement-checked passive pairs
 (`Part.top_to_bottom_devices`, tracked apart from explicit vertical `|` pairs in
 `Part.left_to_right_devices`, with no borrowing an unpaired vertical axis for
-unmirrored pairs); `top_to_bottom(...)` alone never credits unmirrored
+unmirrored pairs); `mirrored_fill(...)` alone never credits unmirrored
 transistor rows and is never inherited by a wrapper from its callees. The
 block's own layout of one frame mirrors its fill about its drawn box's middle
 row, which reads no source, and refuses `axis` once the script has run, as Stick
@@ -699,9 +699,9 @@ for k, foot in enumerate(contacts(upper, net("b1"))):
     landing = via("upper.b1.via%d" % k, bottom = plate, top = above_plate)
     segment("upper.b1.stub%d" % k, foot, landing, layer = plate, direction = "down")
 ...
-above(bound(upper), track_b1, name = "upper.b1.held0")
-above(bound(upper), track_bd, name = "upper.bd.held0")
-above(bound(upper), track_b1, track_bd, bound(lower), name = "upper.channel")
+top_to_bottom(bound(upper), track_b1, name = "upper.b1.held0")
+top_to_bottom(bound(upper), track_bd, name = "upper.bd.held0")
+top_to_bottom(bound(upper), track_b1, track_bd, bound(lower), name = "upper.channel")
 ```
 
 ## Subcells
@@ -965,7 +965,7 @@ def layout():
   pairs that the subcell owns whole — verified top-to-bottom pair membership
   (`Part.top_to_bottom_devices`): placement-checked passive rows paired by
   single-frame `mirror_y` `place_rows(..., images = ...)` (never `half_turn`)
-  after `top_to_bottom(...)`, composed device-by-device across lone 0°/180°
+  after `mirrored_fill(...)`, composed device-by-device across lone 0°/180°
   callees (`Part.top_to_bottom` itself records only the subcell's own
   top-to-bottom fill / axis declaration, is never inherited from callees, and
   confers no pair credit for unmirrored transistors; vertical `|` pairs are
@@ -1227,7 +1227,7 @@ its ties by:
 | `image` | its name, a list of things | `kind`, `attach`, `about`, `free = []` | an image, whose `counterpart(thing)` is a thing's |
 | `correspondence` | its name, a list of pairs of nodes | `kind`, `about = None`, `free = []`, `unpaired = []` | None |
 | `interface` | — | `exports = []`, `landmarks = []`, `guarantees = []`, `requires_from_parent = []` | the block's or subcell's returned physical interface (`expose(...)`, `forward(...)`, `forward_group(...)`, `run(...)`, `union(...)`, `abut(...)`, `reaches(...)`, `continuable(...)`, `line_at(...)`, `connect(...)`) |
-| `left_of`, `above` | two things or more | `layers = []`, `name = None`, `own = False`, `label = None` | None |
+| `left_to_right`, `top_to_bottom` | two things or more | `layers = []`, `name = None`, `own = False`, `label = None` | None |
 | `max_centre_distance` | two things, nm or None | `along = "x"` | None |
 | `within` | a thing, a rows' object | `end = None`, `layers = []`, `points = False`, `name = None`, `label = None` | None |
 | `rail_bound` | a tap row |  | its rail, `native.<row>.rail`, for orders and withins |
@@ -1346,19 +1346,19 @@ its ties by:
   reach("reached", lower, landing = kept.landing, side = "up")
   ```
 
-- **`left_of` and `above`** are one order of their things, left to right or from
-  the top down, named `name` or else by their text: the graph's nodes and
-  segments, and the rows' objects, a row's `bound`, a tap row's `rail_bound` and
-  a pin's `support`. `own = True` orders their own shapes alone, their pads
-  apart (graph.proto's `SpatialOrder.own`), as Stick's expansion orders a
-  column's run against what it passes, a wire's body apart from its end pads.
-  `label` is how the lowering's reasons name it (`SpatialOrder.label`), as a
-  diagram's order carries its statement's text, `left_of(a, b)`, for a script
-  that means to write a diagram's order exactly; without it the label is empty,
-  and the lowering names the order by its name. A graph's order from the bottom
-  up is `above` of its items reversed. A script orders only what it states, so
-  it has no `unordered`, which frees a diagram's column from an order that its
-  columns' text writes.
+- **`left_to_right` and `top_to_bottom`** are one order of their things, left to
+  right or from the top down, named `name` or else by their text: the graph's
+  nodes and segments, and the rows' objects, a row's `bound`, a tap row's
+  `rail_bound` and a pin's `support`. `own = True` orders their own shapes
+  alone, their pads apart (graph.proto's `SpatialOrder.own`), as Stick's
+  expansion orders a column's run against what it passes, a wire's body apart
+  from its end pads. `label` is how the lowering's reasons name it
+  (`SpatialOrder.label`), as a diagram's order carries its statement's text,
+  `left_of(a, b)`, for a script that means to write a diagram's order exactly;
+  without it the label is empty, and the lowering names the order by its name. A
+  graph's order from the bottom up is `top_to_bottom` of its items reversed. A
+  script orders only what it states, so it has no `unordered`, which frees a
+  diagram's column from an order that its columns' text writes.
 
 - **`max_centre_distance(a, b, length, along = "x")`** is Stick's: the graph's
   distance, `a` and `b` at most `length` nm apart along `along`, each held by
@@ -1629,7 +1629,7 @@ script has run, and the drawing step states the statements together.
 **What a diagram's symmetry statements say of the drawing as a whole a script
 states itself,** as it states its images:
 
-- **`top_to_bottom()`** asks for the block's fill to be mirrored across the
+- **`mirrored_fill()`** asks for the block's fill to be mirrored across the
   drawn box's middle row as well as across its axis (`Expanded.top_to_bottom`,
   `Cell.top_to_bottom`), as a one-frame stick diagram does by `mirror_y` without
   `within`: for a block whose schematic declares mirror images, fill inside the
@@ -1655,11 +1655,11 @@ states itself,** as it states its images:
   (single-frame `mirror_y` `images` — never `half_turn` — are always checked
   alongside an explicit `axis`, or used alone when `axis` is omitted, and
   disagreeing sources are refused before writing `Geometry.twice_axis_y`;
-  calling `top_to_bottom(...)` before `place_rows(...)` also lets single-frame
+  calling `mirrored_fill(...)` before `place_rows(...)` also lets single-frame
   `mirror_y` `images` pair passive rows into `Part.top_to_bottom_devices`, while
   conferring no pair credit by itself); the block's own layout refuses `axis`,
   as its fill reads no source.
-- **`frame(..., top_to_bottom = True, axis = ...)`** asks for that frame's strip
+- **`frame(..., mirrored_fill = True, axis = ...)`** asks for that frame's strip
   of the fill to be mirrored top to bottom about its axis height, as a diagram's
   frame does by its `mirror_y` without `within` (`Cell.strips`;
   [layout.md, Fill](layout.md#fill)). A script's correspondence belongs to no
@@ -1672,7 +1672,7 @@ states itself,** as it states its images:
   axis, the height that its cell records, moved where the row places it. Any
   `mirror_y` `images` on the frame (never `half_turn`) are always checked
   alongside `axis` (or used alone when `axis` is omitted), and every source must
-  agree on one height. `top_to_bottom = True` with neither (or with only
+  agree on one height. `mirrored_fill = True` with neither (or with only
   `half_turn` `images`), `axis` without it, an `axis` that names a row of the
   frame that is neither a rail nor such a row of cells, a row of cells whose
   callee's own layout declares no top-to-bottom axis, and an `axis` that names

@@ -20,8 +20,8 @@ def layout():
         name = "mirror.vss.sd.strap" if k == 0 else "mirror.vss.sd.strap.%d" % (k + 1)
         vss_straps.append(segment(name, contact, g_rail, layer = "m1", direction = "down"))
     diode = segment("mirror.iin.sd.diode", contacts(mirror, net("iin"))[0], gate(mirror, net("iin"))[0], layer = "m1", direction = "up")
-    above(bound(mirror), iout.taps[0], name = "order.mirror.iout.sd.collect.via0.row.mirror")
-    above(iout.taps[0], rail_bound(ground), name = "order.native.ground.rail.mirror.iout.sd.collect.via0")
+    top_to_bottom(bound(mirror), iout.taps[0], name = "order.mirror.iout.sd.collect.via0.row.mirror")
+    top_to_bottom(iout.taps[0], rail_bound(ground), name = "order.native.ground.rail.mirror.iout.sd.collect.via0")
     return interface(
         exports = [
             expose(port("iout"), iout.buses[0]),

@@ -96,9 +96,9 @@ def _channel(row, nets, below):
             )
             if k == 0:
                 tracks.append(track)
-            above(bound(row), track, name = "%s.%s.held%d" % (row.name, signal.name, k))
+            top_to_bottom(bound(row), track, name = "%s.%s.held%d" % (row.name, signal.name, k))
         drops[signal] = drop
-    above(name = row.name + ".channel", *([bound(row)] + tracks + [below]))
+    top_to_bottom(name = row.name + ".channel", *([bound(row)] + tracks + [below]))
     return drops
 
 def _top(row):
@@ -154,7 +154,7 @@ def layout():
 
     top_column = _column("top", [_top(row) for row in reversed(rows)])
     for row in rows + [tie]:
-        left_of(top_column, bound(row), name = "top." + row.name)
+        left_to_right(top_column, bound(row), name = "top." + row.name)
 
     bit_nets = [net(name) for name in ("b7", "b6", "b5", "b4", "b3", "b2", "b1", "b0", "bd")]
     bit_columns = [
@@ -167,7 +167,7 @@ def layout():
     vss_column = _column("vss", [vss_drop])
     columns = bit_columns + [vss_column]
     for row in rows:
-        left_of(name = "columns." + row.name, *([bound(row)] + columns))
+        left_to_right(name = "columns." + row.name, *([bound(row)] + columns))
     return interface(
         exports = [expose(port("top"), run(top_column))] +
                   [expose(port(signal), run(col)) for signal, col in zip(bit_nets, bit_columns)] +

@@ -20,7 +20,7 @@ def layout():
     ex = via("extra_x", bottom = "m3", top = "m4", at = tm, cuts = "two_x")
     via("extra_y", bottom = "m2", top = "m3", at = tm, cuts = "two_y")
     a_mid_l = access("a_mid_l", tm, layer = "m4", side = "down")
-    above(ex, a_mid_l.landing, name = "drop", layers = ["m4"])
+    top_to_bottom(ex, a_mid_l.landing, name = "drop", layers = ["m4"])
     v_mid_r = access("v_mid_r", route_point("t_mid_r", source = x2.port("a").site()), layer = "m4", side = "down").landing
     mid_seg = segment("s_mid", a_mid_l.landing, v_mid_r, layer = "m4", direction = "right")
 
@@ -38,7 +38,7 @@ def layout():
     vss_mid = segment("s_vss_m", v_vss_l, v_vss_r, layer = "m4", direction = "right")
     segment("s_vss_r", v_vss_r, boundary("b_vss_r", layer = "m4", side = "right"), layer = "m4", direction = "right")
 
-    above(vdd_mid, vss_mid, mid_seg, name = "m4_stack")
+    top_to_bottom(vdd_mid, vss_mid, mid_seg, name = "m4_stack")
 
     return interface(
         exports = [

@@ -59,13 +59,13 @@ def layout():
     segment("y_mid", yn_via, yp_via, layer = "m3", direction = "up", min_width = PIN_WIDTH)
     y_top = segment("y_top", yp_via, boundary("y_top_b", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
 
-    above(bound(vdd_rail), bound(pmos_row), a_l, bound(nmos_row), yn_via, bound(vss_rail), name = "inv_stack")
-    above(bound(vdd_rail), yp_via, a_l, name = "yp_stack")
-    left_of(a_col_up, vdd_col_up, layers = ["m3"], name = "a_left_vdd")
-    left_of(vdd_col_up, bound(pmos_row), name = "vdd_left_rows")
-    left_of(bound(pmos_row), vss_col_up, name = "rows_left_vss")
-    left_of(vdd_col_up, y_top, layers = ["m3"], name = "vdd_left_y")
-    left_of(y_top, vss_col_up, layers = ["m3"], name = "y_left_vss")
+    top_to_bottom(bound(vdd_rail), bound(pmos_row), a_l, bound(nmos_row), yn_via, bound(vss_rail), name = "inv_stack")
+    top_to_bottom(bound(vdd_rail), yp_via, a_l, name = "yp_stack")
+    left_to_right(a_col_up, vdd_col_up, layers = ["m3"], name = "a_left_vdd")
+    left_to_right(vdd_col_up, bound(pmos_row), name = "vdd_left_rows")
+    left_to_right(bound(pmos_row), vss_col_up, name = "rows_left_vss")
+    left_to_right(vdd_col_up, y_top, layers = ["m3"], name = "vdd_left_y")
+    left_to_right(y_top, vss_col_up, layers = ["m3"], name = "y_left_vss")
 
     return interface(
         exports = [

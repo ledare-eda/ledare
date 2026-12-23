@@ -403,7 +403,7 @@ fn the_reviews_wells_across_the_axis_are_refused() {
          or below the middle row, joined to shapes across it, which gdstk may cut into polygons \
          otherwise than at their parts, and the fill doesn't read which it mirrored; the layout \
          asked for its fill to be mirrored across the middle (by a `mirror_y` without `within` in \
-         a one-frame stick diagram, or `top_to_bottom()` in a script); draw each shape there as a \
+         a one-frame stick diagram, or `mirrored_fill()` in a script); draw each shape there as a \
          rectangle that reaches past the line, one across it or two that overlap past it: \
          [(-10000, 0), (10000, 0), (10000, 10000), (-10000, 10000)]"
     );

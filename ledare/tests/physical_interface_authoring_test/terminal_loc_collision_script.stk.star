@@ -59,12 +59,12 @@ def receiver():
     segment("y_mid", yn_via, yp_via, layer = "m3", direction = "up", min_width = PIN_WIDTH)
     y_top = segment("y_top", yp_via, boundary("y_top_b", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
 
-    above(bound(vdd_rail), yp_via, bound(pmos_row), a_l, bound(nmos_row), yn_via, bound(vss_rail), name = "inv_stack")
-    left_of(a_col_up, vdd_col_up, layers = ["m3"], name = "a_left_vdd")
-    left_of(vdd_col_up, bound(pmos_row), name = "vdd_left_rows")
-    left_of(bound(pmos_row), vss_col_up, name = "rows_left_vss")
-    left_of(vdd_col_up, y_top, layers = ["m3"], name = "vdd_left_y")
-    left_of(y_top, vss_col_up, layers = ["m3"], name = "y_left_vss")
+    top_to_bottom(bound(vdd_rail), yp_via, bound(pmos_row), a_l, bound(nmos_row), yn_via, bound(vss_rail), name = "inv_stack")
+    left_to_right(a_col_up, vdd_col_up, layers = ["m3"], name = "a_left_vdd")
+    left_to_right(vdd_col_up, bound(pmos_row), name = "vdd_left_rows")
+    left_to_right(bound(pmos_row), vss_col_up, name = "rows_left_vss")
+    left_to_right(vdd_col_up, y_top, layers = ["m3"], name = "vdd_left_y")
+    left_to_right(y_top, vss_col_up, layers = ["m3"], name = "y_left_vss")
 
     return interface(
         exports = [
@@ -108,7 +108,7 @@ def layout():
     v_vss_r = land("v_vss_r", route_point("t_vss_r", source = xr.site(net("vss"))), top = "m4")
     s_vss = segment("s_vss", v_vss_l, v_vss_r, layer = "m4", direction = "right")
 
-    above(s_vdd, s_yl, s_vss, name = "m4_stack")
+    top_to_bottom(s_vdd, s_yl, s_vss, name = "m4_stack")
 
     return interface(
         exports = [

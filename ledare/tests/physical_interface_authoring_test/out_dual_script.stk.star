@@ -30,7 +30,7 @@ def layout():
     v_vss_r = land("v_vss_r", route_point("t_vss_r", source = x2.port("vss").site()), top = "m4")
     s_vss = segment("s_vss", v_vss_l, v_vss_r, layer = "m4", direction = "right")
 
-    above(s_vdd, s_a, s_y, s_vss, name = "m4_stack")
+    top_to_bottom(s_vdd, s_a, s_y, s_vss, name = "m4_stack")
 
     return interface(
         exports = [

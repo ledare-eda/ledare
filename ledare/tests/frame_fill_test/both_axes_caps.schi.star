@@ -6,7 +6,7 @@ each, with parasitic symmetry, beside an unpaired MIM capacitor CB
 (cb_a..cb_b) and a no-connect ground port vss. The Step 9 dual-axis fixture
 (`subcell_mirror_y_both_axes_caps.stk.star`) draws C1 and C2 in a subcell
 mirrored both left to right (`C1 | C2`, `C2 | C1`) and top to bottom
-(`top_to_bottom()` + `images = [("upper", "lower")]`), verifying its parent
+(`mirrored_fill()` + `images = [("upper", "lower")]`), verifying its parent
 strip keeps both `axis_x` and `twice_axis_y`."""
 
 ports([

@@ -22,7 +22,7 @@ def layout():
     out_r = land("out_r", route_point("t_out_r", source = x1.port("outp").site()), top = "m4")
     s_out = segment("s_out", out_l, out_r, layer = "m4", direction = "right")
 
-    above(s_in, s_out, layers = ["m4"], name = "in_above_out")
+    top_to_bottom(s_in, s_out, layers = ["m4"], name = "in_above_out")
 
     return interface(
         exports = [

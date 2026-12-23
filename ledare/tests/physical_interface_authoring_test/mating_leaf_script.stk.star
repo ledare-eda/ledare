@@ -76,9 +76,9 @@ def layout():
     y_top = segment("y_top", yp_via, boundary("y_top_b", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
     segment("y_bot", yn_via, boundary("y_bot_b", layer = "m3", side = "bottom"), layer = "m3", direction = "down", min_width = PIN_WIDTH)
 
-    above(bound(vdd_rail), yp_via, bound(pmos_row), a_l, bound(nmos_row), yn_via, bound(vss_rail), name = "inv_stack")
-    left_of(a_col_up, bound(pmos_row), name = "a_left_rows")
-    left_of(a_col_up, y_top, layers = ["m3"], name = "a_left_y")
+    top_to_bottom(bound(vdd_rail), yp_via, bound(pmos_row), a_l, bound(nmos_row), yn_via, bound(vss_rail), name = "inv_stack")
+    left_to_right(a_col_up, bound(pmos_row), name = "a_left_rows")
+    left_to_right(a_col_up, y_top, layers = ["m3"], name = "a_left_y")
 
     statement(line_at(midline(a_col_up), x = -3000))
 

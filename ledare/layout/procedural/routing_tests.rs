@@ -116,8 +116,8 @@ fn the_routing_words_refuse_their_arguments_in_their_words() {
              route point on",
         ),
         (
-            "left_of(junction(\"j\", layer = \"m1\"))",
-            "`left_of` orders two things or more, and is given 1",
+            "left_to_right(junction(\"j\", layer = \"m1\"))",
+            "`left_to_right` orders two things or more, and is given 1",
         ),
     ] {
         assert_eq!(refusal(routing), message, "{routing}");
@@ -201,7 +201,7 @@ fn a_keyword_written_none_is_left_out() {
          v = via(\"v\", bottom = \"m1\", top = \"m2\", at = t, cuts = None)\n\
          s = segment(\"s\", j, v, layer = \"m2\", direction = \"up\", min_width = None, continues = None)\n\
          a = access(\"a\", bias, layer = \"m2\", side = \"up\", cuts = None)\n\
-         left_of(j, v, layers = None, name = None)\n\
+         left_to_right(j, v, layers = None, name = None)\n\
          return interface(exports = [expose(port(\"vss\"), s)])",
     );
     for line in [
@@ -210,7 +210,7 @@ fn a_keyword_written_none_is_left_out() {
         "  via v m1 to m2 at t",
         "  s on m2: j up to v",
         "  vss at s",
-        "  left_of(j, v): j left of v, labelled ",
+        "  left_to_right(j, v): j left of v, labelled ",
     ] {
         assert!(shown.lines().any(|l| l == line), "{line}\n{shown}");
     }

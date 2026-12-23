@@ -106,7 +106,7 @@ def tile(r):
             )
             if k == 0:
                 tracks.append(track)
-            above(bound(declared), track, name = "r.%s.held%d" % (name, k))
+            top_to_bottom(bound(declared), track, name = "r.%s.held%d" % (name, k))
         drops.setdefault(signal, []).append(drop)
 
     # Under the tracks, one of top's from its column to the row's last
@@ -116,13 +116,13 @@ def tile(r):
     end = junction("r.top.guard_end", layer = above_plate)
     guard_track = segment("r.top.guard_track", guard, end, layer = above_plate, direction = "right")
     for k, landing in enumerate(lasts):
-        left_of(landing, end, name = "r.top.guard_reach%d" % k)
-    above(name = "r.channel", *([bound(declared)] + tracks + [guard_track]))
+        left_to_right(landing, end, name = "r.top.guard_reach%d" % k)
+    top_to_bottom(name = "r.channel", *([bound(declared)] + tracks + [guard_track]))
     top_column = _column("top", [guard, top])
-    left_of(top_column, bound(declared), name = "top.r")
+    left_to_right(top_column, bound(declared), name = "top.r")
     columns = [_column(signal, list(reversed(drops[signal]))) for signal in _BOTTOMS]
-    left_of(name = "columns", *([bound(declared)] + columns))
-    left_of(end, columns[0], name = "r.top.guard_short")
+    left_to_right(name = "columns", *([bound(declared)] + columns))
+    left_to_right(end, columns[0], name = "r.top.guard_short")
     return interface(
         exports = [expose(net("top"), run(top_column))] + [
             expose(net(signal), run(col))
