@@ -1403,7 +1403,7 @@ fn hidden_rings_checked(
         let asked = if on_middle {
             "; the layout asked for its fill to be mirrored across the middle (by a \
              `mirror_y` without `within` in a one-frame stick diagram, or \
-             `top_to_bottom()` in a script)"
+             `mirrored_fill()` in a script)"
         } else {
             ""
         };

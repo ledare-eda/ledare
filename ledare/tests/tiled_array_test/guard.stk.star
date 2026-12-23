@@ -104,9 +104,9 @@ def _channel(row, nets, below):
             )
             if k == 0:
                 tracks.append(track)
-            above(bound(row), track, name = "%s.%s.held%d" % (row.name, signal, k))
+            top_to_bottom(bound(row), track, name = "%s.%s.held%d" % (row.name, signal, k))
         drops[signal] = drop
-    above(name = row.name + ".channel", *([bound(row)] + tracks + below))
+    top_to_bottom(name = row.name + ".channel", *([bound(row)] + tracks + below))
     return top, drops
 
 def _column(signal, stops):
@@ -162,8 +162,8 @@ def tile(k):
     top_column = _column("top", list(reversed(tops)))
     columns = [_column(signal, list(reversed(drops[signal]))) for signal in nets]
     for row in declared:
-        left_of(top_column, bound(row), name = "top." + row.name)
-        left_of(name = "columns." + row.name, *([bound(row)] + columns))
+        left_to_right(top_column, bound(row), name = "top." + row.name)
+        left_to_right(name = "columns." + row.name, *([bound(row)] + columns))
     if CASE == "waive_tile" and k == 0:
         allow_unrelated_conductors([part("CA"), part("CB")], why = "a tile's own wiring")
     return interface(
@@ -239,9 +239,9 @@ def half(name):
         layer = "m3",
         direction = "up",
     )
-    above(bound(m), foot, bound(tie), name = "drain_lane")
-    left_of(gate_column, ground, layers = ["m3"], name = "gate_ground")
-    left_of(drain_column, ground, layers = ["m3"], name = "drain_ground")
+    top_to_bottom(bound(m), foot, bound(tie), name = "drain_lane")
+    left_to_right(gate_column, ground, layers = ["m3"], name = "gate_ground")
+    left_to_right(drain_column, ground, layers = ["m3"], name = "drain_ground")
     return interface(
         exports = [
             expose(net("g"), gate_column),

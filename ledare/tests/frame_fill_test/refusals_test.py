@@ -259,7 +259,7 @@ class RefusalsTest(unittest.TestCase):
                     words,
                 )
 
-    def test_script_subcell_gets_no_mos_pair_credit_from_top_to_bottom_alone(
+    def test_script_subcell_gets_no_mos_pair_credit_from_mirrored_fill_alone(
         self,
     ) -> None:
         for pdk in _PDKS:
@@ -275,7 +275,7 @@ class RefusalsTest(unittest.TestCase):
                     words,
                 )
 
-    def test_script_wrapper_borrows_no_top_to_bottom_flag_from_callee(
+    def test_script_wrapper_borrows_no_mirrored_fill_from_callee(
         self,
     ) -> None:
         for pdk in _PDKS:
@@ -310,7 +310,7 @@ class RefusalsTest(unittest.TestCase):
                     words,
                 )
 
-    def test_wrapper_without_own_top_to_bottom_is_refused_as_axis_at_host(
+    def test_wrapper_without_own_mirrored_fill_is_refused_as_axis_at_host(
         self,
     ) -> None:
         for pdk in _PDKS:
@@ -342,7 +342,7 @@ class RefusalsTest(unittest.TestCase):
                     expected=LayoutError,
                 )
                 self.assertIn(
-                    "`top_to_bottom` asks for the subcell `caps`'s fill mirrored "
+                    "`mirrored_fill` asks for the subcell `caps`'s fill mirrored "
                     "top to bottom, but what establishes its axis gives 2 heights",
                     words,
                 )
@@ -400,7 +400,7 @@ class RefusalsTest(unittest.TestCase):
                 )
                 self.assertIn("turned top to bottom aren't", words)
 
-    def test_script_subcell_refuses_half_turn_images_under_top_to_bottom(
+    def test_script_subcell_refuses_half_turn_images_under_mirrored_fill(
         self,
     ) -> None:
         for pdk in _PDKS:

@@ -84,9 +84,9 @@ def _beside(chain, vin, out, vss):
 
     So no metal of the straps stands over a unit.
     """
-    left_of(vin, bound(chain), name = "vin_pin.side")
-    left_of(bound(chain), vss, name = "vss_pin.side")
-    left_of(vin, out, vss, layers = ["m3"], name = "pins")
+    left_to_right(vin, bound(chain), name = "vin_pin.side")
+    left_to_right(bound(chain), vss, name = "vss_pin.side")
+    left_to_right(vin, out, vss, layers = ["m3"], name = "pins")
 
 def _chain_on_m1(chain):
     """The row `chain` on m1, whose limits its current is well within.
@@ -153,7 +153,7 @@ def _head(name, width, up = None):
         top = "m2",
         at = _end(unit, end, name + ".right.pin"),
     )
-    left_of(left, right, layers = ["via1"], name = name + ".landings")
+    left_to_right(left, right, layers = ["via1"], name = name + ".landings")
     if up == None:
         bridge = segment(name + ".bridge", left, right, layer = "m2", direction = "right", min_width = width)
         return left, right, [bridge], None
@@ -199,7 +199,7 @@ def _chain_on_m2(chain):
     for left, right in zip(units, units[1:]):
         for one in (left + ".a", left + ".b"):
             for two in (right + ".a", right + ".b"):
-                left_of(heads[one][2][-1], heads[two][2][0], layers = ["m2"], name = one + "." + two)
+                left_to_right(heads[one][2][-1], heads[two][2][0], layers = ["m2"], name = one + "." + two)
     landing, other, _, rise = heads[names[-1]]
     down = segment(
         "body_return",
@@ -208,7 +208,7 @@ def _chain_on_m2(chain):
         layer = "m1",
         direction = "down",
     )
-    left_of(down, other, layers = ["m1"], name = "body_return.side")
+    left_to_right(down, other, layers = ["m1"], name = "body_return.side")
     vss = _strap("vss", rise, "right", width)
     _beside(chain, vin, out, vss)
     return vin, out, vss

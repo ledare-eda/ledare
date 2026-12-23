@@ -74,15 +74,15 @@ def layout():
     y_vert = segment("y_vert", y_corner, yp_via, layer = "m3", direction = "up", min_width = 700)
     y_arm = segment("y_arm", y_corner, yn_via, layer = "m3", direction = "right", min_width = 700)
 
-    above(bound(vdd_rail), a_bar, yp_via, bound(pmos_row), a_m2_l, a_m2_r, bound(nmos_row), y_arm, bound(vss_rail), name = "inv_stack")
-    left_of(vdd_col_up, a_leg_l, layers = ["m3"], name = "vdd_left_al")
-    left_of(a_leg_l, bound(pmos_row), name = "al_left_rows")
-    left_of(a_leg_l, y_vert, layers = ["m3"], name = "al_left_y")
-    left_of(y_vert, yn_a.landing, name = "y_left_yn_access")
-    left_of(y_vert, a_leg_r, layers = ["m3"], name = "y_left_ar")
-    left_of(bound(pmos_row), a_leg_r, name = "rows_left_ar")
-    left_of(a_leg_r, yn_via, layers = ["m3"], name = "ar_left_yn")
-    left_of(yn_via, vss_col_up, layers = ["m3"], name = "yn_left_vss")
+    top_to_bottom(bound(vdd_rail), a_bar, yp_via, bound(pmos_row), a_m2_l, a_m2_r, bound(nmos_row), y_arm, bound(vss_rail), name = "inv_stack")
+    left_to_right(vdd_col_up, a_leg_l, layers = ["m3"], name = "vdd_left_al")
+    left_to_right(a_leg_l, bound(pmos_row), name = "al_left_rows")
+    left_to_right(a_leg_l, y_vert, layers = ["m3"], name = "al_left_y")
+    left_to_right(y_vert, yn_a.landing, name = "y_left_yn_access")
+    left_to_right(y_vert, a_leg_r, layers = ["m3"], name = "y_left_ar")
+    left_to_right(bound(pmos_row), a_leg_r, name = "rows_left_ar")
+    left_to_right(a_leg_r, yn_via, layers = ["m3"], name = "ar_left_yn")
+    left_to_right(yn_via, vss_col_up, layers = ["m3"], name = "yn_left_vss")
 
     return interface(
         exports = [

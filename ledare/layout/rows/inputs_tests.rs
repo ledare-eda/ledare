@@ -2146,7 +2146,7 @@ fn missing_pair_hints_qualify_split_frames_and_subcells() {
     assert!(
         words.contains(
             "pair their two rows top to bottom in this subcell's one frame (a whole-frame \
-             mirror_y in a diagram, or `top_to_bottom()` before single-frame `place_rows(..., \
+             mirror_y in a diagram, or `mirrored_fill()` before single-frame `place_rows(..., \
              images = ...)` in a script)"
         ),
         "{words}"
@@ -2170,7 +2170,7 @@ fn missing_pair_hints_qualify_split_frames_and_subcells() {
     assert!(
         words.contains(
             "pair the two rows top to bottom in this subcell's one frame (in a stick diagram, a \
-             whole-frame mirror_y without within; in a script, `top_to_bottom()` before \
+             whole-frame mirror_y without within; in a script, `mirrored_fill()` before \
              single-frame `place_rows(..., images = ...)`)"
         ),
         "{words}"
@@ -2470,8 +2470,8 @@ fn top_to_bottom_subcell_credits_pairs_without_axis_and_skips_left_right_fill() 
     let words = format!("{err}");
     assert!(
         words.contains(
-            "M1 and M2 are in the subcell stage, whose `top_to_bottom` mirrors its fill without \
-             picturing M1 and M2 as images"
+            "M1 and M2 are in the subcell stage, whose layout mirrors its fill top to bottom \
+             without picturing M1 and M2 as images"
         ),
         "{words}"
     );
@@ -2651,7 +2651,7 @@ fn top_to_bottom_subcell_credits_pairs_without_axis_and_skips_left_right_fill() 
     );
 
     // 4. A subcell whose pair `(C1, C2)` is mirrored BOTH ways (e.g. `C1 | C2`
-    //    over `C2 | C1` with `images` and `top_to_bottom()`) records `(C1, C2)`
+    //    over `C2 | C1` with `images` and `mirrored_fill()`) records `(C1, C2)`
     //    in both `left_to_right_devices` and `top_to_bottom_devices`: its parent
     //    frame keeps left-to-right fill (`frames_mirroring_pairs`) AND switches
     //    on the parent's `|` check for unmirrored transistor rows (`M1`, `M2`).

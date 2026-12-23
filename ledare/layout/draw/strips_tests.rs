@@ -508,7 +508,7 @@ fn a_subcells_own_axis_that_gives_no_height_is_refused_saying_why() {
     let none = placing("stage", subcell(None, ""), 0, 0, 0, false);
     assert!(subcells(&axis, &none).unwrap_err().ends_with(
         "a diagram's `mirror_y` without `within` in its one frame, or a script's \
-         `top_to_bottom(axis = ...)` (or `top_to_bottom()` with `images`), says it"
+         `mirrored_fill(axis = ...)` (or `mirrored_fill()` with `images`), says it"
     ));
 }
 
@@ -547,7 +547,7 @@ fn a_subcells_own_axis_that_disagrees_is_refused_naming_each() {
 fn own_axis_refuses_disagreement_before_writing_height() {
     let dir = std::env::temp_dir();
     let script = dir.join("own_axis_disagree.stk.star");
-    std::fs::write(&script, "top_to_bottom(axis = \"off_axis\")\n").expect("write temp script");
+    std::fs::write(&script, "mirrored_fill(axis = \"off_axis\")\n").expect("write temp script");
     let said = Said {
         block: "test_block",
         name: "own_axis_disagree.stk.star",
@@ -569,7 +569,7 @@ fn own_axis_refuses_disagreement_before_writing_height() {
             ..Default::default()
         }),
         top_to_bottom_axes: vec![AxisHeight {
-            statement: "`top_to_bottom`".to_string(),
+            statement: "`mirrored_fill`".to_string(),
             start: 0,
             end: 32,
             correspondence: "off_axis".to_string(),
@@ -606,7 +606,7 @@ fn own_axis_refuses_disagreement_before_writing_height() {
     // refusing the subcell's own draw.
     let no_source = Expanded {
         top_to_bottom_axes: vec![AxisHeight {
-            statement: "`top_to_bottom`".to_string(),
+            statement: "`mirrored_fill`".to_string(),
             start: 0,
             end: 15,
             ..Default::default()

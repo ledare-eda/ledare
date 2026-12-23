@@ -1376,11 +1376,11 @@ def layout():
     ws_t = segment("wire.S.top", g_land, es_t, layer = "m3", direction = "up")
     wg_b = segment("wire.G.bottom", eg_b, via_g, layer = "m3", direction = "up")
     ws_b = segment("wire.S.bottom", es_b, g_land, layer = "m3", direction = "up")
-    above(via_g, bound(nmos), name = "order.nmos.via_g")
-    left_of(wg_b, g_land, layers = ["m3"], name = "order.wg_b.g_land")
-    left_of(wg_b, ws_b, layers = ["m3"], name = "order.wg_b.ws_b")
-    left_of(wg_b, ws_t, layers = ["m3"], name = "order.wg_b.ws_t")
-    left_of(wg_t, ws_t, layers = ["m3"], name = "order.wg_t.ws_t")
+    top_to_bottom(via_g, bound(nmos), name = "order.nmos.via_g")
+    left_to_right(wg_b, g_land, layers = ["m3"], name = "order.wg_b.g_land")
+    left_to_right(wg_b, ws_b, layers = ["m3"], name = "order.wg_b.ws_b")
+    left_to_right(wg_b, ws_t, layers = ["m3"], name = "order.wg_b.ws_t")
+    left_to_right(wg_t, ws_t, layers = ["m3"], name = "order.wg_t.ws_t")
     return interface(
         exports = [
             expose(port("g"), run(wg_t)),

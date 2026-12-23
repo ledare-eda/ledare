@@ -21,10 +21,10 @@ def layout():
     s_strap = segment("nmos.s.sd.strap", contacts(nmos, net("s"))[0], g_rail, layer = "m1", direction = "down")
     y_end = junction("end.C29.nmos+1", layer = "m2")
     y_wire = segment("wire.nmos+1.C22-C29", y_acc.landing, y_end, layer = "m2", direction = "right")
-    above(y_acc.landing, rail_bound(ground), name = "order.native.ground.rail.nmos.y.sd.access.via")
-    above(bound(nmos), y_acc.landing, name = "order.nmos.y.sd.access.via.row.nmos")
-    above(y_wire, bound(ground), name = "order.row.ground.wire.nmos+1.C22-C29")
-    above(bound(nmos), y_wire, name = "order.wire.nmos+1.C22-C29.row.nmos")
+    top_to_bottom(y_acc.landing, rail_bound(ground), name = "order.native.ground.rail.nmos.y.sd.access.via")
+    top_to_bottom(bound(nmos), y_acc.landing, name = "order.nmos.y.sd.access.via.row.nmos")
+    top_to_bottom(y_wire, bound(ground), name = "order.row.ground.wire.nmos+1.C22-C29")
+    top_to_bottom(bound(nmos), y_wire, name = "order.wire.nmos+1.C22-C29.row.nmos")
     return interface(
         exports = [
             expose(port("y"), y_wire),

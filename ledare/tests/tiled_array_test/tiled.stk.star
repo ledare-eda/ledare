@@ -24,7 +24,7 @@ column = "m3"
 # The four tiles' tails, the one unit of the small bits that each draws.
 _TAILS = ["C0", "C1", "C1", "CD"]
 
-# Each tile's columns, left to right of the order that `left_of` keeps
+# Each tile's columns, left to right of the order that `left_to_right` keeps
 # them in: the top plates' first, then the bits', the tail's last.
 _NETS = ["b7", "b6", "b5", "b4", "b3", "b2"]
 
@@ -109,9 +109,9 @@ def _channel(row, nets, below):
             )
             if k == 0:
                 tracks.append(track)
-            above(bound(row), track, name = "%s.%s.held%d" % (row.name, signal.name, k))
+            top_to_bottom(bound(row), track, name = "%s.%s.held%d" % (row.name, signal.name, k))
         drops[signal] = drop
-    above(name = row.name + ".channel", *([bound(row)] + tracks + below))
+    top_to_bottom(name = row.name + ".channel", *([bound(row)] + tracks + below))
     return drops
 
 def _top(row):
@@ -160,15 +160,15 @@ def tile(g):
 
     top_column = _column("top", [_top(row) for row in reversed(rows)])
     for row in rows:
-        left_of(top_column, bound(row), name = "top." + row.name)
+        left_to_right(top_column, bound(row), name = "top." + row.name)
     tail = _BOTTOM.get(_TAILS[g], "")
     columns = [
         _column(signal, list(reversed(track_drops[net(signal)])))
         for signal in _NETS + [tail]
     ]
-    left_of(name = "columns", *([top_column] + columns))
+    left_to_right(name = "columns", *([top_column] + columns))
     for row in rows:
-        left_of(name = "columns." + row.name, *([bound(row)] + columns))
+        left_to_right(name = "columns." + row.name, *([bound(row)] + columns))
     return interface(
         exports = [expose(net("top"), run(top_column))] + [
             expose(net(signal), run(col))

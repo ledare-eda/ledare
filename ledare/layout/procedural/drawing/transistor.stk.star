@@ -40,7 +40,7 @@ def layout():
     )
     rail_pin = route_point("s_rail", source = "ground.rail")
     segment("s_strap", s, rail_pin, layer = "m1", direction = "up")
-    above(bound(ground), drain.landing, bound(m1), name = "drain_lane")
+    top_to_bottom(bound(ground), drain.landing, bound(m1), name = "drain_lane")
     return interface(
         exports = [
             expose(port("d"), d_column),

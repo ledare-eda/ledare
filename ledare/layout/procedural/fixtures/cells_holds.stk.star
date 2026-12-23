@@ -27,7 +27,7 @@ def layout():
     bottom = boundary("vdd_bottom", layer = "m4", side = "bottom")
     column = segment("vdd_column", bottom, top, layer = "m4", direction = "up")
     within(column, bound(comparator), points = True)
-    left_of(support(pins[0]), column, own = True)
+    left_to_right(support(pins[0]), column, own = True)
     return interface(
         exports = [
             expose(port("vdd"), sites = {"cell": pins[0], "column": run(column)}),

@@ -64,7 +64,7 @@ def _unit(device, gate_net, drain_net):
     else:
         foot = access(drain_net + "_reach", drains[0], layer = "m3", side = "down").landing
     drain_column = _column(drain_net + "_column", foot, "bottom")
-    above(bound(unit), foot, bound(ground_row), name = "drain_lane")
+    top_to_bottom(bound(unit), foot, bound(ground_row), name = "drain_lane")
 
     # Each source contact strapped down to a pin of its own on the tap's rail.
     for i, contact in enumerate(contacts(unit, net("vss"))):
@@ -83,9 +83,9 @@ def _unit(device, gate_net, drain_net):
         continues = True,
     )
     ground = _column("vss_column", landing, "top")
-    left_of(ground, gate_column, layers = ["m3"], name = "ground_gate")
-    left_of(ground, foot, layers = ["m3"], name = "ground_foot")
-    left_of(ground, drain_column, layers = ["m3"], name = "ground_drain")
+    left_to_right(ground, gate_column, layers = ["m3"], name = "ground_gate")
+    left_to_right(ground, foot, layers = ["m3"], name = "ground_foot")
+    left_to_right(ground, drain_column, layers = ["m3"], name = "ground_drain")
 
     # The two columns of vss across the row on m4, each from a via on the
     # tap's rail, held within the row by their points.
@@ -101,7 +101,7 @@ def _unit(device, gate_net, drain_net):
         )
         within(column, bound(unit), points = True)
         crossing.append(column)
-    left_of(crossing[0], crossing[1], layers = ["m4"], own = True)
+    left_to_right(crossing[0], crossing[1], layers = ["m4"], own = True)
 
     if PART:
         same_metal([part(device)], coverage = PART)

@@ -18,10 +18,10 @@ a substrate tie to vss at equal distances (`alike`), with symmetric wiring
   image of the left side with symmetric `top` and `vss` columns on both sides.
 
 All three are straddling-tie capacitor pairs; `pair_imaged_single` and
-`pair_half_turn` call `top_to_bottom()` to mirror their fill across the drawn
+`pair_half_turn` call `mirrored_fill()` to mirror their fill across the drawn
 box's middle row as well as across `x = 0` (inside the symmetric band
 `[-half, +half]`, so also invariant there under a half turn about the centre).
-`pair_imaged` leaves `top_to_bottom()` unset because measuring it on `sky130A`
+`pair_imaged` leaves `mirrored_fill()` unset because measuring it on `sky130A`
 slightly widened `C(bn, vss)`/`C(bp, vss)` asymmetry (`0.0580x` limit with 72
 squares vs `0.0547x` limit with 64 squares without it).
 """
@@ -119,11 +119,11 @@ def _route_imaged_single(upper, tie, lower):
         continues = True,
     )
 
-    above(bn_track, bound(upper), name = "upper.bn.held")
-    above(bound(lower), lower_side.counterpart(bn_track), name = "lower.bp.held")
-    left_of(top_mid, bound(upper), bn_col, name = "upper.cols")
-    left_of(top_mid, bound(lower), lower_side.counterpart(bn_col), name = "lower.cols")
-    left_of(top_mid, bound(tie), bn_col, name = "tie.cols")
+    top_to_bottom(bn_track, bound(upper), name = "upper.bn.held")
+    top_to_bottom(bound(lower), lower_side.counterpart(bn_track), name = "lower.bp.held")
+    left_to_right(top_mid, bound(upper), bn_col, name = "upper.cols")
+    left_to_right(top_mid, bound(lower), lower_side.counterpart(bn_col), name = "lower.cols")
+    left_to_right(top_mid, bound(tie), bn_col, name = "tie.cols")
     return interface(
         exports = [
             expose(port("bn"), bn_col),
@@ -252,17 +252,17 @@ def _route_imaged_quad(upper, tie, lower):
         about = (upper_top[0], lower_top[-1]),
     )
 
-    above(u_track, bound(upper), name = "u.l.held")
-    above(side.counterpart(u_track), bound(upper), name = "u.r.held")
-    above(bound(lower), l_track, name = "l.l.held")
-    above(bound(lower), side.counterpart(l_track), name = "l.r.held")
-    above(bp_top_br, bn_top_br, u_track, bound(upper), name = "upper.left.channel")
-    above(bp_top_br, bn_top_br, side.counterpart(u_track), bound(upper), name = "upper.right.channel")
-    above(bound(lower), l_track, bp_bot_br, bn_bot_br, name = "lower.left.channel")
-    above(bound(lower), side.counterpart(l_track), bp_bot_br, bn_bot_br, name = "lower.right.channel")
+    top_to_bottom(u_track, bound(upper), name = "u.l.held")
+    top_to_bottom(side.counterpart(u_track), bound(upper), name = "u.r.held")
+    top_to_bottom(bound(lower), l_track, name = "l.l.held")
+    top_to_bottom(bound(lower), side.counterpart(l_track), name = "l.r.held")
+    top_to_bottom(bp_top_br, bn_top_br, u_track, bound(upper), name = "upper.left.channel")
+    top_to_bottom(bp_top_br, bn_top_br, side.counterpart(u_track), bound(upper), name = "upper.right.channel")
+    top_to_bottom(bound(lower), l_track, bp_bot_br, bn_bot_br, name = "lower.left.channel")
+    top_to_bottom(bound(lower), side.counterpart(l_track), bp_bot_br, bn_bot_br, name = "lower.right.channel")
 
     for row in (upper, tie, lower):
-        left_of(
+        left_to_right(
             vss_segs[0],
             top_segs[0],
             bn_left_mid,
@@ -270,7 +270,7 @@ def _route_imaged_quad(upper, tie, lower):
             bound(row),
             name = "left." + row.name,
         )
-        left_of(
+        left_to_right(
             bound(row),
             bn_right_mid,
             bp_right_mid,
@@ -278,10 +278,10 @@ def _route_imaged_quad(upper, tie, lower):
             side.counterpart(vss_segs[0]),
             name = "right." + row.name,
         )
-    left_of(bn_left_top, bp_left_mid, name = "left.top.cols")
-    left_of(bn_left_mid, bp_left_bot, name = "left.bot.cols")
-    left_of(bn_right_mid, bp_right_top, name = "right.top.cols")
-    left_of(bn_right_bot, bp_right_mid, name = "right.bot.cols")
+    left_to_right(bn_left_top, bp_left_mid, name = "left.top.cols")
+    left_to_right(bn_left_mid, bp_left_bot, name = "left.bot.cols")
+    left_to_right(bn_right_mid, bp_right_top, name = "right.top.cols")
+    left_to_right(bn_right_bot, bp_right_mid, name = "right.bot.cols")
     return interface(
         exports = [
             expose(port("bn"), run(bn_left_mid)),
@@ -361,20 +361,20 @@ def _route_half_turn(upper, tie, lower):
     )
 
     # Under half_turn, bn's upper track mirrors to bp's lower track and vice versa.
-    above(bn_u_track, bound(upper), name = "upper.bn.held")
-    above(side.counterpart(bn_l_track), bound(upper), name = "upper.bp.held")
-    above(bound(lower), bn_l_track, name = "lower.bn.held")
-    above(bound(lower), side.counterpart(bn_u_track), name = "lower.bp.held")
+    top_to_bottom(bn_u_track, bound(upper), name = "upper.bn.held")
+    top_to_bottom(side.counterpart(bn_l_track), bound(upper), name = "upper.bp.held")
+    top_to_bottom(bound(lower), bn_l_track, name = "lower.bn.held")
+    top_to_bottom(bound(lower), side.counterpart(bn_u_track), name = "lower.bp.held")
 
     for row in (upper, tie, lower):
-        left_of(
+        left_to_right(
             vss_segs[0],
             top_segs[1],
             bn_segs[1],
             bound(row),
             name = "left." + row.name,
         )
-        left_of(
+        left_to_right(
             bound(row),
             side.counterpart(bn_segs[1]),
             side.counterpart(top_segs[1]),
@@ -422,13 +422,13 @@ def layout():
         # Ask for fill mirrored across the drawn box's middle row as well as
         # across x = 0 (invariant under mirror_x, mirror_y, and a half turn
         # inside the symmetric band, and across the middle row beyond it).
-        top_to_bottom()
+        mirrored_fill()
         return _route_half_turn(upper, tie, lower)
     elif len(p().upper.split()) == 1:
-        top_to_bottom()
+        mirrored_fill()
         return _route_imaged_single(upper, tie, lower)
     else:
-        # `top_to_bottom()` is omitted here: measured on sky130A, it slightly
+        # `mirrored_fill()` is omitted here: measured on sky130A, it slightly
         # widened C(bn, vss)/C(bp, vss) asymmetry (0.0580x limit with 72 squares
         # vs 0.0547x limit with 64 squares without it).
         return _route_imaged_quad(upper, tie, lower)

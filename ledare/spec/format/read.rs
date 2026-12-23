@@ -2480,8 +2480,10 @@ impl<'t> Reader<'t> {
     }
 
     /// A test's mark that its spec's checks run it, and only the tests so
-    /// marked, `run_only = True`: a reading's, which lint refuses in a
-    /// commit; `False` is no mark, which the test leaves out.
+    /// marked: `run_only = True`, or the conditions of the test's that they
+    /// run it at, a sum of products of axes and formulas of conditions, as
+    /// its own `conditions` are; a reading's, which lint refuses in a
+    /// commit. `False` is no mark, which the test leaves out.
     fn run_only(&mut self, expr: &Py) -> Option<RunOnly> {
         match expr {
             Py::BooleanLiteral(literal) if literal.value => Some(RunOnly {
@@ -2492,9 +2494,20 @@ impl<'t> Reader<'t> {
                 literal.range,
                 "run_only = False marks nothing: remove run_only to run the test with the others",
             ),
+            Py::Call(_) | Py::Name(_) | Py::BinOp(_) => {
+                let (conditions, added) = self.sum(expr)?;
+                Some(RunOnly {
+                    place: self.place(expr.range()).into(),
+                    conditions,
+                    added,
+                    ..Default::default()
+                })
+            }
             other => self.fail(
                 other.range(),
-                "run_only is True, which runs the test and only the tests so marked",
+                "run_only is True, which runs the test and only the tests so marked, or the \
+                 conditions of the test's that they run it at, as corners(\"tt\") * \
+                 temperatures(27)",
             ),
         }
     }

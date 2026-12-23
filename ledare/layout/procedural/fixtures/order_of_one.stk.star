@@ -12,4 +12,4 @@ def layout():
         rail("ground", net("vss")),
     ])
 
-    above(junction("a", layer = "m2"))
+    top_to_bottom(junction("a", layer = "m2"))

@@ -51,4 +51,4 @@ def layout():
     # takes, against its support.
     for name, placed in rows.contacts.items():
         if name.startswith("pair.") and ".sd." in name and placed.net == net("outp"):
-            left_of(column, support(name), own = True)
+            left_to_right(column, support(name), own = True)

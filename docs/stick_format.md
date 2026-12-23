@@ -2412,7 +2412,7 @@ would reverse are written the other way round. Two tracks whose wires don't
 overlap in x are ordered too, so two tracks that land on a cell's pins nearer
 each other in y than the tracks' pitch can't both stand over it, as Ledare's
 fixture `quartered` stands each of its quarter-turned cells in a row of its own;
-a script orders only what it states, `above(a, b)`
+a script orders only what it states, `top_to_bottom(a, b)`
 ([procedural_layouts.md](procedural_layouts.md#the-routing)). Where the lowering
 needs an order that nothing here binds (two things at other places that would
 else come too close), it chooses one by its objective and prefers none. A track

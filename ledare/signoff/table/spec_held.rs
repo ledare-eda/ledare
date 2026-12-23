@@ -27,7 +27,7 @@ use circuit_rust_proto::ledare::__buffa::oneof::{device::Kind as DeviceKind, mod
 use circuit_rust_proto::ledare::Package;
 use circuit_rust_proto::ledare::port::Role;
 use holds_rust_proto::ledare::Holds;
-use reading::words::{describe_condition, item, reduced_wiring};
+use reading::words::{describe_condition, describe_run_only, item, reduced_wiring};
 use signoff_rust_proto::ledare::SpecHeldGuideline;
 use signoff_table_rust_proto::ledare::signoff::table::{
     Acceptance, AcceptedItem, Basis, CheckedBy, EstimateNote, Family, Item, Line, Note, Rating,
@@ -44,7 +44,7 @@ use crate::spec::{
     unsimulated,
 };
 use crate::spec_listing::POSTLAYOUT;
-use crate::words::{and, code, line, purposes, sentence, single};
+use crate::words::{and, code, line, note, purposes, sentence, single};
 
 #[cfg(test)]
 #[path = "spec_held_tests.rs"]
@@ -246,6 +246,11 @@ pub fn spec_held_lines(
             checked.push((when, report));
         }
     }
+    // What a reading's `run_only` marks narrowed a check to, of the first
+    // that they narrow, before layout or after it.
+    let narrowed: Option<String> = checked
+        .iter()
+        .find_map(|(when, report)| describe_run_only(report).map(|said| format!("{when}, {said}")));
     let mut found = Vec::new();
     for guideline in guidelines {
         let made = match guideline.holds.as_known() {
@@ -288,6 +293,25 @@ pub fn spec_held_lines(
                 // No item: a block without a spec has no limit to show.
                 ..single(&made.check, &made.by, said, Rating::UNCHECKED)
             }
+        };
+        // A check that the spec's `run_only` marks narrow judged part of
+        // the spec, a reading's, so that what it met isn't held: the line
+        // says so, Unchecked, where it would be OK.
+        let made = match narrowed.as_deref() {
+            Some(narrowed) if made.rating.as_known() == Some(Rating::OK) => Line {
+                family: made.family,
+                key: made.key.clone(),
+                checked_by: made.checked_by.clone(),
+                ..single(
+                    &made.check,
+                    &made.by,
+                    note(format!(
+                        "Unchecked while the spec marks tests run_only: {narrowed}"
+                    )),
+                    Rating::UNCHECKED,
+                )
+            },
+            _ => made,
         };
         found.push(Line {
             basis: Basis::GUIDELINE.into(),

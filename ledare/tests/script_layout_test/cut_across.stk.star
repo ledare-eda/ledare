@@ -133,14 +133,14 @@ def _pair(devices, gates, drains):
 
     # The drains' feet between the row and its tap, and on m3 the ground's
     # columns outside the gates' and the drains'.
-    above(bound(pair), foot, bound(ground_row), name = "left_lane")
-    above(bound(pair), side.counterpart(foot), bound(ground_row), name = "right_lane")
-    left_of(ground, gate_column, layers = ["m3"], name = "ground_gate")
-    left_of(ground, foot, layers = ["m3"], name = "ground_foot")
-    left_of(ground, drain_column, layers = ["m3"], name = "ground_drain")
-    left_of(side.counterpart(gate_column), side.counterpart(ground), layers = ["m3"], name = "gate_ground")
-    left_of(side.counterpart(foot), side.counterpart(ground), layers = ["m3"], name = "foot_ground")
-    left_of(side.counterpart(drain_column), side.counterpart(ground), layers = ["m3"], name = "drain_ground")
+    top_to_bottom(bound(pair), foot, bound(ground_row), name = "left_lane")
+    top_to_bottom(bound(pair), side.counterpart(foot), bound(ground_row), name = "right_lane")
+    left_to_right(ground, gate_column, layers = ["m3"], name = "ground_gate")
+    left_to_right(ground, foot, layers = ["m3"], name = "ground_foot")
+    left_to_right(ground, drain_column, layers = ["m3"], name = "ground_drain")
+    left_to_right(side.counterpart(gate_column), side.counterpart(ground), layers = ["m3"], name = "gate_ground")
+    left_to_right(side.counterpart(foot), side.counterpart(ground), layers = ["m3"], name = "foot_ground")
+    left_to_right(side.counterpart(drain_column), side.counterpart(ground), layers = ["m3"], name = "drain_ground")
 
     # The drains' tracks keep the PDK's least space on m3, as drawn's do.
     allow_min_space(nets = [net(drain_net)], layers = ["m3"], why = "the fixture's drains keep the least space")

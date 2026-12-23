@@ -79,11 +79,13 @@ guides that apply to your task:
   are running.
 - **Ask a few tests with `run_only`, not a cut spec.** To read a few of a spec's
   tests after a redraw, mark them `run_only = True` rather than editing a copy
-  of the spec: the checks then simulate those alone, and their transients'
-  sessions are the whole check's. A narrowed check always fails its test, after
-  its verdict of the marked tests, so never report it as the spec's verdict;
-  remove the marks before committing, which a project's `ledare_lint` enforces
-  where it lists the `spec` checker ([bench_format.md](bench_format.md#a-spec)).
+  of the spec, or `run_only = <conditions>`, as
+  `corners("tt") * temperatures(27)`, to run them at those conditions of theirs
+  alone: the checks then simulate those alone, and their transients' sessions
+  are the whole check's. A narrowed check always fails its test, after its
+  verdict of the marked tests, so never report it as the spec's verdict; remove
+  the marks before committing, which a project's `ledare_lint` enforces where it
+  lists the `spec` checker ([bench_format.md](bench_format.md#a-spec)).
 - **Fix connectivity before physical sign-off.** For layout changes, fix opens
   and shorts reported by `finish` before debugging DRC and LVS. LVS must pass
   before post-layout simulation can run.

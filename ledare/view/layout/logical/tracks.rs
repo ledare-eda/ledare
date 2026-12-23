@@ -242,42 +242,29 @@ pub(super) fn discover(
                 .enumerate()
                 .map(|(i, t)| (t.as_str(), i))
                 .collect();
-            let mut slot: BTreeMap<String, usize> = BTreeMap::new();
+            // Each row stands below the last track that stands above it. A track is
+            // ordered against its nearest row on each side alone, so a row under
+            // another row takes the other's place at least: the rows are given from
+            // the top down (placed.proto's `Rows` and `Frame`).
+            let mut slot: BTreeMap<&str, usize> = BTreeMap::new();
+            let mut least = 0;
             for rname in f_rows {
-                let mut over: Vec<usize> = Vec::new();
                 for (&t, &ti) in &track_at {
-                    if above_map.get(t).is_some_and(|m| m.contains_key(rname)) {
-                        over.push(ti);
-                    }
-                    if let Some(sides) = escapes.get(&(t.to_owned(), rname.clone()))
-                        && sides.contains(&true)
-                    {
-                        over.push(ti);
+                    let ordered = above_map.get(t).is_some_and(|m| m.contains_key(rname));
+                    let escapes_up = escapes
+                        .get(&(t.to_owned(), rname.clone()))
+                        .is_some_and(|sides| sides.contains(&true));
+                    if ordered || escapes_up {
+                        least = least.max(ti + 1);
                     }
                 }
-                slot.insert(rname.clone(), over.into_iter().max().map_or(0, |m| m + 1));
+                slot.insert(rname, least);
             }
-            let mut f_rows_ord = f_rows.clone();
-            let orig_idx: BTreeMap<&str, usize> = f_rows
-                .iter()
-                .enumerate()
-                .map(|(i, r)| (r.as_str(), i))
-                .collect();
-            f_rows_ord.sort_by(|a, b| {
-                slot[a]
-                    .cmp(&slot[b])
-                    .then_with(|| {
-                        let ya = row_env_nm.get(a).map_or(0, |e| e[1]);
-                        let yb = row_env_nm.get(b).map_or(0, |e| e[1]);
-                        yb.cmp(&ya)
-                    })
-                    .then_with(|| orig_idx[a.as_str()].cmp(&orig_idx[b.as_str()]))
-            });
-            placed_rows_by_frame.insert(fn_key.clone(), f_rows_ord.clone());
+            placed_rows_by_frame.insert(fn_key.clone(), f_rows.clone());
             let mut st = Vec::new();
             for i in 0..=f_tracks.len() {
-                for rn in &f_rows_ord {
-                    if slot[rn] == i {
+                for rn in f_rows {
+                    if slot[rn.as_str()] == i {
                         let is_rail = row_kinds.get(rn) == Some(&RowKind::Taps);
                         st.push((if is_rail { 'R' } else { 'r' }, rn.clone()));
                     }

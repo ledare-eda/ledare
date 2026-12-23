@@ -38,6 +38,7 @@ use crate::groups;
 use crate::hooks::fixture_of;
 use crate::limit_units;
 use crate::lookup::{LookupCache, base_fixture_view, insert_view_probe, mistaken, net_refusal};
+use crate::matching::{agrees, branches};
 use crate::protocol;
 use crate::scope::{Messages, Owner, Scope, evaluated, evaluated_list, number_of};
 use crate::testbench::built;
@@ -310,12 +311,17 @@ pub struct EffectiveTest {
     /// applies to `pdk`, on both checks, so that what holds of the subset is
     /// held before layout too; none where it doesn't.
     pub after_layout_indices: Option<Vec<usize>>,
+    /// Indices into `full_conditions` that this check would run but for the
+    /// conditions of the test's `run_only` mark, in run order: `run_indices`
+    /// where the test states none.
+    pub unmarked_run_indices: Vec<usize>,
 }
 
 /// Resolves `test`'s full conditions, validates any `after_layout.conditions`
 /// subset on `pdk` (on both schematic and extracted checks when `pdks`
 /// matches), and computes the active run indices and Monte Carlo sample
-/// subsets for `(extracted, pdk)`.
+/// subsets for `(extracted, pdk)`, of those indices only the conditions that
+/// the test's `run_only` mark states, where it states any.
 pub fn effective_test(
     test: &Test,
     formulas: &Formulas,
@@ -408,6 +414,47 @@ pub fn effective_test(
         }
     }
 
+    // A reading's mark's conditions, intersected with those that the check
+    // runs, as a look's `where` chooses among them: each kept that agrees
+    // with a condition of a branch of the mark's on every axis that the
+    // branch names, by its index in the full list, so that its calls are the
+    // whole check's. None kept is refused, as the marked test would run
+    // nothing; a branch that keeps none of this test's is no error, as one
+    // formula may mark tests of other conditions.
+    let unmarked_run_indices = run_indices.clone();
+    if let Some(marked) = test.run_only.as_option()
+        && !marked.conditions.is_empty()
+    {
+        let marked_expanded = formulas.expanded(&marked.conditions, &marked.added, spec_file)?;
+        let mut kept = vec![false; full_conditions.len()];
+        for branch in branches(&marked_expanded) {
+            let branch = spec_format::Expanded::product(&branch);
+            let named = TestAxes::of(&branch);
+            for choice in resolve(&branch, pdk)? {
+                for &index in &run_indices {
+                    if agrees(&full_conditions[index], &choice, &named) {
+                        kept[index] = true;
+                    }
+                }
+            }
+        }
+        run_indices.retain(|&index| kept[index]);
+        if run_indices.is_empty() {
+            return Err(format!(
+                "test {}: run_only's conditions keep none of the {} condition{} that the check \
+                 runs it at on {}",
+                test.name,
+                unmarked_run_indices.len(),
+                if unmarked_run_indices.len() == 1 {
+                    ""
+                } else {
+                    "s"
+                },
+                pdk.name
+            ));
+        }
+    }
+
     Ok(EffectiveTest {
         full_conditions,
         run_indices,
@@ -415,6 +462,7 @@ pub fn effective_test(
         sample_subsets,
         subset_why,
         after_layout_indices,
+        unmarked_run_indices,
     })
 }
 
@@ -548,6 +596,14 @@ fn planned(check: &Check, own: &Own) -> Result<Planned, Vec<String>> {
             if let Some(subset) = &effective.after_layout_indices {
                 grouped.extend(
                     groups::whole_after_layout(test, &points, &spec_formulas, subset)
+                        .into_iter()
+                        .map(|why| format!("{}: {why}", check.spec_file)),
+                );
+            }
+            // A reading's mark runs each group whole or not at all too.
+            if effective.run_indices != effective.unmarked_run_indices {
+                grouped.extend(
+                    groups::whole_marked(test, &points, &spec_formulas, &effective.run_indices)
                         .into_iter()
                         .map(|why| format!("{}: {why}", check.spec_file)),
                 );

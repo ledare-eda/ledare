@@ -5809,6 +5809,142 @@ fn after_layout_runs_a_reductions_groups_whole_or_not_at_all() {
 }
 
 #[test]
+fn run_only_conditions_keep_what_they_choose_by_the_axes_that_they_name() {
+    use buffa::EnumValue;
+    use spec_report_rust_proto::ledare::{SpecReport, spec_report::Netlist};
+    let pool = pool();
+    let bench = read_bench(BENCH).expect("bench");
+    let types = [probe(false)];
+    let msgs = messages(&pool);
+    let spec_of = |marked: &str, after: &str, expect: &str| {
+        read_spec(&spec_text(&format!(
+            r#"
+        "response": test(
+            run_only = {marked},
+            conditions = corners("tt", "ss") * temperatures(-40, 125),
+            measures = [gain := bench().gain],
+            {after}
+            expect = [{expect}],
+        ),
+        "open": test(
+            measures = [open := bench().open_gain],
+            expect = [at_least(open.gain, q("1 V/V"), label = "gain")],
+        ),
+"#
+        )))
+        .expect("the spec reads")
+    };
+    let at_least = r#"at_least(gain.gain, q("1 V/V"), label = "gain")"#;
+    let planned = |spec: &spec_format::model::Spec, netlist: Netlist| {
+        let mut blk = block();
+        blk.report = MessageField::some(SpecReport {
+            netlist: EnumValue::from(netlist),
+            ..Default::default()
+        });
+        plan(&Check {
+            bench: &bench,
+            spec,
+            bench_file: "test.bench",
+            spec_file: "test.spec",
+            pool: pool.clone(),
+            types: &types,
+            block: &blk,
+            messages: &msgs,
+            stages: 1,
+            unsimulated: &[],
+            defers_layout: false,
+        })
+        .map(|found| {
+            found["probe"]
+                .requests
+                .requests
+                .iter()
+                .map(|r| r.id.clone())
+                .collect::<Vec<_>>()
+        })
+    };
+    // ss at both temperatures, as `corners("ss")` names the corner alone,
+    // each call by its condition's index in the test's whole list (tt -40,
+    // tt 125, ss -40, ss 125), so that its sessions are the whole check's;
+    // the unmarked test none.
+    let spec = spec_of(r#"corners("ss")"#, "", at_least);
+    assert_eq!(
+        planned(&spec, Netlist::SCHEMATIC),
+        Ok(vec![
+            "response/2/gain/0".to_string(),
+            "response/3/gain/0".to_string()
+        ])
+    );
+    // A sum chooses what each of its branches does, by the axes of each.
+    let spec = spec_of(
+        r#"corners("tt") * temperatures(125) + corners("ss") * temperatures(-40)"#,
+        "",
+        at_least,
+    );
+    assert_eq!(
+        planned(&spec, Netlist::SCHEMATIC),
+        Ok(vec![
+            "response/1/gain/0".to_string(),
+            "response/2/gain/0".to_string()
+        ])
+    );
+    // A condition that the test doesn't have keeps none of it, but another
+    // branch keeps what it chooses.
+    let spec = spec_of(
+        r#"corners("ff") + corners("tt") * temperatures(-40)"#,
+        "",
+        at_least,
+    );
+    assert_eq!(
+        planned(&spec, Netlist::SCHEMATIC),
+        Ok(vec!["response/0/gain/0".to_string()])
+    );
+    // Marks that keep none of the test's conditions are refused.
+    let spec = spec_of(r#"corners("ff")"#, "", at_least);
+    assert_eq!(
+        planned(&spec, Netlist::SCHEMATIC),
+        Err(vec![
+            "test response: run_only's conditions keep none of the 4 conditions that the check \
+             runs it at on test"
+                .to_string()
+        ])
+    );
+    // After layout, of after_layout's subset, what the marks choose; none
+    // kept of it is refused there alone.
+    let after = r#"after_layout = after_layout(conditions = corners("tt") * temperatures(-40, 125), why = "fewer"),"#;
+    let spec = spec_of(r#"temperatures(125)"#, after, at_least);
+    assert_eq!(
+        planned(&spec, Netlist::EXTRACTED),
+        Ok(vec!["response/1/gain/0".to_string()])
+    );
+    let spec = spec_of(r#"corners("ss")"#, after, at_least);
+    assert!(planned(&spec, Netlist::SCHEMATIC).is_ok());
+    assert_eq!(
+        planned(&spec, Netlist::EXTRACTED),
+        Err(vec![
+            "test response: run_only's conditions keep none of the 2 conditions that the check \
+             runs it at on test"
+                .to_string()
+        ])
+    );
+    // A reduction over conditions runs each of its groups whole or not at
+    // all.
+    let spread = r#"at_most(peak_to_peak(gain.gain, over = "temperature", per = "corner"), q("1 V/V"), label = "spread")"#;
+    let spec = spec_of(r#"corners("ss")"#, "", spread);
+    assert!(planned(&spec, Netlist::SCHEMATIC).is_ok());
+    let spec = spec_of(r#"corners("ss") * temperatures(125)"#, "", spread);
+    assert_eq!(
+        planned(&spec, Netlist::SCHEMATIC),
+        Err(vec![
+            "test.spec: test response's spread: run_only runs 1 of the 2 conditions of its group \
+             at corner ss and not the rest, and a reduction over conditions reduces each group \
+             whole: mark it by whole groups, the axes that it keeps"
+                .to_string()
+        ])
+    );
+}
+
+#[test]
 fn load_supplies_port_groups_and_plan_lowers_sources_for_identically() {
     // Mark `vdd` and `inp` as a contiguous port group on the test DUT.
     let pool = pool();

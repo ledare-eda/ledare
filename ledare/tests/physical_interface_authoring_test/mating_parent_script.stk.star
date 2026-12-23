@@ -36,10 +36,10 @@ def layout():
     segment("vss_col_mid", v_vss_l, v_vss_u, layer = "m2", direction = "up")
     segment("vss_col_bot", v_vss_l, boundary("b_vss_bot", layer = "m2", side = "bottom"), layer = "m2", direction = "down")
 
-    left_of(vdd_top, bound(upper), name = "vdd_left_upper")
-    left_of(vdd_top, bound(lower), name = "vdd_left_lower")
-    left_of(bound(upper), vss_top, name = "upper_left_vss")
-    left_of(bound(lower), vss_top, name = "lower_left_vss")
+    left_to_right(vdd_top, bound(upper), name = "vdd_left_upper")
+    left_to_right(vdd_top, bound(lower), name = "vdd_left_lower")
+    left_to_right(bound(upper), vss_top, name = "upper_left_vss")
+    left_to_right(bound(lower), vss_top, name = "lower_left_vss")
 
     return interface(
         exports = [

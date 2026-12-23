@@ -472,7 +472,7 @@ fn a_subcell_that_borrows_a_vertical_axis_without_mirroring_its_pair_is_refused(
             "def core",
             "the subcell `core` draws the pair \"M1\" and \"M2\", but its vertical axis (`|`) \
              does not mirror them as images: mirror \"M1\" and \"M2\" across `|` in a row of its \
-             own, or passive rows paired top to bottom with `top_to_bottom(...)` before \
+             own, or passive rows paired top to bottom with `mirrored_fill(...)` before \
              single-frame `place_rows(..., images = ...)`"
                 .to_string()
         )]
@@ -801,7 +801,7 @@ fn a_scripts_refusals_speak_its_words() {
         planned[5],
         "the subcell `s` draws the pair \"M5\" and \"M6\", but has no axis: a subcell that draws \
          a pair has a real vertical axis at its x = 0, in its one frame, through a row whose \
-         pattern has a `|`, or passive rows paired top to bottom with `top_to_bottom(...)` before \
+         pattern has a `|`, or passive rows paired top to bottom with `mirrored_fill(...)` before \
          single-frame `place_rows(..., images = ...)`"
     );
     let ran: Vec<String> = tree
@@ -849,7 +849,7 @@ fn a_scripts_axis_refusal_names_a_row_of_cells_that_places_a_subcell() {
             "the subcell `t` draws the pair \"M3\" and \"M4\", which the subcell `u` draws, but \
           has no axis: a subcell that draws a pair has a real vertical axis at its x = 0, in its \
           one frame, through a row whose pattern has a `|` or a row of cells that places a subcell \
-          with one, or passive rows paired top to bottom with `top_to_bottom(...)` before \
+          with one, or passive rows paired top to bottom with `mirrored_fill(...)` before \
           single-frame `place_rows(..., images = ...)`"
         ]
     );

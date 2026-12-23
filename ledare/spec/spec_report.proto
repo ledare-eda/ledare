@@ -147,6 +147,21 @@ message RunOnly {
   repeated string kept = 1;
   // The tests that the check would otherwise run, which the marks leave out.
   repeated string left_out = 2;
+  // Of each marked test that the check runs, in their names' order, how
+  // many conditions it ran of those that it would run but for the mark's
+  // conditions (`run_only = <conditions>`): as many where the mark states
+  // none.
+  repeated RunOnlyConditions conditions = 3;
+}
+
+// How many of a marked test's conditions a check ran.
+message RunOnlyConditions {
+  // The test, as the report names it, "test_rate".
+  string test = 1;
+  // The conditions that the check would run it at but for its mark's, after
+  // `after_layout`'s where it narrows them, and those that it ran.
+  uint32 conditions = 2;
+  uint32 ran = 3;
 }
 
 // How much of a block's extracted wiring its simulations had.
@@ -183,8 +198,9 @@ message PostlayoutSubset {
   // The test, as the report names it, "test_slewing".
   string test = 1;
   // Resolved condition count before layout (on this PDK, after `supply_cap`)
-  // and in this post-layout check. Equal where only Monte Carlo samples were
-  // reduced.
+  // and in after_layout's subset, which this post-layout check runs but where
+  // a reading's `run_only` mark's conditions narrow it further (`run_only`).
+  // Equal where only Monte Carlo samples were reduced.
   uint32 full_conditions = 2;
   uint32 subset_conditions = 3;
   // Each Monte Carlo measure of the test whose sample count was reduced after

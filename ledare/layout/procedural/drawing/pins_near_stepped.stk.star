@@ -66,7 +66,7 @@ def layout():
     e_land = land("e_land", e, top = "m4")
     e_edge = boundary("e_edge", layer = "m4", side = "top")
     e_run = segment("e_run", e_land, e_edge, layer = "m4", direction = "up", min_width = width)
-    left_of(d_run, e_run)
+    left_to_right(d_run, e_run)
     ports.append(expose(port("d"), d_run))
     ports.append(expose(port("e"), e_run))
     return interface(exports = ports)

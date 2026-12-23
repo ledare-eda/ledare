@@ -79,10 +79,10 @@ def layout():
 
     # The straps beside the rows: in's left of them, out's right of them, vss's
     # right of out's.
-    left_of(in_pin, bound(loads), name = "in_pin.side")
-    left_of(bound(loads), out_pin, name = "out_pin.side")
-    left_of(bound(cap), out_pin, name = "out_pin.cap_side")
-    left_of(out_pin, vss_pin, name = "pins")
+    left_to_right(in_pin, bound(loads), name = "in_pin.side")
+    left_to_right(bound(loads), out_pin, name = "out_pin.side")
+    left_to_right(bound(cap), out_pin, name = "out_pin.cap_side")
+    left_to_right(out_pin, vss_pin, name = "pins")
 
     return interface(
         exports = [

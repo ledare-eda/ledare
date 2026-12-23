@@ -214,7 +214,7 @@ impl AnchorFrame<'_> {
             let why = if unsettled.is_empty() {
                 "its layout says of no height that it is its own image about it: a \
                  diagram's `mirror_y` without `within` in its one frame, or a script's \
-                 `top_to_bottom(axis = ...)`, says it"
+                 `mirrored_fill(axis = ...)`, says it"
             } else {
                 unsettled
             };

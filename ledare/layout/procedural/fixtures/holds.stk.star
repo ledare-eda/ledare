@@ -5,7 +5,7 @@
 diagram: a column held within the rows that it crosses by its points, a
 strap's landing flush with its rail's right end on m1, the column ordered
 of its own shapes against a contact's support, which no wire takes;
-mirrored-across-middle fill (`top_to_bottom()`); and the gaps of the rows
+mirrored-across-middle fill (`mirrored_fill()`); and the gaps of the rows
 about the pair held alike."""
 
 def layout():
@@ -32,6 +32,6 @@ def layout():
     for held in [tail, pair, loads, top]:
         within(column, bound(held), points = True)
     [outp] = [name for name in rows.contacts if name.startswith("pair.outp.sd.")]
-    left_of(support(outp), column, own = True)
-    top_to_bottom()
+    left_to_right(support(outp), column, own = True)
+    mirrored_fill()
     alike([(loads, pair), (pair, tail)], why = "the pair's gaps, alike above and below")

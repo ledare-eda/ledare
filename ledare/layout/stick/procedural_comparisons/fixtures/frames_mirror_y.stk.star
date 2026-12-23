@@ -33,7 +33,7 @@ def _order(upper, lower, label, layers = None):
       label: the statement's text, which the lowering's reasons give.
       layers: the metals that it orders on, or None for every metal.
     """
-    above(
+    top_to_bottom(
         upper,
         lower,
         own = True,
@@ -82,7 +82,7 @@ def layout():
             lower_row,
             bottom,
         ],
-        top_to_bottom = True,
+        mirrored_fill = True,
         axis = "top.mirror_y()",
     )
     rows = place_rows([pair, stack], align = "bottom")

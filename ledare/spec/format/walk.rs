@@ -413,6 +413,10 @@ impl Walk<'_> {
             }
             if let Some(marked) = test.run_only.as_option_mut() {
                 unplace(&mut marked.place);
+                self.axes(&mut marked.conditions);
+                for added in &mut marked.added {
+                    self.axes(&mut added.axes);
+                }
             }
             for expected in &mut test.expectations {
                 unplace(&mut expected.place);

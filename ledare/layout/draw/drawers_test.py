@@ -1118,8 +1118,8 @@ class UntakenScriptTest(unittest.TestCase):
             said,
         )
         released = (
-            "    left_of(d_run, e_run)\n",
-            "    left_of(d_run, e_run)\n"
+            "    left_to_right(d_run, e_run)\n",
+            "    left_to_right(d_run, e_run)\n"
             '    no_end_pads(at = [d_land, e_land], layers = ["m4"], why = "room")\n',
         )
         _edited_script("pins_near_stepped", scripts.cut_untaken, *near, released).drawn(
@@ -2168,8 +2168,8 @@ layout(
             said,
         )
         for name, line, call in (
-            ("there", 17, 'left_of(one, other, layers = ["m3"], name = "there")'),
-            ("back", 18, 'left_of(other, one, layers = ["m3"], name = "back")'),
+            ("there", 17, 'left_to_right(one, other, layers = ["m3"], name = "there")'),
+            ("back", 18, 'left_to_right(other, one, layers = ["m3"], name = "back")'),
         ):
             with self.subTest(order=name):
                 self.assertIn(

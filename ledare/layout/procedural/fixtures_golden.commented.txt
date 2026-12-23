@@ -300,7 +300,7 @@ accesses:
 exports:
   vdd at vdd_column, its whole straight run
 orders:
-  left_of(native.comparator.XC.vdd, vdd_column, own = True): native.comparator.XC.vdd left of vdd_column, own, labelled 
+  left_to_right(native.comparator.XC.vdd, vdd_column, own = True): native.comparator.XC.vdd left of vdd_column, own, labelled 
 withins:
   within("vdd_column", "row.comparator", points = True): vdd_column within row.comparator, by its points, labelled within("vdd_column", "row.comparator", points = True)
 meets:
@@ -310,7 +310,7 @@ provenance:
   vdd_top: cells_holds.stk.star:26:11: the boundary `vdd_top` on m4, at the cell's top edge
   vdd_bottom: cells_holds.stk.star:27:14: the boundary `vdd_bottom` on m4, at the cell's bottom edge
   vdd_column: cells_holds.stk.star:28:14: the segment `vdd_column` on m4, from `vdd_bottom` up to `vdd_top`
-  left_of(native.comparator.XC.vdd, vdd_column, own = True): cells_holds.stk.star:30:5: the order `left_of(native.comparator.XC.vdd, vdd_column, own = True)` of `native.comparator.XC.vdd` and `vdd_column`, left to right, of their own shapes
+  left_to_right(native.comparator.XC.vdd, vdd_column, own = True): cells_holds.stk.star:30:5: the order `left_to_right(native.comparator.XC.vdd, vdd_column, own = True)` of `native.comparator.XC.vdd` and `vdd_column`, left to right, of their own shapes
   within("vdd_column", "row.comparator", points = True): cells_holds.stk.star:29:5: the hold of `vdd_column` within `row.comparator`, by its points, as `within` states it
   native.comparator.XC.vdd: cells_holds.stk.star:17:18: the support of the rows' pin `comparator.XC.vdd`, as the rows place it
   row.comparator: cells_holds.stk.star:17:18: the bound of the row `comparator`, as the rows place it
@@ -1242,7 +1242,7 @@ accesses:
 exports:
   vss at ground_pin
 orders:
-  left_of(bias_reach.via, vss_top): bias_reach.via left of vss_top, labelled 
+  left_to_right(bias_reach.via, vss_top): bias_reach.via left of vss_top, labelled 
 provenance:
   tail.vss.sd.2: each_pdk_routing.stk.star:18:34: one of the contacts of `tail` on "vss"
   tail.vss.sd.3: each_pdk_routing.stk.star:18:34: one of the contacts of `tail` on "vss"
@@ -1260,7 +1260,7 @@ provenance:
   vss_track.access0: each_pdk_routing.stk.star:18:13: the access `vss_track.access0`, of contact 0 of the collector `vss_track`
   vss_track.access1: each_pdk_routing.stk.star:18:13: the access `vss_track.access1`, of contact 1 of the collector `vss_track`
   bias_reach: each_pdk_routing.stk.star:22:13: the access `bias_reach` of `tail.bias.gate.0`, down to m2
-  left_of(bias_reach.via, vss_top): each_pdk_routing.stk.star:24:5: the order `left_of(bias_reach.via, vss_top)` of `bias_reach.via` and `vss_top`, left to right
+  left_to_right(bias_reach.via, vss_top): each_pdk_routing.stk.star:24:5: the order `left_to_right(bias_reach.via, vss_top)` of `bias_reach.via` and `vss_top`, left to right
   row.top: each_pdk_routing.stk.star:11:9: the bound of the row `top`, as the rows place it
   row.loads: each_pdk_routing.stk.star:12:9: the bound of the row `loads`, as the rows place it
   row.pair: each_pdk_routing.stk.star:13:9: the bound of the row `pair`, as the rows place it
@@ -1327,7 +1327,7 @@ accesses:
 exports:
   vss at ground_pin
 orders:
-  left_of(bias_reach.via, vss_top): bias_reach.via left of vss_top, labelled 
+  left_to_right(bias_reach.via, vss_top): bias_reach.via left of vss_top, labelled 
 provenance:
   tail.vss.sd.2: each_pdk_routing.stk.star:18:34: one of the contacts of `tail` on "vss"
   tail.vss.sd.3: each_pdk_routing.stk.star:18:34: one of the contacts of `tail` on "vss"
@@ -1345,7 +1345,7 @@ provenance:
   vss_track.access0: each_pdk_routing.stk.star:18:13: the access `vss_track.access0`, of contact 0 of the collector `vss_track`
   vss_track.access1: each_pdk_routing.stk.star:18:13: the access `vss_track.access1`, of contact 1 of the collector `vss_track`
   bias_reach: each_pdk_routing.stk.star:22:13: the access `bias_reach` of `tail.bias.gate.0`, down to m2
-  left_of(bias_reach.via, vss_top): each_pdk_routing.stk.star:24:5: the order `left_of(bias_reach.via, vss_top)` of `bias_reach.via` and `vss_top`, left to right
+  left_to_right(bias_reach.via, vss_top): each_pdk_routing.stk.star:24:5: the order `left_to_right(bias_reach.via, vss_top)` of `bias_reach.via` and `vss_top`, left to right
   row.top: each_pdk_routing.stk.star:11:9: the bound of the row `top`, as the rows place it
   row.loads: each_pdk_routing.stk.star:12:9: the bound of the row `loads`, as the rows place it
   row.pair: each_pdk_routing.stk.star:13:9: the bound of the row `pair`, as the rows place it
@@ -1843,7 +1843,7 @@ segments:
   column on m3: foot up to edge
 accesses:
 orders:
-  left_of(native.pair.outp.sd.3, column, own = True): native.pair.outp.sd.3 left of column, own, labelled 
+  left_to_right(native.pair.outp.sd.3, column, own = True): native.pair.outp.sd.3 left of column, own, labelled 
 withins:
   within("strap_ground", "native.ground.rail", end = "right", layers = ["m1"]): strap_ground within native.ground.rail, at its right end on m1, labelled within("strap_ground", "native.ground.rail", end = "right", layers = ["m1"])
   within("column", "row.tail", points = True): column within row.tail, by its points, labelled within("column", "row.tail", points = True)
@@ -1860,7 +1860,7 @@ provenance:
   edge: holds.stk.star:30:12: the boundary `edge` on m3, at the cell's top edge
   strap: holds.stk.star:29:5: the segment `strap` on m2, from `strap_ground` right to `foot`
   column: holds.stk.star:31:14: the segment `column` on m3, from `foot` up to `edge`
-  left_of(native.pair.outp.sd.3, column, own = True): holds.stk.star:35:5: the order `left_of(native.pair.outp.sd.3, column, own = True)` of `native.pair.outp.sd.3` and `column`, left to right, of their own shapes
+  left_to_right(native.pair.outp.sd.3, column, own = True): holds.stk.star:35:5: the order `left_to_right(native.pair.outp.sd.3, column, own = True)` of `native.pair.outp.sd.3` and `column`, left to right, of their own shapes
   within("strap_ground", "native.ground.rail", end = "right", layers = ["m1"]): holds.stk.star:27:5: the hold of `strap_ground` within `native.ground.rail` on m1, flush with its right edge, as `within` states it
   within("column", "row.tail", points = True): holds.stk.star:33:9: the hold of `column` within `row.tail`, by its points, as `within` states it
   within("column", "row.pair", points = True): holds.stk.star:33:9: the hold of `column` within `row.pair`, by its points, as `within` states it
@@ -2393,7 +2393,7 @@ exports:
   outn at outn_out
   outp at outp_side.outn_out
 orders:
-  left_of(outn_column, outp_side.outn_column): outn_column left of outp_side.outn_column, labelled 
+  left_to_right(outn_column, outp_side.outn_column): outn_column left of outp_side.outn_column, labelled 
 correspondences:
   outp_side: mirror_x about pair.inp.gate.1, pair.inn.gate.0
     pair.outn.sd.2 ~ pair.outp.sd.3
@@ -2438,7 +2438,7 @@ provenance:
   inp_lift: image_mirror_x.stk.star:36:12: the access `inp_lift` of `pair.inp.gate.1`, down to m2
   outp_side.outn_track.access0: image_mirror_x.stk.star:44:12: the image of the access `outn_track.access0` under the image `outp_side`
   outp_side.inp_lift: image_mirror_x.stk.star:44:12: the image of the access `inp_lift` under the image `outp_side`
-  left_of(outn_column, outp_side.outn_column): image_mirror_x.stk.star:51:5: the order `left_of(outn_column, outp_side.outn_column)` of `outn_column` and `outp_side.outn_column`, left to right
+  left_to_right(outn_column, outp_side.outn_column): image_mirror_x.stk.star:51:5: the order `left_to_right(outn_column, outp_side.outn_column)` of `outn_column` and `outp_side.outn_column`, left to right
   outp_side: image_mirror_x.stk.star:44:12: the image `outp_side`, mirror_x of 6 things
   row.top: image_mirror_x.stk.star:14:9: the bound of the row `top`, as the rows place it
   row.loads: image_mirror_x.stk.star:15:9: the bound of the row `loads`, as the rows place it
@@ -2594,7 +2594,7 @@ exports:
   inp at pair.inp.gate.1
   inn at pair.inn.gate.0
 orders:
-  left_of(below.side.stub, side.stub): below.side.stub left of side.stub, labelled 
+  left_to_right(below.side.stub, side.stub): below.side.stub left of side.stub, labelled 
 correspondences:
   side: mirror_x about pair.inp.gate.1, pair.inn.gate.0
     a ~ side.a
@@ -2619,7 +2619,7 @@ provenance:
   side.stub: image_of_image.stk.star:27:12: the image of the segment `stub` under the image `side`
   below.stub: image_of_image.stk.star:28:13: the image of the segment `stub` under the image `below`
   below.side.stub: image_of_image.stk.star:28:13: the image of the segment `side.stub` under the image `below`
-  left_of(below.side.stub, side.stub): image_of_image.stk.star:35:5: the order `left_of(below.side.stub, side.stub)` of `below.side.stub` and `side.stub`, left to right
+  left_to_right(below.side.stub, side.stub): image_of_image.stk.star:35:5: the order `left_to_right(below.side.stub, side.stub)` of `below.side.stub` and `side.stub`, left to right
   side: image_of_image.stk.star:27:12: the image `side`, mirror_x of 1 thing
   below: image_of_image.stk.star:28:13: the image `below`, mirror_y of 2 things
   row.top: image_of_image.stk.star:11:9: the bound of the row `top`, as the rows place it
@@ -3529,23 +3529,23 @@ not_taken.stk.star:11:11: the gap between `pair` and `tail` is in no `place_rows
 
 == order_of_collector.stk.star
 order_of_collector.stk.star:17:5: `thing 1` is the collector `track`: a node, a segment or a rows' object, a row's bound, a tap row's rail or a pin's support, which an order places
-    left_of(track, junction("a", layer = "m2"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    left_to_right(track, junction("a", layer = "m2"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == order_of_one.stk.star
-order_of_one.stk.star:15:5: `above` orders two things or more, and is given 1
-    above(junction("a", layer = "m2"))
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+order_of_one.stk.star:15:5: `top_to_bottom` orders two things or more, and is given 1
+    top_to_bottom(junction("a", layer = "m2"))
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == order_repeated.stk.star
-order_repeated.stk.star:16:5: `left_of` names the route point `t` twice, as its things 1 and 2: an order places each thing once
-    left_of(t, t)
-    ^^^^^^^^^^^^^
+order_repeated.stk.star:16:5: `left_to_right` names the route point `t` twice, as its things 1 and 2: an order places each thing once
+    left_to_right(t, t)
+    ^^^^^^^^^^^^^^^^^^^
 
 == order_repeated_apart.stk.star
-order_repeated_apart.stk.star:17:5: `above` names the junction `a` twice, as its things 1 and 4: an order places each thing once
-    above(a, b, bound(tail), a)
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+order_repeated_apart.stk.star:17:5: `top_to_bottom` names the junction `a` twice, as its things 1 and 4: an order places each thing once
+    top_to_bottom(a, b, bound(tail), a)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == pairs_refused.stk.star
 pairs_refused.stk.star:8:5: pairs_refused.stk.star:9: row("M1 | M0", sd="up", name="pair"): M1 is mirrored to M0, but the schematic pairs it with M2
@@ -3960,8 +3960,8 @@ exports:
   inp at pair.inp.gate.1
   inn at pair.inn.gate.0
 orders:
-  left_of(ground_via, vss_column): ground_via left of vss_column, labelled 
-  above(row.tail, corner, bias_reach.via): row.tail above corner above bias_reach.via, labelled 
+  left_to_right(ground_via, vss_column): ground_via left of vss_column, labelled 
+  top_to_bottom(row.tail, corner, bias_reach.via): row.tail above corner above bias_reach.via, labelled 
 correspondences:
   stub_image: mirror_x about pair.inp.gate.1, pair.inn.gate.0
     stub_start ~ stub_image.stub_start
@@ -3996,8 +3996,8 @@ provenance:
   vss_track.access0: routing_defaults.stk.star:25:13: the access `vss_track.access0`, of contact 0 of the collector `vss_track`
   vss_track.access1: routing_defaults.stk.star:25:13: the access `vss_track.access1`, of contact 1 of the collector `vss_track`
   bias_reach: routing_defaults.stk.star:33:13: the access `bias_reach` of `tail.bias.gate.0`, down to m2
-  left_of(ground_via, vss_column): routing_defaults.stk.star:44:5: the order `left_of(ground_via, vss_column)` of `ground_via` and `vss_column`, left to right
-  above(row.tail, corner, bias_reach.via): routing_defaults.stk.star:45:5: the order `above(row.tail, corner, bias_reach.via)` of `row.tail`, `corner` and `bias_reach.via`, from the top down
+  left_to_right(ground_via, vss_column): routing_defaults.stk.star:44:5: the order `left_to_right(ground_via, vss_column)` of `ground_via` and `vss_column`, left to right
+  top_to_bottom(row.tail, corner, bias_reach.via): routing_defaults.stk.star:45:5: the order `top_to_bottom(row.tail, corner, bias_reach.via)` of `row.tail`, `corner` and `bias_reach.via`, from the top down
   stub_image: routing_defaults.stk.star:43:5: the image `stub_image`, mirror_x of 1 thing
   row.top: routing_defaults.stk.star:16:9: the bound of the row `top`, as the rows place it
   row.loads: routing_defaults.stk.star:12:13: the bound of the row `loads`, as the rows place it
@@ -4104,7 +4104,7 @@ exports:
   inn at pair.inn.gate.0
 orders:
   spines: auto_lift left of supply.via1 left of tail.spine on m2, labelled 
-  above(tail_column, bias_reach.via, layers = [m3, via2]): tail_column above bias_reach.via on m3, via2, labelled 
+  top_to_bottom(tail_column, bias_reach.via, layers = [m3, via2]): tail_column above bias_reach.via on m3, via2, labelled 
 correspondences:
   arm_image: half_turn about pair.inp.gate.1, pair.inn.gate.0, free in x
     bias_reach.via ~ arm_image.bias_reach.via
@@ -4166,7 +4166,7 @@ provenance:
   tail.access2: routing_keywords.stk.star:51:12: the access `tail.access2`, of contact 2 of the collector `tail`
   bias_reach: routing_keywords.stk.star:62:13: the access `bias_reach` of `tail.bias.gate.0`, down to m3
   spines: routing_keywords.stk.star:75:5: the order `spines` of `auto_lift`, `supply.via1` and `tail.spine`, left to right
-  above(tail_column, bias_reach.via, layers = [m3, via2]): routing_keywords.stk.star:76:5: the order `above(tail_column, bias_reach.via, layers = [m3, via2])` of `tail_column` and `bias_reach.via`, from the top down
+  top_to_bottom(tail_column, bias_reach.via, layers = [m3, via2]): routing_keywords.stk.star:76:5: the order `top_to_bottom(tail_column, bias_reach.via, layers = [m3, via2])` of `tail_column` and `bias_reach.via`, from the top down
   arm_image: routing_keywords.stk.star:67:5: the image `arm_image`, half_turn of 1 thing
   row.top: routing_keywords.stk.star:17:9: the bound of the row `top`, as the rows place it
   row.loads: routing_keywords.stk.star:13:17: the bound of the row `loads`, as the rows place it
@@ -4909,7 +4909,7 @@ subcells_nested_twice.stk.star:13:17: the subcell `tail` is placed twice, first 
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_no_axis.stk.star
-subcells_no_axis.stk.star:7:5: the subcell `core` draws the pair "M1" and "M2", but has no axis: a subcell that draws a pair has a real vertical axis at its x = 0, in its one frame, through a row whose pattern has a `|`, or passive rows paired top to bottom with `top_to_bottom(...)` before single-frame `place_rows(..., images = ...)`
+subcells_no_axis.stk.star:7:5: the subcell `core` draws the pair "M1" and "M2", but has no axis: a subcell that draws a pair has a real vertical axis at its x = 0, in its one frame, through a row whose pattern has a `|`, or passive rows paired top to bottom with `mirrored_fill(...)` before single-frame `place_rows(..., images = ...)`
 def core():
     ^^^^
 

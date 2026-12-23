@@ -99,11 +99,11 @@ def pair(**opts):
         min_width = PIN_WIDTH,
     )
 
-    above(bound(pair_row), foot, bound(ground_row), name = "outn_lane")
-    above(bound(pair_row), side_img.counterpart(foot), bound(ground_row), name = "outp_lane")
-    left_of(side_img.counterpart(gate_column), ground, layers = ["m3"], name = "gate_ground")
-    left_of(side_img.counterpart(foot), ground, layers = ["m3"], name = "foot_ground")
-    left_of(side_img.counterpart(drain_column), ground, layers = ["m3"], name = "drain_ground")
+    top_to_bottom(bound(pair_row), foot, bound(ground_row), name = "outn_lane")
+    top_to_bottom(bound(pair_row), side_img.counterpart(foot), bound(ground_row), name = "outp_lane")
+    left_to_right(side_img.counterpart(gate_column), ground, layers = ["m3"], name = "gate_ground")
+    left_to_right(side_img.counterpart(foot), ground, layers = ["m3"], name = "foot_ground")
+    left_to_right(side_img.counterpart(drain_column), ground, layers = ["m3"], name = "drain_ground")
 
     allow_min_space(nets = [net("outn")], layers = ["m3"], why = "the fixture's drains keep the least space")
     allow_min_space(nets = [net("outp")], layers = ["m3"], why = "the fixture's drains keep the least space")

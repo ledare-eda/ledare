@@ -1094,6 +1094,121 @@ fn a_check_that_run_only_narrows_says_so_first_and_last() {
 }
 
 #[test]
+fn a_narrowed_check_says_how_many_conditions_its_marks_conditions_ran() {
+    use spec_report_rust_proto::ledare::{RunOnly, RunOnlyConditions};
+
+    let ran = |test: &str, conditions: u32, ran: u32| RunOnlyConditions {
+        test: test.to_owned(),
+        conditions,
+        ran,
+        ..Default::default()
+    };
+    let mut narrowed = report(Netlist::EXTRACTED);
+    narrowed.errors.clear();
+    narrowed.run_only = MessageField::some(RunOnly {
+        kept: vec!["test_gain".to_owned(), "test_offset".to_owned()],
+        left_out: vec!["test_slew".to_owned()],
+        conditions: vec![ran("test_gain", 1, 1), ran("test_offset", 30, 2)],
+        ..Default::default()
+    });
+    assert_eq!(
+        describe_run_only(&narrowed).as_deref(),
+        Some(
+            "run_only narrows the check to test_gain and test_offset, 2 of its 3 tests; \
+             test_slew isn't run; it runs test_offset at 2 of its 30 conditions"
+        )
+    );
+    assert!(
+        run_only_verdict(&narrowed, false, &[]).is_some_and(|verdict| verdict.starts_with(
+            "Narrowed by run_only: 2 of the check's 3 tests ran, at 3 of their 31 conditions, \
+             and they fail, as above;"
+        ))
+    );
+    // Each expectation of a narrowed test counts what it ran of its
+    // conditions, as of after_layout's subset.
+    let mut lines = Vec::new();
+    let printed = print_summary(&narrowed, &Listed::new(), &HashMap::new(), &mut |line| {
+        lines.push(line)
+    });
+    assert_eq!(printed, Ok(()));
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("  FAIL test_offset/offset:")
+                && line.ends_with("over 2/30 conditions")),
+        "{lines:?}"
+    );
+    // Of one test that ran, its conditions.
+    narrowed.run_only = MessageField::some(RunOnly {
+        kept: vec!["test_offset".to_owned()],
+        left_out: vec!["test_gain".to_owned()],
+        conditions: vec![ran("test_offset", 30, 2)],
+        ..Default::default()
+    });
+    assert!(
+        run_only_verdict(&narrowed, true, &[]).is_some_and(|verdict| verdict.starts_with(
+            "Narrowed by run_only: 1 of the check's 2 tests ran, at 2 of its 30 conditions, and \
+             it passes;"
+        ))
+    );
+    // Marks that keep every condition say nothing of them.
+    narrowed.run_only = MessageField::some(RunOnly {
+        kept: vec!["test_offset".to_owned()],
+        left_out: vec!["test_gain".to_owned()],
+        conditions: vec![ran("test_offset", 2, 2)],
+        ..Default::default()
+    });
+    assert!(!describe_run_only(&narrowed).unwrap().contains("conditions"));
+    assert!(
+        !run_only_verdict(&narrowed, true, &[])
+            .unwrap()
+            .contains("conditions")
+    );
+}
+
+#[test]
+fn after_layouts_subset_is_its_own_where_a_marks_conditions_narrow_it_further() {
+    use spec_report_rust_proto::ledare::{PostlayoutSubset, RunOnly, RunOnlyConditions};
+
+    let mut narrowed = report(Netlist::EXTRACTED);
+    narrowed.postlayout_subsets = vec![PostlayoutSubset {
+        test: "test_offset".to_owned(),
+        full_conditions: 20,
+        subset_conditions: 4,
+        why: "extracted budget".to_owned(),
+        ..Default::default()
+    }];
+    assert_eq!(
+        describe_postlayout_subsets(&narrowed),
+        [
+            "test_offset ran a post-layout subset of 4 of 20 conditions, leaving 16 unchecked \
+          after layout: extracted budget"
+        ]
+    );
+    // Of after_layout's 4, the mark's 1: after_layout narrows it to 4, and
+    // the mark's line says what ran, its expectations over 1 of the 20.
+    narrowed.run_only = MessageField::some(RunOnly {
+        kept: vec!["test_offset".to_owned()],
+        left_out: vec!["test_gain".to_owned()],
+        conditions: vec![RunOnlyConditions {
+            test: "test_offset".to_owned(),
+            conditions: 4,
+            ran: 1,
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    assert_eq!(
+        describe_postlayout_subsets(&narrowed),
+        ["test_offset's after_layout narrows it to 4 of 20 conditions: extracted budget"]
+    );
+    assert!(
+        describe_run_only(&narrowed)
+            .is_some_and(|said| said.ends_with("it runs test_offset at 1 of its 4 conditions"))
+    );
+}
+
+#[test]
 fn a_narrowed_checks_last_line_counts_no_test_that_needs_the_drawn_layout_before_layout() {
     let mut before = report(Netlist::SCHEMATIC);
     before.left_to_layout = vec![LeftToLayout {

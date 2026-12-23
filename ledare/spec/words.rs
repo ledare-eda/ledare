@@ -23,8 +23,8 @@ use pdk_rust_proto::ledare::voltage_figures;
 use python_format::{format_g, format_general, format_percent, signed, splitlines};
 use spec_report_rust_proto::ledare::spec_report::Netlist;
 use spec_report_rust_proto::ledare::{
-    ChildForm, ChosenMismatch, ExpectationSummary, SpecReport, SupplyCap, TestError, child_form,
-    pex,
+    ChildForm, ChosenMismatch, ExpectationSummary, RunOnly, SpecReport, SupplyCap, TestError,
+    child_form, pex,
 };
 
 /// The key of the spec after layout in an exceptions file's `known_violation`.
@@ -1060,12 +1060,13 @@ pub fn describe_left_to_layout(report: &SpecReport) -> Vec<String> {
 /// spec test prints it and the sign-off table says it, or None where the
 /// spec marks none: "run_only narrows the check to test_rate and
 /// test_rungs, 2 of its 5 tests; test_lead, test_levels and test_start
-/// aren't run".
+/// aren't run; it runs test_rate at 6 of its 30 conditions", the last of
+/// each marked test whose mark's conditions leave out some of the check's.
 pub fn describe_run_only(report: &SpecReport) -> Option<String> {
     let narrowed = report.run_only.as_option()?;
     let kept = listed(&narrowed.kept).unwrap_or_else(|_| "no test".to_owned());
     let all = narrowed.kept.len() + narrowed.left_out.len();
-    Some(match listed(&narrowed.left_out) {
+    let said = match listed(&narrowed.left_out) {
         Ok(left_out) => format!(
             "run_only narrows the check to {kept}, {} of its {all} tests; {left_out} {} run",
             narrowed.kept.len(),
@@ -1078,18 +1079,57 @@ pub fn describe_run_only(report: &SpecReport) -> Option<String> {
         // Marks of every test leave none out, but still mark a reading.
         Err(_) if all == 1 => format!("run_only marks the check's one test, {kept}"),
         Err(_) => format!("run_only marks all {all} of the check's tests, {kept}"),
+    };
+    // Of each marked test that its mark's conditions narrow, how many of
+    // them it ran.
+    let narrowing: Vec<String> = narrowed
+        .conditions
+        .iter()
+        .filter(|test| test.ran < test.conditions)
+        .map(|test| {
+            format!(
+                "{} at {} of its {} conditions",
+                test.test, test.ran, test.conditions
+            )
+        })
+        .collect();
+    Some(match listed(&narrowing) {
+        Ok(narrowing) => format!("{said}; it runs {narrowing}"),
+        Err(_) => said,
     })
+}
+
+/// Of the tests `ran`, those that `narrowed` records, how many conditions
+/// they ran and would run but for their marks' conditions, where those
+/// leave out any: ", at 6 of their 30 conditions".
+fn conditions_ran(narrowed: &RunOnly, ran: &[&String]) -> String {
+    let (conditions, done) = narrowed
+        .conditions
+        .iter()
+        .filter(|test| ran.contains(&&test.test))
+        .fold((0u32, 0u32), |(conditions, done), test| {
+            (conditions + test.conditions, done + test.ran)
+        });
+    if done < conditions {
+        format!(
+            ", at {done} of {} {conditions} conditions",
+            if ran.len() == 1 { "its" } else { "their" }
+        )
+    } else {
+        String::new()
+    }
 }
 
 /// The spec test's last line of a check that the spec's `run_only` marks
 /// narrow, which fails it whatever the marked tests found, or None where
-/// the spec marks none: how many of the check's tests ran, the marked tests
-/// that a check before layout leaves out, as they need the drawn layout
-/// (`left_to_layout`), and whether those that ran `passed`, of them only
-/// those that the test's `--test` selects where it selects any; then that
-/// the check fails until the marks are removed, so that no reading is taken
-/// for the whole spec's verdict. `report` is the check's whole, before the
-/// test selects any of it.
+/// the spec marks none: how many of the check's tests ran, and where their
+/// marks' conditions leave out some, at how many of their conditions;
+/// whether those that ran `passed`, of them only those that the test's
+/// `--test` selects where it selects any; the marked tests that a check
+/// before layout leaves out, as they need the drawn layout
+/// (`left_to_layout`); then that the check fails until the marks are
+/// removed, so that no reading is taken for the whole spec's verdict.
+/// `report` is the check's whole, before the test selects any of it.
 pub fn run_only_verdict(report: &SpecReport, passed: bool, selected: &[String]) -> Option<String> {
     let narrowed = report.run_only.as_option()?;
     let all = narrowed.kept.len() + narrowed.left_out.len();
@@ -1107,6 +1147,7 @@ pub fn run_only_verdict(report: &SpecReport, passed: bool, selected: &[String]) 
         (0, false) => format!("none of the check's {all} tests ran"),
         (count, false) => format!("{count} of the check's {all} tests ran"),
     };
+    said.push_str(&conditions_ran(narrowed, &ran));
     let judged: Vec<&String> = ran
         .iter()
         .copied()
@@ -1226,8 +1267,25 @@ pub fn extractions(report: &SpecReport) -> Option<String> {
 
 /// Each test of `report` whose post-layout check ran a stated subset of its
 /// pre-layout conditions or fewer Monte Carlo samples, a line each, with
-/// the counts and the spec's stated reason (`why`).
+/// the counts and the spec's stated reason (`why`); of one that a
+/// `run_only` mark's conditions narrow further, what after_layout narrows
+/// it to, as it ran fewer.
 pub fn describe_postlayout_subsets(report: &SpecReport) -> Vec<String> {
+    // The tests that a `run_only` mark's conditions narrow further, which
+    // ran fewer of after_layout's subset than it holds, as the mark's line
+    // says (`describe_run_only`).
+    let marked: Vec<&str> = report
+        .run_only
+        .as_option()
+        .map(|narrowed| {
+            narrowed
+                .conditions
+                .iter()
+                .filter(|test| test.ran < test.conditions)
+                .map(|test| test.test.as_str())
+                .collect()
+        })
+        .unwrap_or_default();
     report
         .postlayout_subsets
         .iter()
@@ -1243,6 +1301,28 @@ pub fn describe_postlayout_subsets(report: &SpecReport) -> Vec<String> {
                     )
                 })
                 .collect();
+            // Of a test that the mark narrows further, what after_layout
+            // narrows it to, with no count of what it left unchecked, which
+            // the mark's line gives.
+            if marked.contains(&subset.test.as_str()) {
+                let mut scope = Vec::new();
+                if has_cond_subset {
+                    scope.push(format!(
+                        "{} of {} conditions",
+                        subset.subset_conditions, subset.full_conditions
+                    ));
+                }
+                scope.extend(sample_parts);
+                let scope = scope.join(" and ");
+                return if subset.why.is_empty() {
+                    format!("{}'s after_layout narrows it to {scope}", subset.test)
+                } else {
+                    format!(
+                        "{}'s after_layout narrows it to {scope}: {}",
+                        subset.test, subset.why
+                    )
+                };
+            }
             let scope = match (has_cond_subset, sample_parts.is_empty()) {
                 (true, true) => {
                     let unchecked = subset
@@ -1524,12 +1604,28 @@ pub fn print_summary(
     for subset in describe_postlayout_subsets(report) {
         out(format!("  {subset}"));
     }
-    let subset_full: HashMap<&str, u32> = report
-        .postlayout_subsets
-        .iter()
-        .filter(|subset| subset.subset_conditions < subset.full_conditions)
-        .map(|subset| (subset.test.as_str(), subset.full_conditions))
-        .collect();
+    // Of a test that ran some of its conditions, how many it has: of
+    // after_layout's subset, before layout; else of a `run_only` mark's
+    // conditions, the check's but for them.
+    let mut subset_full: HashMap<&str, u32> = report
+        .run_only
+        .as_option()
+        .map(|narrowed| {
+            narrowed
+                .conditions
+                .iter()
+                .filter(|test| test.ran < test.conditions)
+                .map(|test| (test.test.as_str(), test.conditions))
+                .collect()
+        })
+        .unwrap_or_default();
+    subset_full.extend(
+        report
+            .postlayout_subsets
+            .iter()
+            .filter(|subset| subset.subset_conditions < subset.full_conditions)
+            .map(|subset| (subset.test.as_str(), subset.full_conditions)),
+    );
     for summary in &report.expectations {
         let worst = &*summary.worst;
         let status = if summary.passed { "PASS" } else { "FAIL" };

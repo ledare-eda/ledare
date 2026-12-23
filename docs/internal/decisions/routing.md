@@ -10454,7 +10454,7 @@ function that a row of cells places, ...", under Procedural layouts).
   vertical `Part.axis`, `Part.top_to_bottom` records ONLY that the subcell's own
   single-frame layout declares top-to-bottom fill / an explicit horizontal axis
   height (a whole-frame `mirror_y` without `within` in Stick, or
-  `top_to_bottom(...)` before single-frame `place_rows(...)` with an explicit
+  `mirrored_fill(...)` before single-frame `place_rows(...)` with an explicit
   `axis` or `mirror_y` passive `images` in a script); it is never inherited from
   callees and confers no pair credit by itself. Verified top-to-bottom pair
   credit lives exclusively in `Part.top_to_bottom_devices` (sorted): in Stick
@@ -10476,8 +10476,8 @@ function that a row of cells places, ...", under Procedural layouts).
   0°/180°, with `axis` and both members in its own `left_to_right_devices`), so
   a pair mirrored both ways (such as `C1 | C2` over `C2 | C1` with `images`)
   keeps its parent's left-to-right fill and `|` check while neither a script
-  calling `top_to_bottom(axis = top)` over unmirrored transistors, a wrapper
-  placing a rail-only `top_to_bottom` callee beside unmirrored transistors, a
+  calling `mirrored_fill(axis = top)` over unmirrored transistors, a wrapper
+  placing a rail-only `mirrored_fill` callee beside unmirrored transistors, a
   wrapper borrowing an unpaired vertical axis (`M5 | M5`) beside unmirrored
   transistors, nor a subcell combining `M0 | M0` with a top-to-bottom-only pair
   conflates vertical and horizontal credit (proposals/done/frame_fill.md, step
@@ -14442,11 +14442,11 @@ a loop over Stick's tracks and columns, which only Stick's words in a script
 would give. The rows' words, `row`, `rail`, `resistors`, `capacitors`, `cells`,
 `least_gap` and `exact_gap`, the rows of cells' statements, `line_up` and `meet`
 of two `contact_set`s, of a row or of its half, `left(row)` or `right(row)`, and
-`exclude_fill`, the statements' words and the orders, `left_of` and `above`, are
-Stick's, a row's name first, as Starlark can't see the name of the variable that
-holds a value; each row's declaration, a row of cells' `Instances`, a meet's
-`Meet` and a line-up's `LineUp` among them, is made and checked by the rows'
-crate's own parsers and checks, as Stick's expansion makes a diagram's
+`exclude_fill`, and the statements' words are Stick's, a row's name first, as
+Starlark can't see the name of the variable that holds a value; each row's
+declaration, a row of cells' `Instances`, a meet's `Meet` and a line-up's
+`LineUp` among them, is made and checked by the rows' crate's own parsers and
+checks, as Stick's expansion makes a diagram's
 (`//ledare/layout/stick:procedural_comparisons_test` holds the two to the same
 declarations and statements, and of rows of cells to the same pins passed
 through, meets, fill's exclusions and graph). A cell's pin is a terminal, of
@@ -14490,8 +14490,8 @@ table of signatures for both formats, labelled by the script's variables, Phase
 3 as first written (the front end's middle refactored, in files that Stick's
 ports edited, for no block that needed it; the SAR ADC's top level, with a bus
 per bit, may, and is to bring it); `Design`'s `pin` and `wire`; an order word of
-its own, `order(name, direction, items)` (`above` of the items reversed says
-`Design`'s "bottom_to_top"); `pass_through` in a script (a statement of the
+its own, `order(name, direction, items)` (`top_to_bottom` of the items reversed
+says `Design`'s "bottom_to_top"); `pass_through` in a script (a statement of the
 ports that the diagram leaves unpinned, which a script's exports state one by
 one; the user let it go, proposals/done/stick_hierarchy.md, Phase 3); a
 correspondence as an `image` that copies nothing, or a handle with `counterpart`
@@ -14501,6 +14501,24 @@ is its track's metal, which two vias of two metals each don't say); a word that
 finds a correspondence's unpaired pins by the pins' places (the script states
 what it compares, as it states its pairs); a `place_frames` beside `place_rows`
 (the rows are placed once, by one call, where the placement's errors stand).
+
+**A script orders things with `left_to_right(...)` and `top_to_bottom(...)`, and
+asks for fill mirrored across the middle row with `mirrored_fill()`, or of one
+frame with `frame(..., mirrored_fill = True)`.** Each order takes two things or
+more and is one `SpatialOrder`, which holds each thing against the next alone. A
+word that names the direction reads the same for a list as for a pair, where
+`left_of(a, b, c)` leaves a reader to work out what is left of what. They are
+also the words that proposals/written_order.md gives a diagram, which still
+writes `left_of(a, b)` and `above(a, b)`, so a script that means to write a
+diagram's order exactly labels it with that text. The rules that the proposal
+adds for a diagram's lists, on empty steps and split lists, are not a script's.
+`mirrored_fill` is what the sign-off report calls the count of such fill, and it
+leaves `top_to_bottom` to the orders. The fields that record it for both formats
+keep their names (`Expanded.top_to_bottom`, `Cell.top_to_bottom`,
+`Part.top_to_bottom`), as renaming them would churn every proto and test, and no
+author writes them. *Rejected:* `top_to_bottom()` for the fill (its name says
+nothing of fill, and beside an order of the same name it would mean two things
+by its arguments); `in_order(a, b)` (it doesn't say in which direction).
 
 **A script's `max_centre_distance` takes its axis by `along`, `"x"` where it is
 left out and `"y"` up and down, as a script's via or junction has both an x and
@@ -14886,11 +14904,11 @@ the run's stop there, and writes an order of two items, the row's bound and the
 via, the via below the bound where the legs leave down and above it where they
 leave up, with their pads, on every layer, beside the channel's ordinary order,
 which holds the track by its first piece without its pads (expansion/feet.rs),
-as a script states `above(bound(row), track)` of each piece; it holds a via on a
-track farther out in the channel too. Against each row whose feet the wire
-takes, every other via on that wire's metal whose stack takes the plates' metal,
-a column's where it joins the wire among them and the other row's foot's where
-the wire takes two rows' feet staggered, takes such an order on that metal
+as a script states `top_to_bottom(bound(row), track)` of each piece; it holds a
+via on a track farther out in the channel too. Against each row whose feet the
+wire takes, every other via on that wire's metal whose stack takes the plates'
+metal, a column's where it joins the wire among them and the other row's foot's
+where the wire takes two rows' feet staggered, takes such an order on that metal
 alone, where no order with its pads holds it across from the row, which no order
 that Stick writes does yet, so the rule is conservative (a column's order
 against a row's end is of its piece alone, and `left_of` names no band): on
@@ -14934,7 +14952,7 @@ legs leave one way and a row of units paired with a row of another kind
 units made images without a whole-frame `mirror_y` (without `within`) on its one
 frame (`subcell_capacitor_pairs`), as it refuses two rows of a capacitor or of
 resistors there, and as a script's subcell refuses `images` without
-`top_to_bottom(...)` called before single-frame `place_rows(...)`
+`mirrored_fill(...)` called before single-frame `place_rows(...)`
 (proposals/done/frame_fill.md, step 9); a `half_turn` with `about` pairs points
 alone; the row keeps its axis (`CapacitorUnits.right`), which the rows' pairs'
 check credits, and which gives a subcell of one frame its axis, as a row of
@@ -15070,10 +15088,10 @@ with `|`, and two rows with the same `tap` side (naming which row's `tap` to
 flip for inward or outward taps) are refused; a duplicate pair or a row paired
 with two different rows is refused; and pairing two different passive rows
 inside a subcell (`subcell && upper != lower`) is allowed on single-frame
-`place_rows` when `top_to_bottom(...)` was called before `place_rows(...)`
+`place_rows` when `mirrored_fill(...)` was called before `place_rows(...)`
 (stored on `Recorder` before `Mode::Plan` stops so `plan.rs::cut_of` reads both
-`top_to_bottom` and single-frame `images`), and refused otherwise — multi-frame
-subcells or single-frame subcells without `top_to_bottom(...)` before
+`mirrored_fill` and single-frame `images`), and refused otherwise — multi-frame
+subcells or single-frame subcells without `mirrored_fill(...)` before
 `place_rows(...)` — matching Stick's `subcell_capacitor_pairs` (rows.md, "A
 row's axis mirrors the schematic's pairs."; proposals/done/frame_fill.md, step
 9). Each pair is held as two rows that are images of each other as drawn, about
@@ -15082,8 +15100,8 @@ check read (`DeclaredFrame.images`), places no row, holds no gap equal, and
 states nothing of a frame-wide axis, wires, or cell fill. Where rows either side
 of a rail must stand at equal distances the script states `alike`, its wires'
 symmetry with `image` or `correspondence`, and top-to-bottom cell fill with
-`top_to_bottom()`, or of a frame among several with
-`frame(..., top_to_bottom = True, axis = ...)` ("A frame among several states
+`mirrored_fill()`, or of a frame among several with
+`frame(..., mirrored_fill = True, axis = ...)` ("A frame among several states
 its own fill mirrored top to bottom, ..." below). Fixtures:
 //ledare/tests/capacitor_units_test's `imaged_units.stk.star`
 (`pair_imaged_single`, `pair_imaged` and `pair_half_turn`), through DRC, LVS,
@@ -15101,10 +15119,10 @@ plain tuples already state `alike` and `correspondence` pairs); a separate
 two keywords and lets the two contradict each other).
 
 **A frame among several states its own fill mirrored top to bottom,
-`frame(..., top_to_bottom = True, axis = ...)`, naming what establishes its axis
+`frame(..., mirrored_fill = True, axis = ...)`, naming what establishes its axis
 height, a rail of the frame, a `mirror_y` correspondence or a row of cells whose
 subcell is its own image top to bottom, or else taking its `images`;
-`top_to_bottom()` stays of a layout of one frame, and takes `axis` alike, so
+`mirrored_fill()` stays of a layout of one frame, and takes `axis` alike, so
 that a subcell's script states the height that its cell records.** A script's
 correspondence belongs to no frame (graph.proto's `Correspondence` has none),
 and its wiring may cross a seam, so the host can't tell which statement speaks
@@ -15118,7 +15136,7 @@ frame that places one subcell alone, not turned a quarter, which lays the
 subcell's axis across, checked at the call too (`axis_row`), whose cell records
 its height (layout_library.md, "A subcell whose layout is its own image top to
 bottom records the height about which, ..."). A script of one frame's
-`top_to_bottom(axis = ...)` names the same three, held to the rows once the
+`mirrored_fill(axis = ...)` names the same three, held to the rows once the
 script has run, which the host writes as `Expanded.top_to_bottom_axes`; both
 `top_to_bottom_axes` and `frame_fills` (`procedural/recorder.rs`,
 proposals/done/frame_fill.md, step 9) always populate `AxisHeight.images` from
@@ -15135,19 +15153,19 @@ the host before drawing. The host writes it as Stick's expansion writes a
 diagram's (`Expanded.frame_fills`), and the drawing reads the sources where the
 rows finally stand and the lowering drew (layout_library.md, "The drawing
 program writes a layout of several frames' strips, ..."). Refused at the call:
-`top_to_bottom = True` with neither `axis` nor `images`, `axis` without it, an
+`mirrored_fill = True` with neither `axis` nor `images`, `axis` without it, an
 `axis` that names a row of the frame that is no rail, and either keyword of the
 wrong type; after the run, an `axis` that names no `mirror_y` that the script
 made or a row of cells whose callee declares no top-to-bottom axis of its own.
-`top_to_bottom()` of frames side by side stays refused, its words naming the
+`mirrored_fill()` of frames side by side stays refused, its words naming the
 frame's keyword. Nothing of a script's states a frame's strip mirrored left to
 right, as a diagram's `mirror_x` does: a script states no frame's symmetry, and
 a pair that its rows mirror about the frame's axis asks it. *Rejected:* guessing
 a script frame's height from its rows (the user's decision 6); taking the first
 `mirror_y` correspondence whose pins stand in the frame (a script's wiring may
 cross a seam, and a pin's frame says nothing of which frame a statement speaks
-of); `top_to_bottom()` given a frame's name (a second place that speaks of a
-frame, apart from its declaration); a frame's `top_to_bottom` without a source
+of); `mirrored_fill()` given a frame's name (a second place that speaks of a
+frame, apart from its declaration); a frame's `mirrored_fill` without a source
 where it holds a rail on its axis (which rail is the axis is the author's to
 say).
 

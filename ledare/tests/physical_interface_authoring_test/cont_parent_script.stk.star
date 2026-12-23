@@ -86,7 +86,7 @@ def layout():
         layer = "m1",
         direction = "right",
     )
-    left_of(bound(s_left), v_vss_mid, bound(s_right), name = "vss_mid_in_gap")
+    left_to_right(bound(s_left), v_vss_mid, bound(s_right), name = "vss_mid_in_gap")
 
     # Ordinary m4 landing on continuable m3 sites X1.y and X2.a.
     v_mid_l = land("v_mid_l", route_point("t_mid_l", source = x1.port("y").site()), top = "m4")

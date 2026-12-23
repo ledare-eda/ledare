@@ -57,7 +57,7 @@ def layout():
         layer = "m1",
         direction = "right",
     )
-    above(bound(ground), drain.landing, bound(m1), name = "drain_lane")
+    top_to_bottom(bound(ground), drain.landing, bound(m1), name = "drain_lane")
     return interface(
         exports = [
             expose(port("d"), d_column),

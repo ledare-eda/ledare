@@ -2845,15 +2845,37 @@ impl Maker {
         } else {
             MessageField::none()
         };
-        // Now and then a reading's mark.
-        let run_only = if self.chance(10) {
-            RunOnly {
-                place: self.place(),
+        // Now and then a reading's mark, of the test's own conditions or of
+        // none, chosen by the names made so far and drawing nothing from
+        // the seed, so that every other model keeps its seed's distribution.
+        let run_only = match self.count % 7 {
+            0 => RunOnly {
+                place: Place {
+                    line: 1,
+                    column: 1,
+                    start: 0,
+                    end: 4,
+                    ..Default::default()
+                }
+                .into(),
                 ..Default::default()
             }
-            .into()
-        } else {
-            MessageField::none()
+            .into(),
+            1 => RunOnly {
+                place: Place {
+                    line: 1,
+                    column: 1,
+                    start: 0,
+                    end: 4,
+                    ..Default::default()
+                }
+                .into(),
+                conditions: conditions.clone(),
+                added: added.clone(),
+                ..Default::default()
+            }
+            .into(),
+            _ => MessageField::none(),
         };
         Test {
             name,
@@ -3678,11 +3700,12 @@ fn run_only_prints_first_and_round_trips() {
 }
 
 #[test]
-fn run_only_is_true_alone() {
+fn run_only_is_true_or_conditions() {
     for (written, refusal) in [
         ("False", "run_only = False marks nothing"),
         ("1", "run_only is True"),
-        ("corners(\"tt\")", "run_only is True"),
+        ("\"tt\"", "run_only is True"),
+        ("corner(\"tt\")", "an axis of conditions is"),
     ] {
         let text = format!(
             "spec(no_activity = \"x\", tests = {{\"t\": test(run_only = {written}, \
@@ -3696,4 +3719,38 @@ fn run_only_is_true_alone() {
             "{written}: {errors:?}"
         );
     }
+    // Conditions print as a test's own do, a sum broken before each `+`
+    // where it doesn't fit; a formula by its name.
+    let text = r#"reading = corners("tt") * temperatures(27)
+
+spec(
+    no_activity = "x",
+    tests = {
+        "t": test(
+            run_only = corners("ff") * supplies(1.1) * temperatures(-20, 120) + corners("tt") * supplies(1.0) * temperatures(-20, 120) + corners("ss") * supplies(0.9) * temperatures(-20, 120),
+            expect = [at_most(q("1 V"), q("2 V"), label = "l")],
+        ),
+        "u": test(run_only = reading, expect = [at_most(q("1 V"), q("2 V"), label = "l")]),
+    },
+)
+"#;
+    let formatted = format(text, File::Spec).expect("formats");
+    assert_eq!(format(&formatted, File::Spec), Ok(formatted.clone()));
+    assert!(
+        formatted.contains(
+            "            run_only = corners(\"ff\") * supplies(1.1) * temperatures(-20, 120)\n            \
+             + corners(\"tt\")"
+        ),
+        "{formatted}"
+    );
+    assert!(
+        formatted.contains("            run_only = reading,\n"),
+        "{formatted}"
+    );
+    // The lint refuses each where it stands, the whole of its conditions.
+    let spec = read_spec(&formatted).expect("reads");
+    let marks = crate::run_only_marks(&spec);
+    assert_eq!(marks.len(), 2, "{marks:?}");
+    let at = marks[1].at.as_ref().expect("placed");
+    assert_eq!(&formatted[at.start as usize..at.end as usize], "reading");
 }

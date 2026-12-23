@@ -25,7 +25,7 @@ def _order(a, b, label, layers = None):
       label: the statement's text, which the lowering's reasons give.
       layers: the metals that it orders on, or None for every metal.
     """
-    left_of(
+    left_to_right(
         a,
         b,
         own = True,
