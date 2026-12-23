@@ -1272,7 +1272,9 @@ layout, whose extraction is one flat netlist with its children's wiring in it.
   would be one more syntax for an identifier, and a path of instances
   (`"XCMP/XA"`) is known only once the schematic is built, when it is too late
   to say which layouts to build. Two places of one target have one level; a
-  variant tells them apart, as it does for their sizes.
+  variant tells them apart, as it does for their sizes, also one that changes
+  nothing: `splice` names each target's extracted module after the target, not
+  after its circuit alone.
 - **The simulated target decides.** A child that states `pex_overrides` states
   them for its own checks. Its parents start from its schematic
   (`RunnerPoolInfo.unspliced_block_under_test`), and a variant of it states its

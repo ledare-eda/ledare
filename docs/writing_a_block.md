@@ -2617,6 +2617,7 @@ test, as it has no sources.
       name = "sar_adc_with_wiring",
       block = ":sar_adc",
       layout = False,
+      processes = ["gf180mcuD", "sky130A"],
       pex_overrides = {
           "//blocks/cdac": "reduced",
           "//blocks/comparator/charge_pump": "full",
@@ -2633,9 +2634,9 @@ test, as it has no sources.
 
   Name the target that is placed: `:preamp_mismatched` where the comparator
   places that variant, not `:preamp`. Each named block must have a layout that
-  passes LVS. It can't stand only inside another named block, whose extraction
-  has its wiring already. The build refuses each of these by name, and lists the
-  blocks that are there.
+  passes LVS, and be visible to this package. It can't stand only inside another
+  named block, whose extraction has its wiring already. The build refuses each
+  of these by name.
 
   Take out any device of the schematic that stands in for the same wiring, such
   as a capacitor for an array's parasitics, or the simulations have it twice.
@@ -2644,9 +2645,10 @@ test, as it has no sources.
   checks, and this variant's are for its own: a variant of it, and a parent that
   places it, start from its schematic. The wiring between the variant's own
   children isn't drawn, so no level has it. The check is still one before
-  layout, and its report names each extracted block with its level, its size and
-  the layout that passed LVS. The circuit-only sign-off and the children test
-  read the schematic. A sweep with `layout = False` takes `pex_overrides` too.
+  layout, and its report names each extracted block with the layout that passed
+  LVS and, where its wiring was reduced, how far. The circuit-only sign-off and
+  the children test read the schematic. A sweep with `layout = False` takes
+  `pex_overrides` too.
 
 Each variant runs the whole suite: a size declared twice is simulated twice, so
 declare a size when a parent needs it or its block's owner wants it checked, and

@@ -246,6 +246,13 @@ def describe_unsimulated(left_out: Mapping[str, str]) -> list[str]:
     return _reading.describe_unsimulated(list(left_out.items()))
 
 
+def describe_extractions(report: spec_report_pb2.SpecReport) -> str | None:
+    """The blocks below `report`'s whose extractions its simulations have, by
+    its target's `pex_overrides`, with how much of each one's wiring; None of
+    a target without them."""
+    return _reading.describe_extractions(report.SerializeToString())
+
+
 def describe_left_to_layout(report: spec_report_pb2.SpecReport) -> list[str]:
     """Each test that `report`, of a check before layout, leaves out, as it
     needs the drawn layout, a line each, as the spec test prints it and the

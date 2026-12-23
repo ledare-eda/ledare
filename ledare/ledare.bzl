@@ -6619,6 +6619,7 @@ def _ledare_variant_impl(
         base = block,
         children = children,
         splices_children = any([level != "none" for level in pex_overrides.values()]),
+        reduces_children = any([level not in ("full", "none") for level in pex_overrides.values()]),
         interface_declarations = interface_declarations,
         pex = pex_of(layout, pex),
     )
@@ -10842,6 +10843,7 @@ def _block_checks(
         base = None,
         children = {},
         splices_children = False,
+        reduces_children = False,
         interface_declarations = {},
         pex = "full"):
     """Every check of a block, its sweep and its description.
@@ -10941,6 +10943,7 @@ def _block_checks(
         on this block or variant, used by `name_block_under_test_files`.
       splices_children: Whether its `pex_overrides` put the extractions of
         blocks below it in its schematic's simulations.
+      reduces_children: Whether they reduce the wiring of one of those.
       interface_declarations: Optional dict mapping PDK name to a binary
         `PhysicalInterface` declarations override label.
       pex: How much of its extracted wiring its spec check after layout
@@ -11297,6 +11300,9 @@ def _block_checks(
             if splices_children:
                 programs.append(Label("//ledare/spec/dut:splice"))
                 planners.append(Label("//ledare/spec/dut:splice"))
+            if reduces_children:
+                programs.append(Label("//ledare/spec/dut:reduce"))
+                planners.append(Label("//ledare/spec/dut:reduce"))
         if not draws:
             # Of a target without a layout, the checks that read no drawn
             # cells, of the circuit from its schematic alone, as below.

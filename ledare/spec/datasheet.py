@@ -35,6 +35,7 @@ from ledare.spec import measurement_pb2, prefixes, spec_report_pb2
 from ledare.spec.reading import (
     describe_chosen,
     describe_condition,
+    describe_extractions,
     describe_left_to_layout,
     describe_postlayout_subsets,
     describe_supply_caps,
@@ -377,6 +378,11 @@ def render(
         if said:
             lines.append("")
             lines.append(lead + "; ".join(said) + ".")
+    for report in reports:
+        extractions = describe_extractions(report)
+        if extractions:
+            lines.append("")
+            lines.append(f"On {report.pdk}: {extractions}.")
     if unsimulated:
         lines.append("")
         lines.append(

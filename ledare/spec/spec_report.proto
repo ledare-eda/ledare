@@ -197,7 +197,8 @@ message ChildForm {
   // Which form was simulated in place of the schematic child.
   Form form = 3;
   // Name of the child's top module in the spliced DUT, including its content
-  // hash (or `_extracted`), empty where `unplaced` is true.
+  // hash or, of an EXTRACTED child, `_extracted` and a digest of its target;
+  // empty where `unplaced` is true.
   string module = 4;
   // For an EXTRACTED child, the cell name and GDS SHA-256 of its passing LVS
   // report, and what its netlist rests on (`SpecReport.resting`).

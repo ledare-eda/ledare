@@ -202,7 +202,7 @@ def pex_problem(name, has_layout, pex):
     if pex not in PEX_LEVELS:
         return "pex: %s states %r, which isn't one of %s" % (name, pex, ", ".join(["%r" % level for level in PEX_LEVELS]))
     if not has_layout and pex != "none":
-        return "pex: %s states %r, but it has no layout to extract: without one, `pex` is \"none\", the default, and `pex_overrides` states the blocks below it whose extractions it simulates" % (name, pex)
+        return "pex: %s states %r, but it has no layout to extract: without one, `pex` is \"none\", the default. A variant's or a sweep's `pex_overrides` states the blocks below it whose extractions it simulates" % (name, pex)
     if has_layout and pex == "none":
         return "pex: %s has a layout, whose check after layout simulates its extraction: state %r, %r or %r, or give it no layout, a block by leaving `layout` out and a variant by `layout = False`" % ((name,) + PEX_LEVELS[:3])
     return None

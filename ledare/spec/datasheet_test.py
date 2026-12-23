@@ -256,9 +256,17 @@ class DatasheetTest(unittest.TestCase):
         report = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
         forms = spec_report_pb2.ChildForm
         comparator = report.child_forms.add(field="comparator", form=forms.SCHEMATIC)
-        preamp = comparator.children.add(field="preamp", form=forms.EXTRACTED)
+        preamp = comparator.children.add(
+            field="preamp", form=forms.EXTRACTED, target="//b:preamp"
+        )
         self.assertIn(
             "| sky130A, extracted wiring of blocks below it |",
+            datasheet.render([report]),
+        )
+        self.assertIn(
+            "On sky130A: Simulated with the extracted wiring of "
+            "comparator/preamp (//b:preamp) in full, by `pex_overrides`; the "
+            "rest is schematic.",
             datasheet.render([report]),
         )
         preamp.pex.used = spec_report_pb2.Pex.REDUCED

@@ -7813,9 +7813,14 @@ outside the main repository), of `extracted[pdk]` as `"extracted"` or of a
 spliced schematic as `"schematic"`. Where a level is a reduction, the result is
 `block_under_test_full.binpb`, and `//ledare/spec/dut:reduce` then reduces the
 named blocks' modules, each once, keeping the wires that a loop break cuts, as
-of a block's own `pex` ("`pex` states how much ..."). `LedareSplice` validates
-each `"extracted"` child as `EXTRACTED` with passing LVS and each `"schematic"`
-child as `SCHEMATIC` with non-empty `report.child_forms` (no LVS required on the
+of a block's own `pex` ("`pex` states how much ..."). An extracted child's
+module takes a digest of its target's label in its name (`own_module`): an
+extraction is named after its schematic's circuit, so a block and a variant of
+the same circuit would otherwise share one module, and one level. Until
+2026-12-23 a review found the block's reduction in the variant's place too, with
+a report that called the variant's wiring full. `LedareSplice` validates each
+`"extracted"` child as `EXTRACTED` with passing LVS and each `"schematic"` child
+as `SCHEMATIC` with non-empty `report.child_forms` (no LVS required on the
 intermediate schematic child, since its extracted grandchildren passed LVS when
 it was spliced). It swaps only top-module instances whose `Declarations` field
 (`Instance.child`) matches a stated field (recording unplaced fields as
@@ -7826,7 +7831,7 @@ children) and their `Annotated` entries (including `places` so
 `bench_view::op::snapshot` joins extracted cards to schematic devices), drops
 unreachable modules and annotations, enforces one-name-one-module equality on
 both `Module` and `Annotated` across retained parent sub-modules and all placed
-children (so identical extracted modules brought by two children — such as a
+children (so an extracted target's module brought by two children — such as a
 `"schematic"` child and an `"extracted"` sibling — deduplicate cleanly while
 differing definitions fail), clears the spliced top's `intents` (so axis-mounted
 extracted children and mixed-form pairs pass `validate`, while floating-gate

@@ -246,10 +246,11 @@ fn reduce(block: &mut BlockUnderTest, breaks: &BrokenNets, of: &Of) -> Result<()
 }
 
 /// The reductions of blocks below a schematic, each module's once however
-/// many places have it.
+/// many places have it: a module is of one target (`own_module` in splice.rs),
+/// and so of one level.
 struct Below<'a> {
     levels: &'a BTreeMap<String, Level>,
-    reduced: BTreeMap<String, (Level, Pex, Option<String>)>,
+    reduced: BTreeMap<String, (Pex, Option<String>)>,
     resting: Vec<String>,
 }
 
@@ -278,22 +279,11 @@ impl Below<'_> {
                 continue;
             };
             let (pex, rests) = match self.reduced.get(&form.module) {
-                Some((at, pex, rests)) if *at == level => (pex.clone(), rests.clone()),
-                Some((at, _, _)) => {
-                    return Err(format!(
-                        "{} is one netlist of two targets, one of them {}, whose wiring \
-                         `pex_overrides` states at two levels, {:?} and {:?}: state one for both",
-                        form.module,
-                        form.target,
-                        at.name(),
-                        level.name()
-                    ));
-                }
+                Some(found) => found.clone(),
                 None => {
-                    let (pex, rests) = reduce_module(fixture, pdk, &form.module, breaks, level)?;
-                    self.reduced
-                        .insert(form.module.clone(), (level, pex.clone(), rests.clone()));
-                    (pex, rests)
+                    let found = reduce_module(fixture, pdk, &form.module, breaks, level)?;
+                    self.reduced.insert(form.module.clone(), found.clone());
+                    found
                 }
             };
             form.pex = MessageField::some(pex);

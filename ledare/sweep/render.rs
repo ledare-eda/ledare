@@ -930,14 +930,30 @@ pub fn table(
         )
     });
     // Each combination of extractions below the swept block that a variant's
-    // simulations have, once: a variant can place other blocks.
-    let extractions = once(
-        report
-            .variants
-            .iter()
-            .filter_map(|variant| words::describe_extractions(&variant.schematic))
-            .map(|said| format!("{said}.")),
-    );
+    // simulations have, once, with its variants where they differ: the block
+    // that a variant's parameters make of a child is the sweep's own, which
+    // isn't drawn.
+    let mut extractions: Vec<(Option<String>, Vec<&str>)> = Vec::new();
+    for variant in &report.variants {
+        let said = words::describe_extractions(&variant.schematic);
+        match extractions.iter_mut().find(|(found, _)| *found == said) {
+            Some((_, names)) => names.push(&variant.name),
+            None => extractions.push((said, vec![&variant.name])),
+        }
+    }
+    let differ = extractions.len() > 1;
+    let extractions = extractions.into_iter().filter_map(|(said, names)| {
+        let said = match said {
+            None if !differ => return None,
+            None => "Simulated with no extracted wiring".to_owned(),
+            Some(said) => said,
+        };
+        Some(if differ {
+            format!("{}: {said}.", names.join(", "))
+        } else {
+            format!("{said}.")
+        })
+    });
     let fault = |fault: words::Fault| Error(format!("{fault:?}"));
     // Each variant's cap, of its checks before and after layout merged, so
     // that a test that only the check after layout runs, as it needs the

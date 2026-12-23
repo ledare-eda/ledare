@@ -367,6 +367,7 @@ rust_binary(
         "//ledare/spec:spec_report_rust_proto",
         "//ledare/spec/runner:dut_rust_proto",
         "@crates//:buffa",
+        "@crates//:sha2",
     ],
 )
 

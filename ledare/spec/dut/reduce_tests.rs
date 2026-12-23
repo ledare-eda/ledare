@@ -290,16 +290,56 @@ fn a_loop_broken_below_a_schematic_keeps_its_wire_whole() {
     );
 }
 
+/// A block and a variant of the same circuit, whose modules `splice` names
+/// apart: each has the level that its target states, or all of its wiring.
 #[test]
-fn one_netlist_of_two_targets_at_two_levels_is_refused() {
-    let mut two = parent(150);
-    two.report.get_or_insert_default().child_forms[1].children[0].target = "//amp:same".into();
+fn two_targets_of_one_circuit_each_have_their_own_level() {
+    const SAME: &str = "amp_extracted_same";
+    let two = || {
+        let mut two = parent(150);
+        let inner = &mut two.report.get_or_insert_default().child_forms[1].children[0];
+        inner.target = "//amp:same".into();
+        inner.module = SAME.into();
+        let fixture = two.dut.get_or_insert_default();
+        let package = fixture.testbench.get_or_insert_default();
+        let mut module = package
+            .modules
+            .iter()
+            .find(|module| module.name == TOP)
+            .unwrap()
+            .clone();
+        module.name = SAME.into();
+        package.modules.push(module);
+        let mut annotated = fixture.annotated[0].clone();
+        annotated.module = SAME.into();
+        fixture.annotated.push(annotated);
+        two
+    };
+    let cards = |block: &BlockUnderTest, name: &str| {
+        let module = |module: &&Module| module.name == name;
+        let found = block.dut.testbench.modules.iter().find(module).unwrap();
+        circuit_cards::body(found).unwrap().cards.len()
+    };
+    let full = cards(&two(), TOP);
+    let mut one = two();
+    let of = below(&[("//amp:amp", Level::Default)]);
+    reduce(&mut one, &BrokenNets::default(), &of).unwrap();
+    assert!(cards(&one, TOP) < full);
+    assert_eq!(cards(&one, SAME), full);
+    assert!(!one.report.child_forms[1].children[0].pex.is_set());
+
+    let mut both = two();
     let of = below(&[
         ("//amp:amp", Level::Default),
         ("//amp:same", Level::Aggressive),
     ]);
-    let why = reduce(&mut two, &BrokenNets::default(), &of).unwrap_err();
-    assert!(why.contains("state one for both"), "{why}");
+    reduce(&mut both, &BrokenNets::default(), &of).unwrap();
+    let forms = &both.report.child_forms;
+    assert_eq!(forms[0].pex.stated, pex::Level::REDUCED);
+    assert_eq!(
+        forms[1].children[0].pex.stated,
+        pex::Level::AGGRESSIVELY_REDUCED
+    );
 }
 
 #[test]

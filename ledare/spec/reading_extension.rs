@@ -189,6 +189,13 @@ mod _reading {
         words::describe_unsimulated(&left_out).map_err(listed)
     }
 
+    /// The blocks below `report`'s whose extractions its simulations have,
+    /// a sentence, or None.
+    #[pyfunction]
+    fn describe_extractions(report: &[u8]) -> PyResult<Option<String>> {
+        Ok(words::describe_extractions(&self::report(report)?))
+    }
+
     /// Each test that `report` leaves to the check after layout, a line
     /// each.
     #[pyfunction]

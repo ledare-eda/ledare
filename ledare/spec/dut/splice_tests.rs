@@ -417,6 +417,71 @@ fn schematic_child(field: &str, target: &str, block: BlockUnderTest) -> ChildInp
     }
 }
 
+/// Two targets whose circuits are one, a block and a variant of it, each keep
+/// a module of their own, alike or not, and one target has one wherever it
+/// stands.
+#[test]
+fn each_target_of_one_circuit_has_a_module_of_its_own() {
+    let child = |field: &str, target: &str| {
+        let mut block = make_extracted_child(
+            "gf180mcuD",
+            target,
+            "inverter_1111",
+            "inverter_extracted",
+            &["a", "y", "vdd", "gnd"],
+            Some(1.0),
+            vec![],
+            vec![],
+            "sha",
+        );
+        own_module(&mut block, target);
+        extracted_child(field, target, block)
+    };
+    let modules = |second: &str| {
+        let (mut parent, decls) = make_buffer_parent("gf180mcuD", false);
+        let package = parent
+            .dut
+            .get_or_insert_default()
+            .testbench
+            .get_or_insert_default();
+        for module in &mut package.modules {
+            if let Some(module::Body::Netlist(netlist)) = &mut module.body {
+                for instance in &mut netlist.instances {
+                    instance.module = "inverter_1111".to_owned();
+                }
+            }
+        }
+        let children = [
+            child("first", "//blocks/inverter:inverter"),
+            child("second", second),
+        ];
+        let out = splice(parent, &decls, &children).unwrap();
+        let forms = &out.report.child_forms;
+        for form in forms {
+            assert!(form.module.starts_with("inverter_extracted_"));
+            assert!(out.dut.annotated.iter().any(|a| a.module == form.module));
+        }
+        // The top, and the extracted modules that the two places have.
+        assert_eq!(
+            out.dut.testbench.modules.len(),
+            1 + forms
+                .iter()
+                .map(|form| form.module.as_str())
+                .collect::<BTreeSet<_>>()
+                .len()
+        );
+        forms
+            .iter()
+            .map(|form| form.module.clone())
+            .collect::<Vec<_>>()
+    };
+    let two = modules("//blocks/inverter:inverter_same");
+    assert_ne!(two[0], two[1]);
+    let one = modules("//blocks/inverter:inverter");
+    assert_eq!(one[0], one[1]);
+    assert_eq!(one[0], two[0]);
+}
+
 #[test]
 fn splices_both_extracted_children_drops_unused_clears_intents_and_aggregates_stress() {
     let (parent, decls) = make_buffer_parent("gf180mcuD", false);
