@@ -246,9 +246,10 @@ What it rests on:
   each gate node, a tail's end moved to a bias, a replica of one finger, a
   transistor of another size on a source that steps, and a comparator replaced
   by another block's extraction. Each passed `circuit.proto`'s checks, and the
-  four that suit an extracted block did so before and after layout. It refused a
-  misspelled net, a net declared twice, a selection of nothing or of the wrong
-  number, a port left over and another block's transistor.
+  four that suit an extracted block did so before and after layout. There the
+  format can't hold the added elements yet, so only their nets were checked. It
+  refused a misspelled net, a net declared twice, a selection of nothing or of
+  the wrong number, a port left over and another block's transistor.
 - **An earlier draft's prototype** repeated three edits that Ledare makes today,
   the Miller OTA's removed overlap and the current DAC's removed coupling and
   shorted ground, and gave the same cards.
