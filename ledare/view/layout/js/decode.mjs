@@ -234,6 +234,7 @@ export function decode(raw) {
     nbrs: e.nbrs || [],
     unord: e.unord || [],
     listed: e.listed || [],
+    maskNbrs: e.maskNbrs || [],
     statements: e.statements || [],
     overlays: e.overlays || [],
   }));

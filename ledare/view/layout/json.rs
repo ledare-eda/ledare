@@ -594,6 +594,8 @@ struct EntityOut<'a> {
     unord: &'a [usize],
     #[serde(skip_serializing_if = "<[usize]>::is_empty")]
     listed: &'a [usize],
+    #[serde(skip_serializing_if = "<[usize]>::is_empty")]
+    mask_nbrs: &'a [usize],
     statements: &'a [usize],
     overlays: Vec<OverlayOut<'a>>,
 }
@@ -620,6 +622,7 @@ impl<'a> From<&'a EntityItem> for EntityOut<'a> {
             nbrs: &e.nbrs,
             unord: &e.unord,
             listed: &e.listed,
+            mask_nbrs: &e.mask_nbrs,
             statements: &e.statements,
             overlays: e.overlays.iter().map(OverlayOut::from).collect(),
         }

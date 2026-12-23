@@ -90,6 +90,7 @@ pub(super) fn add_points(
             nbrs: Vec::new(),
             unord: Vec::new(),
             listed: Vec::new(),
+            mask_nbrs: Vec::new(),
             statements: Vec::new(),
             overlays: Vec::new(),
         });
@@ -166,7 +167,10 @@ pub(super) fn attach(ctx: &SceneInput<'_>, geom: &mut SceneGeom) {
                     }
                 }
             }
-            (entity.nbrs).retain(|n| !beside.contains(n) || pointed.contains(n));
+            let (kept, lined): (Vec<usize>, Vec<usize>) =
+                (entity.nbrs.iter()).partition(|n| !beside.contains(n) || pointed.contains(n));
+            entity.nbrs = kept;
+            entity.mask_nbrs.extend(lined);
             for &other in hovered.keys() {
                 if other != ei && !entity.listed.contains(&other) {
                     entity.listed.push(other);

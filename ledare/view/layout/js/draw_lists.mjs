@@ -58,8 +58,9 @@ function ticksOf(view, ov) {
 
 // What a line at `at`, with its ticks, would hide, more the worse: the vias
 // under it and under its ticks, the columns or tracks that it would run along
-// and those that its ticks would cross, the lit ones above all, the other lists'
-// lines, and where it leaves the canvas.
+// and those that its ticks would cross, the lit ones above all, the names that
+// stand docked at the canvas's edge, the other lists' lines, and where it leaves
+// the canvas.
 function hides(view, focus, ov, ticks, at, others) {
   const t = view.modeT;
   const r = view.ratio;
@@ -78,6 +79,23 @@ function hides(view, focus, ov, ticks, at, others) {
     if (other.across === ov.across && Math.abs(other.at - at) < 9 * r) {
       sum += 200;
     }
+  }
+  for (const { x, y, w, h } of view.railTagBoxes || []) {
+    const [along, off, half, wide] = ov.across
+      ? [x, y, w * 0.5, h * 0.5]
+      : [y, x, h * 0.5, w * 0.5];
+    // The line, or a tick from its item to the line and past it.
+    const under = ticks.some((k) => {
+      if (Math.abs(k.along - along) > half + 2 * r) return false;
+      const lo = Math.min(at - 10 * r, k.long ? at : k.hi);
+      const hi = Math.max(at + 10 * r, k.long ? at : k.lo);
+      return hi > off - wide && lo < off + wide;
+    });
+    const beside =
+      Math.abs(off - at) < wide + 2 * r &&
+      along + half > from &&
+      along - half < to;
+    if (under || beside) sum += 50;
   }
   for (const v of view.data.vias || []) {
     const [x, y] = worldToDevice(
@@ -186,13 +204,22 @@ export function drawLists(view, focus, overlays) {
         const side = at >= k.hi ? 1 : -1;
         const edge = side > 0 ? k.hi : k.lo;
         const gap = k.long || k.box ? 3 * r : 11 * r;
-        const from = edge + side * Math.min(gap, Math.abs(at - edge) * 0.5);
+        // Long enough to be seen, over the item's edge if it must.
+        const room = Math.abs(at - edge);
+        const from = edge + side * Math.min(gap, room * 0.5, room - 5 * r);
         stroke(k.along, from, k.along, at + side * over, color, width);
       }
       if (k.box) {
-        outlines.push(k.box);
-      }
-      if (!k.long) {
+        const [xa, ya, xb, yb] = k.box;
+        const box = {
+          x: (xa + xb) * 0.5,
+          y: (ya + yb) * 0.5,
+          w: Math.max(Math.abs(xb - xa), 6 * r),
+          h: Math.max(Math.abs(yb - ya), 6 * r),
+        };
+        outlines.push(box);
+        boxes.push(box);
+      } else if (!k.long) {
         const off = (k.lo + k.hi) * 0.5;
         const [x, y] = across ? [k.along, off] : [off, k.along];
         boxes.push({ x, y, w: 2 * GLYPH * r, h: 2 * GLYPH * r });
@@ -206,10 +233,7 @@ export function drawLists(view, focus, overlays) {
   // Contacts have no outline of their own that lights.
   ctx.strokeStyle = AMBER;
   ctx.lineWidth = 1.4 * r;
-  for (const [xa, ya, xb, yb] of outlines) {
-    const [x, y] = [(xa + xb) * 0.5, (ya + yb) * 0.5];
-    const w = Math.max(Math.abs(xb - xa), 6 * r);
-    const h = Math.max(Math.abs(yb - ya), 6 * r);
+  for (const { x, y, w, h } of outlines) {
     ctx.strokeRect(x - w * 0.5, y - h * 0.5, w, h);
   }
   // A dark edge under them all, so that they read over the wiring.

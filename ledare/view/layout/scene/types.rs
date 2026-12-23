@@ -265,6 +265,9 @@ pub struct EntityItem {
     pub unord: Vec<usize>,
     /// The other items of the ordered lists that it is in.
     pub listed: Vec<usize>,
+    /// Its nearest limits that a list's line stands for, so that only Mask, which
+    /// draws no line, lights them as `nbrs`.
+    pub mask_nbrs: Vec<usize>,
     pub statements: Vec<usize>,
     pub overlays: Vec<OverlayKind>,
 }

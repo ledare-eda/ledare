@@ -454,23 +454,31 @@ fn a_list_is_recorded_whole_with_what_the_graph_holds_of_each_item() {
 
 #[test]
 fn a_list_of_a_column_and_contacts_is_recorded_with_each_contact() {
-    // `q` stands right of the row, where it states what holds already.
+    // `q` stands right of the row and `p` left of it, where they state what holds
+    // already.
     let set = "contact_set(pair, net(\"tail\"))";
-    for (list, at) in [
-        (format!("left_to_right({set}, q)"), 0),
-        (format!("left_to_right({set}, q, why = \"a, (b\")"), 0),
+    for (list, column, at) in [
+        (format!("left_to_right({set}, q)"), "q", 0),
+        (format!("left_to_right({set}, q, why = \"a, (b\")"), "q", 0),
+        (format!("left_to_right(p, {set})"), "p", 1),
     ] {
-        let found = expanded(&diagram(&format!("        {list},\n"))).unwrap();
+        let text = diagram(&format!("        {list},\n"))
+            .replace(
+                "columns = [\n",
+                "columns = [\np := column(net(\"inn\"), layer = \"m4\"),\n",
+            )
+            .replace("via(q), layer", "p, via(q), layer");
+        let found = expanded(&text).unwrap();
         let [recorded] = &found.ordered_lists[..] else {
             panic!("{:?}", found.ordered_lists);
         };
         assert_eq!(recorded.direction, Direction::LEFT_TO_RIGHT);
         let labels: Vec<&str> = recorded.items.iter().map(|i| i.label.as_str()).collect();
-        assert_eq!(labels, [set, "q"]);
+        assert_eq!((labels[at], labels[1 - at]), (set, column));
         let contacts = &recorded.items[at];
         assert!(contacts.nodes.is_empty() && contacts.segments.is_empty());
         assert!(!contacts.contacts.is_empty());
         assert!((contacts.contacts.iter()).all(|c| c.starts_with("pair.tail.")));
-        assert!(!recorded.items[1].nodes.is_empty());
+        assert!(!recorded.items[1 - at].nodes.is_empty());
     }
 }

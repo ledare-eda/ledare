@@ -1546,7 +1546,12 @@ test("an ordered list of the focus is one line with a tick at each item, and no 
     });
     api.pin({ kind: "entity", index: 2 });
     const r = api.view.ratio;
-    return { tags: api.view.lastOverlayTags, strokes, r };
+    const at = (x, y) => {
+      const v = api.view;
+      const u = mode === "logical" ? 1 : 30;
+      return [x * u * v.scale + v.x, v.y - y * u * v.scale];
+    };
+    return { tags: api.view.lastOverlayTags, strokes, r, at };
   };
   const texts = ({ tags }) => Array.from(tags, (t) => t.text).sort();
   const length = (s) => Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]);
@@ -1619,6 +1624,94 @@ test("an ordered list of the focus is one line with a tick at each item, and no 
   const mask = await shown([...limits(true), down], "mask");
   assert.deepEqual(texts(mask), texts(plain));
   assert.equal(mask.strokes.length, 0);
+
+  // A list's contact, high as it is, is outlined and the labels are placed clear
+  // of it, and it has a tick that can be seen where the line has little room.
+  const tall = (top) => ({
+    k: "list",
+    things: [
+      {
+        places: [
+          [
+            [-40, 2, -40, top],
+            [-1200, 60, -1200, top * 30],
+          ],
+        ],
+      },
+      {
+        contacts: true,
+        places: [
+          [
+            [-12, 30, -8, 78],
+            [-360, 900, -240, 2340],
+          ],
+        ],
+      },
+    ],
+    at: [0],
+    across: true,
+  });
+  const badge = {
+    k: "badge",
+    l: [-10, 50],
+    p: [-300, 1500],
+    label: "mirror_x",
+    tone: "warn",
+  };
+  for (const mode of ["logical", "prop"]) {
+    for (const top of [80, 29]) {
+      const drawn = await shown([badge, tall(top)], mode);
+      const { tags, strokes, r, at: place } = drawn;
+      const [x0, y1] = place(-12, 30);
+      const [x1, y0] = place(-8, 78);
+      const [tag] = tags;
+      assert.ok(
+        tag.x + tag.w / 2 <= x0 ||
+          tag.x - tag.w / 2 >= x1 ||
+          tag.y + tag.h / 2 <= y0 ||
+          tag.y - tag.h / 2 >= y1,
+        `${mode}: ${JSON.stringify(tag)}`,
+      );
+      const ticks = strokes.filter((s) => s.color !== "#000000" && !lies(s));
+      assert.equal(ticks.length, 2);
+      for (const s of ticks) assert.ok(length(s) >= 4.9 * r, `${length(s)}`);
+    }
+  }
+});
+
+test("in Mask a limit that a list's line stands for lights, and a pinned point is marked", async () => {
+  const outlined = async (change) => {
+    const scene = sampleSceneData();
+    change(scene.entities[2]);
+    // The focus itself has no metal.
+    scene.pPolys = scene.pPolys.filter((p) => p[4] !== 2);
+    const { root } = await mountFixture(728, 600, scene);
+    const api = root._layoutView;
+    api.setMode("mask", true);
+    const rec = recordCanvas(root);
+    api.pin({ kind: "entity", index: 2 });
+    return {
+      lit: rec.strokes.some((s) => s.style === "#fde68a"),
+      marked: rec.rects.some((s) => s.style === "#ffffff"),
+    };
+  };
+  const plain = await outlined((e) => {
+    e.overlays = [];
+  });
+  assert.deepEqual(plain, { lit: false, marked: true });
+  // Another item of its list has metal and stays dim, and the mark stays.
+  const listed = await outlined((e) => {
+    e.overlays = [];
+    e.listed = [1];
+  });
+  assert.deepEqual(listed, plain);
+  // The same, whose track is its nearest limit.
+  const limit = await outlined((e) => {
+    e.overlays = [];
+    e.listed = [1];
+    e.maskNbrs = [1];
+  });
+  assert.equal(limit.lit, true);
 });
 
 test("the items of the focus's list are drawn over the names of tracks inside the diagram", async () => {

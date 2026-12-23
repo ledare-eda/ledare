@@ -201,8 +201,15 @@ export function drawMaskFocus(view, focus) {
   const hiItems = [];
   let anyMatched = false;
 
+  // An ordered list has no line here: its other items don't light, and a limit
+  // that the line stands for elsewhere does.
+  const maskNbrs =
+    focus.kind === "entity" ? data.entities[focus.index]?.maskNbrs || [] : [];
   for (const item of sourcePolys) {
-    const rel = shapeRelation(item, focus, data);
+    let rel = shapeRelation(item, focus, data);
+    if (rel === "listed" || rel === null) {
+      rel = maskNbrs.includes(item.entity) ? "nbr" : null;
+    }
     if (!rel) continue;
     anyMatched = true;
     if (!maskItemVisible(view, item)) continue;

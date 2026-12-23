@@ -665,6 +665,7 @@ fn an_item_of_an_ordered_list_holds_the_whole_list() {
         [("↑ t_c (order only)", false), ("↓ t_b (order only)", true)]
     );
     assert!(!a.nbrs.contains(&entity(s, "t_b", "track").0));
+    assert_eq!(a.mask_nbrs, [entity(s, "t_b", "track").0]);
     assert!(a.nbrs.contains(&entity(s, "t_c", "track").0));
     // Nothing of a list on what none names.
     let c = entity(s, "c", "via").1;
