@@ -24,7 +24,7 @@ function attachmentShown(data, pin, att) {
 
 // The routing scene's entries (Logical and Proportional) that the scene
 // holds: a column header's freedom mark, a via and its cut dots, the limits,
-// order and symmetry that a focused item's overlays draw, and the block's
+// order, ordered lists and symmetry that a focused item's overlays draw, and the block's
 // attachments onto its placed children's pins on shown layers.
 export function routingLegendKeys(data) {
   const keys = new Set();
@@ -46,7 +46,8 @@ export function routingLegendKeys(data) {
   const noteOverlay = (ov) => {
     if (!ov) return;
     if (ov.k === "wall") keys.add("hard");
-    else if (ov.k === "arrow") keys.add("nbr");
+    else if (ov.k === "arrow" && !ov.listed) keys.add("nbr");
+    else if (ov.k === "list") keys.add("list");
     else if (ov.k === "axis" || ov.k === "mate") keys.add("sym");
   };
   for (const ent of data.entities || []) {

@@ -304,7 +304,7 @@ export function drawVias(view, focus) {
         ctx.strokeStyle = "#93c5fd";
         ctx.lineWidth = 1.7 * r;
         ctx.setLineDash([]);
-      } else if (rel === "nbr") {
+      } else if (rel === "nbr" || rel === "listed") {
         ctx.strokeStyle = "#fde68a";
         ctx.lineWidth = 1.5 * r;
         ctx.setLineDash([]);
@@ -351,6 +351,27 @@ export function drawVias(view, focus) {
       ctx.strokeStyle =
         rel === "mate" ? "#93c5fd" : rel === "hi" ? hiCol : "#ffffff";
       ctx.lineWidth = (rel === "hi" ? 2.2 : 1.4) * r;
+      ctx.stroke();
+    } else if (v.kind === "point") {
+      // A cell's pin or a junction that an ordered list names.
+      const hs = 4 * r;
+      ctx.beginPath();
+      ctx.moveTo(vx, vy - hs);
+      ctx.lineTo(vx + hs, vy);
+      ctx.lineTo(vx, vy + hs);
+      ctx.lineTo(vx - hs, vy);
+      ctx.closePath();
+      ctx.fillStyle = rel === "hi" ? "#1e293b" : "#0b0d11";
+      ctx.fill();
+      ctx.strokeStyle =
+        rel === "hi"
+          ? hiCol
+          : rel === "nbr" || rel === "listed"
+            ? "#fde68a"
+            : rel === "mate"
+              ? "#93c5fd"
+              : "#cbd5e1";
+      ctx.lineWidth = (rel === "hi" ? 1.9 : 1.2) * r;
       ctx.stroke();
     } else if (v.kind === "top" || v.kind === "bot") {
       const dir = v.kind === "top" ? -1 : 1;
@@ -665,7 +686,9 @@ function drawRoutingScene(view) {
       i,
       (item) => {
         const rel = shapeRelation(item, focus, data);
-        return rel === "hi" || rel === "mate" || rel === "nbr";
+        return (
+          rel === "hi" || rel === "mate" || rel === "nbr" || rel === "listed"
+        );
       },
       useMerged,
     );
@@ -678,7 +701,10 @@ function drawRoutingScene(view) {
   if (focus.kind !== "layer") {
     drawShapeEmphasis(
       view,
-      (item) => shapeRelation(item, focus, data) === "nbr",
+      (item) => {
+        const rel = shapeRelation(item, focus, data);
+        return rel === "nbr" || rel === "listed";
+      },
       "#fde68a",
       1.4,
       null,

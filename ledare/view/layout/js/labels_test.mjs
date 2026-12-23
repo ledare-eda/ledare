@@ -134,7 +134,8 @@ test("activeFocus prefers hover over focusedLayer over pinned and entityRelation
   );
   const data = {
     entities: [
-      { mates: [1], nbrs: [2], unord: [3] },
+      { mates: [1], nbrs: [2], unord: [3], listed: [1, 4] },
+      { mates: [], nbrs: [], unord: [] },
       { mates: [], nbrs: [], unord: [] },
       { mates: [], nbrs: [], unord: [] },
       { mates: [], nbrs: [], unord: [] },
@@ -146,6 +147,8 @@ test("activeFocus prefers hover over focusedLayer over pinned and entityRelation
   assert.equal(entityRelation(1, focus, data), "mate");
   assert.equal(entityRelation(2, focus, data), "nbr");
   assert.equal(entityRelation(3, focus, data), "unord");
+  // An item of its ordered lists, but a mirror mate, which stays one.
+  assert.equal(entityRelation(4, focus, data), "listed");
 });
 
 test("a statement relates the entities on its nets and devices, as it marks their shapes", () => {

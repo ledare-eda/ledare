@@ -5,8 +5,8 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: say order where it is meant
 
-**Agreed 2026-12-23.** Step 1 is implemented. The counts are of the blocks'
-`.stk` files at `f6e728d45`.
+**Agreed 2026-12-23.** Steps 1 and 2 are implemented. The counts are of the
+blocks' `.stk` files at `f6e728d45`.
 
 A stick diagram has two problems with order. Where an order is meant, it is
 often spread over many separate statements. Where none is meant, a wire's text
@@ -16,7 +16,7 @@ states one anyway. This proposal has three parts:
    `left_of(a, b)` and `above(a, b)`, and take a list.
 2. **Joins:** a wire's plain list says only what is connected. `among(...)` and
    `in_order(...)` say where a column stands against contacts.
-3. **The layout viewer** draws the whole list when one of its items is hovered.
+3. **The layout viewer** marks the whole list when one of its items is hovered.
 
 Parts 1 and 3 should change no drawing. Part 2 may, so it starts with a trial.
 
@@ -332,59 +332,64 @@ refused.
 
 ## The layout viewer
 
-Hovering a via, or the header of a column or a track, already draws its nearest
-limit on each side. Where that limit is a free column, track or row, it is an
-amber arrow with its name and "(order only)". So the canvas shows one neighbour
-each way, and up and down it only shows those in the same frame. Each of the 44
-lists of the top-to-bottom FD OTA has vias in more than one frame, so today's
-hover can't follow any of them to its end.
+Hovering a via, or the header of a column or a track, draws its nearest limit on
+each side. Where that limit is a free column, track or row, it is an amber arrow
+with its name and "(order only)". So the canvas shows one neighbour each way,
+and up and down it only shows those in the same frame. Each of the 44 lists of
+the top-to-bottom FD OTA has vias in more than one frame, so no hover could
+follow any of them to its end.
 
-With lists, **hovering any item draws its whole list on the canvas:**
+With lists, **hovering any item shows its whole list on the canvas:** one line
+along the list, with a tick at each item.
 
 ```
-  1  vss_pin_u       amber
-  ↓
-  2  vss_pin_shu     amber
-  ↓
- [3] vss_pin_g       white, under the pointer
-  ↓
-  4  vss_pin_shl     amber
-  ↓
-  5  vss_pin_l       amber
+ vss_pin_u    □ ─┐
+ vss_pin_shu  □ ─┼─    the item under the pointer: a white tick
+                 │
+ vss_pin_g    □ ─┤
+                 │
+ vss_pin_shl  □ ─┤
+ vss_pin_l    □ ─┘
 ```
 
-- **Numbers and arrows** join the items in the order written. The hovered item
-  stays white and the others take the amber that "order only" has today.
+- **No names, numbers or arrows.** The names here are only for this page. A
+  hover shows no more labels than it would without the list. The inspector says
+  which item it is: "2 of 5 in `top_to_bottom(...)`".
+- **The line and the list's items are amber,** as "order only" is. The hovered
+  item stays white.
 - **The rest of the hover stays:** the hard limits and the region where the item
-  may stand. Where the nearest limit is the item's neighbour in the list, the
-  list's arrow takes the place of the limit's.
-- **An item in several lists** shows each of them. That happens where the order
-  branches, where the lists differ in direction, `when` or `layers`, and for a
-  column that is also ordered against contacts.
+  may stand. Where the nearest limit is the item's neighbour in the list, or
+  what holds that neighbour, the line takes its place and its label goes.
+- **The line stands where it hides least,** beside the items, and the labels
+  that stay are placed clear of it.
+- **An item in several lists** shows a line for each. That happens where the
+  order branches, where the lists differ in direction, `when` or `layers`, and
+  for a column that is also ordered against contacts.
 - **It works where the hover does:** in Logical and Proportional, and pinned by
-  a click. Mask and Interface don't show a single via or column.
+  a click. Mask and Interface don't show a single via or column, and draw no
+  line.
 
-**The cost is unclear until it is tried.** The expansion would record each
-authored list beside the graph, with the nodes that each item became, as it does
-for `meet` and `exclude_fill`. The graph keeps its pairs, so the lowering and
-every drawing stay as they are. An item's hover already carries its own
-overlays, arrows and badges among them. But an item can become several nodes,
-and a via that lands on a cell's pin becomes the pin, which has no hover today.
-Labels also have to stay apart where vias stand close.
+A prototype put a numbered name at each item and an arrow between each two.
+There were too many labels, and it wasn't clear what an arrow's head meant.
 
-**Leave out the orders that nobody wrote as a list.** What `rows` and `columns`
-imply, and what the solver chose, is a partial order. Drawing it as a list would
-claim more than is true. Those keep today's nearest limits.
+The expansion records each written list beside the graph, with what each item
+became: a via's node, or the cell's pin that it lands on; a column's or a wire's
+nodes and pieces; and contacts. The graph keeps its pairs, so the lowering and
+every drawing stay as they are.
 
-So prototype one list first, across frames and with a pin in it. Then try the
-top-to-bottom FD OTA, and drop the idea if the canvas gets harder to read. The
-other two parts don't depend on it.
+**Orders that nobody wrote as a list keep their nearest limits.** What `rows`
+and `columns` imply, and what the solver chose, is a partial order. Drawing it
+as a list would claim more than is true. A script's orders keep theirs too, as
+its expansion doesn't record them as lists.
+
+The drawing is a decision of the
+[layout library's](../internal/decisions/layout_library.md).
 
 ## Steps
 
 1. **Ordered statements,** in diagrams and scripts, with the rename of
    `top_to_bottom()`. Every drawing should stay as it is. **Implemented.**
-2. **The viewer's hover,** after step 1, if its prototype is worth keeping.
+2. **The viewer's hover,** after step 1. **Implemented.**
 3. **The trial,** on a branch. It doesn't depend on steps 1 and 2.
 4. **The join forms,** by the trial's outcome, so that blocks migrate once.
 
@@ -411,9 +416,10 @@ change with step 4.
     list, and with the track of two wires above.
   - Every order in the blocks' diagrams holds something today. At least two of
     Ledare's own tests accept an order that holds nothing, and change.
-- **Step 2:** hovering each item of a list draws the same list with the same
-  numbers in Logical and Proportional. An item in no list hovers as today. Try
-  two lists that share an item, and a diagram with subcells.
+- **Step 2:** hovering each item of a list draws the same line, with a tick at
+  each of the same items, in Logical and Proportional, and no label more than
+  without the list. An item in no list hovers as before. Tried on two lists that
+  share an item, and on diagrams with subcells.
 - **Step 4:** the 272 wires whose sides `columns` gives draw as before. Fixtures
   cover each form on a wire and a strap, with contacts, gate vias, parts, a row
   of cells, a mirrored half, two groups in one `in_order` and a group of which

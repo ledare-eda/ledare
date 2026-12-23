@@ -6,6 +6,7 @@
 //! a step that holds nothing.
 
 use expansion_rust_proto::ledare::stick::Expanded;
+use graph_rust_proto::ledare::routing::{node, spatial_order::Direction};
 
 use crate::expand::fixtures::{closed, expanded, graph_sites, made};
 
@@ -416,4 +417,60 @@ fn a_step_past_a_stepped_stack_holds_by_its_upper_via() {
             order(&format!("top_to_bottom(h, t2) in {list}"), &[]),
         ]
     );
+}
+
+#[test]
+fn a_list_is_recorded_whole_with_what_the_graph_holds_of_each_item() {
+    // The graph has no order of `u` and `v`, which the column's pieces hold.
+    let text = two_frames("        top_to_bottom(u, x, v, layers = [\"m2\"]),\n");
+    let found = expanded(&text).unwrap();
+    let [list] = &found.ordered_lists[..] else {
+        panic!("{:?}", found.ordered_lists);
+    };
+    assert_eq!(list.direction, Direction::TOP_TO_BOTTOM);
+    assert_eq!(
+        &text[list.start as usize..list.end as usize],
+        "top_to_bottom(u, x, v, layers = [\"m2\"])"
+    );
+    assert_eq!(list.layers, ["m2"]);
+    let items: Vec<(&str, usize, usize)> = (list.items.iter())
+        .map(|i| (i.label.as_str(), i.nodes.len(), i.segments.len()))
+        .collect();
+    assert_eq!(items, [("u", 1, 0), ("x", 1, 0), ("v", 1, 0)]);
+    let graph = found.graph.as_option().unwrap();
+    for item in &list.items {
+        let via = &item.nodes[0];
+        assert!(graph.nodes.iter().any(|n| matches!(&n.kind,
+            Some(node::Kind::Via(v)) if v.name == *via)));
+    }
+
+    // A column is its nodes and its segments.
+    let found = expanded(&diagram("        left_to_right(va, b),\n")).unwrap();
+    let list = &found.ordered_lists[0];
+    assert_eq!(list.direction, Direction::LEFT_TO_RIGHT);
+    assert_eq!(list.items[1].label, "b");
+    assert!(list.items[1].nodes.len() > 1 && !list.items[1].segments.is_empty());
+}
+
+#[test]
+fn a_list_of_a_column_and_contacts_is_recorded_with_each_contact() {
+    // `q` stands right of the row, where it states what holds already.
+    let set = "contact_set(pair, net(\"tail\"))";
+    for (list, at) in [
+        (format!("left_to_right({set}, q)"), 0),
+        (format!("left_to_right({set}, q, why = \"a, (b\")"), 0),
+    ] {
+        let found = expanded(&diagram(&format!("        {list},\n"))).unwrap();
+        let [recorded] = &found.ordered_lists[..] else {
+            panic!("{:?}", found.ordered_lists);
+        };
+        assert_eq!(recorded.direction, Direction::LEFT_TO_RIGHT);
+        let labels: Vec<&str> = recorded.items.iter().map(|i| i.label.as_str()).collect();
+        assert_eq!(labels, [set, "q"]);
+        let contacts = &recorded.items[at];
+        assert!(contacts.nodes.is_empty() && contacts.segments.is_empty());
+        assert!(!contacts.contacts.is_empty());
+        assert!((contacts.contacts.iter()).all(|c| c.starts_with("pair.tail.")));
+        assert!(!recorded.items[1].nodes.is_empty());
+    }
 }

@@ -416,6 +416,8 @@ fn add_x_bound_side(
                 l: [self_lx, arrow_ly, bs.l_coord, arrow_ly],
                 p: [self_px, arrow_py, p_coord, arrow_py],
                 label: format!("{dir} {} (order only)", bs.label),
+                peer: (bs.peer_entity.as_ref()).and_then(|p| entity_by_name.get(p).copied()),
+                listed: false,
             });
             if let Some(peer) = &bs.peer_entity
                 && let Some(&pei) = entity_by_name.get(peer)
@@ -459,6 +461,8 @@ fn add_y_bound_side(
                 l: [arrow_lx, self_ly, arrow_lx, bs.l_coord],
                 p: [arrow_px, self_py, arrow_px, p_coord],
                 label: format!("{dir} {} (order only)", bs.label),
+                peer: (bs.peer_entity.as_ref()).and_then(|p| entity_by_name.get(p).copied()),
+                listed: false,
             });
             if let Some(peer) = &bs.peer_entity
                 && let Some(&pei) = entity_by_name.get(peer)

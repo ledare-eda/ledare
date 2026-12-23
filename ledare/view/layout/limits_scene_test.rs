@@ -12,9 +12,11 @@ use std::path::Path;
 
 use buffa::{EnumValue, Message, MessageField};
 use cell_rust_proto::ledare::Rect;
-use expansion_rust_proto::ledare::stick::{Expanded, FrameIndex, TrackIndex, WireIndex};
+use expansion_rust_proto::ledare::stick::{
+    Expanded, FrameIndex, OrderedItem, OrderedList, TrackIndex, WireIndex,
+};
 use graph_rust_proto::ledare::routing::{
-    Graph, Node, Segment, SpatialOrder, Via, node, segment, spatial_order,
+    Graph, Junction, Node, Pin, Segment, SpatialOrder, Via, node, segment, spatial_order,
 };
 use layout_view::scene::{EntityItem, OverlayKind, RangeAxes, Scene};
 use lowering_rust_proto::ledare::lowering::{Drawn, DrawnPoint};
@@ -540,4 +542,192 @@ fn exclude_fill_by_passive_rows_renders_row_entities_and_overlays() {
             "row entity links back to exclude_fill statement"
         );
     }
+}
+
+/// Tracks `t_c`, `t_a` and `t_b` from the top down, each through a via of its
+/// letter, and a cell's pin `p` and a junction `j` on no track, with `lists` of
+/// their names, from the top down or left to right.
+fn listed(lists: &[(&[&str], bool)]) -> Expanded {
+    let mut graph = Graph::default();
+    let mut tracks = Vec::new();
+    for name in ["c", "a", "b"] {
+        graph.nodes.push(via(name));
+        tracks.push(TrackIndex {
+            label: format!("t_{name}"),
+            wires: vec![WireIndex {
+                name: format!("t_{name}.w"),
+                net: name.to_owned(),
+                layer: "m2".to_owned(),
+                stops: vec![name.to_owned()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+    }
+    graph.nodes.push(Node {
+        kind: Some(node::Kind::Pin(Box::new(Pin {
+            name: "p".to_owned(),
+            source: "cells.x.p".to_owned(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    graph.nodes.push(Node {
+        kind: Some(node::Kind::Junction(Box::new(Junction {
+            name: "j".to_owned(),
+            layer: "m2".to_owned(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    graph.orders = vec![order(&["c", "a"]), order(&["a", "b"])];
+    let direction = |across: bool| {
+        EnumValue::from(if across {
+            spatial_order::Direction::LEFT_TO_RIGHT
+        } else {
+            spatial_order::Direction::TOP_TO_BOTTOM
+        })
+    };
+    let item = |&name: &&str| OrderedItem {
+        label: name.to_owned(),
+        nodes: vec![name.to_owned()],
+        ..Default::default()
+    };
+    Expanded {
+        graph: MessageField::some(graph),
+        frames: vec![FrameIndex {
+            tracks,
+            ..Default::default()
+        }],
+        ordered_lists: (lists.iter())
+            .map(|&(items, across)| OrderedList {
+                direction: direction(across),
+                items: items.iter().map(item).collect(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// The lists that `e` draws: of each, how many things it has, which of them `e`
+/// is, and whether it orders left to right.
+fn drawn_lists(e: &EntityItem) -> Vec<(usize, Vec<usize>, bool)> {
+    (e.overlays.iter())
+        .filter_map(|o| match o {
+            OverlayKind::List { things, at, across } => {
+                assert!(things.iter().all(|t| t.places.len() == 1));
+                Some((things.len(), at.clone(), *across))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The labels of `e`'s order-only arrows, and whether a list stands for each.
+fn arrows(e: &EntityItem) -> Vec<(&str, bool)> {
+    (e.overlays.iter())
+        .filter_map(|o| match o {
+            OverlayKind::OrderArrow { label, listed, .. } => Some((label.as_str(), *listed)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn an_item_of_an_ordered_list_holds_the_whole_list() {
+    let rows = rows(&[("r", 0)], &[]);
+    let expanded = listed(&[(&["a", "b", "p", "j"], false)]);
+    let out = render(&expanded, &rows, &Drawn::default());
+    let s = &out.scene;
+    let ids = [("a", "via"), ("b", "via"), ("p", "pin"), ("j", "junction")]
+        .map(|(name, kind)| entity(s, name, kind).0);
+    for (k, &id) in ids.iter().enumerate() {
+        let e = &s.entities[id];
+        assert_eq!(drawn_lists(e), [(4, vec![k], false)]);
+        let others: Vec<usize> = ids.iter().copied().filter(|&o| o != id).collect();
+        assert_eq!(e.listed, others);
+        let mut said = ["a", "b", "p", "j"].map(str::to_owned);
+        said[k] = format!("**{}**", said[k]);
+        let said = format!("{} of 4 in `top_to_bottom({})`.", k + 1, said.join(", "));
+        assert!(e.held_by.contains(&said), "{:?}", e.held_by);
+    }
+    // The pin and the junction have a glyph, which the pointer finds, and draw
+    // no more than their list.
+    for id in &ids[2..] {
+        assert!(s.vias.iter().any(|v| v.entity == *id && v.kind == "point"));
+        assert_eq!(s.entities[*id].overlays.len(), 1);
+    }
+    // The list stands for `a`'s limit at `b`'s track, not for that at `t_c`.
+    let a = &s.entities[ids[0]];
+    assert_eq!(
+        arrows(a),
+        [("↑ t_c (order only)", false), ("↓ t_b (order only)", true)]
+    );
+    assert!(!a.nbrs.contains(&entity(s, "t_b", "track").0));
+    assert!(a.nbrs.contains(&entity(s, "t_c", "track").0));
+    // Nothing of a list on what none names.
+    let c = entity(s, "c", "via").1;
+    assert!(drawn_lists(c).is_empty() && c.listed.is_empty());
+    assert!(arrows(c).iter().all(|(_, listed)| !listed));
+}
+
+#[test]
+fn an_item_in_two_lists_holds_both() {
+    let rows = rows(&[("r", 0)], &[]);
+    let expanded = listed(&[(&["a", "b"], false), (&["p", "a"], true)]);
+    let out = render(&expanded, &rows, &Drawn::default());
+    let s = &out.scene;
+    let (_, a) = entity(s, "a", "via");
+    assert_eq!(drawn_lists(a), [(2, vec![0], false), (2, vec![1], true)]);
+    assert_eq!(a.listed.len(), 2);
+    let said: Vec<&String> = a
+        .held_by
+        .iter()
+        .filter(|h| h.contains(" of 2 in "))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            "1 of 2 in `top_to_bottom(**a**, b)`.",
+            "2 of 2 in `left_to_right(p, **a**)`."
+        ]
+    );
+    // A list across stands for no limit up or down.
+    let expanded = listed(&[(&["a", "b"], true)]);
+    let out = render(&expanded, &rows, &Drawn::default());
+    let (_, a) = entity(&out.scene, "a", "via");
+    assert!(arrows(a).iter().all(|(_, listed)| !listed));
+}
+
+#[test]
+fn a_list_of_a_column_and_contacts_marks_each_contact() {
+    let (mut expanded, rows) = layout_view_testing::minimal_expanded_and_rows();
+    expanded.ordered_lists.push(OrderedList {
+        direction: EnumValue::from(spatial_order::Direction::LEFT_TO_RIGHT),
+        items: vec![
+            OrderedItem {
+                label: "x".to_owned(),
+                nodes: vec!["x@t0".to_owned()],
+                ..Default::default()
+            },
+            OrderedItem {
+                label: "contact_set(pair, net(\"out\"))".to_owned(),
+                contacts: vec!["pair.x.sd.0".to_owned(), "pair.out.sd.1".to_owned()],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    let out = render(&expanded, &rows, &Drawn::default());
+    let (_, v) = entity(&out.scene, "x@t0", "via");
+    let Some(OverlayKind::List { things, .. }) = v.overlays.last() else {
+        panic!("{:?}", v.overlays);
+    };
+    let shown: Vec<(bool, usize)> = things
+        .iter()
+        .map(|t| (t.contacts, t.places.len()))
+        .collect();
+    assert_eq!(shown, [(false, 1), (true, 2)]);
+    assert!(v.listed.is_empty());
 }

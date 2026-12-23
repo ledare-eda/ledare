@@ -233,6 +233,7 @@ export function decode(raw) {
     mates: e.mates || [],
     nbrs: e.nbrs || [],
     unord: e.unord || [],
+    listed: e.listed || [],
     statements: e.statements || [],
     overlays: e.overlays || [],
   }));

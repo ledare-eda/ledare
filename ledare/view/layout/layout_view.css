@@ -279,7 +279,7 @@
   grid-area: 1 / 1;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 9px;
+  gap: 4px 8px;
   align-items: center;
   min-width: 0;
 }
@@ -369,6 +369,18 @@
 .body > .legend .sw-nbr {
   border-top: 1.5px dashed #eab308;
   height: 0;
+}
+
+/* A list's line and three of its ticks. */
+
+.body > .legend .sw-list {
+  height: 6px;
+  border-top: 1.5px solid #eab308;
+  background: repeating-linear-gradient(
+    90deg,
+    #eab308 0 1.5px,
+    transparent 1.5px 5.25px
+  );
 }
 
 .body > .legend .sw-unord {

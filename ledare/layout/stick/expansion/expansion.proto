@@ -156,6 +156,39 @@ message Expanded {
   // Bound line constraints derived from local and guaranteed `line_at(...)`
   // declarations, forwarded into the lowering solver's `Placed.bound_lines`.
   repeated ledare.lowering.BoundLine bound_lines = 22;
+  // The diagram's `left_to_right`s and `top_to_bottom`s, in the order of the
+  // text, whole, as the graph's orders are of two items each and leave out
+  // those that the others give. The layout view draws them; the lowering
+  // reads none of it.
+  repeated OrderedList ordered_lists = 23;
+}
+
+// A `left_to_right` or `top_to_bottom` of the diagram.
+message OrderedList {
+  // `LEFT_TO_RIGHT` or `TOP_TO_BOTTOM`.
+  ledare.routing.SpatialOrder.Direction direction = 1;
+  // Its text as the front end prints it.
+  string text = 2;
+  // Its text range, in bytes of the diagram's file.
+  uint32 start = 3;
+  uint32 end = 4;
+  // Its `layers`, none where it names none.
+  repeated string layers = 5;
+  // Its items, in the order written.
+  repeated OrderedItem items = 6;
+}
+
+// An item of an ordered list.
+message OrderedItem {
+  // Its label, or of contacts, the set as the diagram names it.
+  string label = 1;
+  // Its nodes and its segments, by their names in the graph: of a via, its one
+  // node, the pin where the via lands on a cell's pin.
+  repeated string nodes = 2;
+  repeated string segments = 3;
+  // Of contacts, each by its name in the placed rows (`Contact.name`), in place
+  // of the two above.
+  repeated string contacts = 4;
 }
 
 // The pins of rows of cells' cells that one pairing pairs as mirror images,

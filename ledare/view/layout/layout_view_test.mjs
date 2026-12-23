@@ -1457,6 +1457,183 @@ test("a via near the viewport's edge keeps both arrows and their labels, though 
   }
 });
 
+test("an ordered list of the focus is one line with a tick at each item, and no label more", async () => {
+  const at = (x, y) => [
+    [x, y, x, y],
+    [x * 30, y * 30, x * 30, y * 30],
+  ];
+  // Five things from the top down, in two columns, the third the focus, whose
+  // limit below is the fourth, and three left to right, the last the focus.
+  const down = {
+    k: "list",
+    things: [
+      [-55, 90],
+      [-55, 88],
+      [-55, 70],
+      [-40, 40],
+      [-40, 20],
+    ].map(([x, y]) => ({ places: [at(x, y)] })),
+    at: [2],
+    across: false,
+  };
+  const across = {
+    k: "list",
+    things: [
+      { places: [at(20, 60)] },
+      { contacts: true, places: [at(-10, 65), at(0, 65)] },
+      { places: [at(-55, 70)] },
+    ],
+    at: [2],
+    across: true,
+  };
+  const limits = (listed) => [
+    {
+      k: "arrow",
+      l: [-55, 70, -55, 40],
+      p: [-1650, 2100, -1650, 1200],
+      label: "↓ t_next (order only)",
+      listed,
+    },
+    {
+      k: "wall",
+      l: [-50, 60, -50, 80],
+      p: [-1500, 1800, -1500, 2400],
+      label: "hard limit: pair left end",
+      horiz: false,
+      side: 1,
+    },
+    {
+      k: "badge",
+      l: [-55, 70],
+      p: [-1650, 2100],
+      label: "end_room(m3)",
+      tone: "warn",
+    },
+  ];
+  // What a draw of the focus shows: its tags, and the strokes of its lists,
+  // from one place to another, by their colour and width.
+  const shown = async (overlays, mode) => {
+    const scene = sampleSceneData();
+    scene.entities[2].overlays = overlays;
+    const { root } = await mountFixture(728, 600, scene);
+    const api = root._layoutView;
+    api.setMode(mode, true);
+    const ctx = api.view.canvas.getContext("2d");
+    const strokes = [];
+    let from = null;
+    let to = null;
+    const wrap = (name, note) => {
+      const own = ctx[name].bind(ctx);
+      ctx[name] = (...args) => {
+        note(...args);
+        return own(...args);
+      };
+    };
+    wrap("beginPath", () => {
+      from = null;
+      to = null;
+    });
+    wrap("moveTo", (x, y) => {
+      from = [x, y];
+    });
+    wrap("lineTo", (x, y) => {
+      to = [x, y];
+    });
+    wrap("stroke", () => {
+      if (!from || !to || ctx.lineCap !== "round") return;
+      const color = String(ctx.strokeStyle).toLowerCase();
+      strokes.push({ from, to, color, width: ctx.lineWidth });
+    });
+    api.pin({ kind: "entity", index: 2 });
+    const r = api.view.ratio;
+    return { tags: api.view.lastOverlayTags, strokes, r };
+  };
+  const texts = ({ tags }) => Array.from(tags, (t) => t.text).sort();
+  const length = (s) => Math.hypot(s.to[0] - s.from[0], s.to[1] - s.from[1]);
+  const lies = (s) => Math.abs(s.to[1] - s.from[1]) < 1e-6;
+  for (const mode of ["logical", "prop"]) {
+    const before = await shown(limits(false), mode);
+    assert.equal(before.strokes.length, 0);
+    const one = await shown([...limits(true), down], mode);
+    // One label less, and nothing written of the list.
+    assert.deepEqual(
+      texts(one),
+      texts(before).filter((t) => !t.includes("t_next")),
+    );
+    const { r } = one;
+    const lit = one.strokes.filter((s) => s.color !== "#000000");
+    // Each has a dark edge under it.
+    assert.equal(one.strokes.length, 2 * lit.length);
+    const [line] = lit.filter((s) => !lies(s));
+    const ticks = lit.filter(lies);
+    assert.equal(lit.length, 6, mode);
+    assert.equal(ticks.length, 5, mode);
+    // The line runs from the first tick to the last, beside every item.
+    const ys = ticks.map((s) => s.from[1]);
+    assert.ok(
+      Math.abs(Math.min(...ys) - Math.min(line.from[1], line.to[1])) < 1,
+    );
+    assert.ok(
+      Math.abs(Math.max(...ys) - Math.max(line.from[1], line.to[1])) < 1,
+    );
+    // The focus's tick alone is white, thicker, and passes the line.
+    const own = ticks.filter((s) => s.color === "#ffffff");
+    assert.equal(own.length, 1, mode);
+    for (const tick of ticks) {
+      const past = Math.abs(tick.to[0] - line.from[0]);
+      if (tick === own[0]) {
+        assert.ok(tick.width > line.width && past > 5 * r, mode);
+      } else {
+        assert.equal(tick.color, "#fde68a");
+        assert.ok(past < 1e-6, mode);
+      }
+    }
+    // Longer ticks from the column further away.
+    const others = ticks.filter((s) => s !== own[0]).map(length);
+    assert.ok(Math.max(...others) > Math.min(...others) + 5 * r, mode);
+    // The labels that stay are clear of the line and its ticks.
+    for (const tag of one.tags) {
+      for (const s of lit) {
+        const apart =
+          Math.max(s.from[0], s.to[0]) <= tag.x - tag.w / 2 ||
+          Math.min(s.from[0], s.to[0]) >= tag.x + tag.w / 2 ||
+          Math.max(s.from[1], s.to[1]) <= tag.y - tag.h / 2 ||
+          Math.min(s.from[1], s.to[1]) >= tag.y + tag.h / 2;
+        assert.ok(apart, `${mode}: ${tag.text}`);
+      }
+    }
+
+    // Two lists: a line each, and of two in one direction side by side.
+    const both = await shown([...limits(true), down, across], mode);
+    assert.deepEqual(texts(both), texts(one));
+    assert.equal(both.strokes.length, 2 * (6 + 5), mode);
+    const twice = await shown([...limits(true), down, down], mode);
+    const xs = twice.strokes
+      .filter((s) => s.color !== "#000000" && !lies(s))
+      .map((s) => s.from[0]);
+    assert.equal(xs.length, 2);
+    assert.ok(Math.abs(xs[0] - xs[1]) >= 5 * r, `${mode}: ${xs}`);
+  }
+  // Mask shows no single via: no line, and the limits as without the list.
+  const plain = await shown(limits(false), "mask");
+  const mask = await shown([...limits(true), down], "mask");
+  assert.deepEqual(texts(mask), texts(plain));
+  assert.equal(mask.strokes.length, 0);
+});
+
+test("the inspector picks the hovered item out in its list's text", async () => {
+  const scene = sampleSceneData();
+  scene.entities[2].heldBy = ["2 of 3 in `top_to_bottom(a, **b**, c)`."];
+  const { window, root } = await mountFixture(728, 600, scene);
+  root._layoutView.pin({ kind: "entity", index: 2 });
+  await tick(window);
+  const code = [...root.querySelectorAll(".inspector code")].find((el) =>
+    el.textContent.startsWith("top_to_bottom"),
+  );
+  assert.equal(code.textContent, "top_to_bottom(a, b, c)");
+  assert.equal(code.querySelector("strong").textContent, "b");
+});
+
 test("frames' names stand together under the lowest frame in Logical, and under their own in Proportional", async () => {
   const scene = sampleSceneData();
   // Three side by side, the middle one beside the middle of the first, its name
@@ -11946,6 +12123,7 @@ test("The legend shows the entries that the view's scenes hold and no others, an
     "free-via",
     "hard",
     "nbr",
+    "list",
     "unord",
     "sym",
     "cuts",
