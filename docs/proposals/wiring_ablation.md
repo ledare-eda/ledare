@@ -57,21 +57,21 @@ StrongARM's real figures, by a prototype:
 
 ```text
 cycles[1].decision_time, ss, 125 degC, common_mode 0.8
-  no wiring                             626.3 ps
-  as extracted                          928.5 ps    +302.2
-each case against the extraction:
-  no C                       41.6 fF                -299.0
-  no R                                                -5.1
-  C outn+outp|outn+outp       2.51 fF               -135.9
-  C outn+outp|vdd             3.73 fF                -42.8
-  C outn+outp|vss             2.13 fF                -32.3
-  C M1.d+M10.d|outn+outp      1.71 fF                -28.2
-  C clkb|outn+outp            1.08 fF                -21.3
-  C clk|outn+outp             1.99 fF                -18.8
-  C, the other 24            28.5  fF                -16.4
-  R M1.d+M10.d                                        -1.8
-  R, the other 7                                      -3.3
-the classes' sum: C -295.7 of -299.0, R -5.1 of -5.1
+  no wiring                             626.3 ps    -302.2
+  all wiring                            928.5 ps
+taken out of all wiring:
+  C                          41.6 fF    629.5 ps    -299.0
+  C outn+outp|outn+outp       2.51 fF   792.6 ps    -135.9
+  C outn+outp|vdd             3.73 fF   885.7 ps     -42.8
+  C outn+outp|vss             2.13 fF   896.2 ps     -32.3
+  C M1.d+M10.d|outn+outp      1.71 fF   900.3 ps     -28.2
+  C clkb|outn+outp            1.08 fF   907.2 ps     -21.3
+  C clk|outn+outp             1.99 fF   909.7 ps     -18.8
+  ...
+  R                                     923.3 ps      -5.1
+  R M1.d+M10.d                          926.7 ps      -1.8
+  ...
+the classes add up to: C -295.7 of -299.0, R -5.1 of -5.1
 ```
 
 So the coupling between the two outputs, 6 % of the capacitance, makes 45 % of
@@ -79,9 +79,10 @@ the slowdown. The largest class, 6.59 fF between the supplies, makes none.
 
 ## The cases
 
-**Four are references:** `as extracted`, with nothing taken out; `no C`; `no R`;
-and `no wiring`, which leaves the devices as extracted and nothing between them
-but ideal connections.
+**Four are references:** `all wiring`, with nothing taken out; `no wiring`,
+which leaves the devices as extracted and nothing between them but ideal
+connections; and `C` and `R`, all of the capacitance or all of the resistance
+taken out.
 
 **`no wiring` answers a question that comes before the wiring.** Part of what
 changes after layout is the devices themselves, whose drawn shape sets their
@@ -103,9 +104,14 @@ net `a` and net `b`, taken out. Every capacitor is in one class.
 **And one for each net's resistance**, `R a`: the net made one node.
 
 **A net and its mirror image are taken together**, `outn+outp`, by the symmetry
-that the schematic declares. Taking the wiring off one side alone measures the
-imbalance and not the wiring: off `outp`, the StrongARM speeds up by 468 ps,
-more than without any wiring at all.
+that the schematic declares, inside placed blocks too. Taking the wiring off one
+side alone measures the imbalance and not the wiring: off `outp`, the StrongARM
+speeds up by 468 ps, more than without any wiring at all. Where the schematic's
+pairs are no symmetry there are no images, and each table says so in its first
+line, as its classes are then one-sided.
+
+**A net is named as sign-off names it**, `outn`, or `XC/tail` inside a placed
+block. No net's name has a `+` or a `|`.
 
 ### Why capacitance is divided by pairs of nets
 
@@ -140,12 +146,12 @@ ground's resistance moves `outa` by 540 ppm:
 | `outc`'s or `outd`'s alone | 0 ppm |
 | All of them | −540 ppm |
 
-Matched devices share the drop, and each one alone shows an imbalance several
-times the whole. It is the same fault as taking one side of a pair. Which
-devices belong together is the author's to say, so this is an edit of the
-circuit by a program (`altered_circuits.md`, proposed in #670) and no class
-here. `wiring_ablation(...)` still gives the lead: the downstream's first
-question would have come back as `R` of the ground.
+Matched devices share the drop. Tying the reference's or `outa`'s alone
+unbalances them and shows five and six times the whole. It is the same fault as
+taking one side of a pair. Which devices belong together is the author's to say,
+so this is an edit of the circuit by a program (`altered_circuits.md`, proposed
+in #670) and no class here. `wiring_ablation(...)` still gives the lead: the
+downstream's first question would have come back as `R` of the ground.
 
 ## Naming a group
 
@@ -162,48 +168,81 @@ wiring_ablation(
 )
 ```
 
-- `net(...)` is a net of the schematic, and `part(...)` every net inside a
-  placed block.
+- `net("DUT/mid0")` is a net inside the block, `port("DUT.outp")` the net on one
+  of its ports, as a bench writes them, and `part("DUT/XD")` every net inside a
+  placed block, but for those that its ports carry out.
 - The classes are then `C slices|slices`, `C DAC|slices`, `C slices|vdd` and so
-  on. A net is in one group at most.
-- A group that has a net and not its image is an error, as it would take out one
-  side of a pair.
+  on, and `R slices`.
+- **Refused:** a group that has a net and not its image, which would take out
+  one side of a pair; a net in two groups; a group with the name of a net; and a
+  `part` that holds no net of its own.
 
 **`largest = 40`** keeps the 40 classes of most capacitance and makes the others
 one case, `C rest`, so that the parts still make the whole. A large effect in
 the rest says that a group is missing. A small one may be two that cancel.
 
-Left out, every class is a case, and more than 200 are refused with their number
-and the two ways to have fewer. Ledare doesn't choose for the author, as size
-says little about effect. Twelve blocks of this repository have 10 to 108
-classes, and their 25 largest hold 91 to 100 % of the capacitance. No large
-parent block was at hand to count.
+**Without `largest`, every class is a case**, and a measure with more than 200
+cases at one condition is refused, with their number. The author then names
+groups, which makes fewer cases of either kind, or states `largest`, with which
+nothing is refused. Ledare doesn't choose, as size says little about effect.
+Twelve blocks of this repository have 10 to 108 classes of capacitance, and
+their 25 largest hold 91 to 100 % of it. No large parent block was at hand to
+count.
 
 ## Rules
 
 1. **A look's alone, and never evidence.** A spec refuses the word and says to
    write a look, as it does `only` of a population.
-2. **After layout only**, on the full extraction. `postlayout = True` is
-   required, and a target whose `pex` reduces its wiring is refused, as its
-   `as extracted` wouldn't be the extraction. A variant with `pex = "full"`
-   serves.
-3. **`as extracted` is the check's own simulation.** It takes nothing out, so
-   its session's request is the check's, and the cache answers it where it can.
+2. **After layout only**, `postlayout = True`, and **on the wiring that the
+   target's simulations have**. The question is why the check's own figure
+   changed. So a target whose `pex` reduces its wiring has that wiring ablated,
+   and each table says how far it was reduced, as a look's tables do. At
+   `"capacitance_only"` there is no `R` case. ([Tried](#on-reduced-wiring).)
+3. **`all wiring` is the check's own simulation.** It takes nothing out, so its
+   request is the check's, and a transient's, a DC sweep's or a noise analysis's
+   comes from the cache where that has it. Operating points and AC analyses
+   share sessions with others, so theirs may run again, as in any look
+   ([looks.md](../looks.md#what-a-look-builds)).
 4. **The block under test alone.** A `driver(dut())` copy in the fixture keeps
    its wiring.
 5. **Nothing in a query may name a node of the wiring**, `extracted_net(...)`,
    as some cases don't have it.
 6. **A wire that a loop break cuts keeps its resistance**, as at
-   `pex = "capacitance_only"`, and has no `R` case. `<name>_plan` says so.
+   `pex = "capacitance_only"`, in the case `R` too, and has no `R` case of its
+   own. `<name>_plan` says so.
 7. **No statistic and no nesting.** It takes an instance, `altered(...)` too,
    and no `monte_carlo(...)`.
 8. **A case that can't be measured is a row that says why**, as any call of a
-   look is. Where `as extracted` fails and one case measures, that case is the
-   answer, as in the downstream's third question.
+   look is. Where `all wiring` fails and one case measures, that case is the
+   answer, as in the downstream's third question. A table then has the values
+   and no differences.
 
 `<name>_check` holds the file's syntax and the groups' names against the
-schematic. It can't list the classes, which need the layout. `<name>_plan` lists
-them, with their size.
+schematic. It plans the look on the schematic, which has no wiring, and there
+the population is one call, `all wiring`, so that the check of the columns and
+the window holds as before. It can't list the classes, which need the layout.
+`<name>_plan` lists them, with their size.
+
+### On reduced wiring
+
+The StrongARM's own target states `pex = "aggressively_reduced"`, which leaves
+61 of its 112 nodes and 190 of its 317 cards. The same cases on that wiring:
+
+|  | Full extraction | Aggressively reduced |
+| -- | -- | -- |
+| All wiring | 928.5 ps | 927.3 ps |
+| `C` | −299.0 ps | −298.5 ps |
+| `R` | −5.1 ps | −4.0 ps |
+| `C outn+outp\|outn+outp`, 2.51 fF | −135.9 ps | −135.6 ps |
+| The classes of capacitance | 30, −295.7 ps in all | the same 30, −295.3 ps in all |
+
+No class's capacitance differs by 0.01 fF, and no class's effect by more than
+0.3 ps for capacitance or 0.7 ps for resistance. A reduction keeps each wire's
+nodes named after its net, which is what the classes rest on. Where the
+resistance is what is asked about, a variant with `pex = "full"` is the better
+target, as the guide says of `pex` already.
+
+The figures elsewhere in this proposal are of the full extraction.
 
 ## Reading it
 
@@ -214,7 +253,6 @@ small file for each figure that the measure returns:
 bazel-bin/scratch/looks/slow/
   calls.arrow
   figures.arrow
-  wiring_ablation.arrow
   wiring_ablation/slow/cycles/
     cycles.0.decision_time.txt
     cycles.1.decision_time.txt
@@ -226,16 +264,17 @@ bazel-bin/scratch/looks/slow/
   `figures.arrow` has it, `cycles[1].decision_time`, with a dot for each
   bracket, so that a shell needs no quotes.
 - **A file has the table above for each condition**, each condition named as
-  `<name>_plan` names it. Cases that couldn't be measured come last, with why. A
-  figure that isn't a quantity or a number, as whether a comparator decided, has
-  its value for each case and no differences.
+  `<name>_plan` names it. It has a row for every case, the classes of each kind
+  sorted by their effect on this figure. Those that couldn't be measured come
+  last, with why. A figure that isn't a quantity or a number, as whether a
+  comparator decided, has its value for each case and no differences.
 - **There is nothing to switch.** Who asks for an ablation wants its table, and
   next to the simulations it costs nothing.
 
-For a script, `calls.arrow` gets a column, `wiring_ablation`, the case's name as
-above, null of any other call. The name doesn't change with a redraw, where a
-number would. `wiring_ablation.arrow` is new: for each class, its name, its
-nets, its capacitance or its number of resistors.
+For a script, `calls.arrow` gets two columns, both null of any other call:
+`wiring_ablation`, the case's name as above, and `wiring_ablation_capacitance`,
+what it takes out, null of an `R`. A script pairs cases by the name. A call's id
+ends in the case's place, which a redraw moves.
 
 The guide has to say, with the examples here:
 
@@ -252,21 +291,21 @@ The guide has to say, with the examples here:
 
 **The way of the mismatch budget's groups**
 ([mismatch_budget.md](done/mismatch_budget.md)), which `monte_carlo(...)`'s
-`only` and `without` have. A mask on the call's condition says what is taken
-out, and the compile program applies it where it writes the extracted block's
-cards:
+`only` and `without` have. A message on the call's condition says what is taken
+out, and the compile program applies it to the extracted block's cards:
 
 ```proto
-// What a simulation leaves out of an extracted block's wiring. Nets are the
-// block's source schematic's (`Annotated.schematic`).
+// What a simulation leaves out of the wiring of one placed extracted block.
 message WiringAblation {
+  // The block's instance, from the testbench: `DUT`.
+  string instance = 1;
   // The capacitors between a net of `a` and a net of `b`.
-  repeated Pair capacitance = 1;
+  repeated Pair capacitance = 2;
   // Nets that are one node each.
-  repeated string resistance = 2;
-  bool all_capacitance = 3;
-  bool all_resistance = 4;
+  repeated string resistance = 3;
 
+  // Nets as the flat schematic names them (`Annotated.schematic`), as
+  // `BrokenNet.net` does.
   message Pair {
     repeated string a = 1;
     repeated string b = 2;
@@ -274,23 +313,32 @@ message WiringAblation {
 }
 ```
 
-- **Most of the pieces exist.** The pool's block under test carries the cards
-  and the schematic whose nets name them, which the planner reads to list the
-  classes. The mirror images are `ledare/circuit/images.rs`'s. Making a net one
-  node is what `"capacitance_only"` does to all of them
+- **The message lists its nets, with no flag for all.** The case `C` is one pair
+  of every net with every net, and `R` lists the nets, less one that a break
+  cuts, which the planner knows.
+- **It names the instance**, as a `driver(dut())` places the same module, which
+  keeps its wiring. The compile program gives the ablated instance a copy of the
+  module, as it does where a break changes one.
+- **The pieces exist.** The planner's first round has the cards, the schematic
+  and its intents, which is all that the classes need. The images of every flat
+  net are the symmetry test's (`flat_mirror`, `ledare/signoff/symmetry`), which
+  would move to `ledare/circuit`. Making a net one node is what
+  `"capacitance_only"` does to all of them
   (`ledare/circuit/reduction/wiring.rs`, `capacitance`). On the mirror bank it
   gave what resistors of 1 mΩ gave, within 0.1 ppm.
-- **One is missing:** the images name the block's own nets alone. Nets inside
-  two placed blocks that mirror each other would be classes of their own until
-  the map goes inside.
-- **The compile program refuses a net that the schematic doesn't have**, and a
-  mask on a circuit without extracted wiring. Unset, the mask changes no request
-  and no digest.
+- **It is applied before everything else that edits the circuit**, drives,
+  breaks and meters, so that what they find, and what the captures and the
+  readings after layout read, is the ablated circuit.
+- **The compile program refuses** a net that the schematic doesn't have, an
+  instance without extracted wiring, and a net whose last card would go, which
+  would otherwise be left whole and read as no effect. Unset, the message
+  changes no request and no digest.
 - **Each case is a session of its own**, and they run side by side. The
   StrongARM's 42 cases at one condition, four references, 30 of capacitance and
-  8 of resistance, took about 16 s, one after another.
-- **It needs nothing of #670**, the circuits that a program has edited. With a
-  mask, a pool keeps one circuit under test, where #670 has to teach it several.
+  8 of resistance, take about 16 s of one core.
+- **It needs nothing of #670**, the circuits that a program has edited. With
+  this message, a pool keeps one circuit under test, where #670 has to teach it
+  several.
 
 ## What the downstream report asked for
 
@@ -301,8 +349,8 @@ differences:
 - **No halving.** Classes cancel. In the pump's own ablation, one class of
   capacitance out raises the pump's rate by 44 % and another lowers it by 22 %.
   A search that takes both out sees the difference, and may turn away from the
-  half that holds them. The cases don't depend on each other, so running all
-  takes no longer than a search's rounds one after another.
+  half that holds them. The cases don't depend on each other, so with enough
+  cores they take the time of one.
 - **A look and no command**, so that the result is cached, can be cited and is
   at conditions that are written down.
 - **No device groups within a net**,
@@ -312,7 +360,7 @@ differences:
 | -- | -- |
 | The offset in the parent | `R` of the ground leads. Which bodies, an edit has to say. |
 | The pump's rate | Refused at first, for its number of classes. Then `C slices\|slices` leads, where the group is named, or else a large `C rest` says that one is missing. |
-| The stacks | The pairs of that net lead, and `no C` measures where the extraction doesn't. |
+| The stacks | The pairs of that net lead, and `C` measures where `all wiring` doesn't. |
 
 These are expectations. None was run.
 
@@ -334,8 +382,9 @@ These are expectations. None was run.
   author would write the classes, the images and the references again.
 - **A derivative by every element at once**, which a simulator with an adjoint
   analysis gives. ngspice has none for a transient.
-- **Extracted blocks inside a schematic parent**, by `pex_overrides`. The mask
-  could name them by their paths. It waits for someone who needs it.
+- **Extracted blocks inside a schematic parent**, by `pex_overrides`. The
+  message could name them, by their instances. It waits for someone who needs
+  it.
 
 ## Decided
 
@@ -350,6 +399,11 @@ By Per on 2026-12-23:
   figure (the StrongARM's measure returns 48 and has 42 cases, so 2,000 lines to
   open for one of them). Should a choice of figures be wanted, it belongs in the
   look's file, whose check can hold it to the type's fields.
+- **It is on the wiring that the target simulates**, reduced or not (decided
+  after the review). *Rejected:* the full extraction alone, a reduced target
+  refused, as the proposal first had it: the author asks about the check's
+  figure, the answers agree, and most of the example blocks would have needed a
+  variant.
 - **This is built before #670.** It needs neither that change of planning nor
   the review of its Python module, and it answers a question that came up three
   times in two days.
@@ -358,10 +412,12 @@ By Per on 2026-12-23:
 
 1. `WiringAblation` on a condition, and the compile program's part, held to
    cards edited by hand on the StrongARM and the mirror bank.
-2. `wiring_ablation(...)` in a look, with `together` and `largest`, its classes
-   in the planner, and `<name>_plan`'s listing.
-3. The tables' column, `wiring_ablation.arrow` and the text files.
-4. The guide in [looks.md](../looks.md), beside
+2. `wiring_ablation(...)` in a look, with `largest`: the classes in the planner,
+   which the look's own choice of calls shares, the images inside placed blocks,
+   and `<name>_plan`'s listing.
+3. The two columns and the text files.
+4. `together`.
+5. The guide in [looks.md](../looks.md), beside
    [the mismatch budget](../looks.md#a-mismatch-budget), with the StrongARM's
    table as its tested example, and a line that points to it where the guides
    say what to do when a figure fails after layout.
