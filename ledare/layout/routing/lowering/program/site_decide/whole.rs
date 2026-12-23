@@ -19,29 +19,38 @@ use buffa::EnumValue;
 use exact::Ordered;
 use graph_rows::OrderSpaces;
 use graph_rust_proto::ledare::routing::SpatialOrder;
+use graph_rust_proto::ledare::routing::segment::Direction as Along;
 use graph_rust_proto::ledare::routing::spatial_order::Direction;
 use metric::Solver;
 use placing::{Footprint, PieceWidths};
-use results::{Clusters, SideDecided};
+use results::{Clusters, CutChoice, SideDecided};
 
 use super::Context;
 use crate::{Assembled, Error};
 
 /// The graph that the alternatives `active` make of the base's `found`, at the
 /// solve's `point`, in nm, with the vias that the arrays' rule holds apart
-/// there, `clusters`.
+/// there, `clusters`, and each choice of cuts at the option that the solve
+/// took, `cuts`.
 pub(super) struct Whole<'a, 'r, S: Solver + Clone> {
     pub ctx: &'a Context<'a, S>,
     pub found: &'a Assembled<'r, 'r, S>,
     pub active: &'a [usize],
     pub clusters: &'a Clusters,
+    pub cuts: &'a [CutChoice],
     pub point: &'a HashMap<String, i128>,
 }
 
+/// A straight run of several segments: their names, along it from the left or
+/// the bottom, and whether it is horizontal.
+struct Run {
+    segments: Vec<String>,
+    horizontal: bool,
+}
+
 impl<S: Solver + Clone> Whole<'_, '_, S> {
-    /// The names of the segments of each straight run of several, by each of
-    /// them.
-    fn runs(&self) -> HashMap<String, Rc<Vec<String>>> {
+    /// The straight runs of several segments, by each of their segments.
+    fn runs(&self) -> HashMap<String, Rc<Run>> {
         let read = self.ctx.read;
         let mut segments = read.graph.segments.clone();
         let mut alias = read.alias.clone();
@@ -56,9 +65,13 @@ impl<S: Solver + Clone> Whole<'_, '_, S> {
         // A cycle is the reading's to refuse, of the graph as chosen.
         for run in graph_rows::straight_runs(&segments, &alias).unwrap_or_default() {
             if run.len() > 1 {
-                let names: Rc<Vec<String>> = Rc::new(run.into_iter().map(|s| s.name).collect());
-                for name in names.iter() {
-                    found.insert(name.clone(), names.clone());
+                let along = run[0].direction.as_known();
+                let run = Rc::new(Run {
+                    horizontal: matches!(along, Some(Along::LEFT | Along::RIGHT)),
+                    segments: run.into_iter().map(|s| s.name).collect(),
+                });
+                for name in &run.segments {
+                    found.insert(name.clone(), run.clone());
                 }
             }
         }
@@ -89,11 +102,14 @@ impl<S: Solver + Clone> Whole<'_, '_, S> {
         let own = self.active.iter().map(|&n| &self.ctx.locals[n].footprints);
         let drawn: Vec<&Vec<Footprint>> =
             std::iter::once(&self.found.footprints).chain(own).collect();
-        // A side of one of several shapes drawn before the routing names a
-        // shape that no alternative changes.
+        // A side of a shape drawn before the routing stays as it was found, of
+        // one of several here and of an only one, which has no shape below: the
+        // shape is the same in every alternative.
         for SideDecided { side, .. } in sides.iter_mut().filter(|s| s.side.shape.is_none()) {
             let alone = [side.other.clone()];
-            let items: &[String] = runs.get(&side.other).map_or(&alone, |run| run);
+            let items: &[String] = runs
+                .get(&side.other)
+                .map_or(&alone[..], |run| &run.segments);
             let mut shapes = Vec::new();
             for footprints in &drawn {
                 for item in items {
@@ -136,20 +152,25 @@ impl<S: Solver + Clone> Whole<'_, '_, S> {
                 && o.items.iter().any(|item| made.contains(&item[..]))
                 && !authored.contains(o)
         };
-        let items: BTreeSet<&String> = orders
-            .iter()
-            .filter(|o| is_open(o))
-            .flat_map(|o| &o.items)
-            .collect();
+        let runs = self.runs();
+        let mut items: BTreeSet<String> = BTreeSet::new();
+        for item in orders.iter().filter(|o| is_open(o)).flat_map(|o| &o.items) {
+            items.insert(item.clone());
+            if let Some(run) = runs.get(item) {
+                items.extend(run.segments.first().cloned());
+                items.extend(run.segments.last().cloned());
+            }
+        }
         if items.is_empty() {
             return Ok(orders);
         }
-        // A straight run goes by its first segment, or by its last in an order
-        // that it is the first of along itself (`open_orders::facing_end`).
-        let runs = self.runs();
+        // The two of an order, a straight run by its first segment.
         let pair_of = |o: &SpatialOrder| -> BTreeSet<String> {
-            let first = |item: &String| runs.get(item).map_or(item, |run| &run[0]).clone();
-            o.items.iter().map(first).collect()
+            let named = |item: &String| match runs.get(item) {
+                Some(run) => run.segments[0].clone(),
+                None => item.clone(),
+            };
+            o.items.iter().map(named).collect()
         };
         let spaces = self.order_spaces(&items);
         let holds = |o: &SpatialOrder| -> Result<bool, Error> {
@@ -178,7 +199,7 @@ impl<S: Solver + Clone> Whole<'_, '_, S> {
                 if kept.iter().any(said) {
                     continue;
                 }
-                for option in directions(&o.items, layer) {
+                for option in directions(&o.items, layer, &runs) {
                     if holds(&option)? {
                         kept.push(option);
                         break;
@@ -204,11 +225,11 @@ impl<S: Solver + Clone> Whole<'_, '_, S> {
 
     /// What an order of the solve's own reads of `items`: each item's shapes,
     /// the base's and those that each alternative makes of it.
-    fn order_spaces(&self, items: &BTreeSet<&String>) -> OrderSpaces<'_> {
+    fn order_spaces(&self, items: &BTreeSet<String>) -> OrderSpaces<'_> {
         let base = &self.found.order_spaces;
         let mut extents: Ordered<String, Vec<Footprint>> = Ordered::new();
         let mut rooms: Ordered<String, Vec<Footprint>> = Ordered::new();
-        for &item in items {
+        for item in items {
             let (mut shapes, mut kept) = (Vec::new(), Vec::new());
             if let Some(own) = base.own.get(item) {
                 shapes.extend(own.iter().cloned());
@@ -240,7 +261,7 @@ impl<S: Solver + Clone> Whole<'_, '_, S> {
                 .filter_map(own_space)
                 .fold(base.default_space, i64::max),
             spaced: &self.ctx.read.spaced,
-            clustered: self.clusters.clone(),
+            clustered: self.clusters.held(self.cuts),
             gaps: RefCell::new(HashMap::new()),
             wide: RefCell::new(HashMap::new()),
             widths: self.widths(),
@@ -248,20 +269,34 @@ impl<S: Solver + Clone> Whole<'_, '_, S> {
     }
 }
 
-/// The four orders of the two `items` on `layer`, of their own shapes.
-fn directions(items: &[String], layer: &str) -> [SpatialOrder; 4] {
-    let turned: Vec<String> = items.iter().rev().cloned().collect();
+/// The four orders of the two `items` on `layer`, of their own shapes: a
+/// straight run goes by its first segment, or, where it comes first along
+/// itself, by its last, whose end faces the other (`open_orders::facing_end`).
+fn directions(items: &[String], layer: &str, runs: &HashMap<String, Rc<Run>>) -> [SpatialOrder; 4] {
+    let [a, b] = items else {
+        panic!("an order of two items: {items:?}");
+    };
     [
-        (Direction::LEFT_TO_RIGHT, items.to_vec()),
-        (Direction::LEFT_TO_RIGHT, turned.clone()),
-        (Direction::BOTTOM_TO_TOP, items.to_vec()),
-        (Direction::BOTTOM_TO_TOP, turned),
+        (Direction::LEFT_TO_RIGHT, a, b),
+        (Direction::LEFT_TO_RIGHT, b, a),
+        (Direction::BOTTOM_TO_TOP, a, b),
+        (Direction::BOTTOM_TO_TOP, b, a),
     ]
-    .map(|(direction, items)| SpatialOrder {
-        direction: EnumValue::from(direction),
-        items,
-        layers: vec![layer.to_string()],
-        own: true,
-        ..Default::default()
+    .map(|(direction, low, high)| {
+        let across = direction == Direction::LEFT_TO_RIGHT;
+        let named = |item: &String, comes_first: bool| match runs.get(item) {
+            Some(run) if comes_first && run.horizontal == across => {
+                run.segments[run.segments.len() - 1].clone()
+            }
+            Some(run) => run.segments[0].clone(),
+            None => item.clone(),
+        };
+        SpatialOrder {
+            direction: EnumValue::from(direction),
+            items: vec![named(low, true), named(high, false)],
+            layers: vec![layer.to_string()],
+            own: true,
+            ..Default::default()
+        }
     })
 }

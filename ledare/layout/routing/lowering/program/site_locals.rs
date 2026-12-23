@@ -1445,6 +1445,15 @@ pub(crate) fn local<S: Solver + Clone>(
     for f in footprints.iter().chain(rooms.iter()) {
         order_items.insert(f.object().to_string());
     }
+    // A base via at which one of its wires ends has the wire's cap among its
+    // shapes in an order, though the via's own are the base's.
+    for s in &own_segments {
+        for end in [&s.start, &s.end] {
+            if base_vias.contains(end.as_str()) {
+                order_items.insert(end.clone());
+            }
+        }
+    }
     let run_ends = crate::site_orders::run_ends_of(&read.runs, &mut order_items);
     let order_shapes = crate::site_orders::own_order_shapes(&asm.order_spaces, &order_items);
     let default_space = asm.order_spaces.default_space;

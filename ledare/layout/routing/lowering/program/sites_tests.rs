@@ -7587,6 +7587,70 @@ mod dead_zones {
     }
 }
 
+/// A site's wide m4 that ends at a base via, of narrow wires of its own, and
+/// another site's via beside it, right of the via's pads and not of the wide
+/// wire's end, which it stands below.
+#[test]
+fn a_via_beside_a_wide_wires_end_at_a_base_via_is_ordered_by_the_end() {
+    let mut m = empty("gf180mcuD");
+    let via =
+        |name: &str, below: &str, above: &str| request_testing::via(name, below, above, None, None);
+    the_graph(&mut m).widths.push(graph::Width {
+        name: "wide".into(),
+        nets: vec!["n1".into()],
+        nm: 1420,
+        layers: vec!["m4".into()],
+        ..Default::default()
+    });
+    pin(&mut m, "u.up", "n1", "m3", (-3570, 8000, -3190, 11000));
+    pin(&mut m, "w.up", "n1", "m3", (-190, 8000, 190, 11000));
+    pin(&mut m, "s1.up", "n1", "m3", (-3000, 8000, -2620, 11000));
+    pin(&mut m, "right", "n2", "m4", (8000, -190, 11000, 190));
+    pin(&mut m, "below", "n2", "m3", (810, -11000, 1190, -8000));
+    the_graph(&mut m)
+        .nodes
+        .extend([via("u", "m2", "m3"), via("w", "m2", "m4")]);
+    the_graph(&mut m).segments.extend([
+        seg("u.3", "m3", "u.up", "u", Direction::DOWN),
+        seg("between", "m2", "u", "w", Direction::RIGHT),
+        seg("w.3", "m3", "w.up", "w", Direction::DOWN),
+    ]);
+    for (site, node, segments) in [
+        (
+            "s1",
+            "s1.v",
+            vec![
+                seg("s1.wide", "m4", "w", "s1.v", Direction::LEFT),
+                seg("s1.3", "m3", "s1.v", "s1.up", Direction::UP),
+            ],
+        ),
+        (
+            "s2",
+            "s2.v",
+            vec![
+                seg("s2.4", "m4", "right", "s2.v", Direction::LEFT),
+                seg("s2.3", "m3", "s2.v", "below", Direction::DOWN),
+            ],
+        ),
+    ] {
+        the_graph(&mut m).sites.push(graph::Site {
+            name: site.into(),
+            family: "test".into(),
+            alternatives: vec![graph::Alternative {
+                name: "only".into(),
+                nodes: vec![via(node, "m3", "m4")],
+                segments,
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+    }
+    let drawn = lowered(&m).expect("a drawing");
+    let chosen = drawn.choices.sites.clone();
+    let plain = lowered_plain(&m, &chosen).expect("a plain drawing");
+    assert_eq!(key(&drawn, 0), key(&plain, 0));
+}
+
 /// A base wire of m2 that one site's alternative takes on to the right, and
 /// above the two, past the base wire's end, another site's via. Its pad stands
 /// right of the base wire and above it, and of the run that the two wires make

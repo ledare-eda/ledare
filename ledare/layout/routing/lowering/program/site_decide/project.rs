@@ -568,11 +568,23 @@ pub(super) fn project_solution<S: Solver + Clone>(
         assembled_choices,
         &point,
     )?;
+    let own = projected.kept_choices.iter().map(CutChoice::every_way);
+    let cuts: Vec<CutChoice> = (ctx.given.every.iter().cloned())
+        .chain(own)
+        .filter_map(|c| {
+            let taken = c.options[*decided.chosen.get(&c.name)?].clone();
+            Some(CutChoice {
+                options: vec![taken],
+                ..c
+            })
+        })
+        .collect();
     let whole = Whole {
         ctx,
         found: &state.found,
         active: &active,
         clusters: &clusters,
+        cuts: &cuts,
         point: &point,
     };
     whole.sides(&mut sides)?;
