@@ -194,7 +194,11 @@ most 0.05 V, keeps them past it for the rest of MN's on-time too, 49 % of a
 period in all. On sky130A they reach 2.62 V, 1.34 of the 1.95 V where its models
 are valid. GF180MCU gives no figure for a transient. The block lists `lx`'s
 overshoot on both PDKs (`buck_stage_exceptions.txtpb`), with its reasons for a
-node that a body diode clamps. What would meet the figure instead, and why each
+node that a body diode clamps. After layout, as the check simulates it since
+2026-12, they reach 4.31 V and 2.61 V, and the drop of `vss`'s wiring puts MN's
+source below ground while MN carries the current, so that its gate is 7 mV past
+3.63 V for 40 % of a period and 10 mV past 1.95 V for 43 %, which the block
+lists too (`vss: overshoot`). What would meet the figure instead, and why each
 isn't taken now:
 
 - **The 6 V devices**, whose 6.6 V the peak is within: the rows draw only core

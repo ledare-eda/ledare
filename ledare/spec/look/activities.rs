@@ -34,7 +34,7 @@
 //!   apart. A net on the testbench's ground, which no vector holds, is 0 V.
 
 use entries_rust_proto::ledare::ElectromigrationEntries;
-use entries_rust_proto::ledare::electromigration_entries::{self as published, path};
+use entries_rust_proto::ledare::electromigration_entries::{self as published, mean, path};
 use pdk_rust_proto::ledare::Pdk;
 use reference_kinds::Kind;
 use spec_fixtures::conditions::{Condition, resolve};
@@ -281,7 +281,7 @@ fn used(calls: &[ActivityCall], named: &TestAxes) -> String {
 /// a net of its metered testbench, of a net's path or of a device's
 /// terminal's or an instance's port's, the net that it is on, or the current
 /// of a 0 V source of it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Published<'e> {
     /// The testbench's net, `DUT.X1.mid`, or the net that a port of the
     /// block is on, which may be the testbench's ground.
@@ -289,6 +289,12 @@ pub enum Published<'e> {
     /// The meter of a device's terminal, `VMETERED<k>_<terminal>`, whose
     /// current is into the terminal.
     Source(&'e str),
+    /// Of an extraction, the meters of a device's terminal, one of each unit of
+    /// the device, whose currents' sum is into the terminal.
+    Sources(&'e [String]),
+    /// Of an extraction, the testbench's nets whose voltages' mean is that at a
+    /// device's terminal or at an instance's port, each with its weight.
+    Mean(&'e [mean::Term]),
 }
 
 /// What `entry` publishes of `term`, a path inside the block: of the voltage
@@ -310,6 +316,12 @@ pub fn published<'e>(entry: &'e published::Stored, term: &Term) -> Option<Publis
             }
             (Some(path::Vector::Source(source)), CURRENT) => {
                 Some(Published::Source(source.as_str()))
+            }
+            (Some(path::Vector::Sources(found)), CURRENT) => {
+                Some(Published::Sources(&found.sources))
+            }
+            (Some(path::Vector::Mean(found)), VOLTAGE) if term.kind.is_connection() => {
+                Some(Published::Mean(&found.terms))
             }
             _ => None,
         }
@@ -337,15 +349,30 @@ pub fn unpublished(entry: &published::Stored, term: &Term) -> String {
 /// the electromigration pool's first planning round: each call with its id,
 /// its condition as written and as simulated, its stored entry and the
 /// calls of its query that share it, and its stored entry's simulations of
-/// the first stage, their analyses, its transient's with the time that it
-/// is read from.
-pub fn listing(chosen: &[ChosenActivity], round: &Round) -> String {
+/// the first stage, their analyses, its transient's with the time that it is
+/// read from; and first how much of the extracted wiring the pool simulates,
+/// where its `entries` say that a `pex` reduced it.
+pub fn listing(
+    chosen: &[ChosenActivity],
+    entries: &ElectromigrationEntries,
+    round: &Round,
+) -> String {
     let mut out = String::new();
+    if let Some(wiring) = crate::activities_wiring(entries) {
+        out.push_str(&format!(
+            "the electromigration pool's extracted netlist: {wiring}\n"
+        ));
+    }
     for asked in chosen {
         out.push_str(&format!(
-            "query {}: activity {}, the electromigration pool of the schematic-level circuit, {} call{}\n",
+            "query {}: activity {}, the electromigration pool of the {}, {} call{}\n",
             asked.query.name,
             asked.activity,
+            if entries.extracted {
+                "extracted netlist"
+            } else {
+                "schematic-level circuit"
+            },
             asked.calls.len(),
             if asked.calls.len() == 1 { "" } else { "s" }
         ));

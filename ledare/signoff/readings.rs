@@ -242,6 +242,24 @@ pub fn channel_current(drain: f64, source: f64, amperes: f64) -> f64 {
     sign(drain - source) * amperes.abs()
 }
 
+/// The current into a terminal of an extraction at a time, with what its net's
+/// wiring takes nearest it: the sum of `own`, its units' currents, and `weight`
+/// of the wiring's current, what enters the block at its `port` of the net less
+/// what enters the units on it, `taken`. The one calculation of it held whole
+/// (signoff/measure/extract.rs's `wired_currents`) and of one that names its
+/// plot's rows (readings.proto's `StoredShare`).
+pub fn wired_current(
+    own: impl IntoIterator<Item = f64>,
+    weight: f64,
+    port: Option<f64>,
+    taken: impl IntoIterator<Item = f64>,
+) -> f64 {
+    let wire = taken
+        .into_iter()
+        .fold(port.unwrap_or(0.0), |wire, unit| wire - unit);
+    own.into_iter().fold(weight * wire, |sum, unit| sum + unit)
+}
+
 /// A DC state or an activity, by the name of the spec's method that builds
 /// it, at a condition, as its description says it (electromigration/at.py's
 /// `At`).
@@ -1039,6 +1057,22 @@ pub struct VoltageWaveforms {
 pub struct VoltageReadings {
     pub states: Dict<At, Voltages>,
     pub periods: Dict<At, VoltageWaveforms>,
+}
+
+impl VoltageReadings {
+    /// The names by which it gives the terminals' voltages, a device's or its
+    /// units': the first DC state's or, without one, the first period's, as
+    /// every reading of a pool names them alike.
+    pub fn names(&self) -> Vec<String> {
+        if let Some((_, volts)) = self.states.iter().next() {
+            return volts.iter().map(|(name, _)| name.to_string()).collect();
+        }
+        self.periods
+            .iter()
+            .next()
+            .map(|(_, period)| period.volts.iter().map(|(name, _)| name.clone()).collect())
+            .unwrap_or_default()
+    }
 }
 
 /// Each DC state's terminals' voltages and each activity's over its period

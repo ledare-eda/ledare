@@ -24,16 +24,17 @@ use stages_testing::{Plot, Pool, Session as Made, ac, op, simulation, simulation
 
 use super::{
     Analysis, Channel, Channels, Columns, Mapped, Names, Place, Recipe, Rows, Terminals,
-    Unreadable, channel_recipes, channel_vector, channels_of, first_value,
+    Unreadable, by_device, channel_recipes, channel_vector, channels_of, first_value,
     metered_current_columns_with_mode, metered_currents, metered_currents_with_mode,
     metered_voltages, passive_values, period, read_currents, read_plots, read_voltages,
-    session_analyses, session_plots, stored_rows,
+    session_analyses, session_plots, stored_rows, wired_currents,
 };
+use crate::extracted::{Extraction, PORTS};
 use crate::testing::{
-    analysis, analysis_of, bench, dc, fed, ground, instance, mirror, module, names_of, nested,
-    nmos, package, port, pulsed, unit, vsource, wrapped,
+    analysis, analysis_of, bench, dc, divided, drawn, fed, ground, instance, mirror, module,
+    names_of, nested, nmos, package, port, pulsed, unit, vsource, wrapped,
 };
-use crate::transform::Metering;
+use crate::transform::{Metering, Under, flat_devices};
 
 /// Each device's terminals' values, by device and terminal, in the order
 /// given.
@@ -1578,5 +1579,114 @@ fn resistors_only_currents_reads_only_pdk_resistors() {
     assert_eq!(
         metered_current_columns_with_mode(&mixed_bench, &mixed, &columns, Metering::ResistorsOnly),
         Ok(terminals(&[("R1", &[("a", 3), ("b", 4), ("body", 5)])]))
+    );
+}
+
+/// Of an extraction, each unit has its voltages at its own nodes, and the
+/// block's ports theirs in the bench, by a name of no device's; the current into
+/// a device's terminal is its units' (`by_device`), and with its wiring's, the
+/// share of what charges the net's wiring that is nearest it: into the block at
+/// a port of the net, and out of the units on a net inside it, so that each
+/// net's currents balance.
+#[test]
+fn an_extractions_readings_are_of_its_units() {
+    let dut = divided();
+    let placed = flat_devices(&dut).expect("the block's devices");
+    let extracted = Extraction::of(&drawn(), &dut, &placed).expect("the extraction");
+    let under = Under {
+        circuit: &dut,
+        extracted: Some(&extracted),
+    };
+    let bench = bench(
+        "testbench",
+        &dut,
+        &["gnd", "in"],
+        vec![instance("DUT", "divided", &[("iin", "in"), ("vss", "gnd")])],
+        vec![vsource("VIN", "in", "gnd", dc(1.8))],
+    );
+    let result = analysis(
+        "tran",
+        &[
+            ("time", &[0.0]),
+            ("v(in)", &[1.8]),
+            ("v(DUT.iin)", &[1.8]),
+            ("v(DUT.iin.d1)", &[1.7]),
+            ("v(DUT.mid)", &[0.4]),
+            ("v(DUT.mid.s1)", &[0.3]),
+            ("v(DUT.mid.r1)", &[0.2]),
+            ("v(DUT.vss)", &[0.125]),
+            // Into X0: 3 A at its drain and out at its source; into X1, 5 A.
+            // Of the 8 A into mid, the wiring takes 2 A and the resistor 6 A.
+            ("i(VMETERED0_d)", &[3.0]),
+            ("i(VMETERED0_g)", &[0.0]),
+            ("i(VMETERED0_s)", &[-3.0]),
+            ("i(VMETERED0_b)", &[0.0]),
+            ("i(VMETERED1_d)", &[5.0]),
+            ("i(VMETERED1_g)", &[0.0]),
+            ("i(VMETERED1_s)", &[-5.0]),
+            ("i(VMETERED1_b)", &[0.0]),
+            ("i(VMETERED2_a)", &[6.0]),
+            ("i(VMETERED2_b)", &[-6.0]),
+            ("i(VMETERED2_body)", &[0.0]),
+            // Into iin's port, the units' 8 A and 4 A into its wiring; and out
+            // of vss's, the resistor's 6 A and 2 A from its wiring.
+            ("i(VMETERED_PORT0)", &[12.0]),
+            ("i(VMETERED_PORT1)", &[-8.0]),
+        ],
+    );
+    let one = |value: f64| vec![value];
+    assert_eq!(
+        metered_voltages(&bench, under, &result),
+        Ok(terminals(&[
+            (
+                "M1#X0",
+                &[
+                    ("d", one(1.7)),
+                    ("g", one(1.8)),
+                    ("s", one(0.4)),
+                    ("b", one(0.125))
+                ]
+            ),
+            (
+                "M1#X1",
+                &[
+                    ("s", one(0.3)),
+                    ("g", one(1.8)),
+                    ("d", one(1.7)),
+                    ("b", one(0.125))
+                ]
+            ),
+            (
+                "R1#X2",
+                &[("b", one(0.125)), ("a", one(0.2)), ("body", one(0.125))]
+            ),
+            (PORTS, &[("iin", one(1.8)), ("vss", one(0.0))]),
+        ]))
+    );
+    let summed = by_device(
+        metered_currents(&bench, under, &result).expect("the units' currents"),
+        |units| units.iter().map(|unit| unit[0]).sum::<f64>(),
+    );
+    assert_eq!(
+        summed,
+        terminals(&[
+            ("M1", &[("d", 8.0), ("g", 0.0), ("s", -8.0), ("b", 0.0)]),
+            ("R1", &[("b", -6.0), ("a", 6.0), ("body", 0.0)]),
+        ])
+    );
+    // iin's 4 A are shared evenly by M1's two gates and drains; mid's 2 A by
+    // its capacitance, 4.5 of 8 fF at M1's source; vss's evenly.
+    let wired = wired_currents(&dut, &extracted, &result).expect("the currents");
+    let of = |device: &str, terminal: &str| {
+        let terminals = wired.get(&device.to_string()).expect("the device");
+        terminals.get(&terminal.to_string()).expect("its terminal")[0]
+    };
+    assert_eq!((of("M1", "d"), of("M1", "g")), (10.0, 2.0));
+    assert_eq!(of("M1", "s"), -8.0 + 2.0 * 4.5 / 8.0);
+    assert_eq!(of("R1", "a"), 6.0 + 2.0 * 3.5 / 8.0);
+    assert_eq!(of("M1", "s") + of("R1", "a"), 0.0);
+    assert_eq!(
+        (of("M1", "b"), of("R1", "b"), of("R1", "body")),
+        (-1.0, -6.5, -0.5)
     );
 }

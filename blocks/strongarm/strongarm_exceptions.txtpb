@@ -94,8 +94,9 @@ known_violation {
 
 # What the activities' transients put beyond the voltage figures that hold DC
 # (decisions/signoff.md, "A switching block lists each node that its
-# activities kick past a rail, ..."), by PDK. Since the dummy switches, no
-# junction is forward-biased past its figure, so the items are overshoots alone
+# activities kick past a rail, ..."), by PDK, of the extraction, whose wiring
+# and wells have nodes of their own. Since the dummy switches, no junction is
+# forward-biased past its figure but the four tracks' outputs' on sky130A
 # (README.md, "Dummy switches"). The pins depend on the activities' ideal clock
 # edges, as no use states what drives the clocks (README.md,
 # "Electromigration").
@@ -120,9 +121,23 @@ known_violation {
        "use states the driver and the bench drives the clocks from it"
   item { name: "M1.d: overshoot" at_most: 1.02 }
   item { name: "M10.d: overshoot" at_most: 1.02 }
-  item { name: "outn: overshoot" at_most: 1.04 }
-  item { name: "outp: overshoot" at_most: 1.04 }
+  item { name: "outn: overshoot" at_most: 1.05 }
+  item { name: "outp: overshoot" at_most: 1.05 }
   item { name: "tail: overshoot" at_most: 1.02 }
+}
+
+known_violation {
+  check: "voltages"
+  pdk: "gf180mcuD"
+  why: "the PMOSs' n-well, which reaches vdd's pin through the resistance "
+       "of the well and of the wiring, is kicked above it as the PMOSs on "
+       "it pull their drains up, and puts their gate-to-body voltage past "
+       "3.63 V, GF180MCU's DC maximum, by at most 1.4 % of it, at 1.1 of "
+       "the supply alone, where the supply is the figure itself; listed, "
+       "as the block's other excursions are (decisions/signoff.md, \"A "
+       "switching block lists each node that its activities kick past a "
+       "rail, ...\")"
+  item { name: "vdd: overshoot" at_most: 1.03 }
 }
 
 known_violation {
@@ -148,6 +163,48 @@ known_violation {
   item { name: "outn: overshoot" at_most: 1.06 }
   item { name: "outp: overshoot" at_most: 1.06 }
   item { name: "tail: overshoot" at_most: 1.03 }
+}
+
+known_violation {
+  check: "voltages"
+  pdk: "sky130A"
+  why: "the node, in the layout behind the resistance of its wiring, is "
+       "kicked past its rail by what the devices on it couple to it, clkb "
+       "by the dummy switches' channels and vss, the pair's body, by its "
+       "drains, and puts a gate-to-body voltage past Ledare's rough "
+       "estimate of it, 1.95 V, by at most 1.7 % of it, at the use's "
+       "highest supply, 1.949 V; listed, as the block's other excursions "
+       "are (decisions/signoff.md, \"A switching block lists each node "
+       "that its activities kick past a rail, ...\")"
+  item { name: "clkb: overshoot" at_most: 1.03 }
+  item { name: "vss: overshoot" at_most: 1.01 }
+}
+
+known_violation {
+  check: "voltages"
+  pdk: "sky130A"
+  target: "strongarm_four_tracks"
+  why: "the PMOSs' sources on vdd, in the layout behind the resistance of "
+       "its wiring, are kicked above it by 3 mV and put their gate-source "
+       "voltages past 1.95 V, where SKY130's models are valid, by 0.1 % of "
+       "it, at the use's highest supply, 1.949 V; listed, as the block's "
+       "other excursions are (decisions/signoff.md, \"A switching block "
+       "lists each node that its activities kick past a rail, ...\")"
+  item { name: "vdd: overshoot" at_most: 1.01 }
+}
+
+known_violation {
+  check: "voltages"
+  pdk: "sky130A"
+  target: "strongarm_four_tracks"
+  why: "the output, kicked above vdd as the clock turns the reset switches "
+       "off, forward-biases the PMOSs' drain junctions by 0.112 V, past "
+       "the 0.1 V that SKY130's models cover, at fs and the use's highest "
+       "supply; the three levels' reach 0.098 V, within it; listed, as the "
+       "block's other excursions are (decisions/signoff.md, \"A switching "
+       "block lists each node that its activities kick past a rail, ...\")"
+  item { name: "outn: PMOS forward bias" at_most: 1.2 }
+  item { name: "outp: PMOS forward bias" at_most: 1.2 }
 }
 
 # GF180MCU's MP.9, matched devices' L and W twice the least (0.56 um), which
@@ -204,14 +261,14 @@ guideline_decline {
   pdk: "gf180mcuD"
   why: "least length as drawn, not yet weighed against hot-carrier aging (G21's "
        "estimate, 2026-11-05)"
-  item { name: "M0: V_DS" at_most: 1.49 }
+  item { name: "M0: V_DS" at_most: 1.5 }
   item { name: "M10: V_DS" at_most: 2.02 }
   item { name: "M3: V_DS" at_most: 1.97 }
   item { name: "M4: V_DS" at_most: 1.97 }
   item { name: "M5: V_DS" at_most: 1.71 }
   item { name: "M6: V_DS" at_most: 1.71 }
-  item { name: "M7: V_DS" at_most: 2.01 }
-  item { name: "M8: V_DS" at_most: 2.01 }
+  item { name: "M7: V_DS" at_most: 2.02 }
+  item { name: "M8: V_DS" at_most: 2.02 }
   item { name: "M9: V_DS" at_most: 2.02 }
 }
 

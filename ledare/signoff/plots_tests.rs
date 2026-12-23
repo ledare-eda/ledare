@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 
 use buffa::MessageField;
 use readings_rust_proto::ledare::pool_readings::{
-    Cycled, CycledDevice, CycledTerminal, Signed, Stored, StoredDevice, StoredTerminal,
+    Cycled, CycledDevice, CycledTerminal, Signed, Stored, StoredDevice, StoredShare,
+    StoredTerminal, StoredWire,
 };
 use waveforms_read::Waveforms;
 use waveforms_write::{Plot, Vector, write_points};
@@ -1165,5 +1166,104 @@ fn zero_terminals_and_zero_signed_sides_decode_across_all_paths() {
             .words
             .contains("is 0.0 at the period's start")
     );
+    let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// The current into a terminal of an extraction is the sum of its units'
+/// columns; and of the wire check, with its part of what its net's wiring takes,
+/// what enters at the net's port less what enters every unit on it: each read
+/// whole, and batch by batch, its first point interpolated of either side's.
+#[test]
+fn a_terminals_current_is_its_units_and_its_part_of_its_wirings() {
+    let directory = scratch("summed");
+    let names = ["time", "i(0)", "i(1)", "i(2)", "i(port)"];
+    let columns = [
+        [0.0, 1.0, 2.0, 3.0],
+        [1.0, 2.0, 4.0, 8.0],
+        [0.0, 2.0, 0.0, 2.0],
+        [-1.0, 0.0, 1.0, 2.0],
+        [4.0, 8.0, 9.0, 16.0],
+    ];
+    written(&directory, "s", "0_0.arrow", &names, 4, |c, p| {
+        columns[c][p]
+    });
+    let share = |wire: u32, weight: f64| {
+        MessageField::some(StoredShare {
+            wire,
+            weight,
+            ..Default::default()
+        })
+    };
+    let summed = StoredTerminal {
+        added: vec![2],
+        ..terminal("d", 1, None, 2.5)
+    };
+    // Of the net's wiring, 4 A at every row but the last's 4 A too: 8 - 4, 9 - 5
+    // and 16 - 12; a quarter of it.
+    let wired = StoredTerminal {
+        added: vec![2],
+        wire: share(0, 0.25),
+        ..terminal("s", 1, None, 3.5)
+    };
+    // Of a net inside the block, what leaves its units: -4, -5 and -12 A.
+    let inside = StoredTerminal {
+        wire: share(1, 0.5),
+        ..terminal("g", 3, None, -1.5)
+    };
+    let whole = Stored {
+        wires: vec![
+            StoredWire {
+                port: vec![4],
+                taken: vec![1, 2, 3],
+                ..Default::default()
+            },
+            StoredWire {
+                taken: vec![1, 2, 3],
+                ..Default::default()
+            },
+        ],
+        ..stored(1, 0.5, vec![summed.clone(), wired.clone(), inside.clone()])
+    };
+    let found = bound(&directory, whole);
+    let plots = plots(&directory);
+    let period = plots.period(&found).expect("the period");
+    let expected = [
+        vec![2.5, 4.0, 4.0, 10.0],
+        vec![3.5, 5.0, 5.0, 11.0],
+        vec![-1.5, -2.0, -1.5, -4.0],
+    ];
+    for (k, expected) in expected.iter().enumerate() {
+        assert_eq!(period.series(0, k).as_ref(), Ok(expected), "terminal {k}");
+    }
+    let mut batched = vec![Vec::new(); 3];
+    let terminals = [&summed, &wired, &inside];
+    period
+        .batches::<crate::Raised>(&terminals, |_, views| {
+            for (series, view) in batched.iter_mut().zip(views) {
+                series.extend_from_slice(view);
+            }
+            Ok(())
+        })
+        .expect("its batches");
+    for (batched, expected) in batched.iter().zip(&expected) {
+        assert_eq!(batched[..], expected[expected.len() - batched.len()..]);
+    }
+    // A wire that it doesn't have, and a sum that is signed too.
+    let refused = |terminal: StoredTerminal| {
+        let mut other = found.clone();
+        other.devices[0].terminals[0] = terminal;
+        let period = plots.period(&other).expect("the period");
+        period.series(0, 0).expect_err("a refusal").words
+    };
+    let lost = StoredTerminal {
+        wire: share(2, 1.0),
+        ..summed.clone()
+    };
+    assert!(refused(lost).contains("has no wire 2"));
+    let signed = StoredTerminal {
+        signed: terminal("d", 1, Some((2, 3)), 0.0).signed,
+        ..summed
+    };
+    assert!(refused(signed).contains("both a sum and signed"));
     let _ = std::fs::remove_dir_all(&directory);
 }

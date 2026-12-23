@@ -510,7 +510,7 @@ fn a_vector_is_of_a_kind_that_its_word_reads() {
             "{column}"
         );
     }
-    // An activity's pool simulates the schematic, whatever the target reads,
+    // An activity's query names the schematic's paths, whatever the target reads,
     // and a computed column hides no vector.
     assert_eq!(
         one(
@@ -524,7 +524,7 @@ fn a_vector_is_of_a_kind_that_its_word_reads() {
         .last()
         .map(String::as_str),
         Some(
-            "look:3:67: v(extracted_net(\"DUT/tail.t1\")) names a net of an extracted circuit, and an activity's query reads the schematic's: read a net of the schematic, as v(net(\"DUT/tail\")), or a terminal, as v(term(\"DUT/M1.d\"))"
+            "look:3:67: v(extracted_net(\"DUT/tail.t1\")) names a net of an extracted circuit, and an activity's query names what it reads as the schematic does: read a net of the schematic, as v(net(\"DUT/tail\")), or a terminal, as v(term(\"DUT/M1.d\"))"
         )
     );
     // Two kinds of one name are two vectors, of which the schematic refuses

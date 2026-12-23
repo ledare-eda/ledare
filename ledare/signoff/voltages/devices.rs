@@ -14,7 +14,7 @@
 use std::collections::{HashMap, HashSet};
 
 use circuit::devices;
-use circuit_rust_proto::ledare::{Device, Package};
+use circuit_rust_proto::ledare::{Device, Package, device};
 use signoff_readings::pool_measuring::{modules, netlist};
 use signoff_readings::{Class, Dict, Raised};
 
@@ -51,6 +51,77 @@ pub struct Placed {
     /// whether that net is tied to one of `instances[0]`'s ports (`true`) vs
     /// internal to `instances[0]` (`false`). Empty for top-cell devices.
     pub local_nets: Dict<String, (String, bool)>,
+    /// The names that the readings give its units, by which a check reads its
+    /// terminals: its own flat name, or of a block whose extraction the pool
+    /// simulated each of its fingers' or cards' (`with_units`).
+    pub units: Vec<String>,
+}
+
+/// The name in the block's flat netlist of a unit of the device `flat`, whose
+/// card is `card`: `M5#X12`. No device's name holds a `#`.
+pub fn unit_name(flat: &str, card: &str) -> String {
+    format!("{flat}#{card}")
+}
+
+/// The name by which the readings of an activity's period of an extraction give
+/// the voltages of the block's ports, each a terminal: no device's and no
+/// unit's.
+pub const PORTS: &str = "#ports";
+
+/// The device of the unit `name` (`unit_name`), or `name` itself, a device's.
+pub fn device_of(name: &str) -> &str {
+    name.split_once('#').map_or(name, |(device, _)| device)
+}
+
+/// `device` as one unit of itself: one finger, or one unit in parallel.
+pub fn one_unit(device: &Device) -> Device {
+    let mut unit = device.clone();
+    match &mut unit.kind {
+        Some(device::Kind::Mosfet(mosfet)) => {
+            mosfet.fingers = 1;
+            mosfet.multiplier = 1;
+        }
+        Some(device::Kind::PdkResistor(resistor)) => resistor.multiplier = 1,
+        Some(device::Kind::PdkCapacitor(capacitor)) => capacitor.multiplier = 1,
+        Some(
+            device::Kind::PdkDiode(_)
+            | device::Kind::IdealResistor(_)
+            | device::Kind::IdealCapacitor(_)
+            | device::Kind::IdealInductor(_)
+            | device::Kind::VoltageSource(_)
+            | device::Kind::CurrentSource(_)
+            | device::Kind::Vcvs(_)
+            | device::Kind::Vccs(_)
+            | device::Kind::Switch(_),
+        )
+        | None => {}
+    }
+    unit
+}
+
+/// `devices` as `names`, the names that a reading of the pool keys its devices
+/// by, name them: each device by its units (`unit_name`) where `names` holds
+/// units, as one unit of itself; a device that they hold as it is, or not at
+/// all, by its own name.
+pub fn with_units<'n>(
+    devices: Vec<Placed>,
+    names: impl Iterator<Item = &'n String>,
+) -> Vec<Placed> {
+    let mut units: HashMap<&str, Vec<String>> = HashMap::new();
+    for name in names.filter(|name| name.contains('#') && *name != PORTS) {
+        units.entry(device_of(name)).or_default().push(name.clone());
+    }
+    devices
+        .into_iter()
+        .map(|device| match units.remove(device.flat.as_str()) {
+            Some(units) => Placed {
+                device: one_unit(&device.device),
+                units,
+                ..device
+            },
+            None => device,
+        })
+        .collect()
 }
 
 /// A module that `placed` walks: the instances that place it, the prefix
@@ -228,6 +299,7 @@ pub fn placed(dut: &Package) -> Result<Vec<Placed>, Raised> {
             let nets = nets[&key].clone();
             let local_nets = local_nets[&key].clone();
             Placed {
+                units: vec![flat.clone()],
                 flat,
                 instances,
                 device: device.clone(),

@@ -479,7 +479,10 @@ doubles the outputs' figures. The steered states are the typical state's
 testbench with its inputs' DC values moved
 (`testbench(bench().inputs, held = ...)`), so they share its simulator sessions:
 10 for the three states. The worst of each, of its limit, at ff and 1.1 of the
-supply, with the inputs held apart; with them equal, each output carries half:
+supply, with the inputs held apart; with them equal, each output carries half.
+The figures are of the schematic; after layout, which the test simulates since
+2026-12, `vss`'s strap and the outputs' `via1`s are at 0.87 and the outputs'
+`m2` at 0.75:
 
 |  | Steered |
 | -- | -: |

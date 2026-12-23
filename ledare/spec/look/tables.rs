@@ -138,8 +138,8 @@ struct CallRow<'c> {
     id: &'c str,
     /// Its pool: `spec`, `look` or `electromigration`.
     pool: &'static str,
-    /// Its netlist: `schematic` or `extracted`; an activity's is always the
-    /// schematic-level circuit, which no extraction gives.
+    /// Its netlist: `schematic` or `extracted`; an activity's the one that the
+    /// electromigration pool simulates, of a block with a layout the extraction.
     netlist: &'static str,
     /// Its test, of a test's query alone.
     test: Option<&'c str>,
@@ -277,13 +277,14 @@ impl<'c> CallRow<'c> {
         }
     }
 
-    /// The row of `call`, an activity's, of `query`.
-    fn of_activity(query: &str, call: &'c ActivityCall) -> CallRow<'c> {
+    /// The row of `call`, an activity's, of `query`, of the extracted netlist
+    /// where `extracted`.
+    fn of_activity(query: &str, call: &'c ActivityCall, extracted: bool) -> CallRow<'c> {
         CallRow {
             query: query.to_string(),
             id: &call.id,
             pool: "electromigration",
-            netlist: "schematic",
+            netlist: if extracted { "extracted" } else { "schematic" },
             test: None,
             measure: None,
             activity: Some(&call.activity),
@@ -415,14 +416,19 @@ impl Files<'_> {
 }
 
 /// The keys of the metadata of each of a look's tables: its block's label,
-/// its PDK and, where the netlist has extracted wiring by a `pex` or a
-/// `pex_overrides`, how much (`crate::wiring`).
-fn keys(given: &Given, loaded: &Loaded) -> Vec<(String, String)> {
+/// its PDK and, where a netlist that they read has extracted wiring by a `pex`
+/// or a `pex_overrides`, how much: the spec's pool's (`crate::wiring`), or the
+/// electromigration pool's (`crate::activities_wiring`), which are of one
+/// block after layout.
+fn keys(given: &Given, loaded: &Loaded, pools: &Pools) -> Vec<(String, String)> {
     let mut keys = vec![
         ("ledare.look.block".to_string(), given.block.to_string()),
         ("ledare.look.pdk".to_string(), given.pdk.to_string()),
     ];
-    if let Some(wiring) = crate::wiring(loaded) {
+    let activities = pools.electromigration.as_ref();
+    if let Some(wiring) = crate::wiring(loaded)
+        .or_else(|| activities.and_then(|(_, entries)| crate::activities_wiring(entries)))
+    {
         keys.push(("ledare.look.wiring".to_string(), wiring));
     }
     keys
@@ -464,7 +470,7 @@ pub fn tables(
     let mut files = Files {
         directory: &plots,
         next: 0,
-        keys: keys(given, loaded),
+        keys: keys(given, loaded, pools),
     };
     let mut calls = Vec::new();
     let mut figures = Vec::new();
@@ -527,7 +533,7 @@ pub fn tables(
     if !faults.is_empty() {
         return Err(faults);
     }
-    let metadata = keys(given, loaded);
+    let metadata = keys(given, loaded, pools);
     let written = [
         (
             "calls.arrow",
@@ -1086,8 +1092,8 @@ impl Reading<'_> {
                 );
                 continue;
             };
-            let found: Vec<&str> = match label {
-                Labelled::One(one) => vec![one],
+            let found: Vec<&str> = match &label {
+                Labelled::One(one) => vec![*one],
                 Labelled::Sum(each) => each.iter().map(String::as_str).collect(),
                 Labelled::Weighted(terms) => {
                     let (rows, kind) = self.weighted(plot, role, range, term, terms)?;
@@ -1349,11 +1355,33 @@ impl<'r> Reading<'r> {
                 )
             });
         };
+        let refused = |why: String| format!("{} saves no {}: {why}", self.named(), term.column());
         let found = if term.inside() {
             match published(entry, term) {
                 Some(Published::Net(net)) if grounded(self.simulated, net) => return Ok(None),
                 Some(Published::Net(net)) => labels.net(net),
                 Some(Published::Source(source)) => labels.source(source),
+                Some(Published::Sources(sources)) => {
+                    let each = sources.iter().map(|source| labels.source(source));
+                    return each
+                        .map(|label| label.map(str::to_string))
+                        .collect::<Result<Vec<_>, _>>()
+                        .map(|labels| Some(Labelled::Sum(labels.into())))
+                        .map_err(refused);
+                }
+                Some(Published::Mean(terms)) => {
+                    let each = terms.iter().map(|read| {
+                        if grounded(self.simulated, &read.net) {
+                            return Ok((None, read.weight));
+                        }
+                        let label = labels.net(&read.net)?;
+                        Ok((Some(label.to_string()), read.weight))
+                    });
+                    return each
+                        .collect::<Result<Vec<_>, _>>()
+                        .map(|terms| Some(Labelled::Weighted(terms.into())))
+                        .map_err(refused);
+                }
                 None => Err(unpublished(entry, term)),
             }
         } else if term.word == spec_format::VOLTAGE {
@@ -1363,7 +1391,7 @@ impl<'r> Reading<'r> {
         };
         found
             .map(|label| Some(Labelled::One(label)))
-            .map_err(|why| format!("{} saves no {}: {why}", self.named(), term.column()))
+            .map_err(refused)
     }
 }
 

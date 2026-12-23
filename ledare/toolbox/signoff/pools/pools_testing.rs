@@ -216,5 +216,6 @@ pub fn given(max_conditions: Option<usize>) -> Given {
         answers,
         max_conditions,
         circuit_only: false,
+        extracted: None,
     }
 }

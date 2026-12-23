@@ -16,9 +16,10 @@ transient_figure {
   device_class: "core"
   peak: 1.05
   duty: 0.05
-  why: "1.05 of GF180MCU's 3.63 V DC maximum for at most 5 % of each period is "
-       "the logic blocks' measured worst rounded up with a margin: 1.04 of it, "
-       "past it for at most 2.7 % of a period, at 1.1 of the supply alone, "
+  why: "1.05 of GF180MCU's 3.63 V DC maximum for at most 5 % of each period "
+       "covers what the logic blocks' transients measure after layout, 1.04 of "
+       "it, past it for at most 3.2 % of a period, but a PMOS's gate-to-body "
+       "voltage where its n-well settles slowly, which a block lists: at 1.1 of the supply alone, "
        "where the supply is the maximum itself, and at most 3.44 V at 3.3 V, "
        "with their inputs driven from copies of the gate that they drive; it "
        "is the block's judgment, not GF's figure, and no lifetime was "

@@ -4400,15 +4400,16 @@ its arithmetic in the parameter file, and the electromigration test checks it
 limits ..."): at worst a strap joined at one end carries 0.622 mA per µm on
 average over the spec's slewing, and a landing's `via1` 0.165 mA a cut, 0.93 and
 0.92 of their limits at 125 °C, at ff and 1.1 of the supply, the most of every
-MOSFET corner, passive corner and supply of its use. The width sizes the tracks
-that collect the mirror's sources and the lower sink row's too, which a
-statement on nets can't leave narrower. *Rejected:* 0.84 µm, the strap's own
-need (each via where the supplies meet one cut at each level, up to 1.6 times
-the limit); 0.42 µm, for the current split evenly between the two straps (a
-parent needn't join both); the least width, 0.28 µm, as the rows engine drew
-them (2.0 mA per µm in one strap; a design error, which the electromigration
-test now fails); taller rails (`rail_widths`), which leave a landing one cut at
-each level where the strap's width allows one.
+MOSFET corner, passive corner and supply of its use, on the schematic; after
+layout, which the test simulates since 2026-12, the strap is at 0.99, at rest.
+The width sizes the tracks that collect the mirror's sources and the lower sink
+row's too, which a statement on nets can't leave narrower. *Rejected:* 0.84 µm,
+the strap's own need (each via where the supplies meet one cut at each level, up
+to 1.6 times the limit); 0.42 µm, for the current split evenly between the two
+straps (a parent needn't join both); the least width, 0.28 µm, as the rows
+engine drew them (2.0 mA per µm in one strap; a design error, which the
+electromigration test now fails); taller rails (`rail_widths`), which leave a
+landing one cut at each level where the strap's width allows one.
 
 **The folded cascode's input pair, its mirror and its tail's group are 0.56 µm
 long on gf180mcuD, twice the least, as GF180MCU's MP.9 asks of a matched group
@@ -4557,10 +4558,13 @@ current figure listed in `known_violations` (a load over the figure wherever the
 tail is steered through it, for the 1.98 µm of height that a third strip costs).
 
 **The resistor-load preamplifier lists its loads for SKY130's preferred 100 µA
-per µm of `res_high_po`, a guideline, at 3.9 of it (decided by the user,
+per µm of `res_high_po`, a guideline (decided by the user,
 proposals/done/signoff.md, decision 17).** Steered, a load carries the whole
-tail, 386 µA per µm of its three strips, 0.77 of the 500 µA that the models hold
-and 3.86 of the 100 µA that SKY130 prefers, which the guideline's check holds
+tail, after layout 414 µA per µm of its three strips, 0.83 of the 500 µA that
+the models hold and 4.13 of the 100 µA that SKY130 prefers, listed at 4.2 of it.
+The user's decision listed 3.9, of the schematic's 386 µA, which the check
+simulated until 2026-12 (signoff.md, "Sign-off simulates the netlist that a
+target's spec check simulates after layout ..."). The guideline's check holds it
 (signoff.md, "The current that a PDK prefers in a resistor is a hazard of its
 own, ..."). The earlier comparison used twelve strips of 23.18 µm a load to keep
 the former loads' 2.19 kΩ at 96 µA per µm. The layout draws three, and that
@@ -4640,15 +4644,16 @@ through one load and its output. On `m1`, which a `width` doesn't size, at its
 least width, 0.14 µm, `vdd`'s run carried 1.08 of SKY130's limit and each
 output's 1.04, and the one `via1` where each landed 1.45 and 1.40
 (proposals/done/electromigration.md, step 7). So each of the loads' terminals is
-left on `m2` by a landing of two cuts of `via1`, at 0.70 of the limit steered.
-The routing picture left each by two landings of a cut each, one each side of
-its label, at 0.37 and 0.34, and each output by two runs at `m2`'s least width,
-one from each landing, at 0.55: a stick diagram joins a terminal by one via,
-whose `cuts` is its room (proposals/done/stick_blocks.md, "What a picture says
-that a stick diagram can't"), so each output's one strap carries the whole tail,
-1.03 of the limit at `m2`'s least width, and each output's strap is 0.17 µm
-wide, its own `min_width` (`strap(..., min_width = 170)`), at 0.85 of the limit,
-which leaves their crossings' and the quad's tracks at `m2`'s least width; a
+left on `m2` by a landing of two cuts of `via1`, at 0.70 of the limit steered
+(0.75 after layout). The routing picture left each by two landings of a cut
+each, one each side of its label, at 0.37 and 0.34, and each output by two runs
+at `m2`'s least width, one from each landing, at 0.55: a stick diagram joins a
+terminal by one via, whose `cuts` is its room (proposals/done/stick_blocks.md,
+"What a picture says that a stick diagram can't"), so each output's one strap
+carries the whole tail, 1.03 of the limit at `m2`'s least width, and each
+output's strap is 0.17 µm wide, its own `min_width`
+(`strap(..., min_width = 170)`), at 0.85 of the limit (0.91 after layout), which
+leaves their crossings' and the quad's tracks at `m2`'s least width; a
 `min_width` of the outputs' `m2`, 0.2 µm, at 0.72, widened those too, for 0.18
 µm of the cell's height, before a strap took a width of its own (commit
 51e725f22). `vdd`'s strap goes from strap to strap through the upper terminals'

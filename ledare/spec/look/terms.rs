@@ -7,6 +7,7 @@
 //! a call's condition in s or in Hz, which the check and the tables hold
 //! alike to the kinds of analysis that a call runs.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use pdk_rust_proto::ledare::Pdk;
@@ -36,11 +37,13 @@ pub fn labels_of<'l>(term: &Term, labels: &'l Labels) -> Result<Labelled<'l>, St
     match (term.word, term.kind) {
         (VOLTAGE, kind) if kind.is_connection() => labels
             .reading(&term.name)
-            .map(|reading| Labelled::Weighted(&reading.terms)),
+            .map(|reading| Labelled::Weighted(Cow::Borrowed(&reading.terms[..]))),
         (VOLTAGE, _) if term.inside() => labels.inside(&term.name).map(Labelled::One),
         (VOLTAGE, _) => labels.net(&term.name).map(Labelled::One),
         (_, Kind::Source) => labels.source(&term.name).map(Labelled::One),
-        _ => labels.meter(&term.name).map(Labelled::Sum),
+        _ => labels
+            .meter(&term.name)
+            .map(|found| Labelled::Sum(Cow::Borrowed(found))),
     }
 }
 
@@ -48,11 +51,11 @@ pub fn labels_of<'l>(term: &Term, labels: &'l Labels) -> Result<Labelled<'l>, St
 /// that a look meters, its pins' meters', whose sum it is; or of the voltage
 /// at a device's terminal or an instance's port, its nodes', none of the
 /// testbench's ground, each with its weight, whose weighted sum it is.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Labelled<'l> {
     One(&'l str),
-    Sum(&'l [String]),
-    Weighted(&'l [(Option<String>, f64)]),
+    Sum(Cow<'l, [String]>),
+    Weighted(Cow<'l, [(Option<String>, f64)]>),
 }
 
 /// What a look can do of a net inside the block that a call's type doesn't

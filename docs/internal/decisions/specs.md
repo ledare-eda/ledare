@@ -7535,12 +7535,12 @@ vector that its stored entry publishes of its path (proposals/done/looks.md,
 step 7).** The look's program reads the published message and the pool's plan,
 stages and results, and runs no planner, as Ledare's non-test code names no
 PDK's (pdks_and_tools.md, "Ledare's non-test code names no PDK or PDK package,
-..."); the electromigration pool extracts nothing, so it is read without
-extractions (pool.rs). `where` is matched as a test's query's is, each condition
-of each branch on the axes that the branch names (activities.rs, by the runner's
-`spec_runner::matching::{branches, agrees}`, which a `run_only` mark's
-conditions share), against the use's conditions as written, so a branch is
-resolved without the cap that a PDK's sign-off voltage limits put on a test's
+..."); the electromigration pool runs no type's extraction, so it is read
+without extractions (pool.rs). `where` is matched as a test's query's is, each
+condition of each branch on the axes that the branch names (activities.rs, by
+the runner's `spec_runner::matching::{branches, agrees}`, which a `run_only`
+mark's conditions share), against the use's conditions as written, so a branch
+is resolved without the cap that a PDK's sign-off voltage limits put on a test's
 supplies, which the use's conditions don't take; a condition that matches no
 call is refused, naming the use's values on the branch's axes, and so is an
 activity that the pool plans at no condition. The use's conditions are the
@@ -7571,21 +7571,29 @@ entries.proto; transform.rs, `metered_paths`, a pin's net by the reading's walk
 of the testbench), the ground's by its name; the pool's metered testbench is the
 block's schematic with each terminal on its net through a 0 V source, so that
 the net is the terminal's voltage there (proposals/done/names_and_terminals.md,
-step 5, "In a look"). A diode's both sides are published, and the look's check
-takes its diffusion's alone: it walks a pin on the schematic by the reading's
-walk, of the PDK's diodes' sides, which refuses a body and a diode's other side
-of every query (`spec_look_paths::walked`), and the tables read the voltage at a
-pin of the entry's reading of its path, and a net's of the net's (activities.rs,
-`published`). em_plan's tests hold each published reading bound in the stage's
-index and, simulated, its vector the voltage at the terminal's own node. Its
-plot is its transient's, stored from two of its greatest steps before its last
-period or whole, in the transient's own time, and a window that it doesn't reach
-is refused as a test's is. An activity's call has no figures, as no type
-extracts it, and its status is `measured`; its netlist is `schematic`, whatever
-the target's `postlayout`. `keep_bias_point = True` reads its stored entry's
-session's capture, which every simulation keeps ("A look's query of the bias
-point, ...", above). Where the PDK doesn't list the electromigration check the
-pool is empty, and the look fails to build, as its check, its plan and its
+step 5, "In a look"). Of an extraction (signoff.md, "Sign-off simulates the
+netlist that a target's spec check simulates after layout ..."), the entry
+publishes of the same paths the 0 V sources of a terminal's units, whose sum the
+tables read, the nets of its units, whose mean they read, the nodes of a placed
+block's port by the extraction's weights, and of a net the node that the
+extraction names it by; so a look's paths are the schematic's either way, and a
+net of the extraction alone stays refused. A diode's both sides are published,
+and the look's check takes its diffusion's alone: it walks a pin on the
+schematic by the reading's walk, of the PDK's diodes' sides, which refuses a
+body and a diode's other side of every query (`spec_look_paths::walked`), and
+the tables read the voltage at a pin of the entry's reading of its path, and a
+net's of the net's (activities.rs, `published`). em_plan's tests hold each
+published reading bound in the stage's index and, simulated, its vector the
+voltage at the terminal's own node. Its plot is its transient's, stored from two
+of its greatest steps before its last period or whole, in the transient's own
+time, and a window that it doesn't reach is refused as a test's is. An
+activity's call has no figures, as no type extracts it, and its status is
+`measured`; its netlist is the pool's, whatever the target's `postlayout`, as
+the entries say it (`extracted`), with how far a `pex` reduced it, which the
+plan and the tables' metadata quote. `keep_bias_point = True` reads its stored
+entry's session's capture, which every simulation keeps ("A look's query of the
+bias point, ...", above). Where the PDK doesn't list the electromigration check
+the pool is empty, and the look fails to build, as its check, its plan and its
 tables each say (`_electromigration`, ledare/look.bzl). `<name>_plan` reads the
 pool's published entries and its first round's simulations, the round's planning
 action's outputs, which read the layout's circuit of a block with a layout, so
@@ -11181,12 +11189,11 @@ was measured to change are in [rc_reduction.md](../rc_reduction.md).
   saying it. A block too small to reduce rests on nothing.
 - **One setting, not one for the spec and one for sign-off.** The checks that
   read simulations of the DC states and the activities, as electromigration and
-  the voltages, simulate the schematic today at every level (signoff.md, "The
-  voltage check reads the electromigration check's simulations, ..."). When they
-  simulate the extraction, they follow `pex`: a level that is good enough to
-  sign off a block's behaviour is good enough for its voltages. A second
-  attribute can be added then, by default the first's value, if their costs
-  differ so much that it is needed.
+  the voltages, simulate the netlist that the spec check does (signoff.md,
+  "Sign-off simulates the netlist that a target's spec check simulates after
+  layout ..."): a level that is good enough to sign off a block's behaviour is
+  good enough for its voltages. A second attribute can be added, by default the
+  first's value, if their costs come to differ so much that it is needed.
 - **`"capacitance_only"` joins each wire into one node, and is offered though it
   can't judge a layout.** It hides every drop and delay of a wire's resistance,
   and the damping too, so the guide says what not to use it for. It is for a

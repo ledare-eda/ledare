@@ -748,11 +748,20 @@ ledare_look(
   file: here five calls, of passive corners `tt`, `ll`, `hh`, `hl` and `lh`,
   simulated at `tt`, and one plot.
 
-- **Its circuit has no parasitics.** It is the block's devices and their
-  connections as its schematic or its layout's circuit gives them, never the
-  extracted netlist: `postlayout` changes nothing of an activity's query, and
-  its calls' `netlist` is `schematic`. A look whose queries are all activities'
-  refuses `postlayout = True`, which would change none of them.
+- **Its circuit is the one that sign-off simulates**: of a block with a layout,
+  the extracted netlist, with as much of its wiring as the block's
+  [`pex`](writing_a_block.md#how-much-of-the-wiring-a-simulation-has) says, and
+  of one without, the schematic. Its calls' `netlist` says which, `extracted` or
+  `schematic`. `postlayout` changes nothing of an activity's query, and a look
+  whose queries are all activities' refuses `postlayout = True`. A query names
+  what it reads as the schematic does, in either.
+
+- **After layout, a device's terminal is that of its fingers or units
+  together**: `i(term("DUT/M1.d"))` is their currents' sum, and
+  `v(term("DUT/M1.d"))` the mean of their voltages, which the wiring sets apart.
+  `v(net("DUT/tail"))` is the voltage where the extraction names the net. The
+  currents into the terminals on a net inside the block sum to what charges the
+  net's wiring, which no terminal carries.
 
 - **It reads more than a test's.** Sign-off places the block's devices flat in
   the activity's testbench: for a laid-out block it meters every device's
@@ -804,8 +813,8 @@ ledare_look(
 pool stores of it, and the calls of the query that share it:
 
 ```text
-query heaviest: activity positive_at_0_8_of_supply, the electromigration pool of the schematic-level
-circuit, 5 calls
+query heaviest: activity positive_at_0_8_of_supply, the electromigration pool of the extracted
+netlist, 5 calls
   call positive_at_0_8_of_supply/17
     as written: corner ff, passive corner tt, 125 degC, supply 1.1 of the nominal
     as simulated: corner ff, passive corner tt, 125 degC, supply 1.1 of the nominal
@@ -816,8 +825,9 @@ circuit, 5 calls
 ```
 
 It reads the pool's first planning round, which solves nothing, and which reads
-the layout's circuit of a block with a layout: building `<name>_plan` draws the
-layout where it isn't built.
+the extraction of a block with a layout: building `<name>_plan` draws and
+extracts the layout where it isn't built. Where the block's `pex` reduced the
+wiring, the listing says first how far.
 
 ## Columns
 
@@ -1198,7 +1208,7 @@ block reads them.
 | Target | Builds | Simulates | Tag |
 | -- | -- | -- | -- |
 | `<name>_check` | A test: the file's check, below. | No | none |
-| `<name>_plan` | Each query's calls, with each one's id, its condition as written and as simulated, its seed, and its first stage's simulations, their names, analyses, probes and the look's saves, and of an activity's its stored entry; and of a pool of the look's own, each first-round session, by its digest, with whether it is in the block's check's first round. A search's later stages are listed as planned as it runs. | No. Of an activity's query of a block with a layout, it draws the layout, whose circuit the electromigration pool's first round reads. | `manual` |
+| `<name>_plan` | Each query's calls, with each one's id, its condition as written and as simulated, its seed, and its first stage's simulations, their names, analyses, probes and the look's saves, and of an activity's its stored entry; and of a pool of the look's own, each first-round session, by its digest, with whether it is in the block's check's first round. A search's later stages are listed as planned as it runs. | No. Of an activity's query of a block with a layout, it draws and extracts the layout, which the electromigration pool's first round reads. | `manual` |
 | `<name>` | The tables, `bazel-bin/<package>/<name>/`. | The block's spec pool and electromigration pool, where they aren't built, and a pool of the look's own, of whose sessions a cache answers those that a build solved before. | `manual` |
 | `<name>_python` | Runs a Python script on the tables, building them first ([Reading the tables](#reading-the-tables)). | As `<name>` | `manual` |
 
@@ -1285,7 +1295,7 @@ quantity's column states its unit in its field's metadata,
 | `query` | The query's name. |
 | `call` | The call's id, `decisions/11/cycles/0`, of a query that simulates `warm/0/decisions/0`, or of an activity's `positive_at_0_8_of_supply/17`. |
 | `pool` | `spec`, `look` of a query that simulates, or `electromigration` of an activity's. |
-| `netlist` | `schematic` or `extracted`; an activity's is always `schematic`. |
+| `netlist` | `schematic` or `extracted`; an activity's is `extracted` of a block with a layout. |
 | `test`, `measure` | The test, null of a query that simulates, and the measure's label; each null of an activity's. |
 | `activity` | The activity, of an activity's query; else null. |
 | `index`, `sample` | The condition's place in the test's full list, the query's conditions or the pool's of the activity, and the sample's in its whole population, each from 0; `sample` null of an activity's. |

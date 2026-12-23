@@ -384,12 +384,16 @@ allows where the block's own port is the complement ("A dummy switch is a device
 of the schematic ..."): `clkb` is a port of the drawn schematic, the same in
 every variant, which needs a gate to drive, and the pictures draw the dummies.
 
-After layout no junction is forward-biased past its figure: the worst is 0.0886
-V on gf180mcuD (`outn`, at MD7 and M5, at ss, 125 °C and 1.1 of the supply) and
-0.0901 V on sky130A (`outn`, at fs, 90 °C and 1.949 V), in both layouts (before
-layout, with gf180mcuD's reset switches in one finger, 0.091 and 0.090 V). The
-voltage check's listing keeps the overshoots alone
-(`strongarm_exceptions.txtpb`).
+After layout, no junction of the three levels is forward-biased past its figure
+when the voltage check simulates the extraction, as it does since 2026-12: the
+worst is 0.149 V of 0.3 V on gf180mcuD, and 0.0984 V of 0.1 V on sky130A. On the
+four tracks the worst is 0.160 V on gf180mcuD, and on sky130A 0.112 V, of the
+outputs at fs, 90 °C and 1.949 V, which `strongarm_exceptions.txtpb` lists, with
+the overshoots. In the spec's own simulations after layout, when the dummies
+were sized, the worst was 0.0886 V on gf180mcuD (`outn`, at MD7 and M5, at ss,
+125 °C and 1.1 of the supply) and 0.0901 V on sky130A (`outn`, at fs, 90 °C and
+1.949 V), in both layouts (before layout, with gf180mcuD's reset switches in one
+finger, 0.091 and 0.090 V).
 
 `clkb` has to come with the clock. The requirements give how late it may be at
 either edge, `clkb_delay_period_fraction`, half a hundredth of a period, a
@@ -2361,6 +2365,19 @@ sky130A. That end bounds the other: at half the supply, the inputs half of it
 apart, no wire carried more than at 0.8 or in the smallest input's runs (a
 measurement with both ends declared).
 
+Sign-off simulates the block's extraction since 2026-12
+([decisions/signoff.md](../../docs/internal/decisions/signoff.md#the-electromigration-test),
+"Sign-off simulates the netlist that a target's spec check simulates after
+layout ..."): the wiring's capacitance is much of what the comparator charges,
+so its wires carry more than on the schematic, most on gf180mcuD. After layout:
+
+| Worst, of its limit | gf180mcuD, 125 °C | sky130A, 90 °C |
+| -- | -- | -- |
+| The block | 0.56: `vss`'s `m1`, 0.26 µm, 0.375 mA/µm on average, at ff and 1.1 of the supply, deciding positive at 0.8 of it | 0.24: the tail's `m2`, 0.14 µm, 1.44 mA/µm RMS, at ff and 1.083, a large input negative at 0.8 |
+| Next | 0.52: the tail's `m3` column, 0.28 µm, 0.348 mA/µm, deciding positive at 0.8 | 0.20: `vss`'s `m1`, 0.14 µm, 1.22 mA/µm RMS, at fs, a large input positive at 0.8 |
+
+On the schematic:
+
 | Worst, of its limit, as the diagram draws it | gf180mcuD, 125 °C | sky130A, 90 °C |
 | -- | -- | -- |
 | The block | 0.44: `vss`'s `m1`, 0.26 µm, 0.297 mA/µm on average, its pins joined, at ff and 1.1 of the supply, deciding negative at 0.8 of it | 0.23: the tail's `m2`, 0.14 µm, 1.40 mA/µm RMS, at ff and 1.083, a large input negative at 0.8 |
@@ -2378,23 +2395,32 @@ models, and 0.43 s on gf180mcuD. The test solves every time of the six
 activities' periods: 39 s on gf180mcuD and 57 s on sky130A at a load of 7 to 14,
 54 and 69 s at a suite's load near 40, so its size is medium (BUILD.bazel).
 
-Over the same activities, the voltage test finds 26 items beyond their figures
-on gf180mcuD and 50 on sky130A, every one beyond them at 1.1 of the supply
-alone, where nodes overshoot the rails: the worst the outputs kicked to 3.719 V,
-1.02 of 3.63 V, and to 2.040 V, 1.05 of 1.95 V. No PMOS junction is
-forward-biased past its figure, SKY130's 0.1 V on sky130A and on gf180mcuD
-Ledare's rough estimate of a junction's forward bias, 0.3 V, which GF180MCU
-gives no figure of: the worst are 0.089 V on gf180mcuD, 0.299 of it, and 0.090 V
-on sky130A, where without the dummy switches the reset switches' drains reached
-0.25 and 0.36 V (see "Dummy switches"). `strongarm_exceptions.txtpb` lists the
-five nodes that put them there on each PDK, each with a bound on its overshoots,
-two pairs of mirror images and the tail: the outputs `outp` and `outn`, 6 items
-each on gf180mcuD and 11 each on sky130A, and 4 more, the latch's gates to their
-drains, between the two, as far in the mirror-image activities that kick one or
-the other, which either covers (decisions/signoff.md, "A finding keeps every
-node that may put it where it is worst, ..."); the input pair's drains, `M1.d`
-and `M10.d`, 2 each and 10 each, and 4 and 2 more that one of them shares with
-an output, kicked to −0.015 and −0.029 V; and `tail`, 2 on each, to −0.026 and
+After layout, over the same activities, the voltage test finds 34 items beyond
+their figures on gf180mcuD, the worst M4's gate to body, 3.775 V, 1.04 of 3.63
+V, and 62 on sky130A, the same at 2.049 V, 1.05 of 1.95 V. Beside the five nodes
+below, `vdd` puts 8 there on gf180mcuD, by at most 1.4 %: the reset switches'
+and the dummies' n-well, behind the well's and its wiring's resistance; and on
+sky130A `clkb` 4, at the dummies' gates, by at most 1.7 %, and `vss` 2, by 0.3
+%. `strongarm_exceptions.txtpb` lists them, and for the four tracks on sky130A
+`vdd`, by 0.1 %.
+
+On the schematic, the voltage test found 26 items beyond their figures on
+gf180mcuD and 50 on sky130A, every one beyond them at 1.1 of the supply alone,
+where nodes overshoot the rails: the worst the outputs kicked to 3.719 V, 1.02
+of 3.63 V, and to 2.040 V, 1.05 of 1.95 V. No PMOS junction is forward-biased
+past its figure, SKY130's 0.1 V on sky130A and on gf180mcuD Ledare's rough
+estimate of a junction's forward bias, 0.3 V, which GF180MCU gives no figure of:
+the worst are 0.089 V on gf180mcuD, 0.299 of it, and 0.090 V on sky130A, where
+without the dummy switches the reset switches' drains reached 0.25 and 0.36 V
+(see "Dummy switches"). `strongarm_exceptions.txtpb` lists the five nodes that
+put them there on each PDK, each with a bound on its overshoots, two pairs of
+mirror images and the tail: the outputs `outp` and `outn`, 6 items each on
+gf180mcuD and 11 each on sky130A, and 4 more, the latch's gates to their drains,
+between the two, as far in the mirror-image activities that kick one or the
+other, which either covers (decisions/signoff.md, "A finding keeps every node
+that may put it where it is worst, ..."); the input pair's drains, `M1.d` and
+`M10.d`, 2 each and 10 each, and 4 and 2 more that one of them shares with an
+output, kicked to −0.015 and −0.029 V; and `tail`, 2 on each, to −0.026 and
 −0.039 V (each layout's report, with gf180mcuD's internal dummies at twice M9's
 width). They depend on the activities' ideal clock edges, 2 % of a period, as no
 use states what drives the clock, and a gate's edge adds items: driven by the

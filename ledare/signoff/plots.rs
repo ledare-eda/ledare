@@ -33,7 +33,7 @@ use readings_rust_proto::ledare::pool_readings::{
 use sha2::{Digest, Sha256};
 use waveforms_read::{ReadError, Series, Waveforms};
 
-use crate::{Class, Raised, channel_current};
+use crate::{Class, Raised, channel_current, wired_current};
 
 /// What a `Stored` holds of `plot`, as the readings action read it
 /// (readings.proto's `StoredShape`): its file's length, its points, its
@@ -511,6 +511,7 @@ impl Plots {
             time,
             row,
             partition,
+            wires: RefCell::default(),
         })
     }
 
@@ -610,6 +611,8 @@ pub struct Period<'s> {
     time: usize,
     row: usize,
     partition: Partition,
+    /// The current into each wire that a terminal shares, once computed.
+    wires: RefCell<HashMap<usize, Rc<Vec<f64>>>>,
 }
 
 /// One side (drain or source) of a signed channel-current recipe: either a
@@ -621,10 +624,19 @@ enum Side {
 }
 
 /// The validated recipe of a [`StoredTerminal`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 enum ValidatedKind {
     Zero,
     Column(usize),
+    /// Two columns or more, whose sum the series is.
+    Sum(Vec<usize>),
+    /// The sum of columns, and a part of the current of the `Stored`'s wire of
+    /// this place.
+    Wired {
+        own: Vec<usize>,
+        weight: f64,
+        wire: usize,
+    },
     Signed {
         magnitude: usize,
         drain: Side,
@@ -633,7 +645,7 @@ enum ValidatedKind {
 }
 
 /// A terminal's validated recipe and first point on a [`Period`].
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct ValidatedTerminal {
     kind: ValidatedKind,
     first: f64,
@@ -673,6 +685,9 @@ impl ChannelCurrent<'_> {
 enum Columns {
     Zero,
     One(Series),
+    Sum(Vec<Series>),
+    /// Its values at the period's rows, but its start's.
+    Whole(Vec<f64>),
     Signed {
         magnitude: Series,
         drain: Option<Series>,
@@ -697,6 +712,68 @@ impl Period<'_> {
             .plot
             .column_from(column, self.row)
             .map_err(|error| refused(format!("a period's column doesn't read: {}", error.0)))
+    }
+
+    /// The columns of the `at`th wire that it names: its port's, and its
+    /// units'.
+    fn wire_columns(&self, at: usize) -> Result<(Option<usize>, Vec<usize>), Raised> {
+        let wire = self.stored.wires.get(at).ok_or_else(|| {
+            refused(format!(
+                "the plot {} of the session {} has no wire {at}",
+                self.stored.plot, self.stored.session
+            ))
+        })?;
+        let plot = &self.opened.plot;
+        let column = |&column: &u32| named_column(self.stored, plot, column);
+        let port = match wire.port.as_slice() {
+            [] => None,
+            [port] => Some(column(port)?),
+            _ => return Err(refused(format!("the wire {at} has several ports"))),
+        };
+        let taken = wire.taken.iter().map(column).collect::<Result<_, _>>()?;
+        Ok((port, taken))
+    }
+
+    /// The sum of the columns `own` and `weight` of the current into the
+    /// `wire`th wire, at each of its rows but its start (`wired_current`).
+    fn wired(&self, own: &[usize], weight: f64, wire: usize) -> Result<Vec<f64>, Raised> {
+        let wire = self.wire(wire)?;
+        let mut series: Vec<f64> = wire.iter().map(|wire| weight * wire).collect();
+        for &column in own {
+            self.feed(column, 1.0, &mut series)?;
+        }
+        Ok(series)
+    }
+
+    /// Adds `sign` times `column`'s value at each of its rows to `series`.
+    fn feed(&self, column: usize, sign: f64, series: &mut [f64]) -> Result<(), Raised> {
+        let mut row = 0;
+        for rows in self.column(column)?.slices() {
+            for (sum, value) in series[row..].iter_mut().zip(rows) {
+                *sum += sign * value;
+            }
+            row += rows.len();
+        }
+        Ok(())
+    }
+
+    /// The current into the `at`th wire at each of its rows but its start,
+    /// computed once.
+    fn wire(&self, at: usize) -> Result<Rc<Vec<f64>>, Raised> {
+        if let Some(found) = self.wires.borrow().get(&at) {
+            return Ok(Rc::clone(found));
+        }
+        let (port, taken) = self.wire_columns(at)?;
+        let mut series = vec![0.0; self.points() - 1];
+        if let Some(port) = port {
+            self.feed(port, 1.0, &mut series)?;
+        }
+        for column in taken {
+            self.feed(column, -1.0, &mut series)?;
+        }
+        let series = Rc::new(series);
+        self.wires.borrow_mut().insert(at, Rc::clone(&series));
+        Ok(series)
     }
 
     /// Validates `terminal`'s column indices and its interpolated first point
@@ -727,6 +804,17 @@ impl Period<'_> {
         }
         let plot = &self.opened.plot;
         let magnitude = named_column(self.stored, plot, terminal.column)?;
+        let added = terminal
+            .added
+            .iter()
+            .map(|&column| named_column(self.stored, plot, column))
+            .collect::<Result<Vec<usize>, Raised>>()?;
+        if !added.is_empty() && terminal.signed.is_set() {
+            return Err(refused(format!(
+                "terminal {} of the plot {} of the session {} is marked both a sum and signed",
+                terminal.name, self.stored.plot, self.stored.session
+            )));
+        }
         let signed = match terminal.signed.as_option() {
             None => None,
             Some(signed) => {
@@ -743,11 +831,31 @@ impl Period<'_> {
                 Some((drain, source))
             }
         };
+        let share = match terminal.wire.as_option() {
+            None => None,
+            Some(share) => {
+                let at = usize::try_from(share.wire).unwrap_or(usize::MAX);
+                let (port, taken) = self.wire_columns(at)?;
+                Some((at, share.weight, port, taken))
+            }
+        };
+        if share.is_some() && terminal.signed.is_set() {
+            return Err(refused(format!(
+                "terminal {} of the plot {} of the session {} is marked both a wire's and signed",
+                terminal.name, self.stored.plot, self.stored.session
+            )));
+        }
         // The recipe's columns at the rows that the first point is
         // interpolated of, each batch that holds them read directly.
         let read = interpolated_rows(self.partition.rows);
         let mut columns = Vec::with_capacity(3);
         columns.push(magnitude);
+        columns.extend(&added);
+        let port_slot = columns.len();
+        if let Some((_, _, port, taken)) = &share {
+            columns.extend(port);
+            columns.extend(taken);
+        }
         let mut drain_slot = None;
         let mut source_slot = None;
         if let Some((drain, source)) = signed {
@@ -766,7 +874,17 @@ impl Period<'_> {
         let value = |row: usize| -> Result<f64, Raised> {
             let k = usize::from(row != read[0]);
             Ok(match signed {
-                None => at[0][k],
+                None if share.is_some() => {
+                    let (_, weight, port, taken) = share.as_ref().expect("a share");
+                    let taken_slot = port_slot + usize::from(port.is_some());
+                    wired_current(
+                        (0..=added.len()).map(|slot| at[slot][k]),
+                        *weight,
+                        port.map(|_| at[port_slot][k]),
+                        (taken_slot..taken_slot + taken.len()).map(|slot| at[slot][k]),
+                    )
+                }
+                None => (1..=added.len()).fold(at[0][k], |sum, slot| sum + at[slot][k]),
                 Some(_) => {
                     let d = drain_slot.map_or(0.0, |slot| at[slot][k]);
                     let s = source_slot.map_or(0.0, |slot| at[slot][k]);
@@ -791,7 +909,18 @@ impl Period<'_> {
             ));
         }
         let kind = match signed {
-            None => ValidatedKind::Column(magnitude),
+            None if share.is_some() => {
+                let (wire, weight, ..) = share.expect("a share");
+                let mut own = vec![magnitude];
+                own.extend(added);
+                ValidatedKind::Wired { own, weight, wire }
+            }
+            None if added.is_empty() => ValidatedKind::Column(magnitude),
+            None => {
+                let mut columns = vec![magnitude];
+                columns.extend(added);
+                ValidatedKind::Sum(columns)
+            }
             Some((drain, source)) => ValidatedKind::Signed {
                 magnitude,
                 drain,
@@ -814,6 +943,15 @@ impl Period<'_> {
         Ok(match validated.kind {
             ValidatedKind::Zero => Columns::Zero,
             ValidatedKind::Column(column) => Columns::One(self.column(column)?),
+            ValidatedKind::Sum(columns) => Columns::Sum(
+                columns
+                    .into_iter()
+                    .map(|column| self.column(column))
+                    .collect::<Result<_, _>>()?,
+            ),
+            ValidatedKind::Wired { own, weight, wire } => {
+                Columns::Whole(self.wired(&own, weight, wire)?)
+            }
             ValidatedKind::Signed {
                 magnitude,
                 drain,
@@ -889,7 +1027,7 @@ impl Period<'_> {
             return Ok(first_invalid);
         }
         let start = [self.stored.start];
-        for (idx, &(cur, drain, source)) in validated.iter().enumerate() {
+        for (idx, (cur, drain, source)) in validated.iter().enumerate() {
             let cur_first = [cur.first];
             let drain_first = [drain.first];
             let source_first = [source.first];
@@ -917,15 +1055,21 @@ impl Period<'_> {
                 zero_buf.resize(time_slice.len(), 0.0);
             }
             let zeros: &[f64] = &zero_buf[..time_slice.len()];
-            for (idx, &(cur, drain, source)) in validated.iter().enumerate() {
+            for (idx, (cur, drain, source)) in validated.iter().enumerate() {
                 let d_col_buf;
-                let d_slice: &[f64] = match drain.kind {
+                let d_slice: &[f64] = match &drain.kind {
+                    ValidatedKind::Sum(_) | ValidatedKind::Wired { .. } => {
+                        return Err(refused(
+                            "a channel's series is a sum of columns, which none is".to_string(),
+                        )
+                        .into());
+                    }
                     ValidatedKind::Zero => zeros,
-                    ValidatedKind::Column(col) => {
+                    &ValidatedKind::Column(col) => {
                         d_col_buf = plot.batch_column(col, batch, skip).map_err(unread)?;
                         &d_col_buf
                     }
-                    ValidatedKind::Signed {
+                    &ValidatedKind::Signed {
                         magnitude,
                         drain: dd,
                         source: ds,
@@ -959,13 +1103,19 @@ impl Period<'_> {
                     }
                 };
                 let s_col_buf;
-                let s_slice: &[f64] = match source.kind {
+                let s_slice: &[f64] = match &source.kind {
+                    ValidatedKind::Sum(_) | ValidatedKind::Wired { .. } => {
+                        return Err(refused(
+                            "a channel's series is a sum of columns, which none is".to_string(),
+                        )
+                        .into());
+                    }
                     ValidatedKind::Zero => zeros,
-                    ValidatedKind::Column(col) => {
+                    &ValidatedKind::Column(col) => {
                         s_col_buf = plot.batch_column(col, batch, skip).map_err(unread)?;
                         &s_col_buf
                     }
-                    ValidatedKind::Signed {
+                    &ValidatedKind::Signed {
                         magnitude,
                         drain: sd,
                         source: ss,
@@ -998,12 +1148,18 @@ impl Period<'_> {
                         &source_buf
                     }
                 };
-                let matches_side = |side: Side, term: ValidatedKind| match (side, term) {
+                let matches_side = |side: Side, term: &ValidatedKind| match (side, term) {
                     (Side::Zero, ValidatedKind::Zero) => true,
-                    (Side::Column(a), ValidatedKind::Column(b)) => a == b,
+                    (Side::Column(a), ValidatedKind::Column(b)) => a == *b,
                     _ => false,
                 };
-                match cur.kind {
+                match &cur.kind {
+                    ValidatedKind::Sum(_) | ValidatedKind::Wired { .. } => {
+                        return Err(refused(
+                            "a channel's series is a sum of columns, which none is".to_string(),
+                        )
+                        .into());
+                    }
                     ValidatedKind::Zero => each(
                         idx,
                         time_slice,
@@ -1011,7 +1167,7 @@ impl Period<'_> {
                         d_slice,
                         s_slice,
                     )?,
-                    ValidatedKind::Column(col) => {
+                    &ValidatedKind::Column(col) => {
                         let c_buf = plot.batch_column(col, batch, skip).map_err(unread)?;
                         each(
                             idx,
@@ -1021,11 +1177,11 @@ impl Period<'_> {
                             s_slice,
                         )?;
                     }
-                    ValidatedKind::Signed {
+                    &ValidatedKind::Signed {
                         magnitude,
                         drain: cd,
                         source: cs,
-                    } if matches_side(cd, drain.kind) && matches_side(cs, source.kind) => {
+                    } if matches_side(cd, &drain.kind) && matches_side(cs, &source.kind) => {
                         let c_buf = plot.batch_column(magnitude, batch, skip).map_err(unread)?;
                         each(
                             idx,
@@ -1039,7 +1195,7 @@ impl Period<'_> {
                             s_slice,
                         )?;
                     }
-                    ValidatedKind::Signed {
+                    &ValidatedKind::Signed {
                         magnitude,
                         drain: cd,
                         source: cs,
@@ -1103,6 +1259,8 @@ impl Period<'_> {
         enum Split<'a> {
             Zero,
             One(Vec<&'a [f64]>),
+            Sum(Vec<Vec<&'a [f64]>>),
+            Whole(&'a [f64]),
             Signed {
                 magnitude: Vec<&'a [f64]>,
                 drain: Option<Vec<&'a [f64]>>,
@@ -1114,6 +1272,8 @@ impl Period<'_> {
             .map(|found| match found {
                 Columns::Zero => Split::Zero,
                 Columns::One(series) => Split::One(slices(series)),
+                Columns::Sum(series) => Split::Sum(series.iter().map(slices).collect()),
+                Columns::Whole(values) => Split::Whole(values),
                 Columns::Signed {
                     magnitude,
                     drain,
@@ -1127,19 +1287,41 @@ impl Period<'_> {
             .collect();
         let mut computed: Vec<Vec<f64>> = vec![Vec::new(); terminals.len()];
         let mut zeros: Vec<f64> = Vec::new();
+        let mut past = 0;
         for (batch, &at) in time_slices.iter().enumerate() {
             if zeros.len() < at.len() {
                 zeros.resize(at.len(), 0.0);
             }
             for (k, part) in split.iter().enumerate() {
                 match part {
-                    Split::Zero => {}
+                    Split::Zero | Split::Whole(_) => {}
                     Split::One(series) => {
                         if series.get(batch).map(|s| s.len()) != Some(at.len()) {
                             return Err(refused(
                                 "a period's columns aren't of the plot's batches".to_string(),
                             )
                             .into());
+                        }
+                    }
+                    Split::Sum(series) => {
+                        let buffer = &mut computed[k];
+                        buffer.clear();
+                        buffer.resize(at.len(), 0.0);
+                        for (nth, one) in series.iter().enumerate() {
+                            let rows = one.get(batch).filter(|rows| rows.len() == at.len());
+                            let Some(rows) = rows else {
+                                return Err(refused(
+                                    "a period's columns aren't of the plot's batches".to_string(),
+                                )
+                                .into());
+                            };
+                            if nth == 0 {
+                                buffer.copy_from_slice(rows);
+                            } else {
+                                for (sum, value) in buffer.iter_mut().zip(*rows) {
+                                    *sum += value;
+                                }
+                            }
                         }
                     }
                     Split::Signed {
@@ -1176,10 +1358,12 @@ impl Period<'_> {
                 .map(|(part, buffer)| match part {
                     Split::Zero => &zeros[..at.len()],
                     Split::One(series) => series[batch],
-                    Split::Signed { .. } => buffer.as_slice(),
+                    Split::Whole(values) => &values[past..past + at.len()],
+                    Split::Sum(_) | Split::Signed { .. } => buffer.as_slice(),
                 })
                 .collect();
             each(at, &views)?;
+            past += at.len();
         }
         Ok(())
     }
@@ -1211,6 +1395,11 @@ impl Period<'_> {
         if matches!(validated.kind, ValidatedKind::Zero) {
             return Ok(vec![0.0; self.points()]);
         }
+        if let ValidatedKind::Wired { own, weight, wire } = &validated.kind {
+            let mut series = vec![validated.first];
+            series.extend(self.wired(own, *weight, *wire)?);
+            return Ok(series);
+        }
         let plot = &self.opened.plot;
         let unread =
             |error: ReadError| refused(format!("a period's column doesn't read: {}", error.0));
@@ -1220,13 +1409,28 @@ impl Period<'_> {
         values.push(validated.first);
         for batch in first_batch..batch_count {
             let skip = if batch == first_batch { first_skip } else { 0 };
-            match validated.kind {
-                ValidatedKind::Zero => unreachable!("handled above"),
-                ValidatedKind::Column(col) => {
+            match &validated.kind {
+                ValidatedKind::Zero | ValidatedKind::Wired { .. } => {
+                    unreachable!("handled above")
+                }
+                ValidatedKind::Sum(columns) => {
+                    let from = values.len();
+                    for (nth, &col) in columns.iter().enumerate() {
+                        let rows = plot.batch_column(col, batch, skip).map_err(unread)?;
+                        if nth == 0 {
+                            values.extend_from_slice(&rows);
+                        } else {
+                            for (sum, value) in values[from..].iter_mut().zip(rows.iter()) {
+                                *sum += value;
+                            }
+                        }
+                    }
+                }
+                &ValidatedKind::Column(col) => {
                     let mag = plot.batch_column(col, batch, skip).map_err(unread)?;
                     values.extend_from_slice(&mag);
                 }
-                ValidatedKind::Signed {
+                &ValidatedKind::Signed {
                     magnitude,
                     drain,
                     source,

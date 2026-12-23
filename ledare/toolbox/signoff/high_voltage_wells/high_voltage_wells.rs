@@ -614,20 +614,35 @@ pub fn on_nets<'d>(nets: &dyn NetNames, devices: &'d [Placed]) -> Result<Vec<OnN
             )
         })?;
         for (terminal, net) in terminals {
-            found.push((nets.net(&path, net), placed.flat.as_str(), terminal));
+            let net = nets.net(&path, net);
+            for unit in &placed.units {
+                found.push((net.clone(), unit.as_str(), terminal));
+            }
         }
     }
     Ok(found)
 }
 
+/// Whether `name` is a unit's of an extraction, whose terminals on one net may
+/// be at voltages of their own.
+fn unit(name: &str) -> bool {
+    signoff_devices::device_of(name) != name
+}
+
 /// Each net's voltage of `volts`, the devices' terminals' voltages at a DC
-/// state, by `on_nets`' terminals: a net's the first of its terminals' that
-/// `volts` gives (high_voltage_wells.py's `net_voltages`).
+/// state, by `on_nets`' terminals: a net's the lowest of its terminals' that
+/// `volts` gives, which are alike in a schematic. The rule tells the voltage
+/// class that a net is of, so a net of an extraction is as high as every point
+/// of it is, not as one that a current lifts (high_voltage_wells.py's `net_voltages`).
 pub fn net_voltages(on_nets: &[OnNet<'_>], volts: &Voltages) -> Dict<String, f64> {
     let mut found: Dict<String, f64> = Dict::new();
     for (net, flat, terminal) in on_nets {
-        if let Some(value) = volts.get(flat).and_then(|t| t.get(terminal))
-            && !found.contains(net)
+        let Some(value) = volts.get(flat).and_then(|t| t.get(terminal)) else {
+            continue;
+        };
+        if found
+            .get(net)
+            .is_none_or(|&so_far| unit(flat) && value < so_far)
         {
             found.insert(net.clone(), value);
         }
@@ -636,7 +651,8 @@ pub fn net_voltages(on_nets: &[OnNet<'_>], volts: &Voltages) -> Dict<String, f64
 }
 
 /// Each net's highest voltage over `period`, as `net_voltages` names and
-/// reads a net, at the earliest time where it is highest, each device's
+/// reads a net, of an extraction a port's net at the port (`PORTS`), where
+/// nothing that the block's wires carry moves it, at the earliest time where it is highest, each device's
 /// waveforms fetched by `fetch` where they aren't held, where it reads
 /// them, the last kept for its next terminal (high_voltage_wells.py's
 /// `net_peaks`).
@@ -647,8 +663,21 @@ pub fn net_peaks<E>(
 ) -> Result<Dict<String, Peak>, Fault<E>> {
     let mut found: Dict<String, Peak> = Dict::new();
     let mut last: Option<((usize, usize), Terminals)> = None;
+    let mut ports: Option<Terminals> = None;
+    if let Some(held) = period.volts.get(&signoff_devices::PORTS.to_string()) {
+        ports = Some(match held {
+            Source::Owned(terminals) => terminals.clone(),
+            Source::At { reading, device } => fetch(*reading, *device)?,
+        });
+    }
     for (net, flat, terminal) in on_nets {
-        if found.contains(net) {
+        if found.contains(net) && !unit(flat) {
+            continue;
+        }
+        if let Some(values) = ports.as_ref().and_then(|ports| ports.get(net)) {
+            if !found.contains(net) {
+                found.insert(net.clone(), peak(values, &period.times)?);
+            }
             continue;
         }
         let Some(held) = period.volts.get(&flat.to_string()) else {
@@ -667,22 +696,28 @@ pub fn net_peaks<E>(
         let Some(values) = terminals.get(&terminal.to_string()) else {
             continue;
         };
-        let k = series::argmax(values)?;
-        let volts = values[k];
-        let times = &period.times;
-        let late = times[series::index(times.len(), k as isize)?];
-        let start = times[series::index(times.len(), 0)?];
-        found.insert(
-            net.clone(),
-            Peak {
-                volts,
-                // NumPy's difference, x86's NaN of two infinities on every
-                // CPU.
-                into_s: signoff_numpy::subtract(late, start),
-            },
-        );
+        let highest = peak(values, &period.times)?;
+        if found
+            .get(net)
+            .is_none_or(|so_far| so_far.volts > highest.volts)
+        {
+            found.insert(net.clone(), highest);
+        }
     }
     Ok(found)
+}
+
+/// Where `values`, at `times`, are highest, the earliest where several are as
+/// high.
+fn peak(values: &[f64], times: &[f64]) -> Result<Peak, Raised> {
+    let k = series::argmax(values)?;
+    let late = times[series::index(times.len(), k as isize)?];
+    let start = times[series::index(times.len(), 0)?];
+    Ok(Peak {
+        volts: values[k],
+        // NumPy's difference, x86's NaN of two infinities on every CPU.
+        into_s: signoff_numpy::subtract(late, start),
+    })
 }
 
 /// A reading of a net: where, its voltage, the reltol of the analysis that
@@ -1119,6 +1154,7 @@ where
         let (part, fetch) = (late.pool)()?;
         signoff_readings::pool_part(&part)?;
         read = signoff_readings::voltages(part)?;
+        let devices = signoff_devices::with_units(devices, read.names().iter());
         let on = on_nets(&*nets, &devices)?;
         for (at, volts) in read.states.iter() {
             if read_at.contains(&at.condition.as_str()) {

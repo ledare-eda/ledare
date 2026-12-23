@@ -31,6 +31,7 @@
 //! `Failure::Reported`.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use circuit::devices::Kind;
 use circuit_rust_proto::ledare::{Device, Package, port};
@@ -40,12 +41,18 @@ use raw_plot::{Plot, Vector};
 /// Where a period's rows are in its plot (`stored_rows`), as the readings'
 /// crate finds them, the report's scan too.
 pub use signoff_readings::Rows;
-use signoff_readings::{Class, Dict, Failure, Raised, channel_current, first_point, rows_of};
+use signoff_readings::{
+    Class, Dict, Failure, Raised, channel_current, first_point, rows_of, wired_current,
+};
 use spec_decode::results::{Unread, raw_plot_of};
 use spec_decode::stages::{self, Session, Simulated, Stages};
 use waveforms_read::{ReadError, Waveforms};
 
-use crate::transform::{FREQUENCY_HZ, GROUND, Metering, flat_net, placed_in};
+use crate::extracted::{CARD, Extraction, PORTS, device_of};
+use crate::transform::{
+    FREQUENCY_HZ, GROUND, Metering, Under, flat_devices, flat_net, meter, placed_in, port_meter,
+    port_nets,
+};
 
 /// The labels by which a simulation's readers find its vectors, which its
 /// bindings, the compile program's, give the names that they bind
@@ -803,9 +810,9 @@ pub type Terminals<T> = Dict<String, Dict<String, T>>;
 /// Of each device of `dut` placed in `bench` matching `keep`, the value that
 /// `read` gives each terminal of the device numbered `k` (its original index
 /// in `flat_devices`).
-fn each_matching<T>(
+fn each_matching<'a, T>(
     bench: &Package,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     mut keep: impl FnMut(&Device) -> bool,
     mut read: impl FnMut(usize, &str) -> Result<T, Raised>,
 ) -> Result<Terminals<T>, Raised> {
@@ -826,9 +833,9 @@ fn each_matching<T>(
 
 /// Of each device of `dut` placed in `bench`, the value that `read` gives
 /// each terminal of the device numbered `k`.
-fn each<T>(
+fn each<'a, T>(
     bench: &Package,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     read: impl FnMut(usize, &str) -> Result<T, Raised>,
 ) -> Result<Terminals<T>, Raised> {
     each_matching(bench, dut, |_| true, read)
@@ -838,9 +845,9 @@ fn each<T>(
 /// the operating point of `result`, of `held_devices(bench, dut, ...)`: the
 /// current out of its source, which flows from p, the held net, through it
 /// to ground (operating_point.py's `read_currents`).
-pub fn read_currents(
+pub fn read_currents<'a>(
     bench: &Package,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     result: &Analysis,
 ) -> Result<Terminals<f64>, Raised> {
     each(bench, dut, |k, terminal| {
@@ -851,9 +858,9 @@ pub fn read_currents(
 /// The voltage of each terminal of each device of `dut`, in volts, at the
 /// operating point of `result`, of `held_devices(bench, dut, ...)`: its held
 /// net's, `n<k>_<terminal>` (operating_point.py's `read_voltages`).
-pub fn read_voltages(
+pub fn read_voltages<'a>(
     bench: &Package,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     result: &Analysis,
 ) -> Result<Terminals<f64>, Raised> {
     each(bench, dut, |k, terminal| {
@@ -865,9 +872,9 @@ pub fn read_voltages(
 /// each time of `result`, a transient of `metered(bench, dut)`: its 0 V
 /// source's, which flows from p, the net, through it to the terminal
 /// (operating_point.py's `metered_currents`).
-pub fn metered_currents(
+pub fn metered_currents<'a>(
     bench: &Package,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     result: &Analysis,
 ) -> Result<Terminals<Vec<f64>>, Raised> {
     metered_currents_with_mode(bench, dut, result, Metering::All)
@@ -875,9 +882,9 @@ pub fn metered_currents(
 
 /// Like [`metered_currents`], reading only devices metered under `mode`
 /// (preserving each device's `flat_devices` index `k`).
-pub fn metered_currents_with_mode(
+pub fn metered_currents_with_mode<'a>(
     bench: &Package,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     result: &Analysis,
     mode: Metering,
 ) -> Result<Terminals<Vec<f64>>, Raised> {
@@ -887,6 +894,38 @@ pub fn metered_currents_with_mode(
         |device| mode.meters(device),
         |k, terminal| Ok(real(result.i(&format!("VMETERED{k}_{terminal}"))?)),
     )
+}
+
+/// `values`, of the units of the block's devices, by device: what `sum` makes
+/// of each terminal's of all of a device's units, in their order. A device's
+/// own values, before layout, are those of its one unit.
+pub fn by_device<T, U>(values: Terminals<T>, sum: impl Fn(Vec<T>) -> U) -> Terminals<U> {
+    let mut gathered: Dict<String, Dict<String, Vec<T>>> = Dict::new();
+    for (name, terminals) in values {
+        let device = device_of(&name).to_string();
+        if gathered.get(&device).is_none() {
+            gathered.insert(device.clone(), Dict::new());
+        }
+        let found = gathered.get_mut(&device).expect("inserted above");
+        for (terminal, value) in terminals {
+            match found.get_mut(&terminal) {
+                Some(units) => units.push(value),
+                None => {
+                    found.insert(terminal, vec![value]);
+                }
+            }
+        }
+    }
+    gathered
+        .into_iter()
+        .map(|(device, terminals)| {
+            let summed = terminals
+                .into_iter()
+                .map(|(terminal, units)| (terminal, sum(units)))
+                .collect();
+            (device, summed)
+        })
+        .collect()
 }
 
 /// Ground port names of `bench`'s top module.
@@ -914,15 +953,25 @@ fn is_ground(at: &[String], grounds: &HashSet<&str>) -> bool {
 /// time of `result`, a transient of `metered(bench, dut)`: the net on the
 /// circuit side of its 0 V source (`flat_net`), or 0 V for a terminal on the
 /// testbench's ground.
-pub fn metered_voltages(
+pub fn metered_voltages<'a>(
     bench: &Package,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     result: &Analysis,
 ) -> Result<Terminals<Vec<f64>>, Raised> {
+    let dut = dut.into();
     let (_, found) = placed_in(bench, dut)?;
     let grounds = ground_nets(bench);
     let mut ground_len: Option<usize> = None;
     let mut values = Dict::new();
+    let mut ports = Dict::new();
+    for (port, net) in port_nets(bench, dut)? {
+        let volts = if grounds.contains(net.as_str()) {
+            vec![0.0; result.x()?.len()]
+        } else {
+            real(result.v(&net, &[])?)
+        };
+        ports.insert(port, volts);
+    }
     for placed in &found {
         let mut terminals = Dict::new();
         for (terminal, at) in &placed.nets {
@@ -943,6 +992,9 @@ pub fn metered_voltages(
         }
         values.insert(placed.flat.clone(), terminals);
     }
+    if dut.extracted.is_some() {
+        values.insert(PORTS.to_string(), ports);
+    }
     Ok(values)
 }
 
@@ -952,11 +1004,22 @@ pub fn metered_voltages(
 /// channel's current, its static drain current's column, a magnitude, signed
 /// at each row by its drain's voltage less its source's (`channel_current`,
 /// where `None` on either side denotes ground, 0 V), as `channels_of`
-/// computes it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// computes it; or the sum of several.
+#[derive(Clone, Debug, PartialEq)]
 pub enum Recipe {
     Zero,
     Column(usize),
+    /// The sum of the columns, two or more: the current into a terminal of
+    /// several units, each metered.
+    Sum(Vec<usize>),
+    /// `own`'s sum, and `weight` of the current into the wiring of its net,
+    /// `wire`, the `at`th of the period's (`wired_current_columns`).
+    Wired {
+        own: Vec<usize>,
+        weight: f64,
+        at: usize,
+        wire: Rc<WireColumns>,
+    },
     Signed {
         magnitude: usize,
         drain: Option<usize>,
@@ -967,34 +1030,52 @@ pub enum Recipe {
 impl Recipe {
     /// Its column index when this recipe reads a single plot column, or `None`
     /// when it is `Zero`.
-    fn voltage_column(self) -> Option<usize> {
+    fn voltage_column(&self) -> Option<usize> {
         match self {
             Recipe::Zero => None,
-            Recipe::Column(col) => Some(col),
-            Recipe::Signed { .. } => unreachable!("a voltage recipe is Zero or Column"),
+            Recipe::Column(col) => Some(*col),
+            Recipe::Sum(_) | Recipe::Wired { .. } | Recipe::Signed { .. } => {
+                unreachable!("a voltage recipe is Zero or Column")
+            }
         }
     }
 
     /// Its value at `row` of `plot`, each column's value read of its batch.
-    pub fn value(self, plot: &Waveforms, row: usize) -> Result<f64, Raised> {
+    pub fn value(&self, plot: &Waveforms, row: usize) -> Result<f64, Raised> {
         let at = |column: usize| plot.value(column, row).map_err(read_error);
         Ok(match self {
             Recipe::Zero => 0.0,
-            Recipe::Column(column) => at(column)?,
+            Recipe::Column(column) => at(*column)?,
+            Recipe::Sum(columns) => {
+                let mut sum = 0.0;
+                for &column in columns {
+                    sum += at(column)?;
+                }
+                sum
+            }
+            Recipe::Wired {
+                own, weight, wire, ..
+            } => {
+                let all = |columns: &[usize]| -> Result<Vec<f64>, Raised> {
+                    columns.iter().map(|&column| at(column)).collect()
+                };
+                let port = wire.port.map(at).transpose()?;
+                wired_current(all(own)?, *weight, port, all(&wire.taken)?)
+            }
             Recipe::Signed {
                 magnitude,
                 drain,
                 source,
             } => {
                 let d = match drain {
-                    Some(col) => at(col)?,
+                    Some(col) => at(*col)?,
                     None => 0.0,
                 };
                 let s = match source {
-                    Some(col) => at(col)?,
+                    Some(col) => at(*col)?,
                     None => 0.0,
                 };
-                channel_current(d, s, at(magnitude)?)
+                channel_current(d, s, at(*magnitude)?)
             }
         })
     }
@@ -1003,9 +1084,9 @@ impl Recipe {
 /// Of each device of `dut` placed in `bench`, the column of `columns`, a
 /// mapped transient of `metered(bench, dut)`, of each terminal's current,
 /// as `metered_currents` reads them, refused as it refuses them.
-pub fn metered_current_columns(
+pub fn metered_current_columns<'a>(
     bench: &Package,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     columns: &Columns,
 ) -> Result<Terminals<usize>, Raised> {
     metered_current_columns_with_mode(bench, dut, columns, Metering::All)
@@ -1013,9 +1094,9 @@ pub fn metered_current_columns(
 
 /// Like [`metered_current_columns`], reading only devices metered under `mode`
 /// (preserving each device's `flat_devices` index `k`).
-pub fn metered_current_columns_with_mode(
+pub fn metered_current_columns_with_mode<'a>(
     bench: &Package,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     columns: &Columns,
     mode: Metering,
 ) -> Result<Terminals<usize>, Raised> {
@@ -1027,17 +1108,146 @@ pub fn metered_current_columns_with_mode(
     )
 }
 
+/// The columns whose sum is the current into a net's wiring: what enters the
+/// block at its port of the net, none of a net inside it, less what enters each
+/// unit on it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WireColumns {
+    pub port: Option<usize>,
+    pub taken: Vec<usize>,
+}
+
+/// Of each device of `extracted`, for each terminal its units' values of their
+/// own meters, the place of its net among the extraction's (`wires`) and its
+/// part of what the net's wiring takes; and of each of those nets, its port's
+/// value and its units'. `read` gives a 0 V source's value by its name.
+#[allow(clippy::type_complexity)]
+fn wired<T: Clone>(
+    circuit: &Package,
+    extracted: &Extraction,
+    read: impl Fn(&str) -> Result<T, Raised>,
+) -> Result<(Terminals<(Vec<T>, f64, usize)>, Vec<(Option<T>, Vec<T>)>), Raised> {
+    let devices = flat_devices(circuit)?;
+    let mut found: Terminals<(Vec<T>, f64, usize)> = Dict::new();
+    let mut nets = Vec::new();
+    for (at, wire) in extracted.wires.iter().enumerate() {
+        let mut taken = Vec::with_capacity(wire.pins.len());
+        for &(unit, pin, part) in &wire.pins {
+            let of = &extracted.units[unit];
+            let terminal = &of.pins[pin].0;
+            let value = read(&meter(unit, terminal))?;
+            taken.push(value.clone());
+            let flat = &devices[of.device].flat;
+            if found.get(flat).is_none() {
+                found.insert(flat.clone(), Dict::new());
+            }
+            let terminals = found.get_mut(flat).expect("inserted above");
+            match terminals.get_mut(terminal) {
+                Some((own, weight, _)) => {
+                    own.push(value);
+                    *weight += part;
+                }
+                None => {
+                    terminals.insert(terminal.clone(), (vec![value], part, at));
+                }
+            }
+        }
+        let port = wire.port.map(|port| read(&port_meter(port))).transpose()?;
+        nets.push((port, taken));
+    }
+    Ok((found, nets))
+}
+
+/// Of each device of the extraction `extracted` of `circuit`, the recipe over
+/// `columns`, a mapped transient of its metered testbench, of the current into
+/// each terminal with what its net's wiring takes nearest it; and the columns of
+/// each net's wiring's current.
+pub fn wired_current_columns(
+    circuit: &Package,
+    extracted: &Extraction,
+    columns: &Columns,
+) -> Result<(Terminals<Recipe>, Vec<Rc<WireColumns>>), Raised> {
+    let (found, nets) = wired(circuit, extracted, |source| columns.i(source))?;
+    let wires: Vec<Rc<WireColumns>> = nets
+        .into_iter()
+        .map(|(port, taken)| Rc::new(WireColumns { port, taken }))
+        .collect();
+    let recipes = found
+        .into_iter()
+        .map(|(device, terminals)| {
+            let recipes = terminals
+                .into_iter()
+                .map(|(terminal, (own, weight, at))| {
+                    let wire = Rc::clone(&wires[at]);
+                    let recipe = Recipe::Wired {
+                        own,
+                        weight,
+                        at,
+                        wire,
+                    };
+                    (terminal, recipe)
+                })
+                .collect();
+            (device, recipes)
+        })
+        .collect();
+    Ok((recipes, wires))
+}
+
+/// As [`wired_current_columns`], of `result` held whole: the currents.
+pub fn wired_currents(
+    circuit: &Package,
+    extracted: &Extraction,
+    result: &Analysis,
+) -> Result<Terminals<Vec<f64>>, Raised> {
+    let (found, nets) = wired(circuit, extracted, |source| Ok(real(result.i(source)?)))?;
+    let times = result.x()?.len();
+    let series = |(own, weight, at): (Vec<Vec<f64>>, f64, usize)| {
+        let (port, taken) = &nets[at];
+        (0..times)
+            .map(|row| {
+                wired_current(
+                    own.iter().map(|unit| unit[row]),
+                    weight,
+                    port.as_ref().map(|port| port[row]),
+                    taken.iter().map(|unit| unit[row]),
+                )
+            })
+            .collect()
+    };
+    Ok(found
+        .into_iter()
+        .map(|(device, terminals)| {
+            let terminals = terminals
+                .into_iter()
+                .map(|(terminal, value)| (terminal, series(value)))
+                .collect();
+            (device, terminals)
+        })
+        .collect())
+}
+
 /// Of each device of `dut` placed in `bench`, the voltage recipe of `columns`
 /// for each terminal, as `metered_voltages` reads them: `Recipe::Zero` for a
 /// terminal on the testbench's ground, else `Recipe::Column` of `flat_net`.
-pub fn metered_voltage_columns(
+pub fn metered_voltage_columns<'a>(
     bench: &Package,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     columns: &Columns,
 ) -> Result<Terminals<Recipe>, Raised> {
+    let dut = dut.into();
     let (_, found) = placed_in(bench, dut)?;
     let grounds = ground_nets(bench);
     let mut values = Dict::new();
+    let mut ports = Dict::new();
+    for (port, net) in port_nets(bench, dut)? {
+        let recipe = if grounds.contains(net.as_str()) {
+            Recipe::Zero
+        } else {
+            Recipe::Column(columns.v(&net)?)
+        };
+        ports.insert(port, recipe);
+    }
     for placed in &found {
         let mut terminals = Dict::new();
         for (terminal, at) in &placed.nets {
@@ -1050,6 +1260,9 @@ pub fn metered_voltage_columns(
         }
         values.insert(placed.flat.clone(), terminals);
     }
+    if dut.extracted.is_some() {
+        values.insert(PORTS.to_string(), ports);
+    }
     Ok(values)
 }
 
@@ -1058,19 +1271,19 @@ pub fn metered_voltage_columns(
 /// (`Recipe`), in the order and with the refusals of `channels_of` before
 /// it reads the times: its current, signed; its drain's voltage; its
 /// source's. A device without a drain has no channel.
-pub fn channel_recipes(
+pub fn channel_recipes<'a>(
     bench: &Package,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     columns: &Columns,
 ) -> Result<Dict<String, [Recipe; 3]>, Failure> {
     let volts = metered_voltage_columns(bench, dut, columns)?;
     let mut found = Dict::new();
     for (k, (flat, terminals)) in volts.iter().enumerate() {
-        let Some(&drain) = terminals.get(&"d".to_string()) else {
+        let Some(drain) = terminals.get(&"d".to_string()) else {
             continue;
         };
         let magnitude = columns.vector(channel_vector(columns.bound(), k)?)?;
-        let &source = terminals
+        let source = terminals
             .get(&"s".to_string())
             .ok_or_else(|| Raised::key("s"))?;
         found.insert(
@@ -1081,8 +1294,8 @@ pub fn channel_recipes(
                     drain: drain.voltage_column(),
                     source: source.voltage_column(),
                 },
-                drain,
-                source,
+                drain.clone(),
+                source.clone(),
             ],
         );
     }
@@ -1097,8 +1310,11 @@ pub fn channel_recipes(
 /// `channel_vector`). A ChannelsError where it keeps none, or several, as a
 /// cell of two MOSFETs gives.
 pub fn channel_vector(bound: &Names, k: usize) -> Result<&str, Raised> {
-    let device = [format!("METERED{k}")];
-    let found = bound.kept(&device).unwrap_or_default();
+    let device = [format!("METERED{k}"), CARD.to_string()];
+    let found = bound
+        .kept(&device[..1])
+        .or_else(|| bound.kept(&device))
+        .unwrap_or_default();
     match found {
         [one] => Ok(one.as_str()),
         _ => Err(Raised::new(
@@ -1142,9 +1358,9 @@ pub struct Channels {
 /// V_DS, as the channel's current runs from the higher of its drain and its
 /// source to the lower (channels.py's `channels_of`). A device without a
 /// drain has no channel.
-pub fn channels_of(
+pub fn channels_of<'a>(
     bench: &Package,
-    dut: &Package,
+    dut: impl Into<Under<'a>>,
     result: &Analysis,
     start: f64,
     stop: f64,

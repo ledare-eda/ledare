@@ -65,8 +65,9 @@
 //! publishes them with the stored entry that simulates each, chosen by its
 //! `where`, which the check can't prove, as they are the pool's own
 //! outputs: `<name>_plan`, given the pool's first round, and the tables
-//! hold it. It reads no extracted net, as the pool simulates the
-//! schematic-level circuit.
+//! hold it. The pool simulates the extraction of a block with a layout, and
+//! publishes the vector of each path of its schematic, by which a query reads
+//! it: an extracted net has none.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -75,7 +76,7 @@ use circuit_rust_proto::ledare::Package;
 use entries_rust_proto::ledare::ElectromigrationEntries;
 use index_rust_proto::ledare::sim::Compiled;
 use pdk_rust_proto::ledare::Pdk;
-use reading::words::{extractions, reduced_wiring};
+use reading::words::{extractions, reduced_wiring, simulated_wiring};
 use reference_kinds::Kind;
 use simulations_rust_proto::ledare::sim::StageSimulations;
 use spec_fixtures::conditions::{Condition, resolve};
@@ -534,6 +535,7 @@ pub fn plan(
     if let Some(given) = activities {
         listed.push_str(&activities::listing(
             &chosen_activities,
+            given.entries,
             &round::Round::of(given.simulations),
         ));
     }
@@ -564,8 +566,8 @@ pub struct ElectromigrationFiles {
 /// queries that simulate, of its own pool at `own_files`, none of a look
 /// that plans none, each before layout or after it where
 /// `sources.postlayout`, and of its activities' queries, of the
-/// electromigration pool at `electromigration`, of the schematic-level
-/// circuit whatever `sources.postlayout`, none of a look that reads no
+/// electromigration pool at `electromigration`, of the netlist that sign-off
+/// simulates whatever `sources.postlayout`, none of a look that reads no
 /// activity; `block` the block under test of a pool that it reads, which
 /// `given` states the label, the PDK and the tests of; or every diagnostic
 /// of the look, as its check gives them, and each refusal of a query by its
@@ -660,6 +662,13 @@ pub unsafe fn write_tables(
 fn wiring(loaded: &Loaded) -> Option<String> {
     let report = &loaded.block.report;
     reduced_wiring(report).or_else(|| extractions(report))
+}
+
+/// The extracted wiring that the electromigration pool of `entries` simulates
+/// by the block's `pex`, in place of the whole extraction; None where it
+/// simulates all of it, or the schematic.
+fn activities_wiring(entries: &ElectromigrationEntries) -> Option<String> {
+    simulated_wiring(entries.pex.as_option()?)
 }
 
 /// The message of the file `path`, decoded.

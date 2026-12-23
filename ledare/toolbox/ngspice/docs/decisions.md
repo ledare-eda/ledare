@@ -1939,12 +1939,12 @@ of the 15 took on KLU (2026-12-04, ngspice 47). Neither of the two ordinary
 transients that were compared shows the defect: the same block's spec's
 transient before layout, of 41,927 points, is SPARSE's within 7e-14 V on KLU in
 the same 18 s, and the Miller OTA's extracted transient on sky130A within 8e-10
-V. A metered testbench holds no extraction's wiring, where SPARSE takes twice
-KLU's time or more (below): the pools meter the block's schematic's devices in
-its activity's testbench. Nothing enforces that, as `metered` copies the
-testbench's other instances as they are, so a pool that came to meter an
-extracted netlist would pay SPARSE's time on it, as a look's own pool after
-layout does (above). ngspice gives KLU its `pivrel`, 1e-3, as its pivot
+V. Of a block with a layout, a metered testbench holds its extraction's wiring
+since 2026-12 (signoff.md, "Sign-off simulates the netlist that a target's spec
+check simulates after layout ..."). An ordinary transient of an extraction can
+take SPARSE twice KLU's time or more (below), but of the metered extractions
+that were compared KLU gave the same results in no reliably shorter time, so
+they stay on SPARSE. ngspice gives KLU its `pivrel`, 1e-3, as its pivot
 tolerance (klusmp.c's `SMPreorder`), by which KLU keeps a diagonal entry as its
 pivot where it is a thousandth of its column's largest, and it factors again on
 that order through the transient (`klu_refactor`, which chooses no pivot);

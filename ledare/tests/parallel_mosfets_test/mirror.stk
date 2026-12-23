@@ -3,7 +3,8 @@
 
 """
     M1 and M2 in one row and M3, of as many fingers, in the next, whose gates one track joins: y
-    above it and z below it are wired alike.
+    above it and z below it are wired alike. z's one track carries M3's whole current, after layout
+    1.07 of what GF180MCU's m2 takes at its least width, so its m2 is wider.
 """
 
 pin_width = {"gf180mcuD": 600, "sky130A": 330}[pdk()]
@@ -37,5 +38,8 @@ layout(
                 bottom := rail(net("vss"), contacts(lower), vss_col),
             ],
         ),
+    ],
+    statements = [
+        min_width([net("z")], 330, layers = ["m2"]),
     ],
 )

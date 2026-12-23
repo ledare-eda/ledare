@@ -4,26 +4,29 @@
 # proto-file: ledare/exceptions.proto
 # proto-message: ledare.Exceptions
 
-# Guideline declines and transient figures for the buffer's second stage
+# Accepted check shortfalls, guideline declines and transient figures for the
+# buffer's second stage
 # (`inverter_x3`), a variant of `//blocks/inverter`.
 
 target: "inverter_x3"
 
 # The logic blocks' own figure for the transients of their core devices on each
-# PDK, in place of the figures that hold them at DC, each the blocks' measured
-# worst rounded up with a margin, as each reason says: on gf180mcuD 1.040 of the
-# figure (inverter_x3's `MN: V_GS`) and 2.7 % of a 5 ns period past it (the
-# inverter's and the buffer's `V_GD`), on sky130A 1.085 (the buffer's
-# `X1/MN: V_GS`) and 3.5 % of a 2 ns period (the inverter's and the buffer's
-# `V_GD`), with their inputs from copies of the gate that they drive.
+# PDK, in place of the figures that hold them at DC. After layout, with their
+# inputs from copies of the gate that they drive, the blocks' worst peak is
+# 1.044 of the DC figure on gf180mcuD (inverter_x3's `MP: V_GB`) and 1.073 on
+# sky130A (its `MN: V_GB`). Their longest within the figure are 3.2 % of a 5 ns
+# period (the buffer's `X2/MN: V_GD`) and 5.0 % of a 3 ns one (the inverter's
+# `MP: V_GB`). A PMOS's `V_GB` lasts longer in the buffer and inverter_x3, up to
+# 14 %, which each lists in its exceptions file: its n-well settles slowly.
 transient_figure {
   pdk: "gf180mcuD"
   device_class: "core"
   peak: 1.05
   duty: 0.05
-  why: "1.05 of GF180MCU's 3.63 V DC maximum for at most 5 % of each period is "
-       "the logic blocks' measured worst rounded up with a margin: 1.04 of it, "
-       "past it for at most 2.7 % of a period, at 1.1 of the supply alone, "
+  why: "1.05 of GF180MCU's 3.63 V DC maximum for at most 5 % of each period "
+       "covers what the logic blocks' transients measure after layout, 1.04 of "
+       "it, past it for at most 3.2 % of a period, but a PMOS's gate-to-body "
+       "voltage where its n-well settles slowly, which a block lists: at 1.1 of the supply alone, "
        "where the supply is the maximum itself, and at most 3.44 V at 3.3 V, "
        "with their inputs driven from copies of the gate that they drive; it "
        "is the block's judgment, not GF's figure, and no lifetime was "
@@ -43,10 +46,11 @@ transient_figure {
   duty: 0.05
   why: "1.10 of the 1.95 V where SKY130's models of its 1.8 V devices are "
        "valid, and of Ledare's rough estimate of their gate-to-body voltage at "
-       "the same figure, for at most 5 % of each period is the logic blocks' "
-       "measured worst rounded up with a margin: 1.085 of it, past it for at "
-       "most 3.5 % of a period, at 1.083 of the supply, and at 1.8 V at most "
-       "1.009 of it for 0.41 % of a period, with their inputs driven from "
+       "the same figure, for at most 5 % of each period covers what the "
+       "logic blocks' transients measure after layout, 1.073 of it, past it "
+       "for at most 2.8 % of a period, and the inverter's PMOS's gate-to-body "
+       "voltage for 5.0 %, but that voltage where the n-well settles more "
+       "slowly, which a block lists: at 1.083 of the supply, with their inputs driven from "
        "copies of the gate that they drive; it is the block's judgment, not "
        "SkyWater's figure, and no lifetime was computed: the models are used "
        "up to a tenth past their validated range, for at most a twentieth of "
@@ -54,6 +58,57 @@ transient_figure {
        "something, where SkyWater gives no figure for a transient and no limit "
        "for these devices' life (decisions/signoff.md, \"A block may hold its "
        "devices' transients to a figure of its own, ...\")"
+}
+
+# What its activity puts beyond the voltage figures that hold DC for longer than
+# that figure holds, or that it doesn't hold: its PMOS's n-well, which settles
+# slowly (README.md, "Electromigration").
+known_violation {
+  check: "voltages"
+  pdk: "gf180mcuD"
+  why: "the PMOS's n-well, which reaches vdd's pin through the well's "
+       "resistance, about 2 kOhm in the extraction, is kicked above it as "
+       "the output's edge couples to it through the drain's junction, and "
+       "puts the PMOS's gate-to-body voltage past 3.63 V, GF180MCU's DC "
+       "maximum, by at most 4 % of it, and by less for 14 % of each period "
+       "as the well settles, longer than the logic blocks' own figure for "
+       "their transients holds (`transient_figure`), at 1.1 of the supply "
+       "alone, where the supply is the maximum itself; listed, as the "
+       "block's other excursions are (decisions/signoff.md, \"A switching "
+       "block lists each node that its activities kick past a rail, ...\")"
+  item { name: "vdd: overshoot" at_most: 1.06 }
+}
+
+known_violation {
+  check: "voltages"
+  pdk: "sky130A"
+  why: "the PMOS's gate, kicked below ground through its overlap with the "
+       "output, and its n-well, which reaches vdd's pin through the well's "
+       "resistance and is kicked above it as the output's edge couples to "
+       "it through the drain's junction, put the gate-to-body voltage past "
+       "Ledare's rough estimate of it, 1.95 V, by at most 3 % of it, and "
+       "by less for 12 % of each period as the well settles, longer than "
+       "the logic blocks' own figure for their transients holds "
+       "(`transient_figure`), at the use's highest supply, 1.949 V; "
+       "listed, as the block's other excursions are (decisions/signoff.md, "
+       "\"A switching block lists each node that its activities kick past "
+       "a rail, ...\")"
+  item { name: "a: overshoot" at_most: 1.04 }
+}
+
+known_violation {
+  check: "voltages"
+  pdk: "sky130A"
+  why: "the PMOS's n-well, which reaches vdd's pin through the well's "
+       "resistance, is kicked below vdd as the output falls and couples to "
+       "it through the drain's junction, so that the source, at vdd, "
+       "forward-biases its junction with the well by 0.114 V, past the 0.1 "
+       "V that SKY130's models cover, for 0.5 % of each period, at fs and "
+       "the use's highest supply; both are on vdd, so no node puts it "
+       "there, and the item is listed; listed, as the block's other "
+       "excursions are (decisions/signoff.md, \"A switching block lists "
+       "each node that its activities kick past a rail, ...\")"
+  item { name: "MP: forward V_SB" at_most: 1.22 }
 }
 
 # The devices at its rows' outer ends whose sources are on their bodies, which

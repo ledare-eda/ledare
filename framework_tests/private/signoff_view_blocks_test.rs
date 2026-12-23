@@ -368,22 +368,14 @@ fn inverter_sky130a_and_gf180mcud_signoff_views_render_cleanly() {
         Some("10 past 1 (block's transient figure)")
     );
     assert_eq!(vt["share"]["caption_class"].as_str(), Some("dim"));
-    // Voltages: junctions on inverter has Worst.within preserved in detail notes
-    // and a muted caption explaining its within-tolerance dot past 1.
+    // Voltages: junctions on inverter are each within their figure, so the
+    // strip has no caption.
     let vj = sky_rules
         .iter()
         .find(|r| r["check"].as_str() == Some("Voltages: junctions"))
         .expect("Voltages: junctions row");
     assert_eq!(vj["rating"].as_str(), Some("OK"));
-    assert_eq!(
-        vj["share"]["caption_text"].as_str(),
-        Some("1 past 1 (within tolerance)")
-    );
-    assert_eq!(vj["share"]["caption_class"].as_str(), Some("dim"));
-    assert!(
-        !vj["notes"].as_array().unwrap().is_empty(),
-        "Worst.within explanation should be shown in detail notes"
-    );
+    assert_eq!(vj["share"]["caption_text"].as_str(), None);
 
     let gf = assert_block_page(&rf, "INVERTER_GF180_VIEW", "inverter", "gf180mcuD");
     let gf_guide = gf["parts"][1]["rows"].as_array().unwrap();
@@ -619,14 +611,14 @@ fn buffer_gf180mcud_and_sky130a_views_show_inherited_hot_carriers_and_legend() {
         .map(|it| (it["item"].as_str().unwrap(), it["accepted_label"].as_str()))
         .collect();
     assert_eq!(sky_over.len(), 4);
-    assert!(
-        sky_over.contains(&("X1/MN: V_DS", Some("known violation"))),
-        "X1/MN: V_DS is strictly worse in buffer and must stay parent-owned: {sky_over:?}"
-    );
-    for inh_name in ["X1/MP: V_DS", "X2/MN: V_DS", "X2/MP: V_DS"] {
+    for own_name in ["X1/MN: V_DS", "X1/MP: V_DS", "X2/MN: V_DS"] {
         assert!(
-            sky_over.contains(&(inh_name, Some("inherited"))),
-            "{inh_name} must inherit on sky130A: {sky_over:?}"
+            sky_over.contains(&(own_name, Some("known violation"))),
+            "{own_name} is strictly worse in buffer and must stay parent-owned: {sky_over:?}"
         );
     }
+    assert!(
+        sky_over.contains(&("X2/MP: V_DS", Some("inherited"))),
+        "X2/MP: V_DS must inherit on sky130A: {sky_over:?}"
+    );
 }

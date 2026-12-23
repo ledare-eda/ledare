@@ -45,12 +45,16 @@ message PoolReadings {
   // order of the pool's logical entries, one for each condition, those of a
   // group naming the reading that holds their values (`Reading.same_as`)
   // (signoff/measure/pool_readings.rs), of a check that reads the
-  // currents.
+  // currents: of a pool that simulated the block's extraction, each device's,
+  // its units' together.
   repeated Reading currents = 6;
 
   // Each DC state's terminals' voltages and each activity's over its period
   // at each condition, of a check that reads them: `voltages`' `states`, in
-  // their order, and then its `periods`, in theirs.
+  // their order, and then its `periods`, in theirs. Of a pool that simulated
+  // the block's extraction, they, and the hot carrier check's channels, are of
+  // each unit of each device, a finger or a card, by the device's name in the
+  // flat netlist and the unit's card, `M5#X12`.
   repeated Reading voltages = 7;
 
   // The words of the error that the check reports that `prepared` or
@@ -303,6 +307,24 @@ message PoolReadings {
     repeated StoredDevice devices = 7;
     // The plot's file as the readings action read it.
     StoredShape shape = 8;
+    // Of the electromigration check's currents of an extraction: the current
+    // that charges the wiring of each net, which its devices' terminals share
+    // (`StoredTerminal.wire`).
+    repeated StoredWire wires = 9;
+  }
+
+  // The current into a net's wiring: what enters the block at its port of the
+  // net, `port`'s column, one or, of a net inside the block, none, less what
+  // enters the units on it, `taken`'s columns.
+  message StoredWire {
+    repeated uint32 port = 1;
+    repeated uint32 taken = 2;
+  }
+
+  // The part `weight` of the current of `Stored.wires`' `wire`th.
+  message StoredShare {
+    uint32 wire = 1;
+    double weight = 2;
   }
 
   // What a `Stored` holds of the plot that it names, as the readings action
@@ -349,6 +371,13 @@ message PoolReadings {
     // every point, reading no column of the plot (`column` is unused, `signed`
     // must be absent, and `first` must be exactly +0.0, checked by bit pattern).
     bool zero = 5;
+    // More columns to add to `column`: of the current into a terminal of a
+    // device that an extraction has as several units, each unit's own
+    // (`column` the first's). Absent of a channel's current and of `zero`.
+    repeated uint32 added = 6;
+    // Of a terminal of the electromigration check's currents of an extraction:
+    // what its net's wiring takes nearest it, added to the columns' sum.
+    StoredShare wire = 7;
   }
 
   // The columns that sign a channel's current: its drain's voltage and its

@@ -114,7 +114,7 @@ class HeaviestTest(unittest.TestCase):
         self.assertTrue(
             listed.startswith(
                 f"query heaviest_activity: activity {ACTIVITY}, the electromigration pool"
-                " of the schematic-level circuit, 15 calls\n"
+                " of the extracted netlist, 15 calls\n"
             ),
             listed[:200],
         )

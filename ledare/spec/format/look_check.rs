@@ -545,10 +545,10 @@ impl Checker<'_> {
                 }
             }
             let refusal = match (vector.word, source) {
-                // An activity's pool simulates the schematic-level circuit,
-                // whatever the target reads.
+                // An activity's pool publishes the paths of the schematic,
+                // whatever it simulates and the target reads.
                 (_, Source::Activity) if vector.kind == Kind::ExtractedNet => Some(
-                    "names a net of an extracted circuit, and an activity's query reads the schematic's: read a net of the schematic, as v(net(\"DUT/tail\")), or a terminal, as v(term(\"DUT/M1.d\"))",
+                    "names a net of an extracted circuit, and an activity's query names what it reads as the schematic does: read a net of the schematic, as v(net(\"DUT/tail\")), or a terminal, as v(term(\"DUT/M1.d\"))",
                 ),
                 // The voltage at a pin, which the capture of a test's bias
                 // point or the look's own doesn't hold; an activity's capture

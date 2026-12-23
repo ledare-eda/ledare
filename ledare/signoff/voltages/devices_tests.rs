@@ -245,3 +245,43 @@ fn the_walk_takes_the_last_module_of_a_name_and_refuses_a_device_of_no_kind() {
         Err(Raised::new(Class::ValueError, "device 'R9' has no kind"))
     );
 }
+
+/// The devices that a pool's readings name by their units, as those of an
+/// extraction, are one unit of themselves, read by each; one that they name as
+/// it is stays whole, and the ports' voltages are no device's.
+#[test]
+fn a_device_is_read_by_its_units() {
+    let dut = Package {
+        top: "top".to_string(),
+        modules: vec![module("top", &["M1", "M2"], &[])],
+        ..Default::default()
+    };
+    let mut devices = flat_devices(&dut).expect("the devices");
+    for device in &mut devices {
+        let Some(device::Kind::Mosfet(mosfet)) = &mut device.device.kind else {
+            panic!("a MOSFET");
+        };
+        (mosfet.fingers, mosfet.multiplier) = (4, 2);
+    }
+    let names = ["M1#X0", "M1#X7", PORTS, "M2"].map(str::to_string);
+    let found = with_units(devices, names.iter());
+    let read: Vec<(&str, &[String], i32, i32)> = found
+        .iter()
+        .map(|placed| {
+            let Some(device::Kind::Mosfet(mosfet)) = &placed.device.kind else {
+                panic!("a MOSFET");
+            };
+            (
+                placed.flat.as_str(),
+                &placed.units[..],
+                mosfet.fingers,
+                mosfet.multiplier,
+            )
+        })
+        .collect();
+    assert_eq!(
+        read,
+        [("M1", &names[..2], 1, 1), ("M2", &names[3..], 4, 2),]
+    );
+    assert_eq!((device_of("M1#X7"), device_of("XX1.M2")), ("M1", "XX1.M2"));
+}

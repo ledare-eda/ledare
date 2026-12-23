@@ -52,6 +52,7 @@ fn what_each_check_reads() {
         voltages,
         periods,
         channels,
+        wires: false,
         dut,
         steering,
         children,
@@ -65,7 +66,10 @@ fn what_each_check_reads() {
             ),
             (
                 "electromigration",
-                reads(true, false, true, false, false, true, true)
+                Reads {
+                    wires: true,
+                    ..reads(true, false, true, false, false, true, true)
+                }
             ),
             (
                 "high_voltage_wells",
@@ -680,7 +684,7 @@ fn pool_with(
     let dut = mirror();
     let em = Electromigration {
         hooks: Some(Box::new(hooks.clone())),
-        dut: &dut,
+        dut: (&dut).into(),
         metering: signoff_measure::transform::Metering::All,
     };
     let mut file = Simulations::new(&[]);
@@ -1785,6 +1789,7 @@ impl Program {
             answers: runfile_path("GF180MCUD_POOL_ANSWERS"),
             max_conditions: Some(1),
             circuit_only: false,
+            block_under_test: None,
         };
         std::fs::write(&paths.circuit, mirror().encode_to_vec()).expect("the circuit");
         std::fs::write(&paths.parameters, b"").expect("the parameters");

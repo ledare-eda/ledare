@@ -1244,7 +1244,9 @@ and 1.1 of the supply, a `vss` strap joined at one end carries 0.621 mA per µm
 on average over the slewing, 0.93 of the limit (0.619, 0.92, at `idle` before
 step 8c), and a `vdd` strap's landing on the bottom rail 0.164 mA a cut on its
 two `via1`s, 0.91; the tail's `m3` column, at its least width, 0.70, its 265 µA
-3.9 % more than at tt and the nominal supply.
+3.9 % more than at tt and the nominal supply. Those are of the schematic. After
+layout, which the test simulates since 2026-12, the `vss` strap carries the most
+at `idle`, 0.662 mA per µm at ff and 1.1 of the supply, 0.99 of the limit.
 
 Its inputs are a differential pair (`M1`/`M2` mirrored), so the spec says which
 of its hooks hold each input above the other (decisions/specs.md, "A block with
