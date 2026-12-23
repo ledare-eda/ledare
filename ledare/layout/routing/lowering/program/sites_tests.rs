@@ -7587,6 +7587,58 @@ mod dead_zones {
     }
 }
 
+/// A base via whose m3 a site alone wires, on a net that a statement keeps at
+/// one cut: the via's pad on m3, which it has alone in the base, is larger than
+/// the one that the site leaves it. The site's m3 comes back below it, too near
+/// for the larger pad, and stays ordered below it.
+#[test]
+fn a_wire_below_a_via_whose_pad_a_site_shrinks_stays_ordered_below_it() {
+    let mut m = empty("sky130A");
+    m.stated.push(Statement {
+        kind: Some(StatementKind::SingleCuts(Box::new(
+            parameters_rust_proto::ledare::SingleCuts {
+                nets: vec!["n1".into()],
+                why: Some("the test's".into()),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    });
+    let via =
+        |name: &str, below: &str, above: &str| request_testing::via(name, below, above, None, None);
+    pin(&mut m, "up", "n1", "m2", (-250, 8000, 250, 11000));
+    pin(&mut m, "right", "n1", "m2", (8000, -250, 11000, 250));
+    pin(&mut m, "out", "n1", "m3", (8000, -4000, 11000, 0));
+    the_graph(&mut m).nodes.push(via("w", "m2", "m3"));
+    the_graph(&mut m).segments.extend([
+        seg("u", "m2", "w", "up", Direction::UP),
+        seg("r", "m2", "w", "right", Direction::RIGHT),
+    ]);
+    the_graph(&mut m).sites.push(graph::Site {
+        name: "s1".into(),
+        family: "test".into(),
+        alternatives: vec![graph::Alternative {
+            name: "only".into(),
+            nodes: vec![
+                via("s1.a", "m3", "m4"),
+                via("s1.b", "m3", "m4"),
+                request_testing::junction("s1.k", "m4", false),
+            ],
+            segments: vec![
+                seg("s1.1", "m3", "w", "s1.a", Direction::UP),
+                seg("s1.2", "m4", "s1.a", "s1.k", Direction::LEFT),
+                seg("s1.3", "m4", "s1.k", "s1.b", Direction::DOWN),
+                seg("s1.4", "m3", "s1.b", "out", Direction::RIGHT),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let plain = lowered_plain(&m, &[("s1".into(), "only".into())]).expect("a plain drawing");
+    let drawn = lowered(&m).expect("a drawing");
+    assert_eq!(key(&drawn, 0), key(&plain, 0));
+}
+
 /// A site's wide m4 that ends at a base via, of narrow wires of its own, and
 /// another site's via beside it, right of the via's pads and not of the wide
 /// wire's end, which it stands below.

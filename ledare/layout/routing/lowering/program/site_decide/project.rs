@@ -571,8 +571,13 @@ pub(super) fn project_solution<S: Solver + Clone>(
     let own = projected.kept_choices.iter().map(CutChoice::every_way);
     let cuts: Vec<CutChoice> = (ctx.given.every.iter().cloned())
         .chain(own)
-        .filter_map(|c| {
+        .filter_map(|mut c| {
             let taken = c.options[*decided.chosen.get(&c.name)?].clone();
+            for (via, cuts) in &mut c.members {
+                if let Some(lost) = projected.dropped_targets.get(via.as_str()) {
+                    cuts.retain(|cut| !lost.contains(cut));
+                }
+            }
             Some(CutChoice {
                 options: vec![taken],
                 ..c

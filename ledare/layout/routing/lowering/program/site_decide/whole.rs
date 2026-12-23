@@ -12,7 +12,7 @@
 //! would find the first broken.
 
 use std::cell::RefCell;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use buffa::EnumValue;
@@ -26,6 +26,7 @@ use placing::{Footprint, PieceWidths};
 use results::{Clusters, CutChoice, SideDecided};
 
 use super::Context;
+use crate::site_locals::shape_key;
 use crate::{Assembled, Error};
 
 /// The graph that the alternatives `active` make of the base's `found`, at the
@@ -88,7 +89,9 @@ impl<S: Solver + Clone> Whole<'_, '_, S> {
     }
 
     /// Gives each of `sides` the first side of the four on which all of its
-    /// via's pads stand of all of its item, where one holds; else leaves it.
+    /// via's pads stand of all of its item, where one holds; else leaves it. A
+    /// pad of the base's that an alternative does away with counts too, which
+    /// can but leave a side as it was, or give one that holds without it.
     pub(super) fn sides(&self, sides: &mut [SideDecided]) -> Result<(), Error> {
         let tech = self.ctx.given.tech;
         let (runs, widths) = (self.runs(), self.widths());
@@ -134,8 +137,10 @@ impl<S: Solver + Clone> Whole<'_, '_, S> {
     /// `orders`, with those of the solve's own that the point breaks, of two
     /// items as the alternatives make them, stated as the point has the two on
     /// each layer: by another of `orders` that says so already, else by the
-    /// first of the four directions that holds. A layer on which none does is
-    /// left out, for the drawing's proof to judge.
+    /// first of the four directions that holds. On a layer on which none does,
+    /// an order stays as it was found: the drawing proves a pair apart by its
+    /// orders, so one left out would be missed even where the two stand far
+    /// enough apart.
     pub(super) fn orders(&self, orders: Vec<SpatialOrder>) -> Result<Vec<SpatialOrder>, Error> {
         let made: BTreeSet<&str> = self
             .active
@@ -199,12 +204,17 @@ impl<S: Solver + Clone> Whole<'_, '_, S> {
                 if kept.iter().any(said) {
                     continue;
                 }
+                let mut stated = SpatialOrder {
+                    layers: vec![layer.clone()],
+                    ..o.clone()
+                };
                 for option in directions(&o.items, layer, &runs) {
                     if holds(&option)? {
-                        kept.push(option);
+                        stated = option;
                         break;
                     }
                 }
+                kept.push(stated);
             }
         }
         Ok(kept)
@@ -223,24 +233,47 @@ impl<S: Solver + Clone> Whole<'_, '_, S> {
             .or_else(|| pinned.get(variable).map(|&v| v.into()))
     }
 
-    /// What an order of the solve's own reads of `items`: each item's shapes,
-    /// the base's and those that each alternative makes of it.
+    /// What an order of the solve's own reads of `items`. An alternative that
+    /// changes an item has every shape of it there, those of the base that it
+    /// leaves among them: so an item's shapes are the base's that no
+    /// alternative does away with, as one that wires a via's metal does with
+    /// the pad that the via had there alone, and those that each adds. The
+    /// rooms are all of theirs, as the drawing holds the bounds that the solve
+    /// read of the base's too.
     fn order_spaces(&self, items: &BTreeSet<String>) -> OrderSpaces<'_> {
         let base = &self.found.order_spaces;
+        let none = Vec::new();
         let mut extents: Ordered<String, Vec<Footprint>> = Ordered::new();
         let mut rooms: Ordered<String, Vec<Footprint>> = Ordered::new();
         for item in items {
-            let (mut shapes, mut kept) = (Vec::new(), Vec::new());
-            if let Some(own) = base.own.get(item) {
-                shapes.extend(own.iter().cloned());
-            } else {
-                shapes.extend(base.extents.get(item).into_iter().flatten().cloned());
-                kept.extend(base.rooms.get(item).into_iter().flatten().cloned());
-            }
+            let mut kept: Vec<Footprint> = Vec::new();
+            let found = match base.own.get(item) {
+                Some(own) => own,
+                None => {
+                    kept.extend(base.rooms.get(item).into_iter().flatten().cloned());
+                    base.extents.get(item).unwrap_or(&none)
+                }
+            };
+            let mut shapes = found.clone();
+            let of_base: HashSet<_> = found.iter().map(shape_key).collect();
             for &n in self.active {
-                for (f, room) in &self.ctx.locals[n].order_shapes {
-                    if f.object() == item {
-                        if *room { &mut kept } else { &mut shapes }.push(f.clone());
+                let of_item = |(f, _): &&(Footprint, bool)| f.object() == item;
+                let of: Vec<_> = (self.ctx.locals[n].order_shapes.iter())
+                    .filter(of_item)
+                    .collect();
+                if of.is_empty() {
+                    continue;
+                }
+                let has: HashSet<_> = of.iter().map(|(f, _)| shape_key(f)).collect();
+                shapes.retain(|f| {
+                    let key = shape_key(f);
+                    !of_base.contains(&key) || has.contains(&key)
+                });
+                for (f, room) in of {
+                    if *room {
+                        kept.push(f.clone());
+                    } else if !of_base.contains(&shape_key(f)) {
+                        shapes.push(f.clone());
                     }
                 }
             }

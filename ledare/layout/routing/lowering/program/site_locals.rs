@@ -624,7 +624,7 @@ fn private_choices(
 /// A footprint's identity across two models of the graph (`shape_key`):
 /// its owner, layer, net and edges, but not what it joins, which an
 /// alternative may add to.
-fn shape_key(f: &Footprint) -> (String, String, String, [Expr; 4]) {
+pub(crate) fn shape_key(f: &Footprint) -> (String, String, String, [Expr; 4]) {
     (
         f.owner.clone(),
         f.layer.clone(),
