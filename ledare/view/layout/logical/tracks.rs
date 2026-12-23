@@ -618,9 +618,18 @@ pub(super) fn discover(
                     grp_slot.insert(ge.clone(), lo_s.unwrap_or(0));
                 }
             }
-            // Such a lane stands no lower than any lane that it stands above. Two
-            // of them keep their order, as what the lower one stands above, the
-            // upper one does too.
+            // A lane stands no higher than any lane that stands above it, and one
+            // of the topless no lower than any lane that it stands above. Two of
+            // them keep their order, as what the lower one stands above, the upper
+            // one does too.
+            let own_slots = grp_slot.clone();
+            for (upper, slot) in &own_slots {
+                for lower in &reach_y_cache[upper] {
+                    if let Some(s) = grp_slot.get_mut(lower) {
+                        *s = (*s).max(*slot);
+                    }
+                }
+            }
             let placed = grp_slot.clone();
             for (ge, hi) in topless {
                 let slot = reach_y_cache[&ge]
@@ -640,7 +649,6 @@ pub(super) fn discover(
                     .collect();
                 let packed = pack_ir_lanes(
                     &slot_ents,
-                    &dag_edges,
                     &reach_y_cache,
                     &grp_is_wire,
                     &grp_xspan,
@@ -796,7 +804,6 @@ pub(super) fn discover(
 
 fn pack_ir_lanes(
     slot_ents: &[String],
-    dag_edges: &BTreeMap<String, BTreeMap<String, String>>,
     reach_y: &BTreeMap<String, BTreeSet<String>>,
     grp_is_wire: &BTreeMap<String, bool>,
     grp_xspan: &BTreeMap<String, (f64, f64)>,
@@ -808,13 +815,13 @@ fn pack_ir_lanes(
     let s_set: BTreeSet<&str> = slot_ents.iter().map(String::as_str).collect();
     let mut indeg: BTreeMap<&str, usize> = slot_ents.iter().map(|e| (e.as_str(), 0)).collect();
     let mut sub_adj: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    // Every order between two lanes of the slot, through others too, as through a
+    // row of another frame.
     for u in slot_ents {
-        if let Some(nbrs) = dag_edges.get(u) {
-            for v in nbrs.keys() {
-                if s_set.contains(v.as_str()) {
-                    sub_adj.entry(u.as_str()).or_default().push(v.as_str());
-                    *indeg.entry(v.as_str()).or_insert(0) += 1;
-                }
+        for v in reach_y.get(u).into_iter().flatten() {
+            if v != u && s_set.contains(v.as_str()) {
+                sub_adj.entry(u.as_str()).or_default().push(v.as_str());
+                *indeg.entry(v.as_str()).or_insert(0) += 1;
             }
         }
     }
@@ -846,31 +853,41 @@ fn pack_ir_lanes(
     }
     // Where no order says, a row's own lanes stand next to it: those of the row
     // over the slot first, then the lanes of no row, then those of the row under it.
-    let next_to = |e: &str| match grp_owned.get(e) {
+    // A lane goes with the first of these that it or a lane below it is of, so that
+    // the three keep every order.
+    let own_part = |e: &str| match grp_owned.get(e) {
         Some((_, false)) => 0,
         None => 1,
         Some((_, true)) => 2,
     };
+    let part: BTreeMap<&str, u8> = slot_ents
+        .iter()
+        .map(|e| {
+            let below = sub_adj.get(e.as_str()).into_iter().flatten();
+            let first = below.map(|&v| own_part(v)).fold(own_part(e), u8::min);
+            (e.as_str(), first)
+        })
+        .collect();
     topo.sort_by(|&a, &b| {
         let ga = &a[2..];
         let gb = &b[2..];
-        lvl[a]
-            .cmp(&lvl[b])
-            .then_with(|| next_to(a).cmp(&next_to(b)))
+        part[a]
+            .cmp(&part[b])
+            .then_with(|| lvl[a].cmp(&lvl[b]))
             .then_with(|| (!grp_is_wire[ga]).cmp(&(!grp_is_wire[gb])))
             .then_with(|| grp_xspan[ga].0.total_cmp(&grp_xspan[gb].0))
             .then_with(|| a.cmp(b))
     });
 
-    let mut packed: Vec<(bool, usize, Vec<String>)> = Vec::new();
+    let mut packed: Vec<(bool, (u8, usize), Vec<String>)> = Vec::new();
     for e in topo {
         let g = &e[2..];
         let is_w = grp_is_wire[g];
-        let elvl = lvl[e];
+        let place = (part[e], lvl[e]);
         let span = grp_xspan[g];
         let mut placed = false;
-        for (pw, plvl, members) in &mut packed {
-            if *pw != is_w || *plvl != elvl {
+        for (pw, at, members) in &mut packed {
+            if *pw != is_w || *at != place {
                 continue;
             }
             let ok = members.iter().all(|m| {
@@ -887,7 +904,7 @@ fn pack_ir_lanes(
             }
         }
         if !placed {
-            packed.push((is_w, elvl, vec![e.to_owned()]));
+            packed.push((is_w, place, vec![e.to_owned()]));
         }
     }
     packed.into_iter().map(|(w, _, m)| (w, m)).collect()
@@ -1060,27 +1077,42 @@ mod tests {
 
     #[test]
     fn a_rows_own_lanes_stand_next_to_it_where_no_order_says() {
-        let ents = ["G:free", "G:of_lower", "G:of_upper"].map(str::to_owned);
-        let names = ["free", "of_lower", "of_upper"];
+        let names = ["free", "high", "of_lower", "of_upper"];
+        let ents = names.map(|n| format!("G:{n}"));
         let is_wire = names.map(|n| (n.to_owned(), true)).into();
         let xspan = names.map(|n| (n.to_owned(), (0.0, 100.0))).into();
         let owned = BTreeMap::from([
             ("G:of_lower".to_owned(), ("lower".to_owned(), true)),
             ("G:of_upper".to_owned(), ("upper".to_owned(), false)),
         ]);
-        let none = BTreeMap::new();
-        let lanes = pack_ir_lanes(&ents, &none, &BTreeMap::new(), &is_wire, &xspan, &owned);
-        let order: Vec<&str> = lanes.iter().map(|(_, m)| m[0].as_str()).collect();
-        assert_eq!(order, ["G:of_upper", "G:free", "G:of_lower"]);
+        let order = |reach: &BTreeMap<String, BTreeSet<String>>| -> Vec<String> {
+            pack_ir_lanes(&ents, reach, &is_wire, &xspan, &owned)
+                .into_iter()
+                .map(|(_, members)| members[0].clone())
+                .collect()
+        };
+        assert_eq!(
+            order(&BTreeMap::new()),
+            ["G:of_upper", "G:free", "G:high", "G:of_lower"]
+        );
+        // `high` above `free`: the two stay outside the lower row's lane.
+        let above = |upper: &str, lower: &str| {
+            BTreeMap::from([(upper.to_owned(), BTreeSet::from([lower.to_owned()]))])
+        };
+        assert_eq!(
+            order(&above("G:high", "G:free")),
+            ["G:of_upper", "G:high", "G:free", "G:of_lower"]
+        );
+        // An order goes before it.
+        assert_eq!(
+            order(&above("G:of_lower", "G:free")),
+            ["G:of_upper", "G:high", "G:of_lower", "G:free"]
+        );
     }
 
     #[test]
     fn packs_disjoint_unordered_wires_into_one_lane_and_separates_ordered_ones() {
         let ents = vec!["g:a".to_owned(), "g:b".to_owned(), "g:c".to_owned()];
-        let mut dag: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
-        dag.entry("g:a".to_owned())
-            .or_default()
-            .insert("g:c".to_owned(), "above".to_owned());
         let reach = BTreeMap::from([("g:a".to_owned(), BTreeSet::from(["g:c".to_owned()]))]);
         let is_wire = BTreeMap::from([
             ("a".to_owned(), true),
@@ -1092,7 +1124,7 @@ mod tests {
             ("b".to_owned(), (30.0, 40.0)),
             ("c".to_owned(), (30.0, 40.0)),
         ]);
-        let lanes = pack_ir_lanes(&ents, &dag, &reach, &is_wire, &xspan, &BTreeMap::new());
+        let lanes = pack_ir_lanes(&ents, &reach, &is_wire, &xspan, &BTreeMap::new());
         assert_eq!(lanes.len(), 2);
         assert_eq!(lanes[0], (true, vec!["g:a".to_owned(), "g:b".to_owned()]));
         assert_eq!(lanes[1], (true, vec!["g:c".to_owned()]));

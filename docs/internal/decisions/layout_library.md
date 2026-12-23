@@ -5240,19 +5240,23 @@ and the tracks among them by their lowered ones (Logical shows what the text and
 the rows give, before the lowering chooses).
 
 **A script's Logical view stacks each frame apart, its rows by their placed
-heights, and stands a lane between the rows that it is ordered against.** A
-script has no index of its frames' tracks, so the view finds its lanes from the
-graph and gives each to one frame: that of most of the rows that it is ordered
-against or escapes to, or else the one whose rows it runs over. A lane stands
-right below the lowest row above it. Where no row is above it, it stands right
-above the topmost row below it, or above a lane that it is above, not at the top
-of its frame, where it read as standing outside a rail that nothing orders it
-against (the double tail's `clkb`, which the lowering stands under `vdd_top`).
-Where no order says, a row's own lanes stand next to it and the others outside
-them, as the box drawn around a row and its lanes takes in what stands between.
-*Rejected:* one stack for all frames (rows of two frames that stand side by side
-would be drawn one over the other); a lane in each frame that it crosses (it is
-one line, at one height).
+heights, and stands a lane by the rows that it is ordered against or escapes
+to.** A script has no index of its frames' tracks, so the view finds its lanes
+from the graph and gives each to one frame: that of most of the rows that it is
+ordered against or escapes to, or else the one whose rows it runs over. A row's
+own lane, one that escapes to the row and that no order holds against it, stands
+next to the row, on the side that it escapes to, as far as the orders let it.
+Any other lane stands right below the lowest row above it, or where no row is
+above it, right above the topmost row below it. It went to the top of its frame
+there, where it read as standing outside a rail that nothing orders it against
+(the double tail's `clkb`, which the lowering stands under `vdd_top`). A lane
+that no row bounds stands at the top. Two lanes that an order relates keep it,
+through a row or a lane of another frame too. Between two rows, where no order
+says, a row's own lanes stand next to it and the others outside them, as the box
+drawn around a row and its lanes takes in what stands between. *Rejected:* one
+stack for all frames (rows of two frames that stand side by side would be drawn
+one over the other); a lane in each frame that it crosses (it is one line, at
+one height).
 
 **A host page drives the layout view's focus through
 `root._layoutView.focus(spec)`, embedding the layout fragment as the

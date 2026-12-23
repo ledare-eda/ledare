@@ -948,6 +948,7 @@ impl ConstraintAnalysis {
             track_by_name,
             order_of_line,
             kind_of_line,
+            frame_stacks,
             ..
         } = tracks;
         let band_y = &y.band_y;
@@ -964,6 +965,12 @@ impl ConstraintAnalysis {
                     track_by_name
                         .get(line)
                         .map(|&i| raw_tracks[i].frame.as_str())
+                })
+                // A lane of points, which is no track.
+                .or_else(|| {
+                    let holds = |st: &[(char, String)]| st.iter().any(|(_, n)| n == line);
+                    let found = frame_stacks.iter().find(|(_, st)| holds(st));
+                    found.map(|(key, _)| key.as_str())
                 })
                 .unwrap_or("")
         };
