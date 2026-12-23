@@ -436,6 +436,26 @@ block yet needs); a sweep or a drawing in a tool's process that runs the edit
 too (a program of the tests' own in every tool's process, for one fixture that
 no sweep explores).
 
+**The example blocks simulate less than all of their extracted wiring, by a
+level that `blocks/pdks.bzl` names.** Nobody tapes them out, so what their
+checks after layout give is a test of Ledare, and all of the wiring would cost
+time for nothing. `EXAMPLE_PEX` is `"capacitance_only"`.
+`EXAMPLE_PEX_WITH_RESISTANCE`, `"aggressively_reduced"`, is for a block whose
+spec rests on its wires' resistance: a drop along them (`power_switch`,
+`buck_stage`, `current_dac`), a supply current that it lowers
+(`resistor_preamp`) or an edge that it damps (`strongarm`). A new block takes
+the first unless its spec fails with it or holds a drop. Four state no
+reduction. The inverter and the buffer are what a reader copies first, and cost
+nothing. The OTA runs as a block for a chip does. The mirror bank is about a
+difference between outputs that a reduction changes by more than its layout
+does. LVS, DRC and the symmetry check read the full extraction of every block,
+so uneven wiring still fails, but a route that only grows longer no longer fails
+a spec whose block has the capacitance alone. *Rejected:* the level written in
+each BUILD file (an agent that copies the file copies the level, where a name
+from this repository's `pdks.bzl` fails to load); one level for all (three specs
+fail with the capacitance alone, and the others would pay for resistance that
+they don't need).
+
 **Generated checks have a tag per check and aggregate suites over the real
 blocks and their variants.** Each block and variant declares
 `<name>_<check>_tests`, a `test_suite` with the check's tag

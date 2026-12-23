@@ -193,6 +193,10 @@ ledare_block(
     parameters_files = _PARAMETERS_FILES,
     parameters_message = "blocks.mirror_bank.MirrorBankParameters",
     pdks = PDKS,
+    # All of the wiring: the bank is about how alike its outputs are, which a
+    # reduction changes by more than the layout does
+    # (docs/internal/rc_reduction.md, "Measured accuracy").
+    pex = "full",
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",

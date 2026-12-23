@@ -4,7 +4,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//blocks:pdks.bzl", "PDKS")
+load("//blocks:pdks.bzl", "EXAMPLE_PEX_WITH_RESISTANCE", "PDKS")
 load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_verification")
@@ -98,6 +98,7 @@ ledare_block(
     parameters_files = _PARAMETERS_FILES,
     parameters_message = "blocks.resistor_preamp.ResistorPreampParameters",
     pdks = PDKS,
+    pex = EXAMPLE_PEX_WITH_RESISTANCE,
     requirements_files = {
         process: ":values_resistor_preamp_requirements_" + process
         for process in _PARAMETERS_FILES

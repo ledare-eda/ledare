@@ -64,6 +64,24 @@ these simulations do not independently physically calibrate the parasitics.
 [docs/writing_a_block.md](../docs/writing_a_block.md) walks through a block's
 files.
 
+## Extracted wiring
+
+These blocks are examples, which nobody tapes out, so most of their checks after
+layout simulate less than all of the extracted wiring
+([`pex`](../docs/writing_a_block.md#how-much-of-the-wiring-a-simulation-has)).
+Don't copy that into a block for a chip, which states no `pex` and so has all of
+its wiring.
+
+| Blocks | What their simulations after layout have |
+| -- | -- |
+| `inverter`, `inverter_x3`, `buffer`, `ota`, `mirror_bank` | All of the wiring |
+| `power_switch`, `buck_stage`, `current_dac`, `strongarm`, `strongarm_four_tracks`, `resistor_preamp` | Wiring reduced aggressively, as their specs rest on its resistance |
+| The others with a spec | The wiring's capacitance alone |
+
+The two levels are named in [pdks.bzl](pdks.bzl). The figures after layout in
+the blocks' READMEs are of the whole extraction, unless they say otherwise, so
+these checks' reports can differ from them.
+
 ## Area and power
 
 A sweep or a search ranks variants by the spec alone, so every block's spec

@@ -15,6 +15,7 @@ comparison_test(
     name = "boundary_test",
     size = "enormous",
     block = "strongarm",
+    stages = 4,
 )
 
 license_check(name = "license_query")

@@ -6,6 +6,7 @@
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//ledare/spec:simulation.bzl", "SimulationsInfo")
+load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:pdks.bzl", "pdk_estimate", "pdk_target")
 
 visibility("//framework_tests/private/reduction/...")
@@ -42,7 +43,7 @@ _ESTIMATES = {
     "sky130A": [],
 }
 
-def comparison_test(name, size, block = None, srcs = None, pools = None, extra_deps = [], crate_root = None):
+def comparison_test(name, size, block = None, srcs = None, pools = None, extra_deps = [], crate_root = None, stages = 1):
     """Run one private solver experiment on the selected PDKs.
 
     Args:
@@ -53,15 +54,23 @@ def comparison_test(name, size, block = None, srcs = None, pools = None, extra_d
       pools: Use a map from PDK to simulation pool instead of a named block.
       crate_root: Required for multiple source files.
       extra_deps: Additional Rust dependencies of this experiment.
+      stages: The named block's `simulation_stages`.
     """
     if bool(block) == bool(pools):
         fail("Give a block or a map of simulation pools")
     if block:
-        package, _, target = block.partition(":")
-        pools = {
-            pdk: "//blocks/%s:%s_%s_postlayout_simulations" % (package, target or package, pdk)
-            for pdk in _PDKS
-        }
+        # The block with all of its wiring, whatever `pex` it states.
+        pools = {}
+        for pdk in _PDKS:
+            full = "%s_full_%s" % (name, pdk)
+            ledare_sweep(
+                name = full,
+                block = "//blocks/" + block,
+                pdk = pdk,
+                simulation_stages = stages,
+                variants = {"base": json.encode({})},
+            )
+            pools[pdk] = ":%s_base_%s_postlayout_simulations" % (full, pdk)
     for pdk, pool in pools.items():
         _first_stage(
             name = name + "_stage_" + pdk,

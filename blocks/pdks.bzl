@@ -1,12 +1,24 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-"""PDK table for the example blocks under `//blocks/`."""
+"""What the example blocks under `//blocks/` share: their PDKs, and how much of
+their extracted wiring their checks simulate."""
 
 PDKS = {
     "gf180mcuD": "//pdks/gf180mcuD",
     "sky130A": "//pdks/sky130A",
 }
+
+# The example blocks' `pex` (docs/writing_a_block.md, "How much of the wiring a
+# simulation has"). They are examples and Ledare's own tests, which nobody
+# tapes out, so their checks save the time that all of the wiring would take.
+# A block for a chip states no `pex`, and has all of it, as the inverter and the
+# buffer do: don't copy these.
+EXAMPLE_PEX = "capacitance_only"
+
+# Of a block whose spec rests on its wires' resistance: on a drop along them, as
+# the power switch's, or on an edge that they damp, as the StrongARM's energy.
+EXAMPLE_PEX_WITH_RESISTANCE = "aggressively_reduced"
 
 PDK_RUNFILES_MANIFESTS = {
     "gf180mcuD": "//pdks/gf180mcuD:runfiles_manifest",
