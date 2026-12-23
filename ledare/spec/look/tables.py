@@ -60,7 +60,9 @@ class Tables:
     # and as simulated, its seed and its status, `measured`, `refused`,
     # `aborted` or `failed after`, with its error, and of a failure the log's
     # tail and of `failed after` the plot of the abort that it followed
-    # (proposals/done/looks.md, step 11).
+    # (proposals/done/looks.md, step 11); and of a look with a wiring ablation
+    # its case, `wiring_ablation`, and the capacitance that the case takes out,
+    # `wiring_ablation_capacitance`, null of any other call.
     calls: pa.Table
     # A row for each field of each call's result, as its measurement type
     # extracted it.

@@ -469,7 +469,8 @@ _look_plan = rule(
 # simulate, of its own pool, and of its activities' queries, of the block's
 # electromigration pool, with what its first round published of its
 # entries, each of which it builds where it isn't built (ledare/spec/look,
-# tables.rs, activity_rows.rs).
+# tables.rs, activity_rows.rs); and of a wiring ablation the figures' texts
+# (ablation_tables.rs).
 _look_tables = rule(
     implementation = _look_tables_impl,
     attrs = _LOOK_ATTRS,

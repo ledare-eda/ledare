@@ -625,9 +625,9 @@ ledare_look(
 )
 
 # The plan's listing has the extraction's cases, and the tables a figure of each,
-# whose effects are a gate's loads'. Not `manual`: of its 20 sessions one is the
-# block's check's, and the other 19 are transients of four transistors, 0.1 s of a
-# solver each (2026-12-23).
+# whose effects are a gate's loads', and its text the same. Not `manual`: of its
+# 20 sessions one is the block's check's, and the other 19 are transients of four
+# transistors, 0.1 s of a solver each (2026-12-23).
 py_test(
     name = "wiring_test",
     size = "small",

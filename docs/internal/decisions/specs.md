@@ -7406,6 +7406,56 @@ looks for the largest); a failure's case read off the message (a flat name
 doesn't give its path back, as a net may be named `X1.out`); a query of a net
 without a device let through (one refused case fails the pool's whole stage).
 
+**A look's wiring ablation writes each figure's table as text, one small file
+beside the Arrow tables, and its calls' cases into two columns of `calls.arrow`
+(#678, step 3).** The action that writes the tables writes
+`wiring_ablation/<query>/<measure>/<figure>.txt` (ablation_tables.rs), with no
+attribute, target or Python to ask for it.
+
+- **`calls.arrow` has `wiring_ablation`,** the case's name, by which a script
+  pairs cases, as a redraw moves a case's place in its call's id, **and
+  `wiring_ablation_capacitance`,** what it takes out, in F, null of an `R`; both
+  null of any other call. Only a look with the word has them, as an axis of the
+  block's own is a column only where a condition names it, so that every other
+  look's tables are the same to the byte.
+- **A file is named by the figure's field,** each run of characters but letters,
+  digits, `_`, `+` and `-` one dot, so that a shell needs no quotes. Its first
+  line is the field in full. Fields of one name share the file, each under its
+  own first line.
+- **Its head says what holds for every table:** how far a `pex` reduced the
+  wiring, by the tables' metadata's words, then why no net has an image and
+  which nets keep their resistance, by the plan's (`round::notes`).
+- **A table for each condition,** headed by the condition as simulated, by the
+  plan's words (`calls::shown`). The classes follow their reference, `C` or `R`,
+  each kind by the size of its effect on this figure, and those of equal effects
+  in the cases' order. What a case takes out is written as the plan writes it.
+- **A table's figures share one unit and one number of decimals,** so that its
+  points line up and a difference needs no unit: the prefix suits the largest
+  figure, and `all wiring` and the largest effect have four digits or more. No
+  figure has more than nine, as a smaller effect is the solver's noise. An
+  effect that the decimals don't show is 0 without a sign.
+- **What there is no number for is said, not left blank:** `unset` where the
+  type left the figure unset or its list is shorter, and `true` or `false` of a
+  boolean. A case that couldn't be measured is under a line of its own, with its
+  status and its error on one line. Without a figure of `all wiring` the table
+  says that there are no differences.
+- **The sum of a kind's classes is left out where one has no figure,** as a
+  partial sum would read as the classes acting on each other.
+- **A figure that no case changes has its file too,** so that a script needs no
+  rule for which files there are. A figure that no case measured has none, as
+  only a result says which fields it has; `calls.arrow` says why each failed.
+
+Tests: ablation_tables_tests.rs, and
+`//framework_tests/private/looks:wiring_test`, which holds a file's numbers to
+`figures.arrow`. *Why:* who asks which wiring does it wants the sorted table,
+and every reader would write the same join. *Rejected:* the columns in every
+look, null, as `activity` is (each look's tables would change for a word that
+few write); a function of the look's Python library, a target of its own, an
+attribute that asks for the text, or one file of every figure (the proposal's
+"Decided"); each figure with a prefix of its own (1.02 ns under 927 ps doesn't
+compare at a glance); a sum of the classes that have a figure, with a note (the
+number is what is read).
+
 **A look's query that simulates saves each net inside the block that its columns
 read of its analyses' plots, beside its type's probes and apart from them, and
 plans `altered(...)` and an instance written whole as instances of a bench held

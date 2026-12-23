@@ -4,20 +4,23 @@
 """A look's wiring ablation of the buffer's delays after layout: by its plan's
 listing, the cases of the extraction and the one session that is the check's, of
 all of the wiring; and by its tables, a figure of each case, whose effects are
-those of a gate's loads."""
+those of a gate's loads, and which its text gives as figures.arrow does."""
 
+import itertools
 import re
 import sys
 import unittest
 
 from ledare.spec.look.dumped import located
-from ledare.spec.look.tables import Tables, open_runfile
+from ledare.spec.look.tables import Tables, open_runfile, unit
 
 TABLES: Tables | None = None
 PLAN = ""
 
 # The buffer's nets, its input, its first stage's output and its own.
 NETS = ["a", "mid", "vdd", "vss", "y"]
+
+QUERIES = ["delay", "fewer"]
 
 FEMTO = {"fF": 1.0, "aF": 1e-3, "zF": 1e-6}
 
@@ -58,6 +61,13 @@ def effects(query: str, field: str) -> dict[str, float]:
         name: delay - delays[0]
         for (name, _), delay in zip(cases(query), delays, strict=True)
     }
+
+
+# A case's row of a figure's text: its name, what it takes out, its figure and
+# the figure's difference from all of the wiring's.
+ROW = re.compile(
+    r"  (\S+(?: \S+)?)(?: {3,}(\S+) ([afz]F))? {3,}(\S+) ps(?: {3,}(\S+))?"
+)
 
 
 class WiringTest(unittest.TestCase):
@@ -132,6 +142,82 @@ class WiringTest(unittest.TestCase):
                 1.0,
                 delta=0.1,
             )
+
+    def test_calls_have_their_case_and_what_it_takes_out(self) -> None:
+        assert TABLES is not None
+        for query in ("delay", "fewer"):
+            calls = [c for c in TABLES.calls.to_pylist() if c["query"] == query]
+            listed = cases(query)
+            self.assertEqual(
+                [c["wiring_ablation"] for c in calls], [name for name, _ in listed]
+            )
+            for call, (name, size) in zip(calls, listed, strict=True):
+                farads = call["wiring_ablation_capacitance"]
+                if size is None:
+                    self.assertIsNone(farads, name)
+                else:
+                    self.assertAlmostEqual(farads * 1e15 / size, 1.0, delta=0.005)
+        self.assertEqual(unit(TABLES.calls, "wiring_ablation_capacitance"), "F")
+
+    def test_a_figures_text_is_what_figures_arrow_has(self) -> None:
+        assert TABLES is not None
+        root = TABLES.directory / "wiring_ablation"
+        self.assertEqual(sorted(path.name for path in root.iterdir()), QUERIES)
+        for query, field in itertools.product(QUERIES, ("rising", "falling")):
+            text = (root / query / "delays" / f"{field}.txt").read_text()
+            head, table = text.split("\n\n")
+            wiring = [TABLES.wiring] if TABLES.wiring else []
+            self.assertEqual(head.splitlines(), [field, *wiring])
+            condition, *lines, last = table.splitlines()
+            self.assertTrue(condition.startswith("corner tt, "), condition)
+            lines.remove("taken out of all wiring:")
+            rows = [ROW.fullmatch(line) for line in lines]
+            found = effects(query, field)
+            sizes = dict(cases(query))
+            names = []
+            for row, line in zip(rows, lines, strict=True):
+                assert row is not None, line
+                name, size, prefixed, value, difference = row.groups()
+                names.append(name)
+                whole = self.figure(query, field)
+                self.assertAlmostEqual(
+                    float(value), (whole + found[name]) * 1e12, delta=0.006
+                )
+                if name != "all wiring":
+                    self.assertAlmostEqual(
+                        float(difference), found[name] * 1e12, delta=0.006
+                    )
+                self.assertEqual(
+                    float(size) * FEMTO[prefixed] if size else None, sizes[name]
+                )
+            # Each kind by the size of its effect.
+            by_effect = sorted(found, key=lambda name: -abs(found[name]))
+            self.assertEqual(
+                names,
+                ["no wiring", "all wiring"]
+                + ["C", *(name for name in by_effect if name.startswith("C "))]
+                + ["R", *(name for name in by_effect if name.startswith("R "))],
+            )
+            sums = re.fullmatch(
+                r"the classes add up to: C (\S+) of (\S+), R (\S+) of (\S+)", last
+            )
+            assert sums is not None, last
+            for kind, (parts, whole) in zip(
+                "CR", itertools.batched(map(float, sums.groups()), 2), strict=True
+            ):
+                self.assertAlmostEqual(whole, found[kind] * 1e12, delta=0.006)
+                each = sum(e for name, e in found.items() if name[:2] == f"{kind} ")
+                self.assertAlmostEqual(parts, each * 1e12, delta=0.006)
+
+    def figure(self, query: str, field: str) -> float:
+        """The delay `field` of `query` with all of the wiring, in s."""
+        assert TABLES is not None
+        (value,) = [
+            float(f["value"])
+            for f in TABLES.figures.to_pylist()
+            if f["call"] == f"{query}/0/delays/0" and f["field"] == field
+        ]
+        return value
 
 
 if __name__ == "__main__":

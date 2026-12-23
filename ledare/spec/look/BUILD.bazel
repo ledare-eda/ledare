@@ -35,6 +35,8 @@ package(
 rust_library(
     name = "look_rust",
     srcs = [
+        "ablation_tables.rs",
+        "ablation_tables_tests.rs",
         "activities.rs",
         "activities_tests.rs",
         "activity_rows.rs",
@@ -108,8 +110,8 @@ rust_binary(
 # its where against its test's conditions as the runner resolves them, the
 # paths inside a block walked on its schematic, a query's calls as the
 # planner makes them, what a first planning round shows of its terms, its
-# window and its kinds of analysis, and a window's rows. Small: well under
-# a second.
+# window and its kinds of analysis, a window's rows, and the texts of a
+# wiring ablation's figures. Small: well under a second.
 rust_test(
     name = "look_test",
     size = "small",
