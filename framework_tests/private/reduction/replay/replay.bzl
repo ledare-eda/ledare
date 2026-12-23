@@ -1,17 +1,16 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Compare an extracted block or selected children with reduced copies."""
+"""Compare an extracted block with a reduced copy."""
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
-load("//ledare:ledare.bzl", "rules_for_tests")
 load("//ledare/spec:report.bzl", "spec_report")
 load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SimulationsInfo", "spec_pool")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 
-visibility(["//framework_tests/private/reduction/array", "//framework_tests/private/reduction/parent", "//scratch/..."])
+visibility(["//framework_tests/private/reduction/array", "//scratch/..."])
 
 COMPARE_DEPS = [
     "//ledare/circuit:cards",
@@ -29,7 +28,6 @@ def _stage_impl(ctx):
     if len(info.simulations) != 1 or len(info.compiled) != 1:
         fail("The sizing comparison expects one simulation stage")
     files = {
-        "block": [ctx.attr.pool[RunnerPoolInfo].block_under_test],
         "compiled": info.compiled,
         "stage": info.simulations,
     }[ctx.attr.part]
@@ -145,95 +143,10 @@ def sizing_test(name, block, pdk, parameters, tests, verification = None, observ
         observations = observations,
     )
 
-def reduced_splice(name, fields):
-    """Build a private splice tool for replaying an existing combination.
-
-    Use child_test for the paired comparison. This lower-level target lets
-    a study replay saved splice inputs without redefining their parent.
-
-    Args:
-      name: The executable target.
-      fields: Distinct child fields already requested as extracted.
-    """
-    if not fields or len(depset(fields).to_list()) != len(fields) or any([not field or "," in field for field in fields]):
-        fail("Select distinct child fields to reduce")
-    runner = "//ledare/spec/dut:splice"
-    source = "//framework_tests/private/reduction/replay:child.rs"
-    rust_binary(
-        name = name,
-        srcs = [source],
-        crate_root = source,
-        data = [runner],
-        edition = RUST_EDITION,
-        rustc_env = {
-            "ORIGINAL_SPLICE": "$(rlocationpath %s)" % runner,
-            "RC_FIELDS": ",".join(fields),
-        },
-        tags = ["manual", "no-typecheck"],
-        testonly = True,
-        deps = [
-            "//framework_tests/private/reduction/replay:trial",
-            "//ledare:build_decode_rust",
-            "//ledare/sim:driver",
-            "//ledare/spec/runner:dut_rust_proto",
-            "@crates//:buffa",
-            "@rules_rust//rust/runfiles",
-        ],
-    )
-
-def child_test(name, block, pdk, child_forms, tests):
-    """Compare a schematic parent with and without selected child reductions.
-
-    Args:
-      name: Name of the paired test and prefix for the research targets.
-      block: Parent with a one-stage spec. Probes can read its own nets.
-      pdk: Process for both splices.
-      child_forms: As on a layoutless variant. Use "reduced" for each
-        extracted child to try reducing in the candidate only.
-      tests: Spec methods to compare, including their test_ prefixes.
-    """
-    fields = sorted([k for k, v in child_forms.items() if v == "reduced"])
-    if not fields or not tests:
-        fail("Select spec tests and at least one child to reduce")
-    parent = name + "_parent"
-
-    # This variant exposes just the schematic, parameters and requirements.
-    # No extra default spec or sign-off targets for the experiment.
-    rules_for_tests.manual_variant(
-        name = parent,
-        block = block,
-        processes = [pdk],
-        layout = False,
-        child_forms = {
-            k: "extracted" if k in fields else v
-            for k, v in child_forms.items()
-        },
-    )
-
-    splice = name + "_splice"
-    reduced_splice(name = splice, fields = fields)
-    runner = "//ledare/spec/dut:splice"
-    source_block = native.package_relative_label(block)
-    ref = name + "_full_pool"
-    trial = name + "_reduced_pool"
-    for pool, program in [(ref, runner), (trial, ":" + splice)]:
-        spec_pool(
-            name = pool,
-            block = ":" + parent,
-            base_block_under_test_files = source_block.same_package_label(source_block.name + "_block_under_test_files"),
-            circuit = ":" + parent + "_" + pdk + "_schematic_circuit",
-            pdk = pdk,
-            splice = program,
-            stages = 1,
-            tags = ["manual"],
-            tests = tests,
-        )
-    _compare(name, ":" + parent, tests, ":" + ref, ":" + trial, fields)
-
-def _compare(name, variant, tests, reference, candidate, fields = [], observations = False):
+def _compare(name, variant, tests, reference, candidate, observations = False):
     targets = []
     inputs = []
-    parts = ["block", "stage", "compiled"] if fields else ["stage", "compiled"]
+    parts = ["stage", "compiled"]
     for side, pool in [("reference", reference), ("candidate", candidate)]:
         report = name + "_" + side
         spec_report(
@@ -258,8 +171,6 @@ def _compare(name, variant, tests, reference, candidate, fields = [], observatio
             inputs.append(":" + target)
 
     folder = "//framework_tests/private/reduction/replay:"
-    main = folder + ("children.py" if fields else "compare.py")
-    extra = ["//ledare/sim/compile:compile_py_pb2", "//ledare/spec/dut:dut_py_pb2"] if fields else []
     verifier = folder + "sizing"
     flags = ["--observations", "$(rlocationpath %s)" % verifier] if observations else []
 
@@ -273,13 +184,13 @@ def _compare(name, variant, tests, reference, candidate, fields = [], observatio
         py_test(
             name = title,
             size = "small",
-            srcs = [folder + "compare.py"] + ([main] if fields else []),
-            args = ([",".join(fields)] if fields else flags) + options + ["$(rlocationpath %s)" % target for target in files] + tail,
+            srcs = [folder + "compare.py"],
+            args = flags + options + ["$(rlocationpath %s)" % target for target in files] + tail,
             data = files + ([verifier] if observations else []),
-            main = main,
+            main = folder + "compare.py",
             python_version = PYTHON_VERSION,
             tags = ["manual", "no-typecheck"],
-            deps = COMPARE_DEPS + extra,
+            deps = COMPARE_DEPS,
         )
 
 def sizing_examples(name):

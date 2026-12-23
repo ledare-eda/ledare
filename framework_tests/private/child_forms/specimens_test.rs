@@ -998,7 +998,7 @@ fn depth_parent_spliced_both_pdks() {
         // 3. Report resting, print_summary, and sign-off table consistency.
         assert!(
             report.resting.first().is_some_and(|l| {
-                l.contains("with inverter as extracted from its layout, and buffer as its schematic with its children's forms")
+                l.contains("with inverter as extracted from its layout, and buffer as its schematic with blocks below it extracted")
                     && l.contains("the wiring between depth_parent's children isn't drawn")
             }),
             "{pdk}: unexpected lead resting line: {:?}",

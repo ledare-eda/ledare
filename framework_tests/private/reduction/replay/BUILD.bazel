@@ -16,8 +16,6 @@ package(
 # Declare simulation pools only in scratch, outside the pool gate.
 exports_files(
     [
-        "child.rs",
-        "children.py",
         "compare.py",
         "sizing.rs",
         "widths.py",
@@ -59,24 +57,6 @@ py_test(
     main = "compare_test.py",
     python_version = PYTHON_VERSION,
     deps = COMPARE_DEPS,
-)
-
-# Two synthetic splices and one simulated observation. No block
-# or simulator dependency.
-py_test(
-    name = "children_test",
-    size = "small",
-    srcs = [
-        "children.py",
-        "children_test.py",
-        "compare.py",
-    ],
-    main = "children_test.py",
-    python_version = PYTHON_VERSION,
-    deps = COMPARE_DEPS + [
-        "//ledare/sim/compile:compile_py_pb2",
-        "//ledare/spec/dut:dut_py_pb2",
-    ],
 )
 
 # Synthetic width sweep. No block or simulator dependency.

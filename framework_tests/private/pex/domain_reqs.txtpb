@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: framework_tests/private/pex/domain.proto
+# proto-message: framework_tests.private.pex.DomainRequirements
+
+load { value: 1e-3 unit: "A" }

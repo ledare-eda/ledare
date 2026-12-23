@@ -1,0 +1,320 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//ledare:block_info_test.bzl", "block_info_test", "block_under_test_files_test")
+load("//ledare:dependency_test.bzl", "no_target_test")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "ledare_verification", "rules_for_tests")
+load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
+load("//ledare/spec:simulation.bzl", "spec_pool")
+load("//ledare/tests:pdks.bzl", "PDKS")
+load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+load("//LICENSES:lint.bzl", "license_check")
+load(":pex_overrides_test.bzl", "REFUSED", "pool_steps_test", "with_external_child_label")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+proto_library(
+    name = "parent_proto",
+    srcs = ["parent.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/tests/chain_fixture:chain_fixture_proto",
+        "//ledare/tests/variant_test:sized_proto",
+    ],
+)
+
+py_proto_library(
+    name = "parent_py_pb2",
+    deps = [":parent_proto"],
+)
+
+ledare_verification(
+    name = "parent_verification",
+    bench = "parent.bench",
+    parameters_message = "ledare.tests.pex_overrides_test.ParentParameters",
+    requirements_message = "ledare.tests.pex_overrides_test.ParentRequirements",
+    spec = "parent.spec",
+    deps = [":parent_proto"],
+)
+
+ledare_verification(
+    name = "grandparent_verification",
+    bench = "parent.bench",
+    parameters_message = "ledare.tests.pex_overrides_test.GrandparentParameters",
+    requirements_message = "ledare.tests.pex_overrides_test.GrandparentRequirements",
+    spec = "parent.spec",
+    deps = [":parent_proto"],
+)
+
+ledare_verification(
+    name = "chain_parent_verification",
+    bench = "parent.bench",
+    parameters_message = "ledare.tests.pex_overrides_test.ChainParentParameters",
+    requirements_message = "ledare.tests.pex_overrides_test.ChainParentRequirements",
+    spec = "parent.spec",
+    deps = [":parent_proto"],
+)
+
+# Plain layoutless parent placing the laid-out `sized` fixture.
+ledare_block(
+    name = "parent",
+    children = {"child": "//ledare/tests/variant_test:sized"},
+    parameters_message = "ledare.tests.pex_overrides_test.ParentParameters",
+    pdks = PDKS,
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "parent_reqs.txtpb"},
+    schematic = "parent.schi.star",
+    simulation_stages = 1,
+    verification = ":parent_verification",
+    deps = [":parent_py_pb2"],
+)
+
+# Plain layoutless parent placing the layoutless `sized_undrawn` variant.
+ledare_block(
+    name = "parent_unlaid_child",
+    children = {"child": "//ledare/tests/variant_test:sized_undrawn"},
+    parameters_message = "ledare.tests.pex_overrides_test.ParentParameters",
+    pdks = PDKS,
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "parent_reqs.txtpb"},
+    schematic = "parent.schi.star",
+    simulation_stages = 1,
+    verification = ":parent_verification",
+    deps = [":parent_py_pb2"],
+)
+
+# Plain layoutless grandparent placing `:parent`.
+ledare_block(
+    name = "grandparent",
+    children = {"parent": ":parent"},
+    parameters_message = "ledare.tests.pex_overrides_test.GrandparentParameters",
+    pdks = PDKS,
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "parent_reqs.txtpb"},
+    schematic = "grandparent.schi.star",
+    simulation_stages = 1,
+    verification = ":grandparent_verification",
+    deps = [":parent_py_pb2"],
+)
+
+# Plain 2-PDK layoutless parent placing `//ledare/tests/chain_fixture:chain`.
+ledare_block(
+    name = "chain_parent",
+    children = {"chain": "//ledare/tests/chain_fixture:chain"},
+    parameters_message = "ledare.tests.pex_overrides_test.ChainParentParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    requirements_files = {
+        "gf180mcuD": "parent_reqs.txtpb",
+        "sky130A": "parent_reqs.txtpb",
+    },
+    schematic = "chain_parent.schi.star",
+    simulation_stages = 1,
+    verification = ":chain_parent_verification",
+    deps = [":parent_py_pb2"],
+)
+
+# A child's extraction in the parent's schematic.
+ledare_variant(
+    name = "parent_extracted",
+    block = ":parent",
+    layout = False,
+    pex_overrides = {"//ledare/tests/variant_test:sized": "full"},
+    processes = ["gf180mcuD"],
+    simulation_stages = 1,
+)
+
+# A variant doesn't take its block's levels, and "none" is what an unnamed
+# block has.
+ledare_variant(
+    name = "parent_extracted_variant",
+    block = ":parent_extracted",
+    layout = False,
+    pex_overrides = {"//ledare/tests/variant_test:sized": "none"},
+    processes = ["gf180mcuD"],
+    simulation_stages = 1,
+)
+
+# A block two levels down, through a parent that is a schematic, with less of
+# its wiring.
+ledare_variant(
+    name = "grandparent_reduced",
+    block = ":grandparent",
+    layout = False,
+    pex_overrides = {"//ledare/tests/variant_test:sized": "reduced"},
+    processes = ["gf180mcuD"],
+    simulation_stages = 1,
+)
+
+# What a child states for its own checks is nothing to a parent.
+ledare_variant(
+    name = "grandparent_of_extracted",
+    block = ":grandparent",
+    children = {"parent": ":parent_extracted"},
+    layout = False,
+    processes = ["gf180mcuD"],
+    simulation_stages = 1,
+)
+
+block_info_test(
+    name = "parent_extracted_block_info_test",
+    block = "//ledare/tests/pex_overrides_test:parent_extracted",
+    children = {"child": "//ledare/tests/variant_test:sized"},
+    generator = "ledare/tests/pex_overrides_test/parent_generator.binpb",
+    parameters_files = {"gf180mcuD": "ledare/tests/pex_overrides_test/parent_extracted_gf180mcuD_parameters.binpb"},
+    parameters_message = "ledare.tests.pex_overrides_test.ParentParameters",
+    pex = "none",
+    pex_overrides = {"@@//ledare/tests/variant_test:sized": "full"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "ledare/tests/pex_overrides_test/parent_extracted_gf180mcuD_requirements.binpb"},
+    script = "ledare/tests/pex_overrides_test/parent.schi.star",
+    simulation_stages = 1,
+    sources = [],
+    spec = ("ledare.spec.data_spec:" + LEDARE_REPOSITORY + "/ledare/tests/pex_overrides_test/parent_verification_hooks_spec.binpb"),
+    symmetry_stages = 3,
+    target_under_test = ":parent_extracted",
+)
+
+# Its parents take its schematic, before its own splice.
+block_under_test_files_test(
+    name = "parent_extracted_but_files_test",
+    block = "//ledare/tests/pex_overrides_test:parent_extracted",
+    children = {"child": "//ledare/tests/variant_test:sized"},
+    has_layout = False,
+    has_spec = True,
+    processes = ["gf180mcuD"],
+    schematic = {"gf180mcuD": "ledare/tests/pex_overrides_test/parent_extracted_gf180mcuD_simulations/block_under_test_schematic.binpb"},
+    target_under_test = ":parent_extracted_block_under_test_files",
+)
+
+# --- What each pool runs to make its block under test ---
+
+_SIZED = "ledare/tests/variant_test/sized_gf180mcuD_postlayout_simulations/block_under_test.binpb"
+
+[
+    pool_steps_test(
+        name = name + "_steps_test",
+        pool = "ledare/tests/pex_overrides_test/%s_gf180mcuD_simulations" % name,
+        steps = ["LedareBlockUnderTest: block_under_test.binpb"],
+        target_under_test = ":%s_gf180mcuD_simulations" % name,
+    )
+    for name in [
+        "grandparent",
+        "grandparent_of_extracted",
+        "parent",
+        "parent_extracted_variant",
+    ]
+]
+
+pool_steps_test(
+    name = "parent_extracted_steps_test",
+    pool = "ledare/tests/pex_overrides_test/parent_extracted_gf180mcuD_simulations",
+    steps = [
+        "LedareBlockUnderTest: block_under_test_schematic.binpb",
+        "LedareSplice: block_under_test.binpb",
+        "  --child=child|extracted|//ledare/tests/variant_test:sized|" + _SIZED,
+    ],
+    target_under_test = ":parent_extracted_gf180mcuD_simulations",
+)
+
+pool_steps_test(
+    name = "grandparent_reduced_steps_test",
+    pool = "ledare/tests/pex_overrides_test/grandparent_reduced_gf180mcuD_simulations",
+    steps = [
+        "LedareBlockUnderTest: block_under_test_schematic.binpb",
+        "LedareSplice: spliced/parent.binpb",
+        "  --child=child|extracted|//ledare/tests/variant_test:sized|" + _SIZED,
+        "LedareSplice: block_under_test_full.binpb",
+        "  --child=parent|schematic|//ledare/tests/pex_overrides_test:parent|spliced/parent.binpb",
+        "LedareRunnerBreaks: first/broken_nets.binpb",
+        "LedareReduce: block_under_test.binpb",
+        "  --below=//ledare/tests/variant_test:sized=reduced",
+    ],
+    target_under_test = ":grandparent_reduced_gf180mcuD_simulations",
+)
+
+# A block of another repository keeps its repository's name in what the
+# splice and the reduction are given.
+with_external_child_label(
+    name = "parent_external_child",
+    block = ":parent_extracted",
+    child_label = "@@external_repo//cells:stage",
+    field = "child",
+    files = ":parent_block_under_test_files",
+    level = "aggressively_reduced",
+    tags = ["manual"],
+)
+
+spec_pool(
+    name = "parent_external_child_gf180mcuD_simulations",
+    base_block_under_test_files = ":parent_external_child",
+    block = ":parent_external_child",
+    circuit = ":parent_extracted_gf180mcuD_schematic_circuit",
+    pdk = "gf180mcuD",
+    splice = "//ledare/spec/dut:splice",
+    stages = 1,
+    tags = ["manual"],
+)
+
+pool_steps_test(
+    name = "parent_external_child_steps_test",
+    pool = "ledare/tests/pex_overrides_test/parent_external_child_gf180mcuD_simulations",
+    steps = [
+        "LedareBlockUnderTest: block_under_test_schematic.binpb",
+        "LedareSplice: block_under_test_full.binpb",
+        "  --child=child|extracted|@@external_repo//cells:stage|" + _SIZED,
+        "LedareRunnerBreaks: first/broken_nets.binpb",
+        "LedareReduce: block_under_test.binpb",
+        "  --below=@@external_repo//cells:stage=aggressively_reduced",
+    ],
+    target_under_test = ":parent_external_child_gf180mcuD_simulations",
+)
+
+# A pool that splices nothing doesn't depend on the program that would.
+no_target_test(
+    name = "plain_pools_no_splice_dep_test",
+    forbidden = ["//ledare/spec/dut:splice"],
+    programs = [
+        ":grandparent_gf180mcuD_simulations",
+        ":parent_extracted_variant_gf180mcuD_simulations",
+        ":parent_gf180mcuD_simulations",
+    ],
+    why = "plain spec pools must not depend on //ledare/spec/dut:splice",
+)
+
+# --- Refusals ---
+
+[
+    rules_for_tests.manual_variant(
+        name = "refused_" + name,
+        block = refused.block,
+        children = getattr(refused, "children", {}),
+        layout = False,
+        pex_overrides = refused.pex_overrides,
+        processes = ["gf180mcuD"] + (["sky130A"] if "chain" in refused.block else []),
+        simulation_stages = 0 if refused.block.startswith("//") else 1,
+    )
+    for name, refused in REFUSED.items()
+]
+
+[
+    fails_to_build_test(
+        name = "refused_%s_test" % name,
+        message = "pex_overrides: //ledare/tests/pex_overrides_test:refused_%s %s" % (
+            name,
+            refused.message,
+        ),
+        target_under_test = ":refused_" + name,
+    )
+    for name, refused in REFUSED.items()
+]
+
+license_check(name = "license_query")

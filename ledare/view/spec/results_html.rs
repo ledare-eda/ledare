@@ -781,6 +781,10 @@ fn child_form_entries_json(forms: &[proto::ChildForm], out: &mut String) {
             js(&entry.target),
             js(&entry.form)
         );
+        if !entry.unplaced && !entry.requested_form.is_empty() && entry.requested_form != entry.form
+        {
+            let _ = write!(out, ",\"req\":{}", js(&entry.requested_form));
+        }
         if !entry.module.is_empty() {
             let _ = write!(out, ",\"m\":{}", js(&entry.module));
         }

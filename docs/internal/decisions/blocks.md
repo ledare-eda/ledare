@@ -1257,41 +1257,36 @@ repository, so that in a project that uses Ledare every variant was taken for
 another package's, also in its block's own (reported from a downstream
 converter, 2026-12).
 
-**A layoutless `ledare_variant` may state `child_forms` (`field -> form`) to
-simulate selected children from their extracted layouts (`"extracted"`) or as a
-form-carrying child's own spliced schematic (`"schematic"`); `child_forms` is
-not inherited, every form-carrying child must be stated explicitly, and sweeps
-of form-carrying targets are refused (steps 4 and 6 of
-`docs/proposals/done/child_forms.md`).** `child_forms` is accepted only on
-`ledare_variant` with `layout = False` (refused at load time when `layout` is
-true, when a field name is blank or untrimmed, when a form is unknown, or for
-`"reduced"`, which is not yet designed). A target *carries* forms
-(`LedareBlockInfo.carries_forms` and
-`LedareBlockUnderTestFilesInfo.carries_forms`) iff its own `child_forms` dict is
-non-empty. A variant of a target that carries forms must state `child_forms`
-explicitly (repeating its forms or writing `child_forms = {}` for a plain
-schematic); omitting it fails analysis, naming its base's forms, so a variant
-never inherits child forms silently. Every effective child that itself carries
-forms must be stated as `"schematic"` on a layoutless `ledare_variant`, so a
-parent never adopts a child's forms silently: `ledare_block`, laid-out
-`ledare_variant`, and layoutless `ledare_variant` leaving such a child unstated
-(including via `child_forms = {}`) are all refused at analysis, naming the
-field, the child's carried forms, and the fix. Analysis also refuses any field
-not among the block's effective children, `"schematic"` on a child that carries
-no forms (omit the field instead), `"schematic"` on a form-carrying child
-missing parameters or a spec on any process of the parent, `"extracted"` on a
-child that carries forms (it has no layout) or is missing the process, a layout,
-or a spec (naming the field, child target, and process, validated early on
-`_child_variants` and `_block_parameters` before generic checks mask the
-diagnostic), and `ledare_sweep` on any target carrying forms (while non-sweep
-`ledare_values` of a form-carrying target remains allowed). *Rejected:*
-permitting `child_forms` on `ledare_block` or on a laid-out variant (would
-change the meaning of a block's schematic check before layout); inheriting
-`child_forms` automatically across variants or allowing a parent to place a
-form-carrying child without stating `"schematic"` (could hide extracted
-sub-children behind an unstated parent or variant); naming extracted forms as
-separate child targets in `children` (would force duplicate sibling targets
-without their own suites).
+**A variant or a sweep without a layout names the blocks below it whose
+extractions it simulates by their targets, each with a level of `pex`
+(`pex_overrides`), at any depth, and nothing of it is inherited or taken from a
+child.** `checked_pex_overrides` (`ledare/block_info.bzl`) walks the target's
+effective children and refuses, by name, a target that isn't below it, one
+without a layout, and one that stands only inside a named block's extraction.
+`"none"` is what every unnamed block has. It is refused on a target with a
+layout, whose extraction is one flat netlist with its children's wiring in it.
+
+- **By target, not by field or path.** A block two levels down has to be named,
+  as the downstream converter's comparator's children are, and a label is how a
+  BUILD file names a block already. A path of fields (`"comparator/preamp"`)
+  would be one more syntax for an identifier, and a path of instances
+  (`"XCMP/XA"`) is known only once the schematic is built, when it is too late
+  to say which layouts to build. Two places of one target have one level; a
+  variant tells them apart, as it does for their sizes.
+- **The simulated target decides.** A child that states `pex_overrides` states
+  them for its own checks. Its parents start from its schematic
+  (`RunnerPoolInfo.unspliced_block_under_test`), and a variant of it states its
+  own.
+- **A block without a layout is refused, not searched for drawn blocks below
+  it,** so that each line says what is simulated.
+
+It replaces `child_forms` (`docs/proposals/done/child_forms.md`), whose fields
+took `"extracted"` or `"schematic"`, the latter for a child that itself carried
+forms: a parent needed another variant of a child to reach below it, and had to
+restate that it was one. *Rejected:* one level that children inherit from a
+parent without a layout (`pex = "reduced"` would mean the block's own extraction
+of one target and whatever is drawn below it of another); on a `ledare_block`
+(it would change what a block's check before layout means).
 
 **A sweep's targets are `testonly`, which Bazel refuses to every target that
 isn't, and a sweep's variant is placed only by its own sweep's variants, checked

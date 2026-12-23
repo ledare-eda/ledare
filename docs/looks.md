@@ -1233,13 +1233,13 @@ point, neither, as it reads the capture. Of a look that plans a pool, that round
 runs the pool's planning, so that a measure that it can't plan, as a search of
 too few stages, fails the check.
 
-It plans neither round where the round would draw a layout: of a variant whose
-children's forms are extracted, whose block under test is spliced of a child's
-extracted netlist. Then it proves none of the round's rules: a measure that the
-look's pool can't plan, as a search of too few stages, fails the build of the
-pool's first round, which `<name>_plan` and `<name>` build, and a term inside
-the block that a simulation doesn't save, and a window of another axis, fail the
-build of the tables, `<name>`, each naming its query.
+It plans neither round where the round would draw a layout: of a variant with
+`pex_overrides`, whose block under test has the extracted netlist of a block
+below it. Then it proves none of the round's rules: a measure that the look's
+pool can't plan, as a search of too few stages, fails the build of the pool's
+first round, which `<name>_plan` and `<name>` build, and a term inside the block
+that a simulation doesn't save, and a window of another axis, fail the build of
+the tables, `<name>`, each naming its query.
 
 What it can't prove the tables' action holds when the look is built, each by the
 query's name: an activity's `where`, a path that its pool doesn't save, and what
@@ -1260,12 +1260,12 @@ has, a piece of a wire, which `<name>_check` names as left there.
 `//blocks/strongarm:strongarm`, and the PDK, `ledare.look.pdk`; and, where the
 block's `pex` reduced the wiring of the extracted netlist, how far,
 `ledare.look.wiring`, as `extracted wiring reduced, from 176 nodes to 35`, which
-`<name>_plan` lists first. A plot's table of a plot that is cut short, of an
-analysis that aborted or followed an abort, is marked too,
-`ledare.waveforms.failed`, `aborted` or `failed after`, as the plot that the
-simulator stored is. A quantity's column states its unit in its field's
-metadata, `ledare.waveforms.unit`. Values are the solver's doubles; nothing is
-thinned.
+`<name>_plan` lists first. Of a variant that states `pex_overrides` it names the
+extracted blocks. A plot's table of a plot that is cut short, of an analysis
+that aborted or followed an abort, is marked too, `ledare.waveforms.failed`,
+`aborted` or `failed after`, as the plot that the simulator stored is. A
+quantity's column states its unit in its field's metadata,
+`ledare.waveforms.unit`. Values are the solver's doubles; nothing is thinned.
 
 | File | A row for each |
 | -- | -- |

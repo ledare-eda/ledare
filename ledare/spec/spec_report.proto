@@ -110,13 +110,13 @@ message SpecReport {
   // check before layout reads none of the block's layout, ...").
   repeated LeftToLayout left_to_layout = 13;
 
-  // Of a check of a target that carries `child_forms`, each stated child's
-  // form, in the order of its field's name, as `splice` recorded it: what was
+  // Of a check of a target with `pex_overrides`, the form of each child
+  // whose extraction or whose children's it simulates, in the order of its field's name, as `splice` recorded it: what was
   // simulated in place of the schematic child, its LVS report's cell and GDS
   // hash and what its netlist rests on where extracted, its own children's
-  // forms where a schematic child carries forms, and whether the schematic
-  // placed no instance of the field on this process. Empty of a target that
-  // carries no forms.
+  // forms where one of them is extracted, and whether the schematic placed no
+  // instance of the field on this process. Empty of a target without
+  // `pex_overrides`.
   repeated ChildForm child_forms = 14;
 
   // Of an EXTRACTED check, each test that ran a stated subset of its
@@ -180,18 +180,17 @@ message SampleSubset {
   uint32 subset_samples = 3;
 }
 
-// One direct child whose form the target stated in `child_forms`, as the
-// splice recorded it (proposals/done/child_forms.md).
+// A child that a target's `pex_overrides` changes, itself or below it, as the
+// splice recorded it.
 message ChildForm {
   enum Form {
     FORM_UNSPECIFIED = 0;
-    // The child's schematic, with its own children in the forms that its
-    // target carries.
+    // The child's schematic, with blocks below it extracted.
     SCHEMATIC = 1;
     // The netlist extracted from the child's layout on the process.
     EXTRACTED = 2;
   }
-  // The field of `children` that the target stated.
+  // The child's field.
   string field = 1;
   // Bazel label of the child target, e.g. "//blocks/inverter:inverter".
   string target = 2;
@@ -210,6 +209,9 @@ message ChildForm {
   // Whether the parent's schematic placed no instance of `field` on this
   // process, so nothing was swapped.
   bool unplaced = 9;
+  // Of an EXTRACTED child whose wiring the target's `pex_overrides` reduces,
+  // what the simulations had of it; unset where they had all of it.
+  Pex pex = 10;
 }
 
 // A test that a check before layout leaves to the check after layout.

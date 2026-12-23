@@ -7764,15 +7764,17 @@ returning `LedareBlockUnderTestFilesInfo` (`ledare/block_info.bzl`) with
 `LedareBlockInfo` and `LedareBlockUnderTestFilesInfo` so child alias matching
 cannot confuse two blocks sharing `//package:name` across repositories or a
 variant with its same-owner base block), `processes`, `has_spec`, `has_layout`,
-`carries_forms`, `schematic`, `extracted`, and `children`, and exposing only the
-target's own `block_under_test.binpb` files in `DefaultInfo` and in
-`OutputGroupInfo` (`schematic` and `extracted`, forwarding `_validation` from
-the block when present). Because Bazel builds only the actions that produce the
-requested artifacts, depending on a pool target for
-`RunnerPoolInfo.block_under_test` executes only layout, extraction, LVS, and
-`LedareBlockUnderTest` — zero `LedareSimulate`, `LedareCompile`, or
-`LedareRunnerPlan` actions — and leaves every existing check byte-for-byte
-unchanged. Each target also propagates its effective children's
+`schematic` with its `declarations`, `extracted`, and `children`, and exposing
+only the target's own files of them in `DefaultInfo` and in `OutputGroupInfo`
+(`schematic` and `extracted`, forwarding `_validation` from the block when
+present). `schematic` and `extracted` are
+`RunnerPoolInfo.unspliced_block_under_test`, before the target's own
+`pex_overrides` and `pex` change them, as a parent states its own. Because Bazel
+builds only the actions that produce the requested artifacts, depending on a
+pool target for `RunnerPoolInfo.block_under_test` executes only layout,
+extraction, LVS, and `LedareBlockUnderTest` — zero `LedareSimulate`,
+`LedareCompile`, or `LedareRunnerPlan` actions — and leaves every existing check
+byte-for-byte unchanged. Each target also propagates its effective children's
 `LedareBlockUnderTestFilesInfo` (a block from its `children`, a variant merging
 its `children` overrides over its `base` block's
 `<base>_block_under_test_files`), so a variant that inherits children from a
@@ -7794,45 +7796,47 @@ private `name_<pdk>_postlayout_simulations` target (exposes internal pool
 targets across packages and breaks for variants that inherit children from a
 base block in another package).
 
-**A layoutless variant carrying `child_forms` splices its stated children's
-`BlockUnderTest` files in a separate pure-Rust pool action (`LedareSplice`,
-`//ledare/spec/dut:splice`) after `LedareBlockUnderTest`, keeping targets
-without `child_forms` byte-for-byte unchanged.** In
-`ledare/spec/simulation.bzl`, when `LedareBlockInfo.carries_forms` is false the
-pool runs only `LedareBlockUnderTest` into `block_under_test.binpb` as before
-(with no `splice` executable dependency on plain or post-layout pools); when
-true, `LedareBlockUnderTest` writes `block_under_test_schematic.binpb` and
-`LedareSplice` combines it with the parent's `<name>_<pdk>_declarations.binpb`
-(carried on `LedareCircuitInfo.declarations`) and each stated child's
-`LedareBlockUnderTestFilesInfo` file — `extracted[pdk]` for `"extracted"` or
-`schematic[pdk]` (the child's own spliced `BlockUnderTest`) for `"schematic"` on
-a form-carrying child — passing `--child=<field>|<form>|<target>|<path>` (with a
-repository-qualified label when outside the main repository) into
-`block_under_test.binpb` (exposed as `RunnerPoolInfo.block_under_test` and fed
-to `spec_runner`). `LedareSplice` validates each `"extracted"` child as
-`EXTRACTED` with passing LVS and each `"schematic"` child as `SCHEMATIC` with
-non-empty `report.child_forms` (no LVS required on the intermediate schematic
-child, since its extracted grandchildren passed LVS when it was spliced). It
-swaps only top-module instances whose `Declarations` field (`Instance.child`)
-matches a stated field (recording unplaced fields as `unplaced: true`), verifies
-each swapped instance's module matches the child's `schematic.top` and port set,
-recursively collects all modules reachable from each placed child's `dut.top`
-(including grandchildren brought by `"schematic"` children) and their
-`Annotated` entries (including `places` so `bench_view::op::snapshot` joins
-extracted cards to schematic devices), drops unreachable modules and
-annotations, enforces one-name-one-module equality on both `Module` and
-`Annotated` across retained parent sub-modules and all placed children (so
-identical extracted modules brought by two children — such as a `"schematic"`
-child and an `"extracted"` sibling — deduplicate cleanly while differing
-definitions fail), clears the spliced top's `intents` (so axis-mounted extracted
-children and mixed-form pairs pass `validate`, while floating-gate checks remain
-on the source schematic), checks cycles and ASCII case clashes, re-hashes and
-renames only the spliced top (`<base>_<12-hex>`), and canonicalizes the package.
-For stress estimates on PDKs such as `gf180mcuD`, it checks the
-`Annotated.stress_scale` actually emitted onto every reachable `Cards` module
-containing PDK device-class MOSFET `X` cards across all placed children
-(matching `writer/stress.rs::apply_stress`, so a MOSFET-bearing child or
-grandchild with zero eligible fingers still enforces scale agreement while
+**A pool with `pex_overrides` splices extractions into its schematic in Rust
+actions of their own (`LedareSplice`, `//ledare/spec/dut:splice`) after
+`LedareBlockUnderTest`, one for each schematic that holds one, from the bottom
+up, and leaves every other target's actions as they were.** Without them the
+pool runs only `LedareBlockUnderTest` into `block_under_test.binpb` (with no
+`splice` executable dependency on plain or post-layout pools). With them,
+`LedareBlockUnderTest` writes `block_under_test_schematic.binpb`. `_splice`
+(`ledare/spec/simulation.bzl`) walks the blocks below the target (`hierarchy` in
+`ledare/block_info.bzl`), and each block that places an extracted one, or a
+schematic that does, gets a splice of its own schematic
+(`LedareBlockUnderTestFilesInfo.schematic` and `declarations`) into
+`spliced/<fields>.binpb`; the target's own is the last. Each splice is passed
+`--child=<field>|<form>|<target>|<path>` (with a repository-qualified label when
+outside the main repository), of `extracted[pdk]` as `"extracted"` or of a
+spliced schematic as `"schematic"`. Where a level is a reduction, the result is
+`block_under_test_full.binpb`, and `//ledare/spec/dut:reduce` then reduces the
+named blocks' modules, each once, keeping the wires that a loop break cuts, as
+of a block's own `pex` ("`pex` states how much ..."). `LedareSplice` validates
+each `"extracted"` child as `EXTRACTED` with passing LVS and each `"schematic"`
+child as `SCHEMATIC` with non-empty `report.child_forms` (no LVS required on the
+intermediate schematic child, since its extracted grandchildren passed LVS when
+it was spliced). It swaps only top-module instances whose `Declarations` field
+(`Instance.child`) matches a stated field (recording unplaced fields as
+`unplaced: true`), verifies each swapped instance's module matches the child's
+`schematic.top` and port set, recursively collects all modules reachable from
+each placed child's `dut.top` (including grandchildren brought by `"schematic"`
+children) and their `Annotated` entries (including `places` so
+`bench_view::op::snapshot` joins extracted cards to schematic devices), drops
+unreachable modules and annotations, enforces one-name-one-module equality on
+both `Module` and `Annotated` across retained parent sub-modules and all placed
+children (so identical extracted modules brought by two children — such as a
+`"schematic"` child and an `"extracted"` sibling — deduplicate cleanly while
+differing definitions fail), clears the spliced top's `intents` (so axis-mounted
+extracted children and mixed-form pairs pass `validate`, while floating-gate
+checks remain on the source schematic), checks cycles and ASCII case clashes,
+re-hashes and renames only the spliced top (`<base>_<12-hex>`), and
+canonicalizes the package. For stress estimates on PDKs such as `gf180mcuD`, it
+checks the `Annotated.stress_scale` actually emitted onto every reachable
+`Cards` module containing PDK device-class MOSFET `X` cards across all placed
+children (matching `writer/stress.rs::apply_stress`, so a MOSFET-bearing child
+or grandchild with zero eligible fingers still enforces scale agreement while
 passive-only children are ignored), compares `ChosenStress` by effective numeric
 scale (so default 1 and explicit 1 match, normalizing merged `own_scale` to
 `0.0` when default 1 is present), aggregates placement-weighted `fingers` and
@@ -7856,16 +7860,17 @@ child-owned `ChosenStress` entries to the leaf children's exceptions files
 indented `resting` lines in `print_summary` when
 `!report.child_forms.is_empty()` (leaving plain targets unchanged), and
 `ledare/signoff/table/spec.rs` recursively normalizes `<field>: ...` resting
-lines and child-owned stress sentences (steps 4 and 6 of
-`docs/proposals/done/child_forms.md`). *Rejected:* splicing inside
-`LedareBlockUnderTest` or Python (would change actions for targets without forms
-and add Python startup/protobuf overhead to every pool); swapping every instance
-of a child's module transitively across sub-modules (would silently change
-grandchildren a child target never stated and prevent two fields of one circuit
-from taking different forms); marking the spliced report `EXTRACTED` (readers
-branch on `EXTRACTED` for targets that passed their own LVS); keeping the parent
-top's `intents` on the spliced top (breaks `validate` on axis-mounted extracted
-children and mixed-form pairs).
+lines and child-owned stress sentences. *Rejected:* a splice that goes down the
+levels itself (it would need each level's declarations and children's files in
+one action, for what one level's splice composes); one file of all of a child's
+levels from the child's own check (a parent needs combinations that no child's
+check has); splicing inside `LedareBlockUnderTest` or Python (would change
+actions for targets without forms and add Python startup/protobuf overhead to
+every pool); swapping every instance of a child's module transitively across
+sub-modules (two targets of one circuit can have two layouts); marking the
+spliced report `EXTRACTED` (readers branch on `EXTRACTED` for targets that
+passed their own LVS); keeping the parent top's `intents` on the spliced top
+(breaks `validate` on axis-mounted extracted children and mixed-form pairs).
 
 **A fixture's testbench is built as `Netlist.build` builds a drawn testbench, so
 that its request is the Python bench's: a module of kind TESTBENCH whose one
@@ -9451,14 +9456,14 @@ recursive nested children for schematic children carrying forms (ready for Step
 6), unplaced status on the active PDK, and underneath the undrawn-wiring note
 (`"the wiring between <base>'s children isn't drawn"`). Spliced `report.resting`
 lines flow into `Results.notes` and `"What the results rest on"` and are counted
-with the rest. On drawn `.schi` blocks carrying `child_forms`, `fill.rs` records
+with the rest. On drawn `.schi` blocks with `pex_overrides`, `fill.rs` records
 per-level `block_child_fields` (`instance -> field`) from `block_levels`, and
 `tab_schematic.mjs` / `embedded.mjs` annotate each placed child instance at root
 and nested levels (including fixture `DUT` drill-down without a solved operating
 point) using the contrast-tested `value` / `value strong` tag classes
-(`"schematic"` / `"extracted"`). Clicking any disclosure out of sight (line
-detail, Children box, test facts, `"more"`, or `<details>` such as
-`"What the results rest on"`) scrolls it into view via `revealElement`
+(`"schematic"` / any extracted form, full or reduced). Clicking any disclosure
+out of sight (line detail, Children box, test facts, `"more"`, or `<details>`
+such as `"What the results rest on"`) scrolls it into view via `revealElement`
 (`detail.mjs`, `IntersectionObserver` with bounding-rect fallback).
 `summary::render` prints the same recursive tree right after the header before
 `Results before layout`. When `child_forms` is empty, `Results.child_forms`,
@@ -10881,17 +10886,16 @@ wide).
 **A spec check before layout reads none of the block's layout, and leaves each
 test that needs the drawn layout to the check after layout, which judges it: the
 test is Unchecked before layout, neither planned nor judged, and the report
-names it (the owner's decision of 2026-12-05).** A layoutless variant that
-explicitly states `child_forms` (`docs/proposals/done/child_forms.md`, steps 4
-and 6) is the one exception for its children's layouts: its check before layout
-still reads none of the target's own layout (which it does not draw, leaving
-area and gradient tests Unchecked), and reads each extracted or form-carrying
-schematic child's layout only through that child's `BlockUnderTest` file
-(`<child>_block_under_test_files`), while every target without `child_forms`
-reads no layout actions at all. A test needs the drawn layout where it measures
-a population of the gradients' cases, which shift each finger by its place in
-the drawn cell, or where an expectation reads the cell's size, `layout().area`
-or `layout().width`; a read of the wiring's coupling, `layout().coupling`, needs
+names it (the owner's decision of 2026-12-05).** A target with `pex_overrides`
+is the one exception, for the layouts of blocks below it: its check before
+layout still reads none of the target's own layout (which it does not draw,
+leaving area and gradient tests Unchecked), and reads each extracted block's
+layout only through its `BlockUnderTest` file
+(`<child>_block_under_test_files`), while every target without them reads no
+layout actions at all. A test needs the drawn layout where it measures a
+population of the gradients' cases, which shift each finger by its place in the
+drawn cell, or where an expectation reads the cell's size, `layout().area` or
+`layout().width`; a read of the wiring's coupling, `layout().coupling`, needs
 none, as it is 0 of every aggressor before layout. `_block_checks` gives the
 check before layout no `layout`, and its block under test no `--cells`, so that
 it has no area and no fingers' places; the pool's rule gives the runner's

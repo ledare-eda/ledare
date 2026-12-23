@@ -1357,8 +1357,7 @@ fn three_level_splice_deduplicates_shared_extracted_module_and_preserves_leaf_st
     assert_eq!(
         report.resting,
         vec![
-            "with inverter as extracted from its layout, and buffer as its schematic with its \
-             children's forms; the wiring between top's children isn't drawn",
+            "with inverter as extracted from its layout, and buffer as its schematic with blocks below it extracted; the wiring between top's children isn't drawn",
             "buffer: with first and second as extracted from their layouts; the wiring between \
              buffer's children isn't drawn",
             "buffer: first: with the PDK package's rough estimate of the diffusion's stress",
@@ -1421,7 +1420,7 @@ fn three_level_splice_weights_grandchild_fingers_and_words_schematic_only_parent
     let report = sch_only.report.as_option().unwrap();
     assert_eq!(
         report.resting[0],
-        "with buffer as its schematic with its children's forms; the wiring between top's \
+        "with buffer as its schematic with blocks below it extracted; the wiring between top's \
          children isn't drawn"
     );
     assert_eq!(
@@ -1448,7 +1447,7 @@ fn three_level_splice_weights_grandchild_fingers_and_words_schematic_only_parent
     );
     assert_eq!(
         plural_lead,
-        "with a and b as their schematics with their children's forms; the wiring between top's \
+        "with a and b as their schematics with blocks below them extracted; the wiring between top's \
          children isn't drawn"
     );
 }
@@ -1709,7 +1708,7 @@ fn unplaced_schematic_child_and_mixed_unplaced_resting_lines() {
     .unwrap();
     assert_eq!(
         placed_plus_unplaced.report.as_option().unwrap().resting[0],
-        "with buffer as its schematic with its children's forms (unused stated as schematic, not \
+        "with buffer as its schematic with blocks below it extracted (unused stated as schematic, not \
          placed); the wiring between top's children isn't drawn"
     );
 
@@ -1785,7 +1784,7 @@ fn refuses_invalid_schematic_child_inputs() {
     )
     .unwrap_err()
     .to_string();
-    assert!(err.contains("carries no child_forms"), "{err}");
+    assert!(err.contains("has nothing extracted below it"), "{err}");
 
     // Extracted child passed with form = Schematic is refused.
     let ext_buf = make_extracted_child(
@@ -2032,7 +2031,7 @@ fn two_distinct_placed_schematic_fields_deduplicate_shared_grandchild() {
     assert_eq!(report.child_forms[1].children.len(), 2);
     assert_eq!(
         report.resting[0],
-        "with left and right as their schematics with their children's forms; the wiring between \
+        "with left and right as their schematics with blocks below them extracted; the wiring between \
          top's children isn't drawn"
     );
     assert!(

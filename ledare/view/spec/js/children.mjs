@@ -13,6 +13,14 @@ const ownOf = (object, key) =>
     ? object[key]
     : undefined;
 
+function fromLayout(form) {
+  return (
+    form === "extracted" ||
+    form === "reduced" ||
+    form === "aggressively_reduced"
+  );
+}
+
 // Compact tally of direct children by form, growing with distinct forms
 // rather than with the number of children (matching child_forms.rs::tally).
 export function tallyOf(list) {
@@ -45,14 +53,16 @@ export function shortHash(digest) {
   return typeof digest === "string" ? digest.slice(0, 12) : "";
 }
 
-// LVS status words for a placed extracted child.
+// A reduced model carries the LVS evidence of its source layout.
 export function lvsDetail(entry) {
   const details = [];
   if (entry.cell) details.push("cell " + entry.cell);
   if (entry.gds) details.push("GDS " + shortHash(entry.gds));
-  return details.length
-    ? "LVS passes (" + details.join(", ") + ")"
-    : "LVS passes";
+  const status =
+    entry.fm === "reduced" || entry.fm === "aggressively_reduced"
+      ? "Source layout passes LVS"
+      : "LVS passes";
+  return details.length ? status + " (" + details.join(", ") + ")" : status;
 }
 
 // Detail words for an unplaced child field on the view's process.
@@ -76,6 +86,10 @@ export function childrenInfo(stage = R.stage) {
   });
 }
 
+function formLabel(entry) {
+  return entry.req ? entry.fm + " (requested " + entry.req + ")" : entry.fm;
+}
+
 // Recursively builds the child-forms list DOM for the expandable Children box.
 export function renderChildrenList(list, unwired, nested = false) {
   const ul = el("ul", { class: nested ? "clist nested" : "clist" });
@@ -89,12 +103,12 @@ export function renderChildrenList(list, unwired, nested = false) {
       isUnplaced
         ? el("span", { class: "cform unplaced" }, form || "unplaced")
         : form
-          ? el("span", { class: "cform", "data-form": form }, form)
+          ? el("span", { class: "cform", "data-form": form }, formLabel(entry))
           : null,
       entry.t ? el("span", { class: "ctarget" }, entry.t) : null,
       isUnplaced
         ? el("span", { class: "cmeta" }, unplacedDetail())
-        : form === "extracted"
+        : fromLayout(form)
           ? el(
               "span",
               {
@@ -174,12 +188,12 @@ export function childFormOfPart(modules, inside, part, stage = R.stage) {
 }
 
 // Schematic-annotation badge for a placed child form: uses contrast-tested
-// value classes (`value strong` for extracted, `value` for schematic).
+// value classes (`value strong` for all layout forms, `value` for schematic).
 export function childFormBadge(entry) {
   if (!entry || entry.up || !entry.fm) return null;
   return {
-    text: entry.fm,
-    class: entry.fm === "extracted" ? "value strong" : "value",
+    text: entry.req ? entry.fm + "*" : entry.fm,
+    class: fromLayout(entry.fm) ? "value strong" : "value",
   };
 }
 
@@ -187,9 +201,9 @@ export function childFormBadge(entry) {
 export function childFormBrief(entry) {
   const parts = [];
   if (entry.f) parts.push(entry.f);
-  if (entry.fm) parts.push(entry.fm);
+  if (entry.fm) parts.push(formLabel(entry));
   if (entry.t) parts.push(entry.t);
-  if (entry.fm === "extracted") parts.push(lvsDetail(entry));
+  if (fromLayout(entry.fm)) parts.push(lvsDetail(entry));
   return parts.join(", ");
 }
 

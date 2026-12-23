@@ -1,18 +1,24 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//blocks:pdks.bzl", "PDKS")
 load("//framework_tests/private:pool_first.bzl", "pool_duts")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_verification")
 load("//ledare/spec/look:look.bzl", "ledare_look")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//LICENSES:lint.bzl", "license_check")
 
 # A real block whose simulations after layout have reduced wiring (`pex`):
 # the power switch, whose supply and output are long wires under many fingers
-# and whose simulations are short.
+# and whose simulations are short. And a parent of it without a layout, whose
+# simulations have the switch's extraction (`pex_overrides`).
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
     default_visibility = ["//visibility:private"],
 )
 
@@ -137,5 +143,104 @@ py_test(
         "@rules_python//python/runfiles",
     ],
 )
+
+proto_library(
+    name = "domain_proto",
+    srcs = ["domain.proto"],
+    deps = [
+        "//blocks/inverter:inverter_proto",
+        "//blocks/power_switch:power_switch_proto",
+        "//ledare/quantity:quantity_proto",
+    ],
+)
+
+py_proto_library(
+    name = "domain_py_pb2",
+    deps = [":domain_proto"],
+)
+
+ledare_verification(
+    name = "domain_verification",
+    bench = "domain.bench",
+    measurements = [
+        "//ledare/spec/measurements/library:energy_per_cycle",
+        "//ledare/spec/measurements/library:operating_point",
+    ],
+    parameters_message = "framework_tests.private.pex.DomainParameters",
+    requirements_message = "framework_tests.private.pex.DomainRequirements",
+    spec = "domain.spec",
+    deps = [":domain_proto"],
+)
+
+# A supply domain: an inverter that drives the switch's gate on a net of the
+# parent's own.
+ledare_block(
+    name = "domain",
+    children = {
+        "controller": "//blocks/inverter",
+        "header": "//blocks/power_switch",
+    },
+    parameters_message = "framework_tests.private.pex.DomainParameters",
+    pdks = PDKS,
+    processes = _PDKS,
+    requirements_files = {pdk: "domain_reqs.txtpb" for pdk in _PDKS},
+    schematic = "domain.schi.star",
+    verification = ":domain_verification",
+    deps = [
+        ":domain_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
+# With both children extracted, the switch with all of its wiring and with
+# less.
+[
+    ledare_sweep(
+        name = "domain_%s_%s" % (level, pdk),
+        block = ":domain",
+        layout = False,
+        pdk = pdk,
+        pex_overrides = {
+            "//blocks/inverter": "full",
+            "//blocks/power_switch": level,
+        },
+        variants = {"base": json.encode({})},
+    )
+    for level in [
+        "full",
+        "reduced",
+    ]
+    for pdk in _PDKS
+]
+
+[
+    py_test(
+        name = "pex_overrides_test_" + pdk,
+        size = "small",
+        srcs = ["pex_overrides_test.py"],
+        args = [
+            "$(rlocationpath :domain_%s_%s_base_%s_report)" % (level, pdk, pdk)
+            for level in [
+                "full",
+                "reduced",
+            ]
+        ],
+        data = [
+            ":domain_%s_%s_base_%s_report" % (level, pdk, pdk)
+            for level in [
+                "full",
+                "reduced",
+            ]
+        ],
+        main = "pex_overrides_test.py",
+        python_version = PYTHON_VERSION,
+        deps = [
+            "//ledare/spec:spec_report_py_pb2",
+            "//third_party/python:protobuf",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in _PDKS
+]
 
 license_check(name = "license_query")

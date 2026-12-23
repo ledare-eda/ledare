@@ -94,7 +94,8 @@ class Tables:
     @property
     def wiring(self) -> str | None:
         """How far the block's `pex` reduced the wiring of the extracted
-        netlist that the look reads, None where the netlist has all of it."""
+        netlist that the look reads, or the blocks that its `pex_overrides`
+        give an extraction; None of a block that states neither."""
         found = (self.calls.schema.metadata or {}).get(WIRING)
         return found.decode() if found is not None else None
 

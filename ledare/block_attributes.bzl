@@ -180,8 +180,9 @@ def layout_golden_problem(name, has_layout, layout_golden, golden_spdx, here, va
             return "golden_spdx: %s sets golden_spdx without layout_golden; set `layout_golden = \"%s_layout_golden.txtpb\"` to pin a layout golden, or omit golden_spdx" % (name, name)
     return None
 
-# How much of its extracted wiring a target's simulations after layout have, its
-# `pex` (decisions/specs.md, "`pex` states how much ...").
+# How much of its extracted wiring a target's simulations have: `pex`, and
+# `pex_overrides` of the blocks below it (decisions/specs.md, "`pex` states how
+# much ...").
 PEX_LEVELS = ("full", "reduced", "aggressively_reduced", "none")
 
 def pex_problem(name, has_layout, pex):
@@ -201,7 +202,7 @@ def pex_problem(name, has_layout, pex):
     if pex not in PEX_LEVELS:
         return "pex: %s states %r, which isn't one of %s" % (name, pex, ", ".join(["%r" % level for level in PEX_LEVELS]))
     if not has_layout and pex != "none":
-        return "pex: %s states %r, but it has no layout to extract: without one, its simulations have no extracted wiring, `pex = \"none\"`, the default" % (name, pex)
+        return "pex: %s states %r, but it has no layout to extract: without one, `pex` is \"none\", the default, and `pex_overrides` states the blocks below it whose extractions it simulates" % (name, pex)
     if has_layout and pex == "none":
         return "pex: %s has a layout, whose check after layout simulates its extraction: state %r, %r or %r, or give it no layout, a block by leaving `layout` out and a variant by `layout = False`" % ((name,) + PEX_LEVELS[:3])
     return None
@@ -219,38 +220,26 @@ def pex_of(has_layout, pex):
     """
     return pex or ("full" if has_layout else "none")
 
-CHILD_FORMS = ("extracted", "reduced", "schematic")
+def pex_overrides_problem(name, has_layout, pex_overrides):
+    """What is wrong with a target's `pex_overrides` when its BUILD file loads.
 
-def child_forms_problem(name, has_layout, child_forms):
-    """What is wrong with a variant's `child_forms` when its BUILD file loads.
+    Which blocks it may name, analysis checks (`checked_pex_overrides` in
+    block_info.bzl).
 
     Args:
-      name: The variant's name.
-      has_layout: Whether the variant has a layout (`layout = True`).
-      child_forms: Its `child_forms` dict, or None when omitted.
+      name: The variant's or the sweep's name.
+      has_layout: Whether it has a layout.
+      pex_overrides: Its `pex_overrides`, a dict from a block's Label, or None.
 
     Returns:
-      The problem, a sentence that names the attribute and the target, or None
-      where the attribute is well formed.
+      The problem, a sentence that names the attribute and the target, or
+      None.
     """
-    if child_forms == None:
+    if not pex_overrides:
         return None
     if has_layout:
-        return "child_forms: %s has a layout (`layout = True`), so it cannot state child_forms: state `layout = False` on a variant that simulates children in stated forms" % name
-    for field in sorted(child_forms):
-        form = child_forms[field]
-        if not field or field != field.strip():
-            return "child_forms: %s has a blank or untrimmed child field %r" % (name, field)
-        if form not in CHILD_FORMS:
-            return "child_forms: %s states form %r for child `%s`, which isn't one of %s" % (
-                name,
-                form,
-                field,
-                ", ".join(["%r" % each for each in CHILD_FORMS]),
-            )
-        if form == "reduced":
-            return "child_forms: %s states form \"reduced\" for child `%s`, which isn't implemented yet" % (
-                name,
-                field,
-            )
+        return "pex_overrides: %s has a layout, whose extraction is one netlist with its children's wiring in it: state `pex` for all of it, or `layout = False` to simulate its schematic with its children's extractions" % name
+    for block, level in pex_overrides.items():
+        if level not in PEX_LEVELS:
+            return "pex_overrides: %s states %r for %s, which isn't one of %s" % (name, level, block, ", ".join(["%r" % each for each in PEX_LEVELS]))
     return None

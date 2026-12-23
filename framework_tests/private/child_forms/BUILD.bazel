@@ -1,22 +1,20 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-# Dual-PDK (`sky130A` and `gf180mcuD`) specimens exercising Steps 4 and 6 of
-# `docs/proposals/done/child_forms.md`:
+# Dual-PDK (`sky130A` and `gf180mcuD`) specimens of `pex_overrides`:
 #
-# 1. `buffer_stages_extracted`: layoutless variant of `//blocks/buffer` with
-#    both stages extracted and its own verification adding a Monte Carlo test
-#    on the `cycling` fixture (`driver(dut(), child = part("X1"))`) plus an
+# 1. `buffer_stages_extracted`: `//blocks/buffer` without its layout, with both
+#    stages extracted and its own verification adding a Monte Carlo test on the
+#    `cycling` fixture (`driver(dut(), child = part("X1"))`) plus an
 #    operating-point check.
-# 2. `buffer_parent_extracted`: layoutless variant of a layoutless parent of
-#    `//blocks/buffer` with `buffer` extracted, whose bench probes internal net
-#    `DUT/XBUF/mid`.
-# 3. `depth_parent_spliced` (Step 6): 3-level layoutless variant placing
-#    `:buffer_stages_extracted` as `"schematic"` alongside `//blocks/inverter`
-#    as `"extracted"`, so both children bring `//blocks/inverter`'s extracted
-#    module into one spliced circuit, with internal probes (`DUT/XBUF/mid`,
-#    `DUT/n1`), operating-point device join across all 6 MOSFETs, and Monte
-#    Carlo cloning of the twice-placed extracted inverter.
+# 2. `buffer_parent_extracted`: a parent of `//blocks/buffer` with the buffer
+#    extracted, whose bench probes its internal net `DUT/XBUF/mid`.
+# 3. `depth_parent_spliced`: a parent of a buffer and `//blocks/inverter`, with
+#    the inverters extracted at both levels, the buffer between them a
+#    schematic, so that `//blocks/inverter`'s extracted module stands in one
+#    circuit twice, with internal probes (`DUT/XBUF/mid`, `DUT/n1`), an
+#    operating-point device join across all 6 MOSFETs, and Monte Carlo cloning
+#    of the twice-placed inverter.
 
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
@@ -67,11 +65,11 @@ ledare_verification(
 ledare_variant(
     name = "buffer_stages_extracted",
     block = "//blocks/buffer",
-    child_forms = {
-        "first": "extracted",
-        "second": "extracted",
-    },
     layout = False,
+    pex_overrides = {
+        "//blocks/buffer:inverter_x3": "full",
+        "//blocks/inverter": "full",
+    },
     processes = _PDKS,
     verification = ":buffer_stages_extracted_verification",
 )
@@ -121,8 +119,8 @@ ledare_block(
 ledare_variant(
     name = "buffer_parent_extracted",
     block = ":buffer_parent",
-    child_forms = {"buffer": "extracted"},
     layout = False,
+    pex_overrides = {"//blocks/buffer": "full"},
     processes = _PDKS,
 )
 
@@ -355,12 +353,12 @@ ledare_block(
 ledare_variant(
     name = "depth_parent_spliced",
     block = ":depth_parent",
-    child_forms = {
-        "buffer": "schematic",
-        "inverter": "extracted",
-    },
     children = {"buffer": ":buffer_stages_extracted"},
     layout = False,
+    pex_overrides = {
+        "//blocks/buffer:inverter_x3": "full",
+        "//blocks/inverter": "full",
+    },
     processes = _PDKS,
 )
 

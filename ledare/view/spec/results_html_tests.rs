@@ -2130,7 +2130,8 @@ fn a_stated_line_after_layout_takes_the_unit_before_only_where_its_bounds_conver
 
 #[test]
 fn child_forms_are_omitted_for_plain_targets_and_emitted_recursively_when_present() {
-    use spec_report_rust_proto::ledare::{ChildForm, child_form};
+    use buffa::MessageField;
+    use spec_report_rust_proto::ledare::{ChildForm, Pex, child_form, pex};
 
     // Plain target: no `"cf":`, no `"bcf":`, no static children-panel.
     let plain = made_with(
@@ -2170,6 +2171,11 @@ fn child_forms_are_omitted_for_plain_targets_and_emitted_recursively_when_presen
             field: "dac".into(),
             target: "//blocks/cdac:cdac".into(),
             form: child_form::Form::EXTRACTED.into(),
+            pex: MessageField::some(Pex {
+                stated: pex::Level::AGGRESSIVELY_REDUCED.into(),
+                used: pex::Level::FULL.into(),
+                ..Default::default()
+            }),
             module: "cdac_ddddeeeeffff_extracted".into(),
             lvs_cell: "cdac".into(),
             lvs_gds_sha256: "0123456789abcdef".into(),
@@ -2248,6 +2254,14 @@ fn child_forms_are_omitted_for_plain_targets_and_emitted_recursively_when_presen
     );
     assert!(
         fb.contains("<span class=\"count\">1 schematic, 1 extracted, 1 unplaced</span>"),
+        "{fb}"
+    );
+    assert!(
+        page.contains("\"fm\":\"extracted\",\"req\":\"aggressively_reduced\""),
+        "{page}"
+    );
+    assert!(
+        fb.contains("extracted (requested aggressively_reduced)"),
         "{fb}"
     );
     assert!(fb.contains("<ul class=\"clist nested\">"), "{fb}");

@@ -12,11 +12,11 @@ awake = fixture(
     },
     wires = [
         wire(net("wake"), [pin("VIN.p"), pin("DUT.wake")]),
-        wire(net("vvdd"), [pin("DUT.vvdd"), pin("LOAD.p")]),
     ],
     labels = [
         label(net("wake"), at = (11, 12), side = "top"),
-        label(net("vvdd"), at = (34, 12), side = "right"),
+        label(net("vvdd"), at = pin("DUT.vvdd")),
+        label(net("vvdd"), at = pin("LOAD.p")),
         label(net("vdd"), at = pin("VDD.p")),
         label(net("vdd"), at = pin("DUT.vdd")),
         label(net("vss"), at = pin("VDD.n")),
@@ -49,11 +49,11 @@ cycle = fixture(
     },
     wires = [
         wire(net("wake"), [pin("VIN.p"), pin("DUT.wake")]),
-        wire(net("vvdd"), [pin("DUT.vvdd"), pin("LOAD.a")]),
     ],
     labels = [
         label(net("wake"), at = (11, 12), side = "top"),
-        label(net("vvdd"), at = (34, 12), side = "right"),
+        label(net("vvdd"), at = pin("DUT.vvdd")),
+        label(net("vvdd"), at = pin("LOAD.a")),
         label(net("vdd"), at = pin("VDD.p")),
         label(net("vdd"), at = pin("DUT.vdd")),
         label(net("vss"), at = pin("VDD.n")),

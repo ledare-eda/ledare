@@ -745,14 +745,14 @@ fn fallback_child_forms(
                                 @if entry.form.is_empty() { "unplaced" } @else { (entry.form) }
                             }
                         } @else if !entry.form.is_empty() {
-                            span.cform data-form=(entry.form) { (entry.form) }
+                            span.cform data-form=(entry.form) { (crate::child_forms::label(entry)) }
                         }
                         @if !entry.target.is_empty() {
                             span.ctarget { (entry.target) }
                         }
                         @if entry.unplaced {
                             span.cmeta { (crate::child_forms::unplaced_detail(pdk)) }
-                        } @else if entry.form == "extracted" {
+                        } @else if crate::child_forms::from_layout(entry) {
                             span.cmeta title=[(!entry.lvs_gds_sha256.is_empty()).then_some(entry.lvs_gds_sha256.as_str())] {
                                 (crate::child_forms::lvs_detail(entry))
                             }

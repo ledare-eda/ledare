@@ -27,7 +27,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:runfiles.bzl", "rlocationpath")
 load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SimulationsInfo", "pool_files", "spec_data_of", "spec_pool")
-load(":block_info.bzl", "LedareBlockInfo", "check_process")
+load(":block_info.bzl", "LedareBlockInfo", "check_process", "splices")
 load(":block_targets.bzl", "block_name", "block_under_test_files_name", "checks_name", "electromigration_pool_name", "extraction_name", "layout_name", "lvs_report_name", "postlayout_pool_name", "schematic_circuit_name", "spec_pool_name")
 load(":internal.bzl", "INTERNAL")
 load(":single_cpu.bzl", "single_cpu_action")
@@ -38,33 +38,6 @@ visibility(INTERNAL)
 # target's `reads` names each by: of a test's query, the spec's pool; of an
 # activity's, the electromigration pool.
 _READS = ["spec", "electromigration"]
-
-def _first_round_draws(info):
-    """Whether a spec pool's first planning round of `info`'s schematic draws.
-
-    It does of a variant whose children's forms are extracted, or a
-    child's that carries forms of its own whose round draws, as its block
-    under test reads a child's extracted netlist (proposals/done/looks.md, "The
-    target").
-
-    Args:
-      info: The block's LedareBlockInfo.
-
-    Returns:
-      Whether it does.
-    """
-    pending = [info]
-    for _ in range(64):
-        if not pending:
-            return False
-        found = pending.pop()
-        for field, form in getattr(found, "child_forms", {}).items():
-            if form == "extracted":
-                return True
-            child = found.children.get(field)
-            if child and getattr(child.info, "carries_forms", False):
-                pending.append(child.info)
-    fail("%s: its children carry forms more than 64 deep" % info.block)
 
 def _look_arguments(ctx, block):
     """What every command of the look's program takes, and its Files.
@@ -101,7 +74,7 @@ def _look_arguments(ctx, block):
             "--reads=" + pool
             for pool in ctx.attr.reads
         ] + (["--plans"] if ctx.attr.plans else []) + (["--postlayout"] if ctx.attr.postlayout else []) + (
-            ["--spliced"] if getattr(info, "carries_forms", False) else []
+            ["--spliced"] if splices(info) else []
         ),
         inputs = [ctx.file.src, data.bench, data.spec, data.descriptors, block] + [found.description for found in data.types],
     )
@@ -164,7 +137,7 @@ def _look_check_impl(ctx):
     # nothing.
     first = []
     own = []
-    if not _first_round_draws(info):
+    if not splices(info):
         if "spec" in ctx.attr.reads:
             first = [ctx.attr.spec_pool[SimulationsInfo].simulations[0]]
         if ctx.attr.plans:

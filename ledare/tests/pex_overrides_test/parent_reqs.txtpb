@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/tests/pex_overrides_test/parent.proto
+# proto-message: ledare.tests.pex_overrides_test.ParentRequirements
+
+min_v { value: 0.5 unit: "V" }

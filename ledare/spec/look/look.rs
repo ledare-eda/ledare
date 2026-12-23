@@ -75,7 +75,7 @@ use circuit_rust_proto::ledare::Package;
 use entries_rust_proto::ledare::ElectromigrationEntries;
 use index_rust_proto::ledare::sim::Compiled;
 use pdk_rust_proto::ledare::Pdk;
-use reading::words::reduced_wiring;
+use reading::words::{extractions, reduced_wiring};
 use reference_kinds::Kind;
 use simulations_rust_proto::ledare::sim::StageSimulations;
 use spec_fixtures::conditions::{Condition, resolve};
@@ -511,7 +511,7 @@ pub fn plan(
         "schematic"
     };
     let mut listed = String::new();
-    if let Some(wiring) = reduced_wiring(&loaded.block.report) {
+    if let Some(wiring) = wiring(&loaded) {
         listed.push_str(&format!("the {netlist} netlist: {wiring}\n"));
     }
     if let Some(simulations) = round {
@@ -653,6 +653,14 @@ pub unsafe fn write_tables(
         out,
     )
     .map_err(|faults| rendered_faults(faults, look, bench, spec))
+}
+
+/// The extracted wiring that `loaded`'s block under test has by a `pex` or a
+/// `pex_overrides`, in place of the whole extraction or of the schematic; None
+/// of a block that states neither.
+fn wiring(loaded: &Loaded) -> Option<String> {
+    let report = &loaded.block.report;
+    reduced_wiring(report).or_else(|| extractions(report))
 }
 
 /// The message of the file `path`, decoded.

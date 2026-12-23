@@ -75,6 +75,11 @@ ul.clist.nested {
   border-color: color-mix(in srgb, var(--bv-acc) 45%, transparent);
   background: color-mix(in srgb, var(--bv-acc) 14%, transparent);
 }
+.cform[data-form="reduced"],
+.cform[data-form="aggressively_reduced"] {
+  border: 1px dashed color-mix(in srgb, var(--bv-acc) 75%, transparent);
+  background: color-mix(in srgb, var(--bv-acc) 8%, transparent);
+}
 .cform.unplaced {
   border-style: dashed;
   color: var(--bv-ink-2);

@@ -673,6 +673,7 @@ rules_for_tests.block(
     inherit_estimates = True,
     layoutless = True,
     parameters_files = {"gf180mcuD": ":resistor_gf180mcuD_parameters"},
+    pex = "none",
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": ":resistor_gf180mcuD_requirements"},
     deps = [":figured_other"],
@@ -791,6 +792,7 @@ ledare_exceptions(
             inherit_estimates = True,
             layoutless = True,
             parameters_files = {"gf180mcuD": ":resistor_gf180mcuD_parameters"},
+            pex = "none",
             processes = ["gf180mcuD"],
             requirements_files = {"gf180mcuD": ":resistor_gf180mcuD_requirements"},
             deps = [":" + base],
@@ -930,6 +932,7 @@ rules_for_tests.block(
     parameters_files = {
         "sky130A": "//ledare/tests/chain_fixture:stage_sky130A_parameters_binary",
     },
+    pex = "none",
     processes = ["sky130A"],
     requirements_files = {
         "sky130A": "//ledare/tests/chain_fixture:stage_sky130A_requirements_binary",

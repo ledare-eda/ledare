@@ -929,6 +929,15 @@ pub fn table(
             wiring.join(", ")
         )
     });
+    // Each combination of extractions below the swept block that a variant's
+    // simulations have, once: a variant can place other blocks.
+    let extractions = once(
+        report
+            .variants
+            .iter()
+            .filter_map(|variant| words::describe_extractions(&variant.schematic))
+            .map(|said| format!("{said}.")),
+    );
     let fault = |fault: words::Fault| Error(format!("{fault:?}"));
     // Each variant's cap, of its checks before and after layout merged, so
     // that a test that only the check after layout runs, as it needs the
@@ -1022,6 +1031,7 @@ pub fn table(
     lines.push(legend);
     for found in wiring
         .into_iter()
+        .chain(extractions)
         .chain(capped)
         .chain(chosen)
         .chain(subsets)

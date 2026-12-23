@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Splices stated children's `BlockUnderTest` circuits into a layoutless
-//! variant's schematic `BlockUnderTest` (`proposals/done/child_forms.md`, "The
-//! splice").
+//! Splices children's `BlockUnderTest` circuits into a schematic's, each
+//! extracted from its layout or a schematic that another splice changed, as
+//! a target's `pex_overrides` state (decisions/specs.md, "A pool with
+//! `pex_overrides` splices extractions into its schematic, ...").
 //!
 //! Reads the parent schematic's `BlockUnderTest` (`--parent`), the parent's
 //! `Declarations` (`--declarations`, which records each top-module instance's
@@ -471,8 +472,7 @@ fn stress_choice_words(chosen: &ChosenStress) -> String {
 }
 
 /// Builds the lead `resting` line describing the spliced children's forms and
-/// the undrawn parent wiring (`proposals/done/child_forms.md`, "What the report
-/// records").
+/// the undrawn parent wiring (`SpecReport.resting`).
 fn child_forms_resting_lead(base: &str, forms: &[ChildForm]) -> String {
     let extracted: Vec<&str> = forms
         .iter()
@@ -506,9 +506,9 @@ fn child_forms_resting_lead(base: &str, forms: &[ChildForm]) -> String {
     }
     if !schematic.is_empty() {
         let clause = if schematic.len() == 1 {
-            "its schematic with its children's forms"
+            "its schematic with blocks below it extracted"
         } else {
-            "their schematics with their children's forms"
+            "their schematics with blocks below them extracted"
         };
         placed_parts.push(format!("{} as {clause}", listed(&schematic)));
     }
@@ -730,7 +730,7 @@ fn splice(
                 }
                 if child_report.child_forms.is_empty() {
                     return Err(Error::new(format!(
-                        "field {} ({}): schematic child block under test carries no child_forms",
+                        "field {} ({}): schematic child block under test has nothing extracted below it",
                         child.field, child.target
                     )));
                 }

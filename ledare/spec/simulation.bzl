@@ -20,7 +20,7 @@ and branch that asks for it shares
 request, ...").
 """
 
-load("//ledare:block_info.bzl", "LedareBlockInfo", "LedareBlockUnderTestFilesInfo", "check_process", "effective_child_block_under_test_files")
+load("//ledare:block_info.bzl", "LedareBlockInfo", "LedareBlockUnderTestFilesInfo", "check_process", "effective_child_block_under_test_files", "hierarchy", "splices")
 load("//ledare:internal.bzl", "INTERNAL")
 load("//ledare:pdk.bzl", "PdkInfo")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
@@ -109,6 +109,8 @@ order, from round 1, whose results name their plots in the pool's results
         "block_under_test": """The File of the block under test, a binary
 `BlockUnderTest` (ledare/spec/dut), written by
 `//ledare/spec/dut:block_under_test` (or a custom `dut` program).""",
+        "declarations": """The File of the declarations of the parts of the
+block's schematic (`LedareCircuitInfo.declarations`), or None.""",
         "defers_layout": """Whether the pool left the tests that need the
 block's drawn layout to the check after layout, which its reports leave too
 (the runner's `--defer-layout`, `defers_layout`).""",
@@ -131,11 +133,11 @@ show calls read.""",
 names it, `test_<name>`, which its reports report alone (the runner's
 `--test`), or none of a pool of every test.""",
         "unspliced_block_under_test": """The File of the block under test
-before its children's forms are spliced into it: of a layoutless variant
-carrying `child_forms`, of its schematic alone, which reads no child's
-extracted netlist and so draws no child's layout; before its extracted wiring
-is reduced to its `pex`, of the full extraction, which its parents take
-(`_block_under_test_files` in ledare/ledare.bzl); else `block_under_test`.
+as its parents take it (`_block_under_test_files` in ledare/ledare.bzl), before
+its own `pex` or `pex_overrides` change it: of a check after layout, of the full
+extraction, and of one before it, of its schematic alone, which reads no
+extraction of a block below it and so draws none; `block_under_test` where
+neither changes it.
 A look's check reads it (ledare/look.bzl), so that it draws nothing.""",
     },
 )
@@ -1445,6 +1447,80 @@ def spec_data_of(info):
         return struct(data = info.spec_data, process = info.process)
     return None
 
+def _target_words(label):
+    """A block's label as its reports name it, from the text of its Label."""
+    return label.removeprefix("@@") if label.startswith("@@//") else label
+
+def _splice(ctx, info, pdk, name, schematic, declarations, out):
+    """Puts the extractions of blocks below `info`'s in its schematic's place.
+
+    Of each block that its `pex_overrides` states a level but "none" for, at
+    any depth: from the bottom up, each schematic that places one, or places
+    a schematic that does, gets a splice of its own.
+
+    Args:
+      ctx: The round's rule's context.
+      info: The block's LedareBlockInfo.
+      pdk: The process.
+      name: The pool's name, which the outputs' paths take.
+      schematic: The File of the block under test of its schematic alone.
+      declarations: The File of its schematic's declarations.
+      out: The File to write.
+    """
+    if not ctx.attr.splice:
+        fail("%s: %s states pex_overrides, so its pool requires `splice`" % (ctx.label, info.block))
+    below = effective_child_block_under_test_files(
+        ctx.label,
+        info,
+        ctx.attr.base_block_under_test_files,
+        ctx.attr.child_block_under_test_files,
+    )
+    extracted = {label: level != "none" for label, level in info.pex_overrides.items()}
+    placed = hierarchy(below, extracted)
+
+    # What each block takes the place of its children by, a child's field,
+    # its form there and its File, by the block's place.
+    given = {}
+    for found in reversed(placed):
+        block = found.block
+        if extracted.get(str(block.label)):
+            form, file = "extracted", block.extracted[pdk]
+        elif found.place in given:
+            if pdk not in block.schematic:
+                fail("%s: pex_overrides states extractions below %s, whose schematic has no spec check on %s" % (ctx.label, block.block, pdk))
+            form = "schematic"
+            file = ctx.actions.declare_file("%s/spliced/%s.binpb" % (name, found.place))
+            _spliced(ctx, block.block, block.schematic[pdk], block.declarations[pdk], given[found.place], file)
+        else:
+            continue
+        given.setdefault(found.above, []).append(struct(
+            field = found.field,
+            file = file,
+            form = form,
+            target = _target_words(str(block.label)),
+        ))
+    _spliced(ctx, info.block, schematic, declarations, given[""], out)
+
+def _spliced(ctx, block, schematic, declarations, children, out):
+    """One splice, of `children` in `block`'s schematic (`_splice`)."""
+    if not declarations:
+        fail("%s: pex_overrides states extractions below %s, whose schematic has no declarations" % (ctx.label, block))
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr.splice[DefaultInfo].files_to_run,
+        args = [
+            "--parent=" + schematic.path,
+            "--declarations=" + declarations.path,
+        ] + [
+            "--child=%s|%s|%s|%s" % (child.field, child.form, child.target, child.file.path)
+            for child in sorted(children, key = lambda child: child.field)
+        ] + ["--out=" + out.path],
+        inputs = [schematic, declarations] + [child.file for child in children],
+        outputs = [out],
+        mnemonic = "LedareSplice",
+        progress_message = "Splicing extractions into %s for %%{label}" % block,
+    )
+
 def _runner_first(ctx, info, of_data, pdk, cells, name, stages):
     """A spec check of data's pool's first round's calls, which every round reads.
 
@@ -1472,9 +1548,8 @@ def _runner_first(ctx, info, of_data, pdk, cells, name, stages):
 
     Returns:
       A struct of `block`, the block under test's File, `unspliced`, its
-      File before its children's forms are spliced into it, or its
-      extracted wiring is reduced to its `pex`, `block` itself but of a
-      variant carrying `child_forms` or a block with such a `pex`, `requests` and
+      File as its parents take it, before its `pex` or its
+      `pex_overrides` change it, `block` itself where neither does, `requests` and
       `compile_inputs`, each type's File by its name, and `checked`, the
       mark of a spec that measures nothing, or None.
     """
@@ -1526,22 +1601,23 @@ def _runner_first(ctx, info, of_data, pdk, cells, name, stages):
         fail("%s: the circuit is %s's, not %s's" % (ctx.label, circuit_info.block, info.block))
     if circuit_info.pdk != pdk:
         fail("%s: the circuit is %s's on %s, not on %s" % (ctx.label, info.block, circuit_info.pdk, pdk))
-    carries_forms = getattr(info, "carries_forms", False)
 
-    # Whether the block's `pex` states a reduction of its extracted wiring,
-    # which a check before layout has none of.
-    pex = getattr(info, "pex", "full")
-    reduces = bool(extraction) and pex != "full"
-    if carries_forms:
-        if ctx.attr.extraction or ctx.attr.layout:
-            fail("%s: %s carries child_forms, so it cannot run a post-layout spec check" % (ctx.label, info.block))
-        if not circuit_info.declarations:
-            fail("%s: %s carries child_forms, which requires schematic declarations on %s" % (ctx.label, info.block, pdk))
-        raw_block = ctx.actions.declare_file(name + "/block_under_test_schematic.binpb")
-    elif reduces:
-        raw_block = ctx.actions.declare_file(name + "/block_under_test_extracted.binpb")
-    else:
-        raw_block = block
+    # The block as its parents take it, and then with the extractions that
+    # its `pex_overrides` states in place of blocks below it. Either has the
+    # full wiring of what is extracted, which a reduction starts from: of the
+    # block itself by its `pex`, or of the blocks below it by theirs.
+    spliced = splices(info)
+    reduced = [
+        "--level=" + info.pex,
+    ] if extraction and info.pex != "full" else [
+        "--below=%s=%s" % (_target_words(label), level)
+        for label, level in info.pex_overrides.items()
+        if level in ("reduced", "aggressively_reduced")
+    ]
+    if spliced and (ctx.attr.extraction or ctx.attr.layout):
+        fail("%s: %s states pex_overrides, so it has no check after layout" % (ctx.label, info.block))
+    full_block = ctx.actions.declare_file(name + "/block_under_test_full.binpb") if reduced else block
+    raw_block = ctx.actions.declare_file(name + "/block_under_test_schematic.binpb") if spliced else full_block
     dut_runner = (ctx.attr.dut or ctx.attr._block_under_test)[DefaultInfo].files_to_run
     single_cpu_action(
         ctx,
@@ -1578,78 +1654,8 @@ def _runner_first(ctx, info, of_data, pdk, cells, name, stages):
         mnemonic = "LedareBlockUnderTest",
         progress_message = "Building the block under test of %{label}",
     )
-    if carries_forms:
-        child_files = effective_child_block_under_test_files(
-            ctx.label,
-            info,
-            ctx.attr.base_block_under_test_files,
-            ctx.attr.child_block_under_test_files,
-        )
-        splice_args = [
-            "--parent=" + raw_block.path,
-            "--declarations=" + circuit_info.declarations.path,
-        ]
-        splice_inputs = [raw_block, circuit_info.declarations]
-        for field in sorted(info.child_forms):
-            form = info.child_forms[field]
-            if field not in child_files:
-                fail("%s: child_forms names unknown child field `%s` of %s" % (ctx.label, field, info.block))
-            found_child = child_files[field]
-            child_target = str(found_child.label) if found_child.label.repo_name else "//%s:%s" % (found_child.label.package, found_child.label.name)
-            if pdk not in found_child.processes:
-                fail("%s: child_forms states %r for child `%s` (%s), which is not on %s (only on %s)" % (
-                    ctx.label,
-                    form,
-                    field,
-                    child_target,
-                    pdk,
-                    ", ".join(found_child.processes),
-                ))
-            if form == "extracted":
-                if not found_child.has_layout or not found_child.has_spec or pdk not in found_child.extracted:
-                    fail("%s: child_forms states \"extracted\" for child `%s` (%s) on %s, but it has no extracted block under test there" % (
-                        ctx.label,
-                        field,
-                        child_target,
-                        pdk,
-                    ))
-                child_but = found_child.extracted[pdk]
-            elif form == "schematic":
-                if not found_child.carries_forms:
-                    fail("%s: child_forms states \"schematic\" for child `%s` (%s), which carries no child_forms" % (
-                        ctx.label,
-                        field,
-                        child_target,
-                    ))
-                if not found_child.has_spec or pdk not in found_child.schematic:
-                    fail("%s: child_forms states \"schematic\" for child `%s` (%s) on %s, but it has no schematic block under test there" % (
-                        ctx.label,
-                        field,
-                        child_target,
-                        pdk,
-                    ))
-                child_but = found_child.schematic[pdk]
-            else:
-                fail("%s: child_forms states unsupported form %r for child `%s` (%s)" % (
-                    ctx.label,
-                    form,
-                    field,
-                    child_target,
-                ))
-            splice_args.append("--child=%s|%s|%s|%s" % (field, form, child_target, child_but.path))
-            splice_inputs.append(child_but)
-        splice_args.append("--out=" + block.path)
-        if not ctx.attr.splice:
-            fail("%s: %s carries child_forms, so its pool requires `splice`" % (ctx.label, info.block))
-        single_cpu_action(
-            ctx,
-            runner = ctx.attr.splice[DefaultInfo].files_to_run,
-            args = splice_args,
-            inputs = splice_inputs,
-            outputs = [block],
-            mnemonic = "LedareSplice",
-            progress_message = "Splicing child forms into %{label}",
-        )
+    if spliced:
+        _splice(ctx, info, pdk, name, raw_block, circuit_info.declarations, full_block)
     types = data.types
     named = runner_files(data)
     requests = {
@@ -1678,7 +1684,7 @@ def _runner_first(ctx, info, of_data, pdk, cells, name, stages):
         selection = ["--look=" + look.path] + (
             ["--look-postlayout"] if ctx.attr.look_postlayout else []
         ) + (
-            ["--look-spliced"] if getattr(info, "carries_forms", False) else []
+            ["--look-spliced"] if spliced else []
         )
     else:
         selection = [
@@ -1701,15 +1707,15 @@ def _runner_first(ctx, info, of_data, pdk, cells, name, stages):
             for found in types
         ] + _tests_args(ctx)
 
-    if reduces:
+    if reduced:
         # The nets that its loop breaks cut, planned on the full extraction,
         # which says where a cut is, and whose wires the reduction keeps.
         breaks = ctx.actions.declare_file(name + "/first/broken_nets.binpb")
         single_cpu_action(
             ctx,
             runner = runner,
-            args = planning("breaks", raw_block) + ["--out=" + breaks.path],
-            inputs = named.inputs + [raw_block] + ([look] if look else []),
+            args = planning("breaks", full_block) + ["--out=" + breaks.path],
+            inputs = named.inputs + [full_block] + ([look] if look else []),
             outputs = [breaks],
             mnemonic = "LedareRunnerBreaks",
             progress_message = "Finding the loop breaks of %{label}",
@@ -1718,12 +1724,10 @@ def _runner_first(ctx, info, of_data, pdk, cells, name, stages):
             ctx,
             runner = ctx.attr._reduce[DefaultInfo].files_to_run,
             args = [
-                "--block=" + raw_block.path,
+                "--block=" + full_block.path,
                 "--breaks=" + breaks.path,
-                "--level=" + pex,
-                "--out=" + block.path,
-            ],
-            inputs = [raw_block, breaks],
+            ] + reduced + ["--out=" + block.path],
+            inputs = [full_block, breaks],
             outputs = [block],
             mnemonic = "LedareReduce",
             progress_message = "Reducing the extracted wiring of %{label}",
@@ -1743,7 +1747,7 @@ def _runner_first(ctx, info, of_data, pdk, cells, name, stages):
         mnemonic = "LedareRunnerPlan",
         progress_message = "Planning %{label}",
     )
-    return struct(block = block, unspliced = raw_block, requests = requests, compile_inputs = compile_inputs, checked = checked)
+    return struct(block = block, unspliced = raw_block, declarations = circuit_info.declarations, requests = requests, compile_inputs = compile_inputs, checked = checked)
 
 def _tests_args(ctx):
     """The runner's `--test` of each test that the check plans alone.
@@ -1933,6 +1937,7 @@ def _runner_round(ctx, info, of_data, pdk, cells):
         runner = struct(
             block = block,
             unspliced = first.unspliced,
+            declarations = first.declarations,
             requests = requests,
             compile_inputs = compile_inputs,
             checked = checked,
@@ -1998,6 +2003,7 @@ def _runner_round(ctx, info, of_data, pdk, cells):
         RunnerPoolInfo(
             advances = advanced,
             block_under_test = block,
+            declarations = first.declarations,
             extracted = extracted,
             extractions = extraction,
             first = requests,
@@ -2024,7 +2030,7 @@ def _spec_simulations_impl(ctx):
 # layout, of a block with a layout, the cells that its layout action drew,
 # from the layout's LedareLayoutInfo.
 _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
-    # For a layoutless variant carrying `child_forms`, its base block's
+    # For a variant with `pex_overrides`, its base block's
     # `<base>_block_under_test_files`, used with `child_block_under_test_files`
     # to resolve each stated child's `BlockUnderTest` file without a cycle with
     # this target's own `<name>_block_under_test_files`.
@@ -2033,7 +2039,7 @@ _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
     # block, or for one without a spec), whose LedareBlockInfo
     # says what to plan.
     "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-    # For a layoutless variant carrying `child_forms`, its own declared
+    # For a variant with `pex_overrides`, its own declared
     # children's `<child>_block_under_test_files`, keyed by field.
     "child_block_under_test_files": attr.string_keyed_label_dict(providers = [LedareBlockUnderTestFilesInfo]),
     # The target's own `<name>_<pdk>_schematic_circuit` (LedareCircuitInfo),
@@ -2069,7 +2075,7 @@ _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
     "lvs": attr.label(allow_single_file = True),
     "pdk": attr.string(mandatory = True),
     # The splice executable (`//ledare/spec/dut:splice`), set only on pools
-    # whose block carries `child_forms` so plain and post-layout pools carry no
+    # whose block states `pex_overrides`, so that plain and post-layout pools carry no
     # dependency on it.
     "splice": attr.label(executable = True, cfg = "exec"),
     # The tests that it plans alone, each as a report names it,

@@ -881,7 +881,7 @@ wiring its simulations have:
 | `"full"` | The whole extraction. The default with a layout. |
 | `"reduced"` | Smaller passive circuits in place of parts of the wiring, which keep the contacts that matching depends on. |
 | `"aggressively_reduced"` | Coarser ones, which can move those contacts too. |
-| `"none"` | No extracted wiring: the only level without a layout. |
+| `"none"` | No extracted wiring: the only level without a layout. `pex_overrides` can then name blocks below it ([Variants](#variants)). |
 
 To explore sizes faster, state it on the sweep, and confirm the candidates in a
 sweep without it:
@@ -2607,63 +2607,46 @@ test, as it has no sources.
   every package, until it does. A layout added to a block breaks none: its
   variants without a layout stay so until each drops `layout = False`.
 
-- **Its children's forms.** A layoutless variant (`layout = False`) may also
-  state `child_forms`, a dict from child field name to `"extracted"` or
-  `"schematic"`, to simulate selected children with the netlists extracted from
-  their own layouts — or to compose a child variant that itself carries
-  `child_forms` — while the parent itself remains a schematic without a drawn
-  layout:
+- **The wiring of blocks below it.** A variant without a layout can simulate its
+  schematic with the extractions of blocks below it in their places, as for a
+  parent that isn't drawn yet. `pex_overrides` names each such block by its
+  target, with a level of [`pex`](#how-much-of-the-wiring-a-simulation-has):
 
   ```python
   ledare_variant(
-      name = "buffer_stages_extracted",
-      block = "//blocks/buffer",
+      name = "sar_adc_with_wiring",
+      block = ":sar_adc",
       layout = False,
-      processes = _PDKS,
-      child_forms = {
-          "first": "extracted",
-          "second": "extracted",
-      },
-  )
-
-  ledare_variant(
-      name = "chain_children_extracted",
-      block = ":chain",
-      layout = False,
-      processes = _PDKS,
-      children = {"buffer": ":buffer_stages_extracted"},
-      child_forms = {
-          "buffer": "schematic",
-          "inverter": "extracted",
+      pex_overrides = {
+          "//blocks/cdac": "reduced",
+          "//blocks/comparator/charge_pump": "full",
+          "//blocks/comparator/preamp": "full",
       },
   )
   ```
 
-  Each stated child must exist in the block's `children` (or the variant's own
-  `children` override). A child stated as `"extracted"` must have a layout, a
-  spec, and passing LVS on every process of the variant. A child stated as
-  `"schematic"` must itself carry `child_forms` and have parameters and a spec
-  on every process of the variant; it is spliced with its own children in the
-  forms its target states, and if two children bring the same extracted module,
-  identical definitions deduplicate cleanly while differing definitions fail.
-  Any plain child left out of `child_forms` stays its plain schematic, and only
-  top-level instances of the stated fields are swapped. Every effective child
-  that carries `child_forms` must be stated explicitly as `"schematic"` on a
-  layoutless variant: leaving it out (or passing `child_forms = {}`), naming a
-  form-carrying child on a `ledare_block` or a laid-out `ledare_variant`, or
-  stating `"extracted"` on a form-carrying child is refused. `child_forms` is
-  not inherited: a variant of a target that carries `child_forms` must state its
-  own `child_forms` explicitly (repeating the fields, or passing
-  `child_forms = {}` to return to a plain schematic when none of its effective
-  children carries forms). `child_forms` is also refused on a variant with a
-  layout, on unknown fields, with `"schematic"` on a child that carries no forms
-  (omit the field instead), and on `ledare_sweep`. The check's report stays
-  `SCHEMATIC` (the wiring between the parent's children is not drawn), records
-  the full nested tree of child forms, modules, and extracted children's passing
-  LVS cells and GDS hashes in `child_forms` and `resting`, prints those lines in
-  the spec test's summary, and attributes any extracted diffusion stress on the
-  children's devices to those leaf extracted children's exceptions files. Its
-  circuit-only sign-off and children tests remain on the plain schematic.
+  A level holds wherever the block stands below the variant, at any depth: here
+  the comparator is a schematic, with two of its own children extracted. A block
+  that isn't named is a schematic, down to those that are. `"none"` says so of
+  one. To give two places of one block different levels, make one of them a
+  variant.
+
+  Name the target that is placed: `:preamp_mismatched` where the comparator
+  places that variant, not `:preamp`. Each named block must have a layout that
+  passes LVS. It can't stand only inside another named block, whose extraction
+  has its wiring already. The build refuses each of these by name, and lists the
+  blocks that are there.
+
+  Take out any device of the schematic that stands in for the same wiring, such
+  as a capacitor for an array's parasitics, or the simulations have it twice.
+
+  What the named blocks state for `pex` and `pex_overrides` is for their own
+  checks, and this variant's are for its own: a variant of it, and a parent that
+  places it, start from its schematic. The wiring between the variant's own
+  children isn't drawn, so no level has it. The check is still one before
+  layout, and its report names each extracted block with its level, its size and
+  the layout that passed LVS. The circuit-only sign-off and the children test
+  read the schematic. A sweep with `layout = False` takes `pex_overrides` too.
 
 Each variant runs the whole suite: a size declared twice is simulated twice, so
 declare a size when a parent needs it or its block's owner wants it checked, and
@@ -2789,14 +2772,9 @@ ledare_block(
 
 A block with a layout places its children's cells, so each child must have a
 layout too; the build fails, naming the child, for one without. Before a parent
-has a layout of its own — or for a parent that is never laid out — a layoutless
-variant (`layout = False`) can still simulate selected laid-out children with
-their extracted netlists (`"extracted"`), or compose a child variant that itself
-carries `child_forms` (`"schematic"`), by setting
-`child_forms = {"<field>": "extracted", ...}` (see "Its children's forms" under
-[Variants](#variants)); the wiring between the parent's children remains
-undrawn, and the report and spec summary record each child's form, nested child
-forms, and LVS identity.
+has a layout of its own, or for one that is never laid out, a variant without a
+layout can simulate its schematic with the extractions of blocks below it
+(`pex_overrides`, "The wiring of blocks below it" under [Variants](#variants)).
 
 The parent's targets read more of a child than its target: what the child's own
 macro made beside it, `<child>_schematic`, `<child>_schematic_circuits`,
