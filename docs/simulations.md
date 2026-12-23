@@ -679,6 +679,19 @@ variant can't schedule its pools otherwise than its block, as its schedule is
 its block's. A sweep states the swept block's count for each variant that it
 makes ([sweeps.md](sweeps.md)).
 
+A spec check's pool says what its first stage plans, as its first planning round
+runs, before any session solves: "The pool's first stage plans 314 distinct
+simulations: 314 transients; 176 of them are Monte Carlo samples". Each
+simulation that the runner plans is counted once, however many calls plan it, by
+its costliest analysis; a few that it plans apart may still compile to one
+request. It counts what the stage plans, not what is left to solve, nor
+sessions: a transient, a DC sweep or a noise analysis is a session of its own
+but where it is a Monte Carlo sample, whose chunk of seeds shares one, and
+operating points and AC analyses share sessions where only their sources' DC
+values differ. Transients usually take most of the time. Bazel prints the line
+where it runs the round or fetches it from a cache; a round that is up to date
+prints nothing.
+
 Planning emits binary protobuf requests. Each distinct complete session gets one
 canonical request file and one Bazel action. Identical requests in later stages
 reference earlier results. Every pool's sessions are solved by one target,
