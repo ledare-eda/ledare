@@ -46,16 +46,18 @@ guides that apply to your task:
   and never start simulations.
 - **Write a measurement type when the spec strains.** The signs are a script
   that computes the deciding figure from the spec's report, a figure that needs
-  a loop or a model, many bench instances that differ only in how their sources
-  are driven, and a long expression repeated across expectations. One call of a
-  type can plan several simulations and compute across them
+  a loop or a model, and, where an axis and `derived` values don't serve, many
+  bench instances that differ only in how their sources are driven or a long
+  expression repeated across expectations. One call of a type can plan several
+  simulations and compute across them
   ([beyond_the_spec.md](beyond_the_spec.md#a-figure-from-several-simulations)).
 - **Make a script a target before work depends on its answer.** A figure that
   decides whether a design is done belongs in the spec, through a measurement
   type, or in a test that `bazel test //...` runs
   ([beyond_the_spec.md](beyond_the_spec.md#a-check-outside-the-spec)).
-- **Don't copy a number from another block's results.** Share the value, and
-  have the block that it describes hold it in its spec
+- **Don't copy a number from another block's results.** Agree a range that both
+  specs take from one file, which the block that it describes holds and the
+  other is verified across
   ([beyond_the_spec.md](beyond_the_spec.md#a-number-from-another-block)).
 - **Use typed units and dimensions.** Express electrical and physical figures
   with `ledare.Quantity` and a declared dimension
@@ -98,8 +100,9 @@ guides that apply to your task:
   its verdict of the marked tests, so never report it as the spec's verdict;
   remove the marks before committing, which a project's `ledare_lint` enforces
   where it lists the `spec` checker ([bench_format.md](bench_format.md#a-spec)).
-- **Don't wait for a long suite to try something small.** Use a second Bazel
-  server or another worktree
+- **Don't wait for a long suite to try something small.** Use another worktree
+  or a second Bazel server, by the guide's commands, as cleaning one up
+  carelessly removes the first one's links
   ([beyond_the_spec.md](beyond_the_spec.md#trying-things-while-a-suite-runs)).
 - **Fix connectivity before physical sign-off.** For layout changes, fix opens
   and shorts reported by `finish` before debugging DRC and LVS. LVS must pass

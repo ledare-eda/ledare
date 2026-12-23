@@ -39,7 +39,7 @@ whose whole suite `bazel test` runs (see "Variants" in
 Write a package's BUILD file, here `scratch/sweeps/inverter/BUILD.bazel`:
 
 ```python
-load("//ledare/sweep:sweep.bzl", "grid", "ledare_sweep")
+load("@ledare//ledare/sweep:sweep.bzl", "grid", "ledare_sweep")
 
 # The inverter's widths on gf180mcuD: a 2 x 2 grid of NMOS and PMOS widths,
 # each variant checked through layout as the block is.

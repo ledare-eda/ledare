@@ -1408,6 +1408,8 @@ A test or a binary of your own takes the tables as data and finds them by their
 runfiles path, with `open_runfile`:
 
 ```starlark
+load("@rules_python//python:py_test.bzl", "py_test")
+
 py_test(
     name = "slow_test",
     srcs = ["slow_test.py"],
@@ -1418,12 +1420,17 @@ py_test(
 ```
 
 ```python
+import sys
+
+from ledare.spec.look.tables import open_runfile
+
 tables = open_runfile(sys.argv[1])
 ```
 
-This look reads the spec's pool, which the block's spec check simulates too, so
-the test adds no simulation and `bazel test //...` can run it. Tag a test
-`manual` where its look simulates, with `plans = True`.
+This look reads the pool of a block's own spec check, which `bazel test //...`
+runs too, so the test adds no simulation. Tag a test `manual` where its look
+simulates, with `plans = True`, or reads a target whose checks are `manual`, as
+a sweep's variant's are.
 
 Each file is an Arrow IPC file, so `pyarrow.ipc.open_file(path).read_all()`
 reads it too, and any tool that reads Arrow opens it.

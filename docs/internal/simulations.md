@@ -581,15 +581,14 @@ project of its own to a look instead
 variants are checked by their own targets ([sweeps.md](../sweeps.md)).
 
 A script gets a post-layout block from `verified.extract_verified`, which runs
-LVS and extraction within the shared worker budget; `extracted.block` refuses a
-netlist without a passing LVS report of the same GDS. A netlist that a script
-changes is an unverified diagnostic copy, even when it starts from a verified
-extraction. First bind the untouched baseline to its actual GDS and passing LVS
-report. Give the copy a new module and subcircuit name, and remove all
-`* ledare:` extraction provenance, including its GDS fingerprint and finger
-positions, as those claims no longer describe the changed circuit. Record
-exactly which elements changed, their count and original total, and check that
-other elements stayed unchanged. The DAC's
+LVS and extraction within the shared worker budget, or from files that the build
+made with `extracted.from_files(...).block`. Each refuses a layout that doesn't
+pass LVS, or an LVS report of another GDS.
+`extracted.diagnostic(block, label, transform)` makes a changed copy of an
+extracted block: `transform` edits its cards, and the copy's module takes a name
+of its own, so that it can't stand in for the layout. The copy is an unverified
+diagnostic. Record exactly which elements changed, their count and original
+total, and check that other elements stayed unchanged. The DAC's
 [characterization tool](../../blocks/current_dac/characterize.py) and
 [tests](../../blocks/current_dac/characterize_test.py) show this for six removed
 control-to-bias capacitors and a reduced return resistance.

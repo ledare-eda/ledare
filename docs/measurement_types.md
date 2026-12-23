@@ -42,9 +42,8 @@ bools, strings and roles, and lists of quantities, numbers and roles; a field of
 another kind keeps its default when a bench calls the type. A type holds no
 state between calls: a call's outcome is its request's alone, and nothing of the
 instance, its class or its module carries what a call changes, as its program
-answers a file of calls with one instance and a sweep answers each round's with
-a fresh one, in a process that checks variant after variant; a search's state
-crosses in its request.
+answers a file of calls with one instance; a search's state crosses in its
+request.
 
 ```proto
 message AmplifierOffsetParameters {

@@ -177,7 +177,7 @@ max_area { value: 30.5e-12 unit: "m^2" }
 
   ```starlark
   load("//blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-  load("//ledare:values.bzl", "ledare_values")
+  load("@ledare//ledare:values.bzl", "ledare_values")
 
   ledare_values(
       name = "values_strongarm_requirements",
@@ -2299,11 +2299,11 @@ py_test(
 ```python
 from blocks.inverter.inverter_pb2 import InverterParameters
 from ledare import block
-from ledare.pdk import pdk as pdk_lib
+from ledare.pdk import testing as pdk_testing
 
 INVERTER = block.load("//blocks/inverter")
 p = INVERTER.parameters("sky130A", InverterParameters)
-schematic = INVERTER.generator(p, pdk_lib.load("sky130A"))
+schematic = INVERTER.generator(p, pdk_testing.load("sky130A"))
 ```
 
 A class of another message than the block's is refused, naming both. The
