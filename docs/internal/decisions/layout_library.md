@@ -5225,15 +5225,17 @@ reversed a row's contacts); an order of a cycle dropped silently (a place drawn
 where its inputs say it can't stand, unexplained); the solver's own adjacencies
 reported as conflicts (a report must be a contradiction of the inputs).
 
-**In Logical, a frame's rows stand in the order in which they are placed, each
-below the last track that stands above it or above a row over it.** The rows
-come from the top down (placed.proto's `Rows` and `Frame`), and a diagram's
-expansion orders a track against its nearest row on each side alone, so a row
-under another row has no track of its own above it. The view took such a row for
-one with no track above it and stood it at the top of its frame, in 8 of the 59
-views of the blocks, the Miller OTA's among them.
+**In Logical, the rows of a diagram's frame that has tracks or columns stand in
+the order in which they are placed, each below the last track above it or above
+a row over it.** A track is above a row here where an order or an escape puts it
+there. The rows come from the top down (placed.proto's `Rows` and `Frame`), and
+a diagram's expansion orders a track against its nearest row on each side alone,
+so a row under another row has no track of its own above it. The view took such
+a row for one with no track above it and stood it at the top of its frame, in 8
+of the 59 views of the blocks, the Miller OTA's among them.
 framework_tests/private/layout_view_regions_test.py holds the rows' order on
-every block's view. *Rejected:* sorting the rows by their placed heights and the
+every block's view. A script's rows take another way, sorted by their placed
+heights. *Rejected:* sorting a diagram's rows by their placed heights and the
 tracks among them by their lowered ones (Logical shows what the text and the
 rows give, before the lowering chooses).
 
