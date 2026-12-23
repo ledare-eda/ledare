@@ -314,6 +314,24 @@ fn join_each_wire_and_keep_its_capacitance_to_the_others() {
 }
 
 #[test]
+fn give_the_nodes_of_each_net_and_none_of_a_net_that_is_not_there() {
+    let module = extraction("R1 n a 10\nR2 a b 1\nX1 b n cell");
+    let nodes = |names: &[&str]| {
+        names
+            .iter()
+            .map(|&name| name.to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        wires(&schematic(vec![]), &module).unwrap(),
+        BTreeMap::from([
+            ("m".to_owned(), vec![]),
+            ("n".to_owned(), nodes(&["n", "a", "b"])),
+        ])
+    );
+}
+
+#[test]
 fn require_unambiguous_names_and_resolved_observations() {
     let source = Source {
         schematic: &schematic(vec![]),

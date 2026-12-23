@@ -23,6 +23,7 @@ use compile_rust_proto::ledare::sim as compile;
 use ledare_literals::quoted;
 use quantity_rust_proto::ledare::Quantity;
 
+use crate::ablation::WiringAblation;
 use crate::gradient::{Gradient, Place};
 use crate::mask::{self, MismatchMask};
 use crate::mismatch::{Estimated, Unit};
@@ -65,6 +66,10 @@ pub struct Condition {
     /// (`Condition.mismatch_mask`); none where every device of a cell that
     /// varies draws.
     pub mismatch_mask: Option<MismatchMask>,
+    /// What the simulation leaves out of an extracted block's wiring
+    /// (`Condition.wiring_ablation`), which its caller takes out of the
+    /// fixture ([`crate::ablation::ablated`]).
+    pub wiring_ablation: Option<WiringAblation>,
 }
 
 /// Simulator parameters derived from a [`Condition`] and PDK descriptor:
@@ -115,7 +120,8 @@ impl Condition {
     /// presence (`None` declined vs `Some(0.0)` active zero scale). Refuses
     /// a mismatch mask of a condition that is no Monte Carlo sample of
     /// mismatch, and one whose paths are of no form or out of order
-    /// ([`MismatchMask::from_proto`]).
+    /// ([`MismatchMask::from_proto`]), and a wiring ablation whose own lists
+    /// are malformed ([`WiringAblation::from_proto`]).
     pub fn from_proto(message: &compile::Condition) -> Result<Self, String> {
         let mismatch_mask = match message.mismatch_mask.as_option() {
             Some(_) if !message.mismatch || message.sample == 0 => {
@@ -124,6 +130,9 @@ impl Condition {
             Some(found) => Some(MismatchMask::from_proto(found)?),
             None => None,
         };
+        let wiring_ablation = (message.wiring_ablation.as_option())
+            .map(WiringAblation::from_proto)
+            .transpose()?;
         let gradient = match message.gradient.as_option() {
             Some(found) => Some(Gradient::from_proto(found)?),
             None => None,
@@ -160,6 +169,7 @@ impl Condition {
             estimated,
             session_seeds: message.session_seeds.clone(),
             mismatch_mask,
+            wiring_ablation,
         })
     }
 
@@ -1004,7 +1014,7 @@ fn quieted(
 
 /// The base of a module's name that its copies are named by, its name
 /// without its last `_` and what follows it, `<base>_<module_hash[:12]>`.
-pub(crate) fn base_of(name: &str) -> String {
+fn base_of(name: &str) -> String {
     name.rsplit_once('_')
         .map_or(name, |(prefix, _)| prefix)
         .to_string()
@@ -1027,21 +1037,21 @@ fn copied(
     if !module.ports.iter().any(|port| port.name == net) {
         module.ports.push(break_port(net));
     }
-    copied_with(package, module, old, path)
+    copied_with(package, module, old, &format!("terminal {}", quoted(path)))
 }
 
-/// Pushes `module`, the copy of `old`, edited for the terminal or the
-/// terminals `path`, its ports as its edit gives them, into `package`, named
-/// by its content, `<base>_<module_hash[:12]>`; and gives its name. A module
-/// of that name of the same content is the copy already, which instances
-/// whose edits are the same share, as a look's meters of the same terminal
-/// in two instances of one module edit it alike; one of other content is
-/// refused.
+/// Pushes `module`, the copy of `old`, edited for `what`, the terminals of a
+/// break or a meter or a wiring ablation as a refusal names them, its ports as
+/// its edit gives them, into `package`, named by its content,
+/// `<base>_<module_hash[:12]>`; and gives its name. A module of that name of
+/// the same content is the copy already, which instances whose edits are the
+/// same share, as a look's meters of the same terminal in two instances of one
+/// module edit it alike; one of other content is refused.
 pub(crate) fn copied_with(
     package: &mut Package,
     mut module: Module,
     old: &str,
-    path: &str,
+    what: &str,
 ) -> Result<String, String> {
     let pending = format!("{old}_broken_pending");
     module.name = pending.clone();
@@ -1057,8 +1067,7 @@ pub(crate) fn copied_with(
         pushed.name = copy.clone();
         if *existing != pushed {
             return Err(format!(
-                "terminal {}: the copy of {} would be {}, a module of the testbench",
-                quoted(path),
+                "{what}: the copy of {} would be {}, a module of the testbench",
                 quoted(old),
                 quoted(&copy)
             ));
@@ -1074,12 +1083,36 @@ pub(crate) fn copied_with(
     Ok(copy)
 }
 
+/// `fixture` of `package`, its testbench edited, whose modules `renamed`
+/// renamed and copied, each old name with a new one: its top module named by
+/// its content, `<base>_<module_hash[:12]>`, what no instance reaches any more
+/// gone, and what the fixture carries of a module moved ([`moved`]).
+pub(crate) fn edited(
+    fixture: &ExtractedFixture,
+    mut package: Package,
+    mut renamed: Vec<(String, String)>,
+) -> Result<ExtractedFixture, String> {
+    let top = package.top.clone();
+    let hash = canonical::module_hash(&package, &top).map_err(|e| e.to_string())?;
+    let new_top = format!("{}_{}", base_of(&top), &hash[..12]);
+    for module in &mut package.modules {
+        if module.name == top {
+            module.name = new_top.clone();
+        }
+    }
+    package.top = new_top.clone();
+    renamed.push((top, new_top.clone()));
+    let package = canonical::closure(&package, &new_top).map_err(|e| e.to_string())?;
+    let package = canonical::canonicalize(&package).map_err(|e| e.to_string())?;
+    Ok(moved(fixture, package, &renamed))
+}
+
 /// `fixture`'s annotations of `package`, its testbench edited and named by
 /// its content, whose modules `renamed` renamed and copied, each old name
 /// with a new one: what the fixture carries of a module, its places among
 /// them, moves to each module that it became, through every rename, that an
 /// instance of `package` reaches.
-pub(crate) fn moved(
+fn moved(
     fixture: &ExtractedFixture,
     package: Package,
     renamed: &[(String, String)],
@@ -1391,15 +1424,6 @@ pub fn broken(fixture: &ExtractedFixture, path: &str) -> Result<(ExtractedFixtur
         ..Default::default()
     });
 
-    // The testbench named by its content, and what no instance reaches
-    // any more gone.
-    let hash = canonical::module_hash(&package, &top).map_err(|e| e.to_string())?;
-    let new_top = format!("{}_{}", base_of(&top), &hash[..12]);
-    package.modules[at].name = new_top.clone();
-    package.top = new_top.clone();
-    renamed.push((top, new_top.clone()));
-    let package = canonical::closure(&package, &new_top).map_err(|e| e.to_string())?;
-    let package = canonical::canonicalize(&package).map_err(|e| e.to_string())?;
     let probe = Probe {
         node,
         net,
@@ -1407,7 +1431,7 @@ pub fn broken(fixture: &ExtractedFixture, path: &str) -> Result<(ExtractedFixtur
         shunt,
         added,
     };
-    Ok((moved(fixture, package, &renamed), probe))
+    Ok((edited(fixture, package, renamed)?, probe))
 }
 
 /// Transient integration method (`ledare.sim.Tran.Method`).

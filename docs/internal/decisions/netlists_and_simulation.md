@@ -525,6 +525,53 @@ selected devices' would vary); a split pool's cards dealt by their places
 place would redeal every extracted sample's passives); a pool held whole only
 where its cell varies (see above).
 
+**A simulation's condition can leave out part of one extracted block's wiring
+(`Condition.wiring_ablation`): the capacitors between nets that it pairs, and
+the resistance of nets that it makes one node each.** The rest of the simulation
+stays, so that what a figure changes by is what that wiring does. Every caller
+of a compile program is held to one contract (for the ngspice simulator,
+ledare/toolbox/ngspice/compile/ablation.rs, which makes an ablation of lists
+that it holds alone, and takes it out in both of the compiler's entries):
+
+- It is of one instance of the testbench, which places a block extracted from
+  its layout with its source schematic. Where the testbench places the block's
+  module again, as a `driver(dut())` does, that instance keeps its wiring.
+- It names nets as the flat schematic does (`outp`, `XX1.mid`), and never nodes.
+  The nodes of a net are those that resistors join to it, as in a reduction, so
+  no name of a tap matters, and the wiring may be all of the extraction's or
+  what a target's `pex` left of it.
+- It is taken out before anything else reads or edits the circuit: a drive, a
+  break, a meter, a mask, and the nodes of a probe, a save, a reading after
+  layout and the operating point's capture. All of them are then of the circuit
+  that is simulated: a terminal on a net that was made one node is read there.
+- A net that no device is on may lose its last card, as the CDAC's `vss`, which
+  has capacitors alone. A port stays a port, and a net inside is gone, so
+  nothing saves it. What is stated is taken out whatever is left:
+  `"capacitance_only"`'s join gives the whole extraction back where a net inside
+  would go, which here would read as wiring without an effect.
+- It refuses an instance that the testbench doesn't have or that is no such
+  block, a net that the schematic doesn't have, an ablation that takes nothing
+  out, a pair without nets on one side, a net twice in one list, and a pair
+  twice, either way round. It accepts a pair without a capacitor between its
+  nets and a net that is one node already, as no effect is then the answer.
+
+Unset, as every check has it, it changes no request, session digest or report.
+How the ngspice simulator takes it out is its own
+([ngspice decisions](../../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator),
+"A wiring ablation edits the fixture before all else, ..."). *Why:* where a
+figure falls short after layout, the first question is which of the wiring does
+it, and a downstream project answered it three times by taking elements out of a
+session's deck by hand, outside the build (#678, which proposes the look's
+`wiring_ablation(...)` that states one of these for each class of wiring).
+*Rejected:* a flag for all of the wiring (two ways to say one thing, and a net
+that a break cuts keeps its resistance, so the lists are needed); cards or nodes
+by their names (a redraw moves them, and a list of nets is short); the module
+rather than its instance (a `driver(dut())` would lose its wiring too, and the
+figure would mix what the driver does); a fixture for each case (a pool has one
+block under test, and a stage's file would hold its extraction once for each); a
+net whose last card would go refused (the CDAC and the power switch could not be
+simulated without capacitance, nor any case of their stage).
+
 **Probes walk the circuit.** A probe of a net is the path to the net, its parts
 joined by a slash, `DUT/X1/mid`: the last part is the net, and the parts before
 it are instances (proposals/done/looks.md, step 1). A net's name may hold a dot

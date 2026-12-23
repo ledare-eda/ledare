@@ -4,20 +4,11 @@
 """Manual comparisons using a block's first post-layout simulation stage."""
 
 load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//framework_tests/private:pool_first.bzl", "pool_first_stage")
 load("//ledare:language_versions.bzl", "RUST_EDITION")
-load("//ledare/spec:simulation.bzl", "SimulationsInfo")
 load("//ledare/tests:pdks.bzl", "pdk_estimate", "pdk_target")
 
 visibility("//framework_tests/private/reduction/...")
-
-def _first_stage_impl(ctx):
-    stage = ctx.attr.pool[SimulationsInfo].simulations[0]
-    return [DefaultInfo(files = depset([stage]), runfiles = ctx.runfiles(files = [stage]))]
-
-_first_stage = rule(
-    implementation = _first_stage_impl,
-    attrs = {"pool": attr.label(mandatory = True, providers = [SimulationsInfo])},
-)
 
 _PDKS = [
     "gf180mcuD",
@@ -63,7 +54,7 @@ def comparison_test(name, size, block = None, srcs = None, pools = None, extra_d
             for pdk in _PDKS
         }
     for pdk, pool in pools.items():
-        _first_stage(
+        pool_first_stage(
             name = name + "_stage_" + pdk,
             pool = pool,
             tags = ["manual"],

@@ -24,8 +24,8 @@ use circuit_rust_proto::ledare::{
 };
 use compile_rust_proto::ledare::sim::{
     Ac, Analysis, Annotated, Condition, Dc, Drive, Fixture, Gradient, MismatchMask, Noise,
-    PathList, Place, Places, Simulation, Tran, Unit, Units, analysis, gradient, mismatch_mask,
-    tran,
+    PathList, Place, Places, Simulation, Tran, Unit, Units, WiringAblation, analysis, gradient,
+    mismatch_mask, tran, wiring_ablation,
 };
 use estimate_part_rust_proto::ledare::{ClassStress, DiffusionStress, EstimatePart, estimate_part};
 use index_rust_proto::ledare::sim::Compiled;
@@ -42,7 +42,7 @@ use quantity_rust_proto::ledare::Quantity;
 use request_rust_proto::ledare::toolbox::ngspice::{
     SessionRequest as NgspiceSessionRequest, Table, output as ngspice_output,
 };
-use sim_compile::deck;
+use sim_compile::{adapt, deck, process::Process, readback, spice_writer::SpiceCache};
 use sim_names::Role;
 use simulation_rust_proto::ledare::toolbox::ngspice::{
     Corner, PassiveCorner, Simulation as SimulatorConfig, StressSubcircuits,
@@ -7317,5 +7317,271 @@ fn unsaved_nets_are_omitted_from_compiled_tables_and_bindings() {
     for table in &req.tables {
         let names: Vec<&str> = table.vectors.iter().map(|v| v.ngspice.as_str()).collect();
         assert!(!names.contains(&"v(out)"), "{names:?}");
+    }
+}
+
+/// A testbench of an extracted block of `cards` on gf180mcuD, whose schematic
+/// has M2, driving `mid`, under M1, driving `out`, each of one finger.
+fn cascoded_fixture(cards: &str) -> Fixture {
+    let cell = RealPdk::Gf180McuD.nmos_cell();
+    let ports: Vec<Port> = vec![
+        port_inout("inp", port::Role::SIGNAL),
+        port_inout("out", port::Role::SIGNAL),
+        port_inout("vss", port::Role::GROUND),
+    ];
+    let schematic = Module {
+        name: "pair_000000000000".to_string(),
+        kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+        ports: ports.clone(),
+        body: Some(module::Body::from(Netlist {
+            nets: ["inp", "mid", "out", "vss"].map(String::from).to_vec(),
+            devices: vec![
+                mosfet_dev("M1", "out", "inp", "mid", "vss", Polarity::NMOS, cell, 1),
+                mosfet_dev("M2", "mid", "inp", "vss", "vss", Polarity::NMOS, cell, 1),
+            ],
+            ..Default::default()
+        })),
+        ..Default::default()
+    };
+    let block = Module {
+        body: Some(module::Body::from(circuit_cards_testing::cards(cards))),
+        ..schematic.clone()
+    };
+    let connection = |port: &str, net: &str| Connection {
+        port: port.to_string(),
+        net: net.to_string(),
+        ..Default::default()
+    };
+    let bench = Module {
+        name: "bench_000000000000".to_string(),
+        kind: EnumValue::Known(module::Kind::TESTBENCH),
+        ports: vec![port_inout("gnd", port::Role::GROUND)],
+        body: Some(module::Body::from(Netlist {
+            nets: ["gnd", "inp", "out", "vdd"].map(String::from).to_vec(),
+            devices: vec![
+                vsource("VDD", "vdd", "gnd", 3.3, 0.0),
+                vsource("VIN", "inp", "gnd", 1.0, 1.0),
+                ideal_res("RL", "out", "vdd", 10e3),
+            ],
+            instances: vec![Instance {
+                name: "DUT".to_string(),
+                module: block.name.clone(),
+                connections: vec![
+                    connection("inp", "inp"),
+                    connection("out", "out"),
+                    connection("vss", "gnd"),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        })),
+        ..Default::default()
+    };
+    let fingers = [("X1", "M1"), ("X2", "M2")];
+    Fixture {
+        annotated: vec![Annotated {
+            module: block.name.clone(),
+            places: MessageField::some(Places {
+                places: fingers
+                    .map(|(instance, device)| Place {
+                        device: device.to_string(),
+                        polarity: "nmos".to_string(),
+                        x: qty(0.0, "um"),
+                        y: qty(0.0, "um"),
+                        instance: instance.to_string(),
+                        ..Default::default()
+                    })
+                    .to_vec(),
+                ..Default::default()
+            }),
+            units: MessageField::some(Units {
+                units: fingers
+                    .map(|(instance, device)| Unit {
+                        instance: instance.to_string(),
+                        device: device.to_string(),
+                        cell: cell.to_string(),
+                        ..Default::default()
+                    })
+                    .to_vec(),
+                ..Default::default()
+            }),
+            stress_scale: Some(1.0),
+            schematic: MessageField::some(Package {
+                top: schematic.name.clone(),
+                modules: vec![schematic],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        testbench: MessageField::some(Package {
+            top: bench.name.clone(),
+            modules: vec![block, bench],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+/// A wiring ablation is taken out before all else, in both of the compiler's
+/// entries: a simulation of it that drives a source, probes, saves a node,
+/// reads a terminal and meters another, one that breaks a loop, and a Monte
+/// Carlo sample are those, request, bindings and all, of a circuit whose cards
+/// never had the wiring, written here. And one without it is what it is where
+/// no other simulation of the stage has one.
+#[test]
+fn an_ablated_simulation_is_that_of_the_circuit_without_the_wiring() {
+    let mos = "nfet_03v3 w=1u l=0.5u sa=0.48u sb=0.48u";
+    let wired = cascoded_fixture(&format!(
+        "X1 out.t1 inp.t1 mid vss {mos}\nX2 mid.z1 inp.t2 vss vss {mos}\nR1 out out.t1 10\n\
+         R2 inp inp.t1 20\nR3 inp inp.t2 30\nR4 mid mid.z1 40\nC1 out inp 1f\n\
+         C2 out.t1 inp.t2 2f\nC3 mid.z1 vss 4f"
+    ));
+    let by_hand = cascoded_fixture(&format!(
+        "X1 out.t1 inp.t1 mid vss {mos}\nX2 mid inp.t2 vss vss {mos}\nR1 out out.t1 10\n\
+         R2 inp inp.t1 20\nR3 inp inp.t2 30\nC3 mid vss 4f"
+    ));
+    let without = |condition: Condition| Condition {
+        wiring_ablation: MessageField::some(WiringAblation {
+            instance: "DUT".to_string(),
+            capacitance: vec![wiring_ablation::Pair {
+                a: vec!["inp".to_string()],
+                b: vec!["out".to_string()],
+                ..Default::default()
+            }],
+            resistance: vec!["mid".to_string()],
+            ..Default::default()
+        }),
+        ..condition
+    };
+    let of = |kind: analysis::Kind| Simulation {
+        analyses: vec![Analysis {
+            kind: Some(kind),
+            ..Default::default()
+        }],
+        drives: vec![Drive {
+            source: "VIN".to_string(),
+            value: MessageField::some(SourceValue {
+                dc: 1.2,
+                ac_magnitude: 1.0,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let metered = Simulation {
+        probes: vec!["DUT/mid".to_string()],
+        saves: vec!["DUT/inp.t1".to_string()],
+        meters: vec!["DUT/M2.d".to_string()],
+        readings: vec!["DUT/M1.g".to_string()],
+        ..of(analysis::Kind::Op(Box::default()))
+    };
+    let broken = Simulation {
+        broken: vec!["DUT/M2.g".to_string()],
+        ..of(analysis::Kind::Ac(Box::new(Ac {
+            start: qty(1e3, "Hz"),
+            stop: qty(1e6, "Hz"),
+            points_per_decade: 5,
+            ..Default::default()
+        })))
+    };
+
+    let config = RealPdk::Gf180McuD.load_config();
+    let process = Process::new(
+        config.pdk.clone(),
+        config.simulation.clone(),
+        config.cards.clone(),
+    );
+    let staged = |fixture: &Fixture, simulation: &Simulation, conditions: &[Condition]| {
+        let simulations = (0u32..)
+            .zip(conditions)
+            .map(|(position, condition)| StageSimulation {
+                invocation: "t/0/a/0".to_string(),
+                position,
+                fixture: 0,
+                condition: MessageField::some(condition.clone()),
+                simulation: MessageField::some(simulation.clone()),
+                ..Default::default()
+            })
+            .collect();
+        let stage = StageSimulations {
+            fixtures: vec![fixture.clone()],
+            simulations,
+            ..Default::default()
+        };
+        compile_stage(&config, &stage, 0, None).expect("compiles")
+    };
+    for (simulation, condition) in [
+        (&metered, nominal_condition()),
+        (&metered, mc_condition(1, Vec::new())),
+        (&broken, nominal_condition()),
+    ] {
+        let ablated = without(condition.clone());
+        let found = staged(&wired, simulation, std::slice::from_ref(&ablated));
+        let expected = staged(&by_hand, simulation, std::slice::from_ref(&condition));
+        assert_eq!(found.requests, expected.requests);
+        assert_eq!(found.compiled, expected.compiled);
+
+        let alone = deck::compile_simulation(
+            &adapt::extract_fixture(&wired).expect("a fixture"),
+            &adapt::condition_of(&ablated).expect("a condition"),
+            &adapt::simulation_of(simulation).expect("a simulation"),
+            &process,
+            Some(readback::Source::Shown),
+            Some(&config.cell_devices),
+            &mut SpiceCache::new(),
+        )
+        .expect("compiles");
+        assert_eq!(alone.digest, expected.compiled.members[0].key);
+
+        let whole = sessions_of(&staged(
+            &wired,
+            simulation,
+            std::slice::from_ref(&condition),
+        ));
+        let both = sessions_of(&staged(&wired, simulation, &[condition, ablated]));
+        assert_eq!(both[0], whole[0]);
+        assert_ne!(both[1], whole[0]);
+    }
+}
+
+/// A stage reports an ablation's refusal as its simulation's.
+#[test]
+fn a_stage_refuses_an_ablation_of_a_net_that_the_block_lacks() {
+    let config = RealPdk::Gf180McuD.load_config();
+    let stage = StageSimulations {
+        fixtures: vec![cascoded_fixture(
+            "X1 out inp mid vss nfet_03v3\nX2 mid inp vss vss nfet_03v3",
+        )],
+        simulations: vec![StageSimulation {
+            invocation: "t/0/a/0".to_string(),
+            condition: MessageField::some(Condition {
+                wiring_ablation: MessageField::some(WiringAblation {
+                    instance: "DUT".to_string(),
+                    resistance: vec!["tail".to_string()],
+                    ..Default::default()
+                }),
+                ..nominal_condition()
+            }),
+            simulation: MessageField::some(Simulation {
+                analyses: vec![Analysis {
+                    kind: Some(analysis::Kind::Op(Box::default())),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    match compile_stage(&config, &stage, 0, None) {
+        Err(batch_compile::BatchError::Compile(errors)) => assert_eq!(
+            errors,
+            [
+                "t/0/a/0 simulation 0: a wiring ablation of 'DUT' names the net 'tail', which its \
+                 schematic doesn't have"
+            ]
+        ),
+        other => panic!("not refused: {:?}", other.map(|_| ())),
     }
 }

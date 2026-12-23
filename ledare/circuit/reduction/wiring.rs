@@ -324,6 +324,33 @@ enum Search {
     Aggressive(Preserve),
 }
 
+/// Each net of `schematic`, by its flat name, with the nodes of its wire in
+/// `module`, an extraction of it. A net that the extraction doesn't have has
+/// none.
+///
+/// # Errors
+///
+/// As for [`Source::model`].
+pub fn wires(
+    schematic: &Package,
+    module: &Module,
+) -> Result<BTreeMap<String, Vec<String>>, String> {
+    let source = Source {
+        schematic,
+        fingers: &BTreeMap::new(),
+        observed: &BTreeSet::new(),
+    };
+    let (plan, nets) = source.unordered(module, Guard::None)?;
+    let nodes = |net: &str| plan.nets.get(net).into_iter().flatten();
+    Ok(nets
+        .into_iter()
+        .map(|net| {
+            let nodes = nodes(&net).map(|&node| node.to_owned()).collect();
+            (net, nodes)
+        })
+        .collect())
+}
+
 impl Source<'_> {
     /// Produce simulation cards. A fit which would require nonphysical
     /// elements, more resistors on that wire or an ill-conditioned solve

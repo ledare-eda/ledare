@@ -505,6 +505,11 @@ pub fn compile_stage(
             // Validate `kept` against the driven fixture first so a bad
             // quantity or non-MOSFET is reported directly rather than masked.
             let sim_cfg = condition.simulator_config(&process)?;
+            // Before everything that edits or reads the fixture, so that all
+            // of it is of the circuit that is simulated.
+            let fixture =
+                sim_compile::ablation::ablated(fixture, condition.wiring_ablation.as_ref())?;
+            let fixture = fixture.as_ref();
             // A mask's paths name what the stage's fixture has, before a
             // drive, a break or a meter edits it: a source that one adds is
             // the compiler's (mask.rs, `check`).

@@ -27,6 +27,8 @@ package(
 rust_library(
     name = "compile",
     srcs = [
+        "ablation.rs",
+        "ablation_tests.rs",
         "adapt.rs",
         "adapt_tests.rs",
         "deck.rs",
@@ -63,6 +65,7 @@ rust_library(
         "//ledare/circuit:magic_netlist_rust",
         "//ledare/circuit:names_rust",
         "//ledare/circuit:references_rust",
+        "//ledare/circuit/reduction:reduction_rust",
         "//ledare/pdk:cell_devices_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:quantity_rust",
@@ -443,6 +446,7 @@ rust_test(
         ":lowered_prost_proto",
         ":state_rust_proto",
         "//ledare:build_decode_rust",
+        "//ledare/circuit:cards_testing_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/pdk:estimate_part_rust_proto",
         "//ledare/pdk:estimates_rust",

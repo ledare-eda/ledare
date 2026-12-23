@@ -431,6 +431,7 @@ fn a_mask_made_in_rust_is_held_to_the_read_ones_contract() {
         estimated: Vec::new(),
         session_seeds: Vec::new(),
         mismatch_mask: Some(MismatchMask::none()),
+        wiring_ablation: None,
     };
     for (sample, mismatch) in [(0, true), (0, false), (3, false)] {
         assert_eq!(

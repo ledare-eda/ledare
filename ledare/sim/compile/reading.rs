@@ -41,7 +41,7 @@
 //! that a look's meter, which moves that occurrence onto a node of its own,
 //! binds it there.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use circuit_references::{PinForm, Reference, join};
 use circuit_rust_proto::ledare::cards::card;
@@ -103,6 +103,37 @@ impl<'a> Records<'a> {
             pins: &annotated.pins,
         })
     }
+}
+
+/// `pins` with each point's nodes by their new names in `names`, for a block
+/// whose wiring was changed. The weights of nodes that are now one add up.
+///
+/// # Errors
+///
+/// A node that has no name there.
+pub fn renamed_pins(
+    pins: &[compile::PlacedPin],
+    names: &BTreeMap<String, String>,
+) -> Result<Vec<compile::PlacedPin>, String> {
+    let mut pins = pins.to_vec();
+    for point in pins.iter_mut().flat_map(|pin| &mut pin.points) {
+        let mut weights = BTreeMap::new();
+        for read in &point.nodes {
+            let node = names
+                .get(&read.node)
+                .ok_or_else(|| format!("a placed pin reads {}, which isn't a node", read.node))?;
+            *weights.entry(node).or_insert(0.) += read.weight;
+        }
+        point.nodes = weights
+            .into_iter()
+            .map(|(node, weight)| compile::NodeWeight {
+                node: node.clone(),
+                weight,
+                ..Default::default()
+            })
+            .collect();
+    }
+    Ok(pins)
 }
 
 /// A node that a reading reads: the instances of the testbench, as it is

@@ -42,6 +42,8 @@ What belongs here, for any block:
   block's parameters;
 - a real block's figures with reduced wiring, and a parent's with a child's
   reduced wiring, against those on the full extraction (`private/pex/`);
+- the wiring that a simulation leaves out of real blocks' extractions, against
+  their cards edited by hand (`wiring_ablation_test`);
 - that a block's layout draws the same whatever its objects or its diagram's
   labels are called;
 - variants of a block's diagram that the block doesn't draw, over its schematic
