@@ -48,6 +48,9 @@ pub mod request;
 #[path = "applied.rs"]
 pub mod applied;
 
+#[path = "axis_grid.rs"]
+mod axis_grid;
+
 #[path = "cell_cuts.rs"]
 mod cell_cuts;
 
@@ -226,6 +229,18 @@ pub fn lowered(
     let mut first = request::first(&snapshot, &graph);
     if !expanded.bound_lines.is_empty() {
         first.placed.get_or_insert_default().bound_lines = expanded.bound_lines.clone();
+    }
+    // A subcell's own axis alone: a frame can stand level at no other cell's.
+    if inputs.part.is_some()
+        && let Some(rows) = placed.rows.as_option()
+        && let Some(axis) = axis_grid::request(
+            &expanded.top_to_bottom_axes,
+            expanded,
+            rows,
+            inputs.tech.grid(),
+        )
+    {
+        first.placed.get_or_insert_default().grid_axis = MessageField::some(axis);
     }
     if let Some(parts) = parts_message(expanded, said) {
         *first.parts.get_or_insert_default() = parts;

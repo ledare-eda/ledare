@@ -14269,6 +14269,53 @@ subcell); `align = "axis"` or `align_axes = [...]` in procedural scripts;
 restricting `AlignLink` to `reference < frame` (forbids valid non-monotone
 strap+axis trees like `bias -- right -- left`).
 
+**A subcell's axis stands on the grid where a gap can put it there, and a
+refusal to stand two frames level says what keeps a line off it.** The middle of
+two edges an odd number of grid steps apart falls between two grid points, and
+no frame, which moves by whole steps, can stand it level with a line on one. A
+free centre is a coordinate of the lowering's, and so on the grid, but a centre
+between two rows' contacts, or between two rows that are each other's images,
+moved with the rows by half of what their gap did: a subcell whose rows stood an
+odd number of steps apart drew, and its placer was then refused, in words that
+asked for a gap a step wider without saying which, or what it was. Only the
+subcell's own solve can move its rows, so the drawing program, which holds the
+statements that establish the axis (`Expanded.top_to_bottom_axes`) and the
+placed rows for a diagram and a script alike, asks it of the subcell's request
+(`Placed.grid_axis`, draw/axis_grid.rs): twice the axis's height, the two rows'
+offsets and a constant, is twice a coordinate (`bound_lines::axis_on_grid`), the
+same one for each pair of rows that the axis is midway between, as a script's
+`images` hold no gap equal and the gap that widens could otherwise stand two
+pairs about two heights. It costs a grid step of height where nothing else holds
+the rows. It is asked only of a subcell, whose axis alone a frame can name, and
+only where a gap that the lowering chooses moves the axis. Between the two rows
+of the innermost pair, a gap moves twice the axis's height by as much, so gaps
+held equal that are an even number there move it by whole steps: the two either
+side of a row or a rail leave the axis to that row's own middle. A gap that
+`exact_gap` pins leaves it where it is. Asking there would refuse a subcell that
+draws. Such a subcell's cell records what puts its axis there and what would
+move it (`Geometry.axis_off_grid`), which the refusal of its placer quotes with
+the subcell's name (rows/native/alignment.rs, `unlevel`), so that it names a
+statement to change and the length to write; the record gives no line of the
+diagram, so that a comment added to the subcell redraws no placer. Where another
+statement holds a gap that the lowering chooses, as a `max_centre_distance`
+does, the subcell's lowering is refused, its conflict naming the statement and
+the axis. A landmark that a block publishes midway between two lines isn't stood
+on the grid, as nothing says that a placer aligns at it; the refusal says to
+move it in the block's layout. *Rejected:* a finer unit of coordinates, or an
+axis held as the two edges that it is between (the axis is exact already, in
+quarter nanometres and as twice its height: what is off the grid is the shapes
+of a frame moved by half a step); rounding in the placer (the frames stand 2.5
+nm off level with nothing said, as rounded landmarks would: "Bound-line
+positioning lowers exact `i128` quarter-nm equations additively on
+`Placed.bound_lines` ..."); the placer solving its subcell again (breaks the
+modular freeze of a child); asking it of a subcell only where its placer aligns
+it (a subcell's drawing would depend on its placer); refusing a subcell whose
+`exact_gap` puts its axis off the grid (the statement says "exactly this", and
+nothing may align at the axis); preferring the grid and falling back in silence
+(the author isn't told); rows placed on a grid of two steps, which puts most
+midpoints on the grid (moves most layouts, costs up to a step at each gap,
+refuses every odd `exact_gap`, and leaves a device of an odd size).
+
 **A column joining two rails held level across frames by `align_axes` or
 inter-frame rail straps merges opposite-side joins into one shared station and
 refuses collinear same-side or within-ends overlaps directly.** Previously,

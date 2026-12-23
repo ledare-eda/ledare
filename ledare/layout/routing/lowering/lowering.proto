@@ -138,6 +138,37 @@ message Placed {
   // parallel conductors, a placed native/child line, or a mirror axis to an
   // integer nm coordinate along its transverse axis.
   repeated BoundLine bound_lines = 8;
+  // The height about which a subcell is its own image top to bottom, where a
+  // gap between its rows that the solve chooses sets it, which the solve
+  // stands on the grid (`GridAxis`); unset where nothing asks it: of a block's
+  // own layout, and of a subcell whose axis stands on the grid whatever the
+  // gaps, or where they can't put it there.
+  GridAxis grid_axis = 9;
+}
+
+// A horizontal axis midway between two native rows, or between each of several
+// pairs, which moves by half of what the gaps between the rows move by, and so
+// may fall between two grid points: the solve takes the gaps that stand it on
+// one, so that a frame that places the subcell can stand level at it with a
+// line on the grid (decisions/routing.md, "A subcell's axis stands on the grid
+// where a gap can put it there, ...").
+message GridAxis {
+  // What states it, for a conflict's words: the correspondence that is mirrored
+  // about it, or the statement where it makes none.
+  string name = 1;
+  // The pairs of rows that it is midway between, one or more, which the solve
+  // holds to the one axis.
+  repeated RowsMidway midway = 2;
+}
+
+// Two native rows that are each other's images about an axis (`GridAxis`).
+message RowsMidway {
+  // The rows, by name, the upper first.
+  string upper = 1;
+  string lower = 2;
+  // Twice the axis's height, in nm, less both rows' offsets as placed: twice
+  // the axis's height is this and the two rows' offsets, wherever they stand.
+  int64 twice_nm = 3;
 }
 
 // The transverse axis of a bound line: a vertical line fixes an x coordinate

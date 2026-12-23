@@ -30,7 +30,7 @@ use lowered_rows::{Frame, Row, Rows};
 use metric::{Held, Solver};
 use placing::{Expr, Footprint};
 use proofs::direction;
-use request::{BoundLine, LineAxis, LineSource, LineTerm, MirrorSource, PlacedLine};
+use request::{BoundLine, GridAxis, LineAxis, LineSource, LineTerm, MirrorSource, PlacedLine};
 use results::Drawn;
 use routing_ir::horizontal;
 use shapes::Shape;
@@ -415,6 +415,41 @@ pub fn constrain<S: Solver + Clone>(
                 }
             }
         }
+    }
+    Ok(())
+}
+
+/// Stands `axis`, a subcell's own, on the grid (`Placed.grid_axis`): of each
+/// pair of rows that it is midway between, twice its height, the two rows'
+/// offsets and the constant that the pair carries, is twice one coordinate of
+/// the solve's, which stands on the grid as every one does. The coordinate is
+/// named as a free centre of the correspondence is, which a conflict's words
+/// place at its statement.
+pub fn axis_on_grid<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    axis: Option<&GridAxis>,
+    grid: i64,
+) -> Result<(), Error> {
+    let Some(axis) = axis else {
+        return Ok(());
+    };
+    let reason = format!(
+        "{}: its axis stands on the {grid} nm grid, so that another frame can stand level with \
+         it",
+        axis.name
+    );
+    for rows in &axis.midway {
+        constraints.summed_sourced(
+            &[
+                (format!("$centre.{}.y", axis.name), 2),
+                (format!("$row.{}", rows.upper), -1),
+                (format!("$row.{}", rows.lower), -1),
+            ],
+            i128::from(rows.twice_nm),
+            &reason,
+            &[],
+            &axis.name,
+        )?;
     }
     Ok(())
 }

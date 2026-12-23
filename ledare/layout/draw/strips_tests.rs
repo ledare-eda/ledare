@@ -442,6 +442,7 @@ fn subcell(twice: Option<i64>, unsettled: &str) -> OwnAxis {
     OwnAxis::Subcell {
         twice_axis_y: twice,
         unsettled: unsettled.to_string(),
+        off_grid: String::new(),
     }
 }
 
@@ -588,6 +589,7 @@ fn own_axis_refuses_disagreement_before_writing_height() {
         &disagreeing,
         &Drawn::default(),
         &placed_rows,
+        5,
         &said,
     ) else {
         panic!("disagreeing axis and images must be refused before writing twice_axis_y");
@@ -620,6 +622,7 @@ fn own_axis_refuses_disagreement_before_writing_height() {
         &no_source,
         &Drawn::default(),
         &placed_rows,
+        5,
         &said,
     ) {
         panic!(

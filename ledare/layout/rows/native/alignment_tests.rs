@@ -232,11 +232,14 @@ fn frames_align_at_subcell_axes_and_linked_spanning_trees_and_refuse_invalid() {
         "{words}"
     );
 
-    // 6. Refusal: non-rail axis parity mismatch (odd grid step `twice_axis_y = 2405` vs rail).
+    // 6. Refusal: a subcell's axis between two grid points (`twice_axis_y = 2405`), which
+    //    can't stand level with a rail on one, with what its cell says puts it there.
     let words = refusal(with_subcells(
         &subs,
         |libs| {
-            geometry_of(libs, "unit").twice_axis_y = Some(2405);
+            let g = geometry_of(libs, "unit");
+            g.twice_axis_y = Some(2405);
+            g.axis_off_grid = "it halves the gap that `exact_gap(a, b, 45)` pins".to_string();
         },
         &|given| {
             place_frames(
@@ -255,9 +258,13 @@ fn frames_align_at_subcell_axes_and_linked_spanning_trees_and_refuse_invalid() {
             )
         },
     ));
-    assert!(
-        words.contains("can't stand level on the") && words.contains("grid parity"),
-        "{words}"
+    assert_eq!(
+        words,
+        "place_frames align=('stages', 'ground'): the axis of subcell `X1` in row 'stages' of \
+         frame 'left' (y = 1202.5 nm) and the middle of rail 'ground' of frame 'right' (y = 1570 \
+         nm) can't stand level: every shape stands on the 5 nm grid, and the axis of subcell `X1` \
+         in row 'stages' stands half a grid step off it, since it halves the gap that \
+         `exact_gap(a, b, 45)` pins"
     );
 
     // 7. Refusal: a hierarchical child block (not a subcell) is not an axis anchor.
@@ -285,4 +292,43 @@ fn frames_align_at_subcell_axes_and_linked_spanning_trees_and_refuse_invalid() {
         },
     ));
     assert!(words.contains("places no subcell alone"), "{words}");
+}
+
+/// An anchor in quarter-nm, `why` what puts it there.
+fn anchor(detail: &str, quarter_y: i128, why: &str) -> ResolvedAnchor {
+    ResolvedAnchor {
+        row: "row".into(),
+        quarter_y,
+        rail: None,
+        is_edge: false,
+        detail: detail.into(),
+        why: why.into(),
+    }
+}
+
+/// Each anchor that stands between two grid points is named with how far off
+/// it stands and why, whichever frame's it is, and both where both do; one on
+/// the grid isn't blamed.
+#[test]
+fn an_unlevel_pair_blames_each_anchor_that_is_off_the_grid() {
+    let on = anchor(
+        "the middle of rail 'tie'",
+        4 * -180,
+        "the rail is 360 nm tall",
+    );
+    let half = anchor("the axis of subcell `X1`", 4 * 1000 + 10, "it halves a gap");
+    let quarter = anchor("midline(a, b)", 4 * 2000 - 5, "");
+    assert_eq!(
+        unlevel(5, [("left", &on), ("right", &half)]),
+        "the middle of rail 'tie' of frame 'left' (y = -180 nm) and the axis of subcell `X1` of \
+         frame 'right' (y = 1002.5 nm) can't stand level: every shape stands on the 5 nm grid, \
+         and the axis of subcell `X1` stands half a grid step off it, since it halves a gap"
+    );
+    assert_eq!(
+        unlevel(5, [("left", &half), ("right", &quarter)]),
+        "the axis of subcell `X1` of frame 'left' (y = 1002.5 nm) and midline(a, b) of frame \
+         'right' (y = 1998.75 nm) can't stand level: every shape stands on the 5 nm grid, and the \
+         axis of subcell `X1` stands half a grid step off it, since it halves a gap; and \
+         midline(a, b) stands 1.25 nm off it, since its own layout puts it there"
+    );
 }

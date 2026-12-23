@@ -282,6 +282,8 @@ rust_library(
     srcs = [
         "applied.rs",
         "applied_tests.rs",
+        "axis_grid.rs",
+        "axis_grid_tests.rs",
         "cell_cuts.rs",
         "cell_cuts_tests.rs",
         "lowering.rs",

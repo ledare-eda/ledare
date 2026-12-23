@@ -1538,11 +1538,15 @@ placed = place_rows([first, second, compensation], align = "top")
   across the frames. Named rails stand with their middles level, so that a run
   along one line joins them: a resistor row's envelope holds its tap's implant,
   which reaches below its rail, so aligned at their bottoms its rail stands
-  higher than a tap row's. Two aligned row axes must share grid parity (their
-  difference in `2 * y` must be a multiple of `2 * grid`), or placement refuses
-  them. None is the natural alignment; the layout states it. The first frame
-  stands where `place_rows` would put its rows, its axis at x = 0 and its bottom
-  row's diffusion from y = 0, from which `line_at` coordinates count.
+  higher than a tap row's. A subcell's axis stands on the PDK's grid where the
+  lowering chooses the gap that sets it, and may fall between two grid points
+  where the subcell's layout pins that gap or a row's height sets it; placement
+  refuses to stand it level with a line on the grid, saying what puts it there
+  and what to change
+  ([stick_format.md](stick_format.md#the-layout-and-its-frames)). None is the
+  natural alignment; the layout states it. The first frame stands where
+  `place_rows` would put its rows, its axis at x = 0 and its bottom row's
+  diffusion from y = 0, from which `line_at` coordinates count.
 - Each frame stands as near the frames before it as the rules between their
   shapes allow, as a row of cells places blocks (`spacing.clearance`, implants
   and wells among them; a passive row's drawing's clearance kept from its

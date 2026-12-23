@@ -258,6 +258,14 @@ message Geometry {
   // the words of the drawing's refusal of a frame among several: what a frame of
   // its placer that relies on it quotes. "" otherwise.
   string axis_unsettled = 31;
+  // Of a cell whose `twice_axis_y` is an odd number of grid steps, so that its
+  // axis stands between two grid points, what puts it there and what would move
+  // it, in words that a refusal of its placer's quotes where the frame of the
+  // subcell can't stand level with another (rows/native/alignment.rs): a gap
+  // that its layout pins, or a row, a rail or a subcell on its axis, as the
+  // lowering stands an axis that a gap of its own choosing sets on the grid
+  // (draw/axis_grid.rs). "" otherwise.
+  string axis_off_grid = 34;
   // Each strip of a PDK resistor and each top plate of a MIM capacitor that
   // the cell's drawing draws, with its device and where it stands in the
   // cell's frame (decisions/layout_library.md, "A cell records each strip

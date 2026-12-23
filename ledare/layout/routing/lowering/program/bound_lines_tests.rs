@@ -19,6 +19,7 @@
 //! - Negative shifts, all 8 orthogonal orientations, off-grid & quarter-nm
 //!   residue conflicts, incompatible fixed lines, and disconnected frame groups.
 //! - Matched and mismatched ADC preamp analogues with independent `early` wire.
+//! - A subcell's own axis stood on the grid by a gap that the solve chooses.
 //! - Four-stage comparator analogue (switch, preamp, latch, charge pump),
 //!   confirming child solves are never reopened.
 
@@ -4863,6 +4864,101 @@ fn deferred_site_mirror_large_target_with_open_orders_both_pdks() {
                 site_gaps, mat_dec.gaps,
                 "{pdk}/{tag}: site_room_of must match materialized gap"
             );
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 10. A subcell's own axis on the grid (`Placed.grid_axis`), of a graph with
+//     and without construction sites, on both PDKs
+// ---------------------------------------------------------------------------
+
+/// The axis midway between the two rows, once for each of `twice_nm`.
+fn grid_axis(twice_nm: &[i64]) -> lowering::GridAxis {
+    lowering::GridAxis {
+        name: "site_sym".into(),
+        midway: (twice_nm.iter())
+            .map(|&twice_nm| lowering::RowsMidway {
+                upper: "row_u".into(),
+                lower: "row_l".into(),
+                twice_nm,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// The gap between the two rows of `m` once lowered, with what stands their
+/// axis on the grid, `twice_nm` of `GridAxis`, or with nothing.
+fn gap_with_grid_axis(m: &lowering::Request, twice_nm: Option<i64>) -> i64 {
+    let mut m = m.clone();
+    m.placed.get_or_insert_default().grid_axis = twice_nm
+        .map_or_else(MessageField::none, |twice_nm| {
+            MessageField::some(grid_axis(&[twice_nm]))
+        });
+    let rows = lower_and_verify(&m)
+        .unwrap_or_else(|e| panic!("{twice_nm:?}: {e:?}"))
+        .final_rows
+        .expect("rows");
+    let [upper, lower] = &rows.rows[..] else {
+        panic!("two rows, not {}", rows.rows.len());
+    };
+    upper.envelope.y0 - lower.envelope.y1
+}
+
+/// The rows stand as near as they would without it where that puts the axis on
+/// the grid, and a grid step farther apart where it doesn't, the correspondence
+/// about the axis held in both; and where the layout pins the gap, the conflict
+/// names the axis, and its room is the gap a step wider.
+#[test]
+fn a_grid_axis_takes_one_more_step_only_where_it_needs_one_both_pdks() {
+    for pdk in PDKS {
+        for (sites, cross_orbit) in [(true, false), (true, true), (false, false)] {
+            let case = format!("{pdk}, sites={sites}, cross_orbit={cross_orbit}");
+            let build = |free_gap: bool| {
+                let m = build_site_only_mirror_request(
+                    pdk,
+                    free_gap,
+                    false,
+                    cross_orbit,
+                    CorrTransform::MIRROR_Y,
+                );
+                if sites {
+                    m
+                } else {
+                    materialize_direct_site_mirror_request(&m)
+                }
+            };
+            let free = build(true);
+            let nearest = gap_with_grid_axis(&free, None);
+            // The upper row's offset is the gap and the lower row's height.
+            let offset = nearest + 800;
+            let on = -offset;
+            let off = 5 - offset;
+            assert_eq!(gap_with_grid_axis(&free, Some(on)), nearest, "{case}");
+            assert_eq!(gap_with_grid_axis(&free, Some(off)), nearest + 5, "{case}");
+            assert_eq!(gap_with_grid_axis(&free, Some(on - 10)), nearest, "{case}");
+
+            let mut pinned = build(false);
+            let rows = &mut pinned.placed.get_or_insert_default().native_rows;
+            rows.get_or_insert_default().stated = vec![proto_gap(800, false)];
+            pinned.placed.get_or_insert_default().grid_axis =
+                MessageField::some(grid_axis(&[5 - 1600]));
+            let (stopped, room) = room_for_failed(&pinned);
+            let Failure::Constraint(failure) = failure_of(&stopped) else {
+                panic!("{case}: {stopped:?}");
+            };
+            let conflict = failure.conflict.as_ref().expect("a conflict");
+            let axis = "site_sym: its axis stands on the 5 nm grid, so that another frame can \
+                        stand level with it";
+            assert!(
+                conflict.rows.iter().any(|row| row.reason == axis),
+                "{case}: {:?}",
+                conflict.rows
+            );
+            let room = room.expect("a room").gaps.expect("gaps");
+            assert_eq!(room[0].least, 805, "{case}");
         }
     }
 }
