@@ -392,7 +392,7 @@ purity stands.
 A figure that falls short after layout raises the question which of the wiring
 does it. An edit for each class of the wiring would answer it, and the classes
 are the same for every block, so Ledare should find and run them. That is a
-population of a look, `wiring(...)`, with a proposal of its own,
+population of a look, `wiring_ablation(...)`, with a proposal of its own,
 `docs/proposals/wiring_ablation.md`. It needs nothing of this one, as the
 compile program can leave a class out by a mask on the condition.
 
