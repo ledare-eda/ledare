@@ -98,7 +98,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use devices::mos;
 use devices::passives::Drawing;
-use devices::{Rect, Shape, floor};
+use devices::{Rect, Shape, ceil, floor};
 use pdk_rust_proto::ledare::Cut;
 use placed::Gap;
 use tech::{LeastRows, Tech};
@@ -3254,11 +3254,18 @@ fn well_spans_by(rows: &Segment<'_>, reach: &Reach<'_>) -> Result<Vec<(i64, i64,
 }
 
 /// Where the implants of rows `a` (below) and `b` (above) meet: halfway
-/// between the edges they must reach.
+/// between the edges they must reach. Where halfway is half a grid step off
+/// the grid, the n+ implant takes the half step, so that a seam and its
+/// image under a reflection top to bottom, or a half turn, which swaps the
+/// implants' order, stand at each other's reflection.
 fn boundary(tech: &Tech, a: &mos::Row, b: &mos::Row) -> Result<i64> {
     let top = a.active.y1 + implant_reach(tech, a)?.1;
     let bottom = b.active.y0 - implant_reach(tech, b)?.0;
-    Ok(tech.snap_down(floor(top + bottom, 2)?)?)
+    Ok(if implant_of(&a.kind) == "nplus" {
+        tech.snap_up(ceil(top + bottom, 2)?)?
+    } else {
+        tech.snap_down(floor(top + bottom, 2)?)?
+    })
 }
 
 #[cfg(test)]

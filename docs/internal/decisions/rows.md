@@ -1865,6 +1865,25 @@ contacts (introduce notches and narrow implant necks); larger gaps between rows
 with the run's implant left whole (cannot clear a run's own heads between two of
 its rows).
 
+**Where two neighbouring rows' implants meet half a grid step off the grid, the
+n+ implant takes the half step.** The seam stands halfway between the edges that
+the two implants must reach (`stacking::boundary`), and those edges stand an odd
+number of grid steps apart often enough. A reflection top to bottom, or a half
+turn, swaps which implant is below, so a seam that rounds up with n+ below has
+an image that rounds down with n+ above. The two stand at each other's
+reflection whatever the axis, with no statement of the symmetry: a stack that is
+its own image has implants that are their own image, nested and scoped
+symmetries included. Either choice stays between the two edges, so every
+enclosure holds, and an on-grid seam doesn't move. *Rejected:* rounding every
+seam down (a mirrored stack's seam and its image stand 5 nm off each other's
+reflection: six implant shapes on the gf180mcuD mirror bank, three on
+gf180mcuD's `one_frame` and three on the sky130A mirror bank); rounding toward
+the axis of each span that a symmetry statement mirrors (leaves unmirrored
+stacks as they were, but needs the spans carried from Stick's and procedural
+layouts' statements through the declarations to the stacking, and leaves a span
+nested off-centre in another 5 nm off the outer reflection); the half step to p+
+(as good, but moves more layouts).
+
 **The rows' placement is a package of its own, its stages modules of the Rust
 crate `rows`, tested there and called from Python only where a caller outside
 the crate needs one, and `place` on messages its entry.**

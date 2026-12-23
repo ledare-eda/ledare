@@ -18,14 +18,14 @@
 entries {
   name: "power_switch gf180mcuD"
   drawn {
-    sha256: "33184a48ce9607ca3ac638e276fd5f2ea8fb72b81f2484a19d38dcdd044fce39"
+    sha256: "2b15fefe87dc0be70e01f598dc5d131df294b43795e52b7e2339df6caf4e6838"
     shapes: 1654
     pins: 4
     cells: 1
     bbox { x0: -10.61 y0: -0.16 x1: 10.75 y1: 18.14 }
     description_sha256: "319274f9c617e5fe0adfbb194e8f66c8d028ca07ef97f74c04c9fffb788d4153"
     pins_sha256: "2bca02e61ffbe189032df5ec156de7a4812471b72dfa9675fcfa35a59309b286"
-    shapes_sha256: "eab61281d8d72f59dae22f3f3097073ed3dd09f017c13cb101fb23a00f7936b4"
+    shapes_sha256: "9fa7fef606aa6f7e6403d001a93436a315b9326f58607e63ce10ffeb708dec11"
     other_sha256: "205c1af277c865a722d3b2297910899bee462ea743413895de75560077d3690f"
   }
 }

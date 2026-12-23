@@ -784,6 +784,137 @@ fn the_implants_of_neighbouring_runs_meet_halfway() {
     }
 }
 
+/// A gap between a substrate tap row 300 nm tall and an NMOS row that
+/// leaves their implants' edges an odd number of grid steps apart, so that
+/// halfway between them is half a step off the grid.
+fn half_step_gap(tech: &Tech) -> i64 {
+    let (n, p) = (
+        enclosure(tech, "nplus", "diff"),
+        enclosure(tech, "pplus", "tap"),
+    );
+    let steps = |gap: i64| (300 + p + 300 + gap - n) / tech.grid();
+    let gap = n + p + 100;
+    if steps(gap) % 2 == 0 {
+        gap + tech.grid()
+    } else {
+        gap
+    }
+}
+
+/// That every implant of `shapes` has its reflection about `twice_axis / 2`
+/// among them.
+fn assert_implants_mirrored(shapes: &[Shape], twice_axis: i64, what: &str) {
+    let implants: Vec<(&str, Rect)> = shapes
+        .iter()
+        .filter(|s| matches!(s.layer.as_str(), "nplus" | "pplus"))
+        .map(|s| (s.layer.as_str(), s.rect))
+        .collect();
+    assert!(!implants.is_empty(), "{what}");
+    for &(layer, rect) in &implants {
+        let image = r(rect.x0, twice_axis - rect.y1, rect.x1, twice_axis - rect.y0);
+        assert!(
+            implants.contains(&(layer, image)),
+            "{what}: {layer} {rect} has no image {image} in {implants:?}"
+        );
+    }
+}
+
+#[test]
+fn the_nplus_implant_takes_a_half_step_seam() {
+    // Halfway between a tap row's p+ and an NMOS row's n+ is half a grid
+    // step off: the seam rounds toward the p+, below or above.
+    for name in PDKS {
+        let tech = tech(name);
+        let (n, p, gap) = (
+            enclosure(&tech, "nplus", "diff"),
+            enclosure(&tech, "pplus", "tap"),
+            half_step_gap(&tech),
+        );
+        let grid = tech.grid();
+        // Twice halfway, an odd number of grid steps.
+        let twice = 300 + p + 300 + gap - n;
+        assert_ne!(twice / grid % 2, 0, "{name}");
+        let above = drawn(
+            &tech,
+            &[
+                bare("ptap", r(-1000, 0, 1000, 300)),
+                bare("nmos", r(-1000, 300 + gap, 1000, 1300 + gap)),
+            ],
+        )
+        .unwrap();
+        assert_eq!(on(&above, "nplus")[0].y0, (twice - grid) / 2, "{name}");
+        let below = drawn(
+            &tech,
+            &[
+                bare("nmos", r(-1000, 0, 1000, 1000)),
+                bare("ptap", r(-1000, 1000 + gap, 1000, 1300 + gap)),
+            ],
+        )
+        .unwrap();
+        let twice = 1000 + n + 1000 + gap - p;
+        assert_eq!(on(&below, "nplus")[0].y1, (twice + grid) / 2, "{name}");
+    }
+}
+
+#[test]
+fn a_stack_that_is_its_own_image_top_to_bottom_has_implants_that_are_too() {
+    for name in PDKS {
+        let tech = tech(name);
+        let gap = half_step_gap(&tech);
+
+        // Four rows, about an axis on the grid.
+        let n0 = 300 + gap;
+        let n1 = n0 + 1600;
+        let t1 = n1 + 1000 + gap;
+        let four = [
+            bare("ptap", r(-1000, 0, 1000, 300)),
+            bare("nmos", r(-1000, n0, 1000, n0 + 1000)),
+            bare("nmos", r(-1000, n1, 1000, n1 + 1000)),
+            bare("ptap", r(-1000, t1, 1000, t1 + 300)),
+        ];
+        assert_implants_mirrored(&drawn(&tech, &four).unwrap(), t1 + 300, name);
+
+        // Three rows, about an axis half a step off the grid.
+        let tall = 300 + tech.grid();
+        let t0 = 1000 + gap;
+        let n2 = t0 + tall + gap;
+        let three = [
+            bare("nmos", r(-1000, 0, 1000, 1000)),
+            bare("ptap", r(-1000, t0, 1000, t0 + tall)),
+            bare("nmos", r(-1000, n2, 1000, n2 + 1000)),
+        ];
+        assert_ne!((n2 + 1000) / tech.grid() % 2, 0, "{name}");
+        assert_implants_mirrored(&drawn(&tech, &three).unwrap(), n2 + 1000, name);
+
+        // Split by a passive row in the middle, whose two segments' seams
+        // are each other's images.
+        let mid = n0 + 1500;
+        let n3 = mid + 1500;
+        let t3 = n3 + 1000 + gap;
+        let passive = Drawing {
+            shapes: vec![Shape::new("m2", r(-1000, mid, 1000, mid + 1000), "")],
+            terminals: Vec::new(),
+            turnable: false,
+            clearance: 0,
+            sized: Vec::new(),
+            units: Vec::new(),
+        };
+        let split = vec![
+            Stacked::Row(bare("ptap", r(-1000, 0, 1000, 300))),
+            Stacked::Row(bare("nmos", r(-1000, n0, 1000, n0 + 1000))),
+            Stacked::Drawing(passive),
+            Stacked::Row(bare("nmos", r(-1000, n3, 1000, n3 + 1000))),
+            Stacked::Row(bare("ptap", r(-1000, t3, 1000, t3 + 300))),
+        ];
+        let shapes: Vec<Shape> = edged(&tech, &split, &[], &[])
+            .unwrap()
+            .into_iter()
+            .map(|(shape, _)| shape)
+            .collect();
+        assert_implants_mirrored(&shapes, t3 + 300, name);
+    }
+}
+
 #[test]
 fn a_well_covers_each_run_of_rows_in_one_from_edge_to_edge() {
     // Two wells, each a PMOS row and its tap, apart: an "nwell" over each,

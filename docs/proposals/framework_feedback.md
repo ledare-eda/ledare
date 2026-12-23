@@ -128,22 +128,6 @@ had isn't recorded: it comes back if it costs again.
   ports' edges and complements, which no netlist reads, kept out of a module's
   hash.
 
-- **Where two rows' implant edges are grid-aligned and an odd number of grid
-  steps apart, snapping their seam down leaves a top-to-bottom mirrored stack 5
-  nm off its own reflection there.** `boundary` in
-  `ledare/layout/rows/stacking.rs` puts the seam halfway between the edges that
-  the two rows' implants must reach (`floor(top + bottom, 2)`) and snaps it down
-  to the 5 nm grid (`tech.snap_down`); when those edges are an odd number of
-  grid steps apart, each seam lands 2.5 nm (half a grid step) low, so in a stack
-  mirrored top to bottom a seam and its image are both snapped down and stand 5
-  nm off each other's reflection where a reflection would have one snapped up.
-  PR #82's survey of layouts marked `top_to_bottom` found six such implant
-  shapes on the gf180mcuD mirror bank, three on gf180mcuD `one_frame`, and three
-  on the sky130A mirror bank (`nplus`). Implants only; no electrical effect was
-  measured. *Proposal:* snap the seam toward the stack's axis where the
-  placement knows one; it moves every affected block's implant shapes and so
-  their goldens.
-
 ## Footguns
 
 - **A bench's energy takes in the trapezoidal rule's ringing at ideal
