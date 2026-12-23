@@ -61,7 +61,7 @@ use ledare_literals::quoted;
 use sim_compile_reading::{Occurrence, Unit};
 use sim_compile_terminal::MeteredKind;
 
-use crate::adapt::{ExtractedFixture, base_of, break_port, copied_with, moved, path_netlist};
+use crate::adapt::{ExtractedFixture, break_port, copied_with, edited, path_netlist};
 use crate::gradient::{Gradient, Parameter};
 use crate::spice_writer;
 
@@ -616,7 +616,12 @@ pub fn metered(
                 }
             }
         }
-        let copy = copied_with(&mut package, module, &old.name, &named)?;
+        let copy = copied_with(
+            &mut package,
+            module,
+            &old.name,
+            &format!("terminal {}", quoted(&named)),
+        )?;
         renamed.push((old.name.clone(), copy.clone()));
         copies.insert(path.clone(), Copied { copy, carried });
     }
@@ -719,15 +724,6 @@ pub fn metered(
     netlist.devices.extend(meters);
     package.modules[at] = bench;
 
-    // The testbench named by its content, and what no instance reaches any
-    // more gone.
-    let hash = circuit::canonical::module_hash(&package, &top).map_err(|e| e.to_string())?;
-    let new_top = format!("{}_{}", base_of(&top), &hash[..12]);
-    package.modules[at].name = new_top.clone();
-    package.top = new_top.clone();
-    renamed.push((top, new_top.clone()));
-    let package = circuit::canonical::closure(&package, &new_top).map_err(|e| e.to_string())?;
-    let package = circuit::canonical::canonicalize(&package).map_err(|e| e.to_string())?;
     let lifted = lifted
         .into_iter()
         .map(|(inside, node, index)| Lifted {
@@ -737,7 +733,7 @@ pub fn metered(
         })
         .collect();
     Ok((
-        moved(fixture, package, &renamed),
+        edited(fixture, package, renamed)?,
         Meters {
             written: original.clone(),
             terms,

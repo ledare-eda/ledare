@@ -27,6 +27,7 @@ use lowered_rust_proto::ledare::toolbox::ngspice::{
 };
 use sha2::{Digest as _, Sha256};
 
+use crate::ablation::ablated;
 use crate::adapt::{
     Analysis, Condition, ExtractedFixture, MatrixSolver, Probe, SERIES_VOLTS, Simulation,
     SimulatorConfig, TYPICAL_PASSIVE_CORNER, broken, device_kind_label, driven,
@@ -1710,7 +1711,9 @@ fn contains_soacheck_ignorecase(line: &str) -> bool {
 /// It doesn't hold a mismatch mask in `sim` to `fixture`: a caller holds it
 /// first (`mask::check`), against the fixture before a drive, a break or a
 /// meter edits it, as [`compile_simulation`] and batch.rs do. Nor do
-/// [`lowered_metered`], [`emit_deck`] or [`emit_metered_deck`].
+/// [`lowered_metered`], [`emit_deck`] or [`emit_metered_deck`]. A condition's
+/// wiring ablation, which `sim` doesn't have, is the caller's to take out of
+/// `fixture` first too (`ablation::ablated`).
 #[allow(clippy::too_many_arguments)]
 pub fn lowered(
     fixture: &ExtractedFixture,
@@ -1891,6 +1894,8 @@ pub fn compile_simulation(
         return Err("a simulation needs at least one analysis".to_string());
     }
     let sim_cfg = condition.simulator_config(pdk)?;
+    let fixture = ablated(fixture, condition.wiring_ablation.as_ref())?;
+    let fixture = fixture.as_ref();
     // A mask's paths name what the caller's fixture has, before a drive, a
     // break or a meter edits it: a source that one adds is the compiler's.
     if let Some(mask) = &sim_cfg.mismatch_mask {

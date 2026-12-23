@@ -8,6 +8,7 @@
 //! input adaptation, tolerances, full deck compilation, and the shared probe
 //! walk, carrying no dependency on `//ledare/spec`.
 
+pub mod ablation;
 pub mod adapt;
 pub mod deck;
 pub mod mask;
@@ -25,6 +26,8 @@ pub use sim_compile_probed as probed;
 // simulator's configuration, so that LVS's reference netlist needs none.
 pub use spice_cards::{body, gradient, spice_writer, stress};
 
+#[cfg(test)]
+mod ablation_tests;
 #[cfg(test)]
 mod adapt_tests;
 #[cfg(test)]

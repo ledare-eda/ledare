@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use circuit_rust_proto::ledare::{Cards, Module, cards::card::Element, device, module};
-use compile_rust_proto::ledare::sim::{Annotated, NodeWeight, PlacedPin};
+use compile_rust_proto::ledare::sim::{Annotated, PlacedPin};
 use pdk_rust_proto::ledare::Pdk;
 use rc_reduction::wiring::{Preserve, Selection, Source, plates};
 
@@ -188,7 +188,10 @@ fn select(
         }
         return Ok(Some(Model {
             level,
-            pins: Some(moved(&a.pins, &joined.representatives)?),
+            pins: Some(sim_compile_reading::renamed_pins(
+                &a.pins,
+                &joined.representatives,
+            )?),
             cards: joined.cards,
             method: "wires to their capacitance",
         }));
@@ -242,30 +245,6 @@ fn select(
         pins: None,
         method,
     }))
-}
-
-// The same pins, each point's nodes by the names in `names`. The weights of
-// nodes that are now one add up.
-fn moved(pins: &[PlacedPin], names: &BTreeMap<String, String>) -> Result<Vec<PlacedPin>, String> {
-    let mut pins = pins.to_vec();
-    for point in pins.iter_mut().flat_map(|pin| &mut pin.points) {
-        let mut weights = BTreeMap::new();
-        for read in &point.nodes {
-            let node = names
-                .get(&read.node)
-                .ok_or_else(|| format!("a placed pin reads {}, which isn't a node", read.node))?;
-            *weights.entry(node).or_insert(0.) += read.weight;
-        }
-        point.nodes = weights
-            .into_iter()
-            .map(|(node, weight)| NodeWeight {
-                node: node.clone(),
-                weight,
-                ..Default::default()
-            })
-            .collect();
-    }
-    Ok(pins)
 }
 
 // Treat the model as a candidate. In particular a simulator pin lookup
@@ -420,7 +399,7 @@ fn capacitor_classes(
 mod tests {
     use super::*;
     use circuit_rust_proto::ledare::{Netlist, Port, cards};
-    use compile_rust_proto::ledare::sim::PinPoint;
+    use compile_rust_proto::ledare::sim::{NodeWeight, PinPoint};
     use pdk_rust_proto::ledare::CapacitorClass;
 
     fn cards(gate: &str) -> Cards {
