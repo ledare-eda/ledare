@@ -131,6 +131,7 @@ use std::process::ExitCode;
 use buffa::Message;
 use dut_rust_proto::ledare::dut::{BrokenNet, BrokenNets};
 use preparation_rust_proto::ledare::spec::Preparation;
+use simulations_rust_proto::ledare::sim::StageSimulations;
 use spec_format::model::query;
 use spec_format::{At, Diagnostic, File, MeasurementType, Sources, check_look, read_look};
 use spec_look_paths::{schematic_of, walked};
@@ -698,6 +699,14 @@ fn gather_command(flags: &Flags) -> Result<(), Vec<String>> {
         flags.switch("--simulation-final"),
         stage,
     )?;
+    // What the pool's first stage plans, which Bazel shows where the action
+    // runs, so after a change of what the pool plans, before any session
+    // solves: that a run's size is seen from its start.
+    if stage == 0
+        && let Some(planned) = planned_words(&round.simulations)
+    {
+        eprintln!("{planned}");
+    }
     write(
         flags.one("--simulation-simulations-out").map_err(one)?,
         &encoded("the stage's simulations", &round.simulations).map_err(one)?,
@@ -708,6 +717,89 @@ fn gather_command(flags: &Flags) -> Result<(), Vec<String>> {
         &encoded("the round's plan", &round.plan).map_err(one)?,
     )
     .map_err(one)
+}
+
+/// What a stage of simulations plans, by what costs: "The pool's first stage
+/// plans 1148 simulations: 568 transients and 40 DC sweeps, each a session
+/// of its own, and 540 of operating points and AC analyses alone, which
+/// share sessions; 20 are Monte Carlo samples". Of a simulation of several
+/// analyses, its costliest: a transient, a DC sweep, a noise analysis, then
+/// the rest. None of a stage that plans none.
+fn planned_words(simulations: &StageSimulations) -> Option<String> {
+    use spec_runner::compile::analysis::Kind;
+
+    let all = simulations.simulations.len();
+    if all == 0 {
+        return None;
+    }
+    let (mut transients, mut sweeps, mut noise, mut samples) = (0, 0, 0, 0);
+    for found in &simulations.simulations {
+        let kinds: Vec<&Kind> = found
+            .simulation
+            .analyses
+            .iter()
+            .filter_map(|analysis| analysis.kind.as_ref())
+            .collect();
+        if kinds.iter().any(|kind| matches!(kind, Kind::Tran(_))) {
+            transients += 1;
+        } else if kinds.iter().any(|kind| matches!(kind, Kind::Dc(_))) {
+            sweeps += 1;
+        } else if kinds.iter().any(|kind| matches!(kind, Kind::Noise(_))) {
+            noise += 1;
+        }
+        if found.condition.sample > 0 {
+            samples += 1;
+        }
+    }
+    let rest = all - transients - sweeps - noise;
+    let counted = |count: usize, one: &str, many: &str| {
+        format!("{count} {}", if count == 1 { one } else { many })
+    };
+    let alone: Vec<String> = [
+        (transients, "transient", "transients"),
+        (sweeps, "DC sweep", "DC sweeps"),
+        (noise, "noise analysis", "noise analyses"),
+    ]
+    .into_iter()
+    .filter(|(count, _, _)| *count > 0)
+    .map(|(count, one, many)| counted(count, one, many))
+    .collect();
+    let mut parts = Vec::new();
+    if !alone.is_empty() {
+        let each = if transients + sweeps + noise == 1 {
+            "a session of its own"
+        } else {
+            "each a session of its own"
+        };
+        parts.push(format!("{}, {each}", joined(&alone)));
+    }
+    if rest > 0 {
+        parts.push(format!(
+            "{rest} of operating points and AC analyses alone, which share sessions"
+        ));
+    }
+    let mut said = format!(
+        "The pool's first stage plans {}: {}",
+        counted(all, "simulation", "simulations"),
+        parts.join(", and ")
+    );
+    if samples > 0 {
+        said.push_str(&if samples == 1 {
+            "; 1 is a Monte Carlo sample".to_string()
+        } else {
+            format!("; {samples} are Monte Carlo samples")
+        });
+    }
+    Some(said)
+}
+
+/// "a", "a and b", "a, b and c".
+fn joined(items: &[String]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
 }
 
 /// `extract`: each call's extraction.
@@ -911,7 +1003,78 @@ mod tests {
     use spec_report_rust_proto::ledare::SpecReport;
     use spec_runner::{BlockUnderTest, compile, protocol};
 
-    use super::{LOOK_POSTLAYOUT, LOOK_SPLICED, run, write_calls};
+    use super::{LOOK_POSTLAYOUT, LOOK_SPLICED, planned_words, run, write_calls};
+
+    /// A stage's simulations, each of `analyses`, of a Monte Carlo sample
+    /// where `sample` is above 0.
+    fn stage(simulations: &[(&[compile::analysis::Kind], u32)]) -> super::StageSimulations {
+        super::StageSimulations {
+            simulations: simulations
+                .iter()
+                .map(
+                    |(analyses, sample)| simulations_rust_proto::ledare::sim::StageSimulation {
+                        simulation: MessageField::some(compile::Simulation {
+                            analyses: analyses
+                                .iter()
+                                .map(|kind| compile::Analysis {
+                                    kind: Some(kind.clone()),
+                                    ..Default::default()
+                                })
+                                .collect(),
+                            ..Default::default()
+                        }),
+                        condition: MessageField::some(compile::Condition {
+                            sample: *sample,
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                )
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    /// The first stage's line counts its simulations by what costs: a
+    /// transient, a DC sweep and a noise analysis each a session of its
+    /// own, a simulation of several analyses by its costliest, and the
+    /// operating points and AC analyses that share sessions; and its Monte
+    /// Carlo samples. A stage that plans none says nothing.
+    #[test]
+    fn planned_words_count_a_stages_simulations_by_what_costs() {
+        use compile::analysis::Kind;
+        let op = || Kind::Op(Box::default());
+        let ac = || Kind::Ac(Box::default());
+        let tran = || Kind::Tran(Box::default());
+        let dc = || Kind::Dc(Box::default());
+        assert_eq!(planned_words(&stage(&[])), None);
+        assert_eq!(
+            planned_words(&stage(&[
+                (&[op(), tran()], 0),
+                (&[tran()], 0),
+                (&[dc()], 0),
+                (&[op(), ac()], 3),
+                (&[op()], 4),
+            ]))
+            .as_deref(),
+            Some(
+                "The pool's first stage plans 5 simulations: 2 transients and 1 DC sweep, each \
+                 a session of its own, and 2 of operating points and AC analyses alone, which \
+                 share sessions; 2 are Monte Carlo samples"
+            )
+        );
+        assert_eq!(
+            planned_words(&stage(&[(&[tran()], 0)])).as_deref(),
+            Some("The pool's first stage plans 1 simulation: 1 transient, a session of its own")
+        );
+        assert_eq!(
+            planned_words(&stage(&[(&[op()], 1)])).as_deref(),
+            Some(
+                "The pool's first stage plans 1 simulation: 1 of operating points and AC \
+                 analyses alone, which share sessions; 1 is a Monte Carlo sample"
+            )
+        );
+    }
 
     /// `write_calls` encodes each requested type's calls, writes an empty file
     /// for a requested type with no calls, and refuses an unrequested type.

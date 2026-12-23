@@ -418,6 +418,7 @@ rust_binary(
         ":preparation_rust_proto",
         ":runner",
         "//ledare:build_decode_rust",
+        "//ledare/sim:simulations_rust_proto",
         "//ledare/spec:reports_rust",
         "//ledare/spec/format",
         "@crates//:buffa",

@@ -1770,6 +1770,28 @@ nothing needs, and that nothing measures before someone tunes it); batches for a
 large catalog (no pool's planning takes long; one whose preparation did would
 split that, not the start that every action repeats).
 
+**A spec pool's first planning round prints what its first stage plans, by what
+costs, so that a run's size is seen from its start (decided by the user,
+2026-12-23).** A downstream charge pump's post-layout check of 1,128 sessions
+took about 4 hours at 3 jobs, and was first estimated at 25 from its first four
+sessions, which were its slow ones: nothing said how many sessions there were,
+or of what. The runner's `gather` of stage 0 (main.rs, `planned_words`) writes
+one line to its action's stderr: how many simulations the stage plans, how many
+of them are transients, DC sweeps and noise analyses, each a session of its own,
+a simulation of several analyses counted by its costliest, how many are of
+operating points and AC analyses alone, which share sessions, and how many are
+Monte Carlo samples. Bazel shows an action's output where the action runs, so
+the line comes after a change of what a pool plans, before any of its sessions
+solves, and a cached round says nothing. It is the runner's, which knows each
+simulation's analyses whatever the PDK's simulator, in its binary alone, so that
+no sign-off program that links its library reruns. *Rejected:* a running mean of
+the sessions' times (Bazel times them; a tool that reads its build events would
+give it, left until it costs again); the compile program's count of sessions (a
+PDK simulator's program, which each simulator would repeat); a line of each
+stage (a search's later stages are small, and the first gives the run's size);
+the sign-off checks' pools (spec checks are what a reading runs again and
+again).
+
 **A planning round whose previous plan has every invocation complete is copied
 by a Rust program, which writes the bytes that the planner would write, and runs
 the planner in every other round.** A pool's `LedarePlan` action runs
