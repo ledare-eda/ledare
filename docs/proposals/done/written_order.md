@@ -5,8 +5,8 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: say order where it is meant
 
-**Agreed 2026-12-23.** Steps 1 and 2 are implemented. The counts are of the
-blocks' `.stk` files at `f6e728d45`.
+**Agreed 2026-12-23.** All four steps are done. The counts are of the blocks'
+`.stk` files at `f6e728d45`.
 
 A stick diagram has two problems with order. Where an order is meant, it is
 often spread over many separate statements. Where none is meant, a wire's text
@@ -18,15 +18,16 @@ states one anyway. This proposal has three parts:
    `in_order(...)` say where a column stands against contacts.
 3. **The layout viewer** marks the whole list when one of its items is hovered.
 
-Parts 1 and 3 should change no drawing. Part 2 may, so it starts with a trial.
+No part changes a drawing by itself. Part 2 lets later changes of the blocks do
+so, and a trial came before it.
 
 This takes up "Bracketed joins" from the future work of
-[explicit_references.md](done/explicit_references.md).
+[explicit_references.md](explicit_references.md).
 
 ## Ordered statements
 
 This is from
-[fd_ota_top_to_bottom.stk](../../blocks/fd_ota/fd_ota_top_to_bottom.stk):
+[fd_ota_top_to_bottom.stk](../../../blocks/fd_ota/fd_ota_top_to_bottom.stk):
 
 ```python
 # today
@@ -145,7 +146,7 @@ extra order today, as all are of vias.
 The expansion must judge this by the metal that it made and the orders that it
 stated, not by the kind of item. It once took a pair for implied by an order
 that nothing had stated, and the lowering drew the pair reversed
-([routing.md](../internal/decisions/routing.md#stick-diagrams)).
+([routing.md](../../internal/decisions/routing.md#stick-diagrams)).
 
 **The two rules shouldn't trap an author.** A joined list has the same
 neighbours as its two parts, so if neither part has an empty step, the whole has
@@ -203,8 +204,12 @@ The wire then runs as far as it must to reach the contacts and `x`.
   10 fresh readers from five models read `wire("t", contacts(load), t_col)`
   correctly. The test was written before nets became references, and it didn't
   state the left-to-right rule. Readers of `[contacts(r), x]` were right 2 times
-  in 5, and of `among(contacts(r), x)` 5 times in 5. `in_order` has not been
-  tested.
+  in 5, and of `among(contacts(r), x)` 5 times in 5. The test was repeated with
+  the three forms side by side and no rule explained: the plain list, `among`,
+  `in_order` and an `among` in an `in_order` were each read rightly by 9 of 9.
+  Two doubts remained, which the guide answers early: that a plain list isn't
+  ordered, as `columns` and `rows` are, and that in an `among` the column may
+  stand on the first or the last contact.
 - **Authors must state something they may not mean.** There is no way to say
   "connected, anywhere". A resize can then make the written side false, and the
   diagram is refused though its circuit is fine. The authors of a downstream SAR
@@ -212,23 +217,24 @@ The wire then runs as far as it must to reach the contacts and `x`.
   own notes, read by an agent, and has not been checked against the builds.
 - **Rails already work this way.** The order of a rail's joins says nothing, and
   where a column lands is the lowering's choice within what `columns` says
-  ([stick_format.md](../stick_format.md#rails)). A plain wire would follow the
-  same rule.
+  ([stick_format.md](../../stick_format.md#rails)). A plain wire would follow
+  the same rule.
 
 ### The rules
 
 ```
-wire(net, *joins: Join | Among | InOrder, ...)
+wire(net, *joins: Join | Among | InOrder | FreeEnd, ...)
 among(*joins: Join) -> Among
 in_order(*joins: Join | Among) -> InOrder
+free_end(side: "left" | "right") -> FreeEnd
 ```
 
 `Among` and `InOrder` are not joins: they take no label or `cuts`, and nothing
 but a wire or a strap accepts them.
 
 - **A plain list** says what is connected. The formatter writes contacts and
-  gates first and then the columns in the order of `columns`, as on a rail, so
-  that the text doesn't look like a claim about sides.
+  gates first, then the groups and then the columns in the order of `columns`,
+  as on a rail, so that the text doesn't look like a claim about sides.
 - **`among`** holds at least one contact or gate set and at least one column.
   Each column stands at or between the outermost contacts and gate vias in the
   group. This is what brackets mean today.
@@ -264,10 +270,12 @@ the side that the order of `frames` holds it on today, which gives the side on
 every such wire in the blocks. Where that order holds nothing, the side is open,
 and `in_order` states it.
 
-**A free end names its side.** `end()` is first or last in the list today, which
-a plain list can no longer say. Write `end("left")` or `end("right")`, at most
-one of each, outside any group. What places a free end doesn't change. There are
-70 in the blocks, 6 of them on a wire that also takes contacts.
+**A free end names its side.** `end()` was first or last in the list, which a
+plain list can no longer say. Write `free_end("left")` or `free_end("right")`,
+at most one of each, outside any group. Of `end("left")`, the first proposal, 2
+of 9 readers saw what it was, and 3 of 3 of `free_end("left")`. What places a
+free end doesn't change. There are 70 in the blocks, 6 of them on a wire that
+also takes contacts.
 
 **Straps** between things side by side take the same three forms. A rail in one
 is still written first or last, as that names the end of the rail that the strap
@@ -287,48 +295,40 @@ proof.
 | -- | -- | -- |
 | No contacts together with a column | 247 | Unchanged |
 | Sides that `columns` gives too | 272 | A plain list, with the same drawing |
-| Brackets alone | 113 | `among`, or a plain list where that draws as well |
-| A side that `columns` doesn't give | 78 | `in_order`, or a plain list where that draws as well |
+| Brackets alone | 113 | `among` |
+| A side that `columns` doesn't give | 78 | `in_order` |
 | Brackets and sides together | 9 | Both of the above |
 
-So about 200 of 719 wires depend on the trial. In all, 84 wires state a side
-that `columns` doesn't give, and 31 of them are in the folded cascode.
+Each wire so keeps its drawing. Which of the last 200 should become plain lists
+is for each block to find, with measurements. In all, 84 wires state a side that
+`columns` doesn't give, and 31 of them are in the folded cascode.
 
 ### The trial
 
-The question is how often the freedom hurts. The lowering prefers vias of two
+The question was how often the freedom hurts. The lowering prefers vias of two
 cuts and few line ends, then a small box and short wires. It doesn't know what a
-block's specs are sensitive to.
+block's specs are sensitive to. So the folded cascode's 31 wires with a side of
+their own were written as plain lists, then 20 of its 24 bracketed ones (the
+other 4 have a `centred_on`), then both. On gf180mcuD, where every version
+passes DRC and LVS:
 
-1. **Draw an open column.** Today a landing stands between two known points of
-   its wire. An open one may also stand beyond the last contact, where the wire
-   must grow to reach it. This looks possible in Stick's expansion alone, with a
-   run between two free ends that all of its vias land within, as it already
-   makes for some facing joins (`expansion/run/`). That is untested.
-2. **Free the sides.** Write the folded cascode's 31 wires with a side of their
-   own as plain lists, and keep its brackets. Compare area, solve work, DRC, LVS
-   and the post-layout results with today's, on both PDKs.
-3. **Free the brackets,** apart from step 2. Write its 24 bracketed wires as
-   plain lists, but for the 4 whose column `centred_on` places, which need their
-   group.
-4. **Free both,** and compare again.
-5. **Add back what is needed.** In each of the three, put in `in_order` or
-   `among` only where the result got worse, and count them.
-6. **Replay the ADC's resizes** that were refused, and see whether they draw
-   without an edit. One of the recorded cases was about brackets, not plain
-   order, and its cause may be a side that `columns` states. This proposal
-   wouldn't fix that. `unordered` might.
+| Freed | Wires | Area | Solve work | Results after layout | Put back |
+| -- | -- | -- | -- | -- | -- |
+| Nothing | 0 | 3797 µm² | 4.7 | As before |  |
+| Sides | 31 | +0.08 % | 7.3 | As before | 1 mirrored pair, for 75 nm of height |
+| Brackets | 20 | −1.8 % | 5.2 | Parasitic symmetry fails | 1 mirrored pair, which leaves −0.9 % |
+| Both | 51 | −1.8 % | 8.5 | Parasitic symmetry fails | The brackets' pair |
 
-**If few sides come back,** adopt the rules above. As a starting point, take
-"few" to be under a third of the 31 wires, with no spec result or solve limit
-worse. The count for brackets decides only whether today's brackets become
-`among` or plain lists.
+On an adapted copy for sky130A, which has no results to compare, the freed sides
+cost nothing. The freed brackets took 8 % off its area, for 50.5 units of work
+rather than 3.3.
 
-**If many do,** the sides carry real intent and shouldn't be dropped silently.
-Adopt the same words, but refuse a plain list that leaves a column's side open,
-so that the author has to choose. Then add a word for an open side, such as
-`anywhere(contacts, x)`, or the resizes that started this would still be
-refused.
+**Few sides came back,** at most 2 of 31, and no result or solve limit got
+worse, so the rules above are adopted. **Brackets carry more intent,** so
+today's become `among`, and are opened one by one.
+
+The columns seldom use the freedom: of the 31 wires, 2 have theirs on the other
+side on gf180mcuD, and 4 on sky130A. The ADC's resizes weren't replayed.
 
 ## The layout viewer
 
@@ -383,22 +383,20 @@ as a list would claim more than is true. A script's orders keep theirs too, as
 its expansion doesn't record them as lists.
 
 The drawing is a decision of the
-[layout library's](../internal/decisions/layout_library.md).
+[layout library's](../../internal/decisions/layout_library.md).
 
 ## Steps
 
 1. **Ordered statements,** in diagrams and scripts, with the rename of
    `top_to_bottom()`. Every drawing should stay as it is. **Implemented.**
 2. **The viewer's hover,** after step 1. **Implemented.**
-3. **The trial,** on a branch. It doesn't depend on steps 1 and 2.
+3. **The trial,** on a branch. It doesn't depend on steps 1 and 2. **Done.**
 4. **The join forms,** by the trial's outcome, so that blocks migrate once.
-
-Before step 4, repeat the reading test with the three forms side by side.
+   **Implemented.**
 
 Steps 1 and 4 change the Stick guide, and step 1 the guide to procedural layouts
-too. The decisions on brackets, on the written order as the graph's orders and
-on `unordered` in [routing.md](../internal/decisions/routing.md#stick-diagrams)
-change with step 4.
+too. The decisions are in
+[routing.md](../../internal/decisions/routing.md#stick-diagrams).
 
 ## Acceptance
 
@@ -436,11 +434,11 @@ change with step 4.
    both steps and still let `c` stand before `a`. The two can't touch, so no
    layout goes wrong, but the list reads as if it held them. The case is rare,
    and refusing it needs a rule about such items that is hard to explain.
-2. **How do facing joins pair when a column is open?** Contacts of two rows that
-   face each other may share a via, unless a column is written between them. An
-   open column is written nowhere in particular. 24 wires have contacts of two
-   rows and a column outside brackets, but only 4 of them leave its side open.
-   The folded cascode's `ibias` wire is one. The trial has to settle this.
+2. **How do facing joins pair when a column is open?** As if the column weren't
+   there, settled with step 3. Contacts of two rows that face each other may
+   share a via unless a column is held between them, and an open column is held
+   nowhere in particular. An author who wants them apart writes the column
+   between them in an `in_order`.
 3. **Is `mirrored_fill()` the right name?** The call does more than mirror fill.
    In a subcell it also records the axis that `place_rows` aligns frames by, and
    lets passive rows pair top to bottom. A name for the symmetry itself might

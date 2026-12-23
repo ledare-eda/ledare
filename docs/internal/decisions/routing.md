@@ -11522,7 +11522,7 @@ neighbours take an order of their own only where the steps between don't put
 them in order already.** Pairs, as `left_of(a, b)` and `above(a, b)` were, may
 form a chain or branch, which a reader finds only by comparing every name; a
 list can't branch, and of the 17 groups that the blocks' pairs formed 15 were
-one list (proposals/written_order.md, "Ordered statements").
+one list (proposals/done/written_order.md, "Ordered statements").
 
 A step, two neighbours, orders on each of the list's `layers`, or else each
 layer that both have metal on, every join of each with metal on the layer, an
@@ -12576,7 +12576,7 @@ between things side by side takes the same forms. Until these forms a plain list
 stated the side of every column by its order, and square brackets a place among
 the contacts. Readers didn't expect the first, and an author had no way to say
 "connected, anywhere", so that a resize made sides false that nobody had meant
-(proposals/written_order.md, "Why change it"). Its trial freed the folded
+(proposals/done/written_order.md, "Why change it"). Its trial freed the folded
 cascode's 31 sides that `columns` doesn't give, and no result of the block's got
 worse; its brackets carried more intent, which is why they became `among`, and
 not plain lists, in every diagram ("The trial").
