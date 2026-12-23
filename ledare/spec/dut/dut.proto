@@ -130,6 +130,21 @@ message BlockCase {
   string test = 2;
 }
 
+// The nets that a check's loop breaks cut in modules extracted from a
+// layout, as the runner's planning finds them on the full extraction
+// (`spec_runner breaks`), whose wires a reduction keeps whole
+// (`//ledare/spec/dut:reduce`), sorted by module and net.
+message BrokenNets {
+  repeated BrokenNet nets = 1;
+}
+
+// A net that a loop break cuts: the extracted module that it is of, and its
+// name there, as the flat schematic names it.
+message BrokenNet {
+  string module = 1;
+  string net = 2;
+}
+
 // BSIM4's stress coefficients of a cell (`ledare.sim.stress.Coefficients`).
 message StressCoefficients {
   string cell = 1;

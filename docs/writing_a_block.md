@@ -869,6 +869,60 @@ the behavioral checks that measure the effect. See
 [intents.md](intents.md#sensitive-nets-and-aggressors) and the mirror bank and
 double tail for checked examples.
 
+### How much of the wiring a simulation has
+
+The spec check after layout simulates the netlist extracted from the layout,
+where a wire can be hundreds of resistors and capacitors. `pex`, of a
+`ledare_block`, a `ledare_variant` or a `ledare_sweep`, states how much of that
+wiring its simulations have:
+
+| `pex` | What the simulations after layout have |
+| -- | -- |
+| `"full"` | The whole extraction. The default with a layout. |
+| `"reduced"` | Smaller passive circuits in place of parts of the wiring, which keep the contacts that matching depends on. |
+| `"aggressively_reduced"` | Coarser ones, which can move those contacts too. |
+| `"none"` | No extracted wiring: the only level without a layout. |
+
+To explore sizes faster, state it on the sweep, and confirm the candidates in a
+sweep without it:
+
+```python
+ledare_sweep(
+    name = "widths",
+    block = "//blocks/power_switch",
+    pdk = "sky130A",
+    pex = "reduced",
+    variants = grid(...),
+)
+```
+
+Both reductions are approximations. Use `"reduced"` for sizing,
+`"aggressively_reduced"` to compare more candidates in the same time, and the
+full extraction for a decision that is close or that rests on the difference
+between two matched outputs. On a 12-bit SAR converter, simulation took 19 %
+less CPU time at `"reduced"` and 30 % less at `"aggressively_reduced"`, which
+changed 3 of 97 output codes by one count each. A large buck stage took up to 65
+% less at `"reduced"`, and small blocks save little: a block that isn't worth
+reducing keeps its full extraction. Nothing bounds the error of a figure, and a
+figure near its limit can fall on its other side.
+
+What a level leaves as it is:
+
+- Every device is simulated as extracted, each finger and each capacitor unit
+  with its own parameters, and every loop break finds the wire that it cuts
+  whole.
+- DRC, LVS, the symmetry check, and a spec's `layout().area`, `layout().width`
+  and `layout().coupling` read the full extraction or the layout.
+- The spec check before layout and the sign-off checks' simulations, such as
+  electromigration's, have the schematic, with no wiring at any level.
+
+A target that states a level is signed off with it. Its report records the level
+and how much smaller the netlist was, and what is made of the report says so:
+the spec test, the sign-off table after the rating of the spec and of each
+guideline that a limit of the spec holds, a sweep's table below it, a
+datasheet's column heading, and a look's tables. A variant doesn't take its
+block's level: it states its own, or has the full extraction.
+
 ### Gradients across the die
 
 Monte Carlo mismatch is random per finger; nothing in it depends on where a

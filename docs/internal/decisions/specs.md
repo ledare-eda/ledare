@@ -10976,6 +10976,54 @@ one until 2026-12-06 (a variant without a layout of a laid-out block, whose spec
 is its block's, would fail on its area's test, and a block without one isn't
 told apart from it at the runner).
 
+**`pex` states how much of the extracted wiring a target's simulations after
+layout have: one setting for all of them, the full extraction by default, and
+recorded in the report.** It is an attribute of `ledare_block`, `ledare_variant`
+and `ledare_sweep`: `"full"`, `"reduced"`, `"aggressively_reduced"`, or `"none"`
+without a layout. The mechanism and what it was measured to change are in
+[rc_reduction.md](../rc_reduction.md).
+
+- **Where it acts.** A post-layout pool whose block states a reduction builds
+  the block under test of the full extraction, plans the first round on it to
+  find the nets that its loop breaks cut (`spec_runner breaks`), and reduces the
+  cards with those nets' wires whole (`//ledare/spec/dut:reduce`). Every later
+  action reads the result as it reads any block under test. A pool at `"full"`
+  has none of these actions, and its keys are what they were. A break is held to
+  the full extraction, since joining contacts could make a cut where the layout
+  has none.
+- **What reads the full extraction at every level:** LVS, DRC, symmetry, and the
+  layout's area and coupling that a spec reads. They judge the layout, and on a
+  reduced copy they would partly judge the reduction.
+- **What it is recorded as.** `SpecReport.pex` has the stated level, the level
+  used and both sizes, and `SpecReport.resting` says what the netlist rests on,
+  which the sign-off table quotes after its rating, and a look says how far its
+  wiring was reduced in its listing and its tables' metadata. A guideline that a
+  limit of the spec holds says it too, as a supply's drop is of the resistance
+  that a reduction approximates. A target may sign off at a lower level, as its
+  owner chose that in its BUILD file; what it may not do is sign off so without
+  saying it. A block too small to reduce rests on nothing.
+- **One setting, not one for the spec and one for sign-off.** The checks that
+  read simulations of the DC states and the activities, as electromigration and
+  the voltages, simulate the schematic today at every level (signoff.md, "The
+  voltage check reads the electromigration check's simulations, ..."). When they
+  simulate the extraction, they follow `pex`: a level that is good enough to
+  sign off a block's behaviour is good enough for its voltages. A second
+  attribute can be added then, by default the first's value, if their costs
+  differ so much that it is needed.
+- **The default is the full extraction,** though commercial extractors commonly
+  reduce mildly by default. The reducer is new, and saves a fifth of the time on
+  a large converter. A variant doesn't inherit its block's level, so that a
+  target that states nothing always has all of its wiring.
+
+*Rejected:* a tolerance in place of named levels (none maps to an error of a
+figure); the levels on a sweep alone (a parent's checks need them as targets,
+and an agent makes a variant for any other choice of a check); a rule of its own
+for a check at another level (a target more to learn, for what a variant with
+`pex` is); a resistance below which wires are shorted (a chain of small
+resistors adds up); reducing at extraction (every reader of the layout would
+have the approximation); `"extracted"` as the first level's name (the reduced
+ones are extracted too).
+
 **A test may narrow its post-layout conditions or Monte Carlo sample count with
 `after_layout(conditions = ..., samples = ..., pdks = [...], why = "...")`,
 validated pre-layout and recorded in every report.** Large extracted transient

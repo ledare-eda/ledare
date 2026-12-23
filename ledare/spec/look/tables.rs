@@ -89,6 +89,7 @@ use entries_rust_proto::ledare::ElectromigrationEntries;
 use entries_rust_proto::ledare::electromigration_entries::Stored as Entry;
 use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::Simulated as History;
+use reading::words::reduced_wiring;
 use spec_fields::leaves;
 use spec_fixtures::conditions::Condition;
 use spec_fixtures::load::Loaded;
@@ -414,13 +415,18 @@ impl Files<'_> {
     }
 }
 
-/// The keys of the metadata of each of a look's tables: its block's label
-/// and its PDK.
-fn keys(given: &Given) -> Vec<(String, String)> {
-    vec![
+/// The keys of the metadata of each of a look's tables: its block's label,
+/// its PDK and, where its `pex` reduced the extracted wiring of the pool that
+/// the look reads, how far.
+fn keys(given: &Given, loaded: &Loaded) -> Vec<(String, String)> {
+    let mut keys = vec![
         ("ledare.look.block".to_string(), given.block.to_string()),
         ("ledare.look.pdk".to_string(), given.pdk.to_string()),
-    ]
+    ];
+    if let Some(wiring) = reduced_wiring(&loaded.block.report) {
+        keys.push(("ledare.look.wiring".to_string(), wiring));
+    }
+    keys
 }
 
 /// The tables of `look`'s queries, `chosen` with their calls
@@ -459,7 +465,7 @@ pub fn tables(
     let mut files = Files {
         directory: &plots,
         next: 0,
-        keys: keys(given),
+        keys: keys(given, loaded),
     };
     let mut calls = Vec::new();
     let mut figures = Vec::new();
@@ -522,7 +528,7 @@ pub fn tables(
     if !faults.is_empty() {
         return Err(faults);
     }
-    let metadata = keys(given);
+    let metadata = keys(given, loaded);
     let written = [
         (
             "calls.arrow",

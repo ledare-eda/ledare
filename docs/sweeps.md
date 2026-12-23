@@ -251,6 +251,11 @@ A sweep takes besides:
   checks', then show its failure, every other check stands, and the table says
   under it that the sweep's estimates failed to build, with why (the record's
   `estimates_error`).
+- `pex`: how much of the extracted wiring the variants' simulations after layout
+  have, `"reduced"` or `"aggressively_reduced"`, to explore sizes faster; by
+  default all of it, `"full"`. The table says below it what each variant's
+  values rest on. Confirm the variants that matter in a sweep without it. See
+  [How much of the wiring a simulation has](writing_a_block.md#how-much-of-the-wiring-a-simulation-has).
 - `children`: see [Children](#children).
 - `layout = False`: see [Without layout](#without-layout).
 

@@ -75,6 +75,7 @@ use circuit_rust_proto::ledare::Package;
 use entries_rust_proto::ledare::ElectromigrationEntries;
 use index_rust_proto::ledare::sim::Compiled;
 use pdk_rust_proto::ledare::Pdk;
+use reading::words::reduced_wiring;
 use reference_kinds::Kind;
 use simulations_rust_proto::ledare::sim::StageSimulations;
 use spec_fixtures::conditions::{Condition, resolve};
@@ -510,6 +511,9 @@ pub fn plan(
         "schematic"
     };
     let mut listed = String::new();
+    if let Some(wiring) = reduced_wiring(&loaded.block.report) {
+        listed.push_str(&format!("the {netlist} netlist: {wiring}\n"));
+    }
     if let Some(simulations) = round {
         listed.push_str(&round::listing(
             selected.iter().filter(|asked| !asked.own),

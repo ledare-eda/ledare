@@ -133,7 +133,9 @@ names it, `test_<name>`, which its reports report alone (the runner's
         "unspliced_block_under_test": """The File of the block under test
 before its children's forms are spliced into it: of a layoutless variant
 carrying `child_forms`, of its schematic alone, which reads no child's
-extracted netlist and so draws no child's layout; else `block_under_test`.
+extracted netlist and so draws no child's layout; before its extracted wiring
+is reduced to its `pex`, of the full extraction, which its parents take
+(`_block_under_test_files` in ledare/ledare.bzl); else `block_under_test`.
 A look's check reads it (ledare/look.bzl), so that it draws nothing.""",
     },
 )
@@ -1470,8 +1472,9 @@ def _runner_first(ctx, info, of_data, pdk, cells, name, stages):
 
     Returns:
       A struct of `block`, the block under test's File, `unspliced`, its
-      File before its children's forms are spliced into it, `block` itself
-      but of a variant carrying `child_forms`, `requests` and
+      File before its children's forms are spliced into it, or its
+      extracted wiring is reduced to its `pex`, `block` itself but of a
+      variant carrying `child_forms` or a block with such a `pex`, `requests` and
       `compile_inputs`, each type's File by its name, and `checked`, the
       mark of a spec that measures nothing, or None.
     """
@@ -1524,12 +1527,19 @@ def _runner_first(ctx, info, of_data, pdk, cells, name, stages):
     if circuit_info.pdk != pdk:
         fail("%s: the circuit is %s's on %s, not on %s" % (ctx.label, info.block, circuit_info.pdk, pdk))
     carries_forms = getattr(info, "carries_forms", False)
+
+    # Whether the block's `pex` states a reduction of its extracted wiring,
+    # which a check before layout has none of.
+    pex = getattr(info, "pex", "full")
+    reduces = bool(extraction) and pex != "full"
     if carries_forms:
         if ctx.attr.extraction or ctx.attr.layout:
             fail("%s: %s carries child_forms, so it cannot run a post-layout spec check" % (ctx.label, info.block))
         if not circuit_info.declarations:
             fail("%s: %s carries child_forms, which requires schematic declarations on %s" % (ctx.label, info.block, pdk))
         raw_block = ctx.actions.declare_file(name + "/block_under_test_schematic.binpb")
+    elif reduces:
+        raw_block = ctx.actions.declare_file(name + "/block_under_test_extracted.binpb")
     else:
         raw_block = block
     dut_runner = (ctx.attr.dut or ctx.attr._block_under_test)[DefaultInfo].files_to_run
@@ -1677,11 +1687,11 @@ def _runner_first(ctx, info, of_data, pdk, cells, name, stages):
         ] + (
             ["--defer-layout"] if defers_layout(cells) else []
         )
-    single_cpu_action(
-        ctx,
-        runner = runner,
-        args = ["plan"] + named.args + [
-            "--block=" + block.path,
+
+    def planning(command, under_test):
+        """The runner's `command` on the calls of the block `under_test`."""
+        return [command] + named.args + [
+            "--block=" + under_test.path,
             "--stages=%d" % stages,
         ] + [
             "--block-pdk=" + name
@@ -1689,13 +1699,45 @@ def _runner_first(ctx, info, of_data, pdk, cells, name, stages):
         ] + selection + [
             "--type=%s=%s" % (found.name, found.description.path)
             for found in types
-        ] + [
+        ] + _tests_args(ctx)
+
+    if reduces:
+        # The nets that its loop breaks cut, planned on the full extraction,
+        # which says where a cut is, and whose wires the reduction keeps.
+        breaks = ctx.actions.declare_file(name + "/first/broken_nets.binpb")
+        single_cpu_action(
+            ctx,
+            runner = runner,
+            args = planning("breaks", raw_block) + ["--out=" + breaks.path],
+            inputs = named.inputs + [raw_block] + ([look] if look else []),
+            outputs = [breaks],
+            mnemonic = "LedareRunnerBreaks",
+            progress_message = "Finding the loop breaks of %{label}",
+        )
+        single_cpu_action(
+            ctx,
+            runner = ctx.attr._reduce[DefaultInfo].files_to_run,
+            args = [
+                "--block=" + raw_block.path,
+                "--breaks=" + breaks.path,
+                "--level=" + pex,
+                "--out=" + block.path,
+            ],
+            inputs = [raw_block, breaks],
+            outputs = [block],
+            mnemonic = "LedareReduce",
+            progress_message = "Reducing the extracted wiring of %{label}",
+        )
+    single_cpu_action(
+        ctx,
+        runner = runner,
+        args = planning("plan", block) + [
             "--requests=%s=%s" % (found.name, requests[found.name].path)
             for found in types
         ] + [
             "--inputs=%s=%s" % (found.name, compile_inputs[found.name].path)
             for found in types
-        ] + (["--checked=" + checked.path] if checked else []) + _tests_args(ctx),
+        ] + (["--checked=" + checked.path] if checked else []),
         inputs = named.inputs + [block] + ([look] if look else []),
         outputs = requests.values() + compile_inputs.values() + ([checked] if checked else []),
         mnemonic = "LedareRunnerPlan",
@@ -2042,6 +2084,12 @@ _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
     ),
     "_block_under_test": attr.label(
         default = "//ledare/spec/dut:block_under_test",
+        executable = True,
+        cfg = "exec",
+    ),
+    # Of a check after layout of a block whose `pex` states a reduction.
+    "_reduce": attr.label(
+        default = "//ledare/spec/dut:reduce",
         executable = True,
         cfg = "exec",
     ),

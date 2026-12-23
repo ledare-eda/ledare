@@ -991,6 +991,72 @@ fn the_gate_holds_their_structure() {
     }
 }
 
+/// A limit that holds a guideline says after its rating where the wiring that
+/// it was checked on after layout was reduced, and one that kept its full
+/// extraction or that holds nothing says nothing.
+#[test]
+fn a_guideline_held_on_reduced_wiring_says_so() {
+    use signoff_table_rust_proto::ledare::signoff::table::resting;
+    use spec_report_rust_proto::ledare::{Pex, pex::Level};
+
+    let reduced_to = |used: Level, held: Held<'_>| {
+        let mut given = reports(held);
+        given.1[0].pex = MessageField::some(Pex {
+            stated: Level::REDUCED.into(),
+            used: used.into(),
+            extracted_nodes: 176,
+            simulated_nodes: 35,
+            ..Default::default()
+        });
+        lines_of(&estimated(), &given, &plain(), true)
+    };
+    const SAID: &str = "after layout, with its extracted wiring reduced, from 176 nodes to 35";
+    let found = reduced_to(Level::REDUCED, Held::default());
+    let supply = of(&found, "Top metal");
+    assert_eq!(rated(supply), Some(Rating::OK));
+    assert_eq!(supply.resting, SAID);
+    assert_eq!(gate_of(supply), Vec::<String>::new());
+    let resistors = of(&found, "Resistor size");
+    assert!(
+        resistors.resting.ends_with(&format!("; {SAID}")),
+        "{}",
+        resistors.resting
+    );
+    assert_eq!(gate_of(resistors), Vec::<String>::new());
+    // Twice, the gate refuses it.
+    let mut twice = supply.clone();
+    twice.rests_on.push(supply.rests_on[0].clone());
+    twice.resting = format!("{SAID}; {SAID}");
+    assert!(
+        gate_of(&twice)
+            .iter()
+            .any(|problem| problem.contains("in their order"))
+    );
+    assert_eq!(
+        supply.rests_on[0].kind.as_known(),
+        Some(resting::Kind::NETLIST)
+    );
+    for (used, held) in [
+        (Level::FULL, Held::default()),
+        (
+            Level::REDUCED,
+            Held {
+                holds: false,
+                ..Held::default()
+            },
+        ),
+    ] {
+        let found = reduced_to(used, held);
+        for (check, line) in &found {
+            assert!(
+                !line.resting.contains("wiring"),
+                "{check}: {}",
+                line.resting
+            );
+        }
+    }
+}
+
 /// A module of `resistors`, each a class and cell, placing `places`.
 fn module(name: &str, resistors: &[(&str, &str)], places: &[&str]) -> Module {
     Module {

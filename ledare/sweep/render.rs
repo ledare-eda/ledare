@@ -900,6 +900,35 @@ pub fn table(
              value, and '!n': fails at n groups.",
         );
     }
+    // How much of its extracted wiring each variant simulated, where the
+    // sweep's `pex` states a reduction.
+    let mut reduced = false;
+    let wiring: Vec<String> = report
+        .variants
+        .iter()
+        .filter_map(|variant| {
+            variant.extracted.pex.as_option()?;
+            let wiring = words::reduced_wiring(&variant.extracted);
+            reduced |= wiring.is_some();
+            Some(match wiring {
+                Some(wiring) => format!("{} has its {wiring}", variant.name),
+                None => format!("{} has its full extraction", variant.name),
+            })
+        })
+        .collect();
+    let wiring = (!wiring.is_empty()).then(|| {
+        if !reduced {
+            return "The post-layout values are of each variant's full extraction: the sweep's \
+                    `pex` found no smaller wiring worth using."
+                .to_owned();
+        }
+        format!(
+            "The sweep's `pex` makes post-layout values approximations where it reduces the \
+             extracted wiring: {}. Confirm a variant in a sweep that states none, whose simulations \
+             have the full extraction.",
+            wiring.join(", ")
+        )
+    });
     let fault = |fault: words::Fault| Error(format!("{fault:?}"));
     // Each variant's cap, of its checks before and after layout merged, so
     // that a test that only the check after layout runs, as it needs the
@@ -991,8 +1020,9 @@ pub fn table(
     }
     lines.push(String::new());
     lines.push(legend);
-    for found in capped
+    for found in wiring
         .into_iter()
+        .chain(capped)
         .chain(chosen)
         .chain(subsets)
         .chain(estimated)

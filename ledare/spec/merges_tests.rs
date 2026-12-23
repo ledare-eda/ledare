@@ -616,6 +616,28 @@ fn shards_of_different_postlayout_subsets_are_refused() {
 }
 
 #[test]
+fn shards_of_different_extracted_wiring_are_refused() {
+    use spec_report_rust_proto::ledare::{Pex, pex::Level};
+
+    let mut first = shard(vec![gain("ss", 1.0, None)]);
+    let mut second = shard(vec![gain("tt", 2.0, None)]);
+    let pex = buffa::MessageField::some(Pex {
+        stated: Level::REDUCED.into(),
+        used: Level::REDUCED.into(),
+        ..Default::default()
+    });
+    first.pex = pex.clone();
+    assert_eq!(
+        merge(&[first.clone(), second.clone()])
+            .unwrap_err()
+            .to_string(),
+        "cannot combine shards with different extracted wiring"
+    );
+    second.pex = pex.clone();
+    assert_eq!(merged_one(&[first, second]).pex, pex);
+}
+
+#[test]
 fn a_merge_keeps_a_geometric_statistics_record_through_a_conversion() {
     // A factor, a geometric sigma's three sigma, typed in %: one shard
     // records it in 1, the other in %, each marked geometric and with no

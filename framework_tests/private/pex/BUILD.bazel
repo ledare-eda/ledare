@@ -1,0 +1,141 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//framework_tests/private:pool_first.bzl", "pool_duts")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare/spec/look:look.bzl", "ledare_look")
+load("//ledare/sweep:sweep.bzl", "ledare_sweep")
+load("//LICENSES:lint.bzl", "license_check")
+
+# A real block whose simulations after layout have reduced wiring (`pex`):
+# the power switch, whose supply and output are long wires under many fingers
+# and whose simulations are short.
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//visibility:private"],
+)
+
+_PDKS = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+# The switch at its own parameters, as the block is but for its wiring.
+[
+    ledare_sweep(
+        name = "switch_" + pdk,
+        block = "//blocks/power_switch",
+        pdk = pdk,
+        pex = "reduced",
+        variants = {"base": json.encode({})},
+    )
+    for pdk in _PDKS
+]
+
+# What a parent that simulates the variant as extracted takes of it.
+[
+    filegroup(
+        name = "switch_%s_extracted" % pdk,
+        testonly = True,
+        srcs = [":switch_%s_base_block_under_test_files" % pdk],
+        output_group = "extracted",
+        tags = ["manual"],
+    )
+    for pdk in _PDKS
+]
+
+# Its report beside the block's own, of the full extraction. Small: it reads
+# the two. The sweep's layout is the block's and takes seconds.
+[
+    py_test(
+        name = "pex_test_" + pdk,
+        size = "small",
+        srcs = ["pex_test.py"],
+        args = [
+            "$(rlocationpath //blocks/power_switch:power_switch_%s_postlayout_report)" % pdk,
+            "$(rlocationpath :switch_%s_base_%s_postlayout_report)" % (pdk, pdk),
+            "$(rlocationpath :switch_%s_extracted)" % pdk,
+        ],
+        data = [
+            ":switch_%s_extracted" % pdk,
+            ":switch_%s_base_%s_postlayout_report" % (pdk, pdk),
+            "//blocks/power_switch:power_switch_%s_postlayout_report" % pdk,
+        ],
+        main = "pex_test.py",
+        python_version = PYTHON_VERSION,
+        deps = [
+            "//ledare/spec:spec_report_py_pb2",
+            "//ledare/spec/dut:dut_py_pb2",
+            "//third_party/python:protobuf",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in _PDKS
+]
+
+# A look of the switch's check after layout, whose pool the test above builds.
+ledare_look(
+    name = "switch_look",
+    src = "switch.look",
+    block = ":switch_gf180mcuD_base",
+    pdk = "gf180mcuD",
+    postlayout = True,
+    reads = ["spec"],
+)
+
+# Small: it reads the look's tables and its plan's listing.
+py_test(
+    name = "look_test",
+    size = "small",
+    srcs = ["look_test.py"],
+    args = [
+        "$(rlocationpath :switch_look)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+        "$(rlocationpath :switch_look_plan)",
+    ],
+    data = [
+        ":switch_look",
+        ":switch_look_plan",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = ["//ledare/spec/look:dumped"],
+)
+
+# A block whose loop breaks at a net of its schematic, `cm`, at its own
+# parameters: the runner finds the net and the reduction leaves its wire whole.
+ledare_sweep(
+    name = "loop",
+    block = "//blocks/fd_ota",
+    pdk = "gf180mcuD",
+    pex = "reduced",
+    tests = ["test_common_mode_loop_gain"],
+    variants = {"base": json.encode({})},
+)
+
+pool_duts(
+    name = "loop_blocks_under_test",
+    testonly = True,
+    pool = ":loop_base_gf180mcuD_postlayout_simulations",
+)
+
+# Small: it reads the two blocks under test and simulates nothing. The layout
+# and its extraction are the block's own.
+py_test(
+    name = "loop_break_test",
+    size = "small",
+    srcs = ["loop_break_test.py"],
+    args = ["$(rlocationpaths :loop_blocks_under_test)"],
+    data = [":loop_blocks_under_test"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/spec/dut:dut_py_pb2",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

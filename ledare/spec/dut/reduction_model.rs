@@ -22,10 +22,42 @@ pub enum Level {
     Aggressive,
 }
 
+impl Level {
+    /// The level that `pex` names so.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        [Self::Default, Self::Aggressive]
+            .into_iter()
+            .find(|level| level.name() == name)
+    }
+
+    /// Its name in `pex`.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Default => "reduced",
+            Self::Aggressive => "aggressively_reduced",
+        }
+    }
+}
+
+/// How large a netlist is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Size {
+    /// Its distinct nodes, the ports among them.
+    pub nodes: usize,
+    /// Its cards, devices and parasitics.
+    pub cards: usize,
+}
+
 /// A replacement for the cards of one module, if worthwhile.
 pub struct Trial {
     /// Effective level and fitted cards, or None for the full extraction.
     pub replacement: Option<(Level, Cards)>,
+    /// The full extraction.
+    pub before: Size,
+    /// What will be simulated, `before` without a replacement.
+    pub after: Size,
     /// What was requested and what will actually be simulated.
     pub note: String,
 }
@@ -255,15 +287,18 @@ pub fn reduce(
     held: &BTreeSet<String>,
 ) -> Result<Trial, String> {
     let cards = circuit_cards::body(module).ok_or("expected an extracted module of cards")?;
-    let request = match level {
-        Level::Default => "reduced",
-        Level::Aggressive => "aggressively_reduced",
-    };
+    let request = level.name();
     let before = circuit_cards::nodes(module, cards);
     let old = before.len();
     let count = cards.cards.len();
+    let size = Size {
+        nodes: old,
+        cards: count,
+    };
     let full = |why: &str| Trial {
         replacement: None,
+        before: size,
+        after: size,
         note: format!(
             "Requested {request}. Kept the full extraction ({old} nodes, {count} cards).{why}"
         ),
@@ -293,6 +328,11 @@ pub fn reduce(
     );
     Ok(Trial {
         replacement: Some((model.level, model.cards)),
+        before: size,
+        after: Size {
+            nodes: new,
+            cards: after,
+        },
         note,
     })
 }

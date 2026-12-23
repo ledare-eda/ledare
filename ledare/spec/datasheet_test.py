@@ -234,6 +234,23 @@ class DatasheetTest(unittest.TestCase):
             "| delay | delay | 44 ps (≤ 100 ps; pass, 5 conditions) | 58 ps", text
         )
         self.assertNotIn("UNVERIFIED", text)
+        # One whose simulations had less of the extracted wiring says so.
+        pex = extracted.pex
+        pex.stated = spec_report_pb2.Pex.REDUCED
+        pex.used = spec_report_pb2.Pex.FULL
+        full = datasheet.render([schematic, extracted])
+        self.assertIn("| sky130A | sky130A post-layout |", full)
+        pex.extracted_nodes = 729
+        pex.simulated_nodes = 35
+        for used, words in (
+            (spec_report_pb2.Pex.REDUCED, "reduced"),
+            (spec_report_pb2.Pex.AGGRESSIVELY_REDUCED, "aggressively reduced"),
+        ):
+            pex.used = used
+            self.assertIn(
+                f"| sky130A post-layout, **wiring {words} from 729 nodes to 35** |",
+                datasheet.render([schematic, extracted]),
+            )
 
     def test_a_test_left_to_the_check_after_layout_is_unchecked_before_it(
         self,

@@ -21,7 +21,7 @@ load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SYMMET
 load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_entry_name = "sweep_entry_name", _sweep_parts = "sweep_parts", _sweep_targets = "sweep_targets")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
-load(":block_attributes.bzl", "CHILD_FORMS", "child_forms_problem", "in_package", "layout_golden_problem", "library_name_problem", "processes_of", "written")
+load(":block_attributes.bzl", "CHILD_FORMS", "child_forms_problem", "in_package", "layout_golden_problem", "library_name_problem", "pex_of", "pex_problem", "processes_of", "written")
 load(":block_info.bzl", "LedareBlockInfo", "LedareBlockUnderTestFilesInfo", "LedareChildBaselinesInfo", "LedareMatchingEvidenceInfo", "check_layout", "check_process", "effective_child_baselines", "effective_child_block_under_test_files", "effective_matching_evidence", "exposed_by", "format_child_forms")
 load(":block_targets.bzl", "block_under_test_files_name", "checks_name", "electromigration_pool_name", "extraction_name", "layout_name", "lvs_report_name", "postlayout_pool_name", "schematic_circuit_name", "spec_pool_name")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
@@ -835,8 +835,11 @@ def _block_under_test_files_impl(ctx):
         for pdk in info.processes
         if pdk in ctx.attr.schematic_pools
     }
+
+    # The full extraction, whatever the target's `pex` gives its own
+    # simulations: a parent that simulates it as extracted says so itself.
     extracted = {
-        pdk: ctx.attr.extracted_pools[pdk][RunnerPoolInfo].block_under_test
+        pdk: ctx.attr.extracted_pools[pdk][RunnerPoolInfo].unspliced_block_under_test
         for pdk in info.processes
         if pdk in ctx.attr.extracted_pools
     }
@@ -876,7 +879,7 @@ def _block_under_test_files_impl(ctx):
 
 # A block's or variant's `BlockUnderTest` files on each of its processes,
 # `name_block_under_test_files`, gathered from its spec checks' pools
-# (`RunnerPoolInfo.block_under_test`) along with its effective children's
+# (`RunnerPoolInfo.unspliced_block_under_test`) along with its effective children's
 # `LedareBlockUnderTestFilesInfo` providers (inherited from `base` for a variant,
 # overlaid with its own `children`), for parents that simulate a child in a
 # stated form. Every block and variant has one (testonly, manual, with the
@@ -3846,6 +3849,7 @@ def _block_impl(ctx):
         layout_script = shared.layout_script,
         parameters_files = {pdk: _single_file(target) for pdk, target in ctx.attr.parameters_files.items()},
         pdks = pdks,
+        pex = ctx.attr.pex,
         process = shared.process,
         processes = ctx.attr.processes,
         requirements_files = {pdk: _single_file(target) for pdk, target in ctx.attr.requirements_files.items()},
@@ -4066,6 +4070,8 @@ _BLOCK_ATTRS = dict(GENERATOR_FILE_ATTRS, **{
     # For a block whose schematic is a file, `ledare_block`'s
     # `parameters_message`; a variant takes it from its block.
     "parameters_message": attr.string(),
+    # How much of its extracted wiring its simulations have (`pex_of`).
+    "pex": attr.string(default = "full"),
     "processes": attr.string_list(mandatory = True),
     # Without a spec, none: a block may lack one, and then has no
     # requirements.
@@ -5292,6 +5298,7 @@ def _ledare_block_impl(
         layout_golden,
         subcell_depth,
         golden_spdx,
+        pex,
         manual_tests = False,
         **kwargs):
     if kwargs:
@@ -5366,6 +5373,9 @@ def _ledare_block_impl(
     diagram = layout if layout and layout.name.endswith(".stk") else None
     layout_script = layout if layout and layout.name.endswith(".stk.star") else None
     has_layout = layout != None
+    problem = pex_problem(name, has_layout, pex)
+    if problem:
+        fail(problem)
     if layout_edit and not diagram:
         fail("%s: layout_edit = %s edits what its stick diagram drew, but its layout is no diagram: give it `layout = \"<block>.stk\"`" % (name, json.encode(written(layout_edit, here, file = False))))
 
@@ -5519,6 +5529,7 @@ def _ledare_block_impl(
         requirements_files = requirement_targets,
         exceptions = exceptions_extract,
         facts = ":" + name + "_facts",
+        pex = pex_of(has_layout, pex),
         unsimulated = unsimulated,
         stages = simulation_stages,
         visibility = library_visibility,
@@ -5568,6 +5579,7 @@ def _ledare_block_impl(
         swept = manual_tests,
         children = children,
         interface_declarations = interface_declarations,
+        pex = pex_of(has_layout, pex),
     )
 
     # The circuit that the block's generator builds from its parameters,
@@ -6101,7 +6113,7 @@ and once, for all PDKs:
   none without a layout, which the `name` of a block that names it as
   a child depends on. Manual.
 * `name_block_under_test_files`: the `BlockUnderTest` files of its spec checks'
-  pools (`RunnerPoolInfo.block_under_test`) on each of its PDKs (pre-layout
+  pools (`RunnerPoolInfo.unspliced_block_under_test`) on each of its PDKs (pre-layout
   and, with a layout, post-layout; empty without a spec) and its effective
   children's `LedareBlockUnderTestFilesInfo`, for parents that simulate a child
   in a stated form. Test-only, manual, with the block's visibility.
@@ -6309,6 +6321,22 @@ listing unused PDKs in a shared `PDKS` table does not fetch them.""",
             mandatory = True,
             configurable = False,
         ),
+        "pex": attr.string(
+            doc = """How much of its extracted wiring the simulations of its
+spec check after layout have: `"full"`, the default, the whole extraction;
+`"reduced"`, smaller passive circuits in place of parts of the wiring, which
+keep the contacts that matching depends on; or `"aggressively_reduced"`,
+coarser ones, which can move those too. Every device stays, each finger with
+its own parameters, and every loop break finds the wire that it cuts whole.
+Both reductions are approximations: the report says which it had, and how much
+smaller it was. A small block keeps its full extraction where it isn't worth
+reducing. It changes nothing else: LVS, DRC, the symmetry check and
+`layout()`'s figures read the full extraction, and the sign-off checks'
+simulations have the schematic, with no wiring. Without a layout there is none,
+`"none"`.
+A variant doesn't take its block's.""",
+            configurable = False,
+        ),
         "processes": attr.string_list(
             doc = """The PDKs on which the block has no parameters file, as a
 parent whose parameters are all its children's (`children`); not
@@ -6488,6 +6516,7 @@ def _ledare_variant_impl(
         children,
         clear,
         inherit_estimates,
+        pex,
         interface_declarations = None,
         child_forms = None,
         sweep = "",
@@ -6569,6 +6598,9 @@ def _ledare_variant_impl(
         unknown = [p for p in interface_declarations if p not in processes]
         if unknown:
             fail("interface_declarations: %s lists processes %r not in %r" % (name, unknown, processes))
+    problem = pex_problem(name, layout, pex)
+    if problem:
+        fail(problem)
     forms_problem = child_forms_problem(name, layout, child_forms)
     if forms_problem:
         fail(forms_problem)
@@ -6739,6 +6771,7 @@ def _ledare_variant_impl(
         exceptions = exceptions_extract,
         facts = ":" + name + "_facts",
         inherit_estimates = inherit_estimates,
+        pex = pex_of(layout, pex),
         unsimulated = unsimulated,
         stages = simulation_stages,
         verification = verification,
@@ -6836,6 +6869,7 @@ def _ledare_variant_impl(
         children = children,
         child_forms = forms,
         interface_declarations = interface_declarations,
+        pex = pex_of(layout, pex),
     )
 
 def _variant_child_forms_impl(name, visibility, child_forms):
@@ -7051,6 +7085,22 @@ entries of both dicts, then name in `processes`, once, each process that
 neither dict names any more; one that a remaining file names is the
 variant's already, which `processes` mustn't repeat
 (docs/writing_a_block.md, "BUILD").""",
+            configurable = False,
+        ),
+        "pex": attr.string(
+            doc = """How much of its extracted wiring the simulations of its
+spec check after layout have: `"full"`, the default, the whole extraction;
+`"reduced"`, smaller passive circuits in place of parts of the wiring, which
+keep the contacts that matching depends on; or `"aggressively_reduced"`,
+coarser ones, which can move those too. Every device stays, each finger with
+its own parameters, and every loop break finds the wire that it cuts whole.
+Both reductions are approximations: the report says which it had, and how much
+smaller it was. A small block keeps its full extraction where it isn't worth
+reducing. It changes nothing else: LVS, DRC, the symmetry check and
+`layout()`'s figures read the full extraction, and the sign-off checks'
+simulations have the schematic, with no wiring. Without a layout there is none,
+`"none"`.
+The variant states its own: its block's `pex` isn't its default.""",
             configurable = False,
         ),
         "processes": attr.string_list(
@@ -7974,6 +8024,7 @@ def _ledare_sweep_impl(
         clear,
         exceptions,
         tests,
+        pex,
         stand_ins = None,
         own_stand_ins = None,
         checks = None,
@@ -7999,6 +8050,9 @@ def _ledare_sweep_impl(
     if not pdk or pdk != pdk.strip():
         fail("%s: pdk = %s must be a non-empty PDK name" % (name, json.encode(pdk)))
     layout = True if layout == None else layout
+    problem = pex_problem(name, layout, pex)
+    if problem:
+        fail(problem)
     simulation_stages = simulation_stages or 0
     if simulation_stages < 0:
         fail("simulation_stages: %s's simulation_stages is %d, not a positive int, or 0, the default, for its block's" % (name, simulation_stages))
@@ -8106,6 +8160,7 @@ def _ledare_sweep_impl(
             inherit_estimates = True,
             layout = layout,
             layout_golden = None,
+            pex = pex,
             undrawable = bool(undrawable),
             parameters_files = {pdk: ":%s_%s" % (values, pdk)},
             processes = [],
@@ -8581,6 +8636,15 @@ The table has no column of a layout's checks.""",
         "pdk": attr.string(
             doc = "The PDK, one of the block's, e.g. \"gf180mcuD\".",
             mandatory = True,
+            configurable = False,
+        ),
+        "pex": attr.string(
+            doc = """How much of the extracted wiring the
+simulations of each variant's spec check after layout have, as
+`ledare_variant`'s `pex` states it, its children's variants' too: `"full"`,
+the default, `"reduced"` or `"aggressively_reduced"`, to explore sizes
+faster. Confirm the candidates in a sweep that states none. The table says
+below it how far each variant's wiring was reduced.""",
             configurable = False,
         ),
         "simulation_stages": attr.int(
@@ -11027,7 +11091,8 @@ def _block_checks(
         base = None,
         children = {},
         child_forms = {},
-        interface_declarations = {}):
+        interface_declarations = {},
+        pex = "full"):
     """Every check of a block, its sweep and its description.
 
     And its parameters in binary and its circuit from its schematic alone,
@@ -11128,6 +11193,9 @@ def _block_checks(
         when no child forms are carried.
       interface_declarations: Optional dict mapping PDK name to a binary
         `PhysicalInterface` declarations override label.
+      pex: How much of its extracted wiring its spec check after layout
+        simulates (`pex_of`), by which its programs are those that
+        `name_check_imports_test` holds.
     """
 
     # What its tests are tagged beside each one's check's tag.
@@ -11594,6 +11662,9 @@ def _block_checks(
             )
             programs.append(Label("//ledare/spec/dut:block_under_test"))
             planners.append(Label("//ledare/spec/dut:block_under_test"))
+            if pex != "full":
+                programs.append(Label("//ledare/spec/dut:reduce"))
+                planners.append(Label("//ledare/spec/dut:reduce"))
 
     # Each once: a Rust program is every process's (`binary`).
     programs = list({program: None for program in programs})

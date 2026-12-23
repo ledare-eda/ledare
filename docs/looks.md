@@ -1181,7 +1181,7 @@ The file says what to read; the target says of what. Every target is `testonly`.
 | `reads` | The block's pools that the queries read: `"spec"` for tests, `"electromigration"` for activities. A look whose queries all simulate reads none. |
 | `plans` | `True` declares a pool of the look's own, of its queries that simulate, `<name>_simulations`, `manual`. |
 | `simulation_stages` | The stages of the look's own pool: 1 unless a measure's type searches, then what its searches need. |
-| `postlayout` | `True` reads the spec's pool after layout, of the extracted netlist, and gives a pool of the look's own the extracted netlist too, `<name>_postlayout_simulations`. A block without a layout has none, and the look fails to build, naming the target that isn't there. |
+| `postlayout` | `True` reads the spec's pool after layout, of the extracted netlist, and gives a pool of the look's own the extracted netlist too, `<name>_postlayout_simulations`. A block without a layout has none, and the look fails to build, naming the target that isn't there. Of a block or a variant whose [`pex`](writing_a_block.md#how-much-of-the-wiring-a-simulation-has) reduces its wiring, both pools simulate the reduced netlist, which lacks many of the extraction's nets inside a wire: to read one, look at a target without `pex`. |
 
 The target states its sources because Bazel must know a target's inputs before
 an action reads the file. The check holds the file to them both ways: a query
@@ -1257,12 +1257,15 @@ has, a piece of a wire, which `<name>_check` names as left there.
 `<name>` is a directory of Arrow IPC files. The schema's metadata of each,
 `calls.arrow`, `figures.arrow`, `plots.arrow`, `devices.arrow` and each
 `plots/<n>.arrow`, states the block, `ledare.look.block`, as
-`//blocks/strongarm:strongarm`, and the PDK, `ledare.look.pdk`. A plot's table
-of a plot that is cut short, of an analysis that aborted or followed an abort,
-is marked too, `ledare.waveforms.failed`, `aborted` or `failed after`, as the
-plot that the simulator stored is. A quantity's column states its unit in its
-field's metadata, `ledare.waveforms.unit`. Values are the solver's doubles;
-nothing is thinned.
+`//blocks/strongarm:strongarm`, and the PDK, `ledare.look.pdk`; and, where the
+block's `pex` reduced the wiring of the extracted netlist, how far,
+`ledare.look.wiring`, as `extracted wiring reduced, from 176 nodes to 35`, which
+`<name>_plan` lists first. A plot's table of a plot that is cut short, of an
+analysis that aborted or followed an abort, is marked too,
+`ledare.waveforms.failed`, `aborted` or `failed after`, as the plot that the
+simulator stored is. A quantity's column states its unit in its field's
+metadata, `ledare.waveforms.unit`. Values are the solver's doubles; nothing is
+thinned.
 
 | File | A row for each |
 | -- | -- |

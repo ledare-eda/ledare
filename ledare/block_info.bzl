@@ -226,6 +226,10 @@ that `ledare_values` wrote, with a parent's children's filled in. Keyed in the
 order of `processes`.""",
         "pdks": """Dict from each of the block's processes (short PDK name) to
 its `PdkInfo` (ledare/pdk.bzl), forwarded from its facts (`name_facts`).""",
+        "pex": """How much of its extracted wiring the simulations of its
+spec check after layout have, its `pex` or the default (`pex_of` in
+ledare/block_attributes.bzl): "full", "reduced" or "aggressively_reduced",
+or "none" of a target without a layout.""",
         "process": """The compiled binary `ledare.spec.ProcessGradients`
 File (`.binpb`) of the gradients across the die that every spec assumes
 (its verification's `process`), or None. A variant's is its block's, or
@@ -320,12 +324,12 @@ none; a variant's is its own.""",
 LedareBlockUnderTestFilesInfo = provider(
     doc = """A block's or variant's `BlockUnderTest` files by process, and its
 effective children's, gathered by `name_block_under_test_files` from its spec
-checks' pools (`RunnerPoolInfo.block_under_test`) for parents that simulate a
-child in a stated form (decisions/specs.md, "A block's `BlockUnderTest` files
+checks' pools (`RunnerPoolInfo.unspliced_block_under_test`) for parents that
+simulate a child in a stated form (decisions/specs.md, "A block's `BlockUnderTest` files
 reach its parents through `name_block_under_test_files`, ...").
 
 Returned by a `testonly`, `manual` target with the block's visibility, as
-`name_cells` has. Depending on it reads only `RunnerPoolInfo.block_under_test`
+`name_cells` has. Depending on it reads only `RunnerPoolInfo.unspliced_block_under_test`
 — the file written by each pool's first action (`LedareBlockUnderTest`) — so
 building it or reading a child's file from a parent's pool executes none of the
 child's simulations, compiles or runner plans.""",
@@ -340,7 +344,8 @@ own (`info.carries_forms`).""",
 `LedareBlockUnderTestFilesInfo`.""",
         "extracted": """Dict from each process in `processes` on which this
 target has a post-layout spec check (both a spec and a layout) to the File of
-that check's `BlockUnderTest` (`RunnerPoolInfo.block_under_test` of
+that check's `BlockUnderTest` of the full extraction, before a reduction by its
+`pex` (`RunnerPoolInfo.unspliced_block_under_test` of
 `name_<pdk>_postlayout_simulations`), in `processes` order; empty for a target
 without a layout or without a spec.""",
         "has_layout": "Whether this target has a layout (`bool(info.layout)`).",

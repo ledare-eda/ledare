@@ -8,7 +8,7 @@ can't be a test's target, so they call the functions, as
 layout_file_bzl_test.bzl calls layout_file.bzl's."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
-load(":block_attributes.bzl", "child_forms_problem", "layout_golden_problem", "library_name_problem", "processes_of", "written")
+load(":block_attributes.bzl", "child_forms_problem", "layout_golden_problem", "library_name_problem", "pex_of", "pex_problem", "processes_of", "written")
 
 visibility(["//ledare/..."])
 
@@ -247,6 +247,32 @@ def _layout_golden_impl(ctx):
 
 _layout_golden_test = unittest.make(_layout_golden_impl)
 
+def _pex_impl(ctx):
+    """A target has a level of extracted wiring that its layout allows, all of it by default."""
+    env = unittest.begin(ctx)
+    for has_layout, pex, expected in [
+        (True, None, "full"),
+        (True, "", "full"),
+        (True, "full", "full"),
+        (True, "reduced", "reduced"),
+        (True, "aggressively_reduced", "aggressively_reduced"),
+        (False, "", "none"),
+        (False, "none", "none"),
+    ]:
+        asserts.equals(env, None, pex_problem("x", has_layout, pex))
+        asserts.equals(env, expected, pex_of(has_layout, pex))
+    asserts.equals(
+        env,
+        "pex: x states \"extracted\", which isn't one of \"full\", \"reduced\", \"aggressively_reduced\", \"none\"",
+        pex_problem("x", True, "extracted"),
+    )
+    for pex in ["full", "reduced", "aggressively_reduced"]:
+        asserts.true(env, "it has no layout to extract" in pex_problem("x", False, pex))
+    asserts.true(env, "a block by leaving `layout` out and a variant by `layout = False`" in pex_problem("x", True, "none"))
+    return unittest.end(env)
+
+_pex_test = unittest.make(_pex_impl)
+
 def _child_forms_impl(ctx):
     """`child_forms` is valid only on a layoutless variant, with known non-reduced forms."""
     env = unittest.begin(ctx)
@@ -325,6 +351,7 @@ def block_attributes_bzl_test_suite(name):
         "layout_golden": _layout_golden_test,
         "library_name": _library_name_test,
         "pdks": _pdks_test,
+        "pex": _pex_test,
         "stated": _stated_test,
         "variant_processes": _variant_processes_test,
         "written": _written_test,
