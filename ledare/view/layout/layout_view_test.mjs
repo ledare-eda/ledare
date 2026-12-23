@@ -1858,15 +1858,16 @@ test("the inspector picks the hovered item out in its list's text", async () => 
 test("frames' names stand together under the drawing, clear of each other", async () => {
   const scene = sampleSceneData();
   // Three side by side, the middle one beside the middle of the first, its name
-  // too long to stand between its neighbours'.
+  // too long to stand between its neighbours', and the outer ones narrower than
+  // their names, at the drawing's edges.
   scene.frames = [
-    { name: "first", l: [-80, 0, -40, 100], p: [-2500, 0, -900, 3000] },
+    { name: "first", l: [-98, 0, -90, 100], p: [-2940, 0, -2700, 3000] },
     {
       name: "a_middle_one",
-      l: [-38, 40, -10, 60],
-      p: [-1140, 1200, -300, 1800],
+      l: [-88, 40, -10, 60],
+      p: [-2640, 1200, -300, 1800],
     },
-    { name: "last", l: [-8, 20, 80, 90], p: [100, 600, 2500, 2700] },
+    { name: "last", l: [90, 20, 98, 90], p: [2700, 600, 2940, 2700] },
   ];
   // Wires run under all of them.
   scene.cellL = [-100, -10, 100, 110];
@@ -1891,9 +1892,12 @@ test("frames' names stand together under the drawing, clear of each other", asyn
     api.pin(null);
     names = names.slice(-3);
     assert.equal(names.length, 3);
-    const lowest = v.y + (mode === "logical" ? 10 : 300) * v.scale;
-    names.forEach(({ y }, i) => {
+    const u = mode === "logical" ? 1 : 30;
+    const lowest = v.y + 10 * u * v.scale;
+    const [left, right] = [-100, 100].map((x) => x * u * v.scale + v.x);
+    names.forEach(({ x0, x1, y }, i) => {
       assert.ok(y > lowest && y < lowest + 30 * v.ratio, `${mode} ${i}: ${y}`);
+      assert.ok(x0 >= left - 0.5 && x1 <= right + 0.5, `${mode} ${i}: ${x0}`);
     });
     for (const [a, b] of [
       [names[0], names[1]],

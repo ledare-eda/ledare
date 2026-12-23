@@ -130,8 +130,8 @@ export function drawShapeEmphasis(
 
 // The names of frames that stand side by side. As one frame can stand beside the
 // middle of another, and wires under them all, they stand together under the
-// cell's `bottom`.
-function drawFrameNames(view, boxes, bottom) {
+// cell's `bottom`, and within its `left` and `right`, clear of the margins' names.
+function drawFrameNames(view, boxes, { left, right, bottom }) {
   const ctx = view.context;
   const r = view.ratio;
   const named = boxes.filter((b) => b.name);
@@ -143,15 +143,15 @@ function drawFrameNames(view, boxes, bottom) {
   ctx.textBaseline = "top";
   const lowest = Math.max(bottom, ...boxes.map((b) => b.bottom));
   const texts = named.map((b) => `frame: ${b.name}`);
-  const lines = staggeredLines(
-    named.map((b, i) => {
-      const half = ctx.measureText(texts[i]).width * 0.5;
-      return [b.x - half, b.x + half];
-    }),
-    6 * r,
-  );
-  named.forEach((b, i) => {
-    ctx.fillText(texts[i], b.x, lowest + (11 * lines[i] + 6) * r);
+  const spans = named.map((b, i) => {
+    const wide = ctx.measureText(texts[i]).width;
+    const from = Math.max(left, Math.min(right - wide, b.x - wide * 0.5));
+    return [from, from + wide];
+  });
+  const lines = staggeredLines(spans, 6 * r);
+  spans.forEach(([from, to], i) => {
+    const y = lowest + (11 * lines[i] + 6) * r;
+    ctx.fillText(texts[i], (from + to) * 0.5, y);
   });
 }
 
@@ -192,7 +192,7 @@ export function drawBackdrop(view) {
       ctx.strokeRect(fx0, fy0, fx1 - fx0, fy1 - fy0);
       boxes.push({ name: f.name, x: (fx0 + fx1) * 0.5, bottom: fy1 });
     }
-    drawFrameNames(view, boxes, cy1);
+    drawFrameNames(view, boxes, { left: cx0, right: cx1, bottom: cy1 });
   }
 
   // 3. Boxes around each row and its own tracks, fading softly in

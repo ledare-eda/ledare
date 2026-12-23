@@ -5356,21 +5356,21 @@ against an end.
 Frames that nothing relates stay as each one's own stack stands them, from the
 bottom, and so do those of a related group whose constraints all hold there
 already: 57 of the 63 views kept every coordinate. The frames' names stand
-together under the drawing, on as many lines as they need, as a frame can end
-beside the middle of another, where its name would lie over the wiring. Tests:
-random orders, where a conflict is reported exactly where they make a cycle;
-framework_tests/private/layout_view_regions_test.py holds on every block's view
-that the view counts no order that it doesn't hold, and from the page's own
-places that each column's joins keep their order and that no two nets' wires lie
-on each other. Left as they are: a frame's own track that lands on a pin of the
-same frame may stand off it, as the frame's stack draws its tracks beside its
-rows; and a free track's nearest limits are still those of its own frame.
-*Rejected:* each frame moved whole, as centred on the tallest (it can't stand a
-line between two of another frame); each line at its lowest place (the room
-would all lie at the top); each line midway between its lowest and its highest
-place with no gap held (it parted tracks from their rows where nothing needed
-it); the lowered heights as they are (Logical shows what the inputs give, before
-the lowering chooses).
+together under the drawing and within its width, on as many lines as they need,
+as a frame can end beside the middle of another, where its name would lie over
+the wiring. Tests: random orders, where a conflict is reported exactly where
+they make a cycle; framework_tests/private/layout_view_regions_test.py holds on
+every block's view that the view counts no order that it doesn't hold, and from
+the page's own places that each column's joins keep their order and that no two
+nets' wires lie on each other. Left as they are: a frame's own track that lands
+on a pin of the same frame may stand off it, as the frame's stack draws its
+tracks beside its rows; and a free track's nearest limits are still those of its
+own frame. *Rejected:* each frame moved whole, as centred on the tallest (it
+can't stand a line between two of another frame); each line at its lowest place
+(the room would all lie at the top); each line midway between its lowest and its
+highest place with no gap held (it parted tracks from their rows where nothing
+needed it); the lowered heights as they are (Logical shows what the inputs give,
+before the lowering chooses).
 
 **A host page drives the layout view's focus through
 `root._layoutView.focus(spec)`, embedding the layout fragment as the
