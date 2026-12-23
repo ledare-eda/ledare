@@ -106,6 +106,11 @@ top_to_bottom(a, c),  # what can be held
 `top_to_bottom(b, c)` would bring back the search for matching names. With it,
 two lists that share an item either branch or hold under different conditions.
 
+It is closer to a lint rule than to a rule about meaning, but Stick has such
+rules already, such as writing a wire's columns in the order of `columns`. It
+also gives a chain one way to be written, which helps a graphical editor: a new
+step at the end of a list extends the list.
+
 **How a list is held.** Each two neighbours give the orders that `left_of` or
 `above` gives today. Where `b` has metal on a layer, those two steps already put
 `a` before `c` there, and nothing is added. Only on a layer that `b` lacks is
