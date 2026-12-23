@@ -475,6 +475,9 @@ pub fn masked_in_a_spec(word: &str) -> String {
     )
 }
 
+/// A look's `wiring_ablation(...)` in a spec, in words that point to a look.
+pub const ABLATED_IN_A_SPEC: &str = "wiring_ablation finds what a figure after layout comes of, and is no evidence, so no spec measures it: a look's query that simulates does, as simulate = [wiring_ablation(bench().offset)]";
+
 /// What a second key of one name in `what` is.
 pub fn twice(what: &str, name: &str) -> String {
     format!("{what} has {name} twice")

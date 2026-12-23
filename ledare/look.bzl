@@ -39,7 +39,7 @@ visibility(INTERNAL)
 # activity's, the electromigration pool.
 _READS = ["spec", "electromigration"]
 
-def _look_arguments(ctx, block):
+def _look_arguments(ctx, block, own_block = None):
     """What every command of the look's program takes, and its Files.
 
     Args:
@@ -47,6 +47,8 @@ def _look_arguments(ctx, block):
         and `postlayout`.
       block: The File of the block under test that it reads, of the pool
         that it reads.
+      own_block: The File of the block under test of the look's own pool, or
+        None of a command that reads no such pool.
 
     Returns:
       A struct of `args` and `inputs`, and `data`, the block's spec of data.
@@ -75,8 +77,10 @@ def _look_arguments(ctx, block):
             for pool in ctx.attr.reads
         ] + (["--plans"] if ctx.attr.plans else []) + (["--postlayout"] if ctx.attr.postlayout else []) + (
             ["--spliced"] if splices(info) else []
+        ) + (["--own-block=" + own_block.path] if own_block else []),
+        inputs = [ctx.file.src, data.bench, data.spec, data.descriptors, block] + [found.description for found in data.types] + (
+            [own_block] if own_block and own_block != block else []
         ),
-        inputs = [ctx.file.src, data.bench, data.spec, data.descriptors, block] + [found.description for found in data.types],
     )
 
 def _printed(ctx, out):
@@ -220,21 +224,37 @@ def _selection_arguments(ctx, info):
         for kind in sorted(info.unsimulated)
     ] + (["--defer-layout"] if pool.defers_layout else []) + (["--layout"] if info.layout else [])
 
+def _pool_arguments(ctx, pool, own):
+    """What the look's program takes of the pools that the listing and the tables read.
+
+    The block under test is the spec's pool's, or the look's own pool's, else,
+    of a look of activities alone, the spec pool's before its children's forms
+    are spliced into it, which draws nothing, as an activity's calls are read
+    of the electromigration pool's entries. The look's own pool's is given
+    beside it, as the cases of a wiring ablation are its wiring's: where the
+    block's `pex` reduces the wiring, each pool's keeps the wires that its own
+    loop breaks cut, so that the two have different nets with resistance.
+
+    Args:
+      ctx: The rule's context, as `_look_arguments` takes it, with `spec_pool`.
+      pool: The spec's pool that it reads, or None (`_read_pool`).
+      own: The look's own pool that it reads, or None (`_own_pool`).
+
+    Returns:
+      What `_look_arguments` returns.
+    """
+    own_block = own[RunnerPoolInfo].block_under_test if own else None
+    if pool:
+        block = pool[RunnerPoolInfo].block_under_test
+    else:
+        block = own_block or ctx.attr.spec_pool[RunnerPoolInfo].unspliced_block_under_test
+    return _look_arguments(ctx, block, own_block)
+
 def _look_plan_impl(ctx):
     pool = _read_pool(ctx)
     own = _own_pool(ctx)
     electromigration = _electromigration(ctx)
-
-    # The block under test of the pool that the test's queries or those
-    # that simulate read, else, of a look of activities alone, the spec
-    # pool's before its children's forms are spliced into it, which draws
-    # nothing, as an activity's calls are read of the electromigration
-    # pool's entries.
-    if pool or own:
-        block = (pool or own)[RunnerPoolInfo].block_under_test
-    else:
-        block = ctx.attr.spec_pool[RunnerPoolInfo].unspliced_block_under_test
-    given = _look_arguments(ctx, block)
+    given = _pool_arguments(ctx, pool, own)
 
     # Of each pool that a query reads, its first planning round's
     # simulations, which plan and solve nothing; and of the look's own, its
@@ -285,16 +305,7 @@ def _look_tables_impl(ctx):
     pool = _read_pool(ctx)
     own = _own_pool(ctx)
     electromigration = _electromigration(ctx)
-
-    # The block under test of the pool that the tables read, the spec's or
-    # the look's own, else, of a look of activities alone, the spec pool's
-    # before its children's forms are spliced into it, built alone, which
-    # draws nothing.
-    if pool or own:
-        block = (pool or own)[RunnerPoolInfo].block_under_test
-    else:
-        block = ctx.attr.spec_pool[RunnerPoolInfo].unspliced_block_under_test
-    given = _look_arguments(ctx, block)
+    given = _pool_arguments(ctx, pool, own)
     args = ["tables"] + given.args + _selection_arguments(ctx, info)
     inputs = list(given.inputs)
 
@@ -436,7 +447,8 @@ _look_check_test = rule(
 # A look's listing of its queries' calls, `<name>_plan`, `manual`: of its
 # test's queries, its queries that simulate and its activities' queries,
 # each call with its id and its condition as written and as simulated, and
-# its first stage's simulations, of the first planning round of the pool
+# its first stage's simulations, and the cases of each wiring ablation with
+# their capacitance, of the first planning round of the pool
 # that it reads, the block's spec pool, the look's own or the block's
 # electromigration pool, of whose first round it reads what it published of
 # its entries, an activity's call with its stored entry; and of the look's

@@ -645,23 +645,16 @@ fn query_rows<'c>(
         row.failed = call_failure(stored, &invocation.history)
             .map_err(|why| vec![fault(format!("call {}: {why}", call.id))])?;
         calls.push(row);
-        let mut every = Vec::new();
-        for entry in &invocation.history {
-            for (place, &position) in entry.simulations.iter().enumerate() {
-                let simulated = stored
-                    .stages
-                    .simulated(entry.stage, position)
-                    .map_err(|why| vec![fault(format!("call {}: {why}", call.id))])?;
-                if let Some(name) = simulated.name
-                    && !names.iter().any(|found| found == name)
-                {
-                    names.push(name.to_string());
-                }
-                if kept(&keeps, simulated.name) {
-                    every.push((entry.stage, place, simulated));
-                }
+        let mut every =
+            simulated_of(stored, call, &invocation.history).map_err(|why| vec![fault(why)])?;
+        for (_, _, simulated) in &every {
+            if let Some(name) = simulated.name
+                && !names.iter().any(|found| found == name)
+            {
+                names.push(name.to_string());
             }
         }
+        every.retain(|(_, _, simulated)| kept(&keeps, simulated.name));
         // The window, of a transient's time or an AC analysis's frequency,
         // evaluated at the call's condition where a plot that `named` keeps
         // is of one, and not of a call that `named` keeps none of, whose
@@ -754,6 +747,29 @@ fn query_rows<'c>(
         return Err(vec![(place, refused_names(name, &missing, &names))]);
     }
     Ok((calls, figures, plots, devices))
+}
+
+/// Each simulation of `call` that `stored`'s pool planned by its `history`, of
+/// every stage, with its stage and its place among the call's of it; or why
+/// there is none, or one is of another case than the call
+/// (`Call::another_case`), whose figures the call's rows would give.
+fn simulated_of<'s>(
+    stored: &'s Stored,
+    call: &Call,
+    history: &[History],
+) -> Result<Vec<(u32, usize, Simulated<'s>)>, String> {
+    let mut found = Vec::new();
+    for entry in history {
+        for (place, &position) in entry.simulations.iter().enumerate() {
+            let simulated = (stored.stages.simulated(entry.stage, position))
+                .map_err(|why| format!("call {}: {why}", call.id))?;
+            if let Some(why) = call.another_case(&simulated.planned.condition) {
+                return Err(why);
+            }
+            found.push((entry.stage, place, simulated));
+        }
+    }
+    Ok(found)
 }
 
 /// The fixture's element of the block under test of `asked`'s test's

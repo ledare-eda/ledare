@@ -82,6 +82,18 @@ pool_duts = rule(
     },
 )
 
+def _pool_full_dut_impl(ctx):
+    block = ctx.attr.pool[RunnerPoolInfo].unspliced_block_under_test
+    return [DefaultInfo(files = depset([block]), runfiles = ctx.runfiles(files = [block]))]
+
+# The block under test alone before its wiring is reduced to its `pex`.
+pool_full_dut = rule(
+    implementation = _pool_full_dut_impl,
+    attrs = {
+        "pool": attr.label(mandatory = True, providers = [RunnerPoolInfo]),
+    },
+)
+
 def _pool_answered_requests_impl(ctx):
     info = ctx.attr.pool[RunnerPoolInfo]
     files = list(info.extractions.values()) + [

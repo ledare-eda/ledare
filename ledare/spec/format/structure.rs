@@ -33,7 +33,7 @@ use crate::print;
 #[path = "look_structure.rs"]
 mod look_structure;
 
-pub(crate) use look_structure::look;
+pub(crate) use look_structure::{ablates, look};
 
 struct Structure {
     file: File,

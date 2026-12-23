@@ -17,13 +17,26 @@ use crate::model::{Argument, Conditions, Look, Place, Query, monte_carlo, query,
 use crate::names::{self, Key, LEAST_SAMPLES};
 use crate::print;
 use crate::read::{
-    MASKED, UNLABELLED, WITHOUT_NONE, mask_listed_refusal, named_refusal, simulated_name,
+    MASKED, ONE_POPULATION, UNLABELLED, WITHOUT_NONE, mask_listed_refusal, named_refusal,
+    simulated_name,
 };
 use crate::references::held_to;
 
 /// The words of a query's `simulate`, which a measure written whole names no
 /// type by, as a file reads each as itself.
-const SIMULATE_WORDS: &[&str] = &["altered", "bench", "gradients", "monte_carlo"];
+const SIMULATE_WORDS: &[&str] = &[
+    "altered",
+    "bench",
+    "gradients",
+    "monte_carlo",
+    "wiring_ablation",
+];
+
+/// Whether a measure of `asked` is a population of cases of its wiring.
+pub(crate) fn ablates(asked: &Query) -> bool {
+    matches!(&asked.source, Some(query::Source::Simulate(planned))
+        if planned.measures.iter().any(|measure| measure.wiring_ablation.is_set()))
+}
 
 /// Every fault of `look`'s structure.
 pub fn look(look: &Look) -> Vec<Diagnostic> {
@@ -159,6 +172,12 @@ impl Structure {
             );
         }
         if let Some(seeds) = asked.seeds.as_option() {
+            if ablates(asked) {
+                self.error(
+                    &seeds.place,
+                    format!("query {name} plans a wiring ablation, whose cases are no Monte Carlo samples, which seeds keeps: ablate the wiring in a query of its own"),
+                );
+            }
             if seeds.values.is_empty() {
                 self.error(
                     &seeds.place,
@@ -283,6 +302,9 @@ impl Structure {
                         );
                     }
                     self.mask(samples.mask.as_ref());
+                    if let Some(ablation) = measure.wiring_ablation.as_option() {
+                        self.error(&ablation.place, ONE_POPULATION);
+                    }
                 }
                 let known_as = simulated_name(measure);
                 if !known_as.is_empty() {

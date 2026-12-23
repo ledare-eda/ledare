@@ -418,6 +418,9 @@ message WiringAblation {
   repeated Pair capacitance = 2;
   // The nets to make one node each, with no resistance.
   repeated string resistance = 3;
+  // What a person calls it, by the names that sign-off gives nets,
+  // `C XC/tail|vdd`, by which a failure names it. It is in no request.
+  string case = 4;
 
   message Pair {
     repeated string a = 1;

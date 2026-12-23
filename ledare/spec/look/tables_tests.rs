@@ -30,6 +30,7 @@ use preparation_rust_proto::ledare::spec::Simulated as History;
 use super::bias::DeviceRow;
 use super::{
     CallFailure, CallRow, Files, PlotRow, Reading, call_failure, calls_table, plots_table, rows_of,
+    simulated_of,
 };
 use crate::calls::Call;
 use crate::columns::{Columns, Computed, Evaluate, Scalar, Scalars};
@@ -47,6 +48,38 @@ fn a_range_of_rows_is_taken_across_a_series_batches() {
     assert_eq!(rows_of(batches.into_iter(), (0, 8)).len(), 8);
     assert_eq!(rows_of(batches.into_iter(), (3, 5)), [3.0, 4.0]);
     assert!(rows_of(batches.into_iter(), (4, 4)).is_empty());
+}
+
+/// A call whose pool planned another case of its wiring ablation has no rows,
+/// as they would give that case's figures under this one's name.
+#[test]
+fn a_call_of_another_case_than_its_pool_planned_is_refused() {
+    let (stored, _) = stored("another_case", false);
+    let history = [History {
+        stage: 0,
+        simulations: vec![0],
+        ..Default::default()
+    }];
+    let read = |call: &Call| {
+        let found = simulated_of(&stored, call, &history)?;
+        Ok(found
+            .iter()
+            .map(|(stage, place, _)| (*stage, *place))
+            .collect())
+    };
+    assert_eq!(read(&call()), Ok(vec![(0, 0)]));
+    let mut other = call();
+    other.simulated.ablation = Some(compile::WiringAblation {
+        instance: "DUT".to_string(),
+        resistance: vec!["cm".to_string()],
+        case: "R cm".to_string(),
+        ..Default::default()
+    });
+    let refused: Result<Vec<(u32, usize)>, String> = Err(
+        "call t/0/m/0 is of the case R cm, and its pool planned it as all wiring, whose figures it would show"
+            .to_string(),
+    );
+    assert_eq!(read(&other), refused);
 }
 
 /// A directory of the test's own.

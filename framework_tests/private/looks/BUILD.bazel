@@ -610,4 +610,68 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
+# A look's wiring ablation of a real block (decisions/specs.md, "A look's wiring
+# ablation is a population of the wiring's parts, ..."): the buffer's delays
+# after layout at the nominal condition, once for each part of its wiring. Its
+# check plans its pool's first round on the schematic, which has no wiring, one
+# call of each query.
+ledare_look(
+    name = "wiring",
+    src = "wiring.look",
+    block = "//blocks/buffer",
+    pdk = "gf180mcuD",
+    plans = True,
+    postlayout = True,
+)
+
+# The plan's listing has the extraction's cases, and the tables a figure of each,
+# whose effects are a gate's loads'. Not `manual`: of its 20 sessions one is the
+# block's check's, and the other 19 are transients of four transistors, 0.1 s of a
+# solver each (2026-12-23).
+py_test(
+    name = "wiring_test",
+    size = "small",
+    srcs = ["wiring_test.py"],
+    args = [
+        "$(rlocationpath :wiring)",
+        "$(rlocationpath :wiring_plan)",
+    ],
+    data = [
+        ":wiring",
+        ":wiring_plan",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/spec/look:dumped",
+        "//ledare/spec/look:tables",
+    ],
+)
+
+# The same of a look that reads the spec's pool too. The OTA's `pex` leaves
+# resistance only on the nets that a pool's own loop breaks cut, `cm` in the
+# spec's pool and `cmfb` in the look's, so that the two blocks under test have
+# different cases.
+ledare_look(
+    name = "two_pools",
+    src = "two_pools.look",
+    block = "//blocks/fd_ota",
+    pdk = "gf180mcuD",
+    plans = True,
+    postlayout = True,
+    reads = ["spec"],
+)
+
+# Small: it reads the plan's listing, which refuses a case that isn't the one that
+# its call's pool planned. The plan compiles the first rounds of both pools, the
+# spec's as the block's check does, and solves nothing.
+py_test(
+    name = "two_pools_test",
+    size = "small",
+    srcs = ["two_pools_test.py"],
+    args = ["$(rlocationpath :two_pools_plan)"],
+    data = [":two_pools_plan"],
+    python_version = PYTHON_VERSION,
+    deps = ["//ledare/spec/look:dumped"],
+)
+
 license_check(name = "license_query")

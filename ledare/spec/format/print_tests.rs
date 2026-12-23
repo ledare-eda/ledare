@@ -31,7 +31,8 @@ use crate::model::{
     source, tolerance, wire_step,
 };
 use crate::model::{
-    Altered, Column, Look, Query, Seeds, Simulate, Simulated, Window, monte_carlo, query, simulated,
+    Altered, Column, Look, Query, Seeds, Simulate, Simulated, Window, WiringAblation, monte_carlo,
+    query, simulated,
 };
 use crate::print::{float, quote};
 use crate::{
@@ -2377,11 +2378,23 @@ impl Maker {
         } else {
             MessageField::none()
         };
+        // One population, but now and then two, which the structure refuses.
+        let wiring_ablation = if self.chance(if monte_carlo.is_set() { 2 } else { 20 }) {
+            WiringAblation {
+                place: self.place(),
+                largest: self.below(60) as u32,
+                ..Default::default()
+            }
+            .into()
+        } else {
+            MessageField::none()
+        };
         Simulated {
             name,
             place: self.place(),
             measure: Some(measure),
             monte_carlo,
+            wiring_ablation,
             ..Default::default()
         }
     }

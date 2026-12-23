@@ -269,7 +269,7 @@ fn an_ablations_own_lists_are_held() {
     };
     assert_eq!(
         refused(&message(&[], &[])),
-        "a wiring ablation of 'DUT' takes nothing out"
+        "a wiring ablation of 'DUT' states nothing to take out"
     );
     for (pair, words) in [
         ((&["mid"][..], &[][..]), "['mid'] with []"),
@@ -390,6 +390,6 @@ fn a_condition_carries_an_ablation() {
     );
     assert_eq!(
         condition(message(&[], &[])).expect_err("refused"),
-        "a wiring ablation of 'DUT' takes nothing out"
+        "a wiring ablation of 'DUT' states nothing to take out"
     );
 }

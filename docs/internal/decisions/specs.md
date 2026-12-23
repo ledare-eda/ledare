@@ -6566,38 +6566,39 @@ query simulates is `bench().<instance>`, named by its instance's name unless
 labelled, an
 `altered(bench().<instance>, testbench(...), <parameter> = ..., at = pvt(...))`
 or an instance written whole, each of the last two labelled, and any of them
-alone or as `monte_carlo(..., samples = n)`, which may say which devices draw
+alone, as `monte_carlo(..., samples = n)`, which may say which devices draw
 mismatch, `only = [...]` or `without = [...]` ("A look's population says which
-devices draw mismatch, ...", below); no gradients' cases, which the drawn
-layout's fingers shift. `testbench(...)` in `altered(...)` names no fixture, as
-it replaces the parameters of the instance's own; an instance written whole is
-written as a bench writes one, its doc too, which an instance copied from the
-bench keeps, but names its fixture as a look reads the bench's,
-`logic_transfer(bench().transfer, ...)`, and inside `testbench(...)` too,
-`testbench(bench().transfer, ...)`: the bench's own spelling,
-`logic_transfer(transfer, ...)`, is refused in a look, where the fixture's name
-is bound in the bench alone; and it is of no type named as `simulate`'s words,
-`altered`, `bench`, `gradients` and `monte_carlo`, which a file reads as
-themselves. Two measures known by one name are refused, as each names its calls.
-`seeds` are samples' numbers, from 1, each once, one or more, and refused of an
-activity's query, whose calls are of no population (proposals/done/looks.md,
-step 7); `named`, simulations' names, each once, one or more; `columns = []`
-reads as no columns, which the printer writes as none;
-`keep_bias_point = False`, as none. A column is a bare term, `v(net("outp"))`,
-`v(net("DUT/X1/mid"))`, `i(source("VDD"))` and, of an activity's query and of
-one that simulates, `i(term("DUT/M1.d"))`, named by its vector, as the format
-writes it, `v(net("outp"))`, or a column computed of terms and labelled with its
-name, `vod := v(net("outp")) - v(net("outn"))` (proposals/done/looks.md, step
-13; "A look's column is an expression over the rows of one plot, ...", below),
-so that two columns of one name, which the proposal refuses, are refused by the
-reader and the structure alike, and a computed column without a label is
-refused. *Rejected:* one keyword for choosing and for planning (they are two
-things, one choosing among calls that exist and the other planning calls, which
-the reading test's readers told apart by their words); a query without a source,
-of the target's (a look of several kinds of query, as the proposal's example,
-would then be several files); `analysis`, a word that chose a kind of plot (a
-query exports every kind that its calls' types planned, and the bias point is
-read with `keep_bias_point`).
+devices draw mismatch, ...", below), or as `wiring_ablation(...)` ("A look's
+wiring ablation is a population of the wiring's parts, ...", below); no
+gradients' cases, which the drawn layout's fingers shift. `testbench(...)` in
+`altered(...)` names no fixture, as it replaces the parameters of the instance's
+own; an instance written whole is written as a bench writes one, its doc too,
+which an instance copied from the bench keeps, but names its fixture as a look
+reads the bench's, `logic_transfer(bench().transfer, ...)`, and inside
+`testbench(...)` too, `testbench(bench().transfer, ...)`: the bench's own
+spelling, `logic_transfer(transfer, ...)`, is refused in a look, where the
+fixture's name is bound in the bench alone; and it is of no type named as
+`simulate`'s words, `altered`, `bench`, `gradients`, `monte_carlo` and
+`wiring_ablation`, which a file reads as themselves. Two measures known by one
+name are refused, as each names its calls. `seeds` are samples' numbers, from 1,
+each once, one or more, and refused of an activity's query, whose calls are of
+no population (proposals/done/looks.md, step 7); `named`, simulations' names,
+each once, one or more; `columns = []` reads as no columns, which the printer
+writes as none; `keep_bias_point = False`, as none. A column is a bare term,
+`v(net("outp"))`, `v(net("DUT/X1/mid"))`, `i(source("VDD"))` and, of an
+activity's query and of one that simulates, `i(term("DUT/M1.d"))`, named by its
+vector, as the format writes it, `v(net("outp"))`, or a column computed of terms
+and labelled with its name, `vod := v(net("outp")) - v(net("outn"))`
+(proposals/done/looks.md, step 13; "A look's column is an expression over the
+rows of one plot, ...", below), so that two columns of one name, which the
+proposal refuses, are refused by the reader and the structure alike, and a
+computed column without a label is refused. *Rejected:* one keyword for choosing
+and for planning (they are two things, one choosing among calls that exist and
+the other planning calls, which the reading test's readers told apart by their
+words); a query without a source, of the target's (a look of several kinds of
+query, as the proposal's example, would then be several files); `analysis`, a
+word that chose a kind of plot (a query exports every kind that its calls' types
+planned, and the bias point is read with `keep_bias_point`).
 
 **A look's columns and formulas are converted in a mode of their own of an
 expression's conversion (`expression::look_tree`), which alone admits `v` and
@@ -7319,6 +7320,91 @@ every caller to one contract, which a second check would drift from); a word of
 its own for the baseline, `none = True` (`only = []` says it); `without = []`
 accepted (it says what leaving it out says); a column of the tables for the mask
 (the query names its group, which a column would repeat at every row).
+
+**A look's wiring ablation is a population of the wiring's parts, each left out
+alone, whose cases one function makes of the block under test (#678).**
+`wiring_ablation(bench().decisions)` wraps any measure of a query that
+simulates, after layout, to find which of the wiring a figure comes of. It plans
+a call for each case at each condition: `all wiring`, `no wiring`, `C`, `R`,
+each class of capacitance, `C a|b`, and each net's resistance, `R a`. What a
+condition then states, and what a compile program does with it, is
+[netlists_and_simulation.md](netlists_and_simulation.md#the-simulator)'s, "A
+simulation's condition can leave out part of one extracted block's wiring, ...".
+
+- **One function, `spec_wiring_cases::cases`,** takes the lowered look and the
+  block under test that its pool plans on, reduced or not, and gives each
+  measure's cases. The planner has them beside the tests (`plan::Own::ablated`)
+  and `calls::chosen_calls` by the same function, so that a call's id ends in
+  the same case's place for both. Both give it the block of the look's own pool.
+  A look that reads the spec's pool too has two, and a `pex` that reduces the
+  wiring leaves each the wires that its own pool's loop breaks cut, so the
+  look's program takes the own pool's as `--own-block`, apart from `--block`. A
+  lowered measure has no population, and `Lowered::ablated` says that it is one.
+  On a circuit that isn't extracted, as the schematic on which `<name>_check`
+  plans, the only case is `all wiring`, so that the check holds the columns and
+  the window as of any query. The crate is apart from `spec_runner`, which
+  sign-off's planners link.
+- **The listing and the tables hold each call's case to the condition that its
+  pool planned,** and refuse one that differs, naming both
+  (`calls::Call::another_case`), as nothing else would show that a figure stands
+  under another case's name.
+- **`all wiring` states no ablation,** so that its request is the check's.
+- **A net and its mirror image are left out together,** by the symmetric and the
+  mirrored pairs of the block and of each block placed in it, at any depth. A
+  placed block that is its own mirror image pairs its inner nets by its own
+  pairs, and one of a pair by the other's. A net that one of its ports carries
+  out is its parent's, whose pairs give it an image or none. The walk is the
+  symmetry check's (`flat_mirror`, in ledare/circuit since), which says by
+  `Pairs` which pairs count: the check compares a block by its own mirrored
+  pairs and leaves a placed block's to that block's check, where here they
+  count, as an amplifier may declare no other and its inner nets would come
+  apart into one-sided classes. Where the pairs contradict each other each net
+  is alone, and the listing says why.
+- **A class's name is of the names that sign-off gives nets,** `XC/tail`, and
+  its message of their flat ones. The condition carries the name (`case`), so
+  that whatever describes a condition, in any round, names the case.
+- **The order is of falling capacitance, then of names,** and resistance after
+  it by names. So `largest = n` keeps the first *n* classes, each at its place,
+  and makes the others `C rest`.
+- **A net that a loop break of the measure cuts, and its mirror image,** keep
+  their resistance in every case, `R` and `no wiring` too, and have no case
+  `R a`, which the listing says. The break finds its cut in the net's
+  resistance, and the image's taken out alone would be an imbalance that the
+  case makes. So `R` takes out exactly what the cases `R a` do, as `C` does what
+  the classes do. The break's terminals are those that the planner resolves
+  (`plan::inside`, `plan::resolved_terminal`). `spec_runner breaks`, which finds
+  such nets before a `pex` reduces the wiring, makes no cases.
+- **More than 200 cases without `largest` are refused,** with their number, as a
+  layout has them and no author wrote them. With `largest` nothing is.
+- **No case is one that a compile program refuses,** which would end the stage
+  for all: one that leaves nothing out isn't made, so that a wiring of
+  capacitance alone has no `R`; and a query that reads a net on which no device
+  is, or a placed block's port on one, itself or by its type's probe, is
+  refused, as a case can leave the net without a card.
+- **A call that can't be measured is a row that says why,** as any call's,
+  except that a search whose `advance` raises fails its pool's round, as in
+  every pool ("An error that a measurement type's plan or advance answers with,
+  ...").
+
+The format refuses the word in a spec, a population in it or around it,
+`extracted_net(...)` in its query's columns, whose node some cases lack, `seeds`
+beside it, and a target without `postlayout = True`. `<name>_plan` lists the
+cases with their capacitance. Tests: wiring_cases_tests.rs;
+`//framework_tests/private:wiring_cases_test`, of five extractions; and in
+`//framework_tests/private/looks`, `wiring_test`, of the buffer's delays, and
+`two_pools_test`, of a look that reads the spec's pool too. *Why:* a figure that
+falls short after layout raises the question of which wiring does it, which a
+downstream project answered by editing decks by hand for a day. *Rejected:* a
+kind of a measure's population in the format's model of a test (no spec has it,
+and every reader of a spec's populations would need an arm for it); the cases
+made in the planner as it builds each testbench (the look's choice of calls
+builds none, and would find a break's net another way); the images that the
+symmetry check compares by (a placed amplifier's input pair would be left out
+one side at a time, which measures an imbalance, with nothing to say so); the
+order by names alone (`largest` would move each case, and who reads the listing
+looks for the largest); a failure's case read off the message (a flat name
+doesn't give its path back, as a net may be named `X1.out`); a query of a net
+without a device let through (one refused case fails the pool's whole stage).
 
 **A look's query that simulates saves each net inside the block that its columns
 read of its analyses' plots, beside its type's probes and apart from them, and

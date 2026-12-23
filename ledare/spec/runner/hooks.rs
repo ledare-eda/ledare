@@ -133,6 +133,7 @@ pub fn condition_of(found: &compile::Condition, pdk: &Pdk) -> Result<(Condition,
             .as_option()
             .map(Mask::from_proto)
             .transpose()?,
+        ablation: found.wiring_ablation.as_option().cloned(),
     };
     let vdd = nominal_supply(pdk, &found.supply_class)? * supply_scale;
     Ok((condition, vdd))

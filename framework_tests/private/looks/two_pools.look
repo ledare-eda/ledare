@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "checked": query(
+            test = "common_mode_loop_gain",
+            where = corners("tt") * temperatures(27),
+            doc = "The common-mode loop's gain, of the spec's pool, whose loop breaks cut cm.",
+        ),
+        "other": query(
+            simulate = [m16 := altered(bench().cmfb_loop, broken_at = term("DUT/M16.g"))],
+            doc = "The loop broken at another gate, of the look's own pool, whose breaks cut cmfb.",
+        ),
+        "offset": query(
+            simulate = [wiring_ablation(bench().offset, largest = 1)],
+            doc = "The offset without each part of the wiring, of the look's own pool too.",
+        ),
+    },
+)
