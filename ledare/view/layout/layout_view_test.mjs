@@ -1621,6 +1621,46 @@ test("an ordered list of the focus is one line with a tick at each item, and no 
   assert.equal(mask.strokes.length, 0);
 });
 
+test("the items of the focus's list are drawn over the names of tracks inside the diagram", async () => {
+  const scene = sampleSceneData();
+  // The scene's via, an entity of its own on a track whose name stands on it.
+  const via = scene.entities.length;
+  scene.entities.push({ ...scene.entities[1], name: "v", kind: "via" });
+  scene.vias = [{ ...scene.vias[0], entity: via, kind: "via" }];
+  const { lx, ly, px, py } = scene.vias[0];
+  scene.trackHeaders = [
+    { ...scene.trackHeaders[0], name: "inner", margin: false, lx, ly, px, py },
+  ];
+  // What a draw does last of the via's glyph and of the track's name, and how
+  // often the via can be hit.
+  const drawn = async (listed) => {
+    scene.entities[2].listed = listed;
+    const { root } = await mountFixture(728, 600, scene);
+    const api = root._layoutView;
+    const ctx = api.view.canvas.getContext("2d");
+    const calls = [];
+    const fillText = ctx.fillText.bind(ctx);
+    ctx.fillText = (text, ...at) => {
+      if (text === "inner") calls.push("name");
+      return fillText(text, ...at);
+    };
+    const strokeRect = ctx.strokeRect.bind(ctx);
+    ctx.strokeRect = (...box) => {
+      if (String(ctx.strokeStyle).toLowerCase() === "#fde68a") {
+        calls.push("glyph");
+      }
+      return strokeRect(...box);
+    };
+    api.pin({ kind: "entity", index: 2 });
+    const hits = api.view.hitTargets.filter(
+      (ht) => ht.index === via && ht.x1 - ht.x0 < 15 * api.view.ratio,
+    );
+    return [calls.at(-1), hits.length];
+  };
+  assert.deepEqual(await drawn([via]), ["glyph", 1]);
+  assert.deepEqual(await drawn([]), ["name", 1]);
+});
+
 test("the inspector picks the hovered item out in its list's text", async () => {
   const scene = sampleSceneData();
   scene.entities[2].heldBy = ["2 of 3 in `top_to_bottom(a, **b**, c)`."];

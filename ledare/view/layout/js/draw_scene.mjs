@@ -249,7 +249,10 @@ export function drawBackdrop(view) {
 }
 
 // Calm informative via, free-end, and edge-triangle glyphs matching mock.
-export function drawVias(view, focus) {
+//
+// With `lit` alone those that the focus lights, which stand in the scene already:
+// again over what was drawn since.
+export function drawVias(view, focus, { lit = false } = {}) {
   const vias = view.data.vias;
   if (!vias || vias.length === 0) return;
   const ctx = view.context;
@@ -277,6 +280,7 @@ export function drawVias(view, focus) {
     let rel = hasFocus ? entityRelation(v.entity, focus, view.data) : null;
     const netMatch = hasFocus && netInFocus(v.net, focus, view.data);
     const active = rel !== null || netMatch;
+    if (lit && !active) continue;
     if (rel === null && netMatch) rel = "hi";
     ctx.globalAlpha = hasFocus && !active ? 0.42 : 1;
 
@@ -384,6 +388,7 @@ export function drawVias(view, focus) {
       ctx.fill();
     }
 
+    if (lit) continue;
     view.hitTargets.push({
       kind: "entity",
       index: v.entity,
@@ -733,6 +738,11 @@ function drawRoutingScene(view) {
   drawChildBoundariesForeground(view, focus);
   drawVias(view, focus);
   drawRails(view, focus);
+  // An ordered list's items over the tracks' names, some of which stand inside
+  // the diagram.
+  if (focus.kind === "entity" && data.entities[focus.index]?.listed.length) {
+    drawVias(view, focus, { lit: true });
+  }
   drawOverlays(view, focus);
   if (focus.kind === "selection") {
     drawSelectionSceneOverlays(view, focus);

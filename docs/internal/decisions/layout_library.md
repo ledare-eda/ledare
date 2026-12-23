@@ -5171,12 +5171,13 @@ order. The line stands beside the items and its ticks reach to them, longer
 where an item stands in another column; the hovered item's tick is white,
 thicker, and passes the line. The list's other items light as an order-only
 limit does (`EntityItem.listed`), but for a mirror mate, which stays blue, and
-no header of theirs is kept on the screen for it. Where the nearest limit is the
-item's neighbour in the list, or the track or column that holds the neighbour,
-the line stands for it and its arrow and label go; Mask, which shows no single
-via, draws no line and keeps the arrow. The inspector says it in words, "2 of 5
-in `top_to_bottom(...)`", with the item picked out. The line takes the side and
-the distance where it hides the least, vias most, then columns or tracks that it
+no header of theirs is kept on the screen for it. They are drawn over the names
+of tracks that stand inside the diagram. Where the nearest limit is the item's
+neighbour in the list, or the track or column that holds the neighbour, the line
+stands for it and its arrow and label go; Mask, which shows no single via, draws
+no line and keeps the arrow. The inspector says it in words, "2 of 5 in
+`top_to_bottom(...)`", with the item picked out. The line takes the side and the
+distance where it hides the least, vias most, then columns or tracks that it
 would run along or its ticks cross, a lit one above all (js/draw_lists.mjs,
 `hides`), and the labels that stay are placed clear of it, of its ticks and of
 the list's items. An item in several lists draws a line for each, side by side.
