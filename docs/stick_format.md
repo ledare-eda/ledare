@@ -915,10 +915,19 @@ different heights, or self-image passive rows — with no inter-frame strap
 required (see [Other statements](#other-statements)). Where `align_lines` covers
 only a subset of frames, the remaining frames align by `align = "top"` or
 `align = "bottom"`, or by inter-frame rail straps that connect them into one
-spanning tree without overconstraining any two frames on different rows. Two
-aligned axes must share grid parity (their difference in `2 * y` must be
-divisible by `2 * grid`); a half-step mismatch is refused, naming both frames
-and anchors.
+spanning tree without overconstraining any two frames on different rows.
+
+Every shape stands on the PDK's grid, so a line that falls between two grid
+points can't stand level with one that falls on one. Where the lowering chooses
+the gap that a subcell's `mirror_y` axis halves, it takes one that puts the axis
+on the grid, a grid step wider than the rules ask where it must. It leaves alone
+an axis that no gap of its choosing moves: one that halves a gap that
+`exact_gap` pins, or that runs through the middle of a row or a rail an odd
+number of grid steps tall. Such a subcell draws, and stands level with another
+whose axis is off the grid too, which it is only where nothing that the lowering
+chooses moves it: pin that one's gap with `exact_gap` as well. `align_lines`
+refuses it beside a line on the grid, saying which line is off the grid, what
+puts it there and what to change, such as the length to give an `exact_gap`.
 
 So where a column joins lines of two frames, nothing says which of its joins
 there stands above the other, and its run from one to the other would go up or
@@ -3670,9 +3679,9 @@ rows or the drawn cell, as below.
   and emits `Declarations.align` / `Declarations.align_links` combining with
   `layout(align = "top" | "bottom")` or inter-frame rail straps. The placement
   (`place_frames`) aligns each link on the PDK's grid (refusing unset subcell
-  axes, quarter-turned subcells, and half-grid parity mismatches), and the
-  lowering keeps each aligned pair level through `place_again`, `centroids`, and
-  the logical view.
+  axes, quarter-turned subcells, and a line between two grid points beside one
+  on the grid), and the lowering keeps each aligned pair level through
+  `place_again`, `centroids`, and the logical view.
 
 ### The symmetry statements and their listed points
 

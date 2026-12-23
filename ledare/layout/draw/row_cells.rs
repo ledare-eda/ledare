@@ -53,10 +53,12 @@ pub enum OwnAxis {
     Block,
     /// A subcell's cell, its height twice over where its own drawing
     /// settled one, and why it settled none where it asked for one but its
-    /// sources gave none or several, "" where it asked for none.
+    /// sources gave none or several, "" where it asked for none; and what
+    /// stands its height between two grid points, "" where nothing does.
     Subcell {
         twice_axis_y: Option<i64>,
         unsettled: String,
+        off_grid: String,
     },
 }
 
@@ -369,6 +371,9 @@ pub fn placed_cells(
                         twice_axis_y: geometry.and_then(|g| g.twice_axis_y),
                         unsettled: geometry
                             .map(|g| g.axis_unsettled.clone())
+                            .unwrap_or_default(),
+                        off_grid: geometry
+                            .map(|g| g.axis_off_grid.clone())
                             .unwrap_or_default(),
                     };
                     let fingers = geometry.map(|g| g.fingers.clone()).unwrap_or_default();

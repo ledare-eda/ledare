@@ -145,6 +145,24 @@ pub struct BoundLine {
     pub source: LineSource,
 }
 
+/// A horizontal axis that the solve stands on the grid (`GridAxis`): what
+/// states it, `name`, and the pairs of native rows that it is midway between.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GridAxis {
+    pub name: String,
+    pub midway: Vec<RowsMidway>,
+}
+
+/// Two native rows that are each other's images about an axis
+/// (`RowsMidway`), and twice the axis's height less both rows' offsets as
+/// placed, `twice_nm`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RowsMidway {
+    pub upper: String,
+    pub lower: String,
+    pub twice_nm: i64,
+}
+
 /// Sum of absolute local quarter-nm offsets (rounded up to whole nm) carried by
 /// `PlacedLine` terms inside `line.source`, returning `None` on 128-bit overflow.
 fn bound_line_local_nm(line: &BoundLine) -> Option<i128> {
@@ -311,7 +329,8 @@ pub fn bound_lines_big_nm(
 /// shape drawn so far and their extent, None where nothing is; the edges at
 /// which the cell abuts its neighbours; the terminals of the matched passives,
 /// each once, a set; whether the cell is finished; the native rows, None where
-/// there are none; and any bound line positions (`bound_lines`).
+/// there are none; any bound line positions (`bound_lines`); and a subcell's
+/// axis that the solve stands on the grid (`grid_axis`).
 #[derive(Clone, Debug)]
 pub struct Placed {
     pub shapes: Vec<Shape>,
@@ -321,6 +340,7 @@ pub struct Placed {
     pub frozen: bool,
     pub native_rows: Option<Rows>,
     pub bound_lines: Vec<BoundLine>,
+    pub grid_axis: Option<GridAxis>,
 }
 
 /// What the lowering's first request reads (`Request`, `passes::first`):

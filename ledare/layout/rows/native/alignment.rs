@@ -65,12 +65,59 @@ fn named_rows(frames: &[Frame], align: &Value) -> Placing<Vec<String>> {
     Ok(names)
 }
 
-/// Half of `twice`, as a height in nm, ".5" where it is odd.
-fn halved(twice: i128) -> String {
-    let sign = if twice < 0 { "-" } else { "" };
-    let whole = twice.unsigned_abs();
-    let half = if whole % 2 == 1 { ".5" } else { "" };
-    format!("{sign}{}{half}", whole / 2)
+/// Why the anchors of two frames, each a frame's name and its anchor as the
+/// frame is placed alone, can't stand level on `grid`: every shape stands on
+/// it, and so every frame moves by whole steps, which keep an anchor that
+/// stands between two grid points between them. Each that does is named, with
+/// what puts it there and what would move it.
+fn unlevel(grid: i64, anchors: [(&str, &ResolvedAnchor); 2]) -> String {
+    let step = 4 * i128::from(grid);
+    let named = anchors.map(|(frame, anchor)| {
+        format!(
+            "{} of frame {} (y = {} in it)",
+            anchor.detail,
+            quoted(frame),
+            format_quarter_nm(anchor.quarter_y)
+        )
+    });
+    let off: Vec<String> = anchors
+        .iter()
+        .filter_map(|(_, anchor)| {
+            let past = anchor.quarter_y.rem_euclid(step);
+            let by = match past.min(step - past) {
+                0 => return None,
+                by if 2 * by == step => "half a grid step".to_string(),
+                by => format_quarter_nm(by),
+            };
+            let why = if anchor.why.is_empty() {
+                "its own layout puts it there"
+            } else {
+                &anchor.why
+            };
+            Some(format!("{} stands {by} off it, since {why}", anchor.detail))
+        })
+        .collect();
+    // A subcell's axis on the grid may be as far off it too, by a gap that the
+    // subcell pins, where the other is half a step off.
+    let both = anchors.iter().enumerate().find_map(|(k, (_, anchor))| {
+        let other = anchors[1 - k].1.quarter_y.rem_euclid(step);
+        let on = anchor.subcell && anchor.quarter_y.rem_euclid(step) == 0;
+        (on && 2 * other == step).then(|| {
+            format!(
+                "; or, where {} halves a gap, pin that gap in the subcell's layout with \
+                 `exact_gap`, a grid step wider than it is drawn, which stands both lines half a \
+                 grid step off the grid",
+                anchor.detail
+            )
+        })
+    });
+    format!(
+        "{} and {} can't stand level: every shape stands on the {grid} nm grid, and {}{}",
+        named[0],
+        named[1],
+        off.join("; and "),
+        both.unwrap_or_default()
+    )
 }
 
 fn validate_align_anchor(
@@ -384,7 +431,7 @@ fn linked_heights(
         let target_quarter = target.quarter_y + 4 * i128::from(dy_by_frame[link.reference]);
         let diff = target_quarter - own.quarter_y;
         if !(own.is_edge && target.is_edge) && diff.rem_euclid(step_quarter) != 0 {
-            if own.is_rail && target.is_rail {
+            if let (Some(tall), Some(target_tall)) = (own.rail, target.rail) {
                 return refused(format!(
                     "place_frames: frame {}'s rail and frame {}'s rail can't stand level on \
                      the {} nm grid, the rails being {} and {} tall: make a tap row's a grid \
@@ -392,24 +439,19 @@ fn linked_heights(
                     quoted(&frames[link.reference].name),
                     quoted(&frames[link.frame].name),
                     tech.grid(),
-                    target.detail,
-                    own.detail,
+                    format_args!("{}'s {target_tall} nm", target.row),
+                    format_args!("{}'s {tall} nm", own.row),
                 ));
             }
             return refused(format!(
-                "place_frames: frame {}'s {} (at y = {}) and frame {}'s {} (at y = {}) can't \
-                 stand level on the {} nm grid (their lines differ by {}, which is not a \
-                 multiple of the {} nm grid): adjust a gap or conductor width so both lines \
-                 share grid parity",
-                quoted(&frames[link.reference].name),
-                target.detail,
-                format_quarter_nm(target_quarter),
-                quoted(&frames[link.frame].name),
-                own.detail,
-                format_quarter_nm(own.quarter_y),
-                tech.grid(),
-                format_quarter_nm(diff),
-                tech.grid(),
+                "place_frames: {}",
+                unlevel(
+                    tech.grid(),
+                    [
+                        (&frames[link.reference].name, &target),
+                        (&frames[link.frame].name, &own),
+                    ],
+                )
             ));
         }
         dy_by_frame[link.frame] = stacking::reached(diff / 4, "a frame")?;
@@ -473,15 +515,17 @@ fn named_anchors(
         anchors.push(frame.resolve(&DeclaredAlignAnchor::Row(name.clone()))?);
     }
     let step = 4 * i128::from(given.tech.grid());
-    let all_rails = anchors.iter().all(|a| a.is_rail);
+    // Each rail's height, where every anchor is a rail's.
+    let rails: Option<Vec<String>> = (anchors.iter())
+        .map(|a| Some(format!("{}'s {} nm", a.row, a.rail?)))
+        .collect();
     if let Some((k, bad)) = anchors
         .iter()
         .enumerate()
         .skip(1)
         .find(|(_, a)| (a.quarter_y - anchors[0].quarter_y).rem_euclid(step) != 0)
     {
-        if all_rails {
-            let heights: Vec<&str> = anchors.iter().map(|a| a.detail.as_str()).collect();
+        if let Some(heights) = rails {
             return refused(format!(
                 "{context}: the rails' middles can't stand level on the {} nm grid, the rails \
                  being {} tall: make a tap row's a grid step taller or shorter (rail_width)",
@@ -489,20 +533,12 @@ fn named_anchors(
                 heights.join(", ")
             ));
         }
-        let diff = anchors[0].quarter_y - bad.quarter_y;
         return refused(format!(
-            "{context}: frame {}'s {} (at y = {} nm) and frame {}'s {} (at y = {} nm) can't \
-             stand level on the {} nm grid (their axes differ by {} nm, which is not a multiple \
-             of the grid): adjust a gap between mirrored rows inside one of the frames or its \
-             subcell by a grid step so both axes share grid parity",
-            quoted(&frames[0].name),
-            anchors[0].detail,
-            halved(anchors[0].quarter_y / 2),
-            quoted(&frames[k].name),
-            bad.detail,
-            halved(bad.quarter_y / 2),
-            given.tech.grid(),
-            halved(diff / 2),
+            "{context}: {}",
+            unlevel(
+                given.tech.grid(),
+                [(&frames[0].name, &anchors[0]), (&frames[k].name, bad)],
+            )
         ));
     }
     Ok(anchors.into_iter().map(|a| a.quarter_y).collect())

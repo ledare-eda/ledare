@@ -517,6 +517,11 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         &held_rows.rows_at,
         tech.grid(),
     )?;
+    graph_rows::bound_lines::axis_on_grid(
+        &mut constraints,
+        read.request.placed.grid_axis.as_ref(),
+        tech.grid(),
+    )?;
     access_landing_site_containment(
         read,
         held_rows,

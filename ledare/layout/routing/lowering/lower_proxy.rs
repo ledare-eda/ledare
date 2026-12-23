@@ -387,6 +387,9 @@ fn collect_avoid(request: &Request) -> BTreeSet<String> {
                 None => {}
             }
         };
+        if let Some(axis) = placed.grid_axis.as_option() {
+            avoid_nonempty(&mut avoid, &axis.name);
+        }
         for line in &placed.bound_lines {
             use lowering::__buffa::oneof::bound_line::Source as S;
             use lowering::__buffa::oneof::mirror_source::Kind as M;

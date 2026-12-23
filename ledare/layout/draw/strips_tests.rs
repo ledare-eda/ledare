@@ -442,6 +442,7 @@ fn subcell(twice: Option<i64>, unsettled: &str) -> OwnAxis {
     OwnAxis::Subcell {
         twice_axis_y: twice,
         unsettled: unsettled.to_string(),
+        off_grid: String::new(),
     }
 }
 
@@ -588,6 +589,7 @@ fn own_axis_refuses_disagreement_before_writing_height() {
         &disagreeing,
         &Drawn::default(),
         &placed_rows,
+        5,
         &said,
     ) else {
         panic!("disagreeing axis and images must be refused before writing twice_axis_y");
@@ -620,6 +622,7 @@ fn own_axis_refuses_disagreement_before_writing_height() {
         &no_source,
         &Drawn::default(),
         &placed_rows,
+        5,
         &said,
     ) {
         panic!(
@@ -637,4 +640,47 @@ fn own_axis_refuses_disagreement_before_writing_height() {
         empty_drawing.cell.axis_unsettled
     );
     let _ = std::fs::remove_file(&script);
+}
+
+/// A subcell's height between two grid points is recorded with what puts it
+/// there, and one on the grid with nothing.
+#[test]
+fn own_axis_records_what_puts_it_off_the_grid() {
+    let said = Said {
+        block: "test_block",
+        name: "own_axis.stk",
+        path: std::ffi::OsStr::new("own_axis.stk"),
+        script: false,
+    };
+    let expanded = Expanded {
+        top_to_bottom_axes: vec![AxisHeight {
+            statement: "mirror_y()".to_string(),
+            rails: vec!["tie".to_string()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let recorded = |top: i64| {
+        let mut placed = rows();
+        placed.rows[0].rail = MessageField::some(Contact {
+            shape: MessageField::some(shape("vss", rect(0, 990, 900, top))),
+            ..Default::default()
+        });
+        let mut drawing = Drawing::default();
+        let drawn = Drawn::default();
+        if own_axis_in(&mut drawing, "s", &expanded, &drawn, &placed, 5, &said).is_err() {
+            panic!("a rail's height is recorded");
+        }
+        (drawing.cell.twice_axis_y, drawing.cell.axis_off_grid)
+    };
+    assert_eq!(recorded(1010), (Some(2000), String::new()));
+    assert_eq!(
+        recorded(1015),
+        (
+            Some(2005),
+            "it is the middle of the rail `tie`, which is 25 nm tall, an odd number of grid \
+             steps: give the rail a `width` of 30 nm"
+                .to_string()
+        )
+    );
 }

@@ -5259,6 +5259,72 @@ fn a_conflicts_sites_go_both_ways_and_an_alternative_is_ruled_out_or_of_a_confli
     assert_eq!(conflict_of_message(&both).expect_err("refused"), words);
 }
 
+/// A subcell's axis on the grid decodes as written, and is refused without a
+/// name or rows, or where a pair's rows aren't two of the request's.
+#[test]
+fn a_grid_axis_decodes_and_is_refused_malformed() {
+    let axis = |name: &str, pairs: &[(&str, &str)]| lowering::GridAxis {
+        name: name.into(),
+        midway: (pairs.iter())
+            .map(|&(upper, lower)| lowering::RowsMidway {
+                upper: upper.into(),
+                lower: lower.into(),
+                twice_nm: -15,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let decoded = |axis: lowering::GridAxis| {
+        let mut m = request();
+        let mut below = rows(&mut m).rows[0].clone();
+        below.name = "below".into();
+        let held = rows(&mut m);
+        held.rows.push(below);
+        held.least = vec![0];
+        held.stated = vec![gap(view::gap::Gap::AtLeast(0))];
+        placed(&mut m).grid_axis = MessageField::some(axis);
+        request_of_message(&m).map(|request| request.placed.grid_axis)
+    };
+    assert_eq!(
+        request_of_message(&request())
+            .expect("valid")
+            .placed
+            .grid_axis,
+        None
+    );
+    assert_eq!(
+        decoded(axis("m", &[("upper", "below")])),
+        Ok(Some(request::GridAxis {
+            name: "m".into(),
+            midway: vec![request::RowsMidway {
+                upper: "upper".into(),
+                lower: "below".into(),
+                twice_nm: -15,
+            }],
+        }))
+    );
+    for (bad, words) in [
+        (axis("", &[("upper", "below")]), ".name: empty"),
+        (axis("m", &[]), ".midway: empty"),
+        (
+            axis("m", &[("gone", "below")]),
+            ".midway[0].upper: no native row 'gone'",
+        ),
+        (
+            axis("m", &[("upper", "below"), ("upper", "gone")]),
+            ".midway[1].lower: no native row 'gone'",
+        ),
+        (
+            axis("m", &[("upper", "upper")]),
+            ".midway[0]: 'upper' both the upper row and the lower",
+        ),
+    ] {
+        let refused = decoded(bad).expect_err("refused");
+        assert_eq!(refused, format!("request.placed.grid_axis{words}"));
+    }
+}
+
 #[test]
 fn bound_lines_decode_all_sources_and_refuse_malformed_fields() {
     use lowering::__buffa::oneof::bound_line::Source as S;

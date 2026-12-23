@@ -319,7 +319,10 @@ or inside a single-frame subcell that has not called `mirrored_fill(...)` before
 `place_rows(...)` are refused at the call. Each pair is held as two rows that
 are images of each other as drawn, about their own midline: the keyword places
 no row, holds no gap equal, and states nothing of a frame-wide axis, wires, or
-cell fill. Where rows either side of a rail must stand at equal distances the
+cell fill. (In a subcell that calls `mirrored_fill()`, where a gap that the
+lowering chooses moves the axis, the lowering stands the innermost pair's
+midline on the grid, and with it that of each pair placed about the same
+height.) Where rows either side of a rail must stand at equal distances the
 script states `alike`, its wires' symmetry with `image` or `correspondence`, and
 top-to-bottom fill with `mirrored_fill()`, or of a frame among several with
 `frame(..., mirrored_fill = True, axis = ...)`, which may take the frame's
