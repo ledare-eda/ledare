@@ -392,9 +392,10 @@ purity stands.
 A figure that falls short after layout raises the question which of the wiring
 does it. An edit for each class of the wiring would answer it, and the classes
 are the same for every block, so Ledare should find and run them. That is a
-population of a look, `wiring_ablation(...)`, with a proposal of its own,
-`docs/proposals/wiring_ablation.md`. It needs nothing of this one, as the
-compile program can leave a class out by a mask on the condition.
+population of a look, `wiring_ablation(...)`, with
+[a proposal of its own](wiring_ablation.md), which is being built first. It
+needs nothing of this one, as the compile program can leave a class out by a
+mask on the condition.
 
 What stays an edit is a question that isn't of classes, such as some devices'
 bodies tied to the port:
@@ -414,8 +415,8 @@ of them did.
 
 None of this is obvious from Bazel's or Ledare's other documentation, so it is
 part of the work, in [looks.md](../looks.md) and in the public page on
-calculations and checks of an author's own, `docs/beyond_the_spec.md`, which a
-change of its own adds:
+calculations and checks of an author's own,
+[beyond_the_spec.md](../beyond_the_spec.md):
 
 - A full example, from question to table, of each of three edits: one wiring
   element removed, an ideal element added, another block swapped in.
