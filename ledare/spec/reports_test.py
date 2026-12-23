@@ -250,6 +250,23 @@ class SpecTestTest(unittest.TestCase):
             "check fails while the spec marks run_only: remove it to check the "
             "whole spec",
         )
+        # A test that the marks leave out, which `--test` names, isn't run.
+        (path,) = _written(report)
+        code, printed = _test(path, "--test=test_area")
+        self.assertEqual(code, 1, printed)
+        self.assertIn(
+            "the reports have no test test_area, as the spec marks other tests "
+            "run_only: mark it too, or remove run_only",
+            printed,
+        )
+        code, printed = _test(path, "--test=test_threshold")
+        self.assertEqual(code, 1, printed)
+        self.assertTrue(
+            printed.splitlines()[-1].startswith(
+                "Narrowed by run_only: 1 of the check's 2 tests ran, and it passes;"
+            ),
+            printed,
+        )
         # Of marked tests that fail, their failures, then the same last line.
         failing = _failing()
         for shard in failing:

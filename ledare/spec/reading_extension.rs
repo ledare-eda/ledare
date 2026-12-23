@@ -211,11 +211,20 @@ mod _reading {
     }
 
     /// The spec test's last line of a check that the spec's `run_only`
-    /// marks narrow, whether the marked tests `passed`, or None where it
+    /// marks narrow, the whole `report`, whether the marked tests that ran
+    /// and `selected` (every one where none) `passed`, or None where it
     /// marks none.
     #[pyfunction]
-    fn run_only_verdict(report: &[u8], passed: bool) -> PyResult<Option<String>> {
-        Ok(words::run_only_verdict(&self::report(report)?, passed))
+    fn run_only_verdict(
+        report: &[u8],
+        passed: bool,
+        selected: Vec<String>,
+    ) -> PyResult<Option<String>> {
+        Ok(words::run_only_verdict(
+            &self::report(report)?,
+            passed,
+            &selected,
+        ))
     }
 
     /// What fails `report` of what its target takes of Ledare's estimates.

@@ -986,14 +986,16 @@ spec(
   redraw say, without cutting the spec by hand. The formatter prints the mark
   first in its test, beside the test's name. A marked test keeps all its
   measures and expectations, and its calls are named as the whole spec's are, so
-  that its simulations are the whole check's and come from the cache when the
-  marks are gone. A narrowed check never passes: its test prints the marked
-  tests' verdict, then fails, saying how many of the check's tests ran, and the
-  sign-off table rates its Spec line Not OK. The lint
-  (`bazel build --config=lint //...`) refuses a marked test, so that no commit
-  keeps the mark; the formatter's check accepts it, as the formatter wrote it. A
-  check whose target's `unsimulated` leaves out every marked test is refused, as
-  it would run none.
+  that its transients' and DC sweeps' sessions are the whole check's and come
+  from the cache when the marks are gone
+  ([simulations.md](simulations.md#bazel-ownership-and-caching)). A narrowed
+  check never passes: its test prints the marked tests' verdict, then fails,
+  saying how many of the check's tests ran, and the sign-off table rates its
+  Spec line Not OK. A project's lint (`ledare_lint` with its `spec` checker,
+  which `bazel build --config=lint //...` builds) refuses a marked test, so that
+  no commit keeps the mark; the formatter's check accepts it, as the formatter
+  wrote it. A check whose target's `unsimulated` leaves out every marked test is
+  refused, as it would run none.
 - Its conditions and its expressions read the spec's formulas (Formulas).
 - Its expectations are `at_least(value, limit, ...)`, `at_most`,
   `between(value, low, high, ...)`, `within(value, target, <band> = ..., ...)`

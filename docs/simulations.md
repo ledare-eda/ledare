@@ -769,4 +769,5 @@ whole check's request, and comes from the disk or remote cache when the marks
 are gone. Operating points and AC analyses share sessions by their stage's
 members, so the marked tests' sessions of those are their own, and run again in
 the whole check. A narrowed check fails its test after its verdict of the marked
-tests, and the lint refuses the marks, so that no commit keeps them.
+tests, and a project's `ledare_lint` refuses the marks where it lists the `spec`
+checker, so that no commit keeps them.

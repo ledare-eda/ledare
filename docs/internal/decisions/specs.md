@@ -146,17 +146,24 @@ accepted (where `unsimulated`'s reports name no test, above, saving that rerun
 cost almost no code, as its reasons reach the readers apart anyway). The check's
 test (ledare/spec/reading.py) says the narrowing under its heading, prints the
 marked tests' verdict, then fails, its last line saying how many of the check's
-tests ran and that the check fails while the spec marks `run_only`: the larger
-risk is an agent that reads PASSED as the suite's verdict, which a stray commit
-is not. The sign-off table rates the Spec line Not OK, saying the same of each
-narrowed check. The lint refuses each mark where it stands
-(`spec_format::run_only_marks`, `spec_fmt --lint`, which `ledare_lint`'s `spec`
-checker runs, so that every project that lists `spec`, the template's among
-them, has it without an edit); the formatter prints the mark first in its test,
-beside the test's name, and its check accepts it, so that `format.check` never
-fails what `format` wrote. Ledare's own lint has no `ledare_lint`, and its merge
-train runs `bazel test //...`, where a committed mark fails the block's checks'
-tests. *Rejected:*
+tests ran, which marked tests need the drawn layout, which a check before layout
+doesn't read (the words that every reader shares, which promise no check after
+layout, as a target without a layout has none), whether those that ran pass, of
+them those that its `--test` selects, and that the check fails while the spec
+marks `run_only`: the larger risk is an agent that reads PASSED as the suite's
+verdict, which a stray commit is not. A narrowed check judges no entry of the
+exceptions file of a test that the marks leave out, which has no summary of its,
+nor says that a declined or overridden mismatch estimate rests on nothing, as
+the tests that rest on it may be those left out: either would fail the marked
+tests' verdict on what wasn't run. The sign-off table rates the Spec line Not
+OK, saying the same of each narrowed check. The lint refuses each mark where it
+stands (`spec_format::run_only_marks`, `spec_fmt --lint`, which `ledare_lint`'s
+`spec` checker runs, so that every project that lists `spec`, the template's
+among them, has it without an edit); the formatter prints the mark first in its
+test, beside the test's name, and its check accepts it, so that `format.check`
+never fails what `format` wrote. Ledare's own lint has no `ledare_lint`, and its
+merge train runs `bazel test //...`, where a committed mark fails the block's
+checks' tests. *Rejected:*
 
 - `--test` reaching the pool's planning by a Starlark flag on the block's own
   check (its reports at the full check's paths, which a table rendered from the
