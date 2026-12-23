@@ -23,11 +23,11 @@ def inner():
     )
     statement(line_at(midline(b), x = -1200))
     return interface(
-        ports = [
-            expose(port("a"), x1.port("a").site()),
-            expose(port("y"), x1.port("y").site()),
-            expose(port("vdd"), union(x1.port("vdd").site("left"), run(b))),
-            expose(port("vss"), x1.port("vss").site()),
+        exports = [
+            expose(net("a"), x1.port("a").site()),
+            expose(net("y"), x1.port("y").site()),
+            expose(net("vdd"), union(x1.port("vdd").site("left"), run(b))),
+            expose(net("vss"), x1.port("vss").site()),
         ],
     )
 
@@ -41,10 +41,10 @@ def layout():
     placed = place_rows([stage])
     inst = placed.cell(subcell(inner))
     return interface(
-        ports = [
-            expose(port("a"), inst.port("a").site()),
-            expose(port("y"), inst.port("y").site()),
-            expose(port("vdd"), inst.port("vdd").site()),
-            expose(port("vss"), inst.port("vss").site()),
+        exports = [
+            expose(port("a"), inst.site(net("a"))),
+            expose(port("y"), inst.site(net("y"))),
+            expose(port("vdd"), inst.site(net("vdd"))),
+            expose(port("vss"), inst.site(net("vss"))),
         ],
     )

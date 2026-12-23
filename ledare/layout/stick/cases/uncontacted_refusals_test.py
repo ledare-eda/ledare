@@ -392,9 +392,9 @@ class UncontactedRefusalsTest(unittest.TestCase):
         # fixture), where naming the first such thing named the column.
         exports = (
             (
-                '                expose(port("y"), edge_part(y_col, "top")),\n',
-                '                expose(port("y"), edge_part(y_col, "top")),\n'
-                '                expose(port("x"), edge_part(x_col, "top")),\n',
+                '                expose(net("y"), edge_part(y_col, "top")),\n',
+                '                expose(net("y"), edge_part(y_col, "top")),\n'
+                '                expose(net("x"), edge_part(x_col, "top")),\n',
             ),
             (
                 '                    y_col := column(net("y"), min_width = pin_width, to = "top"),\n',
@@ -438,8 +438,8 @@ class UncontactedRefusalsTest(unittest.TestCase):
                     "between MNA and MNB in the row `nmos`, as nothing but those two "
                     "transistors joins it, so the wire finds no contact of it: drop the "
                     'wire, or write "." between MNA and MNB in the row\'s string to keep its '
-                    "contact; and x is a port of the subcell `stack`, as metal of it outside "
-                    "the subcell's cut makes it, so the join of that metal at the cut finds "
+                    "contact; and x leaves the subcell `stack`, as metal of it outside "
+                    "the subcell's cut joins it, so the join of that metal at the cut finds "
                     "no contact of it either: drop that join too, or keep the contact",
                     str(refused.exception),
                 )
@@ -482,9 +482,9 @@ class UncontactedRefusalsTest(unittest.TestCase):
                 "                ),\n",
             ),
             (
-                '                expose(port("y"), edge_part(y_col, "top")),\n',
-                '                expose(port("y"), edge_part(y_col, "top")),\n'
-                '                expose(port("x"), edge_part(x_col, "top")),\n',
+                '                expose(net("y"), edge_part(y_col, "top")),\n',
+                '                expose(net("y"), edge_part(y_col, "top")),\n'
+                '                expose(net("x"), edge_part(x_col, "top")),\n',
             ),
             (
                 '                    y_col := column(net("y"), min_width = pin_width, to = "top"),\n',

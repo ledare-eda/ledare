@@ -19,10 +19,10 @@ def unit(i, a, b):
     tb = terminal("b", source = "r.%s.b" % name)
     body = terminal("body", source = "r.rail")
     if b == "vss":
-        ports = [expose(port(a), ta), expose(port("vss"), sites = {"b": tb, "body": body})]
+        ports = [expose(net(a), ta), expose(net("vss"), sites = {"b": tb, "body": body})]
     else:
-        ports = [expose(port(a), ta), expose(port(b), tb), expose(port("vss"), body)]
-    return interface(ports = ports)
+        ports = [expose(net(a), ta), expose(net(b), tb), expose(net("vss"), body)]
+    return interface(exports = ports)
 
 def layout():
     """The units' row, R0's call twice."""

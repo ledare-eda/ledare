@@ -125,7 +125,7 @@ def _route_imaged_single(upper, tie, lower):
     left_of(top_mid, bound(lower), lower_side.counterpart(bn_col), name = "lower.cols")
     left_of(top_mid, bound(tie), bn_col, name = "tie.cols")
     return interface(
-        ports = [
+        exports = [
             expose(port("bn"), bn_col),
             expose(port("bp"), lower_side.counterpart(bn_col)),
             expose(port("top"), run(top_mid)),
@@ -283,7 +283,7 @@ def _route_imaged_quad(upper, tie, lower):
     left_of(bn_right_mid, bp_right_top, name = "right.top.cols")
     left_of(bn_right_bot, bp_right_mid, name = "right.bot.cols")
     return interface(
-        ports = [
+        exports = [
             expose(port("bn"), run(bn_left_mid)),
             expose(port("bp"), run(bp_right_mid)),
             expose(port("top"), sites = {"left": run(top_segs[-1]), "right": run(side.counterpart(top_segs[-1]))}),
@@ -382,7 +382,7 @@ def _route_half_turn(upper, tie, lower):
             name = "right." + row.name,
         )
     return interface(
-        ports = [
+        exports = [
             expose(port("bn"), run(bn_segs[1])),
             expose(port("bp"), run(side.counterpart(bn_segs[1]))),
             expose(port("top"), sites = {"left": run(top_segs[1]), "right": run(side.counterpart(top_segs[1]))}),

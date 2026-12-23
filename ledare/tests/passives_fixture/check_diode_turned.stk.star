@@ -14,9 +14,9 @@ def one():
     rail_net = placed.pins["d.rail"].net
     other_net = net("c") if rail_net == net("a") else net("a")
     return interface(
-        ports = [
-            expose(port(rail_net), terminal("d_rail", source = "d.rail")),
-            expose(port(other_net), contacts(d, other_net)[0]),
+        exports = [
+            expose(rail_net, terminal("d_rail", source = "d.rail")),
+            expose(other_net, contacts(d, other_net)[0]),
         ],
     )
 
@@ -25,7 +25,7 @@ def layout():
     core = cell("core", subcell(one), turned = 90)
     place_rows([core])
     return interface(
-        ports = [
+        exports = [
             expose(port("a"), contacts(core, net("a"))[0]),
             expose(port("c"), contacts(core, net("c"))[0]),
         ],

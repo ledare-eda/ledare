@@ -24,8 +24,8 @@ def tail(device, nets, ground, supplies = (net("vdd"), net("vss"))):
     place_rows([tail_row, rail("ground", ground)])
     pins = {contact.net: contact for contact in gate(tail_row, nets[0]) + contacts(tail_row, nets[1])}
     return interface(
-        ports = [expose(port(signal), pins[signal]) for signal in nets] + [
-            expose(port(ground), terminal("ground_pin", source = "ground.rail")),
+        exports = [expose(signal, pins[signal]) for signal in nets] + [
+            expose(ground, terminal("ground_pin", source = "ground.rail")),
         ],
     )
 

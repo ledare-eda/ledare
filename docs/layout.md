@@ -1767,8 +1767,8 @@ Which edges a port reaches and offers for abutment is declared by the layout's
 physical interface (`interface(...)` with `reaches(...)` / `continuable(...)`),
 not on schematic ports. Which wires are a port's pins, and how far they reach,
 is technique, which the layout states: a stick diagram's `to` takes a wire or a
-column on to an edge of the cell, which `interface(ports = [...])` exports, as a
-procedural layout's `boundary` ends a port's wire there
+column on to an edge of the cell, which `interface(exports = [...])` exports, as
+a procedural layout's `boundary` ends a port's wire there
 ([lowering.md](lowering.md#the-graphs-things)), and exporting a column whole
 (`expose(port("clk"), col)`) makes it a pin over its whole length, wherever its
 ends are: from the bottom edge to the top, from the join where it starts to an
@@ -1904,7 +1904,7 @@ row's `m1` rail drawn on to the cell's left and right edges continues into an
 abutting neighbour's rail at the same height, and a strap, a vertical `m3`
 column from the bottom edge to the top, exported whole, lets a parent's
 horizontal `m4` grid land anywhere along it. A stick diagram draws both and
-exports them in `interface(ports = [...])`
+exports them in `interface(exports = [...])`
 ([stick_format.md](stick_format.md#edges-and-pins)).
 
 `blocks/dac_comparator` composes a SAR ADC's DAC and its comparator so, from its
@@ -3216,11 +3216,11 @@ a `LayoutError` with its traceback.
   A subcell's own wire on such a node, which metal outside the subcell's cut
   reaching it makes the subcell export, is refused so in the subcell's steps,
   which say that the join of that metal at the cut finds no contact either
-  (`` ...; and x is a port of the subcell `stack`, as metal of it outside the subcell's cut makes it, ... ``),
+  (`` ...; and x leaves the subcell `stack`, as metal of it outside the subcell's cut joins it, ... ``),
   without naming that metal, so that an edit of the parent's that leaves which
   nets cross the cut as they were, a rename or a line moved, leaves the
   subcell's drawing as it was; metal of the parent's on another net that reaches
-  the cut changes the subcell's ports, which every step of the subcell's reads.
+  the cut changes which nets cross it, which every step of the subcell's reads.
   A subcell's pin of such a node that stands alone, which the subcell exports
   and its parent joins across the cut, and which nothing in the subcell joins to
   a contact, is an open at the subcell's `finish`, which names the region, its

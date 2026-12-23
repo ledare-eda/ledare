@@ -12,7 +12,7 @@ least_remainder = (-9223372036854775807 - 1) % -1
 fingers = p().unit.fingers * p().unit.multiplier
 
 layout(
-    interface = interface(ports = [expose(port("out"), edge_part(out, "top"))]),
+    interface = interface(exports = [expose(port("out"), edge_part(out, "top"))]),
     frames = [
         frame(
             columns = [

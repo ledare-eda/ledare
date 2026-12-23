@@ -8,7 +8,7 @@ def layout():
     c = capacitors("c", "C", contacts = "right")
     place_rows([c])
     return interface(
-        ports = [
+        exports = [
             expose(port("top"), contacts(c, net("top"))[0]),
             expose(port("bottom"), contacts(c, net("bottom"))[0]),
         ],

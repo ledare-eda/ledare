@@ -20,7 +20,7 @@ use crate::contacts::{self, window};
 enum AboutContactsError {
     /// An `inner`/`outer` part asked for more contacts than placed.
     Part(Part, usize),
-    /// A pin or site filter (`only`/`without`/`only_sites`/`without_sites`)
+    /// A pin or site filter (`only`/`without`/`key`)
     /// named an unknown or invalid target.
     Filter(String),
 }

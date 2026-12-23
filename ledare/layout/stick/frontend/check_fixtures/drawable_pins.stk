@@ -3,7 +3,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(
                 port("tail"),
                 sites = {"flat": flat, "self": between_joins(self_pin, t_tail, t_tail)},

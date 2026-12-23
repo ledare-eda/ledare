@@ -268,7 +268,7 @@ pub(crate) fn ports_pinned(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnost
         if recorder.returned_interface.is_none() {
             return vec![Diagnostic::at(
                 &Place::end(inputs.text()),
-                "the layout returns no `interface(...)`: return `interface(ports = [])` from \
+                "the layout returns no `interface(...)`: return `interface(exports = [])` from \
                  `layout()`",
             )];
         }
@@ -277,10 +277,10 @@ pub(crate) fn ports_pinned(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnost
     let quoted: Vec<String> = missing.iter().map(|name| format!("{name:?}")).collect();
     let message = match quoted.as_slice() {
         [one] => format!(
-            "the port {one} has no pin: declare it in a returned `interface(ports = [...])`"
+            "the port {one} has no pin: declare it in a returned `interface(exports = [...])`"
         ),
         many => format!(
-            "the ports {} have no pin: declare each in a returned `interface(ports = [...])`",
+            "the ports {} have no pin: declare each in a returned `interface(exports = [...])`",
             many.join(", ")
         ),
     };

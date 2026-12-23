@@ -635,7 +635,7 @@ fn rail_end_construction_preserves_midline_bound_line_and_landmark_segments() {
     //    `line_at`) likewise protects `strap.vss.u-g/u-g` from removal.
     let with_landmark = r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("bias"), p_bias),
             expose(port("inn"), p_inn),
             expose(port("inp"), p_inp),

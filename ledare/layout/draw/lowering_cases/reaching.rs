@@ -333,7 +333,7 @@ fn diagram_facing(
     let interface = if ports.is_empty() {
         String::new()
     } else {
-        format!("    interface = interface(\n        ports = [\n{ports}        ],\n    ),\n")
+        format!("    interface = interface(\n        exports = [\n{ports}        ],\n    ),\n")
     };
     let symmetry = if symmetry.is_empty() {
         String::new()

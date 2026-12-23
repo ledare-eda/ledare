@@ -48,7 +48,7 @@ fn a_column_on_a_cells_upright_rail_pins_own_metal_continues_it_from_its_ends() 
         )
         .replace(
             "    ],\n)",
-            "    ],\n    interface = interface(ports = [expose(port(\"vss\"), up)]),\n)",
+            "    ],\n    interface = interface(exports = [expose(port(\"vss\"), up)]),\n)",
         ),
     )
     .unwrap();

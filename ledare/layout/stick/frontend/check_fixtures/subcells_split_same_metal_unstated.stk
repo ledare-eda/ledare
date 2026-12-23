@@ -11,10 +11,10 @@ def unit_a():
     """M1, whose drain, a, and gate, g, cross the cut."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("a"), edge_part(a_col, "top")),
-                expose(port("g"), edge_part(g_col, "bottom")),
-                expose(port("vss"), bottom),
+            exports = [
+                expose(net("a"), edge_part(a_col, "top")),
+                expose(net("g"), edge_part(g_col, "bottom")),
+                expose(net("vss"), bottom),
             ],
         ),
         frames = [
@@ -43,10 +43,10 @@ def unit_b():
     """M2, whose drain, b, and gate, g, cross the cut."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("b"), edge_part(b_col, "top")),
-                expose(port("g"), edge_part(g_col, "bottom")),
-                expose(port("vss"), bottom),
+            exports = [
+                expose(net("b"), edge_part(b_col, "top")),
+                expose(net("g"), edge_part(g_col, "bottom")),
+                expose(net("vss"), bottom),
             ],
         ),
         frames = [
@@ -73,7 +73,7 @@ def unit_b():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("c"), edge_part(c_col, "top")),
             expose(port("g"), edge_part(g_col, "bottom")),
             expose(port("vss"), bottom),

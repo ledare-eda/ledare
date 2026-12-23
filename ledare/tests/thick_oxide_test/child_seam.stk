@@ -18,11 +18,11 @@ def thick_n():
     """
     return layout(
         interface = interface(
-            ports = [
-                expose(port("a1"), a_pin),
-                expose(port("s1"), s_pin),
-                expose(port("vss"), vss_pin),
-                expose(port("y1"), y_pin),
+            exports = [
+                expose(net("a1"), a_pin),
+                expose(net("s1"), s_pin),
+                expose(net("vss"), vss_pin),
+                expose(net("y1"), y_pin),
             ],
         ),
         frames = [
@@ -59,10 +59,10 @@ def core_p():
     """
     return layout(
         interface = interface(
-            ports = [
-                expose(port("a2"), a_pin),
-                expose(port("y2"), y_pin),
-                expose(port("vdd"), vdd_pin),
+            exports = [
+                expose(net("a2"), a_pin),
+                expose(net("y2"), y_pin),
+                expose(net("vdd"), vdd_pin),
             ],
         ),
         frames = [
@@ -90,7 +90,7 @@ def core_p():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("a1"), contact_set(cell1, net("a1"))),
             expose(port("s1"), contact_set(cell1, net("s1"))),
             expose(port("vss"), contact_set(cell1, net("vss"))),

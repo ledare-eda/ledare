@@ -50,7 +50,7 @@ def layout():
         about = (upper, upper),
     )
     return interface(
-        ports = [
+        exports = [
             expose(port("bias"), column),
             expose(port("vss"), ground_pin),
         ],

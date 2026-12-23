@@ -59,7 +59,7 @@ def layout():
     # Each child's ground pin, passed through as the block's.
     vss_pins = contacts(pair, net("vss"))
     return interface(
-        ports = [
+        exports = [
             expose(port("in"), across_in),
             expose(port("out"), across_out),
             expose(port("vss"), sites = {"pin_0": vss_pins[0], "pin_1": vss_pins[1]}),

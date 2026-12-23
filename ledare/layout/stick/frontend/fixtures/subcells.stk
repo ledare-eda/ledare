@@ -13,8 +13,8 @@ def load():
 
     return layout(
         interface = interface(
-            ports = [
-                expose(port("out"), edge_part(out, "top")),
+            exports = [
+                expose(net("out"), edge_part(out, "top")),
             ],
         ),
         frames = [

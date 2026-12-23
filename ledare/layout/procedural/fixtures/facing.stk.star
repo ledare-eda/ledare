@@ -33,4 +33,4 @@ def layout():
         lift = via(signal + "_lift", bottom = "m2", top = "m3", on = (down.landing, down.landing))
         top = boundary(signal + "_top", layer = "m3", side = "top")
         ports.append(expose(port(signal), segment(signal + "_column", lift, top, layer = "m3", direction = "up")))
-    return interface(ports = ports)
+    return interface(exports = ports)

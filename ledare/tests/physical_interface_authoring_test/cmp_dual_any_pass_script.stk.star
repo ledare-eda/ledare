@@ -21,8 +21,8 @@ def layout():
     xl = placed.cell(part("XL"))
     xr = placed.cell(part("XR"))
 
-    [vdd_l_c] = contacts(left_buf, net("vdd"), only_sites = ["left"])
-    [vdd_r_c] = contacts(right_buf, net("vdd"), only_sites = ["left"])
+    [vdd_l_c] = contacts(left_buf, net("vdd"), key = "left")
+    [vdd_r_c] = contacts(right_buf, net("vdd"), key = "left")
     a_vdd_l = access("a_vdd_l", vdd_l_c, layer = "m4", side = "up")
     a_vdd_r = access("a_vdd_r", vdd_r_c, layer = "m4", side = "up")
     vdd_left = segment("s_vdd_l", boundary("b_vdd_l", layer = "m4", side = "left"), a_vdd_l.landing, layer = "m4", direction = "right")
@@ -40,7 +40,7 @@ def layout():
     above(vdd_mid, bound(left_buf), vss_mid, name = "vdd_vss_band")
 
     return interface(
-        ports = [
+        exports = [
             expose(port("al"), xl.port("a").site()),
             expose(port("ar"), xr.port("a").site()),
             expose(port("yl"), xl.port("y").site()),

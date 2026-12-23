@@ -238,17 +238,14 @@ fn writes_cuts(arguments: &str) -> bool {
 }
 
 /// Whether a single top-level argument `arg` (already trimmed) is an `only =`,
-/// `without =`, `only_sites =`, or `without_sites =` keyword argument of
-/// `contacts(...)`.
+/// `without =` or `key =` keyword argument of `contacts(...)`.
 fn is_filter_arg(arg: &str) -> bool {
-    ["only", "without", "only_sites", "without_sites"]
-        .iter()
-        .any(|keyword| {
-            arg.strip_prefix(keyword).is_some_and(|rest| {
-                rest.trim_start_matches(python_format::is_space)
-                    .starts_with('=')
-            })
+    ["only", "without", "key"].iter().any(|keyword| {
+        arg.strip_prefix(keyword).is_some_and(|rest| {
+            rest.trim_start_matches(python_format::is_space)
+                .starts_with('=')
         })
+    })
 }
 
 /// `arguments` of a `contacts(...)` call with any top-level `only = ...` or
@@ -310,9 +307,8 @@ pub(crate) fn join(text: &[u8], origin: Option<&Origin>, cuts: &str) -> Result<S
 /// (`pin("X1.y")` or `site(pin("X1.y"), key = "top")`) on a `contacts(...)`
 /// call whose vias
 /// split across multiple cut choices, narrows the suggestion with
-/// `only = [...]` (stripping any existing `only`/`without`/`only_sites`/
-/// `without_sites` and omitting any join label so split rooms don't duplicate
-/// it).
+/// `only = [...]` (stripping any existing `only`/`without`/`key` and omitting
+/// any join label so split rooms don't duplicate it).
 fn join_with_pins(
     text: &[u8],
     origin: Option<&Origin>,

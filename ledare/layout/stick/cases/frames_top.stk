@@ -6,7 +6,7 @@ pinned = p().pinned
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("bias"), bias_pin),
             expose(port("vdd"), power),
             expose(port("inp"), w_inp),

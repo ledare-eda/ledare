@@ -38,4 +38,4 @@ def layout():
     order(left.landing, right.landing, "left of", layers = ["m2"])
     side(left.landing, bound(pair), "above", layer = "m2")
     side(right.landing, "existing geometry", "above", layer = "m2", shape = 0)
-    return interface(ports = [], guarantees = [abut("top", "bottom")])
+    return interface(exports = [], guarantees = [abut("top", "bottom")])

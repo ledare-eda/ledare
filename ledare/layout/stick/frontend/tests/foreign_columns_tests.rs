@@ -977,7 +977,7 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
         above(vb_0, vb_f),
 {extra_stmts}    ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"vss\"), sites = {{\"l\": sh_l, \"r\": sh_r}}),
         ],
         requires_from_parent = [
@@ -1138,7 +1138,7 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
         shield(net(\"a\"), by = net(\"vss\")),
 {extra_stmts}    ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"vss\"), sites = {{\"l\": sh_l, \"r\": sh_r}}),
         ],
         requires_from_parent = [
@@ -1201,7 +1201,7 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
         shield(net(\"a\"), by = net(\"vss\")),
 {extra_stmts}    ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"vss\"), sites = {{\"l\": sh_l, \"r\": sh_r}}),
         ],
         requires_from_parent = [
@@ -1268,7 +1268,7 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
         shield(net(\"a\"), by = net(\"vss\")),
 {extra_stmts}    ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"vss\"), sites = {{\"l\": sh_l, \"r\": sh_r}}),
         ],
         requires_from_parent = [
@@ -1340,7 +1340,7 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
         shield(net(\"a\"), by = net(\"vss\")),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"vss\"), sites = {\"l\": sh_l, \"r\": sh_r}),
         ],
         requires_from_parent = [

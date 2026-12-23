@@ -14,14 +14,14 @@ def core():
         tail,
         rail("ground", net("vss")),
     ])
-    return interface(ports = [
-        expose(port("inp"), gate(pair, net("inp"))[0]),
-        expose(port("inn"), gate(pair, net("inn"))[0]),
-        expose(port("bias"), gate(tail, net("bias"))[0]),
-        expose(port("outp"), contacts(pair, net("outp"))[0]),
-        expose(port("outn"), contacts(pair, net("outn"))[0]),
-        expose(port("tail"), contacts(pair, net("tail"))[0]),
-        expose(port("vss"), terminal("ground_pin", source = "ground.rail")),
+    return interface(exports = [
+        expose(net("inp"), gate(pair, net("inp"))[0]),
+        expose(net("inn"), gate(pair, net("inn"))[0]),
+        expose(net("bias"), gate(tail, net("bias"))[0]),
+        expose(net("outp"), contacts(pair, net("outp"))[0]),
+        expose(net("outn"), contacts(pair, net("outn"))[0]),
+        expose(net("tail"), contacts(pair, net("tail"))[0]),
+        expose(net("vss"), terminal("ground_pin", source = "ground.rail")),
     ])
 
 def layout():

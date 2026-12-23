@@ -65,8 +65,12 @@ def _drain(signal, drains):
     )
     return made + [column], foot, column
 
-def pair():
+def pair(named = net):
     """The pair's rows and routes, M2's the image of M1's, and its pins.
+
+    Args:
+      named: The word that names what leaves the layout: `net` of a subcell,
+        `port` of the block's own.
 
     Returns:
       The authored physical interface.
@@ -138,12 +142,12 @@ def pair():
     allow_min_space(nets = [net("outn")], layers = ["m3"], why = "the fixture's drains keep the least space")
     allow_min_space(nets = [net("outp")], layers = ["m3"], why = "the fixture's drains keep the least space")
     return interface(
-        ports = [
-            expose(port("inp"), gate_column),
-            expose(port("inn"), side.counterpart(gate_column)),
-            expose(port("outn"), drain_column),
-            expose(port("outp"), side.counterpart(drain_column)),
-            expose(port("vss"), ground),
+        exports = [
+            expose(named("inp"), gate_column),
+            expose(named("inn"), side.counterpart(gate_column)),
+            expose(named("outn"), drain_column),
+            expose(named("outp"), side.counterpart(drain_column)),
+            expose(named("vss"), ground),
         ],
     )
 
@@ -152,7 +156,7 @@ def outer():
     core = cell("core", subcell(pair), mirrored = True)
     place_rows([core])
     return interface(
-        ports = [expose(port(signal), contacts(core, net(signal))[0]) for signal in _NETS],
+        exports = [expose(net(signal), contacts(core, net(signal))[0]) for signal in _NETS],
     )
 
 def layout():
@@ -163,13 +167,14 @@ def layout():
     """
     if p().flat:
         # A variant whose call tree its parameters change: its own layout
-        # draws the pair, `pair` a helper there, and places no subcell.
-        iface = pair()
+        # draws the pair, `pair` a helper there, which exposes the block's
+        # ports, and places no subcell.
+        iface = pair(port)
     else:
         whole = cell("whole", subcell(outer))
         place_rows([whole])
         iface = interface(
-            ports = [expose(port(signal), contacts(whole, net(signal))[0]) for signal in _NETS],
+            exports = [expose(port(signal), contacts(whole, net(signal))[0]) for signal in _NETS],
         )
 
     # The same metal over the pair's gates, which `pair`, two levels down,

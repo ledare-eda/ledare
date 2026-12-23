@@ -521,6 +521,7 @@ impl<'a> Expander<'a> {
                         }
                     }
                     GuaranteeKind::Continuable {
+                        of,
                         port,
                         site,
                         along,
@@ -541,9 +542,9 @@ impl<'a> Expander<'a> {
                                     self.fail(
                                         g.range,
                                         format!(
-                                            "`continuable` on port {port:?} specifies `site = \
+                                            "`continuable` on port {port:?} specifies `key = \
                                              {req:?}`, but port {port:?} has a single unnamed \
-                                             site: omit `site`"
+                                             site: omit `key`"
                                         ),
                                     );
                                     continue;
@@ -582,7 +583,7 @@ impl<'a> Expander<'a> {
                                         g.range,
                                         format!(
                                             "`continuable` on multi-site port {port:?} requires \
-                                             `site = ...` (available sites: {})",
+                                             `key = ...` (available sites: {})",
                                             keys.join(", ")
                                         ),
                                     );
@@ -639,9 +640,9 @@ impl<'a> Expander<'a> {
                             MessageField::none()
                         };
                         let label = if resolved_site.is_empty() {
-                            format!("continuable(port({port:?}))")
+                            format!("continuable({})", of.written(port))
                         } else {
-                            format!("continuable(port({port:?}), site = {resolved_site:?})")
+                            format!("continuable({}, key = {resolved_site:?})", of.written(port))
                         };
                         authored.continuables.push(AuthoredContinuable {
                             port: port.clone(),
@@ -656,6 +657,7 @@ impl<'a> Expander<'a> {
                         });
                     }
                     GuaranteeKind::Reaches {
+                        of,
                         port,
                         to,
                         site,
@@ -666,8 +668,10 @@ impl<'a> Expander<'a> {
                             (Some(group), _) => {
                                 format!("reaches(port_group({group:?})) (member {port:?})")
                             }
-                            (None, Some(k)) => format!("reaches(port({port:?}), site = {k:?})"),
-                            (None, None) => format!("reaches(port({port:?}))"),
+                            (None, Some(k)) => {
+                                format!("reaches({}, key = {k:?})", of.written(port))
+                            }
+                            (None, None) => format!("reaches({})", of.written(port)),
                         };
                         let Some(ap) = authored.ports.iter().find(|p| p.name == *port) else {
                             self.fail(
@@ -684,8 +688,8 @@ impl<'a> Expander<'a> {
                                     self.fail(
                                         g.range,
                                         format!(
-                                            "`{decl_label}` specifies `site = {req:?}`, but port \
-                                             {port:?} has a single unnamed site: omit `site`"
+                                            "`{decl_label}` specifies `key = {req:?}`, but port \
+                                             {port:?} has a single unnamed site: omit `key`"
                                         ),
                                     );
                                     continue;
@@ -727,7 +731,7 @@ impl<'a> Expander<'a> {
                                                 "`reaches(port_group({group:?}))` member {port:?} has {} \
                                                  sites ({}): `reaches` requires exactly one \
                                                  site on each member port; declare individual \
-                                                 `reaches(port({port:?}), site = ..., to = ...)` \
+                                                 `reaches(port({port:?}), key = ..., to = ...)` \
                                                  guarantees instead",
                                                 ap.sites.len(),
                                                 keys.join(", ")
@@ -738,7 +742,7 @@ impl<'a> Expander<'a> {
                                             g.range,
                                             format!(
                                                 "`{decl_label}` on multi-site port {port:?} \
-                                                 requires `site = ...` (available sites: {})",
+                                                 requires `key = ...` (available sites: {})",
                                                 keys.join(", ")
                                             ),
                                         );
@@ -751,9 +755,9 @@ impl<'a> Expander<'a> {
                             (Some(group), _) => {
                                 format!("reaches(port_group({group:?})) (member {port:?})")
                             }
-                            (None, true) => format!("reaches(port({port:?}))"),
+                            (None, true) => format!("reaches({})", of.written(port)),
                             (None, false) => {
-                                format!("reaches(port({port:?}), site = {resolved_site:?})")
+                                format!("reaches({}, key = {resolved_site:?})", of.written(port))
                             }
                         };
                         let mut dup = false;
@@ -1056,15 +1060,17 @@ impl<'a> Expander<'a> {
                                 format!(
                                     "exclude rewritten member `{instance}.{child_port}` with \
                                          `forward_group(part({instance:?}), {group:?}, without = \
-                                         [{child_port:?}])` and declare `expose(port({:?}), \
+                                         [{child_port:?}])` and declare `expose({}, \
                                          contact_set({row_name}, net({:?}), ...))`",
-                                    port.name, port.name
+                                    port.of.written(&port.name),
+                                    port.name
                                 )
                             } else {
                                 format!(
-                                    "use `expose(port({:?}), contact_set({row_name}, net({:?}), ...))` \
+                                    "use `expose({}, contact_set({row_name}, net({:?}), ...))` \
                                          instead",
-                                    port.name, port.name
+                                    port.of.written(&port.name),
+                                    port.name
                                 )
                             };
                             self.fail(
@@ -1073,7 +1079,7 @@ impl<'a> Expander<'a> {
                                     "{source_desc} cannot whole-forward \
                                          `{instance}.{child_port}` through private subcell \
                                          `{sub}` placed in {row_name}: `{sub}` declares an \
-                                         explicit `expose(port({:?}), ...)` (site keys: {keys}), which \
+                                         explicit `expose(net({:?}), ...)` (site keys: {keys}), which \
                                          breaks the whole-forward chain; {suggest}",
                                     port.name
                                 ),

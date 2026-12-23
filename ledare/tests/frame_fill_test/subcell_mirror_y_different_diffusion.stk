@@ -12,12 +12,12 @@ def pair():
     """L1 . M1 . R1 over L2 / M2 / R2: different diffusion sharing."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("inp"), w_inp),
-                expose(port("inn"), w_inn),
-                expose(port("outn"), w_outn),
-                expose(port("outp"), w_outp),
-                expose(port("vss"), tie),
+            exports = [
+                expose(net("inp"), w_inp),
+                expose(net("inn"), w_inn),
+                expose(net("outn"), w_outn),
+                expose(net("outp"), w_outp),
+                expose(net("vss"), tie),
             ],
         ),
         frames = [
@@ -52,7 +52,7 @@ def pair():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("inp"), contact_set(stage, net("inp"))),
             expose(port("inn"), contact_set(stage, net("inn"))),
             expose(port("outn"), contact_set(stage, net("outn"))),

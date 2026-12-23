@@ -3,7 +3,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(
                 port("d"),
                 sites = {"left": edge_part(d_other, "bottom"), "right": edge_part(d_col, "top")},

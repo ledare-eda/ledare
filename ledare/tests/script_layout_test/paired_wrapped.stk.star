@@ -39,18 +39,18 @@ def inner():
     placed = place_rows([pair])
 
     across_in = _joined("in", contacts(pair, net("in")))
-    across_vss = _joined("vss", contacts(pair, net("vss"), only_sites = ["north"]))
+    across_vss = _joined("vss", contacts(pair, net("vss"), key = "north"))
     across_out = _joined("out", contacts(pair, net("out")))
     above(across_in, across_vss, across_out, layers = ["m4"], name = "lanes")
 
     x1 = placed.cell(part("X1"))
     x2 = placed.cell(part("X2"))
     return interface(
-        ports = [
-            expose(port("in"), across_in),
-            expose(port("out"), across_out),
+        exports = [
+            expose(net("in"), across_in),
+            expose(net("out"), across_out),
             expose(
-                port("vss"),
+                net("vss"),
                 sites = {
                     "x1_north": x1.port("vss").site("north"),
                     "x1_south": x1.port("vss").site("south"),
@@ -71,10 +71,10 @@ def layout():
     wrap = placed.cell(subcell(inner))
     vss_keys = ["x1_north", "x1_south", "x2_north", "x2_south"]
     return interface(
-        ports = [
-            expose(port("in"), wrap.port("in").site()),
-            expose(port("out"), wrap.port("out").site()),
-            expose(port("vss"), sites = {k: wrap.port("vss").site(k) for k in vss_keys}),
+        exports = [
+            expose(port("in"), wrap.site(net("in"))),
+            expose(port("out"), wrap.site(net("out"))),
+            expose(port("vss"), sites = {k: wrap.site(net("vss"), key = k) for k in vss_keys}),
         ],
         requires_from_parent = [
             connect(port("vss"), all_of = vss_keys),

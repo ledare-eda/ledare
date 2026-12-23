@@ -53,7 +53,7 @@ layout(
         exclude_fill(upper, lower, why = "the units' own exclusions, merged"),
 {statements}    ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port("top"), top_col),
             expose(port("bot"), bot_col),
             expose(port("vss"), vss_col),
@@ -127,7 +127,7 @@ layout(
         exclude_fill(upper, lower, why = "the units' own exclusions, merged"),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port("top"), sites = {{"ul": top_left, "ll": low_left, "lr": low_right, "ur": top_right}}),
             expose(port("bot"), sites = {{"l": bot_left, "r": bot_right}}),
             expose(port("vss"), sites = {{"l": vss_left, "r": vss_right}}),
@@ -462,7 +462,7 @@ layout(
         exclude_fill(upper, lower, why = "the units' own exclusions, merged"),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port("top"), top_col),
             expose(port("bot"), bot_col),
             expose(port("vss"), vss_col),

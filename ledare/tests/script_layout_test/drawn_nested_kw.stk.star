@@ -108,12 +108,12 @@ def pair(**opts):
     allow_min_space(nets = [net("outn")], layers = ["m3"], why = "the fixture's drains keep the least space")
     allow_min_space(nets = [net("outp")], layers = ["m3"], why = "the fixture's drains keep the least space")
     return interface(
-        ports = [
-            expose(port("inp"), gate_column),
-            expose(port("inn"), side_img.counterpart(gate_column)),
-            expose(port("outn"), drain_column),
-            expose(port("outp"), side_img.counterpart(drain_column)),
-            expose(port("vss"), ground),
+        exports = [
+            expose(net("inp"), gate_column),
+            expose(net("inn"), side_img.counterpart(gate_column)),
+            expose(net("outn"), drain_column),
+            expose(net("outp"), side_img.counterpart(drain_column)),
+            expose(net("vss"), ground),
         ],
     )
 
@@ -127,7 +127,7 @@ def outer():
     core = cell("core", inner, mirrored = True)
     place_rows([core])
     return interface(
-        ports = [expose(port(signal), contacts(core, net(signal))[0]) for signal in _NETS],
+        exports = [expose(net(signal), contacts(core, net(signal))[0]) for signal in _NETS],
     )
 
 def layout():
@@ -140,5 +140,5 @@ def layout():
     place_rows([whole])
     same_metal([part("M1"), part("M2")], coverage = "equal")
     return interface(
-        ports = [expose(port(signal), contacts(whole, net(signal))[0]) for signal in _NETS],
+        exports = [expose(port(signal), contacts(whole, net(signal))[0]) for signal in _NETS],
     )

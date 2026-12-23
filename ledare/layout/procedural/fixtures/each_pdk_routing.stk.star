@@ -22,4 +22,4 @@ def layout():
     reach = access("bias_reach", bias, layer = "m2", side = "down")
     rail_pin = terminal("ground_pin", source = "ground.rail")
     left_of(reach.landing, top)
-    return interface(ports = [expose(port("vss"), rail_pin)])
+    return interface(exports = [expose(port("vss"), rail_pin)])

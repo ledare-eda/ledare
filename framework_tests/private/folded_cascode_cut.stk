@@ -46,25 +46,25 @@ def pmos_load():
     """
     return layout(
         interface = interface(
-            ports = [
+            exports = [
                 expose(
-                    port("bpc"),
+                    net("bpc"),
                     sites = {
                         "left": edge_part(bpc_left, "bottom"),
                         "right": edge_part(bpc_right, "bottom"),
                     },
                 ),
-                expose(port("x"), x),
-                expose(port("out"), out),
-                expose(port("vdd"), sites = {"left": vdd_left, "right": vdd_right}),
+                expose(net("x"), x),
+                expose(net("out"), out),
+                expose(net("vdd"), sites = {"left": vdd_left, "right": vdd_right}),
             ],
             guarantees = [
-                reaches(port("bpc"), to = "bottom", site = "left"),
-                reaches(port("bpc"), to = "bottom", site = "right"),
-                reaches(port("x"), to = ["top", "bottom"]),
-                reaches(port("out"), to = ["top", "bottom"]),
-                reaches(port("vdd"), to = ["top", "bottom"], site = "left"),
-                reaches(port("vdd"), to = ["top", "bottom"], site = "right"),
+                reaches(net("bpc"), to = "bottom", key = "left"),
+                reaches(net("bpc"), to = "bottom", key = "right"),
+                reaches(net("x"), to = ["top", "bottom"]),
+                reaches(net("out"), to = ["top", "bottom"]),
+                reaches(net("vdd"), to = ["top", "bottom"], key = "left"),
+                reaches(net("vdd"), to = ["top", "bottom"], key = "right"),
             ],
         ),
         frames = [
@@ -196,35 +196,35 @@ def nmos_fold():
     """
     return layout(
         interface = interface(
-            ports = [
+            exports = [
                 expose(
-                    port("bpc"),
+                    net("bpc"),
                     sites = {
                         "left": edge_part(bpc_left, "top"),
                         "right": edge_part(bpc_right, "top"),
                     },
                 ),
-                expose(port("inp"), inp_pin),
-                expose(port("inn"), inn_pin),
-                expose(port("x"), x),
-                expose(port("out"), out),
-                expose(port("ibias"), sites = {"left": ibias_left, "right": ibias_right}),
-                expose(port("vdd"), sites = {"left": vdd_left, "right": vdd_right}),
-                expose(port("vss"), sites = {"left": vss_left, "right": vss_right}),
+                expose(net("inp"), inp_pin),
+                expose(net("inn"), inn_pin),
+                expose(net("x"), x),
+                expose(net("out"), out),
+                expose(net("ibias"), sites = {"left": ibias_left, "right": ibias_right}),
+                expose(net("vdd"), sites = {"left": vdd_left, "right": vdd_right}),
+                expose(net("vss"), sites = {"left": vss_left, "right": vss_right}),
             ],
             guarantees = [
-                reaches(port("bpc"), to = "top", site = "left"),
-                reaches(port("bpc"), to = "top", site = "right"),
-                reaches(port("inp"), to = ["top", "bottom"]),
-                reaches(port("inn"), to = ["top", "bottom"]),
-                reaches(port("x"), to = ["top", "bottom"]),
-                reaches(port("out"), to = ["top", "bottom"]),
-                reaches(port("ibias"), to = ["top", "bottom"], site = "left"),
-                reaches(port("ibias"), to = ["top", "bottom"], site = "right"),
-                reaches(port("vdd"), to = ["top", "bottom"], site = "left"),
-                reaches(port("vdd"), to = ["top", "bottom"], site = "right"),
-                reaches(port("vss"), to = ["top", "bottom"], site = "left"),
-                reaches(port("vss"), to = ["top", "bottom"], site = "right"),
+                reaches(net("bpc"), to = "top", key = "left"),
+                reaches(net("bpc"), to = "top", key = "right"),
+                reaches(net("inp"), to = ["top", "bottom"]),
+                reaches(net("inn"), to = ["top", "bottom"]),
+                reaches(net("x"), to = ["top", "bottom"]),
+                reaches(net("out"), to = ["top", "bottom"]),
+                reaches(net("ibias"), to = ["top", "bottom"], key = "left"),
+                reaches(net("ibias"), to = ["top", "bottom"], key = "right"),
+                reaches(net("vdd"), to = ["top", "bottom"], key = "left"),
+                reaches(net("vdd"), to = ["top", "bottom"], key = "right"),
+                reaches(net("vss"), to = ["top", "bottom"], key = "left"),
+                reaches(net("vss"), to = ["top", "bottom"], key = "right"),
             ],
         ),
         frames = [
@@ -582,7 +582,7 @@ def nmos_fold():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("inp"), inp_s),
             expose(port("inn"), inn_s),
             expose(port("out"), out_s),
@@ -594,12 +594,12 @@ layout(
             reaches(port("inp"), to = ["top", "bottom"]),
             reaches(port("inn"), to = ["top", "bottom"]),
             reaches(port("out"), to = ["top", "bottom"]),
-            reaches(port("ibias"), to = ["top", "bottom"], site = "left"),
-            reaches(port("ibias"), to = ["top", "bottom"], site = "right"),
-            reaches(port("vdd"), to = ["top", "bottom"], site = "left"),
-            reaches(port("vdd"), to = ["top", "bottom"], site = "right"),
-            reaches(port("vss"), to = ["top", "bottom"], site = "left"),
-            reaches(port("vss"), to = ["top", "bottom"], site = "right"),
+            reaches(port("ibias"), to = ["top", "bottom"], key = "left"),
+            reaches(port("ibias"), to = ["top", "bottom"], key = "right"),
+            reaches(port("vdd"), to = ["top", "bottom"], key = "left"),
+            reaches(port("vdd"), to = ["top", "bottom"], key = "right"),
+            reaches(port("vss"), to = ["top", "bottom"], key = "left"),
+            reaches(port("vss"), to = ["top", "bottom"], key = "right"),
         ],
         requires_from_parent = [
             connect(port("ibias"), any_of = ["left", "right"]),

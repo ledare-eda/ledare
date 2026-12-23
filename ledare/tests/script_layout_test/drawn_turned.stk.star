@@ -136,12 +136,12 @@ def pair():
     allow_min_space(nets = [net("outn")], layers = ["m3"], why = "the fixture's drains keep the least space")
     allow_min_space(nets = [net("outp")], layers = ["m3"], why = "the fixture's drains keep the least space")
     return interface(
-        ports = [
-            expose(port("inp"), gate_column),
-            expose(port("inn"), side.counterpart(gate_column)),
-            expose(port("outn"), drain_column),
-            expose(port("outp"), side.counterpart(drain_column)),
-            expose(port("vss"), ground),
+        exports = [
+            expose(net("inp"), gate_column),
+            expose(net("inn"), side.counterpart(gate_column)),
+            expose(net("outn"), drain_column),
+            expose(net("outp"), side.counterpart(drain_column)),
+            expose(net("vss"), ground),
         ],
     )
 
@@ -150,5 +150,5 @@ def layout():
     core = cell("core", subcell(pair), turned = 180)
     place_rows([core])
     return interface(
-        ports = [expose(port(signal), contacts(core, net(signal))[0]) for signal in _NETS],
+        exports = [expose(port(signal), contacts(core, net(signal))[0]) for signal in _NETS],
     )

@@ -107,7 +107,7 @@ fn block_ports_without_exports_are_refused_in_the_host() {
             .collect::<Vec<_>>(),
         vec![
             "the ports \"inp\", \"inn\", \"outp\", \"outn\", \"bias\", \"vdd\", \"vss\" have no \
-             pin: declare each in a returned `interface(ports = [...])`"
+             pin: declare each in a returned `interface(exports = [...])`"
         ]
     );
     assert_eq!(
@@ -118,7 +118,7 @@ fn block_ports_without_exports_are_refused_in_the_host() {
     // Partial `interface(...)` refuses each missing port; declaring every port passes.
     let missing_one = program(&format!(
         "{BOUND}; place_rows({ROWS})\n\
-         return interface(ports = [\n\
+         return interface(exports = [\n\
              expose(port(\"inp\"), gate(pair, net(\"inp\"))[0]),\n\
              expose(port(\"inn\"), gate(pair, net(\"inn\"))[0]),\n\
              expose(port(\"outp\"), contacts(loads, net(\"outp\"))[0]),\n\
@@ -139,7 +139,7 @@ fn block_ports_without_exports_are_refused_in_the_host() {
 
     let all_exported = program(&format!(
         "{BOUND}; place_rows({ROWS})\n\
-         return interface(ports = [\n\
+         return interface(exports = [\n\
              expose(port(\"inp\"), gate(pair, net(\"inp\"))[0]),\n\
              expose(port(\"inn\"), gate(pair, net(\"inn\"))[0]),\n\
              expose(port(\"outp\"), contacts(loads, net(\"outp\"))[0]),\n\

@@ -96,4 +96,4 @@ def layout():
         same_metal([part("X1/M1"), part("X1/M2")], coverage = "none")
     elif statement == "equal":
         same_metal([part("X1/M1"), part("X1/M2")], coverage = "equal")
-    return interface(ports = ports)
+    return interface(exports = ports)

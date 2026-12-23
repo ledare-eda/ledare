@@ -188,7 +188,7 @@ fn vertical_rows_strap_allows_x_line_at_and_column_midline_and_rejects_y() {
         format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("a"), a_pin),
             expose(port("y"), y_pin),
             expose(port("vdd"), vdd_pin),

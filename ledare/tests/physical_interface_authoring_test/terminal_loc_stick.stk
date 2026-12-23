@@ -5,7 +5,7 @@ pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("al"), site(pin("XL.a"))),
             expose(port("yl"), site(pin("XL.y"), key = "right")),
             expose(port("yr"), yr_pin),
@@ -29,12 +29,7 @@ layout(
                     above = [
                         t_vdd := track(wire(net("vdd"), vdd_col, contacts(xl_row), layer = "m4")),
                         t_yl_top := track(
-                            wire(
-                                net("yl"),
-                                yl_col,
-                                contacts(xl_row, only_sites = ["left"]),
-                                layer = "m4",
-                            ),
+                            wire(net("yl"), yl_col, contacts(xl_row, key = "left"), layer = "m4"),
                         ),
                         t_vss := track(wire(net("vss"), contacts(xl_row), vss_col, layer = "m4")),
                     ],

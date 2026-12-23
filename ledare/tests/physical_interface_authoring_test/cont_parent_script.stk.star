@@ -94,7 +94,7 @@ def layout():
     segment("s_mid", v_mid_l, v_mid_r, layer = "m4", direction = "right")
 
     return interface(
-        ports = [
+        exports = [
             expose(port("a"), x1.port("a").site()),
             expose(port("y"), x2.port("y").site()),
             expose(port("vdd"), union(s_x1_vdd, vdd_l, vdd_bridge, s_x2_vdd, vdd_r)),

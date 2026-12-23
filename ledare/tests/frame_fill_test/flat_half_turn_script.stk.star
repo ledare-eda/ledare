@@ -65,7 +65,7 @@ def layout():
         continues = True,
     )
     return interface(
-        ports = [
+        exports = [
             expose(port("com"), run(com_mid)),
             expose(port("outn"), contacts(c1, net("outn"))[0]),
             expose(port("outp"), contacts(c2, net("outp"))[0]),

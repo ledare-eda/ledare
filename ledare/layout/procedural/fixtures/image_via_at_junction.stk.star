@@ -37,4 +37,4 @@ def layout():
         attach = {inp: inn},
         about = (inp, inn),
     )
-    return interface(ports = [expose(port("inp"), stem), expose(port("inn"), other.counterpart(stem))])
+    return interface(exports = [expose(port("inp"), stem), expose(port("inn"), other.counterpart(stem))])

@@ -49,4 +49,4 @@ def layout():
         about = (inp, inn),
     )
     left_of(column, outp.counterpart(column))
-    return interface(ports = [expose(port("outn"), out), expose(port("outp"), outp.counterpart(out))])
+    return interface(exports = [expose(port("outn"), out), expose(port("outp"), outp.counterpart(out))])

@@ -479,12 +479,12 @@ fn collect_cell_site_keys(
                     }
                 }
             }
-            PinFilterKind::OnlySites | PinFilterKind::WithoutSites => {
+            PinFilterKind::Key => {
                 for (dev, term) in &devs {
                     let keys = universe
                         .entry((of.band, dev.clone(), term.clone()))
                         .or_default();
-                    for site in &filter.sites {
+                    if let Some(site) = &filter.key {
                         keys.insert(site.value.clone());
                     }
                 }

@@ -488,8 +488,8 @@ pub fn run_a_column_across_a_block_that_a_subcell_places_lowers_over_the_block()
         \x20           ),\n\
         \x20       ],\n\
         \x20       interface = interface(\n\
-        \x20           ports = [\n\
-        \x20               expose(port(\"bias\"), contact_set(r, net(\"bias\"))),\n\
+        \x20           exports = [\n\
+        \x20               expose(net(\"bias\"), contact_set(r, net(\"bias\"))),\n\
         \x20           ],\n\
         \x20       ),\n\
         \x20   )\n\n\n";

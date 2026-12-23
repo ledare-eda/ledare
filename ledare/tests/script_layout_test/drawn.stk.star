@@ -156,7 +156,7 @@ def layout():
             reaches(port("vss"), to = "top"),
         ]
     return interface(
-        ports = [
+        exports = [
             expose(port("inp"), gate_column),
             expose(port("inn"), side.counterpart(gate_column)),
             expose(port("outn"), drain_column),

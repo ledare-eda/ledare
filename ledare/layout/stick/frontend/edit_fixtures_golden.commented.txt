@@ -203,14 +203,14 @@ entries.stk:57:17: `t_inn` and `t_tail` exist under different `when`s, and a tra
 
 == foreign_both.stk: split t t_m3 --below --wires=2
 refused:
-foreign_both.stk:5:56: `between_joins` on `c` ends at `t`, whose joins with it the split would put on both tracks
-    interface = interface(ports = [expose(port("vss"), between_joins(c, t, bottom1))]),
-                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+foreign_both.stk:5:58: `between_joins` on `c` ends at `t`, whose joins with it the split would put on both tracks
+    interface = interface(exports = [expose(port("vss"), between_joins(c, t, bottom1))]),
+                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == foreign_pin.stk: split t t_c --below --wires=2
 edits:
--  5     interface = interface(ports = [expose(port("vss"), between_joins(c, t, bottom1))]),
-+  5     interface = interface(ports = [expose(port("vss"), between_joins(c, t_c, bottom1))]),
+-  5     interface = interface(exports = [expose(port("vss"), between_joins(c, t, bottom1))]),
++  5     interface = interface(exports = [expose(port("vss"), between_joins(c, t_c, bottom1))]),
 - 15                 t := track(wire(net("vss"), d), wire(net("vss"), c)),
 + 15                 t := track(wire(net("vss"), d)),
 + 16                 t_c := track(wire(net("vss"), c)),

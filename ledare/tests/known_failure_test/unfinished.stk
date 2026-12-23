@@ -15,7 +15,7 @@ latched = p().latch_up != None
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("g"), edge_part(g_run, "top")),
             expose(port("d"), w_d),
             expose(port("b"), ground),

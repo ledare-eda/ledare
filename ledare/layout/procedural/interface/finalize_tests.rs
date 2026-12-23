@@ -20,7 +20,7 @@ fn single_use_declaration_tracking_and_statement_rules() {
     let unused_port = program(&format!(
         "{dac_rows}\
          dangling = expose(port(\"vdd\"), xc.port(\"vdd\").site(\"left\"))\n\
-         return interface(ports = [expose(port(\"vdd\"), xc.port(\"vdd\").site(\"right\")), expose(port(\"vss\"), rvss)])\n"
+         return interface(exports = [expose(port(\"vdd\"), xc.port(\"vdd\").site(\"right\")), expose(port(\"vss\"), rvss)])\n"
     ));
     let err = err_text(&unused_port, &checked_dac_inputs(&unused_port, false));
     assert!(err.contains("unused `expose` declaration"), "{err}");
@@ -29,7 +29,7 @@ fn single_use_declaration_tracking_and_statement_rules() {
     let dup_port = program(&format!(
         "{dac_rows}\
          p1 = expose(port(\"vdd\"), xc.port(\"vdd\").site(\"left\"))\n\
-         return interface(ports = [p1, p1])\n"
+         return interface(exports = [p1, p1])\n"
     ));
     let err = err_text(&dup_port, &checked_dac_inputs(&dup_port, false));
     assert!(
@@ -52,7 +52,7 @@ fn single_use_declaration_tracking_and_statement_rules() {
          \x20\x20\x20\x20m = midline(rvss)\n\
          \x20\x20\x20\x20statement(line_at(m, y = 0))\n\
          \x20\x20\x20\x20return interface(\n\
-         \x20\x20\x20\x20\x20\x20\x20\x20ports = [\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20exports = [\n\
          \x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20make_port(\"vdd\", xc.port(\"vdd\").site(\"left\")),\n\
          \x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20make_port(\"vss\", rvss),\n\
          \x20\x20\x20\x20\x20\x20\x20\x20],\n\
@@ -75,7 +75,7 @@ fn single_use_declaration_tracking_and_statement_rules() {
     let bad_stmt = program(&format!(
         "{dac_rows}\
          statement(abut(\"left\"))\n\
-         return interface(ports = [expose(port(\"vss\"), rvss)])\n"
+         return interface(exports = [expose(port(\"vss\"), rvss)])\n"
     ));
     let err = err_text(&bad_stmt, &checked_dac_inputs(&bad_stmt, false));
     assert!(
@@ -87,7 +87,7 @@ fn single_use_declaration_tracking_and_statement_rules() {
     let retired_export = program(&format!(
         "{dac_rows}\
          export(\"vss\", terminal(\"t\", source = \"vss.rail\"))\n\
-         return interface(ports = [expose(port(\"vdd\"), xc.port(\"vdd\").site(\"left\")), expose(port(\"vss\"), rvss)])\n"
+         return interface(exports = [expose(port(\"vdd\"), xc.port(\"vdd\").site(\"left\")), expose(port(\"vss\"), rvss)])\n"
     ));
     let err = err_text(&retired_export, &checked_dac_inputs(&retired_export, false));
     assert!(err.contains("export"), "{err}");

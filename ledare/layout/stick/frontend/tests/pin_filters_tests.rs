@@ -94,8 +94,7 @@ fn pin_filters_read_sort_print_and_refuse_invalid_syntax() {
             "contacts(s, only = [pin(\"X1.y\")], without = [pin(\"X2.a\")])"
         ))
         .iter()
-        .any(|m| m
-            .contains("takes at most one of `only`, `without`, `only_sites`, or `without_sites`"))
+        .any(|m| m.contains("takes at most one of `only`, `without` and `key`"))
     );
     // Empty list.
     assert!(
@@ -386,7 +385,7 @@ fn pin_filters_check_devices_terminals_disjointness_over_meet_and_passives() {
     );
 
     let subcell_filter = "def sub():
-    return layout(frames = [frame(columns = [left_end(pair), right_end(pair)], rows = [t := track(w := wire(net(\"outn\"), contacts(pair), to = \"left\")), pair := row(\"M1 | M2\", sd = \"up\")])], interface = interface(ports = [expose(port(\"outn\"), edge_part(w, \"left\"))]))
+    return layout(frames = [frame(columns = [left_end(pair), right_end(pair)], rows = [t := track(w := wire(net(\"outn\"), contacts(pair), to = \"left\")), pair := row(\"M1 | M2\", sd = \"up\")])], interface = interface(exports = [expose(net(\"outn\"), edge_part(w, \"left\"))]))
 
 layout(frames = [frame(columns = [left_end(s), right_end(s)], rows = [s := cell(sub(), above = [t := track(wire(net(\"outn\"), contacts(s, only = [pin(\"sub.outn\")]), layer = \"m3\"))])])])
 ";

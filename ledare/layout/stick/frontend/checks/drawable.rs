@@ -400,7 +400,7 @@ impl<'a> Checker<'a> {
         let has_filter =
             over.pins.is_some() || in_brackets.contacts_of(over).any(|set| set.pins.is_some());
         if has_site_filter {
-            // Site-level filters (`only_sites`, `without_sites`, or keyed
+            // Site-level filters (`key` or keyed
             // `site(...)` entries) depend on placed child site membership and
             // are checked during expansion once the full `centred_on` contact set is
             // resolved.
@@ -563,7 +563,7 @@ impl<'a> Checker<'a> {
         // `centred_on` that a `when` left unplaced is a fault of its own.
         else if unlisted && !self.v.is_interface_exported(id) {
             let pin = if self.facts.ports.contains_key(&column.net) {
-                "export it in `interface(ports = [...])`, as a cell passes a net through, "
+                "export it in `interface(exports = [...])`, as a cell passes a net through, "
             } else {
                 ""
             };

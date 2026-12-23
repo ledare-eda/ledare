@@ -190,7 +190,7 @@ pub fn run_the_expand_step_prints_the_cells_pins_that_have_no_image() {
         .into_iter()
         .map(|net| format!("c_{net} := column(net(\"{net}\"), to = [\"top\", \"bottom\"]), "))
         .collect::<String>();
-    let iface = "    interface = interface(ports = [\
+    let iface = "    interface = interface(exports = [\
                  expose(port(\"inp\"), ci), expose(port(\"outp\"), co), expose(port(\"outn\"), cn), expose(port(\"inn\"), cq), \
                  expose(port(\"bias\"), c_bias), expose(port(\"mid\"), c_mid), expose(port(\"tail\"), c_tail), \
                  expose(port(\"vdd\"), c_vdd), expose(port(\"vss\"), c_vss)]),\n)";

@@ -33,4 +33,4 @@ def layout():
         about = (inp, inn),
     )
     left_of(below.counterpart(side.counterpart(stub)), side.counterpart(stub))
-    return interface(ports = [expose(port("inp"), inp), expose(port("inn"), inn)])
+    return interface(exports = [expose(port("inp"), inp), expose(port("inn"), inn)])

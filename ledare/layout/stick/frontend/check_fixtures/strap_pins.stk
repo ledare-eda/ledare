@@ -11,10 +11,10 @@ def network():
     """C1 and R1: outp joined between them, outp, mid and vss their pins."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("outp"), s_outp),
-                expose(port("mid"), s_mid),
-                expose(port("vss"), s_vss),
+            exports = [
+                expose(net("outp"), s_outp),
+                expose(net("mid"), s_mid),
+                expose(net("vss"), s_vss),
             ],
         ),
         frames = [
@@ -39,7 +39,7 @@ def network():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outp"), contact_set(net_row, net("outp"))),
             expose(port("vss"), contact_set(net_row, net("vss"))),
         ],

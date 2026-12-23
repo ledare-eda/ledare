@@ -85,7 +85,7 @@ def layout():
     left_of(out_pin, vss_pin, name = "pins")
 
     return interface(
-        ports = [
+        exports = [
             expose(port("in"), run(in_pin)),
             expose(port("out"), run(out_pin)),
             expose(port("vss"), run(vss_pin)),

@@ -70,9 +70,9 @@ def _leaf(name):
     left_of(top_column, bound(row), name = "top." + row.name)
     left_of(bound(row), ba_column, name = "ba." + row.name)
     return interface(
-        ports = [
-            expose(port("top"), run(top_column)),
-            expose(port("ba"), run(ba_column)),
+        exports = [
+            expose(net("top"), run(top_column)),
+            expose(net("ba"), run(ba_column)),
         ],
     )
 
@@ -101,8 +101,8 @@ def s():
     for signal, drop in (("top", top), ("ba", ba)):
         [contact] = contacts(ts, net(signal))
         segment(signal + ".down", drop, contact, layer = column, direction = "down")
-        ports.append(expose(port(signal), contact))
-    return interface(ports = ports)
+        ports.append(expose(net(signal), contact))
+    return interface(exports = ports)
 
 def layout():
     """`s`, the block's own unit of CA and `u`, in a column, over a tie.
@@ -139,4 +139,4 @@ def layout():
         segment(signal + ".lower", drop, lower, layer = column, direction = "down")
         ports.append(expose(port(signal), upper))
     ports.append(expose(port("vss"), terminal("tie.pin", source = "tie.rail")))
-    return interface(ports = ports)
+    return interface(exports = ports)

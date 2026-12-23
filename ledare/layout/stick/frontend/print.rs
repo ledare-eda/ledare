@@ -413,7 +413,7 @@ fn layout(layout: &Layout) -> P {
 }
 
 fn interface(iface: &Interface) -> P {
-    let ports: Vec<P> = iface.ports.iter().map(port_entry).collect();
+    let exports: Vec<P> = iface.ports.iter().map(port_entry).collect();
     let landmarks = (!iface.landmarks.is_empty()).then(|| {
         P::Dict(
             iface
@@ -433,7 +433,7 @@ fn interface(iface: &Interface) -> P {
         "interface",
         Vec::new(),
         Keywords::new()
-            .p("ports", Some(list(ports, true)))
+            .p("exports", Some(list(exports, true)))
             .p("landmarks", landmarks)
             .entries("guarantees", guarantees, true)
             .entries("requires_from_parent", requires, true)
@@ -465,7 +465,7 @@ fn port_decl(port: &PortDecl) -> P {
     match &port.body {
         PortBody::Single(access) => call(
             "expose",
-            vec![named(Circuit::Port, &port.name), access_expr(access)],
+            vec![named(port.of.kind(), &port.name), access_expr(access)],
             Keywords::new().entry(&port.entry),
         ),
         PortBody::Sites {
@@ -483,7 +483,7 @@ fn port_decl(port: &PortDecl) -> P {
                 .then(|| list(optional_sites.iter().map(string).collect(), false));
             call(
                 "expose",
-                vec![named(Circuit::Port, &port.name)],
+                vec![named(port.of.kind(), &port.name)],
                 Keywords::new()
                     .p("sites", Some(dict))
                     .p("optional_sites", optional)
@@ -594,6 +594,7 @@ fn guarantee_decl(g: &GuaranteeDecl) -> P {
         ),
         GuaranteeKind::LineAt(spec) => line_at_call(spec, &g.entry),
         GuaranteeKind::Continuable {
+            of,
             port,
             site,
             along,
@@ -601,18 +602,19 @@ fn guarantee_decl(g: &GuaranteeDecl) -> P {
         } => {
             let mut kw = Keywords::new();
             if let Some(site) = site {
-                kw = kw.p("site", Some(string(site)));
+                kw = kw.p("key", Some(string(site)));
             }
             if let Some(along) = along {
                 kw = kw.p("along", Some(access_expr(along)));
             }
             call(
                 "continuable",
-                vec![named(Circuit::Port, port)],
+                vec![named(of.kind(), port)],
                 kw.formula("to", to).entry(&g.entry),
             )
         }
         GuaranteeKind::Reaches {
+            of,
             port,
             to,
             site,
@@ -620,16 +622,12 @@ fn guarantee_decl(g: &GuaranteeDecl) -> P {
         } => {
             let mut kw = Keywords::new().p("to", Some(f(to)));
             if let Some(site) = site {
-                kw = kw.p("site", Some(string(site)));
+                kw = kw.p("key", Some(string(site)));
             }
             if let Some(along) = along {
                 kw = kw.p("along", Some(access_expr(along)));
             }
-            call(
-                "reaches",
-                vec![named(Circuit::Port, port)],
-                kw.entry(&g.entry),
-            )
+            call("reaches", vec![named(of.kind(), port)], kw.entry(&g.entry))
         }
         GuaranteeKind::ReachesGroup { group, to } => call(
             "reaches",
@@ -885,23 +883,21 @@ fn contacts_of(of: &ContactsOf) -> P {
 
 fn pin_filter(filter: &Option<PinFilter>) -> Option<(&'static str, P)> {
     let filter = filter.as_ref()?;
-    let items: Vec<P> = if filter.kind.is_site_list() {
-        filter
-            .sorted_sites()
-            .into_iter()
-            .map(|s| P::Text(quote(&s.value)))
-            .collect()
-    } else {
-        filter
-            .sorted_pins()
-            .into_iter()
-            .map(|p| match &p.site {
-                None => P::Text(Circuit::Pin.written(&p.name())),
-                Some(_) => site_entry(p),
-            })
-            .collect()
+    let value = match &filter.key {
+        Some(key) => string(key),
+        None => list(
+            filter
+                .sorted_pins()
+                .into_iter()
+                .map(|p| match &p.site {
+                    None => P::Text(Circuit::Pin.written(&p.name())),
+                    Some(_) => site_entry(p),
+                })
+                .collect(),
+            false,
+        ),
     };
-    Some((filter.kind.word(), list(items, false)))
+    Some((filter.kind.word(), value))
 }
 
 fn contacts<O>(contacts: &Contacts<O>, of: impl Fn(&O) -> P) -> P {

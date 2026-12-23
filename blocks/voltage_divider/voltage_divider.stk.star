@@ -218,7 +218,7 @@ def layout():
     place_rows([chain])
     vin, out, vss = _chain_on_m2(chain) if pdk() == "gf180mcuD" else _chain_on_m1(chain)
     return interface(
-        ports = [
+        exports = [
             expose(port("vin"), run(vin)),
             expose(port("out"), out),
             expose(port("vss"), run(vss)),

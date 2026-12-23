@@ -8,7 +8,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("d_shared"), edge_part(d_shared_col, "top")),
             expose(port("d_only"), edge_part(d_only_col, "top")),
             expose(port("g"), edge_part(g_col, "bottom")),

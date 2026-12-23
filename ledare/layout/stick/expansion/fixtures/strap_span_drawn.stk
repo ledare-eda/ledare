@@ -3,7 +3,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("vss"), edge_part(vss_col, "bottom")),
             expose(port("outp"), s_outp),
             expose(port("mid"), between_joins(s_mid, a, b)),

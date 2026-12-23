@@ -5,7 +5,7 @@ two = p().doubled
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("g"), g),
             expose(port("vss"), guard_body),
             expose(port("w"), well_body, when = two),

@@ -33,7 +33,7 @@ def layout():
     above(vdd_mid, mid_seg, vss_mid, name = "m4_stack")
 
     return interface(
-        ports = [
+        exports = [
             expose(port("a"), x1.port("a").site()),
             expose(port("y"), x2.port("y").site()),
             expose(

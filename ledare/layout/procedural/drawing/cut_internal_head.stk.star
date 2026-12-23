@@ -52,10 +52,10 @@ def pair():
     segment("k_under", bottom, down.landing, layer = "m2", direction = "right")
     left_of(top, bound(m), own = True, name = "k_beyond")
     return interface(
-        ports = [
-            expose(port("vss"), vss_pin),
-            expose(port("y"), column),
-            expose(port("g"), g_column),
+        exports = [
+            expose(net("vss"), vss_pin),
+            expose(net("y"), column),
+            expose(net("g"), g_column),
         ],
     )
 
@@ -68,5 +68,5 @@ def layout():
     core = cell("core", subcell(pair))
     place_rows([core])
     return interface(
-        ports = [expose(port(signal), contacts(core, net(signal))[0]) for signal in ("g", "vss", "y")],
+        exports = [expose(port(signal), contacts(core, net(signal))[0]) for signal in ("g", "vss", "y")],
     )

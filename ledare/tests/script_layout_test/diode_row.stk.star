@@ -25,7 +25,7 @@ def layout():
         direction = "up",
     )
     return interface(
-        ports = [
+        exports = [
             expose(port("bias"), rise),
             expose(port("vss"), terminal("guard_pin", source = "guard.rail")),
         ],

@@ -30,15 +30,15 @@ def input_stage():
     """
     return layout(
         interface = interface(
-            ports = [
-                expose(port("cmfb"), cmfb_c, when = not gf180),
-                expose(port("tail"), tail_p, when = gf180),
-                expose(port("ibias"), ib_c),
-                expose(port("vdd"), vdd_l),
-                expose(port("inp"), edge_part(inp_p, "top")),
-                expose(port("inn"), edge_part(inn_p, "bottom")),
-                expose(port("xa"), edge_part(xa_p, "top")),
-                expose(port("xb"), edge_part(xb_p, "bottom")),
+            exports = [
+                expose(net("cmfb"), cmfb_c, when = not gf180),
+                expose(net("tail"), tail_p, when = gf180),
+                expose(net("ibias"), ib_c),
+                expose(net("vdd"), vdd_l),
+                expose(net("inp"), edge_part(inp_p, "top")),
+                expose(net("inn"), edge_part(inn_p, "bottom")),
+                expose(net("xa"), edge_part(xa_p, "top")),
+                expose(net("xb"), edge_part(xb_p, "bottom")),
             ],
         ),
         frames = [
@@ -286,11 +286,11 @@ def loads_stage():
     """First-stage NMOS loads M3/M4 as a 2D cross-coupled quad (mirror_y only)."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("xa"), edge_part(xa_p, "top")),
-                expose(port("xb"), edge_part(xb_p, "bottom")),
-                expose(port("vss"), vss_r),
-                expose(port("nbias"), nb_r),
+            exports = [
+                expose(net("xa"), edge_part(xa_p, "top")),
+                expose(net("xb"), edge_part(xb_p, "bottom")),
+                expose(net("vss"), vss_r),
+                expose(net("nbias"), nb_r),
             ],
         ),
         frames = [
@@ -362,14 +362,14 @@ def output_stage():
     """Second stage: M6a/M6b across the axis tie, flanked by M7a above and M7b below."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("xa"), edge_part(xa_p, "top")),
-                expose(port("xb"), edge_part(xb_p, "bottom")),
-                expose(port("vdd"), vdd_l),
-                expose(port("vss"), vss_l),
-                expose(port("ibias"), ib_o),
-                expose(port("outp"), edge_part(outp_o, "top")),
-                expose(port("outn"), edge_part(outn_o, "bottom")),
+            exports = [
+                expose(net("xa"), edge_part(xa_p, "top")),
+                expose(net("xb"), edge_part(xb_p, "bottom")),
+                expose(net("vdd"), vdd_l),
+                expose(net("vss"), vss_l),
+                expose(net("ibias"), ib_o),
+                expose(net("outp"), edge_part(outp_o, "top")),
+                expose(net("outn"), edge_part(outn_o, "bottom")),
             ],
         ),
         frames = [
@@ -510,15 +510,15 @@ def resistors_stage():
     """
     return layout(
         interface = interface(
-            ports = [
-                expose(port("outp"), edge_part(outp_r, "top")),
-                expose(port("outn"), edge_part(outn_r, "bottom")),
-                expose(port("xa"), edge_part(xa_r, "top")),
-                expose(port("xb"), edge_part(xb_r, "bottom")),
-                expose(port("vss"), vss_l),
-                expose(port("cm"), cm_r),
-                expose(port("na"), edge_part(na_r, "top")),
-                expose(port("nb"), edge_part(nb_r, "bottom")),
+            exports = [
+                expose(net("outp"), edge_part(outp_r, "top")),
+                expose(net("outn"), edge_part(outn_r, "bottom")),
+                expose(net("xa"), edge_part(xa_r, "top")),
+                expose(net("xb"), edge_part(xb_r, "bottom")),
+                expose(net("vss"), vss_l),
+                expose(net("cm"), cm_r),
+                expose(net("na"), edge_part(na_r, "top")),
+                expose(net("nb"), edge_part(nb_r, "bottom")),
             ],
         ),
         frames = [
@@ -665,12 +665,12 @@ def compensation_stage():
     """Miller capacitors CCa above and CCb below a substrate tie (mirror_y only)."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("na"), edge_part(na_c, "top")),
-                expose(port("nb"), edge_part(nb_c, "bottom")),
-                expose(port("outp"), edge_part(outp_c, "top")),
-                expose(port("outn"), edge_part(outn_c, "bottom")),
-                expose(port("vss"), vss_c),
+            exports = [
+                expose(net("na"), edge_part(na_c, "top")),
+                expose(net("nb"), edge_part(nb_c, "bottom")),
+                expose(net("outp"), edge_part(outp_c, "top")),
+                expose(net("outn"), edge_part(outn_c, "bottom")),
+                expose(net("vss"), vss_c),
             ],
         ),
         frames = [
@@ -727,13 +727,13 @@ def cmfb_stage():
     """CMFB amplifier NMOS quad M11/M12 and split tail M15 (mirror_y only)."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("nbias"), nb_c),
-                expose(port("vss"), vss_l),
-                expose(port("cm"), edge_part(cm_p, "top")),
-                expose(port("vcm"), edge_part(vcm_p, "bottom")),
-                expose(port("cmfb"), edge_part(cmfb_p, "top")),
-                expose(port("cmr"), edge_part(cmr_p, "bottom")),
+            exports = [
+                expose(net("nbias"), nb_c),
+                expose(net("vss"), vss_l),
+                expose(net("cm"), edge_part(cm_p, "top")),
+                expose(net("vcm"), edge_part(vcm_p, "bottom")),
+                expose(net("cmfb"), edge_part(cmfb_p, "top")),
+                expose(net("cmr"), edge_part(cmr_p, "bottom")),
             ],
         ),
         frames = [
@@ -899,10 +899,10 @@ def cmfb_loads_stage():
     """CMFB PMOS diode loads M13/M14 in one well across a vdd axis tie (mirror_y only)."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("cmfb"), edge_part(cmfb_o, "top")),
-                expose(port("cmr"), edge_part(cmr_o, "bottom")),
-                expose(port("vdd"), vdd_cl),
+            exports = [
+                expose(net("cmfb"), edge_part(cmfb_o, "top")),
+                expose(net("cmr"), edge_part(cmr_o, "bottom")),
+                expose(net("vdd"), vdd_cl),
             ],
         ),
         frames = [
@@ -987,7 +987,7 @@ def cmfb_loads_stage():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("inp"), contact_set(input_c, net("inp"))),
             expose(port("inn"), contact_set(input_c, net("inn"))),
             expose(port("outp"), outp_run),

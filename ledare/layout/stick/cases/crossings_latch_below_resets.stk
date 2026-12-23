@@ -6,7 +6,7 @@ resets_gap = {"gf180mcuD": 1850, "sky130A": 1950}[pdk()]
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(
                 port("vss"),
                 sites = {"left": edge_part(vss_left, "top"), "right": edge_part(vss_right, "top")},

@@ -5,7 +5,7 @@ two_below = p().bottom_units == 2
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("vin"), vin_run),
             expose(port("out"), out_run),
             expose(port("vss"), vss_run),

@@ -8,10 +8,10 @@ def core():
     """Private subcell placing X1 and forwarding its active pins."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("a"), contact_set(unit, net("a"))),
-                expose(port("vdd"), contact_set(unit, net("vdd"))),
-                expose(port("vss"), contact_set(unit, net("vss"))),
+            exports = [
+                expose(net("a"), contact_set(unit, net("a"))),
+                expose(net("vdd"), contact_set(unit, net("vdd"))),
+                expose(net("vss"), contact_set(unit, net("vss"))),
             ],
         ),
         frames = [
@@ -30,7 +30,7 @@ def core():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("a"), contact_set(stage, net("a"))),
             expose(port("vdd"), contact_set(stage, net("vdd"))),
             expose(port("vss"), contact_set(stage, net("vss"))),

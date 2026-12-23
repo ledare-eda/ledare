@@ -5,7 +5,7 @@ above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("xa"), xa_col),
             expose(port("outa"), outa_col),
             expose(port("outb"), outb_col),

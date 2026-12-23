@@ -3,7 +3,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("ibias"), bias_link),
             expose(port("vss"), vss),
         ],

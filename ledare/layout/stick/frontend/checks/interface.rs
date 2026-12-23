@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use formulas::Diagnostic;
-use reference_kinds::{Kind as Circuit, nearest};
+use reference_kinds::nearest;
 
 use crate::document::Span;
 use crate::facts::Facts;
@@ -107,7 +107,7 @@ pub(crate) fn ports_pinned(variant: &Variant, facts: &Facts, range: Span) -> Vec
         if variant.interface.is_none() {
             return vec![Diagnostic::new(
                 range,
-                "the layout has no `interface(...)`: declare `interface = interface(ports = [])` \
+                "the layout has no `interface(...)`: declare `interface = interface(exports = [])` \
                  on `layout(...)`",
             )];
         }
@@ -115,9 +115,9 @@ pub(crate) fn ports_pinned(variant: &Variant, facts: &Facts, range: Span) -> Vec
     }
     let quoted: Vec<String> = missing.iter().map(|name| format!("{name:?}")).collect();
     let message = match quoted.as_slice() {
-        [one] => format!("the port {one} has no pin: declare it in `interface(ports = [...])`"),
+        [one] => format!("the port {one} has no pin: declare it in `interface(exports = [...])`"),
         many => format!(
-            "the ports {} have no pin: declare each in `interface(ports = [...])`",
+            "the ports {} have no pin: declare each in `interface(exports = [...])`",
             many.join(", ")
         ),
     };
@@ -323,7 +323,7 @@ impl<'a> Checker<'a> {
     }
 
     /// Why `name`, which a promise or a requirement names, is no port with
-    /// access: no port of the boundary, or one that no entry of `ports`
+    /// access: nothing of the boundary's, or what no entry of `exports`
     /// supplies.
     fn unsupplied(&self, name: &str) -> String {
         if self.facts.ports.contains_key(name) || !(self.facts.cut || self.facts.check_ports_pinned)
@@ -348,7 +348,7 @@ impl<'a> Checker<'a> {
     fn nearest_port(&self, name: &str) -> String {
         nearest(name, self.facts.ports.keys().map(String::as_str))
             .map_or_else(String::new, |port| {
-                format!(": did you mean `{}`?", Circuit::Port.written(port))
+                format!(": did you mean `{}`?", self.facts.crossing().written(port))
             })
     }
 
@@ -365,7 +365,7 @@ impl<'a> Checker<'a> {
                 self.fail(
                     port.range,
                     format!(
-                        "port {:?} in `interface` does not cross this private \
+                        "net {:?} in `interface` does not cross this private \
                          subcell's cut{}",
                         port.name,
                         self.nearest_port(&port.name)
@@ -533,7 +533,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `continuable(port, site = ..., along = ...)`: of a declared port, of
+    /// `continuable(port, key = ..., along = ...)`: of a declared port, of
     /// one of its sites, which `made` holds no `continuable` of.
     fn continuable(
         &mut self,
@@ -542,6 +542,7 @@ impl<'a> Checker<'a> {
         made: &mut Guaranteed<'a>,
     ) {
         let GuaranteeKind::Continuable {
+            of,
             port,
             site,
             along,
@@ -550,14 +551,15 @@ impl<'a> Checker<'a> {
         else {
             return;
         };
+        let named = of.written(port);
         if let Some(key) = site.as_deref()
             && key.is_empty()
         {
             self.fail(
                 g.range,
                 format!(
-                    "`continuable(port({port:?}))` passed an empty `site` key; omit `site` \
-                     to select a port's sole site"
+                    "`continuable({named})` passed an empty `key`; omit `key` to select the \
+                     sole site"
                 ),
             );
             return;
@@ -566,15 +568,16 @@ impl<'a> Checker<'a> {
             self.fail(
                 g.range,
                 format!(
-                    "`continuable(port({port:?}))` references port {port:?}, {}",
+                    "`continuable({named})` references {} {port:?}, {}",
+                    of.kind().word(),
                     self.unsupplied(port)
                 ),
             );
             return;
         };
         let label = match site.as_deref() {
-            Some(key) => format!("`continuable(port({port:?}), site = {key:?})`"),
-            None => format!("`continuable(port({port:?}))`"),
+            Some(key) => format!("`continuable({named}, key = {key:?})`"),
+            None => format!("`continuable({named})`"),
         };
         let resolved_site = self.guaranteed_site(g.range, &label, port_decl, site.as_deref(), None);
         if let Some(resolved_key) = resolved_site {
@@ -599,7 +602,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `reaches(port, to = [...], site = ..., along = ...)`, or one of
+    /// `reaches(port, to = [...], key = ..., along = ...)`, or one of
     /// a port group's: of a declared port, of one of its sites, to edges
     /// along one axis, which `made` holds no offer of.
     fn reaches(
@@ -609,6 +612,7 @@ impl<'a> Checker<'a> {
         made: &mut Guaranteed<'a>,
     ) {
         let GuaranteeKind::Reaches {
+            of,
             port,
             to,
             site,
@@ -622,18 +626,15 @@ impl<'a> Checker<'a> {
             (Some(group), _) => {
                 format!("`reaches(port_group({group:?}))` (member {port:?})")
             }
-            (None, Some(k)) => format!("`reaches(port({port:?}), site = {k:?})`"),
-            (None, None) => format!("`reaches(port({port:?}))`"),
+            (None, Some(k)) => format!("`reaches({}, key = {k:?})`", of.written(port)),
+            (None, None) => format!("`reaches({})`", of.written(port)),
         };
         if let Some(key) = site.as_deref()
             && key.is_empty()
         {
             self.fail(
                 g.range,
-                format!(
-                    "{decl_label} passed an empty `site` key; omit `site` to select a \
-                     port's sole site"
-                ),
+                format!("{decl_label} passed an empty `key`; omit `key` to select the sole site"),
             );
             return;
         }
@@ -760,7 +761,7 @@ impl<'a> Checker<'a> {
                     "`reaches(port_group({group:?}))` member {name:?} declares \
                      {} sites ({}): `reaches` requires exactly one \
                      site on each member port; declare individual \
-                     `reaches(port({name:?}), site = ..., to = ...)` guarantees \
+                     `reaches(port({name:?}), key = ..., to = ...)` guarantees \
                      instead",
                     sites.len(),
                     available()
@@ -770,7 +771,7 @@ impl<'a> Checker<'a> {
             self.fail(
                 range,
                 format!(
-                    "{label} omits `site`, which is ambiguous because \
+                    "{label} omits `key`, which is ambiguous because \
                      port {name:?} declares {} sites ({})",
                     sites.len(),
                     available()
@@ -960,15 +961,16 @@ impl<'a> Checker<'a> {
                         .collect::<Vec<_>>()
                         .join(", ")
                 };
+                let dest = self.facts.crossing().written(dest_net);
                 let suggest = if let Some(group) = from_group {
                     format!(
                         "exclude rewritten member `{instance}.{child_port}` with \
                          `forward_group(part({instance:?}), {group:?}, without = [{child_port:?}])` and \
-                         declare `expose(port({dest_net:?}), contact_set({row_name}, net({dest_net:?}), ...))`"
+                         declare `expose({dest}, contact_set({row_name}, net({dest_net:?}), ...))`"
                     )
                 } else {
                     format!(
-                        "use `expose(port({dest_net:?}), contact_set({row_name}, net({dest_net:?}), ...))` \
+                        "use `expose({dest}, contact_set({row_name}, net({dest_net:?}), ...))` \
                          instead"
                     )
                 };
@@ -977,7 +979,7 @@ impl<'a> Checker<'a> {
                     format!(
                         "{source_desc} cannot whole-forward `{instance}.{child_port}` through \
                          private subcell `{sub}` placed in {row_name}: `{sub}` declares an \
-                         explicit `expose(port({dest_net:?}), ...)` (site keys: {keys_desc}), which \
+                         explicit `expose(net({dest_net:?}), ...)` (site keys: {keys_desc}), which \
                          breaks the whole-forward chain; {suggest}"
                     ),
                 );

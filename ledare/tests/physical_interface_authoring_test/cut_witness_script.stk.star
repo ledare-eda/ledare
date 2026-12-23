@@ -25,11 +25,11 @@ def inner():
     above(s_mid, s_vss, name = "m4_stack")
 
     return interface(
-        ports = [
-            expose(port("a"), x1.port("a").site()),
-            expose(port("y"), x2.port("y").site()),
-            expose(port("vdd"), union(x1.port("vdd").site(), x2.port("vdd").site())),
-            expose(port("vss"), x1.port("vss").site()),
+        exports = [
+            expose(net("a"), x1.port("a").site()),
+            expose(net("y"), x2.port("y").site()),
+            expose(net("vdd"), union(x1.port("vdd").site(), x2.port("vdd").site())),
+            expose(net("vss"), x1.port("vss").site()),
         ],
     )
 
@@ -42,7 +42,7 @@ def layout():
     stage = cell("stage", subcell(inner))
     placed = place_rows([stage])
     inst = placed.cell(subcell(inner))
-    supply = terminal("vdd_t", source = inst.port("vdd").site())
+    supply = terminal("vdd_t", source = inst.site(net("vdd")))
     v = land("v", supply, top = "m2")
     feed = segment(
         "feed",
@@ -53,10 +53,10 @@ def layout():
     )
     statement(line_at(midline(feed), x = {"gf180mcuD": 0, "sky130A": 260}[pdk()]))
     return interface(
-        ports = [
-            expose(port("a"), inst.port("a").site()),
-            expose(port("y"), inst.port("y").site()),
+        exports = [
+            expose(port("a"), inst.site(net("a"))),
+            expose(port("y"), inst.site(net("y"))),
             expose(port("vdd"), run(feed)),
-            expose(port("vss"), inst.port("vss").site()),
+            expose(port("vss"), inst.site(net("vss"))),
         ],
     )

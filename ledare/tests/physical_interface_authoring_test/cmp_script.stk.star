@@ -22,12 +22,12 @@ def layout():
     xl = placed.cell(part("XL"))
     xr = placed.cell(part("XR"))
 
-    # Feed both required `vdd` sites on each child via `only_sites` and
-    # `without_sites` (skipping optional `bus` by default).
-    [vdd_ll_c] = contacts(left_buf, net("vdd"), only_sites = ["left"])
-    [vdd_lr_c] = contacts(left_buf, net("vdd"), without_sites = ["left"])
-    [vdd_rl_c] = contacts(right_buf, net("vdd"), only_sites = ["left"])
-    [vdd_rr_c] = contacts(right_buf, net("vdd"), without_sites = ["left"])
+    # Feed both required `vdd` sites on each child by their keys, and leave the
+    # optional `bus`.
+    [vdd_ll_c] = contacts(left_buf, net("vdd"), key = "left")
+    [vdd_lr_c] = contacts(left_buf, net("vdd"), key = "right")
+    [vdd_rl_c] = contacts(right_buf, net("vdd"), key = "left")
+    [vdd_rr_c] = contacts(right_buf, net("vdd"), key = "right")
     a_vdd_ll = access("a_vdd_ll", vdd_ll_c, layer = "m4", side = "up")
     a_vdd_lr = access("a_vdd_lr", vdd_lr_c, layer = "m4", side = "up")
     a_vdd_rl = access("a_vdd_rl", vdd_rl_c, layer = "m4", side = "up")
@@ -50,7 +50,7 @@ def layout():
     above(vdd_mid, bound(left_buf), vss_mid, name = "vdd_vss_band")
 
     return interface(
-        ports = [
+        exports = [
             expose(port("al"), xl.port("a").site()),
             expose(port("ar"), xr.port("a").site()),
             expose(port("yl"), xl.port("y").site()),

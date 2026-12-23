@@ -69,7 +69,7 @@ fn a_cells_pin_enters_the_graph_with_what_meets_it() {
          rise = land(\"vss_rise\", vss, top = \"m2\")\n\
          segment(\"vss_up\", rise, boundary(\"vss_top\", layer = \"m2\", side = \"top\"), \
          layer = \"m2\", direction = \"up\")\n\
-         return interface(ports = [expose(port(\"vdd\"), vdd)])\n"
+         return interface(exports = [expose(port(\"vdd\"), vdd)])\n"
     ));
     let outputs = run(&dac_inputs(&text)).unwrap_or_else(|e| panic!("{e:?}"));
     let graph = outputs
@@ -116,7 +116,7 @@ fn exports_of_one_port_are_one_entry_in_their_order() {
     let text = program(&format!(
         "{DAC}arr = contacts(arrays, net(\"vss\"))\n\
          return interface(\n\
-             ports = [\n\
+             exports = [\n\
                  expose(port(\"vss\"), sites = {{\"cmp\": terminal(\"a\", source = \"comparator.XC.vss\"), \
          \"xp\": arr[0], \"xn\": arr[1]}}),\n\
                  expose(port(\"vdd\"), terminal(\"b\", source = \"comparator.XC.vdd\")),\n\
@@ -467,7 +467,7 @@ fn contact_set_filters_refuse_invalid_forms_and_overlapping_meets() {
     for (body, expected) in [
         (
             "contact_set(arrays, net(\"vss\"), only = [pin(\"XP.vss\")], without = [pin(\"XN.vss\")])",
-            "`contact_set` takes `only` or `without`, not both",
+            "`contact_set` takes at most one of `only`, `without` and `key`",
         ),
         (
             "contact_set(arrays, net(\"vss\"), only = [])",

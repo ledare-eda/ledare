@@ -437,27 +437,16 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
     let def = resolve_pin_site_filter(&candidates, "sig", None, &scope, false).unwrap();
     assert_eq!(def, vec![0, 1, 3, 4, 6, 7]);
 
-    // 2. `only_sites = ["left"]` expands on EVERY participating pin (both tied pins of X1 AND renamed X2.inp)!
+    // 2. `key = "left"` expands on EVERY participating pin (both tied pins of X1 AND renamed X2.inp)!
     let only_left = resolve_pin_site_filter(
         &candidates,
         "sig",
-        Some(&PinFilter::OnlySites(vec!["left".into()])),
+        Some(&PinFilter::Key("left".into())),
         &scope,
         false,
     )
     .unwrap();
     assert_eq!(only_left, vec![0, 3, 6]);
-
-    // 3. `without_sites = ["right"]` drops `"right"` from every participating pin, keeping `"left"`.
-    let without_right = resolve_pin_site_filter(
-        &candidates,
-        "sig",
-        Some(&PinFilter::WithoutSites(vec!["right".into()])),
-        &scope,
-        false,
-    )
-    .unwrap();
-    assert_eq!(without_right, vec![0, 3, 6]);
 
     // 4. Bare pin + one of its OPTIONAL sites is ALLOWED in `only`.
     let bare_plus_opt = resolve_pin_site_filter(
@@ -503,7 +492,7 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
     .expect_err("stale key in without must fail");
     assert!(err.contains("stale"), "{err}");
 
-    // 7. Optional site rejected in `without` AND `without_sites`, explaining it is already excluded.
+    // 7. Optional site rejected in `without`, explaining it is already excluded.
     let err = resolve_pin_site_filter(
         &candidates,
         "sig",
@@ -516,23 +505,26 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
     .expect_err("optional in without must fail");
     assert!(err.contains("optional"), "{err}");
 
-    let err = resolve_pin_site_filter(
-        &candidates,
-        "sig",
-        Some(&PinFilter::WithoutSites(vec!["probe".into()])),
-        &scope,
-        false,
-    )
-    .expect_err("optional in without_sites must fail");
-    assert!(err.contains("optional"), "{err}");
-
     // 8. Empty filtered result rejected when `allow_empty_filtered == false`.
     let err = resolve_pin_site_filter(
         &candidates,
         "sig",
-        Some(&PinFilter::WithoutSites(vec![
-            "left".into(),
-            "right".into(),
+        Some(&PinFilter::Without(vec![
+            PinRef {
+                device: "X1".into(),
+                terminal: "a".into(),
+                site: None,
+            },
+            PinRef {
+                device: "X1".into(),
+                terminal: "b".into(),
+                site: None,
+            },
+            PinRef {
+                device: "X2".into(),
+                terminal: "inp".into(),
+                site: None,
+            },
         ])),
         &scope,
         false,
@@ -546,7 +538,7 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
     let err = resolve_pin_site_filter(
         &partial,
         "sig",
-        Some(&PinFilter::OnlySites(vec!["right".into()])),
+        Some(&PinFilter::Key("right".into())),
         &scope,
         false,
     )
@@ -556,7 +548,7 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
         "{err}"
     );
 
-    // 10. `only_sites` on a device row rejected.
+    // 10. `key` on a device row rejected.
     let dev_scope = TestScope {
         device_row: true,
         devices,
@@ -564,11 +556,11 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
     let err = resolve_pin_site_filter(
         &candidates,
         "sig",
-        Some(&PinFilter::OnlySites(vec!["left".into()])),
+        Some(&PinFilter::Key("left".into())),
         &dev_scope,
         false,
     )
-    .expect_err("only_sites on device row must fail");
+    .expect_err("key on device row must fail");
     assert!(err.contains("device") || err.contains("site"), "{err}");
 }
 
@@ -1662,25 +1654,25 @@ fn meet_rejects_same_placed_site_participating_in_multiple_meets() {
         source: Source::default(),
     };
 
-    // 1. Disjoint site sets (`only_sites = ["left"]` and `only_sites = ["right"]`) succeed.
+    // 1. Disjoint site sets (`key = "left"` and `key = "right"`) succeed.
     let disjoint = [
         make_meet(
-            Some(PinFilter::OnlySites(vec!["left".into()])),
-            Some(PinFilter::OnlySites(vec!["left".into()])),
+            Some(PinFilter::Key("left".into())),
+            Some(PinFilter::Key("left".into())),
         ),
         make_meet(
-            Some(PinFilter::OnlySites(vec!["right".into()])),
-            Some(PinFilter::OnlySites(vec!["right".into()])),
+            Some(PinFilter::Key("right".into())),
+            Some(PinFilter::Key("right".into())),
         ),
     ];
     instances::met(&t, LeastRows::default(), &mut make_rows(), &disjoint, &[])
         .unwrap_or_else(|e| panic!("disjoint site meets must succeed: {e:?}"));
 
-    // 2. Overlapping site selection via `only_sites` + keyed `only` is refused.
+    // 2. Overlapping site selection via `key` + keyed `only` is refused.
     let overlap_keyed = [
         make_meet(
-            Some(PinFilter::OnlySites(vec!["right".into()])),
-            Some(PinFilter::OnlySites(vec!["right".into()])),
+            Some(PinFilter::Key("right".into())),
+            Some(PinFilter::Key("right".into())),
         ),
         make_meet(
             Some(PinFilter::Only(vec![PinRef {
@@ -1709,12 +1701,12 @@ fn meet_rejects_same_placed_site_participating_in_multiple_meets() {
         "expected duplicate-meet refusal, got: {msg}"
     );
 
-    // 3. Whole-row meet + `only_sites` meet on the same site is refused.
+    // 3. Whole-row meet + `key` meet on the same site is refused.
     let overlap_whole = [
         make_meet(None, None),
         make_meet(
-            Some(PinFilter::OnlySites(vec!["left".into()])),
-            Some(PinFilter::OnlySites(vec!["left".into()])),
+            Some(PinFilter::Key("left".into())),
+            Some(PinFilter::Key("left".into())),
         ),
     ];
     let err = instances::met(
@@ -2129,7 +2121,7 @@ fn meet_refuses_nonrectangular_selected_site_and_allows_rectangular_sibling() {
                 row: "r_up".into(),
                 half: crate::declarations::Half::Whole,
                 net: "vss".into(),
-                filter: Some(PinFilter::OnlySites(vec![only_site.into()])),
+                filter: Some(PinFilter::Key(only_site.into())),
             },
             b: crate::declarations::Pins {
                 row: "r_lo".into(),
@@ -2691,7 +2683,7 @@ fn rectangular_site_with_designated_conductor_keeps_unspecified_straight_orienta
 }
 
 #[test]
-fn align_lines_private_contact_set_respects_optional_sites_and_without_sites() {
+fn align_lines_private_contact_set_respects_optional_sites_and_key() {
     use crate::declarations::{Half, Pins};
 
     let t = tech("gf180mcuD");
@@ -2969,23 +2961,23 @@ fn align_lines_private_contact_set_respects_optional_sites_and_without_sites() {
     let bus_mid_2 = i128::from(bus_pin.shape.rect.y0) + i128::from(bus_pin.shape.rect.y1);
     assert_eq!(bus_mid_2, tap_mid_2, "bus midline must match r_tap midline");
 
-    // 2. `without_sites = ["aux"]` on `vss` (required `main`, `aux` + optional `probe`)
-    //    subtracts `aux` leaving single site `main` and aligns accurately.
-    let placed_without = run_align(Pins {
+    // 2. `key = "main"` on `vss` (required `main`, `aux` + optional `probe`)
+    //    chooses the one of two required sites and aligns accurately.
+    let placed_main = run_align(Pins {
         row: "r_mid".into(),
         half: Half::Whole,
         net: "vss".into(),
-        filter: Some(PinFilter::WithoutSites(vec!["aux".into()])),
+        filter: Some(PinFilter::Key("main".into())),
     })
-    .expect("without_sites leaving one required site must succeed");
-    let tap_row_w = placed_without
+    .expect("one of two required sites must succeed");
+    let tap_row_w = placed_main
         .rows
         .iter()
         .find(|r| r.name == "r_tap")
         .expect("r_tap");
     let tap_rail_w = tap_row_w.rail.as_ref().expect("rail").shape.rect;
     let tap_mid_w_2 = i128::from(tap_rail_w.y0) + i128::from(tap_rail_w.y1);
-    let mid_row_w = placed_without
+    let mid_row_w = placed_main
         .rows
         .iter()
         .find(|r| r.name == "r_mid")
@@ -2998,7 +2990,7 @@ fn align_lines_private_contact_set_respects_optional_sites_and_without_sites() {
     let main_mid_2 = i128::from(main_pin.shape.rect.y0) + i128::from(main_pin.shape.rect.y1);
     assert_eq!(
         main_mid_2, tap_mid_w_2,
-        "remaining `main` site midline must match r_tap midline"
+        "the `main` site midline must match r_tap midline"
     );
 
     // 3. Unfiltered `contact_set(r_mid, net("vss"))` still fails cleanly when 2 required sites remain.
@@ -3015,20 +3007,6 @@ fn align_lines_private_contact_set_respects_optional_sites_and_without_sites() {
             && msg_multi.contains("main")
             && msg_multi.contains("aux"),
         "{msg_multi}"
-    );
-
-    // 4. `without_sites = ["probe"]` (optional site) is rejected by shared site-filter checks.
-    let err_opt = run_align(Pins {
-        row: "r_mid".into(),
-        half: Half::Whole,
-        net: "vss".into(),
-        filter: Some(PinFilter::WithoutSites(vec!["probe".into()])),
-    })
-    .expect_err("without_sites naming optional site must fail");
-    let msg_opt = format!("{err_opt:?}");
-    assert!(
-        msg_opt.contains("probe") && msg_opt.contains("optional"),
-        "{msg_opt}"
     );
 
     // 5. `inner(...)` and `outer(...)` part slices on a mirrored cell row select
@@ -3427,18 +3405,18 @@ fn private_subcell_disjoint_site_meets_succeed_and_overlapping_site_meets_fail()
         source: Some(line.into()),
     };
 
-    // 1. Disjoint `only_sites = ["pos"]` and `only_sites = ["neg"]` succeed.
+    // 1. Disjoint `key = "pos"` and `key = "neg"` succeed.
     let pairs = run_meets(
         true,
         vec![
             make_meet(
-                Some(PinFilter::OnlySites(vec!["pos".into()])),
-                Some(PinFilter::OnlySites(vec!["pos".into()])),
+                Some(PinFilter::Key("pos".into())),
+                Some(PinFilter::Key("pos".into())),
                 "test:1",
             ),
             make_meet(
-                Some(PinFilter::OnlySites(vec!["neg".into()])),
-                Some(PinFilter::OnlySites(vec!["neg".into()])),
+                Some(PinFilter::Key("neg".into())),
+                Some(PinFilter::Key("neg".into())),
                 "test:2",
             ),
         ],
@@ -3448,36 +3426,14 @@ fn private_subcell_disjoint_site_meets_succeed_and_overlapping_site_meets_fail()
     assert_eq!(pairs[0].len(), 1);
     assert_eq!(pairs[1].len(), 1);
 
-    // 2. Disjoint `only_sites = ["pos"]` and `without_sites = ["pos"]` succeed.
-    run_meets(
-        true,
-        vec![
-            make_meet(
-                Some(PinFilter::OnlySites(vec!["pos".into()])),
-                Some(PinFilter::OnlySites(vec!["pos".into()])),
-                "test:3",
-            ),
-            make_meet(
-                Some(PinFilter::WithoutSites(vec!["pos".into()])),
-                Some(PinFilter::WithoutSites(vec!["pos".into()])),
-                "test:4",
-            ),
-        ],
-    )
-    .expect("disjoint only_sites and without_sites private meets must succeed");
-
-    // 3. Overlapping `only_sites = ["pos", "mid"]` and `only_sites = ["mid", "neg"]` fail on `mid`.
+    // 2. A set of every default site and `key = "mid"` overlap on `mid`.
     let err = run_meets(
         false,
         vec![
+            make_meet(None, None, "test:5"),
             make_meet(
-                Some(PinFilter::OnlySites(vec!["pos".into(), "mid".into()])),
-                Some(PinFilter::OnlySites(vec!["pos".into(), "mid".into()])),
-                "test:5",
-            ),
-            make_meet(
-                Some(PinFilter::OnlySites(vec!["mid".into(), "neg".into()])),
-                Some(PinFilter::OnlySites(vec!["mid".into(), "neg".into()])),
+                Some(PinFilter::Key("mid".into())),
+                Some(PinFilter::Key("mid".into())),
                 "test:6",
             ),
         ],
@@ -4151,13 +4107,13 @@ fn checked_facing_end_meet_u_arm_alignment_mixed_side_refusal_min_width_and_non_
             "{pdk_name}: unexpected mixed-side error: {msg}"
         );
 
-        // Narrowing with `only_sites = ["bot"]` passes cleanly!
+        // Narrowing with `key = "bot"` passes cleanly!
         let mix_narrowed = Meet {
             a: Pins {
                 row: "upper".into(),
                 half: Half::Whole,
                 net: "mix".into(),
-                filter: Some(PinFilter::OnlySites(vec!["bot".into()])),
+                filter: Some(PinFilter::Key("bot".into())),
             },
             b: Pins {
                 row: "lower".into(),
@@ -4168,7 +4124,7 @@ fn checked_facing_end_meet_u_arm_alignment_mixed_side_refusal_min_width_and_non_
             source: Source::default(),
         };
         run_meet(&cells_map, &iface_map, &[sig_meet.clone(), mix_narrowed])
-            .unwrap_or_else(|e| panic!("{pdk_name}: only_sites narrowed meet must pass: {e:?}"));
+            .unwrap_or_else(|e| panic!("{pdk_name}: key narrowed meet must pass: {e:?}"));
 
         // 3. Duplicate site participation across two meets (even whole-row vs identical) fails!
         let err = run_meet(

@@ -3,7 +3,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("clkb"), clkb_pin),
             expose(port("clk"), clk_pin),
             expose(port("a"), a_pin),

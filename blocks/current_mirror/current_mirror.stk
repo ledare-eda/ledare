@@ -5,7 +5,7 @@ dummied = p().dummies > 0
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("iin"), edge_part(iin, "top")),
             expose(port("iout"), iout),
             expose(port("vss"), vss, when = dummied),

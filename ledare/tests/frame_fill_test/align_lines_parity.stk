@@ -16,16 +16,16 @@ def odd_quad():
     """Two mirrored pairs separated by 3005 nm so `twice_axis_y` has odd 5 nm grid parity."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("inp1"), w_inp1),
-                expose(port("inn1"), w_inn1),
-                expose(port("outn1"), w_outn1),
-                expose(port("outp1"), w_outp1),
-                expose(port("inp2"), w_inp2),
-                expose(port("inn2"), w_inn2),
-                expose(port("outn2"), w_outn2),
-                expose(port("outp2"), w_outp2),
-                expose(port("vss"), sites = {"left": vl, "right": vr}),
+            exports = [
+                expose(net("inp1"), w_inp1),
+                expose(net("inn1"), w_inn1),
+                expose(net("outn1"), w_outn1),
+                expose(net("outp1"), w_outp1),
+                expose(net("inp2"), w_inp2),
+                expose(net("inn2"), w_inn2),
+                expose(net("outn2"), w_outn2),
+                expose(net("outp2"), w_outp2),
+                expose(net("vss"), sites = {"left": vl, "right": vr}),
             ],
         ),
         frames = [
@@ -87,7 +87,7 @@ def odd_quad():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("inp1"), contact_set(stage, net("inp1"))),
             expose(port("inn1"), contact_set(stage, net("inn1"))),
             expose(port("outn1"), contact_set(stage, net("outn1"))),

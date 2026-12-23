@@ -405,26 +405,22 @@ impl PinRef {
 /// - `Only(pins)`: union of listed bare pins (each denoting its default
 ///   non-optional sites) and keyed `site(pin, key = key)` selectors.
 /// - `Without(pins)`: default non-optional sites minus the listed selectors.
-/// - `OnlySites(sites)`: expand each literal site key on every participating
+/// - `Key(key)`: the site of that key, optional or not, on every participating
 ///   pin of this net in the row/half.
-/// - `WithoutSites(sites)`: default non-optional sites minus the expanded keys.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PinFilter {
     Only(Vec<PinRef>),
     Without(Vec<PinRef>),
-    OnlySites(Vec<String>),
-    WithoutSites(Vec<String>),
+    Key(String),
 }
 
 impl PinFilter {
-    /// The filter keyword (`"only"`, `"without"`, `"only_sites"`, or
-    /// `"without_sites"`).
+    /// The filter keyword, `"only"`, `"without"` or `"key"`.
     pub fn keyword(&self) -> &'static str {
         match self {
             PinFilter::Only(_) => "only",
             PinFilter::Without(_) => "without",
-            PinFilter::OnlySites(_) => "only_sites",
-            PinFilter::WithoutSites(_) => "without_sites",
+            PinFilter::Key(_) => "key",
         }
     }
 
@@ -439,7 +435,7 @@ impl PinFilter {
         match self {
             PinFilter::Only(pins) => has(pins),
             PinFilter::Without(pins) => !has(pins),
-            PinFilter::OnlySites(_) | PinFilter::WithoutSites(_) => false,
+            PinFilter::Key(_) => false,
         }
     }
 
@@ -449,9 +445,7 @@ impl PinFilter {
             PinFilter::Only(pins) | PinFilter::Without(pins) => {
                 pins.iter().map(PinRef::code).collect()
             }
-            PinFilter::OnlySites(sites) | PinFilter::WithoutSites(sites) => {
-                sites.iter().map(|s| quote(s)).collect()
-            }
+            PinFilter::Key(key) => vec![quote(key)],
         }
     }
 
@@ -465,9 +459,7 @@ impl PinFilter {
                     Some(_) => pin.code(),
                 })
                 .collect(),
-            PinFilter::OnlySites(sites) | PinFilter::WithoutSites(sites) => {
-                sites.iter().map(|s| quote(s)).collect()
-            }
+            PinFilter::Key(key) => vec![quote(key)],
         }
     }
 }
@@ -513,11 +505,10 @@ pub trait FilterScope {
 /// - Bare `PinRef` denotes its pin's part of the default set.
 /// - Keyed `site(pin, key = key)` resolves against all sites (including optional),
 ///   rejecting stale keys even in `without`.
-/// - `only_sites` / `without_sites` expand each literal site key on every
-///   participating pin on `net` (including pins tied together), rejecting
-///   device rows, unnamed sites, or missing keys with occurrence, local port,
-///   and available names.
-/// - Rejects optional sites in `without` or `without_sites`.
+/// - `key` takes the site of that key on every participating pin on `net`
+///   (including pins tied together), rejecting device rows, unnamed sites, or
+///   missing keys with occurrence, local port, and available names.
+/// - Rejects optional sites in `without`.
 /// - Rejects duplicate or overlapping selections within the filter (allowing a
 ///   bare pin alongside one of its optional sites in `only`).
 ///
@@ -545,14 +536,12 @@ pub fn resolve_pin_site_filter(
         candidates,
         net,
         keyword: filter.keyword(),
-        without: matches!(filter, PinFilter::Without(_) | PinFilter::WithoutSites(_)),
+        without: matches!(filter, PinFilter::Without(_)),
         scope,
     };
     let selected = match filter {
         PinFilter::Only(list) | PinFilter::Without(list) => resolved.of_pins(list)?,
-        PinFilter::OnlySites(keys) | PinFilter::WithoutSites(keys) => {
-            resolved.of_sites(keys, allow_empty_filtered)?
-        }
+        PinFilter::Key(key) => resolved.of_key(key, allow_empty_filtered)?,
     };
     resolved.kept(&selected, allow_empty_filtered)
 }
@@ -821,34 +810,19 @@ impl FilteredSites<'_> {
         Ok(matched)
     }
 
-    /// The positions of the sites `keys` of every pin on the filter's net,
-    /// which must each have them all; none where no pin is on it and
-    /// `allow_empty`.
-    fn of_sites(&self, keys: &[String], allow_empty: bool) -> Result<BTreeSet<usize>, String> {
+    /// The positions of the site `key` of every pin on the filter's net, which
+    /// must each have it; none where no pin is on it and `allow_empty`.
+    fn of_key(&self, key: &str, allow_empty: bool) -> Result<BTreeSet<usize>, String> {
         let (candidates, net) = (self.candidates, self.net);
         let (keyword, scope) = (self.keyword, self.scope);
-        if keys.is_empty() {
-            return Err(format!(
-                "{keyword} names no site: give one or more site key names"
-            ));
+        if key.is_empty() {
+            return Err(format!("{keyword} is an empty site key"));
         }
         if scope.is_device_row() {
             return Err(format!(
                 "{keyword} cannot be used on {}: device terminals have no named sites",
                 scope.scope_name()
             ));
-        }
-        let mut seen_keys: BTreeSet<&str> = BTreeSet::new();
-        for key in keys {
-            if key.is_empty() {
-                return Err(format!("{keyword} contains an empty site key"));
-            }
-            if !seen_keys.insert(key.as_str()) {
-                return Err(format!(
-                    "{keyword} names site {} twice: name each site key once",
-                    quote(key)
-                ));
-            }
         }
 
         // Collect every participating (device, terminal) on this net in order.
@@ -891,28 +865,18 @@ impl FilteredSites<'_> {
                     scope.scope_name()
                 ));
             }
-            for key in keys {
-                let matched = self.keyed(&pin_positions, key);
-                if matched.is_empty() {
-                    return Err(format!(
-                        "{keyword} names site {}, which does not exist on instance {device} \
-                         port {} in {} (available sites: {})",
-                        quote(key),
-                        quoted(terminal),
-                        scope.scope_name(),
-                        self.available(device, terminal)
-                    ));
-                }
-                if self.without && matched.iter().any(|&pos| candidates[pos].optional_site) {
-                    return Err(format!(
-                        "{keyword} names site {}, which is an optional site on instance \
-                         {device} port {} and is already excluded by default",
-                        quote(key),
-                        quoted(terminal)
-                    ));
-                }
-                selected_positions.extend(matched);
+            let matched = self.keyed(&pin_positions, key);
+            if matched.is_empty() {
+                return Err(format!(
+                    "{keyword} names site {}, which does not exist on instance {device} port {} \
+                     in {} (available sites: {})",
+                    quote(key),
+                    quoted(terminal),
+                    scope.scope_name(),
+                    self.available(device, terminal)
+                ));
             }
+            selected_positions.extend(matched);
         }
         Ok(selected_positions)
     }
@@ -920,8 +884,8 @@ impl FilteredSites<'_> {
 
 /// The pins of a row of cells, or of a half of a mirrored one, on one of
 /// the layout's nets (declarations.proto's `PinSet`, Stick's
-/// `contact_set(row, net)`), optionally narrowed by `only`, `without`,
-/// `only_sites`, or `without_sites`.
+/// `contact_set(row, net)`), optionally narrowed by `only`, `without`
+/// or `key`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pins {
     pub row: String,

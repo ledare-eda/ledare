@@ -3,7 +3,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("vdd"), w_vdd),
             expose(port("clk"), contact_set(comparator, net("clk"))),
             expose(port("vss"), contact_set(arrays, net("vss"))),

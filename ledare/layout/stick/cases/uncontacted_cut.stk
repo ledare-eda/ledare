@@ -19,11 +19,11 @@ def stack():
     """
     return layout(
         interface = interface(
-            ports = [
-                expose(port("vss"), edge_part(vss_col, "bottom")),
-                expose(port("a"), edge_part(a_col, "top")),
-                expose(port("b"), edge_part(b_col, "top")),
-                expose(port("y"), edge_part(y_col, "top")),
+            exports = [
+                expose(net("vss"), edge_part(vss_col, "bottom")),
+                expose(net("a"), edge_part(a_col, "top")),
+                expose(net("b"), edge_part(b_col, "top")),
+                expose(net("y"), edge_part(y_col, "top")),
             ],
         ),
         frames = [
@@ -57,7 +57,7 @@ def stack():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("a"), contact_set(pair, net("a"))),
             expose(port("b"), contact_set(pair, net("b"))),
             expose(port("vss"), contact_set(pair, net("vss"))),

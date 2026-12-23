@@ -16,10 +16,10 @@ fn forward_group_forwards_each_member_whole() {
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          # Local wire tapping XC.vdd does not break forward_group.\n\
-         t_vdd = contacts(comp, net(\"vdd\"), only_sites = [\"left\"])[0]\n\
+         t_vdd = contacts(comp, net(\"vdd\"), key = \"left\")[0]\n\
          v_vdd = land(\"v_vdd\", t_vdd, top = \"m4\")\n\
          segment(\"s_vdd\", v_vdd, boundary(\"b_vdd\", layer = \"m4\", side = \"left\"), layer = \"m4\", direction = \"left\")\n\
-         return interface(ports = [forward_group(part(\"XC\"), \"supply\")])\n",
+         return interface(exports = [forward_group(part(\"XC\"), \"supply\")])\n",
     );
     let out = run(&grouped_checked_inputs(&fwd_ok))
         .unwrap_or_else(|e| panic!("forward_group must succeed: {e:?}"));
@@ -53,9 +53,9 @@ fn forward_group_without_leaves_a_member_to_a_port_of_its_own() {
         "comp = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
-         return interface(ports = [\n\
+         return interface(exports = [\n\
          \x20\x20\x20\x20forward_group(part(\"XC\"), \"supply\", without = [\"vdd\"]),\n\
-         \x20\x20\x20\x20expose(port(\"vdd\"), contact_set(comp, net(\"vdd\"), only_sites = [\"left\"])),\n\
+         \x20\x20\x20\x20expose(port(\"vdd\"), contact_set(comp, net(\"vdd\"), key = \"left\")),\n\
          ])\n",
     );
     let out_wo = run(&grouped_checked_inputs(&fwd_without))
@@ -89,7 +89,7 @@ fn port_that_a_forward_group_and_a_port_give_is_rejected_naming_both() {
             "comp = cell(\"comparator\", part(\"XC\"))\n\
              arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
              placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
-             return interface(ports = [{list_str}])\n"
+             return interface(exports = [{list_str}])\n"
         ));
         let err = err_text(&src, &grouped_checked_inputs(&src));
         assert!(
@@ -109,7 +109,7 @@ fn connect_on_a_forwarded_port_is_rejected() {
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          return interface(\n\
-         \x20\x20\x20\x20ports = [forward(pin(\"XC.vdd\"))],\n\
+         \x20\x20\x20\x20exports = [forward(pin(\"XC.vdd\"))],\n\
          \x20\x20\x20\x20requires_from_parent = [connect(port(\"vdd\"), all_sites = True)],\n\
          )\n",
     );

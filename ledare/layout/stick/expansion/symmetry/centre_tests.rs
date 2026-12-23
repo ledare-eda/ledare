@@ -227,17 +227,17 @@ fn half_turn_about_honors_keyed_and_site_filters() {
         "expected unknown-site diagnostic mentioning `bogus`, got: {errs:?}"
     );
 
-    // 3. `only_sites = ["bus"]` in `half_turn(about=...)` selects the optional site.
+    // 3. `key = "bus"` in `half_turn(about=...)` selects the optional site.
     let exp_opt = run_case(
-        r#"strap(net("vss"), contacts(pair, only_sites = ["bus"]), layer = "m4"),"#,
+        r#"strap(net("vss"), contacts(pair, key = "bus"), layer = "m4"),"#,
         r#"half_turn(
             about = [
-                contact_set(left(pair), net("vss"), only_sites = ["bus"]),
-                contact_set(right(pair), net("vss"), only_sites = ["bus"]),
+                contact_set(left(pair), net("vss"), key = "bus"),
+                contact_set(right(pair), net("vss"), key = "bus"),
             ],
         ),"#,
     )
-    .unwrap_or_else(|e| panic!("only_sites in half_turn(about=...) should succeed: {e:?}"));
+    .unwrap_or_else(|e| panic!("key in half_turn(about=...) should succeed: {e:?}"));
     let about_opt = exp_opt
         .graph
         .as_option()
@@ -270,7 +270,7 @@ fn whole_row_optional_site_strap_pairs_and_establishes_centre() {
                 pair := cells("XS | XU", mirrored = [part("XU")]),
             ],
             straps = [
-                strap(net("vss"), contacts(pair, only_sites = ["bus"]), layer = "m4"),
+                strap(net("vss"), contacts(pair, key = "bus"), layer = "m4"),
             ],
             symmetry = [
                 mirror_x(),
@@ -409,8 +409,8 @@ fn mirror_y_optional_site_centre_ignores_unjoined_same_width_default_site() {
             straps = [
                 strap(
                     net("vss"),
-                    contacts(r_top, only_sites = ["bus"]),
-                    contacts(r_bot, only_sites = ["bus"]),
+                    contacts(r_top, key = "bus"),
+                    contacts(r_bot, key = "bus"),
                     layer = "m4",
                 ),
             ],

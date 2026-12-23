@@ -24,7 +24,7 @@ def layout():
     segment("stub2", right, j2, layer = BOTTOM, direction = "down")
     both = segment("both", j1, j2, layer = BOTTOM, direction = "right")
     return interface(
-        ports = [
+        exports = [
             expose(port(name), contacts(child, net(name))[0])
             for name in ["b1", "b2", "p1", "p2", "n1", "n2"]
         ] + [expose(port("vss"), both)],

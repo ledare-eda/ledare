@@ -351,7 +351,7 @@ fn a_net_that_crosses_a_cut_is_exported_and_none_other() {
             (
                 "def s",
                 "\"tail\" crosses the cut of the subcell `s`, as \"M3\", which it doesn't own, \
-                 joins it: the subcell exports it in `interface(ports = [...])`, and it doesn't"
+                 joins it: the subcell exports it in `interface(exports = [...])`, and it doesn't"
                     .to_string()
             ),
             (
@@ -813,7 +813,7 @@ fn a_scripts_refusals_speak_its_words() {
         ran,
         [
             "\"tail\" crosses the cut of the subcell `s`, as it is a port of the block: the \
-             subcell exports it in `interface(ports = [...])`, and it doesn't",
+             subcell exports it in `interface(exports = [...])`, and it doesn't",
             "this export is of \"x\", which crosses no cut of the subcell `s`: nothing outside it \
              has \"x\", no device or instance that it doesn't own, no rail of the rest of the \
              block's layout and no port of the block, so no parent would join its pin",

@@ -694,7 +694,7 @@ fn mirror_x_scoped_to_resistors_leaves_body_joins_alone() {
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"outn\"), s_outn),
             expose(port(\"outp\"), s_outp),
             expose(port(\"com\"), s_com),
@@ -788,7 +788,7 @@ fn mirror_x_scoped_to_resistors_leaves_body_joins_alone() {
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"com\"), s_com),
         ],
     ),

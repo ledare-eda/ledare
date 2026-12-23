@@ -109,16 +109,16 @@ fn tile(
         ""
     };
     let mut ports = vec![
-        "                expose(port(\"top\"), sites = {\"l\": top_left, \"r\": top_right}),\n"
+        "                expose(net(\"top\"), sites = {\"l\": top_left, \"r\": top_right}),\n"
             .to_string(),
     ];
     for net in feet {
         ports.push(format!(
-            "                expose(port(\"{net}\"), {net}_col),\n"
+            "                expose(net(\"{net}\"), {net}_col),\n"
         ));
     }
     if frames == 2 {
-        ports.push("                expose(port(\"vss\"), low),\n".to_string());
+        ports.push("                expose(net(\"vss\"), low),\n".to_string());
     }
     format!(
         "def {name}():
@@ -141,7 +141,7 @@ fn tile(
             ),
 {second}        ],
         interface = interface(
-            ports = [
+            exports = [
 {ports}            ],
         ),
     )
@@ -192,7 +192,7 @@ fn tiled_block(defs: &str, subcells: &[(&str, &str)], rows: &[(&str, &str)]) -> 
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"vss\"), tie),
         ],
     ),
@@ -254,10 +254,10 @@ fn a_tiles_part_counts_its_units_of_a_capacitor_that_it_draws_in_part() {
             ),
         ],
         interface = interface(
-            ports = [
-                expose(port(\"top\"), sites = {\"u\": contact_set(upper, net(\"top\")), \"l\": contact_set(lower, net(\"top\"))}),
-                expose(port(\"bn\"), sites = {\"u\": contact_set(upper, net(\"bn\")), \"l\": contact_set(lower, net(\"bn\"))}),
-                expose(port(\"bp\"), sites = {\"u\": contact_set(upper, net(\"bp\")), \"l\": contact_set(lower, net(\"bp\"))}),
+            exports = [
+                expose(net(\"top\"), sites = {\"u\": contact_set(upper, net(\"top\")), \"l\": contact_set(lower, net(\"top\"))}),
+                expose(net(\"bn\"), sites = {\"u\": contact_set(upper, net(\"bn\")), \"l\": contact_set(lower, net(\"bn\"))}),
+                expose(net(\"bp\"), sites = {\"u\": contact_set(upper, net(\"bp\")), \"l\": contact_set(lower, net(\"bp\"))}),
             ],
         ),
     )
@@ -434,11 +434,11 @@ fn a_subcell_pictures_rows_of_units_only_under_whole_frame_mirror_y() {
             ),
         ],
         interface = interface(
-            ports = [
-                expose(port(\"top\"), top_col),
-                expose(port(\"bn\"), bn_col),
-                expose(port(\"bp\"), bp_col),
-                expose(port(\"vss\"), tie),
+            exports = [
+                expose(net(\"top\"), top_col),
+                expose(net(\"bn\"), bn_col),
+                expose(net(\"bp\"), bp_col),
+                expose(net(\"vss\"), tie),
             ],
         ),
     )
@@ -457,7 +457,7 @@ layout(
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"top\"), contact_set(s, net(\"top\"))),
             expose(port(\"bn\"), contact_set(s, net(\"bn\"))),
             expose(port(\"bp\"), contact_set(s, net(\"bp\"))),
@@ -546,7 +546,7 @@ fn a_net_inside_a_capacitor_drawn_in_part_crosses_each_tiles_cut_and_not_its_pla
         );
     }
     // A tile that doesn't pin it is refused, naming the capacitor's count.
-    let unpinned = defs.replacen("                expose(port(\"mid\"), mid_col),\n", "", 1);
+    let unpinned = defs.replacen("                expose(net(\"mid\"), mid_col),\n", "", 1);
     let text = tiled_block(&unpinned, &[("t0", ""), ("t1", "")], &[]);
     let refused = resolved_with(&text, &split_facts()).unwrap_err();
     assert!(
@@ -574,8 +574,8 @@ fn a_net_inside_a_capacitor_drawn_in_part_crosses_each_tiles_cut_and_not_its_pla
             ),
         ],
         interface = interface(
-            ports = [
-                expose(port(\"top\"), sites = {\"u\": contact_set(upper, net(\"top\")), \"l\": contact_set(lower, net(\"top\"))}),
+            exports = [
+                expose(net(\"top\"), sites = {\"u\": contact_set(upper, net(\"top\")), \"l\": contact_set(lower, net(\"top\"))}),
             ],
         ),
     )

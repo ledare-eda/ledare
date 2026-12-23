@@ -7,7 +7,7 @@
 """
 
 layout(
-    interface = interface(ports = [expose(port("vss"), s_vss)]),
+    interface = interface(exports = [expose(port("vss"), s_vss)]),
     frames = [
         frame(
             columns = [

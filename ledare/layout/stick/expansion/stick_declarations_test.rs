@@ -93,10 +93,10 @@ fn diagram(top: &str, load_extra: &str, load_note: &str, call: &str) -> String {
             ),
         ],
         interface = interface(
-            ports = [
-                expose(port(\"tail\"), edge_part(tail_col, \"top\")),
-                expose(port(\"bias\"), edge_part(bias_col, \"bottom\")),
-                expose(port(\"vss\"), bottom),
+            exports = [
+                expose(net(\"tail\"), edge_part(tail_col, \"top\")),
+                expose(net(\"bias\"), edge_part(bias_col, \"bottom\")),
+                expose(net(\"vss\"), bottom),
             ],
         ),
     )
@@ -124,10 +124,10 @@ def load():
             ),
         ],{load_extra}
         interface = interface(
-            ports = [
-                expose(port(\"vdd\"), top),
-                expose(port(\"outn\"), edge_part(outn_col, \"top\")),
-                expose(port(\"outp\"), edge_part(outp_col, \"top\")),
+            exports = [
+                expose(net(\"vdd\"), top),
+                expose(net(\"outn\"), edge_part(outn_col, \"top\")),
+                expose(net(\"outp\"), edge_part(outp_col, \"top\")),
             ],
         ),
     )
@@ -153,7 +153,7 @@ layout(
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
 {iface_ports}            expose(port(\"bias\"), contact_set(sources, net(\"bias\"))),
             expose(port(\"vss\"), contact_set(sources, net(\"vss\"))),
             expose(port(\"inp\"), edge_part(w_inp, \"left\")),
@@ -196,9 +196,9 @@ const PASSIVES: &str = "def network():
             ),
         ],
         interface = interface(
-            ports = [
-                expose(port(\"outp\"), s_outp),
-                expose(port(\"vss\"), s_vss),
+            exports = [
+                expose(net(\"outp\"), s_outp),
+                expose(net(\"vss\"), s_vss),
             ],
         ),
     )
@@ -217,7 +217,7 @@ layout(
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"outp\"), contact_set(net_row, net(\"outp\"))),
             expose(port(\"vss\"), contact_set(net_row, net(\"vss\"))),
         ],
@@ -265,7 +265,7 @@ layout(
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"bias\"), bias_col),
             expose(port(\"inp\"), edge_part(w_inp, \"left\")),
             expose(port(\"inn\"), edge_part(w_inn, \"right\")),
@@ -299,10 +299,10 @@ const UPPER: &str = "def upper():
             ),
         ],
         interface = interface(
-            ports = [
-                expose(port(\"vdd\"), contact_set(loads, net(\"vdd\"))),
-                expose(port(\"outn\"), contact_set(loads, net(\"outn\"))),
-                expose(port(\"outp\"), contact_set(loads, net(\"outp\"))),
+            exports = [
+                expose(net(\"vdd\"), contact_set(loads, net(\"vdd\"))),
+                expose(net(\"outn\"), contact_set(loads, net(\"outn\"))),
+                expose(net(\"outp\"), contact_set(loads, net(\"outp\"))),
             ],
         ),
     )
@@ -451,7 +451,7 @@ fn main() {
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"bias\"), bias_col),
             expose(port(\"vdd\"), top),
             expose(port(\"inp\"), edge_part(w_inp, \"left\")),

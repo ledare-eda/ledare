@@ -28,4 +28,4 @@ def layout():
         attach = {loads[0]: tails[0], loads[1]: tails[1], loads[2]: tails[2]},
         about = (loads[0], tails[0]),
     )
-    return interface(ports = [expose(port("vdd"), route.accesses[0].escape)])
+    return interface(exports = [expose(port("vdd"), route.accesses[0].escape)])

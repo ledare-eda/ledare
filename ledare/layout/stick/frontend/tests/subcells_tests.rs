@@ -112,9 +112,9 @@ def stage():
             ),
         ],
         interface = interface(
-            ports = [
-                expose(port(\"tail\"), w_tail, when = wide),
-                expose(port(\"vss\"), low),
+            exports = [
+                expose(net(\"tail\"), w_tail, when = wide),
+                expose(net(\"vss\"), low),
             ],
         ),
     )
@@ -328,9 +328,9 @@ fn half_of(rows: &str, frames: usize, outside: &str) -> String {
             ),
 {others}        ],
         interface = interface(
-            ports = [
-                expose(port(\"tail\"), w_tail),
-                expose(port(\"vss\"), low),
+            exports = [
+                expose(net(\"tail\"), w_tail),
+                expose(net(\"vss\"), low),
             ],
         ),
     )
@@ -369,7 +369,7 @@ fn a_parts_ports_are_the_nets_that_cross_its_cut() {
             ""
         };
         let outp_port = if outp_pin {
-            "                expose(port(\"outp\"), w_outp),\n"
+            "                expose(net(\"outp\"), w_outp),\n"
         } else {
             ""
         };
@@ -396,10 +396,10 @@ fn a_parts_ports_are_the_nets_that_cross_its_cut() {
             ),
         ],
         interface = interface(
-            ports = [
-                expose(port(\"tail\"), w_tail),
-{outp_port}                expose(port(\"vss\"), low),
-                expose(port(\"outn\"), own),
+            exports = [
+                expose(net(\"tail\"), w_tail),
+{outp_port}                expose(net(\"vss\"), low),
+                expose(net(\"outn\"), own),
             ],
         ),
     )
@@ -467,8 +467,10 @@ layout(
     // Without the rail, `half`'s pin of outp is of a net that crosses no cut.
     let refused = resolved_with(&text("", true), &pair_facts()).unwrap_err();
     assert!(
-        refused.iter().any(|m| m
-            .contains("port \"outp\" in `interface` does not cross this private subcell's cut")),
+        refused
+            .iter()
+            .any(|m| m
+                .contains("net \"outp\" in `interface` does not cross this private subcell's cut")),
         "{refused:?}"
     );
 }
@@ -493,7 +495,7 @@ fn a_part_has_an_axis_where_its_one_frame_has_a_row_with_a_bar() {
                  to = \"left\"))],\n",
                 "",
             )
-            .replace("                expose(port(\"tail\"), w_tail),\n", "");
+            .replace("                expose(net(\"tail\"), w_tail),\n", "");
         resolved_with(&text, &facts)
     };
     let variant = one("\"M1 | M2\"", 1).unwrap();
@@ -545,7 +547,7 @@ fn nested(
     let (half_wire_label, half_tail) = if half_tail_port {
         (
             "w_tail := ",
-            "                expose(port(\"tail\"), w_tail),\n",
+            "                expose(net(\"tail\"), w_tail),\n",
         )
     } else {
         ("", "")
@@ -554,7 +556,7 @@ fn nested(
         String::new()
     } else {
         format!(
-            "\n        interface = interface(\n            ports = [\n{whole_ports}            ],\n        ),"
+            "\n        interface = interface(\n            exports = [\n{whole_ports}            ],\n        ),"
         )
     };
     format!(
@@ -594,8 +596,8 @@ def half():
             ),
         ],
         interface = interface(
-            ports = [
-{half_tail}                expose(port(\"vss\"), low),
+            exports = [
+{half_tail}                expose(net(\"vss\"), low),
             ],
         ),
     )
@@ -634,7 +636,7 @@ fn a_subcell_inside_a_subcell_is_owned_by_its_placer_and_pinned_at_every_level()
     let text = nested(
         true,
         &format!("{WHOLE_TAIL}                    low := rail(net(\"vss\")),\n"),
-        "                expose(port(\"vss\"), low),\n",
+        "                expose(net(\"vss\"), low),\n",
         1,
         "",
     );
@@ -700,7 +702,7 @@ fn a_net_that_crosses_a_cut_is_pinned_at_every_level_and_no_other() {
     let mut facts = pair_facts();
     facts.pairs = vec![("M1".into(), "M2".into())];
     let low = "                    low := rail(net(\"vss\")),\n";
-    let low_port = "                expose(port(\"vss\"), low),\n";
+    let low_port = "                expose(net(\"vss\"), low),\n";
     // `whole` draws metal of tail, its column from edge to edge, its pin
     // as nothing else joins it, which `half` doesn't pin: refused in
     // `half`, naming the metal of `whole`'s that crosses its cut.
@@ -708,7 +710,7 @@ fn a_net_that_crosses_a_cut_is_pinned_at_every_level_and_no_other() {
         &nested(
             false,
             low,
-            &format!("{low_port}                expose(port(\"tail\"), tail_col),\n"),
+            &format!("{low_port}                expose(net(\"tail\"), tail_col),\n"),
             1,
             "",
         )
@@ -742,8 +744,9 @@ fn a_net_that_crosses_a_cut_is_pinned_at_every_level_and_no_other() {
     )
     .unwrap_err();
     assert!(
-        lone.iter().any(|m| m
-            .contains("port \"tail\" in `interface` does not cross this private subcell's cut")),
+        lone.iter()
+            .any(|m| m
+                .contains("net \"tail\" in `interface` does not cross this private subcell's cut")),
         "{lone:?}"
     );
     // `whole` pins tail, which nothing outside it joins: refused in
@@ -753,7 +756,7 @@ fn a_net_that_crosses_a_cut_is_pinned_at_every_level_and_no_other() {
             true,
             &format!("{WHOLE_TAIL}{low}"),
             &format!(
-                "{low_port}                expose(port(\"tail\"), edge_part(tail_col, \"top\")),\n"
+                "{low_port}                expose(net(\"tail\"), edge_part(tail_col, \"top\")),\n"
             ),
             1,
             "",
@@ -768,8 +771,10 @@ fn a_net_that_crosses_a_cut_is_pinned_at_every_level_and_no_other() {
     )
     .unwrap_err();
     assert!(
-        pinned.iter().any(|m| m
-            .contains("port \"tail\" in `interface` does not cross this private subcell's cut")),
+        pinned
+            .iter()
+            .any(|m| m
+                .contains("net \"tail\" in `interface` does not cross this private subcell's cut")),
         "{pinned:?}"
     );
 }
@@ -792,7 +797,7 @@ fn a_placer_of_a_pair_has_its_callees_axis_or_none() {
     let text = nested(
         true,
         WHOLE_TAIL,
-        "                expose(port(\"vss\"), low1),\n",
+        "                expose(net(\"vss\"), low1),\n",
         2,
         "\n        statements = [\n            allow_unrelated_conductors([part(\"M1\"), part(\"M2\")], why = \"a group of half's\"),\n        ],",
     );
@@ -816,7 +821,7 @@ fn a_placer_of_a_pair_has_its_callees_axis_or_none() {
     let turned = nested(
         true,
         WHOLE_TAIL,
-        "                expose(port(\"vss\"), contact_set(halves, net(\"vss\"))),\n",
+        "                expose(net(\"vss\"), contact_set(halves, net(\"vss\"))),\n",
         1,
         "",
     )
@@ -834,7 +839,7 @@ fn a_placer_of_a_pair_has_its_callees_axis_or_none() {
     let turned = nested(
         true,
         WHOLE_TAIL,
-        "                expose(port(\"vss\"), contact_set(halves, net(\"vss\"))),\n",
+        "                expose(net(\"vss\"), contact_set(halves, net(\"vss\"))),\n",
         1,
         "",
     )
@@ -857,7 +862,7 @@ fn a_mirrored_callee_keeps_its_axis_for_its_placer() {
     let text = nested(
         true,
         &format!("{WHOLE_TAIL}                    low := rail(net(\"vss\")),\n"),
-        "                expose(port(\"vss\"), low),\n",
+        "                expose(net(\"vss\"), low),\n",
         1,
         "",
     )
@@ -975,8 +980,8 @@ fn a_quarter_turn_of_a_transitive_owner_of_a_pair_is_refused_in_a_subcells_row()
             ),
         ],
         interface = interface(
-            ports = [
-                expose(port(\"vss\"), contact_set(r, net(\"vss\"))),
+            exports = [
+                expose(net(\"vss\"), contact_set(r, net(\"vss\"))),
             ],
         ),
     )
@@ -1002,8 +1007,8 @@ fn a_quarter_turn_of_a_transitive_owner_of_a_pair_is_refused_in_a_subcells_row()
             ),
         ],
         interface = interface(
-            ports = [
-                expose(port(\"vss\"), low),
+            exports = [
+                expose(net(\"vss\"), low),
             ],
         ),
     )
@@ -1113,8 +1118,8 @@ def half():
             require(d > 0, why = \"d is positive\"),
         ],
         interface = interface(
-            ports = [
-                expose(port(\"vss\"), low),
+            exports = [
+                expose(net(\"vss\"), low),
             ],
         ),
     )

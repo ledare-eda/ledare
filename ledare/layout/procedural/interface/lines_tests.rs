@@ -20,7 +20,7 @@ fn place_rows_alignment_tuple_accepts_landmark_of_and_rejects_local_landmark() {
          )\n\
          xc = placed.cell(part(\"XC\"))\n\
          return interface(\n\
-         \x20\x20\x20\x20ports = [\n\
+         \x20\x20\x20\x20exports = [\n\
          \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vdd\"), xc.port(\"vdd\").site(\"right\")),\n\
          \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vss\"), xc.port(\"vss\").site()),\n\
          \x20\x20\x20\x20],\n\
@@ -86,7 +86,7 @@ fn designated_conductor_strip_sets_procedural_midline_bound_line() {
              left_site = xc.port(\"vdd\").site(\"left\")\n\
              statement(line_at(midline(left_site), {coord_kw} = 0))\n\
              return interface(\n\
-             \x20\x20\x20\x20ports = [\n\
+             \x20\x20\x20\x20exports = [\n\
              \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vdd\"), left_site),\n\
              \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vss\"), xc.port(\"vss\").site()),\n\
              \x20\x20\x20\x20],\n\
@@ -248,7 +248,7 @@ fn whole_run_aliases_canonicalize_to_same_bound_line_segment() {
              \x20\x20\x20\x20y_top = segment(\"y_top\", v2, boundary(\"y_top_b\", layer = \"m3\", side = \"top\"), layer = \"m3\", direction = \"up\")\n\
              \x20\x20\x20\x20statement(line_at({stmt_expr}, x = 0))\n\
              \x20\x20\x20\x20return interface(\n\
-             \x20\x20\x20\x20\x20\x20\x20\x20ports = [expose(port(\"vdd\"), vdd_rail)],\n\
+             \x20\x20\x20\x20\x20\x20\x20\x20exports = [expose(port(\"vdd\"), vdd_rail)],\n\
              \x20\x20\x20\x20\x20\x20\x20\x20landmarks = {{\"y_col\": {guar_expr}}},\n\
              \x20\x20\x20\x20\x20\x20\x20\x20guarantees = [line_at(landmark(\"y_col\"), x = 0)],\n\
              \x20\x20\x20\x20)\n"

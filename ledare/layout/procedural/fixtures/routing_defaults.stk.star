@@ -44,7 +44,7 @@ def layout():
     left_of(foot, column)
     above(bound(tail), corner, reach.landing)
     return interface(
-        ports = [
+        exports = [
             expose(port("vss"), out),
             expose(port("inp"), inp),
             expose(port("inn"), inn),

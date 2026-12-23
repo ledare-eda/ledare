@@ -28,7 +28,7 @@ def layout():
     [left_vss, right_vss] = contacts(arrays, net("vss"))
     [comp_vss] = contacts(comparator, net("vss"))
     return interface(
-        ports = [
+        exports = [
             expose(port("topn"), sites = {"array": arr_topn, "comparator": comp_topn}),
             expose(port("topp"), sites = {"array": arr_topp, "comparator": comp_topp}),
             expose(port("vdd"), comp_vdd),

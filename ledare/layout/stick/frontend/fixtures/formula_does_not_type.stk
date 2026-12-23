@@ -12,7 +12,7 @@ h = p().label == 1
 i = None == None
 layout(
     interface = interface(
-        ports = [],
+        exports = [],
         guarantees = [
             abut("up"),
         ],

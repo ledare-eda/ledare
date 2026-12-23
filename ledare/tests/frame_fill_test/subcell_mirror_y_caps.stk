@@ -17,10 +17,10 @@ def caps():
     """C1 and C2 in two capacitor rows with no middle rail, mirrored top to bottom."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("com"), com_col),
-                expose(port("outn"), s_outn),
-                expose(port("outp"), s_outp),
+            exports = [
+                expose(net("com"), com_col),
+                expose(net("outn"), s_outn),
+                expose(net("outp"), s_outp),
             ],
         ),
         frames = [
@@ -50,7 +50,7 @@ def caps():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("com"), contact_set(stage, net("com"))),
             expose(port("outn"), contact_set(stage, net("outn"))),
             expose(port("outp"), contact_set(stage, net("outp"))),

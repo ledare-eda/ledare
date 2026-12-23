@@ -32,7 +32,7 @@ fn designated_conductor_strip_sets_stick_midline_bound_line() {
     };
     let diagram = r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("bias"), p_bias),
             expose(port("inn"), p_inn),
             expose(port("inp"), p_inp),
@@ -181,7 +181,7 @@ fn straight_diode_strap_preserves_orientation_and_midline_while_bent_is_rejected
     //    rejecting `y = 0`.
     let straight_diagram = r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outn"), d_strap),
             expose(port("bias"), p_bias),
             expose(port("inn"), p_inn),
@@ -335,17 +335,17 @@ fn axis_mirror_y_uses_subcell_twice_axis_y_instead_of_arbitrary_landmark() {
             ),
         ],
         interface = interface(
-            ports = [
-                expose(port("vss"), vss_col),
-                expose(port("outp"), s_outp),
-                expose(port("outn"), s_outn),
+            exports = [
+                expose(net("vss"), vss_col),
+                expose(net("outp"), s_outp),
+                expose(net("outn"), s_outn),
             ],
         ),
     )
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("bias"), p_bias),
             expose(port("inn"), p_inn),
             expose(port("inp"), p_inp),
@@ -522,7 +522,7 @@ fn multi_piece_straight_vertical_strap_supports_subruns_vertical_axis_and_midlin
         format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("bias"), p_bias),
             expose(port("inn"), p_inn),
             expose(port("inp"), p_inp),
@@ -813,7 +813,7 @@ fn stick_expansion_reaches_segment_alias_canonicalization_and_designated_u_site_
     //    `line_at(landmark("u_arm"), ...)` vs `statements` emits identical `BoundLine`s.
     let u_text = r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("bias"), site(pin("X1.a"))),
             expose(port("inn"), col_inn),
             expose(port("inp"), col_inp),

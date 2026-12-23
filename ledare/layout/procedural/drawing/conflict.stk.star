@@ -42,7 +42,7 @@ def layout():
     above(bound(ground), drain.landing, bound(m1), name = "drain_lane")
     _both_ways(d_column, g_column)
     return interface(
-        ports = [
+        exports = [
             expose(port("d"), d_column),
             expose(port("g"), g_column),
             expose(port("s"), rail_pin),

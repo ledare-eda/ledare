@@ -676,7 +676,7 @@ pub(crate) fn resolved_contact_devices(
                     .collect();
                 out.retain(|(d, t)| !blocked.contains(&(d.as_str(), t.as_str())));
             }
-            PinFilterKind::OnlySites | PinFilterKind::WithoutSites => {}
+            PinFilterKind::Key => {}
         }
     }
     out
@@ -733,11 +733,8 @@ pub(crate) fn site_selection_on<'a>(
                 SiteSelection::ExceptKeys(keys)
             }
         }
-        PinFilterKind::OnlySites => {
-            SiteSelection::OnlyKeys(filter.sites.iter().map(|s| s.value.as_str()).collect())
-        }
-        PinFilterKind::WithoutSites => {
-            SiteSelection::ExceptKeys(filter.sites.iter().map(|s| s.value.as_str()).collect())
+        PinFilterKind::Key => {
+            SiteSelection::OnlyKeys(filter.key.iter().map(|s| s.value.as_str()).collect())
         }
     }
 }

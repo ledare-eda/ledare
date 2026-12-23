@@ -11,10 +11,10 @@ def load():
     """The load, which pins outn, outp and vdd, the nets that cross its cut."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("outn"), edge_part(outn_col, "top")),
-                expose(port("outp"), edge_part(outp_col, "top")),
-                expose(port("vdd"), top),
+            exports = [
+                expose(net("outn"), edge_part(outn_col, "top")),
+                expose(net("outp"), edge_part(outp_col, "top")),
+                expose(net("vdd"), top),
             ],
         ),
         frames = [

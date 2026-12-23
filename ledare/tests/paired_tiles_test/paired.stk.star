@@ -86,11 +86,11 @@ def tile(g):
         name = row.name + ".right",
     )
     return interface(
-        ports = [
-            expose(port("bn"), run(bn[-1])),
-            expose(port("bp"), run(side.counterpart(bn[-1]))),
+        exports = [
+            expose(net("bn"), run(bn[-1])),
+            expose(net("bp"), run(side.counterpart(bn[-1]))),
             expose(
-                port("top"),
+                net("top"),
                 sites = {
                     "left": run(top[-1]),
                     "right": run(side.counterpart(top[-1])),
@@ -99,11 +99,12 @@ def tile(g):
         ],
     )
 
-def _join(rows):
+def _join(rows, named):
     """Each net's columns of the tiles of `rows` joined, top to bottom.
 
     Each is joined straight down across the gaps between them, and returns
-    the port declarations exposing the first tile's pins.
+    the declarations exposing the first tile's pins, each net by `named`: `net`
+    in a subcell, `port` in the block's own layout.
     """
     ports = []
     for signal in ("bn", "bp", "top"):
@@ -118,9 +119,9 @@ def _join(rows):
                     direction = "down",
                 )
         if len(pins[0]) == 1:
-            ports.append(expose(port(signal), pins[0][0]))
+            ports.append(expose(named(signal), pins[0][0]))
         else:
-            ports.append(expose(port(signal), sites = {"left": pins[0][0], "right": pins[0][1]}))
+            ports.append(expose(named(signal), sites = {"left": pins[0][0], "right": pins[0][1]}))
     return ports
 
 def tiles():
@@ -130,7 +131,7 @@ def tiles():
     """
     rows = [cell("t%d" % g, subcell(tile, g)) for g in range(2)]
     place_rows(rows, gaps = [exact_gap(rows[0], rows[1], 20000)])
-    return interface(ports = _join(rows))
+    return interface(exports = _join(rows, net))
 
 def layout():
     """The two tiles, or `tiles`, over a tie, the substrate's.
@@ -155,9 +156,9 @@ def layout():
             rows + [tie],
             gaps = [exact_gap(rows[0], rows[1], 20000), exact_gap(rows[1], tie, 20000)],
         )
-        ports = _join(rows)
+        ports = _join(rows, port)
     ports.append(expose(port("vss"), terminal("tie.pin", source = "tie.rail")))
     return interface(
-        ports = ports,
+        exports = ports,
         requires_from_parent = [connect(port("top"), any_of = ["left", "right"])],
     )

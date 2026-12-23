@@ -522,7 +522,7 @@ impl<'a> Checker<'a> {
             }
             // Subcell rows have no schematic devices for `shared_pin`, so
             // compare whole-vs-half directly when neither side uses
-            // site-level filtering (`only_sites`/`without_sites`). Distinct
+            // site-level filtering (`key`). Distinct
             // site-filtered `meet` calls on the same private row and net are
             // checked for overlap on resolved placed sites during placement.
             let has_site_filter = earlier.pins.as_ref().is_some_and(PinFilter::uses_sites)

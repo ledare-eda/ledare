@@ -96,10 +96,10 @@ def unit(i):
     left_of(foot, ground, layers = ["m3"], name = "foot_ground")
     left_of(drain_column, ground, layers = ["m3"], name = "drain_ground")
     return interface(
-        ports = [
-            expose(port(gate_net), gate_column),
-            expose(port(drain_net), drain_column),
-            expose(port("vss"), ground),
+        exports = [
+            expose(net(gate_net), gate_column),
+            expose(net(drain_net), drain_column),
+            expose(net("vss"), ground),
         ],
     )
 
@@ -114,7 +114,7 @@ def slice(i):
     unit_row = cell("unit", subcell(unit, i))
     place_rows([unit_row])
     return interface(
-        ports = [expose(port(signal), contacts(unit_row, net(signal))[0]) for signal in ("g%d" % i, "d%d" % i, "vss")],
+        exports = [expose(net(signal), contacts(unit_row, net(signal))[0]) for signal in ("g%d" % i, "d%d" % i, "vss")],
     )
 
 def layout():
@@ -145,4 +145,4 @@ def layout():
         for k in range(len(lands) - 1)
     ]
     ports.append(expose(port("vss"), joins[0]))
-    return interface(ports = ports)
+    return interface(exports = ports)

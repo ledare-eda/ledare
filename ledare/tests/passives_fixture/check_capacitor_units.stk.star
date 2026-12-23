@@ -28,7 +28,7 @@ def layout():
     track = segment("b_track", v0, v1, layer = above_plate, direction = "right")
     above(bound(units), track, bound(tie), name = "channel")
     return interface(
-        ports = [
+        exports = [
             expose(port("top"), top_run),
             expose(port("bottom"), track),
             expose(port("vss"), terminal("tie_rail", source = "tie.rail")),

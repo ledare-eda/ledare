@@ -18,10 +18,10 @@ def upper():
     """
     return layout(
         interface = interface(
-            ports = [
-                expose(port("vss"), vss_pin),
-                expose(port("in1"), in_pin),
-                expose(port("out1"), out_pin),
+            exports = [
+                expose(net("vss"), vss_pin),
+                expose(net("in1"), in_pin),
+                expose(net("out1"), out_pin),
             ],
         ),
         frames = [
@@ -58,9 +58,9 @@ def wrap():
     """`capped` alone, its pins passed through."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("in2"), contact_set(x, net("in2"))),
-                expose(port("out2"), contact_set(x, net("out2"))),
+            exports = [
+                expose(net("in2"), contact_set(x, net("in2"))),
+                expose(net("out2"), contact_set(x, net("out2"))),
             ],
         ),
         frames = [
@@ -80,7 +80,7 @@ def wrap():
 def capped():
     """C2, turned 90 in its row, pinning in2 and out2."""
     return layout(
-        interface = interface(ports = [expose(port("in2"), in_pin), expose(port("out2"), out_pin)]),
+        interface = interface(exports = [expose(net("in2"), in_pin), expose(net("out2"), out_pin)]),
         frames = [
             frame(
                 columns = [
@@ -103,7 +103,7 @@ def capped():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("vss"), contact_set(a, net("vss"))),
             expose(port("in1"), contact_set(a, net("in1"))),
             expose(port("out1"), contact_set(a, net("out1"))),

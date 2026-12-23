@@ -22,7 +22,7 @@ def layout():
     segment("stub2", right, j2, layer = "m4", direction = "down")
     both = segment("both", j1, j2, layer = "m4", direction = "right")
     return interface(
-        ports = [
+        exports = [
             expose(port("b1"), contacts(child, net("b1"))[0]),
             expose(port("b2"), contacts(child, net("b2"))[0]),
             expose(port("vss"), both),

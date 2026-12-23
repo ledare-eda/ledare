@@ -11,10 +11,10 @@ def tail():
     """M0 over its tap."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("bias"), edge_part(g_col, "top")),
-                expose(port("tail"), edge_part(d_col, "top")),
-                expose(port("vss"), edge_part(s_col, "top")),
+            exports = [
+                expose(net("bias"), edge_part(g_col, "top")),
+                expose(net("tail"), edge_part(d_col, "top")),
+                expose(net("vss"), edge_part(s_col, "top")),
             ],
         ),
         frames = [

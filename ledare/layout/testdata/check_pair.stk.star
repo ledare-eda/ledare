@@ -75,7 +75,7 @@ def layout():
     )
 
     return interface(
-        ports = [
+        exports = [
             expose(port("d1"), c_d),
             expose(port("g1"), c_g),
             expose(port("g2"), c_h),

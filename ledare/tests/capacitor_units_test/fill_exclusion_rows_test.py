@@ -136,7 +136,7 @@ def layout():
     g_col = segment("g_col", g_reach.landing, boundary("g_top", layer = "m3", side = "top"), layer = "m3", direction = "up")
     d_col = segment("d_col", d_reach.landing, boundary("d_bot", layer = "m3", side = "bottom"), layer = "m3", direction = "down")
     vss_col = segment("vss_col", vss_via, boundary("vss_top", layer = "m3", side = "top"), layer = "m3", direction = "up")
-    return interface(ports = [expose(port("g"), g_col), expose(port("d"), d_col), expose(port("vss"), vss_col)])
+    return interface(exports = [expose(port("g"), g_col), expose(port("d"), d_col), expose(port("vss"), vss_col)])
 """
 
 
@@ -500,7 +500,7 @@ def layout():
     vss_col = _column("vss", [vss_drop])
     left_of(bound(upper), b1_col, vss_col, name = "cols.upper")
     left_of(bound(lower), b1_col, name = "cols.lower")
-    return interface(ports = [expose(port("top"), run(top_col)), expose(port("b1"), run(b1_col)), expose(port("vss"), run(vss_col))])
+    return interface(exports = [expose(port("top"), run(top_col)), expose(port("b1"), run(b1_col)), expose(port("vss"), run(vss_col))])
 """
 
 
@@ -517,7 +517,7 @@ def _two_caps_diagram(split: bool) -> str:
     return (
         "layout(\n"
         "    interface = interface(\n"
-        "        ports = [\n"
+        "        exports = [\n"
         '            expose(port("a1"), a1_pin),\n'
         '            expose(port("a2"), a2_pin),\n'
         '            expose(port("b1"), b1_pin),\n'
@@ -567,7 +567,7 @@ def _two_caps_script(split: bool) -> str:
         '    c2 = capacitors("c2", "C2", contacts = "right")\n'
         f"{statements}"
         "    place_rows([c1, c2])\n"
-        "    return interface(ports = [\n"
+        "    return interface(exports = [\n"
         '        expose(port("a1"), contacts(c1, net("a1"))[0]),\n'
         '        expose(port("b1"), contacts(c1, net("b1"))[0]),\n'
         '        expose(port("a2"), contacts(c2, net("a2"))[0]),\n'
@@ -672,7 +672,7 @@ def layout():
     lower = capacitors("lower", "C2", contacts = "right")
     exclude_fill(upper, lower, why = "outer capacitor rows")
     place_rows([upper, mid, lower])
-    return interface(ports = [
+    return interface(exports = [
         expose(port("a1"), contacts(upper, net("a1"))[0]),
         expose(port("b1"), contacts(upper, net("b1"))[0]),
         expose(port("a2"), contacts(lower, net("a2"))[0]),
@@ -727,7 +727,7 @@ def layout():
     exclude_fill(l0, r1, why = "first diagonal")
     exclude_fill(r0, l1, why = "second diagonal")
     place_rows([left, right], align = "bottom")
-    return interface(ports = [
+    return interface(exports = [
         expose(port("a1"), contacts(l0, net("a1"))[0]),
         expose(port("b1"), contacts(l0, net("b1"))[0]),
         expose(port("a2"), contacts(l1, net("a2"))[0]),
@@ -768,7 +768,7 @@ def layout():
     blk_row = cell("blk_row", part("X1"))
     exclude_fill(cap_row, blk_row, why = "capacitor row and placed block together")
     place_rows([cap_row, blk_row])
-    return interface(ports = [
+    return interface(exports = [
         expose(port("cap_a"), contacts(cap_row, net("cap_a"))[0]),
         expose(port("cap_b"), contacts(cap_row, net("cap_b"))[0]),
     ] + [expose(port(signal), contacts(blk_row, net(signal))[0]) for signal in ["x_top", "x_b0", "x_b1", "x_bd", "vss"]])
@@ -806,7 +806,7 @@ def layout():
         layer = "m3",
         direction = "up",
     )
-    return interface(ports = [
+    return interface(exports = [
         expose(port("cap_a"), contacts(mid_cap, net("cap_a"))[0]),
         expose(port("cap_b"), contacts(mid_cap, net("cap_b"))[0]),
         expose(port("vss"), vss_join),
@@ -897,7 +897,7 @@ def layout():
     left_of(bound(mid), b1_col, name = "cols.mid")
     left_of(bound(lower), b1_col, name = "cols.lower")
 
-    return interface(ports = [
+    return interface(exports = [
         expose(port("top"), run(top_col)),
         expose(port("b1"), run(b1_col)),
     ] + [expose(port(signal), contacts(mid, net(signal))[0]) for signal in ["cell_d", "cell_g", "vss"]])
@@ -935,7 +935,7 @@ def layout():
             least_gap(mid_cap, bot_blk, 25000),
         ],
     )
-    return interface(ports = [
+    return interface(exports = [
         expose(port("a1"), contacts(mid_cap, net("a1"))[0]),
         expose(port("b1"), contacts(mid_cap, net("b1"))[0]),
         expose(port("a2"), contacts(side_cap, net("a2"))[0]),

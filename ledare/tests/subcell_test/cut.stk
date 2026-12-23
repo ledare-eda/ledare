@@ -17,10 +17,10 @@ def ringed():
     """
     return layout(
         interface = interface(
-            ports = [
-                expose(port("d"), edge_part(d_col, "bottom")),
-                expose(port("s"), s_col),
-                expose(port("g"), edge_part(g_col, "top")),
+            exports = [
+                expose(net("d"), edge_part(d_col, "bottom")),
+                expose(net("s"), s_col),
+                expose(net("g"), edge_part(g_col, "top")),
             ],
         ),
         frames = [
@@ -67,10 +67,10 @@ def held():
     """
     return layout(
         interface = interface(
-            ports = [
-                expose(port("d"), contact_set(x1, net("d"))),
-                expose(port("g"), contact_set(x1, net("g"))),
-                expose(port("s"), contact_set(x1, net("s"))),
+            exports = [
+                expose(net("d"), contact_set(x1, net("d"))),
+                expose(net("g"), contact_set(x1, net("g"))),
+                expose(net("s"), contact_set(x1, net("s"))),
             ],
         ),
         frames = [
@@ -89,7 +89,7 @@ def held():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("d"), edge_part(d_col, "top")),
             expose(port("s"), s_col),
             expose(port("g"), edge_part(g_col, "bottom")),

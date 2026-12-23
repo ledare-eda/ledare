@@ -316,7 +316,7 @@ pub(super) fn resolve_pin_set_single_site(
                 place,
                 format!(
                     "`contact_set({}, net({:?}), ...)` matched {} sites ({}): narrow it to a single \
-                     site with `only_sites = [...]`, `without_sites = [...]`, or `only = [...]`",
+                     site with `key = \"...\"` or `only = [...]`",
                     set.row,
                     set.net,
                     many.len(),

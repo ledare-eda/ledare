@@ -1232,6 +1232,51 @@ impl<'t> Reader<'t> {
         })
     }
 
+    /// What an entry of an interface names, the first argument of `word`: in
+    /// the block's own layout a port that its schematic declares, and in a
+    /// subcell, which has no ports, a net that leaves it ([`Crossing`]). A
+    /// derived source is either's, and holds what its diagram's text wrote,
+    /// and the shape alone of a text is read of either.
+    fn crossing(&mut self, expr: &Py, word: &str) -> Option<(Crossing, Spanned<String>)> {
+        let what = format!("`{word}`'s `port`");
+        let written = match expr {
+            Py::Call(call) => self::word(call),
+            _ => None,
+        };
+        let here = if self.local.is_some() {
+            Crossing::Net
+        } else {
+            Crossing::Port
+        };
+        let of = match written {
+            Some("port") => Crossing::Port,
+            Some("net") => Crossing::Net,
+            _ => here,
+        };
+        let name = self.named(expr, &what, of.kind())?;
+        if of != here && self.checking && !self.derived {
+            let why = match here {
+                Crossing::Net => format!(
+                    "a subcell has no ports: name the net that leaves it, `{}`",
+                    here.written(&name.value)
+                ),
+                Crossing::Port => format!(
+                    "the block's own layout names a port that its schematic declares, `{}`",
+                    here.written(if name.value.contains('.') {
+                        "inp"
+                    } else {
+                        &name.value
+                    })
+                ),
+            };
+            return self.fail(
+                name.range,
+                format!("{what} is `{}`: {why}", of.written(&name.value)),
+            );
+        }
+        Some((of, name))
+    }
+
     /// The pin in a reference, `pin("X1.vdd")`, at `what`: its name at the
     /// reference, its part's, `X1`, and its own there, `vdd`. The document
     /// holds the two apart, so a name without them is refused even where only
@@ -1577,7 +1622,7 @@ impl<'t> Reader<'t> {
             &[],
             None,
             &[
-                ("ports", true),
+                ("exports", true),
                 ("landmarks", false),
                 ("guarantees", false),
                 ("requires_from_parent", false),
@@ -1587,9 +1632,11 @@ impl<'t> Reader<'t> {
         let (label, call, _) = self.definition(expr, &["interface"], "`layout`'s `interface`")?;
         self.unlabelled(&label, "interface");
         let args = self.bind(call, "interface", &SIG)?;
-        let ports = self.each(args.keyword("ports"), "`interface`'s `ports`", |r, e| {
-            r.port_entry(e)
-        });
+        let ports = self.each(
+            args.keyword("exports"),
+            "`interface`'s `exports`",
+            |r, e| r.port_entry(e),
+        );
         let (landmarks, landmarks_range) = match args.keyword("landmarks") {
             Some(dict_expr) => {
                 let (entries, range) =
@@ -1748,7 +1795,7 @@ impl<'t> Reader<'t> {
         let (label, call, word) = self.definition(
             expr,
             &["expose", "forward", "forward_group"],
-            "`interface`'s `ports`",
+            "`interface`'s `exports`",
         )?;
         self.unlabelled(&label, word);
         match word {
@@ -1772,7 +1819,7 @@ impl<'t> Reader<'t> {
             )
         };
         let args = self.bind(call, "expose", &SIG)?;
-        let name = self.named(args.positional[0], "`expose`'s `port`", Circuit::Port)?;
+        let (of, name) = self.crossing(args.positional[0], "expose")?;
         let access_arg = args.positional.get(1).copied();
         let sites_arg = args.keyword("sites");
         let optional_arg = args.keyword("optional_sites");
@@ -1821,6 +1868,7 @@ impl<'t> Reader<'t> {
         };
         let entry = self.entry(&args);
         Some(PortDecl {
+            of,
             name,
             body,
             entry,
@@ -1923,16 +1971,7 @@ impl<'t> Reader<'t> {
         let what_pin = format!("`site`'s `pin` in {what}");
         let (_, device, terminal) = self.named_pin(args.positional[0], &what_pin)?;
         let site = match args.keyword("key") {
-            Some(key_expr) => {
-                let key = self.string(key_expr, &format!("`site`'s `key` in {what}"))?;
-                if key.value.is_empty() || !file_format::is_identifier(&key.value) {
-                    return self.fail(
-                        key.range,
-                        format!("`site` key {:?} is not a valid identifier", key.value),
-                    );
-                }
-                Some(key)
-            }
+            Some(key_expr) => Some(self.site_key(key_expr, &format!("`site`'s `key` in {what}"))?),
             None => None,
         };
         Some(PinEntry {
@@ -1941,6 +1980,18 @@ impl<'t> Reader<'t> {
             site,
             range: args.range,
         })
+    }
+
+    /// The key of a site, `what` of a call: a string that is an identifier.
+    fn site_key(&mut self, expr: &Py, what: &str) -> Option<Spanned<String>> {
+        let key = self.string(expr, what)?;
+        if key.value.is_empty() || !file_format::is_identifier(&key.value) {
+            return self.fail(
+                key.range,
+                format!("{what}: {:?} is not a valid identifier", key.value),
+            );
+        }
+        Some(key)
     }
 
     fn access_expr(&mut self, expr: &Py, what: &str) -> Option<AccessExpr> {
@@ -2055,12 +2106,7 @@ impl<'t> Reader<'t> {
                 const SIG: Sig = sig(
                     &["of"],
                     None,
-                    &[
-                        ("only", false),
-                        ("without", false),
-                        ("only_sites", false),
-                        ("without_sites", false),
-                    ],
+                    &[("only", false), ("without", false), ("key", false)],
                     false,
                 );
                 let args = self.selection(call, "contacts", &SIG, what)?;
@@ -2407,14 +2453,13 @@ impl<'t> Reader<'t> {
                 const SIG: Sig = sig(
                     &["port"],
                     None,
-                    &[("site", false), ("along", false), ("to", false)],
+                    &[("key", false), ("along", false), ("to", false)],
                     true,
                 );
                 let args = self.bind(call, "continuable", &SIG)?;
-                let port =
-                    self.named(args.positional[0], "`continuable`'s `port`", Circuit::Port)?;
-                let site = match given(args.keyword("site")) {
-                    Some(expr) => Some(self.string(expr, "`continuable`'s `site`")?),
+                let (of, port) = self.crossing(args.positional[0], "continuable")?;
+                let site = match given(args.keyword("key")) {
+                    Some(expr) => Some(self.string(expr, "`continuable`'s `key`")?),
                     None => None,
                 };
                 let along = match given(args.keyword("along")) {
@@ -2435,6 +2480,7 @@ impl<'t> Reader<'t> {
                 let entry = self.entry(&args);
                 Some(GuaranteeDecl {
                     kind: GuaranteeKind::Continuable {
+                        of,
                         port,
                         site,
                         along,
@@ -2448,31 +2494,18 @@ impl<'t> Reader<'t> {
                 const SIG: Sig = sig(
                     &["port"],
                     None,
-                    &[("to", true), ("site", false), ("along", false)],
+                    &[("to", true), ("key", false), ("along", false)],
                     true,
                 );
                 let args = self.bind(call, "reaches", &SIG)?;
-                let wanted = Wanted {
-                    what: "`reaches`'s `port`",
-                    kinds: &[Circuit::Port, Circuit::PortGroup],
-                    reach: Reach::Local,
-                };
-                let written = formulas::reference::reference(
-                    self,
-                    args.positional[0],
-                    wanted,
-                    self.checking,
-                )?;
-                let port = Spanned {
-                    value: written.name.value,
-                    range: written.range,
-                };
-                let to = self.formula(
-                    args.keyword("to").expect("required keyword `to`"),
-                    "`reaches`'s `to`",
-                )?;
-                if written.kind == Circuit::PortGroup {
-                    for keyword in ["site", "along"] {
+                let to = args.keyword("to").expect("required keyword `to`");
+                if let Py::Call(named) = args.positional[0]
+                    && self::word(named) == Some(Circuit::PortGroup.word())
+                {
+                    let group =
+                        self.named(args.positional[0], "`reaches`'s `port`", Circuit::PortGroup)?;
+                    let to = self.formula(to, "`reaches`'s `to`")?;
+                    for keyword in ["key", "along"] {
                         if let Some(expr) = args.keyword(keyword) {
                             return self.fail(
                                 span(expr.range()),
@@ -2485,13 +2518,15 @@ impl<'t> Reader<'t> {
                     }
                     let entry = self.entry(&args);
                     return Some(GuaranteeDecl {
-                        kind: GuaranteeKind::ReachesGroup { group: port, to },
+                        kind: GuaranteeKind::ReachesGroup { group, to },
                         entry,
                         range: args.range,
                     });
                 }
-                let site = match given(args.keyword("site")) {
-                    Some(expr) => Some(self.string(expr, "`reaches`'s `site`")?),
+                let (of, port) = self.crossing(args.positional[0], "reaches")?;
+                let to = self.formula(to, "`reaches`'s `to`")?;
+                let site = match given(args.keyword("key")) {
+                    Some(expr) => Some(self.string(expr, "`reaches`'s `key`")?),
                     None => None,
                 };
                 let along = match given(args.keyword("along")) {
@@ -2511,6 +2546,7 @@ impl<'t> Reader<'t> {
                 let entry = self.entry(&args);
                 Some(GuaranteeDecl {
                     kind: GuaranteeKind::Reaches {
+                        of,
                         port,
                         to,
                         site,
@@ -3314,8 +3350,7 @@ impl<'t> Reader<'t> {
             &[
                 ("only", false),
                 ("without", false),
-                ("only_sites", false),
-                ("without_sites", false),
+                ("key", false),
                 ("cuts", false),
                 ("continues", false),
             ],
@@ -3337,7 +3372,7 @@ impl<'t> Reader<'t> {
         let pins = if gate {
             None
         } else if !allow_pins {
-            for kw in ["only", "without", "only_sites", "without_sites"] {
+            for kw in ["only", "without", "key"] {
                 if let Some(expr) = args.keyword(kw) {
                     return self.fail(
                         span(expr.range()),
@@ -3379,15 +3414,14 @@ impl<'t> Reader<'t> {
         ))
     }
 
-    /// `only = [...]`, `without = [...]`, `only_sites = [...]`, or
-    /// `without_sites = [...]` on `contacts(...)` or `contact_set(...)`:
-    /// mutually exclusive non-empty lists with no duplicate entries.
+    /// `only = [...]`, `without = [...]` or `key = "..."` on `contacts(...)`
+    /// or `contact_set(...)`, one at most: a non-empty list of no duplicate,
+    /// or the key of a site.
     fn pin_filter(&mut self, args: &Args<'_>, what: &str) -> Option<Option<PinFilter>> {
         let candidates = [
             (PinFilterKind::Only, args.keyword("only")),
             (PinFilterKind::Without, args.keyword("without")),
-            (PinFilterKind::OnlySites, args.keyword("only_sites")),
-            (PinFilterKind::WithoutSites, args.keyword("without_sites")),
+            (PinFilterKind::Key, args.keyword("key")),
         ];
         let present: Vec<(PinFilterKind, &Py)> = candidates
             .into_iter()
@@ -3404,22 +3438,20 @@ impl<'t> Reader<'t> {
             return self.fail(
                 args.range,
                 format!(
-                    "{what} takes at most one of `only`, `without`, `only_sites`, or \
-                     `without_sites`, not {}",
+                    "{what} takes at most one of `only`, `without` and `key`, not {}",
                     names.join(" and ")
                 ),
             );
         }
         let (kind, expr) = present[0];
         let keyword = kind.word();
-        if kind.is_site_list() {
-            let (sites, range) =
-                self.id_string_list(expr, &format!("`{keyword}` of {what}"), true)?;
+        if kind == PinFilterKind::Key {
+            let key = self.site_key(expr, &format!("`key` of {what}"))?;
             return Some(Some(PinFilter {
                 kind,
                 pins: Vec::new(),
-                sites,
-                range,
+                range: key.range,
+                key: Some(key),
             }));
         }
         let Py::List(list) = expr else {
@@ -3492,7 +3524,7 @@ impl<'t> Reader<'t> {
         Some(Some(PinFilter {
             kind,
             pins,
-            sites: Vec::new(),
+            key: None,
             range,
         }))
     }
@@ -3564,12 +3596,7 @@ impl<'t> Reader<'t> {
                 const SIG: Sig = sig(
                     &["of", "net"],
                     None,
-                    &[
-                        ("only", false),
-                        ("without", false),
-                        ("only_sites", false),
-                        ("without_sites", false),
-                    ],
+                    &[("only", false), ("without", false), ("key", false)],
                     false,
                 );
                 let args = self.bind(call, "contact_set", &SIG)?;

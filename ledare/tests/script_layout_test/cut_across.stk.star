@@ -146,12 +146,12 @@ def _pair(devices, gates, drains):
     allow_min_space(nets = [net(drain_net)], layers = ["m3"], why = "the fixture's drains keep the least space")
     allow_min_space(nets = [net(drain_image)], layers = ["m3"], why = "the fixture's drains keep the least space")
     return interface(
-        ports = [
-            expose(port(gate_net), gate_column),
-            expose(port(gate_image), side.counterpart(gate_column)),
-            expose(port(drain_net), drain_column),
-            expose(port(drain_image), side.counterpart(drain_column)),
-            expose(port("vss"), sites = {"left": ground, "right": side.counterpart(ground)}),
+        exports = [
+            expose(net(gate_net), gate_column),
+            expose(net(gate_image), side.counterpart(gate_column)),
+            expose(net(drain_net), drain_column),
+            expose(net(drain_image), side.counterpart(drain_column)),
+            expose(net("vss"), sites = {"left": ground, "right": side.counterpart(ground)}),
         ],
     )
 
@@ -223,7 +223,7 @@ def layout():
     # at its bottom edge.
     vss_pins = contacts(top_row, net("vss"))
     return interface(
-        ports = [
+        exports = [
             expose(port("inp"), contacts(top_row, net("inp"))[0]),
             expose(port("inn"), contacts(top_row, net("inn"))[0]),
             expose(port("vss"), sites = {"left": vss_pins[0], "right": vss_pins[1]}),

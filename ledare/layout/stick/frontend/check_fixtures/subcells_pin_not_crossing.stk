@@ -11,10 +11,10 @@ def divider():
     """R1 and R2, from outp to vss through mid."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("outp"), edge_part(outp_col, "top")),
-                expose(port("mid"), sites = {"c": edge_part(mid_col, "top"), "s": s_mid}),
-                expose(port("vss"), body),
+            exports = [
+                expose(net("outp"), edge_part(outp_col, "top")),
+                expose(net("mid"), sites = {"c": edge_part(mid_col, "top"), "s": s_mid}),
+                expose(net("vss"), body),
             ],
             requires_from_parent = [
                 connect(port("mid"), all_sites = True),

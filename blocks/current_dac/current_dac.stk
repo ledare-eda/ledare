@@ -6,7 +6,7 @@ ibias_drain_cuts = "two_y" if gf180 else None
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("ibias"), edge_part(ibias, "bottom")),
             expose(port("vdd"), edge_part(vdd, "bottom")),
             expose(port("vss"), between_joins(ground_right, r3_vss, r2_vss)),

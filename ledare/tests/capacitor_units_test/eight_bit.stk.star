@@ -169,7 +169,7 @@ def layout():
     for row in rows:
         left_of(name = "columns." + row.name, *([bound(row)] + columns))
     return interface(
-        ports = [expose(port("top"), run(top_column))] +
-                [expose(port(signal), run(col)) for signal, col in zip(bit_nets, bit_columns)] +
-                [expose(port("vss"), run(vss_column))],
+        exports = [expose(port("top"), run(top_column))] +
+                  [expose(port(signal), run(col)) for signal, col in zip(bit_nets, bit_columns)] +
+                  [expose(port("vss"), run(vss_column))],
     )

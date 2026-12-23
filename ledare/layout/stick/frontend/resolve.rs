@@ -471,8 +471,8 @@ pub fn resolve_derived(
                     diagnostics.push(Diagnostic::new(
                         document.layout.range,
                         format!(
-                            "the derived source of the subcell `{}` pins {pins:?}, where its \
-                             part's ports, the nets that cross its cut, are {:?}",
+                            "the derived source of the subcell `{}` pins {pins:?}, where \
+                             the nets that cross its cut are {:?}",
                             part.name, part.ports
                         ),
                     ));
@@ -1778,6 +1778,7 @@ impl<'a> Builder<'a> {
     }
 
     fn interface(&mut self, iface: &doc::Interface) -> Interface {
+        let crossing = self.facts.crossing();
         let mut ports = Vec::new();
         for entry in &iface.ports {
             if !self.exists(entry.entry()) {
@@ -1823,6 +1824,7 @@ impl<'a> Builder<'a> {
                         }
                     };
                     ports.push(PortDecl {
+                        of: port.of,
                         name: port.name.value.clone(),
                         body,
                         range: port.range,
@@ -1864,6 +1866,7 @@ impl<'a> Builder<'a> {
                         continue;
                     };
                     ports.push(PortDecl {
+                        of: crossing,
                         name: net.to_string(),
                         body: PortBody::Forward {
                             instance: fwd.instance.clone(),
@@ -1958,6 +1961,7 @@ impl<'a> Builder<'a> {
                             continue;
                         };
                         ports.push(PortDecl {
+                            of: crossing,
                             name: net.to_string(),
                             body: PortBody::Forward {
                                 instance: fg.instance.value.clone(),
@@ -2011,6 +2015,7 @@ impl<'a> Builder<'a> {
                     }
                 }
                 doc::GuaranteeKind::Continuable {
+                    of,
                     port,
                     site,
                     along,
@@ -2026,6 +2031,7 @@ impl<'a> Builder<'a> {
                     let to_resolved = self.keyword(to).and_then(|word| Edge::new(&word));
                     guarantees.push(GuaranteeDecl {
                         kind: GuaranteeKind::Continuable {
+                            of: *of,
                             port: port.value.clone(),
                             site: site.as_ref().map(|s| s.value.clone()),
                             along: along_resolved,
@@ -2035,12 +2041,13 @@ impl<'a> Builder<'a> {
                     });
                 }
                 doc::GuaranteeKind::Reaches {
+                    of,
                     port,
                     to,
                     site,
                     along,
                 } => {
-                    let written = Circuit::Port.written(&port.value);
+                    let written = of.written(&port.value);
                     let Some(raw_edges) = self.value(to) else {
                         continue;
                     };
@@ -2083,6 +2090,7 @@ impl<'a> Builder<'a> {
                     };
                     guarantees.push(GuaranteeDecl {
                         kind: GuaranteeKind::Reaches {
+                            of: *of,
                             port: port.value.clone(),
                             to: resolved_edges,
                             site: site.as_ref().map(|s| s.value.clone()),
@@ -2099,8 +2107,8 @@ impl<'a> Builder<'a> {
                             g.range,
                             format!(
                                 "`reaches({written})` cannot be used in a private subcell: \
-                                 private subcells have no local schematic port groups; declare \
-                                 `reaches(port(...), ...)` for each port instead"
+                                 a subcell has no ports, so no port groups; declare \
+                                 `reaches(net(...), ...)` for each net instead"
                             ),
                         );
                         continue;
@@ -2149,6 +2157,7 @@ impl<'a> Builder<'a> {
                     for member in members {
                         guarantees.push(GuaranteeDecl {
                             kind: GuaranteeKind::Reaches {
+                                of: crossing,
                                 port: member.name.clone(),
                                 to: resolved_edges.clone(),
                                 site: None,

@@ -13,11 +13,11 @@ def cut():
     """Explicit-interface private subcell hiding `X1.vdd:right` behind `optional_sites`."""
     return layout(
         interface = interface(
-            ports = [
+            exports = [
                 forward(pin("X1.a")),
                 forward(pin("X1.y")),
                 expose(
-                    port("vdd"),
+                    net("vdd"),
                     sites = {
                         "left": site(pin("X1.vdd"), key = "left"),
                         "right": site(pin("X1.vdd"), key = "right"),
@@ -43,7 +43,7 @@ def cut():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             forward(pin("X1.a")),
             forward(pin("X1.y")),
             expose(port("vdd"), contact_set(stage, net("vdd"))),

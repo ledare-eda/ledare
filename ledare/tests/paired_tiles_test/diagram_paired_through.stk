@@ -18,10 +18,10 @@ def t0():
     """One unit of C1 and one of C2, mirrored about the tile's axis, as `tile(0)` draws them."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("bn"), bn_col),
-                expose(port("bp"), bp_col),
-                expose(port("top"), s_top),
+            exports = [
+                expose(net("bn"), bn_col),
+                expose(net("bp"), bp_col),
+                expose(net("top"), s_top),
             ],
         ),
         frames = [
@@ -60,10 +60,10 @@ def t1():
     """One unit of C1 and one of C2, mirrored about the tile's axis, as `tile(1)` draws them."""
     return layout(
         interface = interface(
-            ports = [
-                expose(port("bn"), bn_col),
-                expose(port("bp"), bp_col),
-                expose(port("top"), s_top),
+            exports = [
+                expose(net("bn"), bn_col),
+                expose(net("bp"), bp_col),
+                expose(net("top"), s_top),
             ],
         ),
         frames = [
@@ -104,23 +104,23 @@ def tiles():
     """
     return layout(
         interface = interface(
-            ports = [
+            exports = [
                 expose(
-                    port("bn"),
+                    net("bn"),
                     sites = {
                         "upper": contact_set(upper, net("bn")),
                         "lower": contact_set(lower, net("bn")),
                     },
                 ),
                 expose(
-                    port("bp"),
+                    net("bp"),
                     sites = {
                         "upper": contact_set(upper, net("bp")),
                         "lower": contact_set(lower, net("bp")),
                     },
                 ),
                 expose(
-                    port("top"),
+                    net("top"),
                     sites = {
                         "upper": contact_set(upper, net("top")),
                         "lower": contact_set(lower, net("top")),
@@ -162,26 +162,26 @@ def tiles():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(
                 port("bn"),
                 sites = {
-                    "upper": contact_set(col, net("bn"), only_sites = ["upper"]),
-                    "lower": contact_set(col, net("bn"), only_sites = ["lower"]),
+                    "upper": contact_set(col, net("bn"), key = "upper"),
+                    "lower": contact_set(col, net("bn"), key = "lower"),
                 },
             ),
             expose(
                 port("bp"),
                 sites = {
-                    "upper": contact_set(col, net("bp"), only_sites = ["upper"]),
-                    "lower": contact_set(col, net("bp"), only_sites = ["lower"]),
+                    "upper": contact_set(col, net("bp"), key = "upper"),
+                    "lower": contact_set(col, net("bp"), key = "lower"),
                 },
             ),
             expose(
                 port("top"),
                 sites = {
-                    "upper": contact_set(col, net("top"), only_sites = ["upper"]),
-                    "lower": contact_set(col, net("top"), only_sites = ["lower"]),
+                    "upper": contact_set(col, net("top"), key = "upper"),
+                    "lower": contact_set(col, net("top"), key = "lower"),
                 },
             ),
             expose(port("vss"), tie),

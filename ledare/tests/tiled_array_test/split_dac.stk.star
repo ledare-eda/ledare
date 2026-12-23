@@ -124,8 +124,8 @@ def tile(r):
     left_of(name = "columns", *([bound(declared)] + columns))
     left_of(end, columns[0], name = "r.top.guard_short")
     return interface(
-        ports = [expose(port("top"), run(top_column))] + [
-            expose(port(signal), run(col))
+        exports = [expose(net("top"), run(top_column))] + [
+            expose(net(signal), run(col))
             for signal, col in zip(_BOTTOMS, columns)
         ],
     )
@@ -157,4 +157,4 @@ def layout():
             )
         ports.append(expose(port(signal), pins[0]))
     ports.append(expose(port("vss"), terminal("tie.pin", source = "tie.rail")))
-    return interface(ports = ports)
+    return interface(exports = ports)

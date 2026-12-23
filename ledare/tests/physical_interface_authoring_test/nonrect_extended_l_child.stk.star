@@ -92,7 +92,7 @@ def layout():
     left_of(y_stub, vss_col_up, layers = ["m3"], name = "ystub_left_vss")
 
     return interface(
-        ports = [
+        exports = [
             expose(port("a"), union(run(a_leg_l), run(a_bar), run(a_leg_r))),
             expose(port("y"), union(y_vert, y_arm)),
             expose(port("vdd"), run(vdd_col_up)),

@@ -15,7 +15,7 @@ fn between_joins_enforces_exact_run_ownership_and_accepts_crossed_tracks() {
     //    pass frontend check and round-trip cleanly through canonical formatting.
     let valid_track_endpoints = r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("a"), a_pin),
             expose(port("y"), between_joins(y_pin, t_y_pmos, t_y_nmos)),
             expose(port("vdd"), vdd_pin),
@@ -80,7 +80,7 @@ fn between_joins_enforces_exact_run_ownership_and_accepts_crossed_tracks() {
     //    naming both columns (`y_pin` and `aux`).
     let wrong_column_via = r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("a"), a_pin),
             expose(port("y"), between_joins(y_pin, other, yn)),
             expose(port("vdd"), vdd_pin),
@@ -150,7 +150,7 @@ fn between_joins_enforces_exact_run_ownership_and_accepts_crossed_tracks() {
         format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("a"), a_pin),
             expose(port("y"), {expr}),
             expose(port("vdd"), vdd_pin),
@@ -248,7 +248,7 @@ fn port_access_rejects_device_row_contact_set_bare_and_in_union() {
         format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("a"), a_pin),
             expose(port("y"), {y_access}),
             expose(port("vdd"), vdd_pin),
@@ -345,7 +345,7 @@ fn between_joins_rejects_repeated_contact_set_gate_and_label_alias_endpoints() {
         format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outn"), {outn_expr}),
             expose(port("outp"), {outp_expr}),
             expose(port("vdd"), top),

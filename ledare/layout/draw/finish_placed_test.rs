@@ -51,7 +51,7 @@ const ROUTED_DIAGRAM: &str = r#"layout(
         single_cuts([net("d"), net("s")]),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port("d"), edge_part(d_col, "top")),
             expose(port("g"), edge_part(g_col, "bottom")),
             expose(port("s"), s_col),

@@ -76,7 +76,7 @@ def layout():
     left_of(wy_t, ww_t, layers = ["m3"], name = "order.wire.Y.top-pmos+1.wire.W.top-vss")
 
     return interface(
-        ports = [
+        exports = [
             expose(port("vdd"), run(wv_t)),
             expose(port("y"), run(wy_t)),
             expose(port("vss"), run(ww_t)),

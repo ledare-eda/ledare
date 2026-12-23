@@ -8,7 +8,7 @@ def layout():
     guard = diodes("guard", "D1")
     place_rows([guard])
     return interface(
-        ports = [
+        exports = [
             expose(port("g"), contacts(guard, net("g"))[0]),
             expose(port("vss"), terminal("guard_rail", source = "guard.rail")),
         ],

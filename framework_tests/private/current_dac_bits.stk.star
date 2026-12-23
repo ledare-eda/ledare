@@ -204,21 +204,21 @@ def bit(i):
         same_metal([part(source)], coverage = "none")
 
     return interface(
-        ports = [
-            expose(port("outp"), outp),
-            expose(port("outn"), outn),
-            expose(port("vss"), ground),
-            expose(port(letter), control),
-            expose(port(letter + "n"), complement),
-            expose(port("ibias"), union(bias_low, bias_high)),
+        exports = [
+            expose(net("outp"), outp),
+            expose(net("outn"), outn),
+            expose(net("vss"), ground),
+            expose(net(letter), control),
+            expose(net(letter + "n"), complement),
+            expose(net("ibias"), union(bias_low, bias_high)),
         ],
         guarantees = [
-            reaches(port("outp"), to = "top"),
-            reaches(port("outn"), to = "top"),
-            reaches(port("vss"), to = "top"),
-            reaches(port(letter), to = "bottom"),
-            reaches(port(letter + "n"), to = "bottom"),
-            reaches(port("ibias"), to = ["bottom", "top"]),
+            reaches(net("outp"), to = "top"),
+            reaches(net("outn"), to = "top"),
+            reaches(net("vss"), to = "top"),
+            reaches(net(letter), to = "bottom"),
+            reaches(net(letter + "n"), to = "bottom"),
+            reaches(net("ibias"), to = ["bottom", "top"]),
         ],
     )
 
@@ -332,7 +332,7 @@ def layout():
         same_metal([part("M%d" % k) for k in range(bits + 2)], coverage = "none")
 
     return interface(
-        ports = [
+        exports = [
             expose(port("outp"), outp),
             expose(port("outn"), outn),
             expose(port("vdd"), vdd),
@@ -340,12 +340,12 @@ def layout():
             expose(
                 port("ibias"),
                 sites = {
-                    "bit%d" % i: placed.cell(bit_cells[i]).port("ibias").site()
+                    "bit%d" % i: placed.cell(bit_cells[i]).site(net("ibias"))
                     for i in range(bits)
                 },
             ),
         ] + [
-            expose(port(signal), placed.cell(bit_cells[i]).port(signal).site())
+            expose(port(signal), placed.cell(bit_cells[i]).site(net(signal)))
             for i in range(bits)
             for signal in (LETTERS[i], LETTERS[i] + "n")
         ],
@@ -355,7 +355,7 @@ def layout():
             reaches(port("vdd"), to = "bottom"),
             reaches(port_group("controls"), to = "bottom"),
         ] + [
-            reaches(port("ibias"), to = "bottom", site = "bit%d" % i)
+            reaches(port("ibias"), to = "bottom", key = "bit%d" % i)
             for i in range(bits)
         ],
         requires_from_parent = [

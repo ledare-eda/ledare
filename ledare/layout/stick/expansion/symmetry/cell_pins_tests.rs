@@ -502,7 +502,7 @@ fn authored_child_site_exports_participate_in_unpaired_symmetry_checks() {
     // unpaired child pins instead of failing with a fatal "mirror_x pairs no node" refusal.
     let doc = r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("inp"), site(pin("X7.p"))),
             expose(port("inn"), site(pin("X7.q"))),
             expose(port("outp"), site(pin("X9.l"))),
@@ -562,7 +562,7 @@ fn authored_stacked_unpaired_sites_point_to_their_own_site_expressions() {
     };
     let doc = r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("bias"), p_bias),
             expose(port("inn"), p_inn),
             expose(port("inp"), p_inp),
@@ -731,7 +731,7 @@ fn explicitly_exported_optional_sites_participate_in_symmetry_pairing_and_unpair
         format!(
             r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("bias"), p_bias),
             expose(port("inn"), p_inn),
             expose(port("inp"), p_inp),
@@ -898,7 +898,7 @@ fn stacked_contact_set_part_exports_report_each_parts_own_span() {
     };
     let doc = r#"layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("bias"), p_bias),
             expose(port("inn"), p_inn),
             expose(port("inp"), p_inp),

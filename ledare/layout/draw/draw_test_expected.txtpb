@@ -16075,7 +16075,7 @@ cases {
   written {
     flag: "--choices"
     left: FILE
-    sha256: "fa4d9eb0223f64026a820fc2eab2894763c6d114d2847a3df4730817757dcbba"
+    sha256: "77ce71a88f384ea3f893916392c8efdbd22d5a0f87ca821c8a193c617a1932b3"
     size: 10438
   }
   written {
@@ -16178,7 +16178,7 @@ cases {
   written {
     flag: "--choices"
     left: FILE
-    sha256: "ded39ebaf94c1c5eaa9ca6ed5a813b43e8d95fa2539bccee3f7222e1236d96b5"
+    sha256: "32345492e512a25dd831d302084db4b663fcf8d7b85f720965bbbd3015f4e647"
     size: 5686
   }
   written {
@@ -16249,7 +16249,7 @@ cases {
   written {
     flag: "--choices"
     left: FILE
-    sha256: "fa4d9eb0223f64026a820fc2eab2894763c6d114d2847a3df4730817757dcbba"
+    sha256: "77ce71a88f384ea3f893916392c8efdbd22d5a0f87ca821c8a193c617a1932b3"
     size: 10438
   }
   written {
@@ -16320,7 +16320,7 @@ cases {
   written {
     flag: "--choices"
     left: FILE
-    sha256: "5d5e3086579cbb966b8a44084879adc83c1bb39d7f70f71d08061e82bf5dc8e0"
+    sha256: "9f7aa32aab55575c176356a57e87063529120684209b5d5dcc09cbd4e83ca775"
     size: 10404
   }
   written {

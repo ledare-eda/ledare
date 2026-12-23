@@ -5,7 +5,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("vss"), vss_col),
             expose(port("g"), g_col),
             expose(port("y"), y_col),

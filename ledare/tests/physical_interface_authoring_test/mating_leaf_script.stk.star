@@ -83,7 +83,7 @@ def layout():
     statement(line_at(midline(a_col_up), x = -3000))
 
     return interface(
-        ports = [
+        exports = [
             expose(port("a"), run(a_col_up)),
             expose(port("y"), run(y_top)),
             expose(port("vdd"), vdd_rail),

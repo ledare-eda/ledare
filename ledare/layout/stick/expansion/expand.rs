@@ -1227,20 +1227,16 @@ impl<'a> Expander<'a> {
         match &contacts.pins {
             None => base,
             Some(filter) => {
-                let items: Vec<String> = if filter.kind.is_site_list() {
-                    let mut sites: Vec<&str> =
-                        filter.sites.iter().map(|s| s.value.as_str()).collect();
-                    sites.sort_unstable();
-                    sites.into_iter().map(str::to_string).collect()
-                } else {
-                    filter
+                let items: Vec<String> = match &filter.key {
+                    Some(key) => vec![key.value.clone()],
+                    None => filter
                         .sorted_pins()
                         .into_iter()
                         .map(|p| match &p.site {
                             None => p.name(),
                             Some(site) => format!("{}.{}", p.name(), site.value),
                         })
-                        .collect()
+                        .collect(),
                 };
                 format!("{base}.{}.{}", filter.kind.word(), items.join(","))
             }
@@ -1539,7 +1535,7 @@ impl<'a> Expander<'a> {
     }
 
     /// Resolves `set`'s placed contacts (respecting half, `only`/`without` and
-    /// `only_sites`/`without_sites` filters, and `inner`/`outer` parts) without
+    /// `key` filters, and `inner`/`outer` parts) without
     /// emitting diagnostics.
     pub(super) fn resolve_contact_set_readonly(&self, set: &ContactSet) -> Vec<&'a Contact> {
         let band = self.lines.band(set.of.band);
@@ -1584,8 +1580,8 @@ impl<'a> Expander<'a> {
             .filter(|part| part.ports.iter().any(|port| port == net))
             .map(|part| {
                 format!(
-                    "; and {net} is a port of the subcell `{}`, as metal of it outside the \
-                     subcell's cut makes it, so the join of that metal at the cut finds no \
+                    "; and {net} leaves the subcell `{}`, as metal of it outside the \
+                     subcell's cut joins it, so the join of that metal at the cut finds no \
                      contact of it either: drop that join too, or keep the contact",
                     part.name
                 )

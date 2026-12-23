@@ -57,7 +57,7 @@ use starlark::values::dict::DictRef;
 use starlark::values::list::{AllocList, ListRef};
 use starlark::values::tuple::{TupleRef, UnpackTuple};
 
-use crate::cells::{parse_pin_or_site_entry, parse_site_keys_filter};
+use crate::cells::{parse_key_filter, parse_pin_or_site_entry};
 use crate::handles::{handle, thing_of};
 use crate::host::Layout;
 use crate::interface::PlacedSiteValue;
@@ -376,28 +376,16 @@ fn checked_site_region_of(
     Ok(Some(region))
 }
 
-/// Parses optional `only`, `without`, `only_sites`, or `without_sites`
-/// keywords on `contacts(...)`.
+/// Parses the optional `only`, `without` or `key` of `contacts(...)`.
 fn parse_contacts_filter(
     call: &Call,
     keywords: &Keywords<'_>,
 ) -> starlark::Result<Option<PinFilter>> {
     let only = keywords.given("only");
     let without = keywords.given("without");
-    let only_sites = keywords.given("only_sites");
-    let without_sites = keywords.given("without_sites");
-    let count = usize::from(only.is_some())
-        + usize::from(without.is_some())
-        + usize::from(only_sites.is_some())
-        + usize::from(without_sites.is_some());
-    if count > 1 {
-        return Err(call.fail(
-            "`contacts` takes at most one of `only`, `without`, `only_sites`, or `without_sites`",
-        ));
-    }
-    match (only, without, only_sites, without_sites) {
-        (None, None, None, None) => Ok(None),
-        (Some(val), None, None, None) | (None, Some(val), None, None) => {
+    match (only, without, keywords.given("key")) {
+        (None, None, None) => Ok(None),
+        (Some(val), None, None) | (None, Some(val), None) => {
             let keyword = if only.is_some() { "only" } else { "without" };
             let Some(list) = ListRef::from_value(val) else {
                 return Err(call.fail(format!(
@@ -421,11 +409,8 @@ fn parse_contacts_filter(
                 PinFilter::Without(parsed)
             }))
         }
-        (None, None, Some(val), None) => Ok(Some(parse_site_keys_filter(call, "only_sites", val)?)),
-        (None, None, None, Some(val)) => {
-            Ok(Some(parse_site_keys_filter(call, "without_sites", val)?))
-        }
-        _ => unreachable!("checked above"),
+        (None, None, Some(val)) => Ok(Some(parse_key_filter(call, val)?)),
+        _ => Err(call.fail("`contacts` takes at most one of `only`, `without` and `key`")),
     }
 }
 
@@ -450,12 +435,7 @@ fn contact_terminals<'v>(
         None
     } else {
         let keywords = Keywords::new(kwargs);
-        known_keywords(
-            &call,
-            word,
-            &keywords,
-            &["only", "without", "only_sites", "without_sites"],
-        )?;
+        known_keywords(&call, word, &keywords, &["only", "without", "key"])?;
         parse_contacts_filter(&call, &keywords)?
     };
     let layout = Layout::of(call.host);
@@ -504,7 +484,7 @@ fn contact_terminals<'v>(
             };
             return Err(call.fail(format!(
                 "`{}` places private subcell `{}`: `{keyword}` filters schematic instance pins, \
-                 not a subcell's row; use `only_sites` or `without_sites` on `{}` \
+                 not a subcell's row; choose one of its sites by `key` on `{}` \
                  instead{site_hint}",
                 placed.name,
                 sub_names.join(", "),
@@ -539,8 +519,8 @@ fn contact_terminals<'v>(
                             .unwrap_or_default();
                     return Err(call.fail(format!(
                         "`{keyword}` names {}, but instance {:?} is inside private subcell \
-                         `{sub_name}` placed in row `{sub_row}`: address that private cut via \
-                         `only_sites`/`without_sites` on `{sub_row}`{keys_hint}",
+                         `{sub_name}` placed in row `{sub_row}`: choose one of that \
+                         subcell's sites by `key` on `{sub_row}`{keys_hint}",
                         pin_ref.code(),
                         pin_ref.device
                     )));

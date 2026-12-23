@@ -462,6 +462,15 @@ pub struct UnitSize {
 }
 
 impl Facts {
+    /// What an entry of the layout's interface names ([`crate::document::Crossing`]).
+    pub fn crossing(&self) -> crate::document::Crossing {
+        if self.cut {
+            crate::document::Crossing::Net
+        } else {
+            crate::document::Crossing::Port
+        }
+    }
+
     /// The facts of `circuit`'s top module, the block's, with the images of
     /// its nets and the PDK's layers.
     pub fn new(circuit: &Package, images: &NetImages, pdk: PdkLayers) -> Result<Facts, String> {

@@ -15,7 +15,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("ga"), ga_pin),
             expose(port("gb"), gb_pin),
             expose(port("out"), out_pin),

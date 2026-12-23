@@ -50,10 +50,10 @@ def caps():
     above(bound(c1), com_mid)
     above(com_mid, bound(c2))
     return interface(
-        ports = [
-            expose(port("com"), run(com_mid)),
-            expose(port("outn"), contacts(c1, net("outn"))[0]),
-            expose(port("outp"), contacts(c2, net("outp"))[0]),
+        exports = [
+            expose(net("com"), run(com_mid)),
+            expose(net("outn"), contacts(c1, net("outn"))[0]),
+            expose(net("outp"), contacts(c2, net("outp"))[0]),
         ],
     )
 
@@ -88,7 +88,7 @@ def layout():
         continues = True,
     )
     return interface(
-        ports = [
+        exports = [
             expose(port("com"), contacts(stage, net("com"))[0]),
             expose(port("outn"), contacts(stage, net("outn"))[0]),
             expose(port("outp"), contacts(stage, net("outp"))[0]),

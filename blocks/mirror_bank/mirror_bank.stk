@@ -5,7 +5,7 @@ gf180 = pdk() == "gf180mcuD"
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("ibias"), between_joins(ibias, ibias_r1, ibias_r0)),
             expose(port("outa"), outa),
             expose(port("outb"), outb),

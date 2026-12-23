@@ -21,4 +21,4 @@ def layout():
         about = (topp, topn),
         unpaired = [vdd],
     )
-    return interface(ports = [expose(port("vdd"), vdd)])
+    return interface(exports = [expose(port("vdd"), vdd)])

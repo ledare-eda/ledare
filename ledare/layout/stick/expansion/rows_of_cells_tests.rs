@@ -98,7 +98,7 @@ fn a_wire_on_a_cells_rail_pins_own_metal_continues_it_from_its_ends() {
         ),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"vss\"), w_vss),
         ],
     ),

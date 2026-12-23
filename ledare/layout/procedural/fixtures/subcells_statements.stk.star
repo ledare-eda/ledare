@@ -10,10 +10,10 @@ def tail():
     allow_unrelated_conductors([part("M1"), part("M2")], why = "the pair's own")
     tail_row = row("tail", "M0", sd = "up")
     place_rows([tail_row, rail("ground", net("vss"))])
-    return interface(ports = [
-        expose(port("bias"), gate(tail_row, net("bias"))[0]),
-        expose(port("tail"), contacts(tail_row, net("tail"))[0]),
-        expose(port("vss"), terminal("ground_pin", source = "ground.rail")),
+    return interface(exports = [
+        expose(net("bias"), gate(tail_row, net("bias"))[0]),
+        expose(net("tail"), contacts(tail_row, net("tail"))[0]),
+        expose(net("vss"), terminal("ground_pin", source = "ground.rail")),
     ])
 
 def layout():

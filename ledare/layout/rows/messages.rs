@@ -348,12 +348,7 @@ fn pins_of(pins: Option<&message::PinSet>) -> Pins {
         Some(message::pin_set::Filter::Without(list)) => {
             Some(PinFilter::Without(pin_refs_of(list)))
         }
-        Some(message::pin_set::Filter::OnlySites(list)) => {
-            Some(PinFilter::OnlySites(list.sites.clone()))
-        }
-        Some(message::pin_set::Filter::WithoutSites(list)) => {
-            Some(PinFilter::WithoutSites(list.sites.clone()))
-        }
+        Some(message::pin_set::Filter::Key(key)) => Some(PinFilter::Key(key.clone())),
         None => None,
     };
     Pins {
@@ -404,25 +399,12 @@ fn pin_list_message(pins: &[PinRef]) -> Box<message::PinList> {
     })
 }
 
-/// A list of site keys as its message holds it.
-fn site_list_message(sites: &[String]) -> Box<message::SiteList> {
-    Box::new(message::SiteList {
-        sites: sites.to_vec(),
-        ..Default::default()
-    })
-}
-
 /// A set of pins as its message holds it.
 pub fn pins_message(p: &Pins) -> message::PinSet {
     let filter = p.filter.as_ref().map(|f| match f {
         PinFilter::Only(pins) => message::pin_set::Filter::Only(pin_list_message(pins)),
         PinFilter::Without(pins) => message::pin_set::Filter::Without(pin_list_message(pins)),
-        PinFilter::OnlySites(sites) => {
-            message::pin_set::Filter::OnlySites(site_list_message(sites))
-        }
-        PinFilter::WithoutSites(sites) => {
-            message::pin_set::Filter::WithoutSites(site_list_message(sites))
-        }
+        PinFilter::Key(key) => message::pin_set::Filter::Key(key.clone()),
     });
     message::PinSet {
         row: p.row.clone(),

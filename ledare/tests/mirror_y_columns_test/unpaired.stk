@@ -10,7 +10,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("outp"), edge_part(op_c, "top")),
             expose(port("outn"), edge_part(on_c, "bottom")),
             expose(port("inp"), w_inp),

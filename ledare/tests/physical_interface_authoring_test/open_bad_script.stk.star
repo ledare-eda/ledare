@@ -13,7 +13,7 @@ def layout():
     placed = place_rows([stage])
     x1 = placed.cell(part("X1"))
     return interface(
-        ports = [
+        exports = [
             expose(port("al"), x1.port("al").site()),
             expose(port("yr"), sites = {"left": x1.port("yr").site("left"), "right": x1.port("yr").site("right")}),
             expose(port("vdd"), x1.port("vdd").site()),

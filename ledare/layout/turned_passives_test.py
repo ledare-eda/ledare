@@ -85,7 +85,7 @@ def _draw_direct(
         exported += f'            expose(port("vss"), terminal("{rail_row}_rail", source = "{rail_row}.rail")),\n'
     script = (
         f"def layout():\n{declared}    place_rows([{listed}])\n"
-        f"    return interface(\n        ports = [\n{exported}        ],\n    )\n"
+        f"    return interface(\n        exports = [\n{exported}        ],\n    )\n"
     )
     cell, _ = placed_rows_testing.draw_script(
         block,
@@ -353,7 +353,7 @@ def layout():
         left_of(a_col, bound(row), name = "a." + row.name)
         left_of(bound(row), b_col, name = "b." + row.name)
     return interface(
-        ports = [
+        exports = [
             expose(port("a"), run(a_col)),
             expose(port("b"), run(b_col)),
             expose(port("c"), contacts(r, net("c"))[0]),
@@ -394,7 +394,7 @@ def layout():
         left_of(a_col, bound(row), name = "a." + row.name)
         left_of(bound(row), b_col, name = "b." + row.name)
     return interface(
-        ports = [
+        exports = [
             expose(port("a"), run(a_col)),
             expose(port("b"), run(b_col)),
             expose(port("c"), contacts(r, net("c"))[0]),

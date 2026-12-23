@@ -3,7 +3,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("inp"), contact_set(placed, net("inp"))),
             expose(port("inn"), contact_set(placed, net("inn"))),
             expose(port("outn"), contact_set(placed, net("outn"))),

@@ -55,7 +55,7 @@ fn column_joining_opposite_aligned_rails_merges_into_one_station() {
         no_end_pads(at = [v1, v2], why = "merged station test"),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port("vss"), between_joins(vss_c, t_top, g2)),
         ],
     ),
@@ -484,7 +484,7 @@ fn transitive_align_lines_through_non_rail_anchor_merges_aligned_rail_station() 
         no_end_pads(at = [v1, v2], why = "merged station test"),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port("vss"), between_joins(vss_c, t_top, g2)),
         ],
     ),
@@ -623,22 +623,22 @@ fn stick_align_lines_private_contact_set_lowers_structured_filter_and_disjoint_m
         .without_port_pin_check();
 
     // 1. Verify `align_lines(midline(contact_set(r_mid, ...)), ...)` lowers BOTH
-    //    unfiltered default and `without_sites` to structured `AlignAnchor::CONTACT_SET`
+    //    unfiltered default and `key` to structured `AlignAnchor::CONTACT_SET`
     //    carrying the `PinSet` filter rather than a lossy empty string site key.
     let align_doc = |cs_expr: &str| {
         format!(
             r#"def mid_sub():
     return layout(
         interface = interface(
-            ports = [
+            exports = [
                 forward(pin("X1.a")),
-                expose(port("mid"), site(pin("X1.y"))),
+                expose(net("mid"), site(pin("X1.y"))),
                 expose(
-                    port("vdd"),
+                    net("vdd"),
                     sites = {{"bus": vdd_bus, "left": vdd_l, "right": vdd_r}},
                     optional_sites = ["left", "right"],
                 ),
-                expose(port("vss"), site(pin("X1.vss"))),
+                expose(net("vss"), site(pin("X1.vss"))),
             ],
         ),
         frames = [
@@ -663,7 +663,7 @@ fn stick_align_lines_private_contact_set_lowers_structured_filter_and_disjoint_m
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             forward(pin("X1.a")),
             expose(port("mid"), contact_set(r_mid, net("mid"))),
             expose(port("vdd"), contact_set(r_mid, net("vdd"))),
@@ -736,14 +736,12 @@ layout(
     assert_eq!(ps_default.net, "vdd");
     assert!(ps_default.filter.is_none());
 
-    let v_without = parse_variant(&align_doc(
-        r#"contact_set(r_mid, net("vdd"), without_sites = ["left"])"#,
+    let v_key = parse_variant(&align_doc(
+        r#"contact_set(r_mid, net("vdd"), key = "right")"#,
     ));
-    let decl_without = crate::declarations::declarations(&v_without, "align_without.stk", "")
-        .unwrap_or_else(|e| {
-            panic!("without_sites contact_set align_lines must lower cleanly: {e:?}")
-        });
-    let ref_anchor_w = decl_without.align_links[0]
+    let decl_key = crate::declarations::declarations(&v_key, "align_key.stk", "")
+        .unwrap_or_else(|e| panic!("key contact_set align_lines must lower cleanly: {e:?}"));
+    let ref_anchor_w = decl_key.align_links[0]
         .ref_anchor
         .as_option()
         .expect("ref_anchor");
@@ -751,29 +749,29 @@ layout(
         ref_anchor_w.kind.as_known(),
         Some(align_anchor::Kind::CONTACT_SET)
     );
-    let ps_without = ref_anchor_w
+    let ps_key = ref_anchor_w
         .contact_set
         .as_option()
-        .expect("structured PinSet on without_sites anchor");
-    assert_eq!(ps_without.row, "r_mid");
-    assert_eq!(ps_without.net, "vdd");
+        .expect("structured PinSet on key anchor");
+    assert_eq!(ps_key.row, "r_mid");
+    assert_eq!(ps_key.net, "vdd");
     assert!(matches!(
-        &ps_without.filter,
-        Some(pin_set::Filter::WithoutSites(list)) if list.sites == vec!["left"]
+        &ps_key.filter,
+        Some(pin_set::Filter::Key(key)) if key == "right"
     ));
 
-    // 2. Verify Stick expansion accepts disjoint private-site meets (`only_sites = ["pos"]` and
-    //    `only_sites = ["neg"]`) and rejects overlapping private-site meets on resolved sites.
+    // 2. Verify Stick expansion accepts disjoint private-site meets (`key = "pos"` and
+    //    `key = "neg"`) and rejects overlapping private-site meets on resolved sites.
     let meet_doc = |meets_block: &str| {
         format!(
             r#"def cut_a():
     return layout(
         interface = interface(
-            ports = [
+            exports = [
                 forward(pin("X1.a")),
-                expose(port("mid"), site(pin("X1.y"))),
-                expose(port("vdd"), sites = {{"pos": v_pos, "mid": v_mid, "neg": v_neg}}),
-                expose(port("vss"), site(pin("X1.vss"))),
+                expose(net("mid"), site(pin("X1.y"))),
+                expose(net("vdd"), sites = {{"pos": v_pos, "mid": v_mid, "neg": v_neg}}),
+                expose(net("vss"), site(pin("X1.vss"))),
             ],
         ),
         frames = [
@@ -800,10 +798,10 @@ layout(
 def cut_b():
     return layout(
         interface = interface(
-            ports = [
-                expose(port("mid"), site(pin("X2.a"))),
-                expose(port("vdd"), sites = {{"pos": v_pos, "mid": v_mid, "neg": v_neg}}),
-                expose(port("vss"), site(pin("X2.vss"))),
+            exports = [
+                expose(net("mid"), site(pin("X2.a"))),
+                expose(net("vdd"), sites = {{"pos": v_pos, "mid": v_mid, "neg": v_neg}}),
+                expose(net("vss"), site(pin("X2.vss"))),
             ],
         ),
         frames = [
@@ -829,10 +827,10 @@ def cut_b():
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             forward(pin("X1.a")),
             expose(port("mid"), contact_set(r_a, net("mid"))),
-            expose(port("vdd"), contact_set(r_a, net("vdd"), only_sites = ["pos"])),
+            expose(port("vdd"), contact_set(r_a, net("vdd"), key = "pos")),
             expose(port("vss"), contact_set(r_a, net("vss"))),
             expose(port("inn"), p_inn),
             expose(port("inp"), p_inp),
@@ -1039,8 +1037,8 @@ layout(
     };
 
     let disjoint_variant = parse_variant(&meet_doc(
-        r#"        meet(contact_set(r_a, net("vdd"), only_sites = ["pos"]), contact_set(r_b, net("vdd"), only_sites = ["pos"])),
-        meet(contact_set(r_a, net("vdd"), only_sites = ["neg"]), contact_set(r_b, net("vdd"), only_sites = ["neg"])),
+        r#"        meet(contact_set(r_a, net("vdd"), key = "pos"), contact_set(r_b, net("vdd"), key = "pos")),
+        meet(contact_set(r_a, net("vdd"), key = "neg"), contact_set(r_b, net("vdd"), key = "neg")),
 "#,
     ));
     let expanded_ok = crate::expand_freeing(
@@ -1056,8 +1054,8 @@ layout(
     assert_eq!(expanded_ok.meets[1].a, vec!["r_a.cut_a.vdd.neg"]);
 
     let overlap_variant = parse_variant(&meet_doc(
-        r#"        meet(contact_set(r_a, net("vdd"), only_sites = ["pos", "mid"]), contact_set(r_b, net("vdd"), only_sites = ["pos", "mid"])),
-        meet(contact_set(r_a, net("vdd"), only_sites = ["mid", "neg"]), contact_set(r_b, net("vdd"), only_sites = ["mid", "neg"])),
+        r#"        meet(contact_set(r_a, net("vdd")), contact_set(r_b, net("vdd"))),
+        meet(contact_set(r_a, net("vdd"), key = "mid"), contact_set(r_b, net("vdd"), key = "mid")),
 "#,
     ));
     let overlap_errs = crate::expand_freeing(

@@ -59,7 +59,7 @@ def layout():
         direction = "right",
     )
     return interface(
-        ports = [
+        exports = [
             expose(port("s"), sites = {"left": outer_left, "right": outer_right}),
             expose(port("d"), _joined(stages, "d")),
             expose(port("g"), _joined(stages, "g")),

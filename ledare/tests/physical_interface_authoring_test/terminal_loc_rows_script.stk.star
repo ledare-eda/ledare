@@ -83,11 +83,11 @@ def receiver():
     left_of(y_top, vss_col_up, layers = ["m3"], name = "y_left_vss")
 
     return interface(
-        ports = [
-            expose(port("yl"), run(a_col_up)),
-            expose(port("yr"), run(y_top)),
-            expose(port("vdd"), run(vdd_col_up)),
-            expose(port("vss"), run(vss_col_up)),
+        exports = [
+            expose(net("yl"), run(a_col_up)),
+            expose(net("yr"), run(y_top)),
+            expose(net("vdd"), run(vdd_col_up)),
+            expose(net("vss"), run(vss_col_up)),
         ],
         landmarks = {
             "rails_mid": midline(vdd_rail, vss_rail),
@@ -113,24 +113,24 @@ def layout():
     xr = placed.cell(subcell(receiver))
 
     v_vdd_l = land("v_vdd_l", terminal("t_vdd_l", source = xl.port("vdd").site()), top = "m4")
-    v_vdd_r = land("v_vdd_r", terminal("t_vdd_r", source = xr.port("vdd").site()), top = "m4")
+    v_vdd_r = land("v_vdd_r", terminal("t_vdd_r", source = xr.site(net("vdd"))), top = "m4")
     s_vdd = segment("s_vdd", v_vdd_l, v_vdd_r, layer = "m4", direction = "right")
 
     v_yl_l = land("v_yl_l", terminal("t_yl_l", source = xl.port("y").site("left")), top = "m4")
-    v_yl_r = land("v_yl_r", terminal("t_yl_r", source = xr.port("yl").site()), top = "m4")
+    v_yl_r = land("v_yl_r", terminal("t_yl_r", source = xr.site(net("yl"))), top = "m4")
     s_yl = segment("s_yl", v_yl_l, v_yl_r, layer = "m4", direction = "right")
 
     v_vss_l = land("v_vss_l", terminal("t_vss_l", source = xl.port("vss").site()), top = "m4")
-    v_vss_r = land("v_vss_r", terminal("t_vss_r", source = xr.port("vss").site()), top = "m4")
+    v_vss_r = land("v_vss_r", terminal("t_vss_r", source = xr.site(net("vss"))), top = "m4")
     s_vss = segment("s_vss", v_vss_l, v_vss_r, layer = "m4", direction = "right")
 
     above(s_vdd, s_yl, s_vss, name = "m4_stack")
 
     return interface(
-        ports = [
+        exports = [
             expose(port("al"), xl.port("a").site()),
             expose(port("yl"), xl.port("y").site("right")),
-            expose(port("yr"), xr.port("yr").site()),
+            expose(port("yr"), xr.site(net("yr"))),
             expose(port("vdd"), xl.port("vdd").site()),
             expose(port("vss"), xl.port("vss").site()),
         ],

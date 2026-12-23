@@ -162,10 +162,10 @@ pub struct Layout {
     pub range: Span,
 }
 
-/// `interface(*, ports, landmarks = {}, guarantees = [], requires_from_parent = [])`.
+/// `interface(*, exports, landmarks = {}, guarantees = [], requires_from_parent = [])`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Interface {
-    /// Declared block/subcell ports (`port`, `forward`, `forward_group`) in authored order.
+    /// What the layout gives its parent (`expose`, `forward`, `forward_group`) in authored order.
     pub ports: Vec<PortEntry>,
     /// Named local line landmarks (`landmarks = {"name": line_expr, ...}`).
     pub landmarks: Vec<(Spanned<String>, LineExpr)>,
@@ -179,11 +179,40 @@ pub struct Interface {
     pub range: Span,
 }
 
-/// One entry in `interface(ports = [...])`: `expose(...)`, `forward(...)`, or
+/// What an entry of an interface names that its parent joins. A block's own
+/// layout names the ports that its schematic declares. A subcell has no
+/// schematic and so no ports: it names the nets of its block that leave it.
+///
+/// The document holds the word that the text writes, as a subcell printed
+/// apart, its derived source, stands where a block's own layout does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Crossing {
+    /// `port("inp")`, of a block.
+    Port,
+    /// `net("tail")`, of a subcell.
+    Net,
+}
+
+impl Crossing {
+    /// The reference that the text writes, `port("inp")` or `net("tail")`.
+    pub fn written(self, name: &str) -> String {
+        self.kind().written(name)
+    }
+
+    /// The kind of the reference.
+    pub fn kind(self) -> reference_kinds::Kind {
+        match self {
+            Crossing::Port => reference_kinds::Kind::Port,
+            Crossing::Net => reference_kinds::Kind::Net,
+        }
+    }
+}
+
+/// One entry in `interface(exports = [...])`: `expose(...)`, `forward(...)`, or
 /// `forward_group(...)`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PortEntry {
-    /// `expose(port("a"), ...)`: a port's own access.
+    /// `expose(net("a"), ...)`: a port's own access.
     Port(PortDecl),
     /// Whole-pin forward `forward(pin("X.p"))`.
     Forward(ForwardDecl),
@@ -239,7 +268,9 @@ pub struct ForwardGroupDecl {
 /// `expose(port, *, sites, optional_sites = [], when = True)`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PortDecl {
-    /// Port name matching the schematic module's port.
+    /// What the text names it as ([`Crossing`]).
+    pub of: Crossing,
+    /// The block's port, or the net that leaves a subcell.
     pub name: Spanned<String>,
     /// Single unnamed access expression or named sites dictionary.
     pub body: PortBody,
@@ -252,9 +283,9 @@ pub struct PortDecl {
 /// The site specification of a [`PortDecl`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum PortBody {
-    /// Single unnamed site: `expose(port("a"), access)`.
+    /// Single unnamed site: `expose(net("a"), access)`.
     Single(AccessExpr),
-    /// Named sites dictionary: `expose(port("vdd"), sites = {...},
+    /// Named sites dictionary: `expose(net("vdd"), sites = {...},
     /// optional_sites = [...])`.
     Sites {
         /// Ordered `(site_key, access_expr)` entries from the literal dict.
@@ -532,9 +563,11 @@ pub enum GuaranteeKind {
     },
     /// `line_at(landmark("name"), x = ... | y = ...)`.
     LineAt(LineAtSpec),
-    /// `continuable(port, *, site = None, along = None, to = None)`.
+    /// `continuable(port, *, key = None, along = None, to = None)`.
     Continuable {
-        /// Target local port name.
+        /// What the text names it as ([`Crossing`]).
+        of: Crossing,
+        /// The block's port, or the net that leaves a subcell.
         port: Spanned<String>,
         /// Optional local site key (omitted for a sole site).
         site: Option<Spanned<String>>,
@@ -543,9 +576,11 @@ pub enum GuaranteeKind {
         /// Optional local outline edge (`"left"`, `"right"`, `"top"`, `"bottom"`).
         to: Option<Formula<Option<types::Edge>>>,
     },
-    /// `reaches(port, *, to, site = None, along = None)`.
+    /// `reaches(port, *, to, key = None, along = None)`.
     Reaches {
-        /// Target local port name.
+        /// What the text names it as ([`Crossing`]).
+        of: Crossing,
+        /// The block's port, or the net that leaves a subcell.
         port: Spanned<String>,
         /// Required local outline edge or list of edges (`"left"`, `"right"`, `"top"`, `"bottom"`).
         to: Formula<types::Edges>,
@@ -1102,17 +1137,15 @@ impl PartEnd {
     }
 }
 
-/// Whether a pin or site filter keeps or drops its listed entries.
+/// How a pin filter chooses among a net's pins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum PinFilterKind {
     /// `only = [...]`: keep only the listed pins/sites.
     Only,
     /// `without = [...]`: drop the listed pins/sites from the default set.
     Without,
-    /// `only_sites = [...]`: expand literal site keys on every participating pin.
-    OnlySites,
-    /// `without_sites = [...]`: subtract literal site keys from the default set.
-    WithoutSites,
+    /// `key = "..."`: keep the site of that key on every participating pin.
+    Key,
 }
 
 impl PinFilterKind {
@@ -1121,19 +1154,13 @@ impl PinFilterKind {
         match self {
             PinFilterKind::Only => "only",
             PinFilterKind::Without => "without",
-            PinFilterKind::OnlySites => "only_sites",
-            PinFilterKind::WithoutSites => "without_sites",
+            PinFilterKind::Key => "key",
         }
     }
 
     /// Whether this filter lists bare/keyed pin selectors (`only` / `without`).
     pub fn is_pin_list(self) -> bool {
         matches!(self, PinFilterKind::Only | PinFilterKind::Without)
-    }
-
-    /// Whether this filter lists literal site keys (`only_sites` / `without_sites`).
-    pub fn is_site_list(self) -> bool {
-        matches!(self, PinFilterKind::OnlySites | PinFilterKind::WithoutSites)
     }
 }
 
@@ -1169,19 +1196,17 @@ impl PinEntry {
     }
 }
 
-/// `only = [...]`, `without = [...]`, `only_sites = [...]`, or
-/// `without_sites = [...]` on `contacts(...)` or `contact_set(...)`.
+/// `only = [...]`, `without = [...]` or `key = "..."` on `contacts(...)` or
+/// `contact_set(...)`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PinFilter {
     /// Which filter keyword was used.
     pub kind: PinFilterKind,
-    /// The listed pin/site selectors for `Only`/`Without` (empty for
-    /// `OnlySites`/`WithoutSites`).
+    /// The listed pin/site selectors for `Only`/`Without` (empty for `Key`).
     pub pins: Vec<PinEntry>,
-    /// The listed site keys for `OnlySites`/`WithoutSites` (empty for
-    /// `Only`/`Without`).
-    pub sites: Vec<Spanned<String>>,
-    /// The keyword argument's value span (the list `[...]`).
+    /// The site key of `Key` (`None` for `Only`/`Without`).
+    pub key: Option<Spanned<String>>,
+    /// The keyword argument's value span.
     pub range: Span,
 }
 
@@ -1196,15 +1221,14 @@ impl PinFilter {
         match self.kind {
             PinFilterKind::Only => listed,
             PinFilterKind::Without => !listed,
-            PinFilterKind::OnlySites | PinFilterKind::WithoutSites => false,
+            PinFilterKind::Key => false,
         }
     }
 
     /// Whether any selector in this filter depends on checked child site
-    /// membership (either a keyed `site(...)` selector or `only_sites` /
-    /// `without_sites`).
+    /// membership (either a keyed `site(...)` selector or `key`).
     pub fn uses_sites(&self) -> bool {
-        self.kind.is_site_list() || self.pins.iter().any(|p| p.site.is_some())
+        self.key.is_some() || self.pins.iter().any(|p| p.site.is_some())
     }
 
     /// The listed pins sorted lexicographically by `(device, terminal, site)`
@@ -1224,13 +1248,6 @@ impl PinFilter {
                 ))
         });
         pins
-    }
-
-    /// The listed literal site keys sorted lexicographically.
-    pub fn sorted_sites(&self) -> Vec<&Spanned<String>> {
-        let mut sites: Vec<&Spanned<String>> = self.sites.iter().collect();
-        sites.sort_by(|a, b| a.value.cmp(&b.value));
-        sites
     }
 
     /// Sorted `(device, terminal, site)` triples, independent of source spans
@@ -1256,74 +1273,43 @@ impl PinFilter {
             .collect()
     }
 
-    /// Whether two filters have the same kind and selector set (ignoring spans
-    /// and written order).
+    /// Whether two filters have the same kind and selectors (ignoring spans and
+    /// written order).
     pub fn same(&self, other: &Self) -> bool {
-        if self.kind != other.kind {
-            return false;
-        }
-        if self.kind.is_site_list() {
-            let a: Vec<&str> = self
-                .sorted_sites()
-                .into_iter()
-                .map(|s| s.value.as_str())
-                .collect();
-            let b: Vec<&str> = other
-                .sorted_sites()
-                .into_iter()
-                .map(|s| s.value.as_str())
-                .collect();
-            a == b
-        } else {
-            self.sorted_triples() == other.sorted_triples()
-        }
+        let key = |filter: &Self| filter.key.as_ref().map(|key| key.value.clone());
+        self.kind == other.kind
+            && key(self) == key(other)
+            && self.sorted_triples() == other.sorted_triples()
     }
 
     /// As the rows crate's [`rows::declarations::PinFilter`], sorted.
     pub fn to_rows(&self) -> rows::declarations::PinFilter {
-        match self.kind {
-            PinFilterKind::Only | PinFilterKind::Without => {
-                let pins: Vec<rows::declarations::PinRef> = self
-                    .sorted_pins()
-                    .into_iter()
-                    .map(|p| rows::declarations::PinRef {
-                        device: p.device.clone(),
-                        terminal: p.terminal.clone(),
-                        site: p.site.as_ref().map(|s| s.value.clone()),
-                    })
-                    .collect();
-                if self.kind == PinFilterKind::Only {
-                    rows::declarations::PinFilter::Only(pins)
-                } else {
-                    rows::declarations::PinFilter::Without(pins)
-                }
-            }
-            PinFilterKind::OnlySites | PinFilterKind::WithoutSites => {
-                let sites: Vec<String> = self
-                    .sorted_sites()
-                    .into_iter()
-                    .map(|s| s.value.clone())
-                    .collect();
-                if self.kind == PinFilterKind::OnlySites {
-                    rows::declarations::PinFilter::OnlySites(sites)
-                } else {
-                    rows::declarations::PinFilter::WithoutSites(sites)
-                }
-            }
+        if let Some(key) = &self.key {
+            return rows::declarations::PinFilter::Key(key.value.clone());
+        }
+        let pins: Vec<rows::declarations::PinRef> = self
+            .sorted_pins()
+            .into_iter()
+            .map(|p| rows::declarations::PinRef {
+                device: p.device.clone(),
+                terminal: p.terminal.clone(),
+                site: p.site.as_ref().map(|s| s.value.clone()),
+            })
+            .collect();
+        if self.kind == PinFilterKind::Only {
+            rows::declarations::PinFilter::Only(pins)
+        } else {
+            rows::declarations::PinFilter::Without(pins)
         }
     }
 
     /// Canonical filter clause for diagnostics, e.g. `only = [pin("X3.y")]` or
-    /// `only_sites = ["top"]`.
+    /// `key = "top"`.
     pub fn words(&self) -> String {
-        let items: Vec<String> = if self.kind.is_site_list() {
-            self.sorted_sites()
-                .into_iter()
-                .map(|s| format!("{:?}", s.value))
-                .collect()
-        } else {
-            self.sorted_pins().into_iter().map(PinEntry::code).collect()
-        };
+        if let Some(key) = &self.key {
+            return format!("key = {:?}", key.value);
+        }
+        let items: Vec<String> = self.sorted_pins().into_iter().map(PinEntry::code).collect();
         format!("{} = [{}]", self.kind.word(), items.join(", "))
     }
 }

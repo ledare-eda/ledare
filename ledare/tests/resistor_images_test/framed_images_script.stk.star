@@ -85,7 +85,7 @@ def layout():
     left_of(vss_mid, bound(cb), name = "cb.side")
 
     return interface(
-        ports = [
+        exports = [
             expose(port("com"), run(com_mid)),
             expose(port("vss"), run(vss_mid)),
             expose(port("outn"), contacts(r1, net("outn"))[0]),

@@ -86,9 +86,9 @@ def unit(capacitor, turn, copy = 0):
     left_of(top_column, bound(u), name = "top.u")
     left_of(bound(u), bottom_column, name = "bottom.u")
     return interface(
-        ports = [
-            expose(port(top_net), run(top_column)),
-            expose(port(bottom_net), run(bottom_column)),
+        exports = [
+            expose(net(top_net), run(top_column)),
+            expose(net(bottom_net), run(bottom_column)),
         ],
     )
 
@@ -106,7 +106,7 @@ def wrap(capacitor, turn):
     v = cell("v", tile, turned = 90)
     place_rows([v])
     return interface(
-        ports = [expose(port(signal), contacts(v, net(signal))[0]) for signal in NETS[capacitor]],
+        exports = [expose(net(signal), contacts(v, net(signal))[0]) for signal in NETS[capacitor]],
     )
 
 def layout():
@@ -155,4 +155,4 @@ def layout():
         for signal in NETS[capacitor]:
             ports.append(expose(port(signal), contacts(row, net(signal))[0]))
     ports.append(expose(port("vss"), terminal("tie.pin", source = "tie.rail")))
-    return interface(ports = ports)
+    return interface(exports = ports)

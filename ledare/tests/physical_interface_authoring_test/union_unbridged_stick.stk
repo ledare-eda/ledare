@@ -8,7 +8,7 @@
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("a"), site(pin("X1.a"))),
             expose(port("y"), site(pin("X1.y"))),
             expose(

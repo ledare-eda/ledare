@@ -16,12 +16,12 @@ def core():
     ports = []
     for signal in ["inp", "inn"]:
         pins = gate(pair, net(signal))
-        ports.append(expose(port(signal), sites = {"p%d" % k: contact for k, contact in enumerate(pins)}) if len(pins) > 1 else expose(port(signal), pins[0]))
+        ports.append(expose(net(signal), sites = {"p%d" % k: contact for k, contact in enumerate(pins)}) if len(pins) > 1 else expose(net(signal), pins[0]))
     for signal in ["outn", "outp", "tail"]:
         pins = contacts(pair, net(signal))
-        ports.append(expose(port(signal), sites = {"p%d" % k: contact for k, contact in enumerate(pins)}) if len(pins) > 1 else expose(port(signal), pins[0]))
-    ports.append(expose(port("vss"), terminal("ground_pin", source = "ground.rail")))
-    return interface(ports = ports)
+        ports.append(expose(net(signal), sites = {"p%d" % k: contact for k, contact in enumerate(pins)}) if len(pins) > 1 else expose(net(signal), pins[0]))
+    ports.append(expose(net("vss"), terminal("ground_pin", source = "ground.rail")))
+    return interface(exports = ports)
 
 def layout():
     """The block's rows, the pair's row of cells among them."""

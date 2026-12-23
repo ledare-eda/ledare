@@ -19,7 +19,7 @@ def layout():
     across = segment("across", left, right, layer = "m2", direction = "right")
     statement(line_at(midline(across), y = p().pin_y))
     return interface(
-        ports = [
+        exports = [
             expose(port("b"), contacts(child, net("b"))[0]),
             expose(port("vss"), contacts(child, net("vss"))[0]),
             expose(port("n"), across),

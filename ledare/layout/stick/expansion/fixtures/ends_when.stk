@@ -4,7 +4,7 @@
 gf180 = pdk() == "gf180mcuD"
 
 layout(
-    interface = interface(ports = [expose(port("outn"), edge_part(c, "top"))]),
+    interface = interface(exports = [expose(port("outn"), edge_part(c, "top"))]),
     frames = [
         frame(
             columns = [

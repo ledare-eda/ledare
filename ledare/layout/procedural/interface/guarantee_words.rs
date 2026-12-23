@@ -5,9 +5,9 @@
 //! `continuable` and `reaches`.
 
 use procedural_host::{
-    Call, Keywords, described, known_keywords, no_keywords, reference_of, str_of,
+    Call, Keywords, ReferenceValue, described, known_keywords, no_keywords, str_of,
 };
-use reference_kinds::{Kind as Reference, Reach, Wanted};
+use reference_kinds::Kind as Reference;
 use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
 use starlark::starlark_module;
@@ -19,7 +19,7 @@ use starlark::values::tuple::{TupleRef, UnpackTuple};
 use super::access_words::unpack_access_leaves;
 use super::declared::{DeclValue, TrackedDecl, TrackedDeclKind, UnionAccessValue};
 use crate::host::Layout;
-use crate::references::name_of;
+use crate::references::{crossing_of, name_of};
 use crate::words::layout_call;
 
 /// Unpacks `to = ...` on `reaches(...)`: accepts a
@@ -125,7 +125,7 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
         Ok(eval.heap().alloc(DeclValue { id, word: "abut" }))
     }
 
-    /// Continuation offer (`continuable(port, *, site = None, along = None, to = None)`).
+    /// Continuation offer (`continuable(port, *, key = None, along = None, to = None)`).
     fn continuable<'v>(
         #[starlark(require = pos)] port: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -133,16 +133,16 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "continuable")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "continuable", &keywords, &["site", "along", "to"])?;
-        let port_name = name_of(&call, "`continuable`'s `port`", port, Reference::Port)?;
-        let site = match keywords.given("site") {
+        known_keywords(&call, "continuable", &keywords, &["key", "along", "to"])?;
+        let port_name = crossing_of(&call, "continuable", port)?;
+        let site = match keywords.given("key") {
             None => None,
             Some(val) => {
-                let key = str_of(&call, "site", val, "a non-empty site key identifier, a str")?;
+                let key = str_of(&call, "key", val, "a non-empty site key identifier, a str")?;
                 if key.is_empty() || !file_format::is_identifier(key) {
                     return Err(call.fail(format!(
-                        "`continuable` `site` key {key:?} must be a non-empty identifier; omit \
-                         `site` for a single unnamed site"
+                        "`continuable`'s `key` {key:?} must be a non-empty identifier; omit \
+                         `key` for a single unnamed site"
                     )));
                 }
                 Some(key.to_string())
@@ -210,7 +210,7 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
         }))
     }
 
-    /// Mating offer of a port (`reaches(port(...), *, to, site = None, along =
+    /// Mating offer of a port (`reaches(port(...), *, to, key = None, along =
     /// None)`), or of each member of a group of the block's own ports, by its
     /// one site (`reaches(port_group(...), *, to)`).
     fn reaches<'v>(
@@ -220,19 +220,20 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "reaches")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "reaches", &keywords, &["to", "site", "along"])?;
-        let wanted = Wanted {
-            what: "`reaches`'s `port`",
-            kinds: &[Reference::Port, Reference::PortGroup],
-            reach: Reach::Local,
+        known_keywords(&call, "reaches", &keywords, &["to", "key", "along"])?;
+        let grouped = ReferenceValue::from_value(port)
+            .is_some_and(|given| given.reference.kind == Reference::PortGroup);
+        let name = if grouped {
+            name_of(&call, "`reaches`'s `port`", port, Reference::PortGroup)?
+        } else {
+            crossing_of(&call, "reaches", port)?
         };
-        let reference = reference_of(&call, port, wanted)?.clone();
         let to_val = keywords
             .get("to")
             .ok_or_else(|| call.fail("`reaches` requires `to = ...`"))?;
         let to = unpack_to_edges(&call, "reaches", to_val)?;
-        if reference.kind == Reference::PortGroup {
-            if let Some(given) = ["site", "along"]
+        if grouped {
+            if let Some(given) = ["key", "along"]
                 .iter()
                 .find(|k| keywords.given(k).is_some())
             {
@@ -245,10 +246,7 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
             let mut recorder = layout.recorder.borrow_mut();
             let id = recorder.interface_decls.len();
             recorder.interface_decls.push(TrackedDecl {
-                kind: TrackedDeclKind::ReachesGroup {
-                    group: reference.name,
-                    to,
-                },
+                kind: TrackedDeclKind::ReachesGroup { group: name, to },
                 place: call.place,
                 consumers: Vec::new(),
             });
@@ -257,15 +255,14 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
                 word: "reaches",
             }));
         }
-        let port_name = reference.name;
-        let site = match keywords.given("site") {
+        let site = match keywords.given("key") {
             None => None,
             Some(val) => {
-                let key = str_of(&call, "site", val, "a non-empty site key identifier, a str")?;
+                let key = str_of(&call, "key", val, "a non-empty site key identifier, a str")?;
                 if key.is_empty() || !file_format::is_identifier(key) {
                     return Err(call.fail(format!(
-                        "`reaches` `site` key {key:?} must be a non-empty identifier; omit `site` \
-                         for a single unnamed site"
+                        "`reaches`'s `key` {key:?} must be a non-empty identifier; omit `key` for \
+                         a single unnamed site"
                     )));
                 }
                 Some(key.to_string())
@@ -299,7 +296,7 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
             let id = recorder.interface_decls.len();
             recorder.interface_decls.push(TrackedDecl {
                 kind: TrackedDeclKind::Reaches {
-                    port: port_name,
+                    port: name,
                     to,
                     site,
                     along,

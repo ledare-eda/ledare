@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Tests of joins that take some of a set's pins (`only`, `without`,
-//! `only_sites`), through whole expansions: their wires, cuts, orders and
+//! `key`), through whole expansions: their wires, cuts, orders and
 //! meets, a column `centred_on` them, and their images.
 
 use std::sync::Arc;
@@ -533,9 +533,11 @@ fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_si
         crate::expand(&variant, &rows, &facts).map_err(messages)
     };
 
-    // Selecting both default sites via `only_sites` satisfies unfiltered `centred_on`.
-    run_case(r#"[contacts(stage, only_sites = ["left", "right"]), vss_col]"#)
-        .unwrap_or_else(|e| panic!("only_sites covering all default sites must pass: {e:?}"));
+    // Naming both default sites satisfies unfiltered `centred_on`.
+    run_case(
+        r#"[contacts(stage, only = [site(pin("XS.s"), key = "left"), site(pin("XS.s"), key = "right")]), vss_col]"#,
+    )
+    .unwrap_or_else(|e| panic!("naming all default sites must pass: {e:?}"));
 
     // Dropping one default site via keyed `without` must be refused by unfiltered `centred_on`.
     let errs =
@@ -550,11 +552,10 @@ fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_si
     // An optional-site join outside the brackets on the same run must not cause
     // frontend checks to reject an unfiltered `centred_on` whose default sites are all
     // inside the brackets.
-    run_case(r#"[contacts(stage), vss_col], contacts(stage, only_sites = ["bus"])"#)
-        .unwrap_or_else(|e| {
-            panic!(
-                "unfiltered default contacts inside brackets + optional site outside must pass: \
+    run_case(r#"[contacts(stage), vss_col], contacts(stage, key = "bus")"#).unwrap_or_else(|e| {
+        panic!(
+            "unfiltered default contacts inside brackets + optional site outside must pass: \
                  {e:?}"
-            )
-        });
+        )
+    });
 }

@@ -698,7 +698,7 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
         spacing([net(\"outn\")], [net(\"vss\")], times = 30),
     ],
     interface = interface(
-        ports = [
+        exports = [
             expose(port(\"outn\"), edge_part(on_c, \"top\")),
             expose(port(\"outp\"), edge_part(op_c, \"bottom\")),
             expose(port(\"inp\"), w_inp),

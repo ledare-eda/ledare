@@ -22,7 +22,7 @@ fn rail_export_avoids_colliding_segment_name() {
         \x20\x20\x20\x20b_bot = boundary(\"b_bot\", layer = \"m3\", side = \"bottom\")\n\
         \x20\x20\x20\x20segment(\"vdd.rail.pin\", b_bot, b_top, layer = \"m3\", direction = \"up\")\n\
         \x20\x20\x20\x20return interface(\n\
-        \x20\x20\x20\x20\x20\x20\x20\x20ports = [\n\
+        \x20\x20\x20\x20\x20\x20\x20\x20exports = [\n\
         \x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vdd\"), vdd_rail),\n\
         \x20\x20\x20\x20\x20\x20\x20\x20],\n\
         \x20\x20\x20\x20)\n";
@@ -60,7 +60,7 @@ fn rail_export_includes_continuation_segments_in_export_parts() {
         \x20\x20\x20\x20segment(\"vdd_ext_l\", terminal(\"vdd_el\", source = \"vdd.rail\"), vdd_via, layer = \"m1\", direction = \"left\", continues = True)\n\
         \x20\x20\x20\x20segment(\"vdd_to_l\", vdd_via, boundary(\"vdd_bl\", layer = \"m1\", side = \"left\"), layer = \"m1\", direction = \"left\", continues = True)\n\
         \x20\x20\x20\x20segment(\"vdd_to_r\", terminal(\"vdd_er\", source = \"vdd.rail\"), boundary(\"vdd_br\", layer = \"m1\", side = \"right\"), layer = \"m1\", direction = \"right\", continues = True)\n\
-        \x20\x20\x20\x20return interface(ports = [expose(port(\"vdd\"), vdd_rail)])\n";
+        \x20\x20\x20\x20return interface(exports = [expose(port(\"vdd\"), vdd_rail)])\n";
     let out = run(&crate::testing::inputs(src))
         .unwrap_or_else(|e| panic!("rail export with extensions must succeed: {e:?}"));
     let graph = out.expanded.graph.as_option().expect("graph");
@@ -108,7 +108,7 @@ fn duplicate_and_overlapping_union_operands_are_rejected() {
     };
 
     // Disjoint segments in union succeed with 2 exports.
-    let ok = make_src("", "ports = [expose(port(\"vdd\"), union(y_mid, y_top))]");
+    let ok = make_src("", "exports = [expose(port(\"vdd\"), union(y_mid, y_top))]");
     let out = run(&crate::testing::inputs(&ok))
         .unwrap_or_else(|e| panic!("disjoint union must succeed: {e:?}"));
     let graph = out.expanded.graph.as_option().expect("graph");
@@ -119,37 +119,37 @@ fn duplicate_and_overlapping_union_operands_are_rejected() {
         (
             "repeated segment",
             "",
-            "ports = [expose(port(\"vdd\"), union(y_mid, y_top, y_mid))]",
+            "exports = [expose(port(\"vdd\"), union(y_mid, y_top, y_mid))]",
         ),
         (
             "run then member",
             "",
-            "ports = [expose(port(\"vdd\"), union(run(y_top), y_mid))]",
+            "exports = [expose(port(\"vdd\"), union(run(y_top), y_mid))]",
         ),
         (
             "member then run",
             "",
-            "ports = [expose(port(\"vdd\"), union(y_mid, run(y_top)))]",
+            "exports = [expose(port(\"vdd\"), union(y_mid, run(y_top)))]",
         ),
         (
             "rail then extension",
             "",
-            "ports = [expose(port(\"vdd\"), union(vdd_rail, vdd_ext))]",
+            "exports = [expose(port(\"vdd\"), union(vdd_rail, vdd_ext))]",
         ),
         (
             "extension then rail",
             "",
-            "ports = [expose(port(\"vdd\"), union(vdd_ext, vdd_rail))]",
+            "exports = [expose(port(\"vdd\"), union(vdd_ext, vdd_rail))]",
         ),
         (
             "rail then terminal",
             "    vdd_t = terminal(\"vdd_t\", source = \"vdd.rail\")\n",
-            "ports = [expose(port(\"vdd\"), union(vdd_rail, vdd_t))]",
+            "exports = [expose(port(\"vdd\"), union(vdd_rail, vdd_t))]",
         ),
         (
             "overlapping named sites",
             "",
-            "ports = [expose(port(\"vdd\"), sites = {\"a\": y_mid, \"b\": run(y_top)})], requires_from_parent = [connect(port(\"vdd\"), all_sites = True)]",
+            "exports = [expose(port(\"vdd\"), sites = {\"a\": y_mid, \"b\": run(y_top)})], requires_from_parent = [connect(port(\"vdd\"), all_sites = True)]",
         ),
     ] {
         let src = make_src(extra_decl, iface_body);
@@ -166,7 +166,7 @@ fn duplicate_and_overlapping_union_operands_are_rejected() {
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          xc = placed.cell(part(\"XC\"))\n\
-         return interface(ports = [expose(port(\"vdd\"), union(xc.port(\"vdd\").site(\"left\"), xc.port(\"vdd\").site(\"left\")))])\n",
+         return interface(exports = [expose(port(\"vdd\"), union(xc.port(\"vdd\").site(\"left\"), xc.port(\"vdd\").site(\"left\")))])\n",
     );
     let err = err_text(&dup_site, &checked_dac_inputs(&dup_site, false));
     assert!(
@@ -207,7 +207,7 @@ fn duplicate_and_overlapping_union_operands_are_rejected() {
              \x20\x20\x20\x20j_l = junction(\"j_l\", layer = \"m1\")\n\
              \x20\x20\x20\x20vdd_ext_l = segment(\"vdd_ext_l\", terminal(\"vdd_el\", source = \"vdd.rail\"), j_l, layer = \"m1\", direction = \"left\", continues = True)\n\
              \x20\x20\x20\x20vdd_to_l = segment(\"vdd_to_l\", j_l, boundary(\"vdd_bl\", layer = \"m1\", side = \"left\"), layer = \"m1\", direction = \"left\", min_width = {rail_height}{far_flag})\n\
-             \x20\x20\x20\x20return interface(ports = [expose(port(\"vdd\"), union(run(vdd_ext_l), run(vdd_to_l)))])\n"
+             \x20\x20\x20\x20return interface(exports = [expose(port(\"vdd\"), union(run(vdd_ext_l), run(vdd_to_l)))])\n"
         );
         let err = err_text(&src, &crate::testing::inputs(&src));
         assert!(
@@ -231,7 +231,7 @@ fn tap_rail_via_aliased_continuation_tail_tracks_extra_segments_and_contributes(
          head = segment(\"vss_head\", t_vss, j, layer = \"m1\", direction = \"left\")\n\
          tail = segment(\"vss_tail\", lift, boundary(\"west\", layer = \"m1\", side = \"left\"), layer = \"m1\", direction = \"left\")\n\
          return interface(\n\
-             ports = [\n\
+             exports = [\n\
                  expose(port(\"vdd\"), xc.port(\"vdd\").site(\"right\")),\n\
                  expose(port(\"vss\"), rvss),\n\
              ],\n\
@@ -291,7 +291,7 @@ fn procedural_run_separates_uncontinued_segment_from_continued_bridge_at_ordinar
              bridge = segment(\"vdd_bridge\", t_cont, t_ord, layer = \"m1\", direction = \"up\")\n\
              tail = segment(\"vdd_up\", t_ord, boundary(\"north\", layer = \"m1\", side = \"top\"), layer = \"m1\", direction = \"up\"{extra_width})\n\
              return interface(\n\
-                 ports = [\n\
+                 exports = [\n\
                      expose(port(\"vdd\"), union(s_left, s_right, tail, run(bridge))),\n\
                      expose(port(\"vss\"), xc.port(\"vss\").site()),\n\
                  ],\n\

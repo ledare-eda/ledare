@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
-    interface = interface(ports = [expose(port("vdd"), edge_part(vdd_right, "top"))]),
+    interface = interface(exports = [expose(port("vdd"), edge_part(vdd_right, "top"))]),
     frames = [
         frame(
             columns = [

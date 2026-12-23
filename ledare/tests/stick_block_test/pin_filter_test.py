@@ -130,7 +130,7 @@ class PinFilterDrawTest(unittest.TestCase):
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(
                 port("s"),
                 sites = {
@@ -235,7 +235,7 @@ layout(
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(
                 port("s"),
                 sites = {
@@ -310,7 +310,7 @@ layout(
 
 layout(
     interface = interface(
-        ports = [
+        exports = [
             expose(port("s"), sites = {"col": s_col, "left": edge_part(w_s, "left")}),
             expose(port("d"), sites = {"col": d_col, "top": w_ud}),
             expose(port("g"), g_col),
