@@ -573,8 +573,10 @@ pub(super) enum DuplicateContact {
     ConflictingContinues { span: Span, message: String },
     /// Overlapping filtered or checked-site selections: reject.
     Overlapping { span: Span, message: String },
-    /// Unfiltered legacy duplicate across non-opposite-half joins: keep both.
-    KeepSeparate,
+    /// Two unfiltered joins, other than both halves' in one group, take the
+    /// contact: a run refuses it (`Expander::take_joins`), and a strap
+    /// between rows keeps both (`Expander::strap_sets`).
+    Repeated,
 }
 
 /// Classifies a repeated contact selection between an earlier join and `current`
@@ -637,7 +639,7 @@ pub(super) fn classify_duplicate_contact(
             ),
         };
     }
-    DuplicateContact::KeepSeparate
+    DuplicateContact::Repeated
 }
 
 /// Returns `(strip_rect, upright)` when `contact` is a checked child site

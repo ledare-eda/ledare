@@ -3885,10 +3885,7 @@ provenance:
   metal.ground.vss: clear.stk:17:17: the metal on "vss" of `ground`, as the rows place it
 
 == collision.stk
-refused: collision.stk:13:51: the expansion names two things "t_tail.tail/pair.tail.sd.6.via", of this entry and another, which its rule of names doesn't tell apart
-                t_tail := track(wire(net("tail"), contacts(pair), contacts(left(pair)))),
-                                                  ^^^^^^^^^^^^^^
-refused: collision.stk:13:67: the expansion names two things "t_tail.tail/pair.tail.sd.6.via", of this entry and another, which its rule of names doesn't tell apart
+refused: collision.stk:13:67: the wire of "tail" on `t_tail` takes a contact twice, by `pair`'s contacts of "tail" and by `pair`'s contacts of "tail" in its left half: it lands on a contact once, so take each by one join
                 t_tail := track(wire(net("tail"), contacts(pair), contacts(left(pair)))),
                                                                   ^^^^^^^^^^^^^^^^^^^^
 
