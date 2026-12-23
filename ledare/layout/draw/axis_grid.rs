@@ -277,7 +277,7 @@ fn midway(name: &str, pairs: &[Pair], alike: &[Vec<usize>], rows: &Rows) -> Opti
         };
         let mut found: Vec<Vec<(usize, PinnedGap)>> = sets.into_iter().map(within).collect();
         if let [gaps] = &mut found[..] {
-            let halved = matches!(&gaps[..], [(g, _)] if (inner.upper..inner.lower).contains(g));
+            let halved = matches!(&gaps[..], [(g, _)] if 2 * g + 1 == inner.upper + inner.lower);
             let gaps: Vec<PinnedGap> = gaps.drain(..).map(|(_, gap)| gap).collect();
             return Some(if halved {
                 Setter::Pinned(gaps)

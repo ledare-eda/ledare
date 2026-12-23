@@ -790,8 +790,9 @@ fn align_lines_quarter_nm_divisibility_off_axis_rail_in_mirrored_frame_and_verti
             && err.contains(
                 "stands half a grid step off it, since the layout of 'XA' puts the landmark \
                  there: where it is midway between two lines, pin one gap between them, which no \
-                 symmetry holds equal to another, with `exact_gap`, a grid step wider than that \
-                 layout's choices report gives (`bazel build :<block>_<pdk>_choices`)"
+                 symmetry holds equal to another, with `exact_gap`, a grid step wider than it is \
+                 drawn (of a stick diagram, `bazel build :<block>_<pdk>_choices` says how wide \
+                 that is)"
             ),
         "{err}"
     );

@@ -299,6 +299,54 @@ fn frames_align_at_subcell_axes_and_linked_spanning_trees_and_refuse_invalid() {
     assert!(axis("stage_a").is_some_and(|twice| twice % 10 != 0));
     assert_eq!(axis("stage_a"), axis("stage_b"));
 
+    // 6c. Refusal: one between two grid points beside one on the grid, whose own gap
+    //     may be pinned to stand it between two as well (as in 6b). `X1` stands upright,
+    //     its axis 1202.5 nm up; `X2`, of a cell of the same drawing, is given its own.
+    let words = refusal(with_subcells(
+        &subs,
+        |libs| {
+            let g = geometry_of(libs, "unit");
+            g.twice_axis_y = Some(2405);
+            g.axis_off_grid = "a row sets it".to_string();
+            let mut level = libs["unit"].clone();
+            level.top = "level".to_string();
+            for cell in level.cells.iter_mut().filter(|c| c.name == "unit") {
+                cell.name = "level".to_string();
+            }
+            libs.insert("level".to_string(), level);
+            geometry_of(libs, "level").twice_axis_y = Some(2400);
+        },
+        &|given| {
+            let mut cells = given.children.instances.clone();
+            cells.get_mut("X2").expect("the parent places it").module = "level".to_string();
+            let mut given = *given;
+            given.children.instances = &cells;
+            place_frames(
+                &given,
+                &[
+                    frame("left", vec![row_turned("stage_a", &["X1"], None)]),
+                    frame("right", vec![row_turned("stage_b", &["X2"], None)]),
+                ],
+                &[],
+                &Value::Tuple(vec![Value::from("stage_a"), Value::from("stage_b")]),
+                &[],
+                None,
+                None,
+                &[],
+                &[],
+            )
+        },
+    ));
+    assert!(
+        words.ends_with(
+            "and the axis of subcell `X1` in row 'stage_a' stands half a grid step off it, since \
+             a row sets it; or, where the axis of subcell `X2` in row 'stage_b' halves a gap, pin \
+             that gap in the subcell's layout with `exact_gap`, a grid step wider than it is \
+             drawn, which stands both lines half a grid step off the grid"
+        ),
+        "{words}"
+    );
+
     // 7. Refusal: a hierarchical child block (not a subcell) is not an axis anchor.
     let empty = BTreeMap::new();
     let words = refusal(with_subcells(

@@ -24,9 +24,9 @@ use crate::declarations::{
 
 /// One resolved alignment anchor in a placed frame: its row name, its vertical
 /// coordinate in signed quarter-nm (`4 * y`), a rail's height, whether it is a
-/// frame edge or a subcell's axis, and a short label for diagnostics; and, for a refusal of one
-/// that stands between two grid points, what puts it there and what would move
-/// it.
+/// frame edge or a subcell's axis, and a short label for diagnostics; and, for
+/// a refusal of one that stands between two grid points, what puts it there and
+/// what would move it.
 pub(super) struct ResolvedAnchor {
     pub(super) row: String,
     pub(super) quarter_y: i128,
@@ -38,8 +38,8 @@ pub(super) struct ResolvedAnchor {
 }
 
 impl ResolvedAnchor {
-    /// A line at `quarter_y` in row `row`, neither a rail nor a frame's edge,
-    /// which `why` puts there.
+    /// A line at `quarter_y` in row `row`, neither a rail, a frame's edge nor
+    /// a subcell's axis, which `why` puts there.
     fn line(row: &str, quarter_y: i128, detail: String, why: String) -> ResolvedAnchor {
         ResolvedAnchor {
             row: row.to_string(),
@@ -269,16 +269,19 @@ impl AnchorFrame<'_> {
         let (_, low) = cell.transform.wide_point(0, 0).ok_or_else(beyond)?;
         let (_, high) = cell.transform.wide_point(0, 1).ok_or_else(beyond)?;
         let twice_y = (high - low) * i128::from(own) + 2 * low;
-        Ok(ResolvedAnchor::line(
-            name,
-            2 * twice_y,
-            format!(
-                "the axis of subcell `{}` in row {}",
-                cell.name,
-                quoted(name)
-            ),
-            off_grid,
-        ))
+        Ok(ResolvedAnchor {
+            subcell: true,
+            ..ResolvedAnchor::line(
+                name,
+                2 * twice_y,
+                format!(
+                    "the axis of subcell `{}` in row {}",
+                    cell.name,
+                    quoted(name)
+                ),
+                off_grid,
+            )
+        })
     }
 
     /// The horizontal landmark `landmark` of the checked child `instance`.
@@ -351,8 +354,8 @@ impl AnchorFrame<'_> {
             format!(
                 "the layout of {} puts the landmark there: where it is midway between two lines, \
                  pin one gap between them, which no symmetry holds equal to another, with \
-                 `exact_gap`, a grid step wider than that layout's choices report gives (`bazel \
-                 build :<block>_<pdk>_choices`)",
+                 `exact_gap`, a grid step wider than it is drawn (of a stick diagram, `bazel \
+                 build :<block>_<pdk>_choices` says how wide that is)",
                 quoted(instance)
             ),
         ))

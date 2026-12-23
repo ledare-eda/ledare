@@ -320,51 +320,52 @@ or inside a single-frame subcell that has not called `mirrored_fill(...)` before
 are images of each other as drawn, about their own midline: the keyword places
 no row, holds no gap equal, and states nothing of a frame-wide axis, wires, or
 cell fill. (In a subcell that calls `mirrored_fill()`, where a gap that the
-lowering chooses moves the axis, the lowering holds the pairs to one axis as it
-stands that axis on the grid.) Where rows either side of a rail must stand at
-equal distances the script states `alike`, its wires' symmetry with `image` or
-`correspondence`, and top-to-bottom fill with `mirrored_fill()`, or of a frame
-among several with `frame(..., mirrored_fill = True, axis = ...)`, which may
-take the frame's `images` as its axis height. The host writes
-declarations.proto's frames, each named, with the frames' `gaps` and `align`,
-each stated gap with its source, the script's file and the line of its word's
-call, as Stick's front end writes a diagram's, and each frame's name and place,
-so that a report of the lowering places a frame's offset, `$frame.<name>`, at
-its `frame`'s call and the calls of the script's functions that made it
-(`drawing/frames_conflict.stk.star`); a diagram's index of its frames' tracks
-and columns is its own, as a script has none. A row's name is the rows' own
-across the frames, a frame's the frames' own, so a frame may be named as one of
-its rows, as a diagram's front end names a frame without a label by its top
-labelled band. One frame, rows and frames in one list, a row in two frames or in
-a frame and the list, `align` left out of frames or given of rows, a frame that
-no `place_rows` takes, and `mirrored_fill()` of frames, which a frame among
-several states of itself instead (`frame(..., mirrored_fill = True)`), are
-refused, at their calls or once the script has run; a frame's name and its rows
-the rows' crate checks, as Python's `frame` does. **A matched group's
-centroids** are held as Stick's expansion holds a diagram's, by the one check
-that both make, once the script has run: a group that asks for a common centroid
-or equal second moments, whose members stand on the two sides of a gap that the
-lowering derives, between rows or between frames, in unequal shares, is refused
-at its first member's row, as the gap could move their centroids apart, but
-where the gaps that `alike` holds equal move them back together (Holds). A group
-of two members of one size (one cell, one unit's width and length, as many
-units), each in a single row of its own, isn't judged: its centroids are apart
-whatever the gaps, which the matching test reports, and a gap changes both
-members' second moments alike. The check holds the centroids, not the second
-moments: where widening a gap moves the places on one side of it whole, with a
-group's members in equal shares among them, each member's second moment about
-the group's centroid along the motion changes by an amount that depends on where
-its places that move stand, along the motion, against those that stay, so the
-gap can change the difference between members whose places stand differently,
-which the matching test measures at each size that it draws. A gap between rows
-of one frame pinned with `exact_gap` moves nothing. Rows that each stand every
-member's places at one height and in its share keep the members' second moments
-across the rows equal whatever the gaps, not those along the rows, which the
-rows' order and spacing set. A row counts a row of transistors' places, a row of
-capacitor units' and a row of a capacitor's units, and a row of cells' subcells'
-units of each capacitor and fingers of each MOSFET (Subcells). It counts no row
-of resistors, so it holds no group of resistors, in one layout or across
-subcells. The host's fixture `frames.stk.star` places two:
+lowering chooses moves the axis, the lowering stands the innermost pair's
+midline on the grid, and with it that of each pair placed about the same
+height.) Where rows either side of a rail must stand at equal distances the
+script states `alike`, its wires' symmetry with `image` or `correspondence`, and
+top-to-bottom fill with `mirrored_fill()`, or of a frame among several with
+`frame(..., mirrored_fill = True, axis = ...)`, which may take the frame's
+`images` as its axis height. The host writes declarations.proto's frames, each
+named, with the frames' `gaps` and `align`, each stated gap with its source, the
+script's file and the line of its word's call, as Stick's front end writes a
+diagram's, and each frame's name and place, so that a report of the lowering
+places a frame's offset, `$frame.<name>`, at its `frame`'s call and the calls of
+the script's functions that made it (`drawing/frames_conflict.stk.star`); a
+diagram's index of its frames' tracks and columns is its own, as a script has
+none. A row's name is the rows' own across the frames, a frame's the frames'
+own, so a frame may be named as one of its rows, as a diagram's front end names
+a frame without a label by its top labelled band. One frame, rows and frames in
+one list, a row in two frames or in a frame and the list, `align` left out of
+frames or given of rows, a frame that no `place_rows` takes, and
+`mirrored_fill()` of frames, which a frame among several states of itself
+instead (`frame(..., mirrored_fill = True)`), are refused, at their calls or
+once the script has run; a frame's name and its rows the rows' crate checks, as
+Python's `frame` does. **A matched group's centroids** are held as Stick's
+expansion holds a diagram's, by the one check that both make, once the script
+has run: a group that asks for a common centroid or equal second moments, whose
+members stand on the two sides of a gap that the lowering derives, between rows
+or between frames, in unequal shares, is refused at its first member's row, as
+the gap could move their centroids apart, but where the gaps that `alike` holds
+equal move them back together (Holds). A group of two members of one size (one
+cell, one unit's width and length, as many units), each in a single row of its
+own, isn't judged: its centroids are apart whatever the gaps, which the matching
+test reports, and a gap changes both members' second moments alike. The check
+holds the centroids, not the second moments: where widening a gap moves the
+places on one side of it whole, with a group's members in equal shares among
+them, each member's second moment about the group's centroid along the motion
+changes by an amount that depends on where its places that move stand, along the
+motion, against those that stay, so the gap can change the difference between
+members whose places stand differently, which the matching test measures at each
+size that it draws. A gap between rows of one frame pinned with `exact_gap`
+moves nothing. Rows that each stand every member's places at one height and in
+its share keep the members' second moments across the rows equal whatever the
+gaps, not those along the rows, which the rows' order and spacing set. A row
+counts a row of transistors' places, a row of capacitor units' and a row of a
+capacitor's units, and a row of cells' subcells' units of each capacitor and
+fingers of each MOSFET (Subcells). It counts no row of resistors, so it holds no
+group of resistors, in one layout or across subcells. The host's fixture
+`frames.stk.star` places two:
 
 ```python
 left = frame("left", [row("pair", "M1 M2", sd = "up"), rail("ground", net("vss"))])

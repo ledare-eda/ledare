@@ -326,6 +326,15 @@ fn gaps_that_move_together_are_said_together() {
         "it moves with gaps that its layout holds equal and `exact_gap(a, b, 205)` and \
          `exact_gap(c, d, 205)` pin: make each of those gaps 210 nm"
     );
+    // One of them pinned beside the gap that the axis halves isn't that gap.
+    let placed = rows(&spans, vec![pinned_gap(205), at_least(0), at_least(0)]);
+    let one = || imaged(&[("a", "d")]);
+    assert_eq!(asked(&[one()], &all, &placed), None);
+    assert_eq!(
+        why(one(), &all, &placed, &Drawing::default()),
+        "it moves with gaps that its layout holds equal and `exact_gap(a, b, 205)` pins: make \
+         that gap 210 nm"
+    );
     // Without the statement the middle gap moves alone.
     let placed = rows(&spans, vec![at_least(0), at_least(0), pinned_gap(205)]);
     assert!(asked(&[pairs()], &Expanded::default(), &placed).is_some());
