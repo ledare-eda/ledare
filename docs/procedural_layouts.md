@@ -1276,7 +1276,7 @@ its ties by:
 - **`via(name, bottom =, top =, on = (first, second))`** is a landing on the
   track of `bottom` between two vias made already, each reaching that metal, one
   via twice for a track of one (graph.proto's `Via.on`), as Stick's expansion
-  lands a column among the sets in its brackets: `land` lands on a collector's
+  lands a column among the sets of its `among`: `land` lands on a collector's
   track, between its first tap and its last, and `on` on any. A landing stands
   at no node, so `on` beside `at` is refused; and once the script has run, so is
   one between two vias that no straight run of `bottom` joins, segments right or

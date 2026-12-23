@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                lift := column(net("vss"), to = "top"),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells(
+                    "X1 X4 X2",
+                    below = [t_vss := track(wire(net("vss"), contacts(stages), lift))],
+                ),
+            ],
+        ),
+    ],
+)

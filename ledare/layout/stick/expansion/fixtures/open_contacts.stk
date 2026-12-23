@@ -2,10 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """
-    `placed_order`'s rows, `a` in brackets with `tail`'s contact of tail, which the rows place over
-    `pair`'s middle contact of tail, and `pair`'s contacts written after the brackets: `a` can't
-    stand among the brackets' contacts and left of `pair`'s, so the join of `pair`'s contacts is
-    refused, naming `a`.
+    Two rows' contacts that face each other and two columns, listed plainly: `a`, within the rows'
+    ends, has no side of them and parts nothing; `b` stands right of both, as `columns` writes it.
 """
 
 layout(
@@ -13,12 +11,13 @@ layout(
         frame(
             columns = [
                 left_end(pair, tail, ground),
-                a := column(net("tail")),
+                a := column(net("tail"), to = "bottom"),
                 right_end(pair, tail, ground),
+                b := column(net("tail"), to = "top"),
             ],
             rows = [
                 pair := row("M1 M2", sd = "down"),
-                t_tail := track(wire(net("tail"), [contacts(tail), a], contacts(pair))),
+                t_tail := track(wire(net("tail"), contacts(pair), contacts(tail), a, b)),
                 tail := row("M0", sd = "up"),
                 ground := rail(net("vss")),
             ],

@@ -39,8 +39,8 @@ layout(
                 ),
             ],
             straps = [
-                strap(net("com1"), com1_col, contacts(upper)),
-                strap(net("com1"), com1_col, contacts(lower)),
+                strap(net("com1"), contacts(upper), com1_col),
+                strap(net("com1"), contacts(lower), com1_col),
                 strap(net("com2"), contacts(upper), com2_col),
                 strap(net("com2"), contacts(lower), com2_col),
                 s_outn1 := strap(net("outn1"), contacts(upper)),

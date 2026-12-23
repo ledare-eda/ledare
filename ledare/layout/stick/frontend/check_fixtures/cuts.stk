@@ -16,17 +16,17 @@ layout(
             rows = [
                 top := rail(net("vdd")),
                 t_out := track(
-                    wire(net("outn"), [contacts(pair), via(outn_col, cuts = "one")]),
-                    wire(net("outp"), [contacts(pair), outp_col]),
+                    wire(net("outn"), among(contacts(pair), via(outn_col, cuts = "one"))),
+                    wire(net("outp"), among(contacts(pair), outp_col)),
                 ),
                 pair := row("M1 | M2", sd = "up"),
                 t_in := track(
-                    wire(net("inp"), inp_col, gate(left(pair))),
+                    wire(net("inp"), in_order(inp_col, gate(left(pair)))),
                     wire(
                         net("tail"),
-                        [contacts(pair, cuts = "two_y"), via(tail_col, cuts = "one")],
+                        among(contacts(pair, cuts = "two_y"), via(tail_col, cuts = "one")),
                     ),
-                    wire(net("inn"), gate(right(pair)), inn_col),
+                    wire(net("inn"), in_order(gate(right(pair)), inn_col)),
                 ),
                 bottom := rail(net("vss")),
             ],

@@ -55,7 +55,7 @@ layout(
                     part("X1"),
                     below = [
                         t_g := track(
-                            wire(net("g"), g_col, contacts(xp), layer = "m4"),
+                            wire(net("g"), in_order(g_col, contacts(xp)), layer = "m4"),
                             when = crossed,
                         ),
                     ],

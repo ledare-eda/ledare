@@ -43,18 +43,18 @@ layout(
             rows = [
                 top := rail(net("vdd"), contacts(pmos)),
                 t_drains := track(
-                    wire(net("ya"), [contacts(pmos), ya_pin]),
-                    wire(net("yb"), [contacts(pmos), yb_pin]),
+                    wire(net("ya"), among(contacts(pmos), ya_pin)),
+                    wire(net("yb"), among(contacts(pmos), yb_pin)),
                 ),
                 pmos := row("MPA MPB", sd = "up"),
                 t_gates := track(
-                    wire(net("a"), a_pin, gate(pmos), gate(nmos)),
-                    wire(net("b"), gate(pmos), gate(nmos), b_pin),
+                    wire(net("a"), in_order(a_pin, gate(pmos), gate(nmos))),
+                    wire(net("b"), in_order(gate(pmos), gate(nmos), b_pin)),
                 ),
                 nmos := row("MNA MNB", sd = "down"),
                 t_drain := track(
-                    wire(net("ya"), [contacts(nmos), ya_pin]),
-                    wire(net("yb"), [contacts(nmos), yb_pin]),
+                    wire(net("ya"), among(contacts(nmos), ya_pin)),
+                    wire(net("yb"), among(contacts(nmos), yb_pin)),
                 ),
                 ground := rail(net("vss"), contacts(nmos)),
             ],

@@ -32,8 +32,8 @@ layout(
                 t_down := track(wire(net("vss"), contacts(c2), vss_col, layer = "m5")),
             ],
             straps = [
-                strap(net("outp"), p_col, contacts(c1), layer = "m5"),
-                strap(net("outn"), n_col, contacts(c2), layer = "m5"),
+                strap(net("outp"), contacts(c1), p_col, layer = "m5"),
+                strap(net("outn"), contacts(c2), n_col, layer = "m5"),
             ],
             symmetry = [
                 mirror_y(nets = schematic()),

@@ -31,15 +31,15 @@ layout(
                     above = [
                         t_ms := track(wire(net("s"), contacts(xm), s_col, layer = "m4")),
                         t_mg := track(wire(net("g"), contacts(xm), g_col, layer = "m4")),
-                        t_md2 := track(wire(net("d2"), d2_col, contacts(xm), layer = "m4")),
-                        t_md1 := track(wire(net("d1"), d1_col, contacts(xm), layer = "m4")),
+                        t_md2 := track(wire(net("d2"), contacts(xm), d2_col, layer = "m4")),
+                        t_md1 := track(wire(net("d1"), contacts(xm), d1_col, layer = "m4")),
                     ],
                 ),
                 own := row(
                     "M5",
                     above = [
                         t_5 := track(
-                            wire(net("d"), d_col, contacts(own)),
+                            wire(net("d"), contacts(own), d_col),
                             wire(net("n"), contacts(own), n_col),
                         ),
                     ],
@@ -52,7 +52,7 @@ layout(
                     above = [
                         t_ts := track(wire(net("s"), contacts(xt), s_col, layer = "m4")),
                         t_t := track(
-                            wire(net("d"), d_col, contacts(xt), layer = "m4"),
+                            wire(net("d"), contacts(xt), d_col, layer = "m4"),
                             wire(net("g"), contacts(xt), g_col, layer = "m4"),
                         ),
                     ],
@@ -61,7 +61,7 @@ layout(
                 m6 := row(
                     "M6",
                     above = [t_6g := track(wire(net("g"), gate(m6), g_col))],
-                    below = [t_6 := track(wire(net("d"), d_col, contacts(m6)))],
+                    below = [t_6 := track(wire(net("d"), contacts(m6), d_col))],
                     sd = "down",
                 ),
                 ring_bottom := rail(net("s"), contacts(m6), s_col, ring = ring_top),

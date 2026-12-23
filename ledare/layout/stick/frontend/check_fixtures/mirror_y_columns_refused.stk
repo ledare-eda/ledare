@@ -38,7 +38,7 @@ layout(
                 ),
                 t_end_u := track(
                     wire(net("tail"), sh_a, to = "left"),
-                    wire(net("outn"), w_a, end()),
+                    wire(net("outn"), w_a, free_end("right")),
                 ),
                 upper := row("M1", sd = "up"),
                 ground := rail(net("vss"), mid, mid_r, x_a),

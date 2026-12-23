@@ -44,8 +44,8 @@ layout(
                 tie := rail(net("vss"), vss_col),
             ],
             straps = [
-                strap(net("top"), top_col, contacts(upper), layer = above_plate),
-                strap(net("top"), top_col, contacts(lower), layer = above_plate),
+                strap(net("top"), contacts(upper), top_col, layer = above_plate),
+                strap(net("top"), contacts(lower), top_col, layer = above_plate),
             ],
         ),
     ],
@@ -93,23 +93,14 @@ layout(
             rows = [
                 upper := capacitor_units("{upper}", legs = "down"),
                 t := track(
-                    wire(
-                        net("bot"),
-                        bot_left,
-                        contacts(left(upper)),
-                        contacts(right(upper)),
-                        contacts(left(lower)),
-                        contacts(right(lower)),
-                        bot_right,
-                        layer = above_plate,
-                    ),
+                    wire(net("bot"), contacts(left(upper)), contacts(right(upper)), contacts(left(lower)), contacts(right(lower)), bot_left, bot_right, layer = above_plate),
                 ),
                 lower := capacitor_units("{lower}", legs = "up"),
                 tie := rail(net("vss"), vss_left, vss_right),
             ],
             straps = [
-                strap(net("top"), top_left, contacts(upper), top_right, layer = above_plate),
-                strap(net("top"), low_left, contacts(lower), low_right, layer = above_plate),
+                strap(net("top"), contacts(upper), top_left, top_right, layer = above_plate),
+                strap(net("top"), contacts(lower), low_left, low_right, layer = above_plate),
             ],
             symmetry = [
                 mirror_x(
@@ -420,8 +411,8 @@ fn a_mirror_x_pairs_two_sites_of_facing_feet_each_the_others_image() {
 }
 
 #[test]
-fn bracketed_facing_feet_at_tight_offset_lower_and_pass_drc() {
-    // Two facing capacitor-unit feet 600 nm apart in brackets with an m5
+fn facing_feet_in_an_among_at_tight_offset_lower_and_pass_drc() {
+    // Two facing capacitor-unit feet 600 nm apart in an `among` with an m5
     // `bot_col` on sky130A (m3 bottom plates -> m4 track -> m5 column; on
     // gf180mcuD the bottom plate is m4 and the track is top metal m5, so no
     // column metal sits above it): opens a `facing_feet_on_track` site, reuses
@@ -443,18 +434,14 @@ layout(
             rows = [
                 upper := capacitor_units("C1 -", legs = "down"),
                 t := track(
-                    wire(
-                        net("bot"),
-                        [contacts(upper), contacts(lower), bot_col],
-                        layer = "m4",
-                    ),
+                    wire(net("bot"), among(contacts(upper), contacts(lower), bot_col), layer = "m4"),
                 ),
                 lower := capacitor_units("C2 -", legs = "up"),
                 tie := rail(net("vss"), vss_col),
             ],
             straps = [
-                strap(net("top"), top_col, contacts(upper), layer = "m4"),
-                strap(net("top"), top_col, contacts(lower), layer = "m4"),
+                strap(net("top"), contacts(upper), top_col, layer = "m4"),
+                strap(net("top"), contacts(lower), top_col, layer = "m4"),
             ],
         ),
     ],
@@ -471,8 +458,8 @@ layout(
 )
 "#;
     let pdk = "sky130A";
-    let label = format!("{pdk} bracketed feet 600nm");
-    let placed = place("bracketed_feet", pdk, text, &offset_units(600), &[], &[]);
+    let label = format!("{pdk} feet in an among 600nm");
+    let placed = place("among_feet", pdk, text, &offset_units(600), &[], &[]);
     let expanded = reaching::expanded(&placed).unwrap_or_else(|s| panic!("{label}: {s}"));
     let (_, alternatives) = one_site(&label, &expanded);
     assert_eq!(alternatives.len(), 6, "{label}: {alternatives:?}");
@@ -482,5 +469,5 @@ layout(
         chosen[0].1.starts_with("reach_"),
         "{label}: expected reach alternative, got {chosen:?}"
     );
-    assert_eq!(violations(&lowered, "bracketed_feet"), 0, "{label}: DRC");
+    assert_eq!(violations(&lowered, "among_feet"), 0, "{label}: DRC");
 }

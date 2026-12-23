@@ -26,7 +26,7 @@ enum JoinAt {
         right: Place,
         rail: bool,
     },
-    /// Something whose place the order doesn't read: `end()`.
+    /// Something whose place the order doesn't read: a `free_end`.
     Free,
 }
 
@@ -254,34 +254,36 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Checks that the order of joins, items of one join or joins in
-    /// brackets, each with where it stands and its range, agrees with
-    /// `columns`: columns in their order; a column after a band's contacts
+    /// Checks that the order of joins that a text states, items of one join or
+    /// an `among`'s, each with where it stands and its range, agrees with
+    /// `columns`: the items' columns in their order, those of one `among` in
+    /// any; a column after a band's contacts
     /// right of its left end, before them left of its right end, among them
     /// within their ends; a rail's end beyond the columns before and after
     /// it. A column against a band that it is unordered against is judged
     /// by the bound relations alone ([`Order`]), and refused only where
     /// every placement that they allow breaks the join's order.
     fn order(&mut self, what: &str, items: &[Vec<(JoinAt, Span)>]) {
-        let mut last_column: Option<(X, Span)> = None;
+        // The last of the columns of the items before.
+        let mut before: Option<X> = None;
         for (i, item) in items.iter().enumerate() {
-            for &(place, range) in item {
-                if let JoinAt::Column(x) = place {
-                    if let Some((before, _)) = last_column
-                        && before >= x.at
-                    {
-                        self.fail(
-                            range,
-                            format!(
-                                "this column stands before, or is, the one written before it in \
-                                 {what}, where they are written in the order of `columns`"
-                            ),
-                        );
-                    }
-                    last_column = Some((x.at, range));
+            let columns = item.iter().filter_map(|&(place, range)| match place {
+                JoinAt::Column(x) => Some((x.at, range)),
+                _ => None,
+            });
+            for (at, range) in columns.clone() {
+                if before.is_some_and(|before| before >= at) {
+                    self.fail(
+                        range,
+                        format!(
+                            "this column stands before, or is, the one written before it in \
+                             {what}, where they are written in the order of `columns`"
+                        ),
+                    );
                 }
             }
-            // Within brackets: each column among the contacts and gate
+            before = columns.map(|(at, _)| at).chain(before).max();
+            // Within an `among`: each column among the contacts and gate
             // straps, all their bands' taken together, which fails only
             // where it stands at or left of every band's left end, or at or
             // right of every band's right end.
@@ -307,7 +309,7 @@ impl<'a> Checker<'a> {
                         self.fail(
                             range,
                             format!(
-                                "this column is in brackets with contacts or gate straps of {}, \
+                                "this column is in an `among` with contacts or gate straps of {}, \
                                  but `columns` doesn't stand it within their ends",
                                 names.join(" and ")
                             ),
@@ -380,14 +382,14 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Checks that contacts and gate straps written one after another, with
-    /// no column between, are in the canonical order: the wire's frame's
-    /// first, the upper row first, `contacts` before `gate`.
+    /// Checks that contacts and gate straps that stand next to each other in an
+    /// `in_order` are in the canonical order: the wire's frame's first, the
+    /// upper row first, `contacts` before `gate`.
     fn canonical(&mut self, frame: Option<usize>, runs: &[Vec<(Of, bool, Span)>]) {
         for run in runs {
             let key = |of: Of, gate: bool| {
                 let (f, at) = self.ix.height(of.band).unwrap_or((usize::MAX, 0));
-                (Some(f) != frame, at, gate)
+                (Some(f) != frame, f, at, gate)
             };
             for pair in run.windows(2) {
                 let (a, ag, _) = pair[0];
@@ -395,9 +397,9 @@ impl<'a> Checker<'a> {
                 if key(a, ag) > key(b, bg) {
                     self.fail(
                         range,
-                        "contacts and gate straps with no column between them are written this \
-                         frame's before another frame's, the upper row first, `contacts` before \
-                         `gate`",
+                        "contacts and gate straps next to each other in an `in_order` are \
+                         written this frame's before another frame's, the upper row first, \
+                         `contacts` before `gate`",
                     );
                 }
             }
@@ -406,75 +408,146 @@ impl<'a> Checker<'a> {
 
     pub(super) fn wire(&mut self, id: Id, wire: &Wire) {
         let what = format!("{}'s joins", self.name(id));
-        let mut items = Vec::new();
-        let mut runs: Vec<Vec<(Of, bool, Span)>> = vec![Vec::new()];
         let mut valid_contacts: Vec<&Contacts> = Vec::new();
-        let count = wire.joins.len();
-        for (i, item) in wire.joins.iter().enumerate() {
-            let mut places = Vec::new();
-            let mut seen_column = false;
-            for join in item.joins() {
-                match join {
-                    Join::Via(via) => {
-                        let column = self.v.via(*via).column;
-                        let range = self.v.thing(*via).range;
-                        self.same_net(&wire.net, column, range, "a wire");
-                        if let Some(x) = self.ix.column_place(column) {
-                            places.push((JoinAt::Column(x), range));
-                        }
-                        seen_column = true;
-                        runs.push(Vec::new());
+        for join in wire.joins.iter().flat_map(Item::joins) {
+            match join {
+                Join::Via(via) => {
+                    let column = self.v.via(*via).column;
+                    self.same_net(&wire.net, column, self.v.thing(*via).range, "a wire");
+                }
+                Join::Contacts(c) => {
+                    if self.set(c.of, &c.net, false, c.pins.as_ref(), c.range) {
+                        valid_contacts.push(c);
                     }
-                    Join::Contacts(c) => {
-                        if seen_column {
-                            self.fail(
-                                c.range,
-                                "inside brackets, `contacts` and `gate` are written first and the \
-                                 columns after",
-                            );
-                        }
-                        if self.set(c.of, &c.net, false, c.pins.as_ref(), c.range) {
-                            valid_contacts.push(c);
-                        }
-                        if self.feet(c.of.band, &c.net) {
-                            self.feet_track(wire.track, c.of.band, &c.net, c.range);
-                        } else {
-                            self.names_row(wire.track, c.of.band, true, c.range);
-                        }
-                        places.push((self.band_place(c.of.band, false), c.range));
-                        runs.last_mut().expect("a run").push((c.of, false, c.range));
+                    if self.feet(c.of.band, &c.net) {
+                        self.feet_track(wire.track, c.of.band, &c.net, c.range);
+                    } else {
+                        self.names_row(wire.track, c.of.band, true, c.range);
                     }
-                    Join::Gate(g) => {
-                        if seen_column {
-                            self.fail(
-                                g.range,
-                                "inside brackets, `contacts` and `gate` are written first and the \
-                                 columns after",
-                            );
-                        }
-                        self.set(g.of, &g.net, true, None, g.range);
-                        if self.feet(g.of.band, &g.net) {
-                            self.feet_track(wire.track, g.of.band, &g.net, g.range);
-                        } else {
-                            self.names_row(wire.track, g.of.band, true, g.range);
-                        }
-                        places.push((self.band_place(g.of.band, false), g.range));
-                        runs.last_mut().expect("a run").push((g.of, true, g.range));
+                }
+                Join::Gate(g) => {
+                    self.set(g.of, &g.net, true, None, g.range);
+                    if self.feet(g.of.band, &g.net) {
+                        self.feet_track(wire.track, g.of.band, &g.net, g.range);
+                    } else {
+                        self.names_row(wire.track, g.of.band, true, g.range);
                     }
-                    Join::End(range) => {
-                        if i != 0 && i + 1 != count {
-                            self.fail(*range, "`end()` is a wire's first join or its last");
-                        }
-                        places.push((JoinAt::Free, *range));
+                }
+                Join::End(side, range) => {
+                    let (edge, word) = match side {
+                        Half::Left => (Edge::Left, "left"),
+                        Half::Right => (Edge::Right, "right"),
+                    };
+                    if wire.to.contains(&edge) {
+                        self.fail(
+                            *range,
+                            format!(
+                                "the wire runs on to the cell's {word} edge by its `to`, so its \
+                                 {word} end isn't free: write the one or the other"
+                            ),
+                        );
                     }
                 }
             }
-            items.push(places);
         }
-        self.order(&what, &items);
+        let place = |c: &Checker, join: &Join| match join {
+            Join::Via(via) => c.column_at(*via),
+            Join::Contacts(s) => (c.band_place(s.of.band, false), s.range),
+            Join::Gate(s) => (c.band_place(s.of.band, false), s.range),
+            Join::End(_, range) => (JoinAt::Free, *range),
+        };
+        let set = |join: &Join| match join {
+            Join::Contacts(c) => Some((c.of, false, c.range)),
+            Join::Gate(g) => Some((g.of, true, g.range)),
+            _ => None,
+        };
+        self.stated(&what, &wire.stated, place);
+        self.once(&what, &wire.joins, |join| match join {
+            Join::Via(via) => Some(*via),
+            _ => None,
+        });
+        // Sets that stand next to each other in an `in_order` say nothing of
+        // each other, so they are written in the order in which the reader puts
+        // a plain list's and an `among`'s.
+        let mut runs: Vec<Vec<(Of, bool, Span)>> = Vec::new();
+        for list in &wire.stated {
+            runs.push(Vec::new());
+            for (joins, &among) in list.items.iter().zip(&list.among) {
+                match joins.iter().map(set).collect::<Option<Vec<_>>>() {
+                    Some(sets) if !among => runs.last_mut().expect("a run").extend(sets),
+                    _ => runs.push(Vec::new()),
+                }
+            }
+        }
         let frame = self.ix.height(wire.track).map(|(f, _)| f);
         self.canonical(frame, &runs);
         self.covered(wire, &valid_contacts);
+    }
+
+    /// Where the column of `via` stands, and the join's place in the text.
+    fn column_at(&self, via: Id) -> (JoinAt, Span) {
+        let at = match self.ix.column_place(self.v.via(via).column) {
+            Some(x) => JoinAt::Column(x),
+            None => JoinAt::Free,
+        };
+        (at, self.v.thing(via).range)
+    }
+
+    /// Checks what `stated`, of `what`'s joins, says: that each list holds
+    /// contacts or gate straps and a column, and says something of them, and that
+    /// it agrees with `columns` ([`Checker::order`]), each join standing where
+    /// `place` says.
+    fn stated<J>(
+        &mut self,
+        what: &str,
+        stated: &[Stated<J>],
+        place: impl Fn(&Checker, &J) -> (JoinAt, Span),
+    ) {
+        for list in stated {
+            let items: Vec<Vec<(JoinAt, Span)>> = (list.items.iter())
+                .map(|joins| joins.iter().map(|join| place(self, join)).collect())
+                .collect();
+            let holds = |joins: &[(JoinAt, Span)]| {
+                let column = joins.iter().any(|(at, _)| matches!(at, JoinAt::Column(_)));
+                column
+                    && joins
+                        .iter()
+                        .any(|(at, _)| matches!(at, JoinAt::Band { .. }))
+            };
+            let mut among = items.iter().zip(&list.among).filter(|(_, among)| **among);
+            if among.any(|(joins, _)| !holds(joins)) {
+                self.fail(
+                    list.range,
+                    "an `among` holds contacts or gate straps, and a column that stands among \
+                     them",
+                );
+            } else if !holds(&items.concat()) {
+                self.fail(
+                    list.range,
+                    "an `in_order` holds contacts or gate straps, and a column on a side of them",
+                );
+            }
+            self.order(what, &items);
+        }
+    }
+
+    /// Checks that `items`, `what`'s joins, list no column twice, each column
+    /// that a join is by its via.
+    fn once<J>(&mut self, what: &str, items: &[Item<J>], column: impl Fn(&J) -> Option<Id>) {
+        let mut seen: BTreeSet<Id> = BTreeSet::new();
+        let mut vias: Vec<Id> = items
+            .iter()
+            .flat_map(Item::joins)
+            .filter_map(column)
+            .collect();
+        vias.sort_by_key(|&via| self.v.thing(via).range.start);
+        for via in vias {
+            let column = self.v.via(via).column;
+            if !seen.insert(column) {
+                let message = format!("{what} list {} twice", self.name(column));
+                self.fail(self.v.thing(via).range, message);
+            }
+        }
     }
 
     pub(super) fn rail(&mut self, id: Id, rail: &Rail) {
@@ -596,23 +669,24 @@ impl<'a> Checker<'a> {
     }
 
     /// Checks a column's `unordered` (stick_format.md, "Row ends"): each
-    /// band is one whose height the column reaches, as against any other
-    /// `columns` binds nothing to free, and no rail that the column joins,
-    /// one that lists it or that a strap joins to it, as its side of that
-    /// rail's end is how the two join, by a landing within the rail's ends
-    /// or by the rail's metal taken on beyond one. `resolve` refuses a band
-    /// of another frame.
+    /// band is one that `columns` orders it against, as it reaches the band's
+    /// height or a wire lists it plainly with the band's contacts or gate
+    /// straps, as against any other there is nothing to free, and no rail that
+    /// the column joins, one that lists it or that a strap joins to it, as its
+    /// side of that rail's end is how the two join, by a landing within the
+    /// rail's ends or by the rail's metal taken on beyond one. `resolve`
+    /// refuses a band of another frame.
     fn unordered(&mut self, id: Id, column: &Column) {
         let range = self.v.thing(id).range;
         for &band in &column.unordered {
-            let reaches = self.ix.reaches_line(id, band);
-            if !reaches {
+            if !self.ix.reaches_line(id, band) && !self.listed_with(id, band) {
                 self.fail(
                     range,
                     format!(
-                        "{} is unordered against {}, whose height it doesn't reach, which says \
-                         nothing: `columns` orders a column only against the bands that it \
-                         passes or stands among",
+                        "{} is unordered against {}, whose height it doesn't reach and whose \
+                         contacts no wire lists plainly with it, which says nothing: `columns` \
+                         orders a column only against the bands that it passes or stands among, \
+                         and those whose contacts a wire lists plainly with it",
                         self.name(id),
                         self.name(band)
                     ),
@@ -645,6 +719,26 @@ impl<'a> Checker<'a> {
                 );
             }
         }
+    }
+
+    /// Whether a wire lists `column` plainly, with contacts or gate straps of
+    /// `band`, so that `columns` gives its side of them. A column that a strap
+    /// lists with them reaches the band.
+    fn listed_with(&self, column: Id, band: Id) -> bool {
+        let lists = |j: &Join| matches!(j, Join::Via(v) if self.v.via(*v).column == column);
+        let takes = |j: &Join| match j {
+            Join::Contacts(c) => c.of.band == band,
+            Join::Gate(g) => g.of.band == band,
+            _ => false,
+        };
+        self.v.things.iter().any(|thing| {
+            let Def::Wire(wire) = &thing.def else {
+                return false;
+            };
+            let joins = || wire.joins.iter().flat_map(Item::joins);
+            let mut stated = wire.stated.iter().flat_map(|s| s.items.iter().flatten());
+            joins().any(takes) && joins().any(lists) && !stated.any(lists)
+        })
     }
 
     /// Checks a strap's `width`, as a column's is, on no diode, whose m1
@@ -766,6 +860,12 @@ impl<'a> Checker<'a> {
             }
         }
         self.disjoint_pins(&valid_contacts, "this strap");
+        self.stated(what, &strap.stated, |c, join| match join {
+            StrapJoin::Rail(Landing { rail, range, .. }) => (c.band_place(*rail, true), *range),
+            StrapJoin::Via(via) => c.column_at(*via),
+            StrapJoin::Contacts(s) => (c.band_place(s.of.band, false), s.range),
+            StrapJoin::Gate(s) => (c.band_place(s.of.band, false), s.range),
+        });
         if Index::vertical(strap) {
             // Upper first, `contacts` before `gate` within one row.
             let mut last: Option<((usize, usize), bool)> = None;
@@ -787,31 +887,37 @@ impl<'a> Checker<'a> {
             }
             return;
         }
-        let items: Vec<Vec<(JoinAt, Span)>> = strap
-            .joins
-            .iter()
-            .map(|item| {
-                item.joins()
-                    .iter()
-                    .map(|join| match join {
-                        StrapJoin::Rail(Landing { rail, .. }) => {
-                            (self.band_place(*rail, true), strap.range)
-                        }
-                        StrapJoin::Via(via) => {
-                            let column = self.v.via(*via).column;
-                            let range = self.v.thing(*via).range;
-                            match self.ix.column_place(column) {
-                                Some(x) => (JoinAt::Column(x), range),
-                                None => (JoinAt::Free, range),
-                            }
-                        }
-                        StrapJoin::Contacts(c) => (self.band_place(c.of.band, false), c.range),
-                        StrapJoin::Gate(g) => (self.band_place(g.of.band, false), g.range),
-                    })
-                    .collect()
-            })
-            .collect();
-        self.order(what, &items);
+        self.once(what, &strap.joins, |join| match join {
+            StrapJoin::Via(via) => Some(*via),
+            _ => None,
+        });
+        for join in strap.stated.iter().flat_map(|s| s.items.iter().flatten()) {
+            if let StrapJoin::Rail(Landing { range, .. }) = join {
+                self.fail(
+                    *range,
+                    "a rail inside an `among` or an `in_order`: the strap lands on its end, so it \
+                     is written first or last among the strap's own joins",
+                );
+            }
+        }
+        // A rail stands at the strap's end where it is written, so that the
+        // columns stand beyond it.
+        let mut ends: Vec<Vec<(JoinAt, Span)>> = vec![Vec::new()];
+        for join in strap.joins.iter().flat_map(Item::joins) {
+            match join {
+                StrapJoin::Rail(Landing { rail, .. }) => {
+                    ends.push(vec![(self.band_place(*rail, true), strap.range)]);
+                    ends.push(Vec::new());
+                }
+                StrapJoin::Via(via) => {
+                    let at = self.column_at(*via);
+                    ends.last_mut().expect("a list").push(at);
+                }
+                StrapJoin::Contacts(_) | StrapJoin::Gate(_) => {}
+            }
+        }
+        ends.retain(|joins| !joins.is_empty());
+        self.order(what, &ends);
     }
 
     fn same_net(&mut self, net: &str, column: Id, range: Span, what: &str) {

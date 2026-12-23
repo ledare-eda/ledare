@@ -30,7 +30,7 @@ layout(
             rows = [
                 loads := resistors("R1 | R2", body := rail(net("vss"), vss_col), tap = "down"),
                 t_out := track(
-                    wire(net("outn"), outn_pin, contacts(pair)),
+                    wire(net("outn"), contacts(pair), outn_pin),
                     wire(net("outp"), contacts(pair), outp_pin),
                 ),
                 t_tail := track(w_tail := wire(net("tail"), contacts(pair))),
@@ -42,8 +42,8 @@ layout(
                 ground := rail(net("vss"), vss_col),
             ],
             straps = [
-                strap(net("vdd"), [contacts(loads), vdd_pin]),
-                strap(net("outn"), outn_pin, contacts(loads)),
+                strap(net("vdd"), among(contacts(loads), vdd_pin)),
+                strap(net("outn"), contacts(loads), outn_pin),
                 strap(net("outp"), contacts(loads), outp_pin),
             ],
             symmetry = [

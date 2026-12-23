@@ -18,7 +18,7 @@ layout(
                 ground := rail(net("vss")),
             ],
             straps = [
-                strap(net("tail"), [contacts(pair), c]),
+                strap(net("tail"), among(contacts(pair), c)),
             ],
         ),
     ],

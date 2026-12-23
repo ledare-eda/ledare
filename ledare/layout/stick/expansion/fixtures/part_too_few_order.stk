@@ -10,7 +10,7 @@ layout(
                 right_end(pair, ground),
             ],
             rows = [
-                t_out := track(wire(net("outn"), contacts(left(pair)), outn_col)),
+                t_out := track(wire(net("outn"), in_order(contacts(left(pair)), outn_col))),
                 pair := row("MA MB | MC MD", sd = "up"),
                 ground := rail(net("vss")),
             ],

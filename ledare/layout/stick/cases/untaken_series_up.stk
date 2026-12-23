@@ -27,8 +27,8 @@ layout(
                     "MNA . MNB",
                     below = [
                         t_ab := track(
-                            wire(net("a"), a_pin, gate(nmos)),
-                            wire(net("b"), gate(nmos), b_pin),
+                            wire(net("a"), in_order(a_pin, gate(nmos))),
+                            wire(net("b"), in_order(gate(nmos), b_pin)),
                         ),
                     ],
                     sd = "up",

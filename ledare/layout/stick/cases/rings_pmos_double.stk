@@ -23,10 +23,10 @@ layout(
                 ringtop := rail(net("vdd"), bulk_pin),
                 m1 := row(
                     "M1",
-                    above = [t_g := track(wire(net("g"), g_pin, gate(m1)))],
+                    above = [t_g := track(wire(net("g"), in_order(g_pin, gate(m1))))],
                     sd = "down",
                 ),
-                t_drain := track(wire(net("vss"), contacts(m1), drain_pin)),
+                t_drain := track(wire(net("vss"), in_order(contacts(m1), drain_pin))),
                 bottom := rail(net("vdd"), contacts(m1), ring = ringtop),
                 obot := rail(net("vss"), ring = otop),
             ],

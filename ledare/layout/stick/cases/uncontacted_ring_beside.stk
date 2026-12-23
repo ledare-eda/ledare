@@ -34,8 +34,8 @@ layout(
                     "MNA MNB",
                     above = [
                         t_ab := track(
-                            wire(net("a"), a_pin, gate(nmos)),
-                            wire(net("b"), gate(nmos), b_pin),
+                            wire(net("a"), in_order(a_pin, gate(nmos))),
+                            wire(net("b"), in_order(gate(nmos), b_pin)),
                         ),
                     ],
                     sd = "down",
@@ -57,7 +57,7 @@ layout(
                 otop := rail(net("x")),
                 ringtop := rail(net("vss")),
                 other := row("MNC", sd = "down"),
-                t_g := track(wire(net("g"), g_pin, gate(other))),
+                t_g := track(wire(net("g"), in_order(g_pin, gate(other)))),
                 t_d := track(wire(net("d"), contacts(other), d_pin)),
                 bottom := rail(net("vss"), contacts(other), ring = ringtop),
                 obot := rail(net("x"), ring = otop),

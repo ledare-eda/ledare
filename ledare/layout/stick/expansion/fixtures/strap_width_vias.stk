@@ -14,7 +14,7 @@ layout(
                 chain := resistors("R1", body := rail(net("vss")), tap = "down"),
             ],
             straps = [
-                strap(net("mid"), [contacts(chain), mid_col], layer = "m2", min_width = 1000),
+                strap(net("mid"), among(contacts(chain), mid_col), layer = "m2", min_width = 1000),
             ],
         ),
     ],

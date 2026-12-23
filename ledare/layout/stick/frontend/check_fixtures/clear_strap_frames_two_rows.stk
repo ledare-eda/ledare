@@ -27,7 +27,7 @@ layout(
     ],
     align = "top",
     straps = [
-        strap(net("bias"), v, gate(tail), layer = "m1"),
+        strap(net("bias"), gate(tail), v, layer = "m1"),
     ],
     statements = [
         keep_clear(load, through = pair),

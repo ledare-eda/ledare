@@ -84,7 +84,7 @@
 //! expansion's, in the same words. The cases are the topology that the
 //! host's words write as the expansion does: a landing between two vias
 //! (cells_landing_straddle_wide.stk), a correspondence that pairs nodes
-//! with themselves, of facing terminals in brackets with their column on
+//! with themselves, of facing terminals in an `among` with their column on
 //! one landing (gates_facing_mirrored.stk), one that pairs a part of a
 //! row of cells' pins and lists the rest (cells_layers.stk), frames side by
 //! side (frames_mirror_y.stk), and a matched group across frames, refused

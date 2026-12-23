@@ -17,13 +17,13 @@ layout(
                 t_vss := track(
                     wire(
                         net("vss"),
-                        [
+                        among(
                             outer(contacts(left(pair))),
                             inner(contacts(left(pair)), -1),
                             inner(contacts(right(pair)), -1),
                             outer(contacts(right(pair))),
                             c,
-                        ],
+                        ),
                     ),
                 ),
                 pair := row("MA MB | MC MD", sd = "up"),

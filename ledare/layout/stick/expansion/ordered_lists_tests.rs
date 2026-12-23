@@ -42,15 +42,15 @@ fn diagram(statements: &str) -> String {
                 q := column(net(\"inn\"), layer = \"m4\"),
             ],
             rows = [
-                ta := track(wire(net(\"outn\"), va := via(pa), contacts(pair))),
-                tb := track(wire(net(\"tail\"), vb := via(b), contacts(pair), layer = \"m3\")),
+                ta := track(wire(net(\"outn\"), in_order(va := via(pa), contacts(pair)))),
+                tb := track(wire(net(\"tail\"), in_order(vb := via(b), contacts(pair)), layer = \"m3\")),
                 two := track(
                     wire(net(\"outn\"), contacts(pair), to = \"left\"),
                     wire(net(\"inp\"), d1, d2, layer = \"m4\"),
                 ),
-                tb2 := track(wire(net(\"tail\"), b, contacts(pair), layer = \"m3\")),
+                tb2 := track(wire(net(\"tail\"), in_order(b, contacts(pair)), layer = \"m3\")),
                 tq := track(wire(net(\"inn\"), vq := via(q), layer = \"m3\", to = \"right\")),
-                tc := track(wire(net(\"outp\"), vc := via(pc), contacts(pair))),
+                tc := track(wire(net(\"outp\"), in_order(vc := via(pc), contacts(pair)))),
                 pair := row(\"M1 M2\", sd = \"up\"),
                 ground := rail(net(\"vss\")),
             ],
@@ -133,7 +133,7 @@ fn a_column_among_contacts_is_ordered_on_every_metal_that_it_rises_through() {
                 e := column(net(\"tail\"), layer = \"m4\"),
             ],
             rows = [
-                t := track(wire(net(\"tail\"), [contacts(tail), x := via(c)], e, layer = \"m3\")),
+                t := track(wire(net(\"tail\"), among(contacts(tail), x := via(c)), e, layer = \"m3\")),
                 h := track(wire(net(\"outn\"), to = [\"left\", \"right\"])),
                 tail := row(\"M0\", sd = \"up\"),
                 ground := rail(net(\"vss\")),

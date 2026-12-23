@@ -17,14 +17,14 @@ layout(
             ],
             rows = [
                 t_out := track(
-                    wire(net("outp"), contacts(wide), outp_step, layer = "m3"),
-                    wire(net("outn"), outn_step, contacts(wide), layer = "m3"),
+                    wire(net("outp"), in_order(contacts(wide), outp_step), layer = "m3"),
+                    wire(net("outn"), in_order(outn_step, contacts(wide)), layer = "m3"),
                 ),
                 wide := row("MA M0 MB", sd = "up"),
                 pair := row("M1 MC MD M2", sd = "up"),
                 t_in := track(
-                    wire(net("inp"), gate(pair), inp_step, layer = "m3"),
-                    wire(net("inn"), inn_step, gate(pair), layer = "m3"),
+                    wire(net("inp"), in_order(gate(pair), inp_step), layer = "m3"),
+                    wire(net("inn"), in_order(inn_step, gate(pair)), layer = "m3"),
                 ),
                 ground := rail(net("vss")),
             ],

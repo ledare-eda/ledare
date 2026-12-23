@@ -29,15 +29,15 @@ layout(
                     "M1 | M2",
                     above = [
                         t_out := track(
-                            wire(net("outn"), [contacts(pair), x_pin]),
-                            wire(net("outp"), [contacts(pair), o_pin]),
+                            wire(net("outn"), among(contacts(pair), x_pin)),
+                            wire(net("outp"), among(contacts(pair), o_pin)),
                         ),
                         t_tail := track(wire(net("tail"), contacts(pair), t_col)),
                     ],
                     sd = "up",
                 ),
                 t_in := track(
-                    wire(net("inp"), i_pin, gate(pair)),
+                    wire(net("inp"), gate(pair), i_pin),
                     wire(net("inn"), gate(pair), n_pin),
                 ),
                 t_bias := track(wire(net("bias"), gate(tail), b_pin)),

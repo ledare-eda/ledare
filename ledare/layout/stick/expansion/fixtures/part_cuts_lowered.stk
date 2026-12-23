@@ -14,9 +14,11 @@ layout(
                 t_tail := track(
                     wire(
                         net("tail"),
-                        outer(contacts(left(pair), cuts = "one")),
-                        inner(contacts(left(pair)), -1),
-                        trunk,
+                        in_order(
+                            outer(contacts(left(pair), cuts = "one")),
+                            inner(contacts(left(pair)), -1),
+                            trunk,
+                        ),
                     ),
                 ),
                 ground := rail(net("vss")),

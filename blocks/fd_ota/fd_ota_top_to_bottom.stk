@@ -122,24 +122,24 @@ def input_stage():
                     t_tail5_u := track(
                         wire(
                             net("tail"),
-                            via(tail_l, cuts = col_cuts),
                             contacts(tail5_u),
+                            via(tail_l, cuts = col_cuts),
                             via(tail_r, cuts = col_cuts),
                         ),
                     ),
                     tail5_u := row("M5", sd = "up", dummies = 0 if gf180 else 1, butted = gf180),
-                    t_ib_u := track(wire(net("ibias"), ib_c, gate(tail5_u), ib_r)),
+                    t_ib_u := track(wire(net("ibias"), gate(tail5_u), ib_c, ib_r)),
                     mid_tail_u := rail(net("vdd"), vdd_l, vdd_r, when = not gf180),
                     t_cmfb_u := track(
-                        wire(net("cmfb"), cmfb_c, gate(tail16_u), cmfb_r),
+                        wire(net("cmfb"), gate(tail16_u), cmfb_c, cmfb_r),
                         when = not gf180,
                     ),
                     tail16_u := row("M16", sd = "down", dummies = 1, when = not gf180),
                     t_tail16_u := track(
                         wire(
                             net("tail"),
-                            via(tail_l, cuts = col_cuts),
                             contacts(tail16_u),
+                            via(tail_l, cuts = col_cuts),
                             via(tail_r, cuts = col_cuts),
                         ),
                         when = not gf180,
@@ -176,40 +176,40 @@ def input_stage():
                         wire(net("inn"), via(inn_l, cuts = col_cuts), via(inn_r, cuts = col_cuts)),
                     ),
                     t_g1 := track(
-                        wire(net("inp"), via(inp_l, cuts = col_cuts), gate(quad1)),
+                        wire(net("inp"), gate(quad1), via(inp_l, cuts = col_cuts)),
                         wire(net("inn"), gate(quad1), via(inn_r, cuts = col_cuts)),
                     ),
                     quad1 := row("M1 M2", sd = "down", dummies = 1),
                     t_x1 := track(
-                        wire(net("xa"), via(xa_l, cuts = col_cuts), contacts(quad1)),
+                        wire(net("xa"), contacts(quad1), via(xa_l, cuts = col_cuts)),
                         wire(net("xb"), contacts(quad1), via(xb_r, cuts = col_cuts)),
                     ),
                     t_tail := track(
                         wire(
                             net("tail"),
-                            via(tail_l, cuts = col_cuts),
                             contacts(quad1),
                             contacts(quad2),
+                            via(tail_l, cuts = col_cuts),
                             via(tail_r, cuts = col_cuts),
                             when = not gf180,
                         ),
                         wire(
                             net("tail"),
-                            via(tail_p, cuts = col_cuts),
-                            via(tail_l, cuts = col_cuts),
                             contacts(quad1),
                             contacts(quad2),
+                            via(tail_p, cuts = col_cuts),
+                            via(tail_l, cuts = col_cuts),
                             via(tail_r, cuts = col_cuts),
                             when = gf180,
                         ),
                     ),
                     t_x2 := track(
-                        wire(net("xb"), via(xb_l, cuts = col_cuts), contacts(quad2)),
+                        wire(net("xb"), contacts(quad2), via(xb_l, cuts = col_cuts)),
                         wire(net("xa"), contacts(quad2), via(xa_r, cuts = col_cuts)),
                     ),
                     quad2 := row("M2 M1", sd = "up", dummies = 1),
                     t_g2 := track(
-                        wire(net("inn"), via(inn_l, cuts = col_cuts), gate(quad2)),
+                        wire(net("inn"), gate(quad2), via(inn_l, cuts = col_cuts)),
                         wire(net("inp"), gate(quad2), via(inp_r, cuts = col_cuts)),
                     ),
                     g_bot_2 := track(
@@ -246,25 +246,25 @@ def input_stage():
                     t_tail16_l := track(
                         wire(
                             net("tail"),
-                            via(tail_l, cuts = col_cuts),
                             contacts(tail16_l),
+                            via(tail_l, cuts = col_cuts),
                             via(tail_r, cuts = col_cuts),
                         ),
                         when = not gf180,
                     ),
                     tail16_l := row("M16", sd = "up", dummies = 1, when = not gf180),
                     t_cmfb_l := track(
-                        wire(net("cmfb"), cmfb_c, gate(tail16_l), cmfb_r),
+                        wire(net("cmfb"), gate(tail16_l), cmfb_c, cmfb_r),
                         when = not gf180,
                     ),
                     mid_tail_l := rail(net("vdd"), vdd_l, vdd_r, when = not gf180),
-                    t_ib_l := track(wire(net("ibias"), ib_c, gate(tail5_l), ib_r)),
+                    t_ib_l := track(wire(net("ibias"), gate(tail5_l), ib_c, ib_r)),
                     tail5_l := row("M5", sd = "down", dummies = 0 if gf180 else 1, butted = gf180),
                     t_tail5_l := track(
                         wire(
                             net("tail"),
-                            via(tail_l, cuts = col_cuts),
                             contacts(tail5_l),
+                            via(tail_l, cuts = col_cuts),
                             via(tail_r, cuts = col_cuts),
                         ),
                     ),
@@ -330,16 +330,16 @@ def loads_stage():
                     x_top_2 := track(wire(net("xb"), xb_l, xb_r)),
                     top_l := rail(net("vss"), contacts(load1), vss_l, vss_r),
                     t_x1 := track(
-                        wire(net("xa"), xa_l, contacts(load1)),
+                        wire(net("xa"), contacts(load1), xa_l),
                         wire(net("xb"), contacts(load1), xb_r),
                     ),
                     load1 := row("M3 M4", sd = "up", dummies = 1, butted = gf180),
-                    t_nb1 := track(wire(net("nbias"), nb_l, gate(load1), nb_r)),
+                    t_nb1 := track(wire(net("nbias"), gate(load1), nb_l, nb_r)),
                     tie_l := rail(net("vss"), vss_l, vss_r),
-                    t_nb2 := track(wire(net("nbias"), nb_l, gate(load2), nb_r)),
+                    t_nb2 := track(wire(net("nbias"), gate(load2), nb_l, nb_r)),
                     load2 := row("M4 M3", sd = "down", dummies = 1, butted = gf180),
                     t_x2 := track(
-                        wire(net("xb"), xb_l, contacts(load2)),
+                        wire(net("xb"), contacts(load2), xb_l),
                         wire(net("xa"), contacts(load2), xa_r),
                     ),
                     bot_l := rail(net("vss"), contacts(load2), vss_l, vss_r),
@@ -462,9 +462,9 @@ def output_stage():
                     ),
                     t_out_da := track(wire(net("outp"), contacts(drv_a), outp_o)),
                     drv_a := row("M6a", sd = "up", butted = gf180),
-                    t_xa := track(wire(net("xa"), xa_p, gate(drv_a))),
+                    t_xa := track(wire(net("xa"), gate(drv_a), xa_p)),
                     tie_o := rail(net("vss"), vss_l, vss_r),
-                    t_xb := track(wire(net("xb"), xb_p, gate(drv_b))),
+                    t_xb := track(wire(net("xb"), gate(drv_b), xb_p)),
                     drv_b := row("M6b", sd = "down", butted = gf180),
                     t_out_db := track(wire(net("outn"), contacts(drv_b), outn_o)),
                     sub_b := rail(
@@ -621,20 +621,20 @@ def resistors_stage():
                     cs_b := capacitors("CSb", contacts = "right", when = gf180),
                 ],
                 straps = [
-                    strap(net("outp"), outp_r, contacts(cs_a), layer = "m5"),
-                    strap(net("outn"), outn_r, contacts(cs_b), layer = "m5"),
+                    strap(net("outp"), contacts(cs_a), outp_r, layer = "m5"),
+                    strap(net("outn"), contacts(cs_b), outn_r, layer = "m5"),
                     strap(net("cm"), contacts(cs_a), cm_r, layer = above_plate),
                     strap(net("cm"), contacts(cs_b), cm_r, layer = above_plate),
-                    strap(net("outp"), outp_r, contacts(rc_a), layer = "m2"),
-                    strap(net("outn"), outn_r, contacts(rc_b), layer = "m2"),
+                    strap(net("outp"), contacts(rc_a), outp_r, layer = "m2"),
+                    strap(net("outn"), contacts(rc_b), outn_r, layer = "m2"),
                     strap(net("cm"), contacts(rc_a), cm_r, layer = "m2"),
                     strap(net("cm"), contacts(rc_b), cm_r, layer = "m2"),
                     strap(net("m1a"), contacts(rc_a)),
                     strap(net("m2a"), contacts(rc_a)),
                     strap(net("m1b"), contacts(rc_b)),
                     strap(net("m2b"), contacts(rc_b)),
-                    strap(net("xa"), xa_r, contacts(rz_a), layer = "m2"),
-                    strap(net("xb"), xb_r, contacts(rz_b), layer = "m2"),
+                    strap(net("xa"), contacts(rz_a), xa_r, layer = "m2"),
+                    strap(net("xb"), contacts(rz_b), xb_r, layer = "m2"),
                     strap(net("na"), contacts(rz_a), na_r, layer = "m2"),
                     strap(net("nb"), contacts(rz_b), nb_r, layer = "m2"),
                     strap(net("vss"), vss_l, rz_a_body, layer = "m2"),
@@ -702,8 +702,8 @@ def compensation_stage():
                     c_b := capacitors("CCb", contacts = "right", when = not gf180),
                 ],
                 straps = [
-                    strap(net("na"), na_c, contacts(c_a), layer = above_plate),
-                    strap(net("nb"), nb_c, contacts(c_b), layer = above_plate),
+                    strap(net("na"), contacts(c_a), na_c, layer = above_plate),
+                    strap(net("nb"), contacts(c_b), nb_c, layer = above_plate),
                     strap(net("outp"), contacts(c_a), outp_c, layer = above_plate),
                     strap(net("outn"), contacts(c_b), outn_c, layer = above_plate),
                 ],
@@ -811,16 +811,16 @@ def cmfb_stage():
                     d_top_1 := track(wire(net("cmfb"), cmfb_l, cmfb_r, cmfb_p)),
                     d_top_2 := track(wire(net("cmr"), cmr_l, cmr_r)),
                     top_c := rail(net("vss"), contacts(tail_cu), vss_l, vss_r),
-                    t_ct_u := track(wire(net("ct"), ct_l, contacts(tail_cu), ct_r)),
+                    t_ct_u := track(wire(net("ct"), contacts(tail_cu), ct_l, ct_r)),
                     tail_cu := row("M15", sd = "up", dummies = 0 if gf180 else 1, butted = gf180),
-                    t_nb_u := track(wire(net("nbias"), nb_c, gate(tail_cu)), when = gf180),
+                    t_nb_u := track(wire(net("nbias"), gate(tail_cu), nb_c), when = gf180),
                     t_nb_u := track(
-                        wire(net("nbias"), nb_c, gate(tail_cu), gate(tail_cu2)),
+                        wire(net("nbias"), gate(tail_cu), gate(tail_cu2), nb_c),
                         when = not gf180,
                     ),
                     tail_cu2 := row("M15", sd = "down", dummies = 1, when = not gf180),
                     t_ct_u2 := track(
-                        wire(net("ct"), ct_l, contacts(tail_cu2), ct_r),
+                        wire(net("ct"), contacts(tail_cu2), ct_l, ct_r),
                         when = not gf180,
                     ),
                     sub_cu := rail(net("vss"), gate(pair_c1), vss_l, vss_r, when = gf180),
@@ -833,24 +833,24 @@ def cmfb_stage():
                         when = not gf180,
                     ),
                     t_g1 := track(
-                        wire(net("cm"), cm_l, gate(pair_c1)),
+                        wire(net("cm"), gate(pair_c1), cm_l),
                         wire(net("vcm"), gate(pair_c1), vcm_r),
                     ),
                     pair_c1 := row("M11 M12", sd = "down", dummies = 1),
                     t_dr1 := track(
-                        wire(net("cmfb"), cmfb_l, contacts(pair_c1)),
+                        wire(net("cmfb"), contacts(pair_c1), cmfb_l),
                         wire(net("cmr"), contacts(pair_c1), cmr_r),
                     ),
                     t_ct := track(
-                        wire(net("ct"), ct_l, contacts(pair_c1), contacts(pair_c2), ct_r),
+                        wire(net("ct"), contacts(pair_c1), contacts(pair_c2), ct_l, ct_r),
                     ),
                     t_dr2 := track(
-                        wire(net("cmr"), cmr_l, contacts(pair_c2)),
+                        wire(net("cmr"), contacts(pair_c2), cmr_l),
                         wire(net("cmfb"), contacts(pair_c2), cmfb_r),
                     ),
                     pair_c2 := row("M12 M11", sd = "up", dummies = 1),
                     t_g2 := track(
-                        wire(net("vcm"), vcm_l, gate(pair_c2)),
+                        wire(net("vcm"), gate(pair_c2), vcm_l),
                         wire(net("cm"), gate(pair_c2), cm_r),
                     ),
                     sub_cl := rail(net("vss"), gate(pair_c2), vss_l, vss_r, when = gf180),
@@ -863,17 +863,17 @@ def cmfb_stage():
                         when = not gf180,
                     ),
                     t_ct_l2 := track(
-                        wire(net("ct"), ct_l, contacts(tail_cl2), ct_r),
+                        wire(net("ct"), contacts(tail_cl2), ct_l, ct_r),
                         when = not gf180,
                     ),
                     tail_cl2 := row("M15", sd = "up", dummies = 1, when = not gf180),
-                    t_nb_l := track(wire(net("nbias"), nb_c, gate(tail_cl)), when = gf180),
+                    t_nb_l := track(wire(net("nbias"), gate(tail_cl), nb_c), when = gf180),
                     t_nb_l := track(
-                        wire(net("nbias"), nb_c, gate(tail_cl2), gate(tail_cl)),
+                        wire(net("nbias"), gate(tail_cl2), gate(tail_cl), nb_c),
                         when = not gf180,
                     ),
                     tail_cl := row("M15", sd = "down", dummies = 0 if gf180 else 1, butted = gf180),
-                    t_ct_l := track(wire(net("ct"), ct_l, contacts(tail_cl), ct_r)),
+                    t_ct_l := track(wire(net("ct"), contacts(tail_cl), ct_l, ct_r)),
                     bot_c := rail(net("vss"), contacts(tail_cl), vss_l, vss_r),
                     d_bot_2 := track(wire(net("cmfb"), cmfb_l, cmfb_r)),
                     d_bot_1 := track(wire(net("cmr"), cmr_l, cmr_r, cmr_p)),
@@ -940,10 +940,10 @@ def cmfb_loads_stage():
                 ],
                 rows = [
                     top2_cl := rail(net("vdd"), vdd_cl, when = not gf180),
-                    t_cmfb_g2 := track(wire(net("cmfb"), cmfb_o, gate(loads_u2)), when = not gf180),
+                    t_cmfb_g2 := track(wire(net("cmfb"), gate(loads_u2), cmfb_o), when = not gf180),
                     loads_u2 := row("M13", sd = "down", dummies = 2, when = not gf180),
                     t_cmfb_d2 := track(
-                        wire(net("cmfb"), cmfb_o, contacts(loads_u2)),
+                        wire(net("cmfb"), contacts(loads_u2), cmfb_o),
                         when = not gf180,
                     ),
                     top_cl := rail(net("vdd"), contacts(loads_u), vdd_cl, when = gf180),
@@ -954,13 +954,13 @@ def cmfb_loads_stage():
                         vdd_cl,
                         when = not gf180,
                     ),
-                    t_cmfb_d := track(wire(net("cmfb"), cmfb_o, contacts(loads_u))),
+                    t_cmfb_d := track(wire(net("cmfb"), contacts(loads_u), cmfb_o)),
                     loads_u := row("M13", sd = "up", dummies = 2, butted = gf180),
-                    t_cmfb_g := track(wire(net("cmfb"), cmfb_o, gate(loads_u))),
+                    t_cmfb_g := track(wire(net("cmfb"), gate(loads_u), cmfb_o)),
                     tie_cl := rail(net("vdd"), vdd_cl),
-                    t_cmr_g := track(wire(net("cmr"), cmr_o, gate(loads_l))),
+                    t_cmr_g := track(wire(net("cmr"), gate(loads_l), cmr_o)),
                     loads_l := row("M14", sd = "down", dummies = 2, butted = gf180),
-                    t_cmr_d := track(wire(net("cmr"), cmr_o, contacts(loads_l))),
+                    t_cmr_d := track(wire(net("cmr"), contacts(loads_l), cmr_o)),
                     bot_cl := rail(net("vdd"), contacts(loads_l), vdd_cl, when = gf180),
                     bot_cl := rail(
                         net("vdd"),
@@ -970,11 +970,11 @@ def cmfb_loads_stage():
                         when = not gf180,
                     ),
                     t_cmr_d2 := track(
-                        wire(net("cmr"), cmr_o, contacts(loads_l2)),
+                        wire(net("cmr"), contacts(loads_l2), cmr_o),
                         when = not gf180,
                     ),
                     loads_l2 := row("M14", sd = "up", dummies = 2, when = not gf180),
-                    t_cmr_g2 := track(wire(net("cmr"), cmr_o, gate(loads_l2)), when = not gf180),
+                    t_cmr_g2 := track(wire(net("cmr"), gate(loads_l2), cmr_o), when = not gf180),
                     bot2_cl := rail(net("vdd"), vdd_cl, when = not gf180),
                 ],
                 symmetry = [
@@ -1027,11 +1027,13 @@ layout(
                     contact_rows = 2,
                 ),
                 t_drains_b := track(
-                    wire(net("ibias"), [contacts(pmos_b), ibias_b_d := via(ibias_b)]),
-                    wire(net("nbias"), [contacts(pmos_b), nbias_b_d := via(nbias_b)]),
+                    wire(net("ibias"), among(contacts(pmos_b), ibias_b_d := via(ibias_b))),
+                    wire(net("nbias"), among(contacts(pmos_b), nbias_b_d := via(nbias_b))),
                 ),
                 pmos_b := row("M8 M9", sd = "up", dummies = 2 if gf180 else 0, butted = gf180),
-                t_ib_g := track(wire(net("ibias"), ibias_b_g := via(ibias_b), gate(pmos_b))),
+                t_ib_g := track(
+                    wire(net("ibias"), in_order(ibias_b_g := via(ibias_b), gate(pmos_b))),
+                ),
                 well_b := rail(net("vdd"), vdd_b_w := via(vdd_b)),
                 substrate_b := rail(net("vss"), vss_b_sub := via(vss_b), when = not gf180),
                 substrate_b := rail(
@@ -1040,9 +1042,11 @@ layout(
                     vss_b_sub := via(vss_b),
                     when = gf180,
                 ),
-                t_nb_g := track(wire(net("nbias"), gate(nmos_b), nbias_b)),
+                t_nb_g := track(wire(net("nbias"), in_order(gate(nmos_b), nbias_b))),
                 nmos_b := row("M10", sd = "down", dummies = 2 if gf180 else 1, butted = gf180),
-                t_nb_d := track(wire(net("nbias"), contacts(nmos_b), nbias_b_dn := via(nbias_b))),
+                t_nb_d := track(
+                    wire(net("nbias"), in_order(contacts(nmos_b), nbias_b_dn := via(nbias_b))),
+                ),
                 ground_b := rail(
                     net("vss"),
                     contacts(nmos_b),
@@ -1184,7 +1188,7 @@ layout(
                 t_ibias_l := track(
                     wire(net("ibias"), ibias_b_l := via(ibias_b), ib_i_c, ib_o_l := via(ib_o_c)),
                 ),
-                t_cm_l := track(wire(net("cm"), cm_r_l := via(cm_r_c), end())),
+                t_cm_l := track(wire(net("cm"), cm_r_l := via(cm_r_c), free_end("right"))),
                 t_vdd_sh_l := track(
                     wire(
                         net("vdd"),
@@ -1194,7 +1198,7 @@ layout(
                         vdd_o_shl := via(vdd_o_c),
                     ),
                 ),
-                t_cmfb_l := track(wire(net("cmfb"), cmfb_i_c, end()), when = not gf180),
+                t_cmfb_l := track(wire(net("cmfb"), cmfb_i_c, free_end("right")), when = not gf180),
                 t_tail_l := track(
                     wire(net("tail"), tail_i_c, tail_cc_l := via(tail_cc_c)),
                     when = gf180,
@@ -1239,12 +1243,17 @@ layout(
                 ),
             ],
             straps = [
-                strap(net("ibias"), [contacts(input_c), ib_i_c], layer = "m4"),
-                strap(net("vdd"), [contacts(input_c), vdd_il_c], layer = "m3"),
-                strap(net("cmfb"), [contacts(input_c), cmfb_i_c], layer = "m4", when = not gf180),
-                strap(net("tail"), [contacts(input_c), tail_i_c], layer = "m4", when = gf180),
-                strap(net("xa"), [contacts(input_c), xa_i_c], layer = "m3"),
-                strap(net("xb"), [contacts(input_c), xb_i_c], layer = "m3"),
+                strap(net("ibias"), among(contacts(input_c), ib_i_c), layer = "m4"),
+                strap(net("vdd"), among(contacts(input_c), vdd_il_c), layer = "m3"),
+                strap(
+                    net("cmfb"),
+                    among(contacts(input_c), cmfb_i_c),
+                    layer = "m4",
+                    when = not gf180,
+                ),
+                strap(net("tail"), among(contacts(input_c), tail_i_c), layer = "m4", when = gf180),
+                strap(net("xa"), among(contacts(input_c), xa_i_c), layer = "m3"),
+                strap(net("xb"), among(contacts(input_c), xb_i_c), layer = "m3"),
             ],
             symmetry = [
                 input_sym := mirror_y(
@@ -1268,19 +1277,23 @@ layout(
                     loads_stage(),
                     above = [
                         t_xa_l := track(
-                            wire(net("xa"), xa_l_p := via(xa_l_c), contacts(loads_c), layer = "m4"),
+                            wire(net("xa"), contacts(loads_c), xa_l_p := via(xa_l_c), layer = "m4"),
                         ),
                     ],
                     below = [
                         t_xb_l := track(
-                            wire(net("xb"), xb_l_p := via(xb_l_c), contacts(loads_c), layer = "m4"),
+                            wire(net("xb"), contacts(loads_c), xb_l_p := via(xb_l_c), layer = "m4"),
                         ),
                     ],
                 ),
             ],
             straps = [
-                strap(net("vss"), [contacts(loads_c), vss_l1_p := via(vss_l1_c)], layer = "m4"),
-                strap(net("nbias"), [contacts(loads_c), nb_l_p := via(nb_l_c)], layer = "m4"),
+                strap(
+                    net("vss"),
+                    among(contacts(loads_c), vss_l1_p := via(vss_l1_c)),
+                    layer = "m4",
+                ),
+                strap(net("nbias"), among(contacts(loads_c), nb_l_p := via(nb_l_c)), layer = "m4"),
             ],
             symmetry = [
                 loads_sym := mirror_y(
@@ -1309,8 +1322,8 @@ layout(
                         t_out_u := track(
                             wire(
                                 net("xa"),
-                                xa_o_p := via(xa_o_c),
                                 contacts(output_c),
+                                xa_o_p := via(xa_o_c),
                                 layer = "m4",
                             ),
                             wire(
@@ -1325,8 +1338,8 @@ layout(
                         t_out_l := track(
                             wire(
                                 net("xb"),
-                                xb_o_p := via(xb_o_c),
                                 contacts(output_c),
+                                xb_o_p := via(xb_o_c),
                                 layer = "m4",
                             ),
                             wire(
@@ -1340,9 +1353,9 @@ layout(
                 ),
             ],
             straps = [
-                strap(net("vss"), [contacts(output_c), vss_o_p := via(vss_o_c)], layer = "m4"),
-                strap(net("vdd"), [contacts(output_c), vdd_o_p := via(vdd_o_c)], layer = "m3"),
-                strap(net("ibias"), [contacts(output_c), ib_o_p := via(ib_o_c)], layer = "m4"),
+                strap(net("vss"), among(contacts(output_c), vss_o_p := via(vss_o_c)), layer = "m4"),
+                strap(net("vdd"), among(contacts(output_c), vdd_o_p := via(vdd_o_c)), layer = "m3"),
+                strap(net("ibias"), among(contacts(output_c), ib_o_p := via(ib_o_c)), layer = "m4"),
             ],
             symmetry = [
                 output_sym := mirror_y(
@@ -1372,35 +1385,43 @@ layout(
                         t_outp_r := track(
                             wire(
                                 net("outp"),
-                                outp_r_p := via(outp_r_c),
                                 contacts(res_c),
+                                outp_r_p := via(outp_r_c),
                                 layer = "m4",
                             ),
-                            wire(net("na"), contacts(res_c), na_r_p := via(na_r_c), layer = "m4"),
+                            wire(
+                                net("na"),
+                                in_order(contacts(res_c), na_r_p := via(na_r_c)),
+                                layer = "m4",
+                            ),
                         ),
                         t_xa_r := track(
-                            wire(net("xa"), xa_r_p := via(xa_r_c), contacts(res_c), layer = "m4"),
+                            wire(net("xa"), contacts(res_c), xa_r_p := via(xa_r_c), layer = "m4"),
                         ),
                     ],
                     below = [
                         t_xb_r := track(
-                            wire(net("xb"), xb_r_p := via(xb_r_c), contacts(res_c), layer = "m4"),
+                            wire(net("xb"), contacts(res_c), xb_r_p := via(xb_r_c), layer = "m4"),
                         ),
                         t_outn_r := track(
                             wire(
                                 net("outn"),
-                                outn_r_p := via(outn_r_c),
                                 contacts(res_c),
+                                outn_r_p := via(outn_r_c),
                                 layer = "m4",
                             ),
-                            wire(net("nb"), contacts(res_c), nb_r_p := via(nb_r_c), layer = "m4"),
+                            wire(
+                                net("nb"),
+                                in_order(contacts(res_c), nb_r_p := via(nb_r_c)),
+                                layer = "m4",
+                            ),
                         ),
                     ],
                 ),
             ],
             straps = [
-                strap(net("vss"), [contacts(res_c), vss_r_p := via(vss_r_c)], layer = "m4"),
-                strap(net("cm"), [contacts(res_c), cm_r_p := via(cm_r_c)], layer = "m4"),
+                strap(net("vss"), among(contacts(res_c), vss_r_p := via(vss_r_c)), layer = "m4"),
+                strap(net("cm"), among(contacts(res_c), cm_r_p := via(cm_r_c)), layer = "m4"),
             ],
             symmetry = [
                 resistors_sym := mirror_y(
@@ -1438,9 +1459,13 @@ layout(
                 t_cmr_pair := track(wire(net("cmr"), cmr_cm_c, cmr_cl_pair := via(cmr_cl_c))),
             ],
             straps = [
-                strap(net("cm"), [contacts(cmfb_c), cm_cm_p := via(cm_cm_c)], layer = "m3"),
-                strap(net("nbias"), [contacts(cmfb_c), nb_cm_p := via(nb_cm_c)], layer = "m4"),
-                strap(net("vss"), [contacts(cmfb_c), vss_cm1_p := via(vss_cm1_c)], layer = "m4"),
+                strap(net("cm"), among(contacts(cmfb_c), cm_cm_p := via(cm_cm_c)), layer = "m3"),
+                strap(net("nbias"), among(contacts(cmfb_c), nb_cm_p := via(nb_cm_c)), layer = "m4"),
+                strap(
+                    net("vss"),
+                    among(contacts(cmfb_c), vss_cm1_p := via(vss_cm1_c)),
+                    layer = "m4",
+                ),
             ],
             symmetry = [
                 cmfb_sym := mirror_y(
@@ -1465,8 +1490,8 @@ layout(
                         t_cmfb_cl := track(
                             wire(
                                 net("cmfb"),
-                                cmfb_cl_p := via(cmfb_cl_c),
                                 contacts(cmfb_loads_c),
+                                cmfb_cl_p := via(cmfb_cl_c),
                                 layer = "m4",
                             ),
                         ),
@@ -1475,8 +1500,8 @@ layout(
                         t_cmr_cl := track(
                             wire(
                                 net("cmr"),
-                                cmr_cl_p := via(cmr_cl_c),
                                 contacts(cmfb_loads_c),
+                                cmr_cl_p := via(cmr_cl_c),
                                 layer = "m4",
                             ),
                         ),
@@ -1486,7 +1511,7 @@ layout(
             straps = [
                 strap(
                     net("vdd"),
-                    [contacts(cmfb_loads_c), vdd_cl_p := via(vdd_cl_c)],
+                    among(contacts(cmfb_loads_c), vdd_cl_p := via(vdd_cl_c)),
                     layer = "m3",
                 ),
             ],
@@ -1520,12 +1545,12 @@ layout(
                     when = gf180,
                 ),
                 t_tail16_u := track(
-                    wire(net("tail"), tail_cc_16u := via(tail_cc_c), contacts(tail16_u)),
+                    wire(net("tail"), contacts(tail16_u), tail_cc_16u := via(tail_cc_c)),
                     when = gf180,
                 ),
                 tail16_u := row("M16", sd = "up", dummies = 2, butted = True, when = gf180),
                 t_g16_u := track(
-                    wire(net("cmfb"), cmfb_cl_cc := via(cmfb_cl_c), cmfb_cc_c, gate(tail16_u)),
+                    wire(net("cmfb"), gate(tail16_u), cmfb_cl_cc := via(cmfb_cl_c), cmfb_cc_c),
                     when = gf180,
                 ),
                 comp_c := cell(
@@ -1534,8 +1559,8 @@ layout(
                         t_cc_u := track(
                             wire(
                                 net("na"),
-                                na_cc_p := via(na_cc_c),
                                 contacts(comp_c),
+                                na_cc_p := via(na_cc_c),
                                 layer = "m4",
                             ),
                             wire(
@@ -1550,8 +1575,8 @@ layout(
                         t_cc_l := track(
                             wire(
                                 net("nb"),
-                                nb_cc_p := via(nb_cc_c),
                                 contacts(comp_c),
+                                nb_cc_p := via(nb_cc_c),
                                 layer = "m4",
                             ),
                             wire(
@@ -1563,10 +1588,13 @@ layout(
                         ),
                     ],
                 ),
-                t_g16_l := track(wire(net("cmfb"), end(), cmfb_cc_c, gate(tail16_l)), when = gf180),
+                t_g16_l := track(
+                    wire(net("cmfb"), gate(tail16_l), cmfb_cc_c, free_end("left")),
+                    when = gf180,
+                ),
                 tail16_l := row("M16", sd = "down", dummies = 2, butted = True, when = gf180),
                 t_tail16_l := track(
-                    wire(net("tail"), tail_cc_16l := via(tail_cc_c), contacts(tail16_l)),
+                    wire(net("tail"), contacts(tail16_l), tail_cc_16l := via(tail_cc_c)),
                     when = gf180,
                 ),
                 bot16_l := rail(
@@ -1577,7 +1605,7 @@ layout(
                 ),
             ],
             straps = [
-                strap(net("vss"), [contacts(comp_c), vss_cc_p := via(vss_cc_c)], layer = "m3"),
+                strap(net("vss"), among(contacts(comp_c), vss_cc_p := via(vss_cc_c)), layer = "m3"),
             ],
             symmetry = [
                 compensation_sym := mirror_y(

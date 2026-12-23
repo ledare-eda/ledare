@@ -15,8 +15,8 @@ layout(
                 lower := cell(part("X2"), turned = 90),
             ],
             straps = [
-                strap(net("vss"), [contacts(upper), up], layer = "m1"),
-                strap(net("vss"), [contacts(lower), up], layer = "m1"),
+                strap(net("vss"), among(contacts(upper), up), layer = "m1"),
+                strap(net("vss"), among(contacts(lower), up), layer = "m1"),
             ],
         ),
     ],

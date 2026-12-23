@@ -60,13 +60,13 @@ provenance:
   out_pin.bottom: voltage_divider.stk:29:17: the end of `out_pin` at the cell's bottom edge
   vss_pin.top: voltage_divider.stk:35:17: the end of `vss_pin` at the cell's top edge
   vss_pin.bottom: voltage_divider.stk:35:17: the end of `vss_pin` at the cell's bottom edge
-  chain.R0.a: voltage_divider.stk:46:44: one of `chain`'s terminals of "vin"
-  vin_pin@strap.vin.vin_pin-chain: voltage_divider.stk:46:35: the via where `vin_pin` joins the strap strap.vin.vin_pin-chain
+  chain.R0.a: voltage_divider.stk:46:35: one of `chain`'s terminals of "vin"
+  vin_pin@strap.vin.vin_pin-chain: voltage_divider.stk:46:73: the via where `vin_pin` joins the strap strap.vin.vin_pin-chain
   chain.R0.b: voltage_divider.stk:47:36: one of `chain`'s terminals of "top1"
   chain.R1.a: voltage_divider.stk:47:36: one of `chain`'s terminals of "top1"
-  chain.R1.b: voltage_divider.stk:50:22: one of `chain`'s terminals of "out"
-  chain.R2.a: voltage_divider.stk:50:22: one of `chain`'s terminals of "out"
-  out_pin@strap.out.chain-out_pin: voltage_divider.stk:50:60: the via of the strap strap.out.chain-out_pin where `out_pin` rises between the middle two of the terminals that it stands over
+  chain.R1.b: voltage_divider.stk:50:27: one of `chain`'s terminals of "out"
+  chain.R2.a: voltage_divider.stk:50:27: one of `chain`'s terminals of "out"
+  out_pin@strap.out.chain-out_pin: voltage_divider.stk:50:65: the via of the strap strap.out.chain-out_pin where `out_pin` rises between the middle two of the terminals that it stands over
   chain.R2.b: voltage_divider.stk:55:21: one of `chain`'s terminals of "bottom1"
   chain.R3.a: voltage_divider.stk:55:21: one of `chain`'s terminals of "bottom1"
   chain.R3.b: voltage_divider.stk:59:35: one of `chain`'s terminals of "vss"

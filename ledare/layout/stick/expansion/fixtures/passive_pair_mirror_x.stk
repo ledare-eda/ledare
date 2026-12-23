@@ -31,7 +31,7 @@ layout(
                 ),
             ],
             straps = [
-                strap(net("outp"), outp_col, contacts(pair), layer = "m2"),
+                strap(net("outp"), contacts(pair), outp_col, layer = "m2"),
                 strap(net("mid"), contacts(pair)),
                 strap(net("outn"), contacts(pair), outn_col, layer = "m2"),
             ],

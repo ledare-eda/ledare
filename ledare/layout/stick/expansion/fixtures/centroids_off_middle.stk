@@ -11,13 +11,13 @@ layout(
             ],
             rows = [
                 top := rail(net("vss")),
-                t_upper := track(wire(net("outp"), [contacts(upper), outp_col])),
+                t_upper := track(wire(net("outp"), among(contacts(upper), outp_col))),
                 upper := row("MA", sd = "up"),
                 middle := row("MB MB", sd = "up"),
                 lower := row("MA", sd = "up"),
                 extra := row("MC", sd = "down"),
                 last := row("MC", sd = "down"),
-                t_last := track(wire(net("outp"), [contacts(last), outp_col])),
+                t_last := track(wire(net("outp"), among(contacts(last), outp_col))),
                 bottom := rail(net("vss")),
             ],
             symmetry = [

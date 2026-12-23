@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What stands on a run where no join's stop does ([`Ends`]): its ends at the
-//! cell's edges, the free ends that its constructions' vias land within, and
-//! the anchors that columns in brackets with those land between.
+//! cell's edges, the free ends that its constructions' vias and its columns
+//! whose sides are open land within (open.rs), and the anchors that an
+//! `among`'s columns with those land between.
 //!
 //! Each pair's vias, and each stack's upper one, land on the run between its
 //! nearest stops beyond them, the neighbours of their marks among the stops,
@@ -23,14 +24,17 @@ use stick_frontend::variant::Edge;
 
 use super::super::origin;
 use super::super::stations::node_junction;
-use super::bracketed::Among;
+use super::among::Among;
+use super::open::{Bound, Bounded};
 use super::{Construction, Expander, Plan, Run, Stop, middle};
 
-/// A free end of a run that its constructions' vias land within: its node, and
-/// the outermost of their joins there, which holds it.
+/// A free end of a run, and the outermost of the joins there of the constructions
+/// whose vias land within it, which holds it; `None` where a column whose side
+/// is open may stand beyond every stop there, so that nothing holds it
+/// (open.rs).
 struct FreeEnd {
     node: String,
-    outermost: usize,
+    outermost: Option<usize>,
 }
 
 /// Of each construction whose vias land on a run, the run's node on their left
@@ -53,6 +57,14 @@ impl Ends {
     pub fn around(&self, construction: Construction) -> Option<(String, String)> {
         let [left, right] = self.beside.get(&construction)?;
         Some((left.clone()?, right.clone()?))
+    }
+
+    /// The free ends that nothing holds, the left one and the right one.
+    pub fn unheld(&self) -> [Option<String>; 2] {
+        self.free.each_ref().map(|end| {
+            let end = end.as_ref().filter(|end| end.outermost.is_none())?;
+            Some(end.node.clone())
+        })
     }
 }
 
@@ -113,9 +125,15 @@ impl Expander<'_> {
     }
 
     /// The nodes of the run of `plan` that its constructions' vias land
-    /// between, with the free ends made that they need, which it adds to
-    /// `stops`.
-    pub(super) fn free_ends(&mut self, plan: &Plan, stops: &mut Vec<Stop>) -> Ends {
+    /// between, with the free ends made that they need, and those on the sides of
+    /// `open`, the left and the right, on which a column may stand beyond every
+    /// stop, which it adds to `stops`.
+    pub(super) fn free_ends(
+        &mut self,
+        plan: &Plan,
+        stops: &mut Vec<Stop>,
+        open: [bool; 2],
+    ) -> Ends {
         let run = plan.takes.run;
         let (beside, outermost) = beside(plan, stops);
         let mut ends = Ends {
@@ -123,35 +141,35 @@ impl Expander<'_> {
             free: [None, None],
         };
         for (at, side) in ["left", "right"].into_iter().enumerate() {
-            let Some(outermost) = outermost[at] else {
+            if outermost[at].is_none() && !open[at] {
                 continue;
-            };
+            }
+            let outermost = outermost[at].filter(|_| !open[at]);
             let end = format!("{}.{side}", run.name);
             if !self.claim(&end, run.range) {
                 continue;
             }
-            let kind = node_junction(&end, &run.layer);
-            self.node(
-                kind,
-                &end,
-                run.range,
-                format!(
-                    "the {side} end of {}, which its pairs' vias land within, held at the \
-                     outermost of their joins",
-                    run.words
-                ),
-            );
-            let t = &plan.takes.taken[outermost];
-            self.hold_at_pin(
-                &end,
-                &t.contact.name,
-                t.range,
-                format!(
-                    "the distance that holds the {side} end of {} at one of {}, the outermost of \
-                     the joins whose vias land at it",
-                    run.words, t.set
-                ),
-            );
+            let how = match outermost {
+                Some(_) => {
+                    "which its pairs' vias land within, held at the outermost of their joins"
+                }
+                None => "up to which a column whose side is open may stand",
+            };
+            let what = format!("the {side} end of {}, {how}", run.words);
+            self.node(node_junction(&end, &run.layer), &end, run.range, what);
+            if let Some(outermost) = outermost {
+                let t = &plan.takes.taken[outermost];
+                self.hold_at_pin(
+                    &end,
+                    &t.contact.name,
+                    t.range,
+                    format!(
+                        "the distance that holds the {side} end of {} at one of {}, the outermost \
+                         of the joins whose vias land at it",
+                        run.words, t.set
+                    ),
+                );
+            }
             let stop = Stop::fixed(end.clone(), side.to_string(), run.range);
             if at == 0 {
                 stops.insert(0, stop);
@@ -187,20 +205,31 @@ impl Expander<'_> {
     }
 
     /// The nodes of the run of `plan` that the columns of `landings` land
-    /// between where a contact that they land by is a paired join, by the
-    /// contact's index: base nodes of the straight run (never a site's via
-    /// slot, which `sites.rs` forbids in base `Via.on`), of `stops` or `ends`
-    /// where one stands at the join's place, else an interior anchor junction
-    /// at the join's mark, which it puts among `stops`.
+    /// between, or those of `open` beside, where a contact that they land by is
+    /// a paired join, by the contact's index: base nodes of the straight run
+    /// (never a site's via slot, which `sites.rs` forbids in base `Via.on`),
+    /// of `stops` or `ends` where one stands at the join's place, else an
+    /// interior anchor junction at the join's mark, which it puts among
+    /// `stops`.
     pub(super) fn anchors(
         &mut self,
         plan: &Plan,
         landings: &[Among],
+        open: &[Bounded],
         ends: &Ends,
         stops: &mut [Stop],
     ) -> BTreeMap<usize, String> {
+        let beside = open.iter().flat_map(|c| [&c.left, &c.right]);
+        let beside = beside.filter_map(|bound| match bound {
+            Bound::Contact(k) => Some(*k),
+            Bound::Stop(_) | Bound::End => None,
+        });
         let mut anchors: BTreeMap<usize, String> = BTreeMap::new();
-        for k in landings.iter().flat_map(|l| [l.first, l.last]) {
+        for k in landings
+            .iter()
+            .flat_map(|l| [l.first, l.last])
+            .chain(beside)
+        {
             let Some((p, upper)) = plan.pairs.of(k).filter(|_| !anchors.contains_key(&k)) else {
                 continue;
             };
@@ -238,7 +267,7 @@ impl Expander<'_> {
             &anchor,
             t.range,
             format!(
-                "the place of one of {} on {}, which a column in brackets with it lands within",
+                "the place of one of {} on {}, which a column in an `among` with it lands within",
                 t.set, run.words
             ),
         );
@@ -261,7 +290,9 @@ impl Expander<'_> {
     /// Lets the run stand past each of its free ends, `ends`, that holds a
     /// construction's vias, by its last `pieces` segments, the graph's last.
     pub(super) fn overhang(&mut self, ends: &Ends, pieces: usize) {
-        let [left, right] = ends.free.each_ref().map(|e| e.as_ref().map(|e| &e.node));
+        let held = |e: &FreeEnd| e.outermost.is_some();
+        let [left, right] =
+            (ends.free.each_ref()).map(|e| e.as_ref().filter(|e| held(e)).map(|e| &e.node));
         for segment in self.graph.segments.iter_mut().rev().take(pieces) {
             if left == Some(&segment.start) {
                 segment.start_overhang = true;
@@ -279,7 +310,10 @@ impl Expander<'_> {
 fn standing_at(plan: &Plan, ends: &Ends, stops: &[Stop], at: usize, x: i64) -> Option<String> {
     let [left, right] = &ends.free;
     let marks = |stops: &[Stop]| stops.iter().all(|s| s.mark.is_some());
-    let here = |end: &&FreeEnd| middle(&plan.takes.taken[end.outermost]) == x;
+    let here = |end: &&FreeEnd| {
+        end.outermost
+            .is_some_and(|k| middle(&plan.takes.taken[k]) == x)
+    };
     if let Some(end) = left.as_ref().filter(here)
         && marks(&stops[1..at])
     {

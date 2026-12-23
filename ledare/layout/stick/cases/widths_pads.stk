@@ -21,10 +21,10 @@ layout(
             rows = [
                 sw := row(
                     "M0",
-                    above = [t_g := track(wire(net("g"), g_pin, gate(sw)))],
+                    above = [t_g := track(wire(net("g"), in_order(g_pin, gate(sw))))],
                     sd = "down",
                 ),
-                t_out := track(wire(net("out"), contacts(sw), out_pin)),
+                t_out := track(wire(net("out"), in_order(contacts(sw), out_pin))),
                 taps := rail(net("vss"), contacts(sw), vss_pin, width = p().width),
             ],
         ),

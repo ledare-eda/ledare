@@ -11,10 +11,14 @@ layout(
                 right_end(wide, narrow),
             ],
             rows = [
-                wide := row("M1 M2", below = [t := track(wire(net("bias"), a, end()))], sd = "up"),
+                wide := row(
+                    "M1 M2",
+                    below = [t := track(wire(net("bias"), a, free_end("right")))],
+                    sd = "up",
+                ),
                 narrow := row(
                     "M0",
-                    above = [t2 := track(wire(net("tail"), end(), c))],
+                    above = [t2 := track(wire(net("tail"), c, free_end("left")))],
                     sd = "down",
                 ),
             ],

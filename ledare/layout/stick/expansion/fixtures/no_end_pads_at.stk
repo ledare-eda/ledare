@@ -18,7 +18,7 @@ layout(
             ],
             rows = [
                 t_out := track(
-                    wire(net("outn"), contacts(pair), outn_end := via(outn_col)),
+                    wire(net("outn"), in_order(contacts(pair), outn_end := via(outn_col))),
                     wire(net("outp"), contacts(pair), outp_end := via(outp_col)),
                 ),
                 pair := row("M1 M2", sd = "up"),

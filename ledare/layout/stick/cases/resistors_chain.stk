@@ -35,9 +35,9 @@ layout(
                 ),
             ],
             straps = [
-                strap(net("vin"), [contacts(chain), vin_pin]),
+                strap(net("vin"), among(contacts(chain), vin_pin)),
                 strap(net("top1"), contacts(chain)),
-                strap(net("out"), [contacts(chain), out_pin]),
+                strap(net("out"), among(contacts(chain), out_pin)),
                 strap(net("bottom1"), contacts(chain)),
                 strap(net("vss"), contacts(chain), vss_col),
             ],

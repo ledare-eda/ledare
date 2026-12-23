@@ -26,7 +26,7 @@ layout(
                 lower := diodes("D2", lower_body := rail(net("w"), w_pin)),
             ],
             straps = [
-                strap(net("g"), [contacts(upper), g_pin, contacts(lower)]),
+                strap(net("g"), among(contacts(upper), contacts(lower), g_pin)),
             ],
         ),
     ],

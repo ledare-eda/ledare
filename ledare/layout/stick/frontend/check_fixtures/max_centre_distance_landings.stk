@@ -12,8 +12,8 @@ layout(
             ],
             rows = [
                 t := track(
-                    wire(net("inp"), gate(left(pair)), x, layer = "m3"),
-                    wire(net("inn"), y, gate(right(pair)), layer = "m3"),
+                    wire(net("inp"), in_order(gate(left(pair)), x), layer = "m3"),
+                    wire(net("inn"), in_order(y, gate(right(pair))), layer = "m3"),
                 ),
                 pair := row("M1 | M2", sd = "up"),
             ],

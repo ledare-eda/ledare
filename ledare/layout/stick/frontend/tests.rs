@@ -9,6 +9,7 @@ mod aligned_rails_tests;
 mod capacitor_tiles_tests;
 pub(crate) mod fixtures;
 mod foreign_columns_tests;
+mod join_forms_tests;
 mod mirror_pairs_tests;
 mod passive_rows_tests;
 mod pin_filters_tests;

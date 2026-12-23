@@ -21,11 +21,11 @@ layout(
                 s_col := column(net("s"), to = ["top", "bottom"]),
             ],
             rows = [
-                t_g := track(wire(net("g"), [gate(pair), g_col])),
+                t_g := track(wire(net("g"), among(gate(pair), g_col))),
                 pair := row("M1 M2", sd = "down"),
                 t_drains := track(
-                    wire(net("a"), [contacts(pair), a_col]),
-                    wire(net("b"), [contacts(pair), b_col]),
+                    wire(net("a"), among(contacts(pair), a_col)),
+                    wire(net("b"), among(contacts(pair), b_col)),
                 ),
                 s_rail := rail(net("s"), contacts(pair), s_col),
             ],

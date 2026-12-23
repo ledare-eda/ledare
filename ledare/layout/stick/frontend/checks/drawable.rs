@@ -13,12 +13,12 @@ use super::index::Index;
 use super::{Checker, all_straps};
 
 /// What joins a column at a station height: the line, the via, the layer of
-/// what joins it, and whether it lands among the sets in its brackets.
+/// what joins it, and whether it lands there on a run.
 struct Joined<'v> {
     line: Id,
     via: Id,
     layer: &'v str,
-    among: bool,
+    lands: bool,
 }
 
 /// A column's station height for join exclusivity: a single line, or an
@@ -57,10 +57,12 @@ impl<'v> RunSet<'v> {
     }
 }
 
-/// An item of a wire's or a side-by-side strap's joins: whether it is in
-/// brackets, its columns' vias, and its sets of contacts and gate straps.
+/// An item of a wire's or a side-by-side strap's joins: whether it is an
+/// `among`, whether it is a column whose side is open, its columns' vias, and
+/// its sets of contacts and gate straps.
 struct RunItem<'v> {
-    bracket: bool,
+    among: bool,
+    open: bool,
     vias: Vec<Id>,
     sets: Vec<RunSet<'v>>,
 }
@@ -91,11 +93,12 @@ impl<'v> Run<'v> {
                     Join::Via(via) => vias.push(*via),
                     Join::Contacts(c) => sets.push(RunSet::contacts(c)),
                     Join::Gate(g) => sets.push(RunSet::gate(g)),
-                    Join::End(_) => {}
+                    Join::End(..) => {}
                 }
             }
             RunItem {
-                bracket: matches!(item, Item::Group(_)),
+                among: matches!(item, Item::Group(_)),
+                open: matches!(item, Item::Open(_)),
                 vias,
                 sets,
             }
@@ -121,7 +124,8 @@ impl<'v> Run<'v> {
                 }
             }
             RunItem {
-                bracket: matches!(item, Item::Group(_)),
+                among: matches!(item, Item::Group(_)),
+                open: matches!(item, Item::Open(_)),
                 vias,
                 sets,
             }
@@ -163,17 +167,18 @@ impl<'a> Checker<'a> {
     /// columns alone; a column that nothing joins, unless it runs from edge
     /// to edge and `interface(...)` exports it, as a net that the cell passes
     /// through (one that isn't exported is floating metal, which no terminal
-    /// or export puts on its net); a column in brackets
-    /// with sets that something else joins at that height, or that isn't
-    /// above its run's layer, but on it where the sets are a row of cells'
-    /// pins alone, which it stands on; a `centred_on` that no run places, or a
-    /// whole set's whose run joins some of its parts outside the column's
-    /// brackets; a column on m1 that lands on a rail; a diode, or a strap
-    /// over a transistor's contacts, on another layer than m1; a strap on m1
-    /// that lands on a rail; a strap that lists a rail alone, or between
-    /// other joins, so that no end of it stands on the side where its other
-    /// joins do; two straps that land on one end of one rail; and what a
-    /// column can't join of rails held at one height
+    /// or export puts on its net); a column that lands on a
+    /// run beside its sets and that something else joins at that height, or
+    /// one in an `among` that isn't above its run's layer, but on it where
+    /// the sets are a row of cells' pins alone, which it stands on, or one
+    /// whose side is open on its run's own layer; a `centred_on` that no run
+    /// places, or whose contacts the run takes outside the column's `among`; a
+    /// column on m1 that lands on a rail; a diode, or a strap over a
+    /// transistor's contacts, on another layer than m1; a strap on m1 that
+    /// lands on a rail; a strap that lists a rail alone, or between other
+    /// joins, so that no end of it stands on the side where its other joins
+    /// do; two straps that land on one end of one rail; and what a column
+    /// can't join of rails held at one height
     /// (`Variant::aligned_rail_column_problems`).
     pub(super) fn drawable(&mut self) {
         let v = self.v;
@@ -236,7 +241,7 @@ impl<'a> Checker<'a> {
                         line,
                         via: *via,
                         layer: "m1",
-                        among: false,
+                        lands: false,
                     });
             }
         }
@@ -465,10 +470,18 @@ impl<'a> Checker<'a> {
         // sides, or none, there is no such side. Two straps landing
         // on one end would put their vias' cuts in one place, which
         // no diagram needs yet.
+        // A rail inside an `among` or an `in_order` is refused there
+        // (`joins.rs`).
+        let stated = |rail: &StrapJoin| {
+            (strap.stated.iter().flat_map(|s| s.items.iter().flatten())).any(|join| join == rail)
+        };
         for (k, join) in strap.joins.iter().flat_map(Item::joins).enumerate() {
             let StrapJoin::Rail(Landing { rail, .. }) = join else {
                 continue;
             };
+            if stated(join) {
+                continue;
+            }
             let Some(end) = strap.landing_end(k) else {
                 let (listed, fix) = if k == 0 {
                     ("alone", "list what it joins the rail to")
@@ -504,20 +517,26 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Checks each column that `run` lists in brackets with sets, and
-    /// records every column that it lists.
+    /// Checks each column that `run` lands, in an `among` with sets or with its
+    /// side open, and records every column that it lists.
     fn run_landings(&mut self, run: &Run<'a>, landed: &mut Landed<'a>) {
         for (k, item) in run.items.iter().enumerate() {
-            let among = item.bracket && !item.sets.is_empty();
+            let among = item.among && !item.sets.is_empty();
             for &via in &item.vias {
                 let column = self.v.via(via).column;
                 landed.listed.insert(column);
+                if !among && self.over_alone(run, via, column) {
+                    landed.placed.insert(column);
+                }
+                if item.open {
+                    self.off_its_run(run, via, column);
+                }
                 if among {
                     if let Some(over) = &self.v.column(column).centred_on
                         && item.contacts_of(over).next().is_some()
                     {
                         landed.placed.insert(column);
-                        self.over_in_brackets(run, k, column, over);
+                        self.over_in_among(run, k, column, over);
                     }
                     self.above_its_run(run, item, via);
                 }
@@ -530,17 +549,58 @@ impl<'a> Checker<'a> {
                             line,
                             via,
                             layer: run.layer,
-                            among,
+                            lands: among || item.open,
                         });
                 }
             }
         }
     }
 
-    /// Checks that the brackets that list `column`, `run`'s item `k`, hold
-    /// the contacts that its `centred_on` names of a set in them.
-    fn over_in_brackets(&mut self, run: &Run, k: usize, column: Id, over: &ContactSet) {
-        let in_brackets = &run.items[k];
+    /// Refuses `column`, which `run` lists by `via` in no `among`, where the run
+    /// takes contacts that its `centred_on` names: it stands on them, so that it
+    /// lands among them. Returns whether it did.
+    fn over_alone(&mut self, run: &Run, via: Id, column: Id) -> bool {
+        let Some(over) = &self.v.column(column).centred_on else {
+            return false;
+        };
+        if !run
+            .items
+            .iter()
+            .any(|i| i.contacts_of(over).next().is_some())
+        {
+            return false;
+        }
+        let name = self.name(column);
+        self.fail(
+            self.v.thing(via).range,
+            format!(
+                "{name} stands over contacts that this run takes, as its `centred_on` says: \
+                 write it in an `among` with them, `among(contacts(...), ...)`",
+            ),
+        );
+        true
+    }
+
+    /// Refuses the column of `via`, whose side of `run`'s contacts is open, on
+    /// the run's own layer, where no via lands it on the run.
+    fn off_its_run(&mut self, run: &Run, via: Id, column: Id) {
+        let layer = &self.v.column(column).layer;
+        if layer != run.layer {
+            return;
+        }
+        let message = format!(
+            "{} is on {layer}, the layer of the run that it joins, and nothing says on which side \
+             of the run's contacts it stands: only a via lands a column anywhere along a run, so \
+             say the side, `in_order(contacts(...), ...)`, or put the column on another layer",
+            self.name(column),
+        );
+        self.fail(self.v.thing(via).range, message);
+    }
+
+    /// Checks that the `among` that lists `column`, `run`'s item `k`, holds
+    /// the contacts that its `centred_on` names of a set in it.
+    fn over_in_among(&mut self, run: &Run, k: usize, column: Id, over: &ContactSet) {
+        let inside = &run.items[k];
         let has_pin_filter = over.pins.as_ref().is_some_and(PinFilter::uses_pins)
             || run
                 .items
@@ -548,7 +608,7 @@ impl<'a> Checker<'a> {
                 .flat_map(|item| item.contacts_of(over))
                 .any(|set| set.pins.is_some_and(PinFilter::uses_pins));
         let has_filter =
-            over.pins.is_some() || in_brackets.contacts_of(over).any(|set| set.pins.is_some());
+            over.pins.is_some() || inside.contacts_of(over).any(|set| set.pins.is_some());
         if has_pin_filter {
             // Pin-level filters (`key` or keyed
             // `pin(...)` entries) depend on placed child pin membership and
@@ -556,7 +616,7 @@ impl<'a> Checker<'a> {
             // resolved.
         } else if has_filter && over.parts.is_empty() && self.filterable_row(over.of.band) {
             let mut held = BTreeSet::new();
-            for set in in_brackets.contacts_of(over) {
+            for set in inside.contacts_of(over) {
                 held.extend(self.selected_pins(set.of, set.net, set.pins));
             }
             let wanted = self.selected_pins(over.of, &over.net, over.pins.as_ref());
@@ -565,11 +625,10 @@ impl<'a> Checker<'a> {
                     over.range,
                     format!(
                         "{}'s `centred_on` names pin \"{dev}.{term}\" of {}'s \
-                         contacts of {:?}, which the joins in brackets with \
-                         it don't take: a column stands over contacts that \
-                         its brackets hold, so list it in brackets with the \
-                         join that takes them, or narrow `centred_on` with \
-                         `only`/`without`",
+                         contacts of {:?}, which the joins in its `among` \
+                         don't take: a column stands over contacts of its own \
+                         `among`, so list it there with the join that takes \
+                         them, or narrow `centred_on` with `only`/`without`",
                         self.name(column),
                         self.whose(over.of),
                         over.net
@@ -578,8 +637,8 @@ impl<'a> Checker<'a> {
             }
         } else {
             // A whole set's `centred_on` stands the column on the
-            // set's middle, which brackets that hold some of
-            // its parts alone don't take.
+            // set's middle, which an `among` that holds some of
+            // its parts alone doesn't take.
             let outside = run
                 .items
                 .iter()
@@ -591,10 +650,9 @@ impl<'a> Checker<'a> {
                     format!(
                         "{}'s `centred_on` stands it on the middle of {}'s \
                          contacts of {:?}, but this run joins some of them \
-                         outside the brackets that list it: a column stands \
-                         over contacts that its brackets hold, so list it in \
-                         brackets with every part of the set, or name in \
-                         `centred_on` a part of those in its brackets",
+                         outside its `among`: a column stands over contacts of \
+                         its own `among`, so list every part of the set there, \
+                         or name in `centred_on` a part of those in it",
                         self.name(column),
                         self.whose(over.of),
                         over.net
@@ -604,7 +662,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Checks that the column of `via`, in brackets with `item`'s sets, is
+    /// Checks that the column of `via`, in `item`, an `among`, is
     /// on a layer above `run`'s.
     fn above_its_run(&mut self, run: &Run, item: &RunItem, via: Id) {
         let v = self.v;
@@ -627,7 +685,7 @@ impl<'a> Checker<'a> {
             self.fail(
                 v.thing(via).range,
                 format!(
-                    "{} lands on the run among the sets in its brackets, from \
+                    "{} lands on the run among the sets of its `among`, from \
                      the run's layer, {}, up to its own, {}, which isn't \
                      above it{}",
                     self.name(column),
@@ -645,18 +703,17 @@ impl<'a> Checker<'a> {
     }
 
     /// Checks `joins`, what joins `column` at one height: nothing else
-    /// where one is a landing among sets, and, on m1, no rail within its
+    /// where one is a landing on a run, and, on m1, no rail within its
     /// ends.
     fn landings_at_one_height(&mut self, column: Id, joins: &[Joined]) {
         let v = self.v;
-        if joins.iter().any(|j| j.among) && joins.len() > 1 {
+        if joins.iter().any(|j| j.lands) && joins.len() > 1 {
             for j in joins {
                 self.fail(
                     v.thing(j.via).range,
                     format!(
-                        "{} lands here on a run, in brackets with its contacts or gate \
-                         straps, and is joined at that height by something else too, which a \
-                         landing can't be",
+                        "{} lands here on a run beside its contacts or gate straps, and is \
+                         joined at that height by something else too, which a landing can't be",
                         self.name(column)
                     ),
                 );
@@ -735,7 +792,7 @@ impl<'a> Checker<'a> {
             self.fail(
                 over.range,
                 format!(
-                    "no wire or strap lists {} in brackets with the contacts that \
+                    "no wire or strap lists {} in an `among` with the contacts that \
                      its `centred_on` names, so nothing places it on them",
                     self.name(id)
                 ),

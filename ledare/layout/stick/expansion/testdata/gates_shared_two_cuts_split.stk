@@ -18,8 +18,8 @@ layout(
             rows = [
                 topground := rail(net("vss")),
                 upper := row("MSA MSH MG1", sd = "up"),
-                tp := track(wire(net("g"), gate(upper, cuts = "two_x"), c, layer = "m5")),
-                tn := track(wire(net("g"), gate(lower), c, layer = "m5")),
+                tp := track(wire(net("g"), in_order(gate(upper, cuts = "two_x"), c), layer = "m5")),
+                tn := track(wire(net("g"), in_order(gate(lower), c), layer = "m5")),
                 lower := row("MG2 MSJ MG0", sd = "down"),
                 ground := rail(net("vss")),
             ],

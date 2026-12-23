@@ -27,8 +27,8 @@ layout(
                     "M3 | M4",
                     above = [
                         t_drains_load := track(
-                            wire(net("x"), [contacts(left(load)), x]),
-                            wire(net("out"), [contacts(right(load)), out]),
+                            wire(net("x"), among(contacts(left(load)), x)),
+                            wire(net("out"), among(contacts(right(load)), out)),
                         ),
                     ],
                     sd = "up",
@@ -39,34 +39,44 @@ layout(
                         t_drains_pair := track(
                             wire(
                                 net("x"),
-                                outer(contacts(left(pair)), -1),
-                                [inner(contacts(left(pair))), x],
-                                gate(load),
+                                in_order(
+                                    outer(contacts(left(pair)), -1),
+                                    among(inner(contacts(left(pair))), x),
+                                    gate(load),
+                                ),
                             ),
                             wire(
                                 net("out"),
-                                [inner(contacts(right(pair))), out],
-                                outer(contacts(right(pair)), -1),
+                                in_order(
+                                    among(inner(contacts(right(pair))), out),
+                                    outer(contacts(right(pair)), -1),
+                                ),
                             ),
                         ),
                         t_tail_pair := track(
                             wire(
                                 net("tail"),
-                                outer(contacts(left(pair)), -1),
-                                [inner(contacts(left(pair))), inner(contacts(right(pair))), tail],
-                                outer(contacts(right(pair)), -1),
+                                in_order(
+                                    outer(contacts(left(pair)), -1),
+                                    among(
+                                        inner(contacts(left(pair))),
+                                        inner(contacts(right(pair))),
+                                        tail,
+                                    ),
+                                    outer(contacts(right(pair)), -1),
+                                ),
                             ),
                         ),
                     ],
                     sd = "up",
                 ),
                 t_inputs := track(
-                    inp := wire(net("inp"), end(), gate(pair)),
-                    inn := wire(net("inn"), gate(pair), end()),
+                    inp := wire(net("inp"), gate(pair), free_end("left")),
+                    inn := wire(net("inn"), gate(pair), free_end("right")),
                 ),
                 bias := row(
                     "M5 M6 | M6 M5",
-                    below = [t_tail_bias := track(wire(net("tail"), [contacts(bias), tail]))],
+                    below = [t_tail_bias := track(wire(net("tail"), among(contacts(bias), tail)))],
                     sd = "down",
                 ),
                 vss := rail(net("vss"), contacts(bias)),

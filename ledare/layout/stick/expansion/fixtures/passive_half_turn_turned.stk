@@ -31,7 +31,7 @@ layout(
             ],
             straps = [
                 strap(net("mid"), contacts(upper), mid_right, layer = "m2"),
-                strap(net("mid"), mid_left, contacts(lower), layer = "m2"),
+                strap(net("mid"), contacts(lower), mid_left, layer = "m2"),
             ],
             symmetry = [
                 half_turn(columns = {mid_right: mid_left}, within = [upper, lower]),

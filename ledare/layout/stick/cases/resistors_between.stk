@@ -28,11 +28,11 @@ layout(
             rows = [
                 power := rail(net("vdd"), contacts(pmos)),
                 t_x := track(
-                    w_xa := wire(net("xa"), xa_col, contacts(pmos)),
+                    w_xa := wire(net("xa"), contacts(pmos), xa_col),
                     w_xb := wire(net("xb"), contacts(pmos), xb_col),
                 ),
                 pmos := row("MP1 | MP2", sd = "up"),
-                t_bias := track(wire(net("bias"), [gate(pmos), bias_pin])),
+                t_bias := track(wire(net("bias"), among(gate(pmos), bias_pin))),
                 loads := resistors(
                     "R1 | R2",
                     body := rail(net("vss"), vss_col),
@@ -45,15 +45,15 @@ layout(
                 ),
                 nmos := row("MN1 | MN2", sd = "down"),
                 t_y := track(
-                    wire(net("y1"), y1_col, contacts(nmos)),
+                    wire(net("y1"), contacts(nmos), y1_col),
                     wire(net("y2"), contacts(nmos), y2_col),
                 ),
                 ground := rail(net("vss"), contacts(nmos), vss_col),
             ],
             straps = [
-                strap(net("xa"), xa_col, contacts(loads)),
+                strap(net("xa"), contacts(loads), xa_col),
                 strap(net("xb"), contacts(loads), xb_col),
-                strap(net("y1"), y1_col, contacts(loads)),
+                strap(net("y1"), contacts(loads), y1_col),
                 strap(net("y2"), contacts(loads), y2_col),
             ],
             symmetry = [

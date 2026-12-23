@@ -21,7 +21,7 @@ layout(
             rows = [
                 top := rail(net("vdd")),
                 load := row("M3 M4", sd = "down"),
-                t_vdd := track(w_vdd := wire(net("vdd"), [contacts(load), a, b])),
+                t_vdd := track(w_vdd := wire(net("vdd"), among(contacts(load), a, b))),
             ],
         ),
     ],

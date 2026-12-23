@@ -5,13 +5,13 @@
 
 == channel.stk: move t_outp --above=t_outn
 edits:
-- 45                 t_outn := track(wire(net("outn"), [contacts(pair), outn_col])),
-+ 46                 t_outn := track(wire(net("outn"), [contacts(pair), outn_col])),
+- 45                 t_outn := track(wire(net("outn"), among(contacts(pair), outn_col))),
++ 46                 t_outn := track(wire(net("outn"), among(contacts(pair), outn_col))),
 
 == channel.stk: move t_drains --above=t_gate
 edits:
-- 37                         t_gate := track(wire(net("outn"), [gate(load), outn_col])),
-+ 41                         t_gate := track(wire(net("outn"), [gate(load), outn_col])),
+- 37                         t_gate := track(wire(net("outn"), among(gate(load), outn_col))),
++ 41                         t_gate := track(wire(net("outn"), among(gate(load), outn_col))),
 
 == channel.stk: move t_outp --above=t_outn; move t_outp --below=t_outn
 edits:
@@ -25,25 +25,25 @@ channel.stk:60:9: the move stands what this statement stands above the other, `t
 == channel.stk: move t_outn --below=t_inp
 refused:
 channel.stk:45:17: `t_inp` stands in the channel between `pair` and `tail`, and `t_outn` in the channel between `load` and `pair`: an edit keeps a track in its list, as across a band, or between a row's own tracks and a channel, a track would change which rows its wires may reach, or what may lie over a row, a technique's choice and not the order's
-                t_outn := track(wire(net("outn"), [contacts(pair), outn_col])),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                t_outn := track(wire(net("outn"), among(contacts(pair), outn_col))),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == channel.stk: move t_outn --above=t_gate
 refused:
 channel.stk:45:17: `t_gate` stands in `load`'s `below`, and `t_outn` in the channel between `load` and `pair`: an edit keeps a track in its list, as across a band, or between a row's own tracks and a channel, a track would change which rows its wires may reach, or what may lie over a row, a technique's choice and not the order's
-                t_outn := track(wire(net("outn"), [contacts(pair), outn_col])),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                t_outn := track(wire(net("outn"), among(contacts(pair), outn_col))),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == channel.stk: move t_outn --above=t_outn
 refused:
 channel.stk:45:17: `t_outn` is moved against itself: a move names another track of its list
-                t_outn := track(wire(net("outn"), [contacts(pair), outn_col])),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                t_outn := track(wire(net("outn"), among(contacts(pair), outn_col))),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == channel.stk: move t_ｏutp --above=t_outn
 edits:
-- 45                 t_outn := track(wire(net("outn"), [contacts(pair), outn_col])),
-+ 46                 t_outn := track(wire(net("outn"), [contacts(pair), outn_col])),
+- 45                 t_outn := track(wire(net("outn"), among(contacts(pair), outn_col))),
++ 46                 t_outn := track(wire(net("outn"), among(contacts(pair), outn_col))),
 
 == channel.stk: move t_none --above=t_outn
 refused:
@@ -59,11 +59,11 @@ channel.stk:47:17: `pair` labels a row, not a track
 
 == channel.stk: merge t_outn t_outp --order=upper,lower
 edits:
-- 45                 t_outn := track(wire(net("outn"), [contacts(pair), outn_col])),
-- 46                 t_outp := track(wire(net("outp"), [contacts(pair), outp_col])),
+- 45                 t_outn := track(wire(net("outn"), among(contacts(pair), outn_col))),
+- 46                 t_outp := track(wire(net("outp"), among(contacts(pair), outp_col))),
 + 45                 t_outn := track(
-+ 46                     wire(net("outn"), [contacts(pair), outn_col]),
-+ 47                     wire(net("outp"), [contacts(pair), outp_col]),
++ 46                     wire(net("outn"), among(contacts(pair), outn_col)),
++ 47                     wire(net("outp"), among(contacts(pair), outp_col)),
 + 48                 ),
 
 == channel.stk: merge t_outn t_outp --order=upper,lower; split t_outn t_outp --below --wires=2
@@ -72,14 +72,14 @@ edits:
 == channel.stk: merge t_outn t_outp --order=lower,upper
 refused:
 channel.stk:45:33: the order writes the wire on "outn" of `t_outn` after the wire on "outp" of `t_outp`, which the written order stands right of it: a track's wires are written left to right (in gf180mcuD, sky130A)
-                t_outn := track(wire(net("outn"), [contacts(pair), outn_col])),
-                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                t_outn := track(wire(net("outn"), among(contacts(pair), outn_col))),
+                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == channel.stk: merge t_outn t_outp --order=upper
 refused:
 channel.stk:45:17: the order names 1 of `t_outn`'s wires and 0 of `t_outp`'s, where they hold 1 and 1: it names each wire of the two once, in the merged track's order
-                t_outn := track(wire(net("outn"), [contacts(pair), outn_col])),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                t_outn := track(wire(net("outn"), among(contacts(pair), outn_col))),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == channel.stk: merge t_cross_vss t_cross_tail --order=upper,lower
 refused:
@@ -90,38 +90,38 @@ channel.stk:54:39: the wire on "tail" of `t_cross_tail` and the wire on "vss" of
 == channel.stk: merge t_outp t_outn --order=upper,lower
 refused:
 channel.stk:46:17: `t_outp` stands below `t_outn`: a merge names the upper track first
-                t_outp := track(wire(net("outp"), [contacts(pair), outp_col])),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                t_outp := track(wire(net("outp"), among(contacts(pair), outp_col))),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == channel.stk: merge t_inp t_tail --order=upper,lower
 refused:
 channel.stk:48:17: `t_inp` and `t_tail` aren't neighbours in the channel between `pair` and `tail`: a merge takes two tracks next to each other, so move one beside the other first
-                t_inp := track(wire(net("inp"), inp_col, gate(left(pair)))),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                t_inp := track(wire(net("inp"), in_order(inp_col, gate(left(pair))))),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == channel.stk: merge t_outn t_inp --order=upper,lower
 refused:
 channel.stk:45:17: `t_inp` stands in the channel between `pair` and `tail`, and `t_outn` in the channel between `load` and `pair`: an edit keeps a track in its list, as across a band, or between a row's own tracks and a channel, a track would change which rows its wires may reach, or what may lie over a row, a technique's choice and not the order's
-                t_outn := track(wire(net("outn"), [contacts(pair), outn_col])),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                t_outn := track(wire(net("outn"), among(contacts(pair), outn_col))),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == channel.stk: split t_drains t_drains_outp --below --wires=2
 edits:
 - 38                         t_drains := track(
-- 39                             wire(net("outn"), [contacts(load), outn_col]),
-- 40                             wire(net("outp"), [contacts(load), outp_col]),
+- 39                             wire(net("outn"), among(contacts(load), outn_col)),
+- 40                             wire(net("outp"), among(contacts(load), outp_col)),
 - 41                         ),
-+ 38                         t_drains := track(wire(net("outn"), [contacts(load), outn_col])),
-+ 39                         t_drains_outp := track(wire(net("outp"), [contacts(load), outp_col])),
++ 38                         t_drains := track(wire(net("outn"), among(contacts(load), outn_col))),
++ 39                         t_drains_outp := track(wire(net("outp"), among(contacts(load), outp_col))),
 
 == channel.stk: split t_drains t_drains_outn --above --wires=1
 edits:
 - 38                         t_drains := track(
-- 39                             wire(net("outn"), [contacts(load), outn_col]),
-- 40                             wire(net("outp"), [contacts(load), outp_col]),
+- 39                             wire(net("outn"), among(contacts(load), outn_col)),
+- 40                             wire(net("outp"), among(contacts(load), outp_col)),
 - 41                         ),
-+ 38                         t_drains_outn := track(wire(net("outn"), [contacts(load), outn_col])),
-+ 39                         t_drains := track(wire(net("outp"), [contacts(load), outp_col])),
++ 38                         t_drains_outn := track(wire(net("outn"), among(contacts(load), outn_col))),
++ 39                         t_drains := track(wire(net("outp"), among(contacts(load), outp_col))),
 
 == channel.stk: split t_drains t_outn --below --wires=2
 refused:
@@ -156,11 +156,11 @@ channel.stk:38:25: `a²` isn't a name that a label can be
 == channel.stk: split t_drains t_ﬁx --below --wires=2
 edits:
 - 38                         t_drains := track(
-- 39                             wire(net("outn"), [contacts(load), outn_col]),
-- 40                             wire(net("outp"), [contacts(load), outp_col]),
+- 39                             wire(net("outn"), among(contacts(load), outn_col)),
+- 40                             wire(net("outp"), among(contacts(load), outp_col)),
 - 41                         ),
-+ 38                         t_drains := track(wire(net("outn"), [contacts(load), outn_col])),
-+ 39                         t_fix := track(wire(net("outp"), [contacts(load), outp_col])),
++ 38                         t_drains := track(wire(net("outn"), among(contacts(load), outn_col))),
++ 39                         t_fix := track(wire(net("outp"), among(contacts(load), outp_col))),
 
 == channel.stk: split t_drains t_ｏutn --below --wires=2
 refused:
@@ -176,16 +176,16 @@ conditional_scope.stk:24:17: the move changes the lines that this statement comp
 
 == entries.stk: merge t_inp t_inn --order=upper,lower
 edits:
-- 52                 t_inp := track(wire(net("inp"), inp_col, gate(left(pair)))),
+- 52                 t_inp := track(wire(net("inp"), in_order(inp_col, gate(left(pair))))),
 - 53                 t_inn := track(
 + 52                 t_inp := track(
-+ 53                     wire(net("inp"), inp_col, gate(left(pair))),
++ 53                     wire(net("inp"), in_order(inp_col, gate(left(pair)))),
 
 == entries.stk: split t_drains t_drains_outp --below --wires=2
 edits:
-- 36                             wire(net("outp"), [contacts(load), outp_col]),
+- 36                             wire(net("outp"), among(contacts(load), outp_col)),
 + 39                         t_drains_outp := track(
-+ 40                             wire(net("outp"), [contacts(load), outp_col]),
++ 40                             wire(net("outp"), among(contacts(load), outp_col)),
 + 41                             when = not doubled,
 + 42                         ),
 
@@ -218,20 +218,16 @@ edits:
 == head_cuts.stk: move t_gate --below=t_drains
 edits:
 - 35                         t_gate := track(
-- 36                             wire(net("outn"), [gate(load, head_cuts = "one"), outn_col]),
+- 36                             wire(net("outn"), among(gate(load, head_cuts = "one"), outn_col)),
 - 37                         ),
 + 39                         t_gate := track(
-+ 40                             wire(net("outn"), [gate(load, head_cuts = "one"), outn_col]),
++ 40                             wire(net("outn"), among(gate(load, head_cuts = "one"), outn_col)),
 + 41                         ),
 
 == head_cuts.stk: merge t_inp t_inn --order=upper,lower
 edits:
-- 48                 t_inp := track(wire(net("inp"), inp_col, gate(left(pair), head_cuts = "one"))),
-- 49                 t_inn := track(wire(net("inn"), gate(right(pair), head_cuts = "one"), inn_col)),
-+ 48                 t_inp := track(
-+ 49                     wire(net("inp"), inp_col, gate(left(pair), head_cuts = "one")),
-+ 50                     wire(net("inn"), gate(right(pair), head_cuts = "one"), inn_col),
-+ 51                 ),
+- 50                 ),
+- 51                 t_inn := track(
 
 == left_to_right.stk: merge t1 t2 --order=upper,lower
 refused:
@@ -241,8 +237,8 @@ left_to_right.stk:24:9: this statement orders `t1` and `w`, of `t1` and `t2`, wh
 
 == listed_before.stk: move t_tail --above=t_in
 edits:
-- 15                 t_in := track(wire(net("inp"), inp_col, end()), wire(net("inn"), end(), inn_col)),
-+ 16                 t_in := track(wire(net("inp"), inp_col, end()), wire(net("inn"), end(), inn_col)),
++ 15                 t_tail := track(wire(net("tail"), among(contacts(pair), tail_col))),
+- 19                 t_tail := track(wire(net("tail"), among(contacts(pair), tail_col))),
 
 == mirror.stk: move t1 --below=t2
 refused, in the edited text that the refusing check read:
@@ -344,10 +340,10 @@ ordered_lists.stk:35:9: the move stands what this statement stands above the oth
 
 == ordered_lists_contacts.stk: split h h2 --below --wires=2
 edits:
-- 28                 h := track(wire(net("outp"), f, g, layer = "m4"), wire(net("outn"), a, b)),
-+ 28                 h := track(wire(net("outp"), f, g, layer = "m4")),
-+ 29                 h2 := track(wire(net("outn"), a, b)),
-+ 37         top_to_bottom(x, h2),
+- 33                 h := track(wire(net("outp"), f, g, layer = "m4"), wire(net("outn"), a, b)),
++ 33                 h := track(wire(net("outp"), f, g, layer = "m4")),
++ 34                 h2 := track(wire(net("outn"), a, b)),
++ 42         top_to_bottom(x, h2),
 
 == ordered_lists_split.stk: split t1 t1_low --below --wires=2
 edits:
@@ -376,16 +372,16 @@ edits:
 edits:
 -  9             expose(port("tail"), between_joins(tail_col, t_b, t_b2)),
 +  9             expose(port("tail"), between_joins(tail_col, t_a, t_b2)),
-+ 40                     wire(net("tail"), [contacts(pair), tail_col]),
-- 42                 t_b := track(wire(net("tail"), [contacts(pair), tail_col])),
++ 40                     wire(net("tail"), among(contacts(pair), tail_col)),
+- 42                 t_b := track(wire(net("tail"), among(contacts(pair), tail_col))),
 - 64                     within = [t_a, t_b],
 + 64                     within = [t_a, t_a],
 
 == references.stk: merge t_a t_b --order=upper,upper,lower
 refused:
 references.stk:42:30: the order writes the wire on "tail" of `t_b` after the wire on "inn" of `t_a`, which the written order stands right of it: a track's wires are written left to right (in gf180mcuD, sky130A)
-                t_b := track(wire(net("tail"), [contacts(pair), tail_col])),
-                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                t_b := track(wire(net("tail"), among(contacts(pair), tail_col))),
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == references.stk: merge t_b t_b2 --order=upper,lower
 refused:
@@ -416,42 +412,42 @@ references.stk:70:9: the move stands what this statement stands above the other,
 
 == references.stk: split t_out t_out_p --below --wires=2
 refused, in the edited text that the refusing check read:
-references.stk:33:51: the edit leaves "outn" at `load`'s contacts of "outn" on `t_out` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
-                t_out := track(wire(net("outn"), [contacts(load), contacts(pair), outn_col])),
-                                                  ^^^^^^^^^^^^^^
-references.stk:33:67: the edit leaves "outn" at `pair`'s contacts of "outn" on `t_out` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
-                t_out := track(wire(net("outn"), [contacts(load), contacts(pair), outn_col])),
-                                                                  ^^^^^^^^^^^^^^
-references.stk:33:83: the edit leaves "outn" at `outn_col` on `t_out` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
-                t_out := track(wire(net("outn"), [contacts(load), contacts(pair), outn_col])),
-                                                                                  ^^^^^^^^
-references.stk:34:53: the edit leaves "outp" at `load`'s contacts of "outp" on `t_out_p` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
-                t_out_p := track(wire(net("outp"), [contacts(load), contacts(pair), outp_col])),
-                                                    ^^^^^^^^^^^^^^
-references.stk:34:69: the edit leaves "outp" at `pair`'s contacts of "outp" on `t_out_p` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
-                t_out_p := track(wire(net("outp"), [contacts(load), contacts(pair), outp_col])),
-                                                                    ^^^^^^^^^^^^^^
+references.stk:33:56: the edit leaves "outn" at `load`'s contacts of "outn" on `t_out` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+                t_out := track(wire(net("outn"), among(contacts(load), contacts(pair), outn_col))),
+                                                       ^^^^^^^^^^^^^^
+references.stk:33:72: the edit leaves "outn" at `pair`'s contacts of "outn" on `t_out` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+                t_out := track(wire(net("outn"), among(contacts(load), contacts(pair), outn_col))),
+                                                                       ^^^^^^^^^^^^^^
+references.stk:33:88: the edit leaves "outn" at `outn_col` on `t_out` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+                t_out := track(wire(net("outn"), among(contacts(load), contacts(pair), outn_col))),
+                                                                                       ^^^^^^^^
+references.stk:35:45: the edit leaves "outp" at `load`'s contacts of "outp" on `t_out_p` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+                    wire(net("outp"), among(contacts(load), contacts(pair), outp_col)),
+                                            ^^^^^^^^^^^^^^
+references.stk:35:61: the edit leaves "outp" at `pair`'s contacts of "outp" on `t_out_p` without an image under the symmetry statements that compare it, which the text before it gave one: a track that has another as its image is edited with it, in one sequence (in gf180mcuD, sky130A)
+                    wire(net("outp"), among(contacts(load), contacts(pair), outp_col)),
+                                                            ^^^^^^^^^^^^^^
 
 == subcell.stk: --subcell=load merge t_drains t_outp --order=upper,lower
 edits:
-- 31                     t_drains := track(wire(net("outn"), [contacts(row_m), outn_col])),
-- 32                     t_outp := track(wire(net("outp"), [contacts(row_m), outp_col])),
+- 31                     t_drains := track(wire(net("outn"), among(contacts(row_m), outn_col))),
+- 32                     t_outp := track(wire(net("outp"), among(contacts(row_m), outp_col))),
 + 31                     t_drains := track(
-+ 32                         wire(net("outn"), [contacts(row_m), outn_col]),
-+ 33                         wire(net("outp"), [contacts(row_m), outp_col]),
++ 32                         wire(net("outn"), among(contacts(row_m), outn_col)),
++ 33                         wire(net("outp"), among(contacts(row_m), outp_col)),
 + 34                     ),
 - 37             top_to_bottom(t_gate, t_outp),
 + 39             top_to_bottom(t_gate, t_drains),
 
 == subcell.stk: --subcell=load move t_gate --below=t_drains
 edits:
-- 30                     t_gate := track(wire(net("outn"), [gate(row_m), outn_col])),
-+ 31                     t_gate := track(wire(net("outn"), [gate(row_m), outn_col])),
+- 30                     t_gate := track(wire(net("outn"), among(gate(row_m), outn_col))),
++ 31                     t_gate := track(wire(net("outn"), among(gate(row_m), outn_col))),
 
 == subcell.stk: move t_outp --above=t_drains
 edits:
-- 66                 t_drains := track(wire(net("outn"), [contacts(pair), outn_col])),
-+ 67                 t_drains := track(wire(net("outn"), [contacts(pair), outn_col])),
+- 66                 t_drains := track(wire(net("outn"), among(contacts(pair), outn_col))),
++ 67                 t_drains := track(wire(net("outn"), among(contacts(pair), outn_col))),
 
 == subcell.stk: --subcell=nowhere move t_gate --below=t_drains
 refused:
@@ -473,15 +469,15 @@ subcell_mirror.stk:54:29: the order writes the wire on "vss" of `t1` after the w
 
 == units_channel.stk: move t_outb --above=t_outa
 edits:
-- 28                 t_outa := track(wire(net("outa"), outa_col, contacts(cc), layer = above_plate)),
-+ 29                 t_outa := track(wire(net("outa"), outa_col, contacts(cc), layer = above_plate)),
+- 28                 t_outa := track(wire(net("outa"), contacts(cc), outa_col, layer = above_plate)),
++ 29                 t_outa := track(wire(net("outa"), contacts(cc), outa_col, layer = above_plate)),
 
 == units_channel.stk: merge t_outa t_outb --order=upper,lower
 edits:
-- 28                 t_outa := track(wire(net("outa"), outa_col, contacts(cc), layer = above_plate)),
+- 28                 t_outa := track(wire(net("outa"), contacts(cc), outa_col, layer = above_plate)),
 - 29                 t_outb := track(wire(net("outb"), contacts(cc), outb_col, layer = above_plate)),
 + 28                 t_outa := track(
-+ 29                     wire(net("outa"), outa_col, contacts(cc), layer = above_plate),
++ 29                     wire(net("outa"), contacts(cc), outa_col, layer = above_plate),
 + 30                     wire(net("outb"), contacts(cc), outb_col, layer = above_plate),
 + 31                 ),
 

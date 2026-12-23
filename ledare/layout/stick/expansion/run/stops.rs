@@ -12,10 +12,11 @@ use stick_frontend::variant::{Half, Id, Line, Place, Point};
 
 use super::super::stations::node_junction;
 use super::super::{origin, symmetry};
-use super::bracketed::{Among, InBrackets, Occurrences};
+use super::among::{Among, InAmong, Occurrences};
 use super::nodes::{ContactNode, Sharers};
+use super::open::Beside;
 use super::takes::Takes;
-use super::{Construction, Expander, Part, Plan, Run, Stop, holds_set, middle};
+use super::{Construction, Expander, Held, Part, Plan, Run, Stop, holds_set, middle};
 
 /// A run's stops where the text writes them.
 enum Slot {
@@ -25,6 +26,19 @@ enum Slot {
     Fixed(Stop),
     /// A column's, with the column in the diagram's words.
     Column(Stop, String),
+    /// Where a column whose side is open stands against the others: no stop, as
+    /// it lands on the run.
+    Open(Id),
+}
+
+impl Slot {
+    /// The node of a stop that is held there.
+    fn node(&self) -> Option<&String> {
+        match self {
+            Slot::Fixed(stop) | Slot::Column(stop, _) => Some(&stop.node),
+            Slot::Group(_) | Slot::Open(_) => None,
+        }
+    }
 }
 
 /// The stops of the contacts, of `nodes`, that the join of part `part` of item
@@ -65,21 +79,22 @@ fn set_stops(plan: &Plan, nodes: &[ContactNode], item: usize, part: usize) -> Ve
 impl Expander<'_> {
     /// The stops of the run of `plan`, left to right, those of the contacts it
     /// takes of `nodes`, with the marks of its constructions' vias among them;
-    /// and the columns that land among the sets in their brackets, which no
-    /// segment of the run says. `None` where the run is refused.
+    /// the columns that land among the sets of their `among`, which no segment
+    /// of the run says; and those that land where their sides are open, each with
+    /// the stops held next to it. `None` where the run is refused.
     pub(super) fn stops(
         &mut self,
         plan: &Plan,
         nodes: &[ContactNode],
         sharers: &mut Sharers,
-    ) -> Option<(Vec<Stop>, Vec<Among>)> {
+    ) -> Option<(Vec<Stop>, Vec<Among>, Vec<Beside>)> {
         let run = plan.takes.run;
         let occurrences = Occurrences::new(plan, nodes);
         // The stops in the order written.
         let mut slots: Vec<Slot> = Vec::new();
         let mut landings: Vec<Among> = Vec::new();
-        for (i, (bracket, parts)) in run.items.iter().enumerate() {
-            let among = *bracket && holds_set(parts);
+        for (i, (kind, parts)) in run.items.iter().enumerate() {
+            let among = *kind == Held::Among && holds_set(parts);
             for (j, part) in parts.iter().enumerate() {
                 match part {
                     Part::Set { .. } => {
@@ -90,24 +105,25 @@ impl Expander<'_> {
                         }
                     }
                     Part::Column(via) if among => {
-                        match self.column_in_brackets(plan, &occurrences, i, *via)? {
-                            InBrackets::Nothing => {}
-                            InBrackets::Lands(landing) => landings.push(landing),
-                            InBrackets::Stops(stop) => {
+                        match self.column_in_among(plan, &occurrences, i, *via)? {
+                            InAmong::Nothing => {}
+                            InAmong::Lands(landing) => landings.push(landing),
+                            InAmong::Stops(stop) => {
                                 if let Some(Slot::Group(group)) = slots.last_mut() {
                                     group.push(stop);
                                 }
                             }
                         }
                     }
+                    Part::Column(via) if *kind == Held::Open => slots.push(Slot::Open(*via)),
                     Part::Column(via) => {
                         let (column, label, _) = self.column_of(*via);
                         let node = self.station_node(column, run.line)?;
                         let stop = Stop::fixed(node, label, self.variant.thing(*via).range);
                         slots.push(Slot::Column(stop, self.variant.name(column)));
                     }
-                    Part::End(range) => {
-                        slots.extend(self.written_end(run, i, *range).map(Slot::Fixed));
+                    Part::End(side, range) => {
+                        slots.extend(self.written_end(run, *side, *range).map(Slot::Fixed));
                     }
                     Part::Rail(rail, Some(half), join) => {
                         let stop = self.rail_stop(run, *rail, *half, *join, sharers)?;
@@ -128,16 +144,25 @@ impl Expander<'_> {
                 }
             }
         }
-        Some((self.in_order(&plan.takes, slots)?, landings))
+        let open = (slots.iter().enumerate())
+            .filter_map(|(k, slot)| match slot {
+                Slot::Open(via) => Some(Beside {
+                    via: *via,
+                    left: slots[..k].iter().rev().find_map(Slot::node).cloned(),
+                    right: slots[k + 1..].iter().find_map(Slot::node).cloned(),
+                }),
+                _ => None,
+            })
+            .collect();
+        Some((self.in_order(&plan.takes, slots)?, landings, open))
     }
 
-    /// The stop of the free end of `run` that its item `item` writes, at
+    /// The stop of the free end of `run` on its side `half`, written at
     /// `range`, a point of a wire's track.
-    fn written_end(&mut self, run: &Run, item: usize, range: Span) -> Option<Stop> {
-        let side = if item == 0 && run.items.len() > 1 {
-            "left"
-        } else {
-            "right"
+    fn written_end(&mut self, run: &Run, half: Half, range: Span) -> Option<Stop> {
+        let side = match half {
+            Half::Left => "left",
+            Half::Right => "right",
         };
         let end = format!("{}.{side}", run.name);
         if !self.claim(&end, range) {
@@ -149,7 +174,6 @@ impl Expander<'_> {
         }
         self.node(kind, &end, range, format!("the free end of {}", run.words));
         if let (Some(track), Some(wire)) = (run.track, run.wire) {
-            let half = if item == 0 { Half::Left } else { Half::Right };
             let point = Point {
                 line: Line::Line(track),
                 place: Place::End(wire, half),
@@ -260,6 +284,7 @@ impl Expander<'_> {
         let mut between: Vec<String> = Vec::new();
         for slot in slots {
             match slot {
+                Slot::Open(_) => {}
                 Slot::Fixed(stop) => stops.push(stop),
                 Slot::Column(stop, words) => {
                     between.push(words);
@@ -275,8 +300,8 @@ impl Expander<'_> {
                             names => names.join(" and "),
                         };
                         let message = format!(
-                            "the rows place {} at or left of {set}, which {} writes before it \
-                             with {parting} between",
+                            "the rows place {} at or left of {set}, but {} has {parting} between \
+                             them, right of the latter and left of the former",
                             set_at(first.range).map_or("these", |t| t.set.as_str()),
                             takes.run.words
                         );

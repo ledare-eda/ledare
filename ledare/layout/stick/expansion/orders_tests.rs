@@ -245,7 +245,7 @@ fn a_track_spared_the_row_above_keeps_its_order_against_the_straps_on_its_line()
                     above = [t := track(wire(net(\"vss\"), contacts(top), layer = \"m2\", to = [\"right\"]))],
                 ),
             ],
-            straps = [strap(net(\"vss\"), lift, contacts(top), layer = \"m2\")],
+            straps = [strap(net(\"vss\"), contacts(top), lift, layer = \"m2\")],
         ),
     ],
 )
@@ -352,7 +352,7 @@ fn a_column_whose_landings_are_all_in_other_frames_emits_column_and_end_orders()
             ],
             rows = [
                 t_mid := track(
-                    wire(net(\"outn\"), nbr, contacts(pair)),
+                    wire(net(\"outn\"), contacts(pair), nbr),
                 ),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 mid_vss := rail(net(\"vss\"), own_m4),
@@ -428,7 +428,7 @@ fn foreign_column_vertical_separation_reversed_vias_and_shared_shield() {
             ],
             rows = [
                 pair := row(\"M1 | M2\", sd = \"up\"),
-                t_local := track(wire(net(\"outn\"), local_v := via(local_probe), contacts(pair))),
+                t_local := track(wire(net(\"outn\"), contacts(pair), local_v := via(local_probe))),
                 mid_vss := rail(net(\"vss\")),
             ],
         ),
@@ -439,7 +439,7 @@ fn foreign_column_vertical_separation_reversed_vias_and_shared_shield() {
             ],
             rows = [
                 tail := row(\"M0\", sd = \"up\"),
-                t_foreign := track(wire(net(\"tail\"), foreign_v := via(foreign_probe), contacts(tail))),
+                t_foreign := track(wire(net(\"tail\"), contacts(tail), foreign_v := via(foreign_probe))),
                 ground := rail(net(\"vss\")),
             ],
         ),
@@ -491,7 +491,7 @@ fn foreign_column_vertical_separation_reversed_vias_and_shared_shield() {
                 right_end(pair, mid_vss),
             ],
             rows = [
-                t_mid := track(wire(net(\"outn\"), nb_cl, contacts(pair))),
+                t_mid := track(wire(net(\"outn\"), contacts(pair), nb_cl)),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 mid_vss := rail(net(\"vss\")),
             ],
@@ -535,7 +535,7 @@ fn foreign_column_vertical_separation_reversed_vias_and_shared_shield() {
                 right_end(pair, mid_vss),
             ],
             rows = [
-                t_mid := track(wire(net(\"outn\"), c4, contacts(pair))),
+                t_mid := track(wire(net(\"outn\"), contacts(pair), c4)),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 mid_vss := rail(net(\"vss\")),
             ],
@@ -587,7 +587,7 @@ fn foreign_column_vertical_separation_reversed_vias_and_shared_shield() {
             ],
             rows = [
                 roof := rail(net(\"vdd\")),
-                t_sig1 := track(wire(net(\"outp\"), sig, contacts(load))),
+                t_sig1 := track(wire(net(\"outp\"), contacts(load), sig)),
                 load := row(\"M3 | M4\", sd = \"down\"),
                 t_sig2 := track(wire(net(\"outp\"), sig, to = \"right\")),
                 ground := rail(net(\"vss\"), sh_l, sh_r),
@@ -658,7 +658,7 @@ fn interframe_outer_column_orders_and_exclusions() {
             ],
             rows = [
                 t_m_top := track(wire(net(\"outn\"), m_top, to = \"right\")),
-                t_m0 := track(wire(net(\"tail\"), l_m3, contacts(pair))),
+                t_m0 := track(wire(net(\"tail\"), contacts(pair), l_m3)),
                 t_m1 := track(wire(net(\"bias\"), l_m4, to = \"right\", layer = \"m4\")),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 r1 := resistors(\"R1\", body := rail(net(\"vss\"), r_body), tap = \"down\"),
@@ -745,7 +745,7 @@ fn interframe_outer_column_orders_and_exclusions() {
                 right_end(pair, g1),
             ],
             rows = [
-                t_m0 := track(wire(net(\"tail\"), l_m3, contacts(pair))),
+                t_m0 := track(wire(net(\"tail\"), contacts(pair), l_m3)),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 g1 := rail(net(\"vss\")),
             ],
@@ -824,10 +824,11 @@ fn interframe_outer_column_orders_and_exclusions() {
 }
 
 #[test]
-fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
+fn interframe_over_and_among_of_two_frames_skip_contradictory_orders() {
     // Link A1 + Link B: a right-outer column anchored over a band of the next
-    // frame via `centred_on` and mixed-frame brackets stands inside that band and
-    // must not receive `left_to_right(a, r)`, `left_to_right(a, g1)`, or `left_to_right(a, b)`.
+    // frame via `centred_on` and an `among` of two frames stands inside that
+    // band and must not receive `left_to_right(a, r)`, `left_to_right(a, g1)`,
+    // or `left_to_right(a, b)`.
     let link_a1_over = "layout(
     frames = [
         frame(
@@ -838,7 +839,7 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
             ],
             rows = [
                 t_up := track(
-                    wire(net(\"outp\"), [contacts(pair), contacts(r), a], layer = \"m3\"),
+                    wire(net(\"outp\"), among(contacts(pair), contacts(r), a), layer = \"m3\"),
                 ),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 g0 := rail(net(\"vss\")),
@@ -882,8 +883,9 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
     );
 
     // Link A2 + Link B mirror: a left-outer column of frame 1 anchored over a
-    // band of frame 0 via `centred_on` and mixed-frame brackets must not receive
-    // `left_to_right(pair, b)`, `left_to_right(g0, b)`, or `left_to_right(a, b)`.
+    // band of frame 0 via `centred_on` and an `among` of two frames must not
+    // receive `left_to_right(pair, b)`, `left_to_right(g0, b)`, or
+    // `left_to_right(a, b)`.
     let link_a2_over = "layout(
     frames = [
         frame(
@@ -895,7 +897,7 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
             rows = [
                 t_a := track(wire(net(\"outn\"), a, to = \"left\", layer = \"m4\")),
                 t_up := track(
-                    wire(net(\"outp\"), [contacts(pair), contacts(r), b], layer = \"m3\"),
+                    wire(net(\"outp\"), among(contacts(pair), contacts(r), b), layer = \"m3\"),
                 ),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 g0 := rail(net(\"vss\")),
@@ -951,7 +953,7 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
             ],
             rows = [
                 t_over := track(
-                    wire(net(\"outp\"), [contacts(pair), contacts(r), a], layer = \"m3\"),
+                    wire(net(\"outp\"), among(contacts(pair), contacts(r), a), layer = \"m3\"),
                 ),
                 t_up := track(
                     wire(net(\"outp\"), a, to = \"left\", layer = \"m2\"),
@@ -1037,7 +1039,7 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
             ],
             rows = [
                 t_over := track(
-                    wire(net(\"outp\"), [contacts(pair), contacts(r), a], layer = \"m3\"),
+                    wire(net(\"outp\"), among(contacts(pair), contacts(r), a), layer = \"m3\"),
                 ),
                 t_up := track(
                     wire(net(\"outp\"), a, to = \"left\", layer = \"m2\"),
@@ -1248,4 +1250,92 @@ fn mixed_frame_column_run_emits_end_and_column_orders_for_foreign_leg() {
     assert!(has_order("left_to_right(pair, mix_a)", None));
     assert!(has_order("left_to_right(mid_vss, mix_a)", None));
     assert!(has_order("left_to_right(mix_a, local_bot)", Some("m3")));
+}
+
+#[test]
+fn two_landings_that_nothing_else_orders_take_an_order_on_their_wires_layer() {
+    let orders = |text: &str| -> Vec<(String, Vec<String>)> {
+        let found = expanded(text).unwrap_or_else(|said| panic!("{text}: {said:?}"));
+        closed(&found);
+        (found.graph.orders.iter())
+            .filter(|o| o.label == "left_to_right(x, y)")
+            .map(|o| (o.items.join(" "), o.layers.clone()))
+            .collect()
+    };
+    let of = |items: &str, layer: &str| (items.to_string(), vec![layer.to_string()]);
+    let one = |joins: &str, x: &str, y: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, ground),
+                x := column(net(\"tail\"), layer = \"{x}\", to = \"top\"),
+                y := column(net(\"tail\"), layer = \"{y}\", to = \"top\"),
+                left_end(lower),
+                right_end(upper, lower, ground),
+            ],
+            rows = [
+                upper := row(\"M1 M2\", sd = \"down\"),
+                t := track(wire(net(\"tail\"), {joins}, layer = \"m3\")),
+                lower := row(\"M0\", sd = \"up\"),
+                ground := rail(net(\"vss\")),
+            ],
+        ),
+    ],
+)
+"
+        )
+    };
+    for joins in [
+        "among(contacts(upper), contacts(lower), x), y",
+        "contacts(upper), contacts(lower), x, y",
+    ] {
+        // One lands from above the wire and the other from below it, so that they
+        // share its layer alone, whichever does.
+        let landings = [of("x@t y@t", "m3")];
+        assert_eq!(orders(&one(joins, "m4", "m2")), landings, "{joins}");
+        // Two that share a layer of their own are ordered there.
+        let runs = [of("x/t-top y/t-top", "m4")];
+        assert_eq!(orders(&one(joins, "m4", "m4")), runs, "{joins}");
+    }
+    let below = "contacts(upper), contacts(lower), x, y";
+    assert_eq!(orders(&one(below, "m2", "m4")), [of("x@t y@t", "m3")]);
+    // Of two frames, `x` within the left one's row and `y` within the right one's,
+    // but where an `among` stands `y` on the left one's contacts.
+    let two = |tracks: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, ground),
+                x := column(net(\"outp\"), to = \"top\"),
+                right_end(upper, ground),
+            ],
+            rows = [
+                upper := row(\"M1 M2\", sd = \"down\"),
+                {tracks}
+                ground := rail(net(\"vss\")),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(chain, body),
+                y := column(net(\"outp\"), to = \"top\"),
+                right_end(chain, body),
+            ],
+            rows = [chain := resistors(\"R1\", body := rail(net(\"vss\")), tap = \"down\")],
+        ),
+    ],
+    align = \"top\",
+)
+"
+        )
+    };
+    let both = "t := track(wire(net(\"outp\"), contacts(upper), contacts(chain), x, y)),";
+    assert_eq!(orders(&two(both)), [of("x@t y@t", "m2")]);
+    let anchored =
+        "t := track(wire(net(\"outp\"), among(contacts(upper), contacts(chain), y), x)),";
+    assert_eq!(orders(&two(anchored)), []);
 }

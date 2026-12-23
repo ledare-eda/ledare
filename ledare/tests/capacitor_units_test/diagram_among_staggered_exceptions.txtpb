@@ -4,7 +4,7 @@
 # proto-file: ledare/exceptions.proto
 # proto-message: ledare.Exceptions
 
-target: "diagram_bracket_both"
+target: "diagram_among_staggered"
 
 # A fixture of the rows of capacitor units, which simulates nothing: every
 # check that reads the electromigration check's pool follows this opt-out.
@@ -60,9 +60,9 @@ known_violation {
 
 known_violation {
   check: "matching"
-  why: "b1's column on m5 stands in brackets with both rows' facing feet of "
-       "C1, so it lands on their shared via and runs up over the upper row's "
-       "unit of C1 to the cell's top edge, which is where the fixture tests that "
+  why: "b1's column on m5 stands in brackets with the upper row's foot of C1, "
+       "so it lands on that foot's via and runs up over the upper row's unit "
+       "of C1 to the cell's top edge, which is where the fixture tests that "
        "such a column lands"
   item { name: "C0+C1+CD: equal_metal_coverage" }
 }

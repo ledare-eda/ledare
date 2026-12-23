@@ -20,7 +20,7 @@ layout(
                 right_end(tail, roof),
             ],
             rows = [
-                t_out := track(wire(net("tail"), c, contacts(tail))),
+                t_out := track(wire(net("tail"), contacts(tail), c)),
                 tail := row("M0", sd = "up"),
                 roof := rail(net("vss")),
             ],

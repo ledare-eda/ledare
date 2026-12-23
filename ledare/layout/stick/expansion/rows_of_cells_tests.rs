@@ -84,13 +84,7 @@ fn a_wire_on_a_cells_rail_pins_own_metal_continues_it_from_its_ends() {
                     \"X1 X2\",
                     below = [
                         t := track(
-                            w_vss := wire(
-                                net(\"vss\"),
-                                vss_col,
-                                contacts(stages),
-                                layer = \"m1\",
-                                to = [\"right\"],
-                            ),
+                            w_vss := wire(net(\"vss\"), contacts(stages), vss_col, layer = \"m1\", to = [\"right\"]),
                         ),
                     ],
                 ),
@@ -266,7 +260,7 @@ fn a_column_on_a_short_pin_on_its_own_metal_goes_on_over_the_cell_whatever_the_k
                 right_end(strips),
             ],";
     let rows = "rows = [strips := cell(part(\"XV\"))],";
-    let straps = "straps = [strap(net(\"mid\"), [contacts(strips), up], layer = \"m3\")],";
+    let straps = "straps = [strap(net(\"mid\"), among(contacts(strips), up), layer = \"m3\")],";
     for (first, last) in [(columns, straps), (straps, columns)] {
         let text = format!(
             "layout(

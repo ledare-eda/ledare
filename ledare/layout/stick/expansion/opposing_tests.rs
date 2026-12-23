@@ -68,7 +68,7 @@ fn drains(wire: &str) -> String {
 
 /// The latch's form of a wire of the two rows' drains: a column, then both
 /// rows' contacts.
-const DRAINS: &str = "wire(net(\"tail\"), c, contacts(upper), contacts(lower))";
+const DRAINS: &str = "wire(net(\"tail\"), in_order(c, contacts(upper), contacts(lower)))";
 
 /// The upper drain's contact and the lower one's, by their names in the
 /// placed rows.
@@ -210,7 +210,8 @@ fn a_one_sided_cuts_leaves_every_alternative_and_names_its_joins_slot() {
     // Two cuts along x on the upper join alone: a statement names its slot,
     // which leaves out no alternative that binds a via to each slot, and the
     // shared via of one takes it.
-    let wire = "wire(net(\"tail\"), c, contacts(upper, cuts = \"two_x\"), contacts(lower))";
+    let wire =
+        "wire(net(\"tail\"), in_order(c, contacts(upper, cuts = \"two_x\"), contacts(lower)))";
     let (found, _) =
         expanded_on_edited_facts(&drains(wire), |rows| moved(rows, 0, 300), |_| {}).unwrap();
     closed(&found);
@@ -462,7 +463,7 @@ fn a_pair_beside_a_pin_on_the_wires_own_metal_keeps_ordinary_vias() {
     }
 
     let separated = layout_with(
-        "wire(net(\"vss\"), contacts(upper), contacts(lower), c, contacts(cap))",
+        "wire(net(\"vss\"), in_order(contacts(upper), contacts(lower), c, contacts(cap)))",
         "                c := column(net(\"vss\"), to = \"top\"),\n",
     );
     let (found, _) = expanded_on_edited_facts(&separated, edit_rows, |_| {})
@@ -616,8 +617,8 @@ fn aligned_joins_whose_cuts_differ_open_with_a_via_each() {
     // can't be (the shared via's statements refused it): a site whose
     // slots each take their join's cuts, binding two vias, so that it
     // offers a via each alone.
-    let wire = "wire(net(\"tail\"), c, contacts(upper, cuts = \"two_x\"), \
-                contacts(lower, cuts = \"two_y\"))";
+    let wire = "wire(net(\"tail\"), in_order(c, contacts(upper, cuts = \"two_x\"), \
+                contacts(lower, cuts = \"two_y\")))";
     let found = aligned_at(&facing(COLUMN, &track(wire)), ONE, ONE, FAR);
     assert_eq!(sites(&found), [(SITE, "opposing_joins_on_track")]);
     assert_eq!(offered(site(&found)), ["two_vias"]);
@@ -658,8 +659,8 @@ fn several_joins_aligned_with_one_keep_its_plain_via() {
     // "tail" escaping down beside them: no pair of one to one, so both
     // share the upper source's via, as before; with M0's other source far
     // off, the first and M9's pair, and open.
-    let tracks = "                t_vss := track(wire(net(\"vss\"), c, contacts(upper), \
-                  contacts(lower))),\n                \
+    let tracks = "                t_vss := track(wire(net(\"vss\"), in_order(c, contacts(upper), \
+                  contacts(lower)))),\n                \
                   t_tail := track(wire(net(\"tail\"), contacts(upper), layer = \"m3\")),\n";
     let text = facing(
         "                c := column(net(\"vss\"), to = \"top\"),\n",
@@ -796,7 +797,7 @@ fn aligned_joins_no_end_pads_respects_effective_stack_layers() {
             ],
             rows = [
                 upper := row(\"M9\", sd = \"down\"),
-                t_tail := track(wire(net(\"tail\"), c, u := contacts(upper), {lower_join})),
+                t_tail := track(wire(net(\"tail\"), in_order(c, u := contacts(upper), {lower_join}))),
                 lower := row(\"M0\", sd = \"up\"),
                 ground := rail(net(\"vss\")),
             ],
@@ -987,12 +988,12 @@ fn a_promoted_aligned_orbit_that_cannot_open_demotes_to_plain_vias() {
 }
 
 #[test]
-fn bracketed_opposing_pair_alone_reuses_free_ends_with_no_extra_junctions() {
-    // [contacts(upper), contacts(lower), c] at 300 nm offset:
+fn opposing_pair_in_an_among_alone_reuses_free_ends_with_no_extra_junctions() {
+    // An `among` of both rows' contacts and `c`, at 300 nm offset:
     // opens an opposing_joins_on_track site; the column landing reuses the
     // run's free left/right junctions with zero extra anchor junctions and
     // keeps both overhang flags for m2 minimum area.
-    let wire = "wire(net(\"tail\"), [contacts(upper), contacts(lower), c])";
+    let wire = "wire(net(\"tail\"), among(contacts(upper), contacts(lower), c))";
     let (found, _) =
         expanded_on_edited_facts(&drains(wire), |rows| moved(rows, 0, 300), |_| {}).unwrap();
     closed(&found);
@@ -1033,9 +1034,9 @@ fn bracketed_opposing_pair_alone_reuses_free_ends_with_no_extra_junctions() {
 }
 
 #[test]
-fn interior_bracketed_opposing_pair_creates_anchor_junctions() {
-    // An interior bracket between two fixed columns: the column inside the
-    // brackets lands between interior anchor junctions pinned to the two
+fn opposing_pair_in_an_interior_among_creates_anchor_junctions() {
+    // An interior `among` between two fixed columns: the column inside the
+    // `among` lands between interior anchor junctions pinned to the two
     // paired pins, while the site lands on the same straight run between the
     // outer columns.
     let text = "layout(
@@ -1051,12 +1052,7 @@ fn interior_bracketed_opposing_pair_creates_anchor_junctions() {
             rows = [
                 upper := row(\"M9\", sd = \"down\"),
                 t_tail := track(
-                    wire(
-                        net(\"tail\"),
-                        c_left,
-                        [contacts(upper), contacts(lower), c],
-                        c_right,
-                    ),
+                    wire(net(\"tail\"), among(contacts(upper), contacts(lower), c), c_left, c_right),
                 ),
                 lower := row(\"M0\", sd = \"up\"),
                 ground := rail(net(\"vss\")),
@@ -1110,7 +1106,7 @@ fn interior_bracketed_opposing_pair_creates_anchor_junctions() {
 }
 
 #[test]
-fn multi_column_bracket_shares_anchors_and_supports_pin_between() {
+fn multi_column_among_shares_anchors_and_supports_pin_between() {
     let text = "layout(
     frames = [
         frame(
@@ -1123,10 +1119,7 @@ fn multi_column_bracket_shares_anchors_and_supports_pin_between() {
             rows = [
                 upper := row(\"M9\", sd = \"down\"),
                 t_tail := track(
-                    w_tail := wire(
-                        net(\"tail\"),
-                        [contacts(upper), contacts(lower), c, c2],
-                    ),
+                    w_tail := wire(net(\"tail\"), among(contacts(upper), contacts(lower), c, c2)),
                 ),
                 lower := row(\"M0\", sd = \"up\"),
                 ground := rail(net(\"vss\")),
@@ -1178,9 +1171,10 @@ fn multi_column_bracket_shares_anchors_and_supports_pin_between() {
 }
 
 #[test]
-fn cross_bracket_aligned_and_distant_bracketed_pairs_stay_plain() {
-    // Cross-bracket: column in brackets with upper join only -> stays plain vias.
-    let cross = "wire(net(\"tail\"), [contacts(upper), c], contacts(lower))";
+fn aligned_and_distant_pairs_in_an_among_or_across_one_stay_plain() {
+    // Across an `among`: column in an `among` with upper join only -> stays
+    // plain vias.
+    let cross = "wire(net(\"tail\"), in_order(among(contacts(upper), c), contacts(lower)))";
     let (found, _) =
         expanded_on_edited_facts(&drains(cross), |rows| moved(rows, 0, 300), |_| {}).unwrap();
     closed(&found);
@@ -1188,8 +1182,8 @@ fn cross_bracket_aligned_and_distant_bracketed_pairs_stay_plain() {
     assert!(has_via(&found, &format!("t_tail.tail/{UPPER_D}.via")));
     assert!(has_via(&found, &format!("t_tail.tail/{LOWER_D}.via")));
 
-    // Aligned inside brackets (0 nm): shares one plain via, not promoted.
-    let same = "wire(net(\"tail\"), [contacts(upper), contacts(lower), c])";
+    // Aligned inside an `among` (0 nm): shares one plain via, not promoted.
+    let same = "wire(net(\"tail\"), among(contacts(upper), contacts(lower), c))";
     let (found, _) =
         expanded_on_edited_facts(&drains(same), |rows| moved(rows, 0, 0), |_| {}).unwrap();
     closed(&found);
@@ -1197,7 +1191,7 @@ fn cross_bracket_aligned_and_distant_bracketed_pairs_stay_plain() {
     assert!(has_via(&found, &format!("t_tail.tail/{UPPER_D}.via")));
     assert!(!has_via(&found, &format!("t_tail.tail/{LOWER_D}.via")));
 
-    // Distant inside brackets (4000 nm > 6 * m1 pitch): stays plain vias, no
+    // Distant inside an `among` (4000 nm > 6 * m1 pitch): stays plain vias, no
     // fallback site or anchor junctions.
     let (found, _) =
         expanded_on_edited_facts(&drains(same), |rows| moved(rows, 0, 4000), |_| {}).unwrap();
@@ -1208,14 +1202,14 @@ fn cross_bracket_aligned_and_distant_bracketed_pairs_stay_plain() {
 }
 
 #[test]
-fn bracket_straddling_and_split_axis_occurrences_stay_plain() {
-    // 1. A bracketed pair straddling an outside join of the same group stays
-    // plain so `brackets::stand` never collapses a landing onto one junction.
+fn among_straddling_and_split_axis_occurrences_stay_plain() {
+    // 1. A pair of an `among` straddling an outside join of the same group stays
+    // plain so `among::stand` never collapses a landing onto one junction.
     // `left(pair)` (x <= 0) holds two tail contacts: outer `pair.tail.sd.4`
-    // (at -300 nm, written before the bracket) and inner `pair.tail.sd.5`
-    // (at -150 nm, inside the bracket with `tail.tail.sd.1` at -450 nm).
+    // (at -300 nm, written before the `among`) and inner `pair.tail.sd.5`
+    // (at -150 nm, inside the `among` with `tail.tail.sd.1` at -450 nm).
     // `sd.4` stands strictly between `tail` (-450) and `sd.5` (-150), so
-    // `brackets::stand` keeps only `sd.5` eligible and `c` lands on `sd.5`'s
+    // `among::stand` keeps only `sd.5` eligible and `c` lands on `sd.5`'s
     // plain via.
     let straddle = "layout(
     frames = [
@@ -1228,15 +1222,7 @@ fn bracket_straddling_and_split_axis_occurrences_stay_plain() {
             rows = [
                 pair := row(\"M1 | M2\", sd = \"down\"),
                 t_tail := track(
-                    wire(
-                        net(\"tail\"),
-                        outer(contacts(left(pair))),
-                        [
-                            inner(contacts(left(pair)), -1),
-                            contacts(tail),
-                            c,
-                        ],
-                    ),
+                    wire(net(\"tail\"), in_order(outer(contacts(left(pair))), among(inner(contacts(left(pair)), -1), contacts(tail), c))),
                 ),
                 tail := row(\"M0\", sd = \"up\"),
                 ground := rail(net(\"vss\")),
@@ -1260,8 +1246,8 @@ fn bracket_straddling_and_split_axis_occurrences_stay_plain() {
     assert!(has_via(&found, "t_tail.tail/pair.tail.sd.5.via"));
     assert!(has_via(&found, "t_tail.tail/tail.tail.sd.1.via"));
 
-    // 2. An axis contact taken once inside brackets with a column and once
-    // outside (`twice`) has no consistent bracket slot and stays plain.
+    // 2. An axis contact taken once inside an `among` with a column and once
+    // outside (`twice`) has no consistent `among` and stays plain.
     let split_axis = "layout(
     frames = [
         frame(
@@ -1273,11 +1259,7 @@ fn bracket_straddling_and_split_axis_occurrences_stay_plain() {
             rows = [
                 pair := row(\"M1 | M2\", sd = \"down\"),
                 t_tail := track(
-                    wire(
-                        net(\"tail\"),
-                        [contacts(left(pair)), contacts(tail), c],
-                        contacts(right(pair)),
-                    ),
+                    wire(net(\"tail\"), in_order(among(contacts(left(pair)), contacts(tail), c), contacts(right(pair)))),
                 ),
                 tail := row(\"M0\", sd = \"up\"),
                 ground := rail(net(\"vss\")),

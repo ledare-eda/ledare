@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""A row of cells' pins, on the layer below the wire's, and a column with no side of them."""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                c := column(net("mid"), layer = "m5"),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells(
+                    "X1 X2",
+                    above = [t := track(wire(net("mid"), contacts(stages), c, layer = "m4"))],
+                ),
+            ],
+        ),
+    ],
+)

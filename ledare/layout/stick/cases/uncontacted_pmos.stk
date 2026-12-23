@@ -25,8 +25,8 @@ layout(
                     "MPA MPB",
                     above = [
                         t_ab := track(
-                            wire(net("a"), a_pin, gate(pmos)),
-                            wire(net("b"), gate(pmos), b_pin),
+                            wire(net("a"), in_order(a_pin, gate(pmos))),
+                            wire(net("b"), in_order(gate(pmos), b_pin)),
                         ),
                     ],
                     sd = "down",

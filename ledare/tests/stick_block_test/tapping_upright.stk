@@ -35,7 +35,7 @@ layout(
                 ),
             ],
             straps = [
-                strap(net("s"), [contacts(r90, continues = True), s_col], layer = "m1"),
+                strap(net("s"), among(contacts(r90, continues = True), s_col), layer = "m1"),
             ],
         ),
     ],

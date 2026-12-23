@@ -48,8 +48,8 @@ fn block_ports_without_pins_are_refused_in_the_front_end() {
             rows = [
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 t_in := track(
-                    wire(net(\"inp\"), inp_col, gate(left(pair))),
-                    wire(net(\"inn\"), gate(right(pair)), inn_col),
+                    wire(net(\"inp\"), in_order(inp_col, gate(left(pair)))),
+                    wire(net(\"inn\"), in_order(gate(right(pair)), inn_col)),
                 ),
                 bottom := rail(net(\"vss\")),
             ],
@@ -80,13 +80,13 @@ fn block_ports_without_pins_are_refused_in_the_front_end() {
             ],
             rows = [
                 t_out := track(
-                    wire(net(\"outn\"), [contacts(pair), outn_col]),
-                    wire(net(\"outp\"), [contacts(pair), outp_col]),
+                    wire(net(\"outn\"), among(contacts(pair), outn_col)),
+                    wire(net(\"outp\"), among(contacts(pair), outp_col)),
                 ),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 t_in := track(
-                    wire(net(\"inp\"), inp_col, gate(left(pair))),
-                    wire(net(\"inn\"), gate(right(pair)), inn_col),
+                    wire(net(\"inp\"), in_order(inp_col, gate(left(pair)))),
+                    wire(net(\"inn\"), in_order(gate(right(pair)), inn_col)),
                 ),
                 bottom := rail(net(\"vss\")),
             ],
@@ -363,9 +363,9 @@ fn forward_forward_group_and_private_subcell_interface_static_checks_and_formatt
                     r_xd := cell(
                         part("XD"),
                         above = [
-                            t_b2 := track(wire(net("out_b2"), contacts(r_xd), b2_col, layer = "m4")),
-                            t_mid := track(wire(net("internal_mid"), contacts(r_xd), mid_col, layer = "m4")),
-                            t_vss := track(wire(net("vss"), contacts(r_xd), vss_col, vss_aux, layer = "m4")),
+                            t_b2 := track(wire(net("out_b2"), in_order(contacts(r_xd), b2_col), layer = "m4")),
+                            t_mid := track(wire(net("internal_mid"), in_order(contacts(r_xd), mid_col), layer = "m4")),
+                            t_vss := track(wire(net("vss"), in_order(contacts(r_xd), vss_col, vss_aux), layer = "m4")),
                         ],
                     ),
                 ],
@@ -688,10 +688,10 @@ layout(
                     "X1 X2",
                     above = [
                         t_vdd := track(w_vdd := wire(net("vdd"), contacts(stage, continues = True), layer = "m1", to = ["left", "right"])),
-                        t_a := track(wire(net("a"), contacts(stage), col_a, layer = "m2")),
+                        t_a := track(wire(net("a"), in_order(contacts(stage), col_a), layer = "m2")),
                     ],
                     below = [
-                        t_y := track(wire(net("y"), contacts(stage), col_y, col_y_opt, layer = "m2")),
+                        t_y := track(wire(net("y"), in_order(contacts(stage), col_y, col_y_opt), layer = "m2")),
                         t_vss := track(w_vss := wire(net("vss"), contacts(stage, continues = True), layer = "m1", to = ["left", "right"])),
                     ],
                 ),
@@ -871,11 +871,11 @@ layout(
                     part("X1"),
                     above = [
                         t_vdd := track(w_vdd := wire(net("vdd"), contacts(stage), layer = "m1", to = ["left", "right"])),
-                        t_b0 := track(wire(net("b0"), contacts(stage), col_b0, layer = "m2")),
-                        t_b1 := track(wire(net("b1"), contacts(stage), col_b1, layer = "m2")),
+                        t_b0 := track(wire(net("b0"), in_order(contacts(stage), col_b0), layer = "m2")),
+                        t_b1 := track(wire(net("b1"), in_order(contacts(stage), col_b1), layer = "m2")),
                     ],
                     below = [
-                        t_y := track(wire(net("y"), contacts(stage), col_y, col_y_aux, layer = "m2")),
+                        t_y := track(wire(net("y"), in_order(contacts(stage), col_y, col_y_aux), layer = "m2")),
                         t_vss := track(w_vss := wire(net("vss"), contacts(stage), layer = "m1", to = ["left", "right"])),
                     ],
                 ),

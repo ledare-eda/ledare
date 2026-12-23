@@ -28,7 +28,12 @@ layout(
             ],
             straps = [
                 s_outp := strap(net("outp"), contacts(chain)),
-                s_mid := strap(net("mid"), [contacts(chain), a, b], layer = "m2", min_width = 3000),
+                s_mid := strap(
+                    net("mid"),
+                    among(contacts(chain), a, b),
+                    layer = "m2",
+                    min_width = 3000,
+                ),
                 strap(net("vss"), contacts(chain), vss_col, layer = "m2"),
                 strap(net("vss"), body, vss_col, layer = "m3"),
             ],

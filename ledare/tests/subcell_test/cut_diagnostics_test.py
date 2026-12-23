@@ -237,7 +237,7 @@ class DiagnosticsTest(unittest.TestCase):
             # stand at its bottom, and of g at its top.
             tracks = [
                 'track(wire(net("g"), contacts(a), g_col, layer = "m4"))',
-                'track(wire(net("d"), d_col, contacts(a), layer = "m4"))',
+                'track(wire(net("d"), contacts(a), d_col, layer = "m4"))',
             ]
             for track in tracks:
                 self.assertEqual(text.count(track), 1)

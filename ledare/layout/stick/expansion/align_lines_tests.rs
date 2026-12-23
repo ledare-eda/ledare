@@ -652,7 +652,7 @@ fn stick_align_lines_private_contact_set_lowers_structured_filter_and_disjoint_m
                     s1 := cell(
                         part("X1"),
                         above = [
-                            t_vdd := track(vdd_bus := wire(net("vdd"), contacts(s1), vdd_l, vdd_r, layer = "m4")),
+                            t_vdd := track(vdd_bus := wire(net("vdd"), in_order(contacts(s1), vdd_l, vdd_r), layer = "m4")),
                         ],
                     ),
                 ],
@@ -786,7 +786,7 @@ layout(
                     s1 := cell(
                         part("X1"),
                         above = [
-                            t1 := track(wire(net("vdd"), contacts(s1), v_pos, v_mid, v_neg, layer = "m4")),
+                            t1 := track(wire(net("vdd"), in_order(contacts(s1), v_pos, v_mid, v_neg), layer = "m4")),
                         ],
                     ),
                 ],
@@ -816,7 +816,7 @@ def cut_b():
                     s2 := cell(
                         part("X2"),
                         above = [
-                            t2 := track(wire(net("vdd"), contacts(s2), v_pos, v_mid, v_neg, layer = "m4")),
+                            t2 := track(wire(net("vdd"), in_order(contacts(s2), v_pos, v_mid, v_neg), layer = "m4")),
                         ],
                     ),
                 ],

@@ -16,7 +16,7 @@ layout(
                     part("X1"),
                     above = [
                         t_up := track(
-                            wire(net("mid"), mid_left, contacts(upper), mid_right, layer = "m4"),
+                            wire(net("mid"), contacts(upper), mid_left, mid_right, layer = "m4"),
                         ),
                     ],
                 ),
@@ -24,7 +24,7 @@ layout(
                     part("X2"),
                     below = [
                         t_low := track(
-                            wire(net("mid"), mid_left, contacts(lower), mid_right, layer = "m4"),
+                            wire(net("mid"), contacts(lower), mid_left, mid_right, layer = "m4"),
                         ),
                     ],
                 ),

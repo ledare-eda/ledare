@@ -67,9 +67,9 @@ def both():
                         load(),
                         mirrored = True,
                         above = [
-                            t_lv := track(wire(net("vss"), vl, contacts(loads), vr, layer = "m4")),
+                            t_lv := track(wire(net("vss"), contacts(loads), vl, vr, layer = "m4")),
                             t_lo := track(
-                                wire(net("outp"), oe, p, contacts(loads), layer = "m4"),
+                                wire(net("outp"), contacts(loads), oe, p, layer = "m4"),
                                 wire(net("outn"), contacts(loads), n, layer = "m4"),
                             ),
                         ],
@@ -78,9 +78,9 @@ def both():
                         pair(),
                         mirrored = True,
                         above = [
-                            t_iv := track(wire(net("vss"), vl, contacts(inputs), vr, layer = "m4")),
+                            t_iv := track(wire(net("vss"), contacts(inputs), vl, vr, layer = "m4")),
                             t_io := track(
-                                wire(net("outp"), p, contacts(inputs), layer = "m4"),
+                                wire(net("outp"), contacts(inputs), p, layer = "m4"),
                                 wire(net("outn"), contacts(inputs), n, layer = "m4"),
                             ),
                         ],
@@ -147,13 +147,13 @@ def load():
                         "M3 | M4",
                         above = [
                             t_out := track(
-                                wire(net("outn"), n, contacts(m)),
+                                wire(net("outn"), contacts(m), n),
                                 wire(net("outp"), contacts(m), p),
                             ),
                         ],
                         sd = "up",
                     ),
-                    t_bias := track(wire(net("bias"), gate(m), b)),
+                    t_bias := track(wire(net("bias"), in_order(gate(m), b))),
                 ],
                 symmetry = [
                     mirror_x(nets = {net("outn"): net("outp")}, columns = {vl: vr, n: p, b: b}),
@@ -200,15 +200,15 @@ def pair():
                         "M1 M0 | M0 M2",
                         above = [
                             t_out := track(
-                                wire(net("outn"), n, contacts(m)),
+                                wire(net("outn"), contacts(m), n),
                                 wire(net("outp"), contacts(m), p),
                             ),
                             t_tail := track(wire(net("tail"), contacts(m))),
                         ],
                         sd = "up",
                     ),
-                    t_in := track(wire(net("inp"), i, gate(m)), wire(net("inn"), gate(m), j)),
-                    t_clk := track(wire(net("clk"), gate(m), c)),
+                    t_in := track(wire(net("inp"), gate(m), i), wire(net("inn"), gate(m), j)),
+                    t_clk := track(wire(net("clk"), in_order(gate(m), c))),
                 ],
                 symmetry = [
                     mirror_x(

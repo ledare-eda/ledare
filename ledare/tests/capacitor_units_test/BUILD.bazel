@@ -833,21 +833,21 @@ fixture_block(
     deps = [":units_py_pb2"],
 )
 
-# Two regressions of facing feet and a column in brackets (round 3 of the
+# Two regressions of facing feet and a column in an `among` (round 3 of the
 # review of step 3), on sky130A alone, as b1's column lands on the feet's
 # wire on m4 from m5, gf180mcuD's top metal next to its plates' m4:
-# `diagram_facing_feet`'s rows with b1's column in brackets with the upper
+# `diagram_facing_feet`'s rows with b1's column in an `among` with the upper
 # row's foot of b1 alone, the lower row's C1 at its right end, so each foot
 # takes a via of its own, the upper's left of the lower's
-# (diagram_bracket_staggered.stk); and both rows' feet of b1 in brackets
+# (diagram_among_staggered.stk); and both rows' feet of b1 in an `among`
 # with the column, facing each other, which share one via
-# (diagram_bracket_both.stk). Stick's units_feet_cases_test holds a table of
+# (diagram_among_both.stk). Stick's units_feet_cases_test holds a table of
 # such diagrams, the refused among them, to what the expansion makes of them.
 [
     fixture_block(
-        name = "diagram_bracket_%s" % case,
-        exceptions = "diagram_bracket_%s_exceptions.txtpb" % case,
-        layout = "diagram_bracket_%s.stk" % case,
+        name = "diagram_among_%s" % case,
+        exceptions = "diagram_among_%s_exceptions.txtpb" % case,
+        layout = "diagram_among_%s.stk" % case,
         parameters = {
             "sky130A": {
                 "channel": {"nm": 6000},

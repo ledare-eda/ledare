@@ -42,7 +42,7 @@ layout(
             ],
             rows = [
                 f := cell(first()),
-                t_mid := track(wire(net("mid"), [contacts(f), contacts(second)])),
+                t_mid := track(wire(net("mid"), contacts(f), contacts(second))),
                 second := cell(part("X2")),
             ],
         ),

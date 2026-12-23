@@ -115,9 +115,9 @@ rust_library(
     name = "stick_expansion",
     srcs = [
         "align_lines_tests.rs",
+        "among.rs",
+        "among_tests.rs",
         "bound_lines_tests.rs",
-        "brackets.rs",
-        "brackets_tests.rs",
         "classes.rs",
         "columns_on_cells_pins_tests.rs",
         "contacts.rs",
@@ -152,10 +152,11 @@ rust_library(
         "rows_of_cells_tests.rs",
         "run.rs",
         "run/accesses.rs",
-        "run/bracketed.rs",
+        "run/among.rs",
         "run/ends.rs",
         "run/facing.rs",
         "run/nodes.rs",
+        "run/open.rs",
         "run/pairs.rs",
         "run/pieces.rs",
         "run/spines.rs",
@@ -323,7 +324,7 @@ exports_files(
 # The fixtures that draw/'s drawers_test draws by the drawing program in its
 # process, on blocks of its own: straps that are pins, a column that passes
 # a net through, with its pin and without, a strap at the wide metal's width
-# and one under it, pins between columns landed among bracketed sets, with
+# and one under it, pins between columns landed among an `among`'s sets, with
 # the parents that land on them, and the DAC's diagram of meets.
 filegroup(
     name = "drawn_fixtures",
@@ -872,6 +873,21 @@ _LOWERED = [
     "max_centre_distance_mirrored_free",
     "max_centre_distance_tight",
     "no_end_pads_at",
+    "open_beside_among",
+    "open_beside_known",
+    "open_cells",
+    "open_contacts",
+    "open_exported",
+    "open_frames",
+    "open_free_ends",
+    "open_gates_mirrored",
+    "open_groups",
+    "open_layers_among",
+    "open_layers_plain",
+    "open_parts",
+    "open_strap",
+    "open_strap_rail",
+    "open_to_edges",
     "order_columns",
     "order_ends",
     "order_frames",
@@ -895,7 +911,6 @@ _LOWERED = [
     "pin_landings",
     "pinned_images",
     "rail_gates",
-    "rail_landing_brackets",
     "rail_landing_cuts",
     "rail_landings",
     "rails",
@@ -904,6 +919,7 @@ _LOWERED = [
     "shield",
     "single_cuts",
     "spacing",
+    "strap_rail_last",
     "strap_width",
     "strap_width_rows",
     "strap_pin_mim",

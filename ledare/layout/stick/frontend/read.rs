@@ -110,7 +110,9 @@ const WORDS: &[&str] = &[
     "via",
     "contacts",
     "gate",
-    "end",
+    "free_end",
+    "among",
+    "in_order",
     "contact_set",
     "inner",
     "outer",
@@ -510,7 +512,7 @@ impl<'t> Reader<'t> {
         if self.diagnostics.is_empty() {
             let names = std::mem::take(&mut self.layout_names);
             let globals = self.closure(names);
-            Ok(Document {
+            let mut document = Document {
                 schema: Arc::new(self.schema.clone()),
                 file_comment,
                 note,
@@ -518,7 +520,9 @@ impl<'t> Reader<'t> {
                 subcells,
                 layout,
                 globals,
-            })
+            };
+            crate::canonical::order_joins(&mut document);
+            Ok(document)
         } else {
             Err(self.sorted())
         }
@@ -3291,11 +3295,10 @@ impl<'t> Reader<'t> {
                 self.reference_named(name.id.as_str(), span(name.range)),
             ));
         }
-        if let Py::List(list) = expr {
+        if let Some(word) = group_word(expr) {
             return self.fail(
-                span(list.range),
-                "brackets among a rail's joins: the order of a rail's joins says nothing of \
-                 where they stand",
+                span(expr.range()),
+                format!("`{word}` among a rail's joins: a rail takes a plain list of them"),
             );
         }
         self.no_part(expr, "a rail")?;
@@ -3713,10 +3716,20 @@ impl<'t> Reader<'t> {
         let args = self.bind(call, "wire", &SIG)?;
         let net = self.net(args.positional[0], "wire");
         let mut joins = Vec::new();
+        let mut free: Vec<Side> = Vec::new();
         for join in &args.rest {
-            if let Some(join) = self.item(join, "a wire's joins", |r, e| r.join(e)) {
-                joins.push(join);
+            let Some(join) = self.item(join, "a wire's joins", |r, e| r.join(e)) else {
+                continue;
+            };
+            if let Item::One(Join::End(side, range)) = &join {
+                if free.contains(side) {
+                    let word = if *side == Side::Left { "left" } else { "right" };
+                    self.error(*range, format!("a wire has one {word} end"));
+                    continue;
+                }
+                free.push(*side);
             }
+            joins.push(join);
         }
         let layer = self.optional(&args, "layer");
         let cuts = self.optional(&args, "cuts");
@@ -3737,42 +3750,98 @@ impl<'t> Reader<'t> {
         })
     }
 
-    /// A join, or joins in brackets.
+    /// What a wire or a strap lists, each join of `what` read by `read`: a join,
+    /// an `among` or an `in_order`.
     fn item<J>(
         &mut self,
         expr: &Py,
         what: &str,
         mut read: impl FnMut(&mut Self, &Py) -> Option<J>,
     ) -> Option<Item<J>> {
-        let Py::List(list) = expr else {
-            return Some(Item::One(read(self, expr)?));
-        };
-        let mut joins = Vec::new();
-        for element in &list.elts {
-            if let Py::List(inner) = element {
-                self.error(
-                    span(inner.range),
-                    format!("brackets inside brackets among {what}: there is one level"),
-                );
-                continue;
+        match group_word(expr) {
+            Some("among") => {
+                let group = self.among(expr, what, &mut read)?;
+                Some(Item::Among(group))
             }
-            if let Py::Call(call) = element
-                && word(call) == Some("end")
-            {
-                self.error(
-                    span(call.range()),
-                    "`end()` stands outside brackets, first or last among a wire's joins",
-                );
-                continue;
+            Some("in_order") => {
+                let (elements, range) = self.group(expr, "in_order", what)?;
+                if elements.len() < 2 {
+                    self.error(range, "an `in_order` orders two items or more");
+                }
+                let mut items = Vec::new();
+                for element in elements {
+                    items.extend(match group_word(element) {
+                        Some("among") => {
+                            self.among(element, what, &mut read).map(InOrderItem::Among)
+                        }
+                        Some(_) => self.fail(
+                            span(element.range()),
+                            "`in_order` inside `in_order`: it takes joins and `among(...)`",
+                        ),
+                        None => (self.in_group(element, "in_order"))
+                            .and_then(|e| read(self, e))
+                            .map(InOrderItem::One),
+                    });
+                }
+                Some(Item::InOrder(InOrder { items, range }))
             }
-            if let Some(join) = read(self, element) {
-                joins.push(join);
-            }
+            _ => Some(Item::One(read(self, expr)?)),
         }
-        Some(Item::Group(Group {
-            joins,
-            range: span(list.range),
-        }))
+    }
+
+    /// `among(...)`, of joins of `what`.
+    fn among<J>(
+        &mut self,
+        expr: &Py,
+        what: &str,
+        read: &mut impl FnMut(&mut Self, &Py) -> Option<J>,
+    ) -> Option<Group<J>> {
+        let (elements, range) = self.group(expr, "among", what)?;
+        let mut joins = Vec::new();
+        for element in elements {
+            if let Some(inner) = group_word(element) {
+                self.error(
+                    span(element.range()),
+                    format!("`{inner}` inside `among`: it takes joins alone"),
+                );
+                continue;
+            }
+            let join = self.in_group(element, "among").and_then(|e| read(self, e));
+            joins.extend(join);
+        }
+        Some(Group { joins, range })
+    }
+
+    /// The arguments of `expr`, a call of `word`, `among` or `in_order`, among
+    /// `what`, and its range.
+    fn group<'e>(
+        &mut self,
+        expr: &'e Py,
+        word: &'static str,
+        what: &str,
+    ) -> Option<(Vec<&'e Py>, Span)> {
+        let words: &[&str] = &["among", "in_order"];
+        let (label, call, _) = self.definition(expr, words, what)?;
+        self.unlabelled(&label, word);
+        let args = self.bind(call, word, &sig(&[], Some("joins"), &[], false))?;
+        Some((args.rest, args.range))
+    }
+
+    /// `element`, a join in a call of `word`, unless it is a free end, which it
+    /// refuses.
+    fn in_group<'e>(&mut self, element: &'e Py, word: &str) -> Option<&'e Py> {
+        if let Py::Call(call) = element
+            && self::word(call) == Some("free_end")
+        {
+            return self.fail(
+                span(call.range()),
+                format!(
+                    "`free_end` inside `{word}`: it names its side, so it stands among the wire's \
+                     own joins"
+                ),
+            );
+        }
+        Some(element)
     }
 
     fn join(&mut self, expr: &Py) -> Option<Join> {
@@ -3783,7 +3852,9 @@ impl<'t> Reader<'t> {
         }
         let (label, call, word) = self.definition(
             expr,
-            &["via", "contacts", "gate", "inner", "outer", "end"],
+            &[
+                "via", "contacts", "gate", "inner", "outer", "among", "in_order", "free_end",
+            ],
             "a wire's joins",
         )?;
         let range = span(expr.range());
@@ -3804,10 +3875,23 @@ impl<'t> Reader<'t> {
                 let join = Join::Gate(self.gate(call)?);
                 Some(self.join_labelled(label, join))
             }
+            // `item` reads `among` and `in_order`.
             _ => {
                 self.unlabelled(&label, word);
-                self.bind(call, "end", &sig(&[], None, &[], false))?;
-                Some(Join::End(span(call.range())))
+                let args = self.bind(call, "free_end", &sig(&["side"], None, &[], false))?;
+                let side = self.string(args.positional[0], "`free_end`'s side")?;
+                let side = match side.value.as_str() {
+                    "left" => Side::Left,
+                    "right" => Side::Right,
+                    _ => {
+                        return self.fail(
+                            side.range,
+                            "`free_end` takes the side on which the wire ends, `\"left\"` or \
+                             `\"right\"`",
+                        );
+                    }
+                };
+                Some(Join::End(side, span(call.range())))
             }
         }
     }
@@ -3997,8 +4081,11 @@ impl<'t> Reader<'t> {
             ));
         }
         self.no_part(expr, "a strap")?;
-        let (label, call, word) =
-            self.definition(expr, &["via", "contacts", "gate"], "a strap's joins")?;
+        let (label, call, word) = self.definition(
+            expr,
+            &["via", "contacts", "gate", "among", "in_order"],
+            "a strap's joins",
+        )?;
         match word {
             "via" => Some(
                 match self.via::<kinds::ColumnOrRail>(label, call, span(expr.range()))? {
@@ -4013,6 +4100,7 @@ impl<'t> Reader<'t> {
                     _ => unreachable!("a `contacts` join"),
                 })
             }
+            // `item` reads `among` and `in_order`.
             _ => {
                 let join = Join::Gate(self.gate(call)?);
                 Some(match self.join_labelled(label, join) {
@@ -4936,6 +5024,20 @@ fn given(expr: Option<&Py>) -> Option<&Py> {
 /// `contact_set`, `inner` or `outer`.
 fn contacts_word(call: &ExprCall) -> Option<&str> {
     word(call).filter(|w| matches!(*w, "contact_set" | "inner" | "outer"))
+}
+
+/// `among` or `in_order`, where `expr` is a call of it, labelled or not.
+fn group_word(expr: &Py) -> Option<&'static str> {
+    let call = match expr {
+        Py::Named(named) => &*named.value,
+        other => other,
+    };
+    let Py::Call(call) = call else {
+        return None;
+    };
+    ["among", "in_order"]
+        .into_iter()
+        .find(|w| word(call) == Some(w))
 }
 
 /// The word that `call` calls, if its function is a name.

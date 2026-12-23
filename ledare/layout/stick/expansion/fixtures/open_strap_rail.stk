@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A strap from a rail's right end over a cell's pin in the next frame, with a column that has no
+    side of the pin: the landing on the rail holds the strap's left end, so the column stands beyond
+    it, left of the pin or right of it. The rail has two rows of taps, so that its metal is as high
+    as the pin's end.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(tab, ground),
+                right_end(tab, ground),
+            ],
+            rows = [
+                tab := cell(part("XK")),
+                ground := rail(net("vss"), contact_rows = 2),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(strips),
+                c := column(net("vss"), layer = "m5", to = "bottom"),
+                right_end(strips),
+            ],
+            rows = [
+                strips := cell(part("XV")),
+            ],
+        ),
+    ],
+    align = "bottom",
+    straps = [
+        strap(net("vss"), ground, contacts(strips), c, layer = "m4"),
+    ],
+)

@@ -40,7 +40,7 @@ layout(
             ],
             rows = [
                 c := cell(comparator()),
-                t_clk := track(wire(net("clk"), [contacts(c), clk_col])),
+                t_clk := track(wire(net("clk"), among(contacts(c), clk_col))),
             ],
         ),
     ],

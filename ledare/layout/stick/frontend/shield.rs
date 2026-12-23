@@ -326,9 +326,8 @@ fn beside(
             if w.layer != layer {
                 continue;
             }
-            let joins: Vec<&Join> = w.joins.iter().flat_map(Item::joins).collect();
-            let place = |j: Option<&&Join>| -> Option<X> {
-                let Some(Join::Via(via)) = j else {
+            let place = |j: &Join| -> Option<X> {
+                let Join::Via(via) = j else {
                     return None;
                 };
                 let end_col = v.via(*via).column;
@@ -347,7 +346,10 @@ fn beside(
                 }
                 Some(end_at)
             };
-            let (first, last) = (place(joins.first()), place(joins.last()));
+            let (first, last) = (
+                w.columns_at(Half::Left).filter_map(place).min(),
+                w.columns_at(Half::Right).filter_map(place).max(),
+            );
             let metal = |x: X| Metal {
                 at: x,
                 net: w.net.clone(),
@@ -778,7 +780,7 @@ fn grounded(ix: &Index, facts: &Facts, by: &str) -> BTreeSet<Id> {
                                 link(node.clone(), set);
                             }
                         }
-                        Join::End(_) => {}
+                        Join::End(..) => {}
                     }
                 }
             }

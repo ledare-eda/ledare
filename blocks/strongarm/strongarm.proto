@@ -61,7 +61,7 @@ message StrongArmParameters {
     // vdd on the other: the block's layout.
     THREE_LEVELS = 0;
     // On four tracks, as the rows engine crossed them, each output also
-    // running on the other's tracks to an end at nothing (`end()`): the
+    // running on the other's tracks to a `free_end`: the
     // diagram's other crossing, which the variant strongarm_four_tracks
     // keeps checked (decisions/blocks.md, "The StrongARM's default layout is
     // its stick diagram, ...").

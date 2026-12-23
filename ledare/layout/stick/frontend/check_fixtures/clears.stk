@@ -22,11 +22,11 @@ layout(
                     "M1 | M2",
                     below = [
                         t_edge := track(wire(net("bias"), gate(tail), to = ["left", "right"])),
-                        t_beside := track(wire(net("bias"), gate(tail), beside)),
+                        t_beside := track(wire(net("bias"), in_order(gate(tail), beside))),
                     ],
                     sd = "up",
                 ),
-                t_low := track(wire(net("bias"), [gate(tail), bias_col])),
+                t_low := track(wire(net("bias"), among(gate(tail), bias_col))),
                 tail := row("M0", sd = "up"),
                 chain := resistors("R1 R2", body := rail(net("vss")), tap = "down"),
             ],

@@ -42,10 +42,12 @@ layout(
                         t_vss := track(
                             wire(
                                 net("vss"),
-                                vss_left,
-                                contacts(left(arrays)),
-                                contacts(right(arrays)),
-                                vss_right,
+                                in_order(
+                                    vss_left,
+                                    contacts(left(arrays)),
+                                    contacts(right(arrays)),
+                                    vss_right,
+                                ),
                             ),
                         ),
                     ],

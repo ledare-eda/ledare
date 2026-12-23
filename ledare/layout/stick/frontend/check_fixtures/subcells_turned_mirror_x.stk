@@ -27,9 +27,9 @@ def tail_source():
                     right_end(row_t, bottom),
                 ],
                 rows = [
-                    t_tail := track(wire(net("tail"), [contacts(row_t), tail_col])),
+                    t_tail := track(wire(net("tail"), among(contacts(row_t), tail_col))),
                     row_t := row("M0", sd = "up"),
-                    t_bias := track(wire(net("bias"), [gate(row_t), bias_col])),
+                    t_bias := track(wire(net("bias"), among(gate(row_t), bias_col))),
                     bottom := rail(net("vss"), contacts(row_t)),
                 ],
             ),
@@ -57,11 +57,15 @@ layout(
                     tail_source(),
                     turned = 90,
                     above = [
-                        t_b := track(wire(net("bias"), contacts(sources), bias_col, layer = "m4")),
-                        t_v := track(wire(net("vss"), contacts(sources), vss_col, layer = "m4")),
+                        t_b := track(
+                            wire(net("bias"), in_order(contacts(sources), bias_col), layer = "m4"),
+                        ),
+                        t_v := track(
+                            wire(net("vss"), in_order(contacts(sources), vss_col), layer = "m4"),
+                        ),
                     ],
                 ),
-                t_tail := track(wire(net("tail"), [contacts(sources), contacts(pair)])),
+                t_tail := track(wire(net("tail"), contacts(sources), contacts(pair))),
                 pair := row("M1 | M2", sd = "up"),
             ],
             symmetry = [

@@ -18,7 +18,7 @@ layout(
             ],
             rows = [
                 pair := row("M1 M2", sd = "down"),
-                t := track(wire(net("outn"), a, contacts(pair), d, c)),
+                t := track(wire(net("outn"), in_order(a, contacts(pair), d, c))),
                 ground := rail(net("vss")),
             ],
         ),

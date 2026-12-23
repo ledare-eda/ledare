@@ -50,24 +50,17 @@ layout(
                 top := rail(net("vss"), vss_left, vss_right, contact_rows = 2, width = p().gap),
                 pair := row(
                     "M1 M2 | M2 M1",
-                    above = [t_out := track(wire(net("out"), contacts(pair), end()))],
+                    above = [t_out := track(wire(net("out"), contacts(pair), free_end("right")))],
                     sd = "up",
                     dummies = 1,
                     butted = False,
                 ),
                 t_inputs := track(
-                    wire(net("inp"), [gate(left(pair)), inp]),
-                    wire(net("inn"), inn, gate(right(pair))),
+                    wire(net("inp"), among(gate(left(pair)), inp)),
+                    wire(net("inn"), in_order(inn, gate(right(pair)))),
                 ),
                 t_tail := track(
-                    tail_wire := wire(
-                        net("tail"),
-                        [contacts(pair), contacts(tail, cuts = "two_x"), tail_mid],
-                        tail_via := via(tail_left, cuts = "one"),
-                        layer = "m2",
-                        cuts = None,
-                        to = "right",
-                    ),
+                    tail_wire := wire(net("tail"), in_order(among(contacts(pair), contacts(tail, cuts = "two_x"), tail_mid), tail_via := via(tail_left, cuts = "one")), layer = "m2", cuts = None, to = "right"),
                 ),
                 tail := row(
                     "M0 | M0",
@@ -91,13 +84,7 @@ layout(
                 ),
             ],
             straps = [
-                strap(
-                    net("tail"),
-                    tail_mid,
-                    [contacts(tail), tail_left],
-                    layer = "m3",
-                    cuts = "one",
-                ),
+                strap(net("tail"), in_order(tail_mid, among(contacts(tail), tail_left)), layer = "m3", cuts = "one"),
                 strap(net("bias"), contacts(tail), gate(tail), when = not four),
             ],
             symmetry = [

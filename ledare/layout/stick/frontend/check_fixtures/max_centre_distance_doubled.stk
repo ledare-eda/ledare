@@ -13,8 +13,8 @@ layout(
             ],
             rows = [
                 t := track(
-                    wire(net("inp"), [gate(left(pair)), a], a2),
-                    wire(net("inn"), [gate(right(pair)), b]),
+                    wire(net("inp"), in_order(among(gate(left(pair)), a), a2)),
+                    wire(net("inn"), among(gate(right(pair)), b)),
                 ),
                 pair := row("M1 | M2", sd = "up"),
             ],

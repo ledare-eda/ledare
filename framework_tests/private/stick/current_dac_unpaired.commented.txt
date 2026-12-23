@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # What current_dac.stk's symmetry statements list, the points that none gives an image and the free ends that none places, in the variants that pass, as stick_diagrams_test writes them.
-current_dac.stk:79:67: "ibias" at `ibias` on `t_ibias_r5` has no image under the symmetry statement at line 174 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
-                t_ibias_r5 := track(wire(net("ibias"), [gate(r5), ibias])),
-                                                                  ^^^^^
+current_dac.stk:79:72: "ibias" at `ibias` on `t_ibias_r5` has no image under the symmetry statement at line 174 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+                t_ibias_r5 := track(wire(net("ibias"), among(gate(r5), ibias))),
+                                                                       ^^^^^
 current_dac.stk:93:78: "xc" at `xc` on `t_xc_r5` has no image under the symmetry statement at line 174 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
                 t_xc_r5 := track(wire(net("xc"), contacts(r5), contacts(r4), xc)),
                                                                              ^^
@@ -29,9 +29,9 @@ current_dac.stk:139:64: "xa" at `xa` on `t_xa_r1` has no image under the symmetr
 current_dac.stk:140:78: "xc" at `xc` on `t_xc_r1` has no image under the symmetry statement at line 174 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
                 t_xc_r1 := track(wire(net("xc"), contacts(r1), contacts(r0), xc)),
                                                                              ^^
-current_dac.stk:154:69: "ibias" at `ibias` on `t_ibias_r0_2` has no image under the symmetry statement at line 174 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
-                t_ibias_r0_2 := track(wire(net("ibias"), [gate(r0), ibias])),
-                                                                    ^^^^^
+current_dac.stk:154:74: "ibias" at `ibias` on `t_ibias_r0_2` has no image under the symmetry statement at line 174 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
+                t_ibias_r0_2 := track(wire(net("ibias"), among(gate(r0), ibias))),
+                                                                         ^^^^^
 current_dac.stk:162:41: "vss" at `ground_right` on `tap3` has no image under the symmetry statement at line 174 that compares it (in current_dac on gf180mcuD, current_dac on sky130A)
                 strap(net("vss"), tap3, ground_right, layer = "m2"),
                                         ^^^^^^^^^^^^

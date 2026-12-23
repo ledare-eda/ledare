@@ -1182,20 +1182,20 @@ layout(
                 pmos := row(
                     "MP",
                     below = [
-                        t_y_pmos := track(wire(net("y"), [contacts(pmos), y_pin])),
-                        t_a_pmos := track(wire(net("a"), a_pin, gate(pmos)), when = well_tap),
+                        t_y_pmos := track(wire(net("y"), among(contacts(pmos), y_pin))),
+                        t_a_pmos := track(wire(net("a"), gate(pmos), a_pin), when = well_tap),
                     ],
                     sd = "up",
                 ),
                 t_a := track(
-                    wire(net("a"), a_pin, gate(pmos), gate(nmos)),
+                    wire(net("a"), gate(pmos), gate(nmos), a_pin),
                     when = not well_tap,
                 ),
                 well := rail(net("vdd"), vdd_pin, to = ["left", "right"], when = well_tap),
                 nmos := row(
                     "MN",
-                    above = [t_a_nmos := track(wire(net("a"), a_pin, gate(nmos)), when = well_tap)],
-                    below = [t_y_nmos := track(wire(net("y"), [contacts(nmos), y_pin]))],
+                    above = [t_a_nmos := track(wire(net("a"), gate(nmos), a_pin), when = well_tap)],
+                    below = [t_y_nmos := track(wire(net("y"), among(contacts(nmos), y_pin)))],
                     sd = "down",
                 ),
                 vss := rail(net("vss"), contacts(nmos), vss_pin, to = ["left", "right"]),
@@ -1217,13 +1217,15 @@ layout(
   schematic and the parameters size the devices and count their fingers.
 - `track(wire(...))` is a horizontal wire, on m2 unless `layer` says otherwise,
   between the rows where `rows` lists it, or over a row's outline where the
-  row's `above` or `below` lists it. A wire lists what it joins left to right: a
-  column (`a_pin`), a row's contacts on the wire's net (`contacts(pmos)`), its
-  gate straps on it (`gate(pmos)`); brackets hold a column among the contacts
-  (`[contacts(pmos), y_pin]`: `y_pin` lands on the drain). Two rows' contacts,
-  or gate straps, that face each other on one wire share a via where they stand
-  aligned, as the inverter's gates do, and else are joined as the lowering
-  chooses (see [Wires and joins](stick_format.md#wires-and-joins)).
+  row's `above` or `below` lists it. A wire lists what it joins: a row's
+  contacts on the wire's net (`contacts(pmos)`), its gate straps on it
+  (`gate(pmos)`), a column (`a_pin`). The list isn't ordered: `a_pin` stands
+  left of the gates because `columns` writes it left of the rows' ends. `among`
+  holds a column among the contacts (`among(contacts(pmos), y_pin)`: `y_pin`
+  lands on the drain), and `in_order` would hold one on a side of them. Two
+  rows' contacts, or gate straps, that face each other on one wire share a via
+  where they stand aligned, as the inverter's gates do, and else are joined as
+  the lowering chooses (see [Wires and joins](stick_format.md#wires-and-joins)).
 - `columns` are read left to right: `column(net)` is a vertical wire on m3, run
   on to the cell's edges by `to` and exported in `interface(exports = [...])`;
   `left_end` and `right_end` are the rows' ends, which a column stands within or
@@ -2711,7 +2713,7 @@ four_tracks = p().output_crossing == "four_tracks"
                 t_outp := track(wire(net("outp"), outp_step, outp), when = three_levels),
 ...
                 high := track(
-                    wire(net("outp"), outp_gates, end()),
+                    wire(net("outp"), outp_gates, free_end("right")),
                     wire(net("outn"), outn_step4, outn_gates),
                     when = four_tracks,
                 ),

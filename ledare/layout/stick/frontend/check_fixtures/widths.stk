@@ -14,8 +14,8 @@ layout(
                 top := rail(net("vdd"), contacts(load)),
                 load := row("M3 | M4", sd = "down"),
                 t_out := track(
-                    wire(net("outn"), [contacts(load), contacts(pair), outn_col]),
-                    wire(net("outp"), [contacts(load), contacts(pair), outp_col]),
+                    wire(net("outn"), among(contacts(load), contacts(pair), outn_col)),
+                    wire(net("outp"), among(contacts(load), contacts(pair), outp_col)),
                 ),
                 pair := row("M1 | M2", sd = "up"),
                 bottom := rail(net("vss")),

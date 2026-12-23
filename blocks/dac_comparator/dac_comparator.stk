@@ -89,8 +89,8 @@ layout(
                         t_vss := track(
                             ground_run := wire(
                                 net("vss"),
-                                vss_left,
                                 contacts(comparator, continues = True),
+                                vss_left,
                                 vss_right,
                                 layer = "m1",
                                 to = ["left", "right"],
@@ -101,8 +101,8 @@ layout(
                 arrays := cells("XP | XN", mirrored = [part("XP")]),
             ],
             straps = [
-                strap(net("vss"), [contacts(left(arrays)), vss_left], layer = "m2"),
-                strap(net("vss"), [contacts(right(arrays)), vss_right], layer = "m2"),
+                strap(net("vss"), among(contacts(left(arrays)), vss_left), layer = "m2"),
+                strap(net("vss"), among(contacts(right(arrays)), vss_right), layer = "m2"),
             ],
             symmetry = [
                 mirror_x(nets = schematic(), columns = {vss_left: vss_right}),

@@ -13,8 +13,8 @@ layout(
             rows = [
                 pair := row("M1 | M2", sd = "up"),
                 t_gates := track(
-                    wire(net("inp"), [gate(pair), inp_col]),
-                    wire(net("inn"), [gate(pair), inn_col]),
+                    wire(net("inp"), among(gate(pair), inp_col)),
+                    wire(net("inn"), among(gate(pair), inn_col)),
                 ),
                 ground := rail(net("vss")),
             ],
@@ -32,8 +32,8 @@ layout(
             rows = [
                 loads := row("MA | MB", sd = "down"),
                 t_out := track(
-                    wire(net("outp"), [contacts(loads), outp_col]),
-                    wire(net("outn"), [contacts(loads), outn_col]),
+                    wire(net("outp"), among(contacts(loads), outp_col)),
+                    wire(net("outn"), among(contacts(loads), outn_col)),
                 ),
                 ground2 := rail(net("vss")),
             ],

@@ -1871,7 +1871,7 @@ impl<'a> Expander<'a> {
 
     /// Match a `JoinEndpoint` against stops of a horizontal run (`run::Made`),
     /// returning candidate `(start_stop_idx, end_stop_idx)` spans (single stop
-    /// `(i, i)` or bracketed landing `(i, j)`), or an ownership/station error
+    /// `(i, i)` or an `among`'s landing `(i, j)`), or an ownership/station error
     /// naming both runs.
     fn match_run_endpoint(
         &mut self,

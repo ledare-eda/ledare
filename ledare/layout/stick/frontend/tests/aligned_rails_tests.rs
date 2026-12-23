@@ -453,9 +453,10 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         variant.bound
     );
 
-    // 13. A bracketed landing on an m2 strap from one aligned rail cannot merge with
-    //     another join on an aligned rail (landing exclusivity holds by station height).
-    let bracketed_aligned = "layout(
+    // 13. A landing beside contacts on an m2 strap from one aligned rail
+    // cannot merge with another join on an aligned rail (landing exclusivity
+    // holds by station height).
+    let among_aligned = "layout(
     frames = [
         frame(
             columns = [
@@ -478,15 +479,15 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
             ],
         ),
     ],
-    straps = [strap(net(\"vss\"), g1, [contacts(u1), vss_c], layer = \"m2\")],
+    straps = [strap(net(\"vss\"), g1, among(contacts(u1), vss_c), layer = \"m2\")],
     statements = [align_lines(midline(g1), midline(g2))],
 )
 ";
-    let errs = resolved_with(bracketed_aligned, &facts).unwrap_err();
+    let errs = resolved_with(among_aligned, &facts).unwrap_err();
     assert!(
         errs.iter().any(|m| m.contains(
-            "lands here on a run, in brackets with its contacts or gate straps, and is joined at \
-             that height by something else too, which a landing can't be"
+            "lands here on a run beside its contacts or gate straps, and is joined at that height \
+             by something else too, which a landing can't be"
         )),
         "{errs:?}"
     );
@@ -632,24 +633,6 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
 )
 ";
     let errs = resolved_with(overlapping_past_station, &facts).unwrap_err();
-    assert!(
-        errs.iter()
-            .any(|m| m.contains("both straps leave `c` to the right"))
-            && errs
-                .iter()
-                .any(|m| m.contains("both straps leave `d` to the left")),
-        "{errs:?}"
-    );
-    let bracketed_overlapping = overlapping_past_station
-        .replace(
-            "strap(net(\"vss\"), g1, c, d, layer = \"m2\"),",
-            "strap(net(\"vss\"), g1, [c, d], layer = \"m2\"),",
-        )
-        .replace(
-            "strap(net(\"vss\"), c, d, g2, layer = \"m2\"),",
-            "strap(net(\"vss\"), [c, d], g2, layer = \"m2\"),",
-        );
-    let errs = resolved_with(&bracketed_overlapping, &facts).unwrap_err();
     assert!(
         errs.iter()
             .any(|m| m.contains("both straps leave `c` to the right"))

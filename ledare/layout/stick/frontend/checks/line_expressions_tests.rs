@@ -176,9 +176,9 @@ fn vertical_rows_strap_allows_x_line_at_and_column_midline_and_rejects_y() {
     let facts = inverter_facts();
     let make_doc = |label_w_y: bool, label_bridge: bool, stmt: &str| {
         let w_y_decl = if label_w_y {
-            "w_y := wire(net(\"y\"), y_pin, contacts(pmos))"
+            "w_y := wire(net(\"y\"), in_order(y_pin, contacts(pmos)))"
         } else {
-            "wire(net(\"y\"), y_pin, contacts(pmos))"
+            "wire(net(\"y\"), in_order(y_pin, contacts(pmos)))"
         };
         let bridge_decl = if label_bridge {
             "bridge := strap(net(\"a\"), gate(pmos), gate(nmos))"
@@ -212,10 +212,10 @@ fn vertical_rows_strap_allows_x_line_at_and_column_midline_and_rejects_y() {
                     below = [t_y_pmos := track({w_y_decl})],
                     sd = "up",
                 ),
-                t_a := track(wire(net("a"), a_pin, gate(pmos))),
+                t_a := track(wire(net("a"), gate(pmos), a_pin)),
                 nmos := row(
                     "MN",
-                    below = [t_y_nmos := track(wire(net("y"), y_pin, contacts(nmos)))],
+                    below = [t_y_nmos := track(wire(net("y"), in_order(y_pin, contacts(nmos))))],
                     sd = "down",
                 ),
                 vss := rail(net("vss"), contacts(nmos), vss_pin),

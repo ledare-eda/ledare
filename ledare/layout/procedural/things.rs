@@ -278,7 +278,7 @@ pub(crate) enum On {
     Track(Arc<Thing>),
     /// The track between two vias that a script names, one via twice for
     /// a track of one (`via(..., on = (first, second))`), as Stick's
-    /// expansion lands a column among the sets in its brackets.
+    /// expansion lands a column among the sets in its `among`.
     Between(Arc<Thing>, Arc<Thing>),
 }
 

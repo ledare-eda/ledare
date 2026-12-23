@@ -258,7 +258,7 @@ _STEP_CENTRES: dict[str, int] = {"outn": 140, "outp": -140, "inn": 140, "inp": -
 class ResistorPreampCrossingsTest(unittest.TestCase):
     def test_draws_each_crossing_mirrored_by_the_axis(self) -> None:
         # On each crossing's outer tracks (o3 and o0, i3 and i0), each net's
-        # step and the other net's free end (`end()`) face each other across
+        # step and the other net's free end (`free_end`) face each other across
         # the axis, mirror images about it, as the diagram's `mirror_x` over
         # each outer track holds them, at least the space that the layout
         # draws two nets' m2 at apart (`Tech.drawn_space`), and as near the

@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    The pins of wires with columns whose side of their contacts is open, each the other's image or
+    its own: two whole wires', and one between a wire's two columns.
+"""
+
+layout(
+    interface = interface(
+        exports = [
+            expose(port("outn"), w_outn),
+            expose(port("outp"), w_outp),
+            expose(port("bias"), between_joins(w_bias, a, b)),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail, ground),
+                a := column(net("bias")),
+                on := column(net("outn"), to = "top"),
+                op := column(net("outp"), to = "top"),
+                b := column(net("bias")),
+                right_end(pair, tail, ground),
+            ],
+            rows = [
+                t_out := track(
+                    w_outn := wire(net("outn"), contacts(pair), on),
+                    w_outp := wire(net("outp"), contacts(pair), op),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                t_link := track(wire(net("bias"), a, b)),
+                t_bias := track(w_bias := wire(net("bias"), gate(tail), a, b)),
+                tail := row("M0", sd = "down"),
+                ground := rail(net("vss")),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {net("outn"): net("outp"), net("inn"): net("inp")},
+                    columns = {on: op, a: b},
+                ),
+            ],
+        ),
+    ],
+)

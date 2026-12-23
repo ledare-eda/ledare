@@ -24,7 +24,7 @@ layout(
                 guard := diodes("D1", guard_body := rail(net("vss"), vss_col)),
             ],
             straps = [
-                strap(net("mid"), [contacts(guard), mid_col]),
+                strap(net("mid"), among(contacts(guard), mid_col)),
             ],
         ),
     ],

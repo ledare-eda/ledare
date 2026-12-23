@@ -38,8 +38,8 @@ fn stick_frontend_allows_disjoint_private_pin_meets_and_rejects_duplicate_meet()
                     r_x1 := cell(
                         part("X1"),
                         above = [
-                            t1 := track(wire(net("vdd"), contacts(r_x1), vdd_pos, vdd_neg, layer = "m4")),
-                            t2 := track(wire(net("vss"), contacts(r_x1), vss_col, layer = "m4")),
+                            t1 := track(wire(net("vdd"), in_order(contacts(r_x1), vdd_pos, vdd_neg), layer = "m4")),
+                            t2 := track(wire(net("vss"), in_order(contacts(r_x1), vss_col), layer = "m4")),
                         ],
                     ),
                 ],
@@ -68,8 +68,8 @@ def cut_bot():
                     r_x2 := cell(
                         part("X2"),
                         above = [
-                            t1 := track(wire(net("vdd"), contacts(r_x2), vdd_pos, vdd_neg, layer = "m4")),
-                            t2 := track(wire(net("vss"), contacts(r_x2), vss_col, layer = "m4")),
+                            t1 := track(wire(net("vdd"), in_order(contacts(r_x2), vdd_pos, vdd_neg), layer = "m4")),
+                            t2 := track(wire(net("vss"), in_order(contacts(r_x2), vss_col), layer = "m4")),
                         ],
                     ),
                 ],

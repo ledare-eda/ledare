@@ -12,7 +12,9 @@ layout(
             rows = [
                 strips := cell(
                     part("XV"),
-                    above = [t := track(wire(net("vss"), [contacts(strips), up], layer = "m3"))],
+                    above = [
+                        t := track(wire(net("vss"), among(contacts(strips), up), layer = "m3")),
+                    ],
                 ),
             ],
         ),

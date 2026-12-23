@@ -18,7 +18,7 @@ layout(
                 stages := cell(
                     part("X3"),
                     below = [
-                        t_vss := track(wire(net("vss"), [contacts(stages), up], layer = "m1")),
+                        t_vss := track(wire(net("vss"), among(contacts(stages), up), layer = "m1")),
                     ],
                 ),
             ],

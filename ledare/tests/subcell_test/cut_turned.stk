@@ -48,7 +48,7 @@ def ringed():
                     m := row(
                         "M1",
                         above = [t_g := track(wire(net("g"), gate(m), g_col))],
-                        below = [t_d := track(wire(net("d"), d_col, contacts(m)))],
+                        below = [t_d := track(wire(net("d"), contacts(m), d_col))],
                         sd = "down",
                     ),
                     ring_bottom := rail(net("s"), contacts(m), s_col, ring = ring_top),
@@ -93,7 +93,7 @@ def first():
                         above = [t_g := track(wire(net("g"), gate(m), g_col))],
                         below = [
                             t_d := track(
-                                wire(net("d1"), d_col, contacts(m)),
+                                wire(net("d1"), contacts(m), d_col),
                                 wire(net("n"), contacts(m), n_col),
                             ),
                         ],
@@ -141,7 +141,7 @@ def second():
                         above = [t_g := track(wire(net("g"), gate(m), g_col))],
                         below = [
                             t_d := track(
-                                wire(net("d2"), d_col, contacts(m)),
+                                wire(net("d2"), contacts(m), d_col),
                                 wire(net("n"), contacts(m), n_col),
                             ),
                         ],
@@ -190,7 +190,7 @@ layout(
                     ringed(),
                     turned = 90,
                     above = [
-                        t_ag := track(wire(net("g"), g_left, contacts(a), layer = "m4")),
+                        t_ag := track(wire(net("g"), contacts(a), g_left, layer = "m4")),
                         t_as := track(wire(net("s"), contacts(a), s_col, layer = "m4")),
                         t_ad := track(wire(net("d"), contacts(a), d_col, layer = "m4")),
                     ],
@@ -199,10 +199,10 @@ layout(
                     first(),
                     turned = 270,
                     above = [
-                        t_bd := track(wire(net("d1"), d1_col, contacts(b), layer = "m4")),
+                        t_bd := track(wire(net("d1"), contacts(b), d1_col, layer = "m4")),
                         t_bs := track(wire(net("s"), contacts(b), s_col, layer = "m4")),
                         t_b := track(
-                            wire(net("n"), n_col, contacts(b), layer = "m4"),
+                            wire(net("n"), contacts(b), n_col, layer = "m4"),
                             wire(net("g"), contacts(b), g_right, layer = "m4"),
                         ),
                     ],
@@ -210,10 +210,10 @@ layout(
                 c := cell(
                     second(),
                     above = [
-                        t_cg := track(wire(net("g"), g_left, contacts(c), layer = "m4")),
+                        t_cg := track(wire(net("g"), contacts(c), g_left, layer = "m4")),
                         t_cs := track(wire(net("s"), contacts(c), s_col, layer = "m4")),
                         t_cd := track(wire(net("d2"), contacts(c), d2_col, layer = "m4")),
-                        t_cn := track(wire(net("n"), n_col, contacts(c), layer = "m4")),
+                        t_cn := track(wire(net("n"), contacts(c), n_col, layer = "m4")),
                     ],
                 ),
             ],

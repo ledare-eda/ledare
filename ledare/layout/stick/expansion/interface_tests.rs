@@ -71,18 +71,18 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
                 g1 := rail(net("vss")),
                 r1 := row(
                     "M1",
-                    below = [t_top := track(wire(net("outn"), c_out, contacts(r1)))],
+                    below = [t_top := track(wire(net("outn"), in_order(c_out, contacts(r1))))],
                     sd = "up",
                 ),
                 r2 := row(
                     "MB",
-                    below = [t_mid := track(wire(net("outn"), c_out, contacts(r2)))],
+                    below = [t_mid := track(wire(net("outn"), in_order(c_out, contacts(r2))))],
                     sd = "up",
                 ),
                 g2 := rail(net("vss")),
                 r3 := row(
                     "M3",
-                    below = [t_bot := track(wire(net("outn"), c_out, contacts(r3)))],
+                    below = [t_bot := track(wire(net("outn"), in_order(c_out, contacts(r3))))],
                     sd = "up",
                 ),
                 g3 := rail(net("vdd")),
@@ -150,7 +150,7 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
                     "M1",
                     below = [
                         t_top := track(
-                            wire(net("outn"), vp := via(c_out), other := via(aux), contacts(r1)),
+                            wire(net("outn"), in_order(vp := via(c_out), other := via(aux), contacts(r1))),
                         ),
                     ],
                     sd = "up",
@@ -159,7 +159,7 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
                     "MB",
                     below = [
                         t_bot := track(
-                            wire(net("outn"), vb := via(c_out), contacts(r3)),
+                            wire(net("outn"), in_order(vb := via(c_out), contacts(r3))),
                         ),
                     ],
                     sd = "up",
@@ -218,7 +218,7 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
                     "M1",
                     below = [
                         t_top := track(
-                            w_top := wire(net("outn"), vp := via(c_out), j_top := contacts(r1)),
+                            w_top := wire(net("outn"), in_order(vp := via(c_out), j_top := contacts(r1))),
                         ),
                     ],
                     sd = "up",
@@ -227,7 +227,7 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
                     "MB",
                     below = [
                         t_bot := track(
-                            w_bot := wire(net("outn"), vb := via(c_out), contacts(r3)),
+                            w_bot := wire(net("outn"), in_order(vb := via(c_out), contacts(r3))),
                         ),
                     ],
                     sd = "up",
@@ -295,7 +295,7 @@ fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_an
                 g1 := rail(net("vss")),
                 r1 := row(
                     "M0",
-                    below = [t_top := track(wire(net("outn"), c_out, contacts(r2)))],
+                    below = [t_top := track(wire(net("outn"), in_order(c_out, contacts(r2))))],
                     sd = "up",
                 ),
                 r2 := row("MB", sd = "down"),
@@ -475,7 +475,7 @@ fn between_joins_resolves_both_joins_sharing_a_via() {
                 g1 := rail(net("vss")),
                 r1 := row("M0", sd = "up"),
                 t_b := track(
-                    w_bias := wire(net("bias"), c_bias, gate(r1), {bot_join}),
+                    w_bias := wire(net("bias"), in_order(c_bias, gate(r1), {bot_join})),
                 ),
                 r2 := row("MB", sd = "down"),
             ],
@@ -551,7 +551,7 @@ fn stick_interface_rejects_duplicate_and_overlapping_union_operands() {
             ],
             rows = [
                 vdd := rail(net("vdd"), vdd_l, to = ["left", "right"]),
-                t1 := track(wire(net("outn"), outn_col, contacts(loads))),
+                t1 := track(wire(net("outn"), in_order(outn_col, contacts(loads)))),
                 loads := row("M3", sd = "up"),
                 vss := rail(net("vss")),
             ],
@@ -591,7 +591,7 @@ fn stick_interface_rejects_duplicate_and_overlapping_union_operands() {
 }
 
 #[test]
-fn between_joins_repeated_bracketed_endpoint_is_refused_and_distinct_bracketed_pair_succeeds() {
+fn between_joins_repeated_endpoint_of_an_among_is_refused_and_distinct_pair_succeeds() {
     let make_doc = |mid_expr: &str| {
         format!(
             r#"layout(
@@ -622,7 +622,7 @@ fn between_joins_repeated_bracketed_endpoint_is_refused_and_distinct_bracketed_p
             rows = [
                 pair := row(
                     "M1 M2",
-                    above = [t := track(w := wire(net("mid"), [contacts(chain), a, b]))],
+                    above = [t := track(w := wire(net("mid"), among(contacts(chain), a, b)))],
                     sd = "up",
                 ),
                 tail := row("M0", sd = "up"),
@@ -647,7 +647,7 @@ fn between_joins_repeated_bracketed_endpoint_is_refused_and_distinct_bracketed_p
         )
     };
     let errs = expanded(&make_doc("between_joins(w, a, a)"))
-        .expect_err("repeated bracketed endpoint `between_joins(w, a, a)` must fail");
+        .expect_err("repeated endpoint of an `among` `between_joins(w, a, a)` must fail");
     assert!(
         errs.iter().any(|m| m.contains("two distinct endpoints")),
         "expected distinct-endpoints diagnostic, got: {errs:?}"
@@ -663,21 +663,21 @@ fn between_joins_repeated_bracketed_endpoint_is_refused_and_distinct_bracketed_p
         ),
     ] {
         let cs_errs = expanded(&make_doc(expr))
-            .expect_err(&format!("{label} must fail on bracketed contacts"));
+            .expect_err(&format!("{label} must fail on contacts of an `among`"));
         assert!(
             cs_errs.iter().any(|m| m.contains("two distinct endpoints")),
             "{label}: expected distinct-endpoints diagnostic, got: {cs_errs:?}"
         );
     }
     let ok = expanded(&make_doc("between_joins(w, a, b)"))
-        .unwrap_or_else(|e| panic!("distinct bracketed columns must succeed: {e:?}"));
+        .unwrap_or_else(|e| panic!("distinct column of an `among`s must succeed: {e:?}"));
     let graph = ok.graph.as_option().expect("graph");
     assert!(
         graph
             .exports
             .iter()
             .any(|e| e.net == "mid" && e.segment == "w/chain.R1.b-chain.R2.a"),
-        "expected bracketed piece export, got: {:?}",
+        "expected the export of an `among`'s piece, got: {:?}",
         graph.exports
     );
 }
@@ -722,13 +722,7 @@ fn shield_grounding_respects_inner_outer_part_selection_after_placement() {
             ],
             rows = [
                 t_gnd := track(
-                    wire(
-                        net("vss"),
-                        sh_l,
-                        contacts(left(supply), key = "left"),
-                        sh_r,
-                        layer = "m4",
-                    ),
+                    wire(net("vss"), in_order(sh_l, contacts(left(supply), key = "left"), sh_r), layer = "m4"),
                 ),
                 supply := cells("XS | XU", mirrored = [part("XU")]),
             ],
@@ -873,7 +867,7 @@ fn shield_grounding_keeps_independent_vertical_strap_arms_separate() {
             ],
             rows = [
                 t_gnd := track(
-                    wire(net("vss"), sh_l, contacts(left(supply)), sh_r, layer = "m4"),
+                    wire(net("vss"), in_order(sh_l, contacts(left(supply)), sh_r), layer = "m4"),
                 ),
                 supply := cells("XS | XU", mirrored = [part("XU")]),
                 lower := cells("XV | XW", mirrored = [part("XW")]),
@@ -1001,7 +995,7 @@ fn stick_expansion_whole_forwards_through_private_subcell_and_rejects_broken_cha
                     s1 := cell(
                         part("X1"),
                         above = [
-                            t_vss := track(wire(net("vss"), contacts(s1), vss_aux, layer = "m3")),
+                            t_vss := track(wire(net("vss"), in_order(contacts(s1), vss_aux), layer = "m3")),
                         ],
                     ),
                 ],

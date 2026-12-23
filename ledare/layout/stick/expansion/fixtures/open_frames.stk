@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Columns of two frames on one wire: `a`, of the left frame, has no side of that frame's contacts,
+    and `m`, of the right one, stands right of them, as `frames` writes it. On the right frame's
+    wire `m` stands left of the contacts, as `columns` writes it.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                a := column(net("tail"), to = "top"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                pair := row("M1 M2", sd = "down"),
+                t_tail := track(wire(net("tail"), contacts(pair), a, high := via(m))),
+                ground := rail(net("vss")),
+            ],
+        ),
+        frame(
+            columns = [
+                m := column(net("tail"), to = "bottom"),
+                left_end(tail, ground2),
+                right_end(tail, ground2),
+            ],
+            rows = [
+                tail := row("M0", sd = "down"),
+                t_low := track(wire(net("tail"), contacts(tail), low := via(m))),
+                ground2 := rail(net("vss")),
+            ],
+        ),
+    ],
+    straps = [
+        strap(net("vss"), ground, ground2, layer = "m2"),
+    ],
+    statements = [
+        top_to_bottom(high, low),
+    ],
+)

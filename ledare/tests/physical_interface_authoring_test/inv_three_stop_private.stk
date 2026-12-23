@@ -27,10 +27,12 @@ def core():
                     vss_pin := column(net("vss"), min_width = pin_width, to = ["top", "bottom"]),
                 ],
                 rows = [
-                    t_a1 := track(wire(net("a"), a_pin, gate(pmos1))),
+                    t_a1 := track(wire(net("a"), gate(pmos1), a_pin)),
                     pmos1 := row(
                         "MP1",
-                        below = [t_y_pmos := track(wire(net("y"), y_pin, contacts(pmos1)))],
+                        below = [
+                            t_y_pmos := track(wire(net("y"), in_order(y_pin, contacts(pmos1)))),
+                        ],
                         sd = "down",
                     ),
                     vdd := rail(
@@ -42,14 +44,18 @@ def core():
                     ),
                     pmos2 := row(
                         "MP2",
-                        below = [t_y_mid := track(wire(net("y"), y_pin, contacts(pmos2)))],
+                        below = [
+                            t_y_mid := track(wire(net("y"), in_order(y_pin, contacts(pmos2)))),
+                        ],
                         sd = "up",
                     ),
-                    t_b := track(wire(net("b"), b_pin, gate(pmos2))),
-                    t_a2 := track(wire(net("a"), a_pin, gate(nmos))),
+                    t_b := track(wire(net("b"), gate(pmos2), b_pin)),
+                    t_a2 := track(wire(net("a"), gate(nmos), a_pin)),
                     nmos := row(
                         "MN",
-                        below = [t_y_nmos := track(wire(net("y"), y_pin, contacts(nmos)))],
+                        below = [
+                            t_y_nmos := track(wire(net("y"), in_order(y_pin, contacts(nmos)))),
+                        ],
                         sd = "down",
                     ),
                     vss := rail(net("vss"), contacts(nmos), vss_pin, to = ["left", "right"]),

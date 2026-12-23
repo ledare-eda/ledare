@@ -12,9 +12,9 @@ layout(
                 right_end(pair, tail, ground),
             ],
             rows = [
-                t_out := track(w := wire(net("outn"), hi, contacts(pair), lo)),
+                t_out := track(w := wire(net("outn"), in_order(hi, contacts(pair), lo))),
                 pair := row("M1 M2", sd = "up"),
-                t_tail := track(wire(net("tail"), [contacts(pair), d])),
+                t_tail := track(wire(net("tail"), among(contacts(pair), d))),
                 tail := row("M0", sd = "up"),
                 ground := rail(net("vss")),
             ],

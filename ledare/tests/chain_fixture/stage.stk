@@ -34,10 +34,10 @@ layout(
                 y_pin := column(net("y"), min_width = pin_width, to = "top"),
             ],
             rows = [
-                t_x := track(wire(net("x"), gate(pair), x_col)),
-                t_a := track(wire(net("a"), a_pin, gate(pair))),
+                t_x := track(wire(net("x"), in_order(gate(pair), x_col))),
+                t_a := track(wire(net("a"), gate(pair), a_pin)),
                 pair := row("M1 M2", sd = "down", butted = pdk() == "gf180mcuD"),
-                t_drain := track(wire(net("x"), contacts(pair), x_col)),
+                t_drain := track(wire(net("x"), in_order(contacts(pair), x_col))),
                 t_y := track(wire(net("y"), contacts(pair), y_pin)),
                 ground := rail(net("vss"), contacts(pair), to = ["left", "right"]),
             ],

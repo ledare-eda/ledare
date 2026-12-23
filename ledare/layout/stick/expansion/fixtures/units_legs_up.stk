@@ -28,7 +28,7 @@ layout(
                 units := capacitor_units("C1 C2", legs = "up"),
             ],
             straps = [
-                strap(net("outp"), p_col, contacts(units), layer = "m5"),
+                strap(net("outp"), contacts(units), p_col, layer = "m5"),
                 strap(net("outn"), contacts(units), n_col, layer = "m5"),
             ],
         ),

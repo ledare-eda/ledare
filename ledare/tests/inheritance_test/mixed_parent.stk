@@ -27,13 +27,13 @@ layout(
                 x1 := cell(
                     part("X1"),
                     above = [
-                        t_xd := track(wire(net("d"), d_col, contacts(x1), layer = "m4")),
+                        t_xd := track(wire(net("d"), contacts(x1), d_col, layer = "m4")),
                         t_xs := track(wire(net("s"), contacts(x1), s_col, layer = "m4")),
                         t_xg := track(wire(net("g"), contacts(x1), g_col, layer = "m4")),
                     ],
                 ),
                 ground := rail(net("s"), contacts(m_own), s_col),
-                t_d := track(wire(net("d"), d_col, contacts(m_own))),
+                t_d := track(wire(net("d"), contacts(m_own), d_col)),
                 m_own := row("M_OWN", sd = "up"),
                 t_g := track(wire(net("g"), gate(m_own), g_col)),
             ],

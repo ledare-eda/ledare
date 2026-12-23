@@ -248,7 +248,7 @@ pub fn run_a_trunk_and_its_landing_lower_through_a_stop_between() {
     }
 }
 
-pub fn run_two_landings_in_one_wires_brackets_lower_in_their_order() {
+pub fn run_two_landings_in_one_wires_among_lower_in_their_order() {
     for pdk in PDKS {
         let f = ok_lower("order_landings", pdk, false);
         assert!(

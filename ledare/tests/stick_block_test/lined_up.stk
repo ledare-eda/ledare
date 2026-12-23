@@ -33,7 +33,7 @@ layout(
                     ],
                     below = [
                         t_ub := track(
-                            wire(net("d"), d_col, contacts(upper), layer = "m4"),
+                            wire(net("d"), contacts(upper), d_col, layer = "m4"),
                             wire(net("mid"), contacts(upper), mid_col, layer = "m4"),
                         ),
                         t_us := track(wire(net("s"), contacts(upper, continues = True), s_col)),
@@ -46,7 +46,7 @@ layout(
                         t_ls := track(wire(net("s"), contacts(lower, continues = True), s_col)),
                         t_lm := track(wire(net("mid"), contacts(lower), mid_col, layer = "m4")),
                     ],
-                    below = [t_lg := track(wire(net("d"), d_col, contacts(lower), layer = "m4"))],
+                    below = [t_lg := track(wire(net("d"), contacts(lower), d_col, layer = "m4"))],
                 ),
             ],
         ),

@@ -35,11 +35,11 @@ fn pair_frame(symmetry: &str) -> String {
                 right_end(pair, ground),
             ],
             rows = [
-                t_high := track(wire(net(\"outn\"), outn_col, end()), wire(net(\"outp\"), end(), outp_col)),
-                t_low := track(wire(net(\"outn\"), outn_col, end()), wire(net(\"outp\"), end(), outp_col)),
+                t_high := track(wire(net(\"outn\"), outn_col, free_end(\"right\")), wire(net(\"outp\"), outp_col, free_end(\"left\"))),
+                t_low := track(wire(net(\"outn\"), outn_col, free_end(\"right\")), wire(net(\"outp\"), outp_col, free_end(\"left\"))),
                 t_out := track(
-                    wire(net(\"outn\"), [contacts(left(pair)), outn_col]),
-                    wire(net(\"outp\"), [contacts(right(pair)), outp_col]),
+                    wire(net(\"outn\"), among(contacts(left(pair)), outn_col)),
+                    wire(net(\"outp\"), among(contacts(right(pair)), outp_col)),
                 ),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 ground := rail(net(\"vss\")),
@@ -51,61 +51,6 @@ fn pair_frame(symmetry: &str) -> String {
 )
 "
     )
-}
-
-/// Empty brackets among a strap's joins count as none: written after a
-/// strap's bracketed joins, they leave its images as they are, as they
-/// stand nowhere for the bracket to leave toward.
-#[test]
-fn empty_brackets_after_a_straps_bracket_leave_its_images() {
-    use variant::{Half, Line, Place, Point, Set};
-    let frame = |extra: &str| {
-        format!(
-            "layout(
-    frames = [
-        frame(
-            columns = [
-                left_end(pair, ground),
-                outn_col := column(net(\"outn\"), to = \"top\"),
-                outp_col := column(net(\"outp\"), to = \"top\"),
-                right_end(pair, ground),
-            ],
-            rows = [
-                pair := row(\"M1 | M2\", sd = \"up\"),
-                ground := rail(net(\"vss\")),
-            ],
-            straps = [
-                strap(net(\"outn\"), [contacts(left(pair)), outn_col]{extra}, layer = \"m1\"),
-                strap(net(\"outp\"), [contacts(right(pair)), outp_col], layer = \"m1\"),
-            ],
-            symmetry = [mirror_x(nets = {{net(\"outn\"): net(\"outp\")}}, columns = {{outn_col: outp_col}})],
-        ),
-    ],
-)
-"
-        )
-    };
-    let (v, plain) = symmetry_of(&frame(""));
-    let (_, bracketed) = symmetry_of(&frame(", []"));
-    let set = |half, net: &str| Set {
-        of: variant::Of {
-            band: id(&v, "pair"),
-            half: Some(half),
-        },
-        net: net.to_string(),
-        gate: false,
-    };
-    let on = |set: Set| Point {
-        line: Line::Line(id(&v, "pair")),
-        place: Place::Set(set),
-    };
-    let joins = (on(set(Half::Left, "outn")), on(set(Half::Right, "outp")));
-    assert!(
-        plain[0].judged.images.contains(&joins),
-        "{:?}",
-        plain[0].judged.images
-    );
-    assert_eq!(plain[0].judged.images, bracketed[0].judged.images);
 }
 
 #[test]
@@ -302,8 +247,8 @@ def comparator():
                         part(\"XC\"),
                         above = [
                             t := track(
-                                wire(net(\"topp\"), contacts(cmp), tp),
-                                wire(net(\"topn\"), contacts(cmp), tn),
+                                wire(net(\"topp\"), in_order(contacts(cmp), tp)),
+                                wire(net(\"topn\"), in_order(contacts(cmp), tn)),
                             ),
                         ],
                     ),
@@ -515,5 +460,74 @@ fn a_strap_between_rows_holds_its_layer_at_each_set_that_it_lands_on() {
             .message
             .starts_with("this mirror_x pairs none of the 8 points")),
         "{refused:?}"
+    );
+}
+
+/// The directions of the joins of a run held as `items`, each a set by its number
+/// or a column by its letter, with the sets that each column stands right of and
+/// left of: each join's as `<`, `>` or both.
+fn directions(
+    items: &[variant::Item<&'static str>],
+    sides: &[(&str, &[u32], &[u32])],
+) -> Vec<String> {
+    use super::{Dir, Unit};
+    let range = |n: u32| Span::new(n, n + 1);
+    let column = |name: &str| variant::Id(u32::from(name.as_bytes()[0]));
+    let sides = (sides.iter())
+        .map(|&(name, right_of, left_of)| {
+            let of = |sets: &[u32]| sets.iter().map(|&n| range(n)).collect();
+            let sides = variant::Sides {
+                right_of: of(right_of),
+                left_of: of(left_of),
+                ..Default::default()
+            };
+            (column(name), sides)
+        })
+        .collect();
+    let found = super::horizontal(items, &sides, &[], |join| match join.parse() {
+        Ok(n) => Unit::Set(range(n)),
+        Err(_) => Unit::Column(column(join)),
+    });
+    let word = |dir: &Dir| if *dir == Dir::Left { '<' } else { '>' };
+    found
+        .iter()
+        .map(|dirs| dirs.iter().map(word).collect())
+        .collect()
+}
+
+#[test]
+fn a_wire_leaves_an_open_column_toward_what_holds_it() {
+    use variant::Item::{Group, One, Open};
+    // Contacts and a column with no side of them: the rows and the lowering say
+    // which way.
+    assert_eq!(
+        directions(&[One("1"), Open("a")], &[("a", &[], &[])]),
+        ["", ""]
+    );
+    // One right of the first set and left of the second, on the way between them.
+    assert_eq!(
+        directions(
+            &[One("1"), One("2"), One("3"), Open("a")],
+            &[("a", &[1], &[2])]
+        ),
+        [">", "<", "", "<>"]
+    );
+    // Two one after the other, in the order of `columns`.
+    assert_eq!(
+        directions(
+            &[One("1"), Open("a"), Open("b")],
+            &[("a", &[], &[]), ("b", &[], &[])]
+        ),
+        ["", ">", "<"]
+    );
+    // One beside a column that parts the run, toward it.
+    assert_eq!(
+        directions(&[One("1"), Open("a"), One("b")], &[("a", &[], &[])]),
+        [">", ">", "<"]
+    );
+    // An `among` whose column stands beyond another's contacts.
+    assert_eq!(
+        directions(&[Group(vec!["1", "a"]), One("2")], &[("a", &[2], &[])]),
+        ["<", "<", ">"]
     );
 }

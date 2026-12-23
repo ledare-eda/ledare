@@ -49,9 +49,9 @@ layout(
                 ),
             ],
             straps = [
-                strap(net("vss"), vss_left, contacts(r3_top)),
+                strap(net("vss"), contacts(r3_top), vss_left),
                 strap(net("vss"), vss_left, r3_body, layer = "m2"),
-                strap(net("vss"), vss_left, contacts(r1_top)),
+                strap(net("vss"), contacts(r1_top), vss_left),
                 strap(net("vss"), vss_left, r1_body, layer = "m2"),
                 strap(net("vss"), vss_left, mid, layer = "m2"),
                 strap(net("vss"), mid, vss_right, layer = "m2"),

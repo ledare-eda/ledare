@@ -111,16 +111,16 @@ layout(
                 right_end(pair, ground),
             ],
             rows = [
-                t_in := track(wire(net(\"inp\"), inp_col, end()), wire(net(\"inn\"), end(), inn_col)),
+                t_in := track(wire(net(\"inp\"), inp_col, free_end(\"right\")), wire(net(\"inn\"), inn_col, free_end(\"left\"))),
                 t_out := track(
-                    wire(net(\"outn\"), [contacts(pair), outn_col]),
-                    wire(net(\"outp\"), [contacts(pair), outp_col]),
+                    wire(net(\"outn\"), among(contacts(pair), outn_col)),
+                    wire(net(\"outp\"), among(contacts(pair), outp_col)),
                 ),
-                t_tail := track(wire(net(\"tail\"), [contacts(pair), tail_col])),
+                t_tail := track(wire(net(\"tail\"), among(contacts(pair), tail_col))),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 t_gates := track(
-                    wire(net(\"inp\"), [gate(pair), inp_col]),
-                    wire(net(\"inn\"), [gate(pair), inn_col]),
+                    wire(net(\"inp\"), among(gate(pair), inp_col)),
+                    wire(net(\"inn\"), among(gate(pair), inn_col)),
                 ),
                 ground := rail(net(\"vss\")),
             ],
@@ -185,7 +185,7 @@ layout(
     for said in [
         "listed_kinds.stk:16:57: the free end of a wire on \"inp\" on `t_in` is placed by no symmetry \
          statement: the statement at line 30 pairs it with free ends alone",
-        "listed_kinds.stk:16:82: the free end of a wire on \"inn\" on `t_in` is placed by no symmetry \
+        "listed_kinds.stk:16:103: the free end of a wire on \"inn\" on `t_in` is placed by no symmetry \
          statement: the statement at line 30 pairs it with free ends alone",
     ] {
         assert_eq!(out.matches(said).count(), 1, "{said}\n{out}");
@@ -214,7 +214,8 @@ layout(
     let fails = run(&runfiles, "order", true);
     let out = String::from_utf8_lossy(&fails.stdout);
     assert_eq!(fails.status.code(), Some(1), "{out}");
-    let diagnostic = "order.stk:24:67: `end()` is a wire's first join or its last \
+    let diagnostic = "order.stk:33:61: this column is in an `among` with contacts or gate \
+                      straps of `tail`, but `columns` doesn't stand it within their ends \
                       (in fixture on gf180mcuD, fixture on sky130A)";
     assert_eq!(out.matches(diagnostic).count(), 1, "{out}");
     assert!(out.ends_with("order.stk: 0 of 2 variants pass\n"), "{out}");

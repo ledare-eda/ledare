@@ -39,13 +39,13 @@ def both():
                         above = [
                             t_ag := track(wire(net("g"), contacts(a), g_col, layer = "m4")),
                             t_as := track(wire(net("s"), contacts(a), s_col, layer = "m4")),
-                            t_ad := track(wire(net("d"), d_col, contacts(a), layer = "m4")),
+                            t_ad := track(wire(net("d"), contacts(a), d_col, layer = "m4")),
                         ],
                     ),
                     b := cell(
                         held(),
                         above = [
-                            t_bd := track(wire(net("d"), d_col, contacts(b), layer = "m4")),
+                            t_bd := track(wire(net("d"), contacts(b), d_col, layer = "m4")),
                             t_bs := track(wire(net("s"), contacts(b), s_col, layer = "m4")),
                             t_bg := track(wire(net("g"), contacts(b), g_col, layer = "m4")),
                         ],
@@ -96,7 +96,7 @@ def ringed():
                     m := row(
                         "M1",
                         above = [t_g := track(wire(net("g"), gate(m), g_col))],
-                        below = [t_d := track(wire(net("d"), d_col, contacts(m)))],
+                        below = [t_d := track(wire(net("d"), contacts(m), d_col))],
                         sd = "down",
                     ),
                     ring_bottom := rail(net("s"), contacts(m), s_col, ring = ring_top),

@@ -22,7 +22,7 @@ layout(
                 shared := diodes("D4", shared_body := rail(net("vss"), vss_col)),
             ],
             straps = [
-                strap(net("g"), [contacts(well), g_col]),
+                strap(net("g"), among(contacts(well), g_col)),
                 strap(net("vss"), contacts(shared), vss_col),
             ],
             symmetry = [

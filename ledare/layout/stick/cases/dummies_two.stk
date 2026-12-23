@@ -21,12 +21,12 @@ layout(
             rows = [
                 m1 := row(
                     "M1",
-                    above = [t_g := track(wire(net("g"), g_pin, gate(m1)))],
+                    above = [t_g := track(wire(net("g"), in_order(g_pin, gate(m1))))],
                     sd = "down",
                     dummies = p().dummies,
                     butted = p().butted,
                 ),
-                t_a := track(wire(net("a"), contacts(m1), a_pin)),
+                t_a := track(wire(net("a"), in_order(contacts(m1), a_pin))),
                 taps := rail(net("vss"), contacts(m1), vss_pin),
             ],
         ),

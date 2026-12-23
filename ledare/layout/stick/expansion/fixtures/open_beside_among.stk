@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    `x` within the contacts of two rows that face each other, and `y`, right of it, left of the
+    lower row's, as `columns` writes it: `x` lands on the one contact left of `y`.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, ground),
+                x := column(net("tail"), to = "top"),
+                y := column(net("tail"), to = "top"),
+                left_end(lower),
+                right_end(upper, lower, ground),
+            ],
+            rows = [
+                upper := row("M0", sd = "down"),
+                t_tail := track(wire(net("tail"), among(contacts(upper), contacts(lower), x), y)),
+                lower := row("MB M9", sd = "up"),
+                ground := rail(net("vss")),
+            ],
+        ),
+    ],
+)

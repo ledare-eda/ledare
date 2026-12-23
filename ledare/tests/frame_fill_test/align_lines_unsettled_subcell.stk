@@ -117,7 +117,7 @@ layout(
                 right_end(bias_row, ground_c),
             ],
             rows = [
-                t_bias := track(wire(net("bias"), [gate(bias_row), bias_col])),
+                t_bias := track(wire(net("bias"), among(gate(bias_row), bias_col))),
                 bias_row := row("M5", sd = "down"),
                 ground_c := rail(net("vss"), contacts(bias_row)),
             ],

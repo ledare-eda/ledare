@@ -32,8 +32,10 @@ layout(
                 t_upper := track(
                     wire(
                         net("tail"),
-                        [contacts(left(upper)), l_col],
-                        [contacts(right(upper)), r_col],
+                        in_order(
+                            among(contacts(left(upper)), l_col),
+                            among(contacts(right(upper)), r_col),
+                        ),
                     ),
                 ),
                 tail := row(
@@ -44,7 +46,11 @@ layout(
                 t_tail := track(
                     wire(
                         net("tail"),
-                        [contacts(tail), via(l_col, cuts = "two_x"), via(r_col, cuts = "two_x")],
+                        among(
+                            contacts(tail),
+                            via(l_col, cuts = "two_x"),
+                            via(r_col, cuts = "two_x"),
+                        ),
                     ),
                 ),
                 taps := rail(net("vss"), contacts(tail)),

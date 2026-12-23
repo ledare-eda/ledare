@@ -28,6 +28,7 @@ _GOLDEN_SPDX = "//tools/lint:gpl_3_golden_spdx"
 rust_library(
     name = "stick_frontend",
     srcs = [
+        "canonical.rs",
         "checks.rs",
         "checks/access.rs",
         "checks/access_tests.rs",
@@ -57,6 +58,7 @@ rust_library(
         "evaluate_tests.rs",
         "facts.rs",
         "facts_tests.rs",
+        "held.rs",
         "interface_tests.rs",
         "lib.rs",
         "lists.rs",
@@ -77,6 +79,7 @@ rust_library(
         "tests/capacitor_tiles_tests.rs",
         "tests/fixtures.rs",
         "tests/foreign_columns_tests.rs",
+        "tests/join_forms_tests.rs",
         "tests/mirror_pairs_tests.rs",
         "tests/passive_rows_tests.rs",
         "tests/pin_filters_tests.rs",
@@ -139,9 +142,12 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate = ":stick_frontend",
-    data = [":stick_test_descriptors"],
+    data = [":stick_test_descriptors"] + glob(["check_fixtures/*.stk"]),
     edition = RUST_EDITION,
-    env = {"STICK_TEST_DESCRIPTORS": "$(rlocationpath :stick_test_descriptors)"},
+    env = {
+        "STICK_CHECK_FIXTURES": "$(rlocationpath check_fixtures/order.stk)",
+        "STICK_TEST_DESCRIPTORS": "$(rlocationpath :stick_test_descriptors)",
+    },
     deps = ["@rules_rust//rust/runfiles"],
 )
 

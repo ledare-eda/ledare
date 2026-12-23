@@ -42,8 +42,8 @@ layout(
                 lower := cell(part("X2")),
             ],
             straps = [
-                strap(net("vdd"), c_vdd, contacts(upper, continues = True), layer = "m1"),
-                strap(net("vdd"), c_vdd, contacts(lower, continues = True), layer = "m1"),
+                strap(net("vdd"), contacts(upper, continues = True), c_vdd, layer = "m1"),
+                strap(net("vdd"), contacts(lower, continues = True), c_vdd, layer = "m1"),
                 strap(net("vss"), contacts(upper, continues = True), c_vss, layer = "m1"),
                 strap(net("vss"), contacts(lower, continues = True), c_vss, layer = "m1"),
             ],

@@ -31,14 +31,14 @@
 //!   run's end, the next rail pin or a pin on the run's metal that it
 //!   doesn't continue; of
 //!   each column that it lists, the via or junction where the column joins
-//!   it; of an `end()`, a junction that reaches toward its images; and of
+//!   it; of a `free_end`, a junction that reaches toward its images; and of
 //!   each edge in its `to`, a boundary. Its run is a segment between each
 //!   two of those that stand next to each other: a column where the text
 //!   writes it, and the contacts between the columns as the rows place
-//!   them. A column in brackets with contacts or gate straps lands on the
+//!   them. A column in an `among` with contacts or gate straps lands on the
 //!   run between the vias of the first and the last of them that stand
-//!   where the text puts the column against the joins outside its brackets
-//!   (`Via.on`; [`brackets`]), as `Design.land` lands one, and a column
+//!   where the text puts the column against the joins outside its `among`
+//!   (`Via.on`; [`among`]), as `Design.land` lands one, and a column
 //!   `centred_on` them rises from the
 //!   middle one, or lands between the middle two, as a collector's spine;
 //! - of a column ([`joins`]), its segments between the vias and junctions
@@ -141,8 +141,8 @@ use stick_frontend::{Diagnostic, Facts, Span};
 use crate::contacts::{self, Placed};
 use crate::lines::Lines;
 
-#[path = "brackets.rs"]
-mod brackets;
+#[path = "among.rs"]
+mod among;
 #[path = "classes.rs"]
 mod classes;
 #[path = "feet.rs"]
@@ -341,6 +341,8 @@ fn expand_pass(
         feet: Vec::new(),
         orders: Vec::new(),
         on_metal: Vec::new(),
+        open_ends: Vec::new(),
+        landings: Vec::new(),
         points: BTreeMap::new(),
         correspondences: Vec::new(),
         paired: BTreeSet::new(),
@@ -794,6 +796,14 @@ pub(crate) struct Expander<'a> {
     /// Each run's and rail's layer and the nodes on its metal there: its
     /// stops and its landings.
     on_metal: Vec<(String, BTreeSet<String>)>,
+    /// The free ends of the runs that nothing holds, which the symmetry statements
+    /// that pair what stands on a run pair with its image's
+    /// ([`Expander::pair_open_ends`]).
+    open_ends: Vec<run::OpenEnds>,
+    /// Each two columns that land on one run where its pieces don't order them,
+    /// which an order holds in the order of `columns`
+    /// ([`Expander::landings_orders`]).
+    landings: Vec<run::Landings>,
     /// What the joins made of the points of the symmetry statements, but
     /// their columns' stations.
     points: BTreeMap<Point, symmetry::Made>,
@@ -1251,7 +1261,7 @@ impl<'a> Expander<'a> {
             Join::Via(via) => self.via_name(*via),
             Join::Contacts(contacts) => self.contacts_join_name(contacts),
             Join::Gate(gate) => format!("{}.gate", self.of_name(&gate.of)),
-            Join::End(_) => "end".to_string(),
+            Join::End(..) => "end".to_string(),
         }
     }
 
@@ -1884,8 +1894,8 @@ mod align_lines_tests;
 mod bound_lines_tests;
 
 #[cfg(test)]
-#[path = "brackets_tests.rs"]
-mod brackets_tests;
+#[path = "among_tests.rs"]
+mod among_tests;
 
 #[cfg(test)]
 #[path = "columns_on_cells_pins_tests.rs"]

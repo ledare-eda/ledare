@@ -84,9 +84,9 @@ provenance:
   mirror.vss.gate.2: current_mirror.stk:32:57: one of `mirror`'s gate straps of "vss"
   t_vss.vss/mirror.vss.gate.2.via: current_mirror.stk:32:57: the via of the wire of "vss" on `t_vss` over one of `mirror`'s gate straps of "vss"
   vss@t_vss: current_mirror.stk:32:71: the via where `vss` joins the wire of "vss" on `t_vss`
-  mirror.iin.gate.0: current_mirror.stk:33:58: one of `mirror`'s gate straps of "iin"
-  t_iin.iin/mirror.iin.gate.0.via: current_mirror.stk:33:58: the via of the wire of "iin" on `t_iin` over one of `mirror`'s gate straps of "iin"
-  iin@t_iin: current_mirror.stk:33:72: the landing of `iin` on the wire of "iin" on `t_iin` among the sets in its brackets
+  mirror.iin.gate.0: current_mirror.stk:33:63: one of `mirror`'s gate straps of "iin"
+  t_iin.iin/mirror.iin.gate.0.via: current_mirror.stk:33:63: the via of the wire of "iin" on `t_iin` over one of `mirror`'s gate straps of "iin"
+  iin@t_iin: current_mirror.stk:33:77: the landing of `iin` on the wire of "iin" on `t_iin` beside its contacts
   mirror.iout.sd.4: current_mirror.stk:38:59: one of `mirror`'s contacts of "iout"
   iout/mirror.iout.sd.4.via: current_mirror.stk:38:59: the via of the wire of "iout" on `t_iout` over one of `mirror`'s contacts of "iout"
   mirror.iout.sd.5: current_mirror.stk:38:59: one of `mirror`'s contacts of "iout"
@@ -108,7 +108,7 @@ provenance:
   t_vss.vss/mirror.vss.gate.2.escape: current_mirror.stk:32:57: the escape from one of `mirror`'s gate straps of "vss" to the wire of "vss" on `t_vss`
   t_vss.vss/mirror.vss.gate.1-mirror.vss.gate.2: current_mirror.stk:32:40: a piece of the wire of "vss" on `t_vss`
   t_vss.vss/mirror.vss.gate.2-vss: current_mirror.stk:32:40: a piece of the wire of "vss" on `t_vss`
-  t_iin.iin/mirror.iin.gate.0.escape: current_mirror.stk:33:58: the escape from one of `mirror`'s gate straps of "iin" to the wire of "iin" on `t_iin`
+  t_iin.iin/mirror.iin.gate.0.escape: current_mirror.stk:33:63: the escape from one of `mirror`'s gate straps of "iin" to the wire of "iin" on `t_iin`
   iout/mirror.iout.sd.4.escape: current_mirror.stk:38:59: the escape from one of `mirror`'s contacts of "iout" to the wire of "iout" on `t_iout`
   iout/mirror.iout.sd.5.escape: current_mirror.stk:38:59: the escape from one of `mirror`'s contacts of "iout" to the wire of "iout" on `t_iout`
   iout/mirror.iout.sd.4-mirror.iout.sd.5: current_mirror.stk:38:33: a piece of the wire of "iout" on `t_iout`
@@ -118,7 +118,7 @@ provenance:
   strap.iin.mirror-mirror.gate/mirror.iin.sd.3: current_mirror.stk:43:35: the diode strap.iin.mirror-mirror.gate's strap from one of `mirror`'s contacts of "iin" to its gate straps
   t_vss.vss/mirror.vss.gate.1: current_mirror.stk:32:57: the access from the wire of "vss" on `t_vss` to one of `mirror`'s gate straps of "vss"
   t_vss.vss/mirror.vss.gate.2: current_mirror.stk:32:57: the access from the wire of "vss" on `t_vss` to one of `mirror`'s gate straps of "vss"
-  t_iin.iin/mirror.iin.gate.0: current_mirror.stk:33:58: the access from the wire of "iin" on `t_iin` to one of `mirror`'s gate straps of "iin"
+  t_iin.iin/mirror.iin.gate.0: current_mirror.stk:33:63: the access from the wire of "iin" on `t_iin` to one of `mirror`'s gate straps of "iin"
   iout/mirror.iout.sd.4: current_mirror.stk:38:59: the access from the wire of "iout" on `t_iout` to one of `mirror`'s contacts of "iout"
   iout/mirror.iout.sd.5: current_mirror.stk:38:59: the access from the wire of "iout" on `t_iout` to one of `mirror`'s contacts of "iout"
   left_to_right(iin, vss)/iin/t_iin-top/vss/upper-top: current_mirror.stk:25:17: the order of `iin` left of `vss`, as `columns` writes them and their metal on m3 overlaps in height

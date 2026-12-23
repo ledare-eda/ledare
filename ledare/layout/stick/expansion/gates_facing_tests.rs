@@ -3,7 +3,7 @@
 
 //! Tests of two rows' gate straps that face each other across a track, on the
 //! fixtures' MA and MB: which construction or fallback joins them, and a
-//! column beside them or in brackets with them.
+//! column beside them or in an `among` with them.
 
 use expansion_rust_proto::ledare::stick::Expanded;
 use graph_rust_proto::ledare::routing::node;
@@ -266,10 +266,10 @@ fn gates_facing_with_a(joins: &str) -> String {
 
 #[test]
 fn a_pair_beside_a_column_lands_on_the_track_between_the_column_and_a_free_end() {
-    // The column written after both: the pair's vias land between a free
-    // left end and the column's station, the run's one piece, whatever the
-    // lowering chooses. No piece ends at either strap's via.
-    let text = gates_facing_with_a("gate(upper), gate(lower), a");
+    // The column right of both: the pair's vias land between a free left end
+    // and the column's station, the run's one piece, whatever the lowering
+    // chooses. No piece ends at either strap's via.
+    let text = gates_facing_with_a("in_order(gate(upper), gate(lower), a)");
     let (found, _) = gates_facing_on(&text, 465, Some(230)).unwrap();
     closed(&found);
     let graph = found.graph.as_option().unwrap();
@@ -306,22 +306,22 @@ fn a_pair_beside_a_column_lands_on_the_track_between_the_column_and_a_free_end()
 }
 
 #[test]
-fn a_column_in_brackets_with_one_of_two_gate_straps_that_share_a_via_is_refused() {
+fn a_column_among_one_of_two_gate_straps_that_share_a_via_is_refused() {
     // The overlap above, one via on both gate straps, kept by the upper one,
-    // with `a` in brackets with the upper one's join and the lower one's
-    // written after the brackets: the shared via is the lower one's stop
-    // too, so `a` can't land on it and stand left of the lower one.
-    let text = gates_facing_with_a("[gate(upper), a], gate(lower)");
+    // with `a` in an `among` with the upper one's join and the lower one's
+    // right of it: the shared via is the lower one's stop too, so `a` can't
+    // land on it and stand left of the lower one.
+    let text = gates_facing_with_a("in_order(among(gate(upper), a), gate(lower))");
     let refused = gates_facing_on(&text, 460, Some(690))
         .err()
         .unwrap_or_default();
     let message = "the rows place `lower`'s gate straps of \"bias\" at or left of `upper`'s gate \
-                   straps of \"bias\", which the wire of \"bias\" on `t_bias` writes before it in \
-                   brackets with `a`, so the column can't stand among them and left of it: write \
-                   the joins in the order that the rows place them";
+                   straps of \"bias\", but `a` stands among the latter and left of the former on \
+                   the wire of \"bias\" on `t_bias`, so it has no place there: say an order that \
+                   the rows keep";
     assert_eq!(refused, [message], "{refused:#?}");
-    // In brackets with both, `a` lands on the via that they share.
-    let text = gates_facing_with_a("[gate(upper), gate(lower), a]");
+    // In an `among` with both, `a` lands on the via that they share.
+    let text = gates_facing_with_a("among(gate(upper), gate(lower), a)");
     let (found, _) = gates_facing_on(&text, 460, Some(690)).unwrap();
     closed(&found);
     assert_eq!(landings(&found).len(), 1);

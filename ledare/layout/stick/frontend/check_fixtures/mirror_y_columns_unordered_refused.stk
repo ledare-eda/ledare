@@ -12,7 +12,7 @@ layout(
             ],
             rows = [
                 upper := row("M1", sd = "down"),
-                t_up := track(wire(net("outn"), contacts(upper), on_c)),
+                t_up := track(wire(net("outn"), in_order(contacts(upper), on_c))),
                 ground := rail(net("vss")),
                 t_dn := track(wire(net("outp"), contacts(lower), op_c)),
                 lower := row("M2", sd = "up"),

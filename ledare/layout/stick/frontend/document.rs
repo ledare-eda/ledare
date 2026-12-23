@@ -925,7 +925,7 @@ pub struct Track {
 pub struct Wire {
     /// The wire's net.
     pub net: Spanned<String>,
-    /// Its joins, left to right.
+    /// What it joins, in the reader's order ([`crate::canonical`]).
     pub joins: Vec<Item<Join>>,
     /// Its layer.
     pub layer: Option<Formula<Option<types::Layer>>>,
@@ -939,22 +939,80 @@ pub struct Wire {
     pub range: Span,
 }
 
-/// A join, or joins in square brackets, which stand among each other.
+/// What a wire or a strap lists: a join, or joins with where its columns stand
+/// against its contacts and gate straps.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Item<J> {
-    /// One join.
+    /// One join, which says only that the two are connected.
     One(J),
-    /// `[a, b, ...]`.
-    Group(Group<J>),
+    /// `among(...)`.
+    Among(Group<J>),
+    /// `in_order(...)`.
+    InOrder(InOrder<J>),
 }
 
-/// Joins in square brackets.
+/// `among(join, ...)`: each column stands at or between the outermost contacts
+/// and gate straps beside it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Group<J> {
-    /// The joins.
+    /// The joins, contacts and gate straps before columns.
     pub joins: Vec<J>,
-    /// The brackets.
+    /// The call.
     pub range: Span,
+}
+
+/// `in_order(item, ...)`: each column stands right of the contacts and gate
+/// straps in the items before its own, and left of those in the items after.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InOrder<J> {
+    /// The items, left to right.
+    pub items: Vec<InOrderItem<J>>,
+    /// The call.
+    pub range: Span,
+}
+
+/// An item of an `in_order`: a join, or an `among`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum InOrderItem<J> {
+    /// One join.
+    One(J),
+    /// `among(...)`.
+    Among(Group<J>),
+}
+
+impl<J> InOrderItem<J> {
+    /// Its joins.
+    pub fn joins(&self) -> &[J] {
+        match self {
+            InOrderItem::One(join) => std::slice::from_ref(join),
+            InOrderItem::Among(group) => &group.joins,
+        }
+    }
+}
+
+impl<J> Item<J> {
+    /// Its joins, those of the groups in it too.
+    pub fn joins(&self) -> Vec<&J> {
+        match self {
+            Item::One(join) => vec![join],
+            Item::Among(group) => group.joins.iter().collect(),
+            Item::InOrder(list) => list.items.iter().flat_map(InOrderItem::joins).collect(),
+        }
+    }
+
+    /// The ranges of its calls, of the groups in it too.
+    pub fn groups(&self) -> Vec<Span> {
+        match self {
+            Item::One(_) => Vec::new(),
+            Item::Among(group) => vec![group.range],
+            Item::InOrder(list) => std::iter::once(list.range)
+                .chain(list.items.iter().filter_map(|item| match item {
+                    InOrderItem::One(_) => None,
+                    InOrderItem::Among(group) => Some(group.range),
+                }))
+                .collect(),
+        }
+    }
 }
 
 /// A wire's join.
@@ -968,8 +1026,9 @@ pub enum Join {
     Contacts(Contacts),
     /// `gate(of)`.
     Gate(Gate),
-    /// `end()`: the wire ends here at nothing.
-    End(Span),
+    /// `free_end("left")` or `free_end("right")`: the wire ends on that side at
+    /// nothing.
+    End(Side, Span),
 }
 
 /// `via(column, cuts = ...)`: a join with a column, written so where it says

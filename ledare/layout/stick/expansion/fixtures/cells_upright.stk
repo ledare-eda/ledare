@@ -14,7 +14,7 @@ layout(
                 stages := cell(part("X2"), turned = 90),
             ],
             straps = [
-                strap(net("vss"), [contacts(stages), up], layer = "m1"),
+                strap(net("vss"), among(contacts(stages), up), layer = "m1"),
             ],
         ),
     ],

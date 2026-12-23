@@ -43,11 +43,11 @@ layout(
                 ),
             ],
             straps = [
-                strap(net("vin"), vin_pin, contacts(chain, cuts = landing_cuts), layer = end_layer),
+                strap(net("vin"), contacts(chain, cuts = landing_cuts), vin_pin, layer = end_layer),
                 strap(net("top1"), contacts(chain, cuts = landing_cuts), layer = chain_layer),
                 strap(
                     net("out"),
-                    [contacts(chain, cuts = landing_cuts), out_pin],
+                    among(contacts(chain, cuts = landing_cuts), out_pin),
                     layer = chain_layer,
                 ),
                 strap(

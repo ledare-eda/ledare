@@ -47,7 +47,7 @@ use stick_frontend::variant::{
     Def, Edge, Id, Item, Join, Landing, Line, Of, Place, Point, RailJoin, Set, Strap, StrapJoin,
 };
 
-use super::run::{Part, Run};
+use super::run::{Held, Part, Run};
 use super::stations::{StrapKind, strap_kind};
 use super::{Expander, StrapMade, Taken};
 use crate::contacts::{layer_of, window};
@@ -106,10 +106,10 @@ impl<'a> Expander<'a> {
                             range: g.range,
                         },
                         Join::Via(via) => Part::Column(*via),
-                        Join::End(range) => Part::End(*range),
+                        Join::End(side, range) => Part::End(*side, *range),
                     })
                     .collect();
-                (matches!(item, Item::Group(_)), parts)
+                (Held::of(item), parts)
             })
             .collect();
         let run = Run {
@@ -120,6 +120,7 @@ impl<'a> Expander<'a> {
             wire: Some(id),
             line: wire.track,
             items,
+            sides: wire.sides.clone(),
             to: wire.to.clone(),
             range,
             words: format!("the wire of {:?} on {}", wire.net, variant.name(wire.track)),
@@ -504,7 +505,7 @@ impl<'a> Expander<'a> {
                                 }
                             })
                             .collect();
-                        (matches!(item, Item::Group(_)), parts)
+                        (Held::of(item), parts)
                     })
                     .collect();
                 let run = Run {
@@ -515,6 +516,7 @@ impl<'a> Expander<'a> {
                     wire: None,
                     line,
                     items,
+                    sides: strap.sides.clone(),
                     to: Vec::new(),
                     range: strap.range,
                     words: format!("the strap {name}"),

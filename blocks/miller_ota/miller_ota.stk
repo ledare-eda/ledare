@@ -84,20 +84,20 @@ layout(
             ],
             rows = [
                 t3 := track(
-                    wire(net("inn"), inn_left, end()),
+                    wire(net("inn"), inn_left, free_end("right")),
                     wire(net("inp"), inp_step, inp_right),
                 ),
                 t_inp_inn := track(
                     wire(net("inp"), inp_left, inp_step),
-                    wire(net("inn"), end(), inn_right),
+                    wire(net("inn"), inn_right, free_end("left")),
                 ),
                 t_inp_inn_2 := track(
-                    wire(net("inp"), inp_left, end()),
+                    wire(net("inp"), inp_left, free_end("right")),
                     wire(net("inn"), inn_step, inn_right),
                 ),
                 t0 := track(
                     wire(net("inn"), inn_left, inn_step),
-                    wire(net("inp"), end(), inp_right),
+                    wire(net("inp"), inp_right, free_end("left")),
                 ),
                 top := rail(
                     net("vdd"),
@@ -107,14 +107,16 @@ layout(
                     vdd_link_top := via(vdd_link),
                     width = p().rail_width,
                 ),
-                t_tail_tail := track(wire(net("tail"), tail_left, contacts(tail), tail_right)),
+                t_tail_tail := track(
+                    wire(net("tail"), in_order(tail_left, contacts(tail), tail_right)),
+                ),
                 tail := row("M5 M8 | M8 M5", sd = "up", dummies = 1, butted = True),
                 t_ibias_tail := track(
                     wire(
                         net("ibias"),
-                        end(),
-                        [gate(tail), ibias],
+                        among(gate(tail), ibias),
                         ibias_link_tail := via(ibias_link),
+                        free_end("left"),
                     ),
                 ),
                 well_tail := rail(
@@ -125,28 +127,28 @@ layout(
                     width = p().rail_width,
                 ),
                 t_g1_far := track(
-                    wire(net("inp"), inp_left, gate(left(quad1))),
+                    wire(net("inp"), gate(left(quad1)), inp_left),
                     wire(net("inn"), gate(right(quad1)), inn_right),
                 ),
                 t_g1_near := track(
-                    wire(net("inn"), inn_left, gate(left(quad1))),
+                    wire(net("inn"), gate(left(quad1)), inn_left),
                     wire(net("inp"), gate(right(quad1)), inp_right),
                 ),
                 quad1 := row("M1 M2 | M1 M2", sd = "down", dummies = 1),
-                t_x1 := track(wire(net("x"), [contacts(quad1), x])),
-                t_y1 := track(wire(net("y"), [contacts(quad1), y])),
+                t_x1 := track(wire(net("x"), among(contacts(quad1), x))),
+                t_y1 := track(wire(net("y"), among(contacts(quad1), y))),
                 t_tail_pair := track(
-                    wire(net("tail"), tail_left, contacts(quad1), contacts(quad2), tail_right),
+                    wire(net("tail"), contacts(quad1), contacts(quad2), tail_left, tail_right),
                 ),
-                t_x2 := track(wire(net("x"), [contacts(quad2), x])),
-                t_y2 := track(wire(net("y"), [contacts(quad2), y])),
+                t_x2 := track(wire(net("x"), among(contacts(quad2), x))),
+                t_y2 := track(wire(net("y"), among(contacts(quad2), y))),
                 quad2 := row("M2 M1 | M2 M1", sd = "up", dummies = 1),
                 t_g2_near := track(
-                    wire(net("inp"), inp_left, gate(left(quad2))),
+                    wire(net("inp"), gate(left(quad2)), inp_left),
                     wire(net("inn"), gate(right(quad2)), inn_right),
                 ),
                 t_g2_far := track(
-                    wire(net("inn"), inn_left, gate(left(quad2))),
+                    wire(net("inn"), gate(left(quad2)), inn_left),
                     wire(net("inp"), gate(right(quad2)), inp_right),
                 ),
                 well := rail(net("vdd"), gate(quad2), vdd_left, vdd_right, width = p().rail_width),
@@ -161,7 +163,7 @@ layout(
                 t_y_load1 := track(
                     wire(net("y"), contacts(load1), y_load, y_link_load := via(y_link)),
                 ),
-                t_x_load1 := track(wire(net("x"), x_load, contacts(load1))),
+                t_x_load1 := track(wire(net("x"), contacts(load1), x_load)),
                 load1 := row("M3 | M4", sd = "up", dummies = 1, butted = True),
                 mid := rail(
                     net("vss"),
@@ -171,7 +173,7 @@ layout(
                     width = p().rail_width,
                 ),
                 t_y_load2 := track(wire(net("y"), contacts(load2), y_load)),
-                t_x_load2 := track(wire(net("x"), x_load, contacts(load2))),
+                t_x_load2 := track(wire(net("x"), contacts(load2), x_load)),
                 load2 := row("M4 | M3", sd = "up", dummies = 1, butted = True),
                 ground := rail(net("vss"), vss_left, vss_right, width = p().rail_width),
             ],
@@ -267,20 +269,20 @@ layout(
             ],
             rows = [
                 t3 := track(
-                    wire(net("inn"), inn_left, end()),
+                    wire(net("inn"), inn_left, free_end("right")),
                     wire(net("inp"), inp_step, inp_right),
                 ),
                 t_inp_inn := track(
                     wire(net("inp"), inp_left, inp_step),
-                    wire(net("inn"), end(), inn_right),
+                    wire(net("inn"), inn_right, free_end("left")),
                 ),
                 t_inp_inn_2 := track(
-                    wire(net("inp"), inp_left, end()),
+                    wire(net("inp"), inp_left, free_end("right")),
                     wire(net("inn"), inn_step, inn_right),
                 ),
                 t0 := track(
                     wire(net("inn"), inn_left, inn_step),
-                    wire(net("inp"), end(), inp_right),
+                    wire(net("inp"), inp_right, free_end("left")),
                 ),
                 top := rail(
                     net("vdd"),
@@ -290,14 +292,21 @@ layout(
                     width = p().rail_width,
                 ),
                 t_out_source := track(
-                    wire(net("out"), out_left, contacts(source), out_source := via(out_right)),
+                    wire(
+                        net("out"),
+                        in_order(out_left, contacts(source), out_source := via(out_right)),
+                    ),
                 ),
                 source := row("M7 | M7", sd = "up", dummies = 1),
-                t_ibias_source := track(wire(net("ibias"), [gate(source), ibias])),
-                t_vdd_tail := track(wire(net("vdd"), vdd_left, contacts(tail), vdd_right)),
-                t_tail_tail := track(wire(net("tail"), [contacts(tail), tail_left, tail_right])),
+                t_ibias_source := track(wire(net("ibias"), among(gate(source), ibias))),
+                t_vdd_tail := track(
+                    wire(net("vdd"), in_order(vdd_left, contacts(tail), vdd_right)),
+                ),
+                t_tail_tail := track(
+                    wire(net("tail"), among(contacts(tail), tail_left, tail_right)),
+                ),
                 tail := row("M5 M8 | M8 M5", sd = "up", dummies = 1),
-                t_ibias_tail := track(wire(net("ibias"), [gate(tail), ibias])),
+                t_ibias_tail := track(wire(net("ibias"), among(gate(tail), ibias))),
                 well_tail := rail(
                     net("vdd"),
                     gate(quad1),
@@ -306,28 +315,28 @@ layout(
                     width = p().rail_width,
                 ),
                 t_g1_far := track(
-                    wire(net("inp"), inp_left, gate(left(quad1))),
+                    wire(net("inp"), gate(left(quad1)), inp_left),
                     wire(net("inn"), gate(right(quad1)), inn_right),
                 ),
                 t_g1_near := track(
-                    wire(net("inn"), inn_left, gate(left(quad1))),
+                    wire(net("inn"), gate(left(quad1)), inn_left),
                     wire(net("inp"), gate(right(quad1)), inp_right),
                 ),
                 quad1 := row("M1 M2 | M1 M2", sd = "down", dummies = 1),
-                t_x1 := track(wire(net("x"), [contacts(quad1), x])),
-                t_y1 := track(wire(net("y"), [contacts(quad1), y])),
+                t_x1 := track(wire(net("x"), among(contacts(quad1), x))),
+                t_y1 := track(wire(net("y"), among(contacts(quad1), y))),
                 t_tail_pair := track(
-                    wire(net("tail"), tail_left, contacts(quad1), contacts(quad2), tail_right),
+                    wire(net("tail"), contacts(quad1), contacts(quad2), tail_left, tail_right),
                 ),
-                t_x2 := track(wire(net("x"), [contacts(quad2), x])),
-                t_y2 := track(wire(net("y"), [contacts(quad2), y])),
+                t_x2 := track(wire(net("x"), among(contacts(quad2), x))),
+                t_y2 := track(wire(net("y"), among(contacts(quad2), y))),
                 quad2 := row("M2 M1 | M2 M1", sd = "up", dummies = 1),
                 t_g2_near := track(
-                    wire(net("inp"), inp_left, gate(left(quad2))),
+                    wire(net("inp"), gate(left(quad2)), inp_left),
                     wire(net("inn"), gate(right(quad2)), inn_right),
                 ),
                 t_g2_far := track(
-                    wire(net("inn"), inn_left, gate(left(quad2))),
+                    wire(net("inn"), gate(left(quad2)), inn_left),
                     wire(net("inp"), gate(right(quad2)), inp_right),
                 ),
                 well := rail(net("vdd"), gate(quad2), vdd_left, vdd_right, width = p().rail_width),
@@ -341,7 +350,7 @@ layout(
                     width = p().rail_width,
                 ),
                 t_y_load1 := track(wire(net("y"), contacts(load1), y_load)),
-                t_x_load1 := track(wire(net("x"), x_load, contacts(load1))),
+                t_x_load1 := track(wire(net("x"), contacts(load1), x_load)),
                 load1 := row("M3 | M4", sd = "up", dummies = 1),
                 mid := rail(
                     net("vss"),
@@ -351,13 +360,13 @@ layout(
                     width = p().rail_width,
                 ),
                 t_y_load2 := track(wire(net("y"), contacts(load2), y_load)),
-                t_x_load2 := track(wire(net("x"), x_load, contacts(load2))),
+                t_x_load2 := track(wire(net("x"), contacts(load2), x_load)),
                 load2 := row("M4 | M3", sd = "up", dummies = 1),
-                t_y_driver := track(wire(net("y"), gate(driver), y_load)),
+                t_y_driver := track(wire(net("y"), in_order(gate(driver), y_load))),
                 driver := row("M6 | M6", sd = "down", dummies = 1),
                 t_out_driver := track(
-                    wire(net("out"), out_left, contacts(driver), out_right),
-                    wire(net("y"), y_lane, contacts(rz), layer = "m4"),
+                    wire(net("out"), contacts(driver), out_left, out_right),
+                    wire(net("y"), contacts(rz), y_lane, layer = "m4"),
                 ),
                 ground := rail(
                     net("vss"),
@@ -455,29 +464,29 @@ layout(
                     vdd2,
                     width = p().rail_width,
                 ),
-                t_out_source_0 := track(wire(net("out"), [contacts(source_0), out])),
+                t_out_source_0 := track(wire(net("out"), among(contacts(source_0), out))),
                 source_0 := row("M7", sd = "up", dummies = 1, butted = True),
                 t_ibias_source_0 := track(
                     wire(
                         net("ibias"),
+                        among(gate(source_0), ibias2),
                         ibias_link_source := via(ibias_link),
-                        [gate(source_0), ibias2],
                     ),
                 ),
                 well_mid := rail(net("vdd"), vdd2),
-                t_ibias_source_1 := track(wire(net("ibias"), [gate(source_1), ibias2])),
+                t_ibias_source_1 := track(wire(net("ibias"), among(gate(source_1), ibias2))),
                 source_1 := row("M7", sd = "down", dummies = 1, butted = True),
-                t_out_source_1 := track(wire(net("out"), [contacts(source_1), out])),
+                t_out_source_1 := track(wire(net("out"), among(contacts(source_1), out))),
                 well_bottom := rail(net("vdd"), contacts(source_1), vdd2, width = p().rail_width),
                 substrate2 := rail(net("vss"), contacts(driver_0), vss2, width = p().rail_width),
                 t_out_driver_0 := track(
-                    wire(net("out"), [contacts(driver_0), out], out_lane),
+                    wire(net("out"), among(contacts(driver_0), out), out_lane),
                     wire(net("out"), out_lane, out_cc_driver := via(out_cc), layer = "m4"),
                 ),
                 driver_0 := row("M6", sd = "up", butted = True),
                 t_y_driver_0 := track(
-                    wire(net("y"), y_link_driver := via(y_link), gate(driver_0), y_rz),
-                    wire(net("y"), y_rz, contacts(rz), layer = "m1"),
+                    wire(net("y"), gate(driver_0), y_link_driver := via(y_link), y_rz),
+                    wire(net("y"), contacts(rz), y_rz, layer = "m1"),
                 ),
                 ground2 := rail(net("vss"), vss2, width = p().rail_width),
             ],
@@ -516,11 +525,11 @@ layout(
     straps = [
         strap(net("vss"), ground, vss_right, ground2, layer = "m2", when = gf180),
         strap(net("vss"), ground2, ground3, layer = "m2", when = gf180),
-        strap(net("out"), out_cc_cc := via(out_cc), contacts(cc), layer = "m5", when = gf180),
+        strap(net("out"), contacts(cc), out_cc_cc := via(out_cc), layer = "m5", when = gf180),
         strap(
             net("out"),
-            out_cc_core := via(out_right),
             contacts(cc),
+            out_cc_core := via(out_right),
             layer = "m4",
             when = not gf180,
         ),

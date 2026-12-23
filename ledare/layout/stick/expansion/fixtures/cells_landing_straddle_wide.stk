@@ -14,7 +14,12 @@ layout(
                 stages := cells(
                     "X1 X6 X2",
                     above = [
-                        t_vss := track(wire(net("vss"), contacts(top), [contacts(stages), lift])),
+                        t_vss := track(
+                            wire(
+                                net("vss"),
+                                in_order(contacts(top), among(contacts(stages), lift)),
+                            ),
+                        ),
                     ],
                 ),
             ],

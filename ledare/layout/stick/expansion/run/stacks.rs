@@ -60,7 +60,7 @@ impl Expander<'_> {
                 .items
                 .iter()
                 .flat_map(|(_, ps)| ps)
-                .any(|p| matches!(p, Part::Column(_) | Part::End(_) | Part::Rail(..)));
+                .any(|p| matches!(p, Part::Column(_) | Part::End(..) | Part::Rail(..)));
         for (k, t) in taken.iter().enumerate() {
             let layer = layer_of(t.contact);
             let has_run_span = has_fixed_stop
@@ -73,7 +73,7 @@ impl Expander<'_> {
                 && t.foot.is_none()
                 && pairs.of(k).is_none()
                 && !facing.aligned.contains_key(&k)
-                && !takes.in_brackets(k)
+                && !takes.in_among(k)
                 && !rises.first.contains_key(&k)
                 && !facing.pin_groups.contains(&takes.group_of(t))
                 && !takes.twice.iter().any(|(_, u)| *u == k)

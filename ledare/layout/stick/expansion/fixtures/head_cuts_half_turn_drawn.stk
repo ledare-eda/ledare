@@ -35,15 +35,14 @@ layout(
             rows = [
                 top := rail(net("vss"), contacts(upper), vss_left, vss_right),
                 t_up := track(
-                    wire(net("outp"), outp_col, contacts(upper)),
+                    wire(net("outp"), contacts(upper), outp_col),
                     wire(net("outn"), contacts(upper), outn_col),
                 ),
                 upper := row("MA ME MA | MB MF MB", sd = "up"),
-                t_off_up := track(wire(net("vss"), vss_left, gate(upper), vss_right)),
+                t_off_up := track(wire(net("vss"), gate(upper), vss_left, vss_right)),
                 t_g := track(
                     wire(
                         net("bias"),
-                        bias_left,
                         outer(gate(left(upper), head_cuts = "one")),
                         inner(gate(left(upper)), -1),
                         inner(gate(right(upper)), -1),
@@ -52,13 +51,14 @@ layout(
                         inner(gate(left(lower)), -1),
                         inner(gate(right(lower)), -1),
                         outer(gate(right(lower))),
+                        bias_left,
                         bias_right,
                     ),
                 ),
-                t_off_down := track(wire(net("vss"), vss_left, gate(lower), vss_right)),
+                t_off_down := track(wire(net("vss"), gate(lower), vss_left, vss_right)),
                 lower := row("MA ME MA | MB MF MB", sd = "down"),
                 t_down := track(
-                    wire(net("outp"), outp_col, contacts(lower)),
+                    wire(net("outp"), contacts(lower), outp_col),
                     wire(net("outn"), contacts(lower), outn_col),
                 ),
                 bottom := rail(net("vss"), contacts(lower), vss_left, vss_right),

@@ -147,10 +147,10 @@ pub(super) fn mirrored_frame(symmetry: &str) -> String {
             ],
             rows = [
                 top := rail(net(\"vss\")),
-                t_upper := track(wire(net(\"tail\"), [contacts(upper), tail_col])),
+                t_upper := track(wire(net(\"tail\"), among(contacts(upper), tail_col))),
                 upper := row(\"M0\", sd = \"up\"),
                 lower := row(\"M0\", sd = \"down\"),
-                t_lower := track(wire(net(\"tail\"), [contacts(lower), tail_col])),
+                t_lower := track(wire(net(\"tail\"), among(contacts(lower), tail_col))),
                 bottom := rail(net(\"vss\")),
             ],
             symmetry = [

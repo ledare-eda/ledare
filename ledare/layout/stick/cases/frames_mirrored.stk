@@ -27,13 +27,13 @@ layout(
                 ti := track(wire(net("inp"), inp_pin, inp_ti := via(inp_right))),
                 tn := track(wire(net("inn"), inn_pin, inn_tn := via(inn_right))),
                 t_gates := track(
-                    wire(net("inp"), [gate(pair1), inp_pin]),
-                    wire(net("inn"), [gate(pair1), inn_pin]),
+                    wire(net("inp"), among(gate(pair1), inp_pin)),
+                    wire(net("inn"), among(gate(pair1), inn_pin)),
                 ),
                 pair1 := row("MN1 | MN2", sd = "down"),
                 t_drains := track(
-                    wire(net("outn1"), [contacts(pair1), outn1_pin]),
-                    wire(net("outp1"), [contacts(pair1), outp1_pin]),
+                    wire(net("outn1"), among(contacts(pair1), outn1_pin)),
+                    wire(net("outp1"), among(contacts(pair1), outp1_pin)),
                 ),
                 ground := rail(net("vss"), contacts(pair1)),
             ],
@@ -55,13 +55,13 @@ layout(
             ],
             rows = [
                 t_gates2 := track(
-                    wire(net("inp"), [gate(pair2), inp_g2 := via(inp_right)]),
-                    wire(net("inn"), [gate(pair2), inn_g2 := via(inn_right)]),
+                    wire(net("inp"), among(gate(pair2), inp_g2 := via(inp_right))),
+                    wire(net("inn"), among(gate(pair2), inn_g2 := via(inn_right))),
                 ),
                 pair2 := row("MN3 | MN4", sd = "down"),
                 t_drains2 := track(
-                    wire(net("outn2"), [contacts(pair2), outn2_pin]),
-                    wire(net("outp2"), [contacts(pair2), outp2_pin]),
+                    wire(net("outn2"), among(contacts(pair2), outn2_pin)),
+                    wire(net("outp2"), among(contacts(pair2), outp2_pin)),
                 ),
                 ground2 := rail(net("vss"), contacts(pair2)),
             ],

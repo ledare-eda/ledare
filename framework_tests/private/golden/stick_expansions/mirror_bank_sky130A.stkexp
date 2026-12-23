@@ -857,22 +857,22 @@ provenance:
   r3.ibias.sd.1: mirror_bank.stk:57:66: one of `r3`'s contacts of "ibias"
   t_ibias_r3_2.ibias/r3.ibias.sd.1.via: mirror_bank.stk:57:66: the via of the wire of "ibias" on `t_ibias_r3_2` over one of `r3`'s contacts of "ibias"
   ibias@t_ibias_r3_2: mirror_bank.stk:57:80: the via where `ibias` joins the wire of "ibias" on `t_ibias_r3_2`
-  r3.outa.sd.2: mirror_bank.stk:61:47: one of `r3`'s contacts of "outa"
-  t_outa_outb_r3.outa/r3.outa.sd.2.via: mirror_bank.stk:61:47: the via of the wire of "outa" on `t_outa_outb_r3` over one of `r3`'s contacts of "outa"
-  outa_left@t_outa_outb_r3: mirror_bank.stk:61:61: the via where `outa_left` joins the wire of "outa" on `t_outa_outb_r3`
-  r3.outb.sd.3: mirror_bank.stk:62:59: one of `r3`'s contacts of "outb"
-  t_outa_outb_r3.outb/r3.outb.sd.3.via: mirror_bank.stk:62:59: the via of the wire of "outb" on `t_outa_outb_r3` over one of `r3`'s contacts of "outb"
-  outb_right@t_outa_outb_r3: mirror_bank.stk:62:47: the via where `outb_right` joins the wire of "outb" on `t_outa_outb_r3`
+  r3.outa.sd.2: mirror_bank.stk:61:56: one of `r3`'s contacts of "outa"
+  t_outa_outb_r3.outa/r3.outa.sd.2.via: mirror_bank.stk:61:56: the via of the wire of "outa" on `t_outa_outb_r3` over one of `r3`'s contacts of "outa"
+  outa_left@t_outa_outb_r3: mirror_bank.stk:61:70: the via where `outa_left` joins the wire of "outa" on `t_outa_outb_r3`
+  r3.outb.sd.3: mirror_bank.stk:62:68: one of `r3`'s contacts of "outb"
+  t_outa_outb_r3.outb/r3.outb.sd.3.via: mirror_bank.stk:62:68: the via of the wire of "outb" on `t_outa_outb_r3` over one of `r3`'s contacts of "outb"
+  outb_right@t_outa_outb_r3: mirror_bank.stk:62:56: the via where `outb_right` joins the wire of "outb" on `t_outa_outb_r3`
   outb_left@t_outb: mirror_bank.stk:68:59: the via where `outb_left` joins the wire of "outb" on `t_outb`
   outb_right@t_outb: mirror_bank.stk:68:70: the via where `outb_right` joins the wire of "outb" on `t_outb`
   outa_left@t_outa: mirror_bank.stk:69:59: the via where `outa_left` joins the wire of "outa" on `t_outa`
   outa_right@t_outa: mirror_bank.stk:69:70: the via where `outa_right` joins the wire of "outa" on `t_outa`
-  r2.outb.sd.3: mirror_bank.stk:74:58: one of `r2`'s contacts of "outb"
-  t_outb_outa_r2.outb/r2.outb.sd.3.via: mirror_bank.stk:74:58: the via of the wire of "outb" on `t_outb_outa_r2` over one of `r2`'s contacts of "outb"
-  outb_left@t_outb_outa_r2: mirror_bank.stk:74:47: the via where `outb_left` joins the wire of "outb" on `t_outb_outa_r2`
-  r2.outa.sd.2: mirror_bank.stk:75:47: one of `r2`'s contacts of "outa"
-  t_outb_outa_r2.outa/r2.outa.sd.2.via: mirror_bank.stk:75:47: the via of the wire of "outa" on `t_outb_outa_r2` over one of `r2`'s contacts of "outa"
-  outa_right@t_outb_outa_r2: mirror_bank.stk:75:61: the via where `outa_right` joins the wire of "outa" on `t_outb_outa_r2`
+  r2.outb.sd.3: mirror_bank.stk:74:67: one of `r2`'s contacts of "outb"
+  t_outb_outa_r2.outb/r2.outb.sd.3.via: mirror_bank.stk:74:67: the via of the wire of "outb" on `t_outb_outa_r2` over one of `r2`'s contacts of "outb"
+  outb_left@t_outb_outa_r2: mirror_bank.stk:74:56: the via where `outb_left` joins the wire of "outb" on `t_outb_outa_r2`
+  r2.outa.sd.2: mirror_bank.stk:75:56: one of `r2`'s contacts of "outa"
+  t_outb_outa_r2.outa/r2.outa.sd.2.via: mirror_bank.stk:75:56: the via of the wire of "outa" on `t_outb_outa_r2` over one of `r2`'s contacts of "outa"
+  outa_right@t_outb_outa_r2: mirror_bank.stk:75:70: the via where `outa_right` joins the wire of "outa" on `t_outb_outa_r2`
   r2.ibias.sd.1: mirror_bank.stk:79:64: one of `r2`'s contacts of "ibias"
   t_ibias_r2.ibias/r2.ibias.sd.1.via: mirror_bank.stk:79:64: the via of the wire of "ibias" on `t_ibias_r2` over one of `r2`'s contacts of "ibias"
   ibias@t_ibias_r2: mirror_bank.stk:79:78: the via where `ibias` joins the wire of "ibias" on `t_ibias_r2`
@@ -1016,15 +1016,15 @@ provenance:
   t_vss_r3.vss/r3.vss.sd.7-vss: mirror_bank.stk:56:43: a piece of the wire of "vss" on `t_vss_r3`
   t_ibias_r3_2.ibias/r3.ibias.sd.1.escape: mirror_bank.stk:57:66: the escape from one of `r3`'s contacts of "ibias" to the wire of "ibias" on `t_ibias_r3_2`
   t_ibias_r3_2.ibias/r3.ibias.sd.1-ibias: mirror_bank.stk:57:47: a piece of the wire of "ibias" on `t_ibias_r3_2`
-  t_outa_outb_r3.outa/r3.outa.sd.2.escape: mirror_bank.stk:61:47: the escape from one of `r3`'s contacts of "outa" to the wire of "outa" on `t_outa_outb_r3`
+  t_outa_outb_r3.outa/r3.outa.sd.2.escape: mirror_bank.stk:61:56: the escape from one of `r3`'s contacts of "outa" to the wire of "outa" on `t_outa_outb_r3`
   t_outa_outb_r3.outa/r3.outa.sd.2-outa_left: mirror_bank.stk:61:29: a piece of the wire of "outa" on `t_outa_outb_r3`
-  t_outa_outb_r3.outb/r3.outb.sd.3.escape: mirror_bank.stk:62:59: the escape from one of `r3`'s contacts of "outb" to the wire of "outb" on `t_outa_outb_r3`
+  t_outa_outb_r3.outb/r3.outb.sd.3.escape: mirror_bank.stk:62:68: the escape from one of `r3`'s contacts of "outb" to the wire of "outb" on `t_outa_outb_r3`
   t_outa_outb_r3.outb/outb_right-r3.outb.sd.3: mirror_bank.stk:62:29: a piece of the wire of "outb" on `t_outa_outb_r3`
   outb/outb_left-outb_right: mirror_bank.stk:68:33: a piece of the wire of "outb" on `t_outb`
   outa/outa_left-outa_right: mirror_bank.stk:69:33: a piece of the wire of "outa" on `t_outa`
-  t_outb_outa_r2.outb/r2.outb.sd.3.escape: mirror_bank.stk:74:58: the escape from one of `r2`'s contacts of "outb" to the wire of "outb" on `t_outb_outa_r2`
+  t_outb_outa_r2.outb/r2.outb.sd.3.escape: mirror_bank.stk:74:67: the escape from one of `r2`'s contacts of "outb" to the wire of "outb" on `t_outb_outa_r2`
   t_outb_outa_r2.outb/outb_left-r2.outb.sd.3: mirror_bank.stk:74:29: a piece of the wire of "outb" on `t_outb_outa_r2`
-  t_outb_outa_r2.outa/r2.outa.sd.2.escape: mirror_bank.stk:75:47: the escape from one of `r2`'s contacts of "outa" to the wire of "outa" on `t_outb_outa_r2`
+  t_outb_outa_r2.outa/r2.outa.sd.2.escape: mirror_bank.stk:75:56: the escape from one of `r2`'s contacts of "outa" to the wire of "outa" on `t_outb_outa_r2`
   t_outb_outa_r2.outa/r2.outa.sd.2-outa_right: mirror_bank.stk:75:29: a piece of the wire of "outa" on `t_outb_outa_r2`
   t_ibias_r2.ibias/r2.ibias.sd.1.escape: mirror_bank.stk:79:64: the escape from one of `r2`'s contacts of "ibias" to the wire of "ibias" on `t_ibias_r2`
   t_ibias_r2.ibias/r2.ibias.sd.1-ibias: mirror_bank.stk:79:45: a piece of the wire of "ibias" on `t_ibias_r2`
@@ -1116,10 +1116,10 @@ provenance:
   t_vss_r3.vss/r3.vss.sd.6: mirror_bank.stk:56:60: the access from the wire of "vss" on `t_vss_r3` to one of `r3`'s contacts of "vss"
   t_vss_r3.vss/r3.vss.sd.7: mirror_bank.stk:56:60: the access from the wire of "vss" on `t_vss_r3` to one of `r3`'s contacts of "vss"
   t_ibias_r3_2.ibias/r3.ibias.sd.1: mirror_bank.stk:57:66: the access from the wire of "ibias" on `t_ibias_r3_2` to one of `r3`'s contacts of "ibias"
-  t_outa_outb_r3.outa/r3.outa.sd.2: mirror_bank.stk:61:47: the access from the wire of "outa" on `t_outa_outb_r3` to one of `r3`'s contacts of "outa"
-  t_outa_outb_r3.outb/r3.outb.sd.3: mirror_bank.stk:62:59: the access from the wire of "outb" on `t_outa_outb_r3` to one of `r3`'s contacts of "outb"
-  t_outb_outa_r2.outb/r2.outb.sd.3: mirror_bank.stk:74:58: the access from the wire of "outb" on `t_outb_outa_r2` to one of `r2`'s contacts of "outb"
-  t_outb_outa_r2.outa/r2.outa.sd.2: mirror_bank.stk:75:47: the access from the wire of "outa" on `t_outb_outa_r2` to one of `r2`'s contacts of "outa"
+  t_outa_outb_r3.outa/r3.outa.sd.2: mirror_bank.stk:61:56: the access from the wire of "outa" on `t_outa_outb_r3` to one of `r3`'s contacts of "outa"
+  t_outa_outb_r3.outb/r3.outb.sd.3: mirror_bank.stk:62:68: the access from the wire of "outb" on `t_outa_outb_r3` to one of `r3`'s contacts of "outb"
+  t_outb_outa_r2.outb/r2.outb.sd.3: mirror_bank.stk:74:67: the access from the wire of "outb" on `t_outb_outa_r2` to one of `r2`'s contacts of "outb"
+  t_outb_outa_r2.outa/r2.outa.sd.2: mirror_bank.stk:75:56: the access from the wire of "outa" on `t_outb_outa_r2` to one of `r2`'s contacts of "outa"
   t_ibias_r2.ibias/r2.ibias.sd.1: mirror_bank.stk:79:64: the access from the wire of "ibias" on `t_ibias_r2` to one of `r2`'s contacts of "ibias"
   t_vss_r2.vss/r2.vss.sd.4: mirror_bank.stk:80:60: the access from the wire of "vss" on `t_vss_r2` to one of `r2`'s contacts of "vss"
   t_vss_r2.vss/r2.vss.sd.5: mirror_bank.stk:80:60: the access from the wire of "vss" on `t_vss_r2` to one of `r2`'s contacts of "vss"

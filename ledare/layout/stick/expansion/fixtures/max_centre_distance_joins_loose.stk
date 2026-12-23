@@ -15,7 +15,9 @@ layout(
                 low := row(
                     "MA MB",
                     above = [
-                        t := track(wire(net("tail"), contacts(pair), tail_join := via(tail_col))),
+                        t := track(
+                            wire(net("tail"), in_order(contacts(pair), tail_join := via(tail_col))),
+                        ),
                     ],
                     sd = "down",
                 ),

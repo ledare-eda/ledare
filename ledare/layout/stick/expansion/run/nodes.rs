@@ -272,7 +272,7 @@ impl Expander<'_> {
             (true, None) => Err(format!(
                 "{} requests `continues = True` on {contact}, which offers a vertical \
                  continuation on {layer}, not a horizontal one on {words}: use a flush column on \
-                 {layer} in brackets with it or a vertical strap between rows",
+                 {layer} in an `among` with it or a vertical strap between rows",
                 t.set
             )),
             (false, Some(_)) => Err(format!(
@@ -465,7 +465,7 @@ impl Expander<'_> {
                 "a column stands over {}, which {words} takes on {layer}, and they are odd in \
                  number as placed, so it would rise from a via on the middle one, and no via \
                  stands on a transistor's contact, as its pad is wider than its window: a wire \
-                 on a track takes them, with the column in brackets with them",
+                 on a track takes them, with the column in an `among` with them",
                 t.set
             )));
         }

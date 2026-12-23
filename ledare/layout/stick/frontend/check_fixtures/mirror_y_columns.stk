@@ -47,7 +47,7 @@ layout(
                 upper := row("M1", sd = "up"),
                 t_m2 := track(wire(net("vss"), mid_u, to = "right")),
                 t_u2_extra := track(wire(net("tail"), contacts(upper), to = "left")),
-                t_u2 := track(wire(net("tail"), contacts(upper), p_u)),
+                t_u2 := track(wire(net("tail"), in_order(contacts(upper), p_u))),
                 ground := rail(net("vss"), vss_c),
                 t_l2a := track(wire(net("tail"), contacts(lower), p_l)),
                 t_l2b := track(wire(net("tail"), contacts(lower), p_l)),

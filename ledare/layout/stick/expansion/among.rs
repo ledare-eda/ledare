@@ -1,33 +1,31 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A column in brackets against the joins that a run writes before and after
-//! the brackets (stick_format.md, "Where the joins stand"): the column stands
-//! at or between the leftmost and the rightmost stop in its brackets, right of
-//! every stop written before them and left of every one written after them.
-//! The run's groups hold a column written outside brackets against the stops
-//! on either side of it, as each group stands right of the one before it, but
-//! a column in brackets starts no group: the stops before and after the
-//! brackets, up to the columns outside brackets, stand in one group with
-//! those in them, placed as the rows place them. So the column's stops are
-//! judged here, on the stops as placed: it lands among the stops in its
-//! brackets that stand right of everything written before them and left of
-//! everything written after ([`stand`]), and where none does, the later join
-//! of the two that the rows place against the text is refused, naming the
-//! column ([`Expander::refuse_bracket`]).
+//! A column of an `among` against the sets outside it that its run holds it right
+//! of and left of (stick_format.md, "Where the joins stand"): the column stands
+//! at or between the leftmost and the rightmost stop of its `among`, right of
+//! every stop that it is held right of and left of every one that it is held
+//! left of. The run's groups hold a column on its own against the stops on either
+//! side of it, as each group stands right of the one before it, but a column of
+//! an `among` starts no group: the stops outside it, up to the columns on their
+//! own, stand in one group with its own, placed as the rows place them. So the
+//! column's stops are judged here, on the stops as placed: it lands among the
+//! stops of its `among` that stand right of everything that it is held right of
+//! and left of everything that it is held left of ([`stand`]), and where none
+//! does, the later join of the two that the rows place otherwise is refused,
+//! naming the column ([`Expander::refuse_among`]).
 //!
 //! The stops are the run's physical ones, each standing at the join that
 //! keeps it: a via that a facing join shares, or that a join reaches along
 //! the track, is one stop with the join that keeps it, at that join's place,
-//! so a column can't land on a via that a join outside its brackets shares;
+//! so a column can't land on a via that a join outside its `among` shares;
 //! and each written occurrence of a stop counts, a contact on the frame's
 //! axis that two halves' joins take, once in each, as the run keeps one stop
 //! of it.
 //!
 //! Every run is judged so: a row of transistors' contacts, cells' pins and a
-//! row of capacitor units' feet alike (decisions/routing.md, "A column in
-//! brackets is held against the joins written before and after its
-//! brackets, ...").
+//! row of capacitor units' feet alike (decisions/routing.md, "A column that lands
+//! on a run is held against the stops that it stands right of and left of, ...").
 
 use stick_frontend::variant::Id;
 
@@ -45,32 +43,32 @@ pub(super) struct Written {
     pub x: i64,
 }
 
-/// Where a column in brackets stands, by the stops' indices among what the
+/// Where a column of an `among` stands, by the stops' indices among what the
 /// run takes, or why it stands nowhere that the text says, by the
 /// occurrences' indices.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Stand {
-    /// Among the stops in its brackets from the first to the second, the
+    /// Among the stops of its `among` from the first to the second, the
     /// leftmost and the rightmost of those that stand right of everything
-    /// written before the brackets and left of everything written after.
+    /// that it is held right of and left of everything that it is held left of.
     Among(usize, usize),
-    /// The rows place `after`, written after the brackets, at or left of
-    /// `before`, written before them.
+    /// The rows place `after`, which it is held left of, at or left of
+    /// `before`, which it is held right of.
     Crossed { after: usize, before: usize },
-    /// The rows place every stop in the brackets, `member` the rightmost,
-    /// at or left of `before`, written before them.
+    /// The rows place every stop of its `among`, `member` the rightmost,
+    /// at or left of `before`, which it is held right of.
     Before { member: usize, before: usize },
-    /// The rows place `after`, written after the brackets, at or left of
-    /// every stop in them, `member` the leftmost.
+    /// The rows place `after`, which it is held left of, at or left of
+    /// every stop of its `among`, `member` the leftmost.
     After { after: usize, member: usize },
-    /// The rows place no stop in the brackets between `before`, the
-    /// rightmost written before them, and `after`, the leftmost written after
-    /// them, though they place some on each side.
+    /// The rows place no stop of its `among` between `before`, the
+    /// rightmost that it is held right of, and `after`, the leftmost that it is
+    /// held left of, though they place some on each side.
     Straddled { before: usize, after: usize },
 }
 
-/// Where a column in brackets with `members` stands against `before` and
-/// `after`, the stops of its group written before and after its brackets;
+/// Where a column of an `among` of `members` stands against `before` and
+/// `after`, the stops of its group that it is held right of and left of;
 /// `None` where it has no member.
 pub(super) fn stand(members: &[Written], before: &[Written], after: &[Written]) -> Option<Stand> {
     let lo = before.iter().max_by_key(|w| w.x);
@@ -113,11 +111,11 @@ pub(super) fn stand(members: &[Written], before: &[Written], after: &[Written]) 
 }
 
 impl Expander<'_> {
-    /// Refuses `stand`, a column's place in brackets that the rows leave it
-    /// nowhere, of `via`, in brackets with `members` of `written`, the
+    /// Refuses `stand`, a column's place in an `among` that the rows leave it
+    /// nowhere, of `via`, in one of `members` of `written`, the
     /// written occurrences of the stops of `run`, at the later join of the
     /// two that the rows place against the text, naming the column.
-    pub(super) fn refuse_bracket(
+    pub(super) fn refuse_among(
         &mut self,
         run: &Run,
         written: &[&Taken],
@@ -128,7 +126,7 @@ impl Expander<'_> {
         let column = self.variant.name(self.variant.via(via).column);
         let words = &run.words;
         let set = |k: usize| written[k].set.as_str();
-        // The sets in the brackets, each once, in the order written.
+        // The sets of its `among`, each once, in the order written.
         let mut sets: Vec<&str> = Vec::new();
         for &k in members {
             if !sets.contains(&set(k)) {
@@ -141,8 +139,8 @@ impl Expander<'_> {
             Stand::Crossed { after, before } => (
                 after,
                 format!(
-                    "the rows place {} at or left of {}, which {words} writes before it with \
-                     {column} between, in brackets with {held}",
+                    "the rows place {} at or left of {}, but {column}, among {held}, stands right \
+                     of the latter and left of the former on {words}",
                     set(after),
                     set(before),
                 ),
@@ -150,9 +148,8 @@ impl Expander<'_> {
             Stand::Before { member, before } => (
                 member,
                 format!(
-                    "the rows place {}, in brackets with {column}, at or left of {}, which \
-                     {words} writes before the brackets, so the column can't stand among them \
-                     and right of it",
+                    "the rows place {}, which {column} stands among, at or left of {}, which it \
+                     stands right of on {words}, so it has no place there",
                     set(member),
                     set(before)
                 ),
@@ -160,8 +157,8 @@ impl Expander<'_> {
             Stand::After { after, member } => (
                 after,
                 format!(
-                    "the rows place {} at or left of {}, which {words} writes before it in \
-                     brackets with {column}, so the column can't stand among them and left of it",
+                    "the rows place {} at or left of {}, but {column} stands among the latter and \
+                     left of the former on {words}, so it has no place there",
                     set(after),
                     set(member)
                 ),
@@ -169,9 +166,8 @@ impl Expander<'_> {
             Stand::Straddled { before, after } => (
                 after,
                 format!(
-                    "the rows place none of {held}, in brackets with {column}, right of {} and \
-                     left of {}, which {words} writes before and after the brackets, so the \
-                     column can't stand among them and between those",
+                    "the rows place none of {held}, which {column} stands among, right of {} and \
+                     left of {}, between which it stands on {words}",
                     set(before),
                     set(after)
                 ),
@@ -179,7 +175,7 @@ impl Expander<'_> {
         };
         self.fail(
             written[at].range,
-            format!("{message}: write the joins in the order that the rows place them"),
+            format!("{message}: say an order that the rows keep"),
         );
     }
 }

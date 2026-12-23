@@ -34,9 +34,9 @@ layout(
                 ),
             ],
             straps = [
-                strap(net("vin"), [contacts(divider), vin_up], layer = "m3"),
-                strap(net("out"), [contacts(divider), out_out], layer = "m3"),
-                strap(net("vss"), [contacts(divider), vss_up], layer = "m3"),
+                strap(net("vin"), among(contacts(divider), vin_up), layer = "m3"),
+                strap(net("out"), among(contacts(divider), out_out), layer = "m3"),
+                strap(net("vss"), among(contacts(divider), vss_up), layer = "m3"),
             ],
         ),
     ],

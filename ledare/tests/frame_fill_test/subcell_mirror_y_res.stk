@@ -43,8 +43,8 @@ def res_pair():
                     ),
                 ],
                 straps = [
-                    strap(net("com"), com_col, contacts(r1)),
-                    strap(net("com"), com_col, contacts(r2)),
+                    strap(net("com"), contacts(r1), com_col),
+                    strap(net("com"), contacts(r2), com_col),
                     s_outn := strap(net("outn"), contacts(r1)),
                     s_outp := strap(net("outp"), contacts(r2)),
                     strap(net("vss"), b1, vss_col, layer = "m2"),

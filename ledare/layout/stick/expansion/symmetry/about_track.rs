@@ -34,8 +34,8 @@ impl Expander<'_> {
         };
         let wire_nodes = self.wire_nodes(t);
         let mut all_nodes: BTreeSet<String> = wire_nodes.iter().cloned().collect();
-        // Stations landed on `track` (including bracketed column landings) also
-        // lie at `track`'s height.
+        // Stations landed on `track` (the landings of an `among`'s columns
+        // among them) also lie at `track`'s height.
         for (&(_, line), station) in &self.stations {
             if line == track && self.made.contains(&station.name) {
                 all_nodes.insert(station.name.clone());

@@ -221,7 +221,7 @@ fn a_keyword_written_none_is_left_out() {
 fn a_via_lands_between_two_vias_or_on_one_alone() {
     // A landing on the track between the outputs' vias, and one on the
     // track of one via alone, as Stick's expansion lands a column among the
-    // sets in its brackets (graph.proto's `Via.on`).
+    // sets in its `among` (graph.proto's `Via.on`).
     let shown = graph(
         "[outn] = contacts(pair, net(\"outn\"))\n\
          [outp] = contacts(pair, net(\"outp\"))\n\

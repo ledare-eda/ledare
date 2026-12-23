@@ -134,11 +134,11 @@ fn a_free_end_reaches_toward_its_images_from_its_side_of_the_wire() {
                 right_end(pair, ground),
             ],
             rows = [
-                t_in := track(wire(net(\"inp\"), inp_col, end()), wire(net(\"inn\"), end(), inn_col)),
+                t_in := track(wire(net(\"inp\"), inp_col, free_end(\"right\")), wire(net(\"inn\"), inn_col, free_end(\"left\"))),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 t_gates := track(
-                    wire(net(\"inp\"), [gate(pair), inp_col]),
-                    wire(net(\"inn\"), [gate(pair), inn_col]),
+                    wire(net(\"inp\"), among(gate(pair), inp_col)),
+                    wire(net(\"inn\"), among(gate(pair), inn_col)),
                 ),
                 ground := rail(net(\"vss\")),
             ],
@@ -184,7 +184,7 @@ fn a_column_runs_up_from_each_join_to_the_next_and_on_to_its_edge() {
     let found = expanded(
         &layout(
             "pair, tail, ground",
-            "                t_out := track(wire(net(\"outn\"), contacts(pair), outn_col)),
+            "                t_out := track(wire(net(\"outn\"), in_order(contacts(pair), outn_col))),
                 pair := row(\"M1 M2\", sd = \"up\"),
                 t_low := track(wire(net(\"outn\"), outn_col, end_col)),
                 tail := row(\"M0\", sd = \"up\"),
@@ -296,7 +296,7 @@ fn a_columns_width_is_each_of_its_segments_and_none_leaves_the_least() {
     let found = expanded(
         &layout(
             "pair, tail, ground",
-            "                t_out := track(wire(net(\"outn\"), contacts(pair), outn_col)),
+            "                t_out := track(wire(net(\"outn\"), in_order(contacts(pair), outn_col))),
                 pair := row(\"M1 M2\", sd = \"up\"),
                 t_low := track(wire(net(\"outn\"), outn_col, least_col)),
                 tail := row(\"M0\", sd = \"up\"),
@@ -334,7 +334,7 @@ fn a_column_under_its_layers_least_width_is_refused() {
     let found = expanded(
         &layout(
             "pair, tail, ground",
-            "                t_out := track(wire(net(\"outn\"), contacts(pair), outn_col)),
+            "                t_out := track(wire(net(\"outn\"), in_order(contacts(pair), outn_col))),
                 pair := row(\"M1 M2\", sd = \"up\"),
                 tail := row(\"M0\", sd = \"up\"),
                 ground := rail(net(\"vss\")),
@@ -398,7 +398,7 @@ fn a_run_that_takes_a_contact_twice_is_refused() {
                 right_end(pair, ground),",
         )
     };
-    let strap_twice = "the strap strap.outn.load takes `load`'s contacts of \"outn\" twice: it \
+    let strap_twice = "the strap strap.outn.load-load.gate takes `load`'s contacts of \"outn\" twice: it \
                        lands on a contact once, so take them by one join";
     for (text, message) in [
         (
@@ -412,18 +412,18 @@ fn a_run_that_takes_a_contact_twice_is_refused() {
             strap_twice,
         ),
         (
-            wired("[contacts(pair), contacts(pair), c]"),
+            wired("among(contacts(pair), contacts(pair), c)"),
             "the wire of \"tail\" on `t` takes `pair`'s contacts of \"tail\" twice: it lands on \
              a contact once, so take them by one join",
         ),
         (
-            wired("[contacts(pair), contacts(left(pair)), c]"),
+            wired("among(contacts(pair), contacts(left(pair)), c)"),
             "the wire of \"tail\" on `t` takes a contact twice, by `pair`'s contacts of \
              \"tail\" and by `pair`'s contacts of \"tail\" in its left half: it lands on a \
              contact once, so take each by one join",
         ),
         (
-            wired("contacts(left(pair)), c, contacts(right(pair))"),
+            wired("in_order(contacts(left(pair)), c, contacts(right(pair)))"),
             "the wire of \"tail\" on `t` takes the contact on the axis twice, by `pair`'s \
              contacts of \"tail\" in its left half and by `pair`'s contacts of \"tail\" in its \
              right half, written apart: it lands on a contact once, so write the two joins next \
@@ -443,7 +443,7 @@ fn a_column_an_odd_number_of_grid_steps_wide_is_refused() {
     let found = expanded(
         &layout(
             "pair, tail, ground",
-            "                t_out := track(wire(net(\"outn\"), contacts(pair), outn_col)),
+            "                t_out := track(wire(net(\"outn\"), in_order(contacts(pair), outn_col))),
                 pair := row(\"M1 M2\", sd = \"up\"),
                 tail := row(\"M0\", sd = \"up\"),
                 ground := rail(net(\"vss\")),
@@ -474,7 +474,7 @@ fn the_index_gives_each_track_and_column_of_a_frame_with_its_nodes() {
             "pair, tail, ground",
             "                pair := row(
                     \"M1 M2\",
-                    below = [t_own := track(wire(net(\"outn\"), contacts(pair), outn_col))],
+                    below = [t_own := track(wire(net(\"outn\"), in_order(contacts(pair), outn_col)))],
                     sd = \"down\",
                 ),
                 t_low := track(wire(net(\"outn\"), outn_col, end_col)),
@@ -754,7 +754,7 @@ fn origin_pin_populated_for_cell_and_passive_vias_and_empty_for_transistors_and_
                 chain := resistors(\"R1 R2\", body := rail(net(\"vss\")), tap = \"down\"),
             ],
             straps = [
-                strap(net(\"mid\"), contacts(chain), c_mid, layer = \"m2\"),
+                strap(net(\"mid\"), in_order(contacts(chain), c_mid), layer = \"m2\"),
             ],
         ),
     ],

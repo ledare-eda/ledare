@@ -285,7 +285,7 @@ _COMPARISONS = [path.removesuffix(".stk.star") for path in glob(["procedural_com
 
 # The expansion's own fixtures that a script writes the topology of, each
 # held to the fixture itself: a landing between two vias, a correspondence
-# that pairs nodes with themselves, facing terminals in brackets with their
+# that pairs nodes with themselves, facing terminals in an `among` with their
 # column on one landing among it, one
 # that pairs a part of a row of cells' pins and lists the rest, frames side
 # by side, and a matched group across frames, refused where the gap
@@ -463,7 +463,7 @@ rust_test(
 
 # A table of two rows of capacitor units whose feet of C1 one wire takes
 # across their channel, the feet written in either order and placed aligned
-# or staggered either way, the column between them, in brackets with either
+# or staggered either way, the column between them, in an `among` with either
 # or both, or absent, and four feet of a pair's net in halves, each diagram
 # written by the test and expanded on sky130A on the circuit, nets' images
 # and parameters of `diagram_facing_feet` (`two_bit`) and of `pair_centroid`

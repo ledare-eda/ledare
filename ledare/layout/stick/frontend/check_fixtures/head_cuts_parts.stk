@@ -15,11 +15,13 @@ layout(
                 t_g := track(
                     wire(
                         net("outn"),
-                        outer(gate(left(load)), -1),
-                        inner(gate(left(load), head_cuts = "one")),
-                        outn_col,
-                        inner(gate(right(load))),
-                        outer(gate(right(load)), -1),
+                        in_order(
+                            outer(gate(left(load)), -1),
+                            inner(gate(left(load), head_cuts = "one")),
+                            outn_col,
+                            inner(gate(right(load))),
+                            outer(gate(right(load)), -1),
+                        ),
                     ),
                 ),
                 bottom := rail(net("vss")),

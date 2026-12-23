@@ -194,7 +194,7 @@ _GAPS: tuple[int, ...] = (
 class FoldedCascodeCrossingsTest(unittest.TestCase):
     def test_draws_each_crossing_mirrored_on_its_outer_tracks(self) -> None:
         # On each crossing's outer tracks (pc3 and pc0, fc3 and fc0, ic3 and
-        # ic0), each net's step and the other net's free end (`end()`) face
+        # ic0), each net's step and the other net's free end (`free_end`) face
         # each other across the axis, mirror images about it, as the
         # diagram's `mirror_x` over each outer track holds them: each pair of
         # the two nets' m2 that faces across the axis at one height, held

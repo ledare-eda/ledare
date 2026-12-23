@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""A set in parts, each with its own `cuts`, and a column with no side of any."""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                c := column(net("vss"), to = "top"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                t_vss := track(
+                    wire(
+                        net("vss"),
+                        outer(contacts(left(pair), cuts = "one")),
+                        inner(contacts(left(pair)), -1),
+                        inner(contacts(right(pair)), -1),
+                        outer(contacts(right(pair), cuts = "one")),
+                        c,
+                    ),
+                ),
+                pair := row("MA MB | MC MD", sd = "up"),
+                ground := rail(net("vss")),
+            ],
+            symmetry = [
+                mirror_x(columns = {c: c}),
+            ],
+        ),
+    ],
+)

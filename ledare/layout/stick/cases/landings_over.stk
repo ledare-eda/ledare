@@ -23,7 +23,7 @@ layout(
                     sd = "down",
                 ),
                 taps := rail(net("vss"), contacts(upper), t_col),
-                t_lower := track(wire(net("vss"), [contacts(lower), t_col])),
+                t_lower := track(wire(net("vss"), among(contacts(lower), t_col))),
                 lower := row(
                     "M1 | M1",
                     above = [t_y := track(wire(net("y"), contacts(lower)))],

@@ -1505,8 +1505,8 @@ fn facing_unpaired_note_distinguishes_column_placement_and_skips_scripts() {
         "{said}"
     );
 
-    // 2. Column landing over only one of the two facing vias (cross-bracket or
-    // narrowed by `centred_on`).
+    // 2. Column landing over only one of the two facing vias (in an `among`
+    // with one, or narrowed by `centred_on`).
     let split = expanded_with(
         base_graph(vec![via_node("c@t3", Some(("vu", "vu")))]),
         frame_with(vec!["vu", "vl"], vec!["c@t3"]),

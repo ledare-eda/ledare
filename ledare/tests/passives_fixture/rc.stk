@@ -76,7 +76,7 @@ layout(
     ],
     align = "bottom",
     straps = [
-        strap(net("b"), b_cap := via(b_col), contacts(cap), layer = top),
+        strap(net("b"), contacts(cap), b_cap := via(b_col), layer = top),
     ],
     statements = [
         top_to_bottom(b_cap, b_r),

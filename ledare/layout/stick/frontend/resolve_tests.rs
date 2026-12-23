@@ -243,7 +243,7 @@ fn joined<'a>(
                     match join {
                         variant::Join::Contacts(c) => found.push(contacts(c)),
                         variant::Join::Gate(g) => found.push(gate(g)),
-                        variant::Join::Via(_) | variant::Join::End(_) => {}
+                        variant::Join::Via(_) | variant::Join::End(..) => {}
                     }
                 }
             }
@@ -417,9 +417,9 @@ fn between_joins_selects_the_runs_joins_by_row_and_takes_no_choices() {
             ],
             rows = [
                 vdd_r := rail(net("vdd"), contacts(mp), vdd_c),
-                mp := row("MP", below = [t_yp := track(wire(net("y"), [contacts(mp), y_c]))], sd = "up"),
-                t_a := track(w_a := wire(net("a"), a_c, gate(mp), gate(mn))),
-                mn := row("MN", below = [t_yn := track(wire(net("y"), [contacts(mn), y_c]))], sd = "down"),
+                mp := row("MP", below = [t_yp := track(wire(net("y"), among(contacts(mp), y_c)))], sd = "up"),
+                t_a := track(w_a := wire(net("a"), gate(mp), gate(mn), a_c)),
+                mn := row("MN", below = [t_yn := track(wire(net("y"), among(contacts(mn), y_c)))], sd = "down"),
                 vss_r := rail(net("vss"), contacts(mn), vss_c),
             ],
         ),

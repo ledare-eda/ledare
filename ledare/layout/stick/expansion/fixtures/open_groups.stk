@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two groups in one `in_order`, each with its half's contacts, and a plain column with no side of
+    either.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, ground),
+                a := column(net("vss"), to = "top"),
+                c := column(net("vss"), to = "bottom"),
+                b := column(net("vss"), to = "top"),
+                right_end(pair, ground),
+            ],
+            rows = [
+                t_vss := track(
+                    wire(
+                        net("vss"),
+                        in_order(among(contacts(left(pair)), a), among(contacts(right(pair)), b)),
+                        c,
+                    ),
+                ),
+                pair := row("MA MB | MC MD", sd = "up"),
+                ground := rail(net("vss")),
+            ],
+        ),
+    ],
+)

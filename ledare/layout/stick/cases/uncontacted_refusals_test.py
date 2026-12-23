@@ -417,7 +417,7 @@ class UncontactedRefusalsTest(unittest.TestCase):
             "                pair := cell(\n"
             "                    stack(),\n"
             "                    above = [\n"
-            '                        t_parent := track(wire(net("x"), parent_x, contacts(pair), layer = "m4")),\n'
+            '                        t_parent := track(wire(net("x"), contacts(pair), parent_x, layer = "m4")),\n'
             "                    ],\n"
             "                ),\n",
         )
@@ -477,7 +477,7 @@ class UncontactedRefusalsTest(unittest.TestCase):
                 "                pair := cell(\n"
                 "                    stack(),\n"
                 "                    above = [\n"
-                '                        t_parent := track(wire(net("x"), parent_x, contacts(pair), layer = "m4")),\n'
+                '                        t_parent := track(wire(net("x"), contacts(pair), parent_x, layer = "m4")),\n'
                 "                    ],\n"
                 "                ),\n",
             ),

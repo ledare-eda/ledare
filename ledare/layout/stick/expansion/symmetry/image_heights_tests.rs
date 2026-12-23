@@ -295,8 +295,8 @@ fn mirror_y_image_height_check_has_no_false_positives() {
             rows = [
                 gnd := rail(net("vss")),
                 mid_p := row("ME", sd = "up"),
-                t_up := track(wire(net("bias"), gate(mid_p), b_c)),
-                t_dn := track(wire(net("bias"), gate(mid_n), b_c)),
+                t_up := track(wire(net("bias"), in_order(gate(mid_p), b_c))),
+                t_dn := track(wire(net("bias"), in_order(gate(mid_n), b_c))),
                 mid_n := row("MF", sd = "down"),
             ],
             symmetry = [
@@ -358,11 +358,11 @@ fn mirror_y_image_height_check_has_no_false_positives() {
             ],
             rows = [
                 outer_p := row("ME", sd = "up"),
-                t_up := track(wire(net("bias"), gate(outer_p), b_c)),
+                t_up := track(wire(net("bias"), in_order(gate(outer_p), b_c))),
                 inner_p := row("M0", sd = "down"),
                 ax := rail(net("vss"), contacts(inner_p), contacts(inner_n)),
                 inner_n := row("M0", sd = "up"),
-                t_dn := track(wire(net("bias"), gate(outer_n), b_c)),
+                t_dn := track(wire(net("bias"), in_order(gate(outer_n), b_c))),
                 outer_n := row("MF", sd = "down"),
             ],
             symmetry = [
@@ -392,13 +392,13 @@ fn mirror_y_image_height_check_has_no_false_positives() {
                 right_end(outer_p, inner_p, ax, inner_n, outer_n),
             ],
             rows = [
-                t_up := track(wire(net("outp"), contacts(outer_p), o_c)),
+                t_up := track(wire(net("outp"), in_order(contacts(outer_p), o_c))),
                 outer_p := row("ME", sd = "up"),
                 inner_p := row("M0", sd = "down"),
                 ax := rail(net("vss"), contacts(inner_p), contacts(inner_n)),
                 inner_n := row("M0", sd = "up"),
                 outer_n := row("MF", sd = "down"),
-                t_dn := track(wire(net("outn"), contacts(outer_n), n_c)),
+                t_dn := track(wire(net("outn"), in_order(contacts(outer_n), n_c))),
             ],
             symmetry = [
                 mirror_y(nets = {net("outp"): net("outn")}, columns = {o_c: n_c}),
@@ -435,11 +435,11 @@ fn mirror_y_image_height_check_has_no_false_positives() {
             ],
             rows = [
                 outer_p := row("ME", sd = "up"),
-                t_up := track(wire(net("bias"), gate(outer_p), b_c)),
+                t_up := track(wire(net("bias"), in_order(gate(outer_p), b_c))),
                 inner_p := row("M0", sd = "down"),
                 ax := rail(net("vss"), contacts(inner_p), contacts(inner_n)),
                 inner_n := row("M0", sd = "up"),
-                t_dn := track(wire(net("bias"), gate(outer_n), b_c)),
+                t_dn := track(wire(net("bias"), in_order(gate(outer_n), b_c))),
                 outer_n := row("MF", sd = "up"),
             ],
             symmetry = [

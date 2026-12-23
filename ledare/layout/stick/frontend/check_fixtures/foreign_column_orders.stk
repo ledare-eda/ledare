@@ -26,7 +26,7 @@ layout(
                 right_end(pair, mid_vss),
             ],
             rows = [
-                t_mid := track(wire(net("outn"), nbr, contacts(pair))),
+                t_mid := track(wire(net("outn"), contacts(pair), nbr)),
                 pair := row("M1 | M2", sd = "up"),
                 mid_vss := rail(net("vss"), own_m4),
             ],

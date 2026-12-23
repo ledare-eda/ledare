@@ -21,7 +21,7 @@ fn mirror_y_columns_ends_as_placed_checks_paired_band_sides() {
             ],
             rows = [
                 upper := row(\"M1\", sd = \"down\"),
-                t_up := track(wire(net(\"outn\"), on_c, contacts(upper))),
+                t_up := track(wire(net(\"outn\"), contacts(upper), on_c)),
                 ground := rail(net(\"vss\")),
                 t_dn := track(wire(net(\"outp\"), contacts(lower), op_c)),
                 lower := row(\"M2\", sd = \"up\"),
@@ -51,9 +51,9 @@ fn mirror_y_columns_ends_as_placed_checks_paired_band_sides() {
             ],
             rows = [
                 upper := row(\"M1\", sd = \"down\"),
-                t_up := track(wire(net(\"outn\"), on_c, contacts(upper))),
+                t_up := track(wire(net(\"outn\"), contacts(upper), on_c)),
                 ground := rail(net(\"vss\")),
-                t_dn := track(wire(net(\"outp\"), [contacts(lower), op_c])),
+                t_dn := track(wire(net(\"outp\"), among(contacts(lower), op_c))),
                 lower := row(\"M2\", sd = \"up\"),
             ],
             symmetry = [
@@ -130,7 +130,7 @@ fn mirror_y_columns_allows_ineffective_pair_despite_placed_band_ends() {
                 upper := row(\"M1\", sd = \"up\"),
                 ground := rail(net(\"vss\"), vss_c),
                 lower := row(\"M2\", sd = \"down\"),
-                t_dn := track(wire(net(\"outp\"), op_c, contacts(lower))),
+                t_dn := track(wire(net(\"outp\"), contacts(lower), op_c)),
                 rail_l := rail(net(\"vss\"), vss_c),
             ],
             symmetry = [
@@ -214,8 +214,8 @@ fn mirror_y_columns_on_flush_cell_pins_take_no_left_to_right_and_split_runs_do()
                 strips := cell(part(\"XV\")),
             ],
             straps = [
-                strap(net(\"mid\"), [contacts(strips), a], ae, layer = \"m3\"),
-                strap(net(\"tail\"), [contacts(strips), b], be, layer = \"m3\"),
+                strap(net(\"mid\"), among(contacts(strips), a), ae, layer = \"m3\"),
+                strap(net(\"tail\"), among(contacts(strips), b), be, layer = \"m3\"),
             ],
             symmetry = [
                 mirror_y(nets = {net(\"mid\"): net(\"tail\")}, columns = {a: b}),
@@ -258,9 +258,9 @@ fn mirror_y_columns_on_flush_cell_pins_take_no_left_to_right_and_split_runs_do()
                 strips := cell(part(\"XV\")),
             ],
             straps = [
-                strap(net(\"mid\"), [contacts(strips), a], layer = \"m3\"),
-                strap(net(\"mid\"), [contacts(strips), c], layer = \"m3\"),
-                strap(net(\"tail\"), [contacts(strips), b], layer = \"m3\"),
+                strap(net(\"mid\"), among(contacts(strips), a), layer = \"m3\"),
+                strap(net(\"mid\"), among(contacts(strips), c), layer = \"m3\"),
+                strap(net(\"tail\"), among(contacts(strips), b), layer = \"m3\"),
             ],
             symmetry = [
                 mirror_y(nets = {net(\"mid\"): net(\"tail\")}, columns = {a: b}),
@@ -316,8 +316,8 @@ fn mirror_y_columns_on_flush_cell_pins_take_no_left_to_right_and_split_runs_do()
                 tc := track(wire(net(\"vss\"), c, layer = \"m2\", to = \"right\")),
             ],
             straps = [
-                strap(net(\"vss\"), [contacts(upper), up], layer = \"m1\"),
-                strap(net(\"vss\"), [contacts(lower), up], layer = \"m1\"),
+                strap(net(\"vss\"), among(contacts(upper), up), layer = \"m1\"),
+                strap(net(\"vss\"), among(contacts(lower), up), layer = \"m1\"),
             ],
             symmetry = [
                 mirror_y(columns = {up: a}, within = [ta, t_up]),
@@ -363,7 +363,7 @@ fn mirror_y_columns_refuses_contradiction_across_same_rail_vertical_continuation
                 tc := track(wire(net(\"vss\"), d, c, layer = \"m2\", to = \"right\")),
             ],
             straps = [
-                strap(net(\"vss\"), [contacts(upper), up], layer = \"m1\"),
+                strap(net(\"vss\"), among(contacts(upper), up), layer = \"m1\"),
             ],
             symmetry = [
                 mirror_y(columns = {{up: a}}, within = [ta, t_up]),

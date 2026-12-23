@@ -747,7 +747,7 @@ stand wider than the tail's row, and three constraints refuse it in turn. The
 diagram writes `tail`'s columns within the tail row's ends and outside the
 pair's rows', and with the pair's rows the wider no place lies between, so the
 expansion refuses them. Freed of the tail row's ends (`unordered`, as on
-gf180mcuD), they expand, but the tail row's wire writes them in brackets with
+gf180mcuD), they expand, but the tail row's wire writes them in an `among` with
 that row's `tail` contacts, which holds them within those contacts and so still
 within the pair's rows, and the lowering refuses them. With that wire written
 `tail_left`, its contacts, `tail_right` as well, as on gf180mcuD, they and the

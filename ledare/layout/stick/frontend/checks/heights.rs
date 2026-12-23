@@ -512,7 +512,7 @@ impl<'v> Index<'v> {
         outside >= 2
     }
 
-    /// Whether `column` has a bracketed cell-pin landing at `line` (a
+    /// Whether `column` has an `among`'s landing on a cell's pin at `line` (a
     /// `Def::Cells` band).
     fn has_cells_pin_landing(&self, column: Id, line: Id) -> bool {
         self.landings

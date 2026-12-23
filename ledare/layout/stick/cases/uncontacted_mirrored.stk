@@ -26,17 +26,17 @@ layout(
                 right_end(nmos, taps),
             ],
             rows = [
-                t_casc := track(wire(net("casc"), casc_pin, gate(nmos))),
+                t_casc := track(wire(net("casc"), gate(nmos), casc_pin)),
                 t_in := track(
-                    wire(net("inp"), inp_pin, gate(nmos)),
-                    wire(net("inn"), gate(nmos), inn_pin),
+                    wire(net("inp"), in_order(inp_pin, gate(nmos))),
+                    wire(net("inn"), in_order(gate(nmos), inn_pin)),
                 ),
                 nmos := row("MCL MIL | MIR MCR", sd = "down"),
                 t_out := track(
-                    wire(net("outl"), [contacts(nmos), outl_pin]),
-                    wire(net("outr"), [contacts(nmos), outr_pin]),
+                    wire(net("outl"), among(contacts(nmos), outl_pin)),
+                    wire(net("outr"), among(contacts(nmos), outr_pin)),
                 ),
-                t_tail := track(wire(net("tail"), [contacts(nmos), tail_pin])),
+                t_tail := track(wire(net("tail"), among(contacts(nmos), tail_pin))),
                 taps := rail(net("vss")),
             ],
         ),

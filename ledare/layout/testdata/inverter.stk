@@ -24,7 +24,7 @@ layout(
                 vdd := rail(net("vdd"), contacts(pmos), vdd_pin),
                 t_yp := track(wire(net("y"), contacts(pmos), y_pin)),
                 pmos := row("MP", sd = "up"),
-                t_a := track(wire(net("a"), a_pin, gate(pmos), gate(nmos))),
+                t_a := track(wire(net("a"), gate(pmos), gate(nmos), a_pin)),
                 nmos := row("MN", sd = "down"),
                 t_yn := track(wire(net("y"), contacts(nmos), y_pin)),
                 vss := rail(net("vss"), contacts(nmos), vss_pin),

@@ -20,7 +20,12 @@ layout(
                 ),
             ],
             straps = [
-                s_mid := strap(net("mid"), [contacts(chain), a, b], layer = "m2", min_width = 1000),
+                s_mid := strap(
+                    net("mid"),
+                    among(contacts(chain), a, b),
+                    layer = "m2",
+                    min_width = 1000,
+                ),
             ],
         ),
     ],

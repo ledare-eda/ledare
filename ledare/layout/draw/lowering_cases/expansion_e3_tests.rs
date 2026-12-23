@@ -53,8 +53,8 @@ e3_test!(
     run_a_trunk_and_its_landing_lower_through_a_stop_between
 );
 e3_test!(
-    two_landings_in_one_wires_brackets_lower_in_their_order,
-    run_two_landings_in_one_wires_brackets_lower_in_their_order
+    two_landings_in_one_wires_among_lower_in_their_order,
+    run_two_landings_in_one_wires_among_lower_in_their_order
 );
 e3_test!(
     a_mirror_x_lowers_its_pairs_about_the_rows_axis,

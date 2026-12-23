@@ -13,7 +13,7 @@ layout(
             rows = [
                 pair := row("M1 M2", sd = "down"),
                 tail := row("M0", sd = "up"),
-                t_bias := track(w_bias := wire(net("bias"), [gate(tail), bias_col])),
+                t_bias := track(w_bias := wire(net("bias"), among(gate(tail), bias_col))),
                 ground := rail(net("vss")),
             ],
         ),

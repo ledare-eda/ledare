@@ -31,7 +31,7 @@ layout(
                     mirrored = [part("X1")],
                     above = [
                         t_ds := track(
-                            wire(net("d_shared"), d_shared_col, contacts(row_x), layer = "m4"),
+                            wire(net("d_shared"), contacts(row_x), d_shared_col, layer = "m4"),
                         ),
                         t_do := track(
                             wire(net("d_only"), contacts(row_x), d_only_col, layer = "m4"),
@@ -41,7 +41,7 @@ layout(
                     ],
                 ),
                 vss_rail := rail(net("vss"), contacts(m_own), vss_col),
-                t_d := track(wire(net("d_shared"), d_shared_col, contacts(m_own))),
+                t_d := track(wire(net("d_shared"), contacts(m_own), d_shared_col)),
                 m_own := row("M_OWN", sd = "up"),
                 t_g := track(wire(net("g"), gate(m_own), g_col)),
             ],

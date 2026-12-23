@@ -14,9 +14,9 @@ layout(
             rows = [
                 pair := row("M1 | M2", sd = "up"),
                 t_in := track(
-                    wire(net("inp"), via(inp_col, head_cuts = "one"), gate(left(pair))),
-                    wire(net("outn"), contacts(pair, head_cuts = "one"), outn_col),
-                    wire(net("inn"), gate(right(pair), head_cuts = "two_x"), inn_col),
+                    wire(net("inp"), in_order(via(inp_col, head_cuts = "one"), gate(left(pair)))),
+                    wire(net("outn"), in_order(contacts(pair, head_cuts = "one"), outn_col)),
+                    wire(net("inn"), in_order(gate(right(pair), head_cuts = "two_x"), inn_col)),
                 ),
                 bottom := rail(net("vss"), gate(pair, head_cuts = 1)),
             ],

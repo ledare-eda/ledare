@@ -30,10 +30,10 @@ layout(
                 vdd_upper := rail(net("vdd"), W),
                 upper := row(
                     "MP",
-                    above = [upper_sleep := track(wire(net("sleep"), [gate(upper), G]))],
+                    above = [upper_sleep := track(wire(net("sleep"), among(gate(upper), G)))],
                     sd = "down",
                 ),
-                upper_vvdd := track(wire(net("vvdd"), [contacts(upper), O])),
+                upper_vvdd := track(wire(net("vvdd"), among(contacts(upper), O))),
                 mid := rail(
                     net("vdd"),
                     contacts(upper),
@@ -42,10 +42,10 @@ layout(
                     W,
                     width = p().rail_width,
                 ),
-                lower_vvdd := track(wire(net("vvdd"), [contacts(lower), O])),
+                lower_vvdd := track(wire(net("vvdd"), among(contacts(lower), O))),
                 lower := row(
                     "MP",
-                    below = [lower_sleep := track(wire(net("sleep"), [gate(lower), G]))],
+                    below = [lower_sleep := track(wire(net("sleep"), among(gate(lower), G)))],
                     sd = "up",
                 ),
                 vdd_lower := rail(net("vdd"), W),

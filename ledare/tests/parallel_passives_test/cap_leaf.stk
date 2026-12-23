@@ -34,8 +34,8 @@ layout(
                 c1 := capacitors("C1", contacts = "right"),
             ],
             straps = [
-                strap(net("top"), top_col, contacts(c0), layer = top),
-                strap(net("top"), top_col, contacts(c1), layer = top),
+                strap(net("top"), contacts(c0), top_col, layer = top),
+                strap(net("top"), contacts(c1), top_col, layer = top),
                 strap(net("b0"), contacts(c0), b0_col, layer = top),
                 strap(net("b1"), contacts(c1), b1_col, layer = top),
             ],

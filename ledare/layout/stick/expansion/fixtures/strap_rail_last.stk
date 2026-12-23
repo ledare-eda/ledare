@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A strap that lands on a rail's left end, written last, after an `in_order` that stands its
+    column left of a cell's pin in the frame before.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(strips),
+                c := column(net("vss"), layer = "m5", to = "bottom"),
+                right_end(strips),
+            ],
+            rows = [
+                strips := cell(part("XV")),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(tab, ground),
+                right_end(tab, ground),
+            ],
+            rows = [
+                tab := cell(part("XK")),
+                ground := rail(net("vss"), contact_rows = 2),
+            ],
+        ),
+    ],
+    align = "bottom",
+    straps = [
+        strap(net("vss"), in_order(c, contacts(strips)), ground, layer = "m4"),
+    ],
+)

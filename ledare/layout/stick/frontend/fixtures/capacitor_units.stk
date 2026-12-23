@@ -28,13 +28,13 @@ layout(
                     turned = [part("CCa"), part("CCb")],
                 ),
                 feet := track(
-                    wire(net("outa"), outa_col, outer(contacts(left(cc))), layer = above_plate),
+                    wire(net("outa"), outer(contacts(left(cc))), outa_col, layer = above_plate),
                     wire(net("outb"), contacts(right(cc)), outb_col, layer = above_plate),
                 ),
                 ground := rail(net("vss")),
             ],
             straps = [
-                strap(net("xa"), xa_col, contacts(left(cc)), layer = above_plate),
+                strap(net("xa"), contacts(left(cc)), xa_col, layer = above_plate),
                 strap(net("xb"), contacts(right(cc)), xb_col, layer = above_plate),
             ],
         ),

@@ -23,7 +23,12 @@ layout(
             ],
             rows = [
                 t := track(
-                    wire(net("tail"), [contacts(tail), x := via(c), y := via(n)], e, layer = "m3"),
+                    wire(
+                        net("tail"),
+                        among(contacts(tail), x := via(c), y := via(n)),
+                        e,
+                        layer = "m3",
+                    ),
                 ),
                 h := track(wire(net("outp"), f, g, layer = "m4"), wire(net("outn"), a, b)),
                 tail := row("M0", sd = "up"),

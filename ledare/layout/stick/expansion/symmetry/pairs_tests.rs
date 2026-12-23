@@ -18,7 +18,7 @@ use stick_frontend::{
 use crate::expand::fixtures::{MESSAGE, closed, expanded, runfile};
 
 #[test]
-fn mirror_y_columns_emits_correspondence_and_deduplicates_bracketed_contacts() {
+fn mirror_y_columns_emits_correspondence_and_deduplicates_contacts_of_an_among() {
     // Columns standing beside contacts under `mirror_y(columns = {on_c: op_c})`
     // emit `(on_c@t_up, op_c@t_dn)` in the `MIRROR_Y` correspondence.
     let beside = "layout(
@@ -64,22 +64,22 @@ fn mirror_y_columns_emits_correspondence_and_deduplicates_bracketed_contacts() {
         pairs.contains(&("on_c@t_up", "op_c@t_dn")) || pairs.contains(&("op_c@t_dn", "on_c@t_up")),
         "{pairs:?}"
     );
-    // Where paired columns stand in brackets on a single contact, the
+    // Where paired columns stand in an `among` with a single contact, the
     // contact's via is the column's station and appears once in `pairs`.
-    let bracketed = beside
+    let among = beside
         .replace(
             "wire(net(\"outn\"), contacts(upper), on_c)",
-            "wire(net(\"outn\"), [contacts(upper), on_c])",
+            "wire(net(\"outn\"), among(contacts(upper), on_c))",
         )
         .replace(
             "wire(net(\"outp\"), contacts(lower), op_c)",
-            "wire(net(\"outp\"), [contacts(lower), op_c])",
+            "wire(net(\"outp\"), among(contacts(lower), op_c))",
         )
         .replace(
             "                right_end(rail_u, upper, ground, lower, rail_l),\n                vss_c := column(net(\"vss\")),\n                on_c := column(net(\"outn\"), to = \"top\"),\n                op_c := column(net(\"outp\"), to = \"bottom\"),",
             "                on_c := column(net(\"outn\"), to = \"top\"),\n                op_c := column(net(\"outp\"), to = \"bottom\"),\n                right_end(rail_u, upper, ground, lower, rail_l),\n                vss_c := column(net(\"vss\")),",
         );
-    let found_b = expanded(&bracketed).unwrap();
+    let found_b = expanded(&among).unwrap();
     closed(&found_b);
     let corr_b = &found_b.graph.as_option().unwrap().correspondences[0];
     let unique: std::collections::BTreeSet<(&str, &str)> = corr_b
@@ -162,7 +162,7 @@ fn mirror_x_self_pair_column_does_not_emit_top_boundary_pair() {
                 strips := cell(part(\"XV\")),
             ],
             straps = [
-                strap(net(\"vss\"), [contacts(strips), centre], layer = \"m3\"),
+                strap(net(\"vss\"), among(contacts(strips), centre), layer = \"m3\"),
                 strap(net(\"mid\"), contacts(strips), off, layer = \"m3\"),
             ],
             symmetry = [
@@ -247,13 +247,13 @@ fn symmetry_records_cell_pin_pairs_for_mirror_x_half_turn_and_within_only() {
             rows = [
                 upper := cell(
                     part(\"XV\"),
-                    above = [t_up := track(wire(net(\"mid\"), [contacts(upper), a], layer = \"m4\"))],
+                    above = [t_up := track(wire(net(\"mid\"), among(contacts(upper), a), layer = \"m4\"))],
                 ),
                 lower := cell(
                     part(\"XW\"),
                     turned = 180,
                     below = [
-                        t_low := track(wire(net(\"mid\"), [contacts(lower), b], layer = \"m4\")),
+                        t_low := track(wire(net(\"mid\"), among(contacts(lower), b), layer = \"m4\")),
                     ],
                 ),
             ],
@@ -936,12 +936,12 @@ fn filtered_track_wires_reconcile_whole_row_and_cross_track_cell_pin_matches() {
             ],
             rows = [
                 t_top := track(
-                    wire(net("vss"), end(), contacts(r_top, key = "normal"), end(), layer = "m4"),
+                    wire(net("vss"), contacts(r_top, key = "normal"), free_end("left"), free_end("right"), layer = "m4"),
                 ),
                 r_top := cell(part("XS")),
                 r_bot := cell(part("XV")),
                 t_bot := track(
-                    wire(net("vss"), end(), contacts(r_bot, key = "normal"), end(), layer = "m4"),
+                    wire(net("vss"), contacts(r_bot, key = "normal"), free_end("left"), free_end("right"), layer = "m4"),
                 ),
             ],
             symmetry = [
@@ -999,12 +999,12 @@ fn filtered_track_wires_reconcile_whole_row_and_cross_track_cell_pin_matches() {
             ],
             rows = [
                 t_top := track(
-                    wire(net("vss"), end(), contacts(r_top, key = "normal"), end(), layer = "m4"),
+                    wire(net("vss"), contacts(r_top, key = "normal"), free_end("left"), free_end("right"), layer = "m4"),
                 ),
                 r_top := cell(part("XS")),
                 r_bot := cell(part("XV")),
                 t_bot := track(
-                    wire(net("vss"), end(), contacts(r_bot, key = "bus"), end(), layer = "m4"),
+                    wire(net("vss"), contacts(r_bot, key = "bus"), free_end("left"), free_end("right"), layer = "m4"),
                 ),
             ],
             symmetry = [
@@ -1062,24 +1062,24 @@ fn filtered_track_wires_reconcile_whole_row_and_cross_track_cell_pin_matches() {
             ],
             rows = [
                 t1_top := track(
-                    wire(net("vss"), end(), contacts(r_top, key = "normal"), end(), layer = "m4"),
+                    wire(net("vss"), contacts(r_top, key = "normal"), free_end("left"), free_end("right"), layer = "m4"),
                 ),
                 t2_top := track(
-                    wire(net("vss"), end(), contacts(r_top, key = "normal"), end(), layer = "m5"),
+                    wire(net("vss"), contacts(r_top, key = "normal"), free_end("left"), free_end("right"), layer = "m5"),
                 ),
                 t3_top := track(
-                    wire(net("vss"), end(), contacts(r_top, key = "solo"), end(), layer = "m4"),
+                    wire(net("vss"), contacts(r_top, key = "solo"), free_end("left"), free_end("right"), layer = "m4"),
                 ),
                 r_top := cell(part("XS")),
                 r_bot := cell(part("XV")),
                 t3_bot := track(
-                    wire(net("vss"), end(), contacts(r_bot, key = "solo"), end(), layer = "m4"),
+                    wire(net("vss"), contacts(r_bot, key = "solo"), free_end("left"), free_end("right"), layer = "m4"),
                 ),
                 t2_bot := track(
-                    wire(net("vss"), end(), contacts(r_bot, key = "normal"), end(), layer = "m5"),
+                    wire(net("vss"), contacts(r_bot, key = "normal"), free_end("left"), free_end("right"), layer = "m5"),
                 ),
                 t1_bot := track(
-                    wire(net("vss"), end(), contacts(r_bot, key = "bus"), end(), layer = "m4"),
+                    wire(net("vss"), contacts(r_bot, key = "bus"), free_end("left"), free_end("right"), layer = "m4"),
                 ),
             ],
             symmetry = [
@@ -1231,12 +1231,12 @@ fn filtered_track_wires_reconcile_whole_row_and_cross_track_cell_pin_matches() {
             ],
             rows = [
                 t_top := track(
-                    wire(net("vss"), end(), contacts(r_top, key = "normal"), end(), layer = "m4"),
+                    wire(net("vss"), contacts(r_top, key = "normal"), free_end("left"), free_end("right"), layer = "m4"),
                 ),
                 r_top := cell(part("XS")),
                 r_bot := cell(part("XV")),
                 t_bot := track(
-                    wire(net("vss"), end(), contacts(r_bot, key = "normal"), end(), layer = "m4"),
+                    wire(net("vss"), contacts(r_bot, key = "normal"), free_end("left"), free_end("right"), layer = "m4"),
                 ),
             ],
             symmetry = [
@@ -1303,12 +1303,12 @@ fn filtered_track_wires_reconcile_whole_row_and_cross_track_cell_pin_matches() {
             ],
             rows = [
                 t_top := track(
-                    wire(net("vss"), end(), [contacts(r_top, only = [pin(port("XS.s"), key = "normal"), pin(port("XS.s"), key = "bus")]), via(a)], contacts(r_top, key = "solo"), end(), layer = "m4"),
+                    wire(net("vss"), in_order(among(contacts(r_top, only = [pin(port("XS.s"), key = "normal"), pin(port("XS.s"), key = "bus")]), via(a)), contacts(r_top, key = "solo")), free_end("left"), free_end("right"), layer = "m4"),
                 ),
                 r_top := cell(part("XS")),
                 r_bot := cell(part("XV")),
                 t_bot := track(
-                    wire(net("vss"), end(), [contacts(r_bot, only = [pin(port("XV.s"), key = "normal"), pin(port("XV.s"), key = "bus")]), via(b)], contacts(r_bot, key = "solo"), end(), layer = "m4"),
+                    wire(net("vss"), in_order(among(contacts(r_bot, only = [pin(port("XV.s"), key = "normal"), pin(port("XV.s"), key = "bus")]), via(b)), contacts(r_bot, key = "solo")), free_end("left"), free_end("right"), layer = "m4"),
                 ),
             ],
             symmetry = [

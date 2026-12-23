@@ -890,11 +890,13 @@ fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
     let joins: Vec<&Join> = wire.joins.iter().flat_map(Item::joins).collect();
     let line = Line::Line(wire.track);
     let mut keys = Vec::new();
-    let horizontal = horizontal(&wire.joins, &wire.to, |join| match join {
-        Join::Contacts(_) | Join::Gate(_) => Unit::Set,
-        Join::Via(_) => Unit::Column,
-        Join::End(_) => Unit::Other,
+    let horizontal = horizontal(&wire.joins, &wire.sides, &wire.to, |join| match join {
+        Join::Contacts(c) => Unit::Set(c.range),
+        Join::Gate(g) => Unit::Set(g.range),
+        Join::Via(via) => Unit::Column(*via),
+        Join::End(..) => Unit::Other,
     });
+    let is_set = |join: &Join| matches!(join, Join::Contacts(_) | Join::Gate(_));
     for (i, join) in joins.iter().enumerate() {
         let mut dirs = horizontal[i].clone();
         let on = format!("on {}", v.name(wire.track));
@@ -978,9 +980,8 @@ fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
                 }
                 key
             }
-            Join::End(range) => {
-                let side = if i == 0 { Half::Left } else { Half::Right };
-                let key = (line, Place::End(id, side));
+            Join::End(side, range) => {
+                let key = (line, Place::End(id, *side));
                 p.add(
                     key.clone(),
                     f,
@@ -1019,17 +1020,14 @@ fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
             edges.push((edge, key));
         }
     }
-    let wire_column = |j: usize| match joins.get(j) {
-        Some(Join::Via(via)) => Some(v.via(*via).column),
-        _ => None,
-    };
+    let ends = [Half::Left, Half::Right].map(|side| run_end(&wire.joins, side, is_set));
     for expr in v.interface_access_for(id) {
         match expr {
             AccessExpr::Run { .. } | AccessExpr::RunAtEnd { .. } => {
-                pins(p, PinSpan::Whole, &keys, &edges, wire_column);
+                pins(p, PinSpan::Whole, &keys, &ends, &edges, |_| None);
             }
             AccessExpr::EdgePart { edge, .. } => {
-                pins(p, PinSpan::Edge(*edge), &keys, &edges, wire_column);
+                pins(p, PinSpan::Edge(*edge), &keys, &ends, &edges, |_| None);
             }
             AccessExpr::BetweenJoins { first, last, .. } => {
                 for ep in [first.as_ref(), last.as_ref()] {
@@ -1081,97 +1079,125 @@ fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
 }
 
 /// What a join of a wire or a strap is to the directions along its line:
-/// a set of contacts or gate straps, which the rows place among the sets
-/// beside it; a column, which a bracket places among its sets; or another,
-/// a unit of its own.
+/// a set of contacts or gate straps, by its join's range; a column, by its via;
+/// or another, a free end or a rail.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Unit {
-    Set,
-    Column,
+    Set(Span),
+    Column(Id),
     Other,
 }
 
-/// The directions along its line in which a wire's or a strap's metal
-/// leaves each of its joins, in the order of its joins, as the written
-/// order says them, each join's kind `unit_of` it. Contacts and gate
-/// straps written one after another with no column between are one run,
-/// whose order the rows decide, not the text: each leaves toward what
-/// stands before and after the run alone. The joins in brackets stand
-/// among each other, so their order there says nothing: each leaves toward
-/// what stands before and after the brackets, and a column in brackets
-/// toward the columns before and after it there too. A strap's are read
-/// so too, as the canonical text writes a bracket's sets before its
-/// columns, whichever side they stand on.
-fn horizontal<J>(items: &[Item<J>], to: &[Edge], unit_of: impl Fn(&J) -> Unit) -> Vec<Vec<Dir>> {
-    // Each join's unit: a run of contacts and gate straps, a bracket, or
-    // one join.
-    let mut units: Vec<usize> = Vec::new();
-    let mut unit = 0;
-    let mut run = false;
-    for item in items {
-        match item {
-            Item::One(join) if unit_of(join) == Unit::Set => {
-                if !run && !units.is_empty() {
-                    unit += 1;
-                }
-                run = true;
-                units.push(unit);
+/// The directions along its line in which a wire's or a strap's metal leaves
+/// each of its joins, held as `items` and `sides` say, in the order of its
+/// joins, each join's kind `unit_of` it: toward what is held on that side of
+/// it, and no other. A join leaves toward a column, an end or a rail that parts
+/// the run on that side of it. A set leaves too toward a column of an `among`, or
+/// one whose side is open, that stands on that side of it, and one of an
+/// `among` whose column stands beyond another set, toward that set; such a
+/// column toward the sets that it stands beyond, and the columns before it or
+/// after it in its item. Contacts and gate straps that no column parts leave
+/// toward each other in no direction, as the rows place them.
+fn horizontal<J>(
+    items: &[Item<J>],
+    sides: &BTreeMap<Id, Sides>,
+    to: &[Edge],
+    unit_of: impl Fn(&J) -> Unit,
+) -> Vec<Vec<Dir>> {
+    let parts = |item: &Item<J>| match item {
+        Item::One(join) => !matches!(unit_of(join), Unit::Set(_)),
+        Item::Group(_) | Item::Open(_) => false,
+    };
+    let filled = |items: &[Item<J>]| items.iter().any(|item| !item.joins().is_empty());
+    let sides_of = |join: &J| match unit_of(join) {
+        Unit::Column(via) => sides.get(&via),
+        _ => None,
+    };
+    let mut found: Vec<Vec<Dir>> = Vec::new();
+    for (i, item) in items.iter().enumerate() {
+        let (before, after) = (&items[..i], &items[i + 1..]);
+        let on_its_own = parts(item);
+        // The columns of an item beside each other, in their order: an
+        // `among`'s, or those whose sides are open, one after another.
+        let open = |item: &Item<J>| matches!(item, Item::Open(_));
+        let columns: Vec<usize> = (item.joins().iter().enumerate())
+            .filter(|(_, j)| matches!(unit_of(j), Unit::Column(_)))
+            .map(|(k, _)| k)
+            .collect();
+        for (k, join) in item.joins().iter().enumerate() {
+            let mut left = to.contains(&Edge::Left) || before.iter().any(parts);
+            let mut right = to.contains(&Edge::Right) || after.iter().any(parts);
+            if on_its_own {
+                left |= filled(before);
+                right |= filled(after);
             }
-            Item::One(_) => {
-                if !units.is_empty() {
-                    unit += 1;
+            if let Unit::Set(range) = unit_of(join) {
+                left |= sides.values().any(|s| s.left_of.contains(&range));
+                right |= sides.values().any(|s| s.right_of.contains(&range));
+                for of in item.joins().iter().filter_map(sides_of) {
+                    left |= !of.right_of.is_empty();
+                    right |= !of.left_of.is_empty();
                 }
-                run = false;
-                units.push(unit);
-            }
-            // Empty brackets join nothing and stand nowhere, counting as no
-            // join (stick_format.md, "Straps").
-            Item::Group(joins) if joins.is_empty() => {}
-            Item::Group(joins) => {
-                if !units.is_empty() {
-                    unit += 1;
+            } else if let Some(of) = sides_of(join) {
+                left |= !of.right_of.is_empty();
+                right |= !of.left_of.is_empty();
+                left |= columns.first().is_some_and(|&c| c < k);
+                right |= columns.last().is_some_and(|&c| c > k);
+                if open(item) {
+                    left |= before.last().is_some_and(open);
+                    right |= after.first().is_some_and(open);
                 }
-                run = false;
-                units.extend(std::iter::repeat_n(unit, joins.len()));
             }
+            let dirs = [(left, Dir::Left), (right, Dir::Right)];
+            found.push(
+                dirs.into_iter()
+                    .filter(|(is, _)| *is)
+                    .map(|(_, d)| d)
+                    .collect(),
+            );
         }
     }
-    let last = unit;
-    let mut dirs: Vec<Vec<Dir>> = units
-        .iter()
-        .map(|&u| {
-            let mut d = Vec::new();
-            if u > 0 || to.contains(&Edge::Left) {
-                d.push(Dir::Left);
-            }
-            if u < last || to.contains(&Edge::Right) {
-                d.push(Dir::Right);
-            }
-            d
-        })
-        .collect();
+    found
+}
+
+/// The joins, by their places among those of `items`, at which a run held so
+/// may end on its `side`, `set` saying which are sets: the column, the rail or
+/// the free end that is held there; else the outermost item's set, which stands
+/// for those that the rows place there, and each column that stands among them,
+/// an `among`'s or one whose side is open.
+fn run_end<J>(items: &[Item<J>], side: Half, set: impl Fn(&J) -> bool) -> Vec<usize> {
     let mut at = 0;
-    for item in items {
-        let joins = item.joins();
-        if let Item::Group(_) = item {
-            let columns: Vec<usize> = joins
-                .iter()
-                .enumerate()
-                .filter(|(_, j)| unit_of(j) == Unit::Column)
-                .map(|(i, _)| at + i)
-                .collect();
-            for (k, &i) in columns.iter().enumerate() {
-                if k > 0 && !dirs[i].contains(&Dir::Left) {
-                    dirs[i].push(Dir::Left);
-                }
-                if k + 1 < columns.len() && !dirs[i].contains(&Dir::Right) {
-                    dirs[i].push(Dir::Right);
-                }
-            }
-        }
-        at += joins.len();
+    let mut placed: Vec<(usize, &Item<J>)> = Vec::new();
+    for item in items.iter().filter(|item| !item.joins().is_empty()) {
+        placed.push((at, item));
+        at += item.joins().len();
     }
-    dirs
+    if side == Half::Right {
+        placed.reverse();
+    }
+    let mut found = Vec::new();
+    let mut outermost = true;
+    for (n, (start, item)) in placed.into_iter().enumerate() {
+        let joins = item.joins();
+        if matches!(item, Item::One(join) if !set(join)) {
+            if n == 0 {
+                found.push(start);
+            }
+            break;
+        }
+        let mut sets = (0..joins.len()).filter(|&k| set(&joins[k]));
+        let own = match side {
+            Half::Left => sets.next(),
+            Half::Right => sets.next_back(),
+        };
+        if let Some(k) = own.filter(|_| outermost) {
+            found.push(start + k);
+            outermost = false;
+        }
+        let columns = (0..joins.len()).filter(|&k| !set(&joins[k]));
+        found.extend(columns.map(|k| start + k));
+    }
+    found
 }
 
 /// Span of a horizontal run exported by an interface access expression.
@@ -1181,43 +1207,38 @@ enum PinSpan {
     Between(Id, Id),
 }
 
-/// Marks the ends of a pin piece.
+/// Marks the ends of a pin piece of a run whose joins are `keys`, those at which
+/// it may end `ends`, by their places, at its left end and at its right.
 fn pins(
     p: &mut Points,
     pin: PinSpan,
     keys: &[Key],
+    ends: &[Vec<usize>; 2],
     edges: &[(Edge, Key)],
     column: impl Fn(usize) -> Option<Id>,
 ) {
     let edge_key = |e: Edge| edges.iter().find(|(x, _)| *x == e).map(|(_, k)| k.clone());
-    match pin {
-        PinSpan::Whole => {
-            let first = edge_key(Edge::Left).or_else(|| keys.first().cloned());
-            let last = edge_key(Edge::Right).or_else(|| keys.last().cloned());
-            for key in first.into_iter().chain(last) {
-                p.pin_end(&key);
-            }
-        }
-        PinSpan::Edge(edge) => {
-            if let Some(key) = edge_key(edge) {
-                p.pin_end(&key);
-            }
-            let near = if edge == Edge::Left {
-                keys.first()
-            } else {
-                keys.last()
-            };
-            if let Some(key) = near.cloned() {
-                p.pin_end(&key);
-            }
-        }
-        PinSpan::Between(a, b) => {
-            for (i, key) in keys.iter().enumerate() {
-                if column(i).is_some_and(|c| c == a || c == b) {
-                    p.pin_end(&key.clone());
-                }
-            }
-        }
+    let near = |edge: Edge| -> Vec<Key> {
+        let at = if edge == Edge::Left {
+            &ends[0]
+        } else {
+            &ends[1]
+        };
+        at.iter().filter_map(|&k| keys.get(k).cloned()).collect()
+    };
+    let marked: Vec<Key> = match pin {
+        PinSpan::Whole => [Edge::Left, Edge::Right]
+            .into_iter()
+            .flat_map(|edge| edge_key(edge).map_or_else(|| near(edge), |key| vec![key]))
+            .collect(),
+        PinSpan::Edge(edge) => edge_key(edge).into_iter().chain(near(edge)).collect(),
+        PinSpan::Between(a, b) => (keys.iter().enumerate())
+            .filter(|(i, _)| column(*i).is_some_and(|c| c == a || c == b))
+            .map(|(_, key)| key.clone())
+            .collect(),
+    };
+    for key in marked {
+        p.pin_end(&key);
     }
 }
 
@@ -1315,13 +1336,14 @@ fn rail_points(p: &mut Points, id: Id, rail: &Rail) {
         })
         .collect();
     let rail_column = |i: usize| columns.get(i).copied().flatten();
+    let ends = [vec![0], vec![keys.len().saturating_sub(1)]];
     for expr in v.interface_access_for(id) {
         match expr {
             AccessExpr::Run { .. } => {
-                pins(p, PinSpan::Whole, &keys, &edges, rail_column);
+                pins(p, PinSpan::Whole, &keys, &ends, &edges, rail_column);
             }
             AccessExpr::EdgePart { edge, .. } => {
-                pins(p, PinSpan::Edge(*edge), &keys, &edges, rail_column);
+                pins(p, PinSpan::Edge(*edge), &keys, &ends, &edges, rail_column);
             }
             AccessExpr::RunAtEnd { edge, .. } => {
                 if let Some((_, key)) = edges.iter().find(|(e, _)| e == edge) {
@@ -1338,7 +1360,7 @@ fn rail_points(p: &mut Points, id: Id, rail: &Rail) {
                     _ => None,
                 };
                 if let (Some(a), Some(b)) = (col_of(first), col_of(last)) {
-                    pins(p, PinSpan::Between(a, b), &keys, &edges, rail_column);
+                    pins(p, PinSpan::Between(a, b), &keys, &ends, &edges, rail_column);
                 }
             }
             _ => {}
@@ -1625,11 +1647,11 @@ fn strap_points(p: &mut Points, strap: &Strap) {
         return;
     };
     let Some((f, _)) = p.height(line) else { return };
-    // Its directions along its line as a wire's are read, by units, the
-    // joins in brackets standing among each other.
-    let horizontal = horizontal(&strap.joins, &[], |join| match join {
-        StrapJoin::Contacts(_) | StrapJoin::Gate(_) => Unit::Set,
-        StrapJoin::Via(_) => Unit::Column,
+    // Its directions along its line as a wire's are read.
+    let horizontal = horizontal(&strap.joins, &strap.sides, &[], |join| match join {
+        StrapJoin::Contacts(c) => Unit::Set(c.range),
+        StrapJoin::Gate(g) => Unit::Set(g.range),
+        StrapJoin::Via(via) => Unit::Column(*via),
         StrapJoin::Rail(_) => Unit::Other,
     });
     // Each join's point, by its place among the joins, whose first and
@@ -1689,41 +1711,37 @@ fn strap_points(p: &mut Points, strap: &Strap) {
             StrapJoin::Gate(g) => keys.push((i, set_key(g.of, &g.net, true))),
         }
     }
-    // Its pin's ends, as a wire's: of the whole strap its first join and its
-    // last, a bracket's set where it stands at an end, and a whole row's
-    // set of a row with halves its left half's at the start and its right
-    // half's at the end, as those are the points that the row's halves
-    // have; of `between_joins(s, a, b)` its joins that the two name.
-    let end_of = |item: Option<&Item<StrapJoin>>, last: bool| -> Option<Key> {
-        let written = item?.joins();
-        let set = |j: &&StrapJoin| matches!(j, StrapJoin::Contacts(_) | StrapJoin::Gate(_));
-        let join = if last {
-            written.iter().rev().find(set).or(written.last())?
-        } else {
-            written.iter().find(set).or(written.first())?
+    // Its pin's ends, as a wire's ([`run_end`]), and a whole row's set of a row
+    // with halves its left half's at the left end and its right half's at the
+    // right, as those are the points that the row's halves have; of
+    // `between_joins(s, a, b)` its joins that the two name.
+    let is_set = |join: &StrapJoin| matches!(join, StrapJoin::Contacts(_) | StrapJoin::Gate(_));
+    let end_of = |side: Half| -> Vec<Key> {
+        let of_set = |of: Of, net: &str, gate: bool| {
+            let sets = p.row_sets(of);
+            let of = match side {
+                Half::Left => sets.first(),
+                Half::Right => sets.last(),
+            };
+            of.map(|&of| set_key(of, net, gate))
         };
-        let (of, net, gate) = match join {
-            StrapJoin::Contacts(c) => (c.of, &c.net, false),
-            StrapJoin::Gate(g) => (g.of, &g.net, true),
-            _ => {
-                let i = joins.iter().position(|j| std::ptr::eq(*j, join))?;
-                return keys
-                    .iter()
+        (run_end(&strap.joins, side, is_set).into_iter())
+            .filter_map(|i| match joins[i] {
+                StrapJoin::Contacts(c) => of_set(c.of, &c.net, false),
+                StrapJoin::Gate(g) => of_set(g.of, &g.net, true),
+                _ => (keys.iter())
                     .find(|(k, _)| *k == i)
-                    .map(|(_, key)| key.clone());
-            }
-        };
-        let sets = p.row_sets(of);
-        let of = if last { sets.last() } else { sets.first() }.copied()?;
-        Some(set_key(of, net, gate))
+                    .map(|(_, key)| key.clone()),
+            })
+            .collect()
     };
     let mut ends: Vec<Key> = Vec::new();
     if let Some(strap_id) = v.strap_id(strap) {
         for expr in v.interface_access_for(strap_id) {
             match expr {
                 AccessExpr::Run { .. } => {
-                    ends.extend(end_of(strap.joins.first(), false));
-                    ends.extend(end_of(strap.joins.last(), true));
+                    ends.extend(end_of(Half::Left));
+                    ends.extend(end_of(Half::Right));
                 }
                 AccessExpr::BetweenJoins { first, last, .. } => {
                     for ep in [first.as_ref(), last.as_ref()] {
@@ -3151,19 +3169,15 @@ fn end_image(
     };
     // The wire, and which of its ends the point is.
     let (wire, side) = t.wires.iter().find_map(|&w| {
-        let joins: Vec<&Join> = v.wire(w).joins.iter().flat_map(Item::joins).collect();
         let at = |j: &Join| match (j, &key.1) {
-            (Join::End(_), Place::End(id, _)) => *id == w,
+            (Join::End(..), Place::End(id, _)) => *id == w,
             (Join::Via(via), Place::Column(c)) => v.via(*via).column == *c,
             _ => false,
         };
-        if joins.first().is_some_and(|j| at(j)) {
-            Some((w, Half::Left))
-        } else if joins.last().is_some_and(|j| at(j)) {
-            Some((w, Half::Right))
-        } else {
-            None
-        }
+        [Half::Left, Half::Right]
+            .into_iter()
+            .find(|&side| v.wire(w).end(side).is_some_and(at))
+            .map(|side| (w, side))
     })?;
     let w = v.wire(wire);
     let partner = s.partner(&w.net);
@@ -3215,19 +3229,8 @@ fn end_image(
         return None;
     }
     let image_side = if s.kind.swaps_x() { side.other() } else { side };
-    let joins: Vec<&Join> = v
-        .wire(image_wire)
-        .joins
-        .iter()
-        .flat_map(Item::joins)
-        .collect();
-    let end = if image_side == Half::Left {
-        joins.first()
-    } else {
-        joins.last()
-    }?;
-    let image_key = match end {
-        Join::End(_) => (Line::Line(*image_track), Place::End(image_wire, image_side)),
+    let image_key = match v.wire(image_wire).end(image_side)? {
+        Join::End(..) => (Line::Line(*image_track), Place::End(image_wire, image_side)),
         // A free end's image may be a join with a column that the
         // statement doesn't pair, but such a join's image is a free end
         // only: two of them are no images of each other.

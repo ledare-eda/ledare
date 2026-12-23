@@ -133,13 +133,7 @@ fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_to_righ
                     \"X1 X2\",
                     above = [
                         t := track(
-                            wire(
-                                net(\"mid\"),
-                                contacts(stages, only = [port(\"X1.y\")]),
-                                mid_col,
-                                [contacts(stages, only = [port(\"X2.a\")]), flush_col],
-                                layer = \"m4\",
-                            ),
+                            wire(net(\"mid\"), in_order(contacts(stages, only = [port(\"X1.y\")]), mid_col, among(contacts(stages, only = [port(\"X2.a\")]), flush_col)), layer = \"m4\"),
                         ),
                     ],
                 ),
@@ -275,12 +269,7 @@ fn pin_filter_flows_to_meet_and_line_up_and_over_images() {
             ],
             rows = [
                 t := track(
-                    wire(
-                        net(\"vss\"),
-                        [contacts(left(pair)), c_left],
-                        [contacts(right(pair)), c_right],
-                        layer = \"m4\",
-                    ),
+                    wire(net(\"vss\"), in_order(among(contacts(left(pair)), c_left), among(contacts(right(pair)), c_right)), layer = \"m4\"),
                 ),
                 pair := cells(\"X1 XP | XN X2\", mirrored = [part(\"X1\"), part(\"XP\")]),
             ],
@@ -331,7 +320,7 @@ fn pin_filter_flows_to_meet_and_line_up_and_over_images() {
                 ),
             ],
             straps = [
-                strap(net(\"outp\"), outp_col, contacts(pair), layer = \"m2\"),
+                strap(net(\"outp\"), contacts(pair), outp_col, layer = \"m2\"),
                 strap(net(\"mid\"), mid_left, {mid_joins}, mid_right, layer = \"m2\"),
                 strap(net(\"outn\"), contacts(pair), outn_col, layer = \"m2\"),
             ],
@@ -423,7 +412,7 @@ fn pin_filter_flows_to_meet_and_line_up_and_over_images() {
 }
 
 #[test]
-fn unfiltered_over_accepts_full_pin_filtered_brackets_and_refuses_incomplete_pin_brackets() {
+fn unfiltered_over_accepts_an_among_of_all_pins_and_refuses_one_of_some() {
     use buffa::MessageField;
     use cell_rust_proto::ledare::Rect as ProtoRect;
     use physical_interface_rust_proto::ledare::{CanonicalRegion, RegionSlab, YInterval};
@@ -536,27 +525,30 @@ fn unfiltered_over_accepts_full_pin_filtered_brackets_and_refuses_incomplete_pin
 
     // Naming both default pins satisfies unfiltered `centred_on`.
     run_case(
-        r#"[contacts(stage, only = [pin(port("XS.s"), key = "left"), pin(port("XS.s"), key = "right")]), vss_col]"#,
+        r#"among(contacts(stage, only = [pin(port("XS.s"), key = "left"), pin(port("XS.s"), key = "right")]), vss_col)"#,
     )
     .unwrap_or_else(|e| panic!("naming all default pins must pass: {e:?}"));
 
-    // Dropping one default pin via keyed `without` must be refused by unfiltered `centred_on`.
-    let errs =
-        run_case(r#"[contacts(stage, without = [pin(port("XS.s"), key = "right")]), vss_col]"#)
-            .expect_err("dropping a default pin from brackets under unfiltered over must fail");
+    // Dropping one default pin via keyed `without` must be refused by
+    // unfiltered `centred_on`.
+    let errs = run_case(
+        r#"among(contacts(stage, without = [pin(port("XS.s"), key = "right")]), vss_col)"#,
+    )
+    .expect_err("dropping a default pin from the `among` under unfiltered over must fail");
     assert!(
         errs.iter()
             .any(|e| e.contains("stage.XS.s.right") && e.contains("don't take")),
         "expected refusal naming missing stage.XS.s.right, got: {errs:?}"
     );
 
-    // An optional-pin join outside the brackets on the same run must not cause
-    // frontend checks to reject an unfiltered `centred_on` whose default pins are all
-    // inside the brackets.
-    run_case(r#"[contacts(stage), vss_col], contacts(stage, key = "bus")"#).unwrap_or_else(|e| {
-        panic!(
-            "unfiltered default contacts inside brackets + optional pin outside must pass: \
+    // An optional-pin join outside the `among` on the same run must not cause
+    // frontend checks to reject an unfiltered `centred_on` whose default pins
+    // are all inside the `among`.
+    run_case(r#"in_order(among(contacts(stage), vss_col), contacts(stage, key = "bus"))"#)
+        .unwrap_or_else(|e| {
+            panic!(
+                "unfiltered default contacts inside the `among` + optional pin outside must pass: \
                  {e:?}"
-        )
-    });
+            )
+        });
 }

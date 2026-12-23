@@ -996,11 +996,24 @@ fn track(track: &Track) -> P {
 }
 
 fn items<J>(items: &[Item<J>], each: impl Fn(&J) -> P) -> Vec<P> {
+    let among = |group: &Group<J>| {
+        let joins = group.joins.iter().map(&each).collect();
+        call("among", joins, Vec::new())
+    };
     items
         .iter()
         .map(|item| match item {
             Item::One(join) => each(join),
-            Item::Group(group) => list(group.joins.iter().map(&each).collect(), false),
+            Item::Among(group) => among(group),
+            Item::InOrder(list) => {
+                let items = (list.items.iter())
+                    .map(|item| match item {
+                        InOrderItem::One(join) => each(join),
+                        InOrderItem::Among(group) => among(group),
+                    })
+                    .collect();
+                call("in_order", items, Vec::new())
+            }
         })
         .collect()
 }
@@ -1011,7 +1024,10 @@ fn join(join: &Join) -> P {
         Join::Via(via) => self::via(via),
         Join::Contacts(set) => contacts(set, contacts_of),
         Join::Gate(gate) => self::gate(gate),
-        Join::End(_) => call("end", Vec::new(), Vec::new()),
+        Join::End(side, _) => {
+            let side = if *side == Side::Left { "left" } else { "right" };
+            call("free_end", vec![P::Text(format!("\"{side}\""))], Vec::new())
+        }
     }
 }
 

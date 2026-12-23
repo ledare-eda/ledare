@@ -85,14 +85,12 @@ fn tile(
         [left, right] => (vec![*left], vec![*right]),
         _ => panic!("one or two nets of feet"),
     };
-    let joins: Vec<String> = (left
-        .iter()
-        .map(|net| format!("wire(net(\"{net}\"), {net}_col, contacts({row}), layer = \"m5\")")))
-    .chain(
-        right
-            .iter()
-            .map(|net| format!("wire(net(\"{net}\"), contacts({row}), {net}_col, layer = \"m5\")")),
-    )
+    let joins: Vec<String> = (left.iter().map(|net| {
+        format!("wire(net(\"{net}\"), in_order({net}_col, contacts({row})), layer = \"m5\")")
+    }))
+    .chain(right.iter().map(|net| {
+        format!("wire(net(\"{net}\"), in_order(contacts({row}), {net}_col), layer = \"m5\")")
+    }))
     .collect();
     let second = if frames == 2 {
         "            frame(
@@ -136,7 +134,7 @@ fn tile(
                     feet := track({wires}),
                 ],
                 straps = [
-                    strap(net(\"top\"), top_left, contacts({row}), top_right, layer = \"m5\"),
+                    strap(net(\"top\"), in_order(top_left, contacts({row})), top_right, layer = \"m5\"),
                 ],
             ),
 {second}        ],
@@ -425,8 +423,8 @@ fn a_subcell_pictures_rows_of_units_only_under_whole_frame_mirror_y() {
                     lower_feet := track(wire(net(\"bp\"), contacts(lower), bp_col, layer = \"m5\")),
                 ],
                 straps = [
-                    strap(net(\"top\"), top_col, contacts(upper), layer = \"m5\"),
-                    strap(net(\"top\"), top_col, contacts(lower), layer = \"m5\"),
+                    strap(net(\"top\"), contacts(upper), top_col, layer = \"m5\"),
+                    strap(net(\"top\"), contacts(lower), top_col, layer = \"m5\"),
                 ],
                 symmetry = [
                     mirror_y(nets = schematic()),

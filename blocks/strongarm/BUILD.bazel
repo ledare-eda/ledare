@@ -159,7 +159,7 @@ _FOUR_TRACKS_ENCLOSURES = {
 # The diagram's outputs crossing on four tracks (`four_tracks` in
 # strongarm.stk), as the rows engine crossed them, rather than on three
 # levels: the diagram's other crossing, whose runs end at nothing
-# (`end()`), which the block keeps (decisions/blocks.md, "The StrongARM's
+# (`free_end`), which the block keeps (decisions/blocks.md, "The StrongARM's
 # default layout is its stick diagram, ..."). It is the block at the
 # parameter files' sizes with that crossing, and its whole suite runs, but
 # for its spec's Monte Carlo and gradients (`unsimulated`); its shortfalls

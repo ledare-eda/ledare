@@ -176,8 +176,8 @@ fn main() {
 
     let contacts_text = pinned_diagram(
         "\
-                t_outn := track(wire(net(\"outn\"), contacts(pair), outn_col)),
-                t_outp := track(wire(net(\"outp\"), contacts(pair), outp_col, layer = \"m3\")),
+                t_outn := track(wire(net(\"outn\"), in_order(contacts(pair), outn_col))),
+                t_outp := track(wire(net(\"outp\"), in_order(contacts(pair), outp_col), layer = \"m3\")),
                 t_tail := track(wire(net(\"tail\"), contacts(pair), contacts(tail))),
                 tail := row(\"M0\", sd = \"up\"),
 ",
@@ -328,9 +328,9 @@ def tail_source():
                     right_end(row_t, bottom),
                 ],
                 rows = [
-                    t_tail := track(wire(net(\"tail\"), [contacts(row_t), tail_col])),
+                    t_tail := track(wire(net(\"tail\"), among(contacts(row_t), tail_col))),
                     row_t := row(\"M0\", sd = \"up\"),
-                    t_bias := track(wire(net(\"bias\"), [gate(row_t), bias_col])),
+                    t_bias := track(wire(net(\"bias\"), among(gate(row_t), bias_col))),
                     bottom := rail(net(\"vss\"), contacts(row_t)),
                 ],
             ),
@@ -360,7 +360,7 @@ layout(
                     w_outp := wire(net(\"outp\"), contacts(loads)),
                 ),
                 sources := cell(tail_source()),
-                t_tail := track(wire(net(\"tail\"), [contacts(sources), contacts(pair)])),
+                t_tail := track(wire(net(\"tail\"), contacts(sources), contacts(pair))),
                 pair := row(\"M1 | M2\", sd = \"up\"),
                 t_in := track(
                     w_inp := wire(net(\"inp\"), gate(left(pair)), to = \"left\"),

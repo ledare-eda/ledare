@@ -17,13 +17,18 @@ layout(
                     turned = 90,
                     below = [
                         t := track(
-                            wire(net("vss"), [contacts(lower), up], layer = "m1", to = ["right"]),
+                            wire(
+                                net("vss"),
+                                among(contacts(lower), up),
+                                layer = "m1",
+                                to = ["right"],
+                            ),
                         ),
                     ],
                 ),
             ],
             straps = [
-                strap(net("vss"), [contacts(upper), up], layer = "m1"),
+                strap(net("vss"), among(contacts(upper), up), layer = "m1"),
             ],
         ),
     ],

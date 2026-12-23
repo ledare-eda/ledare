@@ -33,13 +33,13 @@ layout(
             ],
             rows = [
                 t_gates := track(
-                    wire(net("inp"), [gate(pair), inp_pin]),
-                    wire(net("inn"), [gate(pair), inn_pin]),
+                    wire(net("inp"), among(gate(pair), inp_pin)),
+                    wire(net("inn"), among(gate(pair), inn_pin)),
                 ),
                 pair := row("M1 | M2", sd = "down"),
                 t_drains := track(
-                    wire(net("outn"), [contacts(pair), outn_pin]),
-                    wire(net("outp"), [contacts(pair), outp_pin]),
+                    wire(net("outn"), among(contacts(pair), outn_pin)),
+                    wire(net("outp"), among(contacts(pair), outp_pin)),
                 ),
                 ground := rail(net("vss"), contacts(pair)),
             ],
@@ -58,11 +58,11 @@ layout(
                 right_end(upper, tie, lower),
             ],
             rows = [
-                t_bias1 := track(wire(net("bias1"), [gate(upper), bias1_pin])),
+                t_bias1 := track(wire(net("bias1"), among(gate(upper), bias1_pin))),
                 upper := row("M5", sd = "down"),
                 tie := rail(net("vss"), contacts(upper), contacts(lower)),
                 lower := row("M6", sd = "up"),
-                t_bias2 := track(wire(net("bias2"), [gate(lower), bias2_pin])),
+                t_bias2 := track(wire(net("bias2"), among(gate(lower), bias2_pin))),
             ],
             straps = [
                 strap(net("bias1"), contacts(upper), gate(upper)),

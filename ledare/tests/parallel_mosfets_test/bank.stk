@@ -30,7 +30,7 @@ layout(
             rows = [
                 ground := rail(net("vss"), contacts(bank), vss_col),
                 t_y := track(wire(net("y"), contacts(bank), y_col)),
-                t_z := track(wire(net("z"), z_col, contacts(bank))),
+                t_z := track(wire(net("z"), contacts(bank), z_col)),
                 bank := row("M1 M3 M2", sd = "up"),
                 t_g := track(wire(net("g"), gate(bank), g_col)),
             ],

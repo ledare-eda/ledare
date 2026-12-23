@@ -16,7 +16,7 @@ layout(
             rows = [
                 top := rail(net("vss"), landed),
                 pair := row("M1 M2", sd = "down"),
-                t := track(wire(net("inp"), [gate(pair), short])),
+                t := track(wire(net("inp"), among(gate(pair), short))),
                 tail := row("M0", sd = "up"),
             ],
             straps = [

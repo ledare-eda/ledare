@@ -1865,30 +1865,104 @@ pub struct Wire {
     pub track: Id,
     /// Its net.
     pub net: String,
-    /// Its joins, left to right.
+    /// Its joins as they are held, left to right ([`Item`]).
     pub joins: Vec<Item<Join>>,
+    /// What it states of its columns' places ([`Stated`]).
+    pub stated: Vec<Stated<Join>>,
+    /// The contacts and gate straps outside its own item that each of its
+    /// columns that is no [`Item::One`] stands right of and left of, by the
+    /// column's via.
+    pub sides: BTreeMap<Id, Sides>,
     /// Its layer.
     pub layer: String,
     /// The edges that it runs on to.
     pub to: Vec<Edge>,
 }
 
-/// One join, or joins in square brackets, which stand among each other.
+/// What a wire or a strap joins, as it is held left to right: what its text
+/// states (`in_order`, `among`) and what the order of `columns` and of the
+/// frames gives a column that it lists plainly, never the order in which the
+/// text lists them ([`crate::held`]). A column on its own stands right of every
+/// contact and gate strap in the items before it, and left of every one after.
+/// Between two such columns, the items stand among each other.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Item<J> {
-    /// One join.
+    /// A set of contacts or gate straps, which the rows place; a column that is
+    /// held against every one of them and every other column; a rail that a
+    /// strap lands on; or a free end.
     One(J),
-    /// `[a, b, ...]`.
+    /// `among(...)`: its columns stand at or between its outermost contacts and
+    /// gate straps, on the sides that `sides` gives of the others.
     Group(Vec<J>),
+    /// A column that isn't held against every contact and gate strap, or not
+    /// against every other column: it stands anywhere across from them, but on
+    /// the sides that `sides` gives.
+    Open(J),
+}
+
+/// What an `in_order` or an `among` of a wire's or a strap's text states: its
+/// items, left to right, each the joins that it lists; an `among` alone is one
+/// item.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stated<J> {
+    /// Its items' joins.
+    pub items: Vec<Vec<J>>,
+    /// Which of its items are an `among`'s.
+    pub among: Vec<bool>,
+    /// The call.
+    pub range: Span,
+}
+
+/// What of its wire or strap a column stands right of and left of: the sets of
+/// contacts and gate straps, by their joins' ranges, and the columns that, like
+/// it, are no item on their own.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Sides {
+    /// Those that it stands right of.
+    pub right_of: Vec<Span>,
+    /// Those that it stands left of.
+    pub left_of: Vec<Span>,
+    /// The columns, by their vias, that it stands right of, as the order of
+    /// `columns` holds the two ([`crate::held`]).
+    pub follows: Vec<Id>,
 }
 
 impl<J> Item<J> {
     /// Its joins.
     pub fn joins(&self) -> &[J] {
         match self {
-            Item::One(join) => std::slice::from_ref(join),
+            Item::One(join) | Item::Open(join) => std::slice::from_ref(join),
             Item::Group(joins) => joins,
         }
+    }
+}
+
+impl Wire {
+    /// The join that stands at the wire's end on `side`, where one is held
+    /// there: a column whose side is open, or one of an `among`, may stand
+    /// anywhere along its part of the wire.
+    pub fn end(&self, side: Half) -> Option<&Join> {
+        let item = match side {
+            Half::Left => self.joins.first(),
+            Half::Right => self.joins.last(),
+        };
+        match item? {
+            Item::One(join) => Some(join),
+            Item::Group(_) | Item::Open(_) => None,
+        }
+    }
+
+    /// The joins, a column's among them, that may be the wire's outermost on
+    /// `side`: that which is held at its end there, or every one that stands
+    /// among the contacts there. Its metal reaches each of them, at least.
+    pub fn columns_at(&self, side: Half) -> impl Iterator<Item = &Join> {
+        let items: Vec<&Item<Join>> = match side {
+            Half::Left => self.joins.iter().collect(),
+            Half::Right => self.joins.iter().rev().collect(),
+        };
+        let alone = |item: &Item<Join>| matches!(item, Item::One(join) if !matches!(join, Join::Contacts(_) | Join::Gate(_)));
+        let among = items.iter().take_while(|item| !alone(item)).count();
+        items.into_iter().take(among.max(1)).flat_map(Item::joins)
     }
 }
 
@@ -1901,8 +1975,8 @@ pub enum Join {
     Contacts(Contacts),
     /// A via on each gate strap of a net in a row or a half.
     Gate(Gate),
-    /// `end()`, at its place in the text.
-    End(Span),
+    /// `free_end(...)`, at its place in the text.
+    End(Half, Span),
 }
 
 /// A join with a column, `via(column, ...)` or the column's bare name.
@@ -2063,8 +2137,13 @@ pub struct Column {
 pub struct Strap {
     /// Its net.
     pub net: String,
-    /// Its joins.
+    /// Its joins as they are held, left to right, as a wire's are; those of one
+    /// between things one above the other, upper first.
     pub joins: Vec<Item<StrapJoin>>,
+    /// What it states of its columns' places, as a wire's.
+    pub stated: Vec<Stated<StrapJoin>>,
+    /// Where its columns stand, as a wire's.
+    pub sides: BTreeMap<Id, Sides>,
     /// Its layer.
     pub layer: String,
     /// Its pieces' width in nm, as graph.proto's `Segment.width` draws
@@ -2104,8 +2183,8 @@ impl Strap {
     }
 
     /// The end of the rail that is the strap's join `k`, its joins counted
-    /// one after another, brackets aside, so that an empty bracket counts
-    /// none: where the strap lands on that rail (stick_format.md,
+    /// one after another, the groups' among them: where the strap lands on
+    /// that rail (stick_format.md,
     /// "Straps"), the end on the side where its other joins stand, its right
     /// end where they are all written after the rail, its left where they
     /// are all written before; `None` where they stand on both sides of it,
@@ -3021,7 +3100,7 @@ impl ConnectDecl {
 /// A point that the symmetry statements that compare it give no image.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Unpaired {
-    /// Where the text writes what makes the point: a join, an `end()`, a
+    /// Where the text writes what makes the point: a join, a `free_end`, a
     /// column's definition at its end, a row's at its contacts.
     pub range: Span,
     /// What the point is, in the diagram's names.

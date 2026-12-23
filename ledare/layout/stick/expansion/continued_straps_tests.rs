@@ -107,7 +107,7 @@ fn checked_upright_continuable_strap_emits_both_end_pins_and_refuses_perpendicul
         crate::expand_freeing(&variant, &rows, &facts, &crate::Free::Nothing).map_err(messages)
     };
 
-    // 1. Flush turned m1 rail continued above and below via `strap(net("vss"), [contacts(stages, continues = True), up], layer = "m1")`
+    // 1. Flush turned m1 rail continued above and below via `strap(net("vss"), among(contacts(stages, continues = True), up), layer = "m1")`
     //    emits BOTH `.top_end` and `.bottom_end` with `Pin.continues = true` and `Segment.continues = false`!
     let flush_two_way = "layout(
     frames = [
@@ -124,8 +124,8 @@ fn checked_upright_continuable_strap_emits_both_end_pins_and_refuses_perpendicul
                 t := track(wire(net(\"mid\"), c, layer = \"m1\", to = [\"right\"])),
             ],
             straps = [
-                strap(net(\"vss\"), [contacts(upper, continues = True), up], layer = \"m1\"),
-                strap(net(\"vss\"), [contacts(lower, continues = True), up], layer = \"m1\"),
+                strap(net(\"vss\"), among(contacts(upper, continues = True), up), layer = \"m1\"),
+                strap(net(\"vss\"), among(contacts(lower, continues = True), up), layer = \"m1\"),
             ],
         ),
     ],
@@ -206,7 +206,7 @@ fn checked_upright_continuable_strap_emits_both_end_pins_and_refuses_perpendicul
                     turned = 90,
                     above = [
                         t := track(
-                            wire(net(\"vss\"), [contacts(stages, continues = True), up], layer = \"m1\", to = [\"left\"]),
+                            wire(net(\"vss\"), among(contacts(stages, continues = True), up), layer = \"m1\", to = [\"left\"]),
                         ),
                     ],
                 ),
@@ -342,7 +342,7 @@ fn mirrored_axis_contacts_reject_conflicting_continues_in_either_join_order() {
                     mirrored = [part(\"X1\")],
                     above = [
                         t := track(
-                            wire(net(\"vss\"), [{left_join}, {right_join}], layer = \"{layer}\"{to_edges}),
+                            wire(net(\"vss\"), {left_join}, {right_join}, layer = \"{layer}\"{to_edges}),
                         ),
                     ],
                 ),
