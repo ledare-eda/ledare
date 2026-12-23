@@ -617,10 +617,10 @@ impl<'a> Component<'a> {
         }
     }
 
-    /// Whether `via` is of an alternative that the state leaves open: any of an
-    /// orbit that draws no block or bridge of the component; and, where the
-    /// state takes none of those of an orbit that do (`states`), any other of
-    /// that orbit.
+    /// Whether `via`'s alternative may be taken beside the state: its orbit
+    /// draws none of the component's blocks or bridges, or the state is at None
+    /// for that orbit and the alternative is one that None stands for
+    /// (`states`).
     fn left_open(&self, via: &ClusterVia, drawn: &Drawn<'_>) -> bool {
         let (Some(orbit), Some(n)) = (via.orbit, via.owner_alt) else {
             return false;
