@@ -43,7 +43,6 @@ pub(super) fn discover(
     let PlaceInput {
         expanded,
         graph,
-        rows,
         row_kinds,
         row_by_name,
         multi_frame,
@@ -277,17 +276,16 @@ pub(super) fn discover(
         }
     } else {
         // Pure-IR run-based Y-lane derivation for `.stk.star` procedural layouts!
-        let mut rows_top_down: Vec<String> = rows.rows.iter().map(|r| r.name.clone()).collect();
-        let orig_idx: BTreeMap<String, usize> = rows_top_down
+        // Each frame's rows from the top down, its key as `frame_order` gives it.
+        let frames_top_down: Vec<(&String, Vec<String>)> = frame_order
             .iter()
-            .enumerate()
-            .map(|(i, r)| (r.clone(), i))
+            .map(|(key, _, f_rows)| {
+                let mut top_down = f_rows.clone();
+                // Stable: rows at one height keep the order given.
+                top_down.sort_by_key(|r| std::cmp::Reverse(row_env_nm.get(r).map_or(0, |e| e[1])));
+                (key, top_down)
+            })
             .collect();
-        rows_top_down.sort_by(|a, b| {
-            let ya = row_env_nm.get(a).map_or(0, |e| e[1]);
-            let yb = row_env_nm.get(b).map_or(0, |e| e[1]);
-            yb.cmp(&ya).then_with(|| orig_idx[a].cmp(&orig_idx[b]))
-        });
 
         let mut anchored_y: BTreeMap<String, (&'static str, String)> = BTreeMap::new();
         for (&name, kind) in node_by_name {
@@ -417,20 +415,17 @@ pub(super) fn discover(
             None
         };
 
-        let row_idx_map: BTreeMap<&str, usize> = rows_top_down
-            .iter()
-            .enumerate()
-            .map(|(i, r)| (r.as_str(), i))
-            .collect();
         let mut dag_edges: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
         let mut explicit_ord: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
         let mut grp_accesses: BTreeMap<(String, String), BTreeSet<bool>> = BTreeMap::new();
 
-        for pair in rows_top_down.windows(2) {
-            dag_edges
-                .entry(pair[0].clone())
-                .or_default()
-                .insert(pair[1].clone(), "row order".to_owned());
+        for (_, rows_top_down) in &frames_top_down {
+            for pair in rows_top_down.windows(2) {
+                dag_edges
+                    .entry(pair[0].clone())
+                    .or_default()
+                    .insert(pair[1].clone(), "row order".to_owned());
+            }
         }
         for order in &graph.orders {
             let dir = order.direction.as_known();
@@ -519,156 +514,239 @@ pub(super) fn discover(
         }
 
         let mut reach_y_cache: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        let all_y_keys: Vec<String> = rows_top_down
+        let all_y_keys: Vec<String> = frames_top_down
             .iter()
-            .cloned()
+            .flat_map(|(_, rows_top_down)| rows_top_down.iter().cloned())
             .chain(y_groups.keys().map(|g| format!("G:{g}")))
             .collect();
         for k in &all_y_keys {
             reach_y_cache.insert(k.clone(), reachable_set(&dag_edges, k));
         }
 
-        let mut grp_slot: BTreeMap<String, usize> = BTreeMap::new();
-        let mut grp_owned: BTreeMap<String, (String, bool)> = BTreeMap::new();
+        // The frame that each lane stands in: that of most of the rows that it is
+        // ordered against or escapes to, or else the one whose rows it runs over.
+        let mut grp_frame: BTreeMap<String, usize> = BTreeMap::new();
         for g in y_groups.keys() {
             let ge = format!("G:{g}");
-            for ((g_acc, rn), sides) in &grp_accesses {
-                if g_acc == &ge
-                    && !explicit_ord.get(&ge).is_some_and(|m| m.contains_key(rn))
-                    && !explicit_ord.get(rn).is_some_and(|m| m.contains_key(&ge))
-                {
-                    grp_owned.insert(ge.clone(), (rn.clone(), sides.contains(&true)));
-                    break;
-                }
-            }
-            let lo_s = rows_top_down
-                .iter()
-                .filter(|r| {
-                    reach_y_cache
-                        .get(r.as_str())
-                        .is_some_and(|s| s.contains(&ge))
-                })
-                .map(|r| row_idx_map[r.as_str()] + 1)
-                .max()
-                .unwrap_or(0);
-            let hi_s = rows_top_down
-                .iter()
-                .filter(|r| {
-                    reach_y_cache
-                        .get(&ge)
-                        .is_some_and(|s| s.contains(r.as_str()))
-                })
-                .map(|r| row_idx_map[r.as_str()])
-                .min()
-                .unwrap_or(rows_top_down.len());
-            let chosen = if let Some((rn, above)) = grp_owned.get(&ge) {
-                let want = if *above {
-                    row_idx_map[rn.as_str()]
-                } else {
-                    row_idx_map[rn.as_str()] + 1
-                };
-                want.clamp(lo_s, hi_s.max(lo_s))
-            } else {
-                lo_s
+            let tied_to = |rows_top_down: &[String]| {
+                rows_top_down
+                    .iter()
+                    .filter(|r| {
+                        dag_edges.get(&ge).is_some_and(|m| m.contains_key(*r))
+                            || dag_edges.get(*r).is_some_and(|m| m.contains_key(&ge))
+                    })
+                    .count()
             };
-            grp_slot.insert(ge, chosen);
+            // How far the lane runs over the frame's rows, or less than 0 by how
+            // far it stands from them.
+            let over = |rows_top_down: &[String]| {
+                let envs = || rows_top_down.iter().filter_map(|r| row_env_nm.get(r));
+                let x0 = envs().map(|e| e[0]).min().unwrap_or(0) as f64;
+                let x1 = envs().map(|e| e[2]).max().unwrap_or(0) as f64;
+                let (g0, g1) = grp_xspan[g];
+                g1.min(x1) - g0.max(x0)
+            };
+            let frame = (0..frames_top_down.len())
+                .rev()
+                .max_by(|&a, &b| {
+                    let (a, b) = (&frames_top_down[a].1, &frames_top_down[b].1);
+                    tied_to(a)
+                        .cmp(&tied_to(b))
+                        .then_with(|| over(a).total_cmp(&over(b)))
+                })
+                .unwrap_or(0);
+            grp_frame.insert(ge, frame);
         }
 
-        placed_rows_by_frame.insert(String::new(), rows_top_down.clone());
-        let mut st: Vec<(char, String)> = Vec::new();
+        let mut grp_owned: BTreeMap<String, (String, bool)> = BTreeMap::new();
         let mut used_lane_names: BTreeSet<String> =
             row_by_name.keys().map(|k| (*k).to_owned()).collect();
         let mut ge_to_lane: BTreeMap<String, String> = BTreeMap::new();
 
-        for s_idx in 0..=rows_top_down.len() {
-            let slot_ents: Vec<String> = y_groups
+        for (f_idx, (fn_key, rows_top_down)) in frames_top_down.iter().enumerate() {
+            let row_idx_map: BTreeMap<&str, usize> = rows_top_down
+                .iter()
+                .enumerate()
+                .map(|(i, r)| (r.as_str(), i))
+                .collect();
+            let f_groups: Vec<String> = y_groups
                 .keys()
                 .map(|g| format!("G:{g}"))
-                .filter(|ge| grp_slot.get(ge) == Some(&s_idx))
+                .filter(|ge| grp_frame[ge] == f_idx)
                 .collect();
-            let packed = pack_ir_lanes(
-                &slot_ents,
-                &dag_edges,
-                &reach_y_cache,
-                &grp_is_wire,
-                &grp_xspan,
-            );
-            for (is_w, mems) in packed {
-                let (lname, disp) = make_ir_lane_name(
-                    is_w,
-                    &mems,
-                    &y_groups,
-                    &h_by_u,
-                    node_net,
-                    corr_names,
-                    net_partner,
-                    &mut used_lane_names,
-                );
-                for m in &mems {
-                    ge_to_lane.insert(m.clone(), lname.clone());
-                    for u in &y_groups[&m[2..]] {
-                        on_track.insert(u.clone(), lname.clone());
+            let mut grp_slot: BTreeMap<String, usize> = BTreeMap::new();
+            // The lanes that no row stands above, each with the slot right above
+            // the topmost row that stands below it.
+            let mut topless: BTreeMap<String, usize> = BTreeMap::new();
+            // Those that no row bounds on either side.
+            let mut unbounded: Vec<String> = Vec::new();
+            for ge in &f_groups {
+                for ((g_acc, rn), sides) in &grp_accesses {
+                    if g_acc == ge
+                        && row_idx_map.contains_key(rn.as_str())
+                        && !explicit_ord.get(ge).is_some_and(|m| m.contains_key(rn))
+                        && !explicit_ord.get(rn).is_some_and(|m| m.contains_key(ge))
+                    {
+                        grp_owned.insert(ge.clone(), (rn.clone(), sides.contains(&true)));
+                        break;
                     }
                 }
-                if is_w {
-                    let mut tnets = Vec::new();
-                    let mut tlayers = Vec::new();
-                    let mut tnodes = Vec::new();
-                    let mut tsegs = Vec::new();
+                let lo_s = rows_top_down
+                    .iter()
+                    .filter(|r| {
+                        reach_y_cache
+                            .get(r.as_str())
+                            .is_some_and(|s| s.contains(ge))
+                    })
+                    .map(|r| row_idx_map[r.as_str()] + 1)
+                    .max();
+                let hi_s = rows_top_down
+                    .iter()
+                    .filter(|r| {
+                        reach_y_cache
+                            .get(ge)
+                            .is_some_and(|s| s.contains(r.as_str()))
+                    })
+                    .map(|r| row_idx_map[r.as_str()])
+                    .min();
+                if let Some((rn, above)) = grp_owned.get(ge) {
+                    let want = row_idx_map[rn.as_str()] + usize::from(!*above);
+                    let lo = lo_s.unwrap_or(0);
+                    let hi = hi_s.unwrap_or(rows_top_down.len());
+                    grp_slot.insert(ge.clone(), want.clamp(lo, hi.max(lo)));
+                } else if let Some(lo) = lo_s {
+                    grp_slot.insert(ge.clone(), lo);
+                } else if let Some(hi) = hi_s {
+                    topless.insert(ge.clone(), hi);
+                } else {
+                    unbounded.push(ge.clone());
+                }
+            }
+            // A lane stands no higher than any lane that stands above it, and one
+            // of the topless no lower than any lane that it stands above. Two of
+            // them keep their order, as what the lower one stands above, the upper
+            // one does too.
+            let own_slots = grp_slot.clone();
+            for (upper, slot) in &own_slots {
+                for lower in &reach_y_cache[upper] {
+                    if let Some(s) = grp_slot.get_mut(lower) {
+                        *s = (*s).max(*slot);
+                    }
+                }
+            }
+            let placed = grp_slot.clone();
+            for (ge, hi) in topless {
+                let slot = reach_y_cache[&ge]
+                    .iter()
+                    .filter_map(|e| placed.get(e).copied())
+                    .fold(hi, usize::min);
+                grp_slot.insert(ge, slot);
+            }
+
+            // One that no row bounds stands at the top, or by the lowest lane above
+            // it, which no lane below it stands above.
+            let bounded = grp_slot.clone();
+            for ge in unbounded {
+                let slot = bounded
+                    .iter()
+                    .filter(|(upper, _)| reach_y_cache[*upper].contains(&ge))
+                    .map(|(_, slot)| *slot)
+                    .max();
+                grp_slot.insert(ge, slot.unwrap_or(0));
+            }
+
+            placed_rows_by_frame.insert((*fn_key).clone(), rows_top_down.clone());
+            let mut st: Vec<(char, String)> = Vec::new();
+            for s_idx in 0..=rows_top_down.len() {
+                let slot_ents: Vec<String> = f_groups
+                    .iter()
+                    .filter(|ge| grp_slot[*ge] == s_idx)
+                    .cloned()
+                    .collect();
+                let packed = pack_ir_lanes(
+                    &slot_ents,
+                    &reach_y_cache,
+                    &grp_is_wire,
+                    &grp_xspan,
+                    &grp_owned,
+                );
+                for (is_w, mems) in packed {
+                    let (lname, disp) = make_ir_lane_name(
+                        is_w,
+                        &mems,
+                        &y_groups,
+                        &h_by_u,
+                        node_net,
+                        corr_names,
+                        net_partner,
+                        &mut used_lane_names,
+                    );
                     for m in &mems {
+                        ge_to_lane.insert(m.clone(), lname.clone());
                         for u in &y_groups[&m[2..]] {
-                            if let Some(usegs) = h_by_u.get(u) {
-                                for &hs in usegs {
-                                    tsegs.push(hs.name.clone());
-                                    if !tlayers.contains(&hs.layer) {
-                                        tlayers.push(hs.layer.clone());
-                                    }
-                                    for end in [&hs.start, &hs.end] {
-                                        if !tnodes.contains(end) {
-                                            tnodes.push(end.clone());
+                            on_track.insert(u.clone(), lname.clone());
+                        }
+                    }
+                    if is_w {
+                        let mut tnets = Vec::new();
+                        let mut tlayers = Vec::new();
+                        let mut tnodes = Vec::new();
+                        let mut tsegs = Vec::new();
+                        for m in &mems {
+                            for u in &y_groups[&m[2..]] {
+                                if let Some(usegs) = h_by_u.get(u) {
+                                    for &hs in usegs {
+                                        tsegs.push(hs.name.clone());
+                                        if !tlayers.contains(&hs.layer) {
+                                            tlayers.push(hs.layer.clone());
                                         }
-                                        if let Some(nt) = node_net.get(end)
-                                            && !tnets.contains(nt)
-                                        {
-                                            tnets.push(nt.clone());
+                                        for end in [&hs.start, &hs.end] {
+                                            if !tnodes.contains(end) {
+                                                tnodes.push(end.clone());
+                                            }
+                                            if let Some(nt) = node_net.get(end)
+                                                && !tnets.contains(nt)
+                                            {
+                                                tnets.push(nt.clone());
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
+                        raw_tracks.push(RawTrack {
+                            name: lname.clone(),
+                            display: disp,
+                            frame: (*fn_key).clone(),
+                            nets: tnets,
+                            layers: tlayers,
+                            nodes: tnodes,
+                            segs: tsegs,
+                            wire_count: mems.len(),
+                        });
+                        st.push(('t', lname));
+                    } else {
+                        let members = mems
+                            .iter()
+                            .map(|m| {
+                                (
+                                    m.clone(),
+                                    grp_nodes.get(&m[2..]).cloned().unwrap_or_default(),
+                                )
+                            })
+                            .collect();
+                        solo_lanes.insert(lname.clone(), members);
+                        st.push(('s', lname));
                     }
-                    raw_tracks.push(RawTrack {
-                        name: lname.clone(),
-                        display: disp,
-                        frame: String::new(),
-                        nets: tnets,
-                        layers: tlayers,
-                        nodes: tnodes,
-                        segs: tsegs,
-                        wire_count: mems.len(),
-                    });
-                    st.push(('t', lname));
-                } else {
-                    let members = mems
-                        .iter()
-                        .map(|m| {
-                            (
-                                m.clone(),
-                                grp_nodes.get(&m[2..]).cloned().unwrap_or_default(),
-                            )
-                        })
-                        .collect();
-                    solo_lanes.insert(lname.clone(), members);
-                    st.push(('s', lname));
+                }
+                if s_idx < rows_top_down.len() {
+                    let rn = &rows_top_down[s_idx];
+                    let is_rail = row_kinds.get(rn) == Some(&RowKind::Taps);
+                    st.push((if is_rail { 'R' } else { 'r' }, rn.clone()));
                 }
             }
-            if s_idx < rows_top_down.len() {
-                let rn = &rows_top_down[s_idx];
-                let is_rail = row_kinds.get(rn) == Some(&RowKind::Taps);
-                st.push((if is_rail { 'R' } else { 'r' }, rn.clone()));
-            }
+            frame_stacks.insert((*fn_key).clone(), st);
         }
-        frame_stacks.insert(String::new(), st);
 
         let resolve_ent =
             |e: &str| -> String { ge_to_lane.get(e).cloned().unwrap_or_else(|| e.to_owned()) };
@@ -742,10 +820,10 @@ pub(super) fn discover(
 
 fn pack_ir_lanes(
     slot_ents: &[String],
-    dag_edges: &BTreeMap<String, BTreeMap<String, String>>,
     reach_y: &BTreeMap<String, BTreeSet<String>>,
     grp_is_wire: &BTreeMap<String, bool>,
     grp_xspan: &BTreeMap<String, (f64, f64)>,
+    grp_owned: &BTreeMap<String, (String, bool)>,
 ) -> Vec<(bool, Vec<String>)> {
     if slot_ents.is_empty() {
         return Vec::new();
@@ -753,13 +831,13 @@ fn pack_ir_lanes(
     let s_set: BTreeSet<&str> = slot_ents.iter().map(String::as_str).collect();
     let mut indeg: BTreeMap<&str, usize> = slot_ents.iter().map(|e| (e.as_str(), 0)).collect();
     let mut sub_adj: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    // Every order between two lanes of the slot, through others too, as through a
+    // row of another frame.
     for u in slot_ents {
-        if let Some(nbrs) = dag_edges.get(u) {
-            for v in nbrs.keys() {
-                if s_set.contains(v.as_str()) {
-                    sub_adj.entry(u.as_str()).or_default().push(v.as_str());
-                    *indeg.entry(v.as_str()).or_insert(0) += 1;
-                }
+        for v in reach_y.get(u).into_iter().flatten() {
+            if v != u && s_set.contains(v.as_str()) {
+                sub_adj.entry(u.as_str()).or_default().push(v.as_str());
+                *indeg.entry(v.as_str()).or_insert(0) += 1;
             }
         }
     }
@@ -789,25 +867,43 @@ fn pack_ir_lanes(
             topo.push(e.as_str());
         }
     }
+    // Where no order says, a row's own lanes stand next to it: those of the row
+    // over the slot first, then the lanes of no row, then those of the row under it.
+    // A lane goes with the first of these that it or a lane below it is of, so that
+    // the three keep every order.
+    let own_part = |e: &str| match grp_owned.get(e) {
+        Some((_, false)) => 0,
+        None => 1,
+        Some((_, true)) => 2,
+    };
+    let part: BTreeMap<&str, u8> = slot_ents
+        .iter()
+        .map(|e| {
+            let below = sub_adj.get(e.as_str()).into_iter().flatten();
+            let first = below.map(|&v| own_part(v)).fold(own_part(e), u8::min);
+            (e.as_str(), first)
+        })
+        .collect();
     topo.sort_by(|&a, &b| {
         let ga = &a[2..];
         let gb = &b[2..];
-        lvl[a]
-            .cmp(&lvl[b])
+        part[a]
+            .cmp(&part[b])
+            .then_with(|| lvl[a].cmp(&lvl[b]))
             .then_with(|| (!grp_is_wire[ga]).cmp(&(!grp_is_wire[gb])))
             .then_with(|| grp_xspan[ga].0.total_cmp(&grp_xspan[gb].0))
             .then_with(|| a.cmp(b))
     });
 
-    let mut packed: Vec<(bool, usize, Vec<String>)> = Vec::new();
+    let mut packed: Vec<(bool, (u8, usize), Vec<String>)> = Vec::new();
     for e in topo {
         let g = &e[2..];
         let is_w = grp_is_wire[g];
-        let elvl = lvl[e];
+        let place = (part[e], lvl[e]);
         let span = grp_xspan[g];
         let mut placed = false;
-        for (pw, plvl, members) in &mut packed {
-            if *pw != is_w || *plvl != elvl {
+        for (pw, at, members) in &mut packed {
+            if *pw != is_w || *at != place {
                 continue;
             }
             let ok = members.iter().all(|m| {
@@ -824,7 +920,7 @@ fn pack_ir_lanes(
             }
         }
         if !placed {
-            packed.push((is_w, elvl, vec![e.to_owned()]));
+            packed.push((is_w, place, vec![e.to_owned()]));
         }
     }
     packed.into_iter().map(|(w, _, m)| (w, m)).collect()
@@ -996,12 +1092,43 @@ mod tests {
     }
 
     #[test]
+    fn a_rows_own_lanes_stand_next_to_it_where_no_order_says() {
+        let names = ["free", "high", "of_lower", "of_upper"];
+        let ents = names.map(|n| format!("G:{n}"));
+        let is_wire = names.map(|n| (n.to_owned(), true)).into();
+        let xspan = names.map(|n| (n.to_owned(), (0.0, 100.0))).into();
+        let owned = BTreeMap::from([
+            ("G:of_lower".to_owned(), ("lower".to_owned(), true)),
+            ("G:of_upper".to_owned(), ("upper".to_owned(), false)),
+        ]);
+        let order = |reach: &BTreeMap<String, BTreeSet<String>>| -> Vec<String> {
+            pack_ir_lanes(&ents, reach, &is_wire, &xspan, &owned)
+                .into_iter()
+                .map(|(_, members)| members[0].clone())
+                .collect()
+        };
+        assert_eq!(
+            order(&BTreeMap::new()),
+            ["G:of_upper", "G:free", "G:high", "G:of_lower"]
+        );
+        // `high` above `free`: the two stay outside the lower row's lane.
+        let above = |upper: &str, lower: &str| {
+            BTreeMap::from([(upper.to_owned(), BTreeSet::from([lower.to_owned()]))])
+        };
+        assert_eq!(
+            order(&above("G:high", "G:free")),
+            ["G:of_upper", "G:high", "G:free", "G:of_lower"]
+        );
+        // An order goes before it.
+        assert_eq!(
+            order(&above("G:of_lower", "G:free")),
+            ["G:of_upper", "G:high", "G:of_lower", "G:free"]
+        );
+    }
+
+    #[test]
     fn packs_disjoint_unordered_wires_into_one_lane_and_separates_ordered_ones() {
         let ents = vec!["g:a".to_owned(), "g:b".to_owned(), "g:c".to_owned()];
-        let mut dag: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
-        dag.entry("g:a".to_owned())
-            .or_default()
-            .insert("g:c".to_owned(), "above".to_owned());
         let reach = BTreeMap::from([("g:a".to_owned(), BTreeSet::from(["g:c".to_owned()]))]);
         let is_wire = BTreeMap::from([
             ("a".to_owned(), true),
@@ -1013,7 +1140,7 @@ mod tests {
             ("b".to_owned(), (30.0, 40.0)),
             ("c".to_owned(), (30.0, 40.0)),
         ]);
-        let lanes = pack_ir_lanes(&ents, &dag, &reach, &is_wire, &xspan);
+        let lanes = pack_ir_lanes(&ents, &reach, &is_wire, &xspan, &BTreeMap::new());
         assert_eq!(lanes.len(), 2);
         assert_eq!(lanes[0], (true, vec!["g:a".to_owned(), "g:b".to_owned()]));
         assert_eq!(lanes[1], (true, vec!["g:c".to_owned()]));

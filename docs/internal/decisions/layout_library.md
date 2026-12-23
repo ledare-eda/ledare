@@ -5235,10 +5235,30 @@ so a row under another row has no track of its own above it. The view took such
 a row for one with no track above it and stood it at the top of its frame, in 8
 of the 59 views of the blocks, the Miller OTA's among them.
 framework_tests/private/layout_view_regions_test.py holds the rows' order on
-every block's view. A script's rows take another way, sorted by their placed
-heights. *Rejected:* sorting a diagram's rows by their placed heights and the
-tracks among them by their lowered ones (Logical shows what the text and the
-rows give, before the lowering chooses).
+every block's view. *Rejected:* sorting a diagram's rows by their placed heights
+and the tracks among them by their lowered ones (Logical shows what the text and
+the rows give, before the lowering chooses).
+
+**A script's Logical view stacks each frame apart, its rows by their placed
+heights, and stands a lane by the rows that it is ordered against or escapes
+to.** A script has no index of its frames' tracks, so the view finds its lanes
+from the graph and gives each to one frame: that of most of the rows that it is
+ordered against or escapes to, or else the one whose rows it runs over. A row's
+own lane, one that escapes to the row and that no order holds against it, stands
+next to the row, on the side that it escapes to, as far as the orders let it.
+Any other lane stands, as far as its orders with other lanes let it, right below
+the lowest row above it, or where no row is above it, right above the topmost
+row below it. It went to the top of its frame there, where it read as standing
+outside a rail that nothing orders it against (the double tail's `clkb`, which
+the lowering stands under `vdd_top`). A lane that no row bounds stands at the
+top, or by the lowest lane above it. Two lanes of one frame that an order
+relates keep it, through a row or a lane of another frame too. Between lanes of
+two frames the view keeps no order, as it sets the frames' heights without
+regard to it. Between two rows, where no order says, a row's own lanes stand
+next to it and the others outside them, as the box drawn around a row and its
+lanes takes in what stands between. *Rejected:* one stack for all frames (rows
+of two frames that stand side by side would be drawn one over the other); a lane
+in each frame that it crosses (it is one line, at one height).
 
 **A host page drives the layout view's focus through
 `root._layoutView.focus(spec)`, embedding the layout fragment as the
