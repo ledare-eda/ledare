@@ -406,10 +406,10 @@ pub fn run_a_column_on_a_pin_alone_lowers_ordered_against_one_on_its_metal() {
             .graph
             .orders
             .iter()
-            .filter(|o| o.label == "left_of(b_left, up)")
+            .filter(|o| o.label == "left_to_right(b_left, up)")
             .collect();
         let [order] = matching.as_slice() else {
-            panic!("{pdk}: expected 1 left_of(b_left, up), got {matching:?}");
+            panic!("{pdk}: expected 1 left_to_right(b_left, up), got {matching:?}");
         };
         let [_, second] = order.items.as_slice() else {
             panic!("{pdk}: expected 2 order items, got {:?}", order.items);
@@ -429,12 +429,12 @@ pub fn run_a_max_centre_distance_holds_a_column_on_a_pin_alone_by_the_pins_point
 contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= 0.06 um:
   up@strap.bias.b_left-up: native m3 pin window lower x: up@strap.bias.b_left-up.x >= -0.86 um
   max_centre_distance(up, b_left, 500, why = \"a column on a cell's pin alone\"): b_left/strips-top at most 500 nm left of up@strap.bias.b_left-up, by their points: b_left@strap.bias.b_left-up.x >= up@strap.bias.b_left-up.x - 0.5 um
-  left_of(b_left, up): b_left/strips-top left of native.strips.X1.a on m3: b_left@strap.bias.b_left-up.x <= -1.42 um",
+  left_to_right(b_left, up): b_left/strips-top left of native.strips.X1.a on m3: b_left@strap.bias.b_left-up.x <= -1.42 um",
             "\
 contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= 0.06 um:
   up@strap.bias.b_left-up (cells_max_centre_distance_pin_tight.stk:22:45): native m3 pin window lower x: up@strap.bias.b_left-up.x >= -0.86 um
   max_centre_distance(up, b_left, 500, why = \"a column on a cell's pin alone\"): b_left/strips-top (cells_max_centre_distance_pin_tight.stk:13:17) at most 500 nm left of up@strap.bias.b_left-up (cells_max_centre_distance_pin_tight.stk:22:45), by their points: b_left@strap.bias.b_left-up.x >= up@strap.bias.b_left-up.x - 0.5 um
-  left_of(b_left, up): b_left/strips-top (cells_max_centre_distance_pin_tight.stk:13:17) left of native.strips.X1.a (cells_max_centre_distance_pin_tight.stk:19:17) on m3: b_left@strap.bias.b_left-up.x <= -1.42 um
+  left_to_right(b_left, up): b_left/strips-top (cells_max_centre_distance_pin_tight.stk:13:17) left of native.strips.X1.a (cells_max_centre_distance_pin_tight.stk:19:17) on m3: b_left@strap.bias.b_left-up.x <= -1.42 um
 Where the diagram writes them:
 cells_max_centre_distance_pin_tight.stk:22:45: up@strap.bias.b_left-up: the pin of `up` on one of `strips`'s pins of \"bias\", which it stands on on its own metal, m3
                 strap(net(\"bias\"), b_left, [contacts(strips), up], layer = \"m3\"),
@@ -455,12 +455,12 @@ cells_max_centre_distance_pin_tight.stk:19:17: native.strips.X1.a: the support o
 contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= 0.1 um:
   up@strap.bias.b_left-up: native m3 pin window lower x: up@strap.bias.b_left-up.x >= -0.85 um
   max_centre_distance(up, b_left, 500, why = \"a column on a cell's pin alone\"): b_left/strips-top at most 500 nm left of up@strap.bias.b_left-up, by their points: b_left@strap.bias.b_left-up.x >= up@strap.bias.b_left-up.x - 0.5 um
-  left_of(b_left, up): b_left/strips-top left of native.strips.X1.a on m3: b_left@strap.bias.b_left-up.x <= -1.45 um",
+  left_to_right(b_left, up): b_left/strips-top left of native.strips.X1.a on m3: b_left@strap.bias.b_left-up.x <= -1.45 um",
             "\
 contradictory geometry constraints: these 3 can't all hold, as they add up to 0 >= 0.1 um:
   up@strap.bias.b_left-up (cells_max_centre_distance_pin_tight.stk:22:45): native m3 pin window lower x: up@strap.bias.b_left-up.x >= -0.85 um
   max_centre_distance(up, b_left, 500, why = \"a column on a cell's pin alone\"): b_left/strips-top (cells_max_centre_distance_pin_tight.stk:13:17) at most 500 nm left of up@strap.bias.b_left-up (cells_max_centre_distance_pin_tight.stk:22:45), by their points: b_left@strap.bias.b_left-up.x >= up@strap.bias.b_left-up.x - 0.5 um
-  left_of(b_left, up): b_left/strips-top (cells_max_centre_distance_pin_tight.stk:13:17) left of native.strips.X1.a (cells_max_centre_distance_pin_tight.stk:19:17) on m3: b_left@strap.bias.b_left-up.x <= -1.45 um
+  left_to_right(b_left, up): b_left/strips-top (cells_max_centre_distance_pin_tight.stk:13:17) left of native.strips.X1.a (cells_max_centre_distance_pin_tight.stk:19:17) on m3: b_left@strap.bias.b_left-up.x <= -1.45 um
 Where the diagram writes them:
 cells_max_centre_distance_pin_tight.stk:22:45: up@strap.bias.b_left-up: the pin of `up` on one of `strips`'s pins of \"bias\", which it stands on on its own metal, m3
                 strap(net(\"bias\"), b_left, [contacts(strips), up], layer = \"m3\"),
@@ -551,7 +551,7 @@ cells_max_centre_distance_pin_tight.stk:19:17: native.strips.X1.a: the support o
                 "up@strap.bias.b_left-up: native m3 pin window lower x",
                 "max_centre_distance(up, b_left, 500, why = \"a column on a cell's pin alone\"): \
                  b_left/strips-top at most 500 nm left of up@strap.bias.b_left-up, by their points",
-                "left_of(b_left, up): b_left/strips-top left of native.strips.X1.a on m3",
+                "left_to_right(b_left, up): b_left/strips-top left of native.strips.X1.a on m3",
             ],
             "{pdk}"
         );
@@ -565,10 +565,17 @@ pub fn run_two_columns_on_one_pin_take_no_order() {
         for pdk in PDKS {
             let f = ok_lower(fixture, pdk);
             let labels: BTreeSet<&str> = f.graph.orders.iter().map(|o| o.label.as_str()).collect();
-            assert!(!labels.contains("left_of(up, down)"), "{fixture} ({pdk})");
-            assert!(!labels.contains("left_of(down, up)"), "{fixture} ({pdk})");
             assert!(
-                labels.contains("left_of(b_left, up)") && labels.contains("left_of(b_left, down)"),
+                !labels.contains("left_to_right(up, down)"),
+                "{fixture} ({pdk})"
+            );
+            assert!(
+                !labels.contains("left_to_right(down, up)"),
+                "{fixture} ({pdk})"
+            );
+            assert!(
+                labels.contains("left_to_right(b_left, up)")
+                    && labels.contains("left_to_right(b_left, down)"),
                 "{fixture} ({pdk}): {labels:?}"
             );
         }
@@ -582,10 +589,10 @@ pub fn run_a_via_on_one_pin_and_a_pin_alone_take_an_order() {
             .graph
             .orders
             .iter()
-            .filter(|o| o.label == "left_of(col_p, col_q)")
+            .filter(|o| o.label == "left_to_right(col_p, col_q)")
             .collect();
         let [order] = matching.as_slice() else {
-            panic!("{pdk}: expected 1 left_of(col_p, col_q), got {matching:?}");
+            panic!("{pdk}: expected 1 left_to_right(col_p, col_q), got {matching:?}");
         };
         let [first, second] = order.items.as_slice() else {
             panic!("{pdk}: expected 2 order items, got {:?}", order.items);
@@ -619,7 +626,7 @@ pub fn run_a_straps_stops_take_no_order_of_their_own() {
             !f.graph
                 .orders
                 .iter()
-                .any(|o| o.label == "left_of(b_left, up)"),
+                .any(|o| o.label == "left_to_right(b_left, up)"),
             "{pdk}: {:?}",
             f.graph.orders
         );
@@ -632,7 +639,7 @@ pub fn run_two_columns_on_two_pins_alone_take_the_cells_order() {
             let f = ok_lower(fixture, pdk);
             let labels: BTreeSet<&str> = f.graph.orders.iter().map(|o| o.label.as_str()).collect();
             assert!(
-                !labels.contains("left_of(col_l, col_r)"),
+                !labels.contains("left_to_right(col_l, col_r)"),
                 "{fixture} ({pdk})"
             );
         }
@@ -646,10 +653,10 @@ pub fn run_a_column_on_a_pin_alone_holds_a_run_clear_of_its_whole_terminal() {
             .graph
             .orders
             .iter()
-            .filter(|o| o.label == "left_of(up, in_col)")
+            .filter(|o| o.label == "left_to_right(up, in_col)")
             .collect();
         let [order] = matching.as_slice() else {
-            panic!("{pdk}: expected 1 left_of(up, in_col), got {matching:?}");
+            panic!("{pdk}: expected 1 left_to_right(up, in_col), got {matching:?}");
         };
         let [first, _] = order.items.as_slice() else {
             panic!("{pdk}: expected 2 order items, got {:?}", order.items);
@@ -717,18 +724,18 @@ pub fn run_a_max_centre_distance_that_cant_hold_is_the_solves_conflict_naming_it
     assert_eq!(
         reasons,
         vec![
-            "left_of(outp_step, outn_step): outp_step@t_out left of outn_step@t_out on m3",
+            "left_to_right(outp_step, outn_step): outp_step@t_out left of outn_step@t_out on m3",
             "max_centre_distance(outp_step, outn_step, out_most, why = \"the outputs' steps side by side\"): \
              outp_step/t_out-top at most 340 nm left of outn_step/t_out-top, by their points",
         ]
     );
     let want_unlocated = "\
 contradictory geometry constraints: these 2 can't all hold, as they add up to 0 >= 0.29 um:
-  left_of(outp_step, outn_step): outp_step@t_out left of outn_step@t_out on m3: outn_step@t_out.x >= outp_step@t_out.x + 0.63 um
+  left_to_right(outp_step, outn_step): outp_step@t_out left of outn_step@t_out on m3: outn_step@t_out.x >= outp_step@t_out.x + 0.63 um
   max_centre_distance(outp_step, outn_step, out_most, why = \"the outputs' steps side by side\"): outp_step/t_out-top at most 340 nm left of outn_step/t_out-top, by their points: outp_step@t_out.x >= outn_step@t_out.x - 0.34 um";
     let want_located = "\
 contradictory geometry constraints: these 2 can't all hold, as they add up to 0 >= 0.29 um:
-  left_of(outp_step, outn_step): outp_step@t_out (max_centre_distance_conflict.stk:22:55) left of outn_step@t_out (max_centre_distance_conflict.stk:23:39) on m3: outn_step@t_out.x >= outp_step@t_out.x + 0.63 um
+  left_to_right(outp_step, outn_step): outp_step@t_out (max_centre_distance_conflict.stk:22:55) left of outn_step@t_out (max_centre_distance_conflict.stk:23:39) on m3: outn_step@t_out.x >= outp_step@t_out.x + 0.63 um
   max_centre_distance(outp_step, outn_step, out_most, why = \"the outputs' steps side by side\"): outp_step/t_out-top (max_centre_distance_conflict.stk:14:17) at most 340 nm left of outn_step/t_out-top (max_centre_distance_conflict.stk:15:17), by their points: outp_step@t_out.x >= outn_step@t_out.x - 0.34 um
 Where the diagram writes them:
 max_centre_distance_conflict.stk:22:55: outp_step@t_out: the via where `outp_step` joins the wire of \"outp\" on `t_out`

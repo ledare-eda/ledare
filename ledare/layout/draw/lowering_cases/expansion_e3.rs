@@ -76,14 +76,14 @@ pub fn run_tracks_lower_in_their_order_against_the_straps_on_the_rails() {
             .collect();
         let expected: BTreeMap<&str, Vec<&str>> = BTreeMap::from([
             (
-                "above(top, t_out)",
+                "top_to_bottom(top, t_out)",
                 vec![
                     "strap.vdd.top-vdd_col/top-vdd_col",
                     "t_out.outn/load.outn.sd.1-out_col",
                 ],
             ),
             (
-                "above(t_tail, ground)",
+                "top_to_bottom(t_tail, ground)",
                 vec![
                     "t_tail.tail/tail.tail.sd.1-tail_col",
                     "strap.vss.ground-vss_col/ground-vss_col",
@@ -115,7 +115,7 @@ pub fn run_a_track_lowers_below_a_strap_on_a_row_of_resistors_body() {
         assert_eq!(
             stated,
             BTreeMap::from([(
-                "above(body, t)",
+                "top_to_bottom(body, t)",
                 vec!["strap.vss.body-vss/body-vss", "t.outn/a-b"],
             )]),
             "{pdk}"
@@ -143,11 +143,11 @@ pub fn run_a_track_lowers_below_a_strap_on_a_row_of_resistors_body() {
     }
 }
 
-pub fn run_a_left_of_lowers_against_the_order_of_columns() {
+pub fn run_a_left_to_right_lowers_against_the_order_of_columns() {
     for pdk in PDKS {
-        let f = ok_lower("left_of", pdk, false);
+        let f = ok_lower("left_to_right", pdk, false);
         let labels: BTreeSet<&str> = f.graph.orders.iter().map(|o| o.label.as_str()).collect();
-        assert!(labels.contains("left_of(tail_land, outn_col)"));
+        assert!(labels.contains("left_to_right(tail_land, outn_col)"));
         let at = f.points();
         assert!(at["tail_land"].0 < at["outn_col@t_out"].0);
     }
@@ -155,9 +155,9 @@ pub fn run_a_left_of_lowers_against_the_order_of_columns() {
 
 pub fn run_an_above_lowers_against_the_order_of_rows() {
     for pdk in PDKS {
-        let f = ok_lower("above", pdk, false);
+        let f = ok_lower("top_to_bottom", pdk, false);
         let labels: BTreeSet<&str> = f.graph.orders.iter().map(|o| o.label.as_str()).collect();
-        assert!(labels.contains("above(t_p, t_n)"));
+        assert!(labels.contains("top_to_bottom(t_p, t_n)"));
         let at = f.points();
         assert!(at["p1@t_p"].1 > at["n1@t_n"].1);
     }
@@ -167,7 +167,11 @@ pub fn run_columns_whose_heights_another_frame_splits_lower_in_their_order() {
     for pdk in PDKS {
         let f = ok_lower("order_frames", pdk, false);
         let labels: BTreeSet<&str> = f.graph.orders.iter().map(|o| o.label.as_str()).collect();
-        for want in ["left_of(a, b)", "left_of(a, c)", "left_of(b, c)"] {
+        for want in [
+            "left_to_right(a, b)",
+            "left_to_right(a, c)",
+            "left_to_right(b, c)",
+        ] {
             assert!(labels.contains(want), "{pdk}: missing {want}");
         }
         let at = f.points();
@@ -176,14 +180,14 @@ pub fn run_columns_whose_heights_another_frame_splits_lower_in_their_order() {
     }
 }
 
-pub fn run_a_left_of_on_a_layer_of_a_wires_interior_join_lowers() {
+pub fn run_a_left_to_right_on_a_layer_of_a_wires_interior_join_lowers() {
     for pdk in PDKS {
-        let f = ok_lower("left_of_layers", pdk, false);
+        let f = ok_lower("left_to_right_layers", pdk, false);
         let stated: Vec<&str> = f
             .graph
             .orders
             .iter()
-            .filter(|o| o.label.starts_with("left_of(w, d"))
+            .filter(|o| o.label.starts_with("left_to_right(w, d"))
             .map(|o| o.items[0].as_str())
             .collect();
         assert_eq!(stated, vec!["hi@t_out"], "{pdk}");
@@ -192,9 +196,9 @@ pub fn run_a_left_of_on_a_layer_of_a_wires_interior_join_lowers() {
     }
 }
 
-pub fn run_a_left_of_that_the_text_binds_too_keeps_its_pads() {
+pub fn run_a_left_to_right_that_the_text_binds_too_keeps_its_pads() {
     for pdk in PDKS {
-        let f = ok_lower("left_of_bound", pdk, false);
+        let f = ok_lower("left_to_right_bound", pdk, false);
         let pair = ["outn_col/t_out-top", "outp_col/t_out-top"];
         let matched: Vec<_> = f
             .graph
@@ -205,7 +209,10 @@ pub fn run_a_left_of_that_the_text_binds_too_keeps_its_pads() {
         assert_eq!(matched.len(), 1, "{pdk}: {matched:?}");
         assert_eq!(
             (matched[0].label.as_str(), matched[0].own),
-            ("left_of(outn_col, outp_col, layers = [\"m3\"])", false),
+            (
+                "left_to_right(outn_col, outp_col, layers = [\"m3\"])",
+                false
+            ),
             "{pdk}"
         );
         let at = f.points();
@@ -220,7 +227,7 @@ pub fn run_a_trunk_and_its_landing_lower_in_the_order_of_their_run() {
             !f.graph
                 .orders
                 .iter()
-                .any(|o| o.label == "left_of(trunk, land)")
+                .any(|o| o.label == "left_to_right(trunk, land)")
         );
         let at = f.points();
         assert!(at["trunk@t_mid"].0 < at["land@t_mid"].0);
@@ -234,7 +241,7 @@ pub fn run_a_trunk_and_its_landing_lower_through_a_stop_between() {
             !f.graph
                 .orders
                 .iter()
-                .any(|o| o.label == "left_of(trunk, land)")
+                .any(|o| o.label == "left_to_right(trunk, land)")
         );
         let at = f.points();
         assert!(at["trunk@t_mid"].0 < at["land@t_mid"].0);
@@ -248,7 +255,7 @@ pub fn run_two_landings_in_one_wires_brackets_lower_in_their_order() {
             f.graph
                 .orders
                 .iter()
-                .any(|o| o.label == "left_of(trunk, land)")
+                .any(|o| o.label == "left_to_right(trunk, land)")
         );
         let at = f.points();
         assert!(at["trunk@t_pair"].0 < at["land@t_pair"].0);

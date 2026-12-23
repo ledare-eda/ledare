@@ -33,7 +33,7 @@ layout(
         ),
     ],
     statements = [
-        left_of(a, inner(contact_set(left(pair), net("vdd")))),
-        left_of(inner(contact_set(right(pair), net("tail")), -1), d),
+        left_to_right(a, inner(contact_set(left(pair), net("vdd")))),
+        left_to_right(inner(contact_set(right(pair), net("tail")), -1), d),
     ],
 )

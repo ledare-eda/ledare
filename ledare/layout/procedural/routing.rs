@@ -744,7 +744,7 @@ fn order<'v>(
     for (i, value) in args.items.iter().enumerate() {
         let argument = format!("thing {}", i + 1);
         let item = thing_among(&call, &argument, *value, &ORDERED, wanted)?;
-        // Each once, as Stick's `left_of` and `above` name two things and
+        // Each once, as a diagram's lists name each thing once and
         // the lowering refuses an order of repeated objects.
         if let Some(first) = items.iter().position(|t| t.index == item.index) {
             return Err(call.fail(format!(

@@ -97,8 +97,8 @@ layout(
         ),
     ],
     statements = [
-        left_of(lo_a, lo_b),
-        left_of(tr_a, tr_c),
+        left_to_right(lo_a, lo_b),
+        left_to_right(tr_a, tr_c),
         no_end_pads(layers = ["m2"], at = [w_a_via], why = "upper join alone"),
     ],
 )

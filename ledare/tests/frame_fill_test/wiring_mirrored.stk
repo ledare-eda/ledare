@@ -84,6 +84,6 @@ layout(
     ],
     statements = [
         least_gap(pair_frame, tail_frame, 6000),
-        above(tail_a, tail_b),
+        top_to_bottom(tail_a, tail_b),
     ],
 )

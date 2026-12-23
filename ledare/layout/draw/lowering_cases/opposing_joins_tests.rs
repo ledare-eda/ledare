@@ -694,7 +694,7 @@ fn a_mirror_x_of_a_wire_that_keeps_its_run_and_one_that_doesnt_is_refused() {
     // both PDKs, and a track of "bias" on m3 below them. Alone, each wire is
     // its construction whole (`opposing_joins_direct`), and the
     // correspondence pairs each of its fallback's vias with its image's.
-    // Where an `above` orders the left wire above the "bias" track on m2,
+    // Where a `top_to_bottom` orders the left wire above the "bias" track on m2,
     // it keeps its run (`opposing_joins_on_track`), and the right one
     // doesn't: the one's vias land on its run and the other's are a
     // bridge's ends, of which none can be another's image, so the expansion
@@ -745,7 +745,7 @@ fn a_mirror_x_of_a_wire_that_keeps_its_run_and_one_that_doesnt_is_refused() {
             "",
             &tracks("gl := "),
             "                mirror_x(),\n",
-            "        above(gl, h, layers = [\"m2\"]),\n",
+            "        top_to_bottom(gl, h, layers = [\"m2\"]),\n",
         );
         let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
         let placed = place(&tag, pdk, &text, &devices, &pairs);
@@ -771,7 +771,7 @@ fn an_authored_m1_order_on_an_opposing_pairs_via_slots_reaches_lowering() {
     let tracks = "\
                 t := track(wire(net(\"g\"), gate(upper), gate(lower))),\n\
                 h := track(wire(net(\"bias\"), gate(lower), layer = \"m3\")),\n";
-    let statements = "        above(t, h, layers = [\"m1\"]),\n";
+    let statements = "        top_to_bottom(t, h, layers = [\"m1\"]),\n";
     for pdk in PDKS {
         for offset in [300, 3500] {
             let label = format!("{pdk} authored m1 order at {offset} nm");
@@ -785,7 +785,7 @@ fn an_authored_m1_order_on_an_opposing_pairs_via_slots_reaches_lowering() {
                 let expected = format!("{site}.{slot}");
                 assert!(
                     graph.orders.iter().any(|o| {
-                        o.label == "above(t, h, layers = [\"m1\"])"
+                        o.label == "top_to_bottom(t, h, layers = [\"m1\"])"
                             && o.layers == ["m1"]
                             && o.items.first().is_some_and(|i| i == &expected)
                     }),
@@ -811,7 +811,7 @@ fn a_mirror_x_of_a_direct_pair_and_an_aligned_shared_via_is_refused() {
     // single shared plain via with no bridge overhang). Pairing the `DIRECT`
     // fallback's bridge end with the plain via would fail lowering's overhang
     // symmetry check, so expansion refuses `mirror_x()` directly. Keeping a
-    // run on the left wire (`above(gl, h, layers = ["m2"])`, `ON_TRACK`) lets
+    // run on the left wire (`top_to_bottom(gl, h, layers = ["m2"])`, `ON_TRACK`) lets
     // its fallback's `upper_via` pair with the plain shared via and draw.
     let devices = [
         ("MSA", "bias", 500),
@@ -879,7 +879,7 @@ fn a_mirror_x_of_a_direct_pair_and_an_aligned_shared_via_is_refused() {
             "",
             &tracks("gl := "),
             "                mirror_x(),\n",
-            "        above(gl, h, layers = [\"m2\"]),\n",
+            "        top_to_bottom(gl, h, layers = [\"m2\"]),\n",
         );
         let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
         let placed = place_mirrored(&tag, pdk, &text);

@@ -30,6 +30,7 @@ use crate::checks::Index;
 use crate::document::kinds::Kind;
 use crate::document::*;
 use crate::evaluate::{evaluate, switches};
+use crate::lists;
 use crate::order;
 use crate::print::print;
 use crate::read::{self, read, read_shape};
@@ -397,6 +398,10 @@ pub struct Refusal {
 /// - the order writes no wire after one that the written order stands right
 ///   of it, its certain stretch wholly left of the other's.
 ///
+/// A split writes each list that orders its track once more, for the new
+/// track. Each of the two leaves out the items next to it that hold nothing of
+/// its own track's wires ([`without_empty_steps`]).
+///
 /// The result passes `resolve` in every variant that `document` passes in,
 /// and leaves no point without an image that `document` gave one there, by
 /// the points' names, the labels that a merge removes and a split adds
@@ -484,17 +489,36 @@ pub fn edit_in(
         }
         // Read again, so that each range is the printed text's, which
         // `resolve` keys its definitions by.
-        let printed = print(&next);
-        let reread = match read(&printed, &document.schema) {
-            Ok(reread) => reread,
-            Err(diagnostics) => {
-                return Err(Refusal {
+        let again = |next: &Document| {
+            let printed = print(next);
+            match read(&printed, &document.schema) {
+                Ok(reread) => Ok((printed, reread)),
+                Err(diagnostics) => Err(Refusal {
                     text: printed,
                     diagnostics,
-                });
+                }),
             }
         };
+        let (mut printed, mut reread) = again(&next)?;
         origin = carried(&origin, subcell, &next, &reread);
+        if let Edit::Split { track, label, .. } = one {
+            let read = |name: &String| read::name(name).unwrap_or_else(|| name.clone());
+            let passed: Vec<&VariantFacts> = passed.iter().map(|(v, _)| *v).collect();
+            let (track, label) = (read(track), read(label));
+            match without_empty_steps(&reread, subcell, &passed, &track, &label) {
+                Ok(None) => {}
+                Ok(Some(held)) => {
+                    (printed, reread) = again(&held)?;
+                    origin = carried(&origin, subcell, &held, &reread);
+                }
+                Err(twice) => {
+                    return Err(Refusal {
+                        text: printed,
+                        diagnostics: vec![twice],
+                    });
+                }
+            }
+        }
         current = reread;
         current_text = printed;
     }
@@ -739,6 +763,178 @@ fn carried(
         .collect()
 }
 
+/// `whole`'s scope `subcell`, or its own layout, and what it builds in
+/// `variant`; `None` where it doesn't, and of a subcell whose call a `when`
+/// drops there, which isn't drawn there.
+fn built_in(
+    whole: &Document,
+    subcell: Option<&str>,
+    variant: &VariantFacts,
+) -> Option<(Document, Variant)> {
+    let values = evaluate(whole, variant.parameters, variant.pdk.clone()).ok()?;
+    let switches = switches(whole, variant.parameters, variant.pdk.clone());
+    let index = subcell
+        .map(|name| read::name(name).unwrap_or_else(|| name.to_string()))
+        .and_then(|name| whole.subcells.iter().position(|s| s.name.value == name));
+    // A subcell whose call a `when` drops in the variant isn't drawn there,
+    // so nothing of it is judged there, as nothing of it is checked there.
+    if let Some(index) = index
+        && !crate::parts::active(whole, &switches).contains(&whole.subcells[index].name.value)
+    {
+        return None;
+    }
+    let document = scope(whole, subcell).ok()?;
+    let scoped = match index {
+        Some(index) => switches.subcell(index),
+        None => switches.block(),
+    };
+    // The rows of cells that call subcells, the block's or a subcell's, take
+    // their pins as their contacts, as `resolve` gives them.
+    let exports = resolve::exports(whole, &switches, &values, variant.facts);
+    let built = build(&document.layout, scoped, &values, variant.facts, &exports).ok()?;
+    Some((document, built))
+}
+
+/// `document` with the lists that a split wrote twice, of the track `kept`
+/// and of the new track `made`, without the steps that hold nothing of
+/// either in the variants `passed`, as the split puts each wire of the track
+/// on one of the two. Each of the two lists goes from its track to the
+/// nearest item on each side that it shares a layer with, leaving out those
+/// between, or ends at the track. What stood before the track and what stood
+/// after it keep their order, in a list without the track where neither of
+/// the two names both any more. Lists that the split leaves as one split in
+/// two are joined, as a merge joins them. `None` where every step holds
+/// something, and why the lists can't be joined where one would name an item
+/// twice. A step that holds something in one variant and nothing in another
+/// stays, and is refused with the result.
+fn without_empty_steps(
+    document: &Document,
+    subcell: Option<&str>,
+    passed: &[&VariantFacts],
+    kept: &str,
+    made: &str,
+) -> Result<Option<Document>, Diagnostic> {
+    let built: Vec<(Document, Variant, &VariantFacts)> = passed
+        .iter()
+        .filter_map(|v| built_in(document, subcell, v).map(|(d, b)| (d, b, *v)))
+        .collect();
+    let indices: Vec<Index> = (built.iter())
+        .map(|(_, variant, facts)| Index::new(variant, facts.facts))
+        .collect();
+    // Whether no variant that has the list `range` holds anything between its
+    // items at the places `i` and `j`.
+    let empty = |range: Span, i: usize, j: usize| {
+        let mut found = false;
+        for ((_, variant, _), ix) in built.iter().zip(&indices) {
+            let Some(statement) = variant.statements.iter().find(|s| s.range == range) else {
+                continue;
+            };
+            let (items, layers, across) = match &statement.kind {
+                crate::variant::StatementKind::LeftToRight { items, layers } => {
+                    (items, layers, true)
+                }
+                crate::variant::StatementKind::TopToBottom { items, layers } => {
+                    (items, layers, false)
+                }
+                _ => continue,
+            };
+            if ix
+                .empty_step(across, items[i], items[j], layers.as_deref())
+                .is_none()
+            {
+                return false;
+            }
+            found = true;
+        }
+        found
+    };
+    let Ok(mut view) = scope(document, subcell) else {
+        return Ok(None);
+    };
+    let mut statements: Vec<Statement> = Vec::new();
+    let mut changed = false;
+    let mut written = view.layout.statements.iter().peekable();
+    while let Some(first) = written.next() {
+        let place = |s: &Statement, name: &str| list(s)?.iter().position(|r| r.name == name);
+        let pair = place(first, kept).zip(written.peek().and_then(|s| place(s, made)));
+        let Some((at, _)) = pair.filter(|(a, b)| a == b) else {
+            statements.push(first.clone());
+            continue;
+        };
+        let second = written.next().expect("the copy, peeked");
+        let length = list(first).map_or(0, |items| items.len());
+        // Of each list, the places of its items that stay.
+        let mut lists: Vec<(&Statement, Vec<usize>)> = [first, second]
+            .into_iter()
+            .map(|s| {
+                let over = (0..at).rev().find(|&i| !empty(s.range, i, at));
+                let under = (at + 1..length).find(|&j| !empty(s.range, at, j));
+                let mut places: Vec<usize> = over.map_or(Vec::new(), |i| (0..=i).collect());
+                places.push(at);
+                places.extend(under.unwrap_or(length)..length);
+                (s, places)
+            })
+            .collect();
+        changed |= lists.iter().any(|(_, places)| places.len() < length);
+        // The nearest two around the track that hold something and that no
+        // list names both of.
+        while let Some((i, j)) = (0..at)
+            .rev()
+            .flat_map(|i| (at + 1..length).map(move |j| (i, j)))
+            .find(|(i, j)| {
+                let both = |places: &[usize]| places.contains(i) && places.contains(j);
+                !lists.iter().any(|(_, places)| both(places)) && !empty(first.range, *i, *j)
+            })
+        {
+            lists.push((first, (0..=i).chain(j..length).collect()));
+        }
+        for (s, places) in &lists {
+            if places.len() > 1 {
+                statements.push(with_items(s, |i| places.contains(&i)));
+            }
+        }
+    }
+    if !changed {
+        return Ok(None);
+    }
+    for track in [kept, made] {
+        if let Err((range, twice)) = lists::join_at(&mut statements, track) {
+            return Err(Diagnostic::new(
+                range,
+                format!(
+                    "the split leaves this statement and an earlier one as one list, which would \
+                     stand `{twice}` both before and after `{track}`"
+                ),
+            ));
+        }
+    }
+    view.layout.statements = statements;
+    Ok(Some(with_scope(document, subcell, view)))
+}
+
+/// The items of `statement`, if it is an ordered list.
+fn list(statement: &Statement) -> Option<&[Ref<kinds::Orderable>]> {
+    match &statement.kind {
+        StatementKind::LeftToRight { items, .. } | StatementKind::TopToBottom { items, .. } => {
+            Some(items)
+        }
+        _ => None,
+    }
+}
+
+/// `statement`, an ordered list, with those of its items whose places `keep`
+/// takes.
+fn with_items(statement: &Statement, keep: impl Fn(usize) -> bool) -> Statement {
+    let mut statement = statement.clone();
+    if let StatementKind::LeftToRight { items, .. } | StatementKind::TopToBottom { items, .. } =
+        &mut statement.kind
+    {
+        let mut at = 0..;
+        items.retain(|_| at.next().is_some_and(&keep));
+    }
+    statement
+}
+
 /// A merge's checks in a variant (see [`edit`]), on `document`'s scope
 /// `subcell`, or its own layout, built there: none of a subcell whose call
 /// a `when` drops in the variant, which isn't drawn there.
@@ -750,33 +946,7 @@ fn judge_merge(
     lower: &str,
     order: &[Which],
 ) -> Vec<Diagnostic> {
-    let Ok(values) = evaluate(whole, variant.parameters, variant.pdk.clone()) else {
-        return Vec::new();
-    };
-    let switches = switches(whole, variant.parameters, variant.pdk.clone());
-    let index = subcell
-        .map(|name| read::name(name).unwrap_or_else(|| name.to_string()))
-        .and_then(|name| whole.subcells.iter().position(|s| s.name.value == name));
-    // A subcell whose call a `when` drops in the variant isn't drawn there,
-    // so nothing of it is judged there, as nothing of it is checked there.
-    if let Some(index) = index
-        && !crate::parts::active(whole, &switches).contains(&whole.subcells[index].name.value)
-    {
-        return Vec::new();
-    }
-    let (Ok(document), scoped) = (
-        scope(whole, subcell),
-        match index {
-            Some(index) => switches.subcell(index),
-            None => switches.block(),
-        },
-    ) else {
-        return Vec::new();
-    };
-    // The rows of cells that call subcells, the block's or a subcell's, take
-    // their pins as their contacts, as `resolve` gives them.
-    let exports = resolve::exports(whole, &switches, &values, variant.facts);
-    let Ok(built) = build(&document.layout, scoped, &values, variant.facts, &exports) else {
+    let Some((document, built)) = built_in(whole, subcell, variant) else {
         return Vec::new();
     };
     let document = &document;
@@ -857,6 +1027,12 @@ fn judge_merge(
         }
     }
     found
+}
+
+/// Each two of `items`, a list's, the earlier first, neighbours before
+/// others.
+fn two_of<K>(items: &[Ref<K>]) -> impl Iterator<Item = (&Ref<K>, &Ref<K>)> {
+    (1..items.len()).flat_map(move |apart| items.iter().zip(&items[apart..]))
 }
 
 /// A list of tracks: a channel, the run of tracks in a frame's `rows`
@@ -1341,7 +1517,7 @@ fn scopes(
 }
 
 /// Every reference to the track `from` renamed `to`: in `within`, a
-/// `mirror_y`'s `about`, `left_of`, `above` and a `between_joins` of the
+/// `mirror_y`'s `about`, an ordered list and a `between_joins` of the
 /// interface, the positions that take a track.
 fn rename(document: &mut Document, from: &str, to: &str) {
     fn one<K>(r: &mut Ref<K>, from: &str, to: &str) {
@@ -1364,11 +1540,12 @@ fn rename(document: &mut Document, from: &str, to: &str) {
         }
     }
     for statement in &mut document.layout.statements {
-        if let StatementKind::Above { a, b, .. } | StatementKind::LeftOf { a, b, .. } =
+        if let StatementKind::TopToBottom { items, .. } | StatementKind::LeftToRight { items, .. } =
             &mut statement.kind
         {
-            one(a, from, to);
-            one(b, from, to);
+            for item in items {
+                one(item, from, to);
+            }
         }
     }
     fn rename_access(access: &mut AccessExpr, from: &str, to: &str) {
@@ -1449,28 +1626,30 @@ fn move_track(document: &Document, name: &str, to: &Place) -> Result<Document, V
     let before_lines = lines(&document.layout.frames[frame].thing);
     let after_lines = lines(&after.layout.frames[frame].thing);
     let mut diagnostics = Vec::new();
-    // An `above` between two tracks of the frame keeps its order, of every
-    // definition of each.
+    // A `top_to_bottom` keeps the order of each two of its tracks of the
+    // frame, of every definition of each.
     let named = tracks_named(document);
     let none = (BTreeSet::new(), false);
     for statement in &document.layout.statements {
-        let StatementKind::Above { a, b, .. } = &statement.kind else {
+        let StatementKind::TopToBottom { items, .. } = &statement.kind else {
             continue;
         };
-        let reversed = named.get(&a.name).unwrap_or(&none).0.iter().any(|&ta| {
-            named.get(&b.name).unwrap_or(&none).0.iter().any(|&tb| {
-                matches!(
-                    (
-                        line_at(&before_lines, ta),
-                        line_at(&before_lines, tb),
-                        line_at(&after_lines, ta),
-                        line_at(&after_lines, tb),
-                    ),
-                    (Some(x0), Some(y0), Some(x1), Some(y1)) if x0 < y0 && x1 > y1
-                )
+        let reversed = |a: &str, b: &str| {
+            named.get(a).unwrap_or(&none).0.iter().any(|&ta| {
+                named.get(b).unwrap_or(&none).0.iter().any(|&tb| {
+                    matches!(
+                        (
+                            line_at(&before_lines, ta),
+                            line_at(&before_lines, tb),
+                            line_at(&after_lines, ta),
+                            line_at(&after_lines, tb),
+                        ),
+                        (Some(x0), Some(y0), Some(x1), Some(y1)) if x0 < y0 && x1 > y1
+                    )
+                })
             })
-        });
-        if reversed {
+        };
+        if let Some((a, b)) = two_of(items).find(|(a, b)| reversed(&a.name, &b.name)) {
             diagnostics.push(Diagnostic::new(
                 statement.range,
                 format!(
@@ -1620,27 +1799,33 @@ fn merge(
     let track = |name: &str| named.get(name).is_some_and(|(_, track)| *track) && of_pair(name);
     for statement in &document.layout.statements {
         match &statement.kind {
-            StatementKind::Above { a, b, .. } if of_pair(&a.name) && of_pair(&b.name) => {
-                diagnostics.push(Diagnostic::new(
-                    statement.range,
-                    format!(
-                        "this statement stands `{}` above `{}`, of `{upper}` and `{lower}`, which \
-                         one track can't: its wires stand side by side",
-                        a.name, b.name
-                    ),
-                ));
+            StatementKind::TopToBottom { items, .. } => {
+                if let Some((a, b)) =
+                    two_of(items).find(|(a, b)| of_pair(&a.name) && of_pair(&b.name))
+                {
+                    diagnostics.push(Diagnostic::new(
+                        statement.range,
+                        format!(
+                            "this statement stands `{}` above `{}`, of `{upper}` and `{lower}`, \
+                             which one track can't: its wires stand side by side",
+                            a.name, b.name
+                        ),
+                    ));
+                }
             }
-            StatementKind::LeftOf { a, b, .. }
-                if (track(&a.name) && of_pair(&b.name)) || (track(&b.name) && of_pair(&a.name)) =>
-            {
-                diagnostics.push(Diagnostic::new(
-                    statement.range,
-                    format!(
-                        "this statement orders `{}` and `{}`, of `{upper}` and `{lower}`, which a \
-                         merge makes one track that holds both",
-                        a.name, b.name
-                    ),
-                ));
+            StatementKind::LeftToRight { items, .. } => {
+                if let Some((a, b)) = two_of(items).find(|(a, b)| {
+                    (track(&a.name) && of_pair(&b.name)) || (track(&b.name) && of_pair(&a.name))
+                }) {
+                    diagnostics.push(Diagnostic::new(
+                        statement.range,
+                        format!(
+                            "this statement orders `{}` and `{}`, of `{upper}` and `{lower}`, \
+                             which a merge makes one track that holds both",
+                            a.name, b.name
+                        ),
+                    ));
+                }
             }
             _ => {}
         }
@@ -1741,6 +1926,17 @@ fn merge(
     let mut after = document.clone();
     set_tracks(&mut after, su.list, list);
     rename(&mut after, lower, upper);
+    // Two lists of which one ends with the one track and the other starts
+    // with the other are one list of the merged track.
+    if let Err((range, twice)) = lists::join_at(&mut after.layout.statements, upper) {
+        return Err(vec![Diagnostic::new(
+            range,
+            format!(
+                "this statement and an earlier one, one of `{upper}` and one of `{lower}`, would \
+                 stand `{twice}` both before and after the merged track"
+            ),
+        )]);
+    }
     Ok(after)
 }
 
@@ -1949,15 +2145,11 @@ fn split(
     for statement in &after.layout.statements {
         statements.push(statement.clone());
         let mut copy = statement.clone();
-        if let StatementKind::Above { a, b, .. } | StatementKind::LeftOf { a, b, .. } =
+        if let StatementKind::TopToBottom { items, .. } | StatementKind::LeftToRight { items, .. } =
             &mut copy.kind
-            && (a.name == name) != (b.name == name)
+            && let Some(item) = items.iter_mut().find(|item| item.name == name)
         {
-            for end in [a, b] {
-                if end.name == name {
-                    end.name = new_label.to_string();
-                }
-            }
+            item.name = new_label.to_string();
             statements.push(copy);
         }
     }

@@ -72,6 +72,6 @@ layout(
         strap(net("vdd"), taps, ringtop, layer = "m3"),
     ],
     statements = [
-        above(x_ring, x_join),
+        top_to_bottom(x_ring, x_join),
     ],
 )

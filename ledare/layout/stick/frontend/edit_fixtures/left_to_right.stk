@@ -21,6 +21,6 @@ layout(
         ),
     ],
     statements = [
-        left_of(t1, w),
+        left_to_right(t1, w),
     ],
 )

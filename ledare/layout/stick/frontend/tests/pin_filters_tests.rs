@@ -47,7 +47,7 @@ fn pin_filters_read_sort_print_and_refuse_invalid_syntax() {
         ),
     ],
     statements = [
-        left_of(c, contact_set(stages, net(\"mid\"), without = [port(\"X2.a\"), port(\"X1.y\")])),
+        left_to_right(c, contact_set(stages, net(\"mid\"), without = [port(\"X2.a\"), port(\"X1.y\")])),
         line_up(
             contact_set(stages, net(\"mid\"), only = [port(\"X2.a\"), port(\"X1.y\")]),
             contact_set(other, net(\"mid\")),

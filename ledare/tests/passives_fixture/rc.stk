@@ -79,9 +79,9 @@ layout(
         strap(net("b"), b_cap := via(b_col), contacts(cap), layer = top),
     ],
     statements = [
-        above(b_cap, b_r),
-        above(b_wide, b_r, when = sky130),
+        top_to_bottom(b_cap, b_r),
+        top_to_bottom(b_wide, b_r, when = sky130),
         min_width([net("b")], 4000 if sky130 else None, layers = ["m4"]),
-        above(vss_top, vss_cap),
+        top_to_bottom(vss_top, vss_cap),
     ],
 )

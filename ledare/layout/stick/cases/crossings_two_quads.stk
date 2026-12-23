@@ -283,10 +283,10 @@ layout(
         exact_gap(qc, qd, gap_quads_lower),
         exact_gap(qd, tail, gap_tail),
         exact_gap(tail, vss, gap_vss),
-        above(olo, j1_top, layers = ["m2"]),
-        above(olo, j2_top, layers = ["m2"]),
-        above(jlo, i1_top, layers = ["m2"]),
-        above(jlo, i2_top, layers = ["m2"]),
+        top_to_bottom(olo, j1_top, layers = ["m2"]),
+        top_to_bottom(olo, j2_top, layers = ["m2"]),
+        top_to_bottom(jlo, i1_top, layers = ["m2"]),
+        top_to_bottom(jlo, i2_top, layers = ["m2"]),
         single_cuts(
             [net("bias"), net("o1"), net("o2")],
             why = """

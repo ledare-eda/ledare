@@ -267,7 +267,7 @@ pub(super) struct Made {
     pub metal: BTreeSet<String>,
     /// The via slots of stepped via stacks on this run, each with the
     /// metals of its lower via, so authored horizontal or layer-specific
-    /// orders include `low_via` on both its metals and unlayered `above`
+    /// orders include `low_via` on both its metals and unlayered `top_to_bottom`
     /// preserves track order via `high_via` without pinning `low_via`
     /// vertically against a crossing wire (`orders.rs`).
     pub stepped_vias: Vec<SteppedSlots>,

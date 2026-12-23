@@ -276,11 +276,12 @@ the second ring's rails, `outer_top` and `outer_bot`, are drawn where
 `second_ring` is set (`when = second_ring`). A rail's `ring` names the ring by
 its top rail, so the guard ring is `ringtop` and the second `outer_top`. There
 the diagram states the guard ring's vss landing, S's, left of the outer ring's
-vdd landing, W's, on `m2` and `m3` (`left_of(ring_landing, outer_landing)`),
-which the written order doesn't bind, as the two columns' heights don't overlap:
-with W's left of S's, vss's `m1` rail carries 1.03 of its electromigration limit
-where vss's strap meets it. The order holds the two landings' `via2` cuts too,
-each within its `m2` and `m3` pads.
+vdd landing, W's, on `m2` and `m3`
+(`left_to_right(ring_landing, outer_landing)`), which the written order doesn't
+bind, as the two columns' heights don't overlap: with W's left of S's, vss's
+`m1` rail carries 1.03 of its electromigration limit where vss's strap meets it.
+The order holds the two landings' `via2` cuts too, each within its `m2` and `m3`
+pads.
 
 On gf180mcuD MN's ring stands in a second ring, of n-well taps on `vdd` 2 µm
 wide in an annulus of n-well, as GF180MCU's IO.1 (a2) asks around a

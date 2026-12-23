@@ -73,8 +73,8 @@ layout(
     ],
     statements = [
         align_lines(axis(sym_mos), axis(sym_caps)),
-        above(vm_top, v_ru),
-        above(v_rl, vm_bot),
+        top_to_bottom(vm_top, v_ru),
+        top_to_bottom(v_rl, vm_bot),
         least_gap(mos, caps, 6000),
     ],
 )

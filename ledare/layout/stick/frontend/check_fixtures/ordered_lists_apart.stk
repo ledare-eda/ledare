@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    A list whose first and last vias stand on tracks written the other way round: `upper_via`, on
+    the m4 wire of `lower`, above `lower_via`, on the m2 wire of `upper`. The two vias' own wires
+    share no layer, and the tracks' m2 wires and their m4 wires each keep the order of `rows`.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, pair, bottom),
+                a := column(net("outn")),
+                b := column(net("outn")),
+                g := column(net("vss"), layer = "m5"),
+                h := column(net("vss"), layer = "m5"),
+                t := column(net("vdd"), layer = "m5"),
+                right_end(top, pair, bottom),
+            ],
+            rows = [
+                top := rail(net("vdd"), t),
+                upper := track(
+                    wire(net("outn"), lower_via := via(a), b),
+                    wire(net("vss"), g, h, layer = "m4"),
+                ),
+                lower := track(
+                    wire(net("outn"), a, b),
+                    wire(net("vss"), upper_via := via(g), h, layer = "m4"),
+                ),
+                between := track(
+                    wire(net("vdd"), middle_via := via(t), layer = "m3", to = "right"),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                bottom := rail(net("vss"), g, h),
+            ],
+        ),
+    ],
+    statements = [
+        top_to_bottom(upper_via, middle_via, lower_via),
+    ],
+)

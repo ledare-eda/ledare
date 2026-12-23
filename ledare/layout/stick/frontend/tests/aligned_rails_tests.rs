@@ -22,7 +22,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
     facts.devices.insert("M4".to_string(), mos("outp", "inn"));
 
     // 1. Opposite-side rails held level by `align_lines` (by mirrored frames or by rails):
-    //    valid without `above`.
+    //    valid without `top_to_bottom`.
     let opposite_axes_bare = "layout(
     frames = [
         frame(
@@ -69,10 +69,10 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
             "g2 := rail(net(\"vss\"), v2 := via(vss_c)),",
         );
 
-    // 2. Explicit `above(v1, v2)` on aligned rails is refused directly.
+    // 2. Explicit `top_to_bottom(v1, v2)` on aligned rails is refused directly.
     let bad_above = opposite_axes.replace(
         "align_lines(axis(s1), axis(s2)),",
-        "align_lines(axis(s1), axis(s2)),\n        above(v1, v2),",
+        "align_lines(axis(s1), axis(s2)),\n        top_to_bottom(v1, v2),",
     );
     let errs = resolved_with(&bad_above, &facts).unwrap_err();
     assert!(
@@ -121,7 +121,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
     );
 
     // 5. Same-side aligned rails (the `charge_pump` pattern: `vss_c < g2 < g3`) are
-    //    refused directly rather than asking for an impossible `above`.
+    //    refused directly rather than asking for an impossible `top_to_bottom`.
     let same_side_right = "layout(
     frames = [
         frame(
@@ -364,8 +364,8 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
     );
 
     // 11. Inter-frame rail strap (without `layout(align = ...)`) also aligns rails, so
-    //     explicit `above` between them on one column is refused; with `layout(align = "top")`
-    //     rails are not aligned at their middles and `above` stays accepted.
+    //     explicit `top_to_bottom` between them on one column is refused; with `layout(align = "top")`
+    //     rails are not aligned at their middles and `top_to_bottom` stays accepted.
     let strap_aligned_above = "layout(
     frames = [
         frame(
@@ -382,7 +382,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         ),
     ],
     straps = [strap(net(\"vss\"), g1, g2, layer = \"m4\")],
-    statements = [above(v1, v2)],
+    statements = [top_to_bottom(v1, v2)],
 )
 ";
     let errs = resolved_with(strap_aligned_above, &facts).unwrap_err();
@@ -403,7 +403,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
 
     // 12. Merged aligned-rail station projects its full layer span (m1..m4) onto the
     //     local landing so an adjacent m2 column spanning that height receives a
-    //     `Bound::Columns` order on m2 (and `left_of(v1, side_m2, layers = ["m2"])`
+    //     `Bound::Columns` order on m2 (and `left_to_right(v1, side_m2, layers = ["m2"])`
     //     recognizes m2 on the merged station's via).
     let merged_m1_m4_order = "layout(
     frames = [
@@ -491,7 +491,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         "{errs:?}"
     );
 
-    // 14. `above` on a merged aligned-rail station uses the merged station's full
+    // 14. `top_to_bottom` on a merged aligned-rail station uses the merged station's full
     //     layer span regardless of which join's label (`local` vs `direct`) is named.
     let above_merged = |use_local: bool| {
         let (strap_join, rail_join, via_label) = if use_local {
@@ -526,8 +526,8 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
     straps = [strap(net(\"vss\"), g1, {strap_join}, layer = \"m4\")],
     statements = [
         align_lines(midline(g1), midline(g2)),
-        above(side, {via_label}, layers = [\"m2\"]),
-        left_of(side_m2, vss_c, layers = [\"m2\"]),
+        top_to_bottom(side, {via_label}, layers = [\"m2\"]),
+        left_to_right(side_m2, vss_c, layers = [\"m2\"]),
     ],
 )
 "
@@ -535,7 +535,7 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
     };
     assert!(
         resolved_with(&above_merged(false), &facts).is_ok(),
-        "above using direct label must allow reversed m2 left_of: {:?}",
+        "above using direct label must allow reversed m2 left_to_right: {:?}",
         resolved_with(&above_merged(false), &facts)
     );
     assert!(

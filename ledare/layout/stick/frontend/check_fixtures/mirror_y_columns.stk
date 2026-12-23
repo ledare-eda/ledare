@@ -93,7 +93,4 @@ layout(
             ],
         ),
     ],
-    statements = [
-        left_of(on_c, op_c, layers = ["m5"]),
-    ],
 )

@@ -525,30 +525,30 @@ exports:
   vvdd at O/bottom-lower_vvdd
   vss at vss_tie.pin
 orders:
-  left_of(G, V)/G/upper_sleep-top/V/mid-top: G/upper_sleep-top left of V/mid-top on m3, own, labelled left_of(G, V)
-  left_of(G, W)/G/upper_sleep-top/W@vdd_upper: G/upper_sleep-top left of W@vdd_upper on m3, own, labelled left_of(G, W)
-  left_of(G, W)/G/upper_sleep-top/W@mid: G/upper_sleep-top left of W@mid on m3, own, labelled left_of(G, W)
-  left_of(G, O)/G/upper_sleep-top/O/lower_vvdd-upper_vvdd: G/upper_sleep-top left of O/lower_vvdd-upper_vvdd on m3, own, labelled left_of(G, O)
-  left_of(V, W)/V/mid-top/W@vdd_upper: V/mid-top left of W@vdd_upper on m3, own, labelled left_of(V, W)
-  left_of(V, W)/V/mid-top/W@mid: V/mid-top left of W@mid on m3, own, labelled left_of(V, W)
-  left_of(V, W)/V@mid/W@mid: V@mid left of W@mid on m2, own, labelled left_of(V, W)
-  left_of(V, O)/V/mid-top/O/lower_vvdd-upper_vvdd: V/mid-top left of O/lower_vvdd-upper_vvdd on m3, own, labelled left_of(V, O)
-  left_of(W, O)/W@mid/O/lower_vvdd-upper_vvdd: W@mid left of O/lower_vvdd-upper_vvdd on m3, own, labelled left_of(W, O)
-  left_of(W, O)/W@vdd_lower/O/lower_vvdd-upper_vvdd: W@vdd_lower left of O/lower_vvdd-upper_vvdd on m3, own, labelled left_of(W, O)
-  above(upper_sleep, upper_vvdd)/upper_sleep.sleep/upper.sleep.gate.0.via/upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33: upper_sleep.sleep/upper.sleep.gate.0.via above upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33 on m2, own, labelled above(upper_sleep, upper_vvdd)
-  above(upper_sleep, lower_vvdd)/upper_sleep.sleep/upper.sleep.gate.0.via/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33: upper_sleep.sleep/upper.sleep.gate.0.via above lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33 on m2, own, labelled above(upper_sleep, lower_vvdd)
-  above(upper_sleep, lower_sleep)/upper_sleep.sleep/upper.sleep.gate.0.via/lower_sleep.sleep/lower.sleep.gate.0.via: upper_sleep.sleep/upper.sleep.gate.0.via above lower_sleep.sleep/lower.sleep.gate.0.via on m2, own, labelled above(upper_sleep, lower_sleep)
-  above(upper_vvdd, lower_vvdd)/upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33: upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33 above lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33 on m2, own, labelled above(upper_vvdd, lower_vvdd)
-  above(upper_vvdd, lower_sleep)/upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33/lower_sleep.sleep/lower.sleep.gate.0.via: upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33 above lower_sleep.sleep/lower.sleep.gate.0.via on m2, own, labelled above(upper_vvdd, lower_sleep)
-  above(lower_vvdd, lower_sleep)/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33/lower_sleep.sleep/lower.sleep.gate.0.via: lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33 above lower_sleep.sleep/lower.sleep.gate.0.via on m2, own, labelled above(lower_vvdd, lower_sleep)
-  above(vdd_upper, upper_sleep)/native.vdd_upper.rail/upper_sleep.sleep/upper.sleep.gate.0.via: native.vdd_upper.rail above upper_sleep.sleep/upper.sleep.gate.0.via, own, labelled above(vdd_upper, upper_sleep)
-  above(upper_sleep, mid)/upper_sleep.sleep/upper.sleep.gate.0.via/native.mid.rail: upper_sleep.sleep/upper.sleep.gate.0.via above native.mid.rail, own, labelled above(upper_sleep, mid)
-  above(upper, upper_vvdd)/row.upper/upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33: row.upper above upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33, own, labelled above(upper, upper_vvdd)
-  above(upper_vvdd, mid)/upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33/row.mid: upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33 above row.mid, own, labelled above(upper_vvdd, mid)
-  above(mid, lower_vvdd)/row.mid/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33: row.mid above lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33, own, labelled above(mid, lower_vvdd)
-  above(lower_vvdd, lower)/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33/row.lower: lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33 above row.lower, own, labelled above(lower_vvdd, lower)
-  above(mid, lower_sleep)/native.mid.rail/lower_sleep.sleep/lower.sleep.gate.0.via: native.mid.rail above lower_sleep.sleep/lower.sleep.gate.0.via, own, labelled above(mid, lower_sleep)
-  above(lower_sleep, vdd_lower)/lower_sleep.sleep/lower.sleep.gate.0.via/native.vdd_lower.rail: lower_sleep.sleep/lower.sleep.gate.0.via above native.vdd_lower.rail, own, labelled above(lower_sleep, vdd_lower)
+  left_to_right(G, V)/G/upper_sleep-top/V/mid-top: G/upper_sleep-top left of V/mid-top on m3, own, labelled left_to_right(G, V)
+  left_to_right(G, W)/G/upper_sleep-top/W@vdd_upper: G/upper_sleep-top left of W@vdd_upper on m3, own, labelled left_to_right(G, W)
+  left_to_right(G, W)/G/upper_sleep-top/W@mid: G/upper_sleep-top left of W@mid on m3, own, labelled left_to_right(G, W)
+  left_to_right(G, O)/G/upper_sleep-top/O/lower_vvdd-upper_vvdd: G/upper_sleep-top left of O/lower_vvdd-upper_vvdd on m3, own, labelled left_to_right(G, O)
+  left_to_right(V, W)/V/mid-top/W@vdd_upper: V/mid-top left of W@vdd_upper on m3, own, labelled left_to_right(V, W)
+  left_to_right(V, W)/V/mid-top/W@mid: V/mid-top left of W@mid on m3, own, labelled left_to_right(V, W)
+  left_to_right(V, W)/V@mid/W@mid: V@mid left of W@mid on m2, own, labelled left_to_right(V, W)
+  left_to_right(V, O)/V/mid-top/O/lower_vvdd-upper_vvdd: V/mid-top left of O/lower_vvdd-upper_vvdd on m3, own, labelled left_to_right(V, O)
+  left_to_right(W, O)/W@mid/O/lower_vvdd-upper_vvdd: W@mid left of O/lower_vvdd-upper_vvdd on m3, own, labelled left_to_right(W, O)
+  left_to_right(W, O)/W@vdd_lower/O/lower_vvdd-upper_vvdd: W@vdd_lower left of O/lower_vvdd-upper_vvdd on m3, own, labelled left_to_right(W, O)
+  top_to_bottom(upper_sleep, upper_vvdd)/upper_sleep.sleep/upper.sleep.gate.0.via/upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33: upper_sleep.sleep/upper.sleep.gate.0.via above upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33 on m2, own, labelled top_to_bottom(upper_sleep, upper_vvdd)
+  top_to_bottom(upper_sleep, lower_vvdd)/upper_sleep.sleep/upper.sleep.gate.0.via/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33: upper_sleep.sleep/upper.sleep.gate.0.via above lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33 on m2, own, labelled top_to_bottom(upper_sleep, lower_vvdd)
+  top_to_bottom(upper_sleep, lower_sleep)/upper_sleep.sleep/upper.sleep.gate.0.via/lower_sleep.sleep/lower.sleep.gate.0.via: upper_sleep.sleep/upper.sleep.gate.0.via above lower_sleep.sleep/lower.sleep.gate.0.via on m2, own, labelled top_to_bottom(upper_sleep, lower_sleep)
+  top_to_bottom(upper_vvdd, lower_vvdd)/upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33: upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33 above lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33 on m2, own, labelled top_to_bottom(upper_vvdd, lower_vvdd)
+  top_to_bottom(upper_vvdd, lower_sleep)/upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33/lower_sleep.sleep/lower.sleep.gate.0.via: upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33 above lower_sleep.sleep/lower.sleep.gate.0.via on m2, own, labelled top_to_bottom(upper_vvdd, lower_sleep)
+  top_to_bottom(lower_vvdd, lower_sleep)/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33/lower_sleep.sleep/lower.sleep.gate.0.via: lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33 above lower_sleep.sleep/lower.sleep.gate.0.via on m2, own, labelled top_to_bottom(lower_vvdd, lower_sleep)
+  top_to_bottom(vdd_upper, upper_sleep)/native.vdd_upper.rail/upper_sleep.sleep/upper.sleep.gate.0.via: native.vdd_upper.rail above upper_sleep.sleep/upper.sleep.gate.0.via, own, labelled top_to_bottom(vdd_upper, upper_sleep)
+  top_to_bottom(upper_sleep, mid)/upper_sleep.sleep/upper.sleep.gate.0.via/native.mid.rail: upper_sleep.sleep/upper.sleep.gate.0.via above native.mid.rail, own, labelled top_to_bottom(upper_sleep, mid)
+  top_to_bottom(upper, upper_vvdd)/row.upper/upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33: row.upper above upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33, own, labelled top_to_bottom(upper, upper_vvdd)
+  top_to_bottom(upper_vvdd, mid)/upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33/row.mid: upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33 above row.mid, own, labelled top_to_bottom(upper_vvdd, mid)
+  top_to_bottom(mid, lower_vvdd)/row.mid/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33: row.mid above lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33, own, labelled top_to_bottom(mid, lower_vvdd)
+  top_to_bottom(lower_vvdd, lower)/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33/row.lower: lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33 above row.lower, own, labelled top_to_bottom(lower_vvdd, lower)
+  top_to_bottom(mid, lower_sleep)/native.mid.rail/lower_sleep.sleep/lower.sleep.gate.0.via: native.mid.rail above lower_sleep.sleep/lower.sleep.gate.0.via, own, labelled top_to_bottom(mid, lower_sleep)
+  top_to_bottom(lower_sleep, vdd_lower)/lower_sleep.sleep/lower.sleep.gate.0.via/native.vdd_lower.rail: lower_sleep.sleep/lower.sleep.gate.0.via above native.vdd_lower.rail, own, labelled top_to_bottom(lower_sleep, vdd_lower)
 widths:
   min_width([net("vdd"), net("vvdd")], p().wire_width, layers = ["m2", "m3"]): [vdd, vvdd] 1500 nm on m2, m3, labelled min_width([net("vdd"), net("vvdd")], p().wire_width, layers = ["m2", "m3"])
 withins:
@@ -1087,30 +1087,30 @@ provenance:
   lower_vvdd.vvdd/lower.vvdd.sd.60: power_switch.stk:45:56: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
   lower_vvdd.vvdd/lower.vvdd.sd.61: power_switch.stk:45:56: the access from the wire of "vvdd" on `lower_vvdd` to one of `lower`'s contacts of "vvdd"
   lower_sleep.sleep/lower.sleep.gate.0: power_switch.stk:48:71: the access from the wire of "sleep" on `lower_sleep` to one of `lower`'s gate straps of "sleep"
-  left_of(G, V)/G/upper_sleep-top/V/mid-top: power_switch.stk:23:17: the order of `G` left of `V`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(G, W)/G/upper_sleep-top/W@vdd_upper: power_switch.stk:24:17: the order of `G` left of `W`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(G, W)/G/upper_sleep-top/W@mid: power_switch.stk:24:17: the order of `G` left of `W`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(G, O)/G/upper_sleep-top/O/lower_vvdd-upper_vvdd: power_switch.stk:25:17: the order of `G` left of `O`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(V, W)/V/mid-top/W@vdd_upper: power_switch.stk:24:17: the order of `V` left of `W`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(V, W)/V/mid-top/W@mid: power_switch.stk:24:17: the order of `V` left of `W`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(V, W)/V@mid/W@mid: power_switch.stk:24:17: the order of `V` left of `W`, as `columns` writes them and their metal on m2 overlaps in height
-  left_of(V, O)/V/mid-top/O/lower_vvdd-upper_vvdd: power_switch.stk:25:17: the order of `V` left of `O`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(W, O)/W@mid/O/lower_vvdd-upper_vvdd: power_switch.stk:25:17: the order of `W` left of `O`, as `columns` writes them and their metal on m3 overlaps in height
-  left_of(W, O)/W@vdd_lower/O/lower_vvdd-upper_vvdd: power_switch.stk:25:17: the order of `W` left of `O`, as `columns` writes them and their metal on m3 overlaps in height
-  above(upper_sleep, upper_vvdd)/upper_sleep.sleep/upper.sleep.gate.0.via/upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33: power_switch.stk:36:17: the order of `upper_sleep` above `upper_vvdd`, as the frame's lines write them and both have wires on m2
-  above(upper_sleep, lower_vvdd)/upper_sleep.sleep/upper.sleep.gate.0.via/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33: power_switch.stk:45:17: the order of `upper_sleep` above `lower_vvdd`, as the frame's lines write them and both have wires on m2
-  above(upper_sleep, lower_sleep)/upper_sleep.sleep/upper.sleep.gate.0.via/lower_sleep.sleep/lower.sleep.gate.0.via: power_switch.stk:48:30: the order of `upper_sleep` above `lower_sleep`, as the frame's lines write them and both have wires on m2
-  above(upper_vvdd, lower_vvdd)/upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33: power_switch.stk:45:17: the order of `upper_vvdd` above `lower_vvdd`, as the frame's lines write them and both have wires on m2
-  above(upper_vvdd, lower_sleep)/upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33/lower_sleep.sleep/lower.sleep.gate.0.via: power_switch.stk:48:30: the order of `upper_vvdd` above `lower_sleep`, as the frame's lines write them and both have wires on m2
-  above(lower_vvdd, lower_sleep)/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33/lower_sleep.sleep/lower.sleep.gate.0.via: power_switch.stk:48:30: the order of `lower_vvdd` above `lower_sleep`, as the frame's lines write them and both have wires on m2
-  above(vdd_upper, upper_sleep)/native.vdd_upper.rail/upper_sleep.sleep/upper.sleep.gate.0.via: power_switch.stk:33:30: the order of `upper_sleep` below `vdd_upper`, the nearest band above its row `upper`
-  above(upper_sleep, mid)/upper_sleep.sleep/upper.sleep.gate.0.via/native.mid.rail: power_switch.stk:33:30: the order of `upper_sleep` above `mid`, the nearest band below its row `upper`
-  above(upper, upper_vvdd)/row.upper/upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33: power_switch.stk:36:17: the order of `upper_vvdd` below `upper`, the nearest band above it in `rows`
-  above(upper_vvdd, mid)/upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33/row.mid: power_switch.stk:36:17: the order of `upper_vvdd` above `mid`, the nearest band below it in `rows`
-  above(mid, lower_vvdd)/row.mid/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33: power_switch.stk:45:17: the order of `lower_vvdd` below `mid`, the nearest band above it in `rows`
-  above(lower_vvdd, lower)/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33/row.lower: power_switch.stk:45:17: the order of `lower_vvdd` above `lower`, the nearest band below it in `rows`
-  above(mid, lower_sleep)/native.mid.rail/lower_sleep.sleep/lower.sleep.gate.0.via: power_switch.stk:48:30: the order of `lower_sleep` below `mid`, the nearest band above its row `lower`
-  above(lower_sleep, vdd_lower)/lower_sleep.sleep/lower.sleep.gate.0.via/native.vdd_lower.rail: power_switch.stk:48:30: the order of `lower_sleep` above `vdd_lower`, the nearest band below its row `lower`
+  left_to_right(G, V)/G/upper_sleep-top/V/mid-top: power_switch.stk:23:17: the order of `G` left of `V`, as `columns` writes them and their metal on m3 overlaps in height
+  left_to_right(G, W)/G/upper_sleep-top/W@vdd_upper: power_switch.stk:24:17: the order of `G` left of `W`, as `columns` writes them and their metal on m3 overlaps in height
+  left_to_right(G, W)/G/upper_sleep-top/W@mid: power_switch.stk:24:17: the order of `G` left of `W`, as `columns` writes them and their metal on m3 overlaps in height
+  left_to_right(G, O)/G/upper_sleep-top/O/lower_vvdd-upper_vvdd: power_switch.stk:25:17: the order of `G` left of `O`, as `columns` writes them and their metal on m3 overlaps in height
+  left_to_right(V, W)/V/mid-top/W@vdd_upper: power_switch.stk:24:17: the order of `V` left of `W`, as `columns` writes them and their metal on m3 overlaps in height
+  left_to_right(V, W)/V/mid-top/W@mid: power_switch.stk:24:17: the order of `V` left of `W`, as `columns` writes them and their metal on m3 overlaps in height
+  left_to_right(V, W)/V@mid/W@mid: power_switch.stk:24:17: the order of `V` left of `W`, as `columns` writes them and their metal on m2 overlaps in height
+  left_to_right(V, O)/V/mid-top/O/lower_vvdd-upper_vvdd: power_switch.stk:25:17: the order of `V` left of `O`, as `columns` writes them and their metal on m3 overlaps in height
+  left_to_right(W, O)/W@mid/O/lower_vvdd-upper_vvdd: power_switch.stk:25:17: the order of `W` left of `O`, as `columns` writes them and their metal on m3 overlaps in height
+  left_to_right(W, O)/W@vdd_lower/O/lower_vvdd-upper_vvdd: power_switch.stk:25:17: the order of `W` left of `O`, as `columns` writes them and their metal on m3 overlaps in height
+  top_to_bottom(upper_sleep, upper_vvdd)/upper_sleep.sleep/upper.sleep.gate.0.via/upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33: power_switch.stk:36:17: the order of `upper_sleep` above `upper_vvdd`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(upper_sleep, lower_vvdd)/upper_sleep.sleep/upper.sleep.gate.0.via/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33: power_switch.stk:45:17: the order of `upper_sleep` above `lower_vvdd`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(upper_sleep, lower_sleep)/upper_sleep.sleep/upper.sleep.gate.0.via/lower_sleep.sleep/lower.sleep.gate.0.via: power_switch.stk:48:30: the order of `upper_sleep` above `lower_sleep`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(upper_vvdd, lower_vvdd)/upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33: power_switch.stk:45:17: the order of `upper_vvdd` above `lower_vvdd`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(upper_vvdd, lower_sleep)/upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33/lower_sleep.sleep/lower.sleep.gate.0.via: power_switch.stk:48:30: the order of `upper_vvdd` above `lower_sleep`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(lower_vvdd, lower_sleep)/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33/lower_sleep.sleep/lower.sleep.gate.0.via: power_switch.stk:48:30: the order of `lower_vvdd` above `lower_sleep`, as the frame's lines write them and both have wires on m2
+  top_to_bottom(vdd_upper, upper_sleep)/native.vdd_upper.rail/upper_sleep.sleep/upper.sleep.gate.0.via: power_switch.stk:33:30: the order of `upper_sleep` below `vdd_upper`, the nearest band above its row `upper`
+  top_to_bottom(upper_sleep, mid)/upper_sleep.sleep/upper.sleep.gate.0.via/native.mid.rail: power_switch.stk:33:30: the order of `upper_sleep` above `mid`, the nearest band below its row `upper`
+  top_to_bottom(upper, upper_vvdd)/row.upper/upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33: power_switch.stk:36:17: the order of `upper_vvdd` below `upper`, the nearest band above it in `rows`
+  top_to_bottom(upper_vvdd, mid)/upper_vvdd.vvdd/upper.vvdd.sd.32-upper.vvdd.sd.33/row.mid: power_switch.stk:36:17: the order of `upper_vvdd` above `mid`, the nearest band below it in `rows`
+  top_to_bottom(mid, lower_vvdd)/row.mid/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33: power_switch.stk:45:17: the order of `lower_vvdd` below `mid`, the nearest band above it in `rows`
+  top_to_bottom(lower_vvdd, lower)/lower_vvdd.vvdd/lower.vvdd.sd.32-lower.vvdd.sd.33/row.lower: power_switch.stk:45:17: the order of `lower_vvdd` above `lower`, the nearest band below it in `rows`
+  top_to_bottom(mid, lower_sleep)/native.mid.rail/lower_sleep.sleep/lower.sleep.gate.0.via: power_switch.stk:48:30: the order of `lower_sleep` below `mid`, the nearest band above its row `lower`
+  top_to_bottom(lower_sleep, vdd_lower)/lower_sleep.sleep/lower.sleep.gate.0.via/native.vdd_lower.rail: power_switch.stk:48:30: the order of `lower_sleep` above `vdd_lower`, the nearest band below its row `lower`
   min_width([net("vdd"), net("vvdd")], p().wire_width, layers = ["m2", "m3"]): power_switch.stk:56:9: the statement min_width([net("vdd"), net("vvdd")], p().wire_width, layers = ["m2", "m3"])
   left_end(vss_tie), G, right_end(vss_tie)/G/upper_sleep-top: power_switch.stk:22:17: the hold of `G` within the width of `vss_tie`, as `columns` writes it between the band's ends
   left_end(vdd_upper), G, right_end(vdd_upper)/G/upper_sleep-top: power_switch.stk:22:17: the hold of `G` within the width of `vdd_upper`, as `columns` writes it between the band's ends

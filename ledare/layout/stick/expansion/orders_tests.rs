@@ -29,7 +29,11 @@ fn freeing_leaves_out_the_orders_between_freed_tracks_alone() {
     let strict = expanded(&three_tracks()).unwrap();
     closed(&strict);
     let labels = order_labels(&strict);
-    for pair in ["above(t1, t2)", "above(t1, t3)", "above(t2, t3)"] {
+    for pair in [
+        "top_to_bottom(t1, t2)",
+        "top_to_bottom(t1, t3)",
+        "top_to_bottom(t2, t3)",
+    ] {
         assert!(labels.contains(&pair.to_string()), "{pair} in {labels:?}");
     }
     assert!(strict.freed.as_option().is_none());
@@ -41,9 +45,18 @@ fn freeing_leaves_out_the_orders_between_freed_tracks_alone() {
     .unwrap();
     closed(&freed);
     let kept = order_labels(&freed);
-    assert!(!kept.contains(&"above(t1, t2)".to_string()), "{kept:?}");
-    assert!(kept.contains(&"above(t1, t3)".to_string()), "{kept:?}");
-    assert!(kept.contains(&"above(t2, t3)".to_string()), "{kept:?}");
+    assert!(
+        !kept.contains(&"top_to_bottom(t1, t2)".to_string()),
+        "{kept:?}"
+    );
+    assert!(
+        kept.contains(&"top_to_bottom(t1, t3)".to_string()),
+        "{kept:?}"
+    );
+    assert!(
+        kept.contains(&"top_to_bottom(t2, t3)".to_string()),
+        "{kept:?}"
+    );
     // The tracks' orders against the bands stay.
     let bands: Vec<&String> = labels
         .iter()
@@ -58,7 +71,11 @@ fn freeing_leaves_out_the_orders_between_freed_tracks_alone() {
     assert_eq!(record.tracks, ["t1", "t2"]);
     let all = expanded_freeing(&three_tracks(), |_| {}, &Free::All).unwrap();
     let left = order_labels(&all);
-    for pair in ["above(t1, t2)", "above(t1, t3)", "above(t2, t3)"] {
+    for pair in [
+        "top_to_bottom(t1, t2)",
+        "top_to_bottom(t1, t3)",
+        "top_to_bottom(t2, t3)",
+    ] {
         assert!(!left.contains(&pair.to_string()), "{pair} in {left:?}");
     }
     for band in &bands {
@@ -96,7 +113,10 @@ fn a_track_of_a_row_of_cells_is_ordered_against_the_bands_beyond_it_alone() {
     let found = expanded(&text).unwrap();
     closed(&found);
     let labels = order_labels(&found);
-    assert_eq!(labels, ["above(pair, t)", "above(t, ground)"]);
+    assert_eq!(
+        labels,
+        ["top_to_bottom(pair, t)", "top_to_bottom(t, ground)"]
+    );
     let graph = found.graph.as_option().unwrap();
     for order in &graph.orders {
         assert!(
@@ -189,7 +209,7 @@ fn a_track_that_lands_on_the_row_above_on_its_layer_isnt_ordered_below_it() {
     ))
     .unwrap();
     closed(&over);
-    assert_eq!(orders(&over), ["above(top, t)"]);
+    assert_eq!(orders(&over), ["top_to_bottom(top, t)"]);
 }
 
 /// The labels of `found`'s orders that name `item`.
@@ -233,7 +253,10 @@ fn a_track_spared_the_row_above_keeps_its_order_against_the_straps_on_its_line()
     let found = expanded(text).unwrap();
     closed(&found);
     // The column's order against the row's end stays; the track's goes.
-    assert_eq!(orders_naming(&found, "row.top"), ["left_of(lift, top)"]);
+    assert_eq!(
+        orders_naming(&found, "row.top"),
+        ["left_to_right(lift, top)"]
+    );
     let strap = found
         .graph
         .as_option()
@@ -243,7 +266,7 @@ fn a_track_spared_the_row_above_keeps_its_order_against_the_straps_on_its_line()
         .find(|s| s.name.starts_with("strap.vss."))
         .map(|s| s.name.clone())
         .expect("the strap's piece");
-    assert_eq!(orders_naming(&found, &strap), ["above(top, t)"]);
+    assert_eq!(orders_naming(&found, &strap), ["top_to_bottom(top, t)"]);
 }
 
 #[test]
@@ -287,7 +310,7 @@ fn a_transistor_rows_track_or_a_channel_track_keeps_its_order_against_the_cells_
         );
         let found = expanded(&text).unwrap();
         closed(&found);
-        assert_eq!(orders_naming(&found, "row.top"), ["above(top, t)"], "{track}");
+        assert_eq!(orders_naming(&found, "row.top"), ["top_to_bottom(top, t)"], "{track}");
     }
 }
 
@@ -358,7 +381,7 @@ fn a_column_whose_landings_are_all_in_other_frames_emits_column_and_end_orders()
     ],
     align = \"top\",
     statements = [
-        above(drop_l, drop_r),
+        top_to_bottom(drop_l, drop_r),
     ],
 )
 ";
@@ -373,25 +396,25 @@ fn a_column_whose_landings_are_all_in_other_frames_emits_column_and_end_orders()
                 }
         })
     };
-    assert!(has_order("left_of(drop, nbr)", Some("m3")));
-    assert!(has_order("left_of(drop, pair)", None));
-    assert!(has_order("left_of(drop, mid_vss)", None));
-    assert!(has_order("left_of(pin_m4, own_m4)", Some("m4")));
-    assert!(has_order("left_of(pin_m4, pair)", None));
-    assert!(has_order("left_of(pin_m4, mid_vss)", None));
-    assert!(has_order("left_of(nbr, lone)", Some("m3")));
-    assert!(has_order("left_of(pair, lone)", None));
-    assert!(has_order("left_of(mid_vss, lone)", None));
-    assert!(!has_order("left_of(f_top, f_bot)", None));
-    assert!(has_order("left_of(f_top, f_span)", Some("m3")));
-    assert!(has_order("left_of(f_bot, f_span)", Some("m3")));
+    assert!(has_order("left_to_right(drop, nbr)", Some("m3")));
+    assert!(has_order("left_to_right(drop, pair)", None));
+    assert!(has_order("left_to_right(drop, mid_vss)", None));
+    assert!(has_order("left_to_right(pin_m4, own_m4)", Some("m4")));
+    assert!(has_order("left_to_right(pin_m4, pair)", None));
+    assert!(has_order("left_to_right(pin_m4, mid_vss)", None));
+    assert!(has_order("left_to_right(nbr, lone)", Some("m3")));
+    assert!(has_order("left_to_right(pair, lone)", None));
+    assert!(has_order("left_to_right(mid_vss, lone)", None));
+    assert!(!has_order("left_to_right(f_top, f_bot)", None));
+    assert!(has_order("left_to_right(f_top, f_span)", Some("m3")));
+    assert!(has_order("left_to_right(f_bot, f_span)", Some("m3")));
 }
 
 #[test]
 fn foreign_column_vertical_separation_reversed_vias_and_shared_shield() {
     // Review P1, P2:
-    // 1. Disjoint foreign/local single-station m3 columns separated by `above`
-    //    accept reversed `left_of`, omit `Bound::Columns` and `Bound::End`
+    // 1. Disjoint foreign/local single-station m3 columns separated by `top_to_bottom`
+    //    accept reversed `left_to_right`, omit `Bound::Columns` and `Bound::End`
     //    for bands above the separator, and still emit `Bound::End` for bands
     //    whose height remains unresolved.
     let disjoint_reverse = "layout(
@@ -423,24 +446,24 @@ fn foreign_column_vertical_separation_reversed_vias_and_shared_shield() {
     ],
     align = \"top\",
     statements = [
-        above(local_v, foreign_v, layers = [\"m3\"]),
-        left_of(local_probe, foreign_probe, layers = [\"m3\"]),
+        top_to_bottom(local_v, foreign_v, layers = [\"m3\"]),
+        left_to_right(local_probe, foreign_probe, layers = [\"m3\"]),
     ],
 )
 ";
     let exp = expanded(disjoint_reverse)
-        .unwrap_or_else(|errs| panic!("disjoint reversed left_of should expand: {errs:?}"));
+        .unwrap_or_else(|errs| panic!("disjoint reversed left_to_right should expand: {errs:?}"));
     closed(&exp);
     let graph = exp.graph.as_option().expect("graph");
     let has_order = |label: &str| graph.orders.iter().any(|o| o.label == label);
     assert!(has_order(
-        "left_of(local_probe, foreign_probe, layers = [\"m3\"])"
+        "left_to_right(local_probe, foreign_probe, layers = [\"m3\"])"
     ));
-    assert!(!has_order("left_of(foreign_probe, local_probe)"));
+    assert!(!has_order("left_to_right(foreign_probe, local_probe)"));
     // `pair` is above `t_local` -> proven above `foreign_v` -> no `Bound::End`.
-    assert!(!has_order("left_of(foreign_probe, pair)"));
+    assert!(!has_order("left_to_right(foreign_probe, pair)"));
     // `mid_vss` is below `t_local` -> height vs `foreign_v` unresolved -> bound.
-    assert!(has_order("left_of(foreign_probe, mid_vss)"));
+    assert!(has_order("left_to_right(foreign_probe, mid_vss)"));
 
     // 2. Reversing foreign vias against `Bound::Columns` is refused cleanly
     //    instead of emitting contradictory opposite-x orders.
@@ -487,8 +510,8 @@ fn foreign_column_vertical_separation_reversed_vias_and_shared_shield() {
     ],
     align = \"top\",
     statements = [
-        above(cm_ccr_t, cm_ccr_b),
-        left_of(nb_cl_t, cm_ccr_t, layers = [\"m3\"]),
+        top_to_bottom(cm_ccr_t, cm_ccr_b),
+        left_to_right(nb_cl_t, cm_ccr_t, layers = [\"m3\"]),
     ],
 )
 ";
@@ -531,7 +554,7 @@ fn foreign_column_vertical_separation_reversed_vias_and_shared_shield() {
     ],
     align = \"top\",
     statements = [
-        left_of(v3, v4, layers = [\"m2\"]),
+        left_to_right(v3, v4, layers = [\"m2\"]),
     ],
 )
 ";
@@ -585,13 +608,13 @@ fn foreign_column_vertical_separation_reversed_vias_and_shared_shield() {
         graph
             .orders
             .iter()
-            .any(|o| o.label == "left_of(sh_l, sig)" && o.layers.iter().any(|l| l == "m3"))
+            .any(|o| o.label == "left_to_right(sh_l, sig)" && o.layers.iter().any(|l| l == "m3"))
     );
     assert!(
         graph
             .orders
             .iter()
-            .any(|o| o.label == "left_of(sig, sh_r)" && o.layers.iter().any(|l| l == "m3"))
+            .any(|o| o.label == "left_to_right(sig, sh_r)" && o.layers.iter().any(|l| l == "m3"))
     );
 }
 
@@ -605,7 +628,7 @@ fn interframe_outer_column_orders_and_exclusions() {
     // - leaving same-frame outer columns to `Bound::Columns` (disjoint heights
     //   stay unordered);
     // - emitting no redundant direct orders across non-adjacent frames;
-    // - catching reversed explicit `left_of` on inter-frame outer columns.
+    // - catching reversed explicit `left_to_right` on inter-frame outer columns.
     let diagram = "layout(
     frames = [
         frame(
@@ -656,7 +679,7 @@ fn interframe_outer_column_orders_and_exclusions() {
     ],
     align = \"top\",
     statements = [
-        above(v_g0, v_g1),
+        top_to_bottom(v_g0, v_g1),
     ],
 )
 ";
@@ -673,34 +696,34 @@ fn interframe_outer_column_orders_and_exclusions() {
         })
     };
     // Link A1: right-outer columns of `left` stand left of `mid`'s bands.
-    assert!(has("left_of(r_m3, pair)", None));
-    assert!(has("left_of(r_m3, r1)", None));
-    assert!(has("left_of(r_m3, g1)", None));
-    assert!(has("left_of(r_vss, pair)", None));
+    assert!(has("left_to_right(r_m3, pair)", None));
+    assert!(has("left_to_right(r_m3, r1)", None));
+    assert!(has("left_to_right(r_m3, g1)", None));
+    assert!(has("left_to_right(r_vss, pair)", None));
     // `g1` takes `r_vss` on beyond its end -> skipped.
-    assert!(!has("left_of(r_vss, g1)", None));
+    assert!(!has("left_to_right(r_vss, g1)", None));
     // `r1`'s `body` takes `r_body` (m1) on beyond its end -> skipped against `r1`,
     // while `r_body` still orders against `mid`'s other bands (`pair`, `g1`).
-    assert!(!has("left_of(r_body, r1)", None));
-    assert!(has("left_of(r_body, pair)", None));
+    assert!(!has("left_to_right(r_body, r1)", None));
+    assert!(has("left_to_right(r_body, pair)", None));
     // Link A2: left-outer columns of `mid` stand right of `left`'s bands.
-    assert!(has("left_of(tail, l_m3)", None));
-    assert!(has("left_of(g0, l_m3)", None));
-    assert!(has("left_of(tail, l_m4)", None));
+    assert!(has("left_to_right(tail, l_m3)", None));
+    assert!(has("left_to_right(g0, l_m3)", None));
+    assert!(has("left_to_right(tail, l_m4)", None));
     // Link B: shared run metal (m3 vs m3, m4 vs m4) ordered; different run layers skipped.
-    assert!(has("left_of(r_m3, l_m3)", Some("m3")));
-    assert!(has("left_of(r_m4, l_m4)", Some("m4")));
-    assert!(!has("left_of(r_m3, l_m4)", None));
-    assert!(!has("left_of(r_m4, l_m3)", None));
+    assert!(has("left_to_right(r_m3, l_m3)", Some("m3")));
+    assert!(has("left_to_right(r_m4, l_m4)", Some("m4")));
+    assert!(!has("left_to_right(r_m3, l_m4)", None));
+    assert!(!has("left_to_right(r_m4, l_m3)", None));
     // Same-frame outer columns with disjoint heights (`m_top` above, `m_bot` below) stay unordered.
-    assert!(!has("left_of(m_top, m_bot)", None));
+    assert!(!has("left_to_right(m_top, m_bot)", None));
     // Adjacent pair `(mid, right)` orders `m_top` and `m_bot` left of `right`'s bands.
-    assert!(has("left_of(m_top, load)", None));
-    assert!(has("left_of(m_bot, roof)", None));
+    assert!(has("left_to_right(m_top, load)", None));
+    assert!(has("left_to_right(m_bot, roof)", None));
     // Non-adjacent frames (`left` vs `right`) emit no direct inter-frame order.
-    assert!(!has("left_of(r_m3, load)", None));
+    assert!(!has("left_to_right(r_m3, load)", None));
 
-    // Reversing an inter-frame Link B order with explicit `left_of` is refused.
+    // Reversing an inter-frame Link B order with explicit `left_to_right` is refused.
     let reversed = "layout(
     frames = [
         frame(
@@ -730,15 +753,16 @@ fn interframe_outer_column_orders_and_exclusions() {
     ],
     align = \"top\",
     statements = [
-        left_of(l_m3, r_m3),
+        left_to_right(l_m3, r_m3),
     ],
 )
 ";
     let errs = expanded(reversed).unwrap_err();
     assert!(
         errs.iter()
-            .any(|m| m.contains("left_of(l_m3, r_m3)") && m.contains("left_of(r_m3, l_m3)")),
-        "reversed inter-frame left_of must be refused, got {errs:?}"
+            .any(|m| m.contains("left_to_right(l_m3, r_m3)")
+                && m.contains("left_to_right(r_m3, l_m3)")),
+        "reversed inter-frame left_to_right must be refused, got {errs:?}"
     );
 
     // Link B skips a run-vs-single-station-node pair joined on their shared run
@@ -794,16 +818,16 @@ fn interframe_outer_column_orders_and_exclusions() {
         })
     };
     // Joined directly on `m3`: horizontal `m3` wire already orders them.
-    assert!(!has("left_of(r_same, l_same)", Some("m3")));
+    assert!(!has("left_to_right(r_same, l_same)", Some("m3")));
     // Joined only on `m2`: `m3` run and `m2->m3` via pad are not joined on `m3`.
-    assert!(has("left_of(r_diff, l_diff)", Some("m3")));
+    assert!(has("left_to_right(r_diff, l_diff)", Some("m3")));
 }
 
 #[test]
 fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
     // Link A1 + Link B: a right-outer column anchored over a band of the next
     // frame via `centred_on` and mixed-frame brackets stands inside that band and
-    // must not receive `left_of(a, r)`, `left_of(a, g1)`, or `left_of(a, b)`.
+    // must not receive `left_to_right(a, r)`, `left_to_right(a, g1)`, or `left_to_right(a, b)`.
     let link_a1_over = "layout(
     frames = [
         frame(
@@ -843,18 +867,23 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
     assert!(
         !graph.orders.iter().any(|o| matches!(
             o.label.as_str(),
-            "left_of(a, r)" | "left_of(a, g1)" | "left_of(a, b)"
+            "left_to_right(a, r)" | "left_to_right(a, g1)" | "left_to_right(a, b)"
         )),
         "Link A1/B must skip column anchored into next frame, got {:?}",
         graph.orders.iter().map(|o| &o.label).collect::<Vec<_>>()
     );
     // `b` is still an ordinary left-outer column of frame 1, so Link A2 keeps
     // ordering frame 0's bands left of `b`.
-    assert!(graph.orders.iter().any(|o| o.label == "left_of(pair, b)"));
+    assert!(
+        graph
+            .orders
+            .iter()
+            .any(|o| o.label == "left_to_right(pair, b)")
+    );
 
     // Link A2 + Link B mirror: a left-outer column of frame 1 anchored over a
     // band of frame 0 via `centred_on` and mixed-frame brackets must not receive
-    // `left_of(pair, b)`, `left_of(g0, b)`, or `left_of(a, b)`.
+    // `left_to_right(pair, b)`, `left_to_right(g0, b)`, or `left_to_right(a, b)`.
     let link_a2_over = "layout(
     frames = [
         frame(
@@ -894,14 +923,19 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
     assert!(
         !graph.orders.iter().any(|o| matches!(
             o.label.as_str(),
-            "left_of(pair, b)" | "left_of(g0, b)" | "left_of(a, b)"
+            "left_to_right(pair, b)" | "left_to_right(g0, b)" | "left_to_right(a, b)"
         )),
         "Link A2/B must skip column anchored into previous frame, got {:?}",
         graph.orders.iter().map(|o| &o.label).collect::<Vec<_>>()
     );
     // `a` is still an ordinary right-outer column of frame 0, so Link A1 keeps
     // ordering `a` left of frame 1's bands.
-    assert!(graph.orders.iter().any(|o| o.label == "left_of(a, r)"));
+    assert!(
+        graph
+            .orders
+            .iter()
+            .any(|o| o.label == "left_to_right(a, r)")
+    );
 
     // Scoped `mirror_y` carrying a cross-frame anchor to a same-x mirror
     // partner (`c`) must also exclude `c` from Links A1 and B (and keep `b`'s
@@ -970,23 +1004,28 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
         !graph.orders.iter().any(|o| {
             matches!(
                 o.label.as_str(),
-                "left_of(a, r)"
-                    | "left_of(a, g1)"
-                    | "left_of(a, b)"
-                    | "left_of(c, r)"
-                    | "left_of(c, g1)"
-                    | "left_of(c, b)"
+                "left_to_right(a, r)"
+                    | "left_to_right(a, g1)"
+                    | "left_to_right(a, b)"
+                    | "left_to_right(c, r)"
+                    | "left_to_right(c, g1)"
+                    | "left_to_right(c, b)"
             )
         }),
         "mirror_y partner `c` of cross-frame anchored `a` must skip Links A1/B, got {:?}",
         graph.orders.iter().map(|o| &o.label).collect::<Vec<_>>()
     );
-    assert!(graph.orders.iter().any(|o| o.label == "left_of(pair, b)"));
+    assert!(
+        graph
+            .orders
+            .iter()
+            .any(|o| o.label == "left_to_right(pair, b)")
+    );
 
     // Off-axis `half_turn` with `about` inside the neighbouring frame (`r`)
     // reflects `a` into `c` inside `r`, so `c` must also be excluded from
-    // Links A1 and B (never receiving `left_of(c, r)`, `left_of(c, g1)`, or
-    // `left_of(c, b)`).
+    // Links A1 and B (never receiving `left_to_right(c, r)`, `left_to_right(c, g1)`, or
+    // `left_to_right(c, b)`).
     let half_turn_off_axis = "layout(
     frames = [
         frame(
@@ -1051,26 +1090,31 @@ fn interframe_over_and_mixed_brackets_skip_contradictory_orders() {
         !graph.orders.iter().any(|o| {
             matches!(
                 o.label.as_str(),
-                "left_of(a, r)"
-                    | "left_of(a, g1)"
-                    | "left_of(a, b)"
-                    | "left_of(c, r)"
-                    | "left_of(c, g1)"
-                    | "left_of(c, b)"
+                "left_to_right(a, r)"
+                    | "left_to_right(a, g1)"
+                    | "left_to_right(a, b)"
+                    | "left_to_right(c, r)"
+                    | "left_to_right(c, g1)"
+                    | "left_to_right(c, b)"
             )
         }),
         "off-axis half_turn partner `c` must skip Links A1/B, got {:?}",
         graph.orders.iter().map(|o| &o.label).collect::<Vec<_>>()
     );
-    assert!(graph.orders.iter().any(|o| o.label == "left_of(pair, b)"));
+    assert!(
+        graph
+            .orders
+            .iter()
+            .any(|o| o.label == "left_to_right(pair, b)")
+    );
 }
 
 #[test]
-fn interframe_explicit_left_of_replaces_or_coexists_with_bound_order() {
-    // Explicit `left_of(a, b)` agreeing with the frame order on two single-
+fn interframe_explicit_left_to_right_replaces_or_coexists_with_bound_order() {
+    // Explicit `left_to_right(a, b)` agreeing with the frame order on two single-
     // station `m3` columns (each a via `m2 -> m3`) must replace Link B's weaker
     // `m3`-only `own` order without a duplicate-name failure, while explicit
-    // `left_of(c, d, layers = ["m2"])` coexists with Link B's `m3`-only order.
+    // `left_to_right(c, d, layers = ["m2"])` coexists with Link B's `m3`-only order.
     let diagram = "layout(
     frames = [
         frame(
@@ -1103,24 +1147,24 @@ fn interframe_explicit_left_of_replaces_or_coexists_with_bound_order() {
     ],
     align = \"top\",
     statements = [
-        left_of(a, b),
-        left_of(c, d, layers = [\"m2\"]),
+        left_to_right(a, b),
+        left_to_right(c, d, layers = [\"m2\"]),
     ],
 )
 ";
     let exp = expanded(diagram)
-        .unwrap_or_else(|errs| panic!("agreeing explicit left_of must expand: {errs:?}"));
+        .unwrap_or_else(|errs| panic!("agreeing explicit left_to_right must expand: {errs:?}"));
     closed(&exp);
     let graph = exp.graph.as_option().expect("graph");
     let ab_orders: Vec<_> = graph
         .orders
         .iter()
-        .filter(|o| o.label == "left_of(a, b)")
+        .filter(|o| o.label == "left_to_right(a, b)")
         .collect();
     assert_eq!(
         ab_orders.len(),
         1,
-        "expected 1 left_of(a, b), got {ab_orders:?}"
+        "expected 1 left_to_right(a, b), got {ab_orders:?}"
     );
     assert!(!ab_orders[0].own);
     assert_eq!(
@@ -1128,19 +1172,18 @@ fn interframe_explicit_left_of_replaces_or_coexists_with_bound_order() {
         vec!["m2".to_string(), "m3".to_string()]
     );
     assert!(
-        graph
-            .orders
-            .iter()
-            .any(|o| { o.label == "left_of(c, d)" && o.layers == vec!["m3".to_string()] && o.own }),
-        "Link B m3-only order for (c, d) must stay alongside explicit m2-only left_of"
+        graph.orders.iter().any(|o| {
+            o.label == "left_to_right(c, d)" && o.layers == vec!["m3".to_string()] && o.own
+        }),
+        "Link B m3-only order for (c, d) must stay alongside explicit m2-only left_to_right"
     );
     assert!(
         graph.orders.iter().any(|o| {
-            o.label == "left_of(c, d, layers = [\"m2\"])"
+            o.label == "left_to_right(c, d, layers = [\"m2\"])"
                 && o.layers == vec!["m2".to_string()]
                 && !o.own
         }),
-        "explicit m2-only left_of(c, d) must coexist with Link B"
+        "explicit m2-only left_to_right(c, d) must coexist with Link B"
     );
 }
 
@@ -1187,7 +1230,7 @@ fn mixed_frame_column_run_emits_end_and_column_orders_for_foreign_leg() {
     ],
     align = \"top\",
     statements = [
-        above(va_0, va_f),
+        top_to_bottom(va_0, va_f),
     ],
 )
 ";
@@ -1202,7 +1245,7 @@ fn mixed_frame_column_run_emits_end_and_column_orders_for_foreign_leg() {
                 }
         })
     };
-    assert!(has_order("left_of(pair, mix_a)", None));
-    assert!(has_order("left_of(mid_vss, mix_a)", None));
-    assert!(has_order("left_of(mix_a, local_bot)", Some("m3")));
+    assert!(has_order("left_to_right(pair, mix_a)", None));
+    assert!(has_order("left_to_right(mid_vss, mix_a)", None));
+    assert!(has_order("left_to_right(mix_a, local_bot)", Some("m3")));
 }

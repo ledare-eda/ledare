@@ -266,7 +266,7 @@ class ResistorPreampCrossingsTest(unittest.TestCase):
         # centres 140 nm from it, or 170 nm for the outputs' wider m2: each
         # step stands within the quad's tail contacts second from the axis,
         # where the lowering's lengths stand it unstated, as the port's
-        # `left_of`s held it (docs/proposals/done/lowering_objective.md, step 7).
+        # `left_to_right`s held it (docs/proposals/done/lowering_objective.md, step 7).
         # Without them, under the rows' span's strict order, the lowering
         # stood the steps 3.26 um from the axis, where the outer tracks left
         # the middle ones' runs across it open to the loads' body above the

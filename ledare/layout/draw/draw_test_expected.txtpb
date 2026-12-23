@@ -12537,8 +12537,8 @@ cases {
     checked { name: "excluded_areas" }
     terminal: "crowded"
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
 }
 cases {
   name: "__main__.LoweringTest.test_a_childs_cells_that_hold_a_subcells_cell_are_refused_alike#0"
@@ -12633,56 +12633,56 @@ cases {
     }
     lowerings: 1
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflict_is_asked_anew_of_its_room#0"
   status: 1
   stdout {}
   stderr {
-    sha256: "823c25e78776810aabd7048aa1a6b4cee5ecc0177b0c110668dab9142a86da89"
-    size: 2136
+    sha256: "de6d205e87da894c04aaf2b51987d72d4005c32de2c9af23e6ded40abd67cd34"
+    size: 2144
     last_line: "The room between the rows that they need couldn\'t be found: LayoutError: an order: unknown or empty object m1"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "87c8f9cefae34a3b2a1540353eea45d4381a62b1bd4894e02c89e5e1832cb344"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "f30bc5413502b41e9c24a8dc3789d7e239a59f4c3fd349eb470c701c13ba833f"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflict_is_said_with_its_room#0"
   status: 1
   stdout {}
   stderr {
-    sha256: "4885d41c35dca4cc6b348e6102b31708658c68d875e706ba4c9ecd6e8ea6dd17"
-    size: 2335
+    sha256: "b4280cc5b6dedc7d966e751d232ab40cdabcb0d3c0cc8a695bf45997bb6ffe34"
+    size: 2343
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#0"
   status: 1
   stdout {}
   stderr {
-    sha256: "4885d41c35dca4cc6b348e6102b31708658c68d875e706ba4c9ecd6e8ea6dd17"
-    size: 2335
+    sha256: "b4280cc5b6dedc7d966e751d232ab40cdabcb0d3c0cc8a695bf45997bb6ffe34"
+    size: 2343
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#1"
   status: 1
   stdout {}
   stderr {
-    sha256: "4ac86db5e663e3fe20b7c4f589700735b6fddc44d442a4b31b0e069a587cc0e4"
-    size: 2026
+    sha256: "4673fdb95ded71e78a924e87f00ca0b40d102b327a5ea576df6409246ec0fffb"
+    size: 2034
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#2"
@@ -12693,8 +12693,8 @@ cases {
     size: 524
     last_line: "the room\'s metric solve of level 1 reached its work limit, 10 of CP-SAT\'s deterministic units, which applies to each level of a solve and to each query separately, so that what the one that stopped there would need to finish is unknown: it proves nothing of the layouts that the routing states; state some of the lowering\'s open choices"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#3"
@@ -12705,260 +12705,260 @@ cases {
     size: 1322
     last_line: "                                            ^^^^^^^^^^^^"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#4"
   status: 1
   stdout {}
   stderr {
-    sha256: "66aacb0ccffb74e99ae98c12bb22b6bfbcd1b56bf221eaa551e87c2ac470b1b4"
-    size: 2122
+    sha256: "dea11d240b9230081ea57d8e1c09716959d5586509201dbc0230617f47e6f722"
+    size: 2130
     last_line: "The room between the rows that they need couldn\'t be found: IndexError: list index out of range"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#5"
   status: 1
   stdout {}
   stderr {
-    sha256: "dd8d9f908f9dfae52a646a959e7c18a9fa322cf32271f9df984f2dfb9ddfc077"
-    size: 2109
+    sha256: "b5e2a8f8bd1d6ba7ba41ff9bf54682f147c0ee019199db99bc2f5848a0dab6e2"
+    size: 2117
     last_line: "The room between the rows that they need couldn\'t be found: LayoutError: a refusal"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#6"
   status: 1
   stdout {}
   stderr {
-    sha256: "ee7c684a16ff665017b666d6a1e7453d5046a3878484b3d113fbb1f84836ca40"
-    size: 2182
+    sha256: "e8857ccebf27d0c3979999c67f7a293241850c733667a39d01918a1389d539ac"
+    size: 2190
     last_line: "The room between the rows that they need couldn\'t be found: Unanchored: no lower anchor for [\'m1.y\']; add a spatial relation to a terminal or placed object"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#7"
   status: 1
   stdout {}
   stderr {
-    sha256: "b3b62b17e79f69ba40843ab19cb7bc867609dc57d056e207ada7b7c5a0ffe520"
-    size: 2250
+    sha256: "79a4af0ecadfd5903930ae4fe32ee147ce90cc61ed6b8872404a8efa88bcd44a"
+    size: 2258
     last_line: "The room between the rows that they need couldn\'t be found: BoxDependent: the values that the metric solve found for [\'m1.y\'] hold only with other coordinates beyond half its box, which nothing anchors: the box decides them"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#8"
   status: 1
   stdout {}
   stderr {
-    sha256: "e1c04559a228273eff7111a869050869a160c60bcc4fcfb3890a33bd471e0dd5"
-    size: 2423
+    sha256: "277a0688a73d2afc49171e401e56095de2df9807e287b5da3ad8989e7deaca97"
+    size: 2431
     last_line: "The room between the rows that they need couldn\'t be found: Unproven: native.ground.rail (m1, s) and m1.d (m1, s): the net\'s metal meets itself corner to corner there 0.1 um apart, under m1\'s least width of 0.14 um, which DRC finds as a width; add a spatial order between the relevant segments, junctions or placed objects that keeps them apart, or change the explicit path. No detour was chosen."
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#9"
   status: 1
   stdout {}
   stderr {
-    sha256: "0b2ff313abdf1576601b747ef06d041bae3d3861bca498843533be2fa9c99213"
-    size: 2109
+    sha256: "01bccb95e8314605fd9b9865b8467e1089e3bc2cb6c899f0cae68849c9ec23af"
+    size: 2117
     last_line: "The room between the rows that they need couldn\'t be found: UnspecifiedGeometry: u"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#10"
   status: 1
   stdout {}
   stderr {
-    sha256: "d522f8d67663bff4a8e5031e399beae76a52a9910c70cabb13db8a167cf6ca5d"
-    size: 2095
+    sha256: "8cef9efbecc7bc4c44dfd0e58f6195efbd7aa2aa8af91f09666a43bbdeda47b6"
+    size: 2103
     last_line: "The room between the rows that they need couldn\'t be found: Fault: f"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#11"
   status: 1
   stdout {}
   stderr {
-    sha256: "bc97c00ab77a82bb6387b7b0801d535671b8638bec0835f6764dd018ac757cbc"
-    size: 2099
+    sha256: "5309b02d1ef944981f07f41df5a05511f85da46a0d6a8c6c832062c9156d3a13"
+    size: 2107
     last_line: "The room between the rows that they need couldn\'t be found: CellError: c"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#12"
   status: 1
   stdout {}
   stderr {
-    sha256: "bc6d9b4983c25e549b206d95f92884b20719dd91c809b1251981ac4dfb8aab0f"
-    size: 2099
+    sha256: "b88b5986248a8a2f91afd31d0670b6716078bb21aeb144b59d57f9a258b565f6"
+    size: 2107
     last_line: "The room between the rows that they need couldn\'t be found: TechError: t"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#13"
   status: 1
   stdout {}
   stderr {
-    sha256: "24aba22354cdeaed88e38c18d51cf23cc21c0c736a9fe99f7bdf001d17e5e2b4"
-    size: 2753
+    sha256: "a1b8b794632b72a278aed6c83de94fd3f8a24da554a338fb90642ec2e2f5aa6e"
+    size: 2769
     last_line: "  ground above m1 as placed (160 nm, stated 0 nm), pinned: $row.ground <= 0.95 um"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#14"
   status: 1
   stdout {}
   stderr {
-    sha256: "d8eb223a8506c3835bf71004c2b4c5b10635df6f2a5ebab59870367622e91b4d"
-    size: 2135
+    sha256: "f7cd712fc4213249c02d7f59e60db47b55587dfba6596e2d02cb1c0361b1e86a"
+    size: 2143
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the room\'s request gave a Decision"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#15"
   status: 1
   stdout {}
   stderr {
-    sha256: "4c8283d903a5308191c622f45cfadff7428d06e39ed8eb719ed2a007c6b1e4f8"
-    size: 2891
-    last_line: "  above(t_d, m1): t_d.d/m1.d.sd.1-d_col (conflict.stk:23:30) above row.m1 (conflict.stk:24:17): t_d.d/m1.d.sd.1.via.y >= 0.705 um"
+    sha256: "d74f1c4419021974ebdfe0f9a1058d1a3f3b125f0aca130941fdb810c01e9143"
+    size: 2907
+    last_line: "  top_to_bottom(t_d, m1): t_d.d/m1.d.sd.1-d_col (conflict.stk:23:30) above row.m1 (conflict.stk:24:17): t_d.d/m1.d.sd.1.via.y >= 0.705 um"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#16"
   status: 1
   stdout {}
   stderr {
-    sha256: "cec95b46ebba448257c45682951d08cfdbb180bfd32afccc5407b8ac3c7efcff"
-    size: 2940
-    last_line: "  above(t_d, m1): t_d.d/m1.d.sd.1-d_col (conflict.stk:23:30) above row.m1 (conflict.stk:24:17): t_d.d/m1.d.sd.1.via.y >= 0.705 um"
+    sha256: "c753c7291587b3eceefbd1c4d839afba9ec6129020c097a877fc93504e89adb1"
+    size: 2956
+    last_line: "  top_to_bottom(t_d, m1): t_d.d/m1.d.sd.1-d_col (conflict.stk:23:30) above row.m1 (conflict.stk:24:17): t_d.d/m1.d.sd.1.via.y >= 0.705 um"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#17"
   status: 1
   stdout {}
   stderr {
-    sha256: "065691721776f51154d8beeda75f46e622eb7fa58d3e2d2eafb714881ec35f78"
-    size: 2176
+    sha256: "f9810b1bba0eaf2f8be9f671be690f6071d22dfb733d332c30021e4314266a59"
+    size: 2184
     last_line: "The room between the rows and the frames could not be determined because its solve is unanchored: nothing anchors [\'t_d.y\']. No gaps are recommended."
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#18"
   status: 1
   stdout {}
   stderr {
-    sha256: "1e1df5d599af4fd6a0ee59af74aab3e59fddd4425858e165777a45ef70aff030"
-    size: 2219
+    sha256: "0f524c58916248a4796b8085d892c88ea0225e49b6a9c3b81c3f3b823d1ee322"
+    size: 2227
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the lowering wrote a result that its messages refuse: room.conflict.factors.factors[0]: \'x\', not an integer in decimal"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#19"
   status: 1
   stdout {}
   stderr {
-    sha256: "8074600572c417dc12423e9a9a1eae332afb97850c32030d4d127d9bc41acf44"
-    size: 2123
+    sha256: "e092aa8e041a23e7f867aabc8badf54b960edb99390837ed8405a7c6fec3a61c"
+    size: 2131
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: thread \'main\' panicked"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#20"
   status: 1
   stdout {}
   stderr {
-    sha256: "fb3ebdd7438116b4ec951a3ac68f1524004cd8ccc09ecdc71b6f36e5e5d9e7ef"
-    size: 2117
+    sha256: "ae0e38868a7f9f6558334d707a2b07bdc58b82d71f3c28d7548f37f653809bb5"
+    size: 2125
     last_line: "The room between the rows that they need couldn\'t be found: LayoutError: a request\'s words"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#21"
   status: 1
   stdout {}
   stderr {
-    sha256: "5f99f179b4d658da4aad641a65bb10c6f66c16f7a136fbfb13b280d2250d199b"
-    size: 2110
+    sha256: "a955fa33f256e38d79cc0958a3072f1af48c61994033ed9ff70a32c1877021ac"
+    size: 2118
     last_line: "The room between the rows that they need couldn\'t be found: OSError: lower: its I/O"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#22"
   status: 1
   stdout {}
   stderr {
-    sha256: "8e1239339c86c4db04cfddc5ad308a41101b38e544c85108f873f519c15f4c9e"
-    size: 2232
+    sha256: "d0e095fd29e3dca5e589eb5c9ff4ef8a3b8d0833a271eeb8196ff9aa3088a4f1"
+    size: 2240
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the lowering wrote a result that doesn\'t decode: Error parsing message with type \'ledare.lowering.Result\': unexpected end of buffer"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#23"
   status: 1
   stdout {}
   stderr {
-    sha256: "bdb91eadfc229268b3451745a04f92ea2984375d1a703d73ffd654c3d8fe4e8c"
-    size: 1948
+    sha256: "ee9c0b35f2a4a44d19965c8b0f23ca5c14d6e478b579ff475f8d069aa4eb153a"
+    size: 1956
     last_line: "More room between the rows would let them all hold, at the least ground to m1 460 nm (placed 160): rows\' gaps=[460] nm, top to bottom."
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#24"
   status: 1
   stdout {}
   stderr {
-    sha256: "939baaf8ff319ec814d200ad5e7d06de1923c426870782b9104c57c347c43e8f"
-    size: 1813
+    sha256: "0ba3b38fdf9d0e3c2164cfbddf08e47342589d0245eb7b805fede761e2bb2bb5"
+    size: 1821
     last_line: "                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#25"
@@ -12969,8 +12969,8 @@ cases {
     size: 523
     last_line: "the room\'s metric solve of level 1 reached its work limit, 10 of CP-SAT\'s deterministic units, which applies to each level of a solve and to each query separately, so that what the one that stopped there would need to finish is unknown: it proves nothing of the layouts that the routing states; state some of the lowering\'s open choices"
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#26"
@@ -12981,8 +12981,8 @@ cases {
     size: 1317
     last_line: "                                            ^^^^^^^^^^^^"
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#27"
@@ -12994,224 +12994,224 @@ cases {
   failed_class: "IndexError"
   failed_input: "<tmp>/tmp*/widened.stk"
   said: "list index out of range"
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#28"
   status: 1
   stdout {}
   stderr {
-    sha256: "aa15e1014259f6533ec1e001c85c282b490df90bf1ff67030d96d7699325d1d9"
-    size: 1896
+    sha256: "cf8c778bbb2620c3b348767a5c7e6c6a321be5b1db2c56e2452d628403be826f"
+    size: 1904
     last_line: "The room between the rows that they need couldn\'t be found: LayoutError: a refusal"
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#29"
   status: 1
   stdout {}
   stderr {
-    sha256: "21552ca4f77a8fe2fb683f93b852fd79ef314a72b228ecad98cff9409516ab99"
-    size: 1969
+    sha256: "50c9e6bb226f99aab2bb9aca7e301ca2ee5e4f470aafc4730887a4b4d7473636"
+    size: 1977
     last_line: "The room between the rows that they need couldn\'t be found: Unanchored: no lower anchor for [\'m1.y\']; add a spatial relation to a terminal or placed object"
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#30"
   status: 1
   stdout {}
   stderr {
-    sha256: "8179ea5c01b48d2b875544660636165ace4c977ec2a7df590507762dd6ca2d01"
-    size: 2037
+    sha256: "dbad5a2db6ccfec89588e10eaced4d1100c5ae823cf2c979090d42925eb60ca7"
+    size: 2045
     last_line: "The room between the rows that they need couldn\'t be found: BoxDependent: the values that the metric solve found for [\'m1.y\'] hold only with other coordinates beyond half its box, which nothing anchors: the box decides them"
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#31"
   status: 1
   stdout {}
   stderr {
-    sha256: "78f5b3bd8b4d7762de82bf5deff69301034f7a2c4e643ddaae5a98429c91afda"
-    size: 2210
+    sha256: "5c78610fa3a5cc623b09ff5e81c057851ab49df5feaea38fc28a17593242b837"
+    size: 2218
     last_line: "The room between the rows that they need couldn\'t be found: Unproven: native.ground.rail (m1, s) and m1.d (m1, s): the net\'s metal meets itself corner to corner there 0.1 um apart, under m1\'s least width of 0.14 um, which DRC finds as a width; add a spatial order between the relevant segments, junctions or placed objects that keeps them apart, or change the explicit path. No detour was chosen."
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#32"
   status: 1
   stdout {}
   stderr {
-    sha256: "eb30c5ddc02537d0d48e807a03128fb87fa4928d689058cdf0c30886597d1c5e"
-    size: 1896
+    sha256: "1264ba12f1ab6b53e7c1c42d702bf60420d00af99e8b6f9f2435fbf57892cb73"
+    size: 1904
     last_line: "The room between the rows that they need couldn\'t be found: UnspecifiedGeometry: u"
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#33"
   status: 1
   stdout {}
   stderr {
-    sha256: "e13640c785fa91eeb75cae9dec18f9a7246bc1819319ce001b35cc99417b8526"
-    size: 1882
+    sha256: "a156e146c8fc836f17ed39b301330e9a6546436ce35c839a64612dba1e262eb5"
+    size: 1890
     last_line: "The room between the rows that they need couldn\'t be found: Fault: f"
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#34"
   status: 1
   stdout {}
   stderr {
-    sha256: "cdb78f969f28e042d27d9c860ecc3e2faba4714c51d6e40b2034be3cafb7e435"
-    size: 1886
+    sha256: "4b5d2c72b0093a1e97a8540c4c9a5de880146468f60786b4dc3259a36cc02d50"
+    size: 1894
     last_line: "The room between the rows that they need couldn\'t be found: CellError: c"
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#35"
   status: 1
   stdout {}
   stderr {
-    sha256: "f1f3efdc73def2a667653e4139c394599ccd052d7863097a977650a6347b4610"
-    size: 1886
+    sha256: "14abaedabc2873e9453dbf7fe6d5baa7c227e2400763a5baa9ff4c4072f9b1e9"
+    size: 1894
     last_line: "The room between the rows that they need couldn\'t be found: TechError: t"
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#36"
   status: 1
   stdout {}
   stderr {
-    sha256: "cea07cce05ecedfe6511fe23f799cd65b5e56ac0ea137533d02f544d3aba478a"
-    size: 2540
+    sha256: "44f70513fe5051c3d72411c1c1251b38a99cd5c1a58a237beba23fffbb0b32e6"
+    size: 2556
     last_line: "  ground above m1 as placed (160 nm, stated 0 nm), pinned: $row.ground <= 0.95 um"
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#37"
   status: 1
   stdout {}
   stderr {
-    sha256: "ec7f4b19a36da2a83c1c5148bb1a21e1490891b8077409bf7cf53b130d51f1b0"
-    size: 1922
+    sha256: "c2b30eea511b562c41e22478a0b0eacd03765fc3df1f902c3de06fa1409ce50c"
+    size: 1930
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the room\'s request gave a Decision"
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#38"
   status: 1
   stdout {}
   stderr {
-    sha256: "5cb41d7c4895488d8ff2ba970547b85b1e9258b87f755f2f8ff469b6aab65c21"
-    size: 1879
+    sha256: "dae352da5477c2bf17ac5b098361bed2d91883d1eac866bc642505941a5cd90e"
+    size: 1887
     last_line: "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#39"
   status: 1
   stdout {}
   stderr {
-    sha256: "4841127f60e709d203159f60aebe721340e8f121c357557cd310894304ae4943"
-    size: 1911
+    sha256: "ed2126bb5123e88e5d2b437db0740cfaa3453f13ad77343d04b1d9b389d53d7b"
+    size: 1919
     last_line: "                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#40"
   status: 1
   stdout {}
   stderr {
-    sha256: "447df0834ff5095def1b3648ad6f4961a6a11cd0de75dbfada5849c888283a61"
-    size: 1963
+    sha256: "7b4654c597bf572b36e3305a6b729896c877462391c94d86e872611e85dc8068"
+    size: 1971
     last_line: "The room between the rows and the frames could not be determined because its solve is unanchored: nothing anchors [\'t_d.y\']. No gaps are recommended."
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#41"
   status: 1
   stdout {}
   stderr {
-    sha256: "92387e4de41ec8d0a28f5ab7734a7f2d01a5bd8a03162756ab7ac1e055019e77"
-    size: 2006
+    sha256: "a03998040d61373eb9a443cb11cc6e308a208fbd6082303d41e59e64f9b8d289"
+    size: 2014
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the lowering wrote a result that its messages refuse: room.conflict.factors.factors[0]: \'x\', not an integer in decimal"
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#42"
   status: 1
   stdout {}
   stderr {
-    sha256: "c8d4b8745c42e25af9d038d9792478bc1dfccc8641958cc9e0548e840db53667"
-    size: 1910
+    sha256: "5ab80f67239a4b7032125d24b06e55f6986e28604410c03424af5aad960d6d2f"
+    size: 1918
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: thread \'main\' panicked"
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#43"
   status: 1
   stdout {}
   stderr {
-    sha256: "9111110764e290d3ec0a1c18261889c4a08316fb0c1b44854a712de9fbd71744"
-    size: 1904
+    sha256: "b52100b32f172a16ddde51863a177f9a6f887a9d08bcd6c36bf14aa8910c24fc"
+    size: 1912
     last_line: "The room between the rows that they need couldn\'t be found: LayoutError: a request\'s words"
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#44"
   status: 1
   stdout {}
   stderr {
-    sha256: "21df7ae2dbd7a31450ad069ba55b9c145463c526c71f5ab6e2b3f675701918ac"
-    size: 1897
+    sha256: "c0b3c686779fec9c6fef4ebeb7c7301c9d42c98ac5633f8054940c3c1a6ae506"
+    size: 1905
     last_line: "The room between the rows that they need couldn\'t be found: OSError: lower: its I/O"
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_conflicts_room_is_said_alike_of_every_result#45"
   status: 1
   stdout {}
   stderr {
-    sha256: "29121636667f6072a91709e4d747c64e401dc4d986b314407cd5f268c1ca6b4f"
-    size: 2019
+    sha256: "e4ad05401c02e2b2167c7321054f0d24af88665c18fbbbd57ec0988e3350f929"
+    size: 2027
     last_line: "The room between the rows that they need couldn\'t be found: ProgramError: the lowering wrote a result that doesn\'t decode: Error parsing message with type \'ledare.lowering.Result\': unexpected end of buffer"
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_coordinate_near_64_bits_is_applied_alike#0"
@@ -13239,8 +13239,8 @@ cases {
     }
     lowerings: 1
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
 }
 cases {
   name: "__main__.LoweringTest.test_a_coordinate_near_64_bits_is_applied_alike#1"
@@ -13274,8 +13274,8 @@ cases {
     }
     lowerings: 1
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
 }
 cases {
   name: "__main__.LoweringTest.test_a_coordinate_near_64_bits_is_applied_alike#2"
@@ -13309,8 +13309,8 @@ cases {
     }
     lowerings: 1
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
 }
 cases {
   name: "__main__.LoweringTest.test_a_coordinate_near_64_bits_is_applied_alike#3"
@@ -13344,8 +13344,8 @@ cases {
     }
     lowerings: 1
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
 }
 cases {
   name: "__main__.LoweringTest.test_a_coordinate_near_64_bits_is_applied_alike#4"
@@ -13379,8 +13379,8 @@ cases {
     }
     lowerings: 1
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
 }
 cases {
   name: "__main__.LoweringTest.test_a_coordinate_near_64_bits_is_applied_alike#5"
@@ -13414,8 +13414,8 @@ cases {
     }
     lowerings: 1
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
 }
 cases {
   name: "__main__.LoweringTest.test_a_crowded_fill_exclusion_is_found_alike#0"
@@ -13469,8 +13469,8 @@ cases {
     refusal: "drawn_4904cf8cd96f:\n  ndmy at (100, 50)-(110, 60) um of the cell\'s own and ndmy at (120, 50)-(130, 60) um of the cell\'s own face each other 10 um apart, under ndmy\'s space, 20 um, which fill exclusions keep wherever they don\'t merge, a notch within one too\n  ndmy at (100, 50)-(110, 60) um reaches beyond MIM capacitors\' bottom plates and the areas that the block states, the only places where the fill is kept out (state an area with Layout.exclude_fill)\n  ndmy at (120, 50)-(130, 60) um reaches beyond MIM capacitors\' bottom plates and the areas that the block states, the only places where the fill is kept out (state an area with Layout.exclude_fill)\n  d_col/t_d-top (m3, d) was routed to the cell\'s top edge, at y = 1.77 um, but the cell now ends at y = 60 um: draw what extends it before the routing\n  s_col/ground-top (m3, s) was routed to the cell\'s top edge, at y = 1.77 um, but the cell now ends at y = 60 um: draw what extends it before the routing\n\nRows:\nNative rows (top to bottom):\ntap(\"s\", name=\"ground\"): active y = 1.25 to 1.61 um\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.58, 0) um, tap distance 1.341 um, limit 20 um, held by tap row ground\ngaps (nm): (460,), stated as (auto)"
     terminal: "refuse"
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
 }
 cases {
   name: "__main__.LoweringTest.test_a_decision_is_written_again_as_python_writes_it#0"
@@ -13497,8 +13497,8 @@ cases {
     }
     lowerings: 1
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "1da534ae40e8ed79c2929bb093c693a27cd8352754cf88a3b88685bd0198dc1b"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "878d763f9d8a3e61ca764127a716573893d6ffe5bea49e7dc1f97524d70d3fcb"
 }
 cases {
   name: "__main__.LoweringTest.test_a_diagram_is_lowered_alike#0"
@@ -13526,8 +13526,8 @@ cases {
     }
     lowerings: 1
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
 }
 cases {
   name: "__main__.LoweringTest.test_a_diagram_is_lowered_alike#1"
@@ -13566,20 +13566,20 @@ cases {
   failed_class: "FileNotFoundError"
   failed_input: "<tmp>/tmp*/conflict.stk"
   said: "[Errno 2] No such file or directory: \'<tmp>/tmp*/conflict.stk\'"
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
 }
 cases {
   name: "__main__.LoweringTest.test_a_drawing_requests_conflict_asks_for_the_room_of_the_first#0"
   status: 1
   stdout {}
   stderr {
-    sha256: "bdb91eadfc229268b3451745a04f92ea2984375d1a703d73ffd654c3d8fe4e8c"
-    size: 1948
+    sha256: "ee9c0b35f2a4a44d19965c8b0f23ca5c14d6e478b579ff475f8d069aa4eb153a"
+    size: 1956
     last_line: "More room between the rows would let them all hold, at the least ground to m1 460 nm (placed 160): rows\' gaps=[460] nm, top to bottom."
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "06e9ef376a9c6dd9a27d994e2712b7cff64e14813f3fb3717acfc69ee4e0a13f"
-  requests: "7a5325873f52bde7e321e3de9f12515b4344253f6b4117dcc55cbde3e21a324c"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "70c12d0393d898090568b49c83fc49d138e50af621b6eba244bba72101bc5955"
+  requests: "a472626d89cacfc10d117e459d2adf520db466a8d7612c5bf32abf5044456bba"
 }
 cases {
   name: "__main__.LoweringTest.test_a_file_that_cant_be_written_ends_both_alike#0"
@@ -13591,8 +13591,8 @@ cases {
   failed_class: "IsADirectoryError"
   failed_input: "<tmp>/tmp*/gds"
   said: "[Errno 21] Is a directory: \'<tmp>/tmp*/gds\'"
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
   written { flag: "--gds" left: DIRECTORY }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -13612,8 +13612,8 @@ cases {
   failed_class: "IsADirectoryError"
   failed_input: "<tmp>/tmp*/circuit"
   said: "[Errno 21] Is a directory: \'<tmp>/tmp*/circuit\'"
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
   written {
     flag: "--gds"
     left: FILE
@@ -13763,7 +13763,7 @@ cases {
   stderr {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, conflict.stk (step draw): nothing that reads the layout can be built until it can.\na conflict\'s factors add up to an excess past a float\'s range in um, in which its text says it\n"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
 }
 cases {
   name: "__main__.LoweringTest.test_a_line_between_another_nets_is_widened_alike#0"
@@ -13816,8 +13816,8 @@ cases {
     refusal: "drawn_4904cf8cd96f:\n  d_col/t_d-top (m3, d) was routed to the cell\'s top edge, at y = 1.77 um, but the cell now ends at y = 5 um: draw what extends it before the routing\n  s_col/ground-top (m3, s) was routed to the cell\'s top edge, at y = 1.77 um, but the cell now ends at y = 5 um: draw what extends it before the routing\n\nRows:\nNative rows (top to bottom):\ntap(\"s\", name=\"ground\"): active y = 1.25 to 1.61 um\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.58, 0) um, tap distance 1.341 um, limit 20 um, held by tap row ground\ngaps (nm): (460,), stated as (auto)"
     terminal: "refuse"
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
 }
 cases {
   name: "__main__.LoweringTest.test_a_meet_on_another_net_is_refused_where_it_stands#0"
@@ -13826,8 +13826,8 @@ cases {
   stderr {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, transistor.stk (step draw): nothing that reads the layout can be built until it can.\n//ledare/tests/stick_block_test:drawn: transistor.stk:1:1: probe: its pins don\'t meet on \'wrong\' in the drawn cell: ground.rail is on \'s\'; ground.rail is on \'s\'\n"
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
 }
 cases {
   name: "__main__.LoweringTest.test_a_meets_seam_crossed_across_every_coordinate_is_no_neck#0"
@@ -13865,8 +13865,8 @@ cases {
   stderr {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, transistor.stk (step draw): nothing that reads the layout can be built until it can.\nincomplete utf-8 byte sequence from index 54\n"
   }
-  requests: "9ef3cf4a2de84ea7cd63b95f0c40e875a3da1bc999faba9170adaae0f51c87ac"
-  requests: "160c3e456bedca1ec9ee4cbb0a981a57022d0f39f9a0687440e797b7e0bdfef9"
+  requests: "f81ea6590384098f96b0f88f5675af3d3c39b2367e48098bf117f4092d5803ff"
+  requests: "7c0a51e26cd4306e1fd4857f49590ea7d7c24e182f1ffcfc77919c9e32915fd4"
   written {
     flag: "--gds"
     left: FILE
@@ -13926,8 +13926,8 @@ cases {
     size: 1418
     last_line: "gaps (nm): (460,), stated as (auto)"
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -13947,7 +13947,7 @@ cases {
   failed_class: "ProgramError"
   failed_input: "_main/ledare/layout/routing/lowering/program/lower"
   said: "the lowering wrote a result that its messages refuse: drawn.discovery: unset"
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
 }
 cases {
   name: "__main__.LoweringTest.test_a_result_that_the_messages_refuse_is_refused_alike#1"
@@ -13959,7 +13959,7 @@ cases {
   failed_class: "ProgramError"
   failed_input: "_main/ledare/layout/routing/lowering/program/lower"
   said: "the lowering wrote a result that its messages refuse: result.limits: unset"
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
 }
 cases {
   name: "__main__.LoweringTest.test_a_result_that_the_messages_refuse_is_refused_alike#2"
@@ -13971,7 +13971,7 @@ cases {
   failed_class: "ProgramError"
   failed_input: "_main/ledare/layout/routing/lowering/program/lower"
   said: "the lowering wrote a result that its messages refuse: failure.conflict.lead: unspecified"
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
 }
 cases {
   name: "__main__.LoweringTest.test_a_rooms_choice_is_placed_before_its_vias#0"
@@ -13980,8 +13980,8 @@ cases {
   stderr {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, transistor.stk (step draw): nothing that reads the layout can be built until it can.\nincomplete utf-8 byte sequence from index 40\n"
   }
-  requests: "f787ea5c8c16bdda10f8cbcf64f22d2dc786b52370a03eec9d3119e0d690114c"
-  requests: "bd280db5f144482a979af3b1e121c7c8521f6cf1679c35040467262c8de1eff7"
+  requests: "f81ea6590384098f96b0f88f5675af3d3c39b2367e48098bf117f4092d5803ff"
+  requests: "7c0a51e26cd4306e1fd4857f49590ea7d7c24e182f1ffcfc77919c9e32915fd4"
   written {
     flag: "--gds"
     left: FILE
@@ -14544,20 +14544,20 @@ cases {
     checked { name: "coincident_cuts" }
     terminal: "relax"
   }
-  requests: "fd1b92078d2beb86c48878e216851fdda2e8897b4a70d10ef04c48d2fe958366"
-  requests: "712571810b905d7d6b86560dff77ea98952a8743aa14e5eb8919294c5286a31a"
+  requests: "378e587e51a7f6caf46777e2b01bd15f6a5c3941aa4e9318340bb0358b1125d6"
+  requests: "529046a8ee9dd1303d51921d35e6f8d07bd1237e05ceb80aee94c590f923750b"
 }
 cases {
   name: "__main__.LoweringTest.test_a_statement_in_a_strings_line_is_quoted_alike#0"
   status: 1
   stdout {}
   stderr {
-    sha256: "f5ba872920cacf8bbbb63e93aacf44d37f8123e98d08a45524ee55aacee45e7a"
-    size: 2439
+    sha256: "70f990285e50b5e0e4e3f42b4c835c58935c334bb64b13a05bf6955deeac6546"
+    size: 2447
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_cells_that_no_build_draws_are_refused_alike#0"
@@ -14658,8 +14658,8 @@ cases {
     refusal: "drawn_4904cf8cd96f:\n  M1 is drawn, but the part of the subcell drawn_4904cf8cd96f/single doesn\'t own it\n\nRows:\nNative rows (top to bottom):\ntap(\"s\", name=\"ground\"): active y = 1.25 to 1.61 um\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.58, 0) um, tap distance 1.341 um, limit 20 um, held by tap row ground\ngaps (nm): (460,), stated as (auto)"
     terminal: "refuse"
   }
-  requests: "24cdcb558ccb70875878a9caab0e7af74d32dae3eb697654dffbf1eea6893969"
-  requests: "7e2fa04b5e1d740f1bf9e887a7f0323a8c400033bbaccf9d90274d4af8d2fa88"
+  requests: "360f72137d1c56717d71e051aaffff41ca7aa1c465101e836ab3dc694c49d968"
+  requests: "e50954793b0ac66e4854d1762894772f4acfe97d1b2dc26198054797e2873280"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_device_that_its_part_doesnt_own_is_refused_alike#1"
@@ -14670,8 +14670,8 @@ cases {
     size: 563
     last_line: "gaps (nm): (460,), stated as (auto)"
   }
-  requests: "24cdcb558ccb70875878a9caab0e7af74d32dae3eb697654dffbf1eea6893969"
-  requests: "7e2fa04b5e1d740f1bf9e887a7f0323a8c400033bbaccf9d90274d4af8d2fa88"
+  requests: "360f72137d1c56717d71e051aaffff41ca7aa1c465101e836ab3dc694c49d968"
+  requests: "e50954793b0ac66e4854d1762894772f4acfe97d1b2dc26198054797e2873280"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -15244,8 +15244,8 @@ cases {
       shapes { name: "via2" count: 4 }
     }
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
 }
 cases {
   name: "__main__.LoweringTest.test_an_apply_that_fails_partway_ends_alike#1"
@@ -15274,8 +15274,8 @@ cases {
       shapes { name: "via2" count: 4 }
     }
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
 }
 cases {
   name: "__main__.LoweringTest.test_an_apply_that_fails_partway_ends_alike#2"
@@ -15306,8 +15306,8 @@ cases {
     }
     lowerings: 1
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
 }
 cases {
   name: "__main__.LoweringTest.test_an_end_room_past_64_bits_ends_as_the_pythons_overflow#0"
@@ -15341,8 +15341,8 @@ cases {
     }
     lowerings: 1
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
 }
 cases {
   name: "__main__.LoweringTest.test_finishs_checks_find_alike#0"
@@ -15395,8 +15395,8 @@ cases {
     checked { name: "areas" }
     terminal: "freeze"
   }
-  requests: "5fb54f8f94f2ad41ae3d3141d5416f2f3f6b751dee859e68ff42570a2bac1ef0"
-  requests: "82568b30f38c505b6db8a34268464718b39afa6f4b3d9b416b7671b4efeb0639"
+  requests: "b837e54acfff368851632a14c259438aec748f63b87c449f3f19439e55151078"
+  requests: "bb3e5f7af067a96d035631061a8500cdcef72f9e776899c522c935da9e89f7fa"
 }
 cases {
   name: "__main__.LoweringTest.test_finishs_checks_find_problems_alike#0"
@@ -15447,8 +15447,8 @@ cases {
     refusal: "drawn_a3a6ccc40c40:\n  port d, g, s has no pin\n\nRows:\nNative rows (top to bottom):\ntap(\"s\", name=\"ground\"): active y = 1.01 to 1.18 um\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.34, 0) um, tap distance 1.042 um, limit 6 um, held by tap row ground\ngaps (nm): (245,), stated as (auto)"
     terminal: "refuse"
   }
-  requests: "5fb54f8f94f2ad41ae3d3141d5416f2f3f6b751dee859e68ff42570a2bac1ef0"
-  requests: "82568b30f38c505b6db8a34268464718b39afa6f4b3d9b416b7671b4efeb0639"
+  requests: "b837e54acfff368851632a14c259438aec748f63b87c449f3f19439e55151078"
+  requests: "bb3e5f7af067a96d035631061a8500cdcef72f9e776899c522c935da9e89f7fa"
 }
 cases {
   name: "__main__.LoweringTest.test_finishs_checks_find_problems_alike#1"
@@ -15500,8 +15500,8 @@ cases {
     refusal: "drawn_a3a6ccc40c40:\n  off the 5 nm grid: m1 (0.086, 0.425)-(0.345, 0.475) um (d)\n\nRows:\nNative rows (top to bottom):\ntap(\"s\", name=\"ground\"): active y = 1.01 to 1.18 um\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.34, 0) um, tap distance 1.042 um, limit 6 um, held by tap row ground\ngaps (nm): (245,), stated as (auto)"
     terminal: "refuse"
   }
-  requests: "5fb54f8f94f2ad41ae3d3141d5416f2f3f6b751dee859e68ff42570a2bac1ef0"
-  requests: "82568b30f38c505b6db8a34268464718b39afa6f4b3d9b416b7671b4efeb0639"
+  requests: "b837e54acfff368851632a14c259438aec748f63b87c449f3f19439e55151078"
+  requests: "bb3e5f7af067a96d035631061a8500cdcef72f9e776899c522c935da9e89f7fa"
 }
 cases {
   name: "__main__.LoweringTest.test_finishs_checks_find_problems_alike#2"
@@ -15554,8 +15554,8 @@ cases {
     refusal: "drawn_a3a6ccc40c40:\n  d is in 2 unconnected pieces, e.g. at li (0.13, 0.115)-(0.3, 0.445) um; m2 (100.085, 0.425)-(100.345, 0.475) um\n  a piece of net d floats: m2 (100.085, 0.425)-(100.345, 0.475) um reaches no gate, diffusion, tap, resistor head, capacitor plate or pin\n\nRows:\nNative rows (top to bottom):\ntap(\"s\", name=\"ground\"): active y = 1.01 to 1.18 um\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.34, 0) um, tap distance 1.042 um, limit 6 um, held by tap row ground\ngaps (nm): (245,), stated as (auto)"
     terminal: "refuse"
   }
-  requests: "5fb54f8f94f2ad41ae3d3141d5416f2f3f6b751dee859e68ff42570a2bac1ef0"
-  requests: "82568b30f38c505b6db8a34268464718b39afa6f4b3d9b416b7671b4efeb0639"
+  requests: "b837e54acfff368851632a14c259438aec748f63b87c449f3f19439e55151078"
+  requests: "bb3e5f7af067a96d035631061a8500cdcef72f9e776899c522c935da9e89f7fa"
 }
 cases {
   name: "__main__.LoweringTest.test_finishs_checks_find_problems_alike#3"
@@ -15608,8 +15608,8 @@ cases {
     refusal: "drawn_a3a6ccc40c40:\n  d and g are shorted: m1 (0.085, 0.135)-(0.345, 0.425) um (d) touches m1 (0.085, 0.425)-(0.345, 0.475) um (g)\n  g is in 2 unconnected pieces, e.g. at poly (-0.075, -0.455)-(0.075, 0.69) um; m1 (0.085, 0.425)-(0.345, 0.475) um\n  a piece of net g floats: m1 (0.085, 0.425)-(0.345, 0.475) um reaches no gate, diffusion, tap, resistor head, capacitor plate or pin\n\nRows:\nNative rows (top to bottom):\ntap(\"s\", name=\"ground\"): active y = 1.01 to 1.18 um\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.34, 0) um, tap distance 1.042 um, limit 6 um, held by tap row ground\ngaps (nm): (245,), stated as (auto)"
     terminal: "refuse"
   }
-  requests: "5fb54f8f94f2ad41ae3d3141d5416f2f3f6b751dee859e68ff42570a2bac1ef0"
-  requests: "82568b30f38c505b6db8a34268464718b39afa6f4b3d9b416b7671b4efeb0639"
+  requests: "b837e54acfff368851632a14c259438aec748f63b87c449f3f19439e55151078"
+  requests: "bb3e5f7af067a96d035631061a8500cdcef72f9e776899c522c935da9e89f7fa"
 }
 cases {
   name: "__main__.LoweringTest.test_finishs_records_are_written_alike#0"
@@ -15662,8 +15662,8 @@ cases {
     checked { name: "areas" }
     terminal: "freeze"
   }
-  requests: "5fb54f8f94f2ad41ae3d3141d5416f2f3f6b751dee859e68ff42570a2bac1ef0"
-  requests: "82568b30f38c505b6db8a34268464718b39afa6f4b3d9b416b7671b4efeb0639"
+  requests: "b837e54acfff368851632a14c259438aec748f63b87c449f3f19439e55151078"
+  requests: "bb3e5f7af067a96d035631061a8500cdcef72f9e776899c522c935da9e89f7fa"
 }
 cases {
   name: "__main__.LoweringTest.test_finishs_records_are_written_alike#1"
@@ -15717,8 +15717,8 @@ cases {
     checked { name: "areas" }
     terminal: "freeze"
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
 }
 cases {
   name: "__main__.LoweringTest.test_g13s_finishing_is_drawn_alike#0"
@@ -15772,8 +15772,8 @@ cases {
     checked { name: "areas" }
     terminal: "freeze"
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
 }
 cases {
   name: "__main__.LoweringTest.test_g13s_finishing_is_drawn_alike#1"
@@ -15825,8 +15825,8 @@ cases {
     checked { name: "areas" }
     terminal: "freeze"
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "06e9ef376a9c6dd9a27d994e2712b7cff64e14813f3fb3717acfc69ee4e0a13f"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "70c12d0393d898090568b49c83fc49d138e50af621b6eba244bba72101bc5955"
 }
 cases {
   name: "__main__.LoweringTest.test_rows_placed_again_at_a_decision_are_drawn_on_alike#0"
@@ -15853,8 +15853,8 @@ cases {
     }
     lowerings: 1
   }
-  requests: "9244d277fd21bdf866d2f3ec00e2f822fef59cde79657ad7940714d0a1fa1525"
-  requests: "06e9ef376a9c6dd9a27d994e2712b7cff64e14813f3fb3717acfc69ee4e0a13f"
+  requests: "ffe8c6b6dc968d8a6decd299e0571a9bcb15d9dd27c374be627fbea0cfcf291b"
+  requests: "70c12d0393d898090568b49c83fc49d138e50af621b6eba244bba72101bc5955"
 }
 cases {
   name: "__main__.LoweringTest.test_single_cuts_stated_after_the_rows_place_them_again_alike#0"
@@ -15863,7 +15863,7 @@ cases {
   stderr {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, transistor.stk (step draw): nothing that reads the layout can be built until it can.\ndrawn_4904cf8cd96f: m1.g.gate.0 is where a native row stood before a lowering placed the rows again, wider: take the pins and objects from layout.native_rows, as the rows stand now\n"
   }
-  requests: "d19850083e43618cff0c94ea288aad4851d55971fcfee483201fc257f8554bdf"
+  requests: "72d27a709107142a4a34e11e992c92a84c076f007c44a978b1c7ce9ad97ad155"
 }
 cases {
   name: "__main__.LoweringTest.test_subcells_are_flattened_alike#0"
@@ -16024,8 +16024,8 @@ cases {
   name: "__main__.LoweringTest.test_the_drawn_is_written_again_as_python_writes_it#0"
   stdout {}
   stderr {}
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
   written {
     flag: "--gds"
     left: FILE
@@ -16117,15 +16117,15 @@ cases {
     }
     lowerings: 1
   }
-  requests: "f688a4bada07dabfab918040d4d5881ab9bac47f6f3bc6fc327bac201a70c514"
-  requests: "8001e75c269fe731829174795f16a3bc7fc143ecb0a7ad5d2a63bccd985c48af"
+  requests: "fc1a15a3571fd1175a43931910454197bd472929a04ffad70c363f440127a2ba"
+  requests: "8961119af8236dd7b6edcc984bf545dc102cbb0138b5a30e00f4abec5531392b"
 }
 cases {
   name: "__main__.LoweringTest.test_the_files_are_written_alike#0"
   stdout {}
   stderr {}
-  requests: "5fb54f8f94f2ad41ae3d3141d5416f2f3f6b751dee859e68ff42570a2bac1ef0"
-  requests: "82568b30f38c505b6db8a34268464718b39afa6f4b3d9b416b7671b4efeb0639"
+  requests: "b837e54acfff368851632a14c259438aec748f63b87c449f3f19439e55151078"
+  requests: "bb3e5f7af067a96d035631061a8500cdcef72f9e776899c522c935da9e89f7fa"
   written {
     flag: "--gds"
     left: FILE
@@ -16198,8 +16198,8 @@ cases {
   name: "__main__.LoweringTest.test_the_files_are_written_alike#1"
   stdout {}
   stderr {}
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
   written {
     flag: "--gds"
     left: FILE
@@ -16269,8 +16269,8 @@ cases {
   name: "__main__.LoweringTest.test_the_files_are_written_alike#2"
   stdout {}
   stderr {}
-  requests: "9ef3cf4a2de84ea7cd63b95f0c40e875a3da1bc999faba9170adaae0f51c87ac"
-  requests: "160c3e456bedca1ec9ee4cbb0a981a57022d0f39f9a0687440e797b7e0bdfef9"
+  requests: "f81ea6590384098f96b0f88f5675af3d3c39b2367e48098bf117f4092d5803ff"
+  requests: "7c0a51e26cd4306e1fd4857f49590ea7d7c24e182f1ffcfc77919c9e32915fd4"
   written {
     flag: "--gds"
     left: FILE
@@ -16343,8 +16343,8 @@ cases {
   stderr {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram, transistor.stk (step draw): nothing that reads the layout can be built until it can.\ngf180mcuD has no pin layers for poly\n"
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -16388,32 +16388,32 @@ cases {
     }
     lowerings: 1
   }
-  requests: "45d5b880a3af5a43389e55a840e7566ddb938f2feed3cb23a804e6bf4d32ee08"
-  requests: "4439768f4e097d7aaa581157beb9789bc2c2b41df38b7c5866dffe56751aad11"
+  requests: "e20addd088ef97d4ff8c25c793640b7578339d98a051205d32d64deac22bb091"
+  requests: "4b9b45c3c5a8dceefb9d6067a2bddbd4e5da1ab9f3343de96fd674acc2d4d4b0"
 }
 cases {
   name: "__main__.LoweringTest.test_the_lowerings_limits_reach_each_request_the_rooms_too#0"
   status: 1
   stdout {}
   stderr {
-    sha256: "4885d41c35dca4cc6b348e6102b31708658c68d875e706ba4c9ecd6e8ea6dd17"
-    size: 2335
+    sha256: "b4280cc5b6dedc7d966e751d232ab40cdabcb0d3c0cc8a695bf45997bb6ffe34"
+    size: 2343
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_the_lowerings_limits_reach_each_request_the_rooms_too#1"
   status: 1
   stdout {}
   stderr {
-    sha256: "4885d41c35dca4cc6b348e6102b31708658c68d875e706ba4c9ecd6e8ea6dd17"
-    size: 2335
+    sha256: "b4280cc5b6dedc7d966e751d232ab40cdabcb0d3c0cc8a695bf45997bb6ffe34"
+    size: 2343
     last_line: "        ^^^^^^^^^^^^^^^^^^^^^^^^"
   }
-  requests: "ffdc016dee3babd4d6ce22d6f5364af508bb53a9faf9d2e5e448753fa5363f3b"
-  requests: "86417ba42bbfecddccbe2e2b1f4ff2deb5327d41b50ee9ae96c168ad0655b24f"
+  requests: "70fb6d474b6f0076f7f2a1f0978191333705453df5f591ed88f4e6fdf6edbbaa"
+  requests: "db9df83d4760193265f14df01790e63084329954faeaeeb17e1fc77d8091b456"
 }
 cases {
   name: "__main__.LoweringTest.test_what_the_layout_states_is_checked_alike#0"
@@ -16466,8 +16466,8 @@ cases {
     refusal: "drawn_a3a6ccc40c40:\n  m3 (0.07, 0.485)-(0.37, 1.495) um, d is 0 um from the cell\'s top edge, where the cell abuts its neighbours (`abut`): it keeps 0.15 um, half its layer\'s spacing or what it needs beyond the half that a neighbour\'s shape keeps, unless the conductor has an offered mating end (`reaches` or `continuable`) on the top edge or is an unexported local meeting wire\n  m3 (0.7, -0.845)-(1, 1.495) um, s is 0 um from the cell\'s top edge, where the cell abuts its neighbours (`abut`): it keeps 0.15 um, half its layer\'s spacing or what it needs beyond the half that a neighbour\'s shape keeps, unless the conductor has an offered mating end (`reaches` or `continuable`) on the top edge or is an unexported local meeting wire\n  diff (-0.34, 0)-(-0.075, 0.56) um, s is 0.125 um from the cell\'s left edge, where the cell abuts its neighbours (`abut`): it keeps 0.135 um, half its layer\'s spacing or what it needs beyond the half that a neighbour\'s shape keeps, unless the conductor has an offered mating end (`reaches` or `continuable`) on the left edge or is an unexported local meeting wire\n  tap (-0.34, 1.01)-(0.34, 1.18) um, s is 0.125 um from the cell\'s left edge, where the cell abuts its neighbours (`abut`): it keeps 0.135 um, half its layer\'s spacing or what it needs beyond the half that a neighbour\'s shape keeps, unless the conductor has an offered mating end (`reaches` or `continuable`) on the left edge or is an unexported local meeting wire\n  nplus (-0.465, -0.125)-(0.465, 0.785) um is 0 um from the cell\'s left edge, where the cell abuts its neighbours (`abut`): it keeps 0.19 um, half its layer\'s spacing or what it needs beyond the half that a neighbour\'s shape keeps, unless the conductor has an offered mating end (`reaches` or `continuable`) on the left edge or is an unexported local meeting wire\n  pplus (-0.465, 0.785)-(0.465, 1.305) um is 0 um from the cell\'s left edge, where the cell abuts its neighbours (`abut`): it keeps 0.19 um, half its layer\'s spacing or what it needs beyond the half that a neighbour\'s shape keeps, unless the conductor has an offered mating end (`reaches` or `continuable`) on the left edge or is an unexported local meeting wire\n  m3 (-0.36, -0.845)-(0.37, -0.515) um, g is 0.105 um from the cell\'s left edge, where the cell abuts its neighbours (`abut`): it keeps 0.15 um, half its layer\'s spacing or what it needs beyond the half that a neighbour\'s shape keeps, unless the conductor has an offered mating end (`reaches` or `continuable`) on the left edge or is an unexported local meeting wire\n\nRows:\nNative rows (top to bottom):\ntap(\"s\", name=\"ground\"): active y = 1.01 to 1.18 um\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.34, 0) um, tap distance 1.042 um, limit 6 um, held by tap row ground\ngaps (nm): (245,), stated as (auto)"
     terminal: "refuse"
   }
-  requests: "23963ab6e934572c64df50f83a1a4ed72c1671699424c639139838889abfcf09"
-  requests: "bb881cdfc1c49c246e4bdf259259e9f69683d8cc87e6cf7d4d372ea717ea2451"
+  requests: "8c43942ae9a459d7a5fb4910bc385f5c973c573b2f7afe28066771ae12f4b26a"
+  requests: "a2b40e4dab87b3d86a16a582984bfaa766a3c7c7599b2157e265efcc8234f891"
 }
 cases {
   name: "__main__.LoweringTest.test_what_the_layout_states_is_checked_alike#1"
@@ -16521,8 +16521,8 @@ cases {
     checked { name: "areas" }
     terminal: "freeze"
   }
-  requests: "b4bda6731f1db64064545be8c2db6dfee1a464b4779f7ff055242090d92fc3dc"
-  requests: "65c8d9d15053d2c5130018b15a2899da9f82da13a11e28e8504e7543881542e6"
+  requests: "f69ee38f211f418212a835504dfc09056c0a037d76fcd3e7dcd6e36955090841"
+  requests: "e9c6085a36086f0636fa1f2ea088aef0328e5a0b43af23d2731ecd9f2069be34"
 }
 cases {
   name: "__main__.LoweringTest.test_what_the_layout_states_is_checked_alike#2"
@@ -16575,8 +16575,8 @@ cases {
     refusal: "drawn_a3a6ccc40c40:\n  min_width(\"d\", 800): d\'s m3 at (0.07, 0.485)-(0.37, 1.305) um is 0.3 um wide, less than 0.8 um\n\nRows:\nNative rows (top to bottom):\ntap(\"s\", name=\"ground\"): active y = 1.01 to 1.18 um\nrow(\"M1\", sd=\"up\", name=\"m1\"): active y = 0 to 0.56 um; furthest point (-0.34, 0) um, tap distance 1.042 um, limit 6 um, held by tap row ground\ngaps (nm): (245,), stated as (auto)"
     terminal: "refuse"
   }
-  requests: "fcf5f763930679b684abbb341637f63b7375866d71df358786ab349534d49f3d"
-  requests: "9e31260121317cbf1d616cc4cd28097c6e7d248b1a315090b470b9d25930bb5a"
+  requests: "5a453ebdf9d622841fa0ca751aaf14eb5cd6e8a0fcae988110453ef33907a2dc"
+  requests: "718423124a5895b72d7b22d56de6ce7835e50bd9676926bed4bceddf68fe58cf"
 }
 cases {
   name: "__main__.LoweringTest.test_what_the_layout_states_is_recorded_alike#0"
@@ -16630,8 +16630,8 @@ cases {
     checked { name: "areas" }
     terminal: "freeze"
   }
-  requests: "85e29c51379b5d997e642822178de4da15ea1bc68fe0c66c0480d32c2c2798ce"
-  requests: "520e9e679ef0910b50daba4b3816c59e672a7a59404e68065aba8e16db3f7708"
+  requests: "96bc8872ea9ac7d1ea26dd930c03daaebae6849d9f42441c3a8d8241fd70e026"
+  requests: "2bad9aa22e5a3956209498501924e120c961f284e46ea64783994ba4c3401267"
 }
 cases {
   name: "__main__.LoweringTest.test_what_the_layout_states_is_recorded_alike#1"
@@ -16685,8 +16685,8 @@ cases {
     checked { name: "areas" }
     terminal: "freeze"
   }
-  requests: "6cd5a68cac13dcf4aa89a5e4af06f89a19bde25891186ce6671dc09b6e197c62"
-  requests: "812ef0f005e789c392163d9997b80f36e930f07ada36c049e7c5dafe72dd0e11"
+  requests: "72bd243c900651f5ba0ba443d9a4fdbbf43fed7a8c2c9329b92f7f34a154d2c8"
+  requests: "94f498ea168cea991594c71895b7d670c8e24546a1ec0ecddf42af39d33704b7"
 }
 cases {
   name: "__main__.LoweringTest.test_what_the_layout_states_is_recorded_alike#2"
@@ -16740,8 +16740,8 @@ cases {
     checked { name: "areas" }
     terminal: "freeze"
   }
-  requests: "d7a023e93ee06f3e7e7525e607c5646c8140861eb59c48d6fd9b77030e775271"
-  requests: "0a7135418543f77bf36b1987105dbd0835fdc73efb63302bb95f74e65d97c7dd"
+  requests: "b6045b313481ed4bf2ece0796a917d4a786b0f2746755370aa88b13421c9568f"
+  requests: "6562d6d4ca68256f4b2289e2386cd6a40a64c197d210dcf52b6c18609d5433b4"
 }
 cases {
   name: "__main__.LoweringTest.test_what_the_statements_check_raises_ends_alike#0"

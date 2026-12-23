@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    `up`, `middle` and `down` as in cells_order_pin_shared_chain.stk, and `flat`, which stands on
+    the cell's pin alone and has no metal of its own: nothing holds it beside `middle`.
+"""
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                feed := column(net("bias"), to = "top"),
+                left_end(strips),
+                up := column(net("bias")),
+                middle := column(net("bias")),
+                flat := column(net("bias")),
+                right_end(strips),
+            ],
+            rows = [
+                high := track(wire(net("bias"), feed, middle, layer = "m3")),
+                low := track(wire(net("bias"), feed, up, layer = "m3")),
+                strips := cell(part("XK")),
+            ],
+            straps = [
+                strap(net("bias"), [contacts(strips), up, flat], layer = "m3"),
+            ],
+        ),
+    ],
+    statements = [
+        left_to_right(up, middle, flat),
+    ],
+)

@@ -22,7 +22,7 @@ fn column_joining_opposite_aligned_rails_merges_into_one_station() {
     // 1. Two mirrored frames aligned via `align_lines(axis(s_left), axis(s_right))` with a shared
     //    `vss` column between them, joining a track above `g1` in frame 0 and a
     //    track below `g2` in frame 1: both rails merge into one station node
-    //    with no vertical segment between them and no `above` needed.
+    //    with no vertical segment between them and no `top_to_bottom` needed.
     let opposite = r#"layout(
     frames = [
         frame(
@@ -288,7 +288,7 @@ fn column_joining_opposite_aligned_rails_merges_into_one_station() {
         graph_sites(&found_ms)
     );
 
-    // 6. Defense-in-depth in expansion (`stations.rs`) when an explicit `above`
+    // 6. Defense-in-depth in expansion (`stations.rs`) when an explicit `top_to_bottom`
     //    between merged aligned rail vias reaches expansion directly.
     let errs = expanded_with(opposite, |variant| {
         let v1 = variant
@@ -304,14 +304,13 @@ fn column_joining_opposite_aligned_rails_merges_into_one_station() {
             .map(|i| stick_frontend::Id(i as u32))
             .expect("v2");
         variant.statements.push(stick_frontend::variant::Statement {
-            kind: stick_frontend::variant::StatementKind::Above {
-                a: v1,
-                b: v2,
+            kind: stick_frontend::variant::StatementKind::TopToBottom {
+                items: vec![v1, v2],
                 layers: None,
             },
             range: stick_frontend::Span::default(),
             why: None,
-            text: "above(v1, v2)".to_string(),
+            text: "top_to_bottom(v1, v2)".to_string(),
         });
     })
     .unwrap_err();

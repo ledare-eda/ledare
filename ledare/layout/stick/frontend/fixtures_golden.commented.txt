@@ -49,7 +49,7 @@ f += 1
 bare_name_at_a_definition.stk:14:17: a bare name at a definition position: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)`, `cells(...)`, `cell(...)`, `rail(...)` or `track(...)`, and `vss` would be a thing defined elsewhere
                 vss,
                 ^^^
-bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `statements` takes `spacing(...)`, `allow_min_space(...)`, `no_widening(...)`, `no_end_pads(...)`, `keep_clear(...)`, `same_metal(...)`, `min_width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `max_centre_distance(...)`, `meet(...)`, `line_up(...)`, `exclude_fill(...)`, `align_lines(...)` or `line_at(...)`, and `top` would be a thing defined elsewhere
+bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `statements` takes `spacing(...)`, `allow_min_space(...)`, `no_widening(...)`, `no_end_pads(...)`, `keep_clear(...)`, `same_metal(...)`, `min_width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `require(...)`, `single_cuts(...)`, `left_to_right(...)`, `top_to_bottom(...)`, `least_gap(...)`, `exact_gap(...)`, `max_centre_distance(...)`, `meet(...)`, `line_up(...)`, `exclude_fill(...)`, `align_lines(...)` or `line_at(...)`, and `top` would be a thing defined elsewhere
         top,
         ^^^
 
@@ -345,8 +345,8 @@ layout(
         allow_unrelated_conductors([part("M0")], why = "a reason"),
         require(p().count >= 1, why = "a count"),
         single_cuts([net("vss")]),
-        left_of(tail_via, tail_wire, layers = ["m2"]),
-        above(t_out, t_inputs),
+        left_to_right(tail_via, tail_wire, layers = ["m2"]),
+        top_to_bottom(t_out, t_inputs),
         least_gap(core, passives, p().width),
         exact_gap(chain, cap, 400),
         max_centre_distance(inp, inn, 1000, why = "the inputs' columns side by side"),
@@ -852,6 +852,44 @@ note_blank.stk:8:5: a blank note: a docstring says what its diagram, or its subc
 == note_exact.stk
 reads, and prints back to itself
 
+== ordered_lists.stk
+reads, and prints back to itself
+
+== ordered_lists_refused.stk
+ordered_lists_refused.stk:31:9: this `left_to_right` names one thing: an order takes two things or more
+        left_to_right(a),
+        ^^^^^^^^^^^^^^^^
+ordered_lists_refused.stk:32:9: this `top_to_bottom` names nothing: an order takes two things or more
+        top_to_bottom(),
+        ^^^^^^^^^^^^^^^
+ordered_lists_refused.stk:33:32: this `left_to_right` names `a` twice: an order places each thing once
+        left_to_right(a, b, c, a),
+                               ^
+ordered_lists_refused.stk:34:29: a set of contacts in a `left_to_right` of 3: one that names contacts orders one column against one set, and names those two alone
+        left_to_right(a, b, inner(contact_set(right(pair), net("tail")))),
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ordered_lists_refused.stk:36:9: `left_to_right(b, c)` starts with `b`, which `left_to_right(a, b)` ends with: the two are one list, so write `left_to_right(a, b, c)`
+        left_to_right(b, c, why = "c beside b"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ordered_lists_refused.stk:37:9: `left_to_right(d, a, b)` ends with `a`, `b`, which `left_to_right(a, b)` starts with: `left_to_right(d, a, b)` says all of it, so take `left_to_right(a, b)` out
+        left_to_right(d, a, b, why = "d first"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ordered_lists_refused.stk:37:9: `left_to_right(d, a, b)` ends with `b`, which `left_to_right(b, c)` starts with: the two are one list, so write `left_to_right(d, a, b, c)`, with both reasons in its `why`
+        left_to_right(d, a, b, why = "d first"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ordered_lists_refused.stk:39:9: `left_to_right(b, d, e)` starts with `b`, `d`, which `left_to_right(a, b, d)` ends with: the two are one list, so write `left_to_right(a, b, d, e)`, with both reasons in its `why`
+        left_to_right(b, d, e, layers = ["m3"], why = "another"),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ordered_lists_refused.stk:41:9: `top_to_bottom(a, b)` ends with `b`, which `top_to_bottom(b, c)` starts with: the two are one list, so write `top_to_bottom(a, b, c)`
+        top_to_bottom(a, b, when = gf180),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ordered_lists_refused.stk:43:9: `top_to_bottom(a, b)` starts with `a`, `b`, which `top_to_bottom(a, b)` ends with: `top_to_bottom(a, b)` says all of it, so take `top_to_bottom(a, b)` out
+        top_to_bottom(a, b, layers = ["m3"]),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ordered_lists_refused.stk:45:9: `top_to_bottom(d, e, c)` starts with `d`, which `top_to_bottom(c, d)` ends with: together they stand `c` before itself, so take one of them out
+        top_to_bottom(d, e, c),
+        ^^^^^^^^^^^^^^^^^^^^^^
+
 == parameters_that_do_not_read.stk
 parameters_that_do_not_read.stk:4:9: `p()`, a `ledare.stick_test.StickTestParameters`, has no field `missing`
 a = p().missing
@@ -952,8 +990,8 @@ layout(
         ),
     ],
     statements = [
-        left_of(a, outer(contact_set(left(pair), net("tail")), 2 * n)),
-        left_of(inner(contact_set(right(pair), net("tail"))), b),
+        left_to_right(a, outer(contact_set(left(pair), net("tail")), 2 * n)),
+        left_to_right(inner(contact_set(right(pair), net("tail"))), b),
     ],
 )
 
@@ -970,21 +1008,21 @@ parts_refused.stk:11:61: `inner`'s `set` is a reference to contacts, `contact_se
 parts_refused.stk:12:103: `inner` takes 2 positional arguments
                 d := column(net("outp"), centred_on = inner(contact_set(right(pair), net("outp")), 1, 2)),
                                                                                                       ^
-parts_refused.stk:22:18: `above` orders columns, tracks, wires and vias: contacts stand in their row, which the rows' order places, and only `left_of` takes them
-        above(a, inner(contact_set(left(pair), net("tail")))),
-                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-parts_refused.stk:23:9: `left_of` between two sets of contacts: the rows place contacts, and `left_of` orders a column against them
-        left_of(inner(contact_set(left(pair), net("tail"))), outer(contact_set(right(pair), net("tail")))),
-        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-parts_refused.stk:24:74: `left_of` between a column and contacts takes no `layers`: it orders the column against each contact's support, which stands for every layer
-        left_of(a, inner(contact_set(left(pair), net("tail"))), layers = ["m3"]),
-                                                                         ^^^^^^
-parts_refused.stk:25:17: `t` is a track, and this position takes a Column
-        left_of(t, inner(contact_set(left(pair), net("tail")))),
-                ^
-parts_refused.stk:26:20: `left_of`'s `b` is a reference, a name: a thing is defined where it stands, and named everywhere else
-        left_of(a, contacts(left(pair))),
-                   ^^^^^^^^^^^^^^^^^^^^
+parts_refused.stk:22:26: `top_to_bottom` orders columns, tracks, wires and vias: contacts stand in their row, which the rows' order places, and only `left_to_right` takes them
+        top_to_bottom(a, inner(contact_set(left(pair), net("tail")))),
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+parts_refused.stk:23:9: `left_to_right` of sets of contacts alone: the rows place contacts, and `left_to_right` orders a column against them
+        left_to_right(inner(contact_set(left(pair), net("tail"))), outer(contact_set(right(pair), net("tail")))),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+parts_refused.stk:24:80: `left_to_right` of a column and contacts takes no `layers`: it orders the column against each contact's support, which stands for every layer
+        left_to_right(a, inner(contact_set(left(pair), net("tail"))), layers = ["m3"]),
+                                                                               ^^^^^^
+parts_refused.stk:25:23: `t` is a track, and this position takes a Column
+        left_to_right(t, inner(contact_set(left(pair), net("tail")))),
+                      ^
+parts_refused.stk:26:26: an item of `left_to_right` is a reference, a name: a thing is defined where it stands, and named everywhere else
+        left_to_right(a, contacts(left(pair))),
+                         ^^^^^^^^^^^^^^^^^^^^
 
 == pins_and_lists.stk
 pins_and_lists.stk:10:39: unknown keyword: `column` has no `pin`
@@ -1786,6 +1824,6 @@ word_out_of_place.stk:14:22: `column(...)` can't stand here: `rows` takes `row(.
 word_out_of_place.stk:17:17: `wire(...)` can't stand here: `straps` takes `strap(...)`
                 wire(net("vss"), vss),
                 ^^^^^^^^^^^^^^^^^^^^^
-word_out_of_place.stk:22:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `allow_min_space(...)`, `no_widening(...)`, `no_end_pads(...)`, `keep_clear(...)`, `same_metal(...)`, `min_width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `max_centre_distance(...)`, `meet(...)`, `line_up(...)`, `exclude_fill(...)`, `align_lines(...)` or `line_at(...)`
+word_out_of_place.stk:22:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `allow_min_space(...)`, `no_widening(...)`, `no_end_pads(...)`, `keep_clear(...)`, `same_metal(...)`, `min_width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `require(...)`, `single_cuts(...)`, `left_to_right(...)`, `top_to_bottom(...)`, `least_gap(...)`, `exact_gap(...)`, `max_centre_distance(...)`, `meet(...)`, `line_up(...)`, `exclude_fill(...)`, `align_lines(...)` or `line_at(...)`
         mirror_x(),
         ^^^^^^^^^^

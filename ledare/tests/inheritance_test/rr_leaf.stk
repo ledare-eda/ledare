@@ -51,7 +51,7 @@ layout(
     ],
     align = "bottom",
     statements = [
-        above(a_r, a_m),
-        above(vss_r, vss_m),
+        top_to_bottom(a_r, a_m),
+        top_to_bottom(vss_r, vss_m),
     ],
 )

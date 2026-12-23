@@ -5,8 +5,8 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: say order where it is meant
 
-**Agreed 2026-12-23.** The script half of step 1 is implemented. The counts are
-of the blocks' `.stk` files at `f6e728d45`.
+**Agreed 2026-12-23.** Step 1 is implemented. The counts are of the blocks'
+`.stk` files at `f6e728d45`.
 
 A stick diagram has two problems with order. Where an order is meant, it is
 often spread over many separate statements. Where none is meant, a wire's text
@@ -172,7 +172,8 @@ called it, only Ledare's own tests. It becomes `mirrored_fill()`, and the option
   and would no longer share a word with a statement.
 - **Conflict messages** name the pair that can't hold as well as its list. For a
   list of five, the list alone would say less than `above(a, b)` does today.
-- **The choices report** suggests an open order in the new words.
+- **The choices report** suggests cuts and gaps, but no order, so nothing
+  changes there.
 - **Old words are simply unknown.** There is no alias and no hint.
 
 ## Joins on a wire
@@ -382,8 +383,7 @@ other two parts don't depend on it.
 ## Steps
 
 1. **Ordered statements,** in diagrams and scripts, with the rename of
-   `top_to_bottom()`. Every drawing should stay as it is. The scripts' half is
-   implemented.
+   `top_to_bottom()`. Every drawing should stay as it is. **Implemented.**
 2. **The viewer's hover,** after step 1, if its prototype is worth keeping.
 3. **The trial,** on a branch. It doesn't depend on steps 1 and 2.
 4. **The join forms,** by the trial's outcome, so that blocks migrate once.
@@ -425,10 +425,10 @@ change with step 4.
 
 ## Open questions
 
-1. **Is one leftover case acceptable?** If `b` doesn't stand at one place, and
-   `a` and `c` have no layer in common, a list can hold both steps and still let
-   `c` stand before `a`. The two can't touch, so no layout goes wrong, but the
-   list reads as if it held them. I propose to accept this. The case is rare,
+1. **Is one leftover case acceptable?** Yes, settled with step 1. If `b` doesn't
+   stand at one place, and `a` and `c` have no layer in common, a list can hold
+   both steps and still let `c` stand before `a`. The two can't touch, so no
+   layout goes wrong, but the list reads as if it held them. The case is rare,
    and refusing it needs a rule about such items that is hard to explain.
 2. **How do facing joins pair when a column is open?** Contacts of two rows that
    face each other may share a via, unless a column is written between them. An

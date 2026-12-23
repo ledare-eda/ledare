@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    Def, Edge, Id, Item, Join, Landing, RailJoin, StatementKind, Strap, StrapJoin,
+    Def, Edge, Id, Item, Join, Landing, RailJoin, StatementKind, Strap, StrapJoin, pairs,
 };
 
 use super::Expander;
@@ -443,7 +443,7 @@ pub(super) fn line_of_via(variant: &stick_frontend::variant::Variant, via: Id) -
     }
 }
 
-/// Whether `above(a, b)` orders two joins of one column in two frames,
+/// Whether a `top_to_bottom` that names `a` and `b` orders two joins of one column in two frames,
 /// which the column's segments state ([`Expander::column_order`]).
 pub(super) fn orders_a_column(variant: &stick_frontend::variant::Variant, a: Id, b: Id) -> bool {
     let (Def::Via(x), Def::Via(y)) = (&variant.thing(a).def, &variant.thing(b).def) else {
@@ -459,9 +459,10 @@ impl Expander<'_> {
     /// rails in different frames share one station). Within a frame the order
     /// of the frame's lines places them; between two frames, whose heights
     /// the text doesn't relate (stick_format.md, "The layout and its
-    /// frames"), an `above(a, b)` between two of its joins, labelled `via`s.
+    /// frames"), a `top_to_bottom` that names two of its joins, labelled `via`s,
+    /// neighbours in it or not.
     /// Joins on rails held level by `align_axes` or inter-frame rail straps
-    /// merge into one station; an explicit `above` between them, or two
+    /// merge into one station; a `top_to_bottom` of the two, or two
     /// unordered stops or a cycle, is refused.
     pub(super) fn column_order(&mut self, column: Id) -> Option<Vec<(String, String, Vec<Id>)>> {
         let variant = self.variant;
@@ -510,37 +511,39 @@ impl Expander<'_> {
             }
         }
         for statement in &variant.statements {
-            let StatementKind::Above { a, b, .. } = statement.kind else {
+            let StatementKind::TopToBottom { items, .. } = &statement.kind else {
                 continue;
             };
-            if !orders_a_column(variant, a, b) || variant.via(a).column != column {
-                continue;
-            }
-            let at = |via: Id| {
-                let line = line_of_via(variant, via)?;
-                let pos = stops.iter().position(|s| s.lines.contains(&line))?;
-                Some((pos, line))
-            };
-            if let (Some((i, la)), Some((j, lb))) = (at(a), at(b)) {
-                if i == j {
-                    let by = match stops[i].key {
-                        StationKey::Aligned(g) => self.aligned_groups[g].by.by_phrase(),
-                        StationKey::Line(_) => "frame alignment",
-                    };
-                    self.fail(
+            for (a, b) in pairs(items) {
+                if !orders_a_column(variant, a, b) || variant.via(a).column != column {
+                    continue;
+                }
+                let at = |via: Id| {
+                    let line = line_of_via(variant, via)?;
+                    let pos = stops.iter().position(|s| s.lines.contains(&line))?;
+                    Some((pos, line))
+                };
+                if let (Some((i, la)), Some((j, lb))) = (at(a), at(b)) {
+                    if i == j {
+                        let by = match stops[i].key {
+                            StationKey::Aligned(g) => self.aligned_groups[g].by.by_phrase(),
+                            StationKey::Line(_) => "frame alignment",
+                        };
+                        self.fail(
                         statement.range,
                         format!(
                             "{} and {} stand at one height, as {} and {} are held level by {by}: \
-                             neither can stand above the other; remove this `above`",
+                             neither can stand above the other; an order names one of the two at most",
                             variant.name(a),
                             variant.name(b),
                             variant.name(la),
                             variant.name(lb),
                         ),
                     );
-                    return None;
+                        return None;
+                    }
+                    above[i][j] = true;
                 }
-                above[i][j] = true;
             }
         }
         let range = variant.thing(column).range;
@@ -561,7 +564,7 @@ impl Expander<'_> {
                     self.fail(
                         range,
                         format!(
-                            "the `above` statements order the joins of {} in a circle",
+                            "the `top_to_bottom` statements order the joins of {} in a circle",
                             variant.name(column)
                         ),
                     );
@@ -574,7 +577,7 @@ impl Expander<'_> {
                             "{} joins {} and {}, in two frames, whose heights the text doesn't \
                              relate, and no statement says which of its joins there stands \
                              above the other: label them, as `x := via({})`, and write \
-                             `above(x, y)` for the one above",
+                             `top_to_bottom(x, y)` for the one above",
                             variant.name(column),
                             variant.name(stops[i].lines[0]),
                             variant.name(stops[j].lines[0]),

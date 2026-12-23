@@ -3188,10 +3188,10 @@ and the difference to 0.0049 fF, 32 %. Its cells are 2.2 % smaller on gf180mcuD
 pass with the same shortfalls, but gf180mcuD's relaxed cut enclosure (G13), 8
 cuts at a corner beside a same-net pad, and its figures move by at most the
 unity-gain frequency's last digit and the gradients' noise. *Rejected:* two cuts
-at the upper pair row's landings (above); `left_of` between those columns and
-the contacts beside them (it holds a column's run, not its joins' pads, and the
-columns already stand right of them); two cuts on gf180mcuD's `vss`, for 14 cuts
-doubled at the cost above.
+at the upper pair row's landings (above); `left_to_right` between those columns
+and the contacts beside them (it holds a column's run, not its joins' pads, and
+the columns already stand right of them); two cuts on gf180mcuD's `vss`, for 14
+cuts doubled at the cost above.
 
 **`ota_fast` is a variant of the OTA; `ota_low_offset` is a block of its own.**
 A target for another use is a variant of its block, and a block of its own only
@@ -3504,10 +3504,10 @@ sources and drains collected on `m2` and fed to six `m3` columns right of the
 array, `ibias` between two `vss` shields, then `vss`, `outc` and `outd`; the
 facing rows' sources joined on `m1`; `outa` and `outb` crossing between the
 middle rows on `m4`, each of the crossing's `m3` columns held beside its own
-contacts (`left_of` with `inner`). The lowering now stands them there unstated
-too, and the two orders stay as hints that halve its solve's work, as their
-`why` says (routing.md, "A statement that the lowering would meet unstated may
-stay, ..."). It is the first block ported from its routing picture
+contacts (`left_to_right` with `inner`). The lowering now stands them there
+unstated too, and the two orders stay as hints that halve its solve's work, as
+their `why` says (routing.md, "A statement that the lowering would meet unstated
+may stay, ..."). It is the first block ported from its routing picture
 (proposals/done/stick_blocks.md, step 4): it states what the picture stated,
 held to it by `stick_pictures_test` before the port, and draws a cell 2.3 %
 smaller on gf180mcuD and 5.4 % on sky130A (2127 against 2177 µm², 1472 against
@@ -3788,8 +3788,8 @@ suggestion (2026-12-01). A unit of SkyWater's MIM is at most 30 µm a side (33 �
 broke it), so sky130A's two units stand one above the other on one bottom plate,
 turned a quarter (`turned = {part("CC"): 270}`), its bottom plate's strip along
 their top, which an `m4` strap from `out`'s column joins, above the source row's
-`out` track (`above`); `y`'s lane down to RZ beside CC is `m2`, as CC's top
-plate's `m4` faces it there, which nothing orders against a passive's plate.
+`out` track (`top_to_bottom`); `y`'s lane down to RZ beside CC is `m2`, as CC's
+top plate's `m4` faces it there, which nothing orders against a passive's plate.
 CC's `m4` stands 1.11 µm below the cell's top edge on sky130A (1.09 µm before
 the quads) and 2.3 µm on gf180mcuD, which keeps an `m4` lane there for a
 parent's trunk across the top pins. gf180mcuD's CC was 11.2 µm narrower than the
@@ -4334,29 +4334,30 @@ the lowering's draw pass held the bounds that its decide pass read
 diode vias' pads to pass under them, its ends stepped out from under them, and
 the two came 107 % apart, as the pads faced `f2`'s crossing run; so the diagram
 holds the pads above `fc3`'s wires, by two orders
-(`above(ibias_left_diode, fc3_f1, layers = ["m2"])` and its mirror image), 23.0
-%, for 11 µm² more area. It holds the folding nodes' crossing's lowest track
-above `tail1`'s vias' pads as a guard, `above(fc0, tail1_left, layers = ["m2"])`
-and its mirror image, the order that Ledare's crossings cases state, which the
-lowering keeps unstated today: the cell draws the same shapes and circuit with
-it, its GDS file but the order of 42 elements. The middle tracks' free ends stay
-unplaced, as their tracks' own `mirror_x` would stand each inside the other
-net's run across the axis, which the lowering refuses. The diagram states none
-of the 244 vias' two cuts that the picture's layout stated, as its solve had
-chosen them: without them no connection keeps a cut that it doesn't state, and
-electromigration's worst and the matching and symmetry tests' ratings are as
-they were (its README, "The stick diagram"). *Rejected:* a `mirror_x` over all
-four tracks of a crossing (not tried here: the Miller OTA's contradicted its
-geometry, as on the inner tracks a wire crosses the axis to a step that only the
-half turn pairs); the 244 two cuts stated in the diagram, each at its join (a
-diagram can name every one: a contact or gate strap within a set by nested
-parts' `cuts`, a column's landing by `via(column, cuts = )`; but they pinned the
-picture's solve's choices, and without any of them nothing measured suffers);
-the asymmetry accepted as a known violation (the crossing is drawn to prevent
-it); one cut at the diode vias (the smallest cell, 3,807 µm², but two more
-single cuts for the redundant cuts' guideline to decline); two cuts along x
-there (3,846 µm², the accepted post-layout shortfalls slightly worse); waiting
-for the lowering to decide the sides once (step 3 of
+(`top_to_bottom(ibias_left_diode, fc3_f1, layers = ["m2"])` and its mirror
+image), 23.0 %, for 11 µm² more area. It holds the folding nodes' crossing's
+lowest track above `tail1`'s vias' pads as a guard,
+`top_to_bottom(fc0, tail1_left, layers = ["m2"])` and its mirror image, the
+order that Ledare's crossings cases state, which the lowering keeps unstated
+today: the cell draws the same shapes and circuit with it, its GDS file but the
+order of 42 elements. The middle tracks' free ends stay unplaced, as their
+tracks' own `mirror_x` would stand each inside the other net's run across the
+axis, which the lowering refuses. The diagram states none of the 244 vias' two
+cuts that the picture's layout stated, as its solve had chosen them: without
+them no connection keeps a cut that it doesn't state, and electromigration's
+worst and the matching and symmetry tests' ratings are as they were (its README,
+"The stick diagram"). *Rejected:* a `mirror_x` over all four tracks of a
+crossing (not tried here: the Miller OTA's contradicted its geometry, as on the
+inner tracks a wire crosses the axis to a step that only the half turn pairs);
+the 244 two cuts stated in the diagram, each at its join (a diagram can name
+every one: a contact or gate strap within a set by nested parts' `cuts`, a
+column's landing by `via(column, cuts = )`; but they pinned the picture's
+solve's choices, and without any of them nothing measured suffers); the
+asymmetry accepted as a known violation (the crossing is drawn to prevent it);
+one cut at the diode vias (the smallest cell, 3,807 µm², but two more single
+cuts for the redundant cuts' guideline to decline); two cuts along x there
+(3,846 µm², the accepted post-layout shortfalls slightly worse); waiting for the
+lowering to decide the sides once (step 3 of
 proposals/done/lowering_objective.md: its tie-breaking alone draws the same
 cell).
 
@@ -4695,19 +4696,19 @@ tracks then left those runs open, the outputs' to the loads' body above them and
 the inputs' to the top tap's rail below, so that the inputs' and the outputs'
 capacitances to each other and to `vss` stood up to 5.0 times the symmetry
 test's tolerance apart. So the port ordered each step right of the quad's upper
-row's left tail contact second from the axis, or left of its image (`left_of`),
-0.66 µm from the axis; the lowering then stood each step's `m2` 0.14 µm from the
-other net's free end across the axis, as the picture drew them, the inputs'
-steps' centres 0.14 µm from the axis and the outputs', 0.2 µm wide ("The
-resistor-load preamplifier's loads are left on `m2` by one landing of two cuts
-on each terminal, ..."), 0.17 µm from it; and the nearest of the 851 parasitics
-that the test compared was 19.1 % of its tolerance apart, the picture's 17.4 %,
-for 0.26 µm of the cell's height. Since the lowering's lengths are one level at
-K = 100 (proposals/done/lowering_objective.md, step 7), the objective places the
-steps there unstated, the same cell, and the diagram states none of the four
-orders. The margin is K's: the place is worth 260 nm of height against 47.5 µm
-of wire, which breaks even near K = 180, so a change of K past that needs the
-orders again, or `max_centre_distance`'s distance from the axis
+row's left tail contact second from the axis, or left of its image
+(`left_to_right`), 0.66 µm from the axis; the lowering then stood each step's
+`m2` 0.14 µm from the other net's free end across the axis, as the picture drew
+them, the inputs' steps' centres 0.14 µm from the axis and the outputs', 0.2 µm
+wide ("The resistor-load preamplifier's loads are left on `m2` by one landing of
+two cuts on each terminal, ..."), 0.17 µm from it; and the nearest of the 851
+parasitics that the test compared was 19.1 % of its tolerance apart, the
+picture's 17.4 %, for 0.26 µm of the cell's height. Since the lowering's lengths
+are one level at K = 100 (proposals/done/lowering_objective.md, step 7), the
+objective places the steps there unstated, the same cell, and the diagram states
+none of the four orders. The margin is K's: the place is worth 260 nm of height
+against 47.5 µm of wire, which breaks even near K = 180, so a change of K past
+that needs the orders again, or `max_centre_distance`'s distance from the axis
 (proposals/done/stick_column_places.md, step 5). The diagram holds the outer
 tracks' free ends at the steps' images as the preamplifier's does, by a
 `mirror_x` over each outer track. *Rejected:* the innermost drains, 0.58 µm from
@@ -5388,8 +5389,8 @@ pin's current needs, stands on the side of MP and keeps MP beyond the 15 um:
 5009 um^2 on gf180mcuD, where the track below MN's row and a 10 um gap stated in
 its place drew 5548 um^2, in a sweep of the picture at MP's 0.30 um. The diagram
 states the guard ring's vss landing left of the outer ring's vdd landing on `m2`
-and `m3`, `left_of(ring_landing, outer_landing)` under `second_ring`, the order
-that the picture's layout stated beside it (there also on `via2`, which a
+and `m3`, `left_to_right(ring_landing, outer_landing)` under `second_ring`, the
+order that the picture's layout stated beside it (there also on `via2`, which a
 landing's `m2` and `m3` pads hold): the written order doesn't bind two columns
 whose heights don't overlap, and with W's landing left of S's, vss's `m1` rail
 carries 1.03 of its electromigration limit on gf180mcuD. The port from the

@@ -145,7 +145,7 @@ fn upright_orders(column: &str) -> Vec<Vec<String>> {
         .unwrap()
         .orders
         .iter()
-        .filter(|o| o.label == "left_of(up, c)")
+        .filter(|o| o.label == "left_to_right(up, c)")
         .map(|o| o.items.clone())
         .collect()
 }
@@ -176,7 +176,7 @@ fn a_column_continued_through_two_rails_is_ordered_by_each_of_its_runs() {
     // two, which continues X2's up, and the one below X2's, each standing
     // where its rail does. `c`, from edge to edge beside it, is ordered
     // against each of them, as `columns` writes it; and so is `c`'s wire on
-    // `t`, below the rows, by the statement `left_of(up, t)`, which would
+    // `t`, below the rows, by the statement `left_to_right(up, t)`, which would
     // else hold the run above X1's rail alone, and leave the run between
     // the rails free to stand past the wire's end.
     let text = "layout(
@@ -200,7 +200,7 @@ fn a_column_continued_through_two_rails_is_ordered_by_each_of_its_runs() {
         ),
     ],
     statements = [
-        left_of(up, t),
+        left_to_right(up, t),
     ],
 )
 ";
@@ -220,8 +220,8 @@ fn a_column_continued_through_two_rails_is_ordered_by_each_of_its_runs() {
         "up/lower.X2.vss.top_end-upper.X1.vss.bottom_end",
         "up/lower.X2.vss.bottom_end-bottom",
     ];
-    assert_eq!(orders("left_of(up, c)"), runs);
-    let stated = orders("left_of(up, t)");
+    assert_eq!(orders("left_to_right(up, c)"), runs);
+    let stated = orders("left_to_right(up, t)");
     for run in runs {
         assert!(
             stated.iter().any(|i| i == run),

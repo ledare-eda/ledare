@@ -44,7 +44,7 @@
 //! - of a column ([`joins`]), its segments between the vias and junctions
 //!   where things join it, top to bottom, and on to the edges in its `to`:
 //!   within a frame in the order of its lines, and between two frames, whose
-//!   heights the text doesn't relate, in the order that an `above` between
+//!   heights the text doesn't relate, in the order that a `top_to_bottom` of
 //!   two of its joins states, without which it is refused; and where it
 //!   stands on a cell's rail pin that stands upright on its own metal, with
 //!   no run's piece there, the rail continued from its ends (`continues`),
@@ -69,8 +69,8 @@
 //!   each other's images, a statement that holds them equal (`Alike`); and
 //!   it refuses a matched group whose centroids the gaps that the lowering
 //!   derives could move apart;
-//! - and then the orders that the text binds and its `left_of` and `above`
-//!   statements ([`orders`]), as the graph's orders between what the rest
+//! - and then the orders that the text binds and that its ordered lists
+//!   state ([`orders`]), as the graph's orders between what the rest
 //!   made and the rows' bounds, rails and contacts' supports, each labelled
 //!   by the statement that states it or would, and of each column written
 //!   within a band's ends whose height it reaches, a within (graph.proto's
@@ -107,7 +107,7 @@
 //! | A piece | its wire, column, rail or strap, `/`, the parts of its two nodes, `-` between them, in its direction: a contact by its rows' name, a continued rail pin's end by its rows' name and `.left_end`, `.right_end`, `.top_end` or `.bottom_end`, a column's join by the column on a run and by the line on a column, an end by its side | `t_tail.tail/pair.tail.sd.1-tail_col`, `tail_col/t_tail-top`, `t_vss.vss/stages.X1.vss.left_end-left`, `up/stages.X2.vss.bottom_end-bottom` |
 //! | A within, of a strap's landing at its rail's end | its label, the end in the diagram's words, `/`, and its via | `right_end(ground)/strap.vss.ground-ground2/ground` |
 //! | A within, of a column written within a band's ends | its label, the band's ends and the column as `columns` writes them, `/`, and its run's piece, or its join, a via or a junction, where it has none | `left_end(tail), tail_col, right_end(tail)/tail_col/t_tail-top` |
-//! | An order | its label, the statement that states it or would, as `print` writes it, `/`, and its two items | `left_of(a, b)/a/t-top/b/t-top`, `above(pair, t_tail)/row.pair/t_tail.tail/...` |
+//! | An order | its label, the statement that states it or would, as `print` writes it, and of a list of three things or more the two of them that it orders before it, `/`, and its two items | `left_to_right(a, b)/a/t-top/b/t-top`, `top_to_bottom(pair, t_tail)/row.pair/t_tail.tail/...` |
 //! | A correspondence | its statement's text as `print` writes it, without its `when`, after its frame's name and `.` where the layout has several frames | `mirror_x(nets = {net("inp"): net("inn")}, columns = {inp_col: inn_col})` |
 //! | A spacing, a width, the same metal | its statement's text as `print` writes it | `spacing([net("clk")], [net("tail")], times = 3)` |
 //!
@@ -151,8 +151,8 @@ mod feet;
 mod interface;
 #[path = "joins.rs"]
 mod joins;
-#[path = "left_of_conflicts.rs"]
-mod left_of_conflicts;
+#[path = "left_to_right_conflicts.rs"]
+mod left_to_right_conflicts;
 #[path = "opposing.rs"]
 mod opposing;
 #[path = "orders.rs"]
@@ -231,7 +231,7 @@ impl Free {
 /// left out (`Bound::Tracks`), and the freed tracks recorded in the
 /// `Expanded` (`freed`), so that what draws from it is never taken for a
 /// build's. Every other order stays: of the tracks against the bands, the
-/// straps and the columns, and of the diagram's own `left_of` and `above`.
+/// straps and the columns, and of the diagram's own ordered lists.
 /// A label of `free` that no track of the variant has is refused.
 pub fn expand_freeing(
     variant: &Variant,

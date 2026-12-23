@@ -1347,11 +1347,11 @@ its ties by:
   expansion orders a column's run against what it passes, a wire's body apart
   from its end pads. `label` is how the lowering's reasons name it
   (`SpatialOrder.label`), as a diagram's order carries its statement's text,
-  `left_of(a, b)`, for a script that means to write a diagram's order exactly;
-  without it the label is empty, and the lowering names the order by its name. A
-  graph's order from the bottom up is `top_to_bottom` of its items reversed. A
-  script orders only what it states, so it has no `unordered`, which frees a
-  diagram's column from an order that its columns' text writes.
+  `left_to_right(a, b)`, for a script that means to write a diagram's order
+  exactly; without it the label is empty, and the lowering names the order by
+  its name. A graph's order from the bottom up is `top_to_bottom` of its items
+  reversed. A script orders only what it states, so it has no `unordered`, which
+  frees a diagram's column from an order that its columns' text writes.
 
 - **`max_centre_distance(a, b, length, along = "x")`** is Stick's: the graph's
   distance, `a` and `b` at most `length` nm apart along `along`, each held by
@@ -1508,8 +1508,8 @@ each, as it states the graph:
   stands for its route point as the rows place it: a contact's, a passive's
   terminal's or a cell's pin's, by the pin's name or by a route point at it.
   Stick orders a column against each contact that
-  `left_of(column, contact_set(...))` names, and against a cell's pin that it
-  stands on, by its support; a script names the contacts by name, so that no
+  `left_to_right(column, contact_set(...))` names, and against a cell's pin that
+  it stands on, by its support; a script names the contacts by name, so that no
   route point of theirs joins the graph unmet, and a cell's pin that only
   `expose` takes, which is no node of the graph, by its support: an order or a
   statement of a choice that names a route point at a cell's pin that nothing

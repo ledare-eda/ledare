@@ -17,6 +17,6 @@ layout(
         ),
     ],
     statements = [
-        left_of(outn_col, inner(contact_set(left(pair), net("outn")), 3)),
+        left_to_right(outn_col, inner(contact_set(left(pair), net("outn")), 3)),
     ],
 )

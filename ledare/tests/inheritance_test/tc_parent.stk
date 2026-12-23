@@ -82,10 +82,8 @@ layout(
     ],
     align = "bottom",
     statements = [
-        above(vdd_top_via, vdd_x1_via),
-        above(vdd_x1_via, vdd_x2_via),
-        above(g_top_via, g_x1_via),
-        above(g_x1_via, g_x2_via),
+        top_to_bottom(vdd_top_via, vdd_x1_via, vdd_x2_via),
+        top_to_bottom(g_top_via, g_x1_via, g_x2_via),
         line_at(midline(w_d2), y = p().d2_y),
     ],
 )

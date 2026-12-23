@@ -19,8 +19,8 @@ edits:
 == channel.stk: move t_inn --above=t_inp
 refused:
 channel.stk:60:9: the move stands what this statement stands above the other, `t_inp` above `t_inn`, below it
-        above(t_inp, t_inn),
-        ^^^^^^^^^^^^^^^^^^^
+        top_to_bottom(t_inp, t_inn),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == channel.stk: move t_outn --below=t_inp
 refused:
@@ -233,11 +233,11 @@ edits:
 + 50                     wire(net("inn"), gate(right(pair), head_cuts = "one"), inn_col),
 + 51                 ),
 
-== left_of.stk: merge t1 t2 --order=upper,lower
+== left_to_right.stk: merge t1 t2 --order=upper,lower
 refused:
-left_of.stk:24:9: this statement orders `t1` and `w`, of `t1` and `t2`, which a merge makes one track that holds both
-        left_of(t1, w),
-        ^^^^^^^^^^^^^^
+left_to_right.stk:24:9: this statement orders `t1` and `w`, of `t1` and `t2`, which a merge makes one track that holds both
+        left_to_right(t1, w),
+        ^^^^^^^^^^^^^^^^^^^^
 
 == listed_before.stk: move t_tail --above=t_in
 edits:
@@ -302,6 +302,76 @@ mirror.stk:19:29: the order writes the wire on "vss" of `t4` after the wire on "
                 t4 := track(wire(net("vss"), a, b)),
                             ^^^^^^^^^^^^^^^^^^^^^^
 
+== ordered_lists.stk: split t1 t1_low --below --wires=2
+edits:
+- 24                 t1 := track(wire(net("vss"), a, b), wire(net("vss"), c, d, layer = "m5")),
++ 24                 t1 := track(wire(net("vss"), a, b)),
++ 25                 t1_low := track(wire(net("vss"), c, d, layer = "m5")),
+- 35         top_to_bottom(t0, t1, t3),
++ 36         top_to_bottom(t0, t1),
++ 37         top_to_bottom(t1_low, t3),
+
+== ordered_lists.stk: split t1 t1_high --above --wires=1
+edits:
+- 24                 t1 := track(wire(net("vss"), a, b), wire(net("vss"), c, d, layer = "m5")),
++ 24                 t1_high := track(wire(net("vss"), a, b)),
++ 25                 t1 := track(wire(net("vss"), c, d, layer = "m5")),
+- 35         top_to_bottom(t0, t1, t3),
++ 36         top_to_bottom(t1, t3),
++ 37         top_to_bottom(t0, t1_high),
+
+== ordered_lists.stk: split t2 t2_low --below --wires=2
+edits:
+- 25                 t2 := track(wire(net("vss"), a, b), wire(net("vss"), c, d)),
++ 25                 t2 := track(wire(net("vss"), a, b)),
++ 26                 t2_low := track(wire(net("vss"), c, d)),
++ 38         top_to_bottom(t0, t2_low, t6),
+
+== ordered_lists.stk: merge t4 t5 --order=upper,lower
+edits:
+- 27                 t4 := track(wire(net("vss"), a, b)),
+- 28                 t5 := track(wire(net("vss"), c, d, layer = "m5")),
++ 27                 t4 := track(wire(net("vss"), a, b), wire(net("vss"), c, d, layer = "m5")),
+- 37         top_to_bottom(v0, t4, why = "v0 stands over the lower tracks"),
+- 38         top_to_bottom(t5, v6, why = "v6 stands under them"),
++ 36         top_to_bottom(v0, t4, v6, why = "v0 stands over the lower tracks; v6 stands under them"),
+
+== ordered_lists.stk: move t3 --above=t0
+refused:
+ordered_lists.stk:35:9: the move stands what this statement stands above the other, `t1` above `t3`, below it
+        top_to_bottom(t0, t1, t3),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+== ordered_lists_contacts.stk: split h h2 --below --wires=2
+edits:
+- 28                 h := track(wire(net("outp"), f, g, layer = "m4"), wire(net("outn"), a, b)),
++ 28                 h := track(wire(net("outp"), f, g, layer = "m4")),
++ 29                 h2 := track(wire(net("outn"), a, b)),
++ 37         top_to_bottom(x, h2),
+
+== ordered_lists_split.stk: split t1 t1_low --below --wires=2
+edits:
+- 27                 t1 := track(wire(net("vss"), a, b), wire(net("vss"), c, d, layer = "m5")),
++ 27                 t1 := track(wire(net("vss"), a, b)),
++ 28                 t1_low := track(wire(net("vss"), c, d, layer = "m5")),
+- 39         top_to_bottom(p, a0, t1, d0, q),
+- 40         top_to_bottom(u0, t1, e0),
++ 40         top_to_bottom(p, a0, t1, q),
++ 41         top_to_bottom(p, t1_low, d0, q),
++ 42         top_to_bottom(t1, e0),
++ 43         top_to_bottom(u0, t1_low),
++ 44         top_to_bottom(u0, e0),
+
+== ordered_lists_split.stk: split s1 s1_low --below --wires=2
+edits:
+- 31                 s1 := track(wire(net("vss"), a, b), wire(net("vss"), c, d, layer = "m5")),
++ 31                 s1 := track(wire(net("vss"), a, b)),
++ 32                 s1_low := track(wire(net("vss"), c, d, layer = "m5")),
+- 41         top_to_bottom(a0, s1, s2),
+- 42         top_to_bottom(s1, s3, why = "s3 stands lowest"),
++ 42         top_to_bottom(a0, s1, s3, why = "s3 stands lowest"),
++ 43         top_to_bottom(s1_low, s2),
+
 == references.stk: merge t_a t_b --order=upper,lower,upper
 edits:
 -  9             expose(port("tail"), between_joins(tail_col, t_b, t_b2)),
@@ -329,8 +399,8 @@ references.stk:9:34: `between_joins` on `tail_col` brackets `t_b` and `t_b2`, wh
 == references.stk: merge t_c t_d --order=upper,lower
 refused:
 references.stk:71:9: this statement stands `t_c` above `t_d`, of `t_c` and `t_d`, which one track can't: its wires stand side by side
-        above(t_c, t_d),
-        ^^^^^^^^^^^^^^^
+        top_to_bottom(t_c, t_d),
+        ^^^^^^^^^^^^^^^^^^^^^^^
 
 == references.stk: move t_a --below=t_b
 refused:
@@ -341,8 +411,8 @@ references.stk:61:17: the move changes the lines that this statement compares, f
 == references.stk: move t_b2 --above=t_a
 refused:
 references.stk:70:9: the move stands what this statement stands above the other, `t_a` above `t_b2`, below it
-        above(t_a, t_b2),
-        ^^^^^^^^^^^^^^^^
+        top_to_bottom(t_a, t_b2),
+        ^^^^^^^^^^^^^^^^^^^^^^^^
 
 == references.stk: split t_out t_out_p --below --wires=2
 refused, in the edited text that the refusing check read:
@@ -370,8 +440,8 @@ edits:
 + 32                         wire(net("outn"), [contacts(row_m), outn_col]),
 + 33                         wire(net("outp"), [contacts(row_m), outp_col]),
 + 34                     ),
-- 37             above(t_gate, t_outp),
-+ 39             above(t_gate, t_drains),
+- 37             top_to_bottom(t_gate, t_outp),
++ 39             top_to_bottom(t_gate, t_drains),
 
 == subcell.stk: --subcell=load move t_gate --below=t_drains
 edits:
