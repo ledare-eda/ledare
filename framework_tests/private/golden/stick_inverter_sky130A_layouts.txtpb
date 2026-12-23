@@ -32,14 +32,14 @@ entries {
 entries {
   name: "inverter_x3 sky130A"
   drawn {
-    sha256: "0dab99b9301d246e174c1a396d91d379f5fcb78d876cf6ca36f06ee3034f94c0"
+    sha256: "3b69cbf19ba41235dd6f7af452b60da9368e84b41636c999b71405c43dec9592"
     shapes: 212
     pins: 4
     cells: 1
     bbox { x0: -1.455 y0: -0.28 x1: 1.16 y1: 11.38 }
     description_sha256: "08d7bdb6eda9ea78512d05167b364311b71b0a8a0bf0c3f7ff79d34c6d1254d5"
     pins_sha256: "ba73d0aaafd4185a33c77c7d8090e53cd1db2984ef7d37dd8cc8f17f744e84e7"
-    shapes_sha256: "c8d7e67578ac4e20fce03a1dd661a84cbc0c4e92dc37a9bb377e1c31375bceb5"
+    shapes_sha256: "82509519238d908503c50f123e0ee16b4049b50c1c3ad1e5d57ea5755e3dffdb"
     other_sha256: "ef8105e077c5688b299752cbcb0d45ec8dd15620312426e95239c64330bd4045"
   }
 }

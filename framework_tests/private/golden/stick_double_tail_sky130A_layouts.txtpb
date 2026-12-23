@@ -18,14 +18,14 @@
 entries {
   name: "double_tail sky130A"
   drawn {
-    sha256: "074afc6cd2467bf4c6eb9a80cd1a4b63e6858bdf846f3ced51dbda71383e876c"
+    sha256: "0d8e8e1c76d6b957eb70d7d99ce45404632b66d96d240c7e456e8644555eef51"
     shapes: 1560
     pins: 8
     cells: 1
     bbox { x0: -5.195 y0: -0.28 x1: 5.195 y1: 16.285 }
     description_sha256: "5950e02fbc220077f50d64606e1c0ce5afa035c68edfad86d9005bfc6be34849"
     pins_sha256: "57ba2b6352f1d4f71fd030d66c02ca017f7bc579af91a49d35106ad3a988ad92"
-    shapes_sha256: "d839a005ded357399c0467b84d6de3a1bfa5e124f27974e4efaaf777c1ba393a"
+    shapes_sha256: "c58ef04b322961b1bb0f02d6f21bc062e9cef20c8e5b2a34860a95eaee8dae28"
     other_sha256: "fc765126e61390803037bc1c23a952b5d2a029576bfad6dfca4a2f652db3b186"
   }
 }

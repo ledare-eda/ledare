@@ -18,14 +18,14 @@
 entries {
   name: "mirror_bank gf180mcuD"
   drawn {
-    sha256: "20a201c3bde498711896b52c5cecce518c878e87476e1b02e7972fd1ac0a4b5c"
+    sha256: "4417a96fa2d8a0d627e746ad1c491705d2e0d9362996f8ebcca8caceba251d6f"
     shapes: 2754
     pins: 6
     cells: 1
     bbox { x0: -34.49 y0: -0.16 x1: 39.465 y1: 28.03 }
     description_sha256: "587bc7c85a4fdac5a196aae5368ea2b518e5e1d7d69c29ff809e73accc1c5784"
     pins_sha256: "ccfea0b03879a5d2b485e1b58743a1678d9debb9a72a1133abbce66461872675"
-    shapes_sha256: "6f9e34cbf482ea241a41eefdfca587211698c160b8d6d155e7b8bde4c8c12797"
+    shapes_sha256: "8c56ae483baf6a0daa8015fec3be58b1fc8450b1d987b6933dc2c1fc32d30b74"
     other_sha256: "d7666391505310623b940092e24ac2986c7001c0494287e203400e991f72d3ba"
   }
 }
