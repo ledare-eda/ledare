@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Count cards and nodes on the first fixture of each post-layout plan.
+//! Count cards and nodes on each block's full extraction.
 //! Check the circuit from its cards, independently of any reduction map.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use circuit_rust_proto::ledare::cards::{Card, card::Element};
 use circuit_rust_proto::ledare::{Module, Package, module};
+use dut_rust_proto::ledare::dut::BlockUnderTest;
 use reduction_experiment::{Method, Stats, apply, methods};
 use simulations_rust_proto::ledare::sim::StageSimulations;
 
@@ -307,9 +308,11 @@ fn main() {
             .unwrap();
         print!("{name:<46}");
         let bytes = std::fs::read(runfiles.rlocation(file).unwrap()).unwrap();
-        let mut stage: StageSimulations = build_decode::decode(&bytes).unwrap();
-        stage.fixtures.truncate(1);
-        stage.simulations.clear();
+        let block: BlockUnderTest = build_decode::decode(&bytes).unwrap();
+        let stage = StageSimulations {
+            fixtures: vec![block.dut.as_option().unwrap().clone()],
+            ..Default::default()
+        };
         let original = dut(&stage);
         let meta = stage.fixtures[0]
             .annotated

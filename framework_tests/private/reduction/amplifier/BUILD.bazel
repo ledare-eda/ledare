@@ -24,7 +24,7 @@ comparison_test(
     name = "ota_low_offset_test",
     size = "large",
     srcs = ["amplifier.rs"],
-    block = "ota:ota_low_offset",
+    block = "ota_low_offset",
 )
 
 # Five AC loop measurements per PDK, three models including Full.

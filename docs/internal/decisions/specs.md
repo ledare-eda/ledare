@@ -10995,10 +10995,12 @@ was measured to change are in [rc_reduction.md](../rc_reduction.md).
   the block under test of the full extraction, plans the first round on it to
   find the nets that its loop breaks cut (`spec_runner breaks`), and reduces the
   cards with those nets' wires whole (`//ledare/spec/dut:reduce`). Every later
-  action reads the result as it reads any block under test. A pool at `"full"`
-  has none of these actions, and its keys are what they were. A break is held to
-  the full extraction, since joining contacts could make a cut where the layout
-  has none.
+  action reads the result as it reads any block under test. A block under test
+  that a test makes itself (`dut_module` of `rules_for_tests.spec_check_report`)
+  is simulated as the test makes it, since it can be a circuit of its own rather
+  than the block's extraction. A pool at `"full"` has none of these actions, and
+  its keys are what they were. A break is held to the full extraction, since
+  joining contacts could make a cut where the layout has none.
 - **What reads the full extraction at every level:** LVS, DRC, symmetry, and the
   layout's area and coupling that a spec reads. They judge the layout, and on a
   reduced copy they would partly judge the reduction.

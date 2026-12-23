@@ -4,7 +4,7 @@
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
-load(":stages.bzl", "first_stages")
+load(":full_blocks.bzl", "full_blocks")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -12,7 +12,7 @@ package(
 )
 
 # Pin the specimens explicitly so adding a new block or variant doesn't
-# silently change the population. Only the first plans are needed.
+# silently change the population. Each is read before its `pex` reduces it.
 _PAIRED = {
     "buck_stage": ["buck_stage"],
     "buffer": [
@@ -59,8 +59,8 @@ _PAIRED = {
     ],
 }
 
-first_stages(
-    name = "stages",
+full_blocks(
+    name = "blocks",
     pools = [
         "//blocks/%s:%s_%s_postlayout_simulations" % (block, target, pdk)
         for block, variants in _PAIRED.items()
@@ -77,15 +77,15 @@ first_stages(
     tags = ["manual"],
 )
 
-# The previous survey took 4.7 s for 61 first fixtures. The reruns with
+# The previous survey took 4.7 s for 61 specimens. The reruns with
 # shuffled names repeat up to four additional models on each. Allow the
 # full method list and time sharing with other layout and simulation tests.
 rust_test(
     name = "survey_test",
     size = "medium",
     srcs = ["survey_test.rs"],
-    args = ["$(rlocationpaths :stages)"],
-    data = [":stages"],
+    args = ["$(rlocationpaths :blocks)"],
+    data = [":blocks"],
     edition = RUST_EDITION,
     tags = ["manual"],
     use_libtest_harness = False,
@@ -97,6 +97,7 @@ rust_test(
         "//ledare/circuit:magic_netlist_rust",
         "//ledare/circuit:net_names_rust",
         "//ledare/sim:simulations_rust_proto",
+        "//ledare/spec/runner:dut_rust_proto",
         "@rules_rust//rust/runfiles",
     ],
 )

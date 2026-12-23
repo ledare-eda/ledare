@@ -436,6 +436,31 @@ block yet needs); a sweep or a drawing in a tool's process that runs the edit
 too (a program of the tests' own in every tool's process, for one fixture that
 no sweep explores).
 
+**The example blocks simulate less than all of their extracted wiring, by levels
+that `blocks/pdks.bzl` names.** Nobody tapes them out, so what their checks
+after layout give is a test of Ledare, and all of the wiring would cost time for
+nothing. A new block takes the first of these that its spec allows:
+
+- `EXAMPLE_PEX`, `"capacitance_only"`: the default.
+- `EXAMPLE_PEX_WITH_RESISTANCE`, `"aggressively_reduced"`: a block whose spec
+  fails without its wires' resistance, as `strongarm`'s, whose edges it damps,
+  and `resistor_preamp`'s, whose supply current it lowers, or that holds a small
+  drop along them (`current_dac`).
+- `EXAMPLE_PEX_REDUCED`, `"reduced"`: a block that is about its wires'
+  resistance (`power_switch`, `buck_stage`) or about how alike its outputs are
+  (`mirror_bank`), which the coarser levels change by more than its layout does.
+
+Five have all of the wiring. The inverter, its variant in the buffer and the
+buffer are what a reader copies first, and cost nothing. The OTA runs as a block
+for a chip does. The capacitor array takes as long without its resistance. So
+each level has blocks that run at it. LVS, DRC and the symmetry check read the
+full extraction of every block, so uneven wiring still fails, but a route that
+only grows longer no longer fails a spec whose block has the capacitance alone.
+*Rejected:* the level written in each BUILD file (an agent that copies the file
+copies the level, where a name from this repository's `pdks.bzl` fails to load);
+one level for all (three specs fail with the capacitance alone, and the others
+would pay for resistance that they don't need).
+
 **Generated checks have a tag per check and aggregate suites over the real
 blocks and their variants.** Each block and variant declares
 `<name>_<check>_tests`, a `test_suite` with the check's tag

@@ -5,7 +5,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//blocks:pdks.bzl", "PDKS")
+load("//blocks:pdks.bzl", "EXAMPLE_PEX", "PDKS")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "ledare_verification", "rules_for_tests")
 load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
@@ -117,6 +117,9 @@ ledare_block(
     parameters_files = _PARAMETERS_FILES,
     parameters_message = "blocks.ota.OtaParameters",
     pdks = PDKS,
+    # All of the wiring, as a block for a chip has by default, so that one
+    # example runs as they do.
+    pex = "full",
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
@@ -144,6 +147,7 @@ ledare_variant(
         "gf180mcuD": "parameters/ota_fast/gf180mcuD.txtpb",
         "sky130A": "parameters/ota_fast/sky130A.txtpb",
     },
+    pex = EXAMPLE_PEX,
     requirements_files = {
         "gf180mcuD": "requirements/ota_fast/gf180mcuD.txtpb",
         "sky130A": "requirements/ota_fast/sky130A.txtpb",
@@ -178,6 +182,7 @@ ledare_block(
     parameters_files = _LOW_OFFSET_PARAMETERS_FILES,
     parameters_message = "blocks.ota.OtaParameters",
     pdks = PDKS,
+    pex = EXAMPLE_PEX,
     requirements_files = {
         "gf180mcuD": "requirements/ota_low_offset/gf180mcuD.txtpb",
         "sky130A": "requirements/ota_low_offset/sky130A.txtpb",

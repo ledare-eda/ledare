@@ -4600,7 +4600,8 @@ def _spec_check_report(name, block, pdk, shard_count, layout = None, extraction 
     `dut_module` with `dut_deps` that takes `//ledare/spec/dut:block_under_test`'s
     arguments and invokes it via `//ledare/spec/dut:program` to adjust the
     block's places or derive a diagnostic netlist, which no target of the
-    block's draws or extracts. Such a test's check before layout may give
+    block's draws or extracts. After layout it starts from the full
+    extraction, and the block's `pex` doesn't reduce what it makes. Such a test's check before layout may give
     `layout`, whose fingers' places its block under test takes, and then
     judges the tests that need them, which a block's own check before layout
     leaves to the check after layout (`spec_cells`).

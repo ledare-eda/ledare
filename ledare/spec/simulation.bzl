@@ -1605,11 +1605,12 @@ def _runner_first(ctx, info, of_data, pdk, cells, name, stages):
     # The block as its parents take it, and then with the extractions that
     # its `pex_overrides` states in place of blocks below it. Either has the
     # full wiring of what is extracted, which a reduction starts from: of the
-    # block itself by its `pex`, or of the blocks below it by theirs.
+    # block itself by its `pex`, or of the blocks below it by theirs. A block
+    # under test of a test's own (`dut`) is simulated as the test makes it.
     spliced = splices(info)
     reduced = [
         "--level=" + info.pex,
-    ] if extraction and info.pex != "full" else [
+    ] if extraction and info.pex != "full" and not ctx.attr.dut else [
         "--below=%s=%s" % (_target_words(label), level)
         for label, level in info.pex_overrides.items()
         if level not in ("full", "none")

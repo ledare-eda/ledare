@@ -129,6 +129,8 @@ ledare_block(
     parameters_files = _PARAMETERS_FILES,
     parameters_message = "blocks.cdac.CdacParameters",
     pdks = PDKS,
+    # All of the wiring, as its simulations take as long without its resistance.
+    pex = "full",
     requirements_files = {
         process: ":values_cdac_requirements_" + process
         for process in _PARAMETERS_FILES

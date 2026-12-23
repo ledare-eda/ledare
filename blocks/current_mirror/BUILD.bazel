@@ -3,7 +3,7 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("//blocks:pdks.bzl", "PDKS")
+load("//blocks:pdks.bzl", "EXAMPLE_PEX", "PDKS")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_variant", "ledare_verification")
 load("//ledare:values.bzl", "ledare_values")
 load("//LICENSES:lint.bzl", "license_check")
@@ -71,6 +71,7 @@ ledare_block(
     parameters_files = _PARAMETERS_FILES,
     parameters_message = "blocks.current_mirror.CurrentMirrorParameters",
     pdks = PDKS,
+    pex = EXAMPLE_PEX,
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.txtpb",
         "sky130A": "requirements/sky130A.txtpb",
@@ -135,6 +136,7 @@ _VARIANT_REQUIREMENTS = ["ratio1"]
             pdk: ":values_current_mirror_%s_parameters_%s" % (variant, pdk)
             for pdk in _PARAMETERS_FILES
         },
+        pex = EXAMPLE_PEX,
         requirements_files = {
             pdk: "requirements/" + variant + "/" + pdk + ".txtpb"
             for pdk in _PARAMETERS_FILES

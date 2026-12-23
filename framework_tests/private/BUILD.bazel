@@ -4435,10 +4435,18 @@ _VIEWED_POOLS = {
     for pdk in _PDKS
 ]
 
+# Of all of its wiring, as the block's own `pex` joins each wire's nodes.
 pool_first_requests(
     name = "fd_ota_postlayout_first_gf180mcuD",
     testonly = True,
-    pool = "//blocks/fd_ota:fd_ota_gf180mcuD_postlayout_simulations",
+    pool = "//framework_tests/private/full_wiring:fd_ota_gf180mcuD_base_gf180mcuD_postlayout_simulations",
+)
+
+# And the StrongARM's, whose fingers readings_test reads apart.
+pool_first_requests(
+    name = "strongarm_postlayout_first_sky130A",
+    testonly = True,
+    pool = "//framework_tests/private/full_wiring:strongarm_sky130A_base_sky130A_postlayout_simulations",
 )
 
 # Each PDK's files that the ngspice simulator's two programs read, by the
@@ -4583,7 +4591,7 @@ rust_test(
     srcs = ["readings_test.rs"],
     args = _BROKEN_ARGS + [
         "--schematic=sky130A=$(rlocationpaths :viewed_first_strongarm_sky130A_schematic)",
-        "--postlayout=sky130A=$(rlocationpaths :viewed_first_strongarm_sky130A_postlayout)",
+        "--postlayout=sky130A=$(rlocationpaths :strongarm_postlayout_first_sky130A)",
     ] + [
         "--first=%s=$(rlocationpaths :ota_first_%s)" % (pdk, pdk)
         for pdk in _PDKS
@@ -4592,7 +4600,7 @@ rust_test(
         for pdk in _PDKS
     ],
     data = _BROKEN_DATA + [
-        ":viewed_first_strongarm_sky130A_postlayout",
+        ":strongarm_postlayout_first_sky130A",
         ":viewed_first_strongarm_sky130A_schematic",
     ] + [
         ":ota_first_" + pdk

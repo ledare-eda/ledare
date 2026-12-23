@@ -444,10 +444,13 @@ the physical extraction. The derived circuit has a distinct name and no LVS
 claim. Its report checks the same gain, phase-margin and midpoint-bandwidth
 limits over all five passive corners, 45 PVT conditions and three output levels
 (675 AC analyses in one run), which `:sky130_overlap_sensitivity_plan_test`
-holds as planned. The ordinary extracted tests remain the physical acceptance.
-Until 2026-12-03 the check was a tool that read a completed in-process sweep's
-report and its named variant's layout and extraction, which it saved beside its
-report.
+holds as planned. It keeps all of the wiring's resistance, which the block's own
+check after layout leaves out
+([Extracted wiring](../README.md#extracted-wiring)). Compare it with a
+`ledare_sweep` of the block that states no `pex`, whose tests are the physical
+acceptance. Until 2026-12-03 the check was a tool that read a completed
+in-process sweep's report and its named variant's layout and extraction, which
+it saved beside its report.
 
 The sensitivity grid separately varied RZ's resistance and CC's area by
 approximately −20, −10, 0, +10 and +20 % at nominal passive models, over all MOS

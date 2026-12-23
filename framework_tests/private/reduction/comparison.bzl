@@ -47,7 +47,7 @@ def comparison_test(name, size, block = None, srcs = None, pools = None, extra_d
 
     Args:
       name: The test and the default stem of its Rust source.
-      block: Block name, optionally prefixed by its package and a colon.
+      block: A target of `blocks/` that //framework_tests/private/full_wiring has.
       size: Bazel test size for both PDKs together.
       srcs: Override the default Rust source.
       pools: Use a map from PDK to simulation pool instead of a named block.
@@ -57,9 +57,9 @@ def comparison_test(name, size, block = None, srcs = None, pools = None, extra_d
     if bool(block) == bool(pools):
         fail("Give a block or a map of simulation pools")
     if block:
-        package, _, target = block.partition(":")
+        # The block with all of its wiring, whatever `pex` it states.
         pools = {
-            pdk: "//blocks/%s:%s_%s_postlayout_simulations" % (package, target or package, pdk)
+            pdk: "//framework_tests/private/full_wiring:%s_%s_base_%s_postlayout_simulations" % (block, pdk, pdk)
             for pdk in _PDKS
         }
     for pdk, pool in pools.items():
