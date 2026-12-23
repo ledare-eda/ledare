@@ -938,6 +938,9 @@ sign-off's simulations once above its lines, a sweep's table below it, a
 datasheet's column heading, and a look's tables. A variant doesn't take its
 block's level: it states its own, or has the full extraction.
 
+Where a figure is worse after layout than before, a look can say which of the
+wiring makes it so ([looks.md](looks.md#which-wiring-changes-a-figure)).
+
 ### Gradients across the die
 
 Monte Carlo mismatch is random per finger; nothing in it depends on where a

@@ -195,6 +195,30 @@ ledare_look(
     plans = True,
 )
 
+# Which of the wiring makes the slowest decisions slow after layout
+# (proposals/done/wiring_ablation.md, step 5): the decisions of the extracted
+# comparator with each part of its wiring taken out in turn. Its check plans the
+# pool's first round on the schematic, which has no wiring, and solves nothing;
+# its tables are what the guide shows.
+ledare_look(
+    name = "wiring",
+    src = "wiring.look",
+    block = "//blocks/strongarm",
+    pdk = "gf180mcuD",
+    plans = True,
+    postlayout = True,
+)
+
+# The same with a group of nets, `together`, which count as one.
+ledare_look(
+    name = "supplies",
+    src = "supplies.look",
+    block = "//blocks/strongarm",
+    pdk = "gf180mcuD",
+    plans = True,
+    postlayout = True,
+)
+
 # The guide's examples are these files: each block of the guide that a
 # comment `<!-- example: <file> -->` marks is the file's text after its
 # SPDX header, and each file here is marked. Small: reads text.
@@ -219,8 +243,10 @@ py_test(
             ":second_period.look",
             ":second_period.py",
             ":slow.look",
+            ":supplies.look",
             ":survey.look",
             ":tail.look",
+            ":wiring.look",
         ]
     ],
     data = [
@@ -238,8 +264,10 @@ py_test(
         ":second_period.look",
         ":second_period.py",
         ":slow.look",
+        ":supplies.look",
         ":survey.look",
         ":tail.look",
+        ":wiring.look",
         "//docs:looks.md",
     ],
     python_version = PYTHON_VERSION,

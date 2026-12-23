@@ -609,8 +609,10 @@ outputs, which the README says how to build, not copies.
   LVS can be badly misleading: an n-well that wasn't connected to the supply
   once made a StrongARM look 10 % faster than it was. So a variant that fails
   LVS isn't simulated after layout.
-- To see what a change of the netlist does, such as a parasitic capacitor
-  removed, edit a session's deck and run it by hand
+- To see which of the extracted wiring makes a figure worse, take it out part by
+  part with a look ([looks.md](looks.md#which-wiring-changes-a-figure)), of a
+  sweep's variant too. To try another change of the netlist, edit a session's
+  deck and run it by hand
   ([simulations.md](simulations.md#running-a-sessions-deck-by-hand)). The edited
   netlist is an **unverified diagnostic copy**, even when it starts from a
   verified extraction. Record exactly which elements you changed, their count
