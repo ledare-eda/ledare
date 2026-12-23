@@ -56,7 +56,8 @@ message SpecReport {
   repeated TestError errors = 6;
 
   // The highest supply at which the spec's tests simulate on the PDK, at
-  // which a supply that a test states above it is simulated; unset where the
+  // which a supply that a test, or a measurement's own condition, states
+  // above it is simulated; unset where the
   // PDK's descriptor gives no figure for it (ledare/spec/conditions.py,
   // `supply_cap`).
   SupplyCap supply_cap = 9;
@@ -352,8 +353,8 @@ message ChosenMismatch {
 }
 
 // The highest supply that the PDK's voltage figures allow the devices whose
-// nominal supply a test's supplies are scales of, and the tests whose stated
-// supplies it lowers.
+// nominal supply a test's supplies are scales of, and the tests and bench
+// measurement instances whose stated supplies it lowers.
 message SupplyCap {
   // The devices' class ("core") and its nominal supply, in volts.
   string device_class = 1;
@@ -361,7 +362,7 @@ message SupplyCap {
   // The highest supply, in volts: the least of the class's figures that a
   // supply bounds (SUPPLY_BOUNDED in ledare/spec/conditions.py).
   double highest = 3;
-  // `highest` over `nominal`, the scale at which a capped test simulates.
+  // `highest` over `nominal`, the scale at which a capped supply simulates.
   double scale = 4;
   // What the figures are, and where they come from, as the descriptor
   // answers `signoff.voltages`.
@@ -370,6 +371,10 @@ message SupplyCap {
   // Each of the run's tests that states a supply above `highest`, in the
   // order of their names.
   repeated CappedTest capped = 7;
+  // Each bench measurement instance measured by the run's tests whose own
+  // condition (`at = pvt(supply = ...)`) states a supply above `highest`, in
+  // the order of their names.
+  repeated CappedMeasurement capped_measurements = 8;
 }
 
 message CappedTest {
@@ -377,6 +382,19 @@ message CappedTest {
   // The scales of the nominal supply above the cap that it states, in
   // increasing order, each simulated at `SupplyCap.scale`.
   repeated double stated = 2;
+}
+
+// A bench measurement instance whose own condition (`at = pvt(supply = ...)`)
+// states a supply above the PDK's cap.
+message CappedMeasurement {
+  // The bench measurement instance's name, e.g. "gain_high".
+  string instance = 1;
+  // The run's tests that measure this instance, as the report names them
+  // ("test_response"), in the order of their names.
+  repeated string tests = 2;
+  // The scale of the nominal supply above the cap that `at = pvt(...)`
+  // states, simulated at `SupplyCap.scale`.
+  double stated = 3;
 }
 
 message ExpectationSummary {

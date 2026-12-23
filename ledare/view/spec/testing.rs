@@ -306,6 +306,66 @@ pub(crate) fn made_of_bench(
     all_curves: bool,
     saved_curves: bool,
 ) -> Result<BenchView, Vec<String>> {
+    made_of_bench_on(
+        bench,
+        spec,
+        pdk(),
+        schematic,
+        extracted,
+        unsimulated,
+        all_curves,
+        saved_curves,
+    )
+}
+
+/// A PDK as [`pdk`]'s whose core devices allow at most 1.95 V, as
+/// sky130A's, so that a supply above 1.95 / 1.8 of nominal is capped.
+pub(crate) fn capped_pdk() -> Pdk {
+    use pdk_rust_proto::ledare::{
+        DescriptorSignoff, MosfetVoltages, TerminalVoltages, VoltageFigure, VoltageFigures,
+        Voltages, voltage_figure, voltages,
+    };
+    Pdk {
+        signoff: MessageField::some(DescriptorSignoff {
+            voltages: MessageField::some(Voltages {
+                answer: Some(voltages::Answer::Limits(Box::new(VoltageFigures {
+                    mosfets: vec![MosfetVoltages {
+                        device_class: "core".to_string(),
+                        nmos: MessageField::some(TerminalVoltages {
+                            drain_source: MessageField::some(VoltageFigure {
+                                figure: Some(voltage_figure::Figure::AtMost(Box::new(Quantity {
+                                    value: Some(1.95),
+                                    unit: Some("V".to_string()),
+                                    ..Default::default()
+                                }))),
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        ..pdk()
+    }
+}
+
+/// The view of `bench` and `spec` on `pdk`, as [`made_of_bench`] makes it.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn made_of_bench_on(
+    bench: &'static str,
+    spec: &'static str,
+    pdk: Pdk,
+    schematic: Option<crate::results::Check>,
+    extracted: Option<crate::results::Check>,
+    unsimulated: Vec<(String, String)>,
+    all_curves: bool,
+    saved_curves: bool,
+) -> Result<BenchView, Vec<String>> {
     let text = bench;
     let descriptors = descriptors();
     let pool = Arc::new(DescriptorPool::new(descriptors.clone()).expect("a pool"));
@@ -409,7 +469,7 @@ pub(crate) fn made_of_bench(
             circuit: package,
             parameters,
             requirements,
-            pdk: pdk(),
+            pdk,
             scenes,
             schematic,
             extracted,

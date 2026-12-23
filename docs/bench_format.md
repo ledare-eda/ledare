@@ -777,7 +777,11 @@ parameters by keyword, each a field of its parameters message:
 - `at = pvt(corner = "tt", temperature = 27, supply = 1.0)` measures at that
   condition rather than its test's, and `doc = "..."` describes the instance
   (below): so a type's parameters have no field named `at` or `doc`, which the
-  checker refuses.
+  checker refuses. An explicit `supply` above the highest supply that the PDK's
+  voltage figures allow is lowered to that cap, just as a test's `supplies(...)`
+  are, and each lowered instance measured by the check's tests is reported in
+  `SpecReport.supply_cap` with both the requested and applied supply; a supply
+  at or below the cap stays unchanged and unreported.
 
 #### Binding a source role to a port group
 

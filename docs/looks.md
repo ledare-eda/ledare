@@ -659,7 +659,9 @@ look(
   writes its own and sweeps none.
 
 - **`at = pvt(...)` moves the condition that the call simulates at**, which
-  `calls.arrow` and `<name>_plan` give beside the condition as written:
+  `calls.arrow` and `<name>_plan` give beside the condition as written; an
+  explicit `supply` above the PDK's voltage cap is lowered to that cap, just as
+  a test's or query's `supplies(...)` are:
 
   ```text
     call late/0/late_large/0
@@ -1287,7 +1289,7 @@ quantity's column states its unit in its field's metadata,
 | `activity` | The activity, of an activity's query; else null. |
 | `index`, `sample` | The condition's place in the test's full list, the query's conditions or the pool's of the activity, and the sample's in its whole population, each from 0; `sample` null of an activity's. |
 | `corner`, `passive_corner`, `temperature`, `supply`, each axis of the block's own, `gradient` | The condition as the spec wrote it: the temperature in degC, the supply as a fraction of the nominal, an axis in the unit that its field states. `gradient` is a gradient's case, else null. |
-| `simulated_corner`, `simulated_passive_corner`, `simulated_temperature`, `simulated_supply`, `simulated_<axis>`, `simulated_gradient` | The condition as it was simulated, which differs where an instance states `at = pvt(...)`, and of an activity's in the passive corner where one simulation stands for several conditions. |
+| `simulated_corner`, `simulated_passive_corner`, `simulated_temperature`, `simulated_supply`, `simulated_<axis>`, `simulated_gradient` | The condition as it was simulated, which differs where an instance states `at = pvt(...)` (with any explicit supply above the PDK's voltage cap lowered to the cap), and of an activity's in the passive corner where one simulation stands for several conditions. |
 | `seed` | The Monte Carlo sample's seed, or null. |
 | `status` | `measured`; `refused` where the type's extraction refused the call; `aborted` where an analysis of one of the call's simulations aborted; or `failed after` where its analyses only followed an abort in the same reading of the circuit, which may be another call's. A call of several simulations is `aborted` where any of them is. An activity's, which no type extracts, is `measured` where its simulation completed. |
 | `error` | The refusal's words, ngspice's of an abort, or null. |

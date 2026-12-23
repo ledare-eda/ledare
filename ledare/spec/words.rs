@@ -363,16 +363,20 @@ pub fn describe_group(group: &Group, groups: i32) -> Vec<String> {
     found
 }
 
-/// The cap on the supplies that `report`'s tests state, and the tests
-/// whose supplies it lowered, grouped by the scales that they state, as a
-/// dict of tuples of floats groups them, -0.0 with 0.0 and no NaN with
-/// another, in the order that first names them: "On sky130A, a supply above
-/// 1.95 V, 1.083 of the core devices' nominal 1.8 V, is capped there, ...:
-/// delay and static_levels state 1.1 of nominal."; None where the cap
-/// lowers no test's supply.
+/// The cap on the supplies that `report`'s tests and bench measurement
+/// instances state, and the tests and instances whose supplies it lowered:
+/// tests grouped by the scales that they state, as a dict of tuples of
+/// floats groups them, -0.0 with 0.0 and no NaN with another, in the order
+/// that first names them, followed by each capped bench measurement
+/// instance with the tests that measure it and its stated scale: "On
+/// sky130A, a supply above 1.95 V, 1.083 of the core devices' nominal
+/// 1.8 V, is capped there, ...: delay and static_levels state 1.1 of
+/// nominal; measurement gain_high (in response) states 1.2 of nominal.";
+/// None where the cap lowers neither any test's nor any measurement
+/// instance's supply.
 pub fn describe_supply_cap(report: &SpecReport) -> Result<Option<String>, Fault> {
     let cap = &*report.supply_cap;
-    if cap.capped.is_empty() {
+    if cap.capped.is_empty() && cap.capped_measurements.is_empty() {
         return Ok(None);
     }
     let mut stated: Vec<(&[f64], Vec<&str>)> = Vec::new();
@@ -387,7 +391,7 @@ pub fn describe_supply_cap(report: &SpecReport) -> Result<Option<String>, Fault>
             None => stated.push((&test.stated, vec![name])),
         }
     }
-    let which = stated
+    let mut parts: Vec<String> = stated
         .iter()
         .map(|(scales, tests)| {
             let scales: Vec<String> = scales.iter().map(|scale| format_g(*scale)).collect();
@@ -398,8 +402,22 @@ pub fn describe_supply_cap(report: &SpecReport) -> Result<Option<String>, Fault>
                 listed(&scales)?
             ))
         })
-        .collect::<Result<Vec<_>, Fault>>()?
-        .join("; ");
+        .collect::<Result<Vec<_>, Fault>>()?;
+    for measurement in &cap.capped_measurements {
+        let tests: Vec<&str> = measurement
+            .tests
+            .iter()
+            .map(|test| test.strip_prefix("test_").unwrap_or(test))
+            .collect();
+        // Recorded only of a test that measures it, so `tests` is never empty.
+        parts.push(format!(
+            "measurement {} (in {}) states {} of nominal",
+            measurement.instance,
+            listed(&tests)?,
+            format_g(measurement.stated)
+        ));
+    }
+    let which = parts.join("; ");
     let kind = match cap.kind.as_known() {
         Some(voltage_figures::Kind::RELIABILITY) => "its limits for their life",
         Some(voltage_figures::Kind::MODEL_VALIDITY) => "where its models of them are valid",
@@ -418,12 +436,13 @@ pub fn describe_supply_cap(report: &SpecReport) -> Result<Option<String>, Fault>
 }
 
 /// The cap on the supplies of `reports`, of one block on one PDK, with the
-/// tests that it lowers in any of them, each once, where first named, in
-/// their order; None where none records a cap. A check before layout
-/// records the tests that it runs, and the check after layout those that
-/// the check before layout leaves to it too (decisions/specs.md, "A spec
-/// check before layout reads none of the block's layout, ..."), so that
-/// the tables say every capped test once.
+/// tests and bench measurement instances that it lowers in any of them,
+/// each once, where first named, in their order; None where none records a
+/// cap. A check before layout records the tests and instances that it runs,
+/// and the check after layout those that the check before layout leaves to
+/// it too (decisions/specs.md, "A spec check before layout reads none of
+/// the block's layout, ..."), so that the tables say every capped test and
+/// measurement instance once.
 pub fn merged_supply_cap<'a>(
     reports: impl IntoIterator<Item = &'a SpecReport>,
 ) -> Option<SupplyCap> {
@@ -434,11 +453,28 @@ pub fn merged_supply_cap<'a>(
         };
         let into = merged.get_or_insert_with(|| SupplyCap {
             capped: Vec::new(),
+            capped_measurements: Vec::new(),
             ..cap.clone()
         });
         for test in &cap.capped {
             if !into.capped.iter().any(|known| known.test == test.test) {
                 into.capped.push(test.clone());
+            }
+        }
+        for measurement in &cap.capped_measurements {
+            match into
+                .capped_measurements
+                .iter_mut()
+                .find(|known| known.instance == measurement.instance)
+            {
+                Some(known) => {
+                    for test in &measurement.tests {
+                        if !known.tests.contains(test) {
+                            known.tests.push(test.clone());
+                        }
+                    }
+                }
+                None => into.capped_measurements.push(measurement.clone()),
             }
         }
     }
@@ -448,7 +484,7 @@ pub fn merged_supply_cap<'a>(
 /// The cap on the supplies of each PDK of `reports`, in the order that
 /// first names them, of its reports merged (`merged_supply_cap`), as
 /// `describe_supply_cap` says it: one sentence a PDK, None where the cap
-/// lowers no test's supply.
+/// lowers no test's supply and no measurement's own.
 pub fn describe_supply_caps(reports: &[SpecReport]) -> Result<Vec<String>, Fault> {
     let mut pdks: Vec<&str> = Vec::new();
     for report in reports {

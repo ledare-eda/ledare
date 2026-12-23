@@ -86,8 +86,9 @@ three conditions, also where the block lists the expectation under `postlayout`,
 as a sweep doesn't read the block's exceptions file. A floor's cell, such as
 `energy`'s, is its least value, nearest its limit. Under the table are its
 legend and the sentences of what the reports rest on: the cap on the supplies
-that a test states, the mismatches and the stress of Ledare's choosing, and the
-estimates of a check's figures that a column counts against.
+that a test or a measurement's own condition states, the mismatches and the
+stress of Ledare's choosing, and the estimates of a check's figures that a
+column counts against.
 
 ## The columns
 

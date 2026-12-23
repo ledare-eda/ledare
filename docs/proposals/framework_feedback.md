@@ -145,14 +145,6 @@ had isn't recorded: it comes back if it costs again.
   recomputes its worst condition by Gear and reports both figures, so that a
   method that moves the figure shows where it does.
 
-- **A measurement's explicit supply can exceed the test's supply cap** (commit
-  0bfafa383). A test's conditions go through `Conditions.resolve`, which caps
-  their supplies at the PDK's voltage limit. A measurement instance in a
-  `.bench` can set its own condition with `at = pvt(...)`. The runner uses that
-  condition as stated. *Proposal:* apply the same cap to explicit measurement
-  conditions and report the requested and applied supply when they differ.
-  [Runner conditions](../internal/decisions/specs.md#the-runner).
-
 - **A run between two vias can collapse while a rail extends in its place**
   (commit 18d176680). In an earlier Miller OTA layout, an `m2` run between a
   step and a landing beyond a rail's bracket drew at zero length. The rail's

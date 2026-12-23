@@ -710,7 +710,15 @@ fn measurement_card(m: &proto::Measurement) -> Markup {
                 dt { "type" } dd { code { (m.r#type) } }
                 dt { "fixture" } dd { (fixture_use_markup(m.fixture.as_option())) }
                 @if !m.at.is_empty() {
-                    dt { "at" } dd { code { (m.at) } span.note { " its own condition, whatever its test's" } }
+                    dt { "at" } dd {
+                        code { (m.at) }
+                        span.note {
+                            " its own condition, whatever its test's"
+                            @if !m.at_cap_note.is_empty() {
+                                "; " (m.at_cap_note)
+                            }
+                        }
+                    }
                 }
             }
             @if !m.arguments.is_empty() {

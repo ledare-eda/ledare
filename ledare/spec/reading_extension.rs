@@ -125,7 +125,8 @@ mod _reading {
     }
 
     /// The cap on the supplies of each PDK of `reports`, its reports'
-    /// capped tests merged, a sentence a PDK whose cap lowers a test's.
+    /// capped tests and measurements merged, a sentence a PDK whose cap
+    /// lowers a test's supply or a measurement's own.
     #[pyfunction]
     fn describe_supply_caps(reports: Vec<Vec<u8>>) -> PyResult<Vec<String>> {
         let reports = reports
