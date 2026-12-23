@@ -625,6 +625,8 @@ fn lvs_s_words_of_the_extraction_s_warnings() {
                 "The extraction warns, so what LVS compared may not be the layout as drawn:"
                     .to_string(),
                 "  device missing 1 terminal, at (-1.005, 0) to (0.15, 2) um".to_string(),
+                "The extraction's warnings fail LVS, whatever netgen's report says of the netlists"
+                    .to_string(),
                 "See netgen's report, lvs.report in the test's outputs".to_string(),
             ],
             false

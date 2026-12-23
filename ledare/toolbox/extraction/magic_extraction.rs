@@ -5,8 +5,9 @@
 //! extraction with parasitics (extract.rs) each run it: a script of theirs in
 //! batch Magic (`eda::run_magic`), and what Magic warned of as it extracted,
 //! which it keeps as feedback entries, each a text on a box of the layout,
-//! and prints no more of than their number (decisions/signoff.md, "Any
-//! warning of Magic's extraction fails LVS, ...").
+//! and prints no more of than their number (decisions/signoff.md, "A
+//! feedback entry of Magic's extraction fails LVS, ..."). What Magic only
+//! prints, and keeps no entry of, isn't read here.
 
 use std::ffi::OsString;
 use std::fmt;

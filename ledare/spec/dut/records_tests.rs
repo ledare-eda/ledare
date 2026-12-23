@@ -434,6 +434,24 @@ fn extracted_refuses_lvs_mismatches_and_formats_not_simulated() {
         );
     }
 
+    // netgen matches, but the extraction warns: the refusal names the
+    // warning, not netgen's result.
+    let mut warned = passing_lvs(&schematic.top, "5c1e");
+    warned.netlists_match = false;
+    warned.result = "Circuits match uniquely.".to_string();
+    warned.warnings = vec![
+        lvs_report_rust_proto::ledare::ExtractionWarning {
+            text: "device missing 1 terminal".to_string(),
+            ..Default::default()
+        };
+        2
+    ];
+    assert_eq!(
+        require_lvs(&warned).unwrap_err().to_string(),
+        "the layout of cell doesn't pass LVS (Magic's extraction warns: device missing 1 \
+         terminal (and 1 more)), so its extracted netlist doesn't describe the block"
+    );
+
     // Wrong LVS cell.
     let wrong_cell = passing_lvs("other", "5c1e");
     let err = of_extraction(&schematic, &extraction, &wrong_cell).unwrap_err();

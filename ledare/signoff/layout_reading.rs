@@ -1057,6 +1057,13 @@ pub fn lvs_lines(report: &LvsReport) -> (Vec<String>, bool) {
     );
     let passed = report.netlists_match && report.properties_match;
     if !passed {
+        if !report.warnings.is_empty() {
+            lines.push(
+                "The extraction's warnings fail LVS, whatever netgen's report says of the \
+                 netlists"
+                    .to_string(),
+            );
+        }
         lines.push("See netgen's report, lvs.report in the test's outputs".to_string());
     }
     (lines, passed)

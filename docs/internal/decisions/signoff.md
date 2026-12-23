@@ -2278,25 +2278,31 @@ format); removing `Verification.magicrc` and `netgen_setup` from `pdk.proto` in
 the same change (would alter the compiled descriptor bytes and rerun ~12,900
 downstream actions).
 
-**Any warning of Magic's extraction fails LVS, and stops the extraction with
-parasitics; no block lists one.** Magic keeps what it warns of as it extracts, a
-device that misses a terminal or a node without a name, as feedback entries, a
-text and a box each, and prints only their number. netgen can't see what they
-say: a dummy switch whose two sides one diffusion joins round its gate's end is
-extracted with all of its diffusion on its drain and none on its source
-(`as=0`), and matches uniquely. One crate runs each of Magic's extractions, for
-LVS and, twice, with parasitics (toolbox/extraction/magic_extraction.rs): it has
-Magic save its feedback after the caller's script (`feedback save`), reads each
-entry with its place in the top cell's frame, and refuses a run whose feedback
-is missing or isn't as many entries as Magic counts, so that none read is none
-warned of. LVS's report holds them (`LvsReport.warnings`), and each makes
-`netlists_match` false, as a capacitor of another size makes `properties_match`,
-so that every reader of the verdict, the post-layout checks and a parent's among
-them, takes the layout as one that fails LVS; the test and the sign-off table
-print each with its place. The extraction with parasitics fails instead, naming
-the GDS, the PDK and each warning, as it does for a pin on nothing: its result
-is what simulations read, and nothing may simulate a netlist that may not be of
-the layout as drawn.
+**A feedback entry of Magic's extraction fails LVS, and stops the extraction
+with parasitics; no block lists one.** Magic keeps much of what it warns of as
+it extracts, a device that misses a terminal or a node without a name, as
+feedback entries, a text and a box each, and prints only their number. netgen
+can't see what they say: a dummy switch whose two sides one diffusion joins
+round its gate's end is extracted with all of its diffusion on its drain and
+none on its source (`as=0`), and matches uniquely. One crate runs each of
+Magic's extractions, for LVS and, twice, with parasitics
+(toolbox/extraction/magic_extraction.rs): it has Magic save its feedback after
+the caller's script (`feedback save`), reads each entry with its place in the
+top cell's frame, and refuses a run whose feedback is missing or isn't as many
+entries as Magic counts, so that none read is none warned of. LVS's report holds
+them (`LvsReport.warnings`), and each makes `netlists_match` false, as a
+capacitor of another size makes `properties_match`, so that every reader of the
+verdict, the post-layout checks and a parent's among them, takes the layout as
+one that fails LVS; the test prints each with its place, and a refusal of the
+layout as unverified names the first. (The sign-off table can print them too,
+but it reads the extraction with parasitics, which a flat layout that warns has
+stopped.) The extraction with parasitics fails instead, naming the GDS, the PDK
+and each warning, as it does for a pin on nothing: its result is what
+simulations read, and nothing may simulate a netlist that may not be of the
+layout as drawn. What Magic only prints, and keeps no entry of, is not checked:
+"Device has multiple lengths", "No matching extraction type for device", ports
+that are electrically shorted, and extresist's "Missing terminal connection of
+device"; a scan of Magic's log for those would be a check of its own.
 
 No warning is a block's to accept, as nothing else of LVS's is: on 2026-12-23 no
 block's layout left one on either PDK, nor did any other of the 707 that the
