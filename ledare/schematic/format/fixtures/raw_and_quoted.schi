@@ -14,5 +14,5 @@ schematic(
         ''',
     ),
     parts = {"M1": nmos("core", size = p().input, at = (10, 10), doc = 'It\'s "quoted".')},
-    labels = [label(net('a'), at = pin('M1.g')), label(net('vss'), at = pin('M1.b'))],
+    labels = [label(net('a'), at = term('M1.g')), label(net('vss'), at = term('M1.b'))],
 )

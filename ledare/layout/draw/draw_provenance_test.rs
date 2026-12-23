@@ -6526,7 +6526,7 @@ fn copying_grouped_multi_pin_checked_child_site_preserves_backing_pins_and_scope
                 name: "y".to_string(),
                 sites: vec![AuthoredSite {
                     leaves: vec![AuthoredAccessLeaf {
-                        label: "site(pin(\"X1.y\"))".to_string(),
+                        label: "site(port(\"X1.y\"))".to_string(),
                         kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
                             AuthoredChildSite {
                                 contact: "cells.X1.y".to_string(),
@@ -6904,7 +6904,7 @@ fn private_cut_l_shaped_site_quarter_turn_and_mirror_turn_forward_cleanly() {
                     name: "d".into(),
                     sites: vec![AuthoredSite {
                         leaves: vec![AuthoredAccessLeaf {
-                            label: "forward(pin(\"X1.d\"))".into(),
+                            label: "forward(port(\"X1.d\"))".into(),
                             kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
                                 AuthoredChildSite {
                                     contact: "r_cut.cut.d".into(),

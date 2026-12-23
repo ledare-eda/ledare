@@ -17,7 +17,7 @@ def layout():
     x_joint = junction("nmos.x.sd.diode_joint", layer = "m1")
     segment("nmos.x.sd.diode", contacts(nmos, net("x"))[0], x_joint, layer = "m1", direction = "up")
     segment("nmos.x.sd.diode_bus", x_joint, gate(nmos, net("x"))[0], layer = "m1", direction = "right")
-    g_rail = terminal("ground.rail.0", source = "ground.rail")
+    g_rail = route_point("ground.rail.0", source = "ground.rail")
     s_strap = segment("nmos.s.sd.strap", contacts(nmos, net("s"))[0], g_rail, layer = "m1", direction = "down")
     y_end = junction("end.C29.nmos+1", layer = "m2")
     y_wire = segment("wire.nmos+1.C22-C29", y_acc.landing, y_end, layer = "m2", direction = "right")

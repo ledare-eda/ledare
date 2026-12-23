@@ -94,7 +94,7 @@ function readNets(row) {
       names.forEach((name, k) => {
         if (binds === "net")
           for (const port of ports[name] || []) found.add(port.toLowerCase());
-        // A probe of a device's terminal or an instance's pin reads the
+        // A probe of a device's terminal or an instance's port reads the
         // net that it is on (`on`).
         else if (binds === "probe" && on && on[k])
           found.add(on[k].toLowerCase());
@@ -370,7 +370,7 @@ function shareSaid(name, path, point, provenance) {
 
 // What a level inside the block's instances shows of `point`: `inside`
 // the instances entered from the block's own drawing, `modules` the levels
-// that the page holds (the block's the first), each instance's pins' nets
+// that the page holds (the block's the first), each instance's ports' nets
 // the parent's (schematic view's `shared_levels`). A net of the level is
 // read (`read`) as the instance's own, `x<dut>.x1/mid`, which the capture
 // keeps before layout and after it alike (op.rs, `nested_net`), or, of the

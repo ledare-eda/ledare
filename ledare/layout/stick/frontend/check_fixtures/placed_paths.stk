@@ -12,9 +12,9 @@ def core():
     return layout(
         interface = interface(
             exports = [
-                forward(pin("XD.p")),
-                forward(pin("XD.n")),
-                forward(pin("XD.vss")),
+                forward(port("XD.p")),
+                forward(port("XD.n")),
+                forward(port("XD.vss")),
             ],
         ),
         frames = [
@@ -40,10 +40,10 @@ def core():
 layout(
     interface = interface(
         exports = [
-            forward(pin("XC.p")),
-            forward(pin("XC.n")),
-            forward(pin("XD.p")),
-            forward(pin("XD.n")),
+            forward(port("XC.p")),
+            forward(port("XC.n")),
+            forward(port("XD.p")),
+            forward(port("XD.n")),
             expose(
                 port("vss"),
                 sites = {"c": contact_set(c, net("vss")), "k": contact_set(k, net("vss"))},

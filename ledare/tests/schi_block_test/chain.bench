@@ -13,16 +13,16 @@ biased = fixture(
         ),
     },
     wires = [
-        wire(net("vin"), [pin("VIN.p"), pin("DUT.vin")]),
+        wire(net("vin"), [term("VIN.p"), port("DUT.vin")]),
     ],
     labels = [
         label(net("vin"), at = (10, 10), side = "top"),
-        label(net("vout"), at = pin("DUT.vout"), side = "right"),
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vss"), at = pin("VDD.n")),
-        label(net("vss"), at = pin("VIN.n")),
-        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vout"), at = port("DUT.vout"), side = "right"),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vss"), at = term("VDD.n")),
+        label(net("vss"), at = term("VIN.n")),
+        label(net("vss"), at = port("DUT.vss")),
     ],
     doc = "The two stages on the supply, the first one's input at half of it.",
 )

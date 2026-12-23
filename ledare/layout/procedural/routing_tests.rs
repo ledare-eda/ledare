@@ -30,28 +30,28 @@ fn graph(routing: &str) -> String {
 fn the_routing_words_refuse_their_arguments_in_their_words() {
     for (routing, message) in [
         (
-            "terminal(1, source = \"top.rail\")",
-            "`name` is an int: the terminal's name, a str",
+            "route_point(1, source = \"top.rail\")",
+            "`name` is an int: the route point's name, a str",
         ),
         (
-            "terminal(\"\", source = \"top.rail\")",
-            "`name` is \"\": a terminal's name is a str of one character or more",
+            "route_point(\"\", source = \"top.rail\")",
+            "`name` is \"\": a route point's name is a str of one character or more",
         ),
         (
-            "terminal(\"$t\", source = \"top.rail\")",
+            "route_point(\"$t\", source = \"top.rail\")",
             "`name` is \"$t\": a name that begins with `$` is the lowering's own",
         ),
         (
-            "terminal(\"t\")",
-            "`terminal` takes `source = `, which is left out",
+            "route_point(\"t\")",
+            "`route_point` takes `source = `, which is left out",
         ),
         (
-            "terminal(\"t\", source = \"top.rial\")",
+            "route_point(\"t\", source = \"top.rial\")",
             "`source` is \"top.rial\", which is no pin of the placed rows: the nearest is \
              `top.rail`",
         ),
         (
-            "terminal(\"t\", source = \"top.rail\", native_area = 1)",
+            "route_point(\"t\", source = \"top.rail\", native_area = 1)",
             "`native_area` is 1: False, True or \"auto\"",
         ),
         (
@@ -65,7 +65,7 @@ fn the_routing_words_refuse_their_arguments_in_their_words() {
         ),
         (
             "contacts(ground, net(\"vss\"))",
-            "the contacts of `ground` on \"vss\" are none as the rows are placed: a terminal of \
+            "the contacts of `ground` on \"vss\" are none as the rows are placed: a route point of \
              its rail's pin, `ground.rail`, joins it",
         ),
         (
@@ -88,7 +88,7 @@ fn the_routing_words_refuse_their_arguments_in_their_words() {
         ),
         (
             "segment(\"s\", rows, rows, layer = \"m1\", direction = \"up\")",
-            "`start` is a placed_rows: a point, a terminal, a junction, a via or a boundary",
+            "`start` is a placed_rows: a point, a route point, a junction, a via or a boundary",
         ),
         (
             "j = junction(\"j\", layer = \"m1\")\nsegment(\"s\", j, j, layer = \"m1\", direction \
@@ -108,12 +108,12 @@ fn the_routing_words_refuse_their_arguments_in_their_words() {
         ),
         (
             "[t] = contacts(tail, net(\"tail\"))\naccess(\"a\", t, layer = \"m1\", side = \"up\")",
-            "`layer` is m1: an access rises from its terminal's metal, m1, to a metal above it",
+            "`layer` is m1: an access rises from its route point's metal, m1, to a metal above it",
         ),
         (
             "[t] = contacts(tail, net(\"tail\"))\naccess(\"a\", t, layer = \"m2\", side = \"left\")",
             "`side` is \"left\": \"up\" or \"down\", the side that the escape leaves its \
-             terminal on",
+             route point on",
         ),
         (
             "left_of(junction(\"j\", layer = \"m1\"))",
@@ -127,7 +127,7 @@ fn the_routing_words_refuse_their_arguments_in_their_words() {
 #[test]
 fn a_word_that_reads_the_placed_rows_is_refused_before_them() {
     for word in [
-        "terminal(\"t\", source = \"top.rail\")",
+        "route_point(\"t\", source = \"top.rail\")",
         "contacts(pair, net(\"tail\"))",
         "gate(pair, net(\"inp\"))",
         "bound(pair)",
@@ -196,7 +196,7 @@ fn a_keyword_written_none_is_left_out() {
     // Each optional keyword, None, as at its default.
     let shown = graph(
         "[bias] = gate(tail, net(\"bias\"))\n\
-         t = terminal(\"t\", source = \"top.rail\", native_area = None)\n\
+         t = route_point(\"t\", source = \"top.rail\", native_area = None)\n\
          j = junction(\"j\", layer = \"m2\", reaching = None)\n\
          v = via(\"v\", bottom = \"m1\", top = \"m2\", at = t, cuts = None)\n\
          s = segment(\"s\", j, v, layer = \"m2\", direction = \"up\", min_width = None, continues = None)\n\
@@ -334,8 +334,8 @@ fn an_access_refuses_its_landing_and_envelope_in_its_words() {
         ),
         (
             "access(\"p\", outp, side = \"up\", landing = high)",
-            "`landing` is the via `high`, m2 to m3, and the terminal `pair.outp.sd.3` is on m1: \
-             an access's escape runs on its terminal's metal to its landing, a via from that \
+            "`landing` is the via `high`, m2 to m3, and the route point `pair.outp.sd.3` is on m1: \
+             an access's escape runs on its route point's metal to its landing, a via from that \
              metal",
         ),
         (

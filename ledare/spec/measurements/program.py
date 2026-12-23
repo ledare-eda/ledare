@@ -112,7 +112,7 @@ def _simulations(
     simulation, with its name, and the state are taken at once
     (`planned_proto`, `state_proto`), so that nothing that the type holds
     or calls changes the plan; each probe that `fixture` reads a voltage at,
-    a device's terminal or an instance's pin (`Fixture.readings`), among
+    a device's terminal or an instance's port (`Fixture.readings`), among
     its simulation's readings."""
     if type(plan) is Step:
         if not search:

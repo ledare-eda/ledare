@@ -198,7 +198,7 @@ block's bench and spec are data, ...";
 [procedural layouts](decisions/routing.md#procedural-layouts).
 
 **What an authored file names of a circuit says its kind,** `net("tail")`,
-`pin("M1.d")`, `part("M1")`, so that a reviewer needs no word's signature to
+`term("M1.d")`, `part("M1")`, so that a reviewer needs no word's signature to
 tell what a name is of. Schematics, benches, specs, looks, stick diagrams and
 layout scripts are written so
 ([the proposal](../proposals/done/explicit_references.md)).

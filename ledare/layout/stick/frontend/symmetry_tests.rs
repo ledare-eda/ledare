@@ -314,11 +314,11 @@ def comparator():
             exports = [
                 expose(net(\"topp\"), edge_part(tp, \"top\")),
                 expose(net(\"topn\"), edge_part(tn, \"top\")),
-                forward(pin(\"XC.clk\")),
-                forward(pin(\"XC.outn\")),
-                forward(pin(\"XC.outp\")),
-                forward(pin(\"XC.vdd\")),
-                forward(pin(\"XC.vss\")),
+                forward(port(\"XC.clk\")),
+                forward(port(\"XC.outn\")),
+                forward(port(\"XC.outp\")),
+                forward(port(\"XC.vdd\")),
+                forward(port(\"XC.vss\")),
             ],
         ),
     )

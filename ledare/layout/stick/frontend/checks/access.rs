@@ -17,7 +17,7 @@ use super::Checker;
 mod tests;
 
 impl<'a> Checker<'a> {
-    /// Check a `site(pin("X1.vdd")[, key = "left"])` reference. When `expected_net` is
+    /// Check a `site(port("X1.vdd")[, key = "left"])` reference. When `expected_net` is
     /// `Some`, verify that `X1.vdd` connects to that net in the schematic.
     pub(super) fn check_site_pin(
         &mut self,

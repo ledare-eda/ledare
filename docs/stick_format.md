@@ -104,10 +104,10 @@ stands as a value by itself: the block's parameters are `p()` and the PDK's name
 is `pdk()`. Python's own words (`in`, `is`, `if`, `not`, ...) can't be names.
 
 What the block's schematic names is written as a **reference**, which says what
-kind of thing it names: `net("inp")`, `pin("X1.y")`, `part("M1")`, `port("inp")`
-and `port_group("bits")` (see [Types](#types)). The names in it are the
-schematic's, so `net("inp")` stands beside a column labelled `inp` without
-confusion.
+kind of thing it names: `net("inp")`, `port("X1.y")`, `part("M1")`,
+`port("inp")` and `port_group("bits")` (see [Types](#types)). The names in it
+are the schematic's, so `net("inp")` stands beside a column labelled `inp`
+without confusion.
 
 A quoted string alone is a fixed value or a name of another kind: the devices in
 a row's pattern (`"M1 M2 | M2 M1"`), a layer (`"m2"`), an edge (`"top"`), a side
@@ -505,11 +505,12 @@ checked in each variant:
 
 | Type | Written | Names |
 | -- | -- | -- |
-| `Net` | `net("inp")` | a net of the block's schematic by its one name (`net("M1.d")` too); another pin on it is refused with the name to write |
-| `Pin` | `pin("X3.y")` | a schematic pin, an instance's port or a passive device's contact terminal (`pin("R1.b")`) |
+| `Net` | `net("inp")` | a net of the block's schematic by its one name (`net("M1.d")` too); another terminal or port on it is refused with the name to write |
+| `PartPort` | `port("X3.y")` | a port of an instance |
+| `Terminal` | `term("R1.b")` | a terminal of a device: here a passive one's, as a row's strings place its transistors |
 | `Part` | `part("M1")` | a device of the schematic, or an instance of a block in it |
 | `Member` | `part("M1")`, `part("X1/M1")` | a `Part`, or a device inside a placed block by its path |
-| `Port` | `port("inp")` | a port of the block, which its schematic declares. A subcell has none: its `interface` names the nets that leave it, `net("tail")` |
+| `OwnPort` | `port("inp")` | a port of the block, which its schematic declares. A subcell has none: its `interface` names the nets that leave it, `net("tail")` |
 | `PortGroup` | `port_group("bits")` | an ordered port group of the block's own schematic |
 
 A string where a reference belongs is refused with the reference to write, and
@@ -569,9 +570,10 @@ Unions of kinds that the signatures use:
 
 ### Joins
 
-- `Join` = `Ref<Column>` | `Via` | `contacts(...)` | `gate(...)` | `Part` |
-  `end()`. All but the first are definitions.
-- `Part` = `inner(contacts(...) | gate(...) | Part, F<Int> = 1)` | `outer(...)`:
+- `Join` = `Ref<Column>` | `Via` | `contacts(...)` | `gate(...)` |
+  `JoinSelection` | `end()`. All but the first are definitions.
+- `JoinSelection` =
+  `inner(contacts(...) | gate(...) | JoinSelection, F<Int> = 1)` | `outer(...)`:
   a wire's join on a part of a half's contacts or gate straps (see
   [Halves](#halves)), which a rail and a strap don't take.
 - `JoinItem` = `Join` | `[Join, ...]`, one level of brackets; `end()` stands
@@ -845,12 +847,13 @@ keywords. A keyword with no default must be written. `[T]` is a literal list.
 Entries take `when` and `why` besides (see
 [Entries and conditions](#entries-and-conditions)).
 
-Two marks for absence:
+Three marks for absence:
 
 - `F<T>? = default`: a keyword that may be left out. `None`, written or
   computed, is as if not written, and the default holds.
 - `F<T?>` with no default: it must be written, and a `None` value removes the
   statement in that variant.
+- `T = ...`: a keyword that may be left out, and takes no `None`.
 
 Wires are on `"m1"` to `"m5"`, and `allow_min_space` may also name a PDK layer
 that is not a metal, such as `"diff"`. A rail is on m1, and unless `layer =`
@@ -1018,7 +1021,7 @@ cell port that exports several shapes. On a row of schematic instances
 `contact_set(...)` can narrow by schematic pin with `only = [...]` or
 `without = [...]` (see [Wires and joins](#wires-and-joins)). A script takes
 contacts by their place in `contacts(row, net)`'s list, or by name with
-`terminal(name, source = ...)`
+`route_point(name, source = ...)`
 ([procedural_layouts.md](procedural_layouts.md#rows-of-cells)).
 
 ```
@@ -1162,9 +1165,9 @@ width and length swapped, as Magic reads them, and the extraction that
 post-layout simulation reads gives it back the schematic's. A terminal is named
 by its net: `contacts(chain)` in a strap on `out` names every terminal of `out`
 in the row; `only = [...]` or `without = [...]` narrows it by schematic pin
-(such as `[pin("R1.b")]` or `[pin("C1.a")]`, never a resistor's or diode's body
-rail; on `capacitor_units`, `pin("C1.a")` or `pin("C1.b")` matches every unit of
-`C1` in the row or named half).
+(such as `[term("R1.b")]` or `[term("C1.a")]`, never a resistor's or diode's
+body rail; on `capacitor_units`, `term("C1.a")` or `term("C1.b")` matches every
+unit of `C1` in the row or named half).
 
 A row of resistors brings its own tap, below it (`tap = "down"`) or above it
 (`tap = "up"`), whose metal 1 rail is the units' body. `tap` must be written, as
@@ -1382,8 +1385,8 @@ through the schematic's connections, as it names a passive row's terminals of a
 net: in the buffer's wire on `mid`, `contacts(stages)` is X1's `y` pin and X2's
 `a` pin. On a row of schematic instances (not a subcell's row), `only = [...]`
 or `without = [...]` narrows `contacts` or `contact_set` by pin (such as
-`only = [pin("X3.y")]` or `without = [pin("X3.y")]`), so a wire can state
-`cuts = "one"` or `no_end_pads` on one instance's pin without changing the
+`only = [port("X3.y")]` or `without = [port("X3.y")]`), so a wire can state
+`cuts = "one"` or `no_end_pads` on one instance's port without changing the
 others, even on an unmirrored row. Every shape of a multi-shape port is of one
 pin and stays together. `contact_set`, the halves `left(row)` and `right(row)`
 of a row whose pattern has a `|`, and the parts `inner` and `outer` of a half's
@@ -1495,7 +1498,7 @@ t_vdd := track(
 takes the comparator's vdd rail on at its own width to the cell's left and right
 edges. In `blocks/dac_comparator/dac_comparator.stk`, the block combines both
 outer runs and the comparator's rail into one full-width continuable site with
-`expose(port("vdd"), union(run_at_end(supply_run, "left"), site(pin("XC.vdd")), run_at_end(supply_run, "right")))`
+`expose(port("vdd"), union(run_at_end(supply_run, "left"), site(port("XC.vdd")), run_at_end(supply_run, "right")))`
 and `continuable(port("vdd"))` in `guarantees` (alternatively, a parent that
 only exposes the outer extensions can export them as two separate sites with
 `expose(port("vdd"), sites = {"left": run_at_end(supply_run, "left"), "right": run_at_end(supply_run, "right")})`,
@@ -1531,8 +1534,8 @@ straps = [
 ```
 
 takes the stage's s rail on at its own width to the cell's top and bottom edges,
-and declaring `expose(port("s"), union(site(pin("X1.s")), s_col))` (or exporting
-its `"top"` and `"bottom"` runs separately with `run_at_end(...)`) in
+and declaring `expose(port("s"), union(site(port("X1.s")), s_col))` (or
+exporting its `"top"` and `"bottom"` runs separately with `run_at_end(...)`) in
 `interface(exports = [...])` exports the continued rail. The column continues
 the rail only where it stands on it at one station alone and no perpendicular
 wire or strap crosses the same station: requesting `continues = True` where the
@@ -1801,22 +1804,22 @@ via(column: Ref<Column>, *, cuts: F<Cuts>? = None) -> Via
 contacts(
     of: ContactsOf,
     *,
-    only: List[Pin] = ...,
-    without: List[Pin] = ...,
+    only: List[PartPort | Terminal] = ...,
+    without: List[PartPort | Terminal] = ...,
     key: str = ...,
     cuts: F<Cuts>? = None,
     continues: F<Bool>? = None,
 ) -> Join
 gate(of: Of, *, cuts: F<Cuts>? = None, head_cuts: F<HeadCuts>? = None) -> Join
-inner(join: contacts(...) | gate(...) | Part, n: F<Int> = 1) -> Part
-outer(join: contacts(...) | gate(...) | Part, n: F<Int> = 1) -> Part
+inner(join: contacts(...) | gate(...) | JoinSelection, n: F<Int> = 1) -> JoinSelection
+outer(join: contacts(...) | gate(...) | JoinSelection, n: F<Int> = 1) -> JoinSelection
 end() -> Join
 contact_set(
     of: ContactsOf,
     net: Net,
     *,
-    only: List[Pin] = ...,
-    without: List[Pin] = ...,
+    only: List[PartPort | Terminal] = ...,
+    without: List[PartPort | Terminal] = ...,
     key: str = ...,
 ) -> ContactSet
 ```
@@ -1879,11 +1882,11 @@ On a row of schematic instances (`cells(...)` with a pattern, not a subcell's
 row) or a passive row (`resistors`, `capacitors`, `capacitor_units`, `diodes`),
 `contacts(...)` (on a wire or a strap, never a rail) and `contact_set(...)`
 accept either `only = [...]` or `without = [...]`: a non-empty list of distinct
-schematic pins on that net (such as `only = [pin("X3.y")]` or
-`without = [pin("X3.y")]`). A wire or strap may take a subset of a row's pins on
-a net, or split the net's pins across disjoint `contacts(...)` joins — for
-example, `contacts(cells, without = [pin("X3.y")])` beside
-`contacts(cells, only = [pin("X3.y")], cuts = "one")` — so `cuts` or
+schematic pins on that net (such as `only = [port("X3.y")]` or
+`without = [port("X3.y")]`). A wire or strap may take a subset of a row's pins
+on a net, or split the net's pins across disjoint `contacts(...)` joins — for
+example, `contacts(cells, without = [port("X3.y")])` beside
+`contacts(cells, only = [port("X3.y")], cuts = "one")` — so `cuts` or
 `no_end_pads(at = [...])` applies to the selected pins alone while connectivity
 stays with `finish` and LVS. Joins of one wire or strap that narrow pins with
 `only` or `without` must name disjoint pins, and a wire may not mix
@@ -1904,7 +1907,7 @@ on each of them, an optional one too, and is refused where one lacks it:
 `contacts(stages, key = "lower")` on another, without listing the row's cells.
 It is how a diagram chooses among the sites of a subcell, whose row has no
 schematic pins to list. One site of one instance is an entry of `only` or
-`without`, `only = [site(pin("X3.vdd"), key = "upper")]`. A join takes one of
+`without`, `only = [site(port("X3.vdd"), key = "upper")]`. A join takes one of
 `only`, `without` and `key`.
 
 A wire runs from the first to the last contact of a `contacts` join. A `gate`
@@ -2637,7 +2640,7 @@ rather than by inline keywords on conductors. Each entry in `exports` is one of:
   schematic and so no ports: it names the net that leaves it instead,
   `expose(net("tail"), access)`, whether or not the net is also a port of the
   block.
-- `forward(pin("inst.port"))` or `forward_group(part("inst"), "group")` —
+- `forward(port("inst.port"))` or `forward_group(part("inst"), "group")` —
   forwards an entire child port (preserving its sites and requirements) or every
   port of a child's schematic port group directly as entries in `exports` (not
   nested inside `expose(...)`).
@@ -2651,7 +2654,7 @@ Access expressions written inside `expose(port("a"), ...)` or
 | `edge_part(thing, "top")` (or `"bottom"`, `"left"`, `"right"`) | The single piece from that edge to the nearest thing joined to it. Needs the same edge in `to`. |
 | `run_at_end(thing, "top")` (or `"bottom"`, `"left"`, `"right"`) | The entire straight run touching that edge (for example, one side of a split or continued rail). Needs the same edge in `to`. |
 | `between_joins(thing, a, b)` | The piece between two things joined to it: two tracks or rails for a column (a rail counts as joined when a strap joins it to the column); two columns beyond one end of a rail; two joins for a wire or a strap, each a column, a join's label, or the join selected by its row, as `gate(nmos)` in `between_joins(w_input, a_pin, gate(nmos))`, which takes the run's net and no `cuts`, `head_cuts` or `continues`. On a diode strap, the path from a contact to a gate strap. Where a wire's or a strap's columns land among the sets in its brackets, which leaves where they stand to the lowering, the pin is the run from the first of the sets' vias that they land between to the last, one rectangle: it may reach beyond `a` and `b`, and a parent lands on it wherever its pad fits and the clearance allows. |
-| `site(pin("inst.port"))`, `site(pin("inst.port"), key = "key")`, or `contact_set(...)` | A single site copied from a placed child cell or private subcell. `key` is the name that the child's author gave a site, and is left out where the pin has one unnamed site (`contact_set(...)` in port access must match exactly one site). |
+| `site(port("inst.port"))`, `site(port("inst.port"), key = "key")`, or `contact_set(...)` | A single site copied from a placed child cell or private subcell. `key` is the name that the child's author gave a site, and is left out where the pin has one unnamed site (`contact_set(...)` in port access must match exactly one site). |
 | `union(a, b, ...)` | One public site combining multiple exported conductor pieces or child sites on the same layer. |
 
 A wire or a column that ends at its pin alone, joined at one end and running to
@@ -2923,7 +2926,7 @@ distances:
   other, a strap's as a wire's, so their order there says nothing: the bracket
   is compared, as written with its sets first and its columns after. Empty
   brackets count as none.
-- A row of cells' pins are a set's contacts, its instances' pins of a net: the
+- A row of cells' pins are a set's contacts, its instances' ports of a net: the
   front end compares them by their row, half and net, on the route's layer
   alone, as it doesn't know on which layer a child's pin stands; the expansion
   pairs them on the placed rows, each pin with the partner net's at its mirror
@@ -3733,7 +3736,7 @@ those checks in some variants.
   out, a literal of the wrong kind;
 - a string where a reference belongs, a reference of a kind that its position
   doesn't take, and a reference whose name isn't of its kind's form, as
-  `pin("X1")` is of no pin's;
+  `term("R1")` is of no terminal's;
 - one cell given to `cells`, a subcell's call, a part or a literal pattern of
   one name, which `cell` takes;
 - a bare name at a definition position, `:=` anywhere but a definition position,
@@ -4135,7 +4138,7 @@ whose shape doesn't read is left as it is, and its diagnostics fail both.
   file without its block's descriptor. A table that doesn't fit on one line is
   broken as a dict is, its key after the closing brace: `}[pdk()]`.
 - `only` and `without` pin lists on `contacts` and `contact_set` in
-  lexicographical order (`only = [pin("X1.d"), pin("X3.y")]`), printed before
+  lexicographical order (`only = [port("X1.d"), port("X3.y")]`), printed before
   `cuts`.
 - A string but a `why` is never broken, and a line may be longer for it. A
   formula that does not fit stands in parentheses, broken before `if` and before

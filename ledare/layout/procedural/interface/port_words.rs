@@ -305,16 +305,16 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
         Ok(eval.heap().alloc(DeclValue { id, word: "expose" }))
     }
 
-    /// Whole-pin forward (`forward(pin("X.p"))`) of a direct schematic child's
+    /// Whole-port forward (`forward(port("X.p"))`) of a direct schematic child's
     /// checked pin across this block or private subcell boundary.
     fn forward<'v>(
-        #[starlark(require = pos)] pin: Value<'v>,
+        #[starlark(require = pos)] port: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "forward")?;
         no_keywords(&call, "forward", kwargs)?;
-        let name = name_of(&call, "`forward`'s `pin`", pin, Reference::Pin)?;
+        let name = name_of(&call, "`forward`'s `port`", port, Reference::PartPort)?;
         let (instance, child_port) = part_and_pin(&name);
         let layout = Layout::of(call.host);
         let id = {
@@ -417,7 +417,7 @@ pub(super) fn port_words(builder: &mut GlobalsBuilder) {
             &keywords,
             &["all_of", "any_of", "all_sites"],
         )?;
-        let port_name = name_of(&call, "`connect`'s `port`", port, Reference::Port)?;
+        let port_name = name_of(&call, "`connect`'s `port`", port, Reference::OwnPort)?;
         let all_of = keywords.given("all_of");
         let any_of = keywords.given("any_of");
         let all_sites = keywords.given("all_sites");

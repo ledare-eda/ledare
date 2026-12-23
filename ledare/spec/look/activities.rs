@@ -28,7 +28,7 @@
 //!   the tables and `<name>_plan` hold it, each where it reads them.
 //! - **A term inside the block is what the stored entry publishes of its
 //!   path** ([`published`]): of `v(net("DUT/X1/mid"))`, the testbench's net that
-//!   the metered copy gives it; of `i(pin("DUT/M1.d"))`, the 0 V source that
+//!   the metered copy gives it; of `i(term("DUT/M1.d"))`, the 0 V source that
 //!   meters the terminal, whose current is into it. The StrongARM's
 //!   `DUT/M1.d` is both a net and M1's drain, which the term's word tells
 //!   apart. A net on the testbench's ground, which no vector holds, is 0 V.
@@ -279,7 +279,7 @@ fn used(calls: &[ActivityCall], named: &TestAxes) -> String {
 
 /// What a stored entry publishes of a path inside the block: the voltage of
 /// a net of its metered testbench, of a net's path or of a device's
-/// terminal's or an instance's pin's, the net that it is on, or the current
+/// terminal's or an instance's port's, the net that it is on, or the current
 /// of a 0 V source of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Published<'e> {
@@ -305,7 +305,7 @@ pub fn published<'e>(entry: &'e published::Stored, term: &Term) -> Option<Publis
             (Some(path::Vector::Net(net)), VOLTAGE) if term.kind == Kind::Net => {
                 Some(Published::Net(net.as_str()))
             }
-            (Some(path::Vector::Reading(net)), VOLTAGE) if term.kind == Kind::Pin => {
+            (Some(path::Vector::Reading(net)), VOLTAGE) if term.kind.is_connection() => {
                 Some(Published::Net(net.as_str()))
             }
             (Some(path::Vector::Source(source)), CURRENT) => {
@@ -319,9 +319,9 @@ pub fn published<'e>(entry: &'e published::Stored, term: &Term) -> Option<Publis
 /// Why `entry` publishes nothing of `term`, as the tables refuse it.
 pub fn unpublished(entry: &published::Stored, term: &Term) -> String {
     let kind = if term.word == CURRENT {
-        "the current into each metered device's terminal, the device by its path and the terminal as a pin is written, as i(pin(\"DUT/M1.d\")) (every device for a laid-out block, or PDK resistors alone for a layout-less target's circuit-only pool; query the test's measure with simulate for unmetered devices)"
-    } else if term.kind == Kind::Pin {
-        "the voltage at each terminal of each device of the block but a body, as v(pin(\"DUT/M1.g\")), and at each pin of each instance inside it that is on a net, as v(pin(\"DUT/X1.out\")), each the net that it is on"
+        "the current into each metered device's terminal, the device by its path and the terminal as a pin is written, as i(term(\"DUT/M1.d\")) (every device for a laid-out block, or PDK resistors alone for a layout-less target's circuit-only pool; query the test's measure with simulate for unmetered devices)"
+    } else if term.kind.is_connection() {
+        "the voltage at each terminal of each device of the block but a body, as v(term(\"DUT/M1.g\")), and at each pin of each instance inside it that is on a net, as v(port(\"DUT/X1.out\")), each the net that it is on"
     } else {
         "a net that the block's devices connect, by the path of the module that holds it, as v(net(\"DUT/X1/mid\")), where a port of an instance inside the block is the net that it is on"
     };

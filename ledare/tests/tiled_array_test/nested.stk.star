@@ -138,5 +138,5 @@ def layout():
         segment(signal + ".upper", upper, drop, layer = column, direction = "down")
         segment(signal + ".lower", drop, lower, layer = column, direction = "down")
         ports.append(expose(port(signal), upper))
-    ports.append(expose(port("vss"), terminal("tie.pin", source = "tie.rail")))
+    ports.append(expose(port("vss"), route_point("tie.pin", source = "tie.rail")))
     return interface(exports = ports)

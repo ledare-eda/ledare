@@ -44,6 +44,7 @@ use crate::model::{
 use crate::names;
 use crate::prose;
 use crate::read::{self, read_bench, read_spec};
+use crate::references::written_kind;
 use crate::transient;
 use crate::walk;
 
@@ -1188,9 +1189,10 @@ fn grid_point(point: &GridPoint) -> P {
 
 fn wire_step(step: &WireStep) -> P {
     match &step.kind {
-        Some(wire_step::Kind::Pin(pin)) => {
-            reference_of(Kind::Pin, &circuit_references::pin(&pin.part, &pin.pin))
-        }
+        Some(wire_step::Kind::Pin(pin)) => reference_of(
+            written_kind(pin),
+            &circuit_references::pin(&pin.part, &pin.pin),
+        ),
         Some(wire_step::Kind::Point(point)) => grid_point(point),
         Some(wire_step::Kind::TrackX(v)) => P::Text(format!("x({v})")),
         Some(wire_step::Kind::TrackY(v)) => P::Text(format!("y({v})")),
@@ -1211,9 +1213,10 @@ fn wire(wire: &Wire) -> P {
 
 fn label(label: &Label) -> P {
     let at = match &label.at {
-        Some(label::At::Pin(pin)) => {
-            reference_of(Kind::Pin, &circuit_references::pin(&pin.part, &pin.pin))
-        }
+        Some(label::At::Pin(pin)) => reference_of(
+            written_kind(pin),
+            &circuit_references::pin(&pin.part, &pin.pin),
+        ),
         Some(label::At::Point(point)) => grid_point(point),
         None => P::Text("None".to_string()),
     };

@@ -30,7 +30,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use index_rust_proto::ledare::sim::Compiled;
 use quantity_rust_proto::ledare::Quantity;
-use reference_kinds::Kind;
 use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
 use spec_fixtures::conditions::Condition;
 use spec_format::At;
@@ -206,10 +205,10 @@ pub fn held<'c, 'l: 'c>(
                         continue;
                     }
                     // A probe of its type's, a look's save beside them, or
-                    // a reading of a device's terminal or an instance's pin,
+                    // a reading of a device's terminal or an instance's port,
                     // its type's or a look's
                     // (proposals/done/names_and_terminals.md, "In a look").
-                    let read = if term.kind == Kind::Pin {
+                    let read = if term.kind.is_connection() {
                         simulation.readings.contains(&term.name)
                     } else {
                         simulation.probes.contains(&term.name)
@@ -229,8 +228,8 @@ pub fn held<'c, 'l: 'c>(
                         };
                         // A test's query reads only what its type saves.
                         let save = unsaved(asked.own);
-                        let what = if term.kind == Kind::Pin {
-                            ", the voltage at a device's terminal or an instance's pin, which its simulation doesn't read, and which no probe or save of a net of that name is"
+                        let what = if term.kind.is_connection() {
+                            ", the voltage at a device's terminal or an instance's port, which its simulation doesn't read, and which no probe or save of a net of that name is"
                         } else {
                             ""
                         };
@@ -475,7 +474,7 @@ pub fn listing<'c, 'l: 'c>(
                 } else {
                     format!("; the look meters {}", simulation.meters.join(", "))
                 };
-                // The voltages at devices' terminals and instances' pins that
+                // The voltages at devices' terminals and instances' ports that
                 // it reads, its type's and a look's.
                 let readings = if simulation.readings.is_empty() {
                     String::new()

@@ -21,7 +21,7 @@ use crate::expand::fixtures::{MESSAGE, closed, expanded, made, runfile, stages};
 #[test]
 fn pin_filter_splits_cuts_and_no_end_pads_on_unmirrored_cell_row() {
     // Unmirrored `stages := cells("X1 X2")`: `mid` has `X1.y` (two shapes .0,
-    // .1) and `X2.a`. Splitting `without = [pin("X2.a")]` and `only = [pin("X2.a")],
+    // .1) and `X2.a`. Splitting `without = [port("X2.a")]` and `only = [port("X2.a")],
     // cuts = "one"` with `no_end_pads(at = [x2])` must keep all three vias in
     // the wire while stating single-cut and releasing end pads ONLY on
     // `stages.X2.a.via`.
@@ -39,8 +39,8 @@ fn pin_filter_splits_cuts_and_no_end_pads_on_unmirrored_cell_row() {
                         t := track(
                             wire(
                                 net(\"mid\"),
-                                contacts(stages, without = [pin(\"X2.a\")]),
-                                x2 := contacts(stages, only = [pin(\"X2.a\")], cuts = \"one\"),
+                                contacts(stages, without = [port(\"X2.a\")]),
+                                x2 := contacts(stages, only = [port(\"X2.a\")], cuts = \"one\"),
                                 layer = \"m4\",
                             ),
                         ),
@@ -95,8 +95,8 @@ fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_of_and_
     let two_wires = stages(
         "                    above = [\n\
          \x20                       t := track(\n\
-         \x20                           wire(net(\"mid\"), contacts(stages, only = [pin(\"X1.y\")]), layer = \"m4\"),\n\
-         \x20                           wire(net(\"mid\"), contacts(stages, only = [pin(\"X2.a\")]), layer = \"m4\"),\n\
+         \x20                           wire(net(\"mid\"), contacts(stages, only = [port(\"X1.y\")]), layer = \"m4\"),\n\
+         \x20                           wire(net(\"mid\"), contacts(stages, only = [port(\"X2.a\")]), layer = \"m4\"),\n\
          \x20                       ),\n\
          \x20                   ],\n",
     );
@@ -122,7 +122,7 @@ fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_of_and_
                 mid_col := column(net(\"mid\"), layer = \"m5\", to = \"top\"),
                 flush_col := column(
                     net(\"mid\"),
-                    centred_on = contact_set(stages, net(\"mid\"), only = [pin(\"X2.a\")]),
+                    centred_on = contact_set(stages, net(\"mid\"), only = [port(\"X2.a\")]),
                     layer = \"m4\",
                     to = \"top\",
                 ),
@@ -135,9 +135,9 @@ fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_of_and_
                         t := track(
                             wire(
                                 net(\"mid\"),
-                                contacts(stages, only = [pin(\"X1.y\")]),
+                                contacts(stages, only = [port(\"X1.y\")]),
                                 mid_col,
-                                [contacts(stages, only = [pin(\"X2.a\")]), flush_col],
+                                [contacts(stages, only = [port(\"X2.a\")]), flush_col],
                                 layer = \"m4\",
                             ),
                         ),
@@ -147,7 +147,7 @@ fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_of_and_
         ),
     ],
     statements = [
-        left_of(mid_col, contact_set(stages, net(\"mid\"), only = [pin(\"X2.a\")])),
+        left_of(mid_col, contact_set(stages, net(\"mid\"), only = [port(\"X2.a\")])),
     ],
 )
 ";
@@ -158,7 +158,7 @@ fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_of_and_
         graph
             .orders
             .iter()
-            .any(|o| o.label.contains("only = [pin(\"X2.a\")]")
+            .any(|o| o.label.contains("only = [port(\"X2.a\")]")
                 && o.items.iter().any(|i| i == "native.stages.X2.a")),
         "expected left_of order targeting X2.a support alone"
     );
@@ -166,7 +166,7 @@ fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_of_and_
         !graph
             .orders
             .iter()
-            .any(|o| o.label.contains("only = [pin(\"X2.a\")]")
+            .any(|o| o.label.contains("only = [port(\"X2.a\")]")
                 && o.items.iter().any(|i| i.contains("X1.y"))),
         "left_of on only=[\"X2.a\"] must not emit order against X1.y"
     );
@@ -185,8 +185,8 @@ fn pin_filter_supports_subset_wires_column_between_split_joins_over_left_of_and_
             straps = [
                 strap(
                     net(\"mid\"),
-                    contacts(chain, without = [pin(\"R2.a\")]),
-                    contacts(chain, only = [pin(\"R2.a\")], cuts = \"one\"),
+                    contacts(chain, without = [term(\"R2.a\")]),
+                    contacts(chain, only = [term(\"R2.a\")], cuts = \"one\"),
                     layer = \"m2\",
                 ),
             ],
@@ -230,11 +230,11 @@ fn pin_filter_flows_to_meet_and_line_up_and_over_images() {
     statements = [
         exact_gap(upper, lower, 0),
         meet(
-            contact_set(upper, net(\"vss\"), only = [pin(\"X2.vss\")]),
+            contact_set(upper, net(\"vss\"), only = [port(\"X2.vss\")]),
             contact_set(lower, net(\"vss\")),
         ),
         line_up(
-            contact_set(upper, net(\"vdd\"), without = [pin(\"X1.vdd\")]),
+            contact_set(upper, net(\"vdd\"), without = [port(\"X1.vdd\")]),
             contact_set(third, net(\"vdd\")),
         ),
     ],
@@ -260,13 +260,13 @@ fn pin_filter_flows_to_meet_and_line_up_and_over_images() {
                 left_end(pair),
                 c_left := column(
                     net(\"vss\"),
-                    centred_on = contact_set(left(pair), net(\"vss\"), only = [pin(\"X1.vss\")]),
+                    centred_on = contact_set(left(pair), net(\"vss\"), only = [port(\"X1.vss\")]),
                     layer = \"m5\",
                     to = \"top\",
                 ),
                 c_right := column(
                     net(\"vss\"),
-                    centred_on = contact_set(right(pair), net(\"vss\"), only = [pin(\"{right_pin}\")]),
+                    centred_on = contact_set(right(pair), net(\"vss\"), only = [port(\"{right_pin}\")]),
                     layer = \"m5\",
                     to = \"top\",
                 ),
@@ -349,7 +349,7 @@ fn pin_filter_flows_to_meet_and_line_up_and_over_images() {
     // When both mirror-image terminals (`R1.b` and `R3.b`) are taken via
     // separate filtered joins, nothing is unpaired.
     let matched_res = expanded(&mirrored_resistors(
-        "contacts(pair, only = [pin(\"R1.b\")]), contacts(pair, only = [pin(\"R3.b\")])",
+        "contacts(pair, only = [term(\"R1.b\")]), contacts(pair, only = [term(\"R3.b\")])",
     ))
     .expect("matched filtered resistors expand");
     assert!(
@@ -360,7 +360,7 @@ fn pin_filter_flows_to_meet_and_line_up_and_over_images() {
     // When only `R1.b` is taken on the wire, its via has no mirror partner and
     // is listed in `Expanded.unpaired`.
     let asym_res = expanded(&mirrored_resistors(
-        "contacts(pair, only = [pin(\"R1.b\")])",
+        "contacts(pair, only = [term(\"R1.b\")])",
     ))
     .expect("unpaired filtered resistor expands");
     let unpaired_contacts: Vec<&str> = asym_res
@@ -387,8 +387,8 @@ fn pin_filter_flows_to_meet_and_line_up_and_over_images() {
             straps = [
                 strap(
                     net(\"vss\"),
-                    contacts(left(pair), only = [pin(\"X1.vss\")]),
-                    contacts(right(pair), only = [pin(\"{right_pin}\")]),
+                    contacts(left(pair), only = [port(\"X1.vss\")]),
+                    contacts(right(pair), only = [port(\"{right_pin}\")]),
                     layer = \"m4\",
                 ),
             ],
@@ -535,13 +535,13 @@ fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_si
 
     // Naming both default sites satisfies unfiltered `centred_on`.
     run_case(
-        r#"[contacts(stage, only = [site(pin("XS.s"), key = "left"), site(pin("XS.s"), key = "right")]), vss_col]"#,
+        r#"[contacts(stage, only = [site(port("XS.s"), key = "left"), site(port("XS.s"), key = "right")]), vss_col]"#,
     )
     .unwrap_or_else(|e| panic!("naming all default sites must pass: {e:?}"));
 
     // Dropping one default site via keyed `without` must be refused by unfiltered `centred_on`.
     let errs =
-        run_case(r#"[contacts(stage, without = [site(pin("XS.s"), key = "right")]), vss_col]"#)
+        run_case(r#"[contacts(stage, without = [site(port("XS.s"), key = "right")]), vss_col]"#)
             .expect_err("dropping a default site from brackets under unfiltered over must fail");
     assert!(
         errs.iter()

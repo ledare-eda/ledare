@@ -14,7 +14,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-_BENCH = """x=fixture(ground=net('vss'),labels=[label(net('vss'),at=pin('DUT.vss'))],elements={"DUT":dut(at=(10,10))})
+_BENCH = """x=fixture(ground=net('vss'),labels=[label(net('vss'),at=port('DUT.vss'))],elements={"DUT":dut(at=(10,10))})
 bench(measurements={"m":operating_point(x,currents=[source('VDD')])})
 """
 
@@ -24,7 +24,7 @@ _BENCH_FORMATTED = """x = fixture(
         "DUT": dut(at = (10, 10)),
     },
     labels = [
-        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = port("DUT.vss")),
     ],
 )
 

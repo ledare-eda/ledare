@@ -70,9 +70,9 @@ def layout():
             expose(port("g"), g_column),
             expose(port("a"), run(a_column)),
             expose(port("n"), run(n_column)),
-            forward(pin("X1.d1")),
-            forward(pin("X1.d2")),
-            forward(pin("X1.s")),
+            forward(port("X1.d1")),
+            forward(port("X1.d2")),
+            forward(port("X1.s")),
         ]
     else:
         a_column = _held_column(xp, "a")
@@ -81,10 +81,10 @@ def layout():
         ports = [
             expose(port("a"), run(a_column)),
             expose(port("n"), run(n_column)),
-            forward(pin("X1.d1")),
-            forward(pin("X1.d2")),
-            forward(pin("X1.g")),
-            forward(pin("X1.s")),
+            forward(port("X1.d1")),
+            forward(port("X1.d2")),
+            forward(port("X1.g")),
+            forward(port("X1.s")),
         ]
 
     if statement == "waived":

@@ -13,14 +13,14 @@ leveled = fixture(
         "VY": vsource(q("0 V"), at = (26, 12), doc = "The output held at ground."),
     },
     wires = [
-        wire(net("a"), [pin("LEVEL.p"), pin("DUT.a")]),
-        wire(net("y"), [pin("DUT.y"), pin("VY.p")]),
+        wire(net("a"), [term("LEVEL.p"), port("DUT.a")]),
+        wire(net("y"), [port("DUT.y"), term("VY.p")]),
     ],
     labels = [
         label(net("a"), at = (9, 8), side = "top"),
         label(net("y"), at = (22, 8), side = "top"),
-        label(net("gnd"), at = pin("LEVEL.n")),
-        label(net("gnd"), at = pin("VY.n")),
+        label(net("gnd"), at = term("LEVEL.n")),
+        label(net("gnd"), at = term("VY.n")),
     ],
     doc = "The block's input driven to its use's level, its output held at ground.",
 )

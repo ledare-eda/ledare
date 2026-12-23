@@ -154,5 +154,5 @@ def layout():
     for row, capacitor in ((rows[8], "CU"), (rows[9], "CN")):
         for signal in NETS[capacitor]:
             ports.append(expose(port(signal), contacts(row, net(signal))[0]))
-    ports.append(expose(port("vss"), terminal("tie.pin", source = "tie.rail")))
+    ports.append(expose(port("vss"), route_point("tie.pin", source = "tie.rail")))
     return interface(exports = ports)

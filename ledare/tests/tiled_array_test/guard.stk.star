@@ -221,12 +221,12 @@ def half(name):
         direction = "down",
     )
     for i, contact in enumerate(contacts(m, net("vss"))):
-        at_pin = terminal("vss_rail%d" % i, source = "tie.rail")
+        at_pin = route_point("vss_rail%d" % i, source = "tie.rail")
         segment("vss_strap%d" % i, contact, at_pin, layer = "m1", direction = "down")
     landing = via("vss_landing", bottom = "m1", top = "m3")
     segment(
         "vss_rail_on",
-        terminal("vss_rail_end", source = "tie.rail"),
+        route_point("vss_rail_end", source = "tie.rail"),
         landing,
         layer = "m1",
         direction = "right",
@@ -314,7 +314,7 @@ def layout():
             [lower] = contacts(declared[1], net(signal))
             segment(signal + ".join", upper, lower, layer = column, direction = "down")
             ports.append(expose(port(signal), upper))
-        ports.append(expose(port("vss"), terminal("tie.pin", source = "tie.rail")))
+        ports.append(expose(port("vss"), route_point("tie.pin", source = "tie.rail")))
     if CASE == "rows_pinned":
         allow_unrelated_conductors([part("CA"), part("CB")], why = "the tiles' columns")
     if CASE == "split":

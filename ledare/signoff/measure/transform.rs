@@ -649,7 +649,7 @@ fn meter(k: usize, terminal: &str) -> String {
 pub enum MeteredVector {
     Net(String),
     Source(String),
-    /// The voltage at a device's terminal or an instance's pin: of the
+    /// The voltage at a device's terminal or an instance's port: of the
     /// testbench's net that it is on (proposals/done/names_and_terminals.md,
     /// step 5).
     Reading(String),

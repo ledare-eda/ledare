@@ -8,7 +8,7 @@ placement's request, which carries the block's module (rows/uncontacted.rs):
 a series node of two transistors drawn without a contact, shorter than a
 contacted region, with no contact, strap or terminal on it; each case that
 keeps its contact, a port, a third terminal (a gate, a bulk, a resistor's
-end, an instance's pin), a device of two fingers and one of a multiplier of
+end, an instance's port), a device of two fingers and one of a multiplier of
 two, `/`, `~` at two widths, `.`, a mirrored row's axis, a region whose
 image doesn't qualify and an image whose region doesn't (rule 6), one
 wider than sky130A's widest without a contact (rule 7), a PMOS pair's node
@@ -182,7 +182,7 @@ class UncontactedRuleTest(unittest.TestCase):
                 "a gate": {"devices": {**_series(tech), **gate}},
                 "a bulk": {"devices": {**_series(tech), **bulk}},
                 "a resistor's end": {"resistors": {"R1": resistor}},
-                "an instance's pin": {"instances": [pin]},
+                "an instance's port": {"instances": [pin]},
             }
             for what, given in cases.items():
                 with self.subTest(pdk=name, third=what):

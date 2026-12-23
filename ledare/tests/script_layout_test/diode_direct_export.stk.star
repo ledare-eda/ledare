@@ -10,6 +10,6 @@ def layout():
     return interface(
         exports = [
             expose(port("g"), contacts(guard, net("g"))[0]),
-            expose(port("vss"), terminal("guard_rail", source = "guard.rail")),
+            expose(port("vss"), route_point("guard_rail", source = "guard.rail")),
         ],
     )

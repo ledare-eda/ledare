@@ -12,7 +12,7 @@ def layout():
         rail("ground", net("vss")),
     ])
 
-    rail_end = terminal("rail_end", source = "top.rail")
+    rail_end = route_point("rail_end", source = "top.rail")
     lead = junction("lead", layer = "m1")
     segment("on", rail_end, lead, layer = "m1", direction = "right", continues = True)
     segment(

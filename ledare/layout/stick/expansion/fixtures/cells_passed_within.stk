@@ -10,11 +10,11 @@
 layout(
     interface = interface(
         exports = [
-            expose(port("inp"), sites = {"l": site(pin("X7.p")), "o": site(pin("X9.p"))}),
-            expose(port("inn"), sites = {"l": site(pin("X7.q")), "o": site(pin("X9.q"))}),
-            expose(port("outp"), sites = {"l": site(pin("X7.l")), "o": site(pin("X9.l"))}),
-            expose(port("outn"), sites = {"l": site(pin("X7.r")), "o": site(pin("X9.r"))}),
-            expose(port("bias"), site(pin("XT.c"))),
+            expose(port("inp"), sites = {"l": site(port("X7.p")), "o": site(port("X9.p"))}),
+            expose(port("inn"), sites = {"l": site(port("X7.q")), "o": site(port("X9.q"))}),
+            expose(port("outp"), sites = {"l": site(port("X7.l")), "o": site(port("X9.l"))}),
+            expose(port("outn"), sites = {"l": site(port("X7.r")), "o": site(port("X9.r"))}),
+            expose(port("bias"), site(port("XT.c"))),
         ],
         requires_from_parent = [
             connect(port("inp"), all_sites = True),

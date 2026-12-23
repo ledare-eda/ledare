@@ -100,8 +100,8 @@ def _route_single(upper, tie):
     attach[top_pads[0]] = top_pads[-1]
 
     # Left-side vss rail continuation and column.
-    vss_left = terminal("tie.left", source = "tie.rail")
-    vss_right = terminal("tie.right", source = "tie.rail")
+    vss_left = route_point("tie.left", source = "tie.rail")
+    vss_right = route_point("tie.right", source = "tie.rail")
     vss_drop = via("vss.drop", bottom = "m1", top = column)
     vss_rail = segment("vss.rail", vss_left, vss_drop, layer = "m1", direction = "left", continues = True)
     vss_segs, _, _ = _column_segments("vss.col", [vss_drop])
@@ -197,8 +197,8 @@ def _route_centroid(upper, tie, lower):
     top_segs, _, _ = _column_segments("top.col", [top_l_drop, top_u_drop])
 
     # Left-side vss rail continuation and column.
-    vss_left = terminal("tie.left", source = "tie.rail")
-    vss_right = terminal("tie.right", source = "tie.rail")
+    vss_left = route_point("tie.left", source = "tie.rail")
+    vss_right = route_point("tie.right", source = "tie.rail")
     vss_drop = via("vss.drop", bottom = "m1", top = column)
     vss_rail = segment("vss.rail", vss_left, vss_drop, layer = "m1", direction = "left", continues = True)
     vss_segs, _, _ = _column_segments("vss.col", [vss_drop])

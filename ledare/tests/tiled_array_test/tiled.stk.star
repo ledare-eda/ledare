@@ -57,7 +57,7 @@ def _column(signal, stops):
 def _nets(placed, row):
     """The nets of `row`'s feet, left to right, each once."""
     feet = []
-    for name, contact in placed.pins.items():
+    for name, contact in placed.contacts.items():
         parts = name.split(".")
         if len(parts) == 4 and parts[0] == row.name and parts[2] == "b":
             feet.append(contact)
@@ -213,5 +213,5 @@ def layout():
     ports.append(expose(port("bd"), contacts(rows[3], net("bd"))[0]))
 
     # The substrate's tie, its rail the block's pin.
-    ports.append(expose(port("vss"), terminal("tie.pin", source = "tie.rail")))
+    ports.append(expose(port("vss"), route_point("tie.pin", source = "tie.rail")))
     return interface(exports = ports)

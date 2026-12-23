@@ -762,6 +762,9 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
             for step in &wire.steps {
                 match &step.kind {
                     Some(wire_step::Kind::Pin(pin)) => {
+                        if crate::references::connection_of(pin).is_none() {
+                            structure.error(&pin.place, "a connection of an element is of no kind");
+                        }
                         if pin.part.is_empty() || pin.part.contains('.') || pin.pin.is_empty() {
                             structure.error(
                                 &pin.place,
@@ -808,6 +811,9 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
             structure.doc(&label.place, &label.doc);
             match &label.at {
                 Some(label::At::Pin(pin)) => {
+                    if crate::references::connection_of(pin).is_none() {
+                        structure.error(&pin.place, "a connection of an element is of no kind");
+                    }
                     if pin.part.is_empty() || pin.part.contains('.') || pin.pin.is_empty() {
                         structure.error(
                             &pin.place,

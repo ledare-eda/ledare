@@ -15,19 +15,19 @@
 layout(
     interface = interface(
         exports = [
-            forward(pin("XP.top")),
-            forward(pin("XN.top")),
+            forward(port("XP.top")),
+            forward(port("XN.top")),
             forward_group(part("XP"), "bottom_plates"),
             forward_group(part("XN"), "bottom_plates"),
-            forward(pin("XC.clk")),
-            forward(pin("XC.clkb")),
-            forward(pin("XC.outp")),
-            forward(pin("XC.outn")),
+            forward(port("XC.clk")),
+            forward(port("XC.clkb")),
+            forward(port("XC.outp")),
+            forward(port("XC.outn")),
             expose(
                 port("vdd"),
                 union(
                     run_at_end(supply_run, "left"),
-                    site(pin("XC.vdd")),
+                    site(port("XC.vdd")),
                     run_at_end(supply_run, "right"),
                 ),
             ),
@@ -35,7 +35,7 @@ layout(
                 port("vss"),
                 union(
                     run_at_end(ground_run, "left"),
-                    site(pin("XC.vss")),
+                    site(port("XC.vss")),
                     run_at_end(ground_run, "right"),
                 ),
             ),

@@ -406,24 +406,24 @@ sampled = fixture(
         "GSUM": vccs(q("1 mS"), at = (42, 12)),
     },
     labels = [
-        label(net("in"), at = pin("SW.a")),
-        label(net("held"), at = pin("SW.b")),
-        label(net("clock"), at = pin("SW.cp")),
-        label(net("vss"), at = pin("SW.cn")),
-        label(net("buffered"), at = pin("EBUF.p")),
-        label(net("vss"), at = pin("EBUF.n")),
-        label(net("held"), at = pin("EBUF.cp")),
-        label(net("vss"), at = pin("EBUF.cn")),
-        label(net("summed"), at = pin("GSUM.p")),
-        label(net("vss"), at = pin("GSUM.n")),
-        label(net("out"), at = pin("GSUM.cp")),
-        label(net("vss"), at = pin("GSUM.cn")),
-        label(net("buffered"), at = pin("DUT.inp")),
-        label(net("out"), at = pin("DUT.out")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vss"), at = pin("DUT.vss")),
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vss"), at = pin("VDD.n")),
+        label(net("in"), at = term("SW.a")),
+        label(net("held"), at = term("SW.b")),
+        label(net("clock"), at = term("SW.cp")),
+        label(net("vss"), at = term("SW.cn")),
+        label(net("buffered"), at = term("EBUF.p")),
+        label(net("vss"), at = term("EBUF.n")),
+        label(net("held"), at = term("EBUF.cp")),
+        label(net("vss"), at = term("EBUF.cn")),
+        label(net("summed"), at = term("GSUM.p")),
+        label(net("vss"), at = term("GSUM.n")),
+        label(net("out"), at = term("GSUM.cp")),
+        label(net("vss"), at = term("GSUM.cn")),
+        label(net("buffered"), at = port("DUT.inp")),
+        label(net("out"), at = port("DUT.out")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vss"), at = port("DUT.vss")),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vss"), at = term("VDD.n")),
     ],
 )
 "#;
@@ -1235,7 +1235,7 @@ spec(
     assert!(area.measures.is_empty());
 }
 
-/// The net that a probe of a device's terminal or an instance's pin is on
+/// The net that a probe of a device's terminal or an instance's port is on
 /// before layout, as the block's own views name it (`fill::reading_net`;
 /// proposals/done/names_and_terminals.md, step 5): a port's, through every port
 /// that the terminal's net is of; a net inside the block's instances by
@@ -1332,17 +1332,17 @@ driver = fixture(
         "VIN1": vsource(q("0 V"), at = (6, 22)),
     },
     labels = [
-        label(net("drive0"), at = pin("VIN0.p")),
-        label(net("drive0"), at = pin("DUT.inp0")),
-        label(net("drive1"), at = pin("VIN1.p")),
-        label(net("drive1"), at = pin("DUT.inp1")),
-        label(net("out"), at = pin("DUT.out")),
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vss"), at = pin("VDD.n")),
-        label(net("vss"), at = pin("VIN0.n")),
-        label(net("vss"), at = pin("VIN1.n")),
-        label(net("vss"), at = pin("DUT.vss")),
+        label(net("drive0"), at = term("VIN0.p")),
+        label(net("drive0"), at = port("DUT.inp0")),
+        label(net("drive1"), at = term("VIN1.p")),
+        label(net("drive1"), at = port("DUT.inp1")),
+        label(net("out"), at = port("DUT.out")),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vss"), at = term("VDD.n")),
+        label(net("vss"), at = term("VIN0.n")),
+        label(net("vss"), at = term("VIN1.n")),
+        label(net("vss"), at = port("DUT.vss")),
     ],
 )
 

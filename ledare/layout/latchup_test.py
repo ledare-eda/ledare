@@ -280,7 +280,7 @@ def marked(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
     return f"""
         ports([supply("vdd"), inout("g"), ground("vss")])
         nmos("M1", "core", d = net("vdd"), g = net("g"), s = net("vss"), b = net("vss"), w = 2000, l = {length}, fingers = 2)
-        intents([forward_biased(pin("M1.d"), why = "a test's")])
+        intents([forward_biased(term("M1.d"), why = "a test's")])
     """
 
 
@@ -344,7 +344,7 @@ def beside(p: units_pb2.Length, pdk: pdk_lib.Pdk) -> str:
         ports([supply("vdd"), inout("g"), ground("vss"), inp("a"), out("y")])
         nmos("M1", "core", d = net("vdd"), g = net("g"), s = net("vss"), b = net("vss"), w = 2000, l = {length}, fingers = 2)
         instance("X2", child("inv"), a = net("a"), y = net("y"), vdd = net("vdd"), vss = net("vss"))
-        intents([forward_biased(pin("M1.d"), why = "a test's")])
+        intents([forward_biased(term("M1.d"), why = "a test's")])
     """
 
 

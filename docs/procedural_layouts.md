@@ -167,17 +167,18 @@ kind of thing it names, as in a diagram:
 
 | Word | Names |
 | -- | -- |
-| `net("inp")` | a net of the block's schematic by its one name (`net("M1.d")` too); another pin on it is refused with the name to write |
-| `pin("X3.y")` | a pin of a device or an instance of the schematic |
+| `net("inp")` | a net of the block's schematic by its one name (`net("M1.d")` too); another terminal or port on it is refused with the name to write |
+| `term("M1.d")` | a terminal of a device of the schematic |
+| `port("X3.y")` | a port of an instance of the schematic |
 | `part("M1")` | a device or an instance of the schematic, or by its path one inside a placed block, `part("X1/M1")`, where a word takes one |
 | `port("inp")` | a port of the block, which its schematic declares. `port(member.net)` names it from its net. A subcell has none: its interface names the nets that leave it, `net("tail")` |
 | `port_group("bits")` | an ordered port group of the block's own schematic |
 
-A net, a pin, a part and a port group are looked up in the block's schematic at
-the call, in a subcell's function too, and one that the schematic hasn't is
-refused there. A port is looked up by the interface that takes it. A string
-where a reference belongs is refused with the reference to write, and so is a
-reference of another kind.
+A net, a part, a part's terminal or port and a port group are looked up in the
+block's schematic at the call, in a subcell's function too, and one that the
+schematic hasn't is refused there. The block's own port is looked up by the
+interface that takes it. A string where a reference belongs is refused with the
+reference to write, and so is a reference of another kind.
 
 A reference is a value: it goes in a list, a tuple or a dict, is a dict's key,
 and is passed to a function or to `subcell(...)`. Its `name` is its spelling,
@@ -188,10 +189,10 @@ references of one kind and name are equal however a script got them, and `==`,
 `contact.net in [net("vdd"), net("vss")]`. A dict of strings has no entry for a
 reference, so its `get` gives its default.
 
-What the host gives a script names nets and pins by references too:
-`matched_nets(net("inp")).a`, the `net` of a terminal, of a placed pin and of a
-port group's member, and a member's `pin`. A script passes them on as they are:
-`gate(pair, inputs.a)`.
+What the host gives a script names nets and ports by references too:
+`matched_nets(net("inp")).a`, the `net` of a route point, of a placed pin and of
+a port group's member, and a member's `port`. A script passes them on as they
+are: `gate(pair, inputs.a)`.
 
 A port group's reference holds its members in the order that the schematic
 declares them, to loop over, index, slice and count:
@@ -200,9 +201,9 @@ declares them, to loop over, index, slice and count:
   `net`, `direction`, `role`, `complement` and `group`.
 - **`part(name).port_group(group)`** gives those of a block that the schematic
   places, each with the child's own `name`, `direction`, `role`, `complement`
-  and `group`, the `net` of this schematic that the pin is on, None where it is
-  open, and its `pin`, `pin("X1.b0")`. Placement and mirroring change neither
-  the group nor its order, and two pins tied to one net are two members.
+  and `group`, the `net` of this schematic that the port is on, None where it is
+  open, and its `port`, `port("X1.b0")`. Placement and mirroring change neither
+  the group nor its order, and two ports tied to one net are two members.
 
 Both work before `place_rows` too. A group that the block hasn't is refused,
 naming those that it has.
@@ -257,7 +258,7 @@ diode holds one diode of the schematic, drawn with its own tap as a diagram's
 `diodes` draws it
 ([stick_format.md, Passive rows](stick_format.md#passive-rows)), and takes no
 keyword: `diodes("guard", "D0")`. Its tap's rail is the row's rail, the diode's
-terminal in the substrate or the n-well, `guard.rail` in `place_rows`' pins,
+terminal in the substrate or the n-well, `guard.rail` among the placed contacts,
 which a script joins as it joins a row of resistors' body, and its other
 terminal a passive terminal, `guard.D0.c` of an N+ diode (the host's fixture
 `diodes_rows.stk.star`, on each PDK, and
@@ -267,9 +268,9 @@ a diagram's too ([Rows of capacitor units](#rows-of-capacitor-units)). **The
 rows are placed once:** `place_rows` places them by the rows' own placement,
 with the inputs that the schematic's intents and the statements before it give,
 checks their pairs against the schematic's, and gives the placed rows, whose
-`pins` are every pin of them by name, a contact's (`pair.outn.sd.2`), a tap
-row's rail (`ground.rail`), a passive terminal (`chain.R0.a`) or a cell's pin
-(`pair.X1.inp`), each with `name`, `net`, `layer` and `rect`, `rect` one of
+`contacts` are every contact of them by name, a transistor's (`pair.outn.sd.2`),
+a tap row's rail (`ground.rail`), a passive terminal (`chain.R0.a`) or a cell's
+pin (`pair.X1.inp`), each with `name`, `net`, `layer` and `rect`, `rect` one of
 `x0`, `y0`, `x1`, `y1`, `cx` and `cy` in nm. A word that reads the rows before
 it, a row's word after it, a row that no `place_rows` takes and a second
 `place_rows` of one layout, the block's own or a subcell's, are errors at their
@@ -442,28 +443,29 @@ pair = cells("pair", "X1 | X2", mirrored = [part("X1")])
 place_rows([pair])
 ```
 
-A row of cells' pins are its contacts: `contacts(row, net)` gives a terminal at
-each of its cells' pins on the parent's net `net`, left to right, read through
-the schematic's connections, and `terminal(name, source = "pair.X1.inp")` one at
-a pin by its name in `place_rows`' value. `land` lands on one by a via up from
-its metal, which the lowering holds within the pin, as a diagram's join does, a
-pin a via's pad wide; `segment` and `image`'s `attach` and `about` take one as
-any terminal; and `access` and `collect` take one whose metal is a lane, as the
-lowering holds an escape on a pin's own metal anywhere across the pin that the
-escape's end fits: a pin as wide across as the escape's end on it, its layer's
-least width, at one place, as `drawn`'s pin columns are on gf180mcuD, which the
-fixture `stacked` collects and accesses; or a wider pin, as `drawn`'s 330 nm
-columns are on sky130A, anywhere across it, where another net's metal beside the
-pin keeps the escape's landing to the side of that metal that it leaves clear,
-and refuses metal that leaves it neither side. A pin narrower than the escape's
-end takes no escape, which the drawing refuses ("native access window is
-narrower than its escape pad"), and is landed on instead. A cell's rail pin, one
-that spans its cell from edge to edge on its own layer, is continued as a tap
-row's rail is, by a segment with `continues = True` on its layer from a terminal
-at it, one way from each point: each end of a rail that is continued is a
-terminal of its own, `terminal(name, source = pin, continues = True)`, as each
-end of a diagram's rail is a node of its own, and a second continuation from one
-terminal is refused at its call. Each piece that continues a cell's rail is
+A row of cells' pins are its contacts: `contacts(row, net)` gives a route point
+at each of its cells' pins on the parent's net `net`, left to right, read
+through the schematic's connections, and
+`route_point(name, source = "pair.X1.inp")` one at a pin by its name in
+`place_rows`' value. `land` lands on one by a via up from its metal, which the
+lowering holds within the pin, as a diagram's join does, a pin a via's pad wide;
+`segment` and `image`'s `attach` and `about` take one as any route point; and
+`access` and `collect` take one whose metal is a lane, as the lowering holds an
+escape on a pin's own metal anywhere across the pin that the escape's end fits:
+a pin as wide across as the escape's end on it, its layer's least width, at one
+place, as `drawn`'s pin columns are on gf180mcuD, which the fixture `stacked`
+collects and accesses; or a wider pin, as `drawn`'s 330 nm columns are on
+sky130A, anywhere across it, where another net's metal beside the pin keeps the
+escape's landing to the side of that metal that it leaves clear, and refuses
+metal that leaves it neither side. A pin narrower than the escape's end takes no
+escape, which the drawing refuses ("native access window is narrower than its
+escape pad"), and is landed on instead. A cell's rail pin, one that spans its
+cell from edge to edge on its own layer, is continued as a tap row's rail is, by
+a segment with `continues = True` on its layer from a route point at it, one way
+from each point: each end of a rail that is continued is a route point of its
+own, `route_point(name, source = pin, continues = True)`, as each end of a
+diagram's rail is a node of its own, and a second continuation from one route
+point is refused at its call. Each piece that continues a cell's rail is
 declared in the returned `interface(exports = [...])` as its own site or
 combined with `union(...)` or `expose(port(...), sites = {...})`: the rail is
 its child's metal, which no pin of the block's covers, whereas a tap row's rail
@@ -473,11 +475,11 @@ gate straps. A cell's pin enters the graph with the first thing that meets it,
 so one that nothing meets and nothing exports or forwards in
 `interface(exports = [...])` is refused after the run, and one that only
 `interface(...)` forwards is no node that an order can name: an order names its
-support, `support(pin)`, the pin's terminal as the rows place it, as Stick's
+support, `support(pin)`, the pin's route point as the rows place it, as Stick's
 expansion orders a column against a cell's pin ([Holds](#holds)). Forwarding a
 child port or checked child site in `interface(exports = [...])` (by
-`forward(pin("X1.vdd"))`, or by giving a placed site or a contact's terminal to
-`expose(port(...), ...)`) copies its metal as the block's port where the rows
+`forward(port("X1.vdd"))`, or by giving a placed site or a contact's route point
+to `expose(port(...), ...)`) copies its metal as the block's port where the rows
 stand once the graph is lowered, so the script chooses which child sites it
 forwards. `paired` lands each net's pins on m4, X2's routes the image of X1's,
 and exports each child's ground pin as a named site:
@@ -501,9 +503,9 @@ return interface(
 Every `layout()`, and every subcell that exports, returns its
 `interface(exports = [...], ...)`, whose entries are a diagram's
 ([stick_format.md, What a layout offers and asks](stick_format.md#what-a-layout-offers-and-asks)):
-`expose(port("out"), access)` gives one port its metal, a segment, a terminal, a
-placed site, `run(...)` or `union(...)` of several; `forward(pin("X1.vdd"))`
-hands on a child's pin as the port of its net; and
+`expose(port("out"), access)` gives one port its metal, a segment, a route
+point, a placed site, `run(...)` or `union(...)` of several;
+`forward(port("X1.vdd"))` hands on a child's pin as the port of its net; and
 `forward_group(part("X1"), "supply", without = [...])` each pin of a child's
 port group.
 
@@ -514,9 +516,9 @@ child's port `vdd`, `.site()` its only one and `.sites` all of them. A port's
 and a site's names are the child's, strings. A subcell has no ports, and its
 sites are of the block's nets:
 `placed.cell(subcell(pair)).site(net("vdd"), key = "left")`, or without `key`
-its only one there. Each site has its `net`, `layer` and `rect`. A `terminal`'s
-`source` takes one, and so do `expose`, `midline` and the interface's
-guarantees.
+its only one there. Each site has its `net`, `layer` and `rect`. A
+`route_point`'s `source` takes one, and so do `expose`, `midline` and the
+interface's guarantees.
 
 Before `place_rows`, which takes every one stated before it, three statements of
 Stick's speak of rows: `line_up` and `meet`, with the words that name their sets
@@ -556,10 +558,10 @@ rows:
   and one of its halves, or overlapping filters are refused).
 - **`contact_set(row, net, only = ..., without = ..., key = ...)`** names the
   pins on `net` of a row of cells (or `left(row)` / `right(row)`). On a row of
-  schematic instances (no subcells), `only = [pin("X3.y"), ...]` selects only
-  the listed pins and `without = [pin("X3.y"), ...]` excludes them, where
-  `site(pin("X3.y"), key = "left")` lists one named site of a pin; lists must be
-  non-empty without duplicates, every named pin must belong to an instance in
+  schematic instances (no subcells), `only = [port("X3.y"), ...]` selects only
+  the listed pins and `without = [port("X3.y"), ...]` excludes them, where
+  `site(port("X3.y"), key = "left")` lists one named site of a pin; lists must
+  be non-empty without duplicates, every named pin must belong to an instance in
   the row or half on `net`, and `without` must leave at least one pin.
   `key = "left"` takes the site of that name, an optional one too, on every pin
   of the set, each of which must have it. It is the one filter of a subcell's
@@ -653,7 +655,7 @@ be paired top to bottom with `images` on `frame` or single-frame `place_rows`
 forms on both PDKs. A capacitor's units together are as many as its multiplier,
 in rows of units alone, which `place_rows` checks; where subcells draw it in
 part, a layout's rows hold as many as its own count of them (Subcells, below).
-`contacts(row, net)` gives a net's terminals in the row, left to right: each
+`contacts(row, net)` gives a net's route points in the row, left to right: each
 unit's pad over its top plate, `a`, on the top plates' net, and its leg's foot,
 `b`, on its bottom plate's; `place_rows`' value names them
 `<row>.<capacitor>.<a or b>.<k>`. Before `place_rows`, `exclude_fill` names the
@@ -1210,7 +1212,7 @@ its ties by:
 
 | Word | By position | By keyword | Gives |
 | -- | -- | -- | -- |
-| `terminal` | its name | `source`, `native_area = False` | a node at a placed pin |
+| `route_point` | its name | `source`, `native_area = False` | a node at a placed pin |
 | `contacts` | a row, a net | `only`, `without`, `key` | the row's contacts of the net, left to right |
 | `gate` | a row, a net |  | the row's gate straps of the net, left to right |
 | `bound` | a row |  | the row's bound, `row.<name>`, for orders and withins |
@@ -1219,9 +1221,9 @@ its ties by:
 | `via` | its name | `bottom`, `top`, `at = None`, `on = None`, `cuts = None` | a via, or a landing between two vias |
 | `land` | its name, a collector or a cell's pin | `top`, `cuts = None` | a via on the collector's track, or up from the pin |
 | `segment` | its name, its start, its end | `layer`, `direction`, `min_width = 0`, `continues = False` | a straight segment |
-| `access` | its name, a terminal | `layer`, `side`, `cuts = None`, `landing = None`, `envelope = []` | `landing`, its via, and `escape` |
-| `reach` | its name, a terminal | `landing`, `side` | `turn`, `escape` and `piece`, to `landing` |
-| `collect` | its name, a list of terminals | `layer`, `side`, `spine = None`, `spine_layer = None`, `cuts = None` | `taps`, `spine`, `accesses` and `buses` |
+| `access` | its name, a route point | `layer`, `side`, `cuts = None`, `landing = None`, `envelope = []` | `landing`, its via, and `escape` |
+| `reach` | its name, a route point | `landing`, `side` | `turn`, `escape` and `piece`, to `landing` |
+| `collect` | its name, a list of route points | `layer`, `side`, `spine = None`, `spine_layer = None`, `cuts = None` | `taps`, `spine`, `accesses` and `buses` |
 | `image` | its name, a list of things | `kind`, `attach`, `about`, `free = []` | an image, whose `counterpart(thing)` is a thing's |
 | `correspondence` | its name, a list of pairs of nodes | `kind`, `about = None`, `free = []`, `unpaired = []` | None |
 | `interface` | — | `exports = []`, `landmarks = []`, `guarantees = []`, `requires_from_parent = []` | the block's or subcell's returned physical interface (`expose(...)`, `forward(...)`, `forward_group(...)`, `run(...)`, `union(...)`, `abut(...)`, `reaches(...)`, `continuable(...)`, `line_at(...)`, `connect(...)`) |
@@ -1229,7 +1231,7 @@ its ties by:
 | `max_centre_distance` | two things, nm or None | `along = "x"` | None |
 | `within` | a thing, a rows' object | `end = None`, `layers = []`, `points = False`, `name = None`, `label = None` | None |
 | `rail_bound` | a tap row |  | its rail, `native.<row>.rail`, for orders and withins |
-| `support` | a pin's name or a terminal |  | its support, `native.<pin>`, for orders and withins |
+| `support` | a pin's name or a route point |  | its support, `native.<pin>`, for orders and withins |
 
 - **A thing is a handle:** a word takes the handles that others give, so a
   misspelt variable fails as a name that nothing binds, and a composite's parts
@@ -1245,35 +1247,35 @@ its ties by:
   `.escape<i>`, `.access<i>` and `.bus<i>`, an image's copies `<image>.<thing>`.
 
 - **`image`** is the image of its things under `kind`, `"mirror_x"`,
-  `"mirror_y"` or `"half_turn"`, each of their terminals attached to its image
-  (`attach`, a dict), about the centre of two terminals (`about`), free on the
-  axes in `free`: one side is made from the other.
+  `"mirror_y"` or `"half_turn"`, each of their route points attached to its
+  image (`attach`, a dict), about the centre of two route points (`about`), free
+  on the axes in `free`: one side is made from the other.
 
 - **`correspondence(name, pairs, kind =, about =)`** is the graph's
   correspondence of nodes that the script made already, as a diagram's symmetry
   statement writes the nodes that its joins made, where `image` makes their
-  copies: `pairs`, a list of tuples of two nodes, a terminal, a junction, a via
-  or a boundary each, that are images under `kind`, a node and itself for one
-  that the lowering holds on the centre, as Stick's expansion pairs a via that
-  two mirrored rows' facing gate straps share; about the centre of two
-  terminals, one twice for its own window's centre; free on the axes in `free`.
-  It pairs what it names alone, as the expansion pairs the nodes that stand at
-  each other's mirror places and leaves the others, and lists in `unpaired` the
-  rows of cells' pins that it compares and gives no image as placed, each a
-  terminal at a cell's pin (`Expanded.unpaired`), which the drawing's output
-  shows, as a diagram's: of no pairs, it writes those alone, and no
-  correspondence. Named by its name, which a diagram's statement's text is, and
-  its provenance its call. A pair given twice, either way round, a boundary
-  whose image isn't a boundary at the edge that `kind` takes it to, which the
-  lowering refuses, `about` left out of pairs or given of none, and an unpaired
-  pin of a row's own contacts, or one that it pairs, are refused at the call;
-  and so are two terminals that it pairs, or `about`'s two, that the rows place
-  at no mirror places of each other: on one layer, mirrored across x about the
-  centre where `kind` reflects x and free isn't, at one x where it doesn't, and
-  at one height under `mirror_x`, as Stick's expansion pairs a contact with its
-  image as placed, so that a terminal is its own image only where its window is
-  centred there, and one of a frame paired about another frame's is refused, as
-  the lowering would find it contradictory.
+  copies: `pairs`, a list of tuples of two nodes, a route point, a junction, a
+  via or a boundary each, that are images under `kind`, a node and itself for
+  one that the lowering holds on the centre, as Stick's expansion pairs a via
+  that two mirrored rows' facing gate straps share; about the centre of two
+  route points, one twice for its own window's centre; free on the axes in
+  `free`. It pairs what it names alone, as the expansion pairs the nodes that
+  stand at each other's mirror places and leaves the others, and lists in
+  `unpaired` the rows of cells' pins that it compares and gives no image as
+  placed, each a route point at a cell's pin (`Expanded.unpaired`), which the
+  drawing's output shows, as a diagram's: of no pairs, it writes those alone,
+  and no correspondence. Named by its name, which a diagram's statement's text
+  is, and its provenance its call. A pair given twice, either way round, a
+  boundary whose image isn't a boundary at the edge that `kind` takes it to,
+  which the lowering refuses, `about` left out of pairs or given of none, and an
+  unpaired pin of a row's own contacts, or one that it pairs, are refused at the
+  call; and so are two route points that it pairs, or `about`'s two, that the
+  rows place at no mirror places of each other: on one layer, mirrored across x
+  about the centre where `kind` reflects x and free isn't, at one x where it
+  doesn't, and at one height under `mirror_x`, as Stick's expansion pairs a
+  contact with its image as placed, so that a route point is its own image only
+  where its window is centred there, and one of a frame paired about another
+  frame's is refused, as the lowering would find it contradictory.
 
 - **`via(name, bottom =, top =, on = (first, second))`** is a landing on the
   track of `bottom` between two vias made already, each reaching that metal, one
@@ -1286,21 +1288,21 @@ its ties by:
   by the lowering's own rule, which the two share (the crate `straight_runs`'s
   `track`), in its words.
 
-- **`access(name, terminal, side =, landing = via)`** escapes to a via made
-  already, from the terminal's metal, in place of a via of its own, so that two
-  terminals land on one via, as Stick's expansion lands two rows' facing gate
-  straps or contacts on the upper one's via (`landing` beside `layer` or `cuts`,
-  which are the via's, is refused); `envelope`, a list of vias, the vias whose
-  landings share its lane (`NativeAccess.envelope`), as a collector's accesses
-  share their track's. Two accesses share a landing only where their terminals
-  face each other, as Stick's expansion shares the upper one's via: a row's
-  contact, or gate strap, escaping down and the one of the same kind and net of
-  a row below it escaping up, their windows overlapping across x; another, or a
-  third, is refused at its call. An envelope's vias share the landing's track
-  where the lowering's solve finds their heights equal, which no rule apart from
-  the solve decides, so the drawing refuses one off its track, naming the
-  access. The host's fixture `facing.stk.star` lands each output's facing
-  contacts on one via and a column on that via's track alone:
+- **`access(name, point, side =, landing = via)`** escapes to a via made
+  already, from the route point's metal, in place of a via of its own, so that
+  two route points land on one via, as Stick's expansion lands two rows' facing
+  gate straps or contacts on the upper one's via (`landing` beside `layer` or
+  `cuts`, which are the via's, is refused); `envelope`, a list of vias, the vias
+  whose landings share its lane (`NativeAccess.envelope`), as a collector's
+  accesses share their track's. Two accesses share a landing only where their
+  route points face each other, as Stick's expansion shares the upper one's via:
+  a row's contact, or gate strap, escaping down and the one of the same kind and
+  net of a row below it escaping up, their windows overlapping across x;
+  another, or a third, is refused at its call. An envelope's vias share the
+  landing's track where the lowering's solve finds their heights equal, which no
+  rule apart from the solve decides, so the drawing refuses one off its track,
+  naming the access. The host's fixture `facing.stk.star` lands each output's
+  facing contacts on one via and a column on that via's track alone:
 
   ```python
   down = access(signal + "_load", upper, layer = "m2", side = "down")
@@ -1308,24 +1310,24 @@ its ties by:
   lift = via(signal + "_lift", bottom = "m2", top = "m3", on = (down.landing, down.landing))
   ```
 
-- **`reach(name, terminal, landing = via, side =)`** joins a terminal to the via
-  that another terminal's access lands on, where the two face each other from
+- **`reach(name, point, landing = via, side =)`** joins a route point to the via
+  that another route point's access lands on, where the two face each other from
   two rows but stand too far apart across for one via over both and too near for
-  a via each: its escape on the terminal's metal leaves it on `side` to its
+  a via each: its escape on the route point's metal leaves it on `side` to its
   turn, `<name>.turn`, a junction, and its piece runs from the turn along the
-  track on that metal to the via, towards the other terminal as the rows place
-  the two, `<name>.escape` and `<name>.piece`. Its copper group, `<name>.group`,
-  holds the two escapes, the piece and the via, with a cover that the turn owns
-  between them, which the lowering draws as one conductor once it proves it one,
-  and it refuses another net's escape across the piece or the cover
-  ([lowering.md](lowering.md#the-graphs-things)). A reach is refused at its call
-  where `landing` is no via from the terminal's metal, or one that stands at a
-  node or on a track; where no access lands on it, or more than one, or a reach
-  does already; where the two terminals don't face each other as two that share
-  a landing do, a row's contact or gate strap escaping down and the one of the
-  same kind and net of the row below escaping up, but wherever across their
-  windows stand; and where their windows' middles stand at one x, as two
-  terminals whose windows overlap there share the via by
+  track on that metal to the via, towards the other route point as the rows
+  place the two, `<name>.escape` and `<name>.piece`. Its copper group,
+  `<name>.group`, holds the two escapes, the piece and the via, with a cover
+  that the turn owns between them, which the lowering draws as one conductor
+  once it proves it one, and it refuses another net's escape across the piece or
+  the cover ([lowering.md](lowering.md#the-graphs-things)). A reach is refused
+  at its call where `landing` is no via from the route point's metal, or one
+  that stands at a node or on a track; where no access lands on it, or more than
+  one, or a reach does already; where the two route points don't face each other
+  as two that share a landing do, a row's contact or gate strap escaping down
+  and the one of the same kind and net of the row below escaping up, but
+  wherever across their windows stand; and where their windows' middles stand at
+  one x, as two route points whose windows overlap there share the via by
   `access(..., landing = ...)`; and where the reach's escape or the access's
   leaves its contact another way than the rows place its native escape. An
   access onto a via that a reach lands on is refused, and so is an image that
@@ -1361,11 +1363,11 @@ its ties by:
 - **`max_centre_distance(a, b, length, along = "x")`** is Stick's: the graph's
   distance, `a` and `b` at most `length` nm apart along `along`, each held by
   its point. Along `"x"`, left and right, as a diagram holds two columns, each
-  is a via, a junction, a terminal or a segment that runs up or down, whose ends
-  share an x; along `"y"`, up and down, as a diagram holds two labelled joins,
-  each is a via, a junction, a terminal or a segment that runs left or right,
-  whose ends share a y (graph.proto's `Distance.across_y`). A diagram's kinds
-  say the axis, a column's x or a join's height, where a script's via or
+  is a via, a junction, a route point or a segment that runs up or down, whose
+  ends share an x; along `"y"`, up and down, as a diagram holds two labelled
+  joins, each is a via, a junction, a route point or a segment that runs left or
+  right, whose ends share a y (graph.proto's `Distance.across_y`). A diagram's
+  kinds say the axis, a column's x or a join's height, where a script's via or
   junction has both, so a script says it. Named and labelled by its text,
   `max_centre_distance("<a>", "<b>", <length>)`, the names quoted, and along y
   `max_centre_distance("<a>", "<b>", <length>, along = "y")`, which the
@@ -1510,15 +1512,16 @@ each, as it states the graph:
   row against, where the row's `bound` stands for its own layers. A row without
   a rail is refused.
 - **`support(pin)`** is a pin's support, `native.<pin>`, the rows' object that
-  stands for its terminal as the rows place it: a contact's, a passive's
-  terminal's or a cell's pin's, by the pin's name or by a terminal at it. Stick
-  orders a column against each contact that `left_of(column, contact_set(...))`
-  names, and against a cell's pin that it stands on, by its support; a script
-  names the contacts by name, so that no terminal of theirs joins the graph
-  unmet, and a cell's pin that only `expose` takes, which is no node of the
-  graph, by its support: an order or a statement of a choice that names a
-  terminal at a cell's pin that nothing meets is refused after the run, saying
-  so. A tap row's rail has no support, `rail_bound` standing for it.
+  stands for its route point as the rows place it: a contact's, a passive's
+  terminal's or a cell's pin's, by the pin's name or by a route point at it.
+  Stick orders a column against each contact that
+  `left_of(column, contact_set(...))` names, and against a cell's pin that it
+  stands on, by its support; a script names the contacts by name, so that no
+  route point of theirs joins the graph unmet, and a cell's pin that only
+  `expose` takes, which is no node of the graph, by its support: an order or a
+  statement of a choice that names a route point at a cell's pin that nothing
+  meets is refused after the run, saying so. A tap row's rail has no support,
+  `rail_bound` standing for it.
 
 `@ledare//ledare/layout/stick:procedural_comparisons_test` holds the withins and
 the orders against supports that `holds.stk.star` and `gaps_and_pads.stk.star`
@@ -1548,19 +1551,19 @@ their handles, a `via`, a `land`, an access's `landing` or a collector's `taps`
 and `spine`, which the statement writes sorted, each once, as Stick's writes the
 vias of the joins that its `at` names. An `at` names its vias' nets, as a
 diagram's names its joins': the host finds the net that each via is joined to,
-through the graph to a terminal, once the script has run, and then checks every
-statement from it on again in the order of the calls, each against those before
-it, as a diagram's are. An empty `at`, an `at` of None and `at` beside `nets`
-are refused, and so, as the lowering pads mirror images alike or not at all, is
-a via whose image under an `image`, the graph's correspondence of two vias, no
-`at` lists, and a via and its images whose end pads the statements release on
-unalike metals, every `no_end_pads` read. **Single cuts are the parameters':** a
-script's block states them in its parameters' one top-level repeated
-`ledare.SingleCuts` field, with their reasons, and its exceptions file lists
-them in `guideline_decline` under `redundant_cuts`; the host states them, and
-the matched devices' least enclosures (`ledare.NoMatchedEnclosures`), before the
-script runs. Their `at` names vias of the routing, and may name a row's gate
-head by its pin as `place_rows`' pins name it, `"tail.bias.gate.0"`, which the
+through the graph to a route point, once the script has run, and then checks
+every statement from it on again in the order of the calls, each against those
+before it, as a diagram's are. An empty `at`, an `at` of None and `at` beside
+`nets` are refused, and so, as the lowering pads mirror images alike or not at
+all, is a via whose image under an `image`, the graph's correspondence of two
+vias, no `at` lists, and a via and its images whose end pads the statements
+release on unalike metals, every `no_end_pads` read. **Single cuts are the
+parameters':** a script's block states them in its parameters' one top-level
+repeated `ledare.SingleCuts` field, with their reasons, and its exceptions file
+lists them in `guideline_decline` under `redundant_cuts`; the host states them,
+and the matched devices' least enclosures (`ledare.NoMatchedEnclosures`), before
+the script runs. Their `at` names vias of the routing, and may name a row's gate
+head by its contact's name in the placed rows, `"tail.bias.gate.0"`, which the
 rows then draw with one cut where they draw two by default, apart from the
 head's net and its vias, as a diagram's `head_cuts` states it
 ([lowering.md](lowering.md#single-cuts)). So that a name of `at` is a head's or
@@ -1569,7 +1572,7 @@ via whose name is a head's pin, whatever its `cuts`: one made before
 `place_rows`, and an image's copy, `pair.inn.gate.0` of an
 `image("pair.inn", ...)` that copies a via `gate.0`, at the call that made it. A
 `correspondence` or an `image` that pairs two heads of which the parameters keep
-one at one cut and not the other, by terminals at them or vias that stand at
+one at one cut and not the other, by route points at them or vias that stand at
 those, is refused at its call; its `about`, the centre, pairs nothing. Where the
 parameters name a head, the routing records the heads that each correspondence
 and image pairs, which the drawing step compares again. When a `correspondence`
@@ -1696,9 +1699,9 @@ own functions that made it, `called here`, as a schematic script's
 checks its arguments as the IR's own checks would; the rows' own problems stand
 at their row's word; after the run, the host checks that the rows were placed,
 that `place_rows` took every row and every frame, that something meets every
-terminal, that no order or statement of a choice names a cell's pin that nothing
-meets, that the block's own layout exports every port of its module, and the
-statements' images, and of a subcell's run its exports and its statements
+route point, that no order or statement of a choice names a cell's pin that
+nothing meets, that the block's own layout exports every port of its module, and
+the statements' images, and of a subcell's run its exports and its statements
 against its cut ([Subcells](#subcells)). A conflict of the lowering's names each
 of the script's things with its place, each of the placed rows' objects, a row's
 bound, its rail, its metal or a pin's support, and each row's offset,

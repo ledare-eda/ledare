@@ -186,7 +186,7 @@ after a transient that a look meters
   ground, its voltage sources' currents, `i(VDD)`, a look's meters' among them
   ([looks.md](looks.md#a-devices-terminal-current)), the probed nets, the nodes
   that a reading of a terminal or a pin reads
-  ([bench_format.md](bench_format.md#a-terminals-or-a-pins-voltage)), and the
+  ([bench_format.md](bench_format.md#a-terminals-or-a-ports-voltage)), and the
   nets that a look saves
   ([looks.md](looks.md#a-net-that-the-type-doesnt-probe)); and the voltage of
   every net inside the testbench's instances, at every level, but their ports,

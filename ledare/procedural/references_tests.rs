@@ -7,7 +7,7 @@ use crate::testing::{error, outcome, parameters, run};
 #[test]
 fn a_reference_shows_its_kind_and_gives_its_name() {
     assert_eq!(
-        outcome("note(net(\"M1.d\"))\nnote(pin(\"M1.d\").name)\nnote(dir(net(\"a\")))\n"),
+        outcome("note(net(\"M1.d\"))\nnote(term(\"M1.d\").name)\nnote(dir(net(\"a\")))\n"),
         "net(\"M1.d\")\n\"M1.d\"\n[\"name\", \"port_group\"]\n"
     );
 }
@@ -17,7 +17,7 @@ fn references_are_equal_by_kind_and_name() {
     assert_eq!(
         outcome(
             "note(net(\"a\") == net(\"a\"))\nnote(net(\"a\") != net(\"b\"))\n\
-             note(net(\"M1.d\") == pin(\"M1.d\"))\nnote(net(\"a\") == None)\n\
+             note(net(\"M1.d\") == term(\"M1.d\"))\nnote(net(\"a\") == None)\n\
              note(net(\"a\") in [net(\"b\"), net(\"a\")])\nnote(net(\"a\") not in (net(\"b\"),))\n"
         ),
         "True\nTrue\nFalse\nFalse\nTrue\nTrue\n"
@@ -28,8 +28,8 @@ fn references_are_equal_by_kind_and_name() {
 fn a_dict_keys_by_kind_and_name() {
     assert_eq!(
         outcome(
-            "d = {net(\"M1.d\"): 1, pin(\"M1.d\"): 2}\nnote(d[net(\"M1.d\")])\n\
-             note(d[pin(\"M1.d\")])\nnote(net(\"M1.d\") in d)\nnote(net(\"tail\") in d)\n\
+            "d = {net(\"M1.d\"): 1, term(\"M1.d\"): 2}\nnote(d[net(\"M1.d\")])\n\
+             note(d[term(\"M1.d\")])\nnote(net(\"M1.d\") in d)\nnote(net(\"tail\") in d)\n\
              note(d.get(net(\"tail\")))\n"
         ),
         "1\n2\nTrue\nFalse\nNone\n"
@@ -144,12 +144,13 @@ fn a_kinds_word_takes_a_name_of_its_form() {
          around it"
     );
     assert_eq!(
-        error("net(pin(\"M1.d\"))\n"),
-        "test.star:1:1: `net` takes a name, a str, and is given a pin"
+        error("net(term(\"M1.d\"))\n"),
+        "test.star:1:1: `net` takes a name, a str, and is given a terminal"
     );
     assert_eq!(
-        error("pin(\"M1\")\n"),
-        "test.star:1:1: `pin(\"M1\")` names no pin: a pin is its part, a dot and its name, `M1.d`"
+        error("term(\"M1\")\n"),
+        "test.star:1:1: `term(\"M1\")` names no terminal: a terminal is its device, a dot and \
+         its name, `M1.d`"
     );
     assert_eq!(
         error("net(\"a\", why = 1)\n"),
@@ -169,8 +170,8 @@ fn a_word_takes_references_of_its_kinds() {
         "test.star:1:1: `nets` takes a net, not a string: write `net(\"a\")`"
     );
     assert_eq!(
-        error("wired([pin(\"M1.d\")])\n"),
-        "test.star:1:1: `nets` takes a net, and `pin(\"M1.d\")` is a pin"
+        error("wired([term(\"M1.d\")])\n"),
+        "test.star:1:1: `nets` takes a net, and `term(\"M1.d\")` is a terminal"
     );
     assert_eq!(
         error("wired([None])\n"),

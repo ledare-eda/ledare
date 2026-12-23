@@ -8,14 +8,14 @@ across_supply = fixture(
         "VIN": vsource(condition().vdd, at = (4, 14)),
     },
     wires = [
-        wire(net("vin"), [pin("VIN.p"), pin("DUT.vin")]),
-        wire(net("out"), [pin("DUT.out"), (24, 10)]),
+        wire(net("vin"), [term("VIN.p"), port("DUT.vin")]),
+        wire(net("out"), [port("DUT.out"), (24, 10)]),
     ],
     labels = [
         label(net("vin"), at = (10, 10), side = "top"),
         label(net("out"), at = (24, 10), side = "right"),
-        label(net("vss"), at = pin("VIN.n")),
-        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = term("VIN.n")),
+        label(net("vss"), at = port("DUT.vss")),
     ],
     doc = "The divider across the supply, its output unloaded.",
 )

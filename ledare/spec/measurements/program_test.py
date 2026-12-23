@@ -366,7 +366,7 @@ class RequestTest(unittest.TestCase):
 
     def test_a_probe_that_its_view_reads_a_voltage_at_is_a_reading(self) -> None:
         # A probe whose path the fixture's view marks a reading, a device's
-        # terminal or an instance's pin, crosses among its simulation's
+        # terminal or an instance's port, crosses among its simulation's
         # readings (proposals/done/names_and_terminals.md, step 5); the type
         # planned it among its probes, as any.
         view = fixture_view(fixture_proto(_testbench()), _PDK)

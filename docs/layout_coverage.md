@@ -175,7 +175,7 @@ Checks used below:
   is refused (even for nominal tests). A reading or a meter of a passive's
   terminal doesn't use this dealing: it takes every PDK passive's cards by its
   key, and those of passives that share a key by their places
-  ([A terminal's or a pin's voltage](bench_format.md#a-terminals-or-a-pins-voltage)).
+  ([A terminal's or a port's voltage](bench_format.md#a-terminals-or-a-ports-voltage)).
 - **MC**: random mismatch; no spatial gradients. A PDK’s device mismatch
   coverage also matters: GF180MCU’s 1 kOhm a square poly resistor’s
   (`poly_high`) is Ledare’s estimate, which the results that rest on it name,

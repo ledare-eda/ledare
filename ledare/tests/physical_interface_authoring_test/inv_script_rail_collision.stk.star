@@ -18,19 +18,19 @@ def layout():
     place_rows([vdd_rail, pmos_row, nmos_row, vss_rail])
 
     for i, c in enumerate(contacts(pmos_row, net("vdd"))):
-        segment("vdd_strap_%d" % i, c, terminal("vdd_t_%d" % i, source = "vdd.rail"), layer = "m1", direction = "up")
+        segment("vdd_strap_%d" % i, c, route_point("vdd_t_%d" % i, source = "vdd.rail"), layer = "m1", direction = "up")
     for i, c in enumerate(contacts(nmos_row, net("vss"))):
-        segment("vss_strap_%d" % i, c, terminal("vss_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "down")
+        segment("vss_strap_%d" % i, c, route_point("vss_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "down")
 
     vdd_left_via = via("vdd_via", bottom = "m1", top = "m3")
-    segment("vdd_ext_l", terminal("vdd_el", source = "vdd.rail"), vdd_left_via, layer = "m1", direction = "left", continues = True)
+    segment("vdd_ext_l", route_point("vdd_el", source = "vdd.rail"), vdd_left_via, layer = "m1", direction = "left", continues = True)
     segment("vdd_to_l", vdd_left_via, boundary("vdd_bl", layer = "m1", side = "left"), layer = "m1", direction = "left", continues = True)
-    segment("vdd_to_r", terminal("vdd_er", source = "vdd.rail"), boundary("vdd_br", layer = "m1", side = "right"), layer = "m1", direction = "right", continues = True)
+    segment("vdd_to_r", route_point("vdd_er", source = "vdd.rail"), boundary("vdd_br", layer = "m1", side = "right"), layer = "m1", direction = "right", continues = True)
 
     vss_right_via = via("vss_via", bottom = "m1", top = "m3")
-    segment("vss_ext_r", terminal("vss_er", source = "vss.rail"), vss_right_via, layer = "m1", direction = "right", continues = True)
+    segment("vss_ext_r", route_point("vss_er", source = "vss.rail"), vss_right_via, layer = "m1", direction = "right", continues = True)
     segment("vss_to_r", vss_right_via, boundary("vss_br", layer = "m1", side = "right"), layer = "m1", direction = "right", continues = True)
-    segment("vss_to_l", terminal("vss_el", source = "vss.rail"), boundary("vss_bl", layer = "m1", side = "left"), layer = "m1", direction = "left", continues = True)
+    segment("vss_to_l", route_point("vss_el", source = "vss.rail"), boundary("vss_bl", layer = "m1", side = "left"), layer = "m1", direction = "left", continues = True)
 
     # Deliberately name the M3 column segment `vdd.rail.pin` to verify that
     # `expose(port("vdd"), vdd_rail)` does not redirect its physical M1 pin to this M3 wire.

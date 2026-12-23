@@ -45,7 +45,7 @@ def layout():
     )
     # The comparator's supply rail and XP's top plate, passed through.
     [vdd] = contacts(comparator, net("vdd"))
-    topp = terminal("topp_pin", source = "arrays.XP.top")
+    topp = route_point("topp_pin", source = "arrays.XP.top")
     return interface(
         exports = [
             expose(port("vss"), sites = {"left": fall, "right": side.counterpart(fall)}),

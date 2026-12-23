@@ -746,7 +746,7 @@ class UncontactedScriptTest(unittest.TestCase):
         anchor = '    [g] = gate(m1, net("g"))\n'
         terminal = (
             anchor,
-            '    d = terminal("d_named", source = "m1.d.sd.2")\n'
+            '    d = route_point("d_named", source = "m1.d.sd.2")\n'
             '    reach_d = access("d_reach", d, layer = "m4", side = "up")\n'
             '    d_end = boundary("d_end", layer = "m4", side = "top")\n'
             '    segment("d_wire", reach_d.landing, d_end, layer = "m4", direction = "up")\n'
@@ -762,7 +762,7 @@ class UncontactedScriptTest(unittest.TestCase):
         for name in ("gf180mcuD", "sky130A"):
             pdk = pdk_testing.load(name)
             for edit, key, by in (
-                (terminal, "source", "terminal"),
+                (terminal, "source", "route point"),
                 (support, "pin", "support"),
             ):
                 with self.subTest(pdk=name, by=by):
@@ -2927,12 +2927,12 @@ def _expansion_drawn(
 _DAC = """layout(
     interface = interface(
         exports = [
-            expose(port("topp"), site(pin("XC.inp"))),
-            expose(port("topn"), site(pin("XC.inn"))),
-            expose(port("vdd"), site(pin("XC.vdd"))),
-            expose(port("vss"), site(pin("XC.vss"))),
-            expose(port("vss_XP"), site(pin("XP.vss"))),
-            expose(port("vss_XN"), site(pin("XN.vss"))),
+            expose(port("topp"), site(port("XC.inp"))),
+            expose(port("topn"), site(port("XC.inn"))),
+            expose(port("vdd"), site(port("XC.vdd"))),
+            expose(port("vss"), site(port("XC.vss"))),
+            expose(port("vss_XP"), site(port("XP.vss"))),
+            expose(port("vss_XN"), site(port("XN.vss"))),
         ],
     ),
     frames = [
@@ -2957,10 +2957,10 @@ _DAC = """layout(
 _DAC_SHARED_VSS = """layout(
     interface = interface(
         exports = [
-            expose(port("topp"), site(pin("XC.inp"))),
-            expose(port("topn"), site(pin("XC.inn"))),
-            expose(port("vdd"), site(pin("XC.vdd"))),
-            expose(port("vss"), site(pin("XC.vss"))),
+            expose(port("topp"), site(port("XC.inp"))),
+            expose(port("topn"), site(port("XC.inn"))),
+            expose(port("vdd"), site(port("XC.vdd"))),
+            expose(port("vss"), site(port("XC.vss"))),
         ],
     ),
     frames = [

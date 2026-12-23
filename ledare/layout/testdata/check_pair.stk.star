@@ -29,7 +29,7 @@ def layout():
     eg = boundary("edge.G.top", layer = "m3", side = "top")
     eh = boundary("edge.H.top", layer = "m3", side = "top")
     ee = boundary("edge.E.top", layer = "m3", side = "top")
-    b_pin = terminal("b.rail.pin", source = "b.rail")
+    b_pin = route_point("b.rail.pin", source = "b.rail")
 
     segment("wire.L3.G-G+9", via_g, g1_acc.landing, layer = "m2", direction = "right")
     segment("wire.L3.G+31-H", g2_acc.landing, via_h, layer = "m2", direction = "right")

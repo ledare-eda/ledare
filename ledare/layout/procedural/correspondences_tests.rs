@@ -37,20 +37,20 @@ fn a_correspondence_refuses_its_arguments_in_its_words() {
         (
             "correspondence(\"c\", (a, b), kind = \"mirror_x\", about = (inp, inn))",
             "`pairs` is a tuple: a list of pairs, each a tuple of two nodes that are images, a \
-             node and itself for one on the centre, each a node of the graph, a terminal, a \
+             node and itself for one on the centre, each a node of the graph, a route point, a \
              junction, a via or a boundary",
         ),
         (
             "correspondence(\"c\", [a], kind = \"mirror_x\", about = (inp, inn))",
             "`pairs` holds a via: a list of pairs, each a tuple of two nodes that are images, a \
-             node and itself for one on the centre, each a node of the graph, a terminal, a \
+             node and itself for one on the centre, each a node of the graph, a route point, a \
              junction, a via or a boundary",
         ),
         (
             "correspondence(\"c\", [(a, stub)], kind = \"mirror_x\", about = (inp, inn))",
             "`pairs` is the segment `stub`: a list of pairs, each a tuple of two nodes that are \
              images, a node and itself for one on the centre, each a node of the graph, a \
-             terminal, a junction, a via or a boundary",
+             route point, a junction, a via or a boundary",
         ),
         (
             "correspondence(\"c\", [(left, j)], kind = \"mirror_x\", about = (inp, inn))",
@@ -68,18 +68,18 @@ fn a_correspondence_refuses_its_arguments_in_its_words() {
         ),
         (
             "correspondence(\"c\", [(a, b)], kind = \"mirror_x\")",
-            "`correspondence` takes `about = `, which is left out: two terminals, a tuple, the \
-             centre of whose windows the pairs are images about, one terminal twice for its \
+            "`correspondence` takes `about = `, which is left out: two route points, a tuple, the \
+             centre of whose windows the pairs are images about, one route point twice for its \
              own centre",
         ),
         (
             "correspondence(\"c\", [(a, b)], kind = \"mirror_x\", about = inp)",
-            "`about` is a terminal: two terminals, a tuple, the centre of whose windows the \
-             pairs are images about, one terminal twice for its own centre",
+            "`about` is a route point: two route points, a tuple, the centre of whose windows the \
+             pairs are images about, one route point twice for its own centre",
         ),
         (
             "correspondence(\"c\", [(a, b)], kind = \"mirror_x\", about = (a, inn))",
-            "`about` is the via `a`: a terminal, of `terminal(...)`, `contacts(...)` or \
+            "`about` is the via `a`: a route point, of `route_point(...)`, `contacts(...)` or \
              `gate(...)`",
         ),
         (
@@ -95,9 +95,9 @@ fn a_correspondence_refuses_its_arguments_in_its_words() {
         (
             "correspondence(\"c\", [(a, b)], kind = \"mirror_x\", about = (inp, inn), unpaired \
              = [inp])",
-            "`unpaired` holds the terminal `pair.inp.gate.1`, at the rows' pin \
-             `pair.inp.gate.1`, which is no cell's pin: a list of terminals at rows of cells' \
-             pins, each of `contacts(...)` or `terminal(...)`, that the correspondence compares \
+            "`unpaired` holds the route point `pair.inp.gate.1`, at the rows' pin \
+             `pair.inp.gate.1`, which is no cell's pin: a list of route points at rows of cells' \
+             pins, each of `contacts(...)` or `route_point(...)`, that the correspondence compares \
              and gives no image, as the rows place a row's own contacts, which pair with \
              nothing",
         ),
@@ -114,7 +114,7 @@ fn a_correspondence_refuses_its_arguments_in_its_words() {
 fn a_correspondence_pairs_existing_nodes_a_node_with_itself_among_them() {
     // The pair's shared tail contact's via, on the axis, its own image, as
     // Stick's `gates_facing_mirrored` pairs its shared via, about one
-    // terminal twice; and two vias of the outputs, each the other's image.
+    // route point twice; and two vias of the outputs, each the other's image.
     let text = program(&format!(
         "{BOUND}; place_rows({ROWS})\n\
          [outn] = contacts(pair, net(\"outn\"))\n\
@@ -187,7 +187,7 @@ fn a_correspondence_lists_a_cells_pin_without_an_image() {
     assert_eq!(unpaired.contact, "comparator.XC.inn");
     assert_eq!(unpaired.statement, "alone");
     assert_eq!(unpaired.pin, "XC's pin inn, of \"topn\", in `comparator`");
-    // Taken at the call that made its terminal, and its statement's call.
+    // Taken at the call that made its route point, and its statement's call.
     let at = |needle: &str| u32::try_from(text.find(needle).expect("in the text")).expect("small");
     assert_eq!(unpaired.start, at("contacts(comparator, net(\"topn\"))"));
     assert_eq!(unpaired.statement_start, at("correspondence(\"alone\""));
@@ -208,13 +208,13 @@ fn a_correspondence_of_no_pairs_takes_no_centre() {
         ),
         (
             "correspondence(\"alone\", [], kind = \"mirror_x\", unpaired = [p, p])",
-            "`unpaired` holds the terminal `comparator.XC.inp` twice",
+            "`unpaired` holds the route point `comparator.XC.inp` twice",
         ),
         (
             "lp = land(\"lp\", p, top = \"m4\")\n\
              correspondence(\"c\", [(lp, lp), (p, p)], kind = \"mirror_x\", about = (p, p), \
              unpaired = [p])",
-            "`unpaired` holds the terminal `comparator.XC.inp`, which `pairs` pairs",
+            "`unpaired` holds the route point `comparator.XC.inp`, which `pairs` pairs",
         ),
     ] {
         let text = program(&format!(
@@ -234,7 +234,7 @@ fn a_correspondence_of_no_pairs_takes_no_centre() {
 fn a_correspondence_pairs_terminals_only_at_their_mirror_places() {
     // As the reviewer's off_axis: a gate strap of a frame paired with itself
     // about a strap of another frame, which the rows place off that
-    // centre; and two terminals of rows of unlike heights paired across x.
+    // centre; and two route points of rows of unlike heights paired across x.
     let frames = "pair = row(\"pair\", \"M1 M2\", sd = \"up\"); \
     left = frame(\"left\", [pair, rail(\"ground\", \
                   net(\"vss\"))])\n\
@@ -247,11 +247,11 @@ fn a_correspondence_pairs_terminals_only_at_their_mirror_places() {
     for (routing, words) in [
         (
             "correspondence(\"c\", [(g, g)], kind = \"mirror_x\", about = (inp, inp))",
-            "`pairs` pairs the terminals `loads.outn.gate.0`, at ",
+            "`pairs` pairs the route points `loads.outn.gate.0`, at ",
         ),
         (
             "correspondence(\"c\", [(g, inn)], kind = \"mirror_x\", about = (inp, inn))",
-            "`pairs` pairs the terminals `loads.outn.gate.0`, at ",
+            "`pairs` pairs the route points `loads.outn.gate.0`, at ",
         ),
         (
             "correspondence(\"c\", [(g, g)], kind = \"mirror_x\", about = (inp, g))",
@@ -272,7 +272,7 @@ fn a_correspondence_pairs_terminals_only_at_their_mirror_places() {
 
 #[test]
 fn correspondence_records_cell_pin_pairs_from_terminals_and_vias_not_about() {
-    // Direct cell terminals, vias chained through `via.at` to a cell terminal,
+    // Direct cell route points, vias chained through `via.at` to a cell route point,
     // and `about` alone (which must NOT record a pair).
     let text = program(
         "comparator = cell(\"comparator\", part(\"XC\")); \
@@ -285,7 +285,7 @@ fn correspondence_records_cell_pin_pairs_from_terminals_and_vias_not_about() {
          ln = land(\"ln\", inn, top = \"m4\")\n\
          vp = land(\"vp\", vssp, top = \"m2\")\n\
          vn = land(\"vn\", vssn, top = \"m2\")\n\
-         # Pair via-on-pin (lp, ln) and direct terminals (vssp, vssn), with `about` only on (inp, inn) in a second correspondence.\n\
+         # Pair via-on-pin (lp, ln) and direct route points (vssp, vssn), with `about` only on (inp, inn) in a second correspondence.\n\
          correspondence(\"via_pair\", [(lp, ln)], kind = \"mirror_x\", about = (inp, inn))\n\
          correspondence(\"direct_pair\", [(vssp, vssn)], kind = \"mirror_x\", about = (inp, inn))\n\
          j1 = junction(\"j1\", layer = \"m4\")\n\

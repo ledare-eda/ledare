@@ -68,7 +68,7 @@ def _unit(device, gate_net, drain_net):
 
     # Each source contact strapped down to a pin of its own on the tap's rail.
     for i, contact in enumerate(contacts(unit, net("vss"))):
-        at_pin = terminal("vss_rail%d" % i, source = "ground.rail")
+        at_pin = route_point("vss_rail%d" % i, source = "ground.rail")
         segment("vss_strap%d" % i, contact, at_pin, layer = "m1", direction = "down")
 
     # The ground's column beyond the row's left end, from a via on an m1
@@ -76,7 +76,7 @@ def _unit(device, gate_net, drain_net):
     landing = via("vss_landing", bottom = "m1", top = "m3")
     segment(
         "vss_rail_on",
-        terminal("vss_rail_start", source = "ground.rail"),
+        route_point("vss_rail_start", source = "ground.rail"),
         landing,
         layer = "m1",
         direction = "left",
@@ -91,7 +91,7 @@ def _unit(device, gate_net, drain_net):
     # tap's rail, held within the row by their points.
     crossing = []
     for name in ["vss_across", "vss_beside"]:
-        rail_pin = terminal(name + "_rail", source = "ground.rail")
+        rail_pin = route_point(name + "_rail", source = "ground.rail")
         column = segment(
             name,
             via(name + "_foot", bottom = "m1", top = "m4", at = rail_pin),

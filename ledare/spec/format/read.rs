@@ -823,6 +823,10 @@ impl<'t> Reader<'t> {
         let (kind, argument) = match shape(expr) {
             Shape::Reference(kind, argument) => (kind, argument),
             Shape::Malformed(kind) => return self.fail(expr.range(), malformed(kind)),
+            Shape::Pin(argument) => {
+                let (name, _) = self.string(argument, "`pin`'s name")?;
+                return self.fail(expr.range(), wanted.refusal(Given::Pin(&name)));
+            }
             Shape::Str => {
                 let (name, range) = self.string(expr, what)?;
                 return self.fail(range, wanted.refusal(Given::Str(&name)));
@@ -1207,14 +1211,18 @@ impl<'t> Reader<'t> {
         }
     }
 
-    /// A pin of an element, `pin("DUT.inp")`, inside a fixture's wire or label.
+    /// A connection of an element, `port("DUT.inp")` or `term("VDD.p")`,
+    /// inside a fixture's wire or label.
     fn pin_ref(&mut self, expr: &Py, what: &str) -> Option<PinRef> {
-        let read = self.local(expr, what, Kind::Pin)?;
-        let PinForm { part, pin } = PinForm::split(&read.name).expect("a pin's form is held");
+        let kinds = [Kind::Terminal, Kind::PartPort];
+        let read = self.referred(expr, what, &kinds, Reach::Local)?;
+        let PinForm { part, pin } =
+            PinForm::split(&read.name).expect("a connection's form is held");
         Some(PinRef {
             part: part.to_string(),
             pin: pin.to_string(),
             place: self.place(expr.range()).into(),
+            kind: read.kind,
             ..Default::default()
         })
     }
@@ -1292,7 +1300,7 @@ impl<'t> Reader<'t> {
             }
             other => self.fail(
                 other.range(),
-                "wire's steps is a list of pins, points and tracks, [...]",
+                "wire's steps is a list of ports, terminals, points and tracks, [...]",
             ),
         };
         Some(Wire {
@@ -1330,19 +1338,13 @@ impl<'t> Reader<'t> {
                         let v = self.nonneg_i32(bound.positional[0], "y(...)'s coordinate")?;
                         wire_step::Kind::TrackY(v)
                     }
-                    Some("pin") => {
+                    Some("term" | "port" | "pin") => {
                         wire_step::Kind::Pin(Box::new(self.pin_ref(expr, "a wire step")?))
-                    }
-                    Some("port") => {
-                        return self.fail(
-                            call.range(),
-                            "a fixture has no ports, so wire steps take no port(...): connect element pins (pin(\"DUT.inp\")), points ((x, y)), and tracks (x(n), y(n))",
-                        );
                     }
                     _ => {
                         return self.fail(
                             call.range(),
-                            "a wire step is a pin, pin(\"DUT.inp\"), a point (x, y), or a track x(n) or y(n)",
+                            "a wire step is a port, port(\"DUT.inp\"), a terminal, term(\"VDD.p\"), a point (x, y), or a track x(n) or y(n)",
                         );
                     }
                 }
@@ -1350,7 +1352,7 @@ impl<'t> Reader<'t> {
             other => {
                 return self.fail(
                     other.range(),
-                    "a wire step is a pin, pin(\"DUT.inp\"), a point (x, y), or a track x(n) or y(n)",
+                    "a wire step is a port, port(\"DUT.inp\"), a terminal, term(\"VDD.p\"), a point (x, y), or a track x(n) or y(n)",
                 );
             }
         };
@@ -1405,11 +1407,11 @@ impl<'t> Reader<'t> {
                 .map(|pt| label::At::Point(Box::new(pt))),
             Py::List(_) => self.fail(
                 at_expr.range(),
-                "label's at is a pin, pin(\"DUT.vdd\"), or a tuple (x, y), not a list [x, y]",
+                "label's at is a pin, port(\"DUT.vdd\"), or a tuple (x, y), not a list [x, y]",
             ),
             other => self.fail(
                 other.range(),
-                "label's at is a pin, pin(\"DUT.vdd\"), or (x, y)",
+                "label's at is a pin, port(\"DUT.vdd\"), or (x, y)",
             ),
         };
         let side = match bound.keyword("side") {
@@ -2282,7 +2284,7 @@ impl<'t> Reader<'t> {
                     None => Some(false),
                 };
                 let steered = match bound.keyword("steered") {
-                    Some(steered) => Some(self.local(steered, "steered", Kind::Port)?),
+                    Some(steered) => Some(self.local(steered, "steered", Kind::OwnPort)?),
                     None => None,
                 };
                 Some(DcState {
@@ -2334,12 +2336,12 @@ impl<'t> Reader<'t> {
                     Some(Py::List(list)) => {
                         let mut names = Vec::new();
                         for item in &list.elts {
-                            names.push(self.local(item, "each of steered", Kind::Port)?);
+                            names.push(self.local(item, "each of steered", Kind::OwnPort)?);
                         }
                         names
                     }
                     Some(one) => {
-                        vec![self.local(one, "steered", Kind::Port)?]
+                        vec![self.local(one, "steered", Kind::OwnPort)?]
                     }
                     None => Vec::new(),
                 };
@@ -3681,7 +3683,10 @@ fn is_conditions(value: &Py, conditions: &[String]) -> bool {
 
 /// Whether `expr` is a kind's word's call, `net(...)`, whatever it is around.
 fn refers(expr: &Py) -> bool {
-    matches!(shape(expr), Shape::Reference(..) | Shape::Malformed(_))
+    matches!(
+        shape(expr),
+        Shape::Reference(..) | Shape::Malformed(_) | Shape::Pin(_)
+    )
 }
 
 /// Whether `expr` names something, by a reference or by a string.

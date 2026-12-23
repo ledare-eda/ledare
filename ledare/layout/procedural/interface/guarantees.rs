@@ -113,7 +113,7 @@ pub(super) fn author_guarantees(
                     let offer = SiteOffer {
                         offered: Offered::Reaches,
                         port: &member,
-                        kind: Kind::Port,
+                        kind: Kind::OwnPort,
                         site: None,
                         along: None,
                         group: Some(group),

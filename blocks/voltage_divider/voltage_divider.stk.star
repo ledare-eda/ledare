@@ -30,7 +30,7 @@ def _end(unit, end, name = None):
     `end` is "a" or "b", and the node is named `name`, or else by the
     unit's terminal, "R0.a".
     """
-    return terminal(name or unit + "." + end, source = "chain.%s.%s" % (unit, end))
+    return route_point(name or unit + "." + end, source = "chain.%s.%s" % (unit, end))
 
 def _strap(signal, landing, side, width):
     """`signal`'s pin, an m3 strap from the cell's bottom edge to its top.
@@ -120,7 +120,7 @@ def _chain_on_m1(chain):
         else:
             segment("join%d" % i, start, end, layer = "m1", direction = "right")
     last = ends[units[-1] + ".b"]
-    segment("body_return", last, terminal("body", source = "chain.rail"), layer = "m1", direction = "down")
+    segment("body_return", last, route_point("body", source = "chain.rail"), layer = "m1", direction = "down")
     vss_via = via(
         "vss_pin.landing",
         bottom = "m1",
@@ -204,7 +204,7 @@ def _chain_on_m2(chain):
     down = segment(
         "body_return",
         landing,
-        terminal("body", source = "chain.rail"),
+        route_point("body", source = "chain.rail"),
         layer = "m1",
         direction = "down",
     )

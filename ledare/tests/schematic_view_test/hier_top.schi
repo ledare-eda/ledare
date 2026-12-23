@@ -14,19 +14,19 @@ schematic(
         "US": instance(child("scripted"), at = (34, 10)),
     },
     wires = [
-        wire(net("vin"), [port("vin"), pin("U1.vin")]),
-        wire(net("n1"), [pin("U1.vout"), pin("U2.vin")]),
-        wire(net("n2"), [pin("U2.vout"), pin("US.vin")]),
-        wire(net("vout"), [pin("US.vout"), port("vout")]),
+        wire(net("vin"), [port("vin"), port("U1.vin")]),
+        wire(net("n1"), [port("U1.vout"), port("U2.vin")]),
+        wire(net("n2"), [port("U2.vout"), port("US.vin")]),
+        wire(net("vout"), [port("US.vout"), port("vout")]),
     ],
     labels = [
         label(net("n1"), at = (16, 10)),
         label(net("n2"), at = (28, 10)),
-        label(net("vdd"), at = pin("U1.vdd")),
-        label(net("vss"), at = pin("U1.vss")),
-        label(net("vdd"), at = pin("U2.vdd")),
-        label(net("vss"), at = pin("U2.vss")),
-        label(net("vss"), at = pin("US.vss")),
+        label(net("vdd"), at = port("U1.vdd")),
+        label(net("vss"), at = port("U1.vss")),
+        label(net("vdd"), at = port("U2.vdd")),
+        label(net("vss"), at = port("U2.vss")),
+        label(net("vss"), at = port("US.vss")),
     ],
     doc = """
         Top-level hierarchical schematic fixture with grandchildren, a shared leaf, and a script

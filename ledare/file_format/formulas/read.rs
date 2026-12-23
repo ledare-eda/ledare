@@ -73,7 +73,10 @@ pub(crate) fn word(call: &ExprCall) -> Option<&str> {
 
 /// Whether `expr` calls a reference's word.
 fn is_reference(expr: &Py) -> bool {
-    matches!(shape(expr), Shape::Reference(..) | Shape::Malformed(_))
+    matches!(
+        shape(expr),
+        Shape::Reference(..) | Shape::Malformed(_) | Shape::Pin(_)
+    )
 }
 
 /// The reference that `expr`, a formula or a list's element, writes, of
@@ -90,6 +93,12 @@ fn reference(host: &mut impl Host, expr: &Py) -> Option<Written> {
             host,
             range,
             "a list holds references alone or strings alone, and this is a string",
+        ),
+        Shape::Pin(_) => fail(
+            host,
+            range,
+            "`pin` is no kind of reference: a device has terminals, `term(\"M1.g\")`, and a block has \
+             ports, `port(\"X1.y\")`",
         ),
         Shape::Other(other) => fail(
             host,

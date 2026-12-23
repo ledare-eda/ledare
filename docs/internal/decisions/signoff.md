@@ -1659,7 +1659,7 @@ than `layout`, Starlark passes `--circuit-only`, which:
   ledare/toolbox/ngspice/docs/decisions.md, "An activity's metered transient
   solves on SPARSE ...");
 - publishes `MeteredVector::Source` in `ElectromigrationEntries` only for
-  metered devices (refusing unmetered `i(pin("DUT/..."))` terms in looks of
+  metered devices (refusing unmetered `i(term("DUT/..."))` terms in looks of
   layout-less activities);
 - restricts `_pool_readings` (`_listed_readings(..., circuit_only = True)`) to
   `circuit_mode` checks, refuses `readings = "electromigration"` with
@@ -3245,7 +3245,7 @@ doesn't change for.** No extraction kept a node at a placed block's pin: Magic
 makes a node of a net's network where a device's terminal, a contact, a port or
 a junction needs one, a block's pin is no port of the flat copy, and a port
 would be a pin of the extracted subcircuit, merged with the parent's ports of
-its name (proposals/done/names_and_terminals.md, "An instance's pin"). So each
+its name (proposals/done/names_and_terminals.md, "An instance's port"). So each
 shape of each placed block's pin, at every level, where it stands in the top
 cell's frame, mirrored placements too (toolbox/extraction/flat.rs's
 `placed_pins`), is given to Magic as a point (`extresist point`,
@@ -4302,7 +4302,7 @@ take no part in choosing the named one ("A placed block's pin is read at points
 of its net's network, ..."), and so is a device's terminal, at its units' own
 nodes, named for itself, `DUT/M1.d`, apart from its net
 (netlists_and_simulation.md, "A voltage at a device's terminal or an instance's
-pin is a reading of weighted nodes, ..."). *Rejected:* the node nearest the
+port is a reading of weighted nodes, ..."). *Rejected:* the node nearest the
 net's location (it needs the undocumented .res.ext file); a device's terminal,
 such as the first schematic device's drain (the copies of a device with
 multipliers make the choice arbitrary), which stays rejected for a net now that

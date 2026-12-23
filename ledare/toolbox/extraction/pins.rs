@@ -5,7 +5,7 @@
 //! any depth: points of the parent's resistor networks, each reading a
 //! weighted mean of the voltages of the netlist's nodes, which the
 //! extraction's typed result records by the pin's instance path and name
-//! (proposals/done/names_and_terminals.md, "An instance's pin", step 4).
+//! (proposals/done/names_and_terminals.md, "An instance's port", step 4).
 //!
 //! Each shape of a placed block's pin, where it stands in the top cell's
 //! frame (`flat::placed_pins`), is given to Magic's resistance extraction

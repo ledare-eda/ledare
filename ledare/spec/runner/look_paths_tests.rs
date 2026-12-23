@@ -99,11 +99,11 @@ fn a_path_names_what_its_kind_says_on_the_schematic() {
     let found = [
         inside(VOLTAGE, Kind::Net, "mid"),
         inside(VOLTAGE, Kind::Net, "X1/n1"),
-        inside(VOLTAGE, Kind::Pin, "M1.g"),
-        inside(VOLTAGE, Kind::Pin, "X1/M2.d"),
-        inside(VOLTAGE, Kind::Pin, "X1.a"),
-        inside(CURRENT, Kind::Pin, "M1.d"),
-        inside(CURRENT, Kind::Pin, "X1/M2.g"),
+        inside(VOLTAGE, Kind::Terminal, "M1.g"),
+        inside(VOLTAGE, Kind::Terminal, "X1/M2.d"),
+        inside(VOLTAGE, Kind::PartPort, "X1.a"),
+        inside(CURRENT, Kind::Terminal, "M1.d"),
+        inside(CURRENT, Kind::Terminal, "X1/M2.g"),
     ];
     for extracted in [false, true] {
         assert_eq!(refused(&found, &schematic, extracted), Vec::<String>::new());
@@ -114,14 +114,14 @@ fn a_path_names_what_its_kind_says_on_the_schematic() {
                 inside(VOLTAGE, Kind::Net, "tail"),
                 inside(VOLTAGE, Kind::Net, "X1/zz"),
                 inside(VOLTAGE, Kind::Net, "X1/a"),
-                inside(VOLTAGE, Kind::Pin, "M1.b"),
-                inside(VOLTAGE, Kind::Pin, "M1.q"),
-                inside(VOLTAGE, Kind::Pin, "X1.zz"),
-                inside(VOLTAGE, Kind::Pin, "M9.d"),
-                inside(CURRENT, Kind::Pin, "M1.q"),
-                inside(CURRENT, Kind::Pin, "M9.d"),
-                inside(CURRENT, Kind::Pin, "X9/M1.d"),
-                inside(CURRENT, Kind::Pin, "X1.a"),
+                inside(VOLTAGE, Kind::Terminal, "M1.b"),
+                inside(VOLTAGE, Kind::Terminal, "M1.q"),
+                inside(VOLTAGE, Kind::PartPort, "X1.zz"),
+                inside(VOLTAGE, Kind::Terminal, "M9.d"),
+                inside(CURRENT, Kind::Terminal, "M1.q"),
+                inside(CURRENT, Kind::Terminal, "M9.d"),
+                inside(CURRENT, Kind::Terminal, "X9/M1.d"),
+                inside(CURRENT, Kind::PartPort, "X1.a"),
             ],
             &schematic,
             false
@@ -130,14 +130,29 @@ fn a_path_names_what_its_kind_says_on_the_schematic() {
             "v(net(\"DUT/tail\")) names nothing of the block's schematic: probe 'DUT/tail': stage has no instance 'tail' or net 'tail'",
             "v(net(\"DUT/X1/zz\")) names nothing of the block's schematic: probe 'DUT/X1/zz': inner has no instance 'zz' or net 'zz'",
             "v(net(\"DUT/X1/a\")) names nothing of the block's schematic: probe 'DUT/X1/a': 'a' is a port of inner; probe the net that it is connected to",
-            "v(pin(\"DUT/M1.b\")) is refused: reading 'DUT/M1.b': 'b' is a MOSFET's body, the substrate or a well, which devices share, and no device's own terminal, so no voltage is read at it; its net is read by its name",
-            "v(pin(\"DUT/M1.q\")) names nothing of the block's schematic: reading 'DUT/M1.q': 'q' isn't a terminal of 'M1', whose terminals are d, g, s",
-            "v(pin(\"DUT/X1.zz\")) names nothing of the block's schematic: reading 'DUT/X1.zz': 'X1' has no pin 'zz', as inner has no port of the name: its ports are a",
-            "v(pin(\"DUT/M9.d\")) names nothing of the block's schematic: reading 'DUT/M9.d': stage has no device or instance 'M9'; a voltage is read at a device's terminal or an instance's pin by its path, the instances that hold the part, joined by a slash, and the part's name and the pin's, joined by a dot, as DUT/M1.g or DUT/X1.out",
-            "i(pin(\"DUT/M1.q\")) names nothing of the block's schematic: M1 has no terminal q: its terminals are d, g, s and b",
-            "i(pin(\"DUT/M9.d\")) names nothing of the block's schematic: stage has no device M9: its devices are M1",
-            "i(pin(\"DUT/X9/M1.d\")) names nothing of the block's schematic: stage has no instance X9",
-            "i(pin(\"DUT/X1.a\")) names nothing of the block's schematic: stage has no device X1: its devices are M1",
+            "v(term(\"DUT/M1.b\")) is refused: reading 'DUT/M1.b': 'b' is a MOSFET's body, the substrate or a well, which devices share, and no device's own terminal, so no voltage is read at it; its net is read by its name",
+            "v(term(\"DUT/M1.q\")) names nothing of the block's schematic: reading 'DUT/M1.q': 'q' isn't a terminal of 'M1', whose terminals are d, g, s",
+            "v(port(\"DUT/X1.zz\")) names nothing of the block's schematic: reading 'DUT/X1.zz': 'X1' has no pin 'zz', as inner has no port of the name: its ports are a",
+            "v(term(\"DUT/M9.d\")) names nothing of the block's schematic: reading 'DUT/M9.d': stage has no device or instance 'M9'; a voltage is read at a device's terminal or an instance's port by its path, the instances that hold the part, joined by a slash, and the part's name and the pin's, joined by a dot, as DUT/M1.g or DUT/X1.out",
+            "i(term(\"DUT/M1.q\")) names nothing of the block's schematic: M1 has no terminal q: its terminals are d, g, s and b",
+            "i(term(\"DUT/M9.d\")) names nothing of the block's schematic: stage has no device M9: its devices are M1",
+            "i(term(\"DUT/X9/M1.d\")) names nothing of the block's schematic: stage has no instance X9",
+            "i(port(\"DUT/X1.a\")) names nothing of the block's schematic: stage has no device X1: its devices are M1",
+        ]
+    );
+}
+
+#[test]
+fn a_voltage_is_read_at_a_terminal_of_a_device_and_a_port_of_a_block() {
+    let vectors = [
+        inside(VOLTAGE, Kind::PartPort, "M1.g"),
+        inside(VOLTAGE, Kind::Terminal, "X1.a"),
+    ];
+    assert_eq!(
+        refused(&vectors, &schematic(), false),
+        [
+            "v(port(\"DUT/M1.g\")) is refused: a device has terminals and a block has ports: write v(term(\"DUT/M1.g\"))",
+            "v(term(\"DUT/X1.a\")) is refused: a device has terminals and a block has ports: write v(port(\"DUT/X1.a\"))",
         ]
     );
 }
@@ -155,15 +170,15 @@ fn a_net_of_a_pins_name_is_the_pins() {
             refused(
                 &[
                     inside(VOLTAGE, Kind::Net, "M1.d"),
-                    inside(VOLTAGE, Kind::Pin, "M1.d"),
+                    inside(VOLTAGE, Kind::Terminal, "M1.d"),
                     inside(VOLTAGE, Kind::ExtractedNet, "M1.d"),
                 ],
                 &schematic,
                 extracted
             ),
             [
-                "v(net(\"DUT/M1.d\")) names a device's terminal or an instance's pin, whose voltage is read where it is: write v(pin(\"DUT/M1.d\"))",
-                "v(extracted_net(\"DUT/M1.d\")) names a device's terminal or an instance's pin of the block's schematic, before layout and after: write v(pin(\"DUT/M1.d\"))",
+                "v(net(\"DUT/M1.d\")) names a device's terminal or an instance's port, whose voltage is read where it is: write v(term(\"DUT/M1.d\"))",
+                "v(extracted_net(\"DUT/M1.d\")) names a device's terminal or an instance's port of the block's schematic, before layout and after: write v(term(\"DUT/M1.d\"))",
             ]
         );
     }
@@ -192,7 +207,7 @@ fn an_extracted_net_is_one_that_the_schematic_lacks() {
     assert_eq!(
         refused(&found[..1], &schematic, false),
         [
-            "v(extracted_net(\"DUT/mid.t1\")) names a net of an extracted circuit, and the look reads none: set postlayout = True on its target, or read a net or a pin of the schematic"
+            "v(extracted_net(\"DUT/mid.t1\")) names a net of an extracted circuit, and the look reads none: set postlayout = True on its target, or read a net, a terminal or a port of the schematic"
         ]
     );
     // What the schematic names, a body too, has the schematic's kind.
@@ -245,7 +260,7 @@ fn a_reference_keeps_its_kind_over_a_blocks_variants() {
         panic!("a netlist");
     };
     stage.instances.clear();
-    let pin = [inside(VOLTAGE, Kind::Pin, "X1.a")];
+    let pin = [inside(VOLTAGE, Kind::PartPort, "X1.a")];
     let node = [inside(VOLTAGE, Kind::ExtractedNet, "X1.a")];
     assert_eq!(refused(&pin, &placed, true), Vec::<String>::new());
     assert_eq!(refused(&node, &flat, true), Vec::<String>::new());
@@ -253,7 +268,7 @@ fn a_reference_keeps_its_kind_over_a_blocks_variants() {
     assert_eq!(
         refused(&node, &placed, true),
         [
-            "v(extracted_net(\"DUT/X1.a\")) names a device's terminal or an instance's pin of the block's schematic, before layout and after: write v(pin(\"DUT/X1.a\"))"
+            "v(extracted_net(\"DUT/X1.a\")) names a device's terminal or an instance's port of the block's schematic, before layout and after: write v(port(\"DUT/X1.a\"))"
         ]
     );
 }
@@ -285,13 +300,13 @@ fn a_diodes_other_side_is_refused() {
         ..Default::default()
     };
     let found = [
-        inside(VOLTAGE, Kind::Pin, "D1.c"),
-        inside(VOLTAGE, Kind::Pin, "D1.a"),
+        inside(VOLTAGE, Kind::Terminal, "D1.c"),
+        inside(VOLTAGE, Kind::Terminal, "D1.a"),
     ];
     assert_eq!(
         messages(walked(&found, &schematic, &pdk, false).faults),
         [
-            "v(pin(\"DUT/D1.a\")) is refused: reading 'DUT/D1.a': 'a' is an N+ diode's anode, the substrate, which devices share, and no device's own terminal, so no voltage is read at it; its net is read by its name",
+            "v(term(\"DUT/D1.a\")) is refused: reading 'DUT/D1.a': 'a' is an N+ diode's anode, the substrate, which devices share, and no device's own terminal, so no voltage is read at it; its net is read by its name",
         ]
     );
 }

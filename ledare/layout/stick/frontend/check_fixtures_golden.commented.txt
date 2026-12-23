@@ -35,7 +35,7 @@ cells_checks.stk:15:62: `t_far` names `arrays`, which `t_far` can't: a wire on i
 cells_checks.stk:18:50: `comparator` has no halves, as its pattern "XC" has no `|` (in gf180mcuD, sky130A)
                 t_half := track(wire(net("vss"), contacts(left(comparator)))),
                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^
-cells_checks.stk:19:51: `arrays` is a row of cells, which has no gate straps: its instances' pins are its contacts, `contacts(row)` (in gf180mcuD, sky130A)
+cells_checks.stk:19:51: `arrays` is a row of cells, which has no gate straps: its instances' ports are its contacts, `contacts(row)` (in gf180mcuD, sky130A)
                 t_gate := track(wire(net("topp"), gate(left(arrays)))),
                                                   ^^^^^^^^^^^^^^^^^^
 cells_checks.stk:21:44: `bottom` names `arrays`, a row of cells: a rail joins a row of transistors' contacts on m1, and a cell's pins are joined by a wire on a track or by a strap (in gf180mcuD, sky130A)

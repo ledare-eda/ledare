@@ -67,10 +67,10 @@ message ElectromigrationEntries {
 
   // A path of the testbench into the block, written with a slash, a net's,
   // "DUT/tail", "DUT/X1/mid", a device's terminal's, "DUT/M1.d", or an
-  // instance's pin's, "DUT/X1.out", and what the simulation keeps of it, by
+  // instance's port's, "DUT/X1.out", and what the simulation keeps of it, by
   // its name in the metered testbench, which the stage's index binds to the
   // vector of the plot (index.proto's `Bindings`). A path is once of each
-  // kind, a net's, a terminal's current and a terminal's or a pin's voltage,
+  // kind, a net's, a terminal's current and a terminal's or a port's voltage,
   // but a net named for a terminal, as the StrongARM's drain of M1, "M1.d",
   // has the terminal's path, which the kind tells apart.
   message Path {
@@ -84,7 +84,7 @@ message ElectromigrationEntries {
       // `VMETERED<k>_<terminal>`, from the net into the terminal.
       string source = 3;
       // The voltage at a device's terminal, `DUT/M1.g`, or at an instance's
-      // pin inside the block, `DUT/X1.out`: of the testbench's net that it
+      // port inside the block, `DUT/X1.out`: of the testbench's net that it
       // is on, as a net's is named, as the metered testbench is the block's
       // schematic with each terminal on its net through a 0 V source
       // (proposals/done/names_and_terminals.md, step 5, "In a look"). None of a

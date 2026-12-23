@@ -52,7 +52,7 @@ pub(crate) fn foot<'r>(rows: &'r [Declared], source: &str) -> Option<(&'r str, b
     Some((declared.name.as_str(), units.legs.str() != Some("up")))
 }
 
-/// Why `word` can't stand at, or escape from, the terminal `name` at the
+/// Why `word` can't stand at, or escape from, the route point `name` at the
 /// rows' pin `source`, a foot of the row `row`, whose legs leave down where
 /// `down`; None where `source` is no foot.
 pub(crate) fn at_foot(rows: &[Declared], word: &str, name: &str, source: &str) -> Option<String> {
@@ -72,7 +72,7 @@ pub(crate) fn at_foot(rows: &[Declared], word: &str, name: &str, source: &str) -
 /// metal, at the stub's call, in the order of the things; of `inputs`'
 /// PDK's metals. The rule is the graph's (the crate `unit_feet`), which
 /// Stick's expansion holds a diagram's graph to too; the host reads it of
-/// the graph that the script's things wrote, each foot by its terminal's
+/// the graph that the script's things wrote, each foot by its route point's
 /// source, on the metal that the rows place it on.
 pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
     // A script with no row of capacitor units has no foot to hold.
@@ -81,7 +81,7 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
     }
     let metals = &inputs.tech().pdk().layout.metals;
     let routing = &recorder.routing;
-    // Each terminal's metal, by its source, as the rows place it.
+    // Each route point's metal, by its source, as the rows place it.
     let layers: BTreeMap<&str, &str> = (routing.things.iter())
         .filter_map(|thing| match &thing.kind {
             Kind::Terminal(terminal) => Some((terminal.source.as_str(), terminal.layer.as_str())),

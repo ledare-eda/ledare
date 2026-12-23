@@ -3,7 +3,7 @@
 
 //! The handles that the routing's words give
 //! (proposals/done/procedural_layouts.md, "Names, handles and records"): a
-//! value of the host's type for each kind of thing, `terminal`, `junction`,
+//! value of the host's type for each kind of thing, `route_point`, `junction`,
 //! `via`, `boundary`, `segment`, `access`, `reach`, `collector`, `image`,
 //! and the rows' objects, `bound`, `rail_bound` and `support`, which holds
 //! its thing as the word recorded it, so that its attributes are
@@ -80,7 +80,7 @@ macro_rules! handle {
     };
 }
 
-handle!(TerminalValue, "terminal");
+handle!(TerminalValue, "route point");
 handle!(JunctionValue, "junction");
 handle!(ViaValue, "via");
 handle!(BoundaryValue, "boundary");
@@ -153,9 +153,15 @@ fn attributes(thing: &Thing) -> &'static [&'static str] {
             "min_width",
             "continues",
         ],
-        Kind::Access(_) => &["name", "terminal", "landing", "escape", "side"],
+        Kind::Access(_) => &["name", "route_point", "landing", "escape", "side"],
         Kind::Reach(_) => &[
-            "name", "terminal", "landing", "turn", "escape", "piece", "side",
+            "name",
+            "route_point",
+            "landing",
+            "turn",
+            "escape",
+            "piece",
+            "side",
         ],
         Kind::Collector(_) => &["name", "layer", "taps", "spine", "accesses", "buses"],
         Kind::Bound { .. } => &["name", "row"],
@@ -191,11 +197,11 @@ fn attribute_of<'v>(thing: &Thing, attribute: &str, heap: Heap<'v>) -> Option<Va
         (Kind::Segment(s), "direction") => text(s.way.word()),
         (Kind::Segment(s), "min_width") => heap.alloc(s.width),
         (Kind::Segment(s), "continues") => Value::new_bool(s.continues),
-        (Kind::Access(a), "terminal") => handle(&a.terminal, heap),
+        (Kind::Access(a), "route_point") => handle(&a.terminal, heap),
         (Kind::Access(a), "landing") => handle(&a.landing, heap),
         (Kind::Access(a), "escape") => handle(&a.escape, heap),
         (Kind::Access(a), "side") => text(a.side.word()),
-        (Kind::Reach(r), "terminal") => handle(&r.terminal, heap),
+        (Kind::Reach(r), "route_point") => handle(&r.terminal, heap),
         (Kind::Reach(r), "landing") => handle(&r.landing, heap),
         (Kind::Reach(r), "turn") => handle(&r.turn, heap),
         (Kind::Reach(r), "escape") => handle(&r.escape, heap),
@@ -216,7 +222,7 @@ fn attribute_of<'v>(thing: &Thing, attribute: &str, heap: Heap<'v>) -> Option<Va
 #[starlark_module]
 fn image_methods(builder: &mut MethodsBuilder) {
     /// The image of `thing`, one of the things that the image copies or a
-    /// part of one: its copy, or a terminal's the one that it is attached
+    /// part of one: its copy, or a route point's the one that it is attached
     /// to.
     fn counterpart<'v>(
         #[starlark(this)] this: &ImageValue,

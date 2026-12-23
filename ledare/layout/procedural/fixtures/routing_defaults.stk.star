@@ -20,7 +20,7 @@ def layout():
         rail("ground", net("vss")),
     ])
 
-    rail_pin = terminal("ground_pin", source = "ground.rail")
+    rail_pin = route_point("ground_pin", source = "ground.rail")
     [bias] = gate(tail, net("bias"))
     track = collect("vss_track", contacts(tail, net("vss")), layer = "m2", side = "down")
     column = land("vss_column", track, top = "m3")

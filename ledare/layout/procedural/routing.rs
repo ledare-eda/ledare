@@ -7,9 +7,9 @@
 //! ([`Routing`](crate::things::Routing)) and writes them into the graph in
 //! the order of its calls, and gives their handles (handles.rs).
 //!
-//! - `terminal`, `contacts` and `gate`: nodes at the rows' pins, `Design.pin`
+//! - `route_point`, `contacts` and `gate`: nodes at the rows' pins, `Design.pin`
 //!   and Stick's words for a row's contacts and gate straps, each contact a
-//!   terminal named by its source, once however many calls name it; a row
+//!   route point named by its source, once however many calls name it; a row
 //!   of cells' contacts its cells' pins, each a node of the graph once
 //!   something meets it, as Stick's expansion writes a cell's pin at the
 //!   join that takes it.
@@ -19,12 +19,12 @@
 //! - `segment`: `Design.wire`, one straight segment between two points.
 //! - `access` and `collect`: `Design.access` and `Design.collect`, named as
 //!   they name their parts.
-//! - `reach`: a terminal's escape to a turn and a piece along the track to
-//!   the via that another terminal's access lands on, and the copper group
+//! - `reach`: a route point's escape to a turn and a piece along the track to
+//!   the via that another route point's access lands on, and the copper group
 //!   that joins the two (graph.proto's `CopperGroup`), named as an access
 //!   names its parts.
 //! - `image`, images.rs': `Design.transform`, the image of a list of things
-//!   under a transform, each of their terminals attached to its image.
+//!   under a transform, each of their route points attached to its image.
 //! - `left_of` and `above`: Stick's orders of two things or more, the graph's
 //!   nodes and segments and the rows' objects (holds.rs), of their own shapes
 //!   alone where `own`, as Stick's expansion orders a column's run.
@@ -203,17 +203,17 @@ pub(crate) fn thing_among(
 }
 
 /// The kinds of the points, the nodes that a segment ends at.
-const POINTS: [&str; 4] = ["terminal", "junction", "via", "boundary"];
+const POINTS: [&str; 4] = ["route point", "junction", "via", "boundary"];
 
 /// What a point is, as a refusal says it.
-const POINT: &str = "a point, a terminal, a junction, a via or a boundary";
+const POINT: &str = "a point, a route point, a junction, a via or a boundary";
 
 /// The point of the argument `argument`.
 fn point(call: &Call, argument: &str, value: Value) -> starlark::Result<Arc<Thing>> {
     thing_among(call, argument, value, &POINTS, POINT)
 }
 
-/// The terminal of the argument `argument`.
+/// The route point of the argument `argument`.
 pub(crate) fn terminal_of(
     call: &Call,
     argument: &str,
@@ -223,8 +223,8 @@ pub(crate) fn terminal_of(
         call,
         argument,
         value,
-        &["terminal"],
-        "a terminal, of `terminal(...)`, `contacts(...)` or `gate(...)`",
+        &["route point"],
+        "a route point, of `route_point(...)`, `contacts(...)` or `gate(...)`",
     )
 }
 
@@ -243,8 +243,8 @@ fn way_of(
     }
 }
 
-/// The side that an escape leaves its terminal on.
-const SIDES: &str = "\"up\" or \"down\", the side that the escape leaves its terminal on";
+/// The side that an escape leaves its route point on.
+const SIDES: &str = "\"up\" or \"down\", the side that the escape leaves its route point on";
 
 /// The axis of a via's two cuts that the keyword `cuts` states, None where
 /// it is absent or None, for the lowering's choice.
@@ -273,7 +273,7 @@ fn pin_of(call: &Call, placed: &Placed, source: &str) -> starlark::Result<(Strin
         // A source's or drain's contact of a region that the rows draw
         // without a contact: the region's words, which name the `.`.
         if let Some(refusal) =
-            rows::uncontacted::missed_pin(&placed.rows.rows, source, "this terminal")
+            rows::uncontacted::missed_pin(&placed.rows.rows, source, "this route point")
         {
             return Err(call.fail(format!(
                 "`source` is {source:?}, which is no pin of the placed rows: {refusal}"
@@ -282,7 +282,7 @@ fn pin_of(call: &Call, placed: &Placed, source: &str) -> starlark::Result<(Strin
         let near = nearest(source, placed.rows.pins.iter().map(|p| p.name.as_str()));
         let hint = match near {
             Some(near) => format!(": the nearest is `{near}`"),
-            None => ": `place_rows`' value's `pins` names each".to_string(),
+            None => ": `place_rows`' value's `contacts` names each".to_string(),
         };
         return Err(call.fail(format!(
             "`source` is {source:?}, which is no pin of the placed rows{hint}"
@@ -389,14 +389,16 @@ fn parse_contacts_filter(
             let keyword = if only.is_some() { "only" } else { "without" };
             let Some(list) = ListRef::from_value(val) else {
                 return Err(call.fail(format!(
-                    "`{keyword}` is {}: a non-empty list of pins, `pin(\"X1.vss\")`, and \
-                     of their named sites, `site(pin(\"X1.vss\"), key = \"left\")`",
+                    "`{keyword}` is {}: a non-empty list of ports, `port(\"X1.vss\")`, and \
+                     of their named sites, `site(port(\"X1.vss\"), key = \"left\")`, or of a \
+                     passive row's terminals, `term(\"R1.a\")`",
                     described(val)
                 )));
             };
             if list.content().is_empty() {
                 return Err(call.fail(format!(
-                    "`{keyword}` is empty: name one or more pins, `pin(\"X1.vss\")`"
+                    "`{keyword}` is empty: name one or more ports, `port(\"X1.vss\")`, or terminals, \
+                     `term(\"R1.a\")`"
                 )));
             }
             let mut parsed = Vec::with_capacity(list.content().len());
@@ -414,7 +416,7 @@ fn parse_contacts_filter(
     }
 }
 
-/// The terminals of `row`'s contacts of `kind` on `net`, left to right, as
+/// The route points of `row`'s contacts of `kind` on `net`, left to right, as
 /// `contacts` and `gate` give them: each the one that an earlier call made
 /// of its contact, or a new one, named by its source, its native area
 /// `auto` where it is a transistor's, as a bundle's, else off, as Stick's
@@ -615,7 +617,7 @@ fn contact_terminals<'v>(
             }
             let hint = if matches!(declared, Native::Cell(CellRow::Taps(_))) {
                 format!(
-                    ": a terminal of its rail's pin, `{}.rail`, joins it",
+                    ": a route point of its rail's pin, `{}.rail`, joins it",
                     placed.name
                 )
             } else {
@@ -644,7 +646,7 @@ fn contact_terminals<'v>(
                 made.push(thing.clone());
                 continue;
             }
-            // A terminal that the script made of the contact's name, at the
+            // A route point that the script made of the contact's name, at the
             // contact, its native area True or "auto", is the contact's, as
             // `Design.bundle` takes it; of a cell's pin, its native area
             // off, as a cell's pin takes no native area.
@@ -657,8 +659,8 @@ fn contact_terminals<'v>(
                 if !fits {
                     let area = if cells { "off" } else { "True or \"auto\"" };
                     return Err(call.fail(format!(
-                        "the name `{source}`, which `{word}` gives the contact's terminal, by \
-                         its source, is the {} of line {}: a terminal of it is the contact's \
+                        "the name `{source}`, which `{word}` gives the contact's route point, by \
+                         its source, is the {} of line {}: a route point of it is the contact's \
                          where it stands at the contact with its native area {area}",
                         thing.word(),
                         call.line(&thing.place)
@@ -672,7 +674,7 @@ fn contact_terminals<'v>(
                 &call,
                 routing,
                 &source,
-                &format!(", which `{word}` gives the contact's terminal, by its source,"),
+                &format!(", which `{word}` gives the contact's route point, by its source,"),
             )?;
             let (net, layer, rect) = pin_of(&call, rows, &source)?;
             let terminal = Terminal {
@@ -709,7 +711,7 @@ fn contact_terminals<'v>(
 /// refusal says it: the graph's nodes and segments, and the rows' objects,
 /// a row's bound, a tap row's rail as placed and a pin's support.
 pub(crate) const ORDERED: [&str; 8] = [
-    "terminal",
+    "route point",
     "junction",
     "via",
     "boundary",
@@ -912,8 +914,8 @@ fn landing_ends(
     }
 }
 
-/// The via that `access`' argument `landing`, `value`, gives `terminal`'s
-/// access, whose escape on `native`, the terminal's metal, ends at it: a
+/// The via that `access`' argument `landing`, `value`, gives `route_point`'s
+/// access, whose escape on `native`, the route point's metal, ends at it: a
 /// via from that metal, which its own word made, so refused beside `layer`,
 /// its top, and `cuts`, which its word states.
 fn given_landing(
@@ -943,8 +945,8 @@ fn given_landing(
     };
     if v.bottom != native {
         return Err(call.fail(format!(
-            "`landing` is the via `{}`, {} to {}, and the terminal `{}` is on {native}: an \
-             access's escape runs on its terminal's metal to its landing, a via from that metal",
+            "`landing` is the via `{}`, {} to {}, and the route point `{}` is on {native}: an \
+             access's escape runs on its route point's metal to its landing, a via from that metal",
             via.name, v.bottom, v.top, terminal.name
         )));
     }
@@ -978,16 +980,16 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
     /// A node named `name` at the placed rows' pin `source`, its native
     /// area off, True for required or "auto" (`Design.pin`); of a cell's
     /// pin, a node of the graph once something meets it.
-    fn terminal<'v>(
+    fn route_point<'v>(
         #[starlark(require = pos)] name: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        let call = layout_call(eval, "terminal")?;
+        let call = layout_call(eval, "route_point")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(
             &call,
-            "terminal",
+            "route_point",
             &keywords,
             &["source", "native_area", "continues"],
         )?;
@@ -1004,14 +1006,14 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         let thing = {
             let mut borrowed = layout.recorder.borrow_mut();
             let recorder = &mut *borrowed;
-            let rows = rows_placed(&call, &recorder.placed, "terminal")?;
-            let name = new_name(&call, &recorder.routing, name, "terminal")?;
-            let source_val = required(&call, "terminal", &keywords, "source")?;
+            let rows = rows_placed(&call, &recorder.placed, "route_point")?;
+            let name = new_name(&call, &recorder.routing, name, "route point")?;
+            let source_val = required(&call, "route_point", &keywords, "source")?;
             let (source_name, site_key, optional_site, site_region) =
                 if let Some(site) = PlacedSiteValue::from_value(source_val) {
                     if continues && !site.has_continuable {
                         return Err(call.fail(format!(
-                            "`terminal({name:?}, ..., continues = True)`: {site} does not \
+                            "`route_point({name:?}, ..., continues = True)`: {site} does not \
                              offer a `continuable` strip"
                         )));
                     }
@@ -1060,7 +1062,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                             };
                             if !ok {
                                 return Err(call.fail(format!(
-                                    "`terminal({name:?}, ..., continues = True)`: source {s:?} \
+                                    "`route_point({name:?}, ..., continues = True)`: source {s:?} \
                                      does not offer a `continuable` strip"
                                 )));
                             }
@@ -1090,7 +1092,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
             };
             let (net, layer, rect) = pin_of(&call, rows, source)?;
             let cell = at_cell(rows, &recorder.rows, source);
-            let what = format!("the terminal `{name}`, at the rows' pin `{source}`");
+            let what = format!("the route point `{name}`, at the rows' pin `{source}`");
             let thing = recorder.routing.make(
                 name,
                 &call.place,
@@ -1110,7 +1112,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
             );
             // A cell's pin enters the graph with what meets it, so that one
             // that `export` alone names, passing it through, is no node.
-            // A terminal requesting `continues = True` is always written so
+            // A route point requesting `continues = True` is always written so
             // missing/invalid outward segments are diagnosed by lowering.
             if !cell || continues {
                 recorder.routing.write(std::slice::from_ref(&thing));
@@ -1121,8 +1123,8 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
     }
 
     /// The row `row`'s source and drain contacts on `net`, left to right,
-    /// each a terminal named by its source; of a passive row, its
-    /// terminals on `net`; of a row of cells, its cells' pins on `net`.
+    /// each a route point named by its source; of a passive row, its
+    /// route points on `net`; of a row of cells, its cells' pins on `net`.
     fn contacts<'v>(
         #[starlark(require = pos)] row: Value<'v>,
         #[starlark(require = pos)] net: Value<'v>,
@@ -1134,7 +1136,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
     }
 
     /// The row `row`'s gate straps on `net`, left to right, each a
-    /// terminal named by its source.
+    /// route point named by its source.
     fn gate<'v>(
         #[starlark(require = pos)] row: Value<'v>,
         #[starlark(require = pos)] net: Value<'v>,
@@ -1347,7 +1349,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
 
     /// A via named `name` that lands a column on `collector`'s track, from
     /// the track's metal up to `top`, anywhere along it (`Design.land`); or,
-    /// where `collector` is a terminal at a cell's pin, the via up from the
+    /// where `collector` is a route point at a cell's pin, the via up from the
     /// pin's metal to `top` at the pin, which the pin's metal holds, as
     /// Stick's expansion lands a wire on a row of cells' pin.
     fn land<'v>(
@@ -1365,13 +1367,13 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                 let mut recorder = layout.recorder.borrow_mut();
                 let name = new_name(&call, &recorder.routing, name, "via")?;
                 let Kind::Terminal(terminal) = &pin.kind else {
-                    return Err(fault(&call, "a terminal's handle holds no terminal"));
+                    return Err(fault(&call, "a route point's handle holds no route point"));
                 };
                 if !terminal.cell {
                     return Err(call.fail(format!(
-                        "`collector` is the terminal `{}`, at the rows' pin `{}`, which is no \
+                        "`collector` is the route point `{}`, at the rows' pin `{}`, which is no \
                          cell's pin: `land` lands on a collector's track or a row of cells' pin, \
-                         and a via at another terminal is `via(..., at = ...)`",
+                         and a via at another route point is `via(..., at = ...)`",
                         pin.name, terminal.source
                     )));
                 }
@@ -1549,7 +1551,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
     /// metal leaving it on `side`, to the via that lands it on `layer`
     /// (`Design.access`): `landing`, its via, `<name>.via`, and `escape`,
     /// its segment, `<name>.escape`. Or, given `landing`, a via made
-    /// before, from the terminal's metal, its escape to that via, which
+    /// before, from the route point's metal, its escape to that via, which
     /// another access may land on too, as Stick's expansion lands two
     /// facing gate straps on one via; and its `envelope`, the vias whose
     /// landings share its lane, where given, as a collector's accesses
@@ -1572,7 +1574,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         let (thing, landing) = {
             let mut recorder = layout.recorder.borrow_mut();
             let name = new_name(&call, &recorder.routing, name, "access")?;
-            let terminal = terminal_of(&call, "terminal", terminal)?;
+            let terminal = terminal_of(&call, "route_point", terminal)?;
             if let Kind::Terminal(at) = &terminal.kind
                 && let Some(words) =
                     crate::feet::at_foot(&recorder.rows, "access", &terminal.name, &at.source)
@@ -1599,7 +1601,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
             };
             if rank(&call, &native).is_none_or(|low| high <= low) {
                 return Err(call.fail(format!(
-                    "`layer` is {layer}: an access rises from its terminal's metal, {native}, to \
+                    "`layer` is {layer}: an access rises from its route point's metal, {native}, to \
                      a metal above it"
                 )));
             }
@@ -1702,11 +1704,11 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         Ok(handle(&thing, eval.heap()))
     }
 
-    /// A reach named `name` of `terminal` onto `landing`, the via that
-    /// another terminal's access lands on, which faces it from another row:
-    /// its escape on the terminal's metal leaving it on `side` to its turn,
+    /// A reach named `name` of `route_point` onto `landing`, the via that
+    /// another route point's access lands on, which faces it from another row:
+    /// its escape on the route point's metal leaving it on `side` to its turn,
     /// a junction, and the piece from the turn along the track to the via,
-    /// which runs towards the other terminal, as the rows place the two:
+    /// which runs towards the other route point, as the rows place the two:
     /// `turn`, `<name>.turn`, `escape`, `<name>.escape`, and `piece`,
     /// `<name>.piece`; and `<name>.group`, the copper group (graph.proto's
     /// `CopperGroup`) of the two escapes, the piece and the via with the
@@ -1727,9 +1729,9 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         let thing = {
             let mut recorder = layout.recorder.borrow_mut();
             let name = new_name(&call, &recorder.routing, name, "reach")?;
-            let terminal = terminal_of(&call, "terminal", terminal)?;
+            let terminal = terminal_of(&call, "route_point", terminal)?;
             let Kind::Terminal(at) = &terminal.kind else {
-                return Err(fault(&call, "a terminal's handle holds no terminal"));
+                return Err(fault(&call, "a route point's handle holds no route point"));
             };
             if let Some(words) =
                 crate::feet::at_foot(&recorder.rows, "reach", &terminal.name, &at.source)
@@ -1742,15 +1744,15 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                 "landing",
                 required(&call, "reach", &keywords, "landing")?,
                 &["via"],
-                "a via, another terminal's access's `landing`, that the reach's piece ends at",
+                "a via, another route point's access's `landing`, that the reach's piece ends at",
             )?;
             let Kind::Via(v) = &landing.kind else {
                 return Err(fault(&call, "a via's handle holds no via"));
             };
             if v.bottom != native {
                 return Err(call.fail(format!(
-                    "`landing` is the via `{}`, {} to {}, and the terminal `{}` is on {native}: a \
-                     reach's escape and piece run on its terminal's metal to its landing, a via \
+                    "`landing` is the via `{}`, {} to {}, and the route point `{}` is on {native}: a \
+                     reach's escape and piece run on its route point's metal to its landing, a via \
                      from that metal",
                     landing.name, v.bottom, v.top, terminal.name
                 )));
@@ -1758,7 +1760,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
             if v.at.is_some() || v.on.is_some() {
                 return Err(call.fail(format!(
                     "`landing` is the via `{}`, which stands at a node or on a track: a reach \
-                     lands on an access's own via, at its terminal's escape's end",
+                     lands on an access's own via, at its route point's escape's end",
                     landing.name
                 )));
             }
@@ -1788,13 +1790,13 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                 (&name, &terminal, side),
                 &landing,
             )?;
-            // Along the track towards the other terminal, by the middles of
+            // Along the track towards the other route point, by the middles of
             // the two windows as the rows place them.
             let Kind::Access(access) = &kept.kind else {
                 return Err(fault(&call, "an access's thing holds no access"));
             };
             let Kind::Terminal(other) = &access.terminal.kind else {
-                return Err(fault(&call, "an access's terminal holds no terminal"));
+                return Err(fault(&call, "an access's route point holds no route point"));
             };
             let middle = |r: &Rect| i128::from(r.x0) + i128::from(r.x1);
             let way = match middle(&other.rect).cmp(&middle(&at.rect)) {
@@ -1803,7 +1805,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                 std::cmp::Ordering::Equal => {
                     return Err(call.fail(format!(
                         "the windows of `{}` and `{}` stand at one x, so the reach `{name}` has no \
-                         way along the track: two terminals whose windows overlap share their via \
+                         way along the track: two route points whose windows overlap share their via \
                          by `access(..., landing = ...)`",
                         terminal.name, access.terminal.name
                     )));
@@ -1880,10 +1882,10 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         Ok(handle(&thing, eval.heap()))
     }
 
-    /// A collector named `name` of `terminals`, in their order, on one
+    /// A collector named `name` of `points`, in their order, on one
     /// track of `layer`, each escaping to it on `side`, or on its own side
-    /// where `side` gives one for each; its spine at the terminal `spine`,
-    /// or between the two neighbouring terminals of a pair, rising to
+    /// where `side` gives one for each; its spine at the route point `spine`,
+    /// or between the two neighbouring route points of a pair, rising to
     /// `spine_layer` (`Design.collect`): `taps`, `spine`, `accesses` and
     /// `buses`.
     fn collect<'v>(
@@ -1904,23 +1906,23 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         let (thing, vias) = {
             let mut recorder = layout.recorder.borrow_mut();
             let name = new_name(&call, &recorder.routing, name, "collector")?;
-            let wanted = "a list of terminals, each of `contacts(...)`, `gate(...)` or \
-                          `terminal(...)`, in the order of the track";
-            let contacts = things_in(&call, "terminals", terminals, wanted)?;
+            let wanted = "a list of route points, each of `contacts(...)`, `gate(...)` or \
+                          `route_point(...)`, in the order of the track";
+            let contacts = things_in(&call, "points", terminals, wanted)?;
             if contacts.is_empty() {
-                return Err(call.fail(format!("`terminals` holds none: {wanted}")));
+                return Err(call.fail(format!("`points` holds none: {wanted}")));
             }
             for (i, contact) in contacts.iter().enumerate() {
                 if !matches!(contact.kind, Kind::Terminal(_)) {
                     return Err(call.fail(format!(
-                        "`terminals` holds the {} `{}`: {wanted}",
+                        "`points` holds the {} `{}`: {wanted}",
                         contact.word(),
                         contact.name
                     )));
                 }
                 if contacts[..i].iter().any(|c| c.index == contact.index) {
                     return Err(call.fail(format!(
-                        "`terminals` holds the terminal `{}` twice",
+                        "`points` holds the route point `{}` twice",
                         contact.name
                     )));
                 }
@@ -1934,7 +1936,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
             let native = contacts[0].layer().unwrap_or_default().to_string();
             if let Some(other) = contacts.iter().find(|c| c.layer() != Some(native.as_str())) {
                 return Err(call.fail(format!(
-                    "`terminals` holds terminals on {native} and {}: a collector's terminals \
+                    "`points` holds route points on {native} and {}: a collector's route points \
                      escape from one metal",
                     other.layer().unwrap_or_default()
                 )));
@@ -1950,13 +1952,13 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                     vec![way_of(&call, "side", side, &[Way::Up, Way::Down], SIDES)?; contacts.len()]
                 }
                 side => {
-                    let wanted = "\"up\" or \"down\", the side that the terminals' escapes leave \
-                                  them on, or a list of one for each terminal";
+                    let wanted = "\"up\" or \"down\", the side that the route points' escapes leave \
+                                  them on, or a list of one for each route point";
                     let given = strs(&call, "side", side, wanted)?;
                     if given.len() != contacts.len() {
                         return Err(call.fail(format!(
-                            "`side` holds {} sides for {} terminals: one side, or one for each \
-                             terminal",
+                            "`side` holds {} sides for {} route points: one side, or one for each \
+                             route point",
                             given.len(),
                             contacts.len()
                         )));
@@ -1993,7 +1995,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                     None => String::new(),
                 };
                 return Err(call.fail(format!(
-                    "a collector's metals rise, its terminals', {native}, its track's, \
+                    "a collector's metals rise, its route points', {native}, its track's, \
                      {layer}{spine}"
                 )));
             }
@@ -2010,7 +2012,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                         if !neighbours {
                             return Err(call.fail(format!(
                                 "`spine` is the gap between `{}` and `{}`, which aren't \
-                                 neighbours of `terminals` in its order",
+                                 neighbours of `points` in its order",
                                 a.name, b.name
                             )));
                         }
@@ -2020,7 +2022,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                         let at = terminal_of(&call, "spine", value)?;
                         if !contacts.iter().any(|c| c.index == at.index) {
                             return Err(call.fail(format!(
-                                "`spine` is the terminal `{}`, which `terminals` doesn't hold",
+                                "`spine` is the route point `{}`, which `points` doesn't hold",
                                 at.name
                             )));
                         }
@@ -2169,7 +2171,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
             let Some(spine) = spine_via.or_else(|| points.last().cloned()) else {
                 return Err(fault(&call, "a collector of no vias"));
             };
-            let what = format!("{collector} of {} terminals on {layer}", contacts.len());
+            let what = format!("{collector} of {} route points on {layer}", contacts.len());
             let thing = routing.make(
                 name,
                 &call.place,
@@ -2226,7 +2228,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
         )
     }
 
-    /// `a` and `b`, each a via, a junction, a terminal or a segment along
+    /// `a` and `b`, each a via, a junction, a route point or a segment along
     /// the axis that it holds, held at most `length` nm apart along `along`,
     /// "x", left and right, as Stick's `max_centre_distance` holds two columns' centre
     /// lines, or "y", up and down, as it holds two joins: the graph's
@@ -2244,11 +2246,11 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
 }
 
 /// What a distance along x holds by its point, as a refusal says it.
-const HELD: &str = "a via, a junction, a terminal or a vertical segment, which a distance holds by \
+const HELD: &str = "a via, a junction, a route point or a vertical segment, which a distance holds by \
                     its x";
 
 /// What a distance along y holds by its point, as a refusal says it.
-const HELD_Y: &str = "a via, a junction, a terminal or a horizontal segment, which a distance \
+const HELD_Y: &str = "a via, a junction, a route point or a horizontal segment, which a distance \
                       along y holds by its y";
 
 /// What `max_centre_distance`'s `along` takes, as a refusal says it.
@@ -2256,13 +2258,13 @@ const ALONG: &str = "the axis along which the two stand at most `length` nm apar
                      right, or \"y\", up and down";
 
 /// The thing of the argument `argument` of a `max_centre_distance` along `axis`, which
-/// a distance holds by its point: a via, a junction or a terminal, or a
+/// a distance holds by its point: a via, a junction or a route point, or a
 /// segment whose two ends share the coordinate that it holds, along x one
 /// that runs up or down, along y one that runs left or right; not a
 /// boundary, whose point stands at the cell's edge, nor a segment the other
 /// way, whose two ends span it (`proofs::distances_checked`).
 fn held(call: &Call, argument: &str, value: Value, axis: Axis) -> starlark::Result<Arc<Thing>> {
-    let kinds = ["via", "junction", "terminal", "segment"];
+    let kinds = ["via", "junction", "route point", "segment"];
     let wanted = match axis {
         Axis::X => HELD,
         Axis::Y => HELD_Y,
@@ -2384,7 +2386,7 @@ fn max_centre_distance<'v>(
 /// Refuses `continues` of a segment on `layer` from `start` where a
 /// segment that continues a rail starts there already, as the lowering
 /// continues a rail one way from each point; and unless `start` is a
-/// terminal at a tap row's rail of `placed`, or at a cell's
+/// route point at a tap row's rail of `placed`, or at a cell's
 /// rail pin on `layer` (a row of cells' contact of the kind `RAIL`, a pin
 /// that spans its cell from edge to edge, as Stick's expansion continues
 /// one), or the end of a segment of `routing` that continues one on
@@ -2404,7 +2406,7 @@ fn continued(
     if let Some(earlier) = earlier {
         let hint = match &start.kind {
             Kind::Terminal(t) => format!(
-                ": give each end of the rail a terminal of its own, `terminal(\"<name>\", source \
+                ": give each end of the rail a route point of its own, `route_point(\"<name>\", source \
                  = \"{}\")`, and start each continuation at one",
                 t.source
             ),
@@ -2458,7 +2460,7 @@ fn continued(
         ))),
         None => Err(call.fail(format!(
             "`continues` continues a tap row's rail or a cell's rail pin: the segment starts at \
-             a terminal of a rail's pin, or at the end of a segment that continues one, which \
+             a route point of a rail's pin, or at the end of a segment that continues one, which \
              the {} `{}` isn't",
             start.word(),
             start.name

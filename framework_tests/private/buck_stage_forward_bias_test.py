@@ -118,7 +118,7 @@ class ForwardBiasTest(unittest.TestCase):
         listed = printed.partition("\nThe voltage check fails:\n")[2].partition("\n\n")[
             2
         ]
-        self.assertIn('forward_biased(pin("MN.d"), why = "<why>")', listed)
+        self.assertIn('forward_biased(term("MN.d"), why = "<why>")', listed)
         self.assertNotIn("NMOS forward bias", listed)
 
     def test_a_statement_of_mp_s_drain_is_stale(self) -> None:

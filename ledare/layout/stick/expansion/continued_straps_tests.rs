@@ -746,7 +746,7 @@ fn single_join_multi_contact_continued_strap_expands_while_lone_contact_refuses(
     // form a valid multi-contact continued horizontal strap, not a lone-terminal strap.
     let exp = run_strap_case(
         "cells(\"XS XV\")",
-        "union(site(pin(\"XS.s\")), s, site(pin(\"XV.s\")))",
+        "union(site(port(\"XS.s\")), s, site(port(\"XV.s\")))",
     )
     .unwrap_or_else(|e| panic!("multi-contact continued strap must expand: {e:?}"));
     let graph = exp.graph.as_option().unwrap();

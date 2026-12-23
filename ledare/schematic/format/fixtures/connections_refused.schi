@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+schematic(
+    ports = [inp("a"), out("y", at = port("M1.d")), supply("vdd"), ground("vss")],
+    parts = {
+        "M1": nmos("core", size = p().input, at = (10, 10)),
+        "X1": instance(child("buffer"), at = (20, 10)),
+    },
+    wires = [
+        wire(net("a"), [port("a"), pin("M1.g")]),
+        wire(net("a"), [term("M1.g"), term("X1.a")]),
+        wire(net("y"), [port("X1.y"), pin("y")]),
+    ],
+    labels = [
+        label(net("vss"), at = pin("X1.vss")),
+        label(net("vss"), at = port("M1.s")),
+        label(net("vss"), at = port("vss")),
+    ],
+    intents = [
+        forward_biased(port("M1.d"), why = "a why"),
+        forward_biased(pin("M1.d"), why = "a why"),
+    ],
+)

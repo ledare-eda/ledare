@@ -82,7 +82,7 @@ def _draw_direct(
         for net, row in exports
     )
     if rail_row:
-        exported += f'            expose(port("vss"), terminal("{rail_row}_rail", source = "{rail_row}.rail")),\n'
+        exported += f'            expose(port("vss"), route_point("{rail_row}_rail", source = "{rail_row}.rail")),\n'
     script = (
         f"def layout():\n{declared}    place_rows([{listed}])\n"
         f"    return interface(\n        exports = [\n{exported}        ],\n    )\n"
@@ -358,7 +358,7 @@ def layout():
             expose(port("b"), run(b_col)),
             expose(port("c"), contacts(r, net("c"))[0]),
             expose(port("d"), contacts(r, net("d"))[0]),
-            expose(port("vss"), terminal("r_rail", source = "r.rail")),
+            expose(port("vss"), route_point("r_rail", source = "r.rail")),
         ],
     )
 """
@@ -399,7 +399,7 @@ def layout():
             expose(port("b"), run(b_col)),
             expose(port("c"), contacts(r, net("c"))[0]),
             expose(port("d"), contacts(r, net("d"))[0]),
-            expose(port("vss"), terminal("r_rail", source = "r.rail")),
+            expose(port("vss"), route_point("r_rail", source = "r.rail")),
         ],
     )
 """

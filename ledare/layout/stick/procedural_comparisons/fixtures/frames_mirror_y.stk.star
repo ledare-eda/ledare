@@ -63,7 +63,7 @@ def _contact(source):
     Returns:
       The terminal.
     """
-    return terminal(source, source = source, native_area = "auto")
+    return route_point(source, source = source, native_area = "auto")
 
 def layout():
     """The two frames, their tracks and columns, and the second's mirror_y."""
@@ -94,7 +94,7 @@ def layout():
     edge = boundary("tail_up.top", layer = "m3", side = "top")
     sources = sorted([
         name
-        for name, at_pin in rows.pins.items()
+        for name, at_pin in rows.contacts.items()
         if name.startswith("pair.") and ".sd." in name and at_pin.net == net("tail")
     ])
     contacts_of = []

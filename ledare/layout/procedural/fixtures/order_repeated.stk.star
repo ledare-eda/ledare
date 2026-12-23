@@ -12,6 +12,6 @@ def layout():
         row("tail", "M0", sd = "up"),
         rail("ground", net("vss")),
     ])
-    t = terminal("t", source = "ground.rail")
+    t = route_point("t", source = "ground.rail")
     left_of(t, t)
     return interface(exports = [expose(port("vss"), t)])

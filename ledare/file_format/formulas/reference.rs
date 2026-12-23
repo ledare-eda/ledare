@@ -48,6 +48,9 @@ pub enum Shape<'e> {
     Reference(Kind, &'e Py),
     /// A kind's word around something else.
     Malformed(Kind),
+    /// `pin` around one argument, which is no kind's word
+    /// ([`Given::Pin`]).
+    Pin(&'e Py),
     /// A string literal.
     Str,
     /// Anything else, as a message names it.
@@ -56,17 +59,27 @@ pub enum Shape<'e> {
 
 /// The shape of `expr`.
 pub fn shape(expr: &Py) -> Shape<'_> {
-    let kind = match expr {
+    let call = match expr {
         Py::StringLiteral(_) => return Shape::Str,
-        Py::Call(call) => word(call).and_then(Kind::named).map(|kind| (kind, call)),
+        Py::Call(call) => call,
+        _ => return Shape::Other(described(expr)),
+    };
+    let argument = match (&*call.arguments.args, &*call.arguments.keywords) {
+        ([argument], []) => Some(argument),
         _ => None,
     };
-    let Some((kind, call)) = kind else {
-        return Shape::Other(described(expr));
+    // A port's name says whose it is, and one that is no plain string is
+    // refused as such, whosever.
+    let name = match argument {
+        Some(Py::StringLiteral(literal)) => literal.value.to_str(),
+        _ => "",
     };
-    match (&*call.arguments.args, &*call.arguments.keywords) {
-        ([argument], []) => Shape::Reference(kind, argument),
-        _ => Shape::Malformed(kind),
+    let word = word(call);
+    match (word.and_then(|word| Kind::named(word, name)), argument) {
+        (Some(kind), Some(argument)) => Shape::Reference(kind, argument),
+        (Some(kind), None) => Shape::Malformed(kind),
+        (None, Some(argument)) if word == Some("pin") => Shape::Pin(argument),
+        (None, _) => Shape::Other(described(expr)),
     }
 }
 
@@ -94,6 +107,10 @@ pub fn reference(
         Shape::Str => {
             let name = host.string_literal(expr, wanted.what)?;
             return fail(host, range, wanted.refusal(Given::Str(&name.value)));
+        }
+        Shape::Pin(argument) => {
+            let name = host.string_literal(argument, "`pin`'s name")?;
+            return fail(host, range, wanted.refusal(Given::Pin(&name.value)));
         }
         Shape::Other(other) => return fail(host, range, wanted.refusal(Given::Other(other))),
     };

@@ -28,7 +28,7 @@ def layout():
 
     # Share one ordinary terminal on X1.vdd between uncontinued `vdd_l` (no explicit width)
     # and continued `vdd_bridge` coming from X2.vdd: `run(vdd_bridge)` must not claim `vdd_l`.
-    t_vdd_x1 = terminal("t_vdd_x1", source = s_x1_vdd)
+    t_vdd_x1 = route_point("t_vdd_x1", source = s_x1_vdd)
     vdd_l = segment(
         "vdd_l",
         t_vdd_x1,
@@ -38,14 +38,14 @@ def layout():
     )
     vdd_bridge = segment(
         "vdd_bridge",
-        terminal("t_vdd_x2_l", source = s_x2_vdd, continues = True),
+        route_point("t_vdd_x2_l", source = s_x2_vdd, continues = True),
         t_vdd_x1,
         layer = "m1",
         direction = "left",
     )
     vdd_r = segment(
         "vdd_r",
-        terminal("t_vdd_x2_r", source = s_x2_vdd, continues = True),
+        route_point("t_vdd_x2_r", source = s_x2_vdd, continues = True),
         boundary("b_vdd_r", layer = "m1", side = "right"),
         layer = "m1",
         direction = "right",
@@ -54,29 +54,29 @@ def layout():
     # Full-width continued vss rail across both inverters.
     vss_l = segment(
         "vss_l",
-        terminal("t_vss_x1_l", source = s_x1_vss, continues = True),
+        route_point("t_vss_x1_l", source = s_x1_vss, continues = True),
         boundary("b_vss_l", layer = "m1", side = "left"),
         layer = "m1",
         direction = "left",
     )
     vss_bridge = segment(
         "vss_bridge",
-        terminal("t_vss_x1_r", source = s_x1_vss, continues = True),
-        terminal("t_vss_x2_l", source = s_x2_vss, continues = True),
+        route_point("t_vss_x1_r", source = s_x1_vss, continues = True),
+        route_point("t_vss_x2_l", source = s_x2_vss, continues = True),
         layer = "m1",
         direction = "right",
     )
     vss_r = segment(
         "vss_r",
-        terminal("t_vss_x2_r", source = s_x2_vss, continues = True),
+        route_point("t_vss_x2_r", source = s_x2_vss, continues = True),
         boundary("b_vss_r", layer = "m1", side = "right"),
         layer = "m1",
         direction = "right",
     )
 
     # Ordinary m4 landing on continuable m3 sites X1.y and X2.a.
-    v_mid_l = land("v_mid_l", terminal("t_mid_l", source = x1.port("y").site()), top = "m4")
-    v_mid_r = land("v_mid_r", terminal("t_mid_r", source = x2.port("a").site()), top = "m4")
+    v_mid_l = land("v_mid_l", route_point("t_mid_l", source = x1.port("y").site()), top = "m4")
+    v_mid_r = land("v_mid_r", route_point("t_mid_r", source = x2.port("a").site()), top = "m4")
     segment("s_mid", v_mid_l, v_mid_r, layer = "m4", direction = "right")
 
     return interface(

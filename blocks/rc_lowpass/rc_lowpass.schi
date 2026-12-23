@@ -18,13 +18,13 @@ schematic(
         "C": capacitor("mim", w = p().c_width, l = p().c_length, at = (13, 10)),
     },
     wires = [
-        wire(net("in"), [port("in"), pin("R.a")]),
-        wire(net("out"), [pin("R.b"), port("out")]),
-        wire(net("out"), [pin("C.a"), y(6)]),
+        wire(net("in"), [port("in"), term("R.a")]),
+        wire(net("out"), [term("R.b"), port("out")]),
+        wire(net("out"), [term("C.a"), y(6)]),
     ],
     labels = [
-        label(net("vss"), at = pin("R.body")),
-        label(net("vss"), at = pin("C.b")),
+        label(net("vss"), at = term("R.body")),
+        label(net("vss"), at = term("C.b")),
     ],
     doc = "A first-order RC low-pass filter.",
 )

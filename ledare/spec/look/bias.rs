@@ -22,7 +22,7 @@
 //!   names it or the capture's plot lacks the vector that one names. A
 //!   probe's binding is read where no net's names it, as the capture holds
 //!   each probed net too. A voltage at a device's terminal or an instance's
-//!   pin, `v(pin("DUT/M1.g"))`, it refuses: the capture holds
+//!   port, `v(term("DUT/M1.g"))`, it refuses: the capture holds
 //!   the block's nets, each at its named node, and no unit's or pin's
 //!   (proposals/done/names_and_terminals.md, "In a look"). Of an activity's
 //!   query (proposals/done/looks.md, step 7), a term inside the block is found
@@ -57,7 +57,6 @@
 use std::collections::BTreeMap;
 
 use quantity::evaluator::rows::Series;
-use reference_kinds::Kind;
 use result_rust_proto::ledare::sim::Devices;
 use sim_capture::Join;
 use spec_format::{CURRENT, VOLTAGE};
@@ -145,9 +144,9 @@ impl Reading<'_> {
             (VOLTAGE, false) => join.net_label(std::slice::from_ref(&term.name)),
             // The look's check refuses it first
             // (proposals/done/names_and_terminals.md, "In a look").
-            (VOLTAGE, true) if term.kind == Kind::Pin => {
+            (VOLTAGE, true) if term.kind.is_connection() => {
                 return Err(format!(
-                    "{}'s capture holds no {}, the voltage at a device's terminal or an instance's pin: it holds the block's nets, each at its named node, and no unit's or pin's",
+                    "{}'s capture holds no {}, the voltage at a device's terminal or an instance's port: it holds the block's nets, each at its named node, and no unit's or pin's",
                     self.named(),
                     term.column()
                 ));

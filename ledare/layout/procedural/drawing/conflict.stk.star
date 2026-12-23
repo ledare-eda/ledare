@@ -37,7 +37,7 @@ def layout():
     d_column = _column("d_column", drain.landing, "top", "up")
     reach = access("g_reach", g, layer = "m3", side = "down")
     g_column = _column("g_column", reach.landing, "bottom", "down")
-    rail_pin = terminal("s_rail", source = "ground.rail")
+    rail_pin = route_point("s_rail", source = "ground.rail")
     segment("s_strap", s, rail_pin, layer = "m1", direction = "up")
     above(bound(ground), drain.landing, bound(m1), name = "drain_lane")
     _both_ways(d_column, g_column)

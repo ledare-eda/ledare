@@ -1104,11 +1104,11 @@ follower = fixture(
         "VDD": vsource(condition().vdd, at = (6, 4)),
     },
     labels = [
-        label(net("out"), at = pin("DUT.out")),
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vss"), at = pin("VDD.n")),
-        label(net("vss"), at = pin("DUT.vss")),
+        label(net("out"), at = port("DUT.out")),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vss"), at = term("VDD.n")),
+        label(net("vss"), at = port("DUT.vss")),
     ],
 )
 
@@ -1451,8 +1451,8 @@ look(
         for (column, why) in [
             ("v(extracted_net(\"DUT/mid\"))", "write v(net(\"DUT/mid\"))"),
             (
-                "v(pin(\"DUT/XX1.mid\"))",
-                "v(pin(\"DUT/XX1.mid\")) names nothing of the block's schematic",
+                "v(port(\"DUT/XX1.mid\"))",
+                "v(port(\"DUT/XX1.mid\")) names nothing of the block's schematic",
             ),
         ] {
             let refused =

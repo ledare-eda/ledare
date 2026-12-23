@@ -227,7 +227,7 @@ class Source:
 class ProbedNet:
     """Where a voltage is read inside the block under test that a
     `ledare.Probe` role binds (`Fixture.probe`), a net, or a device's
-    terminal or an instance's pin, which a simulation reads where it is
+    terminal or an instance's port, which a simulation reads where it is
     named (`Fixture.readings`): the instances that hold it, outermost first,
     and its name inside the innermost, a net's, `mid`, or a pin's form,
     `M1.g`, by which a result reads it (`Result.v(net, inside=inside)`)."""
@@ -286,7 +286,7 @@ class Fixture:
     @property
     def readings(self) -> frozenset[str]:
         """The paths of its probes that name a device's terminal or an
-        instance's pin, whose voltage a simulation reads rather than a net's
+        instance's port, whose voltage a simulation reads rather than a net's
         (`FixtureView.Probe.reading`): the program carries each among its
         simulation's readings (`Simulation.readings`), and a type reads it as
         any probe, by `Result.v` (proposals/done/names_and_terminals.md, step
@@ -316,7 +316,7 @@ class Fixture:
         return found
 
     def probe(self, role: roles_pb2.Probe) -> ProbedNet:
-        """The resolved net, device's terminal or instance's pin inside an
+        """The resolved net, device's terminal or instance's port inside an
         instance of the testbench that `role` names by its path, `DUT/tail`
         or `DUT/M1.g`. Raises RoleError where the path is not of an
         instance and what is inside it or wasn't resolved into the
@@ -702,7 +702,7 @@ class Result:
         self, net: str, inside: Sequence[str] = ()
     ) -> npt.NDArray[np.float64] | npt.NDArray[np.complex128]:
         """The voltage of a net, or of a probe that reads a device's terminal
-        or an instance's pin, the weighted sum of the nodes that it reads
+        or an instance's port, the weighted sum of the nodes that it reads
         (`_weighted`), by the instances and the part's pin of its path, `v("M1.g",
         inside=["DUT"])`. Complex for AC analyses."""
         if not inside and net.lower() == self._ground.lower():

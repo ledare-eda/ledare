@@ -117,7 +117,7 @@ def _rail_on(name, rail, direction):
     landing = via(name + "_landing", bottom = "m1", top = "m3")
     segment(
         name + "_on",
-        terminal(name + "_end", source = rail + ".rail", continues = True),
+        route_point(name + "_end", source = rail + ".rail", continues = True),
         landing,
         layer = "m1",
         direction = direction,
@@ -127,7 +127,7 @@ def _rail_on(name, rail, direction):
 def _straps(row, rail, direction):
     """Each ground contact of `row` strapped on m1 to a pin of its own on `rail`."""
     for k, contact in enumerate(contacts(row, net("vss"))):
-        at_pin = terminal("%s_vss%d" % (row.name, k), source = rail + ".rail")
+        at_pin = route_point("%s_vss%d" % (row.name, k), source = rail + ".rail")
         segment("%s_strap%d" % (row.name, k), contact, at_pin, layer = "m1", direction = direction)
 
 def bit(i):

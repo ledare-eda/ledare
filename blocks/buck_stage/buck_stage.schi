@@ -22,20 +22,20 @@ schematic(
         "MN": nmos("core", size = p().low_side, at = (10, 12)),
     },
     wires = [
-        wire(net("pg"), [port("pg"), pin("MP.g")]),
-        wire(net("ng"), [port("ng"), pin("MN.g")]),
-        wire(net("lx"), [pin("MP.d"), pin("MN.d")]),
+        wire(net("pg"), [port("pg"), term("MP.g")]),
+        wire(net("ng"), [port("ng"), term("MN.g")]),
+        wire(net("lx"), [term("MP.d"), term("MN.d")]),
         wire(net("lx"), [(10, 9), port("lx")]),
     ],
     labels = [
-        label(net("vdd"), at = pin("MP.s")),
-        label(net("vdd"), at = pin("MP.b")),
-        label(net("vss"), at = pin("MN.s")),
-        label(net("vss"), at = pin("MN.b")),
+        label(net("vdd"), at = term("MP.s")),
+        label(net("vdd"), at = term("MP.b")),
+        label(net("vss"), at = term("MN.s")),
+        label(net("vss"), at = term("MN.b")),
     ],
     intents = [
         forward_biased(
-            pin("MN.d"),
+            term("MN.d"),
             why = """
                 lx falls below vss in each dead time, as the inductor's current commutates through
                 MN's body diode

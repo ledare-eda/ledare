@@ -13,12 +13,12 @@ schematic(
         "M2": nmos("core", size = p().input, at = (10, 14)),
     },
     wires = [
-        wire(net("a"), [port("a"), x(6), pin("M1.g")]),
-        wire(net("a"), [(6, 10), pin("M2.g")]),
-        wire(net("y"), [pin("M1.d"), y(10), port("y")]),
+        wire(net("a"), [port("a"), x(6), term("M1.g")]),
+        wire(net("a"), [(6, 10), term("M2.g")]),
+        wire(net("y"), [term("M1.d"), y(10), port("y")]),
     ],
     labels = [
-        label(net("vdd"), at = pin("M1.s")),
-        label(net("vdd"), at = pin("M1.b")),
+        label(net("vdd"), at = term("M1.s")),
+        label(net("vdd"), at = term("M1.b")),
     ],
 )

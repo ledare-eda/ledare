@@ -4,9 +4,9 @@
 layout(
     interface = interface(
         exports = [
-            forward(pin("XC.a")),
-            forward(pin("XC.b")),
-            forward(pin("XC.s")),
+            forward(port("XC.a")),
+            forward(port("XC.b")),
+            forward(port("XC.s")),
         ],
     ),
     frames = [

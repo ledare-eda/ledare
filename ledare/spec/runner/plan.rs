@@ -36,7 +36,7 @@ use crate::conditions::{
 use crate::groups;
 use crate::hooks::fixture_of;
 use crate::limit_units;
-use crate::lookup::{LookupCache, base_fixture_view, insert_view_probe, net_refusal};
+use crate::lookup::{LookupCache, base_fixture_view, insert_view_probe, mistaken, net_refusal};
 use crate::protocol;
 use crate::scope::{Messages, Owner, Scope, evaluated, evaluated_list, number_of};
 use crate::testbench::built;
@@ -747,11 +747,14 @@ impl Planner<'_> {
         let mut resolved_probes = Vec::with_capacity(call_probes.len());
         for probe in &call_probes {
             let Probed { kind, path } = probe;
-            // A device's terminal or an instance's pin, whose voltage its
+            // A device's terminal or an instance's port, whose voltage its
             // simulations read, walked before any type runs
             // (proposals/done/names_and_terminals.md, "Only what an author
             // writes is read so").
-            if *kind == Kind::Pin {
+            if kind.is_connection() {
+                if let Some(why) = mistaken(&testbench, *kind, path) {
+                    return Err(why);
+                }
                 resolved_probes.push(self.lookups.resolve_reading(
                     &measurement.name,
                     &fixture_name,

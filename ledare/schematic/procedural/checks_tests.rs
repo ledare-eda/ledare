@@ -170,7 +170,7 @@ fn a_dotted_net_is_held_to_its_first_pin_where_the_text_first_states_it() {
     assert_eq!(
         failures(&inverter_on("a.b.c", "")),
         [
-            "test.schi.star:2:24: `net(\"a.b.c\")` names no net: it has a dot only where a pin \
+            "test.schi.star:2:24: `net(\"a.b.c\")` names no net: it has a dot only where a terminal or a port \
              names it, `M1.d`"
         ]
     );

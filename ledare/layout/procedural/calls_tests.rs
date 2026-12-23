@@ -95,15 +95,15 @@ fn a_cut_is_named_after_its_function_and_its_arguments() {
                 "feed",
                 vec![Plain::List(vec![
                     r(Kind::Net, "M1.d"),
-                    r(Kind::Pin, "M1.d"),
+                    r(Kind::Terminal, "M1.d"),
                     r(Kind::Part, "X1/M1"),
                 ])],
                 vec![
                     ("bus", r(Kind::PortGroup, "bits")),
-                    ("to", r(Kind::Port, "a")),
+                    ("to", r(Kind::OwnPort, "a")),
                 ],
             ),
-            "feed([net(~M1~2ed),pin(~M1~2ed),part(~X1~2fM1)],bus=port_group(bits),to=port(a))",
+            "feed([net(~M1~2ed),term(~M1~2ed),part(~X1~2fM1)],bus=port_group(bits),to=port(a))",
         ),
     ] {
         assert_eq!(cut_name(&call), name);
@@ -154,9 +154,10 @@ fn a_part_records_its_call_and_gives_it_back() {
 fn a_part_records_the_references_of_its_call_by_their_kinds() {
     let kinds = [
         Kind::Net,
-        Kind::Pin,
+        Kind::Terminal,
         Kind::Part,
-        Kind::Port,
+        Kind::PartPort,
+        Kind::OwnPort,
         Kind::PortGroup,
     ];
     let call = Called::new(calling(

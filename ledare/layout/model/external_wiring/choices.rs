@@ -513,7 +513,7 @@ pub(super) fn reduce_parent_port_choices(
             }
             Some(requirement::Kind::WholeForward(fwd)) => {
                 has_explicit = true;
-                let fwd_decl = format!("forward(pin(\"{}.{}\"))", fwd.instance, fwd.child_port);
+                let fwd_decl = format!("forward(port(\"{}.{}\"))", fwd.instance, fwd.child_port);
                 if let Some((cport, creqs)) = forwarded_child_port(fwd, children_by_inst) {
                     for (keys, child_desc) in reduce_child_port_choices(cport, &creqs) {
                         out.push((keys, format!("{fwd_decl} ({child_desc})"), None));

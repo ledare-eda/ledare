@@ -1493,7 +1493,7 @@ pub struct Simulation {
     /// and its transients solve on SPARSE.
     pub meters: Vec<String>,
     /// The voltages that it reads at a device's terminal or an instance's
-    /// pin (`Simulation.readings`), each once and none of `probes` or
+    /// port (`Simulation.readings`), each once and none of `probes` or
     /// `saves`: the deck saves each one's nodes among a look's saves, and
     /// the index binds each to its nodes and their weights (readings.rs).
     pub readings: Vec<String>,

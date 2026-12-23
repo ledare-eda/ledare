@@ -206,10 +206,10 @@ fn symmetry_records_cell_pin_pairs_for_mirror_x_half_turn_and_within_only() {
     ],
     interface = interface(
         exports = [
-            expose(port(\"inp\"), sites = {\"u\": site(pin(\"X7.p\")), \"l\": site(pin(\"X9.p\"))}),
-            expose(port(\"inn\"), sites = {\"u\": site(pin(\"X7.q\")), \"l\": site(pin(\"X9.q\"))}),
-            expose(port(\"outp\"), sites = {\"u\": site(pin(\"X7.l\")), \"l\": site(pin(\"X9.l\"))}),
-            expose(port(\"outn\"), sites = {\"u\": site(pin(\"X7.r\")), \"l\": site(pin(\"X9.r\"))}),
+            expose(port(\"inp\"), sites = {\"u\": site(port(\"X7.p\")), \"l\": site(port(\"X9.p\"))}),
+            expose(port(\"inn\"), sites = {\"u\": site(port(\"X7.q\")), \"l\": site(port(\"X9.q\"))}),
+            expose(port(\"outp\"), sites = {\"u\": site(port(\"X7.l\")), \"l\": site(port(\"X9.l\"))}),
+            expose(port(\"outn\"), sites = {\"u\": site(port(\"X7.r\")), \"l\": site(port(\"X9.r\"))}),
         ],
         requires_from_parent = [
             connect(port(\"inp\"), all_sites = True),
@@ -300,11 +300,11 @@ fn symmetry_records_cell_pin_pairs_for_mirror_x_half_turn_and_within_only() {
     ],
     interface = interface(
         exports = [
-            expose(port(\"inp\"), sites = {\"u\": site(pin(\"X7.p\")), \"l\": site(pin(\"X9.p\"))}),
-            expose(port(\"inn\"), sites = {\"u\": site(pin(\"X7.q\")), \"l\": site(pin(\"X9.q\"))}),
-            expose(port(\"outp\"), sites = {\"u\": site(pin(\"X7.l\")), \"l\": site(pin(\"X9.l\"))}),
-            expose(port(\"outn\"), sites = {\"u\": site(pin(\"X7.r\")), \"l\": site(pin(\"X9.r\"))}),
-            expose(port(\"bias\"), site(pin(\"XT.c\"))),
+            expose(port(\"inp\"), sites = {\"u\": site(port(\"X7.p\")), \"l\": site(port(\"X9.p\"))}),
+            expose(port(\"inn\"), sites = {\"u\": site(port(\"X7.q\")), \"l\": site(port(\"X9.q\"))}),
+            expose(port(\"outp\"), sites = {\"u\": site(port(\"X7.l\")), \"l\": site(port(\"X9.l\"))}),
+            expose(port(\"outn\"), sites = {\"u\": site(port(\"X7.r\")), \"l\": site(port(\"X9.r\"))}),
+            expose(port(\"bias\"), site(port(\"XT.c\"))),
         ],
         requires_from_parent = [
             connect(port(\"inp\"), all_sites = True),
@@ -1207,10 +1207,10 @@ fn filtered_track_wires_reconcile_whole_row_and_cross_track_cell_pin_matches() {
             expose(
                 port("vss"),
                 sites = {
-                    "top_normal": site(pin("XS.s"), key = "normal"),
-                    "top_bus": site(pin("XS.s"), key = "bus"),
-                    "bot_normal": site(pin("XV.s"), key = "normal"),
-                    "bot_bus": site(pin("XV.s"), key = "bus"),
+                    "top_normal": site(port("XS.s"), key = "normal"),
+                    "top_bus": site(port("XS.s"), key = "bus"),
+                    "bot_normal": site(port("XV.s"), key = "normal"),
+                    "bot_bus": site(port("XV.s"), key = "bus"),
                 },
             ),
         ],
@@ -1299,18 +1299,18 @@ fn filtered_track_wires_reconcile_whole_row_and_cross_track_cell_pin_matches() {
         frame(
             columns = [
                 left_end(r_top, r_bot),
-                a := column(net("vss"), layer = "m5", centred_on = contact_set(r_top, net("vss"), only = [site(pin("XS.s"), key = "normal"), site(pin("XS.s"), key = "bus")])),
-                b := column(net("vss"), layer = "m5", centred_on = contact_set(r_bot, net("vss"), only = [site(pin("XV.s"), key = "normal"), site(pin("XV.s"), key = "bus")])),
+                a := column(net("vss"), layer = "m5", centred_on = contact_set(r_top, net("vss"), only = [site(port("XS.s"), key = "normal"), site(port("XS.s"), key = "bus")])),
+                b := column(net("vss"), layer = "m5", centred_on = contact_set(r_bot, net("vss"), only = [site(port("XV.s"), key = "normal"), site(port("XV.s"), key = "bus")])),
                 right_end(r_top, r_bot),
             ],
             rows = [
                 t_top := track(
-                    wire(net("vss"), end(), [contacts(r_top, only = [site(pin("XS.s"), key = "normal"), site(pin("XS.s"), key = "bus")]), via(a)], contacts(r_top, key = "solo"), end(), layer = "m4"),
+                    wire(net("vss"), end(), [contacts(r_top, only = [site(port("XS.s"), key = "normal"), site(port("XS.s"), key = "bus")]), via(a)], contacts(r_top, key = "solo"), end(), layer = "m4"),
                 ),
                 r_top := cell(part("XS")),
                 r_bot := cell(part("XV")),
                 t_bot := track(
-                    wire(net("vss"), end(), [contacts(r_bot, only = [site(pin("XV.s"), key = "normal"), site(pin("XV.s"), key = "bus")]), via(b)], contacts(r_bot, key = "solo"), end(), layer = "m4"),
+                    wire(net("vss"), end(), [contacts(r_bot, only = [site(port("XV.s"), key = "normal"), site(port("XV.s"), key = "bus")]), via(b)], contacts(r_bot, key = "solo"), end(), layer = "m4"),
                 ),
             ],
             symmetry = [

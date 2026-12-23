@@ -11,13 +11,14 @@ use crate::testing::{BOUND, ROWS, error, program, top_level};
 /// (cells.rs), the routing's (routing.rs, images.rs, correspondences.rs),
 /// the holds' (holds.rs) and the statements' (stating.rs), every one that a
 /// script is given.
-const WORDS: [&str; 77] = [
+const WORDS: [&str; 78] = [
     "pdk",
     "rules",
     "matched_nets",
     "port_group",
     "net",
     "pin",
+    "term",
     "part",
     "port",
     "row",
@@ -39,7 +40,7 @@ const WORDS: [&str; 77] = [
     "meet",
     "line_up",
     "exclude_fill",
-    "terminal",
+    "route_point",
     "contacts",
     "gate",
     "bound",
@@ -407,23 +408,23 @@ fn port_group_and_instance_port_group_read_declared_groups_without_placement() {
     );
 
     // Direct schematic instance handle works before place_rows, keeps local .name/.complement,
-    // exposes selector-ready .pin, resolves .net == None for open pins, and keeps tied pins as two records.
+    // exposes selector-ready .port, resolves .net == None for open pins, and keeps tied pins as two records.
     let inst = concat!(
         "xp = part(\"XP\")\n",
         "xn = part(\"XN\")\n",
         "xp_bp = xp.port_group(\"bottom_plates\")\n",
         "xn_bp = xn.port_group(\"bottom_plates\")\n",
         "xp_clk = xp.port_group(\"clocks\")\n",
-        "fail(repr((xp.name, xp_bp[0].name, xp_bp[0].net, xp_bp[0].pin, xp_bp[0].group, xp_bp[-1].name, xp_bp[-1].net, xp_bp[-1].pin)) + \" | \" + ",
-        "repr([(p.name, p.net, p.pin) for p in xn_bp[:2]]) + \" | \" + ",
+        "fail(repr((xp.name, xp_bp[0].name, xp_bp[0].net, xp_bp[0].port, xp_bp[0].group, xp_bp[-1].name, xp_bp[-1].net, xp_bp[-1].port)) + \" | \" + ",
+        "repr([(p.name, p.net, p.port) for p in xn_bp[:2]]) + \" | \" + ",
         "repr((xn_bp[-1].name, xn_bp[-1].net, xp_clk[0].complement)) + \" | \" + ",
         "repr(dir(xp)))\n",
     );
     assert_eq!(
         run_top(inst),
         "test.stk.star:6:1: fail: (\"XP\", \"b0\", net(\"b0p\"), \
-         pin(\"XP.b0\"), \"bottom_plates\", \"bd\", None, pin(\"XP.bd\")) | \
-         [(\"b0\", net(\"tied\"), pin(\"XN.b0\")), (\"b1\", net(\"tied\"), pin(\"XN.b1\"))] | \
+         port(\"XP.b0\"), \"bottom_plates\", \"bd\", None, port(\"XP.bd\")) | \
+         [(\"b0\", net(\"tied\"), port(\"XN.b0\")), (\"b1\", net(\"tied\"), port(\"XN.b1\"))] | \
          (\"bd\", None, \"clkb\") | [\"name\", \"port_group\"]"
     );
 
@@ -529,11 +530,11 @@ fn instance_port_group_order_is_invariant_under_mirrored_cell_placement() {
 
     let script = concat!(
         "def layout():\n",
-        "    before_p = [(p.name, p.net, p.pin) for p in part(\"XP\").port_group(\"pins\")]\n",
-        "    before_n = [(p.name, p.net, p.pin) for p in part(\"XN\").port_group(\"pins\")]\n",
+        "    before_p = [(p.name, p.net, p.port) for p in part(\"XP\").port_group(\"pins\")]\n",
+        "    before_n = [(p.name, p.net, p.port) for p in part(\"XN\").port_group(\"pins\")]\n",
         "    place_rows([cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])])\n",
-        "    after_p = [(p.name, p.net, p.pin) for p in part(\"XP\").port_group(\"pins\")]\n",
-        "    after_n = [(p.name, p.net, p.pin) for p in part(\"XN\").port_group(\"pins\")]\n",
+        "    after_p = [(p.name, p.net, p.port) for p in part(\"XP\").port_group(\"pins\")]\n",
+        "    after_n = [(p.name, p.net, p.port) for p in part(\"XN\").port_group(\"pins\")]\n",
         "    if before_p != after_p or before_n != after_n:\n",
         "        fail(\"order changed under placement\")\n",
         "    if [p[0] for p in after_p] != [p[0] for p in after_n]:\n",
@@ -557,7 +558,7 @@ fn a_placed_net_is_the_net_that_the_script_names_and_no_string() {
     let shown = |body: &str| {
         error(&program(&format!(
             "{BOUND}; rows = place_rows({ROWS})\n\
-             pin_net = rows.pins[\"ground.rail\"].net\n\
+             pin_net = rows.contacts[\"ground.rail\"].net\n\
              [source] = [c for c in contacts(tail, net(\"vss\"))][:1]\n\
              SUPPLIES = [net(\"vdd\"), net(\"vss\")]\n{body}\n"
         )))

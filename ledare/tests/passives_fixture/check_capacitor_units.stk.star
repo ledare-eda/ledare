@@ -31,6 +31,6 @@ def layout():
         exports = [
             expose(port("top"), top_run),
             expose(port("bottom"), track),
-            expose(port("vss"), terminal("tie_rail", source = "tie.rail")),
+            expose(port("vss"), route_point("tie_rail", source = "tie.rail")),
         ],
     )

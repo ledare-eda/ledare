@@ -9,11 +9,11 @@ look(
                 v(net("in")),
                 v(net("out")),
                 v(net("DUT/mid")),
-                i(pin("DUT/MNA.d")),
-                i(pin("DUT/MNA.g")),
-                i(pin("DUT/MNA.s")),
-                i(pin("DUT/MNA.b")),
-                i(pin("DUT/MNB.s")),
+                i(term("DUT/MNA.d")),
+                i(term("DUT/MNA.g")),
+                i(term("DUT/MNA.s")),
+                i(term("DUT/MNA.b")),
+                i(term("DUT/MNB.s")),
             ],
             doc = """
                 The gate's delay from a, in a pool of the look's own, metering the currents into the

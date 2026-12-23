@@ -3,7 +3,7 @@
 
 //! Tests of the rows of cells' words, on the rows' fixtures' DAC and its
 //! children's cells (testing.rs, `dac_inputs`): the words refused at the
-//! top level, a cell's pins in the placed rows, a terminal at one that the
+//! top level, a cell's pins in the placed rows, a route point at one that the
 //! graph holds once something meets it, and what `export` of one, a meet
 //! and an `exclude_fill` write, as Stick's expansion writes a diagram's.
 
@@ -50,7 +50,7 @@ fn the_rows_of_cells_words_are_refused_at_the_top_level() {
 #[test]
 fn a_cells_pins_are_among_the_placed_rows_pins_by_row_instance_and_port() {
     let text = program(&format!(
-        "{DAC}fail(\" \".join(sorted([n for n in rows.pins if n.startswith(\"arrays.\")])))"
+        "{DAC}fail(\" \".join(sorted([n for n in rows.contacts if n.startswith(\"arrays.\")])))"
     ));
     assert!(
         dac_error(&text).ends_with(": arrays.XN.top arrays.XN.vss arrays.XP.top arrays.XP.vss"),
@@ -117,9 +117,9 @@ fn exports_of_one_port_are_one_entry_in_their_order() {
         "{DAC}arr = contacts(arrays, net(\"vss\"))\n\
          return interface(\n\
              exports = [\n\
-                 expose(port(\"vss\"), sites = {{\"cmp\": terminal(\"a\", source = \"comparator.XC.vss\"), \
+                 expose(port(\"vss\"), sites = {{\"cmp\": route_point(\"a\", source = \"comparator.XC.vss\"), \
          \"xp\": arr[0], \"xn\": arr[1]}}),\n\
-                 expose(port(\"vdd\"), terminal(\"b\", source = \"comparator.XC.vdd\")),\n\
+                 expose(port(\"vdd\"), route_point(\"b\", source = \"comparator.XC.vdd\")),\n\
              ],\n\
              requires_from_parent = [connect(port(\"vss\"), any_of = [\"cmp\", \"xp\", \"xn\"])],\n\
          )\n"
@@ -381,8 +381,8 @@ fn contact_set_only_and_without_filter_meet_and_line_up_and_canonicalize() {
     let text = program(
         "comparator = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
-         meet(contact_set(comparator, net(\"topp\"), only = [pin(\"XC.inp\")]), \
-              contact_set(left(arrays), net(\"topp\"), only = [pin(\"XP.top\")]))\n\
+         meet(contact_set(comparator, net(\"topp\"), only = [port(\"XC.inp\")]), \
+              contact_set(left(arrays), net(\"topp\"), only = [port(\"XP.top\")]))\n\
          meet(contact_set(comparator, net(\"topn\"), only = None), \
               contact_set(right(arrays), net(\"topn\"), without = None))\n\
          place_rows([comparator, arrays], gaps = [exact_gap(comparator, arrays, 0)])\n",
@@ -411,8 +411,8 @@ fn contact_set_only_and_without_filter_meet_and_line_up_and_canonicalize() {
     );
     assert_eq!(
         outputs.expanded.meets[0].name,
-        "meet(contact_set(comparator, net(\"topp\"), only = [pin(\"XC.inp\")]), \
-         contact_set(left(arrays), net(\"topp\"), only = [pin(\"XP.top\")]))"
+        "meet(contact_set(comparator, net(\"topp\"), only = [port(\"XC.inp\")]), \
+         contact_set(left(arrays), net(\"topp\"), only = [port(\"XP.top\")]))"
     );
     assert_eq!(outputs.expanded.meets[0].a, ["comparator.XC.inp"]);
     assert_eq!(outputs.expanded.meets[0].b, ["arrays.XP.top"]);
@@ -420,8 +420,8 @@ fn contact_set_only_and_without_filter_meet_and_line_up_and_canonicalize() {
     let described = crate::describe::describe(&outputs, "test.stk.star", &text);
     assert!(
         described.contains(
-            "meet contact_set(comparator, net(\"topp\"), only = [pin(\"XC.inp\")]) above \
-             contact_set(left(arrays), net(\"topp\"), only = [pin(\"XP.top\")])"
+            "meet contact_set(comparator, net(\"topp\"), only = [port(\"XC.inp\")]) above \
+             contact_set(left(arrays), net(\"topp\"), only = [port(\"XP.top\")])"
         ),
         "{described}"
     );
@@ -431,16 +431,16 @@ fn contact_set_only_and_without_filter_meet_and_line_up_and_canonicalize() {
     let line_up_text = program(
         "comparator = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
-         line_up(contact_set(comparator, net(\"topp\"), only = [pin(\"XC.inp\")]), \
-                 contact_set(left(arrays), net(\"topp\"), only = [pin(\"XP.top\")]))\n\
+         line_up(contact_set(comparator, net(\"topp\"), only = [port(\"XC.inp\")]), \
+                 contact_set(left(arrays), net(\"topp\"), only = [port(\"XP.top\")]))\n\
          place_rows([comparator, arrays])\n",
     );
     let lined = run(&dac_inputs(&line_up_text)).unwrap_or_else(|e| panic!("{e:?}"));
     let described_line_up = crate::describe::describe(&lined, "test.stk.star", &line_up_text);
     assert!(
         described_line_up.contains(
-            "line_up contact_set(left(arrays), net(\"topp\"), only = [pin(\"XP.top\")]) by \
-             contact_set(comparator, net(\"topp\"), only = [pin(\"XC.inp\")])"
+            "line_up contact_set(left(arrays), net(\"topp\"), only = [port(\"XP.top\")]) by \
+             contact_set(comparator, net(\"topp\"), only = [port(\"XC.inp\")])"
         ),
         "{described_line_up}"
     );
@@ -448,15 +448,15 @@ fn contact_set_only_and_without_filter_meet_and_line_up_and_canonicalize() {
     let without_text = program(
         "comparator = cell(\"comparator\", part(\"XC\"))\n\
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
-         s = contact_set(arrays, net(\"vss\"), only = [pin(\"XP.vss\"), pin(\"XN.vss\")])\n\
-         w = contact_set(arrays, net(\"vss\"), without = [pin(\"XN.vss\")])\n\
+         s = contact_set(arrays, net(\"vss\"), only = [port(\"XP.vss\"), port(\"XN.vss\")])\n\
+         w = contact_set(arrays, net(\"vss\"), without = [port(\"XN.vss\")])\n\
          fail(str(s) + \" | \" + str(w))\n",
     );
     let shown = dac_error(&without_text);
     assert!(
         shown.ends_with(
-            ": contact_set(arrays, net(\"vss\"), only = [pin(\"XN.vss\"), pin(\"XP.vss\")]) | \
-             contact_set(arrays, net(\"vss\"), without = [pin(\"XN.vss\")])"
+            ": contact_set(arrays, net(\"vss\"), only = [port(\"XN.vss\"), port(\"XP.vss\")]) | \
+             contact_set(arrays, net(\"vss\"), without = [port(\"XN.vss\")])"
         ),
         "{shown}"
     );
@@ -466,7 +466,7 @@ fn contact_set_only_and_without_filter_meet_and_line_up_and_canonicalize() {
 fn contact_set_filters_refuse_invalid_forms_and_overlapping_meets() {
     for (body, expected) in [
         (
-            "contact_set(arrays, net(\"vss\"), only = [pin(\"XP.vss\")], without = [pin(\"XN.vss\")])",
+            "contact_set(arrays, net(\"vss\"), only = [port(\"XP.vss\")], without = [port(\"XN.vss\")])",
             "`contact_set` takes at most one of `only`, `without` and `key`",
         ),
         (
@@ -478,39 +478,39 @@ fn contact_set_filters_refuse_invalid_forms_and_overlapping_meets() {
             "`without` is empty",
         ),
         (
-            "contact_set(arrays, net(\"vss\"), only = [pin(\"XP\")])",
-            "names no pin: a pin is its part, a dot and its name",
+            "contact_set(arrays, net(\"vss\"), only = [port(\"XP\")])",
+            "a member of `only` takes a port of a part or a terminal, and `port(\"XP\")` is a port of the block",
         ),
         (
-            "contact_set(arrays, net(\"vss\"), only = [pin(\"XP.vss.0\")])",
-            "`pin(\"XP.vss.0\")` names no pin",
+            "contact_set(arrays, net(\"vss\"), only = [port(\"XP.vss.0\")])",
+            "`port(\"XP.vss.0\")` names no port of a part",
         ),
         (
-            "contact_set(arrays, net(\"vss\"), only = [pin(\"XP.vss\"), pin(\"XP.vss\")])",
-            "`only` names pin(\"XP.vss\") twice",
+            "contact_set(arrays, net(\"vss\"), only = [port(\"XP.vss\"), port(\"XP.vss\")])",
+            "`only` names port(\"XP.vss\") twice",
         ),
         (
-            "contact_set(left(arrays), net(\"vss\"), only = [pin(\"XN.vss\")])",
+            "contact_set(left(arrays), net(\"vss\"), only = [port(\"XN.vss\")])",
             "`XN` is not in the left half of `arrays` (it stands in the other half)",
         ),
         (
-            "contact_set(arrays, net(\"vss\"), only = [pin(\"XC.vss\")])",
+            "contact_set(arrays, net(\"vss\"), only = [port(\"XC.vss\")])",
             "`XC` is not in `arrays`",
         ),
         (
-            "contact_set(arrays, net(\"vss\"), only = [pin(\"XP.nope\")])",
-            "`pin(\"XP.nope\")`: XP has no pin \"nope\", of top, vss",
+            "contact_set(arrays, net(\"vss\"), only = [port(\"XP.nope\")])",
+            "`port(\"XP.nope\")`: XP has no port \"nope\", of top, vss",
         ),
         (
-            "contact_set(arrays, net(\"vss\"), only = [pin(\"XP.top\")])",
+            "contact_set(arrays, net(\"vss\"), only = [port(\"XP.top\")])",
             "whose net is \"topp\", not \"vss\"",
         ),
         (
-            "contact_set(arrays, net(\"vss\"), without = [pin(\"XP.vss\"), pin(\"XN.vss\")])",
+            "contact_set(arrays, net(\"vss\"), without = [port(\"XP.vss\"), port(\"XN.vss\")])",
             "`without` leaves no pin of \"vss\" in `arrays`",
         ),
         (
-            "contact_set(left(arrays), net(\"vss\"), without = [pin(\"XP.vss\")])",
+            "contact_set(left(arrays), net(\"vss\"), without = [port(\"XP.vss\")])",
             "`without` leaves no pin of \"vss\" in the left half of `arrays`",
         ),
         (
@@ -521,8 +521,8 @@ fn contact_set_filters_refuse_invalid_forms_and_overlapping_meets() {
         // the shared pin.
         (
             "meet(contact_set(comparator, net(\"topp\")), contact_set(left(arrays), net(\"topp\")))\n\
-             meet(contact_set(comparator, net(\"topp\"), only = [pin(\"XC.inp\")]), \
-                  contact_set(left(arrays), net(\"topp\"), only = [pin(\"XP.top\")]))",
+             meet(contact_set(comparator, net(\"topp\"), only = [port(\"XC.inp\")]), \
+                  contact_set(left(arrays), net(\"topp\"), only = [port(\"XP.top\")]))",
             "meets others already (pin \"XC.inp\")",
         ),
         // Whole-row set vs one of its halves on the same mirrored row and net
@@ -646,8 +646,8 @@ fn contact_set_filters_refuse_invalid_forms_and_overlapping_meets() {
              middle = cells(\"middle\", \"U2 U3\")\n\
              lower = cell(\"lower\", part(\"U4\"))\n\
              meet(contact_set(upper, net(\"vss\")), \
-                  contact_set(middle, net(\"vss\"), only = [pin(\"U2.vss\")]))\n\
-             meet(contact_set(middle, net(\"vss\"), without = [pin(\"U2.vss\")]), \
+                  contact_set(middle, net(\"vss\"), only = [port(\"U2.vss\")]))\n\
+             meet(contact_set(middle, net(\"vss\"), without = [port(\"U2.vss\")]), \
                   contact_set(lower, net(\"vss\")))\n\
              place_rows([upper, middle, lower], \
                         gaps = [exact_gap(upper, middle, 0), \
@@ -678,7 +678,7 @@ fn contact_set_filters_refuse_invalid_forms_and_overlapping_meets() {
 fn contact_set_filter_is_refused_on_a_row_of_subcells() {
     let text = "def sub():\n    place_rows([rail(\"ground\", net(\"vss\"))])\n\n\
                 def layout():\n    r = cell(\"r\", subcell(sub))\n    \
-                contact_set(r, net(\"vss\"), only = [pin(\"M0.s\")])\n";
+                contact_set(r, net(\"vss\"), only = [term(\"M0.s\")])\n";
     let Err(diagnostics) = crate::plan(&crate::testing::inputs(text).with_depth(1)) else {
         panic!("expected refusal on subcell row");
     };
@@ -687,7 +687,7 @@ fn contact_set_filter_is_refused_on_a_row_of_subcells() {
         .map(|d| d.render(crate::testing::NAME, text))
         .collect();
     assert!(
-        shown.contains("`r` places subcells: `only` selects schematic instances' pins"),
+        shown.contains("`r` places subcells: `only` selects schematic instances' ports"),
         "{shown}"
     );
 }

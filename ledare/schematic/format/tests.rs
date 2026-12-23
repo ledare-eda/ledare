@@ -200,8 +200,8 @@ fn file(formulas: &str, part: &str, intents: &str, requires: &str) -> String {
         \"M1\": {part},
     }},
     labels = [
-        label(net(\"a\"), at = pin(\"M1.g\")),
-        label(net(\"vss\"), at = pin(\"M1.b\")),
+        label(net(\"a\"), at = term(\"M1.g\")),
+        label(net(\"vss\"), at = term(\"M1.b\")),
     ],
 "
     );
@@ -514,8 +514,8 @@ fn print_reads_back_to_the_same_document() {
 fn print_writes_the_canonical_text() {
     let text = "schematic(parts={'M1': nmos('core', size=p().input, \
                 at=(10, 10), flip=False, turn=0, doc=\"One side.\")}, \
-                labels=[label(net('a'), at=pin('M1.g'), side=None), \
-                label(net('vss'), at=pin('M1.b'))], \
+                labels=[label(net('a'), at=term('M1.g'), side=None), \
+                label(net('vss'), at=term('M1.b'))], \
                 wires=[], \
                 ports=[inp('a', no_connect=False), ground('vss')], \
                 intents=[parasitic_symmetry(capacitance=True, resistance=False), \
@@ -530,8 +530,8 @@ fn print_writes_the_canonical_text() {
         \"M1\": nmos(\"core\", size = p().input, at = (10, 10), doc = \"One side.\"),
     },
     labels = [
-        label(net(\"a\"), at = pin(\"M1.g\")),
-        label(net(\"vss\"), at = pin(\"M1.b\")),
+        label(net(\"a\"), at = term(\"M1.g\")),
+        label(net(\"vss\"), at = term(\"M1.b\")),
     ],
     intents = [
         parasitic_symmetry(resistance = False),
@@ -612,22 +612,22 @@ fn the_formatter_refuses_a_reference_of_another_kind() {
              [label({label})], intents = [{intent}])\n"
         )
     };
-    let wire = "net(\"a\"), [port(\"a\"), pin(\"M1.g\")]";
-    let label = "net(\"vdd\"), at = pin(\"M1.s\")";
+    let wire = "net(\"a\"), [port(\"a\"), term(\"M1.g\")]";
+    let label = "net(\"vdd\"), at = term(\"M1.s\")";
     let intent = "sensitive(net(\"a\"))";
     assert!(format(&text(wire, label, intent)).is_ok());
     for (text, why) in [
         (
-            text("port(\"a\"), [port(\"a\"), pin(\"M1.g\")]", label, intent),
-            "`wire`'s `net` takes a net, and `port(\"a\")` is a port",
+            text("port(\"a\"), [port(\"a\"), term(\"M1.g\")]", label, intent),
+            "`wire`'s `net` takes a net, and `port(\"a\")` is a port of the block",
         ),
         (
             text(wire, "net(\"vdd\"), at = net(\"M1.s\")", intent),
-            "`label`'s `at` takes a pin, and `net(\"M1.s\")` is a net",
+            "`label`'s `at` takes a terminal or a port of a part, and `net(\"M1.s\")` is a net",
         ),
         (
-            text(wire, label, "sensitive(pin(\"M3.d\"))"),
-            "`sensitive`'s `net` takes a net, and `pin(\"M3.d\")` is a pin",
+            text(wire, label, "sensitive(term(\"M3.d\"))"),
+            "`sensitive`'s `net` takes a net, and `term(\"M3.d\")` is a terminal",
         ),
     ] {
         let refused = format(&text).unwrap_err();

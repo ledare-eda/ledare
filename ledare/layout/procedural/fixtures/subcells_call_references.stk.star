@@ -18,14 +18,14 @@ def tail(device, nets, ground, supplies = (net("vdd"), net("vss"))):
     """
     if ground not in supplies or nets[0] in supplies or ground == nets[1]:
         fail("%s is no supply of %s" % (ground, supplies))
-    if device != part("M0") or device == pin("M0.d"):
+    if device != part("M0") or device == term("M0.d"):
         fail("%s isn't the tail" % device)
     tail_row = row("tail", device.name, sd = "up")
     place_rows([tail_row, rail("ground", ground)])
     pins = {contact.net: contact for contact in gate(tail_row, nets[0]) + contacts(tail_row, nets[1])}
     return interface(
         exports = [expose(signal, pins[signal]) for signal in nets] + [
-            expose(ground, terminal("ground_pin", source = "ground.rail")),
+            expose(ground, route_point("ground_pin", source = "ground.rail")),
         ],
     )
 

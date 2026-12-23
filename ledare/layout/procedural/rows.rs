@@ -972,8 +972,8 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
     /// the gaps between them that `gaps` states, aligned as `align` says,
     /// "top", "bottom" or a tuple of rows, one of each frame, whose
     /// rails stand level (Python's `Layout.place_frames`, a diagram's
-    /// frames); called once. Gives the placed rows: a struct of `pins`,
-    /// every pin of the rows by its name, a cell's pin
+    /// frames); called once. Gives the placed rows, whose `contacts`
+    /// are every contact of the rows by its name, a cell's pin
     /// `<row>.<instance>.<port>`, or `<row>.<instance>.<port>.<k>` of a port
     /// of several. Where the run plans the script's cuts, it takes the rows
     /// of its list, or of its frames, and stops the function, placing

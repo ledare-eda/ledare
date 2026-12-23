@@ -278,7 +278,7 @@ pub(crate) fn test_unsimulated(view: &proto::BenchView, test_name: &str) -> Opti
 
 /// The net that `path`, a probe's, is on before layout, as the block's
 /// own views name it, of the block's circuit `circuit`, where it names a device's terminal or an instance's
-/// pin inside the block under test, its first part, by the reading's
+/// port inside the block under test, its first part, by the reading's
 /// walk (ledare/sim/compile/reading.rs) of the block's circuit placed as
 /// that part: a net of the block's own, by its instances and its name
 /// joined by a dot, `XBUF.mid`, or a port's, `a`; empty of a net's path

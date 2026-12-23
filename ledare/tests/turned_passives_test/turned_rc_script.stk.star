@@ -49,7 +49,7 @@ def layout():
     r1_mid, r2_mid = contacts(loads, net("mid"))
     [c1_out] = contacts(cap, net("out"))
     [c1_vss] = contacts(cap, net("vss"))
-    rail_vss = terminal("body", source = "loads.rail")
+    rail_vss = route_point("body", source = "loads.rail")
 
     # in: R1's end on in, up to m3, then left to its strap.
     in_landing = via("in_pin.landing", bottom = "m1", top = "m3", at = r1_in)

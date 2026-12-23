@@ -210,7 +210,7 @@ starlark_simple_value!(PinSetValue);
 
 impl PinSetValue {
     /// The set as a script writes it, `contact_set(left(arrays),
-    /// net("topp"))` or `contact_set(cells, net("fb"), only = [pin("X3.y")])`, which a meet's name and
+    /// net("topp"))` or `contact_set(cells, net("fb"), only = [port("X3.y")])`, which a meet's name and
     /// refusals say.
     pub fn text(&self) -> String {
         pin_set_text(&self.row, self.half, &self.net, self.filter.as_ref())
@@ -218,7 +218,7 @@ impl PinSetValue {
 }
 
 /// A set of pins as a script writes it: `contact_set(left(arrays), net("topp"))`
-/// or `contact_set(cells, net("fb"), only = [pin("X3.y")])`.
+/// or `contact_set(cells, net("fb"), only = [port("X3.y")])`.
 pub(crate) fn pin_set_text(row: &str, half: Half, net: &str, filter: Option<&PinFilter>) -> String {
     let suffix = match filter {
         None => String::new(),

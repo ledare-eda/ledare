@@ -43,10 +43,10 @@ def layout():
         exports = [
             expose(port("vdd"), supply),
             expose(port("vss"), ground),
-            forward(pin("X.inp")),
-            forward(pin("X.inn")),
-            forward(pin("X.outp")),
-            forward(pin("X.outn")),
-            forward(pin("X.ibias")),
+            forward(port("X.inp")),
+            forward(port("X.inn")),
+            forward(port("X.outp")),
+            forward(port("X.outn")),
+            forward(port("X.ibias")),
         ],
     )

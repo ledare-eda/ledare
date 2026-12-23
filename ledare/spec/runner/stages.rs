@@ -534,7 +534,7 @@ fn label(quantity: &str, path: &[String]) -> Result<String, String> {
 /// (proposals/done/looks.md, step 9), of each terminal that a look meters,
 /// by its path, its meters' currents, whose sum is the current into it
 /// (step 15), and of each of its readings of a voltage at a device's
-/// terminal or an instance's pin, in their order, by its path, its nodes'
+/// terminal or an instance's port, in their order, by its path, its nodes'
 /// voltages, none of the ground, each with its weight
 /// (proposals/done/names_and_terminals.md, step 5).
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -674,7 +674,7 @@ impl Labels {
         &self.readings
     }
 
-    /// The reading of `path`, a device's terminal or an instance's pin
+    /// The reading of `path`, a device's terminal or an instance's port
     /// whose voltage the simulation reads; or why it reads none.
     pub fn reading(&self, path: &str) -> Result<&Reading, String> {
         self.readings

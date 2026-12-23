@@ -235,7 +235,7 @@ fn symbol_words_refuse_invalid_arguments_in_host_words() {
         ),
         (
             "trapezoid(right = [1])",
-            "`right` takes a port, not an int: write `port(\"inp\")`",
+            "`right` takes a port of the block, not an int: write `port(\"inp\")`",
         ),
         (
             "box(size = 4)",
@@ -263,7 +263,7 @@ fn symbol_words_refuse_invalid_arguments_in_host_words() {
         ),
         (
             "box(names = {1: \"x\"})",
-            "a key of `names` takes a port, not an int: write `port(\"inp\")`",
+            "a key of `names` takes a port of the block, not an int: write `port(\"inp\")`",
         ),
         (
             "box(names = {port(\"a\"): 1})",
@@ -300,7 +300,7 @@ fn symbol_words_refuse_invalid_arguments_in_host_words() {
         ),
         (
             "pin((0, 0), \"left\")",
-            "`pin` names a pin of a part, `pin(\"M1.d\")`: a drawn symbol's pin is \
+            "a drawn symbol's pin is \
              `symbol_pin((x, y), \"left\")`",
         ),
         (
@@ -341,7 +341,7 @@ fn symbol_words_refuse_invalid_arguments_in_host_words() {
         ),
         (
             "drawn(box = ((-2, -2), (2, 2)), pins = {1: symbol_pin((-2, 0), \"left\")}, art = \"\")",
-            "a key of `pins` takes a port, not an int: write `port(\"inp\")`",
+            "a key of `pins` takes a port of the block, not an int: write `port(\"inp\")`",
         ),
         (
             "drawn(box = ((-2, -2), (2, 2)), pins = {port(\"a\"): (-2, 0)}, art = \"\")",

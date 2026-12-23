@@ -12,4 +12,4 @@ def layout():
         rail("ground", net("vss")),
     ])
 
-    terminal("spare", source = "top.rail")
+    route_point("spare", source = "top.rail")

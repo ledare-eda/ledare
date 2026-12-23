@@ -30,7 +30,7 @@ schematic(
     intents = [
         symmetric(part("M1"), part("M2"), doc = "The two sides are mirror images."),
         sensitive(net("a")),
-        forward_biased(pin("M1.d"), why = "x falls below vss"),
+        forward_biased(term("M1.d"), why = "x falls below vss"),
         aging_critical(part("M2"), when = long, doc = "A long use."),
         moderate_match(
             [part("M1"), part("M2")],

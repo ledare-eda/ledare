@@ -126,23 +126,32 @@ schematics, layouts, benches, specs, looks, exceptions files and reports.
 
 - **`/` means "inside"**: `X1/X3/M3` is device M3 of instance X3 of instance X1,
   and `X1/mid` is net `mid` of X1.
-- **`.` means "terminal of"**: `M1.d` is M1's drain, `X1/M3.g` the gate of X1's
-  M3, and `X1.out` instance X1's pin `out`.
+- **`.` means "terminal of" or "port of"**: `M1.d` is M1's drain, `X1/M3.g` the
+  gate of X1's M3, and `X1.out` instance X1's port `out`.
 - **`+` joins a matched group's members**, `M1+M2`, a placed block's `X1/M1+M2`.
 - **No name holds a colon.** A colon and a space separate an item from its rule
   or cause in exceptions files and reports, `X1/M1+M2: end_dummies`.
 
-A net has one name: an identifier, or the pin that names it, the first of the
-net's pins in alphabetical order (`M1.d`). Where a net is asked for, another pin
-on it is refused with the name to write. Through instances a net keeps the name
-of the outermost module that has it. See the nets' rule in
+**A block has ports, and a device has terminals.** A block's port is one thing
+seen from inside the block and from outside, with one word: `port("out")` is the
+block's own, and `port("X1.out")` that of an instance of it, as the dot says. A
+transistor, a resistor, a capacitor, a diode and a bench's source are devices,
+`term("M1.d")`, `term("VDD.p")`. The block under test and a bench's driver are
+blocks, `port("DUT.inp")`, and so is a block that only wraps a device. Where
+either may stand, as at a wire's end, the word that isn't the part's is refused
+with the one to write.
+
+A net has one name: an identifier, or the terminal or port that names it, the
+first of those on it in alphabetical order (`M1.d`). Where a net is asked for,
+another of them is refused with the name to write. Through instances a net keeps
+the name of the outermost module that has it. See the nets' rule in
 [Drawn schematics](schematic_format.md#geometry-wires-and-labels).
 
 A voltage is read where it is named, and a bench's probe and a look's `v` say
 which kind of thing that is. `net("DUT/X1/mid")` reads the net, and
-`pin("DUT/X1/M1.d")` reads at the device's terminal and `pin("DUT/X1.out")` at
-the instance's pin, before layout and after. See
-[A terminal's or a pin's voltage](bench_format.md#a-terminals-or-a-pins-voltage).
+`term("DUT/X1/M1.d")` reads at the device's terminal and `port("DUT/X1.out")` at
+the instance's port, before layout and after. See
+[A terminal's or a port's voltage](bench_format.md#a-terminals-or-a-ports-voltage).
 
 ## Specs
 

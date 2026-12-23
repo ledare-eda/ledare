@@ -92,7 +92,7 @@ fn an_envelope_is_the_lowerings_to_hold_to_its_landings_track() {
 #[test]
 fn two_accesses_share_a_landing_only_where_they_face_each_other() {
     let shared = "the access `up` lands on the via `down.via`, which the access `down` of \
-                  `loads.outn.sd.2` lands on: two terminals share a landing where they face each \
+                  `loads.outn.sd.2` lands on: two route points share a landing where they face each \
                   other, as Stick's expansion shares the upper one's via, a row's contact or gate \
                   strap escaping down and the one of the same kind and net of the row below \
                   escaping up, their windows overlapping across x; ";
@@ -116,7 +116,7 @@ fn two_accesses_share_a_landing_only_where_they_face_each_other() {
             "`loads.outn.gate.0` is a gate strap and `loads.outn.sd.2` a contact",
         ),
         (
-            "t = terminal(\"t\", source = \"ground.rail\")\n\
+            "t = route_point(\"t\", source = \"ground.rail\")\n\
              access(\"up\", t, side = \"up\", landing = down.landing)",
             "`t` and `loads.outn.sd.2` aren't both a row's contacts or gate straps",
         ),
@@ -133,7 +133,7 @@ fn two_accesses_share_a_landing_only_where_they_face_each_other() {
             "{down}access(\"up\", po, side = \"up\", landing = down.landing)\n\
              access(\"third\", outp, side = \"up\", landing = down.landing)"
         )),
-        "`landing` is the via `down.via`, which 2 accesses land on already: two terminals that \
+        "`landing` is the via `down.via`, which 2 accesses land on already: two route points that \
          face each other share a landing, as Stick's expansion shares one"
     );
 }
@@ -181,7 +181,7 @@ fn a_reach_writes_its_turn_its_escape_its_piece_towards_the_via_and_its_copper_g
         "junction r.turn on m1\n",
         "r.escape on m1: pair.outn.sd.2 up to r.turn",
         "r.piece on m1: r.turn left to kept.via",
-        // The lower terminal reaches up and left: the catalogue's
+        // The lower route point reaches up and left: the catalogue's
         // `reach_upper_left`'s group.
         "r.group of \"outn\" on m1: [kept.escape, r.escape, r.piece, kept.via], covered at \
          r.turn from kept.via's left to r.escape's right, kept.via's bottom to r.escape's top, \
@@ -202,7 +202,7 @@ fn a_reach_writes_its_turn_its_escape_its_piece_towards_the_via_and_its_copper_g
 #[test]
 fn a_reach_is_refused_where_its_landing_or_its_terminals_dont_make_a_joint() {
     let faces = "the reach `r` lands on the via `kept.via`, which the access `kept` of \
-                 `loads.outn.sd.2` lands on: a terminal reaches another's via where the two face \
+                 `loads.outn.sd.2` lands on: a route point reaches another's via where the two face \
                  each other, a row's contact or gate strap escaping down and the one of the same \
                  kind and net of the row below escaping up; ";
     for (rows, routing, refused) in [
@@ -210,7 +210,7 @@ fn a_reach_is_refused_where_its_landing_or_its_terminals_dont_make_a_joint() {
             BOUND,
             "reach(\"r\", po, landing = kept.landing, side = \"up\")",
             "the windows of `pair.outn.sd.2` and `loads.outn.sd.2` stand at one x, so the reach \
-             `r` has no way along the track: two terminals whose windows overlap share their via \
+             `r` has no way along the track: two route points whose windows overlap share their via \
              by `access(..., landing = ...)`"
                 .to_string(),
         ),
@@ -229,15 +229,15 @@ fn a_reach_is_refused_where_its_landing_or_its_terminals_dont_make_a_joint() {
             "v = via(\"v\", bottom = \"m1\", top = \"m2\")\n\
              reach(\"r\", po, landing = v, side = \"up\")",
             "`landing` is the via `v`, which 0 accesses land on: a reach lands on the via of the \
-             one access of the terminal that it faces"
+             one access of the route point that it faces"
                 .to_string(),
         ),
         (
             CROSSED,
             "v = via(\"v\", bottom = \"m2\", top = \"m3\")\n\
              reach(\"r\", po, landing = v, side = \"up\")",
-            "`landing` is the via `v`, m2 to m3, and the terminal `pair.outn.sd.2` is on m1: a \
-             reach's escape and piece run on its terminal's metal to its landing, a via from \
+            "`landing` is the via `v`, m2 to m3, and the route point `pair.outn.sd.2` is on m1: a \
+             reach's escape and piece run on its route point's metal to its landing, a via from \
              that metal"
                 .to_string(),
         ),
@@ -246,7 +246,7 @@ fn a_reach_is_refused_where_its_landing_or_its_terminals_dont_make_a_joint() {
             "v = via(\"v\", bottom = \"m1\", top = \"m2\", at = junction(\"j\", layer = \"m1\"))\n\
              reach(\"r\", po, landing = v, side = \"up\")",
             "`landing` is the via `v`, which stands at a node or on a track: a reach lands on an \
-             access's own via, at its terminal's escape's end"
+             access's own via, at its route point's escape's end"
                 .to_string(),
         ),
         // On the fixtures' rows, where the two contacts of outn share a
@@ -256,7 +256,7 @@ fn a_reach_is_refused_where_its_landing_or_its_terminals_dont_make_a_joint() {
             "access(\"twice\", po, side = \"up\", landing = kept.landing)\n\
              reach(\"r\", outp, landing = kept.landing, side = \"up\")",
             "`landing` is the via `kept.via`, which 2 accesses land on: a reach lands on the via \
-             of the one access of the terminal that it faces"
+             of the one access of the route point that it faces"
                 .to_string(),
         ),
         (
@@ -395,19 +395,19 @@ fn an_image_of_part_of_a_reach_is_refused_however_its_parts_are_named() {
 fn an_image_of_a_reach_is_refused_where_destination_escapes_break_reach_rules() {
     use crate::testing::{rendered, two_pair_inputs};
 
-    // 1. Attached to a non-row terminal (a rail) instead of a row contact or
+    // 1. Attached to a non-row route point (a rail) instead of a row contact or
     // gate strap.
     assert_eq!(
         reached(
             CROSSED,
             "r = reach(\"r\", po, landing = kept.landing, side = \"up\")\n\
              [lp] = contacts(loads, net(\"outp\"))\n\
-             gnd = terminal(\"gnd\", source = \"ground.rail\")\n\
+             gnd = route_point(\"gnd\", source = \"ground.rail\")\n\
              image(\"side\", [kept, r], kind = \"mirror_x\", attach = {lo: lp, po: gnd}, \
              about = (lo, lp))"
         ),
         "the reach `side.r` lands on the via `side.kept.via`, which the access `side.kept` of \
-         `loads.outp.sd.3` lands on: a terminal reaches another's via where the two face each \
+         `loads.outp.sd.3` lands on: a route point reaches another's via where the two face each \
          other, a row's contact or gate strap escaping down and the one of the same kind and net \
          of the row below escaping up; `gnd` and `loads.outp.sd.3` aren't both a row's contacts \
          or gate straps"
@@ -426,7 +426,7 @@ fn an_image_of_a_reach_is_refused_where_destination_escapes_break_reach_rules() 
             )
         ),
         "the reach `flip.r` lands on the via `flip.kept.via`, which the access `flip.kept` of \
-         `loads.outp.sd.3` lands on: a terminal reaches another's via where the two face each \
+         `loads.outp.sd.3` lands on: a route point reaches another's via where the two face each \
          other, a row's contact or gate strap escaping down and the one of the same kind and net \
          of the row below escaping up; the one that escapes down doesn't stand above the one that \
          escapes up"

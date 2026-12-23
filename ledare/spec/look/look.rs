@@ -214,7 +214,7 @@ impl Lowered {
 }
 
 /// Whether a path inside the block under test, `DUT/M1.d`, names a device's
-/// terminal or an instance's pin of `schematic`, the block's
+/// terminal or an instance's port of `schematic`, the block's
 /// (`sim_compile_reading::PinsInside`), by which a refusal says what to write
 /// of a path that it found itself; none of a block that has no schematic.
 pub(crate) fn pins_of(schematic: Option<&Package>) -> impl Fn(&str) -> bool + use<> {

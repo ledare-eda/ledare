@@ -8,12 +8,12 @@ biased = fixture(
         "VG": vsource(q("1 V"), at = (6, 13), doc = "1 V on the gate."),
     },
     wires = [
-        wire(net("g"), [pin("DUT.g"), pin("VG.p")]),
+        wire(net("g"), [port("DUT.g"), term("VG.p")]),
     ],
     labels = [
         label(net("g"), at = (9, 10), side = "top"),
-        label(net("b"), at = pin("DUT.b")),
-        label(net("b"), at = pin("VG.n")),
+        label(net("b"), at = port("DUT.b")),
+        label(net("b"), at = term("VG.n")),
     ],
     doc = "The transistor's gate at 1 V over its source, drain and body.",
 )

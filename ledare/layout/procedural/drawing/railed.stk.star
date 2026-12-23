@@ -39,10 +39,10 @@ def layout():
         layer = "m3",
         direction = "down",
     )
-    rail_pin = terminal("s_rail", source = "ground.rail")
+    rail_pin = route_point("s_rail", source = "ground.rail")
     segment("s_strap", s, rail_pin, layer = "m1", direction = "up")
-    left_end = terminal("s_left_end", source = "ground.rail", continues = True)
-    right_end = terminal("s_right_end", source = "ground.rail", continues = True)
+    left_end = route_point("s_left_end", source = "ground.rail", continues = True)
+    right_end = route_point("s_right_end", source = "ground.rail", continues = True)
     segment(
         "s_left",
         left_end,
