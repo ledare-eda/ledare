@@ -37,11 +37,20 @@ notice one of these:
 First see whether the spec has what you need. An axis, `sweep(...)` or
 `points(...)`, runs one instance at each of several levels or delays, and
 `derived` values, `each(...)` and the reductions with `over` and `per` combine
-its figures ([bench_format.md](bench_format.md#axes-of-the-blocks-own)). An
-expectation can combine any measures of its own test, so a figure of two
-energies needs both measured in one test. A type is for what these can't say,
-such as the step between neighbouring points, or how far the worst point is
-outside a band that depends on the others.
+its figures ([bench_format.md](bench_format.md#axes-of-the-blocks-own)):
+
+- A figure of two energies measures both in one test, as an expectation reads
+  its own test's measures.
+- The step between two neighbouring codes is two instances and an axis of the
+  pairs of codes, which `points(...)` states
+  ([bench_format.md](bench_format.md#points-of-several-values)). A condition
+  can't read its neighbour on an axis that is swept singly.
+
+A type is for what these can't say: a line fitted through a whole curve, a
+search, a correction that is applied again to what the last one left. The spread
+of a difference needs one too where the two readings are separate measures: a
+statistic of Monte Carlo samples reads one measure, so its type reads both in
+each sample.
 
 One call of a type can plan several simulations. Each drives the fixture's
 sources its own way, and `extract` reads all of them, as in this sketch:
@@ -79,9 +88,11 @@ the spec holds to a limit.
 - **Simulations are shared.** Calls that plan the same simulation run it once
   ([simulations.md](simulations.md#a-specs-simulations)), and a change to
   `extract` alone simulates nothing again. Moving existing instances into a type
-  needn't cost a new suite either: a type that gives the sources the same
-  values, plans the same analyses with the same steps and saves the same nets
-  asks for the simulations that are already in the cache.
+  needn't cost a new suite either: a transient or DC sweep that drives the
+  sources with the same values, takes the same steps and saves the same nets is
+  already in the cache. Operating points and AC analyses run several to a
+  session, so planning them in other groups simulates them again
+  ([looks.md](looks.md#what-a-look-builds)).
 - **Test `extract` on made-up results**, without a simulator
   ([measurement_types.md](measurement_types.md#testing-a-type)).
 
@@ -104,8 +115,12 @@ other, once, and have both hold to it:
 2. **The block that has the property holds it to the range** in its spec, at
    those conditions:
    `between(measured, r().min_dac_gain, r().max_dac_gain, label = "dac_gain")`.
-3. **The other block is verified at both ends of the range**, with an instance
-   for each or an axis that chooses between them.
+3. **The other block is verified across the range**, with an axis over its
+   values. Its two ends are enough only where the figure that is held is worst
+   at one of them. What a correction in whole steps leaves isn't: the steps can
+   happen to cancel an offset exactly at each end, and leave half a step for a
+   value in between. There, run the values where it is worst too, or hold a
+   bound that covers them.
 
 A change inside the range then concerns nobody else, and one that leaves it
 fails the check of the block that changed. A single value with a tolerance
@@ -160,20 +175,32 @@ give the figure.
 - **Fail on a call that didn't measure, and on one that isn't there.**
   `calls.arrow` has a row and a status for each call that the query exports. It
   can't show a condition that nobody ran, as where `where` leaves it out or the
-  spec runs fewer after layout. So state how many calls you expect:
+  spec runs fewer after layout. So state the conditions that you expect. Their
+  number alone isn't enough, as two queries can export the same call:
 
   ```python
   import sys
+  from collections import Counter
+  from itertools import product
 
   from ledare.spec.look.tables import open_runfile
 
-  tables = open_runfile(sys.argv[1])
-  calls = tables.calls.to_pylist()
+  calls = open_runfile(sys.argv[1]).calls.to_pylist()
   failed = [call["call"] for call in calls if call["status"] != "measured"]
-  EXPECTED = 20  # five corners, two temperatures, two common modes
-  if failed or len(calls) != EXPECTED:
-      raise SystemExit(f"{len(calls)} calls of {EXPECTED}; not measured: {failed}")
+  ran = Counter(
+      (call["corner"], call["temperature"], call["common_mode"])
+      for call in calls
+      if call["query"] == "decisions"
+  )
+  expected = Counter(product(("tt", "ss", "ff", "sf", "fs"), (-40, 125), (0.5, 0.8)))
+  if failed or ran != expected:
+      raise SystemExit(
+          f"not measured: {failed}; missing: {expected - ran}; unexpected: {ran - expected}"
+      )
   ```
+
+  Add `measure` to the columns where the test has several, and `seed` or
+  `gradient` where it measures a population.
 
   Where a test joins two looks, match their rows by the condition's columns and
   refuse a row without a partner. `index` counts one test's conditions and means
@@ -192,13 +219,12 @@ A Bazel server runs one command at a time, so a build waits while a long
 `bazel test` runs in the same checkout. There are three ways around it.
 
 **A second server in the same checkout.** Give it an output base of its own,
-here by the checkout's path, so that two checkouts don't share one, and name the
-targets:
+here one directory named after the checkout's path, and name the targets:
 
 ```sh
-TRIES="$HOME/.cache/bazel-tries$PWD"
+TRIES="$HOME/.cache/bazel-tries/$(pwd | tr / _)"
 bazel --output_base="$TRIES" build --experimental_convenience_symlinks=ignore \
-    --jobs=4 //scratch/looks:slow
+    --jobs=4 //scratch/looks/strongarm:slow
 # When you are done:
 bazel --output_base="$TRIES" clean --expunge --symlink_prefix=tries-
 ```
@@ -211,6 +237,9 @@ bazel --output_base="$TRIES" clean --expunge --symlink_prefix=tries-
 - `--experimental_convenience_symlinks=ignore` leaves `bazel-bin` to the first
   server. `bazel --output_base="$TRIES" info bazel-bin` prints where the
   second's outputs are.
+- No checkout's output base may lie inside another's, as the clean-up removes
+  the whole directory: a worktree inside a checkout would lose its own if the
+  paths were nested as the checkouts are.
 - `--symlink_prefix` keeps the clean-up from removing the first server's
   `bazel-bin`, which it otherwise does.
 - Each server plans for the whole machine, and nothing limits their total. Where
