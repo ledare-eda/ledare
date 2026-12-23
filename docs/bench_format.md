@@ -406,16 +406,16 @@ follower = fixture(
     wasn't placed on this process for an unplaced field, and underneath what
     isn't drawn (the wiring between the parent's children); the report's resting
     lines in "What the results rest on", counted with the rest; and a badge of
-    its form (`"extracted"`, `"reduced"`, `"aggressively_reduced"` or
-    `"schematic"`) on each such child instance in a line's embedded schematic
-    (including nested levels), with an asterisk where less was reduced than
-    stated, which the box says. Whatever a click opens out of sight is scrolled
-    into view. Their `summary` starts with the same tree where there is one,
-    then gives each line's limit, worst value, condition and margin, then a
-    table of the lines by conditions. It builds the check's pool and reports.
-    The views' program, `@ledare//ledare/view/spec:bench_view`, takes
-    `--fragment`, `--saved-curves` (keep saved simulator vectors beside a type's
-    figure, which are omitted by default), `--all-curves` (lift the 2 MB
+    its form (`"extracted"`, `"reduced"`, `"aggressively_reduced"`,
+    `"capacitance_only"` or `"schematic"`) on each such child instance in a
+    line's embedded schematic (including nested levels), with an asterisk where
+    less was reduced than stated, which the box says. Whatever a click opens out
+    of sight is scrolled into view. Their `summary` starts with the same tree
+    where there is one, then gives each line's limit, worst value, condition and
+    margin, then a table of the lines by conditions. It builds the check's pool
+    and reports. The views' program, `@ledare//ledare/view/spec:bench_view`,
+    takes `--fragment`, `--saved-curves` (keep saved simulator vectors beside a
+    type's figure, which are omitted by default), `--all-curves` (lift the 2 MB
     per-check trimming threshold so every condition keeps its curves, figures,
     operating points and per-member samples; independent of and combinable with
     `--saved-curves`), `--id`, `--height` (a fixed height in pixels, in which

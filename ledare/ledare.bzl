@@ -6102,12 +6102,14 @@ listing unused PDKs in a shared `PDKS` table does not fetch them.""",
             doc = """How much of its extracted wiring the simulations of its
 spec check after layout have: `"full"`, the default, the whole extraction;
 `"reduced"`, smaller passive circuits in place of parts of the wiring, which
-keep the contacts that matching depends on; or `"aggressively_reduced"`,
-coarser ones, which can move those too. Every device stays, each finger with
-its own parameters, and every loop break finds the wire that it cuts whole.
-Both reductions are approximations: the report says which it had, and how much
-smaller it was. A small block keeps its full extraction where it isn't worth
-reducing. It changes nothing else: LVS, DRC, the symmetry check and
+keep the contacts that matching depends on; `"aggressively_reduced"`, coarser
+ones, which can move those too; or `"capacitance_only"`, the capacitance between
+wires without their resistance, which is the fastest and hides every voltage
+drop and delay along a wire. Every device stays, each finger with its own
+parameters, and every loop break finds the wire that it cuts whole. All three
+are approximations: the report says which it had, and how much smaller it was.
+Either of the first two keeps a small block's full extraction where it isn't
+worth reducing. It changes nothing else: LVS, DRC, the symmetry check and
 `layout()`'s figures read the full extraction, and the sign-off checks'
 simulations have the schematic, with no wiring. Without a layout there is none,
 `"none"`.
@@ -6817,12 +6819,14 @@ variant's already, which `processes` mustn't repeat
             doc = """How much of its extracted wiring the simulations of its
 spec check after layout have: `"full"`, the default, the whole extraction;
 `"reduced"`, smaller passive circuits in place of parts of the wiring, which
-keep the contacts that matching depends on; or `"aggressively_reduced"`,
-coarser ones, which can move those too. Every device stays, each finger with
-its own parameters, and every loop break finds the wire that it cuts whole.
-Both reductions are approximations: the report says which it had, and how much
-smaller it was. A small block keeps its full extraction where it isn't worth
-reducing. It changes nothing else: LVS, DRC, the symmetry check and
+keep the contacts that matching depends on; `"aggressively_reduced"`, coarser
+ones, which can move those too; or `"capacitance_only"`, the capacitance between
+wires without their resistance, which is the fastest and hides every voltage
+drop and delay along a wire. Every device stays, each finger with its own
+parameters, and every loop break finds the wire that it cuts whole. All three
+are approximations: the report says which it had, and how much smaller it was.
+Either of the first two keeps a small block's full extraction where it isn't
+worth reducing. It changes nothing else: LVS, DRC, the symmetry check and
 `layout()`'s figures read the full extraction, and the sign-off checks'
 simulations have the schematic, with no wiring. Without a layout there is none,
 `"none"`.
@@ -8378,8 +8382,8 @@ The table has no column of a layout's checks.""",
             doc = """How much of the extracted wiring the
 simulations of each variant's spec check after layout have, as
 `ledare_variant`'s `pex` states it, its children's variants' too: `"full"`,
-the default, `"reduced"` or `"aggressively_reduced"`, to explore sizes
-faster. Confirm the candidates in a sweep that states none. The table says
+the default, or `"reduced"`, `"aggressively_reduced"` or `"capacitance_only"`,
+to explore sizes faster. Confirm the candidates in a sweep that states none. The table says
 below it how far each variant's wiring was reduced.""",
             configurable = False,
         ),

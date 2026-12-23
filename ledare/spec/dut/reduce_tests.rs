@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use circuit_rust_proto::ledare::{Device, Module, Mosfet, Netlist, Package, cards, device};
-use compile_rust_proto::ledare::sim::{Annotated, Fixture, Place};
+use compile_rust_proto::ledare::sim::{Annotated, Fixture, NodeWeight, PinPoint, Place, PlacedPin};
 use dut_rust_proto::ledare::dut::BrokenNet;
 use spec_report_rust_proto::ledare::SpecReport;
 
@@ -155,6 +155,42 @@ fn a_reduction_is_recorded_and_rested_on() {
     );
 }
 
+/// Each wire is one node at `capacitance_only`, however small the block is,
+/// and what reads a node of the wire reads that one.
+#[test]
+fn wires_without_resistance_are_a_node_each() {
+    let mut joined = block(3);
+    let read = |node: &str| PlacedPin {
+        instance: "X1".into(),
+        pin: "in".into(),
+        points: vec![PinPoint {
+            nodes: vec![NodeWeight {
+                node: node.into(),
+                weight: 1.,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    joined.dut.get_or_insert_default().annotated[0].pins = vec![read("a.t2")];
+    reduce(
+        &mut joined,
+        &BrokenNets::default(),
+        &Of::Block(Level::Capacitance),
+    )
+    .unwrap();
+    assert_eq!(nodes(&joined), ["a", "vss", "y"].map(String::from).into());
+    assert_eq!(joined.dut.annotated[0].pins, [read("a")]);
+    let pex = &joined.report.pex;
+    assert_eq!(pex.stated, pex::Level::CAPACITANCE_ONLY);
+    assert_eq!(pex.used, pex::Level::CAPACITANCE_ONLY);
+    assert_eq!(
+        joined.report.resting[1],
+        "with its extracted wiring reduced to capacitance alone, from 9 nodes to 3"
+    );
+}
+
 #[test]
 fn a_small_block_keeps_its_extraction_and_says_so() {
     let mut small = block(3);
@@ -176,7 +212,7 @@ fn a_small_block_keeps_its_extraction_and_says_so() {
 
 #[test]
 fn a_broken_nets_wire_stays_whole() {
-    for level in [Level::Default, Level::Aggressive] {
+    for level in [Level::Default, Level::Aggressive, Level::Capacitance] {
         let mut held = block(150);
         let of = |block: &BlockUnderTest, net: &str| {
             let stem = format!("{net}.");
@@ -361,10 +397,10 @@ fn arguments_name_each_file_and_a_level_once() {
     let files = ["--block=b", "--breaks=n", "--out=o"];
     let with = |more: &[&str]| parsed(&[&files[..], more].concat());
     assert_eq!(
-        with(&["--below=//a:b=reduced", "--below=//c=aggressively_reduced"])
+        with(&["--below=//a:b=reduced", "--below=//c=capacitance_only"])
             .unwrap()
             .of,
-        below(&[("//a:b", Level::Default), ("//c", Level::Aggressive)])
+        below(&[("//a:b", Level::Default), ("//c", Level::Capacitance)])
     );
     assert!(with(&[]).unwrap_err().contains("give --level, or --below"));
     assert!(with(&["--level=reduced", "--below=//a:b=reduced"]).is_err());

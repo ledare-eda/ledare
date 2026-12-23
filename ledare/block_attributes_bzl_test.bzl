@@ -256,6 +256,7 @@ def _pex_impl(ctx):
         (True, "full", "full"),
         (True, "reduced", "reduced"),
         (True, "aggressively_reduced", "aggressively_reduced"),
+        (True, "capacitance_only", "capacitance_only"),
         (False, "", "none"),
         (False, "none", "none"),
     ]:
@@ -263,11 +264,12 @@ def _pex_impl(ctx):
         asserts.equals(env, expected, pex_of(has_layout, pex))
     asserts.equals(
         env,
-        "pex: x states \"extracted\", which isn't one of \"full\", \"reduced\", \"aggressively_reduced\", \"none\"",
+        "pex: x states \"extracted\", which isn't one of \"full\", \"reduced\", \"aggressively_reduced\", \"capacitance_only\", \"none\"",
         pex_problem("x", True, "extracted"),
     )
-    for pex in ["full", "reduced", "aggressively_reduced"]:
+    for pex in ["full", "reduced", "aggressively_reduced", "capacitance_only"]:
         asserts.true(env, "it has no layout to extract" in pex_problem("x", False, pex))
+    asserts.true(env, "state \"full\", \"reduced\", \"aggressively_reduced\" or \"capacitance_only\", or give it" in pex_problem("x", True, "none"))
     asserts.true(env, "a block by leaving `layout` out and a variant by `layout = False`" in pex_problem("x", True, "none"))
     return unittest.end(env)
 
@@ -279,7 +281,7 @@ def _pex_overrides_impl(ctx):
     block = Label("//blocks/x:child")
     asserts.equals(env, None, pex_overrides_problem("v", True, None))
     asserts.equals(env, None, pex_overrides_problem("v", True, {}))
-    for level in ["full", "reduced", "aggressively_reduced", "none"]:
+    for level in ["full", "reduced", "aggressively_reduced", "capacitance_only", "none"]:
         asserts.equals(env, None, pex_overrides_problem("v", False, {block: level}))
     asserts.true(env, "v has a layout, whose extraction is one netlist" in pex_overrides_problem("v", True, {block: "full"}))
     problem = pex_overrides_problem("v", False, {block: "extracted"})

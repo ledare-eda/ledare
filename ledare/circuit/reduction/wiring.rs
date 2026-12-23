@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use circuit_rust_proto::ledare::cards::card::Element;
 use circuit_rust_proto::ledare::{Cards, Module, Package, device, intent, match_group, module};
 
-use crate::Policy;
+use crate::{Policy, Reduced};
 
 mod cells;
 mod emit;
@@ -335,13 +335,27 @@ impl Source<'_> {
     /// ambiguous resistor components and inconsistent finger metadata.
     pub fn model(&self, module: &Module, method: Method, guard: Guard) -> Result<Cards, String> {
         if let Method::Contract(policy) = method {
-            return self.unordered(module, guard)?.0.contract(policy);
+            return Ok(self.unordered(module, guard)?.0.contract(policy)?.cards);
         }
         let plan = self.plan(module, guard)?;
         match method {
             Method::Interior => plan.interior(plan.cards, guard),
             _ => plan.fit(method),
         }
+    }
+
+    /// Join each wire into a node of its schematic net's name, which leaves
+    /// the devices and the total capacitance between each pair of wires. A
+    /// wire whose nodes are all in [Self::observed] stays as it is. One
+    /// with some of them there keeps the resistors between those.
+    ///
+    /// # Errors
+    ///
+    /// As for [Self::model].
+    pub fn capacitance(&self, module: &Module) -> Result<Reduced, String> {
+        self.unordered(module, Guard::None)?
+            .0
+            .contract(Policy::Threshold(f64::MAX))
     }
 
     /// Choose an experimental sizing model without a per-block setting.
@@ -719,7 +733,7 @@ impl Plan<'_> {
         .then_some(candidate))
     }
 
-    fn contract(&self, policy: Policy) -> Result<Cards, String> {
+    fn contract(&self, policy: Policy) -> Result<Reduced, String> {
         let mut fixed = self.observed.clone();
         for (&root, nodes) in &self.nets {
             fixed.insert(root.to_owned());
@@ -728,14 +742,14 @@ impl Plan<'_> {
             }
         }
         let fixed: Vec<_> = fixed.into_iter().collect();
-        let candidate = crate::reduce(self.cards, &fixed, policy)?.cards;
+        let candidate = crate::reduce(self.cards, &fixed, policy)?;
         // A resistor-only stub can lose its last card.
-        let nodes = circuit_cards::nodes(self.module, &candidate);
-        Ok(if fixed.iter().all(|n| nodes.contains(n)) {
-            candidate
+        let nodes = circuit_cards::nodes(self.module, &candidate.cards);
+        if fixed.iter().all(|n| nodes.contains(n)) {
+            Ok(candidate)
         } else {
-            self.cards.clone()
-        })
+            crate::reduce(self.cards, &fixed, Policy::Identity)
+        }
     }
 
     fn edges(&self, nodes: &[&str]) -> Vec<solve::Resistor> {

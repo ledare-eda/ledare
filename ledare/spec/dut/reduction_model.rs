@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use circuit_rust_proto::ledare::{Cards, Module, cards::card::Element, device, module};
-use compile_rust_proto::ledare::sim::Annotated;
+use compile_rust_proto::ledare::sim::{Annotated, NodeWeight, PlacedPin};
 use pdk_rust_proto::ledare::Pdk;
 use rc_reduction::wiring::{Preserve, Selection, Source, plates};
 
@@ -20,13 +20,16 @@ pub enum Level {
     Default,
     /// Also consider smaller models that can move sensitive contacts.
     Aggressive,
+    /// Join each wire into one node, with no resistance and all of its
+    /// capacitance to the others.
+    Capacitance,
 }
 
 impl Level {
     /// The level that `pex` names so.
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
-        [Self::Default, Self::Aggressive]
+        [Self::Default, Self::Aggressive, Self::Capacitance]
             .into_iter()
             .find(|level| level.name() == name)
     }
@@ -37,6 +40,7 @@ impl Level {
         match self {
             Self::Default => "reduced",
             Self::Aggressive => "aggressively_reduced",
+            Self::Capacitance => "capacitance_only",
         }
     }
 }
@@ -54,6 +58,9 @@ pub struct Size {
 pub struct Trial {
     /// Effective level and fitted cards, or None for the full extraction.
     pub replacement: Option<(Level, Cards)>,
+    /// The placed pins by the nodes of the replacement, where it joins those
+    /// that they read, or None where they stay as annotated.
+    pub pins: Option<Vec<PlacedPin>>,
     /// The full extraction.
     pub before: Size,
     /// What will be simulated, `before` without a replacement.
@@ -65,12 +72,12 @@ pub struct Trial {
 struct Model {
     level: Level,
     cards: Cards,
+    pins: Option<Vec<PlacedPin>>,
     method: &'static str,
 }
 
-fn taps(a: &Annotated) -> impl Iterator<Item = String> + '_ {
-    a.pins
-        .iter()
+fn taps(pins: &[PlacedPin]) -> impl Iterator<Item = String> + '_ {
+    pins.iter()
         .flat_map(|p| &p.points)
         .flat_map(|p| &p.nodes)
         .map(|p| p.node.clone())
@@ -141,7 +148,7 @@ pub fn array(module: &Module, a: &Annotated, pdk: &Pdk) -> Result<Array, String>
     let source = Source {
         schematic,
         fingers: &BTreeMap::new(),
-        observed: &taps(a).collect(),
+        observed: &taps(&a.pins).collect(),
     };
     Ok(match source.plates(module, &units, &classes)? {
         None => Array::Full,
@@ -168,11 +175,30 @@ fn select(
     if fingers.len() != a.places.places.len() {
         return Err("a finger occurs more than once in the placed devices".into());
     }
+    if level == Level::Capacitance {
+        let source = Source {
+            schematic,
+            fingers: &fingers,
+            observed: held,
+        };
+        let joined = source.capacitance(module)?;
+        // A layout whose wires are nodes already, or all held.
+        if circuit_cards::body(module) == Some(&joined.cards) {
+            return Ok(None);
+        }
+        return Ok(Some(Model {
+            level,
+            pins: Some(moved(&a.pins, &joined.representatives)?),
+            cards: joined.cards,
+            method: "wires to their capacitance",
+        }));
+    }
     if held.is_empty() {
         match array(module, a, pdk)? {
             Array::Reduced(m) => {
                 return Ok(Some(Model {
                     cards: m.cards,
+                    pins: None,
                     method: "capacitor plates",
                     level: Level::Default,
                 }));
@@ -181,7 +207,7 @@ fn select(
             Array::Other => {}
         }
     }
-    let observed = taps(a).chain(held.iter().cloned()).collect();
+    let observed = taps(&a.pins).chain(held.iter().cloned()).collect();
     let source = Source {
         schematic,
         fingers: &fingers,
@@ -193,6 +219,7 @@ fn select(
         (Level::Default, false) => source.sizing(module)?,
         (Level::Aggressive, true) => source.aggressive(module, Preserve::Taps)?,
         (Level::Aggressive, false) => source.aggressive(module, Preserve::Wires)?,
+        (Level::Capacitance, _) => unreachable!("returned above"),
     };
     let method = match trial.selection {
         Selection::Full => return Ok(None),
@@ -212,8 +239,33 @@ fn select(
             Level::Default
         },
         cards: trial.cards,
+        pins: None,
         method,
     }))
+}
+
+// The same pins, each point's nodes by the names in `names`. The weights of
+// nodes that are now one add up.
+fn moved(pins: &[PlacedPin], names: &BTreeMap<String, String>) -> Result<Vec<PlacedPin>, String> {
+    let mut pins = pins.to_vec();
+    for point in pins.iter_mut().flat_map(|pin| &mut pin.points) {
+        let mut weights = BTreeMap::new();
+        for read in &point.nodes {
+            let node = names
+                .get(&read.node)
+                .ok_or_else(|| format!("a placed pin reads {}, which isn't a node", read.node))?;
+            *weights.entry(node).or_insert(0.) += read.weight;
+        }
+        point.nodes = weights
+            .into_iter()
+            .map(|(node, weight)| NodeWeight {
+                node: node.clone(),
+                weight,
+                ..Default::default()
+            })
+            .collect();
+    }
+    Ok(pins)
 }
 
 // Treat the model as a candidate. In particular a simulator pin lookup
@@ -221,6 +273,7 @@ fn select(
 // Preserving resistive connectivity alone is insufficient for this.
 fn preserves(
     annotation: &Annotated,
+    pins: &[PlacedPin],
     held: &BTreeSet<String>,
     original: &Cards,
     model: &Cards,
@@ -234,7 +287,7 @@ fn preserves(
     if roots
         .iter()
         .any(|n| before.contains(n) && !after.contains(n))
-        || taps(annotation).any(|n| !after.contains(&n))
+        || taps(pins).any(|n| !after.contains(&n))
         || !held.iter().all(|n| after.contains(n))
     {
         return Ok(false);
@@ -297,6 +350,7 @@ pub fn reduce(
     };
     let full = |why: &str| Trial {
         replacement: None,
+        pins: None,
         before: size,
         after: size,
         note: format!(
@@ -310,7 +364,8 @@ pub fn reduce(
         return Ok(full(""));
     };
     let nodes = circuit_cards::nodes(module, &model.cards);
-    if !preserves(a, held, cards, &model.cards, &before, &nodes)? {
+    let pins = model.pins.as_ref().unwrap_or(&a.pins);
+    if !preserves(a, pins, held, cards, &model.cards, &before, &nodes)? {
         return Ok(full(
             " The candidate did not preserve all required nets, pins and devices.",
         ));
@@ -328,6 +383,7 @@ pub fn reduce(
     );
     Ok(Trial {
         replacement: Some((model.level, model.cards)),
+        pins: model.pins,
         before: size,
         after: Size {
             nodes: new,
@@ -364,7 +420,7 @@ fn capacitor_classes(
 mod tests {
     use super::*;
     use circuit_rust_proto::ledare::{Netlist, Port, cards};
-    use compile_rust_proto::ledare::sim::{NodeWeight, PinPoint, PlacedPin};
+    use compile_rust_proto::ledare::sim::PinPoint;
     use pdk_rust_proto::ledare::CapacitorClass;
 
     fn cards(gate: &str) -> Cards {
@@ -420,7 +476,7 @@ mod tests {
         after.insert("a.z1".into());
         let original = cards("a.t2");
         let ok = |model: &Cards, nodes: &std::collections::HashSet<String>| {
-            preserves(&a, &held, &original, model, &before, nodes).unwrap()
+            preserves(&a, &a.pins, &held, &original, model, &before, nodes).unwrap()
         };
         assert!(ok(&cards("a.z1"), &after));
         for wrong in ["y.t1", "a.rc1", "a.z1_"] {
@@ -527,12 +583,53 @@ mod tests {
         for (level, used) in [
             (Level::Default, None),
             (Level::Aggressive, Some(Level::Aggressive)),
+            (Level::Capacitance, Some(Level::Capacitance)),
         ] {
             let trial = reduce(&short, Some(&a), &pdk, level, &BTreeSet::new()).unwrap();
             assert_eq!(trial.replacement.map(|(used, _)| used), used, "{level:?}");
         }
-        let m = line(128);
+        // Every node of a wire is one, so a placed pin reads that.
         let none = BTreeSet::new();
+        let mut placed = a.clone();
+        let weighed = |node: &str, weight| NodeWeight {
+            node: node.into(),
+            weight,
+            ..Default::default()
+        };
+        let pin = |nodes| PlacedPin {
+            points: vec![PinPoint {
+                nodes,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        placed.pins = vec![pin(vec![weighed("a.t1", 0.25), weighed("a.t2", 0.75)])];
+        let joined = |m: &Module, held| reduce(m, Some(&placed), &pdk, Level::Capacitance, held);
+        let trial = joined(&short, &none).unwrap();
+        assert_eq!(trial.pins.unwrap(), [pin(vec![weighed("a", 1.)])]);
+        assert_eq!(trial.replacement.unwrap().1, cards("a"));
+        // Without wires to join, or with all of them held, nothing changes.
+        placed.pins.clear();
+        let bare = Module {
+            body: Some(module::Body::from(cards("a"))),
+            ..Default::default()
+        };
+        assert!(
+            reduce(&bare, Some(&placed), &pdk, Level::Capacitance, &none)
+                .unwrap()
+                .replacement
+                .is_none()
+        );
+        let all = circuit_cards::nodes(&short, circuit_cards::body(&short).unwrap())
+            .into_iter()
+            .collect();
+        assert!(
+            reduce(&short, Some(&placed), &pdk, Level::Capacitance, &all)
+                .unwrap()
+                .replacement
+                .is_none()
+        );
+        let m = line(128);
         let go = |a: &Annotated, held: &BTreeSet<String>| {
             reduce(&m, Some(a), &pdk, Level::Aggressive, held)
         };

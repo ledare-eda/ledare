@@ -245,6 +245,7 @@ class DatasheetTest(unittest.TestCase):
         for used, words in (
             (spec_report_pb2.Pex.REDUCED, "reduced"),
             (spec_report_pb2.Pex.AGGRESSIVELY_REDUCED, "aggressively reduced"),
+            (spec_report_pb2.Pex.CAPACITANCE_ONLY, "reduced to capacitance alone"),
         ):
             pex.used = used
             self.assertIn(
@@ -271,14 +272,14 @@ class DatasheetTest(unittest.TestCase):
         )
         preamp.pex.used = spec_report_pb2.Pex.REDUCED
         self.assertIn(
-            "| sky130A, **reduced wiring of blocks below it** |",
+            "| sky130A, **wiring of blocks below it reduced** |",
             datasheet.render([report]),
         )
         # Of several, the coarsest.
         dac = report.child_forms.add(field="dac", form=forms.EXTRACTED)
         dac.pex.used = spec_report_pb2.Pex.AGGRESSIVELY_REDUCED
         self.assertIn(
-            "| sky130A, **aggressively reduced wiring of blocks below it** |",
+            "| sky130A, **wiring of blocks below it aggressively reduced** |",
             datasheet.render([report]),
         )
 

@@ -221,8 +221,8 @@ order of `processes`.""",
 its `PdkInfo` (ledare/pdk.bzl), forwarded from its facts (`name_facts`).""",
         "pex": """How much of its extracted wiring the simulations of its
 spec check after layout have, its `pex` or the default (`pex_of` in
-ledare/block_attributes.bzl): "full", "reduced" or "aggressively_reduced",
-or "none" of a target without a layout.""",
+ledare/block_attributes.bzl): "full", "reduced",
+"aggressively_reduced" or "capacitance_only", or "none" of a target without a layout.""",
         "pex_overrides": """Dict from the text of a block's Label below this
 target to how much of that block's extracted wiring this target's simulations
 have, its `pex_overrides` (`checked_pex_overrides`); empty of a target that

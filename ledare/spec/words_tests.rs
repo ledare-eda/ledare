@@ -1097,6 +1097,14 @@ fn a_reduction_of_the_extracted_wiring_is_described_and_printed() {
     })
     .unwrap();
     assert_eq!(lines[1], format!("  {reduced}"));
+    let level = Level::CAPACITANCE_ONLY;
+    rep.pex.get_or_insert_default().stated = level.into();
+    rep.pex.get_or_insert_default().used = level.into();
+    assert_eq!(
+        describe_pex(&rep).unwrap(),
+        "An approximation of the layout: its extracted wiring reduced to capacitance alone, from \
+         729 nodes to 35, by `pex = \"capacitance_only\"`"
+    );
 }
 
 #[test]
