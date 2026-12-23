@@ -114,12 +114,12 @@ instance with other parameters.
    mirror's expected ratio doesn't follow an edit of its multiplier. A
    `driver(dut())` in a fixture is copies of the authored block too, and
    `driver(dut(), child = ...)` of its authored child.
-7. **Every net, pin and source that the query names is the new circuit's.**
-   `v(net("DUT/plate"))` reads a net that the program added, and so may a type's
-   probe, `altered(bench().x, probes = [net("DUT/plate")])`. A name that the
-   program removed is refused. `i(source("DUT/VSENSE"))` reads the current of a
-   voltage source that it added. To measure another current, add a source of 0 V
-   in series.
+7. **Every net, port, terminal and source that the query names is the new
+   circuit's.** `v(net("DUT/plate"))` reads a net that the program added, and so
+   may a type's probe, `altered(bench().x, probes = [net("DUT/plate")])`. A name
+   that the program removed is refused. `i(source("DUT/VSENSE"))` reads the
+   current of a voltage source that it added. To measure another current, add a
+   source of 0 V in series.
 8. **After layout, the edit is of the full extraction.** A target whose `pex`
    reduces its wiring is refused, so that a query without `circuit` beside one
    with it never compares a full extraction with a reduced one.
@@ -128,7 +128,7 @@ instance with other parameters.
    own.
 
 **Refused at first in an edited extracted circuit:** Monte Carlo, a break of a
-loop, and `pin(...)`. Each reads records of which device a finger is, which an
+loop, and `term(...)`. Each reads records of which device a finger is, which an
 edit can leave untrue. For the same reason a bias point's table names the
 fingers of an edited extraction by their cards. A schematic in which the program
 put an extracted block is refused these alike. A circuit of schematics alone
