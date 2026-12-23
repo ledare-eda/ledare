@@ -23,8 +23,8 @@ use crate::site_decide::cartesian_product;
 /// The most states of the orbits that draw one component of blocks.
 const MAX_STATES: usize = 512;
 
-/// The most picks of further orbits' vias, at most one of each, that may
-/// complete a cluster (`Component::completed`); past it none is read.
+/// The most picks of vias that a state leaves open, at most one of each orbit,
+/// that may complete a cluster (`Component::completed`); past it none is read.
 const MAX_PICKS: usize = 64;
 
 /// The alternatives, by their places among the locals, that a pair of vias
@@ -548,7 +548,8 @@ impl<'a> Component<'a> {
     /// within 2 cuts of `n * n` and compatible non-bridge neighbors
     /// supply the remaining cuts, record `cluster`'s pairs and its
     /// edges to those neighbors: each that supplies them alone, then those
-    /// drawn in the state together, or with others that further orbits draw.
+    /// drawn in the state together, or with others that alternatives left
+    /// open draw.
     fn completed(
         &self,
         cluster: &Cluster<'_>,
@@ -556,11 +557,11 @@ impl<'a> Component<'a> {
         drawn: &Drawn<'_>,
         found: &mut Witnesses<'_>,
     ) {
-        let witness = self.witness(cluster);
+        let mut witness = self.witness(cluster);
         let mut uses_always = self.uses_always(cluster);
         let near = self.neighbours(cluster, drawn);
         // The neighbors that the state draws, their cuts by via name, and by
-        // orbit those that only an alternative of a further orbit draws.
+        // orbit those that only an alternative that it leaves open draws.
         let mut in_state: Vec<usize> = Vec::new();
         let mut in_state_caps: HashMap<&str, i128> = HashMap::new();
         let mut extra_by_orbit: Ordered<usize, Vec<Option<usize>>> = Ordered::new();
@@ -583,6 +584,9 @@ impl<'a> Component<'a> {
                 }
             }
         }
+        // What follows counts the cuts of all of `in_state`, so it holds only
+        // where the alternatives that draw them are taken too.
+        witness.extend(in_state.iter().filter_map(|&u| self.vias[u].owner_alt));
         uses_always |= in_state.iter().any(|&u| self.vias[u].always_site());
         if cuts + in_state_caps.values().sum::<i128>() >= self.layer.full {
             self.record_with(cluster, (&near, &in_state), &witness, uses_always, found);
@@ -613,9 +617,22 @@ impl<'a> Component<'a> {
         }
     }
 
+    /// Whether `via`'s alternative may be taken beside the state: its orbit
+    /// draws none of the component's blocks or bridges, or the state is at None
+    /// for that orbit and the alternative is one that None stands for
+    /// (`states`).
+    fn left_open(&self, via: &ClusterVia, drawn: &Drawn<'_>) -> bool {
+        let (Some(orbit), Some(n)) = (via.orbit, via.owner_alt) else {
+            return false;
+        };
+        self.by_orbit
+            .get(&orbit)
+            .is_none_or(|of| !of.contains(&n) && of.is_disjoint(&drawn.alternatives))
+    }
+
     /// The non-blocks near `cluster` that are none of its vias, compatible
-    /// with some block near them and drawn in the state, or by an orbit that
-    /// the component's states leave open.
+    /// with some block near them and drawn in the state, or by an alternative
+    /// that it leaves open (`left_open`).
     fn neighbours(&self, cluster: &Cluster<'_>, drawn: &Drawn<'_>) -> Neighbours {
         let mut near: Neighbours = Ordered::new();
         for &bi in &cluster.blocks {
@@ -628,10 +645,9 @@ impl<'a> Component<'a> {
                 {
                     continue;
                 }
-                let further = via
-                    .orbit
-                    .is_some_and(|orbit| !self.by_orbit.contains_key(&orbit));
-                if (further || drawn.has(via)) && via_compatible(self.block(bi), via) {
+                if (drawn.has(via) || self.left_open(via, drawn))
+                    && via_compatible(self.block(bi), via)
+                {
                     near.setdefault(u, Vec::new).push(self.blocks.vias[bi]);
                 }
             }
