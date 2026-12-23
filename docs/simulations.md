@@ -682,8 +682,9 @@ makes ([sweeps.md](sweeps.md)).
 A spec check's pool says what its first stage plans, as its first planning round
 runs, before any session solves: "The pool's first stage plans 314 distinct
 simulations: 314 transients; 176 of them are Monte Carlo samples". Each
-simulation is counted once, however many calls plan it, by its costliest
-analysis. It counts what the stage plans, not what is left to solve, nor
+simulation that the runner plans is counted once, however many calls plan it, by
+its costliest analysis; a few that it plans apart may still compile to one
+request. It counts what the stage plans, not what is left to solve, nor
 sessions: a transient, a DC sweep or a noise analysis is a session of its own
 but where it is a Monte Carlo sample, whose chunk of seeds shares one, and
 operating points and AC analyses share sessions where only their sources' DC

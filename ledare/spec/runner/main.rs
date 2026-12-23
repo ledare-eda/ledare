@@ -738,11 +738,18 @@ fn planned_words(simulations: &StageSimulations) -> Option<String> {
     let mut seen = BTreeSet::new();
     for found in &simulations.simulations {
         // A simulation by what it simulates alone, not by the call that
-        // plans it.
+        // plans it, nor by its condition's labels, its supply and the
+        // block's own axes, which its fixture holds the values of and no
+        // request carries.
         let mut simulated = found.clone();
         simulated.invocation.clear();
         simulated.position = 0;
         simulated.name.clear();
+        if let Some(condition) = simulated.condition.as_option_mut() {
+            condition.swept.clear();
+            condition.supply_scale = buffa::MessageField::none();
+            condition.supply_class.clear();
+        }
         if !seen.insert(simulated.encode_to_vec()) {
             continue;
         }
@@ -1073,6 +1080,23 @@ mod tests {
                 "The pool's first stage plans 6 distinct simulations: 3 transients, 1 DC sweep \
                  and 2 of operating points and AC analyses alone; 3 of them are Monte Carlo \
                  samples"
+            )
+        );
+        // Two calls of one request that differ in their conditions' labels
+        // alone, the block's own axes and the supply, which their fixture
+        // holds, are one simulation.
+        let mut labelled = stage(&[(&[op()], 0), (&[op()], 0)]);
+        let condition = labelled.simulations[1].condition.get_or_insert_default();
+        condition.swept.push(compile::Swept {
+            name: "iin".to_string(),
+            ..Default::default()
+        });
+        condition.supply_class = "core".to_string();
+        assert_eq!(
+            planned_words(&labelled).as_deref(),
+            Some(
+                "The pool's first stage plans 1 distinct simulation: 1 of operating points and \
+                 AC analyses alone"
             )
         );
         // A noise analysis below a DC sweep, beside a transient.
