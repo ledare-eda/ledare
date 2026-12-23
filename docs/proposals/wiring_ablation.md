@@ -52,7 +52,7 @@ ledare_look(
 ```
 
 Ledare finds the classes in the extraction, runs the instance once for each with
-that class taken out, and a line of Python prints the table. These are the
+that class taken out, and writes a table of each figure, as text. These are the
 StrongARM's real figures, by a prototype:
 
 ```text
@@ -207,14 +207,35 @@ them, with their size.
 
 ## Reading it
 
-- **`calls.arrow` gets a column, `wiring_ablation`**, the case's name as above,
-  null of any other call. The name doesn't change with a redraw, where a number
-  would.
-- **`wiring_ablation.arrow` is new:** for each class, its name, its nets, its
-  capacitance or its number of resistors.
-- **`tables.wiring_ablation("slow", "cycles[1].decision_time")`** in the library
-  that opens a look's tables gives the table above, sorted. Every reader would
-  otherwise write the same join.
+**Building the look writes the tables as text**, beside its Arrow files, one
+small file for each figure that the measure returns:
+
+```text
+bazel-bin/scratch/looks/slow/
+  calls.arrow
+  figures.arrow
+  wiring_ablation.arrow
+  wiring_ablation/slow/cycles/
+    cycles.0.decision_time.txt
+    cycles.1.decision_time.txt
+    cycles.1.energy.txt
+    ...
+```
+
+- **The path is the query, the measure's label and the figure's field**, as
+  `figures.arrow` has it, `cycles[1].decision_time`, with a dot for each
+  bracket, so that a shell needs no quotes.
+- **A file has the table above for each condition**, each condition named as
+  `<name>_plan` names it. Cases that couldn't be measured come last, with why. A
+  figure that isn't a quantity or a number, as whether a comparator decided, has
+  its value for each case and no differences.
+- **There is nothing to switch.** Who asks for an ablation wants its table, and
+  next to the simulations it costs nothing.
+
+For a script, `calls.arrow` gets a column, `wiring_ablation`, the case's name as
+above, null of any other call. The name doesn't change with a redraw, where a
+number would. `wiring_ablation.arrow` is new: for each class, its name, its
+nets, its capacitance or its number of resistors.
 
 The guide has to say, with the examples here:
 
@@ -321,10 +342,14 @@ These are expectations. None was run.
 By Per on 2026-12-23:
 
 - **The word is `wiring_ablation(...)`.**
-- **The table comes from the library**, `tables.wiring_ablation(...)`, by a line
-  of Python. *Rejected:* a listing that the look builds,
-  `<name>_wiring_ablation`, which takes no Python and is one more target for
-  each such look.
+- **The look writes the tables itself**, as text, one file for each figure, with
+  no attribute, no target and no Python. *Rejected:* a function of the look's
+  library that prints a table (every reader would write the same line of
+  Python); a target of the listing for each such look; an attribute of
+  `ledare_look` that asks for it (nobody would leave it out); one file of every
+  figure (the StrongARM's measure returns 48 and has 42 cases, so 2,000 lines to
+  open for one of them). Should a choice of figures be wanted, it belongs in the
+  look's file, whose check can hold it to the type's fields.
 - **This is built before #670.** It needs neither that change of planning nor
   the review of its Python module, and it answers a question that came up three
   times in two days.
@@ -335,7 +360,7 @@ By Per on 2026-12-23:
    cards edited by hand on the StrongARM and the mirror bank.
 2. `wiring_ablation(...)` in a look, with `together` and `largest`, its classes
    in the planner, and `<name>_plan`'s listing.
-3. The tables' column, `wiring_ablation.arrow` and the library's function.
+3. The tables' column, `wiring_ablation.arrow` and the text files.
 4. The guide in [looks.md](../looks.md), beside
    [the mismatch budget](../looks.md#a-mismatch-budget), with the StrongARM's
    table as its tested example, and a line that points to it where the guides
