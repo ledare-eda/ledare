@@ -9,8 +9,8 @@ layout(
             expose(port("outp"), out_p),
             expose(port("outn"), out_n),
             expose(port("ibias"), bias),
-            forward(pin("X.vdd")),
-            forward(pin("X.vss")),
+            forward(port("X.vdd")),
+            forward(port("X.vss")),
         ],
     ),
     frames = [

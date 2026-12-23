@@ -772,14 +772,14 @@ fn diagnostics_of_variants_merge() {
     );
 }
 
-/// What `text` reads to as an argument that takes a net or a pin of the
+/// What `text` reads to as an argument that takes a net or a terminal of the
 /// current scope: the reference, or its diagnostics' messages.
 fn referenced(text: &str, checking: bool) -> String {
     let parsed = ruff_python_parser::parse_expression(text).unwrap();
     let mut host = TestHost::default();
     let wanted = Wanted {
         what: "`v`",
-        kinds: &[Kind::Net, Kind::Pin],
+        kinds: &[Kind::Net, Kind::Terminal],
         reach: Reach::Local,
     };
     match reference(&mut host, parsed.expr(), wanted, checking) {
@@ -800,7 +800,7 @@ fn referenced(text: &str, checking: bool) -> String {
 #[test]
 fn a_reference_is_its_kinds_word_around_a_name() {
     assert_eq!(referenced("net(\"tail\")", true), "net(\"tail\")");
-    assert_eq!(referenced("pin(\"M1.d\")", true), "pin(\"M1.d\")");
+    assert_eq!(referenced("term(\"M1.d\")", true), "term(\"M1.d\")");
 }
 
 #[test]
@@ -808,27 +808,27 @@ fn what_is_no_reference_is_refused_with_what_to_write() {
     for (text, why) in [
         (
             "\"M1.d\"",
-            "`v` takes a net or a pin, not a string: write `net(\"M1.d\")` or `pin(\"M1.d\")`",
+            "`v` takes a net or a terminal, not a string: write `net(\"M1.d\")` or `term(\"M1.d\")`",
         ),
         (
             "[net(\"a\")]",
-            "`v` takes a net or a pin, not a list: write `net(\"tail\")` or `pin(\"M1.d\")`",
+            "`v` takes a net or a terminal, not a list: write `net(\"tail\")` or `term(\"M1.d\")`",
         ),
         (
             "site(\"a\")",
-            "`v` takes a net or a pin, not another call: write `net(\"tail\")` or \
-             `pin(\"M1.d\")`",
+            "`v` takes a net or a terminal, not another call: write `net(\"tail\")` or \
+             `term(\"M1.d\")`",
         ),
         (
             "part(\"M1\")",
-            "`v` takes a net or a pin, and `part(\"M1\")` is a part",
+            "`v` takes a net or a terminal, and `part(\"M1\")` is a part",
         ),
         ("net()", "`net` takes one name, by position"),
         ("net(\"a\", \"b\")", "`net` takes one name, by position"),
         ("net(name = \"a\")", "`net` takes one name, by position"),
         (
-            "pin(\"M1\")",
-            "`pin(\"M1\")` names no pin: a pin is its part, a dot and its name, `M1.d`",
+            "term(\"M1\")",
+            "`term(\"M1\")` names no terminal: a terminal is its device, a dot and its name, `M1.d`",
         ),
     ] {
         assert_eq!(referenced(text, true), why, "{text}");
@@ -841,7 +841,7 @@ fn a_formatter_reads_a_references_shape_alone() {
     // Its kind too, which a tree that holds the name alone would lose.
     assert_eq!(
         referenced("part(\"M1\")", false),
-        "`v` takes a net or a pin, and `part(\"M1\")` is a part"
+        "`v` takes a net or a terminal, and `part(\"M1\")` is a part"
     );
     assert_eq!(
         referenced("net(\"a\", \"b\")", false),

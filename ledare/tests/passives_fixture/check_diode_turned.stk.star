@@ -11,11 +11,11 @@ def one():
     """
     d = diodes("d", "D")
     placed = place_rows([d])
-    rail_net = placed.pins["d.rail"].net
+    rail_net = placed.contacts["d.rail"].net
     other_net = net("c") if rail_net == net("a") else net("a")
     return interface(
         exports = [
-            expose(rail_net, terminal("d_rail", source = "d.rail")),
+            expose(rail_net, route_point("d_rail", source = "d.rail")),
             expose(other_net, contacts(d, other_net)[0]),
         ],
     )

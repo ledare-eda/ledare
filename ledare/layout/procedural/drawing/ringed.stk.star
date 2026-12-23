@@ -42,13 +42,13 @@ def layout():
         layer = "m3",
         direction = "down",
     )
-    vdd_pin = terminal("vdd_rail", source = "top.rail")
+    vdd_pin = route_point("vdd_rail", source = "top.rail")
     segment("vdd_strap", source, vdd_pin, layer = "m1", direction = "up")
     return interface(
         exports = [
             expose(port("d"), d_column),
             expose(port("g"), g_column),
             expose(port("vdd"), vdd_pin),
-            expose(port("s"), terminal("s_rail", source = "outer.rail")),
+            expose(port("s"), route_point("s_rail", source = "outer.rail")),
         ],
     )

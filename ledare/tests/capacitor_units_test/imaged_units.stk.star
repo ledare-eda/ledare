@@ -109,7 +109,7 @@ def _route_imaged_single(upper, tie, lower):
     top_l_drop = lower_side.counterpart(top_u_drop)
     top_mid = segment("top.col.mid", top_l_drop, top_u_drop, layer = column, direction = "up")
 
-    vss_end = terminal("tie.right", source = "tie.rail")
+    vss_end = route_point("tie.right", source = "tie.rail")
     vss_rail = segment(
         "vss.rail",
         vss_end,
@@ -153,8 +153,8 @@ def _route_imaged_quad(upper, tie, lower):
     top_l_run = segment("lower.top.run", top_l_drop, lower_top[0], layer = above_plate, direction = "right")
     top_segs, _, _ = _column_segments("top.col", [top_l_drop, top_u_drop])
 
-    vss_left = terminal("tie.left", source = "tie.rail")
-    vss_right = terminal("tie.right", source = "tie.rail")
+    vss_left = route_point("tie.left", source = "tie.rail")
+    vss_right = route_point("tie.right", source = "tie.rail")
     vss_drop = via("vss.drop", bottom = "m1", top = column)
     vss_rail = segment("vss.rail", vss_left, vss_drop, layer = "m1", direction = "left", continues = True)
     vss_segs, _, _ = _column_segments("vss.col", [vss_drop])
@@ -316,8 +316,8 @@ def _route_half_turn(upper, tie, lower):
     top_l_run = segment("lower.top.run", top_l_drop, lower_top[0], layer = above_plate, direction = "right")
     top_segs, _, _ = _column_segments("top.col", [top_l_drop, top_u_drop])
 
-    vss_left = terminal("tie.left", source = "tie.rail")
-    vss_right = terminal("tie.right", source = "tie.rail")
+    vss_left = route_point("tie.left", source = "tie.rail")
+    vss_right = route_point("tie.right", source = "tie.rail")
     vss_drop = via("vss.drop", bottom = "m1", top = column)
     vss_rail = segment("vss.rail", vss_left, vss_drop, layer = "m1", direction = "left", continues = True)
     vss_segs, _, _ = _column_segments("vss.col", [vss_drop])

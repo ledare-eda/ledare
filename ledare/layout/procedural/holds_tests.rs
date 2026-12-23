@@ -38,7 +38,7 @@ column = segment(\"column\", foot, edge, layer = \"m3\", direction = \"up\")";
 /// A strap on m2 from the ground rail's right end, `landing`, to a column
 /// beyond it.
 const STRAP: &str = "\
-pin = terminal(\"strap.pin\", source = \"ground.rail\")
+pin = route_point(\"strap.pin\", source = \"ground.rail\")
 landing = via(\"strap_ground\", bottom = \"m1\", top = \"m2\", at = pin)
 beyond = junction(\"beyond\", layer = \"m2\")
 segment(\"strap\", landing, beyond, layer = \"m2\", direction = \"right\")";
@@ -48,7 +48,7 @@ fn the_holds_refuse_their_arguments_in_their_words() {
     for (holds, message) in [
         (
             format!("{COLUMN}\nwithin(outn, bound(loads))"),
-            "`item` is the terminal `pair.outn.sd.2`: a via or a segment, whose shapes a within \
+            "`item` is the route point `pair.outn.sd.2`: a via or a segment, whose shapes a within \
              holds, or with `points = True` a junction too, whose point it holds",
         ),
         (
@@ -110,8 +110,8 @@ fn the_holds_refuse_their_arguments_in_their_words() {
         ),
         (
             "support(1)".to_string(),
-            "`pin` is an int: a pin of the placed rows by its name, a str, or a terminal, of \
-             `terminal(...)`, `contacts(...)` or `gate(...)`",
+            "`pin` is an int: a pin of the placed rows by its name, a str, or a route point, of \
+             `route_point(...)`, `contacts(...)` or `gate(...)`",
         ),
         (
             "support(\"pair.outn.sd.9\")".to_string(),
@@ -119,7 +119,7 @@ fn the_holds_refuse_their_arguments_in_their_words() {
              `pair.outn.sd.2`",
         ),
         (
-            "support(terminal(\"g\", source = \"ground.rail\"))".to_string(),
+            "support(route_point(\"g\", source = \"ground.rail\"))".to_string(),
             "the rows place no support of the pin `ground.rail`: a tap row's rail stands for \
              itself, `rail_bound(ground)`",
         ),
@@ -339,10 +339,10 @@ fn an_order_names_a_cell_pin_that_only_interface_takes_by_its_support() {
     let refused = dac_outcome(&dac(&format!("{pins}\nleft_of(j, pins[0])\n{ret}")));
     assert!(
         refused.contains(
-            "the order `left_of(j, comparator.XC.vdd)` names the terminal `comparator.XC.vdd`, at \
+            "the order `left_of(j, comparator.XC.vdd)` names the route point `comparator.XC.vdd`, at \
              the cell's pin `comparator.XC.vdd`, which nothing of the graph meets, so that it is \
              no node of the graph: name the pin's support, `support(\"comparator.XC.vdd\")`, \
-             which stands for its terminal as the rows place it"
+             which stands for its route point as the rows place it"
         ),
         "{refused}"
     );
@@ -367,7 +367,7 @@ fn a_distance_of_a_cell_pin_that_only_interface_takes_is_refused_saying_to_route
     )));
     assert!(
         refused.contains(
-            "the distance `max_centre_distance(\"comparator.XC.vdd\", \"j\", 100)` holds the terminal \
+            "the distance `max_centre_distance(\"comparator.XC.vdd\", \"j\", 100)` holds the route point \
              `comparator.XC.vdd`, at the cell's pin `comparator.XC.vdd`, which nothing of the \
              graph meets, so that it is no node of the graph, and has no point that a distance \
              holds: route to the pin, a segment that ends at it or a via that stands at it, and \

@@ -21,16 +21,16 @@ schematic(
         "X2": instance(child("second"), at = (22, 10)),
     },
     wires = [
-        wire(net("vin"), [port("vin"), pin("X1.vin")]),
-        wire(net("mid"), [pin("X1.vout"), pin("X2.vin")]),
-        wire(net("vout"), [pin("X2.vout"), port("vout")]),
+        wire(net("vin"), [port("vin"), port("X1.vin")]),
+        wire(net("mid"), [port("X1.vout"), port("X2.vin")]),
+        wire(net("vout"), [port("X2.vout"), port("vout")]),
     ],
     labels = [
         label(net("mid"), at = (16, 10)),
-        label(net("vdd"), at = pin("X1.vdd")),
-        label(net("vss"), at = pin("X1.vss")),
-        label(net("vdd"), at = pin("X2.vdd")),
-        label(net("vss"), at = pin("X2.vss")),
+        label(net("vdd"), at = port("X1.vdd")),
+        label(net("vss"), at = port("X1.vss")),
+        label(net("vdd"), at = port("X2.vdd")),
+        label(net("vss"), at = port("X2.vss")),
     ],
     intents = [
         sensitive(net("mid"), doc = "The inter-stage node between X1 and X2."),

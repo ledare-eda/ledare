@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The voltage at a PDK passive's terminal, a diode's and an instance's pin
+//! The voltage at a PDK passive's terminal, a diode's and an instance's port
 //! on the passives fixture's blocks, before layout and after, on each PDK:
 //! each block's block under test placed in a testbench of DC sources,
 //! compiled by `ngspice_compile`, solved by the kernel at its operating
 //! point and decoded by the runner's decoder, or refused by the reading's
 //! walk (proposals/done/names_and_terminals.md, step 5;
 //! decisions/netlists_and_simulation.md, "A voltage at a device's terminal or
-//! an instance's pin is a reading of weighted nodes, ..."):
+//! an instance's port is a reading of weighted nodes, ..."):
 //!
 //! - **rc**, its resistor's ends and its capacitor's plates, each alone of its
 //!   key: before layout the nets that they are on, `a` and `b` to the bit and

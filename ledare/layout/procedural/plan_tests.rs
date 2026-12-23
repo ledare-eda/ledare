@@ -427,7 +427,7 @@ fn split_apart(tail: &str, block: &str) -> String {
     return interface(exports = [
         expose(net("bias"), gate(tail, net("bias"))[0]),
         expose(net("tail"), contacts(tail, net("tail"))[0]),
-        expose(net("vss"), terminal("ground_pin", source = "ground.rail")),
+        expose(net("vss"), route_point("ground_pin", source = "ground.rail")),
     ])
 
 def layout():

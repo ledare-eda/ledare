@@ -79,16 +79,16 @@ const GEOMETRY_INV: &str = r#"schematic(
         "MN": nmos("core", w = 1000, l = 500, at = (10, 14)),
     },
     wires = [
-        wire(net("a"), [port("a"), x(6), pin("MP.g")]),
-        wire(net("a"), [(6, 10), pin("MN.g")]),
-        wire(net("y"), [pin("MP.d"), pin("MN.d")]),
+        wire(net("a"), [port("a"), x(6), term("MP.g")]),
+        wire(net("a"), [(6, 10), term("MN.g")]),
+        wire(net("y"), [term("MP.d"), term("MN.d")]),
         wire(net("y"), [(10, 10), port("y")]),
     ],
     labels = [
-        label(net("vdd"), at = pin("MP.s")),
-        label(net("vdd"), at = pin("MP.b")),
-        label(net("vss"), at = pin("MN.s")),
-        label(net("vss"), at = pin("MN.b")),
+        label(net("vdd"), at = term("MP.s")),
+        label(net("vdd"), at = term("MP.b")),
+        label(net("vss"), at = term("MN.s")),
+        label(net("vss"), at = term("MN.b")),
     ],
     doc = "A CMOS inverter in geometry form.",
 )
@@ -115,8 +115,8 @@ fn geometry_roundtrip_and_canonical_formatting() {
     },
     wires = [],
     labels = [
-        label(net("a"), at = pin("MP.g"), side = None),
-        label(net("y"), at = pin("MP.d"), side = "right"),
+        label(net("a"), at = term("MP.g"), side = None),
+        label(net("y"), at = term("MP.d"), side = "right"),
     ],
 )
 "#;
@@ -136,8 +136,8 @@ fn drawn_symbol_with_multiline_art_roundtrips_and_validates() {
     let schema = test_schema();
     let text = r#"schematic(
     ports = [
-        inp("a", at = pin("R1.a")),
-        out("y", at = pin("R1.b")),
+        inp("a", at = term("R1.a")),
+        out("y", at = term("R1.b")),
         ground("vss"),
     ],
     symbol = drawn(
@@ -156,7 +156,7 @@ fn drawn_symbol_with_multiline_art_roundtrips_and_validates() {
         "R1": resistor("poly_high", l = 5000, at = (10, 8)),
     },
     labels = [
-        label(net("vss"), at = pin("R1.body")),
+        label(net("vss"), at = term("R1.body")),
     ],
 )
 "#;
@@ -200,7 +200,7 @@ fn refuses_side_on_supply_and_ground_labels() {
     let schema = test_schema();
     let text = r#"schematic(
     ports = [
-        inp("a", at = pin("R1.a")),
+        inp("a", at = term("R1.a")),
         supply("vdd"),
         ground("vss"),
     ],
@@ -208,8 +208,8 @@ fn refuses_side_on_supply_and_ground_labels() {
         "R1": resistor("poly_high", l = 5000, at = (10, 8)),
     },
     labels = [
-        label(net("vdd"), at = pin("R1.b"), side = "right"),
-        label(net("vss"), at = pin("R1.body"), side = "left"),
+        label(net("vdd"), at = term("R1.b"), side = "right"),
+        label(net("vss"), at = term("R1.body"), side = "left"),
     ],
 )
 "#;
@@ -225,8 +225,8 @@ fn validates_symbol_eagerly_during_read() {
     // Missing port + non-even size.
     let bad_outline = r#"schematic(
     ports = [
-        inp("a", at = pin("R1.a")),
-        out("y", at = pin("R1.b")),
+        inp("a", at = term("R1.a")),
+        out("y", at = term("R1.b")),
         ground("vss"),
     ],
     symbol = box(
@@ -238,7 +238,7 @@ fn validates_symbol_eagerly_during_read() {
         "R1": resistor("poly_high", l = 5000, at = (10, 8)),
     },
     labels = [
-        label(net("vss"), at = pin("R1.body")),
+        label(net("vss"), at = term("R1.body")),
     ],
 )
 "#;
@@ -256,8 +256,8 @@ fn validates_symbol_eagerly_during_read() {
     // Disallowed SVG element in `drawn`.
     let bad_art = r#"schematic(
     ports = [
-        inp("a", at = pin("R1.a")),
-        out("y", at = pin("R1.b")),
+        inp("a", at = term("R1.a")),
+        out("y", at = term("R1.b")),
         ground("vss"),
     ],
     symbol = drawn(
@@ -275,7 +275,7 @@ fn validates_symbol_eagerly_during_read() {
         "R1": resistor("poly_high", l = 5000, at = (10, 8)),
     },
     labels = [
-        label(net("vss"), at = pin("R1.body")),
+        label(net("vss"), at = term("R1.body")),
     ],
 )
 "#;
@@ -339,14 +339,14 @@ fn declare_with_scene_refuses_overlapping_parts() {
         "MN": nmos("core", w = 1000, l = 500, at = (10, 10)),
     },
     labels = [
-        label(net("a"), at = pin("MP.g")),
-        label(net("a"), at = pin("MN.g")),
-        label(net("y"), at = pin("MP.d")),
-        label(net("y"), at = pin("MN.d")),
-        label(net("vdd"), at = pin("MP.s")),
-        label(net("vdd"), at = pin("MP.b")),
-        label(net("vss"), at = pin("MN.s")),
-        label(net("vss"), at = pin("MN.b")),
+        label(net("a"), at = term("MP.g")),
+        label(net("a"), at = term("MN.g")),
+        label(net("y"), at = term("MP.d")),
+        label(net("y"), at = term("MN.d")),
+        label(net("vdd"), at = term("MP.s")),
+        label(net("vdd"), at = term("MP.b")),
+        label(net("vss"), at = term("MN.s")),
+        label(net("vss"), at = term("MN.b")),
     ],
 )
 "#;
@@ -380,13 +380,13 @@ schematic(
         "C1": capacitor("mim", w = 2000, l = 2000, at = (14, 14), when = add_cap),
     },
     wires = [
-        wire(net("a"), [port("a"), pin("R1.a")]),
-        wire(net("y"), [pin("R1.b"), y(10), port("y")]),
-        wire(net("y"), [pin("C1.a"), y(10)], when = add_cap),
+        wire(net("a"), [port("a"), term("R1.a")]),
+        wire(net("y"), [term("R1.b"), y(10), port("y")]),
+        wire(net("y"), [term("C1.a"), y(10)], when = add_cap),
     ],
     labels = [
-        label(net("vss"), at = pin("R1.body")),
-        label(net("vss"), at = pin("C1.b"), when = add_cap),
+        label(net("vss"), at = term("R1.body")),
+        label(net("vss"), at = term("C1.b"), when = add_cap),
     ],
 )
 "#;
@@ -446,8 +446,8 @@ fn places_reports_symbol_parts_pins_and_survives_broken_wires() {
         "X1": instance(child("leg"), at = (12, 10)),
     },
     wires = [
-        wire(net("a"), [port("a"), pin("X1.inp")]),
-        wire(net("y"), [pin("X1.out"), x(16), x(18), (20, 14)]),
+        wire(net("a"), [port("a"), port("X1.inp")]),
+        wire(net("y"), [port("X1.out"), x(16), x(18), (20, 14)]),
     ],
 )
 "#;
@@ -521,17 +521,17 @@ fn mosfet_bare_um_sizing_passive_units_and_places_compact_box() {
         "C1": capacitor("mim", w = 2000, l = 2000, at = (16, 14)),
     },
     wires = [
-        wire(net("a"), [port("a"), pin("M1.g")]),
-        wire(net("y"), [pin("R1.b"), pin("M1.d")]),
+        wire(net("a"), [port("a"), term("M1.g")]),
+        wire(net("y"), [term("R1.b"), term("M1.d")]),
         wire(net("y"), [(10, 10), port("y")]),
-        wire(net("y"), [pin("C1.a"), y(10)]),
+        wire(net("y"), [term("C1.a"), y(10)]),
     ],
     labels = [
-        label(net("vdd"), at = pin("R1.a")),
-        label(net("vss"), at = pin("R1.body")),
-        label(net("vss"), at = pin("M1.s")),
-        label(net("vss"), at = pin("M1.b")),
-        label(net("vss"), at = pin("C1.b")),
+        label(net("vdd"), at = term("R1.a")),
+        label(net("vss"), at = term("R1.body")),
+        label(net("vss"), at = term("M1.s")),
+        label(net("vss"), at = term("M1.b")),
+        label(net("vss"), at = term("C1.b")),
     ],
 )
 "#;
@@ -581,15 +581,15 @@ fn electrically_identical_children_keep_distinct_symbols() {
         "X2": instance(child("optional_leg"), at = (22, 10)),
     },
     wires = [
-        wire(net("a"), [port("a"), pin("X1.inp")]),
-        wire(net("mid"), [pin("X1.out"), pin("X2.inp")]),
-        wire(net("y"), [pin("X2.out"), port("y")]),
+        wire(net("a"), [port("a"), port("X1.inp")]),
+        wire(net("mid"), [port("X1.out"), port("X2.inp")]),
+        wire(net("y"), [port("X2.out"), port("y")]),
     ],
     labels = [
-        label(net("vdd"), at = pin("X1.vdd")),
-        label(net("vss"), at = pin("X1.vss")),
-        label(net("vdd"), at = pin("X2.vdd")),
-        label(net("vss"), at = pin("X2.vss")),
+        label(net("vdd"), at = port("X1.vdd")),
+        label(net("vss"), at = port("X1.vss")),
+        label(net("vdd"), at = port("X2.vdd")),
+        label(net("vss"), at = port("X2.vss")),
     ],
 )
 "#;
@@ -705,16 +705,16 @@ fn geometry_port_groups_declare_shift_and_places_preserve_members() {
         "MN": nmos("core", w = 1000, l = 500, at = (10, 14)),
     },
     wires = [
-        wire(net("a"), [port("a"), x(6), pin("MP.g")]),
-        wire(net("a"), [(6, 10), pin("MN.g")]),
-        wire(net("y"), [pin("MP.d"), pin("MN.d")]),
+        wire(net("a"), [port("a"), x(6), term("MP.g")]),
+        wire(net("a"), [(6, 10), term("MN.g")]),
+        wire(net("y"), [term("MP.d"), term("MN.d")]),
         wire(net("y"), [(10, 10), port("y")]),
     ],
     labels = [
-        label(net("vdd"), at = pin("MP.s")),
-        label(net("vdd"), at = pin("MP.b")),
-        label(net("vss"), at = pin("MN.s")),
-        label(net("vss"), at = pin("MN.b")),
+        label(net("vdd"), at = term("MP.s")),
+        label(net("vdd"), at = term("MP.b")),
+        label(net("vss"), at = term("MN.s")),
+        label(net("vss"), at = term("MN.b")),
     ],
 )
 "#;
@@ -766,15 +766,15 @@ fn geometry_differential_pair_declares_without_requiring_mirrored_drawing() {
         "M2": nmos("core", w = 1000, l = 500, at = (18, 18)),
     },
     wires = [
-        wire(net("inp"), [port("inp"), pin("M1.g")]),
-        wire(net("inn"), [port("inn"), pin("M2.g")]),
-        wire(net("outp"), [pin("M1.d"), y(6), port("outp")]),
-        wire(net("outn"), [pin("M2.d"), y(14), port("outn")]),
-        wire(net("tail"), [pin("M1.s"), y(22), pin("M2.s")]),
+        wire(net("inp"), [port("inp"), term("M1.g")]),
+        wire(net("inn"), [port("inn"), term("M2.g")]),
+        wire(net("outp"), [term("M1.d"), y(6), port("outp")]),
+        wire(net("outn"), [term("M2.d"), y(14), port("outn")]),
+        wire(net("tail"), [term("M1.s"), y(22), term("M2.s")]),
     ],
     labels = [
-        label(net("vss"), at = pin("M1.b")),
-        label(net("vss"), at = pin("M2.b")),
+        label(net("vss"), at = term("M1.b")),
+        label(net("vss"), at = term("M2.b")),
     ],
     intents = [
         differential_pair(part("M1"), part("M2")),

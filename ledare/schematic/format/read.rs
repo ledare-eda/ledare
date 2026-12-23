@@ -25,12 +25,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use circuit_references::{PinForm, TERMINAL};
+use circuit_references::PinForm;
 use circuit_rust_proto::ledare::port as circuit_port;
 use formulas::read::Host;
+use formulas::reference::Written;
 use formulas::types::FormulaType;
 use formulas::{Diagnostic, Expr, Holds, Type, Typer};
-use reference_kinds::{Given, Kind, Reach, Wanted};
+use reference_kinds::{Kind, Reach, Wanted};
 use ruff_python_ast::token::TokenKind;
 use ruff_python_ast::{Expr as Py, ExprCall, Number, PySourceType, Stmt, StringFlags, UnaryOp};
 use ruff_python_parser::{Mode, parse_unchecked_source};
@@ -125,7 +126,7 @@ impl Position {
             Position::Wires => matches!(word, Word::Wire),
             Position::WireSteps => matches!(
                 word,
-                Word::Reference(Kind::Pin | Kind::Port) | Word::TrackX | Word::TrackY
+                Word::Reference(Kind::Terminal | Kind::OwnPort) | Word::TrackX | Word::TrackY
             ),
             Position::Labels => matches!(word, Word::Label),
             Position::DrawnPins => matches!(word, Word::SymbolPin),
@@ -156,7 +157,8 @@ impl Position {
             ),
             Position::Wires => "`wires` takes `wire(...)`".to_string(),
             Position::WireSteps => {
-                "a wire step is `pin(\"M1.d\")`, `port(\"inp\")`, `(x, y)`, `x(n)` or `y(n)`"
+                "a wire step is `term(\"M1.d\")`, `port(\"X1.y\")`, `port(\"inp\")`, `(x, y)`, \
+                 `x(n)` or `y(n)`"
                     .to_string()
             }
             Position::Labels => "`labels` takes `label(...)`".to_string(),
@@ -274,6 +276,9 @@ struct Reader<'t> {
     /// Each read port's word by name, used to refuse `side` on `supply`/`ground`
     /// labels immediately during `read`.
     port_roles: BTreeMap<String, &'static PortWord>,
+    /// Each connection of a part that the text names, held to what the part
+    /// is once every part is read.
+    connections: Vec<PinRef>,
     /// Each formula bound at the top, by name, where the reader checks: what
     /// a `when`'s switches are read for.
     bound: BTreeMap<String, Node>,
@@ -297,6 +302,7 @@ impl<'t> Reader<'t> {
             port_names: BTreeMap::new(),
             port_group_names: BTreeMap::new(),
             port_roles: BTreeMap::new(),
+            connections: Vec::new(),
             bound: BTreeMap::new(),
             holds: Holds::default(),
         }
@@ -672,14 +678,9 @@ impl<'t> Reader<'t> {
     /// A reference of `kind`, `net("tail")`, at `what`: its name, at the whole
     /// call. A port's is of a schematic port's narrower form.
     fn reference(&mut self, expr: &Py, what: &str, kind: Kind) -> Option<Spanned<String>> {
-        let wanted = Wanted {
-            what,
-            kinds: &[kind],
-            reach: Reach::Local,
-        };
-        let written = formulas::reference::reference(self, expr, wanted, self.checking)?;
+        let written = self.of_kinds(expr, what, &[kind])?;
         if self.checking
-            && kind == Kind::Port
+            && kind == Kind::OwnPort
             && let Err(refused) = Name::port(&written.name.value)
         {
             return self.fail(written.range, refused.to_string());
@@ -688,6 +689,16 @@ impl<'t> Reader<'t> {
             value: written.name.value,
             range: written.range,
         })
+    }
+
+    /// A reference of one of `kinds`, at `what`.
+    fn of_kinds(&mut self, expr: &Py, what: &str, kinds: &[Kind]) -> Option<Written> {
+        let wanted = Wanted {
+            what,
+            kinds,
+            reach: Reach::Local,
+        };
+        formulas::reference::reference(self, expr, wanted, self.checking)
     }
 
     /// A list of references of `kind`, at `what`.
@@ -937,6 +948,9 @@ impl<'t> Reader<'t> {
             return self.fail(span(call.func.range()), "a word is a name, as `inp(...)`");
         };
         let Some(known) = Word::named(name) else {
+            if name == "pin" && position == Position::DrawnPins {
+                return self.fail(span(call.range()), position.description());
+            }
             return self.fail(span(call.func.range()), format!("unknown word `{name}`"));
         };
         if !position.takes(known) {
@@ -1002,6 +1016,9 @@ impl<'t> Reader<'t> {
         let labels = self.each(args.keyword("labels"), "`labels`", |r, e| r.label(e));
         let intents = self.each(args.keyword("intents"), "`intents`", |r, e| r.intent(e));
         let requires = self.each(args.keyword("requires"), "`requires`", |r, e| r.require(e));
+        if self.checking {
+            self.hold_connections(&parts);
+        }
         Some(Schematic {
             ports,
             ports_range: span(ports_expr.range()),
@@ -1139,7 +1156,9 @@ impl<'t> Reader<'t> {
             _ if !port.complement => Some(None),
             _ if Reader::unset_or_default(&args, table, "complement") => Some(None),
             None => unreachable!("a keyword left out is its default"),
-            Some(expr) => self.reference(expr, "`complement`", Kind::Port).map(Some),
+            Some(expr) => self
+                .reference(expr, "`complement`", Kind::OwnPort)
+                .map(Some),
         };
         let no_connect = self.bool_or_default(&args, table, "no_connect");
         let at = match args.keyword("at") {
@@ -1207,25 +1226,52 @@ impl<'t> Reader<'t> {
         })
     }
 
-    /// A pin, `pin("M1.d")`, at `what`.
+    /// A connection of a part, `term("M1.d")` or `port("X1.y")`, at `what`.
     fn pin_ref(&mut self, expr: &Py, what: &str) -> Option<PinRef> {
-        let written = self.reference(expr, what, Kind::Pin)?;
-        let Some(PinForm { part, pin }) = PinForm::split(&written.value) else {
+        let written = self.of_kinds(expr, what, &[Kind::Terminal, Kind::PartPort])?;
+        self.connection(what, written)
+    }
+
+    /// The connection of a part that `written` names, at `what`.
+    fn connection(&mut self, what: &str, written: Written) -> Option<PinRef> {
+        let Some(PinForm { part, pin }) = PinForm::split(&written.name.value) else {
             // The form is held where the reader checks, and a shape that
             // prints is one that reads back.
             return self.fail(
                 written.range,
-                format!("{what} is a pin, its part, a dot and its name, `pin(\"M1.d\")`"),
+                format!(
+                    "{what} is a part, a dot and the name of its terminal or port, \
+                     `term(\"M1.d\")` or `port(\"X1.y\")`"
+                ),
             );
         };
-        Some(PinRef {
+        let found = PinRef {
+            kind: written.kind,
             part: part.to_string(),
             pin: pin.to_string(),
             range: written.range,
-        })
+        };
+        self.connections.push(found.clone());
+        Some(found)
     }
 
-    /// A port's `at` keyword: `None`, `(x, y)`, or `pin("M1.d")`.
+    /// Holds the word of each connection that the text names to what its part
+    /// is: a device has terminals, and a block ports. A part that `parts`
+    /// hasn't is refused where the drawing is checked.
+    fn hold_connections(&mut self, parts: &[Part]) {
+        for named in std::mem::take(&mut self.connections) {
+            let Some(part) = parts.iter().find(|part| part.name.value == named.part) else {
+                continue;
+            };
+            let block = matches!(part.kind, PartKind::Instance(_));
+            let name = circuit_references::pin(&named.part, &named.pin);
+            if let Some(why) = named.kind.mistaken(&name, &named.part, block) {
+                self.error(named.range, why);
+            }
+        }
+    }
+
+    /// A port's `at` keyword: `None`, `(x, y)`, or `term("M1.d")`.
     fn port_at(&mut self, expr: &Py) -> Option<Option<PortAt>> {
         match expr {
             Py::NoneLiteral(_) => Some(None),
@@ -1237,7 +1283,8 @@ impl<'t> Reader<'t> {
             }
             other => self.fail(
                 span(other.range()),
-                "`at` is `(x, y)` or a pin, `pin(\"M1.d\")`",
+                "`at` is `(x, y)`, a terminal, `term(\"M1.d\")`, or a port of a part, \
+                 `port(\"X1.y\")`",
             ),
         }
     }
@@ -1317,32 +1364,36 @@ impl<'t> Reader<'t> {
         })
     }
 
+    /// A wire's step at a connection: a part's, or a port of the schematic's
+    /// own.
+    fn endpoint(&mut self, expr: &Py) -> Option<WireStep> {
+        let what = "a wire step";
+        let written =
+            self.of_kinds(expr, what, &[Kind::Terminal, Kind::PartPort, Kind::OwnPort])?;
+        if written.kind != Kind::OwnPort {
+            return self.connection(what, written).map(WireStep::Pin);
+        }
+        if self.checking
+            && let Err(refused) = Name::port(&written.name.value)
+        {
+            return self.fail(written.range, refused.to_string());
+        }
+        Some(WireStep::Port(Spanned {
+            value: written.name.value,
+            range: written.range,
+        }))
+    }
+
     fn wire_step(&mut self, expr: &Py) -> Option<WireStep> {
         match expr {
-            Py::StringLiteral(_) => {
-                let name = self.string(expr, "a wire step")?;
-                let wanted = Wanted {
-                    what: "a wire step",
-                    // A name of a dot is no schematic port's.
-                    kinds: if name.value.contains(TERMINAL) {
-                        &[Kind::Pin]
-                    } else {
-                        &[Kind::Pin, Kind::Port]
-                    },
-                    reach: Reach::Local,
-                };
-                self.fail(name.range, wanted.refusal(Given::Str(&name.value)))
-            }
             Py::Tuple(_) => self.point(expr, "a wire step", false).map(WireStep::Point),
+            Py::StringLiteral(_) => self.endpoint(expr),
+            Py::Call(call) if matches!(word(call), Some("term" | "port" | "pin")) => {
+                self.endpoint(expr)
+            }
             Py::Call(_) => {
                 let (call, word) = self.call_at(expr, Position::WireSteps)?;
                 match word {
-                    Word::Reference(Kind::Pin) => {
-                        self.pin_ref(expr, "a wire step").map(WireStep::Pin)
-                    }
-                    Word::Reference(Kind::Port) => self
-                        .reference(expr, "a wire step", Kind::Port)
-                        .map(WireStep::Port),
                     Word::TrackX => {
                         let sig = Sig {
                             positional: &["coord"],
@@ -1367,7 +1418,7 @@ impl<'t> Reader<'t> {
                             self.i32_literal(args.positional[0], "`y`'s coordinate", false)?;
                         Some(WireStep::Y(val, args.range))
                     }
-                    _ => unreachable!("`WireSteps` accepts `pin`, `port`, `x` and `y` alone"),
+                    _ => unreachable!("`WireSteps` accepts `term`, `port`, `x` and `y` alone"),
                 }
             }
             other => self.fail(span(other.range()), Position::WireSteps.description()),
@@ -1401,7 +1452,8 @@ impl<'t> Reader<'t> {
             }
             other => self.fail(
                 span(other.range()),
-                "`label`'s `at` is `(x, y)` or a pin, `pin(\"M1.d\")`",
+                "`label`'s `at` is `(x, y)`, a terminal, `term(\"M1.d\")`, or a port of a part, \
+                 `port(\"X1.y\")`",
             ),
         };
         let side = match args.keyword("side") {
@@ -1568,7 +1620,7 @@ impl<'t> Reader<'t> {
                     port: None,
                     range: span(element.range()),
                 }),
-                _ => match self.reference(element, what, Kind::Port) {
+                _ => match self.reference(element, what, Kind::OwnPort) {
                     Some(name) => slots.push(OutlineSlot {
                         port: Some(name.value),
                         range: name.range,
@@ -1603,7 +1655,7 @@ impl<'t> Reader<'t> {
                 ok = false;
                 continue;
             };
-            let k = self.reference(key, what, Kind::Port);
+            let k = self.reference(key, what, Kind::OwnPort);
             let v = self.string(&item.value, what);
             match (k, v) {
                 (Some(k), Some(v)) => {
@@ -1679,7 +1731,7 @@ impl<'t> Reader<'t> {
                 ok = false;
                 continue;
             };
-            let name = self.reference(key, "a key of `drawn`'s `pins`", Kind::Port);
+            let name = self.reference(key, "a key of `drawn`'s `pins`", Kind::OwnPort);
             let pin_call = self.call_at(&item.value, Position::DrawnPins);
             let parsed_pin = pin_call.and_then(|(call, _)| {
                 let sig = Sig {
@@ -2124,7 +2176,9 @@ impl<'t> Reader<'t> {
                 net: self.reference(args.positional[0], &what("net"), Kind::Net)?,
             },
             IntentKindWord::ForwardBiased => {
-                let junction = self.pin_ref(args.positional[0], &what("junction"));
+                let junction = self
+                    .of_kinds(args.positional[0], &what("junction"), &[Kind::Terminal])
+                    .and_then(|written| self.connection(&what("junction"), written));
                 let why = self.prose(args.required("why"), &what("why"));
                 if self.checking
                     && let Some(why) = &why

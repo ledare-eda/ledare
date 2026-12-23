@@ -1021,10 +1021,10 @@ fn a_subcells_row_in_exclude_fill_keeps_mains_members() {
         ],
         interface = interface(
             exports = [
-                forward(pin(\"X1.a\")),
-                forward(pin(\"X1.y\")),
-                forward(pin(\"X1.vdd\")),
-                forward(pin(\"X1.vss\")),
+                forward(port(\"X1.a\")),
+                forward(port(\"X1.y\")),
+                forward(port(\"X1.vdd\")),
+                forward(port(\"X1.vss\")),
             ],
         ),
     )

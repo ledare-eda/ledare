@@ -207,7 +207,7 @@ contacts(pump, "busy", only = [site("XC.busy", "lower")])
   continue a rail in opposite directions. Keep the solver's existing
   construction choices (`Site`) independent of these public connection sites.
 - Leave `v("DUT/XC.busy")` and the
-  [mean over the pin's points](../../bench_format.md#a-terminals-or-a-pins-voltage)
+  [mean over the pin's points](../../bench_format.md#a-terminals-or-a-ports-voltage)
   unchanged. Naming or regrouping access to unchanged pin shapes must neither
   move nor reweight extraction points. Measuring a voltage at one site would
   require separate semantics.

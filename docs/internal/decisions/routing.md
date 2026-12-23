@@ -9252,7 +9252,7 @@ ported to a diagram would lose a drawing it had).
 **A row of cells is a word of its own,
 `cells(pattern, mirrored = [...], turned = {...}, above = [...], below = [...])`,
 which names the schematic's instances, each in one row of cells, and has tracks
-of its own; its contacts are its instances' pins, named by the parent's nets
+of its own; its contacts are its instances' ports, named by the parent's nets
 that the schematic's connections give, and the front end checks it against the
 schematic alone.** It writes the rows' declaration `Instances` ("A row of cells
 places the schematic's instances as the cells that their blocks' own layouts
@@ -9359,7 +9359,7 @@ narrowed on a row of schematic instances with `only = [...]` or
 lexicographically; refused on rows that place subcells because subcells' ports
 are not known at plan time and their cut names are not `is_name` identifiers),
 so a layout whose row places several instances on one net can align or meet one
-instance's pin without disturbing the others; its `a` is the row above and its
+instance's port without disturbing the others; its `a` is the row above and its
 `b` the row below, neighbours in one frame's `rows` with no track or band
 between, their own tracks aside, as two pins touch only where their rows abut;
 `b` is a half where its row has an axis, never the whole row, as the rows'
@@ -10765,7 +10765,7 @@ apart, which the crate holds); Stick's words in a script's refusals
 (`pass_through`, which a script hasn't).
 
 **A diagram names what its block's circuit names by a reference that says its
-kind, `net("tail")`, `pin("X1.y")`, `part("M1")`, `port("inp")` or
+kind, `net("tail")`, `port("X1.y")`, `part("M1")`, `port("inp")` or
 `port_group("bits")`, at every use.** The kinds and the reason are the
 schematics' (schematics.md, "What a schematic names of its circuit is a
 reference that says its kind, ..."). A diagram's own names, of columns, rows and
@@ -10790,13 +10790,13 @@ taken only by the statements of matched groups, which already named devices so.
   metal, forwards a child's port or forwards a group of them. *Rejected:*
   `ports` (the schematic declares those, and a subcell has none).
 - **`key = "upper"` takes the site of that name on each pin of a set,** the word
-  and the string of `site(pin("X3.vdd"), key = "upper")`, in `contacts` and
+  and the string of `site(port("X3.vdd"), key = "upper")`, in `contacts` and
   `contact_set`; `reaches` and `continuable` choose a site by it too.
   *Rejected:* lists of names to take or to leave out, `only_sites` and
   `without_sites` (no block needed two names of one set, or all but one, which
   two sets say); an entry `site(key = "upper")` of `only` (it names no site, and
   reads as one).
-- **A site's name is a keyword, `site(pin("X3.vdd"), key = "left")`.** Most are
+- **A site's name is a keyword, `site(port("X3.vdd"), key = "left")`.** Most are
   `left` or `right` and read as directions, which they aren't: a mirrored cell's
   site `left` stands on the right. `edge_part(run, "left")` has the same shape
   and does name an edge.
@@ -10811,12 +10811,12 @@ taken only by the statements of matched groups, which already named devices so.
   already.
 
 **A script names what its block's schematic names by the diagram's words, each
-giving a value.** `net`, `pin`, `part` and `port_group` look the name up in the
-schematic where they are called, so a misspelt name fails on its own line,
-before the words that would read it. A subcell's run reads the block's schematic
-whole, so the lookup answers alike there. `port` only spells its name, and the
-interface that takes it looks it up: a port is the block's own, and a subcell's
-interface names nets.
+giving a value.** `net`, `term`, `part`, `port_group` and an instance's `port`
+look the name up in the schematic where they are called, so a misspelt name
+fails on its own line, before the words that would read it. A subcell's run
+reads the block's schematic whole, so the lookup answers alike there. The
+block's own `port("inp")` only spells its name, and the interface that takes it
+looks it up. A subcell's interface names nets.
 
 - **What the host gives back is a reference too,** the `net` of a terminal, a
   placed pin or a member of a port group, and `matched_nets`' two, so a script
@@ -13033,7 +13033,7 @@ set of a row of transistors or of resistors without halves as its own image
 across the columns (its contacts needn't stand about the axis, where a lone cell
 is stood on it and the expansion takes only two pins that stand at mirror
 places); a row of several cells without `|` taken as a lone cell (its instances'
-pins needn't stand about the axis); the axis's x from the placed rows (the IR
+ports needn't stand about the axis); the axis's x from the placed rows (the IR
 states no coordinate, "The routing IR states no coordinate; typed objects place
 what is given"); a statement over the whole layout of several frames (symmetry
 across frames, which waits for a block that needs it, designed as placement's,
@@ -14432,7 +14432,7 @@ lost).
 
 **Where a script and a stick diagram say the same thing they share words and
 write the same IR; where they don't, a script's words are the IR's things,
-`segment` and `terminal` for `Design`'s `wire` and `pin`, and `export` of a
+`segment` and `route_point` for `Design`'s `wire` and `pin`, and `export` of a
 cell's pin for `pass_through`; so a script reaches whatever a diagram reaches,
 without a diagram's conveniences.** This is near-IR, the user's choice for Phase
 3 of proposals/done/stick_hierarchy.md (2026-11-22): the escape hatch is to be
@@ -14450,7 +14450,7 @@ crate's own parsers and checks, as Stick's expansion makes a diagram's
 (`//ledare/layout/stick:procedural_comparisons_test` holds the two to the same
 declarations and statements, and of rows of cells to the same pins passed
 through, meets, fill's exclusions and graph). A cell's pin is a terminal, of
-`terminal(..., source = "<row>.<instance>.<port>")` or `contacts(row, net)`,
+`route_point(..., source = "<row>.<instance>.<port>")` or `contacts(row, net)`,
 which `land` lands on by a via up from its metal, as a diagram's join does, and
 the other routing words take as any terminal; the lowering holds a via's pad and
 a wire's end within it, as for a diagram. `export` of one passes it through as
@@ -14468,7 +14468,7 @@ cells join and nothing pins, which a script's `contacts` and a loop say. The
 routing's words make the IR's things one a call: Stick's `wire` is a track's run
 with its joins and its `pin` a pin of a net, which a shared vocabulary can't let
 mean otherwise, so a script's straight segment is `segment` and its node at a
-placed source `terminal` (proposals/done/procedural_layouts.md, the user's
+placed source `route_point` (proposals/done/procedural_layouts.md, the user's
 decision 15); `image` makes one side from the other, writing the
 `Correspondence` and the copies, where a diagram writes both sides and states
 which are images. What a diagram's expansion writes of the graph's topology that
@@ -14727,7 +14727,7 @@ name first, which the rows' things, pins and messages carry, and a value's
 use, which orders nothing that a script can't write, and a str is refused with
 the script's rows. A subcell's call takes no row, as it takes no other thing of
 its caller's drawing. Physical places stay strs, as `support`'s pin and
-`terminal`'s `source` name one piece of placed metal, and so does a
+`route_point`'s `source` name one piece of placed metal, and so does a
 correspondence, which `axis` takes beside a row. *Rejected:* both a name and a
 value (two spellings, and a str says none of what it names); the variable's name
 as the row's (Starlark can't see it).

@@ -12,8 +12,8 @@ def inner():
     stage = cell("stage", part("X1"))
     placed = place_rows([stage])
     x1 = placed.cell(part("X1"))
-    left = terminal("l", source = x1.port("vdd").site("left"))
-    right = terminal("r", source = x1.port("vdd").site("right"))
+    left = route_point("l", source = x1.port("vdd").site("left"))
+    right = route_point("r", source = x1.port("vdd").site("right"))
     v1 = land("v1", left, top = "m2")
     v2 = land("v2", right, top = "m2")
     a = junction("a_j", layer = "m2")
@@ -43,7 +43,7 @@ def layout():
     stage = cell("stage", subcell(inner))
     placed = place_rows([stage])
     inst = placed.cell(subcell(inner))
-    supply = terminal("vdd_t", source = inst.site(net("vdd")))
+    supply = route_point("vdd_t", source = inst.site(net("vdd")))
     v = land("v", supply, top = "m2")
     feed = segment(
         "feed",

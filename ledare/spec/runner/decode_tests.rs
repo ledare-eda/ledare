@@ -422,7 +422,7 @@ fn fixture_view_exposes_nets_ground_voltage_sources_and_sorted_probes() {
 }
 
 /// A probe of a pin's form, as an author writes one, names a device's
-/// terminal or an instance's pin, whose voltage a type's simulations read
+/// terminal or an instance's port, whose voltage a type's simulations read
 /// where it is named: the view marks it a reading, its instances and its
 /// leaf whole, and refuses what the reading's walk refuses, before any type
 /// runs (proposals/done/names_and_terminals.md, "Only what an author writes is

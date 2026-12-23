@@ -97,7 +97,7 @@ def pair():
 
     # Each source contact strapped down to a pin of its own on the tap's rail.
     for i, contact in enumerate(contacts(pair_row, net("vss"))):
-        at_pin = terminal("vss_rail%d" % i, source = "ground.rail")
+        at_pin = route_point("vss_rail%d" % i, source = "ground.rail")
         segment("vss_strap%d" % i, contact, at_pin, layer = "m1", direction = "down")
 
     # The ground's column, beyond the row's right end, from a via on an m1
@@ -107,7 +107,7 @@ def pair():
     landing = via("vss_landing", bottom = "m1", top = "m3")
     segment(
         "vss_rail_on",
-        terminal("vss_rail_end", source = "ground.rail"),
+        route_point("vss_rail_end", source = "ground.rail"),
         landing,
         layer = "m1",
         direction = "right",

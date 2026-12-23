@@ -1937,7 +1937,7 @@ mod tests {
         assert!(err.contains("cycle") && err.contains("//pkg:cyc"), "{err}");
 
         // A module given for a field whose instance it is not the block of:
-        // the instance's pins are `vin` and `vout`, the module's ports `a`
+        // the instance's ports are `vin` and `vout`, the module's ports `a`
         // and `y`.
         let (other_s, other_d, other_t) = parent_with_instances(
             "other",
@@ -1986,7 +1986,7 @@ mod tests {
         }
 
         // The right block, one of whose ports nothing in it connects, so
-        // that its drawing shows no net of it: the instance's pin of that
+        // that its drawing shows no net of it: the instance's port of that
         // port is a port that the block declares, and the view is written.
         let mut undrawn = Declarations::decode_from_slice(&inv_d).unwrap();
         undrawn.ports.extend(declared_ports(&["nc"]));

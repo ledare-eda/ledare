@@ -42,7 +42,7 @@ def layout():
     ports.extend(matched("inputs", pair, net("inp"), net("inn"), gate, "down", [bound(pair), bound(tail)]))
     ports.extend(matched("outputs", pair, outputs.a, outputs.b, contacts, "up", [bound(loads), bound(pair)]))
     for i, source in enumerate(contacts(tail, net("vss"))):
-        rail_end = terminal("ground.rail%d" % i, source = "ground.rail")
+        rail_end = route_point("ground.rail%d" % i, source = "ground.rail")
         strap = segment("ground.strap%d" % i, source, rail_end, layer = "m1", direction = "down")
         if i == 0:
             ports.append(expose(port("vss"), strap))

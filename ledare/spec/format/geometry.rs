@@ -479,6 +479,7 @@ pub fn strip_fixture_geometry(fixture: &mut Fixture) -> Result<(), Vec<Diagnosti
         elem.turn = 0;
         elem.doc.clear();
 
+        let block = crate::check::kind(elem).is_some_and(ElementKind::is_block);
         if let Some(pin_map) = by_part.get(elem.name.as_str()) {
             for pin in pin_names {
                 if let Some(&net) = pin_map.get(pin.as_str()) {
@@ -489,6 +490,7 @@ pub fn strip_fixture_geometry(fixture: &mut Fixture) -> Result<(), Vec<Diagnosti
                             part: elem.name.clone(),
                             pin,
                             place: MessageField::none(),
+                            kind: crate::references::held(reference_kinds::Kind::connection(block)),
                             ..Default::default()
                         }))),
                         side: EnumValue::from(LabelSide::LABEL_SIDE_UNSPECIFIED),

@@ -157,7 +157,7 @@ def layout():
             gaps = [exact_gap(rows[0], rows[1], 20000), exact_gap(rows[1], tie, 20000)],
         )
         ports = _join(rows, port)
-    ports.append(expose(port("vss"), terminal("tie.pin", source = "tie.rail")))
+    ports.append(expose(port("vss"), route_point("tie.pin", source = "tie.rail")))
     return interface(
         exports = ports,
         requires_from_parent = [connect(port("top"), any_of = ["left", "right"])],

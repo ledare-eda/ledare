@@ -13,10 +13,10 @@ def inner():
     place_rows([stage])
     return interface(
         exports = [
-            forward(pin("X1.a")),
-            forward(pin("X1.y")),
-            forward(pin("X1.vdd")),
-            forward(pin("X1.vss")),
+            forward(port("X1.a")),
+            forward(port("X1.y")),
+            forward(port("X1.vdd")),
+            forward(port("X1.vss")),
         ],
     )
 
@@ -29,7 +29,7 @@ def layout():
     stage = cell("stage", subcell(inner))
     placed = place_rows([stage])
     inst = placed.cell(subcell(inner))
-    t_left = terminal("t_left", source = inst.site(net("vdd"), key = "left"))
+    t_left = route_point("t_left", source = inst.site(net("vdd"), key = "left"))
     feed = segment(
         "feed",
         t_left,

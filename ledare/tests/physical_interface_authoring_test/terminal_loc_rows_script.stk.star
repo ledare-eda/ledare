@@ -19,21 +19,21 @@ def receiver():
     place_rows([vdd_rail, pmos_row, nmos_top, vss_rail, nmos_rows])
 
     for i, c in enumerate(contacts(pmos_row, net("vdd"))):
-        segment("vdd_strap_%d" % i, c, terminal("vdd_t_%d" % i, source = "vdd.rail"), layer = "m1", direction = "up")
+        segment("vdd_strap_%d" % i, c, route_point("vdd_t_%d" % i, source = "vdd.rail"), layer = "m1", direction = "up")
     for i, c in enumerate(contacts(nmos_top, net("vss"))):
-        segment("vss_top_strap_%d" % i, c, terminal("vss_top_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "down")
+        segment("vss_top_strap_%d" % i, c, route_point("vss_top_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "down")
     for i, c in enumerate(contacts(nmos_rows, net("vss"))):
-        segment("vss_bot_strap_%d" % i, c, terminal("vss_bot_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "up")
+        segment("vss_bot_strap_%d" % i, c, route_point("vss_bot_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "up")
 
     vdd_left_via = via("vdd_via", bottom = "m1", top = "m3")
-    segment("vdd_ext_l", terminal("vdd_el", source = "vdd.rail"), vdd_left_via, layer = "m1", direction = "left", continues = True)
+    segment("vdd_ext_l", route_point("vdd_el", source = "vdd.rail"), vdd_left_via, layer = "m1", direction = "left", continues = True)
     segment("vdd_to_l", vdd_left_via, boundary("vdd_bl", layer = "m1", side = "left"), layer = "m1", direction = "left", continues = True)
-    segment("vdd_to_r", terminal("vdd_er", source = "vdd.rail"), boundary("vdd_br", layer = "m1", side = "right"), layer = "m1", direction = "right", continues = True)
+    segment("vdd_to_r", route_point("vdd_er", source = "vdd.rail"), boundary("vdd_br", layer = "m1", side = "right"), layer = "m1", direction = "right", continues = True)
 
     vss_right_via = via("vss_via", bottom = "m1", top = "m3")
-    segment("vss_ext_r", terminal("vss_er", source = "vss.rail"), vss_right_via, layer = "m1", direction = "right", continues = True)
+    segment("vss_ext_r", route_point("vss_er", source = "vss.rail"), vss_right_via, layer = "m1", direction = "right", continues = True)
     segment("vss_to_r", vss_right_via, boundary("vss_br", layer = "m1", side = "right"), layer = "m1", direction = "right", continues = True)
-    segment("vss_to_l", terminal("vss_el", source = "vss.rail"), boundary("vss_bl", layer = "m1", side = "left"), layer = "m1", direction = "left", continues = True)
+    segment("vss_to_l", route_point("vss_el", source = "vss.rail"), boundary("vss_bl", layer = "m1", side = "left"), layer = "m1", direction = "left", continues = True)
 
     vdd_col_up = segment("vdd_col_up", vdd_left_via, boundary("vdd_top", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
     segment("vdd_col_dn", vdd_left_via, boundary("vdd_bot", layer = "m3", side = "bottom"), layer = "m3", direction = "down", min_width = PIN_WIDTH)
@@ -112,16 +112,16 @@ def layout():
     xl = placed.cell(part("XL"))
     xr = placed.cell(subcell(receiver))
 
-    v_vdd_l = land("v_vdd_l", terminal("t_vdd_l", source = xl.port("vdd").site()), top = "m4")
-    v_vdd_r = land("v_vdd_r", terminal("t_vdd_r", source = xr.site(net("vdd"))), top = "m4")
+    v_vdd_l = land("v_vdd_l", route_point("t_vdd_l", source = xl.port("vdd").site()), top = "m4")
+    v_vdd_r = land("v_vdd_r", route_point("t_vdd_r", source = xr.site(net("vdd"))), top = "m4")
     s_vdd = segment("s_vdd", v_vdd_l, v_vdd_r, layer = "m4", direction = "right")
 
-    v_yl_l = land("v_yl_l", terminal("t_yl_l", source = xl.port("y").site("left")), top = "m4")
-    v_yl_r = land("v_yl_r", terminal("t_yl_r", source = xr.site(net("yl"))), top = "m4")
+    v_yl_l = land("v_yl_l", route_point("t_yl_l", source = xl.port("y").site("left")), top = "m4")
+    v_yl_r = land("v_yl_r", route_point("t_yl_r", source = xr.site(net("yl"))), top = "m4")
     s_yl = segment("s_yl", v_yl_l, v_yl_r, layer = "m4", direction = "right")
 
-    v_vss_l = land("v_vss_l", terminal("t_vss_l", source = xl.port("vss").site()), top = "m4")
-    v_vss_r = land("v_vss_r", terminal("t_vss_r", source = xr.site(net("vss"))), top = "m4")
+    v_vss_l = land("v_vss_l", route_point("t_vss_l", source = xl.port("vss").site()), top = "m4")
+    v_vss_r = land("v_vss_r", route_point("t_vss_r", source = xr.site(net("vss"))), top = "m4")
     s_vss = segment("s_vss", v_vss_l, v_vss_r, layer = "m4", direction = "right")
 
     above(s_vdd, s_yl, s_vss, name = "m4_stack")

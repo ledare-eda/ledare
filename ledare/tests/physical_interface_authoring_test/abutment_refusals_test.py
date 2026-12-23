@@ -4,7 +4,7 @@
 """Dual-PDK end-to-end abutment refusal tests for checked physical interfaces:
 
 - Exporting a continued tap-rail terminal under a distinct node name
-  (`terminal("vdd_el", source = "vdd.rail", continues = True)`) without VDD
+  (`route_point("vdd_el", source = "vdd.rail", continues = True)`) without VDD
   mating offers fails abutment checks on both left and right edges, identically
   to exporting a terminal named after its source (`"vdd.rail"`).
 - Wrapping a child that exports a partial `edge_part(a_pin, "top")` column and
@@ -164,18 +164,18 @@ def _draw_subcell_wrapper_refusal(diagram_path: Path, pdk: str) -> str:
 
 
 def _continued_vdd_without_offers(base_source: str, terminal_name: str) -> str:
-    """Export `terminal(terminal_name, source = "vdd.rail", continues = True)` directly without VDD offers."""
+    """Export `route_point(terminal_name, source = "vdd.rail", continues = True)` directly without VDD offers."""
     old_left = (
         "    segment(\n"
         '        "vdd_to_l",\n'
-        '        terminal("vdd_el", source = "vdd.rail", continues = True),\n'
+        '        route_point("vdd_el", source = "vdd.rail", continues = True),\n'
         '        boundary("vdd_bl", layer = "m1", side = "left"),\n'
         '        layer = "m1",\n'
         '        direction = "left",\n'
         "    )\n"
     )
     new_left = (
-        f'    vdd_left_term = terminal("{terminal_name}", source = "vdd.rail", continues = True)\n'
+        f'    vdd_left_term = route_point("{terminal_name}", source = "vdd.rail", continues = True)\n'
         "    segment(\n"
         '        "vdd_to_l",\n'
         "        vdd_left_term,\n"

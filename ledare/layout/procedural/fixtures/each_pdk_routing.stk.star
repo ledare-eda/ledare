@@ -20,6 +20,6 @@ def layout():
     column = segment("vss_column", track.spine, top, layer = "m2", direction = "right")
     [bias] = gate(tail, net("bias"))
     reach = access("bias_reach", bias, layer = "m2", side = "down")
-    rail_pin = terminal("ground_pin", source = "ground.rail")
+    rail_pin = route_point("ground_pin", source = "ground.rail")
     left_of(reach.landing, top)
     return interface(exports = [expose(port("vss"), rail_pin)])

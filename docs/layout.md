@@ -645,11 +645,11 @@ placed = place_rows([
 `place_rows` checks the rows before it draws them, and refuses rows that break
 the rules above, listing each problem after its row, then the rows as it took
 them. Placement produces the placed rows (`Rows` in `rows/placed.proto`,
-`NativeRows` in Python rows tests, and `placed.pins` in a procedural layout):
-each row's contacts, rails and terminals, which a diagram's joins name and its
-routing joins, its bounds and its envelope, the fingers it drew and the dummies.
-Gaps between rows are as near as the rules allow (`auto`), which the lowering
-widens as far as the routing needs, unless the block states them
+`NativeRows` in Python rows tests, and `placed.contacts` in a procedural
+layout): each row's contacts, rails and terminals, which a diagram's joins name
+and its routing joins, its bounds and its envelope, the fingers it drew and the
+dummies. Gaps between rows are as near as the rules allow (`auto`), which the
+lowering widens as far as the routing needs, unless the block states them
 ([Gaps between rows](#gaps-between-rows)). `place_rows` also places frames of
 such rows side by side, each about an axis of its own
 ([Frames side by side](#frames-side-by-side)).
@@ -972,8 +972,8 @@ placed = place_rows([
     row("pair", "M1 | M2", sd = "up"),
     rail("vss", net("vss")),
 ])
-r1a = placed.pins["loads.R1.a"]    # terminal a of R1
-body = placed.pins["loads.rail"]   # the tap's rail, the resistors' body
+r1a = placed.contacts["loads.R1.a"]    # terminal a of R1
+body = placed.contacts["loads.rail"]   # the tap's rail, the resistors' body
 ```
 
 To lay a mirrored pair of resistors across, declare `turned` before
@@ -1054,7 +1054,7 @@ placed = place_rows([
     capacitors("cc", "CC", contacts = "left"),
     resistors("rz", "RZ", tap = "down"),
 ])
-a = placed.pins["cc.CC.a"]  # over the top plates
+a = placed.contacts["cc.CC.a"]  # over the top plates
 ```
 
 To turn the capacitor 90° counterclockwise (putting the bottom plate's cuts,
@@ -1204,7 +1204,7 @@ placed = place_rows([
     capacitor_units("lower", "C0 C1", legs = "down", turned = {part("C0"): 180}),
     rail("tie", net("vss")),
 ])
-foot = placed.pins["lower.C1.b.0"]  # the leg's foot
+foot = placed.contacts["lower.C1.b.0"]  # the leg's foot
 ```
 
 - Its places stand at one pitch, the units' extent across as drawn and the
@@ -2004,8 +2004,8 @@ net and its cathode the well's, a supply.
 ```
 
 among a drawn schematic's `parts`, with `wires` or `labels` connecting its anode
-`pin("D1.a")` and cathode `pin("D1.c")` (for example
-`label(net("vss"), at = pin("D1.a"))` and `label(net("g"), at = pin("D1.c"))`,
+`term("D1.a")` and cathode `term("D1.c")` (for example
+`label(net("vss"), at = term("D1.a"))` and `label(net("g"), at = term("D1.c"))`,
 [schematic_format.md](schematic_format.md)), or, in a script,
 `diode("D1", "ndiode", a = net("vss"), c = net("g"), w = 2000, l = 2000)`.
 

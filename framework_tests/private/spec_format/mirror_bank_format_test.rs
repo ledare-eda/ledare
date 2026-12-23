@@ -282,8 +282,8 @@ fn the_coupling_adds_its_aggressors() {
 fn a_wire_pin_must_exist_on_its_element() {
     assert_eq!(
         bench_with(
-            "wire(net(\"ibias\"), [pin(\"IBIAS.n\"), pin(\"DUT.ibias\")]),",
-            "wire(net(\"ibias\"), [pin(\"IBIAS.x\"), pin(\"DUT.ibias\")]),",
+            "wire(net(\"ibias\"), [term(\"IBIAS.n\"), port(\"DUT.ibias\")]),",
+            "wire(net(\"ibias\"), [term(\"IBIAS.x\"), port(\"DUT.ibias\")]),",
         ),
         [
             "mirror_bank.bench:16:9: pin `n` of `IBIAS` is on no net: connect it with a wire, a label, or a port flag",

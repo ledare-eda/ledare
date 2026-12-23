@@ -6,9 +6,9 @@ layout(
         exports = [
             expose(port("vdd"), w_vdd),
             expose(port("vss"), w_vss),
-            forward(pin("XC.clk")),
-            forward(pin("XC.outn")),
-            forward(pin("XC.outp")),
+            forward(port("XC.clk")),
+            forward(port("XC.outn")),
+            forward(port("XC.outp")),
         ],
     ),
     frames = [

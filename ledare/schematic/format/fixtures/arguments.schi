@@ -16,7 +16,7 @@ schematic(
     parts = {"M1": nmos("core", size = p().input, at = (10, 10), doc = "M1.", doc = "Again.")},
     intents = [
         dummy_switch(part("MD"), switch = part("M1"), ratio = 1),
-        forward_biased(pin("M1.d")),
+        forward_biased(term("M1.d")),
         symmetric(part("M1")),
         mirrored(part("M1"), part("M2"), part("M3")),
         sensitive(net("a"), why = "a net"),

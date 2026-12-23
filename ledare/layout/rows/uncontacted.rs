@@ -32,7 +32,7 @@ use crate::planning::MosRow;
 /// exactly two terminals, the source or the drain of a MOSFET each (rule 2),
 /// two MOSFETs of one gate each in the whole layout, their fingers times
 /// their multiplier 1, so that the net stands in one region (rule 3). A
-/// gate, a bulk, a passive's end, a diode's, an instance's pin or an ideal
+/// gate, a bulk, a passive's end, a diode's, an instance's port or an ideal
 /// element's terminal on a net is a third thing to join, and so is a
 /// MOSFET's other terminal on it.
 pub fn series_nodes(module: &Module) -> BTreeMap<String, [String; 2]> {
@@ -129,7 +129,7 @@ impl Circuit {
 /// that no tap row takes of `taps`, the nets of the tap rows of the whole
 /// request, every frame's of a `place_frames` request (native/frames.rs's
 /// `frames_placed`): a tap row of a net, a ring's among them, is a third
-/// thing to join on it, as a gate, a bulk or an instance's pin is (rule 2),
+/// thing to join on it, as a gate, a bulk or an instance's port is (rule 2),
 /// which the module doesn't hold where the net is no device's bulk, as an
 /// outer ring's net that is no port. The rows know the taps that they place
 /// together, so a tap row on the net in another placement, a parent's of a

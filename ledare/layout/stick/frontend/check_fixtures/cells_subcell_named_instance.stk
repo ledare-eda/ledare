@@ -12,10 +12,16 @@ def X1():
     return layout(
         interface = interface(
             exports = [
-                forward(pin("X1.a")),
-                forward(pin("X2.y")),
-                expose(net("vdd"), sites = {"x1": site(pin("X1.vdd")), "x2": site(pin("X2.vdd"))}),
-                expose(net("vss"), sites = {"x1": site(pin("X1.vss")), "x2": site(pin("X2.vss"))}),
+                forward(port("X1.a")),
+                forward(port("X2.y")),
+                expose(
+                    net("vdd"),
+                    sites = {"x1": site(port("X1.vdd")), "x2": site(port("X2.vdd"))},
+                ),
+                expose(
+                    net("vss"),
+                    sites = {"x1": site(port("X1.vss")), "x2": site(port("X2.vss"))},
+                ),
             ],
         ),
         frames = [

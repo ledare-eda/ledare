@@ -16,9 +16,9 @@ def unit(i, a, b):
     """
     name = "R%d" % i
     place_rows([resistors("r", name, tap = "down")])
-    ta = terminal("a", source = "r.%s.a" % name)
-    tb = terminal("b", source = "r.%s.b" % name)
-    body = terminal("body", source = "r.rail")
+    ta = route_point("a", source = "r.%s.a" % name)
+    tb = route_point("b", source = "r.%s.b" % name)
+    body = route_point("body", source = "r.rail")
     if b == "vss":
         ports = [expose(net(a), ta), expose(net("vss"), sites = {"b": tb, "body": body})]
     else:

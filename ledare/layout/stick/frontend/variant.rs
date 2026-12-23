@@ -1806,7 +1806,7 @@ pub struct Cells {
     /// The subcell that it places alone, by name, if it places one.
     pub subcell: Option<String>,
     /// Of a subcell's row, the nets of the pins that its subcell makes, each
-    /// once, sorted: its contacts, as an instance's pins on its connections'
+    /// once, sorted: its contacts, as an instance's ports on its connections'
     /// nets are a row of instances' (stick_format.md, "Subcells").
     pub exports: Vec<String>,
     /// The tracks that may lie over it, above its middle, top to bottom.
@@ -2634,7 +2634,7 @@ impl PortDecl {
                 instance,
                 child_port,
                 from_group: None,
-            } => format!("`forward(pin(\"{instance}.{child_port}\"))`"),
+            } => format!("`forward(port(\"{instance}.{child_port}\"))`"),
             PortBody::Forward {
                 instance,
                 child_port,
@@ -2661,7 +2661,7 @@ pub enum PortBody {
         /// Source span of the `sites` dictionary.
         range: Span,
     },
-    /// Whole-pin forward (`forward(pin("X.p"))` or one expanded member of
+    /// Whole-pin forward (`forward(port("X.p"))` or one expanded member of
     /// `forward_group(part("X"), "group")`).
     Forward {
         /// Direct schematic instance name (`X`).
@@ -2725,7 +2725,7 @@ pub enum AccessExpr {
         /// Call span.
         range: Span,
     },
-    /// Selected direct child site (`site(pin("X1.vdd")[, key = "k"])`).
+    /// Selected direct child site (`site(port("X1.vdd")[, key = "k"])`).
     Site {
         /// Child instance pin and optional site key.
         pin: PinEntry,
@@ -2815,7 +2815,7 @@ pub struct LandmarkDecl {
 pub enum MidlineSource {
     /// Resolved local wire, column, rail, or straight strap.
     Conductor(Id, Span),
-    /// Direct child site (`site(pin("X1.y")[, key = "k"])`).
+    /// Direct child site (`site(port("X1.y")[, key = "k"])`).
     Site {
         /// Child instance pin and optional site key.
         pin: PinEntry,

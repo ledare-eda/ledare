@@ -54,7 +54,7 @@ def _supplies(precharge, input, latch_n, latch_p):
     others off it as the sizes put them (`joints`, by x). Gives the straps
     and the pins, by the row's name.
     """
-    joints = {0: terminal("ground_center", source = "vss.rail")}
+    joints = {0: route_point("ground_center", source = "vss.rail")}
     straps = {}
     pins = {}
     for row, signal, tap, side in [
@@ -71,7 +71,7 @@ def _supplies(precharge, input, latch_n, latch_p):
             if signal == net("vss") and x in joints:
                 at_pin = joints[x]
             else:
-                at_pin = terminal("%s.rail%d" % (name, i), source = tap + ".rail")
+                at_pin = route_point("%s.rail%d" % (name, i), source = tap + ".rail")
                 if signal == net("vss"):
                     joints[x] = at_pin
             pins[name].append(at_pin)
@@ -145,10 +145,10 @@ def _supply(rows, straps, rails, about):
         adjacent = "precharge" if name == "vdd_bottom" else "latch_p"
         outer = straps[adjacent][-1]
         required = outer.start.rect.cx + half_wire + r.drawn_space("m1") + pad_width
-        separate = required <= rows.pins[name + ".rail"].rect.x1
+        separate = required <= rows.contacts[name + ".rail"].rect.x1
         if separate:
-            at_pin = terminal(name + ".contact", source = name + ".rail")
-            mates[at_pin] = terminal(name + ".contact.mate", source = name + ".rail")
+            at_pin = route_point(name + ".contact", source = name + ".rail")
+            mates[at_pin] = route_point(name + ".contact.mate", source = name + ".rail")
         else:
             # A narrow rail has no lane beyond its outer diffusion strap:
             # m1 from that joint, lifted outside the native rail.

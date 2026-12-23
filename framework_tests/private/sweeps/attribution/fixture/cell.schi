@@ -26,16 +26,16 @@ schematic(
         "MN": nmos("core", w = 1000, l = 280, at = (10, 12)),
     },
     wires = [
-        wire(net("a"), [port("a"), x(6), pin("MP.g")]),
-        wire(net("a"), [(6, 9), pin("MN.g")]),
-        wire(net("y"), [pin("MP.d"), pin("MN.d")]),
+        wire(net("a"), [port("a"), x(6), term("MP.g")]),
+        wire(net("a"), [(6, 9), term("MN.g")]),
+        wire(net("y"), [term("MP.d"), term("MN.d")]),
         wire(net("y"), [(10, 9), port("y")]),
     ],
     labels = [
-        label(net("vdd"), at = pin("MP.s")),
-        label(net("vdd"), at = pin("MP.b")),
-        label(net("vss"), at = pin("MN.s")),
-        label(net("vss"), at = pin("MN.b")),
+        label(net("vdd"), at = term("MP.s")),
+        label(net("vdd"), at = term("MP.b")),
+        label(net("vss"), at = term("MN.s")),
+        label(net("vss"), at = term("MN.b")),
     ],
     doc = "Minimal gf180mcuD inverter for sweep attribution fixture.",
 )

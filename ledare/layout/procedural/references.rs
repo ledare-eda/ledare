@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What a script names of its block's circuit: the words of the kinds,
-//! `net`, `pin`, `part`, `port` and `port_group`, and what the other words
+//! `net`, `term`, `part`, `port` and `port_group`, and what the other words
 //! read their references by (proposals/done/explicit_references.md).
 //!
-//! A net, a pin and a part are of the block's own schematic, which a private
+//! A net, a part and a part's terminal or port are of the block's own schematic, which a private
 //! subcell's run reads whole, so each is looked up where its word is called,
 //! and one that the schematic hasn't is refused there. A part may be a path
 //! into a placed block, which the words that take one say. A port is the
@@ -21,8 +21,8 @@ use circuit_references::Leaf;
 use circuit_rust_proto::ledare::module::Body;
 use circuit_rust_proto::ledare::{Module, Netlist, Package, Port, port};
 use procedural_host::{
-    Call, Circuit, Field, Host, Record, ReferenceValue, nearest, no_keywords, record_value,
-    reference_of, references_of, spelled, str_of,
+    Call, Circuit, Field, Host, Record, ReferenceValue, nearest, no_keywords, pin_refused,
+    record_value, reference_of, references_of, spelled, str_of,
 };
 use reference_kinds::{Kind, Reach, Reference, Wanted};
 use starlark::environment::GlobalsBuilder;
@@ -59,13 +59,13 @@ pub(crate) fn crossing_of(call: &Call, word: &str, value: Value) -> starlark::Re
     let what = format!("`{word}`'s `port`");
     if let Some(ReferenceValue { reference, .. }) = ReferenceValue::from_value(value) {
         let why = match (kind, reference.kind) {
-            (Kind::Net, Kind::Port) => format!(
+            (Kind::Net, Kind::OwnPort) => format!(
                 "a subcell has no ports: name the net that leaves it, `{}`",
                 Kind::Net.written(&reference.name)
             ),
-            (Kind::Port, Kind::Net) => format!(
+            (Kind::OwnPort, Kind::Net) => format!(
                 "the block's own layout names a port that its schematic declares, `{}`",
-                Kind::Port.written(if reference.name.contains('.') {
+                Kind::OwnPort.written(if reference.name.contains('.') {
                     "inp"
                 } else {
                     &reference.name
@@ -86,7 +86,7 @@ pub(crate) fn crossing_kind(inputs: &Inputs) -> Kind {
     if inputs.part().is_some() {
         Kind::Net
     } else {
-        Kind::Port
+        Kind::OwnPort
     }
 }
 
@@ -155,7 +155,7 @@ fn found(inputs: &Inputs, reference: &Reference) -> Result<(), String> {
             Some(why) => Err(why),
         },
         Kind::Part => part_found(inputs.package(), module, reference),
-        Kind::Pin => pin_found(module, reference),
+        Kind::Terminal | Kind::PartPort => connection_found(module, reference),
         _ => Ok(()),
     }
 }
@@ -215,26 +215,24 @@ fn part_found(package: &Package, module: &Module, reference: &Reference) -> Resu
     Ok(())
 }
 
-/// Finds the part and its pin that `reference` names in `module`.
-fn pin_found(module: &Module, reference: &Reference) -> Result<(), String> {
+/// Finds the part and its terminal or port that `reference` names in `module`,
+/// and refuses the word of the one where the part has the other.
+fn connection_found(module: &Module, reference: &Reference) -> Result<(), String> {
     let Ok(Leaf::Pin(pin)) = Leaf::parse(&reference.name) else {
-        return Err(format!("`{reference}` names no pin"));
+        return Err(format!("`{reference}` names no connection of a part"));
     };
     let Some(netlist) = netlist(module) else {
         return Ok(());
     };
-    let pins: Vec<&str> = if let Some(device) = netlist.devices.iter().find(|d| d.name == pin.part)
-    {
-        (circuit::devices::terminals(device).unwrap_or_default())
-            .into_iter()
-            .map(|(terminal, _)| terminal)
-            .collect()
-    } else if let Some(instance) = netlist.instances.iter().find(|i| i.name == pin.part) {
-        instance
-            .connections
-            .iter()
-            .map(|c| c.port.as_str())
-            .collect()
+    let device = netlist.devices.iter().find(|d| d.name == pin.part);
+    let instance = netlist.instances.iter().find(|i| i.name == pin.part);
+    let (pins, had): (Vec<&str>, &str) = if let Some(device) = device {
+        let terminals = circuit::devices::terminals(device).unwrap_or_default();
+        let names = terminals.into_iter().map(|(terminal, _)| terminal);
+        (names.collect(), "terminal")
+    } else if let Some(instance) = instance {
+        let names = instance.connections.iter().map(|c| c.port.as_str());
+        (names.collect(), "port")
     } else {
         let hint = match nearest(pin.part, parts(module)) {
             Some(near) => format!(": the nearest is `{near}`"),
@@ -245,11 +243,14 @@ fn pin_found(module: &Module, reference: &Reference) -> Result<(), String> {
             module.name, pin.part
         ));
     };
+    if let Some(why) = (reference.kind).mistaken(&reference.name, pin.part, instance.is_some()) {
+        return Err(why);
+    }
     if pins.contains(&pin.pin) {
         return Ok(());
     }
     Err(format!(
-        "`{reference}`: {} has no pin {:?}, of {}",
+        "`{reference}`: {} has no {had} {:?}, of {}",
         pin.part,
         pin.pin,
         pins.join(", ")
@@ -316,7 +317,7 @@ fn own_member(port: &Port) -> Record {
 }
 
 /// A member of a child's group: its name in the child, the net of the
-/// parent's that it is on, None where it is open, its pin, and what the
+/// parent's that it is on, None where it is open, its port of the part, and what the
 /// child's declaration says, whose names are the child's.
 fn child_member(member: &InstancePortMember) -> Record {
     let mut record = vec![
@@ -325,7 +326,7 @@ fn child_member(member: &InstancePortMember) -> Record {
             "net",
             (member.net).map_or(Field::None, |net| reference(Kind::Net, net)),
         ),
-        ("pin", reference(Kind::Pin, &member.pin)),
+        ("port", reference(Kind::PartPort, &member.pin)),
     ];
     record.extend(declared(member.port));
     record
@@ -391,14 +392,13 @@ pub(crate) fn reference_words(builder: &mut GlobalsBuilder) {
         looked_up(eval, Kind::Net, Reach::Local, name, kwargs)
     }
 
-    /// A pin of the block's schematic, `"X1.a"`: an instance's, or a
-    /// device's terminal.
-    fn pin<'v>(
+    /// A terminal of a device of the block's schematic, `"M1.d"`.
+    fn term<'v>(
         #[starlark(require = pos)] name: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        looked_up(eval, Kind::Pin, Reach::Local, name, kwargs)
+        looked_up(eval, Kind::Terminal, Reach::Local, name, kwargs)
     }
 
     /// A part of the block's schematic, a device or an instance, or by its
@@ -412,7 +412,18 @@ pub(crate) fn reference_words(builder: &mut GlobalsBuilder) {
         looked_up(eval, Kind::Part, Reach::Inside, name, kwargs)
     }
 
-    /// A port of the block, by its name or by its net.
+    /// No word of the host's: refused with those that a pin is called by.
+    fn pin<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let _ = kwargs;
+        Err(pin_refused(&Call::new(eval), name))
+    }
+
+    /// A port: of an instance of the block's schematic, `"X1.y"`, or the
+    /// block's own, by its name or by its net.
     fn port<'v>(
         #[starlark(require = pos)] name: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -421,12 +432,24 @@ pub(crate) fn reference_words(builder: &mut GlobalsBuilder) {
         let call = Call::new(eval);
         no_keywords(&call, "port", kwargs)?;
         let reference = match ReferenceValue::from_value(name) {
-            Some(given) if given.reference.kind == Kind::Net => Reference {
-                kind: Kind::Port,
-                name: given.reference.name.clone(),
-            },
-            _ => spelled(&call, Kind::Port, Reach::Local, name)?,
+            Some(given) if given.reference.kind == Kind::Net => {
+                let name = &given.reference.name;
+                Kind::OwnPort.check(name, Reach::Local).map_err(|_| {
+                    call.fail(format!(
+                        "`port` is given `{}`, an internal net, which is no port of the block",
+                        given.reference
+                    ))
+                })?;
+                Reference {
+                    kind: Kind::OwnPort,
+                    name: name.clone(),
+                }
+            }
+            _ => spelled(&call, Kind::OwnPort, Reach::Local, name)?,
         };
+        if reference.kind == Kind::PartPort {
+            found(Layout::of(call.host).inputs, &reference).map_err(|why| call.fail(why))?;
+        }
         Ok(eval.heap().alloc(ReferenceValue::new(reference)))
     }
 

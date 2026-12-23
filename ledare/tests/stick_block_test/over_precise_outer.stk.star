@@ -22,5 +22,5 @@ def layout():
     elif p().statement == "equal":
         same_metal([part(x) for x in members], coverage = "equal")
     return interface(
-        exports = [forward(pin("X3." + signal)) for signal in ["d1", "d2", "g", "s", "a", "n"]],
+        exports = [forward(port("X3." + signal)) for signal in ["d1", "d2", "g", "s", "a", "n"]],
     )

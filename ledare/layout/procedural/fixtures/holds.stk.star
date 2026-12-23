@@ -22,7 +22,7 @@ def layout():
         tail,
         ground,
     ])
-    contact = terminal("strap.pin", source = "ground.rail")
+    contact = route_point("strap.pin", source = "ground.rail")
     landing = via("strap_ground", bottom = "m1", top = "m2", at = contact)
     within(landing, rail_bound(ground), end = "right", layers = ["m1"])
     foot = via("foot", bottom = "m2", top = "m3")
@@ -31,7 +31,7 @@ def layout():
     column = segment("column", foot, edge, layer = "m3", direction = "up")
     for held in [tail, pair, loads, top]:
         within(column, bound(held), points = True)
-    [outp] = [name for name in rows.pins if name.startswith("pair.outp.sd.")]
+    [outp] = [name for name in rows.contacts if name.startswith("pair.outp.sd.")]
     left_of(support(outp), column, own = True)
     top_to_bottom()
     alike([(loads, pair), (pair, tail)], why = "the pair's gaps, alike above and below")

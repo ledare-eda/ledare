@@ -35,7 +35,7 @@ use crate::recorder::Recorder;
 use crate::references::{name_of, net_value};
 use crate::rows::rect_value;
 
-/// `site(pin("X1.vdd"), key = "top")`, a reference used in `only` / `without` pin filters.
+/// `site(port("X1.vdd"), key = "top")`, a reference used in `only` / `without` pin filters.
 #[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
 pub(crate) struct SiteRefValue {
@@ -51,10 +51,10 @@ impl fmt::Display for SiteRefValue {
         match &self.site {
             Some(key) => write!(
                 f,
-                "site(pin(\"{}.{}\"), key = {:?})",
+                "site(port(\"{}.{}\"), key = {:?})",
                 self.device, self.terminal, key
             ),
-            None => write!(f, "site(pin(\"{}.{}\"))", self.device, self.terminal),
+            None => write!(f, "site(port(\"{}.{}\"))", self.device, self.terminal),
         }
     }
 }
@@ -374,8 +374,8 @@ fn placed_instance_methods(builder: &mut MethodsBuilder) {
 
 starlark::methods_static!(pub(crate) PLACED_INSTANCE_METHODS = placed_instance_methods);
 
-/// Return value of `place_rows(...)`: exposes legacy `.pins` dict and
-/// `.cell(...)` for a placed child of the block or a placed subcell.
+/// Return value of `place_rows(...)`: the rows' contacts by name, `.contacts`,
+/// and `.cell(...)` for a placed child of the block or a placed subcell.
 #[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
 pub(crate) struct PlacedRowsValue {
@@ -627,9 +627,9 @@ pub(crate) fn subcell_landmarks_hint(inputs: &Inputs, sub_name: &str) -> Option<
 
 #[starlark_module]
 fn placed_rows_methods(builder: &mut MethodsBuilder) {
-    /// Legacy `.pins` dict: every placed pin by name with `{name, net, layer, rect}`.
+    /// Every contact of the placed rows by name with `{name, net, layer, rect}`.
     #[starlark(attribute)]
-    fn pins<'v>(this: &PlacedRowsValue, heap: Heap<'v>) -> starlark::Result<Value<'v>> {
+    fn contacts<'v>(this: &PlacedRowsValue, heap: Heap<'v>) -> starlark::Result<Value<'v>> {
         let entries = this.rows.pins.iter().map(|pin| {
             let shape = pin.shape.as_option().cloned().unwrap_or_default();
             let rect = shape.rect.as_option().cloned().unwrap_or_default();

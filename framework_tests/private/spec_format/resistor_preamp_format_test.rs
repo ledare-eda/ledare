@@ -165,12 +165,12 @@ fn each_node_is_labelled_by_its_name() {
 #[test]
 fn a_wire_pin_must_exist_on_its_element() {
     let bench = text("BENCH");
-    let old = "wire(net(\"inp\"), [pin(\"VINP.p\"), pin(\"DUT.inp\")]),";
+    let old = "wire(net(\"inp\"), [term(\"VINP.p\"), port(\"DUT.inp\")]),";
     assert!(bench.contains(old), "{old:?} is in the bench");
     let refused = diagnostics(
         &bench.replacen(
             old,
-            "wire(net(\"inp\"), [pin(\"VINP.x\"), pin(\"DUT.inp\")]),",
+            "wire(net(\"inp\"), [term(\"VINP.x\"), port(\"DUT.inp\")]),",
             1,
         ),
         &text("SPEC"),

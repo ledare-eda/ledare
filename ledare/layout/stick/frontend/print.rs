@@ -446,7 +446,7 @@ fn port_entry(entry: &PortEntry) -> P {
         PortEntry::Port(port) => port_decl(port),
         PortEntry::Forward(fwd) => call(
             "forward",
-            vec![named(Circuit::Pin, &fwd.pin)],
+            vec![named(Circuit::PartPort, &fwd.pin)],
             Keywords::new().entry(&fwd.entry),
         ),
         PortEntry::ForwardGroup(fg) => {
@@ -496,7 +496,7 @@ fn port_decl(port: &PortDecl) -> P {
 fn site_entry(pin: &PinEntry) -> P {
     call(
         "site",
-        vec![P::Text(Circuit::Pin.written(&pin.name()))],
+        vec![P::Text(pin.kind.written(&pin.name()))],
         Keywords::new()
             .p("key", pin.site.as_ref().map(string))
             .done(),
@@ -653,7 +653,7 @@ fn connect_decl(c: &ConnectDecl) -> P {
     };
     call(
         "connect",
-        vec![named(Circuit::Port, &c.port)],
+        vec![named(Circuit::OwnPort, &c.port)],
         kw.entry(&c.entry),
     )
 }
@@ -890,7 +890,7 @@ fn pin_filter(filter: &Option<PinFilter>) -> Option<(&'static str, P)> {
                 .sorted_pins()
                 .into_iter()
                 .map(|p| match &p.site {
-                    None => P::Text(Circuit::Pin.written(&p.name())),
+                    None => P::Text(p.kind.written(&p.name())),
                     Some(_) => site_entry(p),
                 })
                 .collect(),

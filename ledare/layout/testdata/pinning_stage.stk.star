@@ -24,14 +24,14 @@ def layout():
     pa_acc = access("pmos.a.gate.access", gate(pmos, net("a"))[0], layer = "m2", side = "down")
     ny_acc = access("nmos.y.sd.access", contacts(nmos, net("y"))[0], layer = "m3", side = "down")
 
-    vdd_r = terminal("vdd.rail.0", source = "vdd.rail")
-    vss_r = terminal("vss.rail.1", source = "vss.rail")
+    vdd_r = route_point("vdd.rail.0", source = "vdd.rail")
+    vss_r = route_point("vss.rail.1", source = "vss.rail")
     segment("pmos.vdd.sd.strap", contacts(pmos, net("vdd"))[0], vdd_r, layer = "m1", direction = "up")
     segment("nmos.vss.sd.strap", contacts(nmos, net("vss"))[0], vss_r, layer = "m1", direction = "down")
 
-    vdd_end = terminal("vdd.rail.left.end", source = "vdd.rail")
+    vdd_end = route_point("vdd.rail.left.end", source = "vdd.rail")
     vdd_land = via("vdd.landing", bottom = "m1", top = "m3")
-    vss_end = terminal("vss.rail.right.end", source = "vss.rail")
+    vss_end = route_point("vss.rail.right.end", source = "vss.rail")
     vss_land = via("vss.landing", bottom = "m1", top = "m3")
     na_gate = gate(nmos, net("a"))[0]
     via_a = via("via.A.pmos+4", bottom = "m2", top = "m3")

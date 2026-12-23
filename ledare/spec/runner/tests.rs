@@ -341,19 +341,19 @@ fn a_testbench_refuses_a_driver_that_names_no_input_before_its_open_pins() {
         "DUT": dut(at = (28, 10)),
     },
     wires = [
-        wire(net("src"), [pin("VIN.p"), pin("XDRIVER.a")]),
-        wire(net("a"), [pin("XDRIVER.y"), x(22), pin("DUT.a")]),
+        wire(net("src"), [term("VIN.p"), port("XDRIVER.a")]),
+        wire(net("a"), [port("XDRIVER.y"), x(22), port("DUT.a")]),
     ],
     labels = [
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vdd"), at = pin("XDRIVER.vdd")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vdd"), at = pin("DUT.b")),
-        label(net("vss"), at = pin("VDD.n")),
-        label(net("vss"), at = pin("VIN.n")),
-        label(net("vss"), at = pin("XDRIVER.vss")),
-        label(net("vss"), at = pin("DUT.vss")),
-        label(net("y"), at = pin("DUT.y")),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vdd"), at = port("XDRIVER.vdd")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vdd"), at = port("DUT.b")),
+        label(net("vss"), at = term("VDD.n")),
+        label(net("vss"), at = term("VIN.n")),
+        label(net("vss"), at = port("XDRIVER.vss")),
+        label(net("vss"), at = port("DUT.vss")),
+        label(net("y"), at = port("DUT.y")),
     ],
 )
 
@@ -445,19 +445,19 @@ fn a_testbench_chains_a_childs_copies_through_the_childs_own_ports() {
         "DUT": dut(at = (28, 10)),
     },
     wires = [
-        wire(net("src"), [pin("VIN.p"), pin("XDRIVER.b")]),
-        wire(net("a"), [pin("XDRIVER.y"), x(22), pin("DUT.a")]),
+        wire(net("src"), [term("VIN.p"), port("XDRIVER.b")]),
+        wire(net("a"), [port("XDRIVER.y"), x(22), port("DUT.a")]),
     ],
     labels = [
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vdd"), at = pin("XDRIVER.vdd")),
-        label(net("vdd"), at = pin("XDRIVER.a")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vss"), at = pin("VDD.n")),
-        label(net("vss"), at = pin("VIN.n")),
-        label(net("vss"), at = pin("XDRIVER.vss")),
-        label(net("vss"), at = pin("DUT.vss")),
-        label(net("y"), at = pin("DUT.y")),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vdd"), at = port("XDRIVER.vdd")),
+        label(net("vdd"), at = port("XDRIVER.a")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vss"), at = term("VDD.n")),
+        label(net("vss"), at = term("VIN.n")),
+        label(net("vss"), at = port("XDRIVER.vss")),
+        label(net("vss"), at = port("DUT.vss")),
+        label(net("y"), at = port("DUT.y")),
     ],
 )
 
@@ -745,16 +745,16 @@ follower = fixture(
         "CL": capacitor(r().load, at = (28, 14)),
     },
     wires = [
-        wire(net("inp"), [pin("VIN.p"), pin("DUT.inp")]),
-        wire(net("out"), [pin("DUT.out"), pin("CL.a")]),
+        wire(net("inp"), [term("VIN.p"), port("DUT.inp")]),
+        wire(net("out"), [port("DUT.out"), term("CL.a")]),
     ],
     labels = [
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vss"), at = pin("VDD.n")),
-        label(net("vss"), at = pin("VIN.n")),
-        label(net("vss"), at = pin("DUT.vss")),
-        label(net("vss"), at = pin("CL.b")),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vss"), at = term("VDD.n")),
+        label(net("vss"), at = term("VIN.n")),
+        label(net("vss"), at = port("DUT.vss")),
+        label(net("vss"), at = term("CL.b")),
     ],
 )
 
@@ -767,15 +767,15 @@ open = fixture(
         "VIN": isource(level / q("2 ohm"), at = (6, 14)),
     },
     wires = [
-        wire(net("inp"), [pin("VIN.p"), pin("DUT.inp")]),
+        wire(net("inp"), [term("VIN.p"), port("DUT.inp")]),
     ],
     labels = [
-        label(net("out"), at = pin("DUT.out")),
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vss"), at = pin("VDD.n")),
-        label(net("vss"), at = pin("VIN.n")),
-        label(net("vss"), at = pin("DUT.vss")),
+        label(net("out"), at = port("DUT.out")),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vss"), at = term("VDD.n")),
+        label(net("vss"), at = term("VIN.n")),
+        label(net("vss"), at = port("DUT.vss")),
     ],
 )
 
@@ -3810,7 +3810,7 @@ fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
     let bench_with_probes = BENCH.split("measurements = {").next().unwrap().to_string()
         + r#"measurements = {
         "first": probe(follower, output = net("out"), probes = [net("DUT/tail")]),
-        "second": probe(follower, output = net("out"), probes = [pin("DUT/R1.b"), net("DUT/tail")]),
+        "second": probe(follower, output = net("out"), probes = [term("DUT/R1.b"), net("DUT/tail")]),
     },
 )
 "#;
@@ -3885,13 +3885,18 @@ fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
         ),
         (r#"net("DUT/out")"#, "'out' is a port of amp_0123456789ab"),
         (
-            r#"pin("DUT/R1.q")"#,
+            r#"term("DUT/R1.q")"#,
             "reading 'DUT/R1.q': 'q' isn't a terminal of 'R1', whose terminals are a, b",
+        ),
+        // R1 is a device, whose connections aren't ports.
+        (
+            r#"port("DUT/R1.b")"#,
+            r#"`port("DUT/R1.b")`: R1 is a device, whose connections are terminals: write `term("DUT/R1.b")`"#,
         ),
         // The block has a net named `R1.b`, and R1 a terminal b.
         (
             r#"net("DUT/R1.b")"#,
-            r#"`net("DUT/R1.b")` names a device's terminal or an instance's pin, whose voltage is read where it is: write `pin("DUT/R1.b")`"#,
+            r#"`net("DUT/R1.b")` names a device's terminal or an instance's port, whose voltage is read where it is: write `term("DUT/R1.b")`"#,
         ),
     ] {
         let bad_bench = BENCH.split("measurements = {").next().unwrap().to_string()
@@ -3966,7 +3971,7 @@ fn block_with_mosfet() -> BlockUnderTest {
 /// What planning `terminal`, a `ledare.Terminal`, of `block` gives: its
 /// errors, none where it plans.
 fn planned_terminal(block: &BlockUnderTest, terminal: &str) -> Vec<String> {
-    planned_naming(block, &format!("terminals = [pin(\"{terminal}\")]"))
+    planned_naming(block, &format!("terminals = [term(\"{terminal}\")]"))
 }
 
 /// `planned_terminal`, of `probe`, a reference as the bench writes it.
@@ -4110,7 +4115,7 @@ fn plan_resolves_a_terminal_of_an_extracted_block_through_its_schematic() {
     // A probe of a pin is refused so too, and one of the cards' own net,
     // whose name has a dot, is that net.
     assert!(
-        planned_probe(&extracted, "pin(\"DUT/M1.g\")")
+        planned_probe(&extracted, "term(\"DUT/M1.g\")")
             .iter()
             .any(|why| why.contains("a module of cards without its schematic")),
     );
@@ -4129,7 +4134,7 @@ fn plan_resolves_a_terminal_of_an_extracted_block_through_its_schematic() {
     assert!(
         planned_probe(&extracted, "net(\"DUT/M1.d\")")
             .iter()
-            .any(|why| why.contains("write `pin(\"DUT/M1.d\")`")),
+            .any(|why| why.contains("write `term(\"DUT/M1.d\")`")),
     );
     // Without the places of its fingers, the break finds no cut, and the
     // call's error says why, before any type runs.
@@ -4156,7 +4161,7 @@ fn plan_resolves_a_terminal_of_an_extracted_block_through_its_schematic() {
     // Which net the break cuts, by its module, for a reduction of the wiring
     // to keep whole; none of a schematic, whose breaks need no cut.
     let broken = |block: &BlockUnderTest| {
-        with_naming(block, "terminals = [pin(\"DUT/M1.g\")]", |check| {
+        with_naming(block, "terminals = [term(\"DUT/M1.g\")]", |check| {
             broken_nets(check, &Own::default())
         })
         .expect("plans")
@@ -4207,10 +4212,10 @@ fn sampled(switch: &str) -> String {
     } else {
         (
             format!("        \"SW\": {switch},\n"),
-            r#"        label(net("in"), at = pin("SW.a")),
-        label(net("held"), at = pin("SW.b")),
-        label(net("clock"), at = pin("SW.cp")),
-        label(net("vss"), at = pin("SW.cn")),
+            r#"        label(net("in"), at = term("SW.a")),
+        label(net("held"), at = term("SW.b")),
+        label(net("clock"), at = term("SW.cp")),
+        label(net("vss"), at = term("SW.cn")),
 "#,
         )
     };
@@ -4224,20 +4229,20 @@ fn sampled(switch: &str) -> String {
         "GSUM": vccs(q("1 mA") / q("1 V"), at = (42, 12)),
     }},
     labels = [
-{labels}        label(net("buffered"), at = pin("EBUF.p")),
-        label(net("vss"), at = pin("EBUF.n")),
-        label(net("held"), at = pin("EBUF.cp")),
-        label(net("vss"), at = pin("EBUF.cn")),
-        label(net("summed"), at = pin("GSUM.p")),
-        label(net("vss"), at = pin("GSUM.n")),
-        label(net("out"), at = pin("GSUM.cp")),
-        label(net("vss"), at = pin("GSUM.cn")),
-        label(net("buffered"), at = pin("DUT.inp")),
-        label(net("out"), at = pin("DUT.out")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vss"), at = pin("DUT.vss")),
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vss"), at = pin("VDD.n")),
+{labels}        label(net("buffered"), at = term("EBUF.p")),
+        label(net("vss"), at = term("EBUF.n")),
+        label(net("held"), at = term("EBUF.cp")),
+        label(net("vss"), at = term("EBUF.cn")),
+        label(net("summed"), at = term("GSUM.p")),
+        label(net("vss"), at = term("GSUM.n")),
+        label(net("out"), at = term("GSUM.cp")),
+        label(net("vss"), at = term("GSUM.cn")),
+        label(net("buffered"), at = port("DUT.inp")),
+        label(net("out"), at = port("DUT.out")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vss"), at = port("DUT.vss")),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vss"), at = term("VDD.n")),
     ],
 )
 

@@ -351,27 +351,31 @@ pub enum Half {
     Right,
 }
 
-/// One device or instance pin, optionally naming one site on a checked child
-/// block (declarations.proto's `PinRef`): `device` (such as `"X3"`), `terminal`
-/// (such as `"y"`), and optional `site` key (such as `"top"`).
+/// One terminal of a device or port of an instance, optionally naming one
+/// site on a checked child block (declarations.proto's `PinRef`): `device`
+/// (such as `"X3"`), `terminal` (such as `"y"`), and optional `site` key (such
+/// as `"top"`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PinRef {
     pub device: String,
     pub terminal: String,
+    /// Whether `device` is a block, whose `terminal` is a port.
+    pub block: bool,
     pub site: Option<String>,
 }
 
 impl PinRef {
-    /// Constructs a bare pin reference without a site key.
+    /// Constructs a port of an instance without a site key.
     pub fn bare(device: impl Into<String>, terminal: impl Into<String>) -> Self {
         Self {
             device: device.into(),
             terminal: terminal.into(),
+            block: true,
             site: None,
         }
     }
 
-    /// Constructs a keyed site, `site(pin("device.terminal"), key = "key")`.
+    /// Constructs a keyed site, `site(port("instance.port"), key = "key")`.
     pub fn keyed(
         device: impl Into<String>,
         terminal: impl Into<String>,
@@ -380,6 +384,7 @@ impl PinRef {
         Self {
             device: device.into(),
             terminal: terminal.into(),
+            block: true,
             site: Some(site.into()),
         }
     }
@@ -389,10 +394,12 @@ impl PinRef {
         format!("{}.{}", self.device, self.terminal)
     }
 
-    /// The reference that writes it in a filter list: `pin("X3.y")`, or
-    /// `site(pin("X3.y"), key = "top")` for a keyed site.
+    /// The reference that writes it in a filter list: `port("X3.y")` of an
+    /// instance, `term("R1.a")` of a device, or `site(port("X3.y"), key =
+    /// "top")` for a keyed site.
     pub fn code(&self) -> String {
-        let pin = format!("pin({})", quote(&self.pin_written()));
+        let word = if self.block { "port" } else { "term" };
+        let pin = format!("{word}({})", quote(&self.pin_written()));
         match &self.site {
             None => pin,
             Some(key) => format!("site({pin}, key = {})", quote(key)),
@@ -625,7 +632,7 @@ impl FilteredSites<'_> {
         let (candidates, keyword) = (self.candidates, self.keyword);
         if list.is_empty() {
             return Err(format!(
-                "{keyword} names no pin: give one or more as `pin(\"X1.y\")`"
+                "{keyword} names no pin: give one or more as `port(\"X1.y\")` or `term(\"R1.a\")`"
             ));
         }
         let mut seen_refs: BTreeSet<(&str, &str, Option<&str>)> = BTreeSet::new();
@@ -668,7 +675,7 @@ impl FilteredSites<'_> {
         let (net, keyword, scope) = (self.net, self.keyword, self.scope);
         if pin_ref.device.is_empty() || pin_ref.terminal.is_empty() {
             return Err(format!(
-                "{keyword} names {}: a pin is its part, a dot and its name, `pin(\"X1.y\")`",
+                "{keyword} names {}: a pin is its part, a dot and its name, `port(\"X1.y\")` or `term(\"R1.a\")`",
                 pin_ref.code()
             ));
         }
@@ -934,7 +941,7 @@ pub struct RowImage {
 
 /// A set of a meet's or a line-up's pins as the diagram writes it:
 /// `contact_set(left(arrays), net("topp"))` or
-/// `contact_set(cells, net("fb"), only = [pin("X3.y")])`.
+/// `contact_set(cells, net("fb"), only = [port("X3.y")])`.
 pub fn pins_repr(pins: &Pins) -> String {
     let row = match pins.half {
         Half::Whole => pins.row.clone(),

@@ -22,7 +22,7 @@ fn error(body: &str) -> String {
 }
 
 /// A row of CU's and CV's units, legs down, placed alone, and the
-/// terminals of CU's feet, `cu`, left to right.
+/// route points of CU's feet, `cu`, left to right.
 const UNITS: &str = "units = capacitor_units(\"units\", \"CU CV CU CV\", legs = \"down\"); \
 place_rows([units])\n\
                      cu = contacts(units, net(\"inp\"))";
@@ -325,7 +325,7 @@ fn to_junction(at_j: &str) -> String {
 /// run's checks ran, refusing the second foot, and refused no stub.
 fn held(found: &str) {
     assert!(
-        found.contains("the terminal `units.CU.b.1` meets nothing of the graph"),
+        found.contains("the route point `units.CU.b.1` meets nothing of the graph"),
         "{found}"
     );
     assert!(

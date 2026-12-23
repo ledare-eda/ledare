@@ -21,9 +21,9 @@ def layout():
         rail("ground", net("vss")),
     ])
 
-    rail_end = terminal("top_end", source = "top.rail", native_area = True)
-    auto = terminal("auto", source = "top.rail", native_area = "auto")
-    off = terminal("off", source = "ground.rail", native_area = False)
+    rail_end = route_point("top_end", source = "top.rail", native_area = True)
+    auto = route_point("auto", source = "top.rail", native_area = "auto")
+    off = route_point("off", source = "ground.rail", native_area = False)
     lead = junction("lead", layer = "m1")
     far = junction("far", layer = "m1")
     segment(

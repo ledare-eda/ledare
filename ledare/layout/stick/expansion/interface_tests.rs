@@ -660,7 +660,7 @@ fn between_joins_repeated_bracketed_endpoint_is_refused_and_distinct_bracketed_p
         ),
         (
             "contact_set and equivalent filtered contact_set",
-            r#"between_joins(w, contact_set(chain, net("mid"), only = [pin("R1.b"), pin("R2.a")]), contact_set(chain, net("mid")))"#,
+            r#"between_joins(w, contact_set(chain, net("mid"), only = [term("R1.b"), term("R2.a")]), contact_set(chain, net("mid")))"#,
         ),
     ] {
         let cs_errs = expanded(&make_doc(expr))
@@ -984,10 +984,10 @@ fn stick_expansion_whole_forwards_through_private_subcell_and_rejects_broken_cha
     return layout(
         interface = interface(
             exports = [
-                forward(pin("X1.a")),
-                forward(pin("X1.vdd")),
-                expose(net("mid"), site(pin("X1.y"))),
-                expose(net("vss"), sites = {"main": site(pin("X1.vss")), "aux": vss_aux}, optional_sites = ["aux"]),
+                forward(port("X1.a")),
+                forward(port("X1.vdd")),
+                expose(net("mid"), site(port("X1.y"))),
+                expose(net("vss"), sites = {"main": site(port("X1.vss")), "aux": vss_aux}, optional_sites = ["aux"]),
             ],
             landmarks = {"sig": landmark_of(part("X1"), "sig")},
         ),
@@ -1013,8 +1013,8 @@ fn stick_expansion_whole_forwards_through_private_subcell_and_rejects_broken_cha
 layout(
     interface = interface(
         exports = [
-            forward(pin("X1.a")),
-            forward(pin("X1.vdd")),
+            forward(port("X1.a")),
+            forward(port("X1.vdd")),
             expose(port("mid"), contact_set(w_row, net("mid"))),
             expose(port("vss"), contact_set(w_row, net("vss"), key = "main")),
             expose(port("inn"), p_inn),

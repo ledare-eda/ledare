@@ -295,11 +295,11 @@ fn a_first_round_holds_a_querys_terms_window_and_kinds() {
         .simulation
         .get_or_insert_default()
         .readings = vec!["DUT/M1.g".to_string()];
-    assert!(held_of("columns = [v(pin(\"DUT/M1.g\"))]", &read, None).is_empty());
+    assert!(held_of("columns = [v(term(\"DUT/M1.g\"))]", &read, None).is_empty());
     assert_eq!(
-        held_of("columns = [v(pin(\"DUT/M1.d\"))]", &read, None),
+        held_of("columns = [v(term(\"DUT/M1.d\"))]", &read, None),
         [
-            "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/M1.d), the voltage at a device's terminal or an instance's pin, which its simulation doesn't read, and which no probe or save of a net of that name is: its type probes DUT/mid, DUT/M1.g; a query that simulates saves it: query the test's measure with simulate"
+            "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/M1.d), the voltage at a device's terminal or an instance's port, which its simulation doesn't read, and which no probe or save of a net of that name is: its type probes DUT/mid, DUT/M1.g; a query that simulates saves it: query the test's measure with simulate"
         ]
     );
     // A type that probes a net named as M1's drain, `DUT/M1.d`, as the
@@ -308,9 +308,9 @@ fn a_first_round_holds_a_querys_terms_window_and_kinds() {
     // extracted net of that name is.
     let net = round_of(vec![tran()], &["DUT/M1.d"]);
     assert_eq!(
-        held_of("columns = [v(pin(\"DUT/M1.d\"))]", &net, None),
+        held_of("columns = [v(term(\"DUT/M1.d\"))]", &net, None),
         [
-            "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/M1.d), the voltage at a device's terminal or an instance's pin, which its simulation doesn't read, and which no probe or save of a net of that name is: its type probes DUT/M1.d; a query that simulates saves it: query the test's measure with simulate"
+            "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/M1.d), the voltage at a device's terminal or an instance's port, which its simulation doesn't read, and which no probe or save of a net of that name is: its type probes DUT/M1.d; a query that simulates saves it: query the test's measure with simulate"
         ]
     );
     assert!(held_of("columns = [v(extracted_net(\"DUT/M1.d\"))]", &net, None).is_empty());

@@ -26,15 +26,15 @@ schematic(
         ),
     },
     wires = [
-        wire(net("iin"), [pin("M1.d"), port("iin")]),
-        wire(net("iin"), [pin("M1.g"), pin("M2.g")]),
+        wire(net("iin"), [term("M1.d"), port("iin")]),
+        wire(net("iin"), [term("M1.g"), term("M2.g")]),
         wire(net("iin"), [(8, 6), x(12), y(10)]),
-        wire(net("iout"), [pin("M2.d"), port("iout")]),
-        wire(net("vss"), [pin("M1.s"), y(14), pin("M2.s")]),
+        wire(net("iout"), [term("M2.d"), port("iout")]),
+        wire(net("vss"), [term("M1.s"), y(14), term("M2.s")]),
     ],
     labels = [
-        label(net("vss"), at = pin("M1.b")),
-        label(net("vss"), at = pin("M2.b")),
+        label(net("vss"), at = term("M1.b")),
+        label(net("vss"), at = term("M2.b")),
         label(net("vss"), at = (12, 14)),
     ],
     intents = [

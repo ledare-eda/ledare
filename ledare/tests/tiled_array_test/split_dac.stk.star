@@ -156,5 +156,5 @@ def layout():
                 direction = "down",
             )
         ports.append(expose(port(signal), pins[0]))
-    ports.append(expose(port("vss"), terminal("tie.pin", source = "tie.rail")))
+    ports.append(expose(port("vss"), route_point("tie.pin", source = "tie.rail")))
     return interface(exports = ports)

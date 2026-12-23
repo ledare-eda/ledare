@@ -11,12 +11,12 @@ schematic(
         "MN": nmos("core", w = p().wn, l = p().l, at = (8, 6)),
     },
     wires = [
-        wire(net("a"), [port("a"), pin("MN.g")]),
-        wire(net("y"), [pin("MN.d"), port("y")]),
+        wire(net("a"), [port("a"), term("MN.g")]),
+        wire(net("y"), [term("MN.d"), port("y")]),
     ],
     labels = [
-        label(net("vss"), at = pin("MN.s")),
-        label(net("vss"), at = pin("MN.b")),
+        label(net("vss"), at = term("MN.s")),
+        label(net("vss"), at = term("MN.b")),
     ],
     doc = "Minimal fixture for external-repo generated proto imports in parameters_view.",
 )

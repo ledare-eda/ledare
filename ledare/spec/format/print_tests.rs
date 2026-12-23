@@ -143,7 +143,7 @@ fn the_format_s_fixtures_print_as_texts_that_read_back() {
     assert!(spec.contains("r().max_offset / process().threshold_gradient,"));
 }
 
-const UNTIDY_BENCH: &str = r#"follower=fixture(ground=net('vss'),labels=[label(net('vdd'),at=pin("VDD.p")),label(net("vdd"),at=pin('DUT.vdd')),label(net("vss"),at=pin("VDD.n")),label(net("vss"),at=pin("VIN.n")),label(net("vss"),at=pin("DUT.vss"))],wires=[wire(net('inp'),[pin("VIN.p"),pin("DUT.inp")]),wire(net("inp"),[pin("DUT.out")])],elements={"DUT":dut(at=(16,10),flip=False,turn=0),"VDD":vsource((condition().vdd),at=(6,4)),'VIN':vsource(condition() . vdd/2,ac=q('1 V'),at=(6,14),),},parameters=[common_mode:=parameter( 'V' )],doc='A follower.')
+const UNTIDY_BENCH: &str = r#"follower=fixture(ground=net('vss'),labels=[label(net('vdd'),at=term("VDD.p")),label(net("vdd"),at=port('DUT.vdd')),label(net("vss"),at=term("VDD.n")),label(net("vss"),at=term("VIN.n")),label(net("vss"),at=port("DUT.vss"))],wires=[wire(net('inp'),[term("VIN.p"),port("DUT.inp")]),wire(net("inp"),[port("DUT.out")])],elements={"DUT":dut(at=(16,10),flip=False,turn=0),"VDD":vsource((condition().vdd),at=(6,4)),'VIN':vsource(condition() . vdd/2,ac=q('1 V'),at=(6,14),),},parameters=[common_mode:=parameter( 'V' )],doc='A follower.')
 bench(measurements={"offset":amplifier_offset(follower,inp=net("inp"),held=net('out'),at=pvt(supply=1,temperature=27.0,corner="tt")),
 "gain":loop_gain(testbench(follower,common_mode=(condition().vdd)/2),currents=[source('VDD')],start=q("1 Hz")*1E0,per_decade=0x14,),})
 "#;
@@ -157,15 +157,15 @@ const TIDY_BENCH: &str = r#"follower = fixture(
         "VIN": vsource(condition().vdd / 2, ac = q("1 V"), at = (6, 14)),
     },
     wires = [
-        wire(net("inp"), [pin("VIN.p"), pin("DUT.inp")]),
-        wire(net("inp"), [pin("DUT.out")]),
+        wire(net("inp"), [term("VIN.p"), port("DUT.inp")]),
+        wire(net("inp"), [port("DUT.out")]),
     ],
     labels = [
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vss"), at = pin("VDD.n")),
-        label(net("vss"), at = pin("VIN.n")),
-        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vss"), at = term("VDD.n")),
+        label(net("vss"), at = term("VIN.n")),
+        label(net("vss"), at = port("DUT.vss")),
     ],
     doc = "A follower.",
 )
@@ -249,7 +249,7 @@ fn print_writes_the_canonical_text() {
     assert!(refused[0].message.starts_with("a comment:"));
 }
 
-const UNTIDY_PULSE: &str = r#"gate = fixture(ground = net("vss"), elements = {"DUT": dut(at = (16, 10)), "VG": vsource(q("0 V"), transient = pulse(q("0 V"), condition().vdd, period = 2 * q("21e-9 s"), width = (q("11e-9 s") - q("1e-9 s")) - q("100e-12 s"), fall = q("100e-12 s"), rise = q("100e-12 s"), delay = q("1e-9 s")), ac = q("1 V"), at = (6, 4)), "VH": vsource(q("0 V"), transient = pulse(q("0 V"), q("1 V"), delay = q("0 s"), rise = q("0 s"), fall = q("0 s"), width = q("0 s"), period = q("0 s")), at = (6, 14))}, wires = [wire(net("g"), [pin("VG.p"), pin("DUT.g")])], labels = [label(net("vss"), at = pin("VG.n")), label(net("vss"), at = pin("DUT.vss"))])
+const UNTIDY_PULSE: &str = r#"gate = fixture(ground = net("vss"), elements = {"DUT": dut(at = (16, 10)), "VG": vsource(q("0 V"), transient = pulse(q("0 V"), condition().vdd, period = 2 * q("21e-9 s"), width = (q("11e-9 s") - q("1e-9 s")) - q("100e-12 s"), fall = q("100e-12 s"), rise = q("100e-12 s"), delay = q("1e-9 s")), ac = q("1 V"), at = (6, 4)), "VH": vsource(q("0 V"), transient = pulse(q("0 V"), q("1 V"), delay = q("0 s"), rise = q("0 s"), fall = q("0 s"), width = q("0 s"), period = q("0 s")), at = (6, 14))}, wires = [wire(net("g"), [term("VG.p"), port("DUT.g")])], labels = [label(net("vss"), at = term("VG.n")), label(net("vss"), at = port("DUT.vss"))])
 
 bench(measurements = {})
 "#;
@@ -287,11 +287,11 @@ const TIDY_PULSE: &str = r#"gate = fixture(
         ),
     },
     wires = [
-        wire(net("g"), [pin("VG.p"), pin("DUT.g")]),
+        wire(net("g"), [term("VG.p"), port("DUT.g")]),
     ],
     labels = [
-        label(net("vss"), at = pin("VG.n")),
-        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = term("VG.n")),
+        label(net("vss"), at = port("DUT.vss")),
     ],
 )
 
@@ -313,7 +313,7 @@ fn a_sources_pulse_prints_after_its_ac_with_its_times_in_order() {
     assert_eq!(round_trips_bench(&bench), TIDY_PULSE);
 }
 
-const UNTIDY_PIECEWISE_LINEAR: &str = r#"gate = fixture(ground = net("vss"), elements = {"DUT": dut(at = (16, 10)), "VG": vsource(q("0 V"), transient = piecewise_linear([ (q("0 s"),q("0 V")) ,(q("1e-9 s"), q("0 V")),  (q("1e-9 s") + q("100e-12 s"), condition().vdd)]), at = (6, 4)), "VH": vsource(q("1 V"), transient = piecewise_linear([(q("0 s"), q("1 V"))]), at = (6, 14))}, wires = [wire(net("g"), [pin("VG.p"), pin("DUT.g")])], labels = [label(net("vss"), at = pin("VG.n")), label(net("vss"), at = pin("DUT.vss"))])
+const UNTIDY_PIECEWISE_LINEAR: &str = r#"gate = fixture(ground = net("vss"), elements = {"DUT": dut(at = (16, 10)), "VG": vsource(q("0 V"), transient = piecewise_linear([ (q("0 s"),q("0 V")) ,(q("1e-9 s"), q("0 V")),  (q("1e-9 s") + q("100e-12 s"), condition().vdd)]), at = (6, 4)), "VH": vsource(q("1 V"), transient = piecewise_linear([(q("0 s"), q("1 V"))]), at = (6, 14))}, wires = [wire(net("g"), [term("VG.p"), port("DUT.g")])], labels = [label(net("vss"), at = term("VG.n")), label(net("vss"), at = port("DUT.vss"))])
 
 bench(measurements = {})
 "#;
@@ -336,11 +336,11 @@ const TIDY_PIECEWISE_LINEAR: &str = r#"gate = fixture(
         "VH": vsource(q("1 V"), transient = piecewise_linear([(q("0 s"), q("1 V"))]), at = (6, 14)),
     },
     wires = [
-        wire(net("g"), [pin("VG.p"), pin("DUT.g")]),
+        wire(net("g"), [term("VG.p"), port("DUT.g")]),
     ],
     labels = [
-        label(net("vss"), at = pin("VG.n")),
-        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = term("VG.n")),
+        label(net("vss"), at = port("DUT.vss")),
     ],
 )
 
@@ -1072,9 +1072,10 @@ impl Maker {
     fn referred(&mut self, kind: Kind, drawn: &str) -> Reference {
         let names: &[&str] = match kind {
             Kind::Net => &["inp", "out", "vdd", "d[3]", "M1.d", "DUT/X1/mid"],
-            Kind::Pin => &["DUT.inp", "DUT/M1.g", "DUT/X1/X2.out"],
+            Kind::Terminal => &["VDD.p", "DUT/M1.g", "DUT/X1/M2.d"],
+            Kind::PartPort => &["DUT.inp", "DUT/X1.out", "DUT/X1/X2.out"],
             Kind::Part => &["X1", "M_2"],
-            Kind::Port | Kind::PortGroup | Kind::DutPortGroup => &["inp", "outputs"],
+            Kind::OwnPort | Kind::PortGroup | Kind::DutPortGroup => &["inp", "outputs"],
             Kind::Source => &["VDD", "VIN"],
             Kind::ExtractedNet => &["DUT/bias.t1", "DUT/a_12_30#"],
         };
@@ -1662,9 +1663,11 @@ impl Maker {
             .random
             .pick(&["a", "b", "p", "n", "y", "inp", "out", "vdd", "vss"]))
         .to_string();
+        let kind = Kind::connection(part == "DUT");
         PinRef {
             part,
             pin,
+            kind: crate::references::held(kind),
             place: self.place(),
             ..Default::default()
         }
@@ -2075,15 +2078,20 @@ impl Maker {
         // Of a kind that the word reads and the name has the form of, of which
         // a random string has none.
         let kinds: &[Kind] = if word == "v" {
-            &[Kind::Pin, Kind::ExtractedNet, Kind::Net]
+            &[
+                Kind::Terminal,
+                Kind::PartPort,
+                Kind::ExtractedNet,
+                Kind::Net,
+            ]
         } else {
-            &[Kind::Pin, Kind::Source]
+            &[Kind::Terminal, Kind::Source]
         };
         let formed: Vec<Kind> = (kinds.iter().copied())
             .filter(|kind| kind.check(&name, Reach::Inside).is_ok())
             .collect();
         let (kind, name) = match formed.as_slice() {
-            [] => (Kind::Pin, "DUT/X1.out".to_string()),
+            [] => (Kind::Terminal, "DUT/M1.d".to_string()),
             several => (several[chosen(&name) % several.len()], name),
         };
         let term = format!(
@@ -2404,7 +2412,7 @@ impl Maker {
                 typical: self.chance(50),
                 steered: if self.chance(50) {
                     let port = self.string();
-                    self.referred(Kind::Port, &port).into()
+                    self.referred(Kind::OwnPort, &port).into()
                 } else {
                     MessageField::none()
                 },
@@ -2428,7 +2436,7 @@ impl Maker {
                 steered: (0..self.below(3))
                     .map(|_| {
                         let port = self.string();
-                        self.referred(Kind::Port, &port)
+                        self.referred(Kind::OwnPort, &port)
                     })
                     .collect(),
                 doc: self.doc(),

@@ -138,12 +138,12 @@ pub(crate) fn test_words(builder: &mut GlobalsBuilder) {
         reference_word(eval, Kind::Net, Reach::Local, name, kwargs)
     }
 
-    fn pin<'v>(
+    fn term<'v>(
         #[starlark(require = pos)] name: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
         eval: &mut Evaluator<'v, '_, '_>,
     ) -> starlark::Result<Value<'v>> {
-        reference_word(eval, Kind::Pin, Reach::Local, name, kwargs)
+        reference_word(eval, Kind::Terminal, Reach::Local, name, kwargs)
     }
 
     /// Records the names of a list of nets.

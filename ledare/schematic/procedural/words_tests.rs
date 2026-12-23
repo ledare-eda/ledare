@@ -46,11 +46,11 @@ fn a_port_word_refuses_its_arguments_in_its_words() {
         ),
         (
             "clock(\"a\", complement = 1)",
-            "`complement` takes a port, not an int: write `port(\"inp\")`",
+            "`complement` takes a port of the block, not an int: write `port(\"inp\")`",
         ),
         (
             "clock(\"a\", complement = port(\"a b\"))",
-            "`port(\"a b\")` names no port: a name is a letter or `_`, then letters, digits and \
+            "`port(\"a b\")` names no port of the block: a name is a letter or `_`, then letters, digits and \
              `_`",
         ),
         (
@@ -447,19 +447,19 @@ fn the_new_intents_refuse_their_arguments_in_their_words() {
             "`mirrored` takes no `axis`: it takes no keywords",
         ),
         (
-            "forward_biased(pin(\"M1.d\"))",
+            "forward_biased(term(\"M1.d\"))",
             "`forward_biased` takes `why = `, which is left out",
         ),
         (
-            "forward_biased(pin(\"M1.d\"), why = \"x\", because = \"y\")",
+            "forward_biased(term(\"M1.d\"), why = \"x\", because = \"y\")",
             "`forward_biased` takes no `because`: its keyword is `why`",
         ),
         (
             "forward_biased(part(\"M1\"), why = \"x\")",
-            "`junction` takes a pin, and `part(\"M1\")` is a part",
+            "`junction` takes a terminal, and `part(\"M1\")` is a part",
         ),
         (
-            "forward_biased(pin(\"M1.d\"), why = None)",
+            "forward_biased(term(\"M1.d\"), why = None)",
             "`why` is None: a reason, a str",
         ),
         (
@@ -772,7 +772,7 @@ fn a_child_reads_its_port_groups() {
 /// which take no table; and `value_in`, `ports`, `intents`, `symbol` and
 /// `no_connect`, a script's alone (proposals/done/schematic_format.md, "Words,
 /// keywords and names"; proposals/done/schematic_geometry.md, Step 5A).
-const OWN: [&str; 18] = [
+const OWN: [&str; 19] = [
     "p",
     "value_in",
     "child",
@@ -787,6 +787,7 @@ const OWN: [&str; 18] = [
     "symbol_pin",
     "net",
     "pin",
+    "term",
     "part",
     "port",
     "instance",
@@ -908,7 +909,7 @@ fn each_intent_word_declares_the_intent_of_its_word() {
         ("resistance_critical", "resistance_critical(net(\"a\"))"),
         (
             "forward_biased",
-            "forward_biased(pin(\"R1.d\"), why = \"x\")",
+            "forward_biased(term(\"R1.d\"), why = \"x\")",
         ),
         ("mirrored", "mirrored(part(\"R1\"), part(\"R2\"))"),
         (

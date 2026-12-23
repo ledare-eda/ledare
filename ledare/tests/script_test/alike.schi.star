@@ -92,7 +92,7 @@ intents([
     aggressor(net("clk")),
     speed_critical(net("clk")),
     resistance_critical(net("tail")),
-    forward_biased(pin("M4.d"), why = "clkb's feedthrough kicks outp below vss as M4 turns off"),
+    forward_biased(term("M4.d"), why = "clkb's feedthrough kicks outp below vss as M4 turns off"),
     symmetric(part("MDP"), part("MDN")),
     dummy_switch(part("MDP"), switch = part("M4"), node = net("outp"), ratio = (1, 2)),
     dummy_switch(part("MDN"), switch = part("M4"), node = net("outn"), ratio = (1, 2)),

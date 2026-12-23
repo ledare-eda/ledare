@@ -5,7 +5,7 @@
 //! (proposals/done/procedural_layouts.md, "The routing", "Names, handles and
 //! records"): `Design.transform`, the copies of the things of a list under
 //! a transform, `"mirror_x"`, `"mirror_y"` or `"half_turn"`, each of their
-//! terminals attached to its image, named after the image and the thing
+//! route points attached to its image, named after the image and the thing
 //! that each copies, and written into the graph after the image's
 //! correspondence in the order in which the things hold their parts, as
 //! `Design`'s `contents` traverses a group; a copy of a via takes the via's
@@ -196,9 +196,9 @@ fn reaches_whole(routing: &Routing, members: &[Arc<Thing>]) -> Option<String> {
 #[starlark_module]
 pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
     /// The image named `name` of `things`, a list, under `kind`,
-    /// "mirror_x", "mirror_y" or "half_turn": each of their terminals
+    /// "mirror_x", "mirror_y" or "half_turn": each of their route points
     /// attached to its image (`attach`, a dict), about the centre of two
-    /// terminals (`about`), free on the axes `free` (`Design.transform`).
+    /// route points (`about`), free on the axes `free` (`Design.transform`).
     /// Its `counterpart(thing)` is a thing's image.
     fn image<'v>(
         #[starlark(require = pos)] name: Value<'v>,
@@ -244,7 +244,7 @@ pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
             let transform = Transform::named(str_of(&call, "kind", kind_value, kinds)?)
                 .ok_or_else(|| call.fail(format!("`kind` is {}: {kinds}", kind_value.to_repr())))?;
             let attach_value = required(&call, "image", &keywords, "attach")?;
-            let attaches = "a dict of each terminal of the things to its image, a terminal";
+            let attaches = "a dict of each route point of the things to its image, a route point";
             let Some(dict) = DictRef::from_value(attach_value) else {
                 return Err(call.fail(format!(
                     "`attach` is {}: {attaches}",
@@ -258,7 +258,8 @@ pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
                 attach.push((a, b));
             }
             let about_value = required(&call, "image", &keywords, "about")?;
-            let abouts = "two terminals, a tuple, the centre of whose windows the image is about";
+            let abouts =
+                "two route points, a tuple, the centre of whose windows the image is about";
             let Some((one, other)) = two(about_value) else {
                 return Err(call.fail(format!("`about` is {}: {abouts}", described(about_value))));
             };
@@ -293,7 +294,7 @@ pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
                     axes
                 }
             };
-            // Each of the things' terminals attached once, to distinct
+            // Each of the things' route points attached once, to distinct
             // images.
             let members = contents(&source);
             // Each reach whole: a reach or a part of one among the copies,
@@ -316,8 +317,8 @@ pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
             for (a, _) in &attach {
                 if !terminals.iter().any(|t| t.index == a.index) {
                     return Err(call.fail(format!(
-                        "`attach` attaches the terminal `{}`, which none of the image's things \
-                         holds: it attaches each of their terminals once",
+                        "`attach` attaches the route point `{}`, which none of the image's things \
+                         holds: it attaches each of their route points once",
                         a.name
                     )));
                 }
@@ -325,8 +326,8 @@ pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
             for t in &terminals {
                 if !attach.iter().any(|(a, _)| a.index == t.index) {
                     return Err(call.fail(format!(
-                        "`attach` leaves out the terminal `{}` of the image's things: it \
-                         attaches each of their terminals once",
+                        "`attach` leaves out the route point `{}` of the image's things: it \
+                         attaches each of their route points once",
                         t.name
                     )));
                 }
@@ -334,7 +335,7 @@ pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
             for (i, (a, b)) in attach.iter().enumerate() {
                 if let Some((c, _)) = attach[..i].iter().find(|(_, d)| d.index == b.index) {
                     return Err(call.fail(format!(
-                        "`attach` attaches both `{}` and `{}` to `{}`: each terminal's image is \
+                        "`attach` attaches both `{}` and `{}` to `{}`: each route point's image is \
                          its own",
                         c.name, a.name, b.name
                     )));
@@ -344,7 +345,7 @@ pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
                 {
                     return Err(call.fail(format!(
                         "`attach` pairs `{}` (`continues = {}`) with `{}` (`continues = {}`): \
-                         paired terminals must agree on `continues` so reflecting a segment \
+                         paired route points must agree on `continues` so reflecting a segment \
                          cannot silently lose or invent a continuation",
                         a.name,
                         if ta.continues { "True" } else { "False" },
@@ -391,7 +392,7 @@ pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
                         return Err(fault(
                             &call,
                             &format!(
-                                "the image `{name}` copies the reach `{}` without its terminals",
+                                "the image `{name}` copies the reach `{}` without its route points",
                                 thing.name
                             ),
                         ));
@@ -467,8 +468,8 @@ pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
                 source.len(),
                 if source.len() == 1 { "" } else { "s" }
             );
-            // The centre's terminals, which the lowering reads as the
-            // graph's pins: a terminal at a cell's pin enters the graph with
+            // The centre's route points, which the lowering reads as the
+            // graph's pins: a route point at a cell's pin enters the graph with
             // what meets it, an image about it among those.
             routing.write(&[about.0.clone(), about.1.clone()]);
             let thing = routing.make(

@@ -4,12 +4,12 @@
 //! The checks after the run, on what a run that completes recorded
 //! (proposals/done/procedural_layouts.md, "The rows are placed once", "The
 //! host", "Statements"): the rows placed, and each row's and gap's value
-//! that a word gave taken by `place_rows`; every terminal met by something
+//! that a word gave taken by `place_rows`; every route point met by something
 //! of the graph, a segment's end, an access, a via that stands at it or an
 //! export, as the lowering refuses one that nothing meets, but at no place
 //! of the script's; the blocks whose groups the statements stated before
 //! the rows name by their members' paths, placed by the rows of cells; no
-//! order, distance or statement of a choice of a terminal at a cell's pin
+//! order, distance or statement of a choice of a route point at a cell's pin
 //! that the graph doesn't hold, which no node is; and the statements' checks against
 //! all of them, of the images of a net's single cuts and relaxations under
 //! the schematic's symmetry, which a script may state after the net. Each
@@ -28,7 +28,7 @@ use crate::recorder::Recorder;
 use crate::stating::unplaced;
 use crate::things::Kind;
 
-/// The cell's pin of `item`, where it is a terminal at a cell's pin that
+/// The cell's pin of `item`, where it is a route point at a cell's pin that
 /// the graph doesn't hold: no node of the graph, as the graph holds a cell's
 /// pin with the first thing that meets it, so that the lowering would find
 /// nothing of that name.
@@ -41,20 +41,20 @@ fn unheld<'r>(recorder: &'r Recorder, item: &str) -> Option<&'r str> {
 }
 
 /// Why `of`, an order or a statement of a choice, can't name `item`, a
-/// terminal at a cell's pin that the graph doesn't hold ([`unheld`]): its
+/// route point at a cell's pin that the graph doesn't hold ([`unheld`]): its
 /// support stands for it (`support`), as Stick's expansion orders a column
 /// against a cell's pin.
 fn unheld_ordered(recorder: &Recorder, item: &str, of: &str) -> Option<String> {
     unheld(recorder, item).map(|source| {
         format!(
-            "{of} names the terminal `{item}`, at the cell's pin `{source}`, which nothing of \
+            "{of} names the route point `{item}`, at the cell's pin `{source}`, which nothing of \
              the graph meets, so that it is no node of the graph: name the pin's support, \
-             `support({source:?})`, which stands for its terminal as the rows place it"
+             `support({source:?})`, which stands for its route point as the rows place it"
         )
     })
 }
 
-/// Why the distance `of` can't hold `item`, a terminal at a cell's pin that
+/// Why the distance `of` can't hold `item`, a route point at a cell's pin that
 /// the graph doesn't hold ([`unheld`]): a distance holds a pin by the point
 /// where the graph's segments meet it, and a support is a rows' object, no
 /// point, so the pin is routed to, as Stick's expansion bounds a column
@@ -63,7 +63,7 @@ fn unheld_ordered(recorder: &Recorder, item: &str, of: &str) -> Option<String> {
 fn unheld_distance(recorder: &Recorder, item: &str, of: &str) -> Option<String> {
     unheld(recorder, item).map(|source| {
         format!(
-            "the distance `{of}` holds the terminal `{item}`, at the cell's pin `{source}`, \
+            "the distance `{of}` holds the route point `{item}`, at the cell's pin `{source}`, \
              which nothing of the graph meets, so that it is no node of the graph, and has no \
              point that a distance holds: route to the pin, a segment that ends at it or a via \
              that stands at it, and bound that or the pin"
@@ -115,7 +115,7 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
             }
         }
     }
-    // Every terminal of the graph met by something of it.
+    // Every route point of the graph met by something of it.
     let graph = &recorder.routing.graph;
     let mut met: BTreeSet<&str> = BTreeSet::new();
     for segment in &graph.segments {
@@ -136,8 +136,8 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
         met.insert(&export.segment);
         met.extend(export.parts.iter().map(String::as_str));
     }
-    // A terminal at a cell's pin, which the graph holds once something of
-    // it meets the terminal, is met where it holds it, or where `export`
+    // A route point at a cell's pin, which the graph holds once something of
+    // it meets the route point, is met where it holds it, or where `export`
     // passed it through.
     for thing in &recorder.routing.things {
         let Kind::Terminal(terminal) = &thing.kind else {
@@ -153,7 +153,7 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
             fail(
                 &thing.place,
                 format!(
-                    "the terminal `{}` meets nothing of the graph: no segment ends at it, no \
+                    "the route point `{}` meets nothing of the graph: no segment ends at it, no \
                      access leaves it, no via stands at it and no export names it, which the \
                      lowering refuses",
                     thing.name
@@ -162,7 +162,7 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
         }
     }
     // Each order, each distance and each statement of a choice that names
-    // a terminal at a cell's pin that the graph doesn't hold, which no node
+    // a route point at a cell's pin that the graph doesn't hold, which no node
     // is.
     for order in &graph.orders {
         for item in &order.items {
@@ -199,7 +199,7 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
             }
         }
     }
-    // Every via named as a head of the placed rows, by its gate terminal's
+    // Every via named as a head of the placed rows, by its gate route point's
     // pin, which the parameters' `single_cuts` name the head by in `at`,
     // whatever its `cuts` and wherever the script made it, before the rows
     // or as an image's copy: refused where it was made, so that a name in

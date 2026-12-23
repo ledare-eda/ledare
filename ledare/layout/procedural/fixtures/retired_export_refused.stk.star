@@ -11,4 +11,4 @@ def layout():
         row("tail", "M0", sd = "up"),
         rail("ground", net("vss")),
     ])
-    export("vss", terminal("ground_pin", source = "ground.rail"))
+    export("vss", route_point("ground_pin", source = "ground.rail"))

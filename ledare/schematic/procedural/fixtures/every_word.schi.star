@@ -48,7 +48,7 @@ intents([
     aggressor(net("clk")),
     speed_critical(net("clk")),
     resistance_critical(net("mid")),
-    forward_biased(pin("M2.d"), why = "io swings above vdd"),
+    forward_biased(term("M2.d"), why = "io swings above vdd"),
     mirrored(part("C1"), part("D1")),
     dummy_switch(part("M2"), switch = part("M1"), node = net("io"), ratio = (1, 2)),
     unit_devices([part("R1"), part("R2")]),

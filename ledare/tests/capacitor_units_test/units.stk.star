@@ -40,7 +40,7 @@ def _column(name, stops):
 def _nets(placed, row):
     """The nets of `row`'s feet, left to right, each once."""
     feet = []
-    for name, contact in placed.pins.items():
+    for name, contact in placed.contacts.items():
         parts = name.split(".")
         if len(parts) == 4 and parts[0] == row.name and parts[2] == "b":
             feet.append(contact)
@@ -179,7 +179,7 @@ def layout():
         if signal in upper_drops:
             stops.append(upper_drops[signal])
         net_columns.append((signal, _column(signal.name, stops)))
-    rail_end = terminal("tie.end", source = "tie.rail")
+    rail_end = route_point("tie.end", source = "tie.rail")
     vss_drop = via("vss.drop", bottom = "m1", top = column)
     segment("vss.rail", rail_end, vss_drop, layer = "m1", direction = "right", continues = True)
     vss_column = _column("vss", [vss_drop])

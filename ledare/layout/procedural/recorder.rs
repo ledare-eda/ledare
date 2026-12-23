@@ -136,7 +136,7 @@ pub(crate) struct Placed {
 }
 
 impl Placed {
-    /// The rows' heads, each by its gate terminal's pin, which a statement of
+    /// The rows' heads, each by its gate route point's pin, which a statement of
     /// single cuts names it by (`at`), with its net.
     pub fn heads(&self) -> BTreeMap<&str, &str> {
         (self.rows.rows.iter())
@@ -279,7 +279,7 @@ pub(crate) struct Recorder {
     /// The rows of cells whose fill exclusions merge, in the order of their
     /// calls.
     pub fills: Vec<FillStated>,
-    /// The terminals exported via `interface(...)`, by their index among the
+    /// The route points exported via `interface(...)`, by their index among the
     /// routing's things, which the checks after the run take as met.
     pub exported: BTreeSet<usize>,
     /// The call of `top_to_bottom`, where the script of one frame asks for its

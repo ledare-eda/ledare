@@ -9,15 +9,15 @@ driven = fixture(
         "VOUT": vsource(q("0 V"), at = (26, 12), doc = "Its output held at ground."),
     },
     wires = [
-        wire(net("vin"), [pin("VIN.p"), pin("DUT.vin")]),
-        wire(net("out"), [pin("DUT.out"), pin("VOUT.p")]),
+        wire(net("vin"), [term("VIN.p"), port("DUT.vin")]),
+        wire(net("out"), [port("DUT.out"), term("VOUT.p")]),
     ],
     labels = [
         label(net("vin"), at = (9, 8), side = "top"),
         label(net("out"), at = (22, 8), side = "top"),
-        label(net("vss"), at = pin("VIN.n")),
-        label(net("vss"), at = pin("DUT.vss")),
-        label(net("vss"), at = pin("VOUT.n")),
+        label(net("vss"), at = term("VIN.n")),
+        label(net("vss"), at = port("DUT.vss")),
+        label(net("vss"), at = term("VOUT.n")),
     ],
     doc = "The chain across the supply, from its input to its output held at ground.",
 )

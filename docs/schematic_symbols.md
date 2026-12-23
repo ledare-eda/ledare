@@ -50,9 +50,9 @@ geometry `.schi` files.
   **exactly one** `ground` port (for NMOS and PDK resistors, or a single bench
   `ground_net`), every MOSFET whose `b` pin — and every PDK `resistor` whose
   `body` pin — has no attached wire or port flag and is labeled with that
-  default rail (`label(net("vdd"), at = pin("M3.b"))`,
-  `label(net("vss"), at = pin("M1.b"))`,
-  `label(net("vss"), at = pin("R1.body"))`) automatically renders without its
+  default rail (`label(net("vdd"), at = term("M3.b"))`,
+  `label(net("vss"), at = term("M1.b"))`,
+  `label(net("vss"), at = term("R1.body"))`) automatically renders without its
   substrate terminal (`device:pmos_3t` / `device:nmos_3t` /
   `device:resistor_2t`) and suppresses the repetitive substrate label.
   Connectivity, pin tables, and interactive SVG pin tooltips still preserve
@@ -260,18 +260,18 @@ picture check and style note cleanly.
 
 - **Shared horizontal `vdd`/`vss` rails.** When multiple top devices share `vdd`
   or multiple bottom devices share `vss`, join their sources with one horizontal
-  rail wire (e.g. `wire(net("vdd"), [pin("M3.s"), y(4), pin("M4.s")])`) and
+  rail wire (e.g. `wire(net("vdd"), [term("M3.s"), y(4), term("M4.s")])`) and
   attach a single centered upright `label(net("vdd"), at = (18, 4))` /
   `label(net("vss"), at = (14, 24))` instead of repeating a separate
   supply/ground bar on every transistor.
 - **Let default-rail MOSFET bulks hide automatically.** Keep the electrical
-  `label(net("vdd"), at = pin("M3.b"))` and
-  `label(net("vss"), at = pin("M1.b"))` statements in `labels`; on
+  `label(net("vdd"), at = term("M3.b"))` and
+  `label(net("vss"), at = term("M1.b"))` statements in `labels`; on
   single-supply/single-ground blocks, Ledare hides them into compact 3-terminal
   symbols and adds the corner legend automatically.
 - **Tight same-part bulk-to-source/drain ties.** When a MOSFET's bulk ties to
   its own source or drain (for example, an isolated-well body tie), write the
-  direct 2-step wire `wire(net("tail"), [pin("M1.b"), pin("M1.s")])` with no
+  direct 2-step wire `wire(net("tail"), [term("M1.b"), term("M1.s")])` with no
   tracks. Ledare keeps the 4-terminal MOSFET symbol, routes a tight 1-step outer
   box-perimeter L-hook automatically, and places a junction dot on `M1.s`
   whenever another wire of `"tail"` joins it.

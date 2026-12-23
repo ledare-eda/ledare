@@ -18,10 +18,10 @@ def core():
             exports = [
                 expose(net("a"), a_col),
                 expose(net("n"), n_col),
-                forward(pin("X1.d1")),
-                forward(pin("X1.d2")),
-                forward(pin("X1.g")),
-                forward(pin("X1.s")),
+                forward(port("X1.d1")),
+                forward(port("X1.d2")),
+                forward(port("X1.g")),
+                forward(port("X1.s")),
             ],
         ),
         frames = [
@@ -51,10 +51,10 @@ layout(
         exports = [
             expose(port("a"), contact_set(c, net("a"))),
             expose(port("n"), contact_set(c, net("n"))),
-            forward(pin("X1.d1")),
-            forward(pin("X1.d2")),
-            forward(pin("X1.g")),
-            forward(pin("X1.s")),
+            forward(port("X1.d1")),
+            forward(port("X1.d2")),
+            forward(port("X1.g")),
+            forward(port("X1.s")),
         ],
     ),
     frames = [

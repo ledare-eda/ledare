@@ -11,7 +11,7 @@ def exposes():
                 expose(port("vss"), vss),
                 forward("XP.top"),
                 forward(part("XP")),
-                forward(pin("XP")),
+                forward(port("XP")),
                 forward_group("XP", "bottoms"),
                 forward_group(port_group("bottoms"), "bottoms"),
             ],

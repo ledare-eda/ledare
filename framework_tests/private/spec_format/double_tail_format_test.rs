@@ -147,8 +147,8 @@ fn the_precharged_nets_are_inside_the_block() {
     assert_eq!(
         refused,
         [
-            "double_tail.bench:203:27: fn isn't inside clocked's block under test, where precharged binds a net, a device's terminal or an instance's pin inside the block under test, by its path, as net(\"DUT/tail\"), pin(\"DUT/M1.g\") or pin(\"DUT/X1.out\"): its block under test is DUT",
-            "double_tail.bench:203:38: fp isn't inside clocked's block under test, where precharged binds a net, a device's terminal or an instance's pin inside the block under test, by its path, as net(\"DUT/tail\"), pin(\"DUT/M1.g\") or pin(\"DUT/X1.out\"): its block under test is DUT"
+            "double_tail.bench:203:27: fn isn't inside clocked's block under test, where precharged binds a net, a device's terminal or an instance's port inside the block under test, by its path, as net(\"DUT/tail\"), term(\"DUT/M1.g\") or port(\"DUT/X1.out\"): its block under test is DUT",
+            "double_tail.bench:203:38: fp isn't inside clocked's block under test, where precharged binds a net, a device's terminal or an instance's port inside the block under test, by its path, as net(\"DUT/tail\"), term(\"DUT/M1.g\") or port(\"DUT/X1.out\"): its block under test is DUT"
         ]
     );
 }

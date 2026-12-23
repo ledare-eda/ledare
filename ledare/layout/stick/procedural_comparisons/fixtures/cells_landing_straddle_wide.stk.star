@@ -22,7 +22,7 @@ def layout():
     x1_via = land("t_vss.vss~stages.X1.vss.via", x1, top = "m2")
     x2_via = land("t_vss.vss~stages.X2.vss.via", x2, top = "m2")
     lift = via("lift@t_vss", bottom = "m2", top = "m3", on = (x1_via, x2_via))
-    end = terminal("t_vss.vss~top.X4.vss.right_end", source = "top.X4.vss")
+    end = route_point("t_vss.vss~top.X4.vss.right_end", source = "top.X4.vss")
     column = segment("lift~bottom-t_vss", bottom, lift, layer = "m3", direction = "up")
     segment(
         "t_vss.vss~top.X4.vss.right_end-stages.X1.vss",

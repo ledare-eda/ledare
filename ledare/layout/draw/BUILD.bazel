@@ -362,6 +362,7 @@ rust_library(
     deps = [
         "//ledare:build_decode_rust",
         "//ledare:python_format_rust",
+        "//ledare/circuit:reference_kinds_rust",
         "//ledare/file_format",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
         "//ledare/layout/stick:choices_rust_proto",

@@ -414,15 +414,15 @@ midway = fixture(
         "VA": vsource(half, at = (6, 14)),
     },
     wires = [
-        wire(net("a"), [pin("VA.p"), pin("DUT.a")]),
+        wire(net("a"), [term("VA.p"), port("DUT.a")]),
     ],
     labels = [
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vss"), at = pin("VDD.n")),
-        label(net("vss"), at = pin("VA.n")),
-        label(net("vss"), at = pin("DUT.vss")),
-        label(net("y"), at = pin("DUT.y")),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vss"), at = term("VDD.n")),
+        label(net("vss"), at = term("VA.n")),
+        label(net("vss"), at = port("DUT.vss")),
+        label(net("y"), at = port("DUT.y")),
     ],
     doc = "Its input at half the supply.",
 )
@@ -435,15 +435,15 @@ low = fixture(
         "VA": vsource(quarter, at = (6, 14)),
     },
     wires = [
-        wire(net("a"), [pin("VA.p"), pin("DUT.a")]),
+        wire(net("a"), [term("VA.p"), port("DUT.a")]),
     ],
     labels = [
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vss"), at = pin("VDD.n")),
-        label(net("vss"), at = pin("VA.n")),
-        label(net("vss"), at = pin("DUT.vss")),
-        label(net("y"), at = pin("DUT.y")),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vss"), at = term("VDD.n")),
+        label(net("vss"), at = term("VA.n")),
+        label(net("vss"), at = port("DUT.vss")),
+        label(net("y"), at = port("DUT.y")),
     ],
     doc = "Its input at a quarter of the supply.",
 )
@@ -586,21 +586,21 @@ spec(
                 1,
             )
             .replacen(
-                "        label(net(\"y\"), at = pin(\"DUT.y\")),\n",
+                "        label(net(\"y\"), at = port(\"DUT.y\")),\n",
                 concat!(
-                    "        label(net(\"y\"), at = pin(\"DUT.y\")),\n",
-                    "        label(net(\"y\"), at = pin(\"SW.a\")),\n",
-                    "        label(net(\"held\"), at = pin(\"SW.b\")),\n",
-                    "        label(net(\"a\"), at = pin(\"SW.cp\")),\n",
-                    "        label(net(\"vss\"), at = pin(\"SW.cn\")),\n",
-                    "        label(net(\"buffered\"), at = pin(\"EBUF.p\")),\n",
-                    "        label(net(\"vss\"), at = pin(\"EBUF.n\")),\n",
-                    "        label(net(\"held\"), at = pin(\"EBUF.cp\")),\n",
-                    "        label(net(\"vss\"), at = pin(\"EBUF.cn\")),\n",
-                    "        label(net(\"summed\"), at = pin(\"GSUM.p\")),\n",
-                    "        label(net(\"vss\"), at = pin(\"GSUM.n\")),\n",
-                    "        label(net(\"buffered\"), at = pin(\"GSUM.cp\")),\n",
-                    "        label(net(\"vss\"), at = pin(\"GSUM.cn\")),\n",
+                    "        label(net(\"y\"), at = port(\"DUT.y\")),\n",
+                    "        label(net(\"y\"), at = term(\"SW.a\")),\n",
+                    "        label(net(\"held\"), at = term(\"SW.b\")),\n",
+                    "        label(net(\"a\"), at = term(\"SW.cp\")),\n",
+                    "        label(net(\"vss\"), at = term(\"SW.cn\")),\n",
+                    "        label(net(\"buffered\"), at = term(\"EBUF.p\")),\n",
+                    "        label(net(\"vss\"), at = term(\"EBUF.n\")),\n",
+                    "        label(net(\"held\"), at = term(\"EBUF.cp\")),\n",
+                    "        label(net(\"vss\"), at = term(\"EBUF.cn\")),\n",
+                    "        label(net(\"summed\"), at = term(\"GSUM.p\")),\n",
+                    "        label(net(\"vss\"), at = term(\"GSUM.n\")),\n",
+                    "        label(net(\"buffered\"), at = term(\"GSUM.cp\")),\n",
+                    "        label(net(\"vss\"), at = term(\"GSUM.cn\")),\n",
                 ),
                 1,
             );
@@ -678,15 +678,15 @@ midway = fixture(
         "VA": vsource(half, at = (6, 14)),
     },
     wires = [
-        wire(net("a"), [pin("VA.p"), y(10), pin("DUT.a")], doc = "Input wire."),
+        wire(net("a"), [term("VA.p"), y(10), port("DUT.a")], doc = "Input wire."),
     ],
     labels = [
-        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vss"), at = pin("VDD.n")),
-        label(net("vss"), at = pin("VA.n")),
-        label(net("vss"), at = pin("DUT.vss")),
-        label(net("y"), at = pin("DUT.y"), side = "right", doc = "Output."),
+        label(net("vdd"), at = term("VDD.p")),
+        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vss"), at = term("VDD.n")),
+        label(net("vss"), at = term("VA.n")),
+        label(net("vss"), at = port("DUT.vss")),
+        label(net("y"), at = port("DUT.y"), side = "right", doc = "Output."),
     ],
     doc = "Its input at half the supply.",
 )
@@ -717,10 +717,10 @@ bench(
         assert_eq!(texts(&moved, SPEC), hooked);
 
         let reordered_labels = GEOM_BENCH.replace(
-            r#"        label(net("vdd"), at = pin("VDD.p")),
-        label(net("vdd"), at = pin("DUT.vdd")),"#,
-            r#"        label(net("vdd"), at = pin("DUT.vdd")),
-        label(net("vdd"), at = pin("VDD.p")),"#,
+            r#"        label(net("vdd"), at = term("VDD.p")),
+        label(net("vdd"), at = port("DUT.vdd")),"#,
+            r#"        label(net("vdd"), at = port("DUT.vdd")),
+        label(net("vdd"), at = term("VDD.p")),"#,
         );
         assert_eq!(texts(&reordered_labels, SPEC), hooked);
 
@@ -753,8 +753,8 @@ bench(
 
         // Pinless floating wire fails at its source line.
         let pinless = GEOM_BENCH.replace(
-            "wire(net(\"a\"), [pin(\"VA.p\"), y(10), pin(\"DUT.a\")], doc = \"Input wire.\"),",
-            "wire(net(\"a\"), [pin(\"VA.p\"), y(10), pin(\"DUT.a\")], doc = \"Input wire.\"),\n        wire(net(\"spare\"), [(2, 2), (6, 2)]),",
+            "wire(net(\"a\"), [term(\"VA.p\"), y(10), port(\"DUT.a\")], doc = \"Input wire.\"),",
+            "wire(net(\"a\"), [term(\"VA.p\"), y(10), port(\"DUT.a\")], doc = \"Input wire.\"),\n        wire(net(\"spare\"), [(2, 2), (6, 2)]),",
         );
         let errs = run_hooked(&pinless).unwrap_err();
         assert!(
@@ -765,8 +765,8 @@ bench(
 
         // Case-only net collision fails at the conflicting label.
         let case_clash = GEOM_BENCH.replace(
-            "label(net(\"vdd\"), at = pin(\"DUT.vdd\")),",
-            "label(net(\"VDD\"), at = pin(\"DUT.vdd\")),",
+            "label(net(\"vdd\"), at = port(\"DUT.vdd\")),",
+            "label(net(\"VDD\"), at = port(\"DUT.vdd\")),",
         );
         let errs = run_hooked(&case_clash).unwrap_err();
         assert!(

@@ -24,7 +24,7 @@ layout(
             columns = [
                 left_end(a, b, c, d, e, f, g),
                 vss := column("vss", centred_on = contact_set(a, "vss")),
-                wrong := column(pin("M1.d")),
+                wrong := column(term("M1.d")),
                 bus := column(net("p\nq")),
                 inside := column(net("X1/tail")),
                 right_end(a, b, c, d, e, f, g),
@@ -36,20 +36,22 @@ layout(
                 d := cell("XC", mirrored = [part("XC")], turned = {part("XC"): 90}),
                 e := cell(pair),
                 f := cell(net("vss")),
+                h := cell(term("M1.d")),
+                i := cell(pin("XC.vss")),
                 g := cells(
                     "XP | XN",
                     mirrored = ["XP"],
-                    turned = {"XP": 90, pin("XN.a"): 90, part("X1/XN"): 90},
+                    turned = {"XP": 90, port("XN.a"): 90, part("X1/XN"): 90},
                 ),
                 t := track(
                     w_inp := wire("inp", contacts(g, only = ["XP.a", site("XN.a", key = "left")])),
                     w_inn := wire(
                         net("inn"),
-                        contacts(g, only = [site(pin("XP.a"), "left"), site(pin("XN.a")), net("inn")]),
+                        contacts(g, only = [site(port("XP.a"), "left"), site(port("XN.a")), net("inn")]),
                     ),
                 ),
             ],
-            symmetry = [mirror_x(nets = {"inp": "inn", net("a"): pin("X1.b")})],
+            symmetry = [mirror_x(nets = {"inp": "inn", net("a"): port("X1.b")})],
         ),
     ],
     statements = [
@@ -59,7 +61,7 @@ layout(
         single_cuts([net(p().label)]),
         same_metal([part("X1/M1"), "M2"], coverage = "equal"),
         require(net("a") == net("b"), why = "a comparison"),
-        allow_unrelated_conductors([pin("M1.d")], why = "a pin is no part"),
+        allow_unrelated_conductors([term("M1.d")], why = "a pin is no part"),
         no_widening(nets = mixed, why = "two kinds in one list"),
         no_end_pads(nets = masks, why = "two kinds in two branches"),
         allow_min_space(nets = supplies, why = "a string among references"),

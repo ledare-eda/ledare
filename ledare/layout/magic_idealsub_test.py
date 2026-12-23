@@ -329,7 +329,7 @@ class MagicIdealSubTest(unittest.TestCase):
 def layout():
     nmos = row("nmos", "M1 M2 M3 M4", sd = "down")
     place_rows([nmos, rail("ground", net("vss"))])
-    ports = [expose(port("vss"), terminal("vss_pin", source = "ground.rail"))]
+    ports = [expose(port("vss"), route_point("vss_pin", source = "ground.rail"))]
     for k in range(1, 5):
         ports.append(expose(port("d%d" % k), contacts(nmos, net("d%d" % k))[0]))
         ports.append(expose(port("s%d" % k), contacts(nmos, net("s%d" % k))[0]))
@@ -364,13 +364,13 @@ def layout():
         rail("ground", net("vss")),
     ])
     for k, contact in enumerate(contacts(nmos, net("vss"))):
-        segment("ns.%d" % k, contact, terminal("gr.%d" % k, source = "ground.rail"), layer = "m1", direction = "down")
+        segment("ns.%d" % k, contact, route_point("gr.%d" % k, source = "ground.rail"), layer = "m1", direction = "down")
     for k, contact in enumerate(contacts(pmos, net("vdd"))):
-        segment("ps.%d" % k, contact, terminal("sr.%d" % k, source = "supply.rail"), layer = "m1", direction = "up")
+        segment("ps.%d" % k, contact, route_point("sr.%d" % k, source = "supply.rail"), layer = "m1", direction = "up")
     return interface(
         exports = [
-            expose(port("vss"), terminal("vss_pin", source = "ground.rail")),
-            expose(port("vdd"), terminal("vdd_pin", source = "supply.rail")),
+            expose(port("vss"), route_point("vss_pin", source = "ground.rail")),
+            expose(port("vdd"), route_point("vdd_pin", source = "supply.rail")),
             expose(port("an"), gate(nmos, net("an"))[0]),
             expose(port("ap"), gate(pmos, net("ap"))[0]),
             expose(port("yn"), contacts(nmos, net("yn"))[0]),
@@ -717,11 +717,11 @@ def layout():
 def layout():
     d = diodes("d", "D")
     placed = place_rows([d])
-    rail_net = placed.pins["d.rail"].net
+    rail_net = placed.contacts["d.rail"].net
     other_net = net("c") if rail_net == net("a") else net("a")
     return interface(
         exports = [
-            expose(port(rail_net), terminal("d_rail", source = "d.rail")),
+            expose(port(rail_net), route_point("d_rail", source = "d.rail")),
             expose(port(other_net), contacts(d, other_net)[0]),
         ],
     )
@@ -766,7 +766,7 @@ def layout():
         exports = [
             expose(port("a0"), contacts(r, net("a0"))[0]),
             expose(port("b0"), contacts(r, net("b0"))[0]),
-            expose(port("vss"), terminal("vss_rail", source = "r.rail")),
+            expose(port("vss"), route_point("vss_rail", source = "r.rail")),
         ],
     )
 """,
@@ -930,10 +930,10 @@ def layout():
     nmos = row("nmos", "M1", sd = "down", butted = True)
     place_rows([nmos, rail("ground", net("vss"))])
     for k, contact in enumerate(contacts(nmos, net("vss"))):
-        segment("s.%d" % k, contact, terminal("gr.%d" % k, source = "ground.rail"), layer = "m1", direction = "down")
+        segment("s.%d" % k, contact, route_point("gr.%d" % k, source = "ground.rail"), layer = "m1", direction = "down")
     return interface(
         exports = [
-            expose(port("vss"), terminal("vss_pin", source = "ground.rail")),
+            expose(port("vss"), route_point("vss_pin", source = "ground.rail")),
             expose(port("d"), contacts(nmos, net("d"))[0]),
             expose(port("g"), gate(nmos, net("g"))[0]),
         ],
@@ -1054,7 +1054,7 @@ def layout():
     ])
     return interface(
         exports = [
-            expose(port("vss"), terminal("vss_bot", source = "bot_gnd.rail")),
+            expose(port("vss"), route_point("vss_bot", source = "bot_gnd.rail")),
             expose(port("d"), contacts(nmos, net("d"))[0]),
             expose(port("g"), gate(nmos, net("g"))[0]),
             expose(port("s"), contacts(nmos, net("s"))[0]),
@@ -1473,7 +1473,7 @@ def layout():
     place_rows([nmos, rail("bot_gnd", net("vss"))])
     return interface(
         exports = [
-            expose(port("vss"), terminal("vss_bot", source = "bot_gnd.rail")),
+            expose(port("vss"), route_point("vss_bot", source = "bot_gnd.rail")),
             expose(port("d"), contacts(nmos, net("d"))[0]),
             expose(port("g"), gate(nmos, net("g"))[0]),
             expose(port("s"), contacts(nmos, net("s"))[0]),

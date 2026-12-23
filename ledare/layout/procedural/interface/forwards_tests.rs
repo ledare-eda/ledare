@@ -109,7 +109,7 @@ fn connect_on_a_forwarded_port_is_rejected() {
          arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
          return interface(\n\
-         \x20\x20\x20\x20exports = [forward(pin(\"XC.vdd\"))],\n\
+         \x20\x20\x20\x20exports = [forward(port(\"XC.vdd\"))],\n\
          \x20\x20\x20\x20requires_from_parent = [connect(port(\"vdd\"), all_sites = True)],\n\
          )\n",
     );

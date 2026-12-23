@@ -331,7 +331,7 @@ message AnalysisCurve {
   uint32 axis = 5;
   repeated Series series = 6;
   // Of each of its simulation's readings of a voltage at a device's
-  // terminal or an instance's pin (proposals/done/names_and_terminals.md, step
+  // terminal or an instance's port (proposals/done/names_and_terminals.md, step
   // 5), in their order: its own series among `series`, the weighted mean of
   // its nodes' vectors, and its binding, by which a measurement's roles name
   // what it reads.
@@ -968,7 +968,7 @@ message Role {
   string binds = 2;
   repeated string names = 3;
   // Of a probe, by its position in `names`, the net that the device's
-  // terminal or the instance's pin that it names is on before layout, as the
+  // terminal or the instance's port that it names is on before layout, as the
   // block's own views name it, a port's `a` or a net inside its instances
   // `XBUF.mid` (proposals/done/names_and_terminals.md, step 5), by which the
   // views light and read it as they do a net's probe; empty of a probe of a

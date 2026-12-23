@@ -11,6 +11,6 @@ def layout():
         exports = [
             expose(port("a0"), contacts(r, net("a0"))[0]),
             expose(port("b0"), contacts(r, net("b0"))[0]),
-            expose(port("vss"), terminal("r_rail", source = "r.rail")),
+            expose(port("vss"), route_point("r_rail", source = "r.rail")),
         ],
     )

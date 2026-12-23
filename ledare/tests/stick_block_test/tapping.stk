@@ -10,8 +10,8 @@ layout(
                     "left": edge_part(w_s, "left"),
                     "mid": between_joins(
                         w_s,
-                        contact_set(stages, net("s"), only = [pin("X1.s")]),
-                        contact_set(stages, net("s"), only = [pin("X2.s")]),
+                        contact_set(stages, net("s"), only = [port("X1.s")]),
+                        contact_set(stages, net("s"), only = [port("X2.s")]),
                     ),
                     "right": edge_part(w_s, "right"),
                 },

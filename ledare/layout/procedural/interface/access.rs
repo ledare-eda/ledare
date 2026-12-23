@@ -129,7 +129,7 @@ impl PortExportTracker {
     }
 
     /// Claims the pin node `name`, which an error on this claim writes as
-    /// `shown`, and what it is a terminal of, `source`, unless that is "".
+    /// `shown`, and what it is a route point of, `source`, unless that is "".
     fn claim_pin_node(
         &mut self,
         name: &str,
@@ -172,7 +172,7 @@ impl PortExportTracker {
     }
 
     /// Refuses `rail` where the port exports it, its pin or one of the
-    /// segments that continue it already. `existing_pin` is the terminal that
+    /// segments that continue it already. `existing_pin` is the route point that
     /// would be reused as the rail's pin.
     fn check_rail(
         &self,
@@ -188,7 +188,7 @@ impl PortExportTracker {
         }
         if let Some(first) = self.pin_sources.get(&rail.source) {
             return Err(format!(
-                "port {port_name:?} exports {desc} which overlaps earlier terminal {first}"
+                "port {port_name:?} exports {desc} which overlaps earlier route point {first}"
             ));
         }
         for seg in extra_segments {
@@ -201,7 +201,7 @@ impl PortExportTracker {
         }
         if let Some(first) = existing_pin.and_then(|name| self.pin_nodes.get(name)) {
             return Err(format!(
-                "port {port_name:?} exports {desc} which overlaps earlier terminal {first}"
+                "port {port_name:?} exports {desc} which overlaps earlier route point {first}"
             ));
         }
         Ok(())
@@ -472,8 +472,8 @@ fn child_site_leaf(
     ))
 }
 
-/// The leaf of a terminal, or of another node of the routing graph. A
-/// terminal of a cell's pin is the leaf of that pin's site instead.
+/// The leaf of a route point, or of another node of the routing graph. A
+/// route point of a cell's pin is the leaf of that pin's site instead.
 fn pin_node_leaf(
     recorder: &mut Recorder,
     thing: &Thing,
@@ -486,13 +486,13 @@ fn pin_node_leaf(
             errors.push(Diagnostic::at(
                 place,
                 format!(
-                    "terminal `{}` is on net {:?}, not port {:?}",
+                    "route point `{}` is on net {:?}, not port {:?}",
                     thing.name, term.net, tracker.port
                 ),
             ));
             return None;
         }
-        // Cell-pin terminal: locate its placed contact so it copies cleanly as ChildSite.
+        // Cell-pin route point: locate its placed contact so it copies cleanly as ChildSite.
         if term.cell
             && let Some(site) = placed_contact_site(recorder, &term.source)
         {
@@ -509,7 +509,7 @@ fn pin_node_leaf(
                 authored_access_leaf::Kind::ChildSite(Box::new(site)),
             ));
         }
-        let shown = format!("terminal `{}`", thing.name);
+        let shown = format!("route point `{}`", thing.name);
         if !tracker.claim_pin_node(&thing.name, &shown, &term.source, place, errors) {
             return None;
         }
@@ -635,7 +635,7 @@ fn placed_rail(recorder: &Recorder, row: &str, port_name: &str) -> Result<RailPi
 
 /// Collect written segments continuing this rail from either legacy
 /// `segment(..., continues = True)` chains or explicit
-/// `terminal(..., continues = True)` requests on this rail source,
+/// `route_point(..., continues = True)` requests on this rail source,
 /// normalizing via/junction aliases identically to lowering.
 fn rail_continuations(recorder: &Recorder, rail: &RailPin) -> Vec<String> {
     let graph = &recorder.routing.graph;
@@ -767,10 +767,10 @@ fn export_rail(
     Ok(())
 }
 
-/// The plain terminal on `rail` that can stand for its pin. A pin node must
+/// The plain route point on `rail` that can stand for its pin. A pin node must
 /// exist on the rail so lowering exports its physical pin. Reuse an existing
-/// plain rail-pin terminal only if its identity matches; never collide with an
-/// unrelated routing object or a continuation-requesting terminal.
+/// plain rail-pin route point only if its identity matches; never collide with an
+/// unrelated routing object or a continuation-requesting route point.
 fn plain_rail_pin(recorder: &Recorder, rail: &RailPin) -> Option<Arc<Thing>> {
     recorder
         .routing

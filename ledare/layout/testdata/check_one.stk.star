@@ -16,10 +16,10 @@ def layout():
     g_acc = access("nmos.g.gate.access", gate(nmos, net("g"))[0], layer = "m2", side = "up")
     d_acc = access("nmos.d.sd.access", contacts(nmos, net("d"))[0], layer = "m2", side = "down")
     for k, contact in enumerate(contacts(nmos, net("s"))):
-        r = terminal("ground.rail.%d" % k, source = "ground.rail")
+        r = route_point("ground.rail.%d" % k, source = "ground.rail")
         name = "nmos.s.sd.strap" if k == 0 else "nmos.s.sd.strap.%d" % (k + 1)
         segment(name, contact, r, layer = "m1", direction = "down")
-    g_end = terminal("ground.rail.right.end", source = "ground.rail")
+    g_end = route_point("ground.rail.right.end", source = "ground.rail")
     g_land = via("ground.landing", bottom = "m1", top = "m3")
     via_g = via("via.G.top+2", bottom = "m2", top = "m3")
     via_d = via("via.D.nmos+1", bottom = "m2", top = "m3")

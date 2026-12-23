@@ -9,16 +9,16 @@ biased = fixture(
         "VIN": vsource(q("1 V"), ac = q("1 V"), at = (28, 14)),
     },
     wires = [
-        wire(net("top"), [pin("DUT.top"), pin("RS.a")]),
-        wire(net("in"), [pin("RS.b"), pin("VIN.p")]),
+        wire(net("top"), [port("DUT.top"), term("RS.a")]),
+        wire(net("in"), [term("RS.b"), term("VIN.p")]),
     ],
     labels = [
         label(net("top"), at = (12, 10), side = "top"),
         label(net("in"), at = (24, 10), side = "top"),
-        label(net("vss"), at = pin("VIN.n")),
-        label(net("vss"), at = pin("DUT.b6")),
-        label(net("vss"), at = pin("DUT.b7")),
-        label(net("vss"), at = pin("DUT.vss")),
+        label(net("vss"), at = term("VIN.n")),
+        label(net("vss"), at = port("DUT.b6")),
+        label(net("vss"), at = port("DUT.b7")),
+        label(net("vss"), at = port("DUT.vss")),
     ],
     doc = """
         The array's top plates held at 1 V through an ideal 1 kohm resistor from a source that also

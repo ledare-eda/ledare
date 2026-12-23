@@ -35,9 +35,9 @@ def core():
         route = collect(signal + "_track", contacts(pair, net(signal)), layer = "m2", side = "up")
         ports.append(expose(net(signal), run(route.buses[0])))
     for k, s in enumerate(contacts(pair, net("vss"))):
-        contact = terminal("ground%d" % k, source = "top.rail")
+        contact = route_point("ground%d" % k, source = "top.rail")
         segment("ground_strap%d" % k, s, contact, layer = "m1", direction = "up")
-    ports.append(expose(net("vss"), terminal("ground_pin", source = "top.rail")))
+    ports.append(expose(net("vss"), route_point("ground_pin", source = "top.rail")))
     return interface(exports = ports, requires_from_parent = reqs)
 
 def layout():

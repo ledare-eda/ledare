@@ -40,7 +40,7 @@ def layout():
         layer = "m3",
         direction = "up",
     )
-    ground_pin = terminal("ground_pin", source = "ground.rail")
+    ground_pin = route_point("ground_pin", source = "ground.rail")
     collect("upper_sources", contacts(upper_row, net("up_s")), layer = "m2", side = "up")
     collect("lower_sources", contacts(lower_row, net("low_s")), layer = "m2", side = "down")
     correspondence(

@@ -74,7 +74,7 @@ def layout():
     # Each row's sources strapped to its tap's rail.
     for devices, signal, tap, way in ((pmos, "vdd", "top", "up"), (nmos, "vss", "ground", "down")):
         for i, contact in enumerate(contacts(devices, net(signal))):
-            at_pin = terminal("%s_rail%d" % (signal, i), source = tap + ".rail")
+            at_pin = route_point("%s_rail%d" % (signal, i), source = tap + ".rail")
             segment("%s_strap%d" % (signal, i), contact, at_pin, layer = "m1", direction = way)
 
     return interface(

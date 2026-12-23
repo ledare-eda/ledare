@@ -130,13 +130,13 @@ def layout():
     # The ties joined on m1 and the right one run to the right edge.
     segment(
         "vss.link",
-        terminal("tie_a.right", source = "tie_a.rail"),
-        terminal("tie_b.left", source = "tie_b.rail"),
+        route_point("tie_a.right", source = "tie_a.rail"),
+        route_point("tie_b.left", source = "tie_b.rail"),
         layer = "m1",
         direction = "right",
         continues = True,
     )
-    tie = terminal("tie_b.right", source = "tie_b.rail")
+    tie = route_point("tie_b.right", source = "tie_b.rail")
     edge = boundary("vss.right", layer = "m1", side = "right")
     vss_rail = segment(
         "vss.rail",

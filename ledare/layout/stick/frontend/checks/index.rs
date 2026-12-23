@@ -394,7 +394,7 @@ impl<'v> Index<'v> {
     }
 
     /// Whether `of` is a row of cells', or a half of one, whose contacts
-    /// are its instances' pins.
+    /// are its instances' ports.
     pub(super) fn cells(&self, of: Of) -> bool {
         matches!(self.variant.thing(of.band).def, Def::Cells(_))
     }

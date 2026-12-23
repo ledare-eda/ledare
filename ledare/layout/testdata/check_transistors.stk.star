@@ -37,24 +37,24 @@ def layout():
     m3_g3 = access("m3.g3.gate.access", gate(m3, net("g3"))[0], layer = "m2", side = "up")
     m4_g4 = access("m4.g4.gate.access", gate(m4, net("g4"))[0], layer = "m2", side = "up")
 
-    top_0 = terminal("top.rail.0", source = "top.rail")
+    top_0 = route_point("top.rail.0", source = "top.rail")
     segment("m1.s.sd.strap", contacts(m1, net("s"))[0], top_0, layer = "m1", direction = "up")
 
     for k, contact in enumerate(contacts(m2, net("s"))):
-        r = terminal("mid.rail.%d" % (k + 1), source = "mid.rail")
+        r = route_point("mid.rail.%d" % (k + 1), source = "mid.rail")
         name = "m2.s.sd.strap" if k == 0 else "m2.s.sd.strap.%d" % (k + 1)
         segment(name, contact, r, layer = "m1", direction = "down")
 
     for k, contact in enumerate(contacts(m4, net("s"))):
-        r = terminal("bottom.rail.%d" % (k + 3), source = "bottom.rail")
+        r = route_point("bottom.rail.%d" % (k + 3), source = "bottom.rail")
         name = "m4.s.sd.strap" if k == 0 else "m4.s.sd.strap.%d" % (k + 1)
         segment(name, contact, r, layer = "m1", direction = "down")
 
-    top_end = terminal("top.rail.right.end", source = "top.rail")
+    top_end = route_point("top.rail.right.end", source = "top.rail")
     top_land = via("top.landing", bottom = "m1", top = "m3")
-    mid_end = terminal("mid.rail.right.end", source = "mid.rail")
+    mid_end = route_point("mid.rail.right.end", source = "mid.rail")
     mid_land = via("mid.landing", bottom = "m1", top = "m3")
-    bot_end = terminal("bottom.rail.right.end", source = "bottom.rail")
+    bot_end = route_point("bottom.rail.right.end", source = "bottom.rail")
     bot_land = via("bottom.landing", bottom = "m1", top = "m3")
     via_s = via("via.S.m3+1", bottom = "m2", top = "m3")
 
@@ -64,7 +64,7 @@ def layout():
     end_d2 = junction("end.C24.m2+1", layer = "m2")
     end_g3 = junction("end.C23.mid+1", layer = "m2")
     end_g4 = junction("end.C23.m3+3", layer = "m2")
-    bot_pin = terminal("bottom.rail.pin", source = "bottom.rail")
+    bot_pin = route_point("bottom.rail.pin", source = "bottom.rail")
 
     segment("rail.top.right", top_end, top_land, layer = "m1", direction = "right", continues = True)
     segment("rail.mid.right", mid_end, mid_land, layer = "m1", direction = "right", continues = True)

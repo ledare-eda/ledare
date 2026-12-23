@@ -8,12 +8,12 @@ biased = fixture(
         "VA": vsource(q("1 V"), at = (14, 13), doc = "1 V across the resistor."),
     },
     wires = [
-        wire(net("a"), [pin("DUT.a"), pin("VA.p")]),
+        wire(net("a"), [port("DUT.a"), term("VA.p")]),
     ],
     labels = [
         label(net("a"), at = (11, 10), side = "top"),
-        label(net("b"), at = pin("DUT.b")),
-        label(net("b"), at = pin("VA.n")),
+        label(net("b"), at = port("DUT.b")),
+        label(net("b"), at = term("VA.n")),
     ],
     doc = "The resistor, from a to b, its body's net, with 1 V across it.",
 )

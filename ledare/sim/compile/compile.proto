@@ -20,7 +20,7 @@ message Simulation {
   // In their order; at least one.
   repeated Analysis analyses = 1;
   // Paths of nets inside instances to save, as a `ledare.Probe` of a net
-  // names one; one of a device's terminal or an instance's pin is among
+  // names one; one of a device's terminal or an instance's port is among
   // `readings`.
   repeated string probes = 2;
   // Sources of the fixture that this simulation drives otherwise, each
@@ -93,7 +93,7 @@ message Simulation {
   // sign-off's pool has it, it changes no request. A simulation that breaks a
   // loop meters none.
   repeated string meters = 9;
-  // The voltages that it reads at a device's terminal or an instance's pin
+  // The voltages that it reads at a device's terminal or an instance's port
   // inside an instance, each written as a probe names one, `DUT/MNAP1.g`,
   // `DUT/X1.out` (proposals/done/names_and_terminals.md, "A voltage is read
   // where it is named"), each once and none of `probes` or `saves`, which hold
@@ -251,8 +251,8 @@ message Annotated {
   // Of an extracted block that places blocks, where each placed block's pin
   // is in its netlist, at any depth (`ledare.Extraction.pins`), in the order
   // in which the layout places the blocks: of which a reading of an
-  // instance's pin takes its points' weights
-  // (proposals/done/names_and_terminals.md, "An instance's pin"). Empty where
+  // instance's port takes its points' weights
+  // (proposals/done/names_and_terminals.md, "An instance's port"). Empty where
   // it places none.
   repeated PlacedPin pins = 8;
 }

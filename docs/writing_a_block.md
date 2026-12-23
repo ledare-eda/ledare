@@ -302,16 +302,16 @@ schematic(
         "MN": nmos("core", w = p().wn, l = p().l, at = (10, 12)),
     },
     wires = [
-        wire(net("a"), [port("a"), x(6), pin("MP.g")]),
-        wire(net("a"), [(6, 9), pin("MN.g")]),
-        wire(net("y"), [pin("MP.d"), pin("MN.d")]),
+        wire(net("a"), [port("a"), x(6), term("MP.g")]),
+        wire(net("a"), [(6, 9), term("MN.g")]),
+        wire(net("y"), [term("MP.d"), term("MN.d")]),
         wire(net("y"), [(10, 9), port("y")]),
     ],
     labels = [
-        label(net("vdd"), at = pin("MP.s")),
-        label(net("vdd"), at = pin("MP.b")),
-        label(net("vss"), at = pin("MN.s")),
-        label(net("vss"), at = pin("MN.b")),
+        label(net("vdd"), at = term("MP.s")),
+        label(net("vdd"), at = term("MP.b")),
+        label(net("vss"), at = term("MN.s")),
+        label(net("vss"), at = term("MN.b")),
     ],
     doc = "A CMOS inverter.",
 )
@@ -345,8 +345,8 @@ description
   sizes and the grid.
 - Other blocks are parts too: `instance(child("first"), at = (10, 9))` places
   the circuit of the child that the BUILD names for that field, and `wires` and
-  `labels` connect its ports by their pins, such as `pin("X1.a")` and
-  `pin("X1.y")` ([Blocks of blocks](#blocks-of-blocks)).
+  `labels` connect its ports by their pins, such as `port("X1.a")` and
+  `port("X1.y")` ([Blocks of blocks](#blocks-of-blocks)).
 - Use a drawing when its arrangement and wires help a reader follow the
   topology. For structure that follows from parameters (arrays, chains), or
   wiring that only connects pins to named nets where a picture adds no topology,
@@ -430,7 +430,7 @@ description
   (`M1.d`). Label the ones benches probe or that you will read about in reports:
   a probe of `DUT/M1.d` reads M1's drain itself, the mean of its fingers' after
   layout
-  ([A terminal's or a pin's voltage](bench_format.md#a-terminals-or-a-pins-voltage)).
+  ([A terminal's or a port's voltage](bench_format.md#a-terminals-or-a-ports-voltage)).
 - Every gate needs a path to a port through MOSFET channels (an off switch
   counts) and resistors: the circuit is refused when it is built if a gate's net
   has none, as one that only a capacitor feeds, in the block or in what it
@@ -2920,11 +2920,11 @@ schematic(
         "X2": instance(child("second"), at = (20, 9)),
     },
     wires = [
-        wire(net("vdd"), [pin("X1.vdd"), y(4), pin("X2.vdd")]),
-        wire(net("a"), [port("a"), pin("X1.a")]),
-        wire(net("mid"), [pin("X1.y"), pin("X2.a")]),
-        wire(net("y"), [pin("X2.y"), port("y")]),
-        wire(net("vss"), [pin("X1.vss"), y(13), pin("X2.vss")]),
+        wire(net("vdd"), [port("X1.vdd"), y(4), port("X2.vdd")]),
+        wire(net("a"), [port("a"), port("X1.a")]),
+        wire(net("mid"), [port("X1.y"), port("X2.a")]),
+        wire(net("y"), [port("X2.y"), port("y")]),
+        wire(net("vss"), [port("X1.vss"), y(13), port("X2.vss")]),
     ],
     labels = [
         label(net("vdd"), at = (15, 4)),

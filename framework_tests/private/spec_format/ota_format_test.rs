@@ -426,8 +426,8 @@ fn wrong_variants_are_refused_at_their_places() {
         ),
         (
             Bench,
-            "wire(net(\"inp\"), [pin(\"VIN.p\"), pin(\"DUT.inp\")]),",
-            "wire(net(\"inp\"), [pin(\"VIN.x\"), pin(\"DUT.inp\")]),",
+            "wire(net(\"inp\"), [term(\"VIN.p\"), port(\"DUT.inp\")]),",
+            "wire(net(\"inp\"), [term(\"VIN.x\"), port(\"DUT.inp\")]),",
             &[
                 "ota.bench:12:9: pin `p` of `VIN` is on no net: connect it with a wire, a label, or a port flag",
                 "ota.bench:18:9: wire for net `inp` names `VIN.x`, but `VIN` has no pin `x` (its pins are `p`, `n`)",

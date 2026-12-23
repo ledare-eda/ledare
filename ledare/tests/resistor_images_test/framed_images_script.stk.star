@@ -32,8 +32,8 @@ def layout():
 
     [r1_com] = contacts(r1, net("com"))
     [r2_com] = contacts(r2, net("com"))
-    r1_body = terminal("r1.body", source = "r1.rail")
-    r2_body = terminal("r2.body", source = "r2.rail")
+    r1_body = route_point("r1.body", source = "r1.rail")
+    r2_body = route_point("r2.body", source = "r2.rail")
 
     v_r1_com = via("r1.com.via", bottom = "m1", top = "m2", at = r1_com)
     v_com_drop = via("r1.com.drop", bottom = "m2", top = "m3")

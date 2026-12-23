@@ -18,34 +18,34 @@ def layout():
     place_rows([vdd_rail, pmos_row, nmos_row, vss_rail])
 
     for i, c in enumerate(contacts(pmos_row, net("vdd"))):
-        segment("vdd_strap_%d" % i, c, terminal("vdd_t_%d" % i, source = "vdd.rail"), layer = "m1", direction = "up")
+        segment("vdd_strap_%d" % i, c, route_point("vdd_t_%d" % i, source = "vdd.rail"), layer = "m1", direction = "up")
     for i, c in enumerate(contacts(nmos_row, net("vss"))):
-        segment("vss_strap_%d" % i, c, terminal("vss_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "down")
+        segment("vss_strap_%d" % i, c, route_point("vss_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "down")
 
     vdd_to_l = segment(
         "vdd_to_l",
-        terminal("vdd_el", source = "vdd.rail", continues = True),
+        route_point("vdd_el", source = "vdd.rail", continues = True),
         boundary("vdd_bl", layer = "m1", side = "left"),
         layer = "m1",
         direction = "left",
     )
     segment(
         "vdd_to_r",
-        terminal("vdd_er", source = "vdd.rail", continues = True),
+        route_point("vdd_er", source = "vdd.rail", continues = True),
         boundary("vdd_br", layer = "m1", side = "right"),
         layer = "m1",
         direction = "right",
     )
     segment(
         "vss_to_l",
-        terminal("vss_el", source = "vss.rail", continues = True),
+        route_point("vss_el", source = "vss.rail", continues = True),
         boundary("vss_bl", layer = "m1", side = "left"),
         layer = "m1",
         direction = "left",
     )
     segment(
         "vss_to_r",
-        terminal("vss_er", source = "vss.rail", continues = True),
+        route_point("vss_er", source = "vss.rail", continues = True),
         boundary("vss_br", layer = "m1", side = "right"),
         layer = "m1",
         direction = "right",

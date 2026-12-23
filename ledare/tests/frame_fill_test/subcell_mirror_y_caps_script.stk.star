@@ -87,7 +87,7 @@ def layout():
     place_rows([left, side], gaps = [least_gap(left, side, 6000)], align = "bottom")
     vss_rail = segment(
         "vss.rail",
-        terminal("tie.right", source = "tie.rail"),
+        route_point("tie.right", source = "tie.rail"),
         boundary("vss.right", layer = "m1", side = "right"),
         layer = "m1",
         direction = "right",

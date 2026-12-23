@@ -27,7 +27,7 @@ fn a_rect_reads_its_centre_rounded_down() {
     let text = program(&format!(
         "{BOUND}; rows = place_rows({ROWS})\n\
          fail(str(all([p.rect.cx == (p.rect.x0 + p.rect.x1) // 2 and \
-         p.rect.cy == (p.rect.y0 + p.rect.y1) // 2 for p in rows.pins.values()])))\n"
+         p.rect.cy == (p.rect.y0 + p.rect.y1) // 2 for p in rows.contacts.values()])))\n"
     ));
     assert!(error(&text).ends_with(": True"), "{}", error(&text));
 }

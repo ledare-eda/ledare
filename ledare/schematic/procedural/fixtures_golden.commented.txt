@@ -374,8 +374,8 @@ intent_names_no_part.schi.star:12:5: `mirrored` names `MQ`, which is no part of 
     mirrored(part("MN"), part("MQ")),
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 intent_names_no_part.schi.star:13:5: `forward_biased` names `M4`, which is no part of the module
-    forward_biased(pin("M4.d"), why = "b swings above its supply"),
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    forward_biased(term("M4.d"), why = "b swings above its supply"),
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 intent_names_no_part.schi.star:14:5: `common_centroid` names `M5`, which is no part of the module
     common_centroid([part("MP"), part("MN"), part("M5")]),
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

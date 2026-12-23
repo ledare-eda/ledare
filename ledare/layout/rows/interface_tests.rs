@@ -513,16 +513,19 @@ fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
             PinRef {
                 device: "X1".into(),
                 terminal: "a".into(),
+                block: true,
                 site: None,
             },
             PinRef {
                 device: "X1".into(),
                 terminal: "b".into(),
+                block: true,
                 site: None,
             },
             PinRef {
                 device: "X2".into(),
                 terminal: "inp".into(),
+                block: true,
                 site: None,
             },
         ])),
@@ -1678,11 +1681,13 @@ fn meet_rejects_same_placed_site_participating_in_multiple_meets() {
             Some(PinFilter::Only(vec![PinRef {
                 device: "XA".into(),
                 terminal: "vdd".into(),
+                block: true,
                 site: Some("right".into()),
             }])),
             Some(PinFilter::Only(vec![PinRef {
                 device: "XB".into(),
                 terminal: "vdd".into(),
+                block: true,
                 site: Some("right".into()),
             }])),
         ),

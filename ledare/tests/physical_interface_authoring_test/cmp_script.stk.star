@@ -39,8 +39,8 @@ def layout():
     vdd_right = segment("s_vdd_r", a_vdd_rr.landing, boundary("b_vdd_r", layer = "m4", side = "right"), layer = "m4", direction = "right")
 
     # Select vss sites explicitly via `site(...)` in `only`.
-    [vss_l_c] = contacts(left_buf, net("vss"), only = [site(pin("XL.vss"), key = "left")])
-    [vss_r_c] = contacts(right_buf, net("vss"), only = [site(pin("XR.vss"), key = "right")])
+    [vss_l_c] = contacts(left_buf, net("vss"), only = [site(port("XL.vss"), key = "left")])
+    [vss_r_c] = contacts(right_buf, net("vss"), only = [site(port("XR.vss"), key = "right")])
     a_vss_l = access("a_vss_l", vss_l_c, layer = "m4", side = "down")
     a_vss_r = access("a_vss_r", vss_r_c, layer = "m4", side = "down")
     segment("s_vss_l", boundary("b_vss_l", layer = "m4", side = "left"), a_vss_l.landing, layer = "m4", direction = "right")

@@ -4,7 +4,7 @@
 //! The rows' rule of which shared regions a row draws without a contact,
 //! case by case on each PDK's descriptor (proposals/done/uncontacted_stacks.md,
 //! "Which regions"): the series nodes of a module, rules 1 to 3, a port, a
-//! gate, a bulk, a passive's end, a diode's, an instance's pin, a device of
+//! gate, a bulk, a passive's end, a diode's, an instance's port, a device of
 //! two fingers or a multiplier of two, and a MOSFET's own other terminal;
 //! and the joins of a planned row, rules 4 to 7, no mark, `/`, `~` at one
 //! width and at two, `.`, a dummy group, a mirrored row's images and its
@@ -162,7 +162,7 @@ fn a_third_terminal_makes_no_series_node() {
             "{what}"
         );
     }
-    // An instance's pin.
+    // An instance's port.
     let instance = Instance {
         name: "X1".to_string(),
         module: "child".to_string(),

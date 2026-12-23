@@ -14,7 +14,7 @@
 def held():
     """X5, placed apart, its pins forwarded."""
     return layout(
-        interface = interface(exports = [expose(net("bias"), site(pin("X5.p")))]),
+        interface = interface(exports = [expose(net("bias"), site(port("X5.p")))]),
         frames = [
             frame(
                 columns = [

@@ -20,9 +20,9 @@ def pair():
         m,
     ])
     for i, s in enumerate(contacts(m, net("vss"))):
-        contact = terminal("s_rail%d" % i, source = "ground.rail")
+        contact = route_point("s_rail%d" % i, source = "ground.rail")
         segment("s_strap%d" % i, s, contact, layer = "m1", direction = "up")
-    vss_pin = terminal("vss_pin", source = "ground.rail")
+    vss_pin = route_point("vss_pin", source = "ground.rail")
     [y] = contacts(m, net("y"))
     reach = access("y_reach", y, layer = "m3", side = "up")
     column = segment(

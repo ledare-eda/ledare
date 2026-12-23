@@ -8,9 +8,9 @@ look(
             where = corners("tt") * passive_corners("tt") * supplies(1.0),
             columns = [
                 v(net("DUT/mid")),
-                v(pin("DUT/X1.y")),
-                v(pin("DUT/X2.a")),
-                v(pin("DUT/X1.vss")),
+                v(port("DUT/X1.y")),
+                v(port("DUT/X2.a")),
+                v(port("DUT/X1.vss")),
             ],
             doc = """
                 The voltage at the first inverter's pins, as sign-off simulated the buffer cycling:

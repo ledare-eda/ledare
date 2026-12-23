@@ -22,16 +22,16 @@ def layout():
     # Continue supply rails straight leftward (vdd) and rightward (vss) into vertical m2 columns.
     v_vdd_u = via("v_vdd_u", bottom = "m1", top = "m2")
     v_vdd_l = via("v_vdd_l", bottom = "m1", top = "m2")
-    segment("vdd_u_l", terminal("t_vdd_u", source = x1.port("vdd").site(), continues = True), v_vdd_u, layer = "m1", direction = "left")
-    segment("vdd_l_l", terminal("t_vdd_l", source = x2.port("vdd").site(), continues = True), v_vdd_l, layer = "m1", direction = "left")
+    segment("vdd_u_l", route_point("t_vdd_u", source = x1.port("vdd").site(), continues = True), v_vdd_u, layer = "m1", direction = "left")
+    segment("vdd_l_l", route_point("t_vdd_l", source = x2.port("vdd").site(), continues = True), v_vdd_l, layer = "m1", direction = "left")
     vdd_top = segment("vdd_col_top", v_vdd_u, boundary("b_vdd_top", layer = "m2", side = "top"), layer = "m2", direction = "up")
     segment("vdd_col_mid", v_vdd_l, v_vdd_u, layer = "m2", direction = "up")
     segment("vdd_col_bot", v_vdd_l, boundary("b_vdd_bot", layer = "m2", side = "bottom"), layer = "m2", direction = "down")
 
     v_vss_u = via("v_vss_u", bottom = "m1", top = "m2")
     v_vss_l = via("v_vss_l", bottom = "m1", top = "m2")
-    segment("vss_u_r", terminal("t_vss_u", source = x1.port("vss").site(), continues = True), v_vss_u, layer = "m1", direction = "right")
-    segment("vss_l_r", terminal("t_vss_l", source = x2.port("vss").site(), continues = True), v_vss_l, layer = "m1", direction = "right")
+    segment("vss_u_r", route_point("t_vss_u", source = x1.port("vss").site(), continues = True), v_vss_u, layer = "m1", direction = "right")
+    segment("vss_l_r", route_point("t_vss_l", source = x2.port("vss").site(), continues = True), v_vss_l, layer = "m1", direction = "right")
     vss_top = segment("vss_col_top", v_vss_u, boundary("b_vss_top", layer = "m2", side = "top"), layer = "m2", direction = "up")
     segment("vss_col_mid", v_vss_l, v_vss_u, layer = "m2", direction = "up")
     segment("vss_col_bot", v_vss_l, boundary("b_vss_bot", layer = "m2", side = "bottom"), layer = "m2", direction = "down")
@@ -43,8 +43,8 @@ def layout():
 
     return interface(
         exports = [
-            forward(pin("X1.a")),
-            forward(pin("X2.y")),
+            forward(port("X1.a")),
+            forward(port("X2.y")),
             expose(port("vdd"), run(vdd_top)),
             expose(port("vss"), run(vss_top)),
         ],

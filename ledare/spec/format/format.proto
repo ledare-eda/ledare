@@ -72,13 +72,16 @@ message Reference {
 enum ReferenceKind {
   REFERENCE_KIND_UNSPECIFIED = 0;
   NET = 1;
-  PIN = 2;
+  TERMINAL = 2;
   PART = 3;
-  PORT = 4;
+  // A port of the block that the file describes, `port("inp")`.
+  OWN_PORT = 4;
   PORT_GROUP = 5;
   DUT_PORT_GROUP = 6;
   SOURCE = 7;
   EXTRACTED_NET = 8;
+  // A port of a part, `port("DUT.inp")`.
+  PART_PORT = 9;
 }
 
 // A formula, bound at the top of a file, `reference = condition().vdd / 2`:
@@ -219,11 +222,14 @@ message GridPoint {
   Place place = 3;
 }
 
-// A pin of an element in a geometry fixture, written `pin("Elem.pin")`.
+// A connection of an element in a geometry fixture, written `term("VDD.p")`
+// of a device and `port("DUT.inp")` of the block under test or a driver.
 message PinRef {
   string part = 1;
   string pin = 2;
   Place place = 3;
+  // `TERMINAL` or `PART_PORT`, as written.
+  ReferenceKind kind = 4;
 }
 
 // A wire in a geometry fixture: `wire(net("out"), [steps...], doc = ...)`.
@@ -234,8 +240,9 @@ message Wire {
   string doc = 4;
 }
 
-// One step along a wire: a pin reference, a grid point, or an `x(n)` /
-// `y(n)` track. A fixture has no ports, so there is no `port(...)` step.
+// One step along a wire: an element's connection, a grid point, or an
+// `x(n)` / `y(n)` track. A fixture has no ports of its own, so a `port(...)`
+// is an element's.
 message WireStep {
   Place place = 1;
   oneof kind {
@@ -953,8 +960,8 @@ message Altered {
 // evaluated row by row (proposals/done/looks.md, step 13). A bare term names one
 // vector and is named by it: `v(net("outp"))`, a net's voltage,
 // `v(net("DUT/tail"))`, a net's inside the block by its path,
-// `v(pin("DUT/M1.d"))`, the voltage at a pin inside it, `i(source("VDD"))`, a
-// voltage source's current, and `i(pin("DUT/M1.d"))`, the current into a
+// `v(term("DUT/M1.d"))`, the voltage at a pin inside it, `i(source("VDD"))`, a
+// voltage source's current, and `i(term("DUT/M1.d"))`, the current into a
 // device's terminal. A computed one is labelled with its name,
 // `vod := v(net("outp")) - v(net("outn"))`.
 message Column {

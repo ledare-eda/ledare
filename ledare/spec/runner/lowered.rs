@@ -63,15 +63,15 @@
 //! nets, and saves none.
 //!
 //! A query's column that reads the current into a device's terminal inside
-//! the block, `i(pin("DUT/M1.d"))`, meters it (`Lowered::meters`, step 15): each
+//! the block, `i(term("DUT/M1.d"))`, meters it (`Lowered::meters`, step 15): each
 //! of its calls' simulations, of every stage, meters it with 0 V sources
 //! that the deck compiler adds (`spec_runner::rounds::metering`). The
 //! look's check refuses it of a query of the bias point, whose capture the
 //! meters don't reach.
 //!
 //! A query's column that reads the voltage at a pin inside the block, a
-//! device's terminal, `v(pin("DUT/M1.g"))`, or an instance's pin,
-//! `v(pin("DUT/X1.out"))`, reads it (`Lowered::readings`;
+//! device's terminal, `v(term("DUT/M1.g"))`, or an instance's port,
+//! `v(port("DUT/X1.out"))`, reads it (`Lowered::readings`;
 //! proposals/done/names_and_terminals.md, "In a look"): each of its calls'
 //! simulations, of every stage, reads it where it is named
 //! (`spec_runner::rounds::reading`). The look's check refuses it of a query of
@@ -79,7 +79,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use reference_kinds::Kind;
 use spec_format::columns::{computed, value_formulas, vectors};
 use spec_format::model::{
     Bench, Instance, Look, Measure, Query, Reference, Seeds, Spec, Test, measure, query, simulated,
@@ -154,21 +153,21 @@ pub fn held_name(query: &str, label: &str) -> String {
 /// them.
 pub fn saved(look: &Look, asked: &Query) -> Vec<String> {
     vectors_of(look, asked, |found| {
-        found.word == VOLTAGE && found.kind != Kind::Pin
+        found.word == VOLTAGE && !found.kind.is_connection()
     })
 }
 
 /// The pins inside the block under test whose voltages `asked`, a query of
 /// `look`, reads of its analyses' plots, each once, sorted, so that the
 /// columns' order changes no simulation: each voltage at a device's terminal,
-/// `v(pin("DUT/M1.g"))`, or an instance's pin, `v(pin("DUT/X1.out"))`, that a
+/// `v(term("DUT/M1.g"))`, or an instance's port, `v(port("DUT/X1.out"))`, that a
 /// column reads, itself or
 /// through the column formulas that it reads, a bare term or within an
 /// expression; none of a query of the bias point, whose capture holds the
 /// block's nets alone, and which the look's check refuses.
 pub fn read(look: &Look, asked: &Query) -> Vec<String> {
     vectors_of(look, asked, |found| {
-        found.word == VOLTAGE && found.kind == Kind::Pin
+        found.word == VOLTAGE && found.kind.is_connection()
     })
 }
 
@@ -196,7 +195,7 @@ fn vectors_of(look: &Look, asked: &Query, read: impl Fn(&Vector) -> bool) -> Vec
 /// The terminals of devices inside the block under test whose currents
 /// `asked`, a query of `look`, reads of its analyses' plots, each once,
 /// sorted, so that the columns' order changes no simulation: each current
-/// of a pin's, `i(pin("DUT/M1.d"))`, that a column reads, itself or through the
+/// of a pin's, `i(term("DUT/M1.d"))`, that a column reads, itself or through the
 /// column formulas that it reads, a bare term or within an expression; none
 /// of a query of the bias point, which plans no meter, as one can carry an
 /// internal node of the block, the one that its pin was on, up to the

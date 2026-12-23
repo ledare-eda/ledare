@@ -202,7 +202,7 @@ impl Crossing {
     /// The kind of the reference.
     pub fn kind(self) -> reference_kinds::Kind {
         match self {
-            Crossing::Port => reference_kinds::Kind::Port,
+            Crossing::Port => reference_kinds::Kind::OwnPort,
             Crossing::Net => reference_kinds::Kind::Net,
         }
     }
@@ -214,7 +214,7 @@ impl Crossing {
 pub enum PortEntry {
     /// `expose(net("a"), ...)`: a port's own access.
     Port(PortDecl),
-    /// Whole-pin forward `forward(pin("X.p"))`.
+    /// Whole-port forward `forward(port("X.p"))`.
     Forward(ForwardDecl),
     /// Whole-group forward `forward_group(part("X"), "group", without = [...])`.
     ForwardGroup(ForwardGroupDecl),
@@ -231,10 +231,10 @@ impl PortEntry {
     }
 }
 
-/// `forward(pin("X.p"), *, when = True, why = "...")`.
+/// `forward(port("X.p"), *, when = True, why = "...")`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ForwardDecl {
-    /// The pin's name, `X.p`, at its reference.
+    /// The port's name, `X.p`, at its reference.
     pub pin: Spanned<String>,
     /// Direct schematic instance name (`X`).
     pub instance: String,
@@ -335,7 +335,7 @@ pub enum AccessExpr {
         /// Call span.
         range: Span,
     },
-    /// `site(pin("X1.vdd"))` or `site(pin("X1.vdd"), key = "top")`: direct
+    /// `site(port("X1.vdd"))` or `site(port("X1.vdd"), key = "top")`: direct
     /// child site selection.
     Site {
         /// Child instance pin and optional site key.
@@ -418,7 +418,7 @@ impl JoinEndpoint {
 pub enum MidlineSource {
     /// Labelled wire, column, rail, or straight strap.
     Conductor(Ref<kinds::Conductor>),
-    /// Direct child site selection (`site(pin("X1.y")[, key = "k"])`).
+    /// Direct child site selection (`site(port("X1.y")[, key = "k"])`).
     Site {
         /// Child instance pin and optional site key.
         pin: PinEntry,
@@ -1164,8 +1164,8 @@ impl PinFilterKind {
     }
 }
 
-/// One `pin("<device>.<terminal>")` or
-/// `site(pin("<device>.<terminal>"), key = "<key>")` entry in a pin filter or
+/// One `port("<instance>.<port>")`, `term("<device>.<terminal>")` or
+/// `site(port("<device>.<terminal>"), key = "<key>")` entry in a pin filter or
 /// access expression, with its span in the source text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PinEntry {
@@ -1173,7 +1173,9 @@ pub struct PinEntry {
     pub device: String,
     /// The port or terminal name on `device`.
     pub terminal: String,
-    /// Optional site key (`site(pin("X1.vdd"), key = "top")`).
+    /// Which of the two the text writes: a port's or a terminal's.
+    pub kind: reference_kinds::Kind,
+    /// Optional site key (`site(port("X1.vdd"), key = "top")`).
     pub site: Option<Spanned<String>>,
     /// The selector's span.
     pub range: Span,
@@ -1185,10 +1187,10 @@ impl PinEntry {
         format!("{}.{}", self.device, self.terminal)
     }
 
-    /// As the text writes it: `pin("X1.y")` or
-    /// `site(pin("X1.y"), key = "top")`.
+    /// As the text writes it: `port("X1.y")`, `term("R1.a")` or
+    /// `site(port("X1.y"), key = "top")`.
     pub fn code(&self) -> String {
-        let pin = reference_kinds::Kind::Pin.written(&self.name());
+        let pin = self.kind.written(&self.name());
         match &self.site {
             None => pin,
             Some(key) => format!("site({pin}, key = {:?})", key.value),
@@ -1293,6 +1295,7 @@ impl PinFilter {
             .map(|p| rows::declarations::PinRef {
                 device: p.device.clone(),
                 terminal: p.terminal.clone(),
+                block: p.kind == reference_kinds::Kind::PartPort,
                 site: p.site.as_ref().map(|s| s.value.clone()),
             })
             .collect();
@@ -1303,7 +1306,7 @@ impl PinFilter {
         }
     }
 
-    /// Canonical filter clause for diagnostics, e.g. `only = [pin("X3.y")]` or
+    /// Canonical filter clause for diagnostics, e.g. `only = [port("X3.y")]` or
     /// `key = "top"`.
     pub fn words(&self) -> String {
         if let Some(key) = &self.key {

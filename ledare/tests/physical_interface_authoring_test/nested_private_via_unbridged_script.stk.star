@@ -30,7 +30,7 @@ def outer():
     stage = cell("stage", subcell(inner))
     placed = place_rows([stage])
     inst = placed.cell(subcell(inner))
-    supply = terminal("vdd_t", source = inst.site(net("vdd")))
+    supply = route_point("vdd_t", source = inst.site(net("vdd")))
     v = land("v", supply, top = "m2")
     feed = segment(
         "feed",

@@ -443,7 +443,7 @@ message AuthoredInterface {
   repeated AuthoredReaches reaches = 10;
 }
 
-// Whole-pin forward provenance (`forward(pin("X.p"))` or `forward_group(...)`).
+// Whole-pin forward provenance (`forward(port("X.p"))` or `forward_group(...)`).
 message AuthoredWholeForward {
   // Direct schematic instance name of the owning block.
   string instance = 1;

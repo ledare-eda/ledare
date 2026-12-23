@@ -186,7 +186,7 @@ fn nonrectangular_sites_require_exact_region_reflection_under_symmetry() {
             expose(port("outn"), p_outn),
             expose(port("outp"), p_outp),
             expose(port("vdd"), p_vdd),
-            expose(port("vss"), sites = {"top_vss": site(pin("XS.s")), "bot_vss": site(pin("XV.s"))}),
+            expose(port("vss"), sites = {"top_vss": site(port("XS.s")), "bot_vss": site(port("XV.s"))}),
         ],
         requires_from_parent = [
             connect(port("vss"), all_sites = True),
@@ -318,18 +318,18 @@ fn nonrectangular_sites_require_exact_region_reflection_under_symmetry() {
         "both upright L-shapes must be reported unpaired: {:?}",
         exp_upright.unpaired
     );
-    let xs_span_start = doc.find(r#"site(pin("XS.s"))"#).expect("XS span") as u32;
-    let xv_span_start = doc.find(r#"site(pin("XV.s"))"#).expect("XV span") as u32;
+    let xs_span_start = doc.find(r#"site(port("XS.s"))"#).expect("XS span") as u32;
+    let xv_span_start = doc.find(r#"site(port("XV.s"))"#).expect("XV span") as u32;
     for u in &exp_upright.unpaired {
         if u.contact.contains("XS") {
             assert_eq!(
                 u.start, xs_span_start,
-                "XS unpaired span must point to site(pin(\"XS.s\"))"
+                "XS unpaired span must point to site(port(\"XS.s\"))"
             );
         } else {
             assert_eq!(
                 u.start, xv_span_start,
-                "XV unpaired span must point to site(pin(\"XV.s\"))"
+                "XV unpaired span must point to site(port(\"XV.s\"))"
             );
         }
     }

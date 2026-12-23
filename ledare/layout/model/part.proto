@@ -125,18 +125,20 @@ message PlainValue {
 }
 
 // A reference that a script's subcell is called with, `net("tail")`, which
-// the subcell's run looks up in the block's schematic, or, of a port, on the
-// boundary that takes it (`PlainValue`).
+// the subcell's run looks up in the block's schematic (`PlainValue`).
 message PlainReference {
   enum Kind {
     KIND_UNSPECIFIED = 0;
     NET = 1;
-    PIN = 2;
+    TERMINAL = 2;
     // A device or an instance, or a path into a placed block, `X1/M1`.
     PART = 3;
-    PORT = 4;
+    // A port of the block's own.
+    OWN_PORT = 4;
     // A port group of the block's own schematic.
     PORT_GROUP = 5;
+    // A port of a part, `port("X1.y")`.
+    PART_PORT = 6;
   }
   Kind kind = 1;
   string name = 2;

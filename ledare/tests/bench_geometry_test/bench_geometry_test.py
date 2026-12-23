@@ -141,6 +141,9 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   came to say what kind of thing each name is of, `net("vss")`
 #   (docs/proposals/done/explicit_references.md): the hooks' spec keeps their texts.
 #   The manifest and the planned operating_point requests kept their bytes.
+# - It was recorded again when a device's terminal, `term("VDD.p")`, came to be
+#   told from a block's port, `port("DUT.inp")`, which the hooks' spec keeps.
+#   The other two kept their bytes.
 _EXPECTED_MANIFEST_SHA256 = (
     "e4ad2fff9c69b0139fa97f91fc82b3b68f7d2b809beaf5b832c272b5361da171"
 )
@@ -148,7 +151,7 @@ _EXPECTED_OPERATING_POINT_REQUESTS_SHA256 = (
     "7bfa0dc5d2a7edbc021fbc48c7c698222ae604229d67643e97deef2a5141a1c9"
 )
 _EXPECTED_HOOKS_SPEC_SHA256 = (
-    "4e4b4a7ee64cdab911f1a26eac21de82f07ebb1de1f18a60adbdbd686f81e09e"
+    "979936f7d84cf3407a4a245caaa2435317247cbf77a79ee495061dab1961b0c8"
 )
 
 
@@ -372,8 +375,8 @@ def _test_hooks_invariance(args: argparse.Namespace, rf: Runfiles, tmp: Path) ->
         .replace("y(12)", "x(14), y(16)")
         .replace('side = "right"', 'side = "bottom"')
         .replace(
-            '        label(net("vdd"), at = pin("VDD.p")),\n        label(net("vdd"), at = pin("DUT.vdd")),',
-            '        label(net("vdd"), at = pin("DUT.vdd")),\n        label(net("vdd"), at = pin("VDD.p")),',
+            '        label(net("vdd"), at = term("VDD.p")),\n        label(net("vdd"), at = port("DUT.vdd")),',
+            '        label(net("vdd"), at = port("DUT.vdd")),\n        label(net("vdd"), at = term("VDD.p")),',
         )
     )
     assert moved_bench != base_data.bench
@@ -505,8 +508,8 @@ def _test_cli_tools(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> None:
     broken_wire = tmp / "broken_wire.bench"
     broken_wire.write_text(
         geom_bench.read_text().replace(
-            'wire(net("y"), [pin("DUT.y"), pin("LF.a")])',
-            'wire(net("y"), [pin("DUT.y"), y(99), pin("LF.a")])',
+            'wire(net("y"), [port("DUT.y"), term("LF.a")])',
+            'wire(net("y"), [port("DUT.y"), y(99), term("LF.a")])',
         )
     )
     places_broken = _run(
@@ -624,8 +627,8 @@ def _test_cli_tools(args: argparse.Namespace, rf: Runfiles, tmp: Path) -> None:
     clash_bench = tmp / "clash.bench"
     clash_bench.write_text(
         geom_bench.read_text().replace(
-            'label(net("vdd"), at = pin("DUT.vdd"))',
-            'label(net("VDD"), at = pin("DUT.vdd"))',
+            'label(net("vdd"), at = port("DUT.vdd"))',
+            'label(net("VDD"), at = port("DUT.vdd"))',
             1,
         )
     )

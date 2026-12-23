@@ -29,7 +29,7 @@ use graph_rust_proto::ledare::routing::{
 use placed_rust_proto::ledare::rows::object::Role;
 use procedural_host::Place;
 
-/// How a terminal's metal meets its source's native metal (graph.proto's
+/// How a route point's metal meets its source's native metal (graph.proto's
 /// `Pin.NativeArea`): `Design.pin`'s `native_area`, False, True or "auto".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Area {
@@ -242,7 +242,7 @@ pub(crate) struct Terminal {
     pub layer: String,
     pub rect: Rect,
     /// Whether its source is a pin of a row of cells' cell, which the graph
-    /// holds only once something of it meets the terminal, as Stick's
+    /// holds only once something of it meets the route point, as Stick's
     /// expansion writes a cell's pin at the join that takes it, and which
     /// `interface(...)` forwards as a block port site.
     pub cell: bool,
@@ -250,10 +250,10 @@ pub(crate) struct Terminal {
     pub site_key: String,
     /// Whether this contact comes from an `optional_sites` entry on a checked child.
     pub optional_site: bool,
-    /// Exact canonical site region in parent coordinates when this terminal
+    /// Exact canonical site region in parent coordinates when this route point
     /// comes from a checked child access site.
     pub site_region: Option<physical_interface::Region>,
-    /// True when this terminal explicitly requests a continuation (`continues = True`).
+    /// True when this route point explicitly requests a continuation (`continues = True`).
     pub continues: bool,
 }
 
@@ -324,7 +324,7 @@ pub(crate) struct Segment {
     pub continues: bool,
 }
 
-/// A straight escape from a terminal to the via that lands it.
+/// A straight escape from a route point to the via that lands it.
 #[derive(Clone, Debug)]
 pub(crate) struct Access {
     pub terminal: Arc<Thing>,
@@ -336,10 +336,10 @@ pub(crate) struct Access {
     pub envelope: Vec<Arc<Thing>>,
 }
 
-/// A terminal's join that reaches another's via along the track on its
-/// metal (`reach`): its escape on its terminal's metal, leaving it on
+/// A route point's join that reaches another's via along the track on its
+/// metal (`reach`): its escape on its route point's metal, leaving it on
 /// `side`, to its turn, a junction, and the piece from the turn to
-/// `landing`, the via that the other terminal's access, `kept`, lands on.
+/// `landing`, the via that the other route point's access, `kept`, lands on.
 /// The graph holds it as its parts and a copper group of its own
 /// ([`copper_group`]).
 #[derive(Clone, Debug)]
@@ -364,7 +364,7 @@ pub(crate) fn group_name(reach: &str) -> String {
 /// The copper group (graph.proto's `CopperGroup`) of the reach `r`, named
 /// `name`, as the construction catalogue's reaches state theirs
 /// (routing/constructions.txtpb, `reach_upper_right` and the others): on
-/// its terminal's net and metal, its members the kept access's escape, the
+/// its route point's net and metal, its members the kept access's escape, the
 /// reach's escape, its piece and the via, the piece's least length waived
 /// for the group's other metal, and one cover owned by the turn, between
 /// the reaching escape's outer edge and the via's pad's far edge along the
@@ -385,7 +385,7 @@ pub(crate) fn copper_group(name: &str, r: &Reach) -> Option<CopperGroup> {
         })
     };
     // Along the track the piece runs `piece.way` from the escape to the
-    // via; across it the escape runs `r.side` from its terminal to the
+    // via; across it the escape runs `r.side` from its route point to the
     // track, where the via's pad stands beyond the escape's end.
     let along = (
         edge(&r.escape, piece.way.opposite()),
@@ -447,7 +447,7 @@ pub(crate) struct Image {
     pub about: (Arc<Thing>, Arc<Thing>),
     pub free: Vec<Axis>,
     /// Each thing of what it copies, in the order in which they hold their
-    /// parts, with its image: a terminal's the one that it is attached to.
+    /// parts, with its image: a route point's the one that it is attached to.
     pub pairs: Vec<(Arc<Thing>, Arc<Thing>)>,
     /// The heads that it pairs, by their pins, where a statement names a
     /// head (correspondences.rs, `recorded_heads`; graph.proto's
@@ -557,10 +557,10 @@ impl Drop for Thing {
 }
 
 impl Thing {
-    /// Its kind's word, as an error names it: "terminal", "via", ...
+    /// Its kind's word, as an error names it: "route point", "via", ...
     pub fn word(&self) -> &'static str {
         match &self.kind {
-            Kind::Terminal(_) => "terminal",
+            Kind::Terminal(_) => "route point",
             Kind::Junction { .. } => "junction",
             Kind::Via(_) => "via",
             Kind::Boundary { .. } => "boundary",
@@ -586,7 +586,7 @@ impl Thing {
     }
 
     /// The metal that its own shapes are on, where it is a point of one
-    /// metal or a segment: a terminal's source's, a junction's, a
+    /// metal or a segment: a route point's source's, a junction's, a
     /// boundary's, a segment's.
     pub fn layer(&self) -> Option<&str> {
         match &self.kind {
@@ -640,7 +640,7 @@ pub(crate) struct Routing {
     /// Each name that a thing or a rows' object took, and the place of the
     /// call that took it.
     pub names: BTreeMap<String, Place>,
-    /// Each contact's terminal, by its source, which `contacts` and `gate`
+    /// Each contact's route point, by its source, which `contacts` and `gate`
     /// name again.
     pub contacts: BTreeMap<String, Arc<Thing>>,
     /// Each thing's index, by its name.
@@ -719,7 +719,7 @@ impl Routing {
 
     /// Writes `things` into the graph, and every thing that they hold that
     /// it doesn't hold yet, in `Design`'s order ([`contents`]): so a
-    /// terminal at a cell's pin, which its word doesn't write, enters it
+    /// route point at a cell's pin, which its word doesn't write, enters it
     /// with the first thing written that holds it.
     pub fn write(&mut self, things: &[Arc<Thing>]) {
         let mut stack: Vec<Arc<Thing>> = things.iter().rev().cloned().collect();

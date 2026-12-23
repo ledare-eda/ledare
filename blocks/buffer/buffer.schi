@@ -29,11 +29,11 @@ schematic(
         "X2": instance(child("second"), at = (20, 9)),
     },
     wires = [
-        wire(net("vdd"), [pin("X1.vdd"), y(4), pin("X2.vdd")]),
-        wire(net("a"), [port("a"), pin("X1.a")]),
-        wire(net("mid"), [pin("X1.y"), pin("X2.a")]),
-        wire(net("y"), [pin("X2.y"), port("y")]),
-        wire(net("vss"), [pin("X1.vss"), y(13), pin("X2.vss")]),
+        wire(net("vdd"), [port("X1.vdd"), y(4), port("X2.vdd")]),
+        wire(net("a"), [port("a"), port("X1.a")]),
+        wire(net("mid"), [port("X1.y"), port("X2.a")]),
+        wire(net("y"), [port("X2.y"), port("y")]),
+        wire(net("vss"), [port("X1.vss"), y(13), port("X2.vss")]),
     ],
     labels = [
         label(net("vdd"), at = (15, 4)),

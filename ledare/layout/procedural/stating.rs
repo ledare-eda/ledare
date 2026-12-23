@@ -368,8 +368,8 @@ fn at_statement(nets: &[String], layers: &[String], why: &str, at: &[String]) ->
 }
 
 /// Each thing of `routing`'s graph, by its index, with the nets of the
-/// terminals that it is joined to: through segments, a via's node, an
-/// access's terminal, landing and escape, and a collector's contacts and
+/// route points that it is joined to: through segments, a via's node, an
+/// access's route point, landing and escape, and a collector's contacts and
 /// members, with a landing on the collector's track or between two vias.
 pub(crate) fn thing_nets(routing: &Routing) -> Vec<BTreeSet<String>> {
     let things = &routing.things;
@@ -417,7 +417,7 @@ pub(crate) fn thing_nets(routing: &Routing) -> Vec<BTreeSet<String>> {
         .collect()
 }
 
-/// Each via of `routing`'s graph, by name, with the nets of the terminals
+/// Each via of `routing`'s graph, by name, with the nets of the route points
 /// that it is joined to ([`thing_nets`]).
 fn via_nets(routing: &Routing) -> BTreeMap<String, BTreeSet<String>> {
     let nets = thing_nets(routing);
@@ -505,7 +505,7 @@ fn nets_at(
             }
             (None, _) => {
                 return Err(format!(
-                    "the via `{via}` is joined to no terminal of the rows, so it has no net \
+                    "the via `{via}` is joined to no route point of the rows, so it has no net \
                      whose end pads the statement could release"
                 ));
             }
@@ -527,7 +527,7 @@ fn nets_at(
 /// of their calls, each as `Layout.state` checks it against those before
 /// it, so that a statement is refused where a diagram's would be, the
 /// later of two that cover one line. Refused at its call: a via that is
-/// joined to no terminal, or to two nets; a statement that the layout's
+/// joined to no route point, or to two nets; a statement that the layout's
 /// check refuses; and, as the lowering would refuse them only after its
 /// solve (via_choices.rs, `end_pad_vias`), as G13 pads mirror images
 /// alike or not at all, a via that an `at` lists whose image, by the

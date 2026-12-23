@@ -554,7 +554,7 @@ pub(super) fn contact_target(contact: &Contact) -> String {
             format!("`{}.{}`", contact.device, contact.terminal)
         } else {
             format!(
-                "`site(pin(\"{}.{}\"), key = {:?})`",
+                "`site(port(\"{}.{}\"), key = {:?})`",
                 contact.device, contact.terminal, contact.site_key
             )
         }
@@ -1568,7 +1568,7 @@ impl<'a> Expander<'a> {
     /// the ways out, and, in a subcell whose part's port `net` is, the join
     /// outside its cut that made it one, which finds no contact of it
     /// either. Such a port is made by metal outside the cut alone, as a
-    /// port of the block, a device's terminal or an instance's pin outside
+    /// port of the block, a device's terminal or an instance's port outside
     /// it is a third thing on the net, which the rows' rule takes no region
     /// of; and the part names nothing of that metal, so that a parent's
     /// edit leaves the subcell's steps' inputs as they were (routing.md, "A

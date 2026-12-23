@@ -151,7 +151,7 @@ def _row(r):
 def _nets(placed, row):
     """The nets of `row`'s feet, each once, in the order of their names."""
     nets = []
-    for name, contact in placed.pins.items():
+    for name, contact in placed.contacts.items():
         parts = name.split(".")
         if len(parts) == 4 and parts[0] == row.name and parts[2] == "b" and contact.net not in nets:
             nets.append(contact.net)
@@ -355,7 +355,7 @@ def layout():
         for signal in sorted(track_drops, key = lambda signal: signal.name)
     }
     columns = list(plate_columns.values())
-    rail_end = terminal("tie.end", source = "tie.rail", continues = True)
+    rail_end = route_point("tie.end", source = "tie.rail", continues = True)
     tie_drop = via("vss.tie", bottom = "m1", top = ground)
     segment("vss.rail", rail_end, tie_drop, layer = "m1", direction = "right")
     vss_column = _column("vss", [tie_drop] + shield_drops, ground, p().vss_width)
