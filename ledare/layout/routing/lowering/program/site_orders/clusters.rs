@@ -316,7 +316,7 @@ impl<S: Solver + Clone> Holding<'_, S> {
                 if self.held_already(layer, pair) {
                     continue;
                 }
-                if self.across_two_orbits(pair, witness) {
+                if self.left_to_cross_held(layer, pair, witness) {
                     self.held
                         .pairs
                         .insert(named_pair(layer.name, pair.0, pair.1));
@@ -354,15 +354,30 @@ impl<S: Solver + Clone> Holding<'_, S> {
         !a.always_site() && !b.always_site() && pair_held(clusters, layer.name, a, b)
     }
 
-    /// When a distinct-orbit pair triggers under exactly its two
-    /// endpoint alternatives, `cross_held` enforces the `b_both`
-    /// array spacing directly via `held.pairs`.
-    fn across_two_orbits(&self, (a, b): (&ClusterVia, &ClusterVia), witness: &Witness) -> bool {
+    /// Whether `cross_held` holds the vias of the pair apart, by `held.pairs`,
+    /// where `witness` is taken: exactly two alternatives, of two orbits, that
+    /// draw one of the vias each, with every cut that it has there. Of an
+    /// alternative, `cross_held` reads only the shapes that the graph without
+    /// sites lacks (`Local::footprints`), so not the cuts of a base via that
+    /// the alternative leaves where they are and changes a pad of.
+    fn left_to_cross_held(
+        &self,
+        layer: &ArrayLayer<'_>,
+        (a, b): (&ClusterVia, &ClusterVia),
+        witness: &Witness,
+    ) -> bool {
         let (Some(n), Some(m)) = (a.owner_alt, b.owner_alt) else {
             return false;
         };
-        self.among.locals[n].orbit != self.among.locals[m].orbit
+        let locals = self.among.locals;
+        let draws_all = |n: usize, via: &ClusterVia| {
+            let of_via = |f: &&Footprint| f.owner == via.name && f.layer == layer.name;
+            locals[n].footprints.iter().filter(of_via).count() as i128 == via.cut_count
+        };
+        locals[n].orbit != locals[m].orbit
             && *witness == Witness::from([n, m])
+            && draws_all(n, a)
+            && draws_all(m, b)
     }
 
     /// The vias of `pair` held apart where each alternative of `witness` is
