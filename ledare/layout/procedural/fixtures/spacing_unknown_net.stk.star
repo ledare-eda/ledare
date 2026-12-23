@@ -6,11 +6,11 @@ of a net that the circuit lacks."""
 
 def layout():
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 M2", sd = "up"),
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
-    spacing(["typo"], ["vss"], times = 2)
+    spacing([net("typo")], [net("vss")], times = 2)

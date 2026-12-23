@@ -10,30 +10,30 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    vdd = rail("vdd", "vdd")
+    vdd = rail("vdd", net("vdd"))
     pmos = row("pmos", "MP", sd = "up")
     nmos = row("nmos", "MN", sd = "down")
     place_rows([
         vdd,
         pmos,
         nmos,
-        rail("vss", "vss"),
+        rail("vss", net("vss")),
     ])
 
-    py_acc = access("pmos.y.sd.access", contacts(pmos, "y")[0], layer = "m3", side = "down")
-    pa_acc = access("pmos.a.gate.access", gate(pmos, "a")[0], layer = "m2", side = "down")
-    ny_acc = access("nmos.y.sd.access", contacts(nmos, "y")[0], layer = "m3", side = "down")
+    py_acc = access("pmos.y.sd.access", contacts(pmos, net("y"))[0], layer = "m3", side = "down")
+    pa_acc = access("pmos.a.gate.access", gate(pmos, net("a"))[0], layer = "m2", side = "down")
+    ny_acc = access("nmos.y.sd.access", contacts(nmos, net("y"))[0], layer = "m3", side = "down")
 
     vdd_r = terminal("vdd.rail.0", source = "vdd.rail")
     vss_r = terminal("vss.rail.1", source = "vss.rail")
-    segment("pmos.vdd.sd.strap", contacts(pmos, "vdd")[0], vdd_r, layer = "m1", direction = "up")
-    segment("nmos.vss.sd.strap", contacts(nmos, "vss")[0], vss_r, layer = "m1", direction = "down")
+    segment("pmos.vdd.sd.strap", contacts(pmos, net("vdd"))[0], vdd_r, layer = "m1", direction = "up")
+    segment("nmos.vss.sd.strap", contacts(nmos, net("vss"))[0], vss_r, layer = "m1", direction = "down")
 
     vdd_end = terminal("vdd.rail.left.end", source = "vdd.rail")
     vdd_land = via("vdd.landing", bottom = "m1", top = "m3")
     vss_end = terminal("vss.rail.right.end", source = "vss.rail")
     vss_land = via("vss.landing", bottom = "m1", top = "m3")
-    na_gate = gate(nmos, "a")[0]
+    na_gate = gate(nmos, net("a"))[0]
     via_a = via("via.A.pmos+4", bottom = "m2", top = "m3")
 
     ev_t = boundary("edge.V.top", layer = "m3", side = "top")
@@ -77,13 +77,13 @@ def layout():
 
     return interface(
         ports = [
-            port("vdd", run(wv_t)),
-            port("y", run(wy_t)),
-            port("vss", run(ww_t)),
-            port("a", wa_b),
+            expose(port("vdd"), run(wv_t)),
+            expose(port("y"), run(wy_t)),
+            expose(port("vss"), run(ww_t)),
+            expose(port("a"), wa_b),
         ],
         guarantees = [
-            reaches("a", to = "bottom"),
-            reaches("y", to = "top"),
+            reaches(port("a"), to = "bottom"),
+            reaches(port("y"), to = "top"),
         ],
     )

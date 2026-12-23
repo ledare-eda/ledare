@@ -12,25 +12,25 @@ def layout():
     loads = row("loads", "M3 M4", sd = "down")
     pair = row("pair", "M1 M2", sd = "up")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         loads,
         pair,
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
     ports = []
-    for net in ["outn", "outp"]:
-        [upper] = contacts(loads, net)
-        [drain] = contacts(pair, net)
-        down = access(net + "_load", upper, layer = "m2", side = "down")
+    for signal in ["outn", "outp"]:
+        [upper] = contacts(loads, net(signal))
+        [drain] = contacts(pair, net(signal))
+        down = access(signal + "_load", upper, layer = "m2", side = "down")
         access(
-            net + "_drain",
+            signal + "_drain",
             drain,
             side = "up",
             landing = down.landing,
             envelope = [down.landing],
         )
-        lift = via(net + "_lift", bottom = "m2", top = "m3", on = (down.landing, down.landing))
-        top = boundary(net + "_top", layer = "m3", side = "top")
-        ports.append(port(net, segment(net + "_column", lift, top, layer = "m3", direction = "up")))
+        lift = via(signal + "_lift", bottom = "m2", top = "m3", on = (down.landing, down.landing))
+        top = boundary(signal + "_top", layer = "m3", side = "top")
+        ports.append(expose(port(signal), segment(signal + "_column", lift, top, layer = "m3", direction = "up")))
     return interface(ports = ports)

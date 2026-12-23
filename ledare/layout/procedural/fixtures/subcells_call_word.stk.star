@@ -7,4 +7,4 @@ script's own.
 
 def layout():
     """`row`'s call."""
-    place_rows([cells("tails", subcell(row, "tail", "M0"))])
+    place_rows([cell("tails", subcell(row, "tail", "M0"))])

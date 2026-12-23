@@ -82,8 +82,7 @@ fn a_tap_row_on_no_net_of_the_schematic_is_refused_at_its_row() {
     // module hasn't, and a tap row of no net, each at its own row among the
     // rows of transistors and taps, in the drawing's words; the first ring's
     // rows on vdd, the rows of transistors and the tap row on vss, all of
-    // the module's nets, are none. A first ring on such a net is refused in
-    // draw/'s drawers_test, `TapNetScriptTest`.
+    // the module's nets, are none.
     let ring = |net: &str, name: &str, ring: &str, around: &str| {
         CellRow::Taps(Taps {
             name: name.into(),

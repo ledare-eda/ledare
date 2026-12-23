@@ -25,7 +25,7 @@ fn error(body: &str) -> String {
 /// terminals of CU's feet, `cu`, left to right.
 const UNITS: &str = "units = capacitor_units(\"units\", \"CU CV CU CV\", legs = \"down\"); \
 place_rows([units])\n\
-                     cu = contacts(units, \"inp\")";
+                     cu = contacts(units, net(\"inp\"))";
 
 /// [`UNITS`] with CU's feet left by stubs down to vias, a track on m5
 /// between them and a shield on m1 alone, `order` stating what holds them.
@@ -72,11 +72,11 @@ fn a_row_of_units_is_declared_by_its_word() {
             "stands opposite an empty place",
         ),
         (
-            "capacitor_units(\"u\", \"CU | CV\", legs = \"up\", turned = {\"CU\": 90})",
+            "capacitor_units(\"u\", \"CU | CV\", legs = \"up\", turned = {part(\"CU\"): 90})",
             "turns CU a quarter, but not CV, its mirror image",
         ),
         (
-            "capacitor_units(\"u\", \"CU CU\", legs = \"up\", turned = {\"CV\": 90})",
+            "capacitor_units(\"u\", \"CU CU\", legs = \"up\", turned = {part(\"CV\"): 90})",
             "turns CV, which it doesn't name",
         ),
         (

@@ -12,10 +12,10 @@ use crate::testing::program;
 
 #[test]
 fn rail_export_avoids_colliding_segment_name() {
-    // Naming an unrelated M3 segment `vdd.rail.pin` must not hijack `port("vdd", vdd_rail)`:
+    // Naming an unrelated M3 segment `vdd.rail.pin` must not hijack `expose(port("vdd"), vdd_rail)`:
     // the physical export must allocate a fresh M1 rail-pin terminal node on `vdd.rail`.
     let src = "def layout():\n\
-        \x20\x20\x20\x20vdd_rail = rail(\"vdd\", \"vdd\")\n\
+        \x20\x20\x20\x20vdd_rail = rail(\"vdd\", net(\"vdd\"))\n\
         \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
         \x20\x20\x20\x20place_rows([vdd_rail, pmos_row])\n\
         \x20\x20\x20\x20b_top = boundary(\"b_top\", layer = \"m3\", side = \"top\")\n\
@@ -23,7 +23,7 @@ fn rail_export_avoids_colliding_segment_name() {
         \x20\x20\x20\x20segment(\"vdd.rail.pin\", b_bot, b_top, layer = \"m3\", direction = \"up\")\n\
         \x20\x20\x20\x20return interface(\n\
         \x20\x20\x20\x20\x20\x20\x20\x20ports = [\n\
-        \x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20port(\"vdd\", vdd_rail),\n\
+        \x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vdd\"), vdd_rail),\n\
         \x20\x20\x20\x20\x20\x20\x20\x20],\n\
         \x20\x20\x20\x20)\n";
     let expanded = run(&crate::testing::inputs(src))
@@ -53,14 +53,14 @@ fn rail_export_avoids_colliding_segment_name() {
 #[test]
 fn rail_export_includes_continuation_segments_in_export_parts() {
     let src = "def layout():\n\
-        \x20\x20\x20\x20vdd_rail = rail(\"vdd\", \"vdd\")\n\
+        \x20\x20\x20\x20vdd_rail = rail(\"vdd\", net(\"vdd\"))\n\
         \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
         \x20\x20\x20\x20place_rows([vdd_rail, pmos_row])\n\
         \x20\x20\x20\x20vdd_via = via(\"vdd_via\", bottom = \"m1\", top = \"m3\")\n\
         \x20\x20\x20\x20segment(\"vdd_ext_l\", terminal(\"vdd_el\", source = \"vdd.rail\"), vdd_via, layer = \"m1\", direction = \"left\", continues = True)\n\
         \x20\x20\x20\x20segment(\"vdd_to_l\", vdd_via, boundary(\"vdd_bl\", layer = \"m1\", side = \"left\"), layer = \"m1\", direction = \"left\", continues = True)\n\
         \x20\x20\x20\x20segment(\"vdd_to_r\", terminal(\"vdd_er\", source = \"vdd.rail\"), boundary(\"vdd_br\", layer = \"m1\", side = \"right\"), layer = \"m1\", direction = \"right\", continues = True)\n\
-        \x20\x20\x20\x20return interface(ports = [port(\"vdd\", vdd_rail)])\n";
+        \x20\x20\x20\x20return interface(ports = [expose(port(\"vdd\"), vdd_rail)])\n";
     let out = run(&crate::testing::inputs(src))
         .unwrap_or_else(|e| panic!("rail export with extensions must succeed: {e:?}"));
     let graph = out.expanded.graph.as_option().expect("graph");
@@ -93,7 +93,7 @@ fn duplicate_and_overlapping_union_operands_are_rejected() {
     let make_src = |extra_decl: &str, iface_body: &str| {
         format!(
             "def layout():\n\
-             \x20\x20\x20\x20vdd_rail = rail(\"vdd\", \"vdd\")\n\
+             \x20\x20\x20\x20vdd_rail = rail(\"vdd\", net(\"vdd\"))\n\
              \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
              \x20\x20\x20\x20place_rows([vdd_rail, pmos_row])\n\
              \x20\x20\x20\x20j_bot = boundary(\"j_bot\", layer = \"m3\", side = \"bottom\")\n\
@@ -108,7 +108,7 @@ fn duplicate_and_overlapping_union_operands_are_rejected() {
     };
 
     // Disjoint segments in union succeed with 2 exports.
-    let ok = make_src("", "ports = [port(\"vdd\", union(y_mid, y_top))]");
+    let ok = make_src("", "ports = [expose(port(\"vdd\"), union(y_mid, y_top))]");
     let out = run(&crate::testing::inputs(&ok))
         .unwrap_or_else(|e| panic!("disjoint union must succeed: {e:?}"));
     let graph = out.expanded.graph.as_option().expect("graph");
@@ -119,37 +119,37 @@ fn duplicate_and_overlapping_union_operands_are_rejected() {
         (
             "repeated segment",
             "",
-            "ports = [port(\"vdd\", union(y_mid, y_top, y_mid))]",
+            "ports = [expose(port(\"vdd\"), union(y_mid, y_top, y_mid))]",
         ),
         (
             "run then member",
             "",
-            "ports = [port(\"vdd\", union(run(y_top), y_mid))]",
+            "ports = [expose(port(\"vdd\"), union(run(y_top), y_mid))]",
         ),
         (
             "member then run",
             "",
-            "ports = [port(\"vdd\", union(y_mid, run(y_top)))]",
+            "ports = [expose(port(\"vdd\"), union(y_mid, run(y_top)))]",
         ),
         (
             "rail then extension",
             "",
-            "ports = [port(\"vdd\", union(vdd_rail, vdd_ext))]",
+            "ports = [expose(port(\"vdd\"), union(vdd_rail, vdd_ext))]",
         ),
         (
             "extension then rail",
             "",
-            "ports = [port(\"vdd\", union(vdd_ext, vdd_rail))]",
+            "ports = [expose(port(\"vdd\"), union(vdd_ext, vdd_rail))]",
         ),
         (
             "rail then terminal",
             "    vdd_t = terminal(\"vdd_t\", source = \"vdd.rail\")\n",
-            "ports = [port(\"vdd\", union(vdd_rail, vdd_t))]",
+            "ports = [expose(port(\"vdd\"), union(vdd_rail, vdd_t))]",
         ),
         (
             "overlapping named sites",
             "",
-            "ports = [port(\"vdd\", sites = {\"a\": y_mid, \"b\": run(y_top)})], requires_from_parent = [connect(\"vdd\", all_sites = True)]",
+            "ports = [expose(port(\"vdd\"), sites = {\"a\": y_mid, \"b\": run(y_top)})], requires_from_parent = [connect(port(\"vdd\"), all_sites = True)]",
         ),
     ] {
         let src = make_src(extra_decl, iface_body);
@@ -162,11 +162,11 @@ fn duplicate_and_overlapping_union_operands_are_rejected() {
 
     // Repeated child site in union is also rejected.
     let dup_site = program(
-        "comp = cells(\"comparator\", \"XC\")\n\
-         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+        "comp = cell(\"comparator\", part(\"XC\"))\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
-         xc = placed.instance(\"XC\")\n\
-         return interface(ports = [port(\"vdd\", union(xc.port(\"vdd\").site(\"left\"), xc.port(\"vdd\").site(\"left\")))])\n",
+         xc = placed.cell(part(\"XC\"))\n\
+         return interface(ports = [expose(port(\"vdd\"), union(xc.port(\"vdd\").site(\"left\"), xc.port(\"vdd\").site(\"left\")))])\n",
     );
     let err = err_text(&dup_site, &checked_dac_inputs(&dup_site, false));
     assert!(
@@ -201,13 +201,13 @@ fn duplicate_and_overlapping_union_operands_are_rejected() {
         };
         let src = format!(
             "def layout():\n\
-             \x20\x20\x20\x20vdd_rail = rail(\"vdd\", \"vdd\")\n\
+             \x20\x20\x20\x20vdd_rail = rail(\"vdd\", net(\"vdd\"))\n\
              \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
              \x20\x20\x20\x20place_rows([vdd_rail, pmos_row])\n\
              \x20\x20\x20\x20j_l = junction(\"j_l\", layer = \"m1\")\n\
              \x20\x20\x20\x20vdd_ext_l = segment(\"vdd_ext_l\", terminal(\"vdd_el\", source = \"vdd.rail\"), j_l, layer = \"m1\", direction = \"left\", continues = True)\n\
              \x20\x20\x20\x20vdd_to_l = segment(\"vdd_to_l\", j_l, boundary(\"vdd_bl\", layer = \"m1\", side = \"left\"), layer = \"m1\", direction = \"left\", min_width = {rail_height}{far_flag})\n\
-             \x20\x20\x20\x20return interface(ports = [port(\"vdd\", union(run(vdd_ext_l), run(vdd_to_l)))])\n"
+             \x20\x20\x20\x20return interface(ports = [expose(port(\"vdd\"), union(run(vdd_ext_l), run(vdd_to_l)))])\n"
         );
         let err = err_text(&src, &crate::testing::inputs(&src));
         assert!(
@@ -220,11 +220,11 @@ fn duplicate_and_overlapping_union_operands_are_rejected() {
 #[test]
 fn tap_rail_via_aliased_continuation_tail_tracks_extra_segments_and_contributes() {
     let src = program(
-        "comp = cells(\"comparator\", \"XC\")\n\
-         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         rvss = rail(\"vss\", \"vss\")\n\
+        "comp = cell(\"comparator\", part(\"XC\"))\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
+         rvss = rail(\"vss\", net(\"vss\"))\n\
          placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(comp, arrays, 0)])\n\
-         xc = placed.instance(\"XC\")\n\
+         xc = placed.cell(part(\"XC\"))\n\
          t_vss = terminal(\"vss_l\", source = \"vss.rail\", continues = True)\n\
          j = junction(\"vss_j\", layer = \"m1\")\n\
          lift = via(\"vss_lift\", bottom = \"m1\", top = \"m2\", at = j)\n\
@@ -232,11 +232,11 @@ fn tap_rail_via_aliased_continuation_tail_tracks_extra_segments_and_contributes(
          tail = segment(\"vss_tail\", lift, boundary(\"west\", layer = \"m1\", side = \"left\"), layer = \"m1\", direction = \"left\")\n\
          return interface(\n\
              ports = [\n\
-                 port(\"vdd\", xc.port(\"vdd\").site(\"right\")),\n\
-                 port(\"vss\", rvss),\n\
+                 expose(port(\"vdd\"), xc.port(\"vdd\").site(\"right\")),\n\
+                 expose(port(\"vss\"), rvss),\n\
              ],\n\
              guarantees = [\n\
-                 continuable(\"vss\", to = \"left\", along = tail),\n\
+                 continuable(port(\"vss\"), to = \"left\", along = tail),\n\
              ],\n\
          )\n",
     );
@@ -280,10 +280,10 @@ fn tap_rail_via_aliased_continuation_tail_tracks_extra_segments_and_contributes(
 fn procedural_run_separates_uncontinued_segment_from_continued_bridge_at_ordinary_terminal() {
     let make_src = |extra_width: &str| {
         program(&format!(
-            "comp = cells(\"comparator\", \"XC\")\n\
-             arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+            "comp = cell(\"comparator\", part(\"XC\"))\n\
+             arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
              placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
-             xc = placed.instance(\"XC\")\n\
+             xc = placed.cell(part(\"XC\"))\n\
              s_left = xc.port(\"vdd\").site(\"left\")\n\
              s_right = xc.port(\"vdd\").site(\"right\")\n\
              t_cont = terminal(\"t_cont\", source = s_left, continues = True)\n\
@@ -292,8 +292,8 @@ fn procedural_run_separates_uncontinued_segment_from_continued_bridge_at_ordinar
              tail = segment(\"vdd_up\", t_ord, boundary(\"north\", layer = \"m1\", side = \"top\"), layer = \"m1\", direction = \"up\"{extra_width})\n\
              return interface(\n\
                  ports = [\n\
-                     port(\"vdd\", union(s_left, s_right, tail, run(bridge))),\n\
-                     port(\"vss\", xc.port(\"vss\").site()),\n\
+                     expose(port(\"vdd\"), union(s_left, s_right, tail, run(bridge))),\n\
+                     expose(port(\"vss\"), xc.port(\"vss\").site()),\n\
                  ],\n\
              )\n"
         ))

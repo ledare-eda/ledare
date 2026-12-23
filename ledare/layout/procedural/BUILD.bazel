@@ -86,6 +86,7 @@ rust_library(
         "plan.rs",
         "plan_tests.rs",
         "recorder.rs",
+        "references.rs",
         "routing.rs",
         "routing_tests.rs",
         "rows.rs",

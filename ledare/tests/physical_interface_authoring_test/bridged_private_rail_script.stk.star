@@ -9,9 +9,9 @@ def inner():
     Returns:
       The private physical interface exposing the M2-bridged M1 `vdd` union.
     """
-    stage = cells("stage", "X1")
+    stage = cell("stage", part("X1"))
     placed = place_rows([stage])
-    x1 = placed.instance("X1")
+    x1 = placed.cell(part("X1"))
     left = terminal("l", source = x1.port("vdd").site("left"))
     right = terminal("r", source = x1.port("vdd").site("right"))
     v1 = land("v1", left, top = "m2")
@@ -27,10 +27,10 @@ def inner():
     statement(line_at(midline(s), y = {"gf180mcuD": 6800, "sky130A": 6000}[pdk()]))
     return interface(
         ports = [
-            port("a", x1.port("a").site()),
-            port("y", x1.port("y").site()),
-            port("vdd", union(x1.port("vdd").site("left"), x1.port("vdd").site("right"))),
-            port("vss", x1.port("vss").site()),
+            expose(port("a"), x1.port("a").site()),
+            expose(port("y"), x1.port("y").site()),
+            expose(port("vdd"), union(x1.port("vdd").site("left"), x1.port("vdd").site("right"))),
+            expose(port("vss"), x1.port("vss").site()),
         ],
     )
 
@@ -40,9 +40,9 @@ def layout():
     Returns:
       The authored physical interface exporting the M2 `vdd` feed.
     """
-    stage = cells("stage", inner)
+    stage = cell("stage", subcell(inner))
     placed = place_rows([stage])
-    inst = placed.instance(inner)
+    inst = placed.cell(subcell(inner))
     supply = terminal("vdd_t", source = inst.port("vdd").site())
     v = land("v", supply, top = "m2")
     feed = segment(
@@ -55,9 +55,9 @@ def layout():
     statement(line_at(midline(feed), x = 0))
     return interface(
         ports = [
-            port("a", inst.port("a").site()),
-            port("y", inst.port("y").site()),
-            port("vdd", run(feed)),
-            port("vss", inst.port("vss").site()),
+            expose(port("a"), inst.port("a").site()),
+            expose(port("y"), inst.port("y").site()),
+            expose(port("vdd"), run(feed)),
+            expose(port("vss"), inst.port("vss").site()),
         ],
     )

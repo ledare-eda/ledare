@@ -8,11 +8,11 @@ via is named, as the parameters' `single_cuts` name a head by its pin in
 
 def layout():
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 M2", sd = "up"),
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
     bias = terminal("bias_pin", source = "tail.bias.gate.0")

@@ -78,11 +78,11 @@ def _draw_direct(
     declared = "".join(f"    {name} = {row}\n" for name, row in rows.items())
     listed = ", ".join(rows)
     exported = "".join(
-        f'            port("{net}", contacts({row}, "{net}")[0]),\n'
+        f'            expose(port("{net}"), contacts({row}, net("{net}"))[0]),\n'
         for net, row in exports
     )
     if rail_row:
-        exported += f'            port("vss", terminal("{rail_row}_rail", source = "{rail_row}.rail")),\n'
+        exported += f'            expose(port("vss"), terminal("{rail_row}_rail", source = "{rail_row}.rail")),\n'
     script = (
         f"def layout():\n{declared}    place_rows([{listed}])\n"
         f"    return interface(\n        ports = [\n{exported}        ],\n    )\n"
@@ -192,7 +192,7 @@ class TurnedPassivesTest(unittest.TestCase):
             sizes = {}
             for turn in (0, 90, 180, 270):
                 with self.subTest(resistor=c.name, turn=turn):
-                    turned = f', turned = {{"R1": {turn}}}' if turn else ""
+                    turned = f', turned = {{part("R1"): {turn}}}' if turn else ""
                     cell = _draw_direct(
                         block,
                         self.pdk,
@@ -233,7 +233,7 @@ class TurnedPassivesTest(unittest.TestCase):
     def _turned_capacitor(self, block: Block, turn: int) -> Cell:
         """C1 turned `turn` in a capacitor row above R1's resistor row, each
         terminal pinned."""
-        turned = f', turned = {{"C1": {turn}}}' if turn else ""
+        turned = f', turned = {{part("C1"): {turn}}}' if turn else ""
         return _draw_direct(
             block,
             self.pdk,
@@ -339,8 +339,8 @@ def layout():
     a_stops = []
     b_stops = []
     for row in ({bot_name}, {top_name}):
-        [ca] = contacts(row, "a")
-        [cb] = contacts(row, "b")
+        [ca] = contacts(row, net("a"))
+        [cb] = contacts(row, net("b"))
         da = via(row.name + ".a.drop", bottom = "m3", top = top)
         segment(row.name + ".a.run", da, ca, layer = top, direction = "right")
         a_stops.append(da)
@@ -354,11 +354,11 @@ def layout():
         left_of(bound(row), b_col, name = "b." + row.name)
     return interface(
         ports = [
-            port("a", run(a_col)),
-            port("b", run(b_col)),
-            port("c", contacts(r, "c")[0]),
-            port("d", contacts(r, "d")[0]),
-            port("vss", terminal("r_rail", source = "r.rail")),
+            expose(port("a"), run(a_col)),
+            expose(port("b"), run(b_col)),
+            expose(port("c"), contacts(r, net("c"))[0]),
+            expose(port("d"), contacts(r, net("d"))[0]),
+            expose(port("vss"), terminal("r_rail", source = "r.rail")),
         ],
     )
 """
@@ -370,7 +370,7 @@ def layout():
                 + _COLUMN_HELPER
                 + f"""
 def _foot(row, below):
-    [fb] = contacts(row, "b")
+    [fb] = contacts(row, net("b"))
     land = via(row.name + ".b.via", bottom = plate, top = above_plate)
     segment(row.name + ".b.stub", fb, land, layer = plate, direction = "down")
     db = via(row.name + ".b.drop", bottom = "m3", top = above_plate)
@@ -382,7 +382,7 @@ def layout():
 {declared}    place_rows([{top_name}, {bot_name}, r])
     a_stops = []
     for row in ({bot_name}, {top_name}):
-        [ca] = contacts(row, "a")
+        [ca] = contacts(row, net("a"))
         da = via(row.name + ".a.drop", bottom = "m3", top = above_plate)
         segment(row.name + ".a.run", da, ca, layer = above_plate, direction = "right")
         a_stops.append(da)
@@ -395,11 +395,11 @@ def layout():
         left_of(bound(row), b_col, name = "b." + row.name)
     return interface(
         ports = [
-            port("a", run(a_col)),
-            port("b", run(b_col)),
-            port("c", contacts(r, "c")[0]),
-            port("d", contacts(r, "d")[0]),
-            port("vss", terminal("r_rail", source = "r.rail")),
+            expose(port("a"), run(a_col)),
+            expose(port("b"), run(b_col)),
+            expose(port("c"), contacts(r, net("c"))[0]),
+            expose(port("d"), contacts(r, net("d"))[0]),
+            expose(port("vss"), terminal("r_rail", source = "r.rail")),
         ],
     )
 """
@@ -449,7 +449,7 @@ def layout():
                 cell, _ = self._stacked(
                     block,
                     (
-                        'capacitors("c1", "C1", contacts = "right", turned = {"C1": 90})',
+                        'capacitors("c1", "C1", contacts = "right", turned = {part("C1"): 90})',
                         'capacitors("c2", "C2", contacts = "right")',
                     ),
                     ("c1", "c2"),
@@ -490,7 +490,7 @@ def layout():
             # capacitor's units alike.
             rows = (
                 'capacitor_units("upright", "C1", legs = "down")',
-                'capacitor_units("across", "C1", legs = "down", turned = {"C1": 90})',
+                'capacitor_units("across", "C1", legs = "down", turned = {part("C1"): 90})',
             )
             with self.subTest(width=width, length=length):
                 if width != length:
@@ -568,7 +568,7 @@ def layout():
                 block = netlist.build(
                     "across", [inout(n) for n in ports] + [ground("vss")]
                 )
-                turns = ", ".join(f'"{n}": {a}' for n, a in turned.items())
+                turns = ", ".join(f'part("{n}"): {a}' for n, a in turned.items())
                 cell = _draw_direct(
                     block,
                     self.pdk,

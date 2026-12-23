@@ -10,11 +10,11 @@ _PIN_WIDTH = 330 if pdk() == "sky130A" else 0
 
 def _quad(m1, m2, m3, m4, g1l, g1r, d1l, d1r, g2l, g2r, d2l, d2r, inner_gap):
     """One dual-axis quad: `m1 | m2` over `tie` over `m3 | m4`."""
-    top = rail("top", "vss")
+    top = rail("top", net("vss"))
     upper = row("upper", m1 + " | " + m2, sd = "up")
-    tie = rail("tie", "vss")
+    tie = rail("tie", net("vss"))
     lower = row("lower", m3 + " | " + m4, sd = "down")
-    rows = [top, upper, tie, lower, rail("bottom", "vss")]
+    rows = [top, upper, tie, lower, rail("bottom", net("vss"))]
     place_rows(
         rows,
         gaps = [
@@ -80,22 +80,22 @@ def _quad(m1, m2, m3, m4, g1l, g1r, d1l, d1r, g2l, g2r, d2l, d2r, inner_gap):
         left_of(vl_hi, bound(held), name = held.name + ".left")
 
     # Tie upper and lower sources to top and bottom rails.
-    for k, s in enumerate(contacts(upper, "vss")):
+    for k, s in enumerate(contacts(upper, net("vss"))):
         p = terminal("u_s%d" % k, source = "top.rail")
         segment("u_s%d.run" % k, s, p, layer = "m1", direction = "up")
-    for k, s in enumerate(contacts(lower, "vss")):
+    for k, s in enumerate(contacts(lower, net("vss"))):
         p = terminal("l_s%d" % k, source = "bottom.rail")
         segment("l_s%d.run" % k, p, s, layer = "m1", direction = "up")
 
     # Route upper-left half (m1: g1l and d1l to left), mirror left-right then top-bottom.
-    u_g_l = gate(upper, g1l)
-    u_d_l = contacts(upper, d1l)
-    u_g_r = gate(upper, g1r)
-    u_d_r = contacts(upper, d1r)
-    l_g_l = gate(lower, g2l)
-    l_d_l = contacts(lower, d2l)
-    l_g_r = gate(lower, g2r)
-    l_d_r = contacts(lower, d2r)
+    u_g_l = gate(upper, net(g1l))
+    u_d_l = contacts(upper, net(d1l))
+    u_g_r = gate(upper, net(g1r))
+    u_d_r = contacts(upper, net(d1r))
+    l_g_l = gate(lower, net(g2l))
+    l_d_l = contacts(lower, net(d2l))
+    l_g_r = gate(lower, net(g2r))
+    l_d_r = contacts(lower, net(d2r))
 
     ug_vias = [via("ug%d.via" % k, bottom = "m1", top = "m2") for k in range(len(u_g_l))]
     ug_stubs = [
@@ -168,21 +168,21 @@ def _quad(m1, m2, m3, m4, g1l, g1r, d1l, d1r, g2l, g2r, d2l, d2r, inner_gap):
     )
     return interface(
         ports = [
-            port(
-                "vss",
+            expose(
+                port("vss"),
                 sites = {
                     "left": run(vl_hi),
                     "right": run(right_half.counterpart(vl_hi)),
                 },
             ),
-            port(g1l, ug_segs[0]),
-            port(d1l, ud_segs[0]),
-            port(g1r, right_half.counterpart(ug_segs[0])),
-            port(d1r, right_half.counterpart(ud_segs[0])),
-            port(g2l, lower_half.counterpart(ug_segs[0])),
-            port(d2l, lower_half.counterpart(ud_segs[0])),
-            port(g2r, lower_half.counterpart(right_half.counterpart(ug_segs[0]))),
-            port(d2r, lower_half.counterpart(right_half.counterpart(ud_segs[0]))),
+            expose(port(g1l), ug_segs[0]),
+            expose(port(d1l), ud_segs[0]),
+            expose(port(g1r), right_half.counterpart(ug_segs[0])),
+            expose(port(d1r), right_half.counterpart(ud_segs[0])),
+            expose(port(g2l), lower_half.counterpart(ug_segs[0])),
+            expose(port(d2l), lower_half.counterpart(ud_segs[0])),
+            expose(port(g2r), lower_half.counterpart(right_half.counterpart(ug_segs[0]))),
+            expose(port(d2r), lower_half.counterpart(right_half.counterpart(ud_segs[0]))),
         ],
     )
 
@@ -200,14 +200,14 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    stage_a = cells("stage_a", stage_one)
+    stage_a = cell("stage_a", subcell(stage_one))
     left = frame(
         "left",
         [stage_a],
         top_to_bottom = True,
         axis = stage_a,
     )
-    stage_b = cells("stage_b", stage_two)
+    stage_b = cell("stage_b", subcell(stage_two))
     right = frame(
         "right",
         [stage_b],
@@ -215,7 +215,7 @@ def layout():
         axis = stage_b,
     )
     bias_row = row("bias_row", "M9", sd = "down")
-    ground_c = rail("ground_c", "vss")
+    ground_c = rail("ground_c", net("vss"))
     bias = frame(
         "bias",
         [
@@ -234,17 +234,17 @@ def layout():
 
     # Pass all signal pins through from stage_a and stage_b.
     ports = [
-        port(net, contacts(stage_a, net)[0])
-        for net in ("inp1", "inn1", "inp2", "inn2", "outn1", "outp1", "outn2", "outp2")
+        expose(port(signal), contacts(stage_a, net(signal))[0])
+        for signal in ("inp1", "inn1", "inp2", "inn2", "outn1", "outp1", "outn2", "outp2")
     ] + [
-        port(net, contacts(stage_b, net)[0])
-        for net in ("inp3", "inn3", "inp4", "inn4", "outn3", "outp3", "outn4", "outp4")
+        expose(port(signal), contacts(stage_b, net(signal))[0])
+        for signal in ("inp3", "inn3", "inp4", "inn4", "outn3", "outp3", "outn4", "outp4")
     ]
 
     # Connect bias diode transistor M9 and export bias pin.
-    b_track = collect("bias.tr", contacts(bias_row, "bias"), layer = "m2", side = "up")
+    b_track = collect("bias.tr", contacts(bias_row, net("bias")), layer = "m2", side = "up")
     b_col_via = land("bias.col.via", b_track, top = "m3")
-    g_reach = access("bias.g", gate(bias_row, "bias")[0], layer = "m3", side = "up")
+    g_reach = access("bias.g", gate(bias_row, net("bias"))[0], layer = "m3", side = "up")
     segment("bias.gd", b_col_via, g_reach.landing, layer = "m3", direction = "up")
     b_col = segment(
         "bias.col",
@@ -253,15 +253,15 @@ def layout():
         layer = "m3",
         direction = "up",
     )
-    ports.append(port("bias", b_col))
-    for k, s in enumerate(contacts(bias_row, "vss")):
+    ports.append(expose(port("bias"), b_col))
+    for k, s in enumerate(contacts(bias_row, net("vss"))):
         p = terminal("bs%d" % k, source = "ground_c.rail")
         segment("bs%d.run" % k, p, s, layer = "m1", direction = "up")
 
     # Connect stage_a, stage_b, and bias vss on m4 above each subcell + m2 strap to ground_c.
     cols = []
     for tag, stage in (("a", stage_a), ("b", stage_b)):
-        v_pins = contacts(stage, "vss")
+        v_pins = contacts(stage, net("vss"))
         v_lands = [land(tag + "_vt%d" % k, p, top = "m4") for k, p in enumerate(v_pins)]
         c_top = via(tag + "_ct", bottom = "m3", top = "m4")
         c_mid = via(tag + "_cm", bottom = "m2", top = "m3")
@@ -290,5 +290,5 @@ def layout():
         direction = "right",
         continues = True,
     )
-    ports.append(port("vss", vss_out))
+    ports.append(expose(port("vss"), vss_out))
     return interface(ports = ports)

@@ -11,21 +11,21 @@ def layout():
       The authored physical interface.
     """
     mirror = row("mirror", "M2 M1 M2", sd = "down")
-    ground = rail("ground", "vss")
+    ground = rail("ground", net("vss"))
     place_rows([mirror, ground])
-    iout = collect("mirror.iout.sd.collect", contacts(mirror, "iout"), layer = "m2", side = "down")
+    iout = collect("mirror.iout.sd.collect", contacts(mirror, net("iout")), layer = "m2", side = "down")
     vss_straps = []
-    for k, pin in enumerate(contacts(mirror, "vss")):
+    for k, contact in enumerate(contacts(mirror, net("vss"))):
         g_rail = terminal("ground.rail.%d" % k, source = "ground.rail")
         name = "mirror.vss.sd.strap" if k == 0 else "mirror.vss.sd.strap.%d" % (k + 1)
-        vss_straps.append(segment(name, pin, g_rail, layer = "m1", direction = "down"))
-    diode = segment("mirror.iin.sd.diode", contacts(mirror, "iin")[0], gate(mirror, "iin")[0], layer = "m1", direction = "up")
+        vss_straps.append(segment(name, contact, g_rail, layer = "m1", direction = "down"))
+    diode = segment("mirror.iin.sd.diode", contacts(mirror, net("iin"))[0], gate(mirror, net("iin"))[0], layer = "m1", direction = "up")
     above(bound(mirror), iout.taps[0], name = "order.mirror.iout.sd.collect.via0.row.mirror")
     above(iout.taps[0], rail_bound(ground), name = "order.native.ground.rail.mirror.iout.sd.collect.via0")
     return interface(
         ports = [
-            port("iout", iout.buses[0]),
-            port("vss", vss_straps[0]),
-            port("iin", diode),
+            expose(port("iout"), iout.buses[0]),
+            expose(port("vss"), vss_straps[0]),
+            expose(port("iin"), diode),
         ],
     )

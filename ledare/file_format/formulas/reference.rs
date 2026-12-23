@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Reading a reference to a circuit's object, `net("tail")`, of Ruff's
-//! syntax tree (proposals/explicit_references.md): the call of a kind's word
+//! syntax tree (proposals/done/explicit_references.md): the call of a kind's word
 //! with one string literal, at an argument that takes some of the kinds. The
 //! kinds, their names' forms and their refusals are the crate
 //! `reference_kinds`'s, which the hosts of scripts share.

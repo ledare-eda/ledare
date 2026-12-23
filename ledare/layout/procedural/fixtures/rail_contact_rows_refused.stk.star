@@ -5,4 +5,4 @@
 word."""
 
 def layout():
-    rail("ground", "vss", contact_rows = 0)
+    rail("ground", net("vss"), contact_rows = 0)

@@ -11,8 +11,8 @@ def layout():
     Returns:
       The authored physical interface carrying the forwarded L-shaped `vss` site.
     """
-    placed = place_rows([cells("child", "X1")])
-    x1 = placed.instance("X1")
+    placed = place_rows([cell("child", part("X1"))])
+    x1 = placed.cell(part("X1"))
 
     in_l = land("in_l", terminal("t_in_l", source = x1.port("inp").site()), top = "m4")
     in_r = land("in_r", terminal("t_in_r", source = x1.port("inn").site()), top = "m4")
@@ -26,8 +26,8 @@ def layout():
 
     return interface(
         ports = [
-            port("in", s_in),
-            port("out", s_out),
-            port("vss", x1.port("vss").site()),
+            expose(port("in"), s_in),
+            expose(port("out"), s_out),
+            expose(port("vss"), x1.port("vss").site()),
         ],
     )

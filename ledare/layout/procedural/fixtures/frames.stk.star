@@ -9,13 +9,13 @@ front end declare them."""
 
 def layout():
     """The two frames, side by side."""
-    left = frame("left", [row("pair", "M1 M2", sd = "up"), rail("ground", "vss")])
+    left = frame("left", [row("pair", "M1 M2", sd = "up"), rail("ground", net("vss"))])
     tail = row("tail", "M0", sd = "up")
-    bottom = rail("bottom", "vss")
+    bottom = rail("bottom", net("vss"))
     right = frame(
         "right",
         [
-            rail("top", "vdd"),
+            rail("top", net("vdd")),
             row("loads", "M3 M4", sd = "down"),
             tail,
             bottom,

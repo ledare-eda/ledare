@@ -7,16 +7,16 @@ whose net is the tail's too."""
 def layout():
     pair = row("pair", "M1 M2", sd = "up")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         pair,
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
-    [inp] = gate(pair, "inp")
-    [inn] = gate(pair, "inn")
-    tails = contacts(pair, "tail")
+    [inp] = gate(pair, net("inp"))
+    [inn] = gate(pair, net("inn"))
+    tails = contacts(pair, net("tail"))
     reach = access("tail_reach", tails[0], layer = "m2", side = "down")
     image(
         "tail_side",
@@ -27,4 +27,4 @@ def layout():
     )
     access("tail_middle", tails[1], layer = "m2", side = "down")
     no_end_pads(at = [reach.landing], why = "the tail's track is dense")
-    return interface(ports = [port("inp", inp), port("inn", inn)])
+    return interface(ports = [expose(port("inp"), inp), expose(port("inn"), inn)])

@@ -6,11 +6,11 @@ words of every step that finds such a net."""
 
 def layout():
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 M2", sd = "up"),
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
-    shield("typo", by = "vss")
+    shield(net("typo"), by = net("vss"))

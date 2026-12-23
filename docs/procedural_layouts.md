@@ -92,8 +92,8 @@ then values that the reading words give (below) and its helpers, each of which
 
 top = "m5" if pdk() == "gf180mcuD" else "m4"
 
-def _strap(net, layer, stops):
-    """`net`'s pin, a strap on `layer` from the cell's bottom edge to its top."""
+def _strap(signal, layer, stops):
+    """`signal`'s pin, a strap on `layer` from the cell's bottom edge to its top."""
     ...
 
 def layout():
@@ -108,7 +108,8 @@ among them, runs in `layout()`, in a subcell's function ([Subcells](#subcells)),
 which the host calls as it calls `layout()`, or in a function that either calls:
 one that the top level calls, through a helper too, is refused at its call,
 naming `layout()`, before its arguments are read. The reading words, `p()`,
-`value_in`, `pdk()`, `rules()` and `matched_nets`, work at the top level and in
+`value_in`, `pdk()`, `rules()` and `matched_nets`, and the references
+([below](#naming-what-the-schematic-names)), work at the top level and in
 functions alike. The program is the module's own `def layout():`, a statement of
 the top level: a script that defines no `layout`, one that binds the name
 otherwise (a value, a lambda, a function that another makes, a `def` within an
@@ -139,42 +140,76 @@ A script reads these at its top level and in its functions alike:
 - **`matched_nets(net)`**, the schematic's pair of `net` and its image, of `a`,
   `b`, `capacitance` and `resistance`, as routing/assistance.py's `MatchedNets`
   finds and checks it.
-- **`port_group(name)`**, the block's own declared schematic port group `name`
-  in schematic declaration order: a list of port records, each with `name`,
-  `direction`, `role`, `edge`, `complement` and `group`. Readable anywhere in
-  the script, including before `place_rows` is called. Refuses an unknown group
-  and lists the module's available groups.
-- **`instance(name).port_group(group)`**, a direct schematic child instance's
-  declared port group `group` in the child's declaration order: a list of port
-  records keeping the child's local `name`, `direction`, `role`, `edge` (in the
-  child's declaration coordinates), `complement` and `group`, together with the
-  connected parent `net` (`None` when the child pin is open) and the
-  selector-ready `pin` (`"<instance>.<port>"`). Readable anywhere in the script
-  without requiring placement; placement and mirroring never change group
-  identity or order, and two child pins tied to the same parent net remain two
-  distinct records.
-
-Port group names live in their own namespace separate from nets: passing a group
-name where a net is expected (such as `contacts(row, net)`) looks up a real net
-first and hints that the name is a port group only if no such net exists, while
-passing a list of port records where a net is expected is a type error.
+- **`port_group(name)`** and **`part(name).port_group(group)`**, the schematic's
+  ordered port groups
+  ([Naming what the schematic names](#naming-what-the-schematic-names)).
 
 Within `layout()` and a subcell's function alone, as the words that give them
 run there, it reads the placed rows, the value that `place_rows` gives, and the
 attributes of the handles that the routing's words give (below).
 
-Nothing else: no file, clock or environment, no circuit beyond `matched_nets`,
-`port_group` and `instance(...).port_group`, and no result of the lowering,
-which runs after the script, in the drawing's action. Starlark's own functions
-are there; f-strings, `print`, `struct`, `json` and `load` aren't. `/` divides
-two ints to a float, `3 / 2` to 1.5, and `//` to their floor, 1. `//:format`
-leaves `/` as it is, as buildifier's fix of its integer-division warning would
-write `//` and change what the script means, but its check warns of a `/`
-between ints: write `float(a) / b` for a true division, or `a // b` for a floor.
-So a script can't list its circuit's devices, nor read which net each one's
-terminals are on: it names its rows' devices as its schematic names them, as a
-diagram does, and where the schematic makes the names by a rule, the script
-states the rule again.
+Nothing else: no file, clock or environment, no circuit beyond `matched_nets`
+and the port groups, and no result of the lowering, which runs after the script,
+in the drawing's action. Starlark's own functions are there; f-strings, `print`,
+`struct`, `json` and `load` aren't. `/` divides two ints to a float, `3 / 2` to
+1.5, and `//` to their floor, 1. `//:format` leaves `/` as it is, as
+buildifier's fix of its integer-division warning would write `//` and change
+what the script means, but its check warns of a `/` between ints: write
+`float(a) / b` for a true division, or `a // b` for a floor. So a script can't
+list its circuit's devices, nor read which net each one's terminals are on: it
+names its rows' devices as its schematic names them, as a diagram does, and
+where the schematic makes the names by a rule, the script states the rule again.
+
+## Naming what the schematic names
+
+What the block's schematic names is written as a **reference**, which says what
+kind of thing it names, as in a diagram:
+
+| Word | Names |
+| -- | -- |
+| `net("inp")` | a net of the block's schematic by its one name (`net("M1.d")` too); another pin on it is refused with the name to write |
+| `pin("X3.y")` | a pin of a device or an instance of the schematic |
+| `part("M1")` | a device or an instance of the schematic, or by its path one inside a placed block, `part("X1/M1")`, where a word takes one |
+| `port("inp")` | a port that an interface describes: the block's, or in a subcell a net that crosses its cut. `port(member.net)` names it from a net |
+| `port_group("bits")` | an ordered port group of the block's own schematic |
+
+A net, a pin, a part and a port group are looked up in the block's schematic at
+the call, in a subcell's function too, and one that the schematic hasn't is
+refused there. A port is looked up on the boundary of the interface that takes
+it. A string where a reference belongs is refused with the reference to write,
+and so is a reference of another kind.
+
+A reference is a value: it goes in a list, a tuple or a dict, is a dict's key,
+and is passed to a function or to `subcell(...)`. Its `name` is its spelling,
+for names built from it, `via(signal.name + ".drop", ...)`, and for sorting. Two
+references of one kind and name are equal however a script got them, and `==`,
+`!=`, `in` and `not in` between a reference and a string are errors, so
+`contact.net in ["vdd", "vss"]` is refused where it would always be false: write
+`contact.net in [net("vdd"), net("vss")]`. A dict of strings has no entry for a
+reference, so its `get` gives its default.
+
+What the host gives a script names nets and pins by references too:
+`matched_nets(net("inp")).a`, the `net` of a terminal, of a placed pin and of a
+port group's member, and a member's `pin`. A script passes them on as they are:
+`gate(pair, inputs.a)`.
+
+A port group's reference holds its members in the order that the schematic
+declares them, to loop over, index, slice and count:
+
+- **`port_group(name)`** gives the block's own, each member with its `name`, its
+  `net`, `direction`, `role`, `complement` and `group`.
+- **`part(name).port_group(group)`** gives those of a block that the schematic
+  places, each with the child's own `name`, `direction`, `role`, `complement`
+  and `group`, the `net` of this schematic that the pin is on, None where it is
+  open, and its `pin`, `pin("X1.b0")`. Placement and mirroring change neither
+  the group nor its order, and two pins tied to one net are two members.
+
+Both work before `place_rows` too. A group that the block hasn't is refused,
+naming those that it has.
+
+These stay strings: the names that a script gives its own things, a row's
+pattern, the keys of placed metal (`"ground.rail"`, `"m1.d.sd.2"`), and a
+site's, a landmark's or a child's port group's name.
 
 ## The rows
 
@@ -195,7 +230,8 @@ and a placed pin is still named by a string, `"ground.rail"`. The words are:
 | `capacitors` | the row's name, its pattern | `contacts`, `turned = []` |
 | `capacitor_units` | the row's name, its pattern | `legs`, `turned = []` |
 | `diodes` | the row's name, its pattern |  |
-| `cells` | the row's name, its pattern of instances, a subcell, a subcell's call, or a list of its cells | `mirrored = []`, `turned = []` |
+| `cell` | the row's name, its one cell, `part("X1")` or a subcell's call | `mirrored = False`, `turned = 0` |
+| `cells` | the row's name, its pattern of instances or a list of its cells | `mirrored = []`, `turned = []` |
 | `least_gap`, `exact_gap` | two neighbouring rows or frames, nm or None |  |
 | `frame` | the frame's name, a list of its rows, from the top down | `gaps = []`, `images = []` |
 | `place_rows` | a list of the rows, from the top down, or of frames, left to right | `gaps = []`, `align = None`, `images = []` |
@@ -206,16 +242,16 @@ diagram's; a row's name is a name as Python reads one. A region that the rows
 draw without a contact has none for `contacts` to give: `contacts` on its net is
 refused, naming the region, its two transistors and the `.` that keeps its
 contact ([layout.md](layout.md#when-a-layout-fails)). `turned` is a diagram's: a
-dict of each unit to its counterclockwise turn, `{"R0": 180}`, or a list of
-units each turned a half. A row of resistors also requires `tap`, `"down"` or
+dict of each unit to its counterclockwise turn, `{part("R0"): 180}`, or a list
+of units each turned a half. A row of resistors also requires `tap`, `"down"` or
 `"up"`, which puts its body tap below or above its strips while keeping
 `turned`'s terminal orientations. A resistor turned a half stands upside down,
 and one turned a quarter, 90 or 270, lies across, its ends at its left and its
 right; a mirrored row's pair is turned a quarter both or neither. A capacitor
 turns 90, 180 or 270, the side of its cuts that `contacts` states turning with
 it ([stick_format.md, Passive rows](stick_format.md#passive-rows)):
-`resistors("loads", "R1 | R2", tap = "down", turned = {"R1": 90, "R2": 270})`,
-`capacitors("cap", "C1", contacts = "left", turned = {"C1": 90})`, as
+`resistors("loads", "R1 | R2", tap = "down", turned = {part("R1"): 90, part("R2"): 270})`,
+`capacitors("cap", "C1", contacts = "left", turned = {part("C1"): 90})`, as
 `ledare/tests/turned_passives_test`'s `turned_rc_script` draws them. A row of a
 diode holds one diode of the schematic, drawn with its own tap as a diagram's
 `diodes` draws it
@@ -238,10 +274,7 @@ row's rail (`ground.rail`), a passive terminal (`chain.R0.a`) or a cell's pin
 it, a row's word after it, a row that no `place_rows` takes and a second
 `place_rows` of one layout, the block's own or a subcell's, are errors at their
 calls. `allow_min_space` of `"poly"` or `"diff"`, which the rows draw by, comes
-before it. A `rail`'s net, a ring's and a second ring's among them, is one of
-the schematic's: `place_rows` refuses a rail on any other at the rail's word,
-`<module> has no net '<net>'`, on every PDK alike, as the drawing refuses a
-shape on such a net ([layout.md](layout.md#rows)).
+before it.
 
 **Frames stand side by side** where `place_rows` is given frames in place of
 rows, as a diagram's frames stand ([stick_format.md](stick_format.md)), placed
@@ -331,13 +364,13 @@ group of resistors, in one layout or across subcells. The host's fixture
 `frames.stk.star` places two:
 
 ```python
-left = frame("left", [row("pair", "M1 M2", sd = "up"), rail("ground", "vss")])
+left = frame("left", [row("pair", "M1 M2", sd = "up"), rail("ground", net("vss"))])
 tail = row("tail", "M0", sd = "up")
-bottom = rail("bottom", "vss")
+bottom = rail("bottom", net("vss"))
 right = frame(
     "right",
     [
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         tail,
         bottom,
@@ -387,23 +420,25 @@ refuses a `mirror_y`'s `axis` there.
 ## Rows of cells
 
 A block that places other blocks places them in rows of cells, as a diagram does
-([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)): `cells`
-declares one, the schematic's instances of its pattern, each placed as the cell
-that its block's own layout drew, `|` its axis where it is mirrored, `mirrored`
-the instances mirrored left to right and `turned` each one's counterclockwise
-turn, as a row of resistors' (`turned = ["X2"]` turns X2 a half). The pattern
-may be a list of the row's cells instead, left to right, each an instance's
-name, a subcell or a subcell's call ([Subcells](#subcells)), and `"|"` the axis
-of a row of the schematic's instances: `["XP", "|", "XN"]` writes what
-`"XP | XN"` does (`cells_list.stk.star`), as
-`@ledare//ledare/tests/script_layout_test`'s `paired_list` draws `paired`'s row.
-The block's BUILD names the blocks in `children`, and the build gives each
-child's cells to both the script's actions; an instance that the schematic
-lacks, or that a row of cells declared before places, is refused at the call.
+([stick_format.md, Rows of cells](stick_format.md#rows-of-cells)), each placed
+as the cell that its block's own layout drew. `cell` declares a row of one cell,
+an instance of the schematic, `cell("comparator", part("XC"))`, or a subcell's
+call ([Subcells](#subcells)), mirrored left to right by `mirrored = True` and
+turned counterclockwise by `turned`, 90, 180 or 270. `cells` declares a row of
+several: the schematic's instances of its pattern, `|` its axis where it is
+mirrored, `mirrored` a list of the parts mirrored left to right and `turned`
+each one's turn, as a row of resistors' (`turned = [part("X2")]` turns X2 a
+half). The pattern may be a list of the row's cells instead, left to right, each
+a part or a subcell's call, and `"|"` the axis of a row of the schematic's
+instances: `[part("XP"), "|", part("XN")]` writes what `"XP | XN"` does
+(`cells_list.stk.star`), as `@ledare//ledare/tests/script_layout_test`'s
+`paired_list` draws `paired`'s row. The block's BUILD names the blocks in
+`children`, and the build gives each child's cells to both the script's actions;
+an instance that a row of cells declared before places is refused at the call.
 The parent fixture `paired` places `drawn` twice, X1 mirrored:
 
 ```python
-pair = cells("pair", "X1 | X2", mirrored = ["X1"])
+pair = cells("pair", "X1 | X2", mirrored = [part("X1")])
 place_rows([pair])
 ```
 
@@ -430,45 +465,54 @@ terminal of its own, `terminal(name, source = pin, continues = True)`, as each
 end of a diagram's rail is a node of its own, and a second continuation from one
 terminal is refused at its call. Each piece that continues a cell's rail is
 declared in the returned `interface(ports = [...])` as its own site or combined
-with `union(...)` / `port(name, sites = {...})`: the rail is its child's metal,
-which no pin of the block's covers, whereas a tap row's rail is the block's own
-metal and its pieces can be combined into one exported site with `union(...)`
-(or `run(...)`). `gate` refuses a row of cells, which has no gate straps. A
-cell's pin enters the graph with the first thing that meets it, so one that
-nothing meets and nothing exports or forwards in `interface(ports = [...])` is
-refused after the run, and one that only `interface(...)` forwards is no node
+with `union(...)` or `expose(port(...), sites = {...})`: the rail is its child's
+metal, which no pin of the block's covers, whereas a tap row's rail is the
+block's own metal and its pieces can be combined into one exported site with
+`union(...)` (or `run(...)`). `gate` refuses a row of cells, which has no gate
+straps. A cell's pin enters the graph with the first thing that meets it, so one
+that nothing meets and nothing exports or forwards in `interface(ports = [...])`
+is refused after the run, and one that only `interface(...)` forwards is no node
 that an order can name: an order names its support, `support(pin)`, the pin's
 terminal as the rows place it, as Stick's expansion orders a column against a
 cell's pin ([Holds](#holds)). Forwarding a child port or checked child site in
-`interface(ports = [...])` (via `forward("instance.port")`,
-`port(name, site("instance.port"))`, or passing a placed contact handle to
-`port(name, ...)`) copies its metal as the block's port where the rows stand
-once the graph is lowered, so the script chooses which child sites it forwards.
-`paired` lands each net's pins on m4, X2's routes the image of X1's, and exports
-each child's ground pin as a named site:
+`interface(ports = [...])` (by `forward(pin("X1.vdd"))`, or by giving a placed
+site or a contact's terminal to `expose(port(...), ...)`) copies its metal as
+the block's port where the rows stand once the graph is lowered, so the script
+chooses which child sites it forwards. `paired` lands each net's pins on m4,
+X2's routes the image of X1's, and exports each child's ground pin as a named
+site:
 
 ```python
-lands = [land("%s_land%d" % (net, i), pin, top = "m4") for i, pin in enumerate(left)]
+lands = [land("%s_land%d" % (signal, i), contact, top = "m4") for i, contact in enumerate(left)]
 ...
-vss_pins = contacts(pair, "vss")
+vss_pins = contacts(pair, net("vss"))
 return interface(
     ports = [
-        port("in", across_in),
-        port("out", across_out),
-        port("vss", sites = {"pin_0": vss_pins[0], "pin_1": vss_pins[1]}),
+        expose(port("in"), across_in),
+        expose(port("out"), across_out),
+        expose(port("vss"), sites = {"pin_0": vss_pins[0], "pin_1": vss_pins[1]}),
     ],
     requires_from_parent = [
-        connect("vss", any_of = ["pin_0", "pin_1"]),
+        connect(port("vss"), any_of = ["pin_0", "pin_1"]),
     ],
 )
 ```
 
-> **Note:** Imperative `export(...)` and standalone `abut(...)` statements are
-> retired. Every procedural `layout()` (and exporting private `subcell(...)`)
-> returns an explicit `interface(ports = [...], ...)` declaring its exported
-> ports, forwarded child sites, landmarks, abutment/continuation guarantees, and
-> parent requirements, and continues checked child rails via
-> `terminal(..., source = ..., continues = True)`.
+Every `layout()`, and every subcell that exports, returns its
+`interface(ports = [...], ...)`, whose entries are a diagram's
+([stick_format.md, What a layout offers and asks](stick_format.md#what-a-layout-offers-and-asks)):
+`expose(port("out"), access)` gives one port its metal, a segment, a terminal, a
+placed site, `run(...)` or `union(...)` of several; `forward(pin("X1.vdd"))`
+hands on a child's pin as the port of its net; and
+`forward_group(part("X1"), "supply", without = [...])` each pin of a child's
+port group.
+
+A placed cell is looked up by its part or its subcell's call in the value that
+`place_rows` gives: `placed.cell(part("XC")).port("vdd").site("left")` is the
+site `left` of the child's port `vdd`, `.site()` its only one and `.sites` all
+of them, each with `net`, `layer` and `rect`. A `terminal`'s `source` takes a
+site, and so do `expose`, `midline` and the interface's guarantees. A port's and
+a site's names are the child's, strings.
 
 Before `place_rows`, which takes every one stated before it, three statements of
 Stick's speak of rows: `line_up` and `meet`, with the words that name their sets
@@ -502,14 +546,15 @@ rows:
   `b`'s in `place_rows`' list, and their gap is pinned at 0,
   `exact_gap(upper, lower, 0)` in `place_rows`' `gaps`, else the meet is refused
   saying what to write; `b` is a half where its row has an axis,
-  `contact_set(left(arrays), "topp")`; the two sets are of one net, and two
+  `contact_set(left(arrays), net("topp"))`; the two sets are of one net, and two
   `meet` statements on the same row and net must share no pin (distinct filtered
   sets on the same row and net are allowed, whereas identical sets, a whole row
   and one of its halves, or overlapping filters are refused).
 - **`contact_set(row, net, only = ..., without = ...)`** names the pins on `net`
   of a row of cells (or `left(row)` / `right(row)`). On a row of schematic
-  instances (no subcells), `only = ["X3.y", ...]` selects only the listed
-  `instance.pin` entries and `without = ["X3.y", ...]` excludes them; the two
+  instances (no subcells), `only = [pin("X3.y"), ...]` selects only the listed
+  pins and `without = [pin("X3.y"), ...]` excludes them, where
+  `site(pin("X3.y"), key = "left")` lists one named site of a pin; the two
   keywords are mutually exclusive, lists must be non-empty without duplicates,
   every named pin must belong to an instance in the row or half on `net`, and
   `without` must leave at least one pin. Displayed sets
@@ -548,10 +593,10 @@ The host's fixture `cells_dac.stk.star`, on the rows' fixtures' DAC, places a
 comparator above a mirrored pair of arrays that meet it:
 
 ```python
-comparator = cells("comparator", "XC")
-arrays = cells("arrays", "XP | XN", mirrored = ["XP"])
-meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))
-meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn"))
+comparator = cell("comparator", part("XC"))
+arrays = cells("arrays", "XP | XN", mirrored = [part("XP")])
+meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp")))
+meet(contact_set(comparator, net("topn")), contact_set(right(arrays), net("topn")))
 exclude_fill(arrays, why = "the arrays' areas, merged over the gap between them")
 place_rows([comparator, arrays], gaps = [exact_gap(comparator, arrays, 0)])
 ```
@@ -560,7 +605,7 @@ Its fixture `cells_line_up.stk.star` lines the arrays up under the comparator's
 inputs instead, their gap unpinned, which joins nothing:
 
 ```python
-line_up(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))
+line_up(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp")))
 place_rows([comparator, arrays])
 ```
 
@@ -640,8 +685,8 @@ of each track an order of its own, and the tracks one together, abridged:
 upper = capacitor_units("upper", p().upper, legs = "down")
 lower = capacitor_units("lower", p().lower, legs = "down")
 exclude_fill(upper, lower, why = "the units' own exclusions, merged ...")
-placed = place_rows([upper, lower, rail("tie", "vss")], gaps = [exact_gap(upper, lower, p().channel)])
-for k, foot in enumerate(contacts(upper, "b1")):
+placed = place_rows([upper, lower, rail("tie", net("vss"))], gaps = [exact_gap(upper, lower, p().channel)])
+for k, foot in enumerate(contacts(upper, net("b1"))):
     landing = via("upper.b1.via%d" % k, bottom = plate, top = above_plate)
     segment("upper.b1.stub%d" % k, foot, landing, layer = plate, direction = "down")
 ...
@@ -654,16 +699,14 @@ above(bound(upper), track_b1, track_bd, bound(lower), name = "upper.channel")
 
 A script draws parts of its block apart, as subcells, as a diagram does
 ([stick_format.md, Subcells](stick_format.md#subcells)): a subcell is a call of
-a function of the script's top level, which a row of cells places, of one of no
-parameters, `def name():`, by the function, `cells("row", name)`, its one
-instance named after the function, by which `mirrored` and `turned` name it; or
-of one with arguments, `cells("row", subcell(name, ...))` (below); alone in its
-row, or, where it has no axis of its own and draws no member of a pair, among
-other cells (below). Its function draws it as `layout()` draws the block: it
-declares and places its rows, routes them and exports its pins. It has no
-schematic, module or target of its own, its devices and nets being its block's,
-and it places subcells of its own as the block does, the calls a tree whose
-levels the block's `subcell_depth` bounds.
+a function of the script's top level, `subcell(name)` of `def name():`, or
+`subcell(name, ...)` with arguments (below), which a row of cells places,
+`cell("row", subcell(name))`; alone in its row, or, where it has no axis of its
+own and draws no member of a pair, among other cells (below). Its function draws
+it as `layout()` draws the block: it declares and places its rows, routes them
+and exports its pins. It has no schematic, module or target of its own, its
+devices and nets being its block's, and it places subcells of its own as the
+block does, the calls a tree whose levels the block's `subcell_depth` bounds.
 
 For a large layout, use these calls to divide the routing into separate
 lowerings within one block. See
@@ -678,63 +721,62 @@ def pair():
     """The pair's rows and routes, M2's the image of M1's, and its interface."""
     place_rows([
         row("pair", "M1 | M2", sd = "down"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
     ...
     return interface(
         ports = [
-            port("inp", gate_column),
+            expose(port("inp"), gate_column),
             ...
         ],
     )
 
 def layout():
     """The pair's subcell, mirrored, with each subcell port exported."""
-    core = cells("core", pair, mirrored = ["pair"])
+    core = cell("core", subcell(pair), mirrored = True)
     place_rows([core])
     return interface(
         ports = [
-            port(net, contacts(core, net)[0])
-            for net in _NETS
+            expose(port(signal), contacts(core, net(signal))[0])
+            for signal in _NETS
         ],
     )
 ```
 
-- **A subcell is told by its call and its value.** A function that a `cells`
-  call is given, itself or bound to its arguments by `subcell`, is a subcell's,
-  any other a helper. The host knows it by its value, the one that the top
-  level's own `def` bound, never by its name alone, as the host's words stay
-  bound in the module under theirs: a lambda, a function defined within another,
-  one whose name the top level binds otherwise too, a word of the host's or of
-  Starlark's (`cells("r", row)`, `subcell(row, ...)`) and `layout` itself are
-  refused at the call, each saying what it is, and so is a function of
-  parameters that `cells` is given itself, which `subcell` binds.
+- **A subcell is told by its call.** A function that `subcell` is given is a
+  subcell's, any other a helper, and `cell` refuses the function itself with the
+  call to write. The host knows it by its value, the one that the top level's
+  own `def` bound, never by its name alone, as the host's words stay bound in
+  the module under theirs: a lambda, a function defined within another, one
+  whose name the top level binds otherwise too, a word of the host's or of
+  Starlark's (`subcell(row, ...)`) and `layout` itself are refused at the call,
+  each saying what it is.
 
 - **A subcell with arguments is a call,** `subcell(fn, *args, **kwargs)`, which
   binds `fn` to plain values, None, a bool, an int within a signed 64 bits, a
-  finite float, a str, or a list or a tuple of those that holds no list or
-  tuple, and which a row of cells places, as an array places its cells, each
-  call a cut of its own. `@ledare//ledare/tests/script_layout_test`'s
+  finite float, a str, a reference, or a list or a tuple of those that holds no
+  list or tuple, and which a row of cells places, as an array places its cells,
+  each call a cut of its own. `@ledare//ledare/tests/script_layout_test`'s
   `sliced.stk.star` draws three transistors so, `unit(i)` each, which `slice(i)`
   places, three calls of each, the middle slice mirrored, abridged:
 
   ```python
   def unit(i):
       """Mi over its tap; its gate's, its drain's and its ground's columns its pins."""
-      place_rows([row("m", "M%d" % i, sd = "down"), rail("ground", "vss")])
+      place_rows([row("m", "M%d" % i, sd = "down"), rail("ground", net("vss"))])
       ...
 
   def slice(i):
       """The call of `unit` with the same index, alone in its row of cells."""
-      place_rows([cells("unit", subcell(unit, i))])
+      place_rows([cell("unit", subcell(unit, i))])
       ...
 
   def layout():
       middle = subcell(slice, 1)
       place_rows([
-          cells("top", subcell(slice, 0)),
-          cells("middle", middle, mirrored = [middle.name]),
-          cells("bottom", subcell(slice, 2)),
+          cell("top", subcell(slice, 0)),
+          cell("middle", middle, mirrored = True),
+          cell("bottom", subcell(slice, 2)),
       ])
       ...
   ```
@@ -756,31 +798,32 @@ def layout():
   run calls the function with them so, Starlark giving a parameter left out its
   default. An argument is its default's value where a script writes the two
   alike and that text is the value exactly, of a value shared with no one: None,
-  a bool, an int, a str, a float written without an exponent, or a tuple of
-  those, so that 1, 1.0 and True stay apart. A list is never left out, as its
-  default would be the one list that every call shares, nor a float written with
-  an exponent, whose text rounds, `1e30` standing for `1.0000000000000002e30`
-  too (`subcells_call_default_list`, `subcells_call_default_exact`): such an
-  argument is kept, whatever its default, and its call is the function's with
-  it.
+  a bool, an int, a str, a reference, a float written without an exponent, or a
+  tuple of those, so that 1, 1.0 and True stay apart. A list is never left out,
+  as its default would be the one list that every call shares, nor a float
+  written with an exponent, whose text rounds, `1e30` standing for
+  `1.0000000000000002e30` too (`subcells_call_default_list`,
+  `subcells_call_default_exact`): such an argument is kept, whatever its
+  default, and its call is the function's with it.
 
 - **A call's cut is named after its function and its arguments,** the name of
-  its one instance, by which `mirrored` and `turned` name its cell, and which
-  the call's value gives as its `name`: the function's name, then its arguments
+  its one instance, which the call's value gives as its `name`, a call's value
+  equal to another's of the same name: the function's name, then its arguments
   in parentheses, joined by `,`, those by name as `name=value`, `slice(1)`,
   `slice(2,side=left)`, `bank([1,2],True)`. A value is written as a script
   writes it, but a str is bare where it is a name as Starlark reads one other
   than `None`, `True`, `False`, `inf` and `nan`, `left`, and else `~` and its
   characters, each but a letter, a digit and `_` as `~` and its UTF-8 bytes in
-  hex, `"M1 M2"` as `~M1~20M2`; and a float's point is a `p`, `0p5`, its
+  hex, `"M1 M2"` as `~M1~20M2`; a reference is its word around its name so
+  written, `unit(part(CL),90)`; and a float's point is a `p`, `0p5`, its
   exponent form taken where shorter, `1e20`. So a name is one call's alone,
   holds no `/`, which a subcell's path keeps for its levels
   (`slice(1)/unit(1)`), no `.`, which a cell's pins' names keep
   (`top.slice(0).g0`), and no `|`, `%`, space or quote, so that it names the
   build's directories as it is (`level_1/slice(1)/`), and holds a `(`, which no
   function's name holds. A name of more than 120 characters is refused at
-  `subcell`. A call of no arguments, `cells("row", name)` or `subcell(name)`, is
-  named after its function alone, and its part is a diagram's, byte for byte.
+  `subcell`. A call of no arguments, `subcell(name)`, is named after its
+  function alone, and its part is a diagram's, byte for byte.
 
 - **Its cut is read from its declarations.** A subcell owns the devices of its
   rows, the instances of its rows of cells and what the subcells that it places
@@ -826,9 +869,9 @@ def layout():
       ...
 
   def layout():
-      rows = [cells("t%d" % g, subcell(tile, g)) for g in range(4)]
+      rows = [cell("t%d" % g, subcell(tile, g)) for g in range(4)]
       place_rows(
-          rows + [rail("tie", "vss")],
+          rows + [rail("tie", net("vss"))],
           gaps = [exact_gap(rows[g], rows[g + 1], 20000) for g in range(3)] + [...],
       )
       ...
@@ -938,18 +981,18 @@ def layout():
   Either statement may name a child block's matched group whole by its members'
   paths, where the subcell places that child, in its own rows of cells or
   through the subcells that it places, as a subcell's
-  `same_metal(["X1/M1", "X1/M2"], coverage = "equal")` of a child X1 in its row
-  of cells, whose group the child draws whole; a statement that names a placed
-  block's group by its members' paths names a block that its layout's rows of
-  cells place, or the subcells that they place, at any level; and a placing
-  deeper than the block's `subcell_depth` is refused at it, naming the depth
-  that the block needs. `contact_set` of a subcell's row takes a net of its
-  part's ports.
+  `same_metal([part("X1/M1"), part("X1/M2")], coverage = "equal")` of a child X1
+  in its row of cells, whose group the child draws whole; a statement that names
+  a placed block's group by its members' paths names a block that its layout's
+  rows of cells place, or the subcells that they place, at any level; and a
+  placing deeper than the block's `subcell_depth` is refused at it, naming the
+  depth that the block needs. `contact_set` of a subcell's row takes a net of
+  its part's ports.
 
 - **Several cells in a row.** A row of cells' list places subcells side by side,
   and beside the schematic's instances, as an array places its cells,
   `cells("bits", [subcell(bit, i) for i in range(n)])`, each named in `mirrored`
-  and `turned` by its name, its pins its own, `contact_set` and `left` and
+  and `turned` by its call, its pins its own, `contact_set` and `left` and
   `right` taking each cell's. A subcell among other cells has no axis of its own
   and draws no member of a pair of the schematic's: the row's centring would
   move its axis off the row's, or decide silently its place against the block's
@@ -963,8 +1006,8 @@ def layout():
   middle = subcell(slice, 1)
   place_rows([cells(
       "row",
-      [subcell(slice, 0), middle, subcell(slice, 2), "X3"],
-      mirrored = [middle.name],
+      [subcell(slice, 0), middle, subcell(slice, 2), part("X3")],
+      mirrored = [middle],
   )])
   ```
 
@@ -1052,7 +1095,7 @@ ledare_block(
 )
 ```
 
-A placing deeper than that is refused at the `cells` call, naming the depth that
+A placing deeper than that is refused at the row's call, naming the depth that
 the block needs. The build draws each variant on each process as it draws a
 diagram's subcells, the host in place of Stick's front end and of each subcell's
 rows and expansion ([layout.md, Subcells](layout.md#subcells)):
@@ -1087,10 +1130,10 @@ name it by its cut's name, `the procedural layout's subcell pair`,
 draw nothing. `@ledare//ledare/tests/script_layout_test`'s fixtures are drawn so
 on both PDKs, through DRC, LVS, sign-off and the symmetry test: `drawn_cut`,
 drawn's pair drawn apart and placed mirrored; `drawn_turned`, the same subcell
-turned a half, `turned = {"pair": 180}`, as a subcell that draws a pair turns a
-half or not at all; `quarter`, a transistor's subcell turned 90, as one that
-draws no pair may; `drawn_nested`, at `subcell_depth = 2`, the same subcell one
-level deeper, and its variant `drawn_nested_flat`, which places none; and
+turned a half, `turned = 180`, as a subcell that draws a pair turns a half or
+not at all; `quarter`, a transistor's subcell turned 90, as one that draws no
+pair may; `drawn_nested`, at `subcell_depth = 2`, the same subcell one level
+deeper, and its variant `drawn_nested_flat`, which places none; and
 `cut_across`, a block with two pairs and `parasitic_symmetry()` cut between its
 rows across its axis, as `ledare/tests/subcell_test`'s `cut_paired` is cut from
 its diagram, whose routes, one side the image of the other, join its mirrored
@@ -1143,7 +1186,7 @@ which holds no `/` either. Distinct subcells that a layout pairs are compared
 for no cut choice, not a net stated whole, not a via's `cuts`, not a head
 ([lowering.md](lowering.md#single-cuts)), so a subcell's run refuses a head
 named by its path on a net that the subcell exports any pin of, in any form, at
-the first `export` of the net; a head on a net that it exports nothing of draws.
+the first `expose` of the net; a head on a net that it exports nothing of draws.
 Each run states its own entries by their names there, so two subcells may name
 their vias alike, and a via that its drawing doesn't draw is refused there,
 `nonesuch is no routing object of the layout`. An entry whose path names no
@@ -1173,19 +1216,12 @@ its ties by:
 | `collect` | its name, a list of terminals | `layer`, `side`, `spine = None`, `spine_layer = None`, `cuts = None` | `taps`, `spine`, `accesses` and `buses` |
 | `image` | its name, a list of things | `kind`, `attach`, `about`, `free = []` | an image, whose `counterpart(thing)` is a thing's |
 | `correspondence` | its name, a list of pairs of nodes | `kind`, `about = None`, `free = []`, `unpaired = []` | None |
-| `interface` | — | `ports = []`, `landmarks = []`, `guarantees = []`, `requires_from_parent = []` | the block's or subcell's returned physical interface (`port(...)`, `forward(...)`, `site(...)`, `run(...)`, `union(...)`, `abut(...)`, `reaches(...)`, `continuable(...)`, `line_at(...)`, `connect(...)`) |
+| `interface` | — | `ports = []`, `landmarks = []`, `guarantees = []`, `requires_from_parent = []` | the block's or subcell's returned physical interface (`expose(...)`, `forward(...)`, `forward_group(...)`, `run(...)`, `union(...)`, `abut(...)`, `reaches(...)`, `continuable(...)`, `line_at(...)`, `connect(...)`) |
 | `left_of`, `above` | two things or more | `layers = []`, `name = None`, `own = False`, `label = None` | None |
 | `max_centre_distance` | two things, nm or None | `along = "x"` | None |
 | `within` | a thing, a rows' object | `end = None`, `layers = []`, `points = False`, `name = None`, `label = None` | None |
 | `rail_bound` | a tap row |  | its rail, `native.<row>.rail`, for orders and withins |
 | `support` | a pin's name or a terminal |  | its support, `native.<pin>`, for orders and withins |
-
-- **A net is one of the schematic's:** `contacts`, `gate`, `contact_set`,
-  `port`, and `matched_nets` refuse any other at the call, in the words in which
-  the rows and the drawing refuse one, `<module> has no net '<net>'`, as Stick's
-  front end refuses a diagram's, before what they say of a net that the
-  schematic has: a row's contacts of it that are none, a `port(...)` of it that
-  is no port, a net that is its own image.
 
 - **A thing is a handle:** a word takes the handles that others give, so a
   misspelt variable fails as a name that nothing binds, and a composite's parts
@@ -1259,9 +1295,9 @@ its ties by:
   contacts on one via and a column on that via's track alone:
 
   ```python
-  down = access(net + "_load", upper, layer = "m2", side = "down")
-  access(net + "_drain", drain, side = "up", landing = down.landing, envelope = [down.landing])
-  lift = via(net + "_lift", bottom = "m2", top = "m3", on = (down.landing, down.landing))
+  down = access(signal + "_load", upper, layer = "m2", side = "down")
+  access(signal + "_drain", drain, side = "up", landing = down.landing, envelope = [down.landing])
+  lift = via(signal + "_lift", bottom = "m2", top = "m3", on = (down.landing, down.landing))
   ```
 
 - **`reach(name, terminal, landing = via, side =)`** joins a terminal to the via
@@ -1294,8 +1330,8 @@ its ties by:
   other way round:
 
   ```python
-  [upper] = contacts(loads, "outn")
-  [lower] = contacts(pair, "outn")
+  [upper] = contacts(loads, net("outn"))
+  [lower] = contacts(pair, net("outn"))
   kept = access("kept", upper, layer = "m2", side = "down")
   reach("reached", lower, landing = kept.landing, side = "up")
   ```
@@ -1365,33 +1401,33 @@ hand-written cells, which no block's schematic places by their cells' names.
 The fixture's script, its pair's routing one side and its image:
 
 ```python
-def _drain(net, drains):
-    """The drain's contacts `drains`, of `net`, left below the row.
+def _drain(signal, drains):
+    """The drain's contacts `drains`, on `signal`, left below the row.
 
     A drain of several contacts is collected on m2 and landed up to m3 on
     its track, one of a contact is reached on m3: a choice by the sizes.
     """
     if len(drains) > 1:
-        track = collect(net + "_track", drains, layer = "m2", side = "down")
-        foot = land(net + "_foot", track, top = "m3")
+        track = collect(signal + "_track", drains, layer = "m2", side = "down")
+        foot = land(signal + "_foot", track, top = "m3")
         made = [track, foot]
     else:
-        reach = access(net + "_reach", drains[0], layer = "m3", side = "down")
+        reach = access(signal + "_reach", drains[0], layer = "m3", side = "down")
         foot = reach.landing
         made = [reach]
-    bottom = boundary(net + "_bottom", layer = "m3", side = "bottom")
-    column = segment(net + "_column", foot, bottom, layer = "m3", direction = "down")
+    bottom = boundary(signal + "_bottom", layer = "m3", side = "bottom")
+    column = segment(signal + "_column", foot, bottom, layer = "m3", direction = "down")
     return made + [column], foot, column
 
 def layout():
     """The pair's rows and routes, M2's the image of M1's, and the cell's pins."""
     pair = row("pair", "M1 | M2", sd = "down")
-    place_rows([pair, rail("ground", "vss")])
+    place_rows([pair, rail("ground", net("vss"))])
 
-    [inp] = gate(pair, "inp")
-    [inn] = gate(pair, "inn")
-    outn = contacts(pair, "outn")
-    outp = contacts(pair, "outp")
+    [inp] = gate(pair, net("inp"))
+    [inn] = gate(pair, net("inn"))
+    outn = contacts(pair, net("outn"))
+    outp = contacts(pair, net("outp"))
     drain_made, foot, drain_column = _drain("outn", outn)
     side = image(
         "outp_side",
@@ -1402,8 +1438,8 @@ def layout():
     )
     return interface(
         ports = [
-            port("outn", drain_column),
-            port("outp", side.counterpart(drain_column)),
+            expose(port("outn"), drain_column),
+            expose(port("outp"), side.counterpart(drain_column)),
             ...
         ],
     )
@@ -1423,7 +1459,7 @@ a short way across first, on its own metal, from its landing to a `junction`,
 and run it on from there:
 
 ```python
-[d] = contacts(core, "d")
+[d] = contacts(core, net("d"))
 d_land = land("d_land", d, top = "m4")
 d_foot = junction("d_foot", layer = "m4")
 segment("d_step", d_land, d_foot, layer = "m4", direction = "left")
@@ -1471,7 +1507,7 @@ each, as it states the graph:
   orders a column against each contact that `left_of(column, contact_set(...))`
   names, and against a cell's pin that it stands on, by its support; a script
   names the contacts by name, so that no terminal of theirs joins the graph
-  unmet, and a cell's pin that only `export` takes, which is no node of the
+  unmet, and a cell's pin that only `expose` takes, which is no node of the
   graph, by its support: an order or a statement of a choice that names a
   terminal at a cell's pin that nothing meets is refused after the run, saying
   so. A tap row's rail has no support, `rail_bound` standing for it.
@@ -1492,10 +1528,9 @@ at its call by the statements' check (`statements::stating`): `spacing`,
 `statement(line_at(...))`; and the values of choices that the lowering leaves
 open, `order(first, second, relation, layers = [])` and
 `side(via, other, relation, layer =, shape = None)`, whose things are a node, a
-segment or a rows' object, as an order's. A statement's nets, a `shield`'s net
-and its `by` among them, are the schematic's: the check refuses any other,
-`<module> has no net '<net>'`, each such net of the statement in turn, before
-whether a shield is a supply or a ground. A via's room for two cuts is
+segment or a rows' object, as an order's. A statement names nets and devices by
+references, `min_width([net("out")], 1200)`,
+`shield(net("bias"), by = net("vss"))`. A via's room for two cuts is
 `cuts = "two_x"` or `"two_y"` on the words that make vias.
 `no_end_pads(nets = [...], layers = [...], why = ...)` and
 `no_end_pads(at = [...], layers = [...], why = ...)` are Stick's: the vias of
@@ -1550,20 +1585,20 @@ stated alone go into one entry, each named once, with their mirror images, which
 the lowering refuses a via named without. **`same_metal` and
 `allow_unrelated_conductors` name a matched group** as a diagram's do
 ([stick_format.md](stick_format.md#intents-and-where-each-statement-is-checked)):
-the layout's own devices by their names, or a group of a block that its rows of
+the layout's own devices, `part("M1")`, or a group of a block that its rows of
 cells place by its members' paths, its instances' names from the script's own
-cell joined by `/` and ending in the device (`"X1/M1"`, `"X1/X3/M1"` inside a
-block that X1 places), which the host writes unchanged, as Stick's expansion
-writes a diagram's. Each names one group whole, of the layout's own devices or
-of one placed block, never both, and a same metal names MOSFETs alone, as the
-statements' check and the lowering refuse at the call. A path names a block that
-a row of cells that `place_rows` takes places: the call is refused where the
-rows are placed, and a waiver stated before them, which a statement of the same
-metal, a technique stated after the rows, can't be, is refused at its call once
-the script has run. A statement's `why` is a Starlark string, taken as written:
-where a diagram's `"""` block is prose, whose lines its front end joins, a
-script's triple-quoted string keeps its newlines and indent, so a long reason is
-written as strings joined by `+`.
+cell joined by `/` and ending in the device (`part("X1/M1")`, `part("X1/X3/M1")`
+inside a block that X1 places), which the host writes unchanged, as Stick's
+expansion writes a diagram's. Each names one group whole, of the layout's own
+devices or of one placed block, never both, and a same metal names MOSFETs
+alone, as the statements' check and the lowering refuse at the call. A path
+names a block that a row of cells that `place_rows` takes places: the call is
+refused where the rows are placed, and a waiver stated before them, which a
+statement of the same metal, a technique stated after the rows, can't be, is
+refused at its call once the script has run. A statement's `why` is a Starlark
+string, taken as written: where a diagram's `"""` block is prose, whose lines
+its front end joins, a script's triple-quoted string keeps its newlines and
+indent, so a long reason is written as strings joined by `+`.
 
 **A parent routes over a block on any of `m1` to `m5`,** where the block's fill
 gives way to its metal in the parent's layout

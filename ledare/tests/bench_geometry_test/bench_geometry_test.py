@@ -139,7 +139,7 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   manifest and the planned operating_point requests kept their bytes.
 # - `_EXPECTED_HOOKS_SPEC_SHA256` was recorded again when benches and specs
 #   came to say what kind of thing each name is of, `net("vss")`
-#   (docs/proposals/explicit_references.md): the hooks' spec keeps their texts.
+#   (docs/proposals/done/explicit_references.md): the hooks' spec keeps their texts.
 #   The manifest and the planned operating_point requests kept their bytes.
 _EXPECTED_MANIFEST_SHA256 = (
     "e4ad2fff9c69b0139fa97f91fc82b3b68f7d2b809beaf5b832c272b5361da171"

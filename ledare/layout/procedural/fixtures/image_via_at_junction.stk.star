@@ -10,15 +10,15 @@ and still up."""
 def layout():
     pair = row("pair", "M1 M2", sd = "up")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         pair,
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
-    [inp] = gate(pair, "inp")
-    [inn] = gate(pair, "inn")
+    [inp] = gate(pair, net("inp"))
+    [inn] = gate(pair, net("inn"))
     reach = access("reach", inp, layer = "m2", side = "down")
     joint = junction("joint", layer = "m2")
     stem = segment("stem", reach.landing, joint, layer = "m2", direction = "right")
@@ -37,4 +37,4 @@ def layout():
         attach = {inp: inn},
         about = (inp, inn),
     )
-    return interface(ports = [port("inp", stem), port("inn", other.counterpart(stem))])
+    return interface(ports = [expose(port("inp"), stem), expose(port("inn"), other.counterpart(stem))])

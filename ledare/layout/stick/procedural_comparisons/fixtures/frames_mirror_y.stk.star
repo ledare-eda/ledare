@@ -68,12 +68,12 @@ def _contact(source):
 def layout():
     """The two frames, their tracks and columns, and the second's mirror_y."""
     pair_row = row("pair", "M1 M2", sd = "up")
-    ground = rail("ground", "vss")
+    ground = rail("ground", net("vss"))
     pair = frame("pair", [pair_row, ground])
-    top = rail("top", "vss")
+    top = rail("top", net("vss"))
     upper_row = row("upper", "M0", sd = "up")
     lower_row = row("lower", "M0", sd = "down")
-    bottom = rail("bottom", "vss")
+    bottom = rail("bottom", net("vss"))
     stack = frame(
         "top",
         [
@@ -94,8 +94,8 @@ def layout():
     edge = boundary("tail_up.top", layer = "m3", side = "top")
     sources = sorted([
         name
-        for name, pin in rows.pins.items()
-        if name.startswith("pair.") and ".sd." in name and pin.net == "tail"
+        for name, at_pin in rows.pins.items()
+        if name.startswith("pair.") and ".sd." in name and at_pin.net == net("tail")
     ])
     contacts_of = []
     vias = []

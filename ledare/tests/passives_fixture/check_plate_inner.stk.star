@@ -19,9 +19,9 @@ def layout():
     )
     return interface(
         ports = [
-            port("b", contacts(c, "b")[0]),
-            port("vss", contacts(c, "vss")[0]),
-            port("p", contacts(d, "p")[0]),
-            port("n", contacts(d, "n")[0]),
+            expose(port("b"), contacts(c, net("b"))[0]),
+            expose(port("vss"), contacts(c, net("vss"))[0]),
+            expose(port("p"), contacts(d, net("p"))[0]),
+            expose(port("n"), contacts(d, net("n"))[0]),
         ],
     )

@@ -12,9 +12,9 @@ use crate::{describe, run};
 /// The two frames that the tests place: the pair over its ground rail,
 /// left, and the loads under their supply rail, right.
 const FRAMES: &str = "pair = row(\"pair\", \"M1 M2\", sd = \"up\"); \
-                      ground = rail(\"ground\", \"vss\"); \
+                      ground = rail(\"ground\", net(\"vss\")); \
                       left = frame(\"left\", [pair, ground])\n\
-                      top = rail(\"top\", \"vdd\"); \
+                      top = rail(\"top\", net(\"vdd\")); \
                       loads = row(\"loads\", \"M3 M4\", sd = \"down\"); \
                       right = frame(\"right\", [top, loads])\n";
 
@@ -113,16 +113,16 @@ fn frames_refuse_their_arguments_in_their_words() {
             "`rows` holds the frame `left` twice",
         ),
         (
-            "place_rows([left, rail(\"more\", \"vss\")], align = \"top\")",
+            "place_rows([left, rail(\"more\", net(\"vss\"))], align = \"top\")",
             "`rows` holds rows and frames: a list of rows, each of `row(...)`, `rail(...)`, \
-             `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)` or `cells(...)`, or a \
+             `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)`, `cell(...)` or `cells(...)`, or a \
              list of frames, each of \
              `frame(...)`, as a frame's rows stand in it, beside the other frames",
         ),
         (
             "place_rows([left, 1], align = \"top\")",
             "`rows` holds an int: a list of rows, each of `row(...)`, `rail(...)`, \
-             `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)` or `cells(...)`, or a \
+             `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)`, `cell(...)` or `cells(...)`, or a \
              list of frames, each of \
              `frame(...)`",
         ),
@@ -151,8 +151,8 @@ fn frames_refuse_their_arguments_in_their_words() {
         ),
         (
             "frame(\"other\", [row(\"tail\", \"M0\", sd = \"up\")])\n\
-             frame(\"third\", [row(\"tail2\", \"M0\", sd = \"up\"), rail(\"ground2\", \"vss\")])\n\
-             frame(\"fourth\", [rail(\"ground3\", \"vss\")], gaps = 1)",
+             frame(\"third\", [row(\"tail2\", \"M0\", sd = \"up\"), rail(\"ground2\", net(\"vss\"))])\n\
+             frame(\"fourth\", [rail(\"ground3\", net(\"vss\"))], gaps = 1)",
             "`gaps` is an int: a list of gaps, each of `least_gap(...)` or `exact_gap(...)`",
         ),
     ] {
@@ -256,13 +256,13 @@ fn a_frame_top_to_bottom_names_its_axis_heights_source() {
     let text = program(
         "pair = row(\"pair\", \"M1 M2\", sd = \"up\"); \
          left = frame(\"left\", [pair, rail(\"ground\", \
-         \"vss\")], top_to_bottom = True, axis = \"mirrored\")\n\
-         top = rail(\"top\", \"vdd\"); \
+         net(\"vss\"))], top_to_bottom = True, axis = \"mirrored\")\n\
+         top = rail(\"top\", net(\"vdd\")); \
          right = frame(\"right\", [top, row(\"loads\", \"M3 M4\", sd = \
          \"down\")], top_to_bottom = True, axis = top)\n\
          place_rows([left, right], align = \"bottom\")\n\
-         [outn] = contacts(pair, \"outn\")\n\
-         [outp] = contacts(pair, \"outp\")\n\
+         [outn] = contacts(pair, net(\"outn\"))\n\
+         [outp] = contacts(pair, net(\"outp\"))\n\
          n = access(\"n\", outn, layer = \"m2\", side = \"up\")\n\
          p = access(\"p\", outp, layer = \"m2\", side = \"up\")\n\
          j = junction(\"j\", layer = \"m2\")\n\
@@ -306,7 +306,7 @@ fn a_frame_top_to_bottom_names_its_axis_heights_source() {
 #[test]
 fn a_frame_top_to_bottom_takes_its_images() {
     let framed = program(
-        "mos = frame(\"mos\", [row(\"pair\", \"M1 M2\", sd = \"up\"), rail(\"ground\", \"vss\")])\n\
+        "mos = frame(\"mos\", [row(\"pair\", \"M1 M2\", sd = \"up\"), rail(\"ground\", net(\"vss\"))])\n\
          upper = capacitor_units(\"upper\", \"CU CV\", legs = \"up\"); \
          lower = capacitor_units(\"lower\", \"CV CU\", legs = \"down\"); \
          caps = frame(\"caps\", [\n\
@@ -333,10 +333,10 @@ fn a_frame_top_to_bottom_takes_its_images() {
     // An explicit `axis` alongside `images` keeps BOTH sources so drawing
     // checks that they agree on one height instead of suppressing `images`.
     let both = program(
-        "mos = frame(\"mos\", [row(\"pair\", \"M1 M2\", sd = \"up\"), rail(\"ground\", \"vss\")])\n\
+        "mos = frame(\"mos\", [row(\"pair\", \"M1 M2\", sd = \"up\"), rail(\"ground\", net(\"vss\"))])\n\
          upper = capacitor_units(\"upper\", \"CU CV\", legs = \"up\"); \
          lower = capacitor_units(\"lower\", \"CV CU\", legs = \"down\"); \
-         mid = rail(\"mid\", \"vss\"); caps = frame(\"caps\", [\n\
+         mid = rail(\"mid\", net(\"vss\")); caps = frame(\"caps\", [\n\
              upper,\n\
              mid,\n\
              lower,\n\
@@ -358,13 +358,12 @@ fn a_frame_top_to_bottom_takes_its_images() {
 }
 
 /// A frame's `top_to_bottom` and `axis` are refused at its call where
-/// nothing would establish the height, where `axis` is given alone or names
-/// a row of the frame that is no rail, and where they aren't what they
-/// should be; and after the run where `axis` names no `mirror_y` that the
+/// nothing would establish the height, where `axis` is given alone or is a row
+/// of the frame that is no rail, and where they aren't what they should be; and after the run where `axis` names no `mirror_y` that the
 /// script made.
 #[test]
 fn a_frame_top_to_bottom_refuses_what_establishes_no_height() {
-    let rows = "tail = row(\"tail\", \"M0\", sd = \"up\"); tie = rail(\"tie\", \"vss\")";
+    let rows = "tail = row(\"tail\", \"M0\", sd = \"up\"); tie = rail(\"tie\", net(\"vss\"))";
     for (body, message) in [
         (
             format!("{rows}\nframe(\"other\", [tail, tie], top_to_bottom = True)"),
@@ -416,7 +415,7 @@ fn a_frame_top_to_bottom_refuses_what_establishes_no_height() {
     }
     let text = program(&format!(
         "{FRAMES}other = frame(\"other\", [row(\"tail\", \"M0\", sd = \"up\"), rail(\"tie\", \
-         \"vss\")], top_to_bottom = True, axis = \"nowhere\")\nplace_rows([left, right, other], \
+         net(\"vss\"))], top_to_bottom = True, axis = \"nowhere\")\nplace_rows([left, right, other], \
          align = \"bottom\")\n"
     ));
     let errors = run(&inputs(&text)).expect_err("refused");
@@ -530,7 +529,7 @@ fn images_writes_row_images_on_place_rows_and_frame() {
 
     // Side-by-side frames: `images` lives on the frame that holds the rows.
     let framed = program(
-        "mos = frame(\"mos\", [row(\"pair\", \"M1 M2\", sd = \"up\"), rail(\"ground\", \"vss\")])\n\
+        "mos = frame(\"mos\", [row(\"pair\", \"M1 M2\", sd = \"up\"), rail(\"ground\", net(\"vss\"))])\n\
          upper = capacitor_units(\"upper\", \"CU CV\", legs = \"up\"); \
          lower = capacitor_units(\"lower\", \"CV CU\", legs = \"down\"); \
          caps = frame(\"caps\", [\n\
@@ -559,7 +558,7 @@ fn images_refuses_bad_arguments_kinds_and_duplicates() {
             "u = capacitor_units(\"upper\", \"CU\", legs = \"up\")\n\
              m = capacitor_units(\"mid\", \"CL CL\", legs = \"up\")\n\
              l = capacitor_units(\"lower\", \"CV\", legs = \"down\")\n\
-             t = rail(\"tie\", \"vss\")\n\
+             t = rail(\"tie\", net(\"vss\"))\n\
              {extra}\n"
         ))
     };
@@ -694,7 +693,7 @@ fn images_pairs_resistor_rows_and_refuses_bad_resistor_pairs() {
     // `top_to_bottom = True` taking resistor `images` for `AxisHeight.images`.
     let mirror = program(
         "upper = resistors(\"upper\", \"RA\", tap = \"down\"); \
-         lower = resistors(\"lower\", \"RB\", tap = \"up\", turned = [\"RB\"]); place_rows([\n\
+         lower = resistors(\"lower\", \"RB\", tap = \"up\", turned = [part(\"RB\")]); place_rows([\n\
              upper,\n\
              lower,\n\
          ], images = [(lower, upper)])\n",
@@ -711,8 +710,8 @@ fn images_pairs_resistor_rows_and_refuses_bad_resistor_pairs() {
     );
 
     let half = program(
-        "upper = resistors(\"upper\", \"RA\", tap = \"down\", turned = {\"RA\": 90}); \
-         lower = resistors(\"lower\", \"RB\", tap = \"up\", turned = {\"RB\": 270}); \
+        "upper = resistors(\"upper\", \"RA\", tap = \"down\", turned = {part(\"RA\"): 90}); \
+         lower = resistors(\"lower\", \"RB\", tap = \"up\", turned = {part(\"RB\"): 270}); \
          place_rows([\n\
              upper,\n\
              lower,\n\
@@ -730,9 +729,9 @@ fn images_pairs_resistor_rows_and_refuses_bad_resistor_pairs() {
     );
 
     let framed = program(
-        "mos = frame(\"mos\", [row(\"pair\", \"M1 M2\", sd = \"up\"), rail(\"ground\", \"vss\")])\n\
+        "mos = frame(\"mos\", [row(\"pair\", \"M1 M2\", sd = \"up\"), rail(\"ground\", net(\"vss\"))])\n\
          upper = resistors(\"upper\", \"RA\", tap = \"down\"); \
-         lower = resistors(\"lower\", \"RB\", tap = \"up\", turned = [\"RB\"]); \
+         lower = resistors(\"lower\", \"RB\", tap = \"up\", turned = [part(\"RB\")]); \
          res = frame(\"res\", [\n\
              upper,\n\
              lower,\n\
@@ -760,7 +759,7 @@ fn images_pairs_resistor_rows_and_refuses_bad_resistor_pairs() {
         ),
         (
             "u = resistors(\"u\", \"RA\", tap = \"down\"); \
-             l = resistors(\"l\", \"RB\", tap = \"down\", turned = [\"RB\"]); place_rows([\n\
+             l = resistors(\"l\", \"RB\", tap = \"down\", turned = [part(\"RB\")]); place_rows([\n\
                  u,\n\
                  l,\n\
              ], images = [(u, l)])\n",
@@ -882,17 +881,17 @@ fn tail_stating(holds: &str) -> String {
     format!(
         r#"def tail():
     """M0 over its tap."""
-    tail = row("tail", "M0", sd = "up"); ground = rail("ground", "vss"); place_rows([tail, ground])
+    tail = row("tail", "M0", sd = "up"); ground = rail("ground", net("vss")); place_rows([tail, ground])
     {holds}
     return interface(ports = [
-        port("bias", gate(tail, "bias")[0]),
-        port("tail", contacts(tail, "tail")[0]),
-        port("vss", terminal("ground_pin", source = "ground.rail")),
+        expose(port("bias"), gate(tail, net("bias"))[0]),
+        expose(port("tail"), contacts(tail, net("tail"))[0]),
+        expose(port("vss"), terminal("ground_pin", source = "ground.rail")),
     ])
 
 def layout():
     """The block's rows, the tail's subcell among them."""
-    place_rows([rail("top", "vdd"), row("loads", "M3 M4", sd = "down"), row("pair", "M1 M2", sd = "up"), cells("tails", tail), resistors("bias", "R0 R1 R2", tap = "down"), capacitors("cap", "C0", contacts = "left")])
+    place_rows([rail("top", net("vdd")), row("loads", "M3 M4", sd = "down"), row("pair", "M1 M2", sd = "up"), cell("tails", subcell(tail)), resistors("bias", "R0 R1 R2", tap = "down"), capacitors("cap", "C0", contacts = "left")])
 "#
     )
 }
@@ -989,13 +988,13 @@ fn half_turn_images_refused_in_subcell_and_accepted_in_flat_top_to_bottom_frame(
 
 def layout():
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 | M2", sd = "up"),
         row("tail", "M0", sd = "up"),
         resistors("bias", "R0 R1 R2", tap = "down"),
         capacitors("cap", "C0", contacts = "left"),
-        cells("c", caps),
+        cell("c", subcell(caps)),
     ])
 "#;
     let err = crate::plan::plan(&symmetric_units_inputs(subcell_half_turn).with_depth(1))
@@ -1029,11 +1028,11 @@ def layout():
     right = frame(
         "right",
         [
-            rail("top", "vdd"),
+            rail("top", net("vdd")),
             row("loads", "M3 | M4", sd = "down"),
             row("pair", "M1 | M2", sd = "up"),
             row("tail", "M0", sd = "up"),
-            rail("ground", "vss"),
+            rail("ground", net("vss")),
             resistors("bias", "R0 R1", tap = "down"),
             resistors("bias2", "R2", tap = "down"),
             capacitors("cap", "C0", contacts = "left"),

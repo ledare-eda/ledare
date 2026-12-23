@@ -428,7 +428,7 @@ pub fn diode_side(pdk: &Pdk, cell: &str) -> Result<Option<DiodeSide>, String> {
 /// terminal of that name, a body's too, or an instance there whose module
 /// has a port of that name. A path that names one is read where it is named,
 /// or refused there (`reading_with`), and as no net, whatever net has the
-/// name (proposals/explicit_references.md, "Measuring the same object in
+/// name (proposals/done/explicit_references.md, "Measuring the same object in
 /// different ways").
 pub fn names_pin<'a, R>(package: &'a Package, records: R, path: &str) -> bool
 where

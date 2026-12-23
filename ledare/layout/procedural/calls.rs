@@ -3,16 +3,18 @@
 
 //! A script's subcell as a call of its function (procedural_layouts.md,
 //! "Subcells"): `subcell(fn, *args, **kwargs)` binds a function of the
-//! script's top level to plain values, which a row of cells places, each
-//! call a cut of its own; and `cells("row", fn)` places a function of no
-//! parameters as its call of none. A call's cut is named after its
+//! script's top level to plain values and references, which a row of cells
+//! places, each call a cut of its own. A call's cut is named after its
 //! function and its arguments ([`cut_name`]), as its part records them
 //! (part.proto's `function` and `arguments`), so that the run of the
 //! subcell calls the function with them again ([`Called::of_part`]).
 
 use buffa::MessageField;
-use part_rust_proto::ledare::stick::{Argument, Part, PlainValue, PlainValues, plain_value};
+use part_rust_proto::ledare::stick::{
+    Argument, Part, PlainReference, PlainValue, PlainValues, plain_reference, plain_value,
+};
 use procedural_host::{Calling, Plain};
+use reference_kinds::{Kind, Reference};
 
 /// A subcell's call: its cut's name ([`cut_name`]) and the call of its
 /// function, its arguments as their binding orders them
@@ -39,9 +41,8 @@ impl Called {
         }
     }
 
-    /// The call of `function`, a function of no parameters, with none, as
-    /// `cells("row", function)` places it: its cut is named after the
-    /// function alone.
+    /// The call of `function` with no arguments, `subcell(function)`: its
+    /// cut is named after the function alone.
     pub fn bare(function: &str) -> Called {
         Called::new(Calling {
             function: function.to_string(),
@@ -52,28 +53,40 @@ impl Called {
 
     /// The call whose cut `part` is, as the plan wrote it: its function
     /// with its arguments, or its name's function with none, where it
-    /// records none, as for a function of no parameters.
-    pub fn of_part(part: &Part) -> Called {
+    /// records none, as for a function of no parameters; or why its record
+    /// holds no argument's value.
+    pub fn of_part(part: &Part) -> Result<Called, String> {
         if part.function.is_empty() {
-            return Called::bare(&part.name);
+            return Ok(Called::bare(&part.name));
         }
         let mut calling = Calling {
             function: part.function.clone(),
             positional: Vec::new(),
             named: Vec::new(),
         };
-        for argument in &part.arguments {
-            let value = argument.value.as_option().map_or(Plain::None, plain_of);
+        for (k, argument) in part.arguments.iter().enumerate() {
+            let refused = |why: String| {
+                let which = if argument.name.is_empty() {
+                    format!("argument {}", k + 1)
+                } else {
+                    format!("`{}`", argument.name)
+                };
+                format!("the part {:?}'s {which}: {why}", part.name)
+            };
+            let value = (argument.value.as_option())
+                .ok_or_else(|| "the record holds none".to_string())
+                .and_then(plain_of)
+                .map_err(refused)?;
             if argument.name.is_empty() {
                 calling.positional.push(value);
             } else {
                 calling.named.push((argument.name.clone(), value));
             }
         }
-        Called {
+        Ok(Called {
             name: part.name.clone(),
             calling,
-        }
+        })
     }
 
     /// Whether its cut is named after its function alone: a call of no
@@ -126,6 +139,11 @@ fn value_of(value: &Plain) -> PlainValue {
         Plain::Int(number) => plain_value::Kind::Integer(*number),
         Plain::Float(number) => plain_value::Kind::Real(*number),
         Plain::Str(text) => plain_value::Kind::Text(text.clone()),
+        Plain::Reference(reference) => plain_value::Kind::Reference(Box::new(PlainReference {
+            kind: kind_of(reference.kind).into(),
+            name: reference.name.clone(),
+            ..Default::default()
+        })),
         Plain::List(found) => plain_value::Kind::List(items(found)),
         Plain::Tuple(found) => plain_value::Kind::Tuple(items(found)),
     };
@@ -135,19 +153,54 @@ fn value_of(value: &Plain) -> PlainValue {
     }
 }
 
-/// The plain value that part.proto's `value` holds, None where it holds
-/// none.
-fn plain_of(value: &PlainValue) -> Plain {
-    let items = |found: &PlainValues| found.items.iter().map(plain_of).collect();
-    match &value.kind {
-        None | Some(plain_value::Kind::None(_)) => Plain::None,
+/// `kind` as part.proto's `PlainReference` writes it: one that a script's
+/// `Plain` may hold, as the layout host has words for no other.
+fn kind_of(kind: Kind) -> plain_reference::Kind {
+    match kind {
+        Kind::Net => plain_reference::Kind::NET,
+        Kind::Pin => plain_reference::Kind::PIN,
+        Kind::Part => plain_reference::Kind::PART,
+        Kind::Port => plain_reference::Kind::PORT,
+        Kind::PortGroup => plain_reference::Kind::PORT_GROUP,
+        Kind::DutPortGroup | Kind::Source | Kind::ExtractedNet => {
+            plain_reference::Kind::KIND_UNSPECIFIED
+        }
+    }
+}
+
+/// The plain value that part.proto's `value` holds, or why it holds none.
+fn plain_of(value: &PlainValue) -> Result<Plain, String> {
+    let items = |found: &PlainValues| {
+        (found.items.iter().enumerate())
+            .map(|(k, item)| plain_of(item).map_err(|why| format!("its item {}: {why}", k + 1)))
+            .collect::<Result<Vec<Plain>, String>>()
+    };
+    Ok(match &value.kind {
+        None => return Err("the record holds no value of a kind that this version reads".into()),
+        Some(plain_value::Kind::None(_)) => Plain::None,
         Some(plain_value::Kind::Boolean(truth)) => Plain::Bool(*truth),
         Some(plain_value::Kind::Integer(number)) => Plain::Int(*number),
         Some(plain_value::Kind::Real(number)) => Plain::Float(*number),
         Some(plain_value::Kind::Text(text)) => Plain::Str(text.clone()),
-        Some(plain_value::Kind::List(found)) => Plain::List(items(found)),
-        Some(plain_value::Kind::Tuple(found)) => Plain::Tuple(items(found)),
-    }
+        Some(plain_value::Kind::Reference(reference)) => Plain::Reference(Reference {
+            kind: match reference.kind.as_known() {
+                Some(plain_reference::Kind::NET) => Kind::Net,
+                Some(plain_reference::Kind::PIN) => Kind::Pin,
+                Some(plain_reference::Kind::PART) => Kind::Part,
+                Some(plain_reference::Kind::PORT) => Kind::Port,
+                Some(plain_reference::Kind::PORT_GROUP) => Kind::PortGroup,
+                Some(plain_reference::Kind::KIND_UNSPECIFIED) | None => {
+                    return Err(format!(
+                        "the record's reference {:?} is of no kind that this version reads",
+                        reference.name
+                    ));
+                }
+            },
+            name: reference.name.clone(),
+        }),
+        Some(plain_value::Kind::List(found)) => Plain::List(items(found)?),
+        Some(plain_value::Kind::Tuple(found)) => Plain::Tuple(items(found)?),
+    })
 }
 
 /// The name of the cut of `calling` (procedural_layouts.md, "Subcells"):
@@ -160,7 +213,8 @@ fn plain_of(value: &PlainValue) -> Plain {
 /// Starlark reads one, `left`, but not `None`, `True`, `False`, `inf` or
 /// `nan`, which another value writes; else `~` and its characters, each but
 /// a letter, a digit and `_` as `~` and its UTF-8 bytes in hex, `"M1 M2"`
-/// as `~M1~20M2`; and a float with `p` for its point, `0p5`, or in
+/// as `~M1~20M2`; a reference as its word around its name so written,
+/// `net(tail)`, `pin(~M1~2ed)`; and a float with `p` for its point, `0p5`, or in
 /// exponent form, `1e20`, where that is shorter, `inf`, `-inf` or `nan`.
 ///
 /// So a name is one call's alone, deterministic, and holds a letter, a
@@ -208,6 +262,13 @@ fn written(value: &Plain) -> String {
         Plain::Int(number) => number.to_string(),
         Plain::Float(number) => float_written(*number),
         Plain::Str(text) if is_name(text) && !RESERVED.contains(&text.as_str()) => text.clone(),
+        // The word of its kind around its name, as a str writes it, `net(tail)`:
+        // a str's own brackets are written in hex.
+        Plain::Reference(reference) => format!(
+            "{}({})",
+            reference.kind.word(),
+            written(&Plain::Str(reference.name.clone()))
+        ),
         Plain::Str(text) => {
             let mut found = String::from("~");
             for c in text.chars() {

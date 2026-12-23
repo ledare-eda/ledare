@@ -8,13 +8,13 @@ images keep their cuts alike."""
 def layout():
     pair = row("pair", "M1 M2", sd = "up")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         pair,
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
-    [inp] = gate(pair, "inp")
-    [inn] = gate(pair, "inn")
+    [inp] = gate(pair, net("inp"))
+    [inn] = gate(pair, net("inn"))
     correspondence("inputs", [(inp, inn)], kind = "mirror_x", about = (inp, inn))

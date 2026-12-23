@@ -11,9 +11,9 @@ def core():
 def layout():
     """The rest, the pair's subcell turned a quarter among it."""
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
-        cells("cores", core, turned = {"core": 90}),
+        cell("cores", subcell(core), turned = 90),
         row("tail", "M0", sd = "up"),
         resistors("bias", "R0 R1 R2", tap = "down"),
         capacitors("cap", "C0", contacts = "left"),

@@ -16,14 +16,14 @@ def pair():
     """
     m = row("m", "MA MB", sd = "up")
     place_rows([
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
         m,
     ])
-    for i, s in enumerate(contacts(m, "vss")):
-        pin = terminal("s_rail%d" % i, source = "ground.rail")
-        segment("s_strap%d" % i, s, pin, layer = "m1", direction = "up")
+    for i, s in enumerate(contacts(m, net("vss"))):
+        contact = terminal("s_rail%d" % i, source = "ground.rail")
+        segment("s_strap%d" % i, s, contact, layer = "m1", direction = "up")
     vss_pin = terminal("vss_pin", source = "ground.rail")
-    [y] = contacts(m, "y")
+    [y] = contacts(m, net("y"))
     reach = access("y_reach", y, layer = "m3", side = "up")
     column = segment(
         "y_column",
@@ -32,7 +32,7 @@ def pair():
         layer = "m3",
         direction = "up",
     )
-    [g] = gate(m, "g")
+    [g] = gate(m, net("g"))
     g_reach = access("g_reach", g, layer = "m3", side = "down")
     g_column = segment(
         "g_column",
@@ -41,8 +41,8 @@ def pair():
         layer = "m3",
         direction = "down",
     )
-    [drain] = contacts(m, "k")
-    [head] = gate(m, "k")
+    [drain] = contacts(m, net("k"))
+    [head] = gate(m, net("k"))
     up = access("k_up", drain, layer = "m2", side = "up")
     down = access("k_down", head, layer = "m2", side = "down")
     top = junction("k_top", layer = "m2")
@@ -53,9 +53,9 @@ def pair():
     left_of(top, bound(m), own = True, name = "k_beyond")
     return interface(
         ports = [
-            port("vss", vss_pin),
-            port("y", column),
-            port("g", g_column),
+            expose(port("vss"), vss_pin),
+            expose(port("y"), column),
+            expose(port("g"), g_column),
         ],
     )
 
@@ -65,8 +65,8 @@ def layout():
     Returns:
       The checked physical interface.
     """
-    core = cells("core", pair)
+    core = cell("core", subcell(pair))
     place_rows([core])
     return interface(
-        ports = [port(net, contacts(core, net)[0]) for net in ("g", "vss", "y")],
+        ports = [expose(port(signal), contacts(core, net(signal))[0]) for signal in ("g", "vss", "y")],
     )

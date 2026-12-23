@@ -119,12 +119,12 @@ fn block_ports_without_exports_are_refused_in_the_host() {
     let missing_one = program(&format!(
         "{BOUND}; place_rows({ROWS})\n\
          return interface(ports = [\n\
-             port(\"inp\", gate(pair, \"inp\")[0]),\n\
-             port(\"inn\", gate(pair, \"inn\")[0]),\n\
-             port(\"outp\", contacts(loads, \"outp\")[0]),\n\
-             port(\"outn\", contacts(loads, \"outn\")[0]),\n\
-             port(\"bias\", gate(tail, \"bias\")[0]),\n\
-             port(\"vdd\", terminal(\"top_pin\", source = \"top.rail\")),\n\
+             expose(port(\"inp\"), gate(pair, net(\"inp\"))[0]),\n\
+             expose(port(\"inn\"), gate(pair, net(\"inn\"))[0]),\n\
+             expose(port(\"outp\"), contacts(loads, net(\"outp\"))[0]),\n\
+             expose(port(\"outn\"), contacts(loads, net(\"outn\"))[0]),\n\
+             expose(port(\"bias\"), gate(tail, net(\"bias\"))[0]),\n\
+             expose(port(\"vdd\"), terminal(\"top_pin\", source = \"top.rail\")),\n\
          ])\n"
     ));
     let one_inputs =
@@ -140,13 +140,13 @@ fn block_ports_without_exports_are_refused_in_the_host() {
     let all_exported = program(&format!(
         "{BOUND}; place_rows({ROWS})\n\
          return interface(ports = [\n\
-             port(\"inp\", gate(pair, \"inp\")[0]),\n\
-             port(\"inn\", gate(pair, \"inn\")[0]),\n\
-             port(\"outp\", contacts(loads, \"outp\")[0]),\n\
-             port(\"outn\", contacts(loads, \"outn\")[0]),\n\
-             port(\"bias\", gate(tail, \"bias\")[0]),\n\
-             port(\"vdd\", terminal(\"top_pin\", source = \"top.rail\")),\n\
-             port(\"vss\", terminal(\"ground_pin\", source = \"ground.rail\")),\n\
+             expose(port(\"inp\"), gate(pair, net(\"inp\"))[0]),\n\
+             expose(port(\"inn\"), gate(pair, net(\"inn\"))[0]),\n\
+             expose(port(\"outp\"), contacts(loads, net(\"outp\"))[0]),\n\
+             expose(port(\"outn\"), contacts(loads, net(\"outn\"))[0]),\n\
+             expose(port(\"bias\"), gate(tail, net(\"bias\"))[0]),\n\
+             expose(port(\"vdd\"), terminal(\"top_pin\", source = \"top.rail\")),\n\
+             expose(port(\"vss\"), terminal(\"ground_pin\", source = \"ground.rail\")),\n\
          ])\n"
     ));
     let ok_inputs =

@@ -79,7 +79,7 @@ pub fn described(value: Value) -> String {
     if value.is_none() {
         return "None".to_string();
     }
-    if let Some(ReferenceValue(reference)) = ReferenceValue::from_value(value) {
+    if let Some(ReferenceValue { reference, .. }) = ReferenceValue::from_value(value) {
         return reference.kind.described().to_string();
     }
     let kind = match value.get_type() {

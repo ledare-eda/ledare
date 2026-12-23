@@ -14,9 +14,9 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    child = cells("child", "X1")
+    child = cell("child", part("X1"))
     place_rows([child])
-    bottom = contacts(child, "vss")[0]
+    bottom = contacts(child, net("vss"))[0]
     landed = via("landed", bottom = "m4", top = "m5")
     segment("first", bottom, landed, layer = "m4", direction = "right")
     rise = via("rise", bottom = "m3", top = "m5")
@@ -26,7 +26,7 @@ def layout():
     statement(line_at(midline(incoming), y = p().pin_y))
     return interface(
         ports = [
-            port("b", contacts(child, "b")[0]),
-            port("vss", incoming),
+            expose(port("b"), contacts(child, net("b"))[0]),
+            expose(port("vss"), incoming),
         ],
     )

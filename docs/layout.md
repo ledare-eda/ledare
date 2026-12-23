@@ -425,11 +425,11 @@ see [stick_format.md](stick_format.md) for the stick diagram form):
 
 ```python
 placed = place_rows([
-    rail("top", "vdd"),
+    rail("top", net("vdd")),
     row("load", "M3 | M4", sd = "down"),
     row("pair", "M1 | M2", sd = "up"),
     row("tail", "M0 | M0", sd = "down"),
-    rail("ground", "vss"),
+    rail("ground", net("vss")),
 ])
 ```
 
@@ -847,8 +847,8 @@ and the butting edge at least DF.11's 0.3 um.
 
 A guard ring surrounds rows between a top tap rail and a bottom tap rail on the
 same net by naming the top rail in the bottom rail's `ring` argument (in a
-procedural layout, `rail("ground", "vss", ring = upper)`; in a stick diagram,
-`ground := rail(net("vss"), ring = upper)`; in Python rows tests,
+procedural layout, `rail("ground", net("vss"), ring = upper)`; in a stick
+diagram, `ground := rail(net("vss"), ring = upper)`; in Python rows tests,
 `ring(top, *rows, bottom, name=...)` from `ledare.layout.rows.declarations`).
 Placement joins the two tap rails' ends with a column of taps at each end, from
 the one to the other, so that the ring's tap, its contacts and its metal are
@@ -856,14 +856,14 @@ closed around the rows between them, as GF180MCU's DFM.9 ranks best of a
 device's substrate or well taps:
 
 ```python
-upper = rail("upper", "vss")
+upper = rail("upper", net("vss"))
 placed = place_rows([
-    rail("top", "vdd"),
+    rail("top", net("vdd")),
     row("load", "M3 | M4", sd = "down"),
     upper,
     row("pair", "M1 | M2", sd = "up"),
     row("tail", "M0 | M0", sd = "down"),
-    rail("ground", "vss", ring = upper),
+    rail("ground", net("vss"), ring = upper),
 ])
 ```
 
@@ -897,14 +897,14 @@ placed = place_rows([
   schematic's nets, as every tap row is:
 
   ```python
-  outer_top = rail("outer_top", "vdd")
-  top = rail("top", "vss")
+  outer_top = rail("outer_top", net("vdd"))
+  top = rail("top", net("vss"))
   placed = place_rows([
       outer_top,
       top,
       row("n", "MN", sd = "up"),
-      rail("bottom", "vss", ring = top),
-      rail("outer_bottom", "vdd", ring = outer_top),
+      rail("bottom", net("vss"), ring = top),
+      rail("outer_bottom", net("vdd"), ring = outer_top),
   ])
   ```
 
@@ -970,7 +970,7 @@ a quarter counterclockwise (90 or 270) laid across:
 placed = place_rows([
     resistors("loads", "R1 | R2", tap = "down"),
     row("pair", "M1 | M2", sd = "up"),
-    rail("vss", "vss"),
+    rail("vss", net("vss")),
 ])
 r1a = placed.pins["loads.R1.a"]    # terminal a of R1
 body = placed.pins["loads.rail"]   # the tap's rail, the resistors' body
@@ -981,9 +981,9 @@ To lay a mirrored pair of resistors across, declare `turned` before
 
 ```python
 placed = place_rows([
-    resistors("across", "R1 | R2", tap = "down", turned = {"R1": 90, "R2": 270}),
+    resistors("across", "R1 | R2", tap = "down", turned = {part("R1"): 90, part("R2"): 270}),
     row("pair", "M1 | M2", sd = "up"),
-    rail("vss", "vss"),
+    rail("vss", net("vss")),
 ])
 # R1's a at its left end, R2's a at its right end: mirror images
 ```
@@ -1062,7 +1062,7 @@ terminal b, below the top plates), declare `turned` before `place_rows`:
 
 ```python
 placed = place_rows([
-    capacitors("cc", "CC", contacts = "left", turned = {"CC": 90}),
+    capacitors("cc", "CC", contacts = "left", turned = {part("CC"): 90}),
     resistors("rz", "RZ", tap = "down"),
 ])
 ```
@@ -1201,8 +1201,8 @@ track in the row's channel takes its feet. A script's rows:
 ```python
 placed = place_rows([
     capacitor_units("upper", "C1 CD", legs = "down"),
-    capacitor_units("lower", "C0 C1", legs = "down", turned = {"C0": 180}),
-    rail("tie", "vss"),
+    capacitor_units("lower", "C0 C1", legs = "down", turned = {part("C0"): 180}),
+    rail("tie", net("vss")),
 ])
 foot = placed.pins["lower.C1.b.0"]  # the leg's foot
 ```
@@ -1477,7 +1477,7 @@ gap that something other than the routing sets, such as a parent's pins:
 load = row("load", "M3 | M4", sd = "up")
 quad1 = row("quad1", "M1 M2 | M1 M2", sd = "up")
 placed = place_rows(
-    [rail("vdd", "vdd"), load, quad1],
+    [rail("vdd", net("vdd")), load, quad1],
     gaps = [least_gap(load, quad1, 1000)],
 )
 ```
@@ -1550,20 +1550,20 @@ diagrams (`ledare/layout/stick/cases/frames_top.stk`):
 
 ```python
 first = frame("first", [
-    rail("power", "vdd"),
+    rail("power", net("vdd")),
     row("load", "MP1", sd = "up"),
     row("input", "MN1", sd = "down"),
-    rail("ground", "vss"),
+    rail("ground", net("vss")),
 ])
 second = frame("second", [
-    rail("power2", "vdd"),
+    rail("power2", net("vdd")),
     row("source", "MP2", sd = "up"),
     row("driver", "MN2", sd = "down"),
-    rail("ground2", "vss"),
+    rail("ground2", net("vss")),
 ])
 compensation = frame("compensation", [
     capacitors("cc", "CC", contacts = "left"),
-    resistors("rz", "RZ", tap = "down", turned = ["RZ"]),
+    resistors("rz", "RZ", tap = "down", turned = [part("RZ")]),
 ])
 placed = place_rows([first, second, compensation], align = "top")
 ```
@@ -1824,7 +1824,7 @@ procedural layout, as Ledare's fixture `paired` does
 ([procedural_layouts.md, Rows of cells](procedural_layouts.md#rows-of-cells)):
 
 ```python
-place_rows([cells("pair", "X1 | X2", mirrored = ["X1"])])
+place_rows([cells("pair", "X1 | X2", mirrored = [part("X1")])])
 ```
 
 - The layout draws no child and imports no child's layout module: it is given
@@ -2242,7 +2242,7 @@ exclude_fill(
     lower,
     why = "the array has no diffusion across gaps of 20 um and more, ...",
 )
-placed = place_rows([upper, lower, rail("tie", "vss")])
+placed = place_rows([upper, lower, rail("tie", net("vss"))])
 ```
 
 In a stick diagram, `exclude_fill` takes rows of cells, of resistors and of a
@@ -3249,8 +3249,8 @@ a `LayoutError` with its traceback.
   metal, or nearer its own net's than the layer's space
   (`... has m1 that stands 0.2 um from y's, under the space at which the rows draw it, 0.255 um, ...`).
   A procedural layout's words say to take it by routing of its own, a segment or
-  an access from `contacts(nmos, "x")`. The rows draw such a pad at the least
-  area wherever that box holds one that keeps those spaces (see
+  an access from `contacts(nmos, net("x"))`. The rows draw such a pad at the
+  least area wherever that box holds one that keeps those spaces (see
   [stick_format.md](stick_format.md#wires-and-joins)). A subcell grows its own
   such pads, on the nets that cross its cut too, but none of a net one of whose
   contacts in the row its own routing takes: such a pad stays as drawn. A piece

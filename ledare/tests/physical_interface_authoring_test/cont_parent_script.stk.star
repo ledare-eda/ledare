@@ -9,17 +9,17 @@ def layout():
     Returns:
       The authored physical interface re-offering continuable supply rails and signal columns.
     """
-    s_left = cells("s_left", "X1")
-    s_right = cells("s_right", "X2")
+    s_left = cell("s_left", part("X1"))
+    s_right = cell("s_right", part("X2"))
     placed = place_rows(
         [
             frame("f_left", [s_left]),
             frame("f_right", [s_right]),
         ],
-        align = (landmark_of("X1", "rails_mid"), landmark_of("X2", "rails_mid")),
+        align = (landmark_of(part("X1"), "rails_mid"), landmark_of(part("X2"), "rails_mid")),
     )
-    x1 = placed.instance("X1")
-    x2 = placed.instance("X2")
+    x1 = placed.cell(part("X1"))
+    x2 = placed.cell(part("X2"))
 
     s_x1_vdd = x1.port("vdd").site()
     s_x2_vdd = x2.port("vdd").site()
@@ -95,15 +95,15 @@ def layout():
 
     return interface(
         ports = [
-            port("a", x1.port("a").site()),
-            port("y", x2.port("y").site()),
-            port("vdd", union(s_x1_vdd, vdd_l, vdd_bridge, s_x2_vdd, vdd_r)),
-            port("vss", union(s_x1_vss, vss_l, vss_from_x1, vss_from_x2, s_x2_vss, vss_r)),
+            expose(port("a"), x1.port("a").site()),
+            expose(port("y"), x2.port("y").site()),
+            expose(port("vdd"), union(s_x1_vdd, vdd_l, vdd_bridge, s_x2_vdd, vdd_r)),
+            expose(port("vss"), union(s_x1_vss, vss_l, vss_from_x1, vss_from_x2, s_x2_vss, vss_r)),
         ],
         guarantees = [
-            continuable("vdd", along = vdd_bridge),
-            continuable("vss", along = vss_from_x1),
-            continuable("a", to = "top"),
-            continuable("y", to = "top"),
+            continuable(port("vdd"), along = vdd_bridge),
+            continuable(port("vss"), along = vss_from_x1),
+            continuable(port("a"), to = "top"),
+            continuable(port("y"), to = "top"),
         ],
     )

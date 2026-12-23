@@ -13,21 +13,21 @@ the rail being its child's metal, which no pin of the block's covers. The
 children's pins of d and of g land on m4 and join there, each net's pin.
 """
 
-def _ends(pin):
-    """The two ends of the rail pin `pin`, each a terminal of its own."""
+def _ends(contact):
+    """The two ends of the rail pin `contact`, each a terminal of its own."""
     return (
-        terminal(pin + ".left", source = pin, continues = True),
-        terminal(pin + ".right", source = pin, continues = True),
+        terminal(contact + ".left", source = contact, continues = True),
+        terminal(contact + ".right", source = contact, continues = True),
     )
 
-def _joined(stages, net):
-    """The pins of `net` of the children in the row `stages`, landed on m4 and joined left to right.
+def _joined(stages, signal):
+    """The pins of `signal` of the children in the row `stages`, landed on m4 and joined left to right.
 
     Gives the first piece of the join, the net's pin.
     """
-    lands = [land("%s_land%d" % (net, i), pin, top = "m4") for i, pin in enumerate(contacts(stages, net))]
+    lands = [land("%s_land%d" % (signal, i), contact, top = "m4") for i, contact in enumerate(contacts(stages, net(signal)))]
     pieces = [
-        segment("%s_link%d" % (net, i), lands[i], lands[i + 1], layer = "m4", direction = "right")
+        segment("%s_link%d" % (signal, i), lands[i], lands[i + 1], layer = "m4", direction = "right")
         for i in range(len(lands) - 1)
     ]
     return pieces[0]
@@ -60,11 +60,11 @@ def layout():
     )
     return interface(
         ports = [
-            port("s", sites = {"left": outer_left, "right": outer_right}),
-            port("d", _joined(stages, "d")),
-            port("g", _joined(stages, "g")),
+            expose(port("s"), sites = {"left": outer_left, "right": outer_right}),
+            expose(port("d"), _joined(stages, "d")),
+            expose(port("g"), _joined(stages, "g")),
         ],
         requires_from_parent = [
-            connect("s", any_of = ["left", "right"]),
+            connect(port("s"), any_of = ["left", "right"]),
         ],
     )

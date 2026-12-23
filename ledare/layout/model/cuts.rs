@@ -106,7 +106,7 @@ pub enum Words {
     /// each layout a diagram.
     Diagram,
     /// A procedural layout's, the host's: a subcell placed as
-    /// `cells("row", name)` or `cells("row", subcell(name, ...))`, its pins
+    /// `cell("row", subcell(name, ...))`, its pins
     /// returned in `interface(ports = [...])`; each layout a function's,
     /// `layout()` the block's own.
     Script,
@@ -311,7 +311,7 @@ pub struct Call<S> {
     /// its function's with its arguments where it has some.
     pub subcell: String,
     /// The row of cells, where a diagram's `cell(name())` or a script's
-    /// `cells("row", name)` or `cells("row", subcell(name, ...))` stands.
+    /// `cell("row", subcell(name, ...))` stands.
     pub at: S,
     /// The row's turn of the subcell, in degrees, 0, 90, 180 or 270: 0
     /// where the row doesn't turn it.

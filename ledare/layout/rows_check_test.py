@@ -1356,13 +1356,13 @@ def layout():
     nmos = row("nmos", "MNA | MNB", sd = "down")
     place_rows([
         nmos,
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
-    g_acc = access("nmos.g.gate.access", gate(nmos, "g")[0], layer = "m2", side = "up")
-    for k, pin in enumerate(contacts(nmos, "vss")):
+    g_acc = access("nmos.g.gate.access", gate(nmos, net("g"))[0], layer = "m2", side = "up")
+    for k, contact in enumerate(contacts(nmos, net("vss"))):
         r = terminal("ground.rail.%d" % k, source = "ground.rail")
         name = "nmos.vss.sd.strap" if k == 0 else "nmos.vss.sd.strap.%d" % (k + 1)
-        segment(name, pin, r, layer = "m1", direction = "down")
+        segment(name, contact, r, layer = "m1", direction = "down")
     g_end = terminal("ground.rail.right.end", source = "ground.rail")
     g_land = via("ground.landing", bottom = "m1", top = "m3")
     via_g = via("via.G.top+2", bottom = "m2", top = "m3")
@@ -1383,8 +1383,8 @@ def layout():
     left_of(wg_t, ws_t, layers = ["m3"], name = "order.wg_t.ws_t")
     return interface(
         ports = [
-            port("g", run(wg_t)),
-            port("vss", run(ws_t)),
+            expose(port("g"), run(wg_t)),
+            expose(port("vss"), run(ws_t)),
         ],
     )
 """

@@ -11,11 +11,11 @@ def tail(device):
     Args:
       device: the transistor.
     """
-    place_rows([row("tail", device, sd = "up"), rail("ground", "vss")])
+    place_rows([row("tail", device, sd = "up"), rail("ground", net("vss"))])
 
 def layout():
     """The tail's call placed by two rows of cells."""
     place_rows([
-        cells("tails", subcell(tail, "M0")),
-        cells("more", subcell(tail, device = "M0")),
+        cell("tails", subcell(tail, "M0")),
+        cell("more", subcell(tail, device = "M0")),
     ])

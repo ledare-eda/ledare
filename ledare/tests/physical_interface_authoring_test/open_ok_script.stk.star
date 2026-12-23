@@ -9,13 +9,13 @@ def layout():
     Returns:
       The authored physical interface for the open-output wrapper.
     """
-    stage = cells("stage", "X1")
+    stage = cell("stage", part("X1"))
     placed = place_rows([stage])
-    x1 = placed.instance("X1")
+    x1 = placed.cell(part("X1"))
     return interface(
         ports = [
-            port("a", x1.port("a").site()),
-            port("vdd", x1.port("vdd").site()),
-            port("vss", x1.port("vss").site()),
+            expose(port("a"), x1.port("a").site()),
+            expose(port("vdd"), x1.port("vdd").site()),
+            expose(port("vss"), x1.port("vss").site()),
         ],
     )

@@ -16,6 +16,7 @@ use buffa::{EnumValue, MessageField};
 use graph_rust_proto::ledare::routing::correspondence::Transform;
 use placement_rust_proto::ledare::rows::{AlignAnchor, AlignLink, align_anchor};
 use procedural_host::{Call, Diagnostic, Keywords, Place, described, known_keywords, str_of};
+use reference_kinds::Kind as Reference;
 use rows::declarations::{self as declared, CellRow, RowImage};
 use rows::native::{Native, StatedGap};
 use rows::text::Value as Given;
@@ -38,13 +39,13 @@ use crate::words::layout_call;
 /// What a list of rows holds, as `place_rows`' and `frame`'s refusals say
 /// it.
 pub(crate) const ROWS: &str = "a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, \
-                               `capacitors(...)`, `capacitor_units(...)`, `diodes(...)` or \
-                               `cells(...)`";
+                               `capacitors(...)`, `capacitor_units(...)`, `diodes(...)`, \
+                               `cell(...)` or `cells(...)`";
 
 /// What `place_rows`' list holds, as its refusals say it.
 const PLACED: &str = "a list of rows, each of `row(...)`, `rail(...)`, `resistors(...)`, \
-                      `capacitors(...)`, `capacitor_units(...)`, `diodes(...)` or `cells(...)`, or \
-                      a list of frames, each of `frame(...)`";
+                      `capacitors(...)`, `capacitor_units(...)`, `diodes(...)`, `cell(...)` or \
+                      `cells(...)`, or a list of frames, each of `frame(...)`";
 
 /// What a list of gaps holds.
 pub(crate) const GAPS: &str = "a list of gaps, each of `least_gap(...)` or `exact_gap(...)`";
@@ -336,14 +337,14 @@ fn images_in(
 /// `row_indices` among `recorder`'s, which `images` pairs: None where
 /// `top_to_bottom` isn't `True`; else its axis height's source
 /// (`FrameAxis`): the rail of the frame that `axis` names, a correspondence
-/// that it names, which is no row of the frame and which the checks after
-/// the run hold to a `mirror_y` that the script made ([`check`]), or,
-/// without `axis`, the frame's `images`. Refused at the call: a
-/// `top_to_bottom` that is no bool, an `axis` that is no row and no str or is given
-/// without `top_to_bottom = True`, a row of another frame or of the frame that
-/// is no rail, a row's name as a str, and `top_to_bottom = True` with neither `axis` nor `images`,
-/// as nothing would establish the height and none is guessed (the user's
-/// decision 6 of proposals/done/frame_fill.md).
+/// that it names, which the checks after the run hold to a `mirror_y` that
+/// the script made ([`check`]), or, without `axis`, the frame's `images`.
+/// Refused at the call: a `top_to_bottom` that is no bool, an `axis` that is
+/// no row and no str or is given without `top_to_bottom = True`, a row of
+/// another frame or of the frame that is no rail, a row's name as a str, and
+/// `top_to_bottom = True` with neither `axis` nor `images`, as nothing would
+/// establish the height and none is guessed (the user's decision 6 of
+/// proposals/done/frame_fill.md).
 fn axis_in(
     call: &Call,
     given: (Option<Value>, Option<Value>),
@@ -803,9 +804,9 @@ fn align_anchor_for(
                 )));
             }
             ScriptLine::LandmarkOf { target, name, .. } => {
-                let (inst, is_subcell) = match target {
-                    ScriptLandmarkTarget::Instance(i) => (i, false),
-                    ScriptLandmarkTarget::Subcell(i) => (i, true),
+                let (inst, is_subcell, written) = match target {
+                    ScriptLandmarkTarget::Instance(i) => (i, false, Reference::Part.written(i)),
+                    ScriptLandmarkTarget::Subcell(i) => (i, true, i.clone()),
                 };
                 if let Some(row_name) = find_instance_in_frame(recorder, frame, inst, is_subcell) {
                     return Ok(AlignAnchor {
@@ -821,23 +822,12 @@ fn align_anchor_for(
                     .find(|f| find_instance_in_frame(recorder, f, inst, is_subcell).is_some())
                 {
                     return Err(call.fail(format!(
-                        "`align` places `landmark_of({inst:?}, {name:?})` at frame `{}`, but \
+                        "`align` places `landmark_of({written}, {name:?})` at frame `{}`, but \
                          `{inst}` belongs to frame `{}`",
                         frame.name, other.name
                     )));
                 }
                 if !is_subcell {
-                    if frames
-                        .iter()
-                        .any(|f| find_instance_in_frame(recorder, f, inst, true).is_some())
-                    {
-                        return Err(call.fail(format!(
-                            "`align` uses `landmark_of({inst:?}, {name:?})`, but `{inst}` is a \
-                             private subcell, not a direct schematic instance: pass the \
-                             `subcell(...)` handle, parameterless subcell function, or row handle \
-                             instead of a string"
-                        )));
-                    }
                     let layout = Layout::of(call.host);
                     if let Some((sub_row, sub_name)) =
                         crate::interface::intervening_subcell_for_instance(
@@ -859,7 +849,7 @@ fn align_anchor_for(
                     }
                 }
                 return Err(call.fail(format!(
-                    "`align` names `landmark_of({inst:?}, {name:?})` for frame `{}`, but `{inst}` \
+                    "`align` names `landmark_of({written}, {name:?})` for frame `{}`, but `{inst}` \
                      is not placed in frame `{}`",
                     frame.name, frame.name
                 )));
@@ -887,7 +877,7 @@ fn align_anchor_for(
                         ))),
                         ScriptMidlineSource::ChildSite { site } => Err(call.fail(format!(
                             "`align` cannot use placed site {site} before `place_rows`: publish \
-                             a child landmark and pass `landmark_of({:?}, \"<landmark>\")`",
+                             a landmark on `{}` and pass `landmark_of(..., \"<landmark>\")`",
                             site.instance
                         ))),
                         ScriptMidlineSource::PinSet { set } => {

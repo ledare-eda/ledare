@@ -14,17 +14,17 @@ frame without a label, by its top labelled band.
 
 def layout():
     """The two frames, side by side, the gap between them derived."""
-    power = rail("power", "vss")
+    power = rail("power", net("vss"))
     a = row("a", "MA MB", sd = "up")
-    ground = rail("ground", "vss")
+    ground = rail("ground", net("vss"))
     first = frame(
         "power",
         [power, a, ground],
         gaps = [exact_gap(power, a, 600), exact_gap(a, ground, 600)],
     )
-    power2 = rail("power2", "vss")
+    power2 = rail("power2", net("vss"))
     b = row("b", "MB", sd = "up")
-    ground2 = rail("ground2", "vss")
+    ground2 = rail("ground2", net("vss"))
     second = frame(
         "power2",
         [power2, b, ground2],

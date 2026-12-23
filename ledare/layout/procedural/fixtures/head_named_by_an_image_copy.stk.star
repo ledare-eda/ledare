@@ -9,15 +9,15 @@ the check after the run."""
 def layout():
     pair = row("pair", "M1 M2", sd = "up")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         pair,
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
-    [left] = contacts(pair, "outn")
-    [right] = contacts(pair, "outp")
+    [left] = contacts(pair, net("outn"))
+    [right] = contacts(pair, net("outp"))
     via("left_up", bottom = "m1", top = "m2", at = left)
     via("right_up", bottom = "m1", top = "m2", at = right)
     joint = junction("joint", layer = "m2")

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Unit tests of an interface's guarantees: `continuable`, with the terminals
-//! that continue, `reaches`, `reaches_group`, `abut` and `line_at`.
+//! that continue, `reaches` of a port and of a group, `abut` and `line_at`.
 
 use expansion_rust_proto::ledare::stick::authored_access_leaf;
 
@@ -14,16 +14,16 @@ use crate::testing::program;
 
 #[test]
 fn procedural_continuable_and_terminal_continues_semantics_and_diagnostics() {
-    let dac_rows = "comp = cells(\"comparator\", \"XC\")\n\
-        arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-        rvss = rail(\"vss\", \"vss\")\n\
+    let dac_rows = "comp = cell(\"comparator\", part(\"XC\"))\n\
+        arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
+        rvss = rail(\"vss\", net(\"vss\"))\n\
         placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(comp, arrays, 0)])\n\
-        xc = placed.instance(\"XC\")\n";
+        xc = placed.cell(part(\"XC\"))\n";
 
     // `statement(continuable(...))` is refused cleanly.
     let bad_stmt = program(&format!(
         "{dac_rows}\
-         statement(continuable(\"vdd\"))\n"
+         statement(continuable(port(\"vdd\")))\n"
     ));
     let err = err_text(&bad_stmt, &checked_dac_inputs(&bad_stmt, false));
     assert!(
@@ -41,8 +41,8 @@ fn procedural_continuable_and_terminal_continues_semantics_and_diagnostics() {
          b4 = boundary(\"b4\", layer = \"m2\", side = \"right\")\n\
          s2 = segment(\"s2\", b3, b4, layer = \"m2\", direction = \"right\")\n\
          return interface(\n\
-             ports = [port(\"vdd\", union(s1, s2)), port(\"vss\", rvss)],\n\
-             guarantees = [continuable(\"vdd\", along = union(s1, s2))],\n\
+             ports = [expose(port(\"vdd\"), union(s1, s2)), expose(port(\"vss\"), rvss)],\n\
+             guarantees = [continuable(port(\"vdd\"), along = union(s1, s2))],\n\
          )\n"
     ));
     let err = err_text(&bad_union, &checked_dac_inputs(&bad_union, false));
@@ -64,12 +64,12 @@ fn procedural_continuable_and_terminal_continues_semantics_and_diagnostics() {
          vss_ext = segment(\"vss_ext\", t_vss, east, layer = \"m1\", direction = \"right\")\n\
          return interface(\n\
              ports = [\n\
-                 port(\"vdd\", union(s_left, ext)),\n\
-                 port(\"vss\", rvss),\n\
+                 expose(port(\"vdd\"), union(s_left, ext)),\n\
+                 expose(port(\"vss\"), rvss),\n\
              ],\n\
              guarantees = [\n\
-                 continuable(\"vdd\", along = s_left, to = \"top\"),\n\
-                 continuable(\"vss\", to = \"right\"),\n\
+                 continuable(port(\"vdd\"), along = s_left, to = \"top\"),\n\
+                 continuable(port(\"vss\"), to = \"right\"),\n\
              ],\n\
          )\n"
     ));
@@ -156,8 +156,8 @@ fn procedural_continuable_and_terminal_continues_semantics_and_diagnostics() {
 
     // Duplicate active `continuable` on the same site must fail!
     let dup_cont_src = cont_l_src.replace(
-        "continuable(\"vdd\", along = s_left, to = \"top\"),",
-        "continuable(\"vdd\", along = s_left, to = \"top\"), continuable(\"vdd\", along = ext, to = \"bottom\"),",
+        "continuable(port(\"vdd\"), along = s_left, to = \"top\"),",
+        "continuable(port(\"vdd\"), along = s_left, to = \"top\"), continuable(port(\"vdd\"), along = ext, to = \"bottom\"),",
     );
     let err = err_text(
         &dup_cont_src,
@@ -167,21 +167,20 @@ fn procedural_continuable_and_terminal_continues_semantics_and_diagnostics() {
 }
 
 #[test]
-fn procedural_reaches_reaches_group_abut_segment_alias_and_line_at_parity() {
+fn procedural_reaches_abut_segment_alias_and_line_at_parity() {
     use lowering_rust_proto::ledare::lowering::{bound_line, line_term};
 
-    let dac_rows = "comp = cells(\"comparator\", \"XC\")\n\
-        arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-        rvss = rail(\"vss\", \"vss\")\n\
+    let dac_rows = "comp = cell(\"comparator\", part(\"XC\"))\n\
+        arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
+        rvss = rail(\"vss\", net(\"vss\"))\n\
         placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(comp, arrays, 0)])\n\
-        xc = placed.instance(\"XC\")\n";
+        xc = placed.cell(part(\"XC\"))\n";
 
-    // 1. `statement(abut(...))`, `statement(reaches(...))`, `statement(reaches_group(...))`,
+    // 1. `statement(abut(...))`, `statement(reaches(...))`
     //    and standalone `abut(...)` with returned `interface(...)` are all refused.
     for bad_call in [
         "statement(abut(\"top\"))",
-        "statement(reaches(\"vdd\", to = \"top\"))",
-        "statement(reaches_group(\"sig\", to = \"top\"))",
+        "statement(reaches(port(\"vdd\"), to = \"top\"))",
     ] {
         let src = program(&format!("{dac_rows}{bad_call}\n"));
         let err = err_text(&src, &checked_dac_inputs(&src, false));
@@ -195,7 +194,7 @@ fn procedural_reaches_reaches_group_abut_segment_alias_and_line_at_parity() {
         "{dac_rows}\
          abut(\"top\")\n\
          return interface(\n\
-             ports = [port(\"vdd\", xc.port(\"vdd\").site(\"left\")), port(\"vss\", rvss)],\n\
+             ports = [expose(port(\"vdd\"), xc.port(\"vdd\").site(\"left\")), expose(port(\"vss\"), rvss)],\n\
          )\n"
     ));
     let err = err_text(
@@ -207,7 +206,7 @@ fn procedural_reaches_reaches_group_abut_segment_alias_and_line_at_parity() {
         "{err}"
     );
 
-    // 2. Valid `reaches` (str, list, tuple `to`), `reaches_group` on grouped
+    // 2. Valid `reaches` (str, list, tuple `to`), a group
     //    ports in declaration order, `line_at` `None`/`0`, and moving
     //    `line_at(landmark(...), ...)` between `statement(...)` and `guarantees`.
     let make_grouped_inputs = |src: &str| {
@@ -235,8 +234,8 @@ fn procedural_reaches_reaches_group_abut_segment_alias_and_line_at_parity() {
          seg_a = segment(\"seg_a\", j1, b2, layer = \"m2\", direction = \"right\")\n\
          return interface(\n\
              ports = [\n\
-                 port(\"vdd\", union(seg_b, seg_a)),\n\
-                 port(\"vss\", rvss),\n\
+                 expose(port(\"vdd\"), union(seg_b, seg_a)),\n\
+                 expose(port(\"vss\"), rvss),\n\
              ],\n\
              landmarks = {{\n\
                  \"l_arm\": midline(s_left),\n\
@@ -244,14 +243,14 @@ fn procedural_reaches_reaches_group_abut_segment_alias_and_line_at_parity() {
              }},\n\
              guarantees = [\n\
                  abut(\"left\", \"right\"),\n\
-                 reaches_group(\"supplies\", to = (\"left\", \"right\")),\n\
+                 reaches(port_group(\"supplies\"), to = (\"left\", \"right\")),\n\
                  line_at(landmark(\"l_arm\"), x = None),\n\
                  line_at(landmark(\"vdd_y\"), y = 0),\n\
              ],\n\
          )\n"
     ));
     let out = run(&make_grouped_inputs(&valid_src))
-        .unwrap_or_else(|e| panic!("valid procedural reaches/reaches_group must succeed: {e:?}"));
+        .unwrap_or_else(|e| panic!("valid procedural reaches must succeed: {e:?}"));
     let authored = out
         .expanded
         .authored_interface
@@ -295,16 +294,19 @@ fn procedural_reaches_reaches_group_abut_segment_alias_and_line_at_parity() {
     //     guarantee/position constructors; every evaluated declaration (including
     //     `line_at(..., x = None)`) must be consumed exactly once.
     for (label, call_line) in [
-        ("reaches", "reaches(\"vdd\", to = \"left\", when = False)"),
+        (
+            "reaches",
+            "reaches(port(\"vdd\"), to = \"left\", when = False)",
+        ),
         (
             "reaches_true",
-            "reaches(\"vdd\", to = \"left\", when = True)",
+            "reaches(port(\"vdd\"), to = \"left\", when = True)",
         ),
         (
             "reaches_group",
-            "reaches_group(\"supplies\", to = \"left\", when = False)",
+            "reaches(port_group(\"supplies\"), to = \"left\", when = False)",
         ),
-        ("continuable", "continuable(\"vdd\", when = False)"),
+        ("continuable", "continuable(port(\"vdd\"), when = False)"),
         (
             "line_at",
             "line_at(landmark(\"l_arm\"), x = 0, when = False)",
@@ -351,63 +353,63 @@ fn procedural_reaches_reaches_group_abut_segment_alias_and_line_at_parity() {
         "duplicate use of `line_at(..., x = None)` must fail single-use tracking: {err}"
     );
 
-    // 3. Duplicate explicit `reaches` vs `reaches_group` fails naming BOTH declarations!
+    // 3. Duplicate explicit `reaches` of a port and of its group fails naming both declarations!
     let dup_reaches = valid_src.replace(
-        "reaches_group(\"supplies\", to = (\"left\", \"right\")),",
-        "reaches_group(\"supplies\", to = (\"left\", \"right\")),\n\
-         reaches(\"vdd\", to = \"left\"),",
+        "reaches(port_group(\"supplies\"), to = (\"left\", \"right\")),",
+        "reaches(port_group(\"supplies\"), to = (\"left\", \"right\")),\n\
+         reaches(port(\"vdd\"), to = \"left\"),",
     );
     let err = err_text(&dup_reaches, &make_grouped_inputs(&dup_reaches));
     assert!(
-        err.contains("reaches_group(\"supplies\")") && err.contains("reaches(\"vdd\")"),
+        err.contains("reaches(port_group(\"supplies\"))") && err.contains("reaches(port(\"vdd\"))"),
         "{err}"
     );
 
-    // 4. `reaches_group` on multi-site member fails naming group AND member!
+    // 4. A group with a multi-site member fails naming the group and the member.
     let multi_member = valid_src
         .replace(
-            "port(\"vdd\", union(seg_b, seg_a)),",
-            "port(\"vdd\", sites = {\"a\": seg_b, \"b\": seg_a}),",
+            "expose(port(\"vdd\"), union(seg_b, seg_a)),",
+            "expose(port(\"vdd\"), sites = {\"a\": seg_b, \"b\": seg_a}),",
         )
         .replace(
             "guarantees = [",
-            "requires_from_parent = [connect(\"vdd\", all_sites = True)],\n        guarantees = [",
+            "requires_from_parent = [connect(port(\"vdd\"), all_sites = True)],\n        guarantees = [",
         );
     let err = err_text(&multi_member, &make_grouped_inputs(&multi_member));
     assert!(
-        err.contains("reaches_group(\"supplies\")") && err.contains("\"vdd\""),
+        err.contains("reaches(port_group(\"supplies\"))") && err.contains("\"vdd\""),
         "{err}"
     );
 
-    // 5. `reaches_group` in private subcell is refused! Each script exports
+    // 5. A group in a private subcell is refused. Each script exports
     // every net that crosses the cut, so that this is what it is refused for.
     let private = |before: &str, more: &str| {
         format!(
             "\
 def sub():
-    comp = cells(\"comparator\", \"XC\")
-    arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])
-    rvss = rail(\"vss\", \"vss\")
+    comp = cell(\"comparator\", part(\"XC\"))
+    arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])
+    rvss = rail(\"vss\", net(\"vss\"))
     placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(comp, arrays, 0)])
-    xc = placed.instance(\"XC\")
+    xc = placed.cell(part(\"XC\"))
 {before}    return interface(
         ports = [
-            port(\"vdd\", xc.port(\"vdd\").site(\"left\")),
-            port(\"vss\", rvss),
-            port(\"topp\", xc.port(\"inp\").site()),
-            port(\"topn\", xc.port(\"inn\").site()),
+            expose(port(\"vdd\"), xc.port(\"vdd\").site(\"left\")),
+            expose(port(\"vss\"), rvss),
+            expose(port(\"topp\"), xc.port(\"inp\").site()),
+            expose(port(\"topn\"), xc.port(\"inn\").site()),
         ],
 {more}    )
 
 def layout():
-    sub_r = cells(\"sub_r\", subcell(sub))
+    sub_r = cell(\"sub_r\", subcell(sub))
     place_rows([sub_r])
 "
         )
     };
     let priv_sub = private(
         "",
-        "        guarantees = [reaches_group(\"supplies\", to = \"left\")],\n",
+        "        guarantees = [reaches(port_group(\"supplies\"), to = \"left\")],\n",
     );
     let plan = crate::plan(&make_grouped_inputs(&priv_sub)).expect("subcell plan");
     let (_, sub_part) = plan
@@ -420,7 +422,7 @@ def layout():
         &make_grouped_inputs(&priv_sub).of_subcell(sub_part.clone()),
     );
     assert!(
-        err.contains("`reaches_group(\"supplies\")` cannot be used in a private subcell"),
+        err.contains("`reaches(port_group(\"supplies\"))` cannot be used in a private subcell"),
         "{err}"
     );
 

@@ -11,18 +11,18 @@ def receiver():
     Returns:
       The private physical interface for the receiver subcell.
     """
-    vdd_rail = rail("vdd", "vdd")
+    vdd_rail = rail("vdd", net("vdd"))
     pmos_row = row("pmos", "MP", sd = "up")
     nmos_top = row("nmos_top", "MN", sd = "down")
-    vss_rail = rail("vss", "vss")
+    vss_rail = rail("vss", net("vss"))
     nmos_rows = row("rows", "MN", sd = "up")
     place_rows([vdd_rail, pmos_row, nmos_top, vss_rail, nmos_rows])
 
-    for i, c in enumerate(contacts(pmos_row, "vdd")):
+    for i, c in enumerate(contacts(pmos_row, net("vdd"))):
         segment("vdd_strap_%d" % i, c, terminal("vdd_t_%d" % i, source = "vdd.rail"), layer = "m1", direction = "up")
-    for i, c in enumerate(contacts(nmos_top, "vss")):
+    for i, c in enumerate(contacts(nmos_top, net("vss"))):
         segment("vss_top_strap_%d" % i, c, terminal("vss_top_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "down")
-    for i, c in enumerate(contacts(nmos_rows, "vss")):
+    for i, c in enumerate(contacts(nmos_rows, net("vss"))):
         segment("vss_bot_strap_%d" % i, c, terminal("vss_bot_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "up")
 
     vdd_left_via = via("vdd_via", bottom = "m1", top = "m3")
@@ -41,9 +41,9 @@ def receiver():
     vss_col_up = segment("vss_col_up", vss_right_via, boundary("vss_top", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
     segment("vss_col_dn", vss_right_via, boundary("vss_bot", layer = "m3", side = "bottom"), layer = "m3", direction = "down", min_width = PIN_WIDTH)
 
-    [gp] = gate(pmos_row, "yl")
-    [gn_top] = gate(nmos_top, "yl")
-    [gn_rows] = gate(nmos_rows, "yl")
+    [gp] = gate(pmos_row, net("yl"))
+    [gn_top] = gate(nmos_top, net("yl"))
+    [gn_rows] = gate(nmos_rows, net("yl"))
     a_mid = via("a_mid", bottom = "m1", top = "m2")
     segment("a_up", a_mid, gp, layer = "m1", direction = "up")
     segment("a_dn", a_mid, gn_top, layer = "m1", direction = "down")
@@ -59,9 +59,9 @@ def receiver():
     segment("a_col_mid", a_bot_via, a_via, layer = "m3", direction = "up", min_width = PIN_WIDTH)
     segment("a_col_dn", a_bot_via, boundary("a_bot", layer = "m3", side = "bottom"), layer = "m3", direction = "down", min_width = PIN_WIDTH)
 
-    [yp_c] = contacts(pmos_row, "yr")
-    [ynt_c] = contacts(nmos_top, "yr")
-    [ynr_c] = contacts(nmos_rows, "yr")
+    [yp_c] = contacts(pmos_row, net("yr"))
+    [ynt_c] = contacts(nmos_top, net("yr"))
+    [ynr_c] = contacts(nmos_rows, net("yr"))
     yp_a = access("yp_a", yp_c, layer = "m2", side = "up")
     ynt_a = access("ynt_a", ynt_c, layer = "m2", side = "down")
     ynr_a = access("ynr_a", ynr_c, layer = "m2", side = "up")
@@ -84,10 +84,10 @@ def receiver():
 
     return interface(
         ports = [
-            port("yl", run(a_col_up)),
-            port("yr", run(y_top)),
-            port("vdd", run(vdd_col_up)),
-            port("vss", run(vss_col_up)),
+            expose(port("yl"), run(a_col_up)),
+            expose(port("yr"), run(y_top)),
+            expose(port("vdd"), run(vdd_col_up)),
+            expose(port("vss"), run(vss_col_up)),
         ],
         landmarks = {
             "rails_mid": midline(vdd_rail, vss_rail),
@@ -107,10 +107,10 @@ def layout():
     Returns:
       The authored physical interface leaving `MP.g` and both `MN.g` rows uncovered on `yl`.
     """
-    stages = cells("stages", ["XL", receiver])
+    stages = cells("stages", [part("XL"), subcell(receiver)])
     placed = place_rows([stages])
-    xl = placed.instance("XL")
-    xr = placed.instance(receiver)
+    xl = placed.cell(part("XL"))
+    xr = placed.cell(subcell(receiver))
 
     v_vdd_l = land("v_vdd_l", terminal("t_vdd_l", source = xl.port("vdd").site()), top = "m4")
     v_vdd_r = land("v_vdd_r", terminal("t_vdd_r", source = xr.port("vdd").site()), top = "m4")
@@ -128,10 +128,10 @@ def layout():
 
     return interface(
         ports = [
-            port("al", xl.port("a").site()),
-            port("yl", xl.port("y").site("right")),
-            port("yr", xr.port("yr").site()),
-            port("vdd", xl.port("vdd").site()),
-            port("vss", xl.port("vss").site()),
+            expose(port("al"), xl.port("a").site()),
+            expose(port("yl"), xl.port("y").site("right")),
+            expose(port("yr"), xr.port("yr").site()),
+            expose(port("vdd"), xl.port("vdd").site()),
+            expose(port("vss"), xl.port("vss").site()),
         ],
     )

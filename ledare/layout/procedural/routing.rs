@@ -46,6 +46,7 @@ use procedural_host::{
     Call, Keywords, Place, bool_of, described, known_keywords, listed, nearest, no_keywords,
     str_of, strs,
 };
+use reference_kinds::Kind as Reference;
 use rows::declarations::{CellRow, Half, PinFilter, SiteCandidate, resolve_pin_site_filter};
 use rows::native::Native;
 use starlark::environment::GlobalsBuilder;
@@ -61,6 +62,7 @@ use crate::handles::{handle, thing_of};
 use crate::host::Layout;
 use crate::interface::PlacedSiteValue;
 use crate::recorder::{Declared, Placed};
+use crate::references::name_of;
 use crate::rows::{ScriptRowScope, row_among};
 use crate::stating::state_cuts;
 use crate::things::{
@@ -399,14 +401,14 @@ fn parse_contacts_filter(
             let keyword = if only.is_some() { "only" } else { "without" };
             let Some(list) = ListRef::from_value(val) else {
                 return Err(call.fail(format!(
-                    "`{keyword}` is {}: a non-empty list of pins, each \"instance.pin\" or \
-                     `site(\"instance.pin\", \"key\")`",
+                    "`{keyword}` is {}: a non-empty list of pins, `pin(\"X1.vss\")`, and \
+                     of their named sites, `site(pin(\"X1.vss\"), key = \"left\")`",
                     described(val)
                 )));
             };
             if list.content().is_empty() {
                 return Err(call.fail(format!(
-                    "`{keyword}` is empty: name one or more pins as \"instance.pin\""
+                    "`{keyword}` is empty: name one or more pins, `pin(\"X1.vss\")`"
                 )));
             }
             let mut parsed = Vec::with_capacity(list.content().len());
@@ -463,12 +465,8 @@ fn contact_terminals<'v>(
         let rows = rows_placed(&call, &recorder.placed, word)?;
         let (placed, declared_row) = placed_row(&call, rows, &recorder.rows, row)?;
         let declared = &declared_row.row;
-        let net = str_of(&call, "net", net, "a net's name, a str")?;
-        // A net that the schematic hasn't, before the row's contacts of
-        // it, which it has none of, as Stick's front end holds a join's.
-        if let Some(wrong) = layout.inputs.net_problem(net) {
-            return Err(call.fail(wrong));
-        }
+        let net = name_of(&call, &format!("`{word}`'s `net`"), net, Reference::Net)?;
+        let net = net.as_str();
         if !declared_row.subcells.is_empty()
             && let Some(PinFilter::Only(_) | PinFilter::Without(_)) = &filter
         {

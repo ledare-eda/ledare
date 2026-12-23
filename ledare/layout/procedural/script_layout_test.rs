@@ -93,7 +93,7 @@ fn main() {
     for missing in ["bias", "outn", "outp", "vdd"] {
         assert!(
             out.contains(&format!(
-                "port \"{missing}\" of module \"fixture\" has no `port(...)` or `forward(...)` \
+                "port \"{missing}\" of module \"fixture\" has no `expose(...)` or `forward(...)` \
                  declaration in the returned `interface`"
             )),
             "{out}"
@@ -109,12 +109,12 @@ fn main() {
     // Complete script with every port of the fixture declared in its interface.
     let complete = directory.join("complete.stk.star");
     let script = std::fs::read_to_string(runfile(&runfiles, "--places")).unwrap();
-    let target = "            port(\"inn\", inn),\n        ],\n    )\n";
-    let replacement = "            port(\"inn\", inn),\n\
-         \x20           port(\"outp\", contacts(loads, \"outp\")[0]),\n\
-         \x20           port(\"outn\", contacts(loads, \"outn\")[0]),\n\
-         \x20           port(\"bias\", bias),\n\
-         \x20           port(\"vdd\", terminal(\"top_pin\", source = \"top.rail\")),\n\
+    let target = "            expose(port(\"inn\"), inn),\n        ],\n    )\n";
+    let replacement = "            expose(port(\"inn\"), inn),\n\
+         \x20           expose(port(\"outp\"), contacts(loads, net(\"outp\"))[0]),\n\
+         \x20           expose(port(\"outn\"), contacts(loads, net(\"outn\"))[0]),\n\
+         \x20           expose(port(\"bias\"), bias),\n\
+         \x20           expose(port(\"vdd\"), terminal(\"top_pin\", source = \"top.rail\")),\n\
          \x20       ],\n\
          \x20   )\n";
     assert!(

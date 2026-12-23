@@ -9,9 +9,9 @@ def inner():
     Returns:
       The private physical interface exporting `union(left, run(b))` on M1.
     """
-    stage = cells("stage", "X1")
+    stage = cell("stage", part("X1"))
     placed = place_rows([stage])
-    x1 = placed.instance("X1")
+    x1 = placed.cell(part("X1"))
     t_left = terminal("t_left", source = x1.port("vdd").site("left"))
     b = segment(
         "b",
@@ -24,10 +24,10 @@ def inner():
     statement(line_at(midline(b), x = -1200))
     return interface(
         ports = [
-            port("a", x1.port("a").site()),
-            port("y", x1.port("y").site()),
-            port("vdd", union(x1.port("vdd").site("left"), run(b))),
-            port("vss", x1.port("vss").site()),
+            expose(port("a"), x1.port("a").site()),
+            expose(port("y"), x1.port("y").site()),
+            expose(port("vdd"), union(x1.port("vdd").site("left"), run(b))),
+            expose(port("vss"), x1.port("vss").site()),
         ],
     )
 
@@ -37,14 +37,14 @@ def layout():
     Returns:
       The authored physical interface forwarding `inner`'s ports.
     """
-    stage = cells("stage", inner)
+    stage = cell("stage", subcell(inner))
     placed = place_rows([stage])
-    inst = placed.instance(inner)
+    inst = placed.cell(subcell(inner))
     return interface(
         ports = [
-            port("a", inst.port("a").site()),
-            port("y", inst.port("y").site()),
-            port("vdd", inst.port("vdd").site()),
-            port("vss", inst.port("vss").site()),
+            expose(port("a"), inst.port("a").site()),
+            expose(port("y"), inst.port("y").site()),
+            expose(port("vdd"), inst.port("vdd").site()),
+            expose(port("vss"), inst.port("vss").site()),
         ],
     )

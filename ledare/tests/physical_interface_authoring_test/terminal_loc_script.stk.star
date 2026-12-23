@@ -11,15 +11,15 @@ def receiver():
     Returns:
       The private physical interface for the receiver subcell.
     """
-    vdd_rail = rail("vdd", "vdd")
+    vdd_rail = rail("vdd", net("vdd"))
     pmos_row = row("pmos", "MP", sd = "up")
     nmos_row = row("nmos", "MN", sd = "down")
-    vss_rail = rail("vss", "vss")
+    vss_rail = rail("vss", net("vss"))
     place_rows([vdd_rail, pmos_row, nmos_row, vss_rail])
 
-    for i, c in enumerate(contacts(pmos_row, "vdd")):
+    for i, c in enumerate(contacts(pmos_row, net("vdd"))):
         segment("vdd_strap_%d" % i, c, terminal("vdd_t_%d" % i, source = "vdd.rail"), layer = "m1", direction = "up")
-    for i, c in enumerate(contacts(nmos_row, "vss")):
+    for i, c in enumerate(contacts(nmos_row, net("vss"))):
         segment("vss_strap_%d" % i, c, terminal("vss_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "down")
 
     vdd_left_via = via("vdd_via", bottom = "m1", top = "m3")
@@ -38,8 +38,8 @@ def receiver():
     vss_col_up = segment("vss_col_up", vss_right_via, boundary("vss_top", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
     segment("vss_col_dn", vss_right_via, boundary("vss_bot", layer = "m3", side = "bottom"), layer = "m3", direction = "down", min_width = PIN_WIDTH)
 
-    [gp] = gate(pmos_row, "yl")
-    [gn] = gate(nmos_row, "yl")
+    [gp] = gate(pmos_row, net("yl"))
+    [gn] = gate(nmos_row, net("yl"))
     a_mid = via("a_mid", bottom = "m1", top = "m2")
     segment("a_up", a_mid, gp, layer = "m1", direction = "up")
     segment("a_dn", a_mid, gn, layer = "m1", direction = "down")
@@ -48,8 +48,8 @@ def receiver():
     a_col_up = segment("a_col_up", a_via, boundary("a_top", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
     segment("a_col_dn", a_via, boundary("a_bot", layer = "m3", side = "bottom"), layer = "m3", direction = "down", min_width = PIN_WIDTH)
 
-    [yp_c] = contacts(pmos_row, "yr")
-    [yn_c] = contacts(nmos_row, "yr")
+    [yp_c] = contacts(pmos_row, net("yr"))
+    [yn_c] = contacts(nmos_row, net("yr"))
     yp_a = access("yp_a", yp_c, layer = "m2", side = "up")
     yn_a = access("yn_a", yn_c, layer = "m2", side = "down")
     yp_via = via("yp_via", bottom = "m2", top = "m3")
@@ -68,10 +68,10 @@ def receiver():
 
     return interface(
         ports = [
-            port("yl", run(a_col_up)),
-            port("yr", run(y_top)),
-            port("vdd", run(vdd_col_up)),
-            port("vss", run(vss_col_up)),
+            expose(port("yl"), run(a_col_up)),
+            expose(port("yr"), run(y_top)),
+            expose(port("vdd"), run(vdd_col_up)),
+            expose(port("vss"), run(vss_col_up)),
         ],
         landmarks = {
             "rails_mid": midline(vdd_rail, vss_rail),
@@ -91,10 +91,10 @@ def layout():
     Returns:
       The authored physical interface leaving `MP.g` and `MN.g` uncovered on `yl`.
     """
-    stages = cells("stages", ["XL", receiver])
+    stages = cells("stages", [part("XL"), subcell(receiver)])
     placed = place_rows([stages])
-    xl = placed.instance("XL")
-    xr = placed.instance(receiver)
+    xl = placed.cell(part("XL"))
+    xr = placed.cell(subcell(receiver))
 
     v_vdd_l = land("v_vdd_l", terminal("t_vdd_l", source = xl.port("vdd").site()), top = "m4")
     v_vdd_r = land("v_vdd_r", terminal("t_vdd_r", source = xr.port("vdd").site()), top = "m4")
@@ -112,10 +112,10 @@ def layout():
 
     return interface(
         ports = [
-            port("al", xl.port("a").site()),
-            port("yl", xl.port("y").site("right")),
-            port("yr", xr.port("yr").site()),
-            port("vdd", xl.port("vdd").site()),
-            port("vss", xl.port("vss").site()),
+            expose(port("al"), xl.port("a").site()),
+            expose(port("yl"), xl.port("y").site("right")),
+            expose(port("yr"), xr.port("yr").site()),
+            expose(port("vdd"), xl.port("vdd").site()),
+            expose(port("vss"), xl.port("vss").site()),
         ],
     )

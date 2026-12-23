@@ -5,6 +5,6 @@
 
 def layout():
     """The refused statement."""
-    comparator = cells("comparator", "XC")
-    arrays = cells("arrays", "XP | XN", mirrored = ["XP"])
-    contact_set(right(arrays), "topp")
+    comparator = cell("comparator", part("XC"))
+    arrays = cells("arrays", "XP | XN", mirrored = [part("XP")])
+    contact_set(right(arrays), net("topp"))

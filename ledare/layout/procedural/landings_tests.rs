@@ -8,8 +8,8 @@ use crate::testing::{BOUND, ROWS, error, program};
 fn refusal(routing: &str) -> String {
     let shown = error(&program(&format!(
         "{BOUND}; place_rows({ROWS})\n\
-         [outn] = contacts(pair, \"outn\")\n\
-         [outp] = contacts(pair, \"outp\")\n\
+         [outn] = contacts(pair, net(\"outn\"))\n\
+         [outp] = contacts(pair, net(\"outp\"))\n\
          n = access(\"n\", outn, layer = \"m2\", side = \"up\")\n\
          {routing}\n"
     )));
@@ -61,14 +61,14 @@ fn a_landing_between_vias_that_wires_of_two_widths_join_is_refused() {
     // A width statement of the net that sizes both alike makes them one run.
     let shown = error(&program(&format!(
         "{BOUND}; place_rows({ROWS})\n\
-         [outn] = contacts(pair, \"outn\")\n\
-         [g] = gate(loads, \"outn\")\n\
+         [outn] = contacts(pair, net(\"outn\"))\n\
+         [g] = gate(loads, net(\"outn\"))\n\
          n = access(\"n\", outn, layer = \"m2\", side = \"up\")\n\
          p = access(\"p\", g, layer = \"m2\", side = \"down\")\n\
          j = junction(\"j\", layer = \"m2\")\n\
          segment(\"w\", n.landing, j, layer = \"m2\", direction = \"right\")\n\
          segment(\"x\", j, p.landing, layer = \"m2\", direction = \"right\", min_width = 600)\n\
-         min_width([\"outn\"], 400, layers = [\"m2\"])\n\
+         min_width([net(\"outn\")], 400, layers = [\"m2\"])\n\
          via(\"lift\", bottom = \"m2\", top = \"m3\", on = (n.landing, p.landing))\n"
     )));
     assert!(!shown.contains("lands on a track"), "{shown}");
@@ -98,8 +98,8 @@ fn two_accesses_share_a_landing_only_where_they_face_each_other() {
                   escaping up, their windows overlapping across x; ";
     // The loads' and the pair's outn contacts, `lo` and `po`, which face
     // each other, the loads' escaping down to `down`.
-    let down = "lo = contacts(loads, \"outn\")[0]\n\
-                po = contacts(pair, \"outn\")[0]\n\
+    let down = "lo = contacts(loads, net(\"outn\"))[0]\n\
+                po = contacts(pair, net(\"outn\"))[0]\n\
                 down = access(\"down\", lo, layer = \"m2\", side = \"down\")\n";
     for (routing, why) in [
         // As the reviewer's bad_lane: both escape the same way.
@@ -112,7 +112,7 @@ fn two_accesses_share_a_landing_only_where_they_face_each_other() {
             "`pair.outp.sd.3` is on \"outp\" and `loads.outn.sd.2` on \"outn\"",
         ),
         (
-            "[g] = gate(loads, \"outn\")\naccess(\"up\", g, side = \"up\", landing = down.landing)",
+            "[g] = gate(loads, net(\"outn\"))\naccess(\"up\", g, side = \"up\", landing = down.landing)",
             "`loads.outn.gate.0` is a gate strap and `loads.outn.sd.2` a contact",
         ),
         (
@@ -141,24 +141,24 @@ fn two_accesses_share_a_landing_only_where_they_face_each_other() {
 /// The rows of `reach.stk.star`, the fixture's own, whose pair's devices are
 /// written the other way round, so that the pair's contact of outn stands
 /// across from the loads'.
-const CROSSED: &str = "top = rail(\"top\", \"vdd\"); \
+const CROSSED: &str = "top = rail(\"top\", net(\"vdd\")); \
      loads = row(\"loads\", \"M3 M4\", sd = \"down\"); \
      pair = row(\"pair\", \"M2 M1\", sd = \"up\"); \
      tail = row(\"tail\", \"M0\", sd = \"up\"); \
-     ground = rail(\"ground\", \"vss\")";
+     ground = rail(\"ground\", net(\"vss\"))";
 
 /// What `routing` gives on `rows`, with the loads' contact of outn, `lo`,
 /// and the pair's, `po`, the loads' escaping down to `kept`: its outputs
 /// described, or its first error without its place. `OUTP` makes the
 /// pair's contact of outp, `outp`, which a routing that names it begins
 /// with.
-const OUTP: &str = "[outp] = contacts(pair, \"outp\")\n";
+const OUTP: &str = "[outp] = contacts(pair, net(\"outp\"))\n";
 
 fn reached(rows: &str, routing: &str) -> String {
     let shown = crate::testing::outcome(&program(&format!(
         "{rows}; place_rows({ROWS})\n\
-         [lo] = contacts(loads, \"outn\")\n\
-         [po] = contacts(pair, \"outn\")\n\
+         [lo] = contacts(loads, net(\"outn\"))\n\
+         [po] = contacts(pair, net(\"outn\"))\n\
          kept = access(\"kept\", lo, layer = \"m2\", side = \"down\")\n\
          {routing}\n"
     )));
@@ -291,7 +291,7 @@ fn an_image_of_a_reach_is_a_reach_whose_copper_group_is_reflected() {
         CROSSED,
         &format!(
             "{OUTP}r = reach(\"r\", po, landing = kept.landing, side = \"up\")\n\
-         [lp] = contacts(loads, \"outp\")\n\
+         [lp] = contacts(loads, net(\"outp\"))\n\
          image(\"side\", [kept, r], kind = \"mirror_x\", attach = {{lo: lp, po: outp}}, \
          about = (lo, lp))"
         ),
@@ -312,11 +312,11 @@ fn an_image_of_a_reach_is_a_reach_whose_copper_group_is_reflected() {
 /// "up" or "down".
 fn escaping(loads: &str, pair: &str) -> String {
     format!(
-        "top = rail(\"top\", \"vdd\"); \
+        "top = rail(\"top\", net(\"vdd\")); \
          loads = row(\"loads\", \"M3 M4\", sd = \"{loads}\"); \
          pair = row(\"pair\", \"M2 M1\", sd = \"{pair}\"); \
          tail = row(\"tail\", \"M0\", sd = \"up\"); \
-         ground = rail(\"ground\", \"vss\")"
+         ground = rail(\"ground\", net(\"vss\"))"
     )
 }
 
@@ -380,7 +380,7 @@ fn an_image_of_part_of_a_reach_is_refused_however_its_parts_are_named() {
                 CROSSED,
                 &format!(
                     "{OUTP}r = reach(\"r\", po, landing = kept.landing, side = \"up\")\n\
-                     [lp] = contacts(loads, \"outp\")\n\
+                     [lp] = contacts(loads, net(\"outp\"))\n\
                      image(\"side\", {things}, kind = \"mirror_x\", attach = {attach}, \
                      about = (lo, lp))"
                 )
@@ -401,7 +401,7 @@ fn an_image_of_a_reach_is_refused_where_destination_escapes_break_reach_rules() 
         reached(
             CROSSED,
             "r = reach(\"r\", po, landing = kept.landing, side = \"up\")\n\
-             [lp] = contacts(loads, \"outp\")\n\
+             [lp] = contacts(loads, net(\"outp\"))\n\
              gnd = terminal(\"gnd\", source = \"ground.rail\")\n\
              image(\"side\", [kept, r], kind = \"mirror_x\", attach = {lo: lp, po: gnd}, \
              about = (lo, lp))"
@@ -420,7 +420,7 @@ fn an_image_of_a_reach_is_refused_where_destination_escapes_break_reach_rules() 
             CROSSED,
             &format!(
                 "{OUTP}r = reach(\"r\", po, landing = kept.landing, side = \"up\")\n\
-                 [lp] = contacts(loads, \"outp\")\n\
+                 [lp] = contacts(loads, net(\"outp\"))\n\
                  image(\"flip\", [kept, r], kind = \"mirror_y\", attach = {{lo: lp, po: outp}}, \
                  about = (lo, lp))"
             )
@@ -460,18 +460,18 @@ fn an_image_of_a_reach_is_refused_where_destination_escapes_break_reach_rules() 
              top_lower = row(\"top_lower\", \"M2 M1\", sd = \"up\"); \
              bot_upper = row(\"bot_upper\", \"M6 M5\", sd = {bot_upper_sd:?}); \
              bot_lower = row(\"bot_lower\", \"M7 M8\", sd = {bot_lower_sd:?}); \
-             place_rows([rail(\"top\", \"vdd\"), \
+             place_rows([rail(\"top\", net(\"vdd\")), \
              top_upper, \
              top_lower, \
-             rail(\"mid_vss\", \"vss\"), \
-             rail(\"mid_vdd\", \"vdd\"), \
+             rail(\"mid_vss\", net(\"vss\")), \
+             rail(\"mid_vdd\", net(\"vdd\")), \
              bot_upper, \
              bot_lower, \
-             rail(\"ground\", \"vss\")])\n\
-             [tu] = contacts(top_upper, \"outn\")\n\
-             [tl] = contacts(top_lower, \"outn\")\n\
-             [bu] = contacts(bot_upper, \"outn2\")\n\
-             [bl] = contacts(bot_lower, \"outn2\")\n\
+             rail(\"ground\", net(\"vss\"))])\n\
+             [tu] = contacts(top_upper, net(\"outn\"))\n\
+             [tl] = contacts(top_lower, net(\"outn\"))\n\
+             [bu] = contacts(bot_upper, net(\"outn2\"))\n\
+             [bl] = contacts(bot_lower, net(\"outn2\"))\n\
              kept = access(\"kept\", tu, layer = \"m2\", side = \"down\")\n\
              r = reach(\"r\", tl, landing = kept.landing, side = \"up\")\n\
              image(\"flip\", [kept, r], kind = \"mirror_y\", attach = {{tu: bl, tl: bu}}, \

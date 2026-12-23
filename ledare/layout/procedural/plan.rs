@@ -10,12 +10,10 @@
 //! subcell that it places), for the chain of each subcell and of the block.
 //!
 //! A subcell is a call of a function that the script's top level defines,
-//! which a row of cells places: `cells("row", name)` of a function of no
-//! parameters, `def name():`, named after the function, or `cells("row",
-//! subcell(name, ...))` with arguments (cells.rs), named after the function
-//! and its arguments (calls.rs), each call a cut of its own, whose part
-//! records the call. The plan runs, from
-//! `layout()` down the calls, each cut's function only up to its
+//! which a row of cells places, `cell("row", subcell(name, ...))` (cells.rs):
+//! each call a cut of its own, named after the function and its arguments
+//! (calls.rs), whose part records the call. The plan runs, from `layout()`
+//! down the calls, each cut's function only up to its
 //! `place_rows`, which records the rows that it takes and stops it
 //! (rows.rs): each cut is read from its declarations, not from its metal,
 //! as a parent's metal exists only once its subcells' cells do. A subcell

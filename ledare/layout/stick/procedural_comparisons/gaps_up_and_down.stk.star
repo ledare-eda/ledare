@@ -10,33 +10,33 @@ ends. The comparison holds the distances, the withins and the statement to
 the diagram's, each name of the script's taken as the diagram's name of
 the same thing."""
 
-def _output(rows, net, bend = None):
-    """`net`'s contact on the pair, its wire on m2 and its column.
+def _output(rows, signal, bend = None):
+    """`signal`'s contact on the pair, its wire on m2 and its column.
 
     The wire reaches its column through `bend`, a junction, where it is
     given, and the column goes up to the top.
 
     Args:
       rows: the rows from the top down to the pair, the last.
-      net: the output's net.
+      signal: the output's net.
       bend: the junction's name, or None.
 
     Returns:
       The junction, or None, the via where the column joins the wire, and
       the column.
     """
-    [contact] = contacts(rows[-1], net)
-    reach = access(net + "_reach", contact, layer = "m2", side = "up")
-    joint = via(net + "_end", bottom = "m2", top = "m3")
+    [contact] = contacts(rows[-1], net(signal))
+    reach = access(signal + "_reach", contact, layer = "m2", side = "up")
+    joint = via(signal + "_end", bottom = "m2", top = "m3")
     turn = None
     start = reach.landing
     if bend:
         turn = junction(bend, layer = "m2")
-        segment(net + "_in", start, turn, layer = "m2", direction = "right")
+        segment(signal + "_in", start, turn, layer = "m2", direction = "right")
         start = turn
-    segment(net + "_wire", start, joint, layer = "m2", direction = "right")
-    top = boundary(net + "_top", layer = "m3", side = "top")
-    column = segment(net + "_column", joint, top, layer = "m3", direction = "up")
+    segment(signal + "_wire", start, joint, layer = "m2", direction = "right")
+    top = boundary(signal + "_top", layer = "m3", side = "top")
+    column = segment(signal + "_column", joint, top, layer = "m3", direction = "up")
 
     # Within each row whose height it reaches, as the diagram writes it
     # between the rows' ends.
@@ -47,13 +47,13 @@ def _output(rows, net, bend = None):
 def layout():
     """The rows, the outputs' wires and columns, and the statements."""
     rows = [
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 M2", sd = "up"),
     ]
     place_rows(rows + [
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
     _, outn_end, outn_column = _output(rows, "outn")
     _, outp_end, outp_column = _output(rows, "outp", bend = "bend")

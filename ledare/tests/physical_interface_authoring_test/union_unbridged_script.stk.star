@@ -9,14 +9,14 @@ def layout():
     Returns:
       The authored physical interface whose unbridged union is rejected by external wiring.
     """
-    stage = cells("stage", "X1")
+    stage = cell("stage", part("X1"))
     placed = place_rows([stage])
-    x1 = placed.instance("X1")
+    x1 = placed.cell(part("X1"))
     return interface(
         ports = [
-            port("a", x1.port("a").site()),
-            port("y", x1.port("y").site()),
-            port("vdd", union(x1.port("vdd").site("left"), x1.port("vdd").site("right"))),
-            port("vss", x1.port("vss").site()),
+            expose(port("a"), x1.port("a").site()),
+            expose(port("y"), x1.port("y").site()),
+            expose(port("vdd"), union(x1.port("vdd").site("left"), x1.port("vdd").site("right"))),
+            expose(port("vss"), x1.port("vss").site()),
         ],
     )

@@ -32,6 +32,7 @@ use tech::Tech;
 use crate::calls::Called;
 use crate::checks;
 use crate::recorder::Recorder;
+use crate::references;
 use crate::words;
 
 /// What a script is evaluated with: its name and text, the variant's
@@ -82,7 +83,7 @@ impl Inputs {
         };
         let tech = Tech::new(pdk).map_err(|e| format!("the PDK's rules: {e}"))?;
         Ok(Inputs {
-            script: Script::new(script, text, parameters.clone()),
+            script: Script::new(script, text, parameters.clone()).reading(references::CIRCUIT),
             file: script.rsplit('/').next().unwrap_or(script).to_string(),
             parameters,
             package,
@@ -383,11 +384,12 @@ impl Inputs {
 
     /// What a run calls: the block's own layout's program, `layout()`
     /// (`PROGRAM`), or the call of the subcell whose part it draws, its
-    /// function with the arguments that its part records.
-    pub(crate) fn entry(&self) -> Entry {
+    /// function with the arguments that its part records; or why the part
+    /// records no such call.
+    pub(crate) fn entry(&self) -> Result<Entry, String> {
         match &self.part {
-            None => Entry::Program,
-            Some(part) => Entry::Subcell(Called::of_part(part)),
+            None => Ok(Entry::Program),
+            Some(part) => Called::of_part(part).map(Entry::Subcell),
         }
     }
 }
@@ -582,7 +584,10 @@ pub(crate) fn evaluate(
     stated: Vec<(Stated, String)>,
     max_steps: u64,
 ) -> (Result<Recorder, Diagnostic>, u64) {
-    evaluate_as(inputs, &inputs.entry(), Mode::Draw, stated, max_steps)
+    match inputs.entry() {
+        Ok(entry) => evaluate_as(inputs, &entry, Mode::Draw, stated, max_steps),
+        Err(why) => (Err(Diagnostic::nowhere(why)), 0),
+    }
 }
 
 /// [`evaluate`] of `entry`, the program or a subcell's call, the run doing

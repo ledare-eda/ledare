@@ -9,14 +9,14 @@ def inner():
     Returns:
       The private physical interface forwarding `X1`'s `vdd` sites unchanged.
     """
-    stage = cells("stage", "X1")
+    stage = cell("stage", part("X1"))
     place_rows([stage])
     return interface(
         ports = [
-            forward("X1.a"),
-            forward("X1.y"),
-            forward("X1.vdd"),
-            forward("X1.vss"),
+            forward(pin("X1.a")),
+            forward(pin("X1.y")),
+            forward(pin("X1.vdd")),
+            forward(pin("X1.vss")),
         ],
     )
 
@@ -26,9 +26,9 @@ def layout():
     Returns:
       The authored physical interface exporting the M1 `vdd` feed.
     """
-    stage = cells("stage", inner)
+    stage = cell("stage", subcell(inner))
     placed = place_rows([stage])
-    inst = placed.instance(inner)
+    inst = placed.cell(subcell(inner))
     t_left = terminal("t_left", source = inst.port("vdd").site("left"))
     feed = segment(
         "feed",
@@ -41,9 +41,9 @@ def layout():
     statement(line_at(midline(feed), x = -1200))
     return interface(
         ports = [
-            port("a", inst.port("a").site()),
-            port("y", inst.port("y").site()),
-            port("vdd", run(feed)),
-            port("vss", inst.port("vss").site()),
+            expose(port("a"), inst.port("a").site()),
+            expose(port("y"), inst.port("y").site()),
+            expose(port("vdd"), run(feed)),
+            expose(port("vss"), inst.port("vss").site()),
         ],
     )

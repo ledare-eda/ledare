@@ -9,7 +9,7 @@ def layout():
     place_rows([guard])
     return interface(
         ports = [
-            port("g", contacts(guard, "g")[0]),
-            port("vss", terminal("guard_rail", source = "guard.rail")),
+            expose(port("g"), contacts(guard, net("g"))[0]),
+            expose(port("vss"), terminal("guard_rail", source = "guard.rail")),
         ],
     )

@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The words of what a block guarantees its parent beside its lines: `abut`,
-//! `continuable`, `reaches` and `reaches_group`.
+//! `continuable` and `reaches`.
 
-use procedural_host::{Call, Keywords, described, known_keywords, no_keywords, str_of};
+use procedural_host::{
+    Call, Keywords, described, known_keywords, no_keywords, reference_of, str_of,
+};
+use reference_kinds::{Kind as Reference, Reach, Wanted};
 use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
 use starlark::starlark_module;
@@ -16,9 +19,10 @@ use starlark::values::tuple::{TupleRef, UnpackTuple};
 use super::access_words::unpack_access_leaves;
 use super::declared::{DeclValue, TrackedDecl, TrackedDeclKind, UnionAccessValue};
 use crate::host::Layout;
+use crate::references::name_of;
 use crate::words::layout_call;
 
-/// Unpacks `to = ...` on `reaches(...)` or `reaches_group(...)`: accepts a
+/// Unpacks `to = ...` on `reaches(...)`: accepts a
 /// single outline edge string or a non-empty list/tuple of distinct outline
 /// edge strings along one axis (`"left"`/`"right"` or `"top"`/`"bottom"`).
 fn unpack_to_edges<'v>(
@@ -130,10 +134,7 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
         let call = layout_call(eval, "continuable")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "continuable", &keywords, &["site", "along", "to"])?;
-        let port_name = str_of(&call, "port", port, "a port name, a str")?.to_string();
-        if port_name.is_empty() {
-            return Err(call.fail("`continuable` port name must be non-empty"));
-        }
+        let port_name = name_of(&call, "`continuable`'s `port`", port, Reference::Port)?;
         let site = match keywords.given("site") {
             None => None,
             Some(val) => {
@@ -209,7 +210,9 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
         }))
     }
 
-    /// Mating offer (`reaches(port, *, to, site = None, along = None)`).
+    /// Mating offer of a port (`reaches(port(...), *, to, site = None, along =
+    /// None)`), or of each member of a group of the block's own ports, by its
+    /// one site (`reaches(port_group(...), *, to)`).
     fn reaches<'v>(
         #[starlark(require = pos)] port: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -218,14 +221,43 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
         let call = layout_call(eval, "reaches")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "reaches", &keywords, &["to", "site", "along"])?;
-        let port_name = str_of(&call, "port", port, "a port name, a str")?.to_string();
-        if port_name.is_empty() {
-            return Err(call.fail("`reaches` port name must be non-empty"));
-        }
+        let wanted = Wanted {
+            what: "`reaches`'s `port`",
+            kinds: &[Reference::Port, Reference::PortGroup],
+            reach: Reach::Local,
+        };
+        let reference = reference_of(&call, port, wanted)?.clone();
         let to_val = keywords
             .get("to")
             .ok_or_else(|| call.fail("`reaches` requires `to = ...`"))?;
         let to = unpack_to_edges(&call, "reaches", to_val)?;
+        if reference.kind == Reference::PortGroup {
+            if let Some(given) = ["site", "along"]
+                .iter()
+                .find(|k| keywords.given(k).is_some())
+            {
+                return Err(call.fail(format!(
+                    "`reaches` of a port group takes no `{given}`: each of its members has one \
+                     site"
+                )));
+            }
+            let layout = Layout::of(call.host);
+            let mut recorder = layout.recorder.borrow_mut();
+            let id = recorder.interface_decls.len();
+            recorder.interface_decls.push(TrackedDecl {
+                kind: TrackedDeclKind::ReachesGroup {
+                    group: reference.name,
+                    to,
+                },
+                place: call.place,
+                consumers: Vec::new(),
+            });
+            return Ok(eval.heap().alloc(DeclValue {
+                id,
+                word: "reaches",
+            }));
+        }
+        let port_name = reference.name;
         let site = match keywords.given("site") {
             None => None,
             Some(val) => {
@@ -280,44 +312,6 @@ pub(super) fn guarantee_words(builder: &mut GlobalsBuilder) {
         Ok(eval.heap().alloc(DeclValue {
             id,
             word: "reaches",
-        }))
-    }
-
-    /// Group mating offer (`reaches_group(group, *, to)`).
-    fn reaches_group<'v>(
-        #[starlark(require = pos)] group: Value<'v>,
-        #[starlark(kwargs)] kwargs: DictRef<'v>,
-        eval: &mut Evaluator<'v, '_, '_>,
-    ) -> starlark::Result<Value<'v>> {
-        let call = layout_call(eval, "reaches_group")?;
-        let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "reaches_group", &keywords, &["to"])?;
-        let group_name =
-            str_of(&call, "group", group, "a local port group name, a str")?.to_string();
-        if group_name.is_empty() {
-            return Err(call.fail("`reaches_group` group name must be non-empty"));
-        }
-        let to_val = keywords
-            .get("to")
-            .ok_or_else(|| call.fail("`reaches_group` requires `to = ...`"))?;
-        let to = unpack_to_edges(&call, "reaches_group", to_val)?;
-        let layout = Layout::of(call.host);
-        let id = {
-            let mut recorder = layout.recorder.borrow_mut();
-            let id = recorder.interface_decls.len();
-            recorder.interface_decls.push(TrackedDecl {
-                kind: TrackedDeclKind::ReachesGroup {
-                    group: group_name,
-                    to,
-                },
-                place: call.place,
-                consumers: Vec::new(),
-            });
-            id
-        };
-        Ok(eval.heap().alloc(DeclValue {
-            id,
-            word: "reaches_group",
         }))
     }
 }

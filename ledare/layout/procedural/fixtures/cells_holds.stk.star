@@ -14,15 +14,15 @@ which stands for its terminal as the rows place it.
 
 def layout():
     """The rows of cells, their meets, the column and its holds."""
-    comparator = cells("comparator", "XC")
-    arrays = cells("arrays", "XP | XN", mirrored = ["XP"])
-    meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))
-    meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn"))
+    comparator = cell("comparator", part("XC"))
+    arrays = cells("arrays", "XP | XN", mirrored = [part("XP")])
+    meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp")))
+    meet(contact_set(comparator, net("topn")), contact_set(right(arrays), net("topn")))
     place_rows(
         [comparator, arrays],
         gaps = [exact_gap(comparator, arrays, 0)],
     )
-    pins = contacts(comparator, "vdd")
+    pins = contacts(comparator, net("vdd"))
     top = boundary("vdd_top", layer = "m4", side = "top")
     bottom = boundary("vdd_bottom", layer = "m4", side = "bottom")
     column = segment("vdd_column", bottom, top, layer = "m4", direction = "up")
@@ -30,9 +30,9 @@ def layout():
     left_of(support(pins[0]), column, own = True)
     return interface(
         ports = [
-            port("vdd", sites = {"cell": pins[0], "column": run(column)}),
+            expose(port("vdd"), sites = {"cell": pins[0], "column": run(column)}),
         ],
         requires_from_parent = [
-            connect("vdd", all_sites = True),
+            connect(port("vdd"), all_sites = True),
         ],
     )

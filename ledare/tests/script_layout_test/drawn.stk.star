@@ -19,15 +19,15 @@ is reached on m3 by an access."""
 # fits exactly.
 PIN_WIDTH = {"gf180mcuD": 0, "sky130A": 330}[pdk()]
 
-def _gate(net, terminal):
-    """The gate `terminal` of `net`, reached on m3 above the row.
+def _gate(signal, terminal):
+    """The gate `terminal` of `signal`, reached on m3 above the row.
 
     Gives its access and its column up to the cell's top edge.
     """
-    reach = access(net + "_reach", terminal, layer = "m3", side = "up")
-    top = boundary(net + "_top", layer = "m3", side = "top")
+    reach = access(signal + "_reach", terminal, layer = "m3", side = "up")
+    top = boundary(signal + "_top", layer = "m3", side = "top")
     column = segment(
-        net + "_column",
+        signal + "_column",
         reach.landing,
         top,
         layer = "m3",
@@ -36,8 +36,8 @@ def _gate(net, terminal):
     )
     return reach, column
 
-def _drain(net, drains):
-    """The drain's contacts `drains`, of `net`, left below the row.
+def _drain(signal, drains):
+    """The drain's contacts `drains`, of `signal`, left below the row.
 
     A drain of several contacts is collected on m2 and landed up to m3 on
     its track, one of a contact is reached on m3: a choice by the sizes,
@@ -45,16 +45,16 @@ def _drain(net, drains):
     foot on m3 and its column down from the foot to the cell's bottom edge.
     """
     if len(drains) > 1:
-        track = collect(net + "_track", drains, layer = "m2", side = "down")
-        foot = land(net + "_foot", track, top = "m3")
+        track = collect(signal + "_track", drains, layer = "m2", side = "down")
+        foot = land(signal + "_foot", track, top = "m3")
         made = [track, foot]
     else:
-        reach = access(net + "_reach", drains[0], layer = "m3", side = "down")
+        reach = access(signal + "_reach", drains[0], layer = "m3", side = "down")
         foot = reach.landing
         made = [reach]
-    bottom = boundary(net + "_bottom", layer = "m3", side = "bottom")
+    bottom = boundary(signal + "_bottom", layer = "m3", side = "bottom")
     column = segment(
-        net + "_column",
+        signal + "_column",
         foot,
         bottom,
         layer = "m3",
@@ -70,16 +70,16 @@ def layout():
       The authored physical interface.
     """
     pair = row("pair", "M1 | M2", sd = "down")
-    ground_row = rail("ground", "vss")
+    ground_row = rail("ground", net("vss"))
     place_rows([
         pair,
         ground_row,
     ])
 
-    [inp] = gate(pair, "inp")
-    [inn] = gate(pair, "inn")
-    outn = contacts(pair, "outn")
-    outp = contacts(pair, "outp")
+    [inp] = gate(pair, net("inp"))
+    [inn] = gate(pair, net("inn"))
+    outn = contacts(pair, net("outn"))
+    outp = contacts(pair, net("outp"))
 
     gate_reach, gate_column = _gate("inp", inp)
     drain_made, foot, drain_column = _drain("outn", outn)
@@ -96,9 +96,9 @@ def layout():
     )
 
     # Each source contact strapped down to a pin of its own on the tap's rail.
-    for i, contact in enumerate(contacts(pair, "vss")):
-        pin = terminal("vss_rail%d" % i, source = "ground.rail")
-        segment("vss_strap%d" % i, contact, pin, layer = "m1", direction = "down")
+    for i, contact in enumerate(contacts(pair, net("vss"))):
+        at_pin = terminal("vss_rail%d" % i, source = "ground.rail")
+        segment("vss_strap%d" % i, contact, at_pin, layer = "m1", direction = "down")
 
     # The ground's column, beyond the row's right end, from a via on an m1
     # extension that continues the tap's rail up to the cell's top edge, its
@@ -133,8 +133,8 @@ def layout():
     # The drains' tracks keep the PDK's least space on m3, a relaxation of each
     # drain stated by a call of its own, its image's after it, which the host
     # checks after the run and the drawing states with the others in one call.
-    allow_min_space(nets = ["outn"], layers = ["m3"], why = "the fixture's drains keep the least space")
-    allow_min_space(nets = ["outp"], layers = ["m3"], why = "the fixture's drains keep the least space")
+    allow_min_space(nets = [net("outn")], layers = ["m3"], why = "the fixture's drains keep the least space")
+    allow_min_space(nets = [net("outp")], layers = ["m3"], why = "the fixture's drains keep the least space")
 
     # Its parent, `placing`, joins its pins with its diagram's tracks on m4
     # over the cell, landed on the pins by vias, where the cell's fill gives
@@ -149,19 +149,19 @@ def layout():
     if p().abut:
         guarantees = [
             abut("top", "bottom"),
-            reaches("inp", to = "top"),
-            reaches("inn", to = "top"),
-            reaches("outn", to = "bottom"),
-            reaches("outp", to = "bottom"),
-            reaches("vss", to = "top"),
+            reaches(port("inp"), to = "top"),
+            reaches(port("inn"), to = "top"),
+            reaches(port("outn"), to = "bottom"),
+            reaches(port("outp"), to = "bottom"),
+            reaches(port("vss"), to = "top"),
         ]
     return interface(
         ports = [
-            port("inp", gate_column),
-            port("inn", side.counterpart(gate_column)),
-            port("outn", drain_column),
-            port("outp", side.counterpart(drain_column)),
-            port("vss", ground),
+            expose(port("inp"), gate_column),
+            expose(port("inn"), side.counterpart(gate_column)),
+            expose(port("outn"), drain_column),
+            expose(port("outp"), side.counterpart(drain_column)),
+            expose(port("vss"), ground),
         ],
         guarantees = guarantees,
     )

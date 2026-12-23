@@ -9,8 +9,8 @@ def layout():
     place_rows([r])
     return interface(
         ports = [
-            port("a0", contacts(r, "a0")[0]),
-            port("b0", contacts(r, "b0")[0]),
-            port("vss", terminal("r_rail", source = "r.rail")),
+            expose(port("a0"), contacts(r, net("a0"))[0]),
+            expose(port("b0"), contacts(r, net("b0"))[0]),
+            expose(port("vss"), terminal("r_rail", source = "r.rail")),
         ],
     )

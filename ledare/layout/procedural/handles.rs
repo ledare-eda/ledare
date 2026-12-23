@@ -27,6 +27,7 @@ use starlark::values::{
     starlark_value,
 };
 
+use crate::references::net_value;
 use crate::rows::rect_value;
 use crate::things::{Kind, Thing};
 
@@ -170,7 +171,7 @@ fn attribute_of<'v>(thing: &Thing, attribute: &str, heap: Heap<'v>) -> Option<Va
     }
     Some(match (&thing.kind, attribute) {
         (Kind::Terminal(t), "source") => text(&t.source),
-        (Kind::Terminal(t), "net") => text(&t.net),
+        (Kind::Terminal(t), "net") => net_value(&t.net, heap),
         (Kind::Terminal(t), "layer") => text(&t.layer),
         (Kind::Terminal(t), "rect") => rect_value(&t.rect, heap),
         (Kind::Terminal(t), "site_key") => text(&t.site_key),

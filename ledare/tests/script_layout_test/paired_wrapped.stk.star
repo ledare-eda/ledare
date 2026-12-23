@@ -6,23 +6,23 @@ subcell `inner`, passing all pins through to verify named forwarded sites,
 clipped regions, and transformed extraction points survive private subcell
 boundaries through post-draw merging."""
 
-def _joined(net, pins):
+def _joined(signal, pins):
     half = len(pins) // 2
     left, right = pins[:half], pins[half:]
-    lands = [land("%s_land%d" % (net, i), pin, top = "m4") for i, pin in enumerate(left)]
+    lands = [land("%s_land%d" % (signal, i), contact, top = "m4") for i, contact in enumerate(left)]
     links = [
-        segment("%s_link%d" % (net, i), lands[i], lands[i + 1], layer = "m4", direction = "right")
+        segment("%s_link%d" % (signal, i), lands[i], lands[i + 1], layer = "m4", direction = "right")
         for i in range(len(lands) - 1)
     ]
     side = image(
-        net + "_side",
+        signal + "_side",
         lands + links,
         kind = "mirror_x",
         attach = dict(zip(left, reversed(right))),
         about = (left[-1], right[0]),
     )
     return segment(
-        net + "_across",
+        signal + "_across",
         lands[-1],
         side.counterpart(lands[-1]),
         layer = "m4",
@@ -35,22 +35,22 @@ def inner():
     Returns:
       The authored private physical interface.
     """
-    pair = cells("pair", "X1 | X2", mirrored = ["X1"])
+    pair = cells("pair", "X1 | X2", mirrored = [part("X1")])
     placed = place_rows([pair])
 
-    across_in = _joined("in", contacts(pair, "in"))
-    across_vss = _joined("vss", contacts(pair, "vss", only_sites = ["north"]))
-    across_out = _joined("out", contacts(pair, "out"))
+    across_in = _joined("in", contacts(pair, net("in")))
+    across_vss = _joined("vss", contacts(pair, net("vss"), only_sites = ["north"]))
+    across_out = _joined("out", contacts(pair, net("out")))
     above(across_in, across_vss, across_out, layers = ["m4"], name = "lanes")
 
-    x1 = placed.instance("X1")
-    x2 = placed.instance("X2")
+    x1 = placed.cell(part("X1"))
+    x2 = placed.cell(part("X2"))
     return interface(
         ports = [
-            port("in", across_in),
-            port("out", across_out),
-            port(
-                "vss",
+            expose(port("in"), across_in),
+            expose(port("out"), across_out),
+            expose(
+                port("vss"),
                 sites = {
                     "x1_north": x1.port("vss").site("north"),
                     "x1_south": x1.port("vss").site("south"),
@@ -67,16 +67,16 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    placed = place_rows([cells("wrap", inner)])
-    wrap = placed.instance(inner)
+    placed = place_rows([cell("wrap", subcell(inner))])
+    wrap = placed.cell(subcell(inner))
     vss_keys = ["x1_north", "x1_south", "x2_north", "x2_south"]
     return interface(
         ports = [
-            port("in", wrap.port("in").site()),
-            port("out", wrap.port("out").site()),
-            port("vss", sites = {k: wrap.port("vss").site(k) for k in vss_keys}),
+            expose(port("in"), wrap.port("in").site()),
+            expose(port("out"), wrap.port("out").site()),
+            expose(port("vss"), sites = {k: wrap.port("vss").site(k) for k in vss_keys}),
         ],
         requires_from_parent = [
-            connect("vss", all_of = vss_keys),
+            connect(port("vss"), all_of = vss_keys),
         ],
     )

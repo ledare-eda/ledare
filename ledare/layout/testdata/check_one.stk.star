@@ -11,14 +11,14 @@ def layout():
       The authored physical interface.
     """
     nmos = row("nmos", "M1", sd = "down")
-    ground = rail("ground", "s")
+    ground = rail("ground", net("s"))
     place_rows([nmos, ground])
-    g_acc = access("nmos.g.gate.access", gate(nmos, "g")[0], layer = "m2", side = "up")
-    d_acc = access("nmos.d.sd.access", contacts(nmos, "d")[0], layer = "m2", side = "down")
-    for k, pin in enumerate(contacts(nmos, "s")):
+    g_acc = access("nmos.g.gate.access", gate(nmos, net("g"))[0], layer = "m2", side = "up")
+    d_acc = access("nmos.d.sd.access", contacts(nmos, net("d"))[0], layer = "m2", side = "down")
+    for k, contact in enumerate(contacts(nmos, net("s"))):
         r = terminal("ground.rail.%d" % k, source = "ground.rail")
         name = "nmos.s.sd.strap" if k == 0 else "nmos.s.sd.strap.%d" % (k + 1)
-        segment(name, pin, r, layer = "m1", direction = "down")
+        segment(name, contact, r, layer = "m1", direction = "down")
     g_end = terminal("ground.rail.right.end", source = "ground.rail")
     g_land = via("ground.landing", bottom = "m1", top = "m3")
     via_g = via("via.G.top+2", bottom = "m2", top = "m3")
@@ -57,8 +57,8 @@ def layout():
 
     return interface(
         ports = [
-            port("g", run(wg_t)),
-            port("d", run(wd_t)),
-            port("s", run(ws_t)),
+            expose(port("g"), run(wg_t)),
+            expose(port("d"), run(wd_t)),
+            expose(port("s"), run(ws_t)),
         ],
     )

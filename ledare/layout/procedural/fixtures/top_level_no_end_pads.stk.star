@@ -6,4 +6,4 @@
 no_end_pads(at = None, why = "none")
 
 def layout():
-    place_rows([rail("ground", "vss")])
+    place_rows([rail("ground", net("vss"))])

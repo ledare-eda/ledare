@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
-import re
 import subprocess
 import sys
 import tempfile
@@ -744,7 +743,7 @@ class UncontactedScriptTest(unittest.TestCase):
         # refuses in the region's words; with `.` between the two, the
         # terminal draws its route and the support stands.
         mark = ('"M1 M2"', '"M1 . M2"')
-        anchor = '    [g] = gate(m1, "g")\n'
+        anchor = '    [g] = gate(m1, net("g"))\n'
         terminal = (
             anchor,
             '    d = terminal("d_named", source = "m1.d.sd.2")\n'
@@ -783,22 +782,12 @@ class UncontactedScriptTest(unittest.TestCase):
                     )
 
 
-class TapNetScriptTest(unittest.TestCase):
-    """A tap row's net is one of the schematic's (decisions/rows.md, "A tap
-    row's net is one of the schematic's, ..."), on both PDKs: a script's
-    rail, its ring's and its second ring's on a net that the schematic
-    doesn't name are refused as the rows are placed, at the rail's word, in
-    the drawing's words for a shape on such a net, "<module> has no net
-    '<net>'", and a subcell's rail too, of its block's module; on the
-    schematic's nets, each draws. A diagram's rail on such a net its front
-    end refuses first, in these words too (DiagramDrawerTest)."""
-
-    # The rows' words of a tap row on `net`, which the module named by the
-    # schematic's function and a hash hasn't.
-    _REFUSED = (
-        "{tap}: {schematic}_[0-9a-f]+ has no net '{net}'; a tap row is on one of "
-        "the schematic's nets: name it as the schematic does"
-    )
+class NetReferenceScriptTest(unittest.TestCase):
+    """A net that a script names is one of the schematic's: `net(...)` of one
+    that it doesn't name is refused where the script calls it, in the words of
+    every step that finds such a net, "<module> has no net '<net>'", and in a
+    subcell's program too, whose nets are its block's (decisions/routing.md,
+    "A net that the schematic hasn't is refused in one wording, ...")."""
 
     def _refused(self, layout: script_drawer.ScriptLayout, pdk: Pdk) -> str:
         with self.assertRaises(script_layout.ScriptError) as raised:
@@ -806,80 +795,33 @@ class TapNetScriptTest(unittest.TestCase):
         return str(raised.exception)
 
     def _taps(self, drawn: Any) -> set[str]:
-        return {s.net for s in drawn.cell.shapes if s.layer == "tap"}
+        return {
+            s.net
+            for c in drawn.library.cells
+            for s in c.geometry.shapes
+            if s.layer == "tap"
+        }
 
     def test_a_rail_on_no_net_of_the_schematic_is_refused(self) -> None:
-        typo = ('rail("ground", "s")', 'rail("ground", "sx")')
-        for name in ("gf180mcuD", "sky130A"):
-            with self.subTest(pdk=name):
-                pdk = pdk_testing.load(name)
-                words = self._refused(
-                    _edited_script("uncontacted", scripts.untaken, typo), pdk
-                )
-                self.assertRegex(
-                    words,
-                    r"uncontacted\.stk\.star:16: "
-                    + self._REFUSED.format(
-                        tap=re.escape('tap("sx", name="ground")'),
-                        schematic="untaken",
-                        net="sx",
-                    ),
-                )
-                self.assertNotIn("bulk of no transistor", words)
-                drawn = _script_on_both("uncontacted", scripts.untaken).drawn(
-                    Stated(), pdk
-                )
-                self.assertEqual(self._taps(drawn), {"s"})
-
-    def test_a_ring_and_a_second_ring_on_no_net_of_the_schematic_are_refused(
-        self,
-    ) -> None:
-        # MP in a ring of vdd and a second ring of the substrate's taps on
-        # s; each ring's two rails written on another net.
-        for ring, net, edits, lines in (
-            (
-                "the second ring",
-                "sx",
-                (
-                    ('rail("outer", "s")', 'rail("outer", "sx")'),
-                    ('rail("outer_bottom", "s",', 'rail("outer_bottom", "sx",'),
-                    (
-                        '            port("s", terminal("s_rail", source = "outer.rail")),\n',
-                        "",
-                    ),
-                ),
-                (
-                    (15, 'tap("sx", name="outer", ring="outer", around="top")'),
-                    (23, 'tap("sx", name="outer_bottom", ring="outer", around="top")'),
-                ),
-            ),
-            (
-                "the ring",
-                "vddx",
-                (
-                    ('rail("top", "vdd")', 'rail("top", "vddx")'),
-                    ('rail("bottom", "vdd",', 'rail("bottom", "vddx",'),
-                ),
-                (
-                    (16, 'tap("vddx", name="top", ring="top")'),
-                    (22, 'tap("vddx", name="bottom", ring="top")'),
-                ),
-            ),
+        # The block's own rail, and `half`'s, of the subcell that
+        # cut_untaken.stk.star places.
+        typo = ('rail("ground", net("s"))', 'rail("ground", net("sx"))')
+        for script, schematic, place in (
+            ("uncontacted", scripts.untaken, "16:24"),
+            ("cut_untaken", scripts.cut_untaken, "18:24"),
         ):
             for name in ("gf180mcuD", "sky130A"):
-                with self.subTest(ring=ring, pdk=name):
+                with self.subTest(script=script, pdk=name):
                     pdk = pdk_testing.load(name)
-                    words = self._refused(
-                        _edited_script("ringed", scripts.ringed, *edits), pdk
+                    self.assertRegex(
+                        self._refused(_edited_script(script, schematic, typo), pdk),
+                        rf"{script}\.stk\.star:{place}: "
+                        rf"{schematic.name}_[0-9a-f]+ has no net 'sx'",
                     )
-                    for line, tap in lines:
-                        self.assertRegex(
-                            words,
-                            rf"ringed\.stk\.star:{line}: "
-                            + self._REFUSED.format(
-                                tap=re.escape(tap), schematic="ringed", net=net
-                            ),
-                        )
+                    drawn = _script_on_both(script, schematic).drawn(Stated(), pdk)
+                    self.assertEqual(self._taps(drawn), {"s"})
+
+    def test_a_ring_and_a_second_ring_draw_their_taps(self) -> None:
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
                 drawn = _script_on_both("ringed", scripts.ringed).drawn(
@@ -887,104 +829,12 @@ class TapNetScriptTest(unittest.TestCase):
                 )
                 self.assertEqual(self._taps(drawn), {"s", "vdd"})
 
-    def test_the_reviews_second_rings_are_refused_alike_on_both_pdks(self) -> None:
-        # The review's rings: in two frames beside the pair's, MP and MQ
-        # each in a ring of vdd and a second ring of "d is in other", which
-        # the schematic doesn't name. Placed, as they were, gf180mcuD's
-        # `finish` refused a G13 pad on it, sky130A's an open of it and a
-        # short through the substrate; the rows now refuse them on both, at
-        # the first frame that holds them.
-        frames = (
-            '    place_rows([\n        rail("ground", "s"),\n        m1,\n    ])\n',
-            "".join(
-                f'    otop{k} = rail("otop{k}", "d is in other")\n'
-                f'    rtop{k} = rail("rtop{k}", "vdd")\n'
-                for k in (1, 2)
-            )
-            + "    place_rows([\n"
-            '        frame("left", [rail("ground", "s"), m1]),\n'
-            + "".join(
-                f'        frame("{side}", [\n'
-                f"            otop{k},\n"
-                f"            rtop{k},\n"
-                f'            row("p{k}", "{device}", sd = "up"),\n'
-                f'            rail("rbot{k}", "vdd", ring = rtop{k}),\n'
-                f'            rail("obot{k}", "d is in other", ring = otop{k}),\n'
-                "        ]),\n"
-                for side, k, device in (("middle", 1, "MP"), ("right", 2, "MQ"))
-            )
-            + '    ], align = "top")\n',
-        )
-        vdd = (
-            '            port("s", rail_pin),\n',
-            '            port("s", rail_pin),\n'
-            '            port("vdd", terminal("vdd_rail", source = "rtop1.rail")),\n',
-        )
-        layout = _edited_script("uncontacted", scripts.untaken_beside, frames, vdd)
-        found = {}
-        for name in ("gf180mcuD", "sky130A"):
-            with self.subTest(pdk=name):
-                words = self._refused(layout, pdk_testing.load(name))
-                for k, tap in ((15, "otop1"), (26, "obot1")):
-                    self.assertRegex(
-                        words,
-                        rf"uncontacted\.stk\.star:{k}: "
-                        + self._REFUSED.format(
-                            tap=re.escape(
-                                f'tap("d is in other", name="{tap}", ring="otop1", '
-                                'around="rtop1")'
-                            ),
-                            schematic="untaken_beside",
-                            net="d is in other",
-                        ),
-                    )
-                self.assertIn("Rows of frame('middle', ...):", words)
-                self.assertNotIn("otop2", words)
-                found[name] = re.sub(
-                    r"untaken_beside_[0-9a-f]+", "untaken_beside", words
-                )
-        self.assertEqual(found.get("gf180mcuD"), found.get("sky130A"))
-
-    def test_a_subcells_rail_on_no_net_of_its_blocks_schematic_is_refused(
-        self,
-    ) -> None:
-        # `half`'s rail, of the subcell that cut_untaken.stk.star places,
-        # on a net that the block's module hasn't: refused in the subcell's
-        # run, of the block's module, as the subcell's rows read it.
-        typo = ('rail("ground", "s")', 'rail("ground", "sx")')
-        for name in ("gf180mcuD", "sky130A"):
-            with self.subTest(pdk=name):
-                pdk = pdk_testing.load(name)
-                words = self._refused(
-                    _edited_script("cut_untaken", scripts.cut_untaken, typo), pdk
-                )
-                self.assertRegex(
-                    words,
-                    r"cut_untaken\.stk\.star:18: "
-                    + self._REFUSED.format(
-                        tap=re.escape('tap("sx", name="ground")'),
-                        schematic="cut_untaken",
-                        net="sx",
-                    ),
-                )
-                drawn = _script_on_both("cut_untaken", scripts.cut_untaken).drawn(
-                    Stated(), pdk
-                )
-                taps = {
-                    s.net
-                    for c in drawn.library.cells
-                    for s in c.geometry.shapes
-                    if s.layer == "tap"
-                }
-                self.assertEqual(taps, {"s"})
-
 
 class ShieldNetScriptTest(unittest.TestCase):
     """A script's shield and the net that it shields are the schematic's
     (decisions/routing.md, "A net that the schematic hasn't is refused in
     one wording, ..."), on both PDKs: a shield of a net that the schematic
-    doesn't name, or by one, is refused at its call, in the words of every
-    step that finds such a net, as Stick's front end refuses a diagram's;
+    doesn't name, or by one, is refused at its `net(...)`;
     a shield of d, a net of the schematic's that no column of m3 or above
     carries, passes the call and is refused by the drawing, which finds no
     column of it, as before."""
@@ -1000,18 +850,21 @@ class ShieldNetScriptTest(unittest.TestCase):
     def test_a_shield_of_or_by_no_net_of_the_schematic_is_refused_at_its_call(
         self,
     ) -> None:
-        for shield, net in (
-            ('shield("review_missing_net", by = "s")', "review_missing_net"),
-            ('shield("d", by = "sx")', "sx"),
+        for shield, column, net in (
+            (
+                'shield(net("review_missing_net"), by = net("s"))',
+                12,
+                "review_missing_net",
+            ),
+            ('shield(net("d"), by = net("sx"))', 27, "sx"),
         ):
             for name in ("gf180mcuD", "sky130A"):
                 with self.subTest(shield=shield, pdk=name):
                     with self.assertRaises(script_layout.ScriptError) as raised:
                         self._shielded(shield).drawn(Stated(), pdk_testing.load(name))
-                    written = re.escape(shield.replace(" = ", "="))
                     self.assertRegex(
                         str(raised.exception),
-                        rf"uncontacted\.stk\.star:32:5: untaken_[0-9a-f]+: {written}: "
+                        rf"uncontacted\.stk\.star:32:{column}: "
                         rf"untaken_[0-9a-f]+ has no net '{net}'",
                     )
                     self.assertNotIn("has no column", str(raised.exception))
@@ -1023,7 +876,7 @@ class ShieldNetScriptTest(unittest.TestCase):
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
                 with self.assertRaises(diagram_drawer.DrawingRefused) as raised:
-                    self._shielded('shield("d", by = "s")').drawn(
+                    self._shielded('shield(net("d"), by = net("s"))').drawn(
                         Stated(), pdk_testing.load(name)
                     )
                 self.assertIn(
@@ -1229,26 +1082,26 @@ class UntakenScriptTest(unittest.TestCase):
             ('width = 1600 if pdk() == "gf180mcuD" else 1000', "width = 0"),
             ("min_width = 500", "min_width = 300"),
             (
-                '            reach.landing,\n            boundary(net + "_top"',
-                '            foot,\n            boundary(net + "_top"',
+                '            reach.landing,\n            boundary(signal + "_top"',
+                '            foot,\n            boundary(signal + "_top"',
             ),
             (
-                '        reach = access(net + "_reach", drain, layer = "m3", side = "up")\n',
-                '        reach = access(net + "_reach", drain, layer = "m3", side = "up")\n'
+                '        reach = access(signal + "_reach", drain, layer = "m3", side = "up")\n',
+                '        reach = access(signal + "_reach", drain, layer = "m3", side = "up")\n'
                 "        foot = reach.landing\n"
-                '        if net == "e":\n'
+                '        if signal == "e":\n'
                 '            foot = junction("e_foot", layer = "m3")\n'
                 '            segment("e_in", reach.landing, foot, layer = "m3", '
                 'direction = "left")\n'
                 "        feet.append(foot)\n",
             ),
             (
-                '    for net in ("d", "e"):\n',
-                '    feet = []\n    for net in ("d", "e"):\n',
+                '    for signal in ("d", "e"):\n',
+                '    feet = []\n    for signal in ("d", "e"):\n',
             ),
             (
-                "        ports.append(port(net, column))\n    return",
-                "        ports.append(port(net, column))\n"
+                "        ports.append(expose(port(signal), column))\n    return",
+                "        ports.append(expose(port(signal), column))\n"
                 "    max_centre_distance(feet[0], feet[1], 740)\n    return",
             ),
         )
@@ -1430,8 +1283,8 @@ class ScriptDrawerTest(unittest.TestCase):
             "facing",
             scripts.facing,
             (
-                '        rail("ground", "vss"),\n    ])',
-                '        rail("ground", "vss"),\n    ], gaps = [exact_gap(upper_row, lower_row, 2400)])',
+                '        rail("ground", net("vss")),\n    ])',
+                '        rail("ground", net("vss")),\n    ], gaps = [exact_gap(upper_row, lower_row, 2400)])',
             ),
             (
                 '        "axis",\n'
@@ -1471,17 +1324,17 @@ class ScriptDrawerTest(unittest.TestCase):
             "cut_exported_m1",
             scripts.cut_untaken,
             (
-                '    for net in ("g", "h"):\n',
-                '    [g] = gate(m, "g")\n'
-                '    ports.append(port("g", g))\n'
-                '    for net in ("h",):\n',
+                '    for signal in ("g", "h"):\n',
+                '    [g] = gate(m, net("g"))\n'
+                '    ports.append(expose(port("g"), g))\n'
+                '    for signal in ("h",):\n',
             ),
             (
-                '    ports = [port(net, contacts(core, net)[0]) for net in ("d", "g", "h", "s")]\n',
-                '    [g_pin] = contacts(core, "g")\n'
+                '    ports = [expose(port(signal), contacts(core, net(signal))[0]) for signal in ("d", "g", "h", "s")]\n',
+                '    [g_pin] = contacts(core, net("g"))\n'
                 "    ports = [\n"
-                '        port("g", segment("g_run", g_pin, boundary("g_left", layer = "m1", side = "left"), layer = "m1", direction = "left")),\n'
-                '    ] + [port(net, contacts(core, net)[0]) for net in ("d", "h", "s")]\n',
+                '        expose(port("g"), segment("g_run", g_pin, boundary("g_left", layer = "m1", side = "left"), layer = "m1", direction = "left")),\n'
+                '    ] + [expose(port(signal), contacts(core, net(signal))[0]) for signal in ("d", "h", "s")]\n',
             ),
         )
         reached = _script_on_both("cut_exported_m1", scripts.cut_untaken)
@@ -1633,20 +1486,20 @@ class ScriptDrawerTest(unittest.TestCase):
             (
                 '    correspondence("gates", [(g1, g2)], kind = "half_turn", about = (g1, g2), free = ["y"])\n'
                 "    ports = []\n"
-                '    for net in ("d1", "d2", "g1", "g2"):\n'
-                "        [pin] = contacts(pair, net)\n"
-                '        if net in ("g1", "g2"):\n'
-                '            ports.append(port(net, segment("exit_" + net, pin, boundary("edge_" + net, layer = "m1", side = "bottom"), layer = "m1", direction = "down")))\n'
+                '    for signal in ("d1", "d2", "g1", "g2"):\n'
+                "        [contact] = contacts(pair, net(signal))\n"
+                '        if signal in ("g1", "g2"):\n'
+                '            ports.append(expose(port(signal), segment("exit_" + signal, contact, boundary("edge_" + signal, layer = "m1", side = "bottom"), layer = "m1", direction = "down")))\n'
                 "        else:\n"
-                "            ports.append(port(net, pin))\n",
-                '    [d1] = contacts(pair, "d1")\n'
-                '    [d2] = contacts(pair, "d2")\n'
+                "            ports.append(expose(port(signal), contact))\n",
+                '    [d1] = contacts(pair, net("d1"))\n'
+                '    [d2] = contacts(pair, net("d2"))\n'
                 '    correspondence("drains", [(d1, d2)], kind = "half_turn", about = (d1, d2), free = ["y"])\n'
                 "    ports = []\n"
-                '    for net, pin in (("d1", d1), ("d2", d2)):\n'
-                '        ports.append(port(net, segment("exit_" + net, pin, boundary("edge_" + net, layer = "m3", side = "top"), layer = "m3", direction = "up")))\n'
-                '    for net, pin in (("g1", g1), ("g2", g2)):\n'
-                '        ports.append(port(net, segment("exit_" + net, pin, boundary("edge_" + net, layer = "m1", side = "bottom"), layer = "m1", direction = "down")))\n',
+                '    for signal, contact in (("d1", d1), ("d2", d2)):\n'
+                '        ports.append(expose(port(signal), segment("exit_" + signal, contact, boundary("edge_" + signal, layer = "m3", side = "top"), layer = "m3", direction = "up")))\n'
+                '    for signal, contact in (("g1", g1), ("g2", g2)):\n'
+                '        ports.append(expose(port(signal), segment("exit_" + signal, contact, boundary("edge_" + signal, layer = "m1", side = "bottom"), layer = "m1", direction = "down")))\n',
             ),
         )
         one_via = Stated(
@@ -1695,19 +1548,19 @@ class ScriptDrawerTest(unittest.TestCase):
             (
                 '    correspondence("gates", [(g1, g2)], kind = "half_turn", about = (g1, g2), free = ["y"])\n'
                 "    ports = []\n"
-                '    for net in ("d1", "d2", "g1", "g2"):\n'
-                "        [pin] = contacts(pair, net)\n"
-                '        if net in ("g1", "g2"):\n'
-                '            ports.append(port(net, segment("exit_" + net, pin, boundary("edge_" + net, layer = "m1", side = "bottom"), layer = "m1", direction = "down")))\n'
+                '    for signal in ("d1", "d2", "g1", "g2"):\n'
+                "        [contact] = contacts(pair, net(signal))\n"
+                '        if signal in ("g1", "g2"):\n'
+                '            ports.append(expose(port(signal), segment("exit_" + signal, contact, boundary("edge_" + signal, layer = "m1", side = "bottom"), layer = "m1", direction = "down")))\n'
                 "        else:\n"
-                "            ports.append(port(net, pin))\n",
+                "            ports.append(expose(port(signal), contact))\n",
                 '    e1 = boundary("edge_g1", layer = "m1", side = "left")\n'
                 '    s1 = segment("exit_g1", g1, e1, layer = "m1", direction = "left")\n'
                 '    img = image("gates_img", [e1, s1], kind = "half_turn", attach = {g1: g2}, about = (g1, g2), free = ["x", "y"])\n'
-                '    ports = [port("g1", s1), port("g2", img.counterpart(s1))]\n'
-                '    for net in ("d1", "d2"):\n'
-                "        [pin] = contacts(pair, net)\n"
-                "        ports.append(port(net, pin))\n",
+                '    ports = [expose(port("g1"), s1), expose(port("g2"), img.counterpart(s1))]\n'
+                '    for signal in ("d1", "d2"):\n'
+                "        [contact] = contacts(pair, net(signal))\n"
+                "        ports.append(expose(port(signal), contact))\n",
             ),
         )
         with self.assertRaises(LayoutError) as raised:
@@ -1724,9 +1577,9 @@ class ScriptDrawerTest(unittest.TestCase):
                 "def layout():",
                 """def wrap(n, d, g, s):
     inner = subcell(half, n, d, g, s)
-    inner_row = cells("inner_row", inner)
+    inner_row = cell("inner_row", inner)
     place_rows([inner_row])
-    return interface(ports = [port(net, contacts(inner_row, net)[0]) for net in (d, g, s)])
+    return interface(ports = [expose(port(signal), contacts(inner_row, net(signal))[0]) for signal in (d, g, s)])
 
 def layout():""",
             )
@@ -1788,22 +1641,22 @@ def layout():""",
             + """
 def outer():
     m = subcell(mid)
-    mid_row = cells("mid_row", m)
+    mid_row = cell("mid_row", m)
     place_rows([mid_row])
     ports = []
-    for net in ("d1", "d2", "g1", "g2", "s"):
-        [p] = contacts(mid_row, net)
-        ports.append(port(net, p))
+    for signal in ("d1", "d2", "g1", "g2", "s"):
+        [p] = contacts(mid_row, net(signal))
+        ports.append(expose(port(signal), p))
     return interface(ports = ports)
 
 def layout():
     o = subcell(outer)
-    outer_row = cells("outer_row", o)
+    outer_row = cell("outer_row", o)
     place_rows([outer_row])
     ports = []
-    for net in ("d1", "d2", "g1", "g2", "s"):
-        [p] = contacts(outer_row, net)
-        ports.append(port(net, p))
+    for signal in ("d1", "d2", "g1", "g2", "s"):
+        [p] = contacts(outer_row, net(signal))
+        ports.append(expose(port(signal), p))
     return interface(ports = ports)
 """
         )
@@ -2268,10 +2121,10 @@ layout(
                 self.assertEqual(finding.why, "capacitance")
 
         check_pair(
-            draw_script('    min_width(["d"], 290, layers = ["m3"])\n'),
+            draw_script('    min_width([net("d")], 290, layers = ["m3"])\n'),
             draw_script(
-                '    min_width(["d"], 290, layers = ["m3"])\n'
-                '    no_widening(nets = ["d"], layers = ["m3"], why = "capacitance")\n'
+                '    min_width([net("d")], 290, layers = ["m3"])\n'
+                '    no_widening(nets = [net("d")], layers = ["m3"], why = "capacitance")\n'
             ),
         )
         check_pair(
@@ -2431,7 +2284,7 @@ layout(
             _script("frames_conflict", scripts.framed).draw(Stated(), _gf180())
         said = str(raised.exception)
         self.assertIn("  frame right right of frame left: $frame.right >= ", said)
-        call = 'right = _frame("right", [rail("supply", "vdd"), p_row])'
+        call = 'right = _frame("right", [rail("supply", net("vdd")), p_row])'
         self.assertIn(
             "frames_conflict.stk.star:19:12: $frame.right: the offset of the frame `right`, "
             "as the rows place it\n"
@@ -2724,7 +2577,7 @@ class EditedStepsTest(unittest.TestCase):
         assert source.count("def layout():") == 1
         text = (
             source.replace("def layout():", "def unit():")
-            + '\ndef layout():\n    place_rows([cells("units", subcell(unit))])\n'
+            + '\ndef layout():\n    place_rows([cell("units", subcell(unit))])\n'
         )
         with tempfile.TemporaryDirectory() as work:
             path = Path(work) / "transistor.stk.star"

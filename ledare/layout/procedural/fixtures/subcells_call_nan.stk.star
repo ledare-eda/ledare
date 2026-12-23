@@ -11,8 +11,8 @@ def tail(scale):
     Args:
       scale: a float.
     """
-    place_rows([row("tail", "M0", sd = "up"), rail("ground", "vss")])
+    place_rows([row("tail", "M0", sd = "up"), rail("ground", net("vss"))])
 
 def layout():
     """The tail's call."""
-    place_rows([cells("tails", subcell(tail, float("nan")))])
+    place_rows([cell("tails", subcell(tail, float("nan")))])

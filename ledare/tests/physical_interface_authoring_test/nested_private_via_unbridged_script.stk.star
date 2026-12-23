@@ -9,15 +9,15 @@ def inner():
     Returns:
       The private physical interface whose unbridged union lacks an external bridge.
     """
-    stage = cells("stage", "X1")
+    stage = cell("stage", part("X1"))
     placed = place_rows([stage])
-    x1 = placed.instance("X1")
+    x1 = placed.cell(part("X1"))
     return interface(
         ports = [
-            port("a", x1.port("a").site()),
-            port("y", x1.port("y").site()),
-            port("vdd", union(x1.port("vdd").site("left"), x1.port("vdd").site("right"))),
-            port("vss", x1.port("vss").site()),
+            expose(port("a"), x1.port("a").site()),
+            expose(port("y"), x1.port("y").site()),
+            expose(port("vdd"), union(x1.port("vdd").site("left"), x1.port("vdd").site("right"))),
+            expose(port("vss"), x1.port("vss").site()),
         ],
     )
 
@@ -27,9 +27,9 @@ def outer():
     Returns:
       The private physical interface exposing the M2 feed whose landing fails external wiring.
     """
-    stage = cells("stage", inner)
+    stage = cell("stage", subcell(inner))
     placed = place_rows([stage])
-    inst = placed.instance(inner)
+    inst = placed.cell(subcell(inner))
     supply = terminal("vdd_t", source = inst.port("vdd").site())
     v = land("v", supply, top = "m2")
     feed = segment(
@@ -42,10 +42,10 @@ def outer():
     statement(line_at(midline(feed), x = 0))
     return interface(
         ports = [
-            port("a", inst.port("a").site()),
-            port("y", inst.port("y").site()),
-            port("vdd", run(feed)),
-            port("vss", inst.port("vss").site()),
+            expose(port("a"), inst.port("a").site()),
+            expose(port("y"), inst.port("y").site()),
+            expose(port("vdd"), run(feed)),
+            expose(port("vss"), inst.port("vss").site()),
         ],
     )
 
@@ -55,14 +55,14 @@ def layout():
     Returns:
       The authored physical interface forwarding `outer`'s ports.
     """
-    stage = cells("stage", outer)
+    stage = cell("stage", subcell(outer))
     placed = place_rows([stage])
-    inst = placed.instance(outer)
+    inst = placed.cell(subcell(outer))
     return interface(
         ports = [
-            port("a", inst.port("a").site()),
-            port("y", inst.port("y").site()),
-            port("vdd", inst.port("vdd").site()),
-            port("vss", inst.port("vss").site()),
+            expose(port("a"), inst.port("a").site()),
+            expose(port("y"), inst.port("y").site()),
+            expose(port("vdd"), inst.port("vdd").site()),
+            expose(port("vss"), inst.port("vss").site()),
         ],
     )

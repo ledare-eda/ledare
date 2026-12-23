@@ -27,7 +27,7 @@ pub(super) enum PortEntry {
     Forward(Forward),
 }
 
-/// A port of `port(...)`, with its sites' access expressions.
+/// A port of `expose(...)`, with its sites' access expressions.
 pub(super) struct ExplicitPort {
     name: String,
     named_sites: bool,
@@ -53,7 +53,7 @@ impl PortEntry {
 
     fn source_desc(&self) -> String {
         match self {
-            PortEntry::Explicit(port) => format!("port({:?}, ...)", port.name),
+            PortEntry::Explicit(port) => format!("expose(port({:?}), ...)", port.name),
             PortEntry::Forward(forward) => forward.source_desc(),
         }
     }
@@ -244,12 +244,12 @@ fn check_destinations(
 fn undeclared_port_message(inputs: &Inputs, port: &str) -> String {
     if inputs.part().is_some() {
         format!(
-            "crossing net {port:?} of this private subcell has no active `port(...)` or \
+            "crossing net {port:?} of this private subcell has no active `expose(...)` or \
              `forward(...)` declaration in the returned `interface`"
         )
     } else {
         format!(
-            "port {port:?} of module {:?} has no `port(...)` or `forward(...)` declaration in the \
+            "port {port:?} of module {:?} has no `expose(...)` or `forward(...)` declaration in the \
              returned `interface`",
             inputs.module().name
         )
@@ -257,7 +257,7 @@ fn undeclared_port_message(inputs: &Inputs, port: &str) -> String {
 }
 
 /// The `connect(...)` requirements of each port, which must be one that a
-/// `port(...)` declares.
+/// `expose(...)` declares.
 fn connects_by_port(
     recorder: &Recorder,
     iface: &RecordedInterface,
@@ -278,7 +278,7 @@ fn connects_by_port(
             Some(first) if first.is_forward => errors.push(Diagnostic::at(
                 &decl.place,
                 format!(
-                    "`connect({port:?}, ...)` cannot attach a local requirement to forwarded port \
+                    "`connect(port({port:?}), ...)` cannot attach a local requirement to forwarded port \
                      {port:?} ({}): whole-pin forwards inherit the child's connection \
                      requirements unchanged",
                     first.desc
@@ -386,7 +386,7 @@ pub(super) fn author_ports(
     }
 }
 
-/// Resolves the sites of a `port(...)`. A leaf that doesn't resolve is an
+/// Resolves the sites of an `expose(...)`. A leaf that doesn't resolve is an
 /// error and is left out.
 fn author_explicit_port(
     scope: Scope<'_>,

@@ -7,11 +7,11 @@ circuit hasn't it, before the row's contacts of it are sought."""
 def layout():
     pair = row("pair", "M1 M2", sd = "up")
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         pair,
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
 
-    contacts(pair, "typo")
+    contacts(pair, net("typo"))

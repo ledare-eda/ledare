@@ -11,9 +11,9 @@ def core():
 def layout():
     """The rest, the pair's subcell among it."""
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
-        cells("cores", core),
+        cell("cores", subcell(core)),
         row("tail", "M0", sd = "up"),
         resistors("bias", "R0 R1 R2", tap = "down"),
         capacitors("cap", "C0", contacts = "left"),

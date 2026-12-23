@@ -4,19 +4,22 @@
 use std::collections::BTreeSet;
 
 use super::*;
-use crate::testing::{error, top_level};
+use crate::testing::{BOUND, ROWS, error, program, top_level};
 
 /// The words of a host's own, beside every host's (`p`, `value_in`) and
 /// Starlark's: these, the rows' (rows.rs, frames.rs), the rows of cells'
 /// (cells.rs), the routing's (routing.rs, images.rs, correspondences.rs),
 /// the holds' (holds.rs) and the statements' (stating.rs), every one that a
 /// script is given.
-const WORDS: [&str; 74] = [
+const WORDS: [&str; 77] = [
     "pdk",
     "rules",
     "matched_nets",
     "port_group",
-    "instance",
+    "net",
+    "pin",
+    "part",
+    "port",
     "row",
     "rail",
     "resistors",
@@ -27,6 +30,7 @@ const WORDS: [&str; 74] = [
     "exact_gap",
     "place_rows",
     "frame",
+    "cell",
     "cells",
     "subcell",
     "left",
@@ -72,13 +76,12 @@ const WORDS: [&str; 74] = [
     "site",
     "run",
     "union",
-    "port",
+    "expose",
     "forward",
     "forward_group",
     "connect",
     "continuable",
     "reaches",
-    "reaches_group",
     "axis",
     "midline",
     "landmark",
@@ -111,9 +114,12 @@ fn the_reading_words_refuse_their_arguments_in_their_words() {
             "rules(grid = 5)",
             "`rules` takes no `grid`: it takes no keywords",
         ),
-        ("matched_nets(1)", "`net` is an int: a net's name, a str"),
         (
-            "matched_nets(\"outp\", why = 1)",
+            "matched_nets(net(1))",
+            "`net` takes a name, a str, and is given an int",
+        ),
+        (
+            "matched_nets(net(\"outp\"), why = 1)",
             "`matched_nets` takes no `why`: it takes no keywords",
         ),
         (
@@ -130,16 +136,16 @@ fn the_reading_words_refuse_their_arguments_in_their_words() {
         ),
         (
             "port_group(1)",
-            "`name` is an int: a port group's name, a str",
+            "`port_group` takes a name, a str, and is given an int",
         ),
         (
             "port_group(\"g\", why = 1)",
             "`port_group` takes no `why`: it takes no keywords",
         ),
-        ("instance(1)", "`name` is an int: an instance's name, a str"),
+        ("part(1)", "`part` takes a name, a str, and is given an int"),
         (
-            "instance(\"XP\", why = 1)",
-            "`instance` takes no `why`: it takes no keywords",
+            "part(\"XP\", why = 1)",
+            "`part` takes no `why`: it takes no keywords",
         ),
     ] {
         let shown = error(&top_level(script));
@@ -403,8 +409,8 @@ fn port_group_and_instance_port_group_read_declared_groups_without_placement() {
     // Direct schematic instance handle works before place_rows, keeps local .name/.complement,
     // exposes selector-ready .pin, resolves .net == None for open pins, and keeps tied pins as two records.
     let inst = concat!(
-        "xp = instance(\"XP\")\n",
-        "xn = instance(\"XN\")\n",
+        "xp = part(\"XP\")\n",
+        "xn = part(\"XN\")\n",
         "xp_bp = xp.port_group(\"bottom_plates\")\n",
         "xn_bp = xn.port_group(\"bottom_plates\")\n",
         "xp_clk = xp.port_group(\"clocks\")\n",
@@ -415,9 +421,9 @@ fn port_group_and_instance_port_group_read_declared_groups_without_placement() {
     );
     assert_eq!(
         run_top(inst),
-        "test.stk.star:6:1: fail: (\"XP\", \"b0\", \"b0p\", \"XP.b0\", \
-         \"bottom_plates\", \"bd\", None, \"XP.bd\") | \
-         [(\"b0\", \"tied\", \"XN.b0\"), (\"b1\", \"tied\", \"XN.b1\")] | \
+        "test.stk.star:6:1: fail: (\"XP\", \"b0\", net(\"b0p\"), \
+         pin(\"XP.b0\"), \"bottom_plates\", \"bd\", None, pin(\"XP.bd\")) | \
+         [(\"b0\", net(\"tied\"), pin(\"XN.b0\")), (\"b1\", net(\"tied\"), pin(\"XN.b1\"))] | \
          (\"bd\", None, \"clkb\") | [\"name\", \"port_group\"]"
     );
 
@@ -428,53 +434,56 @@ fn port_group_and_instance_port_group_read_declared_groups_without_placement() {
          'positive', 'negative', 'topp')"
     );
     assert_eq!(
-        run_top("instance(\"XZ\")\n"),
-        "test.stk.star:1:1: top_dac has no instance 'XZ' (available instances: 'XP', 'XN')"
+        run_top("part(\"XZ\")\n"),
+        "test.stk.star:1:1: `part(\"XZ\")`: top_dac has no part \"XZ\": the nearest is `XN`"
     );
     assert_eq!(
-        run_top("instance(\"XP\").port_group(\"missing\")\n"),
+        run_top("part(\"XP\").port_group(\"missing\")\n"),
         "test.stk.star:1:1: instance 'XP' (array) has no port group 'missing' (available port \
          groups: 'bottom_plates', 'clocks')"
     );
     assert_eq!(
-        run_top("instance(\"XP\").port_group(1)\n"),
+        run_top("part(\"XP\").port_group(1)\n"),
         "test.stk.star:1:1: `name` is an int: a port group's name, a str"
     );
     assert_eq!(
-        run_top("instance(\"XP\").port_group(\"clocks\", extra = 1)\n"),
+        run_top("part(\"XP\").port_group(\"clocks\", extra = 1)\n"),
         "test.stk.star:1:1: `port_group` takes no `extra`: it takes no keywords"
     );
 
-    // Passing a port-group list where a net name is expected is a type error.
-    let list_as_net = concat!(
+    // A port group where a net is expected is refused by its kind.
+    let group_as_net = concat!(
         "def layout():\n",
         "    r = row(\"r\", \"M1\", sd = \"up\")\n",
-        "    place_rows([r, rail(\"gnd\", \"vss\")])\n",
+        "    place_rows([r, rail(\"gnd\", net(\"vss\"))])\n",
         "    contacts(r, port_group(\"positive\"))\n",
     );
     assert!(
-        run_script(list_as_net).contains("is a list: a net's name, a str"),
+        run_script(group_as_net).contains(
+            "`contacts`'s `net` takes a net, and `port_group(\"positive\")` is a port group"
+        ),
         "{}",
-        run_script(list_as_net)
+        run_script(group_as_net)
     );
-    let list_as_contact_set = concat!(
+    let group_as_contact_set = concat!(
         "def layout():\n",
-        "    contact_set(cells(\"r\", \"XN\"), port_group(\"positive\"))\n",
+        "    contact_set(cell(\"r\", part(\"XN\")), port_group(\"positive\"))\n",
     );
     assert!(
-        run_script(list_as_contact_set).contains("is a list: a net's name, a str"),
+        run_script(group_as_contact_set).contains(
+            "`contact_set`'s `net` takes a net, and `port_group(\"positive\")` is a port group"
+        ),
         "{}",
-        run_script(list_as_contact_set)
+        run_script(group_as_contact_set)
     );
 
-    // Passing a group name string where a net is expected:
-    // - same-spelled real net "topp" resolves normally (no group error);
-    // - missing net "positive" gets the "is a port group, not a net" hint!
+    // `net` of a group's name says that it is a group's, but where a net has
+    // the name too, `topp`, it is the net.
     let group_name_as_net = concat!(
         "def layout():\n",
         "    r = row(\"r\", \"M1\", sd = \"up\")\n",
-        "    place_rows([r, rail(\"gnd\", \"vss\")])\n",
-        "    contacts(r, \"positive\")\n",
+        "    place_rows([r, rail(\"gnd\", net(\"vss\"))])\n",
+        "    contacts(r, net(\"positive\"))\n",
     );
     assert!(
         run_script(group_name_as_net)
@@ -485,8 +494,8 @@ fn port_group_and_instance_port_group_read_declared_groups_without_placement() {
     let same_spelled_real_net = concat!(
         "def layout():\n",
         "    r = row(\"r\", \"M1\", sd = \"up\")\n",
-        "    place_rows([r, rail(\"gnd\", \"vss\")])\n",
-        "    c = contacts(r, \"topp\")\n",
+        "    place_rows([r, rail(\"gnd\", net(\"vss\"))])\n",
+        "    c = contacts(r, net(\"topp\"))\n",
         "    fail(repr(len(c)))\n",
     );
     assert!(
@@ -520,11 +529,11 @@ fn instance_port_group_order_is_invariant_under_mirrored_cell_placement() {
 
     let script = concat!(
         "def layout():\n",
-        "    before_p = [(p.name, p.net, p.pin) for p in instance(\"XP\").port_group(\"pins\")]\n",
-        "    before_n = [(p.name, p.net, p.pin) for p in instance(\"XN\").port_group(\"pins\")]\n",
-        "    place_rows([cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])])\n",
-        "    after_p = [(p.name, p.net, p.pin) for p in instance(\"XP\").port_group(\"pins\")]\n",
-        "    after_n = [(p.name, p.net, p.pin) for p in instance(\"XN\").port_group(\"pins\")]\n",
+        "    before_p = [(p.name, p.net, p.pin) for p in part(\"XP\").port_group(\"pins\")]\n",
+        "    before_n = [(p.name, p.net, p.pin) for p in part(\"XN\").port_group(\"pins\")]\n",
+        "    place_rows([cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])])\n",
+        "    after_p = [(p.name, p.net, p.pin) for p in part(\"XP\").port_group(\"pins\")]\n",
+        "    after_n = [(p.name, p.net, p.pin) for p in part(\"XN\").port_group(\"pins\")]\n",
         "    if before_p != after_p or before_n != after_n:\n",
         "        fail(\"order changed under placement\")\n",
         "    if [p[0] for p in after_p] != [p[0] for p in after_n]:\n",
@@ -538,4 +547,78 @@ fn instance_port_group_order_is_invariant_under_mirrored_cell_placement() {
     let rendered = diags[0].render(crate::testing::NAME, script);
     let expected = format!("fail: ok:{}", expected_names.join(","));
     assert!(rendered.contains(&expected), "{rendered}");
+}
+
+/// The nets that a script reads of what is placed, by whichever way, and the
+/// ones that it names are one value, and a comparison of one with a string is
+/// refused, so that a choice by a net's name can't be missed.
+#[test]
+fn a_placed_net_is_the_net_that_the_script_names_and_no_string() {
+    let shown = |body: &str| {
+        error(&program(&format!(
+            "{BOUND}; rows = place_rows({ROWS})\n\
+             pin_net = rows.pins[\"ground.rail\"].net\n\
+             [source] = [c for c in contacts(tail, net(\"vss\"))][:1]\n\
+             SUPPLIES = [net(\"vdd\"), net(\"vss\")]\n{body}\n"
+        )))
+    };
+    let widths = shown(
+        "fail([1000 if n in SUPPLIES else 380 for n in (pin_net, source.net, net(\"bias\"))], \
+         {source.net: 1}[pin_net], matched_nets(net(\"outp\")).b == net(\"outn\"))",
+    );
+    assert!(
+        widths.ends_with("fail: [1000, 1000, 380] 1 True"),
+        "{widths}"
+    );
+    for compared in [
+        "source.net in [\"vdd\", \"vss\"]",
+        "pin_net == \"vss\"",
+        "\"vss\" != source.net",
+        "\"vss\" not in SUPPLIES",
+        "pin_net in {\"vss\": 1}",
+    ] {
+        let refused = shown(compared);
+        assert!(
+            refused.contains("is a net, which no str equals: compare it with a reference"),
+            "{compared}: {refused}"
+        );
+    }
+}
+
+/// A part that isn't the kind of part that a word reads is refused by what
+/// it is.
+#[test]
+fn a_device_is_no_block_to_look_into() {
+    for (statement, message) in [
+        (
+            "part(\"M1/M2\")",
+            "`part(\"M1/M2\")`: M1 is a device of fixture, and a path goes through blocks alone",
+        ),
+        (
+            "part(\"M1\").port_group(\"bits\")",
+            "`part(\"M1\")` is a device, and port groups belong to blocks",
+        ),
+        (
+            "rows.cell(part(\"M1\"))",
+            "`placed.cell(part(\"M1\"))`: \"M1\" is a device, and a row of cells places instances \
+             of blocks",
+        ),
+        (
+            "spacing((net(\"outp\"),), [net(\"outn\")], times = 2)",
+            "`spacing`'s `a` takes a list of nets, not a tuple",
+        ),
+    ] {
+        let shown = error(&program(&format!(
+            "{BOUND}; rows = place_rows({ROWS})\n{statement}\n"
+        )));
+        assert!(shown.ends_with(message), "{statement}: {shown}");
+    }
+    let nested =
+        crate::testing::matched_dac_outcome(&top_level("part(\"XC/M1\").port_group(\"bits\")"));
+    assert!(
+        nested.contains(
+            "`part(\"XC/M1\")` is inside another block, which alone names its connections"
+        ),
+        "{nested}"
+    );
 }

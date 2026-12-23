@@ -6,18 +6,18 @@ the tail's."""
 
 def layout():
     rows = place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 M2", sd = "up"),
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
     ground = rows.pins["ground.rail"]
     fail("\n".join([
         "%d pins" % len(rows.pins),
         "%s of %s on %s: %d %d %d %d, centre %d %d" % (
             ground.name,
-            ground.net,
+            ground.net.name,
             ground.layer,
             ground.rect.x0,
             ground.rect.y0,

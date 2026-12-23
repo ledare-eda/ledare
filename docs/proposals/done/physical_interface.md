@@ -43,7 +43,7 @@ guides ([stick_format.md](../../stick_format.md),
 Unchecked projections remain only for `ExternalGds` (which publication and child
 validation unconditionally refuse). Syntax renames such as `expose(port(...))`
 and `reaches(port_group(...))` are intentionally deferred to the separate
-[explicit references proposal](../explicit_references.md).
+[explicit references proposal](explicit_references.md).
 
 Review the [complete layout examples](physical_interface_examples.md) alongside
 the six design cases. The [implementation study](physical_interface_checks.md)

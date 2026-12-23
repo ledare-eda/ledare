@@ -495,7 +495,7 @@ rust_test(
 )
 
 # The kinds of reference that an author writes, `net("tail")`
-# (reference_kinds.rs; proposals/explicit_references.md), the crate
+# (reference_kinds.rs; proposals/done/explicit_references.md), the crate
 # `reference_kinds`: each kind's word, its names' form and its refusals, which
 # the readers of the declarative formats (//ledare/file_format/formulas) and
 # the hosts of scripts (//ledare/procedural) share. It resolves nothing, so it

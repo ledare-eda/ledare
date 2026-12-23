@@ -13,7 +13,7 @@ rules between their shapes, their gap unpinned, as any two rows do.
 
 def layout():
     """The rows of cells and the line-up."""
-    comparator = cells("comparator", "XC")
-    arrays = cells("arrays", "XP | XN", mirrored = ["XP"])
-    line_up(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))
+    comparator = cell("comparator", part("XC"))
+    arrays = cells("arrays", "XP | XN", mirrored = [part("XP")])
+    line_up(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp")))
     place_rows([comparator, arrays])

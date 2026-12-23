@@ -29,7 +29,7 @@ fn graph(holds: &str) -> String {
 /// A column on m3 from a via over `pair`'s outn contact up to the cell's
 /// top edge, as a script draws one, and the via: `column` and `foot`.
 const COLUMN: &str = "\
-[outn] = contacts(pair, \"outn\")
+[outn] = contacts(pair, net(\"outn\"))
 reach = access(\"reach\", outn, layer = \"m2\", side = \"up\")
 foot = via(\"foot\", bottom = \"m2\", top = \"m3\", at = reach.landing)
 edge = boundary(\"edge\", layer = \"m3\", side = \"top\")
@@ -248,8 +248,8 @@ fn a_column_is_held_within_a_rows_bound_by_its_points_and_a_landing_at_a_rails_e
         "  within(\"strap_ground\", \"native.ground.rail\", end = \"right\", layers = [\"m1\"]): \
          test.stk.star:13:5: the hold of `strap_ground` within `native.ground.rail` on m1, \
          flush with its right edge, as `within` states it\n",
-        "  row.loads: test.stk.star:2:39: the bound of the row `loads`, as the rows place it\n",
-        "  native.ground.rail: test.stk.star:2:161: the rail of the row `ground`, as the rows \
+        "  row.loads: test.stk.star:2:44: the bound of the row `loads`, as the rows place it\n",
+        "  native.ground.rail: test.stk.star:2:166: the rail of the row `ground`, as the rows \
          place it\n",
     ] {
         assert!(shown.contains(line), "{line}\n{shown}");
@@ -267,7 +267,7 @@ fn an_order_of_their_own_shapes_names_a_contacts_support() {
          native.pair.outp.sd.3, own, labelled \n",
         "  above(column, native.pair.outp.sd.3, layers = [m3]): column above \
          native.pair.outp.sd.3 on m3, labelled \n",
-        "  native.pair.outp.sd.3: test.stk.star:2:82: the support of the rows' pin \
+        "  native.pair.outp.sd.3: test.stk.star:2:87: the support of the rows' pin \
          `pair.outp.sd.3`, as the rows place it\n",
     ] {
         assert!(shown.contains(line), "{line}\n{shown}");
@@ -318,10 +318,10 @@ fn alike_is_stated_after_the_vias_cuts() {
 /// `place_rows`.
 fn dac(body: &str) -> String {
     let mut text = String::from(
-        "def layout():\n    comparator = cells(\"comparator\", \"XC\")\n    arrays = \
-         cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n    meet(contact_set(comparator, \
-         \"topp\"), contact_set(left(arrays), \"topp\"))\n    \
-         meet(contact_set(comparator, \"topn\"), contact_set(right(arrays), \"topn\"))\n    \
+        "def layout():\n    comparator = cell(\"comparator\", part(\"XC\"))\n    arrays = \
+         cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n    meet(contact_set(comparator, \
+         net(\"topp\")), contact_set(left(arrays), net(\"topp\")))\n    \
+         meet(contact_set(comparator, net(\"topn\")), contact_set(right(arrays), net(\"topn\")))\n    \
          place_rows([comparator, arrays], gaps = [exact_gap(comparator, arrays, 0)])\n",
     );
     for line in body.lines() {
@@ -334,8 +334,8 @@ fn dac(body: &str) -> String {
 
 #[test]
 fn an_order_names_a_cell_pin_that_only_interface_takes_by_its_support() {
-    let pins = "pins = contacts(comparator, \"vdd\")\nj = junction(\"j\", layer = \"m3\")";
-    let ret = "return interface(ports = [port(\"vdd\", pins[0])])";
+    let pins = "pins = contacts(comparator, net(\"vdd\"))\nj = junction(\"j\", layer = \"m3\")";
+    let ret = "return interface(ports = [expose(port(\"vdd\"), pins[0])])";
     let refused = dac_outcome(&dac(&format!("{pins}\nleft_of(j, pins[0])\n{ret}")));
     assert!(
         refused.contains(
@@ -360,8 +360,8 @@ fn an_order_names_a_cell_pin_that_only_interface_takes_by_its_support() {
 
 #[test]
 fn a_distance_of_a_cell_pin_that_only_interface_takes_is_refused_saying_to_route_to_it() {
-    let pins = "pins = contacts(comparator, \"vdd\")\nj = junction(\"j\", layer = \"m3\")";
-    let ret = "return interface(ports = [port(\"vdd\", pins[0])])";
+    let pins = "pins = contacts(comparator, net(\"vdd\"))\nj = junction(\"j\", layer = \"m3\")";
+    let ret = "return interface(ports = [expose(port(\"vdd\"), pins[0])])";
     let refused = dac_outcome(&dac(&format!(
         "{pins}\nmax_centre_distance(pins[0], j, 100)\n{ret}"
     )));

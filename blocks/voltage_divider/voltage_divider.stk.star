@@ -32,8 +32,8 @@ def _end(unit, end, name = None):
     """
     return terminal(name or unit + "." + end, source = "chain.%s.%s" % (unit, end))
 
-def _strap(net, landing, side, width):
-    """`net`'s pin, an m3 strap from the cell's bottom edge to its top.
+def _strap(signal, landing, side, width):
+    """`signal`'s pin, an m3 strap from the cell's bottom edge to its top.
 
     It stands `side` of the row, "left" or "right", joined at a junction on
     m3 to `landing`, a via that rises to m3 from the chain; gives its piece
@@ -41,23 +41,23 @@ def _strap(net, landing, side, width):
     that the order that keeps it beside the row holds its own metal alone,
     as no via's pads stand at its ends.
     """
-    joint = junction(net + "_pin.joint", layer = "m3")
+    joint = junction(signal + "_pin.joint", layer = "m3")
     if side == "left":
-        segment(net + "_strap", joint, landing, layer = "m3", direction = "right", min_width = width)
+        segment(signal + "_strap", joint, landing, layer = "m3", direction = "right", min_width = width)
     else:
-        segment(net + "_strap", landing, joint, layer = "m3", direction = "right", min_width = width)
+        segment(signal + "_strap", landing, joint, layer = "m3", direction = "right", min_width = width)
     segment(
-        net + "_pin.below",
-        boundary(net + "_pin.bottom", layer = "m3", side = "bottom"),
+        signal + "_pin.below",
+        boundary(signal + "_pin.bottom", layer = "m3", side = "bottom"),
         joint,
         layer = "m3",
         direction = "up",
         min_width = width,
     )
     above = segment(
-        net + "_pin.above",
+        signal + "_pin.above",
         joint,
-        boundary(net + "_pin.top", layer = "m3", side = "top"),
+        boundary(signal + "_pin.top", layer = "m3", side = "top"),
         layer = "m3",
         direction = "up",
         min_width = width,
@@ -214,18 +214,18 @@ def _chain_on_m2(chain):
     return vin, out, vss
 
 def layout():
-    chain = resistors("chain", " ".join(units), tap = "down", turned = turned)
+    chain = resistors("chain", " ".join(units), tap = "down", turned = [part(unit) for unit in turned])
     place_rows([chain])
     vin, out, vss = _chain_on_m2(chain) if pdk() == "gf180mcuD" else _chain_on_m1(chain)
     return interface(
         ports = [
-            port("vin", run(vin)),
-            port("out", out),
-            port("vss", run(vss)),
+            expose(port("vin"), run(vin)),
+            expose(port("out"), out),
+            expose(port("vss"), run(vss)),
         ],
         guarantees = [
-            reaches("vin", to = ["top", "bottom"]),
-            reaches("out", to = out_side),
-            reaches("vss", to = ["top", "bottom"]),
+            reaches(port("vin"), to = ["top", "bottom"]),
+            reaches(port("out"), to = out_side),
+            reaches(port("vss"), to = ["top", "bottom"]),
         ],
     )

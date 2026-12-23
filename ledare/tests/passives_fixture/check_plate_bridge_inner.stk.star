@@ -17,7 +17,7 @@ def layout():
     """
     child = cells("child", "X1 X2")
     place_rows([child])
-    left, right = contacts(child, "vss")
+    left, right = contacts(child, net("vss"))
     j1 = junction("left", layer = BOTTOM)
     j2 = junction("right", layer = BOTTOM)
     segment("stub1", left, j1, layer = BOTTOM, direction = "down")
@@ -25,7 +25,7 @@ def layout():
     both = segment("both", j1, j2, layer = BOTTOM, direction = "right")
     return interface(
         ports = [
-            port(name, contacts(child, name)[0])
+            expose(port(name), contacts(child, net(name))[0])
             for name in ["b1", "b2", "p1", "p2", "n1", "n2"]
-        ] + [port("vss", both)],
+        ] + [expose(port("vss"), both)],
     )

@@ -164,8 +164,9 @@ fn required_named(
     named(call, &format!("`{keyword}`"), value, kind)
 }
 
-/// The pin `pin` of the part `part`, on `value`: a net, or `no_connect()`'s value, which puts it on a net of its own, the name that
-/// it gives or `<part>.<pin>`.
+/// The pin `pin` of the part `part`, on `value`: a net, or `no_connect()`'s
+/// value, which puts it on a net of its own, by the name that it gives or
+/// `<part>.<pin>`.
 fn pin(call: &Call, part: &Name, pin: &str, value: Value) -> starlark::Result<proto::Pin> {
     if let Some(open) = NoConnectValue::from_value(value) {
         return Ok(schematic_words::open_pin(part, pin, open.name.clone()));

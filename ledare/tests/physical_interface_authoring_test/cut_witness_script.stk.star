@@ -11,8 +11,8 @@ def inner():
     """
     stages = cells("stages", "X1 X2")
     placed = place_rows([stages])
-    x1 = placed.instance("X1")
-    x2 = placed.instance("X2")
+    x1 = placed.cell(part("X1"))
+    x2 = placed.cell(part("X2"))
 
     v_mid_l = land("v_mid_l", terminal("t_mid_l", source = x1.port("y").site()), top = "m4")
     v_mid_r = land("v_mid_r", terminal("t_mid_r", source = x2.port("a").site()), top = "m4")
@@ -26,10 +26,10 @@ def inner():
 
     return interface(
         ports = [
-            port("a", x1.port("a").site()),
-            port("y", x2.port("y").site()),
-            port("vdd", union(x1.port("vdd").site(), x2.port("vdd").site())),
-            port("vss", x1.port("vss").site()),
+            expose(port("a"), x1.port("a").site()),
+            expose(port("y"), x2.port("y").site()),
+            expose(port("vdd"), union(x1.port("vdd").site(), x2.port("vdd").site())),
+            expose(port("vss"), x1.port("vss").site()),
         ],
     )
 
@@ -39,9 +39,9 @@ def layout():
     Returns:
       The authored physical interface exporting the M2 `vdd` feed.
     """
-    stage = cells("stage", inner)
+    stage = cell("stage", subcell(inner))
     placed = place_rows([stage])
-    inst = placed.instance(inner)
+    inst = placed.cell(subcell(inner))
     supply = terminal("vdd_t", source = inst.port("vdd").site())
     v = land("v", supply, top = "m2")
     feed = segment(
@@ -54,9 +54,9 @@ def layout():
     statement(line_at(midline(feed), x = {"gf180mcuD": 0, "sky130A": 260}[pdk()]))
     return interface(
         ports = [
-            port("a", inst.port("a").site()),
-            port("y", inst.port("y").site()),
-            port("vdd", run(feed)),
-            port("vss", inst.port("vss").site()),
+            expose(port("a"), inst.port("a").site()),
+            expose(port("y"), inst.port("y").site()),
+            expose(port("vdd"), run(feed)),
+            expose(port("vss"), inst.port("vss").site()),
         ],
     )

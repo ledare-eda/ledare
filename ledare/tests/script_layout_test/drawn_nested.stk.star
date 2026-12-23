@@ -21,15 +21,15 @@ _NETS = ["inp", "inn", "outn", "outp", "vss"]
 # fits exactly.
 PIN_WIDTH = {"gf180mcuD": 0, "sky130A": 330}[pdk()]
 
-def _gate(net, terminal):
-    """The gate `terminal` of `net`, reached on m3 above the row.
+def _gate(signal, terminal):
+    """The gate `terminal` of `signal`, reached on m3 above the row.
 
     Gives its access and its column up to the cell's top edge.
     """
-    reach = access(net + "_reach", terminal, layer = "m3", side = "up")
-    top = boundary(net + "_top", layer = "m3", side = "top")
+    reach = access(signal + "_reach", terminal, layer = "m3", side = "up")
+    top = boundary(signal + "_top", layer = "m3", side = "top")
     column = segment(
-        net + "_column",
+        signal + "_column",
         reach.landing,
         top,
         layer = "m3",
@@ -38,8 +38,8 @@ def _gate(net, terminal):
     )
     return reach, column
 
-def _drain(net, drains):
-    """The drain's contacts `drains`, of `net`, left below the row.
+def _drain(signal, drains):
+    """The drain's contacts `drains`, of `signal`, left below the row.
 
     A drain of several contacts is collected on m2 and landed up to m3 on
     its track, one of a contact is reached on m3: a choice by the sizes,
@@ -47,16 +47,16 @@ def _drain(net, drains):
     foot on m3 and its column down from the foot to the cell's bottom edge.
     """
     if len(drains) > 1:
-        track = collect(net + "_track", drains, layer = "m2", side = "down")
-        foot = land(net + "_foot", track, top = "m3")
+        track = collect(signal + "_track", drains, layer = "m2", side = "down")
+        foot = land(signal + "_foot", track, top = "m3")
         made = [track, foot]
     else:
-        reach = access(net + "_reach", drains[0], layer = "m3", side = "down")
+        reach = access(signal + "_reach", drains[0], layer = "m3", side = "down")
         foot = reach.landing
         made = [reach]
-    bottom = boundary(net + "_bottom", layer = "m3", side = "bottom")
+    bottom = boundary(signal + "_bottom", layer = "m3", side = "bottom")
     column = segment(
-        net + "_column",
+        signal + "_column",
         foot,
         bottom,
         layer = "m3",
@@ -72,16 +72,16 @@ def pair():
       The authored physical interface.
     """
     pair_row = row("pair", "M1 | M2", sd = "down")
-    ground_row = rail("ground", "vss")
+    ground_row = rail("ground", net("vss"))
     place_rows([
         pair_row,
         ground_row,
     ])
 
-    [inp] = gate(pair_row, "inp")
-    [inn] = gate(pair_row, "inn")
-    outn = contacts(pair_row, "outn")
-    outp = contacts(pair_row, "outp")
+    [inp] = gate(pair_row, net("inp"))
+    [inn] = gate(pair_row, net("inn"))
+    outn = contacts(pair_row, net("outn"))
+    outp = contacts(pair_row, net("outp"))
 
     gate_reach, gate_column = _gate("inp", inp)
     drain_made, foot, drain_column = _drain("outn", outn)
@@ -98,9 +98,9 @@ def pair():
     )
 
     # Each source contact strapped down to a pin of its own on the tap's rail.
-    for i, contact in enumerate(contacts(pair_row, "vss")):
-        pin = terminal("vss_rail%d" % i, source = "ground.rail")
-        segment("vss_strap%d" % i, contact, pin, layer = "m1", direction = "down")
+    for i, contact in enumerate(contacts(pair_row, net("vss"))):
+        at_pin = terminal("vss_rail%d" % i, source = "ground.rail")
+        segment("vss_strap%d" % i, contact, at_pin, layer = "m1", direction = "down")
 
     # The ground's column, beyond the row's right end, from a via on an m1
     # extension that continues the tap's rail up to the cell's top edge, its
@@ -135,24 +135,24 @@ def pair():
     # The drains' tracks keep the PDK's least space on m3, a relaxation of each
     # drain stated by a call of its own, its image's after it, which the host
     # checks after the run and the drawing states with the others in one call.
-    allow_min_space(nets = ["outn"], layers = ["m3"], why = "the fixture's drains keep the least space")
-    allow_min_space(nets = ["outp"], layers = ["m3"], why = "the fixture's drains keep the least space")
+    allow_min_space(nets = [net("outn")], layers = ["m3"], why = "the fixture's drains keep the least space")
+    allow_min_space(nets = [net("outp")], layers = ["m3"], why = "the fixture's drains keep the least space")
     return interface(
         ports = [
-            port("inp", gate_column),
-            port("inn", side.counterpart(gate_column)),
-            port("outn", drain_column),
-            port("outp", side.counterpart(drain_column)),
-            port("vss", ground),
+            expose(port("inp"), gate_column),
+            expose(port("inn"), side.counterpart(gate_column)),
+            expose(port("outn"), drain_column),
+            expose(port("outp"), side.counterpart(drain_column)),
+            expose(port("vss"), ground),
         ],
     )
 
 def outer():
     """The pair's subcell, mirrored, and each of its pins passed through."""
-    core = cells("core", pair, mirrored = ["pair"])
+    core = cell("core", subcell(pair), mirrored = True)
     place_rows([core])
     return interface(
-        ports = [port(net, contacts(core, net)[0]) for net in _NETS],
+        ports = [expose(port(signal), contacts(core, net(signal))[0]) for signal in _NETS],
     )
 
 def layout():
@@ -166,14 +166,14 @@ def layout():
         # draws the pair, `pair` a helper there, and places no subcell.
         iface = pair()
     else:
-        whole = cells("whole", outer)
+        whole = cell("whole", subcell(outer))
         place_rows([whole])
         iface = interface(
-            ports = [port(net, contacts(whole, net)[0]) for net in _NETS],
+            ports = [expose(port(signal), contacts(whole, net(signal))[0]) for signal in _NETS],
         )
 
     # The same metal over the pair's gates, which `pair`, two levels down,
     # draws: the block's own layout may state it of a group that its
     # subcells draw, as its cell holds every subcell's gates.
-    same_metal(["M1", "M2"], coverage = "equal")
+    same_metal([part("M1"), part("M2")], coverage = "equal")
     return iface

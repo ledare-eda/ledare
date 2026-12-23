@@ -11,8 +11,8 @@ def tail(**more):
     Args:
       **more: keywords.
     """
-    place_rows([row("tail", "M0", sd = "up"), rail("ground", "vss")])
+    place_rows([row("tail", "M0", sd = "up"), rail("ground", net("vss"))])
 
 def layout():
     """The tail's call."""
-    place_rows([cells("tails", subcell(tail, **{"a.b": 0}))])
+    place_rows([cell("tails", subcell(tail, **{"a.b": 0}))])

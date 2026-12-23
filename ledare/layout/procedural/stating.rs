@@ -31,6 +31,7 @@ use graph_rust_proto::ledare::routing::{Graph, SameMetal, Spacing, Width, same_m
 use procedural_host::{
     Call, Diagnostic, Keywords, Place, described, known_keywords, listed, str_of, strs,
 };
+use reference_kinds::{Kind as Reference, Reach};
 use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
 use starlark::starlark_module;
@@ -42,6 +43,7 @@ use statements::{Coverage, Relaxed, Stated, Value as Written, Written as Stateme
 use crate::handles::thing_of;
 use crate::host::{Inputs, Layout, stating};
 use crate::recorder::{AtVias, Goes, PathsStated, Recorder, Stating};
+use crate::references::{name_of, names_of};
 use crate::rows::row_named;
 use crate::things::{Axis, Kind, Routing, Thing, origin};
 use crate::words::{int_of, layout_call};
@@ -242,7 +244,7 @@ fn placed_paths(call: &Call, word: &'static str, devices: &[String]) -> starlark
     Ok(())
 }
 
-/// The nets, devices or layers of the argument `argument`, a list of strs,
+/// The layers of the argument `argument`, a list of strs,
 /// which `wanted` says.
 fn names(call: &Call, argument: &str, value: Value, wanted: &str) -> starlark::Result<Vec<String>> {
     strs(call, argument, value, wanted)
@@ -745,8 +747,8 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         let call = layout_call(eval, "spacing")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "spacing", &keywords, &["times"])?;
-        let a = names(&call, "a", a, "a list of nets, each a str")?;
-        let b = names(&call, "b", b, "a list of nets, each a str")?;
+        let a = names_of(&call, "`spacing`'s `a`", a, Reference::Net, Reach::Local)?;
+        let b = names_of(&call, "`spacing`'s `b`", b, Reference::Net, Reach::Local)?;
         let times = int_of(
             &call,
             "times",
@@ -790,7 +792,13 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         let call = layout_call(eval, "min_width")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "min_width", &keywords, &["layers"])?;
-        let nets = names(&call, "nets", nets, "a list of nets, each a str")?;
+        let nets = names_of(
+            &call,
+            "`min_width`'s `nets`",
+            nets,
+            Reference::Net,
+            Reach::Local,
+        )?;
         if value.is_none() {
             return Ok(Value::new_none());
         }
@@ -847,7 +855,13 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         let call = layout_call(eval, "same_metal")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "same_metal", &keywords, &["coverage"])?;
-        let devices = names(&call, "devices", devices, "a list of devices, each a str")?;
+        let devices = names_of(
+            &call,
+            "`same_metal`'s `devices`",
+            devices,
+            Reference::Part,
+            Reach::Inside,
+        )?;
         let coverage = required(&call, "same_metal", &keywords, "coverage")?;
         let coverage = str_of(&call, "coverage", coverage, "\"none\" or \"equal\"")?;
         let statement = Statement::SameMetal {
@@ -905,7 +919,13 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         )?;
         let nets = match keywords.given("nets") {
             None => Vec::new(),
-            Some(value) => names(&call, "nets", value, "a list of nets, each a str")?,
+            Some(value) => names_of(
+                &call,
+                "`allow_min_space`'s `nets`",
+                value,
+                Reference::Net,
+                Reach::Local,
+            )?,
         };
         let layers = match keywords.given("layers") {
             None => Vec::new(),
@@ -953,7 +973,13 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         known_keywords(&call, "no_widening", &keywords, &["nets", "layers", "why"])?;
         let nets = match keywords.given("nets") {
             None => Vec::new(),
-            Some(value) => names(&call, "nets", value, "a list of nets, each a str")?,
+            Some(value) => names_of(
+                &call,
+                "`no_widening`'s `nets`",
+                value,
+                Reference::Net,
+                Reach::Local,
+            )?,
         };
         let layers = match keywords.given("layers") {
             None => Vec::new(),
@@ -991,7 +1017,13 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         )?;
         let nets = match keywords.given("nets") {
             None => Vec::new(),
-            Some(value) => names(&call, "nets", value, "a list of nets, each a str")?,
+            Some(value) => names_of(
+                &call,
+                "`no_end_pads`'s `nets`",
+                value,
+                Reference::Net,
+                Reach::Local,
+            )?,
         };
         let layers = match keywords.given("layers") {
             None => Vec::new(),
@@ -1090,12 +1122,12 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         let call = layout_call(eval, "shield")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "shield", &keywords, &["by"])?;
-        let net = str_of(&call, "net", net, "a net's name, a str")?;
+        let net = name_of(&call, "`shield`'s `net`", net, Reference::Net)?;
         let by = required(&call, "shield", &keywords, "by")?;
-        let by = str_of(&call, "by", by, "a supply's or ground's net, a str")?;
+        let by = name_of(&call, "`shield`'s `by`", by, Reference::Net)?;
         let statement = Statement::Shielded {
-            net: text(net),
-            by: text(by),
+            net: text(&net),
+            by: text(&by),
         };
         state(&call, &statement, None)?;
         Ok(Value::new_none())
@@ -1114,7 +1146,13 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
         let call = layout_call(eval, "allow_unrelated_conductors")?;
         let keywords = Keywords::new(kwargs);
         known_keywords(&call, "allow_unrelated_conductors", &keywords, &["why"])?;
-        let devices = names(&call, "devices", devices, "a list of devices, each a str")?;
+        let devices = names_of(
+            &call,
+            "`allow_unrelated_conductors`'s `devices`",
+            devices,
+            Reference::Part,
+            Reach::Inside,
+        )?;
         let why = why(&call, "allow_unrelated_conductors", &keywords)?;
         let statement = Statement::AllowUnrelatedConductors {
             members: tuple(&devices),

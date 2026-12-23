@@ -6,4 +6,4 @@
 def layout():
     """The refused statement."""
     cells("comparator", "XC XP")
-    cells("arrays", "XP | XN", mirrored = ["XP"])
+    cells("arrays", "XP | XN", mirrored = [part("XP")])

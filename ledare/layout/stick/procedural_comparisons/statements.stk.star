@@ -10,16 +10,16 @@ ask metal of, which the comparison doesn't read: the script routes none."""
 def layout():
     """The rows, and the statements that the diagram states."""
     place_rows([
-        rail("top", "vdd"),
+        rail("top", net("vdd")),
         row("loads", "M3 M4", sd = "down"),
         row("pair", "M1 M2", sd = "up"),
         row("tail", "M0", sd = "up"),
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
-    min_width(["outp", "outn"], 400, layers = ["m3", "m2", "m3"])
-    spacing(["outp"], ["outn"], times = 2)
-    same_metal(["M1", "M2"], coverage = "equal")
-    allow_min_space(nets = ["outp", "outn"], layers = ["m2"], why = "the outputs' tracks are dense")
-    no_widening(nets = ["outp", "outn"], layers = ["m2"], why = "the outputs' capacitance")
-    no_end_pads(nets = ["outp", "outn"], layers = ["m3"], why = "the outputs' columns land on dense tracks")
-    allow_unrelated_conductors(["M1", "M2"], why = "the pair allows them")
+    min_width([net("outp"), net("outn")], 400, layers = ["m3", "m2", "m3"])
+    spacing([net("outp")], [net("outn")], times = 2)
+    same_metal([part("M1"), part("M2")], coverage = "equal")
+    allow_min_space(nets = [net("outp"), net("outn")], layers = ["m2"], why = "the outputs' tracks are dense")
+    no_widening(nets = [net("outp"), net("outn")], layers = ["m2"], why = "the outputs' capacitance")
+    no_end_pads(nets = [net("outp"), net("outn")], layers = ["m3"], why = "the outputs' columns land on dense tracks")
+    allow_unrelated_conductors([part("M1"), part("M2")], why = "the pair allows them")

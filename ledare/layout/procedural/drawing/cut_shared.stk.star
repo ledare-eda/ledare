@@ -17,26 +17,26 @@ def half():
     """
     m = row("m", "M1 / M2", sd = "up")
     place_rows([
-        rail("ground", "s"),
+        rail("ground", net("s")),
         m,
     ])
     ports = []
-    for net in ("g", "h"):
-        [g] = gate(m, net)
-        reach = access(net + "_reach", g, layer = "m3", side = "down")
+    for signal in ("g", "h"):
+        [g] = gate(m, net(signal))
+        reach = access(signal + "_reach", g, layer = "m3", side = "down")
         column = segment(
-            net + "_column",
+            signal + "_column",
             reach.landing,
-            boundary(net + "_bottom", layer = "m3", side = "bottom"),
+            boundary(signal + "_bottom", layer = "m3", side = "bottom"),
             layer = "m3",
             direction = "down",
         )
-        ports.append(port(net, column))
-    for k, s in enumerate(contacts(m, "s")):
-        pin = terminal("s_rail%d" % k, source = "ground.rail")
-        segment("s_strap%d" % k, s, pin, layer = "m1", direction = "up")
-    ports.append(port("s", terminal("s_pin", source = "ground.rail")))
-    [first, _] = contacts(m, "d")
+        ports.append(expose(port(signal), column))
+    for k, s in enumerate(contacts(m, net("s"))):
+        contact = terminal("s_rail%d" % k, source = "ground.rail")
+        segment("s_strap%d" % k, s, contact, layer = "m1", direction = "up")
+    ports.append(expose(port("s"), terminal("s_pin", source = "ground.rail")))
+    [first, _] = contacts(m, net("d"))
     reach = access("d_reach", first, layer = "m3", side = "up")
     column = segment(
         "d_column",
@@ -45,8 +45,8 @@ def half():
         layer = "m3",
         direction = "up",
     )
-    [_, second] = contacts(m, "d")
-    ports.append(port("d", sites = {"col": column, "pad": second}))
+    [_, second] = contacts(m, net("d"))
+    ports.append(expose(port("d"), sites = {"col": column, "pad": second}))
     return interface(ports = ports)
 
 def layout():
@@ -55,9 +55,9 @@ def layout():
     Returns:
       The checked physical interface.
     """
-    core = cells("core", half)
+    core = cell("core", subcell(half))
     place_rows([core])
-    ports = [port(net, contacts(core, net)[0]) for net in ("g", "h", "s")]
-    lands = [land("d_land%d" % k, pin, top = "m4") for k, pin in enumerate(contacts(core, "d"))]
-    ports.append(port("d", segment("d_join", lands[0], lands[1], layer = "m4", direction = "right")))
+    ports = [expose(port(signal), contacts(core, net(signal))[0]) for signal in ("g", "h", "s")]
+    lands = [land("d_land%d" % k, contact, top = "m4") for k, contact in enumerate(contacts(core, net("d")))]
+    ports.append(expose(port("d"), segment("d_join", lands[0], lands[1], layer = "m4", direction = "right")))
     return interface(ports = ports)

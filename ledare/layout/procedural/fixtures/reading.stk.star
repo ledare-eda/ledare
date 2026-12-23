@@ -12,11 +12,11 @@ def layout():
     tail = row("tail", "M0", sd = "up")
     place_rows(
         [
-            rail("top", "vdd"),
+            rail("top", net("vdd")),
             row("loads", "M3 M4", sd = p().sd, dummies = dummies),
             pair,
             tail,
-            rail("ground", "vss", width = p().wire_width),
+            rail("ground", net("vss"), width = p().wire_width),
         ],
         gaps = [least_gap(pair, tail, p().gap)],
     )

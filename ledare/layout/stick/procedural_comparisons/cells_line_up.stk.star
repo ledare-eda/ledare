@@ -15,28 +15,28 @@ def layout():
     Returns:
       The checked physical interface.
     """
-    arrays = cells("arrays", "XP | XN", mirrored = ["XP"])
-    comparator = cells("comparator", "XC")
-    line_up(contact_set(comparator, "topp"), contact_set(left(arrays), "topp"))
-    line_up(contact_set(comparator, "topn"), contact_set(right(arrays), "topn"))
+    arrays = cells("arrays", "XP | XN", mirrored = [part("XP")])
+    comparator = cell("comparator", part("XC"))
+    line_up(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp")))
+    line_up(contact_set(comparator, net("topn")), contact_set(right(arrays), net("topn")))
     place_rows([arrays, comparator])
-    [arr_topn] = contacts(arrays, "topn")
-    [comp_topn] = contacts(comparator, "topn")
-    [arr_topp] = contacts(arrays, "topp")
-    [comp_topp] = contacts(comparator, "topp")
-    [comp_vdd] = contacts(comparator, "vdd")
-    [left_vss, right_vss] = contacts(arrays, "vss")
-    [comp_vss] = contacts(comparator, "vss")
+    [arr_topn] = contacts(arrays, net("topn"))
+    [comp_topn] = contacts(comparator, net("topn"))
+    [arr_topp] = contacts(arrays, net("topp"))
+    [comp_topp] = contacts(comparator, net("topp"))
+    [comp_vdd] = contacts(comparator, net("vdd"))
+    [left_vss, right_vss] = contacts(arrays, net("vss"))
+    [comp_vss] = contacts(comparator, net("vss"))
     return interface(
         ports = [
-            port("topn", sites = {"array": arr_topn, "comparator": comp_topn}),
-            port("topp", sites = {"array": arr_topp, "comparator": comp_topp}),
-            port("vdd", comp_vdd),
-            port("vss", sites = {"comparator": comp_vss, "left": left_vss, "right": right_vss}),
+            expose(port("topn"), sites = {"array": arr_topn, "comparator": comp_topn}),
+            expose(port("topp"), sites = {"array": arr_topp, "comparator": comp_topp}),
+            expose(port("vdd"), comp_vdd),
+            expose(port("vss"), sites = {"comparator": comp_vss, "left": left_vss, "right": right_vss}),
         ],
         requires_from_parent = [
-            connect("topn", all_sites = True),
-            connect("topp", all_sites = True),
-            connect("vss", all_sites = True),
+            connect(port("topn"), all_sites = True),
+            connect(port("topp"), all_sites = True),
+            connect(port("vss"), all_sites = True),
         ],
     )

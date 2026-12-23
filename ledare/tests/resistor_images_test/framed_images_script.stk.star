@@ -13,7 +13,7 @@ def layout():
       The authored physical interface.
     """
     r1 = resistors("r1", "R1", tap = "down")
-    r2 = resistors("r2", "R2", tap = "up", turned = ["R2"])
+    r2 = resistors("r2", "R2", tap = "up", turned = [part("R2")])
     res = frame(
         "res",
         [
@@ -30,8 +30,8 @@ def layout():
     )
     place_rows([res, side], gaps = [least_gap(res, side, 6000)], align = "bottom")
 
-    [r1_com] = contacts(r1, "com")
-    [r2_com] = contacts(r2, "com")
+    [r1_com] = contacts(r1, net("com"))
+    [r2_com] = contacts(r2, net("com"))
     r1_body = terminal("r1.body", source = "r1.rail")
     r2_body = terminal("r2.body", source = "r2.rail")
 
@@ -86,11 +86,11 @@ def layout():
 
     return interface(
         ports = [
-            port("com", run(com_mid)),
-            port("vss", run(vss_mid)),
-            port("outn", contacts(r1, "outn")[0]),
-            port("outp", contacts(r2, "outp")[0]),
-            port("cb_a", contacts(cb, "cb_a")[0]),
-            port("cb_b", contacts(cb, "cb_b")[0]),
+            expose(port("com"), run(com_mid)),
+            expose(port("vss"), run(vss_mid)),
+            expose(port("outn"), contacts(r1, net("outn"))[0]),
+            expose(port("outp"), contacts(r2, net("outp"))[0]),
+            expose(port("cb_a"), contacts(cb, net("cb_a"))[0]),
+            expose(port("cb_b"), contacts(cb, net("cb_b"))[0]),
         ],
     )

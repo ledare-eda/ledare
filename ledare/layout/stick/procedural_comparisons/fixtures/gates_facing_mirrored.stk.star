@@ -27,12 +27,12 @@ def layout():
     place_rows([
         upper_row,
         lower_row,
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
     top = boundary("bias_col.top", layer = "m3", side = "top")
-    [upper] = gate(upper_row, "bias")
+    [upper] = gate(upper_row, net("bias"))
     shared = via(_UPPER + ".via", bottom = "m1", top = "m2")
-    [lower] = gate(lower_row, "bias")
+    [lower] = gate(lower_row, net("bias"))
     station = via("bias_col@t_bias", bottom = "m2", top = "m3", on = (shared, shared))
     column = segment("bias_col~t_bias-top", station, top, layer = "m3", direction = "up")
     access(_UPPER, upper, side = "down", landing = shared)
@@ -64,4 +64,4 @@ def layout():
         name = "left_end(upper), bias_col, right_end(upper)~bias_col~t_bias-top",
         label = "left_end(upper), bias_col, right_end(upper)",
     )
-    return interface(ports = [port("bias", column)])
+    return interface(ports = [expose(port("bias"), column)])

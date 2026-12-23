@@ -34,38 +34,38 @@ def _order(a, b, label, layers = None):
         label = label,
     )
 
-def _strap(net, column, pin, outward):
-    """The vias of `net`'s strap on m4 between `pin` and `column`, and its name.
+def _strap(signal, column, contact, outward):
+    """The vias of `signal`'s strap on m4 between `contact` and `column`, and its name.
 
     Args:
-      net: the strap's net.
+      signal: the strap's net.
       column: the column's label.
-      pin: the cell's pin, a terminal.
+      contact: the cell's pin, a terminal.
       outward: whether the column stands left of the pin, its strap from
         the column to the pin, else from the pin to the column.
 
     Returns:
       The strap's name, the column's via and the pin's via.
     """
-    strap = "strap.%s.%s" % (net, ("%s-lone" % column) if outward else ("lone-%s" % column))
-    landing = land("%s~%s.via" % (strap, pin.name), pin, top = "m4")
+    strap = "strap.%s.%s" % (signal, ("%s-lone" % column) if outward else ("lone-%s" % column))
+    landing = land("%s~%s.via" % (strap, contact.name), contact, top = "m4")
     station = via("%s@%s" % (column, strap), bottom = "m4", top = "m5")
     return strap, station, landing
 
-def _join(strap, column, pin, station, landing, outward):
+def _join(strap, column, contact, station, landing, outward):
     """The strap's piece on m4 between the column's via and the pin's.
 
     Args:
       strap: the strap's name.
       column: the column's label.
-      pin: the cell's pin, a terminal.
+      contact: the cell's pin, a terminal.
       station: the column's via.
       landing: the pin's via.
       outward: whether the column stands left of the pin.
     """
     if outward:
         segment(
-            "%s~%s-%s" % (strap, column, pin.name),
+            "%s~%s-%s" % (strap, column, contact.name),
             station,
             landing,
             layer = "m4",
@@ -73,7 +73,7 @@ def _join(strap, column, pin, station, landing, outward):
         )
     else:
         segment(
-            "%s~%s-%s" % (strap, pin.name, column),
+            "%s~%s-%s" % (strap, contact.name, column),
             landing,
             station,
             layer = "m4",
@@ -82,12 +82,12 @@ def _join(strap, column, pin, station, landing, outward):
 
 def layout():
     """The cell, its four straps and columns, their orders and the mirror_x."""
-    lone_row = cells("lone", "X7")
+    lone_row = cell("lone", part("X7"))
     place_rows([lone_row])
-    [inp] = contacts(lone_row, "inp")
-    [outp] = contacts(lone_row, "outp")
-    [outn] = contacts(lone_row, "outn")
-    [inn] = contacts(lone_row, "inn")
+    [inp] = contacts(lone_row, net("inp"))
+    [outp] = contacts(lone_row, net("outp"))
+    [outn] = contacts(lone_row, net("outn"))
+    [inn] = contacts(lone_row, net("inn"))
 
     # The columns' ends at the top edge, then each strap's vias, then the
     # columns' segments and the straps', as the expansion writes them.
@@ -98,13 +98,13 @@ def layout():
         ("outn", "cn", outn, False),
         ("inn", "cq", inn, False),
     ]
-    made = [_strap(net, column, pin, outward) for net, column, pin, outward in straps]
+    made = [_strap(signal, column, contact, outward) for signal, column, contact, outward in straps]
     rises = [
         segment(c + "~lone-top", made[i][1], tops[i], layer = "m5", direction = "up")
         for i, c in enumerate(["ci", "co", "cn", "cq"])
     ]
-    for (_, column, pin, outward), (strap, station, landing) in zip(straps, made):
-        _join(strap, column, pin, station, landing, outward)
+    for (_, column, contact, outward), (strap, station, landing) in zip(straps, made):
+        _join(strap, column, contact, station, landing, outward)
     ci, co, cn, cq = [m[1] for m in made]
     co_pin, cn_pin = made[1][2], made[2][2]
     ci_rise, co_rise, cn_rise, cq_rise = rises

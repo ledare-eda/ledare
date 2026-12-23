@@ -13,17 +13,17 @@ resistors' tap's rail reach."""
 
 top = "m5" if pdk() == "gf180mcuD" else "m4"
 
-def _strap(net, layer, stops):
-    """`net`'s pin, a strap on `layer` from the cell's bottom edge to its top.
+def _strap(signal, layer, stops):
+    """`signal`'s pin, a strap on `layer` from the cell's bottom edge to its top.
 
     It passes through `stops`, from the bottom up; gives its top piece.
     """
-    points = [boundary(net + "_pin.bottom", layer = layer, side = "bottom")] + stops
-    points.append(boundary(net + "_pin.top", layer = layer, side = "top"))
+    points = [boundary(signal + "_pin.bottom", layer = layer, side = "bottom")] + stops
+    points.append(boundary(signal + "_pin.top", layer = layer, side = "top"))
     piece = None
     for k in range(len(points) - 1):
         piece = segment(
-            "%s_pin.%d" % (net, k),
+            "%s_pin.%d" % (signal, k),
             points[k],
             points[k + 1],
             layer = layer,
@@ -37,18 +37,18 @@ def layout():
     Returns:
       The authored physical interface.
     """
-    cap = capacitors("cap", "C1", contacts = "left", turned = {"C1": p().c_turn})
-    loads = resistors("loads", "R1 | R2", tap = "down", turned = {"R1": 90, "R2": 270})
+    cap = capacitors("cap", "C1", contacts = "left", turned = {part("C1"): p().c_turn})
+    loads = resistors("loads", "R1 | R2", tap = "down", turned = {part("R1"): 90, part("R2"): 270})
     place_rows([
         cap,
         loads,
     ])
 
-    [r1_in] = contacts(loads, "in")
-    [r2_out] = contacts(loads, "out")
-    r1_mid, r2_mid = contacts(loads, "mid")
-    [c1_out] = contacts(cap, "out")
-    [c1_vss] = contacts(cap, "vss")
+    [r1_in] = contacts(loads, net("in"))
+    [r2_out] = contacts(loads, net("out"))
+    r1_mid, r2_mid = contacts(loads, net("mid"))
+    [c1_out] = contacts(cap, net("out"))
+    [c1_vss] = contacts(cap, net("vss"))
     rail_vss = terminal("body", source = "loads.rail")
 
     # in: R1's end on in, up to m3, then left to its strap.
@@ -86,8 +86,8 @@ def layout():
 
     return interface(
         ports = [
-            port("in", run(in_pin)),
-            port("out", run(out_pin)),
-            port("vss", run(vss_pin)),
+            expose(port("in"), run(in_pin)),
+            expose(port("out"), run(out_pin)),
+            expose(port("vss"), run(vss_pin)),
         ],
     )

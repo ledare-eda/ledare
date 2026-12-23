@@ -10,19 +10,19 @@ m4 track beyond the box, exported as the supply's pin, while every other port's
 pin is passed through.
 """
 
-def _join_supply(preamp, net, direction):
-    """Run both m3 pins of `net` past `preamp` in `direction` and join on m4."""
-    pins = contacts(preamp, net)
+def _join_supply(preamp, signal, direction):
+    """Run both m3 pins of `signal` past `preamp` in `direction` and join on m4."""
+    pins = contacts(preamp, net(signal))
     vias = []
-    for k, pin in enumerate(pins):
-        v = via("%s_via_%d" % (net, k), bottom = "m3", top = "m4", cuts = "two_y")
-        segment("%s_run_%d" % (net, k), pin, v, layer = "m3", direction = direction)
+    for k, contact in enumerate(pins):
+        v = via("%s_via_%d" % (signal, k), bottom = "m3", top = "m4", cuts = "two_y")
+        segment("%s_run_%d" % (signal, k), contact, v, layer = "m3", direction = direction)
         vias.append(v)
-    track = segment("%s_track" % net, vias[0], vias[1], layer = "m4", direction = "right")
+    track = segment("%s_track" % signal, vias[0], vias[1], layer = "m4", direction = "right")
     if direction == "up":
-        above(track, bound(preamp), name = "%s_above" % net)
+        above(track, bound(preamp), name = "%s_above" % signal)
     else:
-        above(bound(preamp), track, name = "%s_below" % net)
+        above(bound(preamp), track, name = "%s_below" % signal)
     return track
 
 def layout():
@@ -31,7 +31,7 @@ def layout():
     Returns:
         The authored physical interface for the supply-wrapped preamplifier.
     """
-    preamp = cells("preamp", "X")
+    preamp = cell("preamp", part("X"))
     place_rows([preamp])
     supply = _join_supply(preamp, "vdd", "up")
     ground = _join_supply(preamp, "vss", "down")
@@ -41,12 +41,12 @@ def layout():
             "supply": midline(supply),
         },
         ports = [
-            port("vdd", supply),
-            port("vss", ground),
-            forward("X.inp"),
-            forward("X.inn"),
-            forward("X.outp"),
-            forward("X.outn"),
-            forward("X.ibias"),
+            expose(port("vdd"), supply),
+            expose(port("vss"), ground),
+            forward(pin("X.inp")),
+            forward(pin("X.inn")),
+            forward(pin("X.outp")),
+            forward(pin("X.outn")),
+            forward(pin("X.ibias")),
         ],
     )

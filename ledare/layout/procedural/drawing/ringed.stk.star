@@ -12,20 +12,20 @@ def layout():
     Returns:
       The checked physical interface.
     """
-    outer = rail("outer", "s")
-    top = rail("top", "vdd")
+    outer = rail("outer", net("s"))
+    top = rail("top", net("vdd"))
     p_row = row("p", "MP", sd = "up")
     place_rows([
         outer,
         top,
         p_row,
-        rail("bottom", "vdd", ring = top),
-        rail("outer_bottom", "s", ring = outer),
+        rail("bottom", net("vdd"), ring = top),
+        rail("outer_bottom", net("s"), ring = outer),
     ])
 
-    [d] = contacts(p_row, "d")
-    [g] = gate(p_row, "g")
-    [source] = contacts(p_row, "vdd")
+    [d] = contacts(p_row, net("d"))
+    [g] = gate(p_row, net("g"))
+    [source] = contacts(p_row, net("vdd"))
     drain = access("d_reach", d, layer = "m3", side = "up")
     d_column = segment(
         "d_column",
@@ -46,9 +46,9 @@ def layout():
     segment("vdd_strap", source, vdd_pin, layer = "m1", direction = "up")
     return interface(
         ports = [
-            port("d", d_column),
-            port("g", g_column),
-            port("vdd", vdd_pin),
-            port("s", terminal("s_rail", source = "outer.rail")),
+            expose(port("d"), d_column),
+            expose(port("g"), g_column),
+            expose(port("vdd"), vdd_pin),
+            expose(port("s"), terminal("s_rail", source = "outer.rail")),
         ],
     )

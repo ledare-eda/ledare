@@ -57,25 +57,25 @@ def _supplies(precharge, input, latch_n, latch_p):
     joints = {0: terminal("ground_center", source = "vss.rail")}
     straps = {}
     pins = {}
-    for row, net, tap, side in [
-        (precharge, "vdd", "vdd_bottom", "down"),
-        (input, "vss", "vss", "up"),
-        (latch_n, "vss", "vss", "down"),
-        (latch_p, "vdd", "vdd_top", "up"),
+    for row, signal, tap, side in [
+        (precharge, net("vdd"), "vdd_bottom", "down"),
+        (input, net("vss"), "vss", "up"),
+        (latch_n, net("vss"), "vss", "down"),
+        (latch_p, net("vdd"), "vdd_top", "up"),
     ]:
         name = row.name
         straps[name] = []
         pins[name] = []
-        for i, contact in enumerate(contacts(row, net)):
+        for i, contact in enumerate(contacts(row, signal)):
             x = contact.rect.cx
-            if net == "vss" and x in joints:
-                pin = joints[x]
+            if signal == net("vss") and x in joints:
+                at_pin = joints[x]
             else:
-                pin = terminal("%s.rail%d" % (name, i), source = tap + ".rail")
-                if net == "vss":
-                    joints[x] = pin
-            pins[name].append(pin)
-            strap = segment("%s.supply%d" % (name, i), contact, pin, layer = "m1", direction = side)
+                at_pin = terminal("%s.rail%d" % (name, i), source = tap + ".rail")
+                if signal == net("vss"):
+                    joints[x] = at_pin
+            pins[name].append(at_pin)
+            strap = segment("%s.supply%d" % (name, i), contact, at_pin, layer = "m1", direction = side)
             straps[name].append(strap)
     return straps, pins
 
@@ -147,17 +147,17 @@ def _supply(rows, straps, rails, about):
         required = outer.start.rect.cx + half_wire + r.drawn_space("m1") + pad_width
         separate = required <= rows.pins[name + ".rail"].rect.x1
         if separate:
-            pin = terminal(name + ".contact", source = name + ".rail")
-            mates[pin] = terminal(name + ".contact.mate", source = name + ".rail")
+            at_pin = terminal(name + ".contact", source = name + ".rail")
+            mates[at_pin] = terminal(name + ".contact.mate", source = name + ".rail")
         else:
             # A narrow rail has no lane beyond its outer diffusion strap:
             # m1 from that joint, lifted outside the native rail.
-            pin = rails[adjacent][-1]
-            mates[pin] = rails[adjacent][0]
-        landing = via(name + ".landing", bottom = "m1", top = "m2", at = pin if separate else None)
+            at_pin = rails[adjacent][-1]
+            mates[at_pin] = rails[adjacent][0]
+        landing = via(name + ".landing", bottom = "m1", top = "m2", at = at_pin if separate else None)
         left_of(outer, landing, name = name + ".rail_landing")
         if not separate:
-            parts.append(segment(name + ".rail_extension", pin, landing, layer = "m1", direction = "right"))
+            parts.append(segment(name + ".rail_extension", at_pin, landing, layer = "m1", direction = "right"))
         end = via(name + ".column", bottom = "m2", top = "m3")
         parts.extend([landing, end, segment(name + ".feed", landing, end, layer = "m2", direction = "right")])
         ends.append(end)
@@ -179,8 +179,8 @@ def _dummy_clocks(latch_p, precharge, hub, clkb_landings):
     down m3 to an m2 jog under the latch's gates, and from it down m3 to
     MD3's or MD4's gate. Gives their parts, left side first, by name.
     """
-    md11 = gate(latch_p, "clk")
-    md3 = gate(precharge, "clkb")
+    md11 = gate(latch_p, net("clk"))
+    md3 = gate(precharge, net("clkb"))
     clk = []
     for i, contact in enumerate(md11):
         landing = access("clk_access%d" % i, contact, layer = "m3", side = "down").landing
@@ -221,13 +221,13 @@ def _dummy_orders(vss, input, precharge, clocks, stage_tracks, low_feed, input_w
     riser beside its side's clkb columns.
     """
     for i in (0, 1):
-        for name, part in (
+        for name, piece in (
             ("drop", clocks["clkb_drops"][i]),
             ("turn", clocks["clkb_turns"][i]),
             ("jog", clocks["clkb_jogs"][i]),
         ):
-            above(bound(vss), part, bound(input), name = "clkb_%s_track%d" % (name, i))
-            above(part, stage_tracks[i], name = "clkb_%s_above%d" % (name, i))
+            above(bound(vss), piece, bound(input), name = "clkb_%s_track%d" % (name, i))
+            above(piece, stage_tracks[i], name = "clkb_%s_above%d" % (name, i))
         above(clocks["clk_landings"][i], low_feed, name = "clk_landing%d" % i)
         above(
             input_wire,
@@ -240,15 +240,15 @@ def _dummy_orders(vss, input, precharge, clocks, stage_tracks, low_feed, input_w
         lane = lane if i == 0 else lane[::-1]
         left_of(lane[0], lane[1], name = "dummy_lane%d" % i)
 
-def _one_gate(name, row, net):
-    """The one gate strap of `net` on `row`, which the construction joins.
+def _one_gate(name, row, signal):
+    """The one gate strap of `signal` on `row`, which the construction joins.
 
     A row that places more, as more fingers of the precharge switches do,
     is refused, the selection named `name`, with the count that it found.
     """
-    found = gate(row, net)
+    found = gate(row, signal)
     if len(found) != 1:
-        fail("%s: expected one contact, the gate strap of %s on %s, but the rows place %d" % (name, net, row.name, len(found)))
+        fail("%s: expected one contact, the gate strap of %s on %s, but the rows place %d" % (name, signal.name, row.name, len(found)))
     return found[0]
 
 def layout():
@@ -257,13 +257,13 @@ def layout():
     Returns:
       The authored physical interface for the procedural double-tail comparator.
     """
-    vdd_top = rail("vdd_top", "vdd")
+    vdd_top = rail("vdd_top", net("vdd"))
     latch_p = row("latch_p", "MD11 M11 M9 | M10 M11 MD11" if dummies else "M11 M9 | M10 M11", sd = "up")
     latch_n = row("latch_n", "M7 M5 | M6 M8", sd = "down")
-    vss = rail("vss", "vss")
+    vss = rail("vss", net("vss"))
     input = row("input", "M1 M0 | M0 M2", sd = "up")
     precharge_row = row("precharge", "MD3 ~ M3 | M4 ~ MD4" if dummies else "M3 | M4", sd = "down")
-    vdd_bottom = rail("vdd_bottom", "vdd")
+    vdd_bottom = rail("vdd_bottom", net("vdd"))
     rows = place_rows([
         vdd_top,
         latch_p,
@@ -276,10 +276,10 @@ def layout():
 
     straps, rails = _supplies(precharge_row, input, latch_n, latch_p)
 
-    tail1 = collect("tail1", contacts(input, "tail1"), layer = "m2", side = "up")
-    tail2 = collect("tail2", contacts(latch_p, "tail2"), layer = "m2", side = "up")
-    clk_low = _one_gate("clk_precharge", precharge_row, "clk")
-    clk_high = _one_gate("clk_input", input, "clk")
+    tail1 = collect("tail1", contacts(input, net("tail1")), layer = "m2", side = "up")
+    tail2 = collect("tail2", contacts(latch_p, net("tail2")), layer = "m2", side = "up")
+    clk_low = _one_gate("clk_precharge", precharge_row, net("clk"))
+    clk_high = _one_gate("clk_input", input, net("clk"))
     clk_hub = None
     if dummies:
         # A via on the axis between the two stages' clk gates, from which m4
@@ -290,7 +290,7 @@ def layout():
     else:
         clk = segment("clk", clk_low, clk_high, layer = "m1", direction = "up")
 
-    inputs = matched_nets("inp")
+    inputs = matched_nets(net("inp"))
     [inp_gate] = gate(input, inputs.a)
     [inn_gate] = gate(input, inputs.b)
     input_left = access("input_left", inp_gate, layer = "m2", side = "down")
@@ -306,7 +306,7 @@ def layout():
 
     # Each integrating node branches to the precharge, input pair and latch
     # switch.
-    stages = matched_nets("fn")
+    stages = matched_nets(net("fn"))
     stage_rows = [(precharge_row, contacts), (input, contacts), (latch_n, gate)]
     left = [word(stage, stages.a) for stage, word in stage_rows]
     right = [word(stage, stages.b) for stage, word in stage_rows]
@@ -325,11 +325,11 @@ def layout():
 
     # The output drains' reflected collectors and outer m3 trunks.
     drains = _output_drains(
-        [contacts(latch, "outp") for latch in (latch_n, latch_p)],
-        [contacts(latch, "outn") for latch in (latch_n, latch_p)],
+        [contacts(latch, net("outp")) for latch in (latch_n, latch_p)],
+        [contacts(latch, net("outn")) for latch in (latch_n, latch_p)],
     )
 
-    outputs = matched_nets("outp")
+    outputs = matched_nets(net("outp"))
     [lower_a] = gate(latch_n, outputs.a)
     [lower_b] = gate(latch_n, outputs.b)
     [upper_a] = gate(latch_p, outputs.a)
@@ -393,7 +393,7 @@ def layout():
     # feedback's channel to the differential signals.
     clock_ends = []
     clock_landings = []
-    for i, contact in enumerate(gate(latch_p, "clkb")):
+    for i, contact in enumerate(gate(latch_p, net("clkb"))):
         landing = access("clkb_access%d" % i, contact, layer = "m3", side = "down").landing
         clock_landings.append(landing)
         above(landing, low_feed, name = "clkb_access_order%d" % i)
@@ -480,13 +480,13 @@ def layout():
 
     return interface(
         ports = [
-            port(inputs.a, input_wire),
-            port(inputs.b, input_right.counterpart(input_wire)),
-            port("clk", clk),
-            port("clkb", clkb),
-            port(outputs.a, drains["ports"][0]),
-            port(outputs.b, drains["ports"][1]),
-            port("vdd", supply),
-            port("vss", straps["input"][0]),
+            expose(port(inputs.a), input_wire),
+            expose(port(inputs.b), input_right.counterpart(input_wire)),
+            expose(port("clk"), clk),
+            expose(port("clkb"), clkb),
+            expose(port(outputs.a), drains["ports"][0]),
+            expose(port(outputs.b), drains["ports"][1]),
+            expose(port("vdd"), supply),
+            expose(port("vss"), straps["input"][0]),
         ],
     )

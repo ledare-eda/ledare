@@ -13,16 +13,16 @@ def layout():
     Returns:
       The checked physical interface.
     """
-    ground = rail("ground", "s")
+    ground = rail("ground", net("s"))
     m1 = row("m1", "M1", sd = "up")
     place_rows([
         ground,
         m1,
     ])
 
-    [d] = contacts(m1, "d")
-    [g] = gate(m1, "g")
-    [s] = contacts(m1, "s")
+    [d] = contacts(m1, net("d"))
+    [g] = gate(m1, net("g"))
+    [s] = contacts(m1, net("s"))
     drain = access("d_reach", d, layer = "m3", side = "up")
     d_column = segment(
         "d_column",
@@ -60,8 +60,8 @@ def layout():
     above(bound(ground), drain.landing, bound(m1), name = "drain_lane")
     return interface(
         ports = [
-            port("d", d_column),
-            port("g", g_column),
-            port("s", ground),
+            expose(port("d"), d_column),
+            expose(port("g"), g_column),
+            expose(port("s"), ground),
         ],
     )

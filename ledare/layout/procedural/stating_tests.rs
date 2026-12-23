@@ -70,26 +70,26 @@ fn the_two_cuts_go_one_statement_of_each_axis_at_its_vias_in_their_order() {
 fn the_statements_words_refuse_their_arguments_in_their_words() {
     for (statements, message) in [
         (
-            "spacing(\"outp\", [\"outn\"], times = 2)",
-            "`a` is a str: a list of nets, each a str",
+            "spacing(net(\"outp\"), [net(\"outn\")], times = 2)",
+            "`spacing`'s `a` takes a list of nets, not a net",
         ),
         (
-            "spacing([\"outp\"], [\"outn\"])",
+            "spacing([net(\"outp\")], [net(\"outn\")])",
             "`spacing` takes `times = `, which is left out",
         ),
         (
-            "min_width([\"outp\"], 300, layers = [])",
+            "min_width([net(\"outp\")], 300, layers = [])",
             "`layers` names no metal: name a metal, or metals, from m2 up, or leave it out for \
              every one",
         ),
         (
-            "min_width([\"out\"], 2400, layers = [\"m3\", \"\"])",
-            "min_width(\"out\", 2400, layers=(\"m3\", \"\")): layers=(\"m3\", \"\"): name a metal, \
+            "min_width([net(\"outp\")], 2400, layers = [\"m3\", \"\"])",
+            "min_width(\"outp\", 2400, layers=(\"m3\", \"\")): layers=(\"m3\", \"\"): name a metal, \
              or metals, from m2 up",
         ),
         (
-            "min_width([\"out\"], 600, layers = [\"\"])",
-            "min_width(\"out\", 600, layers=\"\"): layers=\"\": name a metal, or metals, from m2 up",
+            "min_width([net(\"outp\")], 600, layers = [\"\"])",
+            "min_width(\"outp\", 600, layers=\"\"): layers=\"\": name a metal, or metals, from m2 up",
         ),
         (
             "allow_min_space(layers = [\"m2\"])",
@@ -137,7 +137,7 @@ fn the_statements_words_refuse_their_arguments_in_their_words() {
 #[test]
 fn min_width_of_no_value_states_nothing() {
     let shown = outcome(&program(&format!(
-        "{BOUND}; place_rows({ROWS})\nmin_width([\"outp\"], None)\n"
+        "{BOUND}; place_rows({ROWS})\nmin_width([net(\"outp\")], None)\n"
     )));
     assert!(!shown.contains("widened"), "{shown}");
     assert!(!shown.contains("widths:"), "{shown}");
@@ -147,7 +147,7 @@ fn min_width_of_no_value_states_nothing() {
 fn no_widening_records_and_checks_mirror_images() {
     let shown = outcome(&program(&format!(
         "{BOUND}; place_rows({ROWS})\n\
-         no_widening(nets = [\"outp\", \"outn\"], layers = [\"m2\"], why = \"capacitance\")\n"
+         no_widening(nets = [net(\"outp\"), net(\"outn\")], layers = [\"m2\"], why = \"capacitance\")\n"
     )));
     assert!(
         shown.contains("no_widening of [outp, outn] on [m2]: capacitance"),
@@ -155,7 +155,7 @@ fn no_widening_records_and_checks_mirror_images() {
     );
     let err = error(&program(&format!(
         "{BOUND}; place_rows({ROWS})\n\
-         no_widening(nets = [\"outp\"], layers = [\"m2\"], why = \"capacitance\")\n"
+         no_widening(nets = [net(\"outp\")], layers = [\"m2\"], why = \"capacitance\")\n"
     )));
     assert!(
         err.contains("outp's mirror image outn needs the same opt-out on the same layers"),
@@ -165,7 +165,7 @@ fn no_widening_records_and_checks_mirror_images() {
 
 /// The DAC's arrays, XP and XN, placed as a mirrored row of cells: not XC,
 /// whose latch's group a statement names by its members' paths.
-const ARRAYS: &str = "place_rows([cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])])";
+const ARRAYS: &str = "place_rows([cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])])";
 
 /// XC's whole group by its members' paths, as a statement names it.
 const XC_GROUP: &str = "[\"XC/M1\", \"XC/M2\", \"XC/R1\"]";
@@ -184,23 +184,24 @@ fn a_statement_names_a_placed_blocks_group_by_its_members_paths_by_the_shared_ch
     // place its block.
     for (statement, message) in [
         (
-            "same_metal([\"M1\", \"XC/M1\"], coverage = \"none\")".to_string(),
-            "names M1 by their names and XC/M1 by their paths, where a matched group is one \
+            "same_metal([part(\"XP\"), part(\"XC/M1\")], coverage = \"none\")".to_string(),
+            "names XP by their names and XC/M1 by their paths, where a matched group is one \
              block's, the layout's own devices by their names or one placed block's by their \
              paths",
         ),
         (
-            "same_metal([\"XC/M1\", \"XC/M2\"], coverage = \"equal\")".to_string(),
+            "same_metal([part(\"XC/M1\"), part(\"XC/M2\")], coverage = \"equal\")".to_string(),
             "XC/M1 and XC/M2 aren't a matched group of a block that the rows of cells place, \
              whose intent it serves (those that ask for the same metal: XC/M1+M2+R1, \
              XC/M4+M5)",
         ),
         (
-            format!("same_metal({XC_GROUP}, coverage = \"none\")"),
+            format!("same_metal([part(x) for x in {XC_GROUP}], coverage = \"none\")"),
             "XC/R1 is not a MOSFET of a block that the rows of cells place",
         ),
         (
-            "allow_unrelated_conductors([\"XC/M1\", \"XC/M2\"], why = \"w\")".to_string(),
+            "allow_unrelated_conductors([part(\"XC/M1\"), part(\"XC/M2\")], why = \"w\")"
+                .to_string(),
             "its devices aren't all the members of one matched group of a block that the rows \
              of cells place that asks for no unrelated conductors (those that do: XC/M1+M2+R1)",
         ),
@@ -221,7 +222,7 @@ fn a_statement_by_paths_names_a_group_of_a_block_that_the_rows_of_cells_place() 
                     of cells place";
     // After the rows, refused at its call.
     let after = on_matched_dac(&format!(
-        "{ARRAYS}\nallow_unrelated_conductors({XC_GROUP}, why = \"w\")\n"
+        "{ARRAYS}\nallow_unrelated_conductors([part(x) for x in {XC_GROUP}], why = \"w\")\n"
     ));
     assert!(
         after.starts_with(&format!(
@@ -232,7 +233,7 @@ fn a_statement_by_paths_names_a_group_of_a_block_that_the_rows_of_cells_place() 
     // Before them, refused at its call once the script has run, as the rows'
     // instances are known only once `place_rows` takes them.
     let before = on_matched_dac(&format!(
-        "allow_unrelated_conductors({XC_GROUP}, why = \"w\")\n{ARRAYS}\n"
+        "allow_unrelated_conductors([part(x) for x in {XC_GROUP}], why = \"w\")\n{ARRAYS}\n"
     ));
     assert!(
         before.starts_with(&format!(
@@ -242,7 +243,7 @@ fn a_statement_by_paths_names_a_group_of_a_block_that_the_rows_of_cells_place() 
     );
     // A same metal, stated after the rows as a technique is, at its call.
     let same = on_matched_dac(&format!(
-        "{ARRAYS}\nsame_metal([\"XC/M4\", \"XC/M5\"], coverage = \"equal\")\n"
+        "{ARRAYS}\nsame_metal([part(\"XC/M4\"), part(\"XC/M5\")], coverage = \"equal\")\n"
     ));
     assert!(
         same.starts_with(&format!("test.stk.star:3:5: `same_metal` {unplaced}\n")),
@@ -267,7 +268,7 @@ fn the_checks_after_the_run_give_their_failures_in_the_order_of_the_text() {
     // a `no_end_pads` on line 5 whose via is joined to no terminal: each
     // refused once the script has run, by two checks, in the text's order.
     let shown = on_matched_dac(&format!(
-        "allow_unrelated_conductors({XC_GROUP}, why = \"w\")\n{ARRAYS}\n\
+        "allow_unrelated_conductors([part(x) for x in {XC_GROUP}], why = \"w\")\n{ARRAYS}\n\
          alone = via(\"alone\", bottom = \"m1\", top = \"m2\")\n\
          no_end_pads(at = [alone], why = \"the via stands alone\")\n"
     ));
@@ -311,8 +312,8 @@ fn what_the_statements_check_raises_is_said_at_its_call_as_python_names_it() {
         ..Default::default()
     });
     let text = program(
-        "rows = place_rows([rail(\"ground\", \"vss\"), row(\"pair\", \"M1\", sd = \"up\")])\n\
-         no_end_pads(nets = [\"outn\"], why = \"w\")\n",
+        "rows = place_rows([rail(\"ground\", net(\"vss\")), row(\"pair\", \"M1\", sd = \"up\")])\n\
+         no_end_pads(nets = [net(\"outn\")], why = \"w\")\n",
     );
     let inputs = crate::Inputs::new(
         crate::testing::NAME,

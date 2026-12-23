@@ -10,42 +10,45 @@ use crate::testing::program;
 
 #[test]
 fn single_use_declaration_tracking_and_statement_rules() {
-    let dac_rows = "comp = cells(\"comparator\", \"XC\")\n\
-        arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-        rvss = rail(\"vss\", \"vss\")\n\
+    let dac_rows = "comp = cell(\"comparator\", part(\"XC\"))\n\
+        arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
+        rvss = rail(\"vss\", net(\"vss\"))\n\
         placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(comp, arrays, 0)])\n\
-        xc = placed.instance(\"XC\")\n";
+        xc = placed.cell(part(\"XC\"))\n";
 
-    // 1. Unused `port(...)` diagnosed at construction line.
+    // 1. Unused `expose(...)` diagnosed at construction line.
     let unused_port = program(&format!(
         "{dac_rows}\
-         dangling = port(\"vdd\", xc.port(\"vdd\").site(\"left\"))\n\
-         return interface(ports = [port(\"vdd\", xc.port(\"vdd\").site(\"right\")), port(\"vss\", rvss)])\n"
+         dangling = expose(port(\"vdd\"), xc.port(\"vdd\").site(\"left\"))\n\
+         return interface(ports = [expose(port(\"vdd\"), xc.port(\"vdd\").site(\"right\")), expose(port(\"vss\"), rvss)])\n"
     ));
     let err = err_text(&unused_port, &checked_dac_inputs(&unused_port, false));
-    assert!(err.contains("unused `port` declaration"), "{err}");
+    assert!(err.contains("unused `expose` declaration"), "{err}");
 
-    // 2. Duplicate consumption of `port(...)` diagnosed at both consumer spans.
+    // 2. Duplicate consumption of `expose(...)` diagnosed at both consumer spans.
     let dup_port = program(&format!(
         "{dac_rows}\
-         p1 = port(\"vdd\", xc.port(\"vdd\").site(\"left\"))\n\
+         p1 = expose(port(\"vdd\"), xc.port(\"vdd\").site(\"left\"))\n\
          return interface(ports = [p1, p1])\n"
     ));
     let err = err_text(&dup_port, &checked_dac_inputs(&dup_port, false));
-    assert!(err.contains("duplicate use of `port` declaration"), "{err}");
+    assert!(
+        err.contains("duplicate use of `expose` declaration"),
+        "{err}"
+    );
 
     // 3. Helper-returned declaration + unevaluated branch + shared line value all succeed!
     let helper_ok = "def make_port(name, src):\n\
-         \x20\x20\x20\x20return port(name, src)\n\
+         \x20\x20\x20\x20return expose(port(name), src)\n\
          \n\
          def layout():\n\
-         \x20\x20\x20\x20comp = cells(\"comparator\", \"XC\")\n\
-         \x20\x20\x20\x20arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
-         \x20\x20\x20\x20rvss = rail(\"vss\", \"vss\")\n\
+         \x20\x20\x20\x20comp = cell(\"comparator\", part(\"XC\"))\n\
+         \x20\x20\x20\x20arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
+         \x20\x20\x20\x20rvss = rail(\"vss\", net(\"vss\"))\n\
          \x20\x20\x20\x20placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(comp, arrays, 0)])\n\
-         \x20\x20\x20\x20xc = placed.instance(\"XC\")\n\
+         \x20\x20\x20\x20xc = placed.cell(part(\"XC\"))\n\
          \x20\x20\x20\x20if False:\n\
-         \x20\x20\x20\x20\x20\x20\x20\x20port(\"vss\", rvss)\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vss\"), rvss)\n\
          \x20\x20\x20\x20m = midline(rvss)\n\
          \x20\x20\x20\x20statement(line_at(m, y = 0))\n\
          \x20\x20\x20\x20return interface(\n\
@@ -72,7 +75,7 @@ fn single_use_declaration_tracking_and_statement_rules() {
     let bad_stmt = program(&format!(
         "{dac_rows}\
          statement(abut(\"left\"))\n\
-         return interface(ports = [port(\"vss\", rvss)])\n"
+         return interface(ports = [expose(port(\"vss\"), rvss)])\n"
     ));
     let err = err_text(&bad_stmt, &checked_dac_inputs(&bad_stmt, false));
     assert!(
@@ -84,7 +87,7 @@ fn single_use_declaration_tracking_and_statement_rules() {
     let retired_export = program(&format!(
         "{dac_rows}\
          export(\"vss\", terminal(\"t\", source = \"vss.rail\"))\n\
-         return interface(ports = [port(\"vdd\", xc.port(\"vdd\").site(\"left\")), port(\"vss\", rvss)])\n"
+         return interface(ports = [expose(port(\"vdd\"), xc.port(\"vdd\").site(\"left\")), expose(port(\"vss\"), rvss)])\n"
     ));
     let err = err_text(&retired_export, &checked_dac_inputs(&retired_export, false));
     assert!(err.contains("export"), "{err}");

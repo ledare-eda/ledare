@@ -3,7 +3,7 @@
 
 //! The kinds of reference that an author writes, `net("tail")` or
 //! `pin("M1.d")`, the crate `reference_kinds`
-//! (proposals/explicit_references.md, "What should have a type?"): each
+//! (proposals/done/explicit_references.md, "What should have a type?"): each
 //! kind's word, the form of the name in it, and the refusal of an argument
 //! that is another kind's or a bare string.
 //!

@@ -5,4 +5,4 @@
 crate refuses at its word."""
 
 def layout():
-    rail("ground", "vss", width = 90071992547409920)
+    rail("ground", net("vss"), width = 90071992547409920)

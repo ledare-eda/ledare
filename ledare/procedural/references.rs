@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! References to a circuit's objects as a script's values, `net("tail")`
-//! (proposals/explicit_references.md): the value, what a host's words of the
+//! (proposals/done/explicit_references.md): the value, what a host's words of the
 //! kinds make it by and its other words read it by, and the comparisons that
 //! refuse a reference beside a string.
 //!
@@ -29,13 +29,14 @@ use std::hash::Hash;
 use allocative::Allocative;
 use reference_kinds::{Given, Kind, Reach, Reference, Wanted};
 use starlark::collections::StarlarkHasher;
-use starlark::environment::GlobalsBuilder;
+use starlark::environment::{GlobalsBuilder, Methods, MethodsBuilder};
 use starlark::eval::Evaluator;
 use starlark::starlark_module;
 use starlark::starlark_simple_value;
 use starlark::syntax::AstModule;
 use starlark::values::dict::DictRef;
-use starlark::values::list::ListRef;
+use starlark::values::list::{AllocList, ListRef};
+use starlark::values::structs::AllocStruct;
 use starlark::values::tuple::TupleRef;
 use starlark::values::{
     Heap, NoSerialize, ProvidesStaticType, StarlarkPagablePanic, StarlarkValue, Value,
@@ -47,38 +48,160 @@ use crate::words::{Call, described, no_keywords};
 /// A reference as a script's value: equal to another of its kind and
 /// spelling, hashed so, and shown as its author writes it. Its `name` is the
 /// spelling, a str.
-#[derive(
-    Debug, PartialEq, Eq, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative,
-)]
+///
+/// A port group's holds the group's members, a record of each, in the order
+/// that the schematic declares, and a script reads it as it would a list of
+/// them, which a slice of it is. A part's `port_group(name)` is the host's to
+/// answer ([`Circuit`]).
+#[derive(Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
-pub struct ReferenceValue(
+pub struct ReferenceValue {
     /// The reference, of its kind's form.
-    pub Reference,
-);
+    pub reference: Reference,
+    members: Vec<Record>,
+}
+
+/// A member of a port group as a script reads it, a struct of these fields.
+pub type Record = Vec<(&'static str, Field)>;
+
+/// A field of a [`Record`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Field {
+    /// None.
+    None,
+    /// A str.
+    Str(String),
+    /// A reference.
+    Reference(Reference),
+}
+
+impl ReferenceValue {
+    /// The value of `reference`.
+    pub fn new(reference: Reference) -> ReferenceValue {
+        ReferenceValue {
+            reference,
+            members: Vec::new(),
+        }
+    }
+
+    /// The value of the port group `name`, of `members`.
+    pub fn port_group(name: &str, members: Vec<Record>) -> ReferenceValue {
+        ReferenceValue {
+            reference: Reference {
+                kind: Kind::PortGroup,
+                name: name.to_string(),
+            },
+            members,
+        }
+    }
+}
+
+/// `record` as a script's struct.
+pub fn record_value<'v>(record: &Record, heap: Heap<'v>) -> Value<'v> {
+    heap.alloc(AllocStruct(record.iter().map(|(name, field)| {
+        let value = match field {
+            Field::None => Value::new_none(),
+            Field::Str(text) => heap.alloc(text.as_str()),
+            Field::Reference(reference) => heap.alloc(ReferenceValue::new(reference.clone())),
+        };
+        (*name, value)
+    })))
+}
+
+/// What a host whose scripts read a circuit answers of it, for the values
+/// that this module gives them.
+#[derive(Clone, Copy, Debug)]
+pub struct Circuit {
+    /// The value of a reference that a call's argument carries into another
+    /// run, looked up in the run's own circuit, or why there is none.
+    pub resolve: for<'v> fn(&mut Evaluator<'v, '_, '_>, &Reference) -> Result<Value<'v>, String>,
+    /// `part.port_group(name)`: the members of the group `name` of the block
+    /// that the part of the first name is.
+    pub port_group:
+        for<'v> fn(&mut Evaluator<'v, '_, '_>, &str, Value<'v>) -> starlark::Result<Value<'v>>,
+}
 
 starlark_simple_value!(ReferenceValue);
 
 impl fmt::Display for ReferenceValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.fmt(f)
+        self.reference.fmt(f)
     }
 }
 
+/// The methods of a reference.
+#[starlark_module]
+fn reference_methods(builder: &mut MethodsBuilder) {
+    /// The members of the port group `name` of the block that a part is.
+    fn port_group<'v>(
+        #[starlark(this)] this: &ReferenceValue,
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        no_keywords(&call, "port_group", kwargs)?;
+        let reference = &this.reference;
+        match call.host.circuit() {
+            Some(circuit) if reference.kind == Kind::Part => {
+                (circuit.port_group)(eval, &reference.name, name)
+            }
+            _ => Err(call.fail(format!(
+                "`{reference}` has no `port_group`: port groups are read of a part that is a \
+                 block, in a layout script"
+            ))),
+        }
+    }
+}
+
+starlark::methods_static!(REFERENCE_METHODS = reference_methods);
+
 #[starlark_value(type = "reference")]
 impl<'v> StarlarkValue<'v> for ReferenceValue {
+    fn get_methods() -> Option<&'static Methods> {
+        Some(REFERENCE_METHODS.methods())
+    }
+
     fn equals(&self, other: Value<'v>) -> starlark::Result<bool> {
-        Ok(ReferenceValue::from_value(other) == Some(self))
+        Ok(
+            ReferenceValue::from_value(other)
+                .is_some_and(|other| other.reference == self.reference),
+        )
     }
 
     fn write_hash(&self, hasher: &mut StarlarkHasher) -> starlark::Result<()> {
         // With its kind, so that a net and a pin of one spelling are two
         // keys, and neither is the string's.
-        self.0.hash(hasher);
+        self.reference.hash(hasher);
         Ok(())
     }
 
+    fn length(&self) -> starlark::Result<i32> {
+        self.group("len")?;
+        Ok(i32::try_from(self.members.len()).unwrap_or(i32::MAX))
+    }
+
+    fn iterate_collect(&self, heap: Heap<'v>) -> starlark::Result<Vec<Value<'v>>> {
+        self.group("iteration")?;
+        Ok(self.members.iter().map(|m| record_value(m, heap)).collect())
+    }
+
+    fn at(&self, index: Value<'v>, heap: Heap<'v>) -> starlark::Result<Value<'v>> {
+        self.listed("[]", heap)?.at(index, heap)
+    }
+
+    fn slice(
+        &self,
+        start: Option<Value<'v>>,
+        stop: Option<Value<'v>>,
+        stride: Option<Value<'v>>,
+        heap: Heap<'v>,
+    ) -> starlark::Result<Value<'v>> {
+        self.listed("[::]", heap)?.slice(start, stop, stride, heap)
+    }
+
     fn get_attr(&self, attribute: &str, heap: Heap<'v>) -> Option<Value<'v>> {
-        (attribute == "name").then(|| heap.alloc(self.0.name.as_str()))
+        (attribute == "name").then(|| heap.alloc(self.reference.name.as_str()))
     }
 
     fn has_attr(&self, attribute: &str, _heap: Heap<'v>) -> bool {
@@ -89,6 +212,41 @@ impl<'v> StarlarkValue<'v> for ReferenceValue {
         vec!["name".to_string()]
     }
 }
+
+impl ReferenceValue {
+    /// Refuses `operation`, which reads a group's members, of a reference of
+    /// another kind.
+    fn group(&self, operation: &str) -> starlark::Result<()> {
+        if self.reference.kind == Kind::PortGroup {
+            return Ok(());
+        }
+        Err(starlark::Error::new_other(NoMembers(format!(
+            "`{}` is {}, which holds nothing that {operation} reads",
+            self.reference,
+            self.reference.kind.described()
+        ))))
+    }
+
+    /// The group's members as a list, for `operation`.
+    fn listed<'v>(&self, operation: &str, heap: Heap<'v>) -> starlark::Result<Value<'v>> {
+        self.group(operation)?;
+        Ok(heap.alloc(AllocList(
+            self.members.iter().map(|m| record_value(m, heap)),
+        )))
+    }
+}
+
+/// Why a reference is read as a list and is none.
+#[derive(Debug)]
+struct NoMembers(String);
+
+impl fmt::Display for NoMembers {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for NoMembers {}
 
 /// The reference that a call of `kind`'s word gives: `name`, a str of the
 /// kind's form, which may reach as far as `reach`, and no keyword. A host's
@@ -103,9 +261,17 @@ pub fn reference_word<'v>(
     let call = Call::new(eval);
     let word = kind.word();
     no_keywords(&call, word, kwargs)?;
+    let reference = spelled(&call, kind, reach, name)?;
+    Ok(eval.heap().alloc(ReferenceValue::new(reference)))
+}
+
+/// The reference of `kind` that `name`, the argument of its word, spells, as
+/// [`reference_word`] makes one.
+pub fn spelled(call: &Call, kind: Kind, reach: Reach, name: Value) -> starlark::Result<Reference> {
+    let word = kind.word();
     let Some(spelling) = name.unpack_str() else {
         let hint = match ReferenceValue::from_value(name) {
-            Some(given) if given.0.kind == kind => ", which needs no word around it",
+            Some(given) if given.reference.kind == kind => ", which needs no word around it",
             _ => "",
         };
         return Err(call.fail(format!(
@@ -114,10 +280,10 @@ pub fn reference_word<'v>(
         )));
     };
     kind.check(spelling, reach).map_err(|why| call.fail(why))?;
-    Ok(eval.heap().alloc(ReferenceValue(Reference {
+    Ok(Reference {
         kind,
         name: spelling.to_string(),
-    })))
+    })
 }
 
 /// `value`, an argument that `wanted` describes, as the reference that it
@@ -127,7 +293,7 @@ pub fn reference_of<'v>(
     value: Value<'v>,
     wanted: Wanted,
 ) -> starlark::Result<&'v Reference> {
-    if let Some(ReferenceValue(reference)) = ReferenceValue::from_value(value) {
+    if let Some(ReferenceValue { reference, .. }) = ReferenceValue::from_value(value) {
         wanted.check(reference).map_err(|why| call.fail(why))?;
         return Ok(reference);
     }
@@ -212,7 +378,7 @@ const DEPTH: usize = 8;
 fn mixed<'v>(left: Value<'v>, right: Value<'v>, depth: usize) -> Option<(&'v Reference, &'v str)> {
     fn pair<'v>(reference: Value<'v>, text: Value<'v>) -> Option<(&'v Reference, &'v str)> {
         Some((
-            &ReferenceValue::from_value(reference)?.0,
+            &ReferenceValue::from_value(reference)?.reference,
             text.unpack_str()?,
         ))
     }

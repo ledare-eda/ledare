@@ -328,12 +328,12 @@ class MagicIdealSubTest(unittest.TestCase):
         script = """
 def layout():
     nmos = row("nmos", "M1 M2 M3 M4", sd = "down")
-    place_rows([nmos, rail("ground", "vss")])
-    ports = [port("vss", terminal("vss_pin", source = "ground.rail"))]
+    place_rows([nmos, rail("ground", net("vss"))])
+    ports = [expose(port("vss"), terminal("vss_pin", source = "ground.rail"))]
     for k in range(1, 5):
-        ports.append(port("d%d" % k, contacts(nmos, "d%d" % k)[0]))
-        ports.append(port("s%d" % k, contacts(nmos, "s%d" % k)[0]))
-        ports.append(port("g%d" % k, gate(nmos, "g%d" % k)[0]))
+        ports.append(expose(port("d%d" % k), contacts(nmos, net("d%d" % k))[0]))
+        ports.append(expose(port("s%d" % k), contacts(nmos, net("s%d" % k))[0]))
+        ports.append(expose(port("g%d" % k), gate(nmos, net("g%d" % k))[0]))
     return interface(ports = ports)
 """
         cell = _draw(block, self.pdk, script, name)
@@ -358,23 +358,23 @@ def layout():
     pmos = row("pmos", "MP", sd = "up")
     nmos = row("nmos", "MN", sd = "down")
     place_rows([
-        rail("supply", "vdd"),
+        rail("supply", net("vdd")),
         pmos,
         nmos,
-        rail("ground", "vss"),
+        rail("ground", net("vss")),
     ])
-    for k, pin in enumerate(contacts(nmos, "vss")):
-        segment("ns.%d" % k, pin, terminal("gr.%d" % k, source = "ground.rail"), layer = "m1", direction = "down")
-    for k, pin in enumerate(contacts(pmos, "vdd")):
-        segment("ps.%d" % k, pin, terminal("sr.%d" % k, source = "supply.rail"), layer = "m1", direction = "up")
+    for k, contact in enumerate(contacts(nmos, net("vss"))):
+        segment("ns.%d" % k, contact, terminal("gr.%d" % k, source = "ground.rail"), layer = "m1", direction = "down")
+    for k, contact in enumerate(contacts(pmos, net("vdd"))):
+        segment("ps.%d" % k, contact, terminal("sr.%d" % k, source = "supply.rail"), layer = "m1", direction = "up")
     return interface(
         ports = [
-            port("vss", terminal("vss_pin", source = "ground.rail")),
-            port("vdd", terminal("vdd_pin", source = "supply.rail")),
-            port("an", gate(nmos, "an")[0]),
-            port("ap", gate(pmos, "ap")[0]),
-            port("yn", contacts(nmos, "yn")[0]),
-            port("yp", contacts(pmos, "yp")[0]),
+            expose(port("vss"), terminal("vss_pin", source = "ground.rail")),
+            expose(port("vdd"), terminal("vdd_pin", source = "supply.rail")),
+            expose(port("an"), gate(nmos, net("an"))[0]),
+            expose(port("ap"), gate(pmos, net("ap"))[0]),
+            expose(port("yn"), contacts(nmos, net("yn"))[0]),
+            expose(port("yp"), contacts(pmos, net("yp"))[0]),
         ],
     )
 """
@@ -718,11 +718,11 @@ def layout():
     d = diodes("d", "D")
     placed = place_rows([d])
     rail_net = placed.pins["d.rail"].net
-    other_net = "c" if rail_net == "a" else "a"
+    other_net = net("c") if rail_net == net("a") else net("a")
     return interface(
         ports = [
-            port(rail_net, terminal("d_rail", source = "d.rail")),
-            port(other_net, contacts(d, other_net)[0]),
+            expose(port(rail_net), terminal("d_rail", source = "d.rail")),
+            expose(port(other_net), contacts(d, other_net)[0]),
         ],
     )
 """,
@@ -764,9 +764,9 @@ def layout():
     place_rows([r])
     return interface(
         ports = [
-            port("a0", contacts(r, "a0")[0]),
-            port("b0", contacts(r, "b0")[0]),
-            port("vss", terminal("vss_rail", source = "r.rail")),
+            expose(port("a0"), contacts(r, net("a0"))[0]),
+            expose(port("b0"), contacts(r, net("b0"))[0]),
+            expose(port("vss"), terminal("vss_rail", source = "r.rail")),
         ],
     )
 """,
@@ -928,14 +928,14 @@ def layout():
             """
 def layout():
     nmos = row("nmos", "M1", sd = "down", butted = True)
-    place_rows([nmos, rail("ground", "vss")])
-    for k, pin in enumerate(contacts(nmos, "vss")):
-        segment("s.%d" % k, pin, terminal("gr.%d" % k, source = "ground.rail"), layer = "m1", direction = "down")
+    place_rows([nmos, rail("ground", net("vss"))])
+    for k, contact in enumerate(contacts(nmos, net("vss"))):
+        segment("s.%d" % k, contact, terminal("gr.%d" % k, source = "ground.rail"), layer = "m1", direction = "down")
     return interface(
         ports = [
-            port("vss", terminal("vss_pin", source = "ground.rail")),
-            port("d", contacts(nmos, "d")[0]),
-            port("g", gate(nmos, "g")[0]),
+            expose(port("vss"), terminal("vss_pin", source = "ground.rail")),
+            expose(port("d"), contacts(nmos, net("d"))[0]),
+            expose(port("g"), gate(nmos, net("g"))[0]),
         ],
     )
 """,
@@ -1050,14 +1050,14 @@ def layout():
     nmos = row("nmos", "M1", sd = "down")
     place_rows([
         nmos,
-        rail("bot_gnd", "vss"),
+        rail("bot_gnd", net("vss")),
     ])
     return interface(
         ports = [
-            port("vss", terminal("vss_bot", source = "bot_gnd.rail")),
-            port("d", contacts(nmos, "d")[0]),
-            port("g", gate(nmos, "g")[0]),
-            port("s", contacts(nmos, "s")[0]),
+            expose(port("vss"), terminal("vss_bot", source = "bot_gnd.rail")),
+            expose(port("d"), contacts(nmos, net("d"))[0]),
+            expose(port("g"), gate(nmos, net("g"))[0]),
+            expose(port("s"), contacts(nmos, net("s"))[0]),
         ],
     )
 """,
@@ -1470,13 +1470,13 @@ def layout():
             """
 def layout():
     nmos = row("nmos", "M1", sd = "down")
-    place_rows([nmos, rail("bot_gnd", "vss")])
+    place_rows([nmos, rail("bot_gnd", net("vss"))])
     return interface(
         ports = [
-            port("vss", terminal("vss_bot", source = "bot_gnd.rail")),
-            port("d", contacts(nmos, "d")[0]),
-            port("g", gate(nmos, "g")[0]),
-            port("s", contacts(nmos, "s")[0]),
+            expose(port("vss"), terminal("vss_bot", source = "bot_gnd.rail")),
+            expose(port("d"), contacts(nmos, net("d"))[0]),
+            expose(port("g"), gate(nmos, net("g"))[0]),
+            expose(port("s"), contacts(nmos, net("s"))[0]),
         ],
     )
 """,

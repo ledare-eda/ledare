@@ -11,15 +11,15 @@ def layout():
     Returns:
       The authored physical interface offering a left-continuable vdd extension.
     """
-    vdd_rail = rail("vdd", "vdd")
+    vdd_rail = rail("vdd", net("vdd"))
     pmos_row = row("pmos", "MP", sd = "up")
     nmos_row = row("nmos", "MN", sd = "down")
-    vss_rail = rail("vss", "vss")
+    vss_rail = rail("vss", net("vss"))
     place_rows([vdd_rail, pmos_row, nmos_row, vss_rail])
 
-    for i, c in enumerate(contacts(pmos_row, "vdd")):
+    for i, c in enumerate(contacts(pmos_row, net("vdd"))):
         segment("vdd_strap_%d" % i, c, terminal("vdd_t_%d" % i, source = "vdd.rail"), layer = "m1", direction = "up")
-    for i, c in enumerate(contacts(nmos_row, "vss")):
+    for i, c in enumerate(contacts(nmos_row, net("vss"))):
         segment("vss_strap_%d" % i, c, terminal("vss_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "down")
 
     vdd_to_l = segment(
@@ -51,8 +51,8 @@ def layout():
         direction = "right",
     )
 
-    [gp] = gate(pmos_row, "a")
-    [gn] = gate(nmos_row, "a")
+    [gp] = gate(pmos_row, net("a"))
+    [gn] = gate(nmos_row, net("a"))
     a_mid = via("a_mid", bottom = "m1", top = "m2")
     segment("a_up", a_mid, gp, layer = "m1", direction = "up")
     segment("a_dn", a_mid, gn, layer = "m1", direction = "down")
@@ -61,8 +61,8 @@ def layout():
     a_col_up = segment("a_col_up", a_via, boundary("a_top", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
     segment("a_col_dn", a_via, boundary("a_bot", layer = "m3", side = "bottom"), layer = "m3", direction = "down", min_width = PIN_WIDTH)
 
-    [yp_c] = contacts(pmos_row, "y")
-    [yn_c] = contacts(nmos_row, "y")
+    [yp_c] = contacts(pmos_row, net("y"))
+    [yn_c] = contacts(nmos_row, net("y"))
     yp_a = access("yp_a", yp_c, layer = "m2", side = "up")
     yn_a = access("yn_a", yn_c, layer = "m2", side = "down")
     yp_via = via("yp_via", bottom = "m2", top = "m3")
@@ -78,10 +78,10 @@ def layout():
 
     return interface(
         ports = [
-            port("a", run(a_col_up)),
-            port("y", run(y_top)),
-            port("vdd", vdd_to_l),
-            port("vss", vss_rail),
+            expose(port("a"), run(a_col_up)),
+            expose(port("y"), run(y_top)),
+            expose(port("vdd"), vdd_to_l),
+            expose(port("vss"), vss_rail),
         ],
         landmarks = {
             "rails_mid": midline(vdd_rail, vss_rail),
@@ -90,9 +90,9 @@ def layout():
         },
         guarantees = [
             abut("left", "right"),
-            continuable("vdd", to = "left", along = vdd_rail),
-            continuable("vss"),
-            continuable("a"),
-            continuable("y", to = "top"),
+            continuable(port("vdd"), to = "left", along = vdd_rail),
+            continuable(port("vss")),
+            continuable(port("a")),
+            continuable(port("y"), to = "top"),
         ],
     )

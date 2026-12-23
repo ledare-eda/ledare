@@ -10,19 +10,19 @@ use crate::testing::program;
 
 #[test]
 fn place_rows_alignment_tuple_accepts_landmark_of_and_rejects_local_landmark() {
-    // 1. Aligning two frames with `(landmark_of("XC", "sig_mid"), landmark_of("XP", "sig_mid"))` succeeds!
+    // 1. Aligning two frames with `(landmark_of(part("XC"), "sig_mid"), landmark_of(part("XP"), "sig_mid"))` succeeds!
     let align_ok = program(
-        "comp = cells(\"comparator\", \"XC\")\n\
-         arr = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+        "comp = cell(\"comparator\", part(\"XC\"))\n\
+         arr = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows(\n\
          \x20\x20\x20\x20[frame(\"f_c\", [comp]), frame(\"f_a\", [arr])],\n\
-         \x20\x20\x20\x20align = (landmark_of(\"XC\", \"sig_mid\"), landmark_of(\"XP\", \"sig_mid\")),\n\
+         \x20\x20\x20\x20align = (landmark_of(part(\"XC\"), \"sig_mid\"), landmark_of(part(\"XP\"), \"sig_mid\")),\n\
          )\n\
-         xc = placed.instance(\"XC\")\n\
+         xc = placed.cell(part(\"XC\"))\n\
          return interface(\n\
          \x20\x20\x20\x20ports = [\n\
-         \x20\x20\x20\x20\x20\x20\x20\x20port(\"vdd\", xc.port(\"vdd\").site(\"right\")),\n\
-         \x20\x20\x20\x20\x20\x20\x20\x20port(\"vss\", xc.port(\"vss\").site()),\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vdd\"), xc.port(\"vdd\").site(\"right\")),\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vss\"), xc.port(\"vss\").site()),\n\
          \x20\x20\x20\x20],\n\
          )\n",
     );
@@ -48,11 +48,11 @@ fn place_rows_alignment_tuple_accepts_landmark_of_and_rejects_local_landmark() {
 
     // 2. Passing local `landmark("mid")` inside `place_rows(..., align = ...)` is rejected!
     let bad_local_lm = program(
-        "comp = cells(\"comparator\", \"XC\")\n\
-         arr = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+        "comp = cell(\"comparator\", part(\"XC\"))\n\
+         arr = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          place_rows(\n\
          \x20\x20\x20\x20[frame(\"f_c\", [comp]), frame(\"f_a\", [arr])],\n\
-         \x20\x20\x20\x20align = (landmark(mid), landmark_of(\"XP\", \"sig_mid\")),\n\
+         \x20\x20\x20\x20align = (landmark(mid), landmark_of(part(\"XP\"), \"sig_mid\")),\n\
          )\n",
     );
     let err = err_text(&bad_local_lm, &checked_dac_inputs(&bad_local_lm, false));
@@ -66,29 +66,29 @@ fn designated_conductor_strip_sets_procedural_midline_bound_line() {
     let with_designated = |text: &str| checked_dac_inputs_with_options(text, true, true);
 
     for (label, row_stmt, coord_kw) in [
-        ("identity", "cells(\"comparator\", \"XC\")", "x"),
+        ("identity", "cell(\"comparator\", part(\"XC\"))", "x"),
         (
             "mirrored",
-            "cells(\"comparator\", \"XC\", mirrored = [\"XC\"])",
+            "cell(\"comparator\", part(\"XC\"), mirrored = True)",
             "x",
         ),
         (
             "rot90",
-            "cells(\"comparator\", \"XC\", turned = {\"XC\": 90})",
+            "cell(\"comparator\", part(\"XC\"), turned = 90)",
             "y",
         ),
     ] {
         let src = program(&format!(
             "comp = {row_stmt}\n\
-             arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+             arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
              placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
-             xc = placed.instance(\"XC\")\n\
+             xc = placed.cell(part(\"XC\"))\n\
              left_site = xc.port(\"vdd\").site(\"left\")\n\
              statement(line_at(midline(left_site), {coord_kw} = 0))\n\
              return interface(\n\
              \x20\x20\x20\x20ports = [\n\
-             \x20\x20\x20\x20\x20\x20\x20\x20port(\"vdd\", left_site),\n\
-             \x20\x20\x20\x20\x20\x20\x20\x20port(\"vss\", xc.port(\"vss\").site()),\n\
+             \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vdd\"), left_site),\n\
+             \x20\x20\x20\x20\x20\x20\x20\x20expose(port(\"vss\"), xc.port(\"vss\").site()),\n\
              \x20\x20\x20\x20],\n\
              )\n"
         ));
@@ -142,10 +142,10 @@ fn designated_conductor_strip_sets_procedural_midline_bound_line() {
 
     // Without DesignatedConductor, the same non-rectangular L-shaped site is rejected by midline().
     let undesignated_src = program(
-        "comp = cells(\"comparator\", \"XC\")\n\
-         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+        "comp = cell(\"comparator\", part(\"XC\"))\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [part(\"XP\")])\n\
          placed = place_rows([comp, arrays], gaps = [exact_gap(comp, arrays, 0)])\n\
-         xc = placed.instance(\"XC\")\n\
+         xc = placed.cell(part(\"XC\"))\n\
          statement(line_at(midline(xc.port(\"vdd\").site(\"left\")), x = 0))\n",
     );
     let err = err_text(
@@ -160,11 +160,11 @@ fn place_rows_align_allows_midline_across_exact_gaps_and_rejects_free_gaps() {
     let make_src = |gaps_arg: &str| {
         format!(
             "def layout():\n\
-             \x20\x20\x20\x20vdd_rail = rail(\"vdd\", \"vdd\")\n\
+             \x20\x20\x20\x20vdd_rail = rail(\"vdd\", net(\"vdd\"))\n\
              \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
-             \x20\x20\x20\x20vss_rail = rail(\"vss\", \"vss\")\n\
+             \x20\x20\x20\x20vss_rail = rail(\"vss\", net(\"vss\"))\n\
              \x20\x20\x20\x20nmos_row = row(\"nmos\", \"M1\", sd = \"down\")\n\
-             \x20\x20\x20\x20s = rail(\"s\", \"vss\")\n\
+             \x20\x20\x20\x20s = rail(\"s\", net(\"vss\"))\n\
              \x20\x20\x20\x20place_rows([\n\
              \x20\x20\x20\x20\x20\x20\x20\x20frame(\"first\", [vdd_rail, pmos_row, vss_rail]{gaps_arg}),\n\
              \x20\x20\x20\x20\x20\x20\x20\x20frame(\"second\", [nmos_row, s]),\n\
@@ -239,7 +239,7 @@ fn whole_run_aliases_canonicalize_to_same_bound_line_segment() {
     ] {
         let src = format!(
             "def layout():\n\
-             \x20\x20\x20\x20vdd_rail = rail(\"vdd\", \"vdd\")\n\
+             \x20\x20\x20\x20vdd_rail = rail(\"vdd\", net(\"vdd\"))\n\
              \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
              \x20\x20\x20\x20place_rows([vdd_rail, pmos_row])\n\
              \x20\x20\x20\x20v1 = via(\"v1\", bottom = \"m2\", top = \"m3\")\n\
@@ -248,7 +248,7 @@ fn whole_run_aliases_canonicalize_to_same_bound_line_segment() {
              \x20\x20\x20\x20y_top = segment(\"y_top\", v2, boundary(\"y_top_b\", layer = \"m3\", side = \"top\"), layer = \"m3\", direction = \"up\")\n\
              \x20\x20\x20\x20statement(line_at({stmt_expr}, x = 0))\n\
              \x20\x20\x20\x20return interface(\n\
-             \x20\x20\x20\x20\x20\x20\x20\x20ports = [port(\"vdd\", vdd_rail)],\n\
+             \x20\x20\x20\x20\x20\x20\x20\x20ports = [expose(port(\"vdd\"), vdd_rail)],\n\
              \x20\x20\x20\x20\x20\x20\x20\x20landmarks = {{\"y_col\": {guar_expr}}},\n\
              \x20\x20\x20\x20\x20\x20\x20\x20guarantees = [line_at(landmark(\"y_col\"), x = 0)],\n\
              \x20\x20\x20\x20)\n"

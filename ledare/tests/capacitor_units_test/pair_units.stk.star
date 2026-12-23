@@ -28,7 +28,7 @@ column = "m3"
 
 def _join_top(row):
     """Join `row`'s top plates across the row on `above_plate`."""
-    pads = contacts(row, "top")
+    pads = contacts(row, net("top"))
     for k in range(len(pads) - 1):
         segment(
             "%s.top.%d" % (row.name, k),
@@ -60,8 +60,8 @@ def _column_segments(prefix, stops):
 def _route_single(upper, tie):
     """One mirrored row (`upper`, `legs = "down"`) over `tie`."""
     top_pads = _join_top(upper)
-    bn_feet = contacts(upper, "bn")
-    bp_feet = contacts(upper, "bp")
+    bn_feet = contacts(upper, net("bn"))
+    bp_feet = contacts(upper, net("bp"))
 
     made = []
     attach = {}
@@ -138,14 +138,14 @@ def _route_single(upper, tie):
     )
     return interface(
         ports = [
-            port("bn", run(bn_segs[-1])),
-            port("bp", run(side.counterpart(bn_segs[-1]))),
-            port("top", sites = {"left": run(top_segs[-1]), "right": run(side.counterpart(top_segs[-1]))}),
-            port("vss", sites = {"left": run(vss_segs[-1]), "right": run(side.counterpart(vss_segs[-1]))}),
+            expose(port("bn"), run(bn_segs[-1])),
+            expose(port("bp"), run(side.counterpart(bn_segs[-1]))),
+            expose(port("top"), sites = {"left": run(top_segs[-1]), "right": run(side.counterpart(top_segs[-1]))}),
+            expose(port("vss"), sites = {"left": run(vss_segs[-1]), "right": run(side.counterpart(vss_segs[-1]))}),
         ],
         requires_from_parent = [
-            connect("top", any_of = ["left", "right"]),
-            connect("vss", any_of = ["left", "right"]),
+            connect(port("top"), any_of = ["left", "right"]),
+            connect(port("vss"), any_of = ["left", "right"]),
         ],
     )
 
@@ -165,10 +165,10 @@ def _route_centroid(upper, tie, lower):
 
     upper_top = _join_top(upper)
     lower_top = _join_top(lower)
-    u_bn = contacts(upper, "bn")
-    u_bp = contacts(upper, "bp")
-    l_bn = contacts(lower, "bn")
-    l_bp = contacts(lower, "bp")
+    u_bn = contacts(upper, net("bn"))
+    u_bp = contacts(upper, net("bp"))
+    l_bn = contacts(lower, net("bn"))
+    l_bp = contacts(lower, net("bp"))
 
     # Left half of each row:
     # - upper (`C1 C2 | C1 C2`): outer left is u_bn[0] (mirror: u_bp[-1]),
@@ -396,14 +396,14 @@ def _route_centroid(upper, tie, lower):
     left_of(bn_right_bot, bp_right_bot1, name = "right.bot.cols")
     return interface(
         ports = [
-            port("bn", run(bn_left_mid)),
-            port("bp", run(bp_right_mid)),
-            port("top", sites = {"left": run(top_segs[-1]), "right": run(side.counterpart(top_segs[-1]))}),
-            port("vss", sites = {"left": run(vss_segs[-1]), "right": run(side.counterpart(vss_segs[-1]))}),
+            expose(port("bn"), run(bn_left_mid)),
+            expose(port("bp"), run(bp_right_mid)),
+            expose(port("top"), sites = {"left": run(top_segs[-1]), "right": run(side.counterpart(top_segs[-1]))}),
+            expose(port("vss"), sites = {"left": run(vss_segs[-1]), "right": run(side.counterpart(vss_segs[-1]))}),
         ],
         requires_from_parent = [
-            connect("top", any_of = ["left", "right"]),
-            connect("vss", any_of = ["left", "right"]),
+            connect(port("top"), any_of = ["left", "right"]),
+            connect(port("vss"), any_of = ["left", "right"]),
         ],
     )
 
@@ -424,13 +424,13 @@ def layout():
             lower,
             why = "the paired rows' units' fill exclusions, merged over both rows (DE.4)",
         )
-        rows = [upper, rail("tie", "vss"), lower]
+        rows = [upper, rail("tie", net("vss")), lower]
     else:
         exclude_fill(
             upper,
             why = "the mirrored row's units' fill exclusions, merged across the row (DE.4)",
         )
-        rows = [upper, rail("tie", "vss")]
+        rows = [upper, rail("tie", net("vss"))]
 
     place_rows(rows)
 

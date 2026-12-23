@@ -10,28 +10,28 @@ def layout():
     Returns:
       The authored physical interface whose `vdd` leaves child sites unfed.
     """
-    left_buf = cells("left_buf", "XL")
-    right_buf = cells("right_buf", "XR")
+    left_buf = cell("left_buf", part("XL"))
+    right_buf = cell("right_buf", part("XR"))
     placed = place_rows(
         [
             frame("f_left", [left_buf]),
             frame("f_right", [right_buf]),
         ],
-        align = (landmark_of("XL", "rails_mid"), landmark_of("XR", "rails_mid")),
+        align = (landmark_of(part("XL"), "rails_mid"), landmark_of(part("XR"), "rails_mid")),
     )
-    xl = placed.instance("XL")
-    xr = placed.instance("XR")
+    xl = placed.cell(part("XL"))
+    xr = placed.cell(part("XR"))
 
-    [vdd_l_c] = contacts(left_buf, "vdd", only_sites = ["left"])
-    [vdd_r_c] = contacts(right_buf, "vdd", without_sites = ["left"])
+    [vdd_l_c] = contacts(left_buf, net("vdd"), only_sites = ["left"])
+    [vdd_r_c] = contacts(right_buf, net("vdd"), without_sites = ["left"])
     a_vdd_l = access("a_vdd_l", vdd_l_c, layer = "m4", side = "up")
     a_vdd_r = access("a_vdd_r", vdd_r_c, layer = "m4", side = "up")
     vdd_left = segment("s_vdd_l", boundary("b_vdd_l", layer = "m4", side = "left"), a_vdd_l.landing, layer = "m4", direction = "right")
     vdd_mid = segment("s_vdd_m", a_vdd_l.landing, a_vdd_r.landing, layer = "m4", direction = "right")
     vdd_right = segment("s_vdd_r", a_vdd_r.landing, boundary("b_vdd_r", layer = "m4", side = "right"), layer = "m4", direction = "right")
 
-    [vss_l_c] = contacts(left_buf, "vss", only = [site("XL.vss", "left")])
-    [vss_r_c] = contacts(right_buf, "vss", only = [site("XR.vss", "right")])
+    [vss_l_c] = contacts(left_buf, net("vss"), only = [site(pin("XL.vss"), key = "left")])
+    [vss_r_c] = contacts(right_buf, net("vss"), only = [site(pin("XR.vss"), key = "right")])
     a_vss_l = access("a_vss_l", vss_l_c, layer = "m4", side = "down")
     a_vss_r = access("a_vss_r", vss_r_c, layer = "m4", side = "down")
     segment("s_vss_l", boundary("b_vss_l", layer = "m4", side = "left"), a_vss_l.landing, layer = "m4", direction = "right")
@@ -42,11 +42,11 @@ def layout():
 
     return interface(
         ports = [
-            port("al", xl.port("a").site()),
-            port("ar", xr.port("a").site()),
-            port("yl", xl.port("y").site()),
-            port("yr", xr.port("y").site()),
-            port("vdd", union(vdd_left, vdd_mid, vdd_right)),
-            port("vss", run(vss_mid)),
+            expose(port("al"), xl.port("a").site()),
+            expose(port("ar"), xr.port("a").site()),
+            expose(port("yl"), xl.port("y").site()),
+            expose(port("yr"), xr.port("y").site()),
+            expose(port("vdd"), union(vdd_left, vdd_mid, vdd_right)),
+            expose(port("vss"), run(vss_mid)),
         ],
     )

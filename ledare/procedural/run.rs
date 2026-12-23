@@ -29,7 +29,7 @@ use crate::diagnostic::Diagnostic;
 use crate::place::Place;
 use crate::program::ProgramWord;
 use crate::reading::{MessageReading, read_parameters};
-use crate::references::{checked, operators};
+use crate::references::{Circuit, checked, operators};
 use crate::words::{self, described};
 
 /// The depth of a script's calls: the evaluator's stack holds the module's
@@ -44,12 +44,14 @@ const STACK_SIZE: usize = 50;
 /// comprehension's included.
 pub const MAX_STEPS: u64 = 1_000_000;
 
-/// What every host evaluates a script with: its name and text, and the
-/// variant's parameters, which `p()` reads.
+/// What every host evaluates a script with: its name and text, the
+/// variant's parameters, which `p()` reads, and what answers of the circuit
+/// that its references are looked up in, where it reads one.
 pub struct Script {
     path: String,
     text: String,
     parameters: DynamicMessage,
+    circuit: Option<Circuit>,
 }
 
 impl Script {
@@ -62,6 +64,15 @@ impl Script {
             path: path.to_string(),
             text,
             parameters,
+            circuit: None,
+        }
+    }
+
+    /// The script, whose words read `circuit`.
+    pub fn reading(self, circuit: Circuit) -> Script {
+        Script {
+            circuit: Some(circuit),
+            ..self
         }
     }
 
@@ -173,6 +184,12 @@ impl<'a> Host<'a> {
     /// The script's text.
     pub fn text(&self) -> &str {
         self.script.text()
+    }
+
+    /// What answers of the circuit that the script reads, where it reads
+    /// one.
+    pub(crate) fn circuit(&self) -> Option<Circuit> {
+        self.script.circuit
     }
 
     /// The host's own state, of the type that it gave [`evaluate`].
@@ -669,20 +686,27 @@ where
     let name = AstModule::parse("<program>", entry.function.to_string(), &dialect())?;
     let function = eval.eval_module(name, globals)?;
     host.top_level.set(false);
-    let heap = eval.heap();
-    let (positional, named): (Vec<Value>, Vec<(&str, Value)>) = match entry.arguments {
-        None => (Vec::new(), Vec::new()),
-        Some(calling) => (
-            calling
-                .positional
-                .iter()
-                .map(|value| value.alloc(heap))
-                .collect(),
-            (calling.named.iter())
-                .map(|(name, value)| (name.as_str(), value.alloc(heap)))
-                .collect(),
-        ),
-    };
+    let mut positional: Vec<Value> = Vec::new();
+    let mut named: Vec<(&str, Value)> = Vec::new();
+    if let Some(calling) = entry.arguments {
+        let refused = |argument: String, why: String| {
+            host.refuse(Diagnostic::nowhere(format!(
+                "the call `{}` can't be made in this run, by its {argument}: {why}",
+                calling.repr()
+            )))
+        };
+        for (k, value) in calling.positional.iter().enumerate() {
+            let value = value.value(eval);
+            positional.push(value.map_err(|why| refused(format!("argument {}", k + 1), why))?);
+        }
+        for (name, value) in &calling.named {
+            let value = value.value(eval);
+            named.push((
+                name,
+                value.map_err(|why| refused(format!("`{name}`"), why))?,
+            ));
+        }
+    }
     let returned = eval.eval_function(function, &positional, &named)?;
     if let Some(handler) = on_return {
         return handler(host, returned).map_err(|diag| host.refuse(diag));

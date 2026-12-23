@@ -5,7 +5,7 @@
 
 def layout():
     """The comparator, and its ground rail continued and pinned."""
-    place_rows([cells("comparator", "XC")])
+    place_rows([cell("comparator", part("XC"))])
     # Each end of the rail a node of its own, from which a continuation starts.
     left_end = terminal("vss_left_end", source = "comparator.XC.vss")
     right_end = terminal("vss_right_end", source = "comparator.XC.vss")
@@ -27,9 +27,9 @@ def layout():
     )
     return interface(
         ports = [
-            port("vss", sites = {"left": left, "right": right}),
+            expose(port("vss"), sites = {"left": left, "right": right}),
         ],
         requires_from_parent = [
-            connect("vss", any_of = ["left", "right"]),
+            connect(port("vss"), any_of = ["left", "right"]),
         ],
     )

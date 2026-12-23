@@ -21,12 +21,12 @@ def layout():
       The authored physical interface.
     """
     caps = cells("caps", "X1 X2")
-    wide = cells("wide", "R1")
+    wide = cell("wide", part("R1"))
     place_rows(
         [caps, wide],
         gaps = [exact_gap(caps, wide, 0)],
     )
-    left, right = contacts(caps, "vss")
+    left, right = contacts(caps, net("vss"))
     edge = boundary("edge", layer = "m4", side = "left")
     j1 = junction("left", layer = "m4")
     j2 = junction("right", layer = "m4")
@@ -36,15 +36,15 @@ def layout():
     incoming = segment("incoming", edge, j1, layer = "m4", direction = "right")
     segment("both1", j1, middle, layer = "m4", direction = "right")
     segment("both2", middle, j2, layer = "m4", direction = "right")
-    body = land("body", contacts(wide, "vss")[0], top = "m5")
+    body = land("body", contacts(wide, net("vss"))[0], top = "m5")
     segment("tie", body, middle, layer = "m5", direction = "up")
     statement(line_at(midline(incoming), y = p().pin_y))
     return interface(
         ports = [
-            port("b1", contacts(caps, "b1")[0]),
-            port("b2", contacts(caps, "b2")[0]),
-            port("ra", contacts(wide, "ra")[0]),
-            port("rb", contacts(wide, "rb")[0]),
-            port("vss", incoming),
+            expose(port("b1"), contacts(caps, net("b1"))[0]),
+            expose(port("b2"), contacts(caps, net("b2"))[0]),
+            expose(port("ra"), contacts(wide, net("ra"))[0]),
+            expose(port("rb"), contacts(wide, net("rb"))[0]),
+            expose(port("vss"), incoming),
         ],
     )
