@@ -361,12 +361,14 @@ fn a_column_under_its_layers_least_width_is_refused() {
 /// refused at the later join, once for all that they share.
 #[test]
 fn a_run_that_takes_a_contact_twice_is_refused() {
-    let strapped = |joins: &str| {
+    let strapped = |loads: &str, joins: &str| {
         layout(
             "top, load",
-            "                top := rail(net(\"vdd\")),
-                load := row(\"M3 M4\", sd = \"down\"),
-",
+            &format!(
+                "                top := rail(net(\"vdd\")),
+                load := row(\"{loads}\", sd = \"down\"),
+"
+            ),
         )
         .replace(
             "            ],
@@ -396,11 +398,18 @@ fn a_run_that_takes_a_contact_twice_is_refused() {
                 right_end(pair, ground),",
         )
     };
+    let strap_twice = "the strap strap.outn.load takes `load`'s contacts of \"outn\" twice: it \
+                       lands on a contact once, so take them by one join";
     for (text, message) in [
         (
-            strapped("contacts(load), gate(load), contacts(load)"),
-            "the strap strap.outn.load takes `load`'s contacts of \"outn\" twice: it lands on a \
-             contact once, so take them by one join",
+            strapped("M3 M4", "contacts(load), gate(load), contacts(load)"),
+            strap_twice,
+        ),
+        // The contact and the gate strap have one middle, so the strap would
+        // go from the one to the other and back.
+        (
+            strapped("M4 M3 M3 M4", "contacts(load), gate(load), contacts(load)"),
+            strap_twice,
         ),
         (
             wired("[contacts(pair), contacts(pair), c]"),
