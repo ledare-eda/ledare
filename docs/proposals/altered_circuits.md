@@ -281,9 +281,9 @@ What it rests on:
 - **An earlier draft's prototype** repeated three edits that Ledare makes today,
   the Miller OTA's removed overlap and the current DAC's removed coupling and
   shorted ground, and gave the same cards.
-- **Edits of an extracted circuit simulated.** About a hundred, of the
-  StrongARM's wiring, ran on its own bench through Ledare's internal runner
-  ([below](#which-wiring-makes-the-difference)).
+- **Edits of an extracted circuit simulated.** Over a hundred, each taking out
+  some of the StrongARM's or the mirror bank's wiring or moving transistors'
+  ends, ran on the blocks' own benches through Ledare's internal runner.
 - **Not tried:** a simulation of an edit that adds an element or a block,
   `serve` and the parameters.
 
@@ -389,114 +389,12 @@ purity stands.
 
 ## Which wiring makes the difference
 
-A figure that falls short after layout raises one question first: which of the
-wiring does it. A downstream agent asked it three times in two days and answered
-by removing one class of extracted elements after another by hand, about 40
-decks for one of them, and
-[asked for a tool](#what-the-downstream-report-asked-for).
-
-It is the same mechanism as an edit: one edit for each class, one reading, a
-table. It differs in one way. The edit is the same for every block, so Ledare
-should own it and not each author.
-
-**Tried on the StrongARM** on gf180mcuD, its second decision at ss, 125 °C and a
-common mode of 0.8 of the supply: 643.8 ps as a schematic and 928.5 ps
-extracted. Without any wiring capacitance it is 299 ps faster, and without any
-wiring resistance 5 ps faster.
-
-| How the capacitance is divided | The parts' sum | All at once |
-| -- | -- | -- |
-| One net at a time | −1,530 ps | −299 ps |
-| Mirror images together, a net at a time | −457 ps | −299 ps |
-| Mirror images together, each capacitor once, by the pair of nets it joins | −296 ps | −299 ps |
-
-- **The first two divisions overlap.** A coupling between two nets is taken out
-  once with each of them, so their sums needn't be the whole.
-- **One net at a time misleads besides.** Taking the wiring off `outp` and not
-  `outn` unbalances the comparator, and the figure shows the imbalance: −468 ps
-  for one net, more than for all of them.
-- **What a class is:** a pair of nets, each with its image, so that `inp` to
-  `outp` and `inp` to `outn` are one. A finer division takes a pair of nets with
-  the pair of their images, which holds those two apart: 28 classes where this
-  makes 25. Which tells more is open, as the two couplings act against each
-  other on a difference.
-- **The last division answers the question.** 2.51 fF between the two outputs
-  makes 136 of the 299 ps, 6 % of the capacitance and 45 % of the effect. The
-  outputs to the supplies make 75 ps, and everything else less than 30 each.
-- **Of parts that don't overlap, the sum is a check.** Far from the whole, it
-  shows that they interact: in the downstream pump's ground network two groups
-  made 136 µV apart and 179 µV together. Near it, it doesn't prove that they
-  don't, as interactions can cancel. Each row is the effect of taking that class
-  out, and no share of a total.
-- **A small change says the same here.** 10 % more of each class, its effect
-  times −10, adds up to −302 ps, in nearly the same order. So sensitivity and
-  removal are one edit with another factor, which is why the module has `scale`.
-  They part where a circuit isn't linear in its wiring.
-
-### What the downstream report asked for
-
-It asked for a search that splits the larger half again and again. Two things
-speak against that:
-
-- **Classes cancel.** In its own table, taking one class of capacitance out
-  raises the pump's rate by 44 %, and taking another out lowers it by 22 %. A
-  search that takes both out together sees the difference, and may turn away
-  from the half that holds them.
-- **It isn't needed.** The sessions are independent and a pool runs them side by
-  side. The StrongARM's took 25 cases, with its two supplies as one.
-
-### Where it would go
-
-As a population of a measure, as `monte_carlo(...)` is of samples and, in a
-spec, `gradients(...)` of sixteen cases that Ledare defines (made-up syntax):
-
-```python
-"slow": query(
-    simulate = [wiring(bench().decisions)],
-    conditions = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
-),
-```
-
-Ledare reads the classes from the extraction and the mirror map and runs a case
-for each. It fits, as the cases are one measure's at one condition, and nobody
-writes them down. An axis of the conditions would have to be written, and a
-class of wiring isn't something that a block operates at.
-
-Where it differs from the two populations that exist:
-
-- **The number of cases is the layout's.** By the finer division, eight blocks
-  of this repository have 10 to 108 classes of capacitance. A case is therefore
-  known by its nets, `outp|outn`, in a column of the tables, and not by its
-  number, which a redraw would change.
-- **Two cases are references:** none of the wiring changed, and all of it.
-- **It is after layout only.** The look's check plans on the schematic, so it
-  can't list the classes, and leaves them to `<name>_plan`, as it leaves an
-  `extracted_net` to the tables. A look refuses `gradients(...)` in `simulate`
-  today for a reason of this kind.
-- **It isn't a sample.** No `seeds`, no statistic, and not inside
-  `monte_carlo(...)`.
-
-**The author must be able to name a group.** Classes by pairs alone would have
-missed what the downstream pump's agents looked for longest. 62 fF among the
-nodes of its slices made its rate a quarter higher at one corner: 521 pairs,
-none above 2.3 fF. Ranked by size, each of them is noise. So a group of nets
-counts as one, written by the author:
-
-```python
-wiring(bench().rate, together = {"slices": nets_of_the_slices})
-```
-
-And where there are more classes than a run should take, the largest are cases
-and the rest are one case, so that the parts still make the whole. A large
-effect in the rest says that a group is missing, though a small one may be two
-that cancel. Size alone doesn't choose well: the StrongARM's largest class, 6.6
-fF between its supplies, has no effect.
-
-It needs the same change of planning as `edited(...)`, a circuit for each call,
-so it is a step after that one and a proposal of its own.
-
-A figure is often computed from two measures, as the pump's rate from two
-delays. Their cases then pair by the class's name.
+A figure that falls short after layout raises the question which of the wiring
+does it. An edit for each class of the wiring would answer it, and the classes
+are the same for every block, so Ledare should find and run them. That is a
+population of a look, `wiring(...)`, with a proposal of its own,
+`docs/proposals/wiring_ablation.md`. It needs nothing of this one, as the
+compile program can leave a class out by a mask on the condition.
 
 What stays an edit is a question that isn't of classes, such as some devices'
 bodies tied to the port:
@@ -508,7 +406,9 @@ for t in pump.transistors(gate="tP", polarity="n"):
 
 That stands in for grouping a substrate's resistors by the device that each
 serves, which a mesh doesn't define and which cost the downstream agents the
-most.
+most. Move matched devices together: on the mirror bank, tying one device's
+source alone to the ground port moved a ratio by up to six times what tying all
+of them did.
 
 ## What the guide must say
 
